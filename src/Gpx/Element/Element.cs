@@ -1,0 +1,288 @@
+// Element model (GPUI: Element / IntoElement / AnyElement / RenderOnce / Render; gpui/src/element.rs, gpui/src/view.rs).
+// Lifecycle per frame, mirroring GPUI: RequestLayout (whole tree) → layout computed → Prepaint → Paint.
+namespace Gpx;
+
+/// <summary>Anything that can become an element (GPUI: IntoElement).</summary>
+public interface IIntoElement
+{
+    /// <summary>Converts this value into a type-erased element for one frame.</summary>
+    AnyElement IntoElement();
+}
+
+/// <summary>A UI element. Implement it by subclassing <see cref="Element{TLayout, TPrepaint}"/>.</summary>
+public interface IElement : IIntoElement
+{
+    /// <summary>Optional id. Elements with an id get a <see cref="GlobalElementId"/> and can keep state across frames.</summary>
+    ElementId? ElementId { get; }
+    internal LayoutId RequestLayoutErased(GlobalElementId? id, Window window, App cx);
+    internal void PrepaintErased(GlobalElementId? id, Bounds bounds, Window window, App cx);
+    internal void PaintErased(GlobalElementId? id, Bounds bounds, Window window, App cx);
+}
+
+/// <summary>
+/// Base class for custom elements (GPUI: the Element trait). An element object is used for one frame: the state
+/// returned by RequestLayout is passed by ref to Prepaint and Paint; the state returned by Prepaint is passed to Paint.
+/// Use <see cref="Window.WithElementState{S, R}"/> for state that survives across frames.
+/// </summary>
+public abstract class Element<TLayout, TPrepaint> : IElement
+{
+    TLayout _layout = default!;
+    TPrepaint _prepaint = default!;
+
+    /// <summary>Optional element id (default none).</summary>
+    public virtual ElementId? ElementId => null;
+
+    /// <summary>Request a layout node (window.RequestLayout / RequestMeasuredLayout) and return per-frame layout state.</summary>
+    public abstract (LayoutId LayoutId, TLayout State) RequestLayout(GlobalElementId? id, Window window, App cx);
+    /// <summary>Called with the computed bounds (window coordinates, logical px): register hitboxes, compute child positions.</summary>
+    public abstract TPrepaint Prepaint(GlobalElementId? id, Bounds bounds, ref TLayout layout, Window window, App cx);
+    /// <summary>Emit primitives (window.PaintQuad etc.) and register input handlers.</summary>
+    public abstract void Paint(GlobalElementId? id, Bounds bounds, ref TLayout layout, ref TPrepaint prepaint, Window window, App cx);
+
+    /// <inheritdoc/>
+    public AnyElement IntoElement() => new(this);
+
+    LayoutId IElement.RequestLayoutErased(GlobalElementId? id, Window window, App cx)
+    {
+        var (layoutId, state) = RequestLayout(id, window, cx);
+        _layout = state;
+        return layoutId;
+    }
+    void IElement.PrepaintErased(GlobalElementId? id, Bounds bounds, Window window, App cx) => _prepaint = Prepaint(id, bounds, ref _layout, window, cx);
+    void IElement.PaintErased(GlobalElementId? id, Bounds bounds, Window window, App cx) => Paint(id, bounds, ref _layout, ref _prepaint, window, cx);
+}
+
+/// <summary>A type-erased element driving one element through its frame phases (GPUI: AnyElement).</summary>
+public sealed class AnyElement : IIntoElement
+{
+    enum Phase { Start, LayoutRequested, Prepainted, Painted }
+    readonly IElement _element;
+    Phase _phase;
+    LayoutId _layoutId;
+    Bounds _bounds;
+    GlobalElementId? _globalId;
+    int _inspectorIndex = -1;
+
+    /// <summary>Wraps element.</summary>
+    public AnyElement(IElement element) { _element = element; }
+    /// <inheritdoc/>
+    public AnyElement IntoElement() => this;
+    /// <summary>The wrapped element.</summary>
+    public IElement Inner => _element;
+    /// <summary>The wrapped element's id.</summary>
+    public ElementId? ElementId => _element.ElementId;
+    /// <summary>Bounds computed during prepaint (window coordinates, logical px).</summary>
+    public Bounds Bounds => _bounds;
+    /// <summary>Layout node requested in the last RequestLayout.</summary>
+    public LayoutId LayoutId => _layoutId;
+
+    /// <summary>Phase 1: request layout for this element and its children.</summary>
+    public LayoutId RequestLayout(Window window, App cx)
+    {
+        var id = _element.ElementId;
+        if (id is { } eid) window.PushElementId(eid);
+        try
+        {
+            _globalId = id is null ? null : window.CurrentGlobalElementId();
+            _layoutId = _element.RequestLayoutErased(_globalId, window, cx);
+        }
+        finally { if (id is not null) window.PopElementId(); }
+        _phase = Phase.LayoutRequested;
+        return _layoutId;
+    }
+
+    /// <summary>Phase 2: bounds come from the computed layout plus the window's current element offset.</summary>
+    public void Prepaint(Window window, App cx)
+    {
+        if (_phase == Phase.Start)
+            throw new InvalidOperationException("AnyElement.Prepaint was called before RequestLayout. Fix: call RequestLayout (or LayoutAsRoot) on this element in the same frame first; custom elements must forward each phase to every child they requested layout for.");
+        _bounds = window.LayoutBounds(_layoutId);
+        var id = _element.ElementId;
+        if (id is { } eid) window.PushElementId(eid);
+        int insp = _inspectorIndex = window.InspectorPush(this, _globalId);
+        try { _element.PrepaintErased(_globalId, _bounds, window, cx); }
+        finally { window.InspectorPop(insp); if (id is not null) window.PopElementId(); }
+        _phase = Phase.Prepainted;
+    }
+
+    /// <summary>Phase 3: paint. Each element paint is wrapped in a dispatch node (input/focus tree).</summary>
+    public void Paint(Window window, App cx)
+    {
+        if (_phase != Phase.Prepainted)
+            throw new InvalidOperationException($"AnyElement.Paint was called in phase {_phase}. Fix: call Prepaint on this element (from your element's Prepaint) before painting it; elements created during paint must be laid out with LayoutAsRoot and prepainted with PrepaintAt first.");
+        window.PushDispatchNode();
+        var id = _element.ElementId;
+        if (id is { } eid) window.PushElementId(eid);
+        if (_inspectorIndex >= 0) window.InspectorPaintStart(_inspectorIndex);
+        try { _element.PaintErased(_globalId, _bounds, window, cx); }
+        finally
+        {
+            if (_inspectorIndex >= 0) window.InspectorPaintEnd(_inspectorIndex);
+            if (id is not null) window.PopElementId();
+            window.PopDispatchNode();
+        }
+        _phase = Phase.Painted;
+    }
+
+    /// <summary>Requests layout and computes it as an independent root with the given available space; returns its size.</summary>
+    public Size LayoutAsRoot(AvailableSize availableSpace, Window window, App cx)
+    {
+        RequestLayout(window, cx);
+        window.ComputeLayout(_layoutId, availableSpace, cx);
+        return window.LayoutSize(_layoutId);
+    }
+
+    /// <summary>Prepaints with the element's layout origin placed at origin (window coordinates).</summary>
+    public void PrepaintAt(Point origin, Window window, App cx) => window.WithAbsoluteElementOffset(origin, () => Prepaint(window, cx));
+
+    /// <summary>LayoutAsRoot + PrepaintAt.</summary>
+    public void PrepaintAsRoot(Point origin, AvailableSize availableSpace, Window window, App cx)
+    {
+        LayoutAsRoot(availableSpace, window, cx);
+        PrepaintAt(origin, window, cx);
+    }
+}
+
+/// <summary>A view: an entity that renders an element tree each frame (GPUI: Render).</summary>
+public interface IRender<T> where T : class
+{
+    /// <summary>Builds this frame's element tree. Called when the view was notified or its window refreshed.</summary>
+    IIntoElement Render(Window window, Context<T> cx);
+}
+
+/// <summary>
+/// A stateless component rendered once into elements (GPUI: RenderOnce + derive(IntoElement)). Implementing types are
+/// elements automatically.
+/// </summary>
+public interface IRenderOnce : IIntoElement
+{
+    /// <summary>Builds the component's elements (called once per frame the component is used).</summary>
+    IIntoElement Render(Window window, App cx);
+    AnyElement IIntoElement.IntoElement() => new(new ComponentElement(this));
+}
+
+/// <summary>Element wrapper for <see cref="IRenderOnce"/> components.</summary>
+internal sealed class ComponentElement(IRenderOnce component) : Element<AnyElement, bool>
+{
+    public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        var child = component.Render(window, cx).IntoElement();
+        return (child.RequestLayout(window, cx), child);
+    }
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx) { child.Prepaint(window, cx); return true; }
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx) => child.Paint(window, cx);
+}
+
+/// <summary>Renders an entity that implements IRender&lt;T&gt; as an element (GPUI: Entity&lt;V&gt; as IntoElement / AnyView).</summary>
+internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, bool> where T : class
+{
+    public override ElementId? ElementId => new Gpx.ElementId("view", (long)entity.Id.Value);
+
+    public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        window.PushView(entity.Id);
+        try
+        {
+            var child = entity.Update(cx, (v, c) => v is IRender<T> r
+                ? r.Render(window, c).IntoElement()
+                : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as an element"));
+            return (child.RequestLayout(window, cx), child);
+        }
+        finally { window.PopView(); }
+    }
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx)
+    {
+        window.PushView(entity.Id);
+        try { child.Prepaint(window, cx); } finally { window.PopView(); }
+        return true;
+    }
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx)
+    {
+        window.PushView(entity.Id);
+        try { child.Paint(window, cx); } finally { window.PopView(); }
+    }
+}
+
+/// <summary>A type-erased view handle (GPUI: AnyView).</summary>
+public sealed class AnyView : IIntoElement
+{
+    readonly Func<IElement> _factory;
+    readonly Func<StyleRefinement, IElement>? _cachedFactory;
+    internal AnyView(AnyEntity entity, Func<IElement> factory, Func<StyleRefinement, IElement>? cachedFactory = null)
+    { Entity = entity; _factory = factory; _cachedFactory = cachedFactory; }
+    /// <summary>The view's entity.</summary>
+    public AnyEntity Entity { get; }
+    /// <summary>The view's entity id.</summary>
+    public EntityId EntityId => Entity.Id;
+    /// <inheritdoc/>
+    public AnyElement IntoElement() => new(_factory());
+
+    /// <summary>
+    /// This view with caching (GPUI: AnyView::cached): its outer box is laid out with style (give it a size, e.g.
+    /// <c>new StyleRefinement().SizeFull()</c>), and Render runs only when the view (or a view inside it) was notified, its
+    /// bounds/content mask/text style/opacity changed, or the window was refreshed. Use it for expensive views that change
+    /// rarely, such as panes next to a frequently updating one.
+    /// </summary>
+    public AnyView Cached(StyleRefinement style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        var make = _cachedFactory ?? throw new InvalidOperationException("This AnyView cannot be cached. Fix: create it with entity.ToAnyView().");
+        return new AnyView(Entity, () => make(style), _cachedFactory);
+    }
+    /// <summary>Cached with a style built fluently: <c>view.Cached(s => s.SizeFull())</c>.</summary>
+    public AnyView Cached(Func<StyleRefinement, StyleRefinement> style) => Cached(style(new StyleRefinement()));
+}
+
+/// <summary>Identifies an element among its siblings: a name, a number, or both (GPUI: ElementId).</summary>
+public readonly record struct ElementId(string? Name, long? Number)
+{
+    /// <summary>A named id.</summary>
+    public ElementId(string name) : this(name, null) { }
+    /// <summary>A numbered id (list rows).</summary>
+    public ElementId(long number) : this(null, number) { }
+    /// <summary>A named id.</summary>
+    public static implicit operator ElementId(string name) => new(name, null);
+    /// <summary>A numbered id.</summary>
+    public static implicit operator ElementId(int number) => new(null, number);
+    /// <summary>A numbered id.</summary>
+    public static implicit operator ElementId(long number) => new(null, number);
+    /// <summary>A name plus number, e.g. ("row", i).</summary>
+    public static implicit operator ElementId((string Name, int Number) t) => new(t.Name, t.Number);
+    /// <inheritdoc/>
+    public override string ToString() => Name is null ? Number?.ToString() ?? "?" : Number is null ? Name : $"{Name}-{Number}";
+}
+
+/// <summary>The path of element ids from the window root to an element (GPUI: GlobalElementId). Value equality.</summary>
+public sealed class GlobalElementId : IEquatable<GlobalElementId>
+{
+    readonly ElementId[] _path;
+    readonly int _hash;
+    /// <summary>An id path from the window root.</summary>
+    public GlobalElementId(params ElementId[] path)
+    {
+        _path = path;
+        var h = new HashCode();
+        foreach (var p in path) h.Add(p);
+        _hash = h.ToHashCode();
+    }
+    /// <summary>The ids from the root to the element.</summary>
+    public IReadOnlyList<ElementId> Path => _path;
+    /// <summary>The element's own id.</summary>
+    public ElementId Last => _path[^1];
+    /// <inheritdoc/>
+    public bool Equals(GlobalElementId? other)
+    {
+        if (other is null || other._hash != _hash || other._path.Length != _path.Length) return false;
+        for (int i = 0; i < _path.Length; i++) if (!_path[i].Equals(other._path[i])) return false;
+        return true;
+    }
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => Equals(obj as GlobalElementId);
+    /// <inheritdoc/>
+    public override int GetHashCode() => _hash;
+    /// <inheritdoc/>
+    public override string ToString() => string.Join("/", _path);
+}
+
+/// <summary>Handle of a node in the window's layout tree (GPUI: LayoutId).</summary>
+public readonly record struct LayoutId(int Value);

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Core: entities, views, elements, layout, styling, window frame loop, input dispatch, scene. Platform-agnostic. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Gpx</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gpx.Core.Tests" />
+    <InternalsVisibleTo Include="Gpx.Input.Tests" />
+    <InternalsVisibleTo Include="Gpx.Platform.Headless" />
+    <InternalsVisibleTo Include="Gpx.Platform.Mac" />
+    <InternalsVisibleTo Include="Gpx.Render.Tests" />
+    <InternalsVisibleTo Include="Gpx.Bench" />
+  </ItemGroup>
+</Project>

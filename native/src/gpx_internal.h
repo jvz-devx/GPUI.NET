@@ -1,0 +1,112 @@
+// Internal declarations shared by the shim's Objective-C files (not part of the C ABI).
+#pragma once
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
+#include "gpx_native.h"
+
+#include <stdatomic.h>
+#include <time.h>
+extern GpxCallbacks g_gpx_cb;
+
+// Same layout as GpxDebugCounters, atomic.
+typedef struct {
+    _Atomic int64_t windows_live, views_live, metal_layers_live, gpu_contexts_live, text_systems_live, atlas_textures_live, fonts_cached;
+    _Atomic int64_t windows_created, windows_destroyed;
+    _Atomic int64_t key_down, key_up, flags_changed, mouse_down, mouse_up, mouse_moved, mouse_dragged, mouse_exited, scroll_wheel;
+    _Atomic int64_t perform_key_equivalent, interpret_key_events, insert_text, set_marked_text, unmark_text;
+    _Atomic int64_t synthetic_posted, frames_presented, display_link_callbacks;
+    _Atomic int64_t surfaces_live, surface_uploads, surface_sprites_drawn, surface_sprites_skipped;
+} GpxDebugCountersAtomic;
+extern GpxDebugCountersAtomic g_gpx_counters;
+#define GPX_COUNT(field, delta) atomic_fetch_add(&g_gpx_counters.field, (delta))
+_Static_assert(sizeof(GpxDebugCountersAtomic) == sizeof(GpxDebugCounters), "counter layout");
+
+enum { GPX_TRACE_FRAMES = 1, GPX_TRACE_STARTUP = 2 };
+int gpx_trace_flags(void);
+uint64_t gpx_uptime_ns(void);
+void gpx_trace_first_present(uint64_t commitNs, uint64_t presentedNs, const char* renderer, int32_t w, int32_t h, float scale);
+
+#define GPX_FRAMES_IN_FLIGHT 3
+
+// Packed sizes of the C# primitive structs (checked against sizeof on the C# side too).
+#define GPX_SIZEOF_SHADOW 72
+#define GPX_SIZEOF_QUAD 136
+#define GPX_SIZEOF_UNDERLINE 64
+#define GPX_SIZEOF_MONO 88
+#define GPX_SIZEOF_POLY 96
+#define GPX_SIZEOF_SURFACE 80
+#define GPX_PRIM_KINDS 6
+
+static inline size_t gpx_prim_stride(int kind) {
+    switch (kind) {
+        case GPX_PRIM_SHADOW: return GPX_SIZEOF_SHADOW;
+        case GPX_PRIM_QUAD: return GPX_SIZEOF_QUAD;
+        case GPX_PRIM_UNDERLINE: return GPX_SIZEOF_UNDERLINE;
+        case GPX_PRIM_MONO: return GPX_SIZEOF_MONO;
+        case GPX_PRIM_SURFACE: return GPX_SIZEOF_SURFACE;
+        default: return GPX_SIZEOF_POLY;
+    }
+}
+
+// Mirrors of the primitive structs for CPU-side (CoreGraphics) replay.
+typedef struct { float x, y, w, h; } GBounds;
+typedef struct { float r, g, b, a; } GColor;
+typedef struct { float tl, tr, br, bl; } GCorners;
+typedef struct { float top, right, bottom, left; } GEdges;
+typedef struct { uint32_t kind; float angle; GColor c0; float stop0; GColor c1; float stop1; } GBackground;
+typedef struct { uint32_t order, border_style; GBounds bounds, mask; GBackground bg; GColor border_color; GCorners radii; GEdges border; } GQuad;
+typedef struct { uint32_t order; float blur; GBounds bounds; GCorners radii; GBounds mask; GColor color; } GShadow;
+typedef struct { uint32_t order, wavy; GBounds bounds, mask; GColor color; float thickness, pad; } GUnderline;
+typedef struct { uint32_t tex_index, tex_kind, tile_id; int32_t padding; int32_t x, y, w, h; } GTile;
+typedef struct { uint32_t order, pad; GBounds bounds, mask; GColor color; GTile tile; } GMono;
+typedef struct { uint32_t order, grayscale; float opacity, pad; GBounds bounds, mask; GCorners radii; GTile tile; } GPoly;
+
+_Static_assert(sizeof(GpxEvent) == 120, "event size");
+_Static_assert(sizeof(GQuad) == GPX_SIZEOF_QUAD, "quad size");
+_Static_assert(sizeof(GShadow) == GPX_SIZEOF_SHADOW, "shadow size");
+_Static_assert(sizeof(GUnderline) == GPX_SIZEOF_UNDERLINE, "underline size");
+_Static_assert(sizeof(GMono) == GPX_SIZEOF_MONO, "mono size");
+_Static_assert(sizeof(GPoly) == GPX_SIZEOF_POLY, "poly size");
+
+@interface GpxGpu : NSObject
+@property(nonatomic, strong) id<MTLDevice> device;
+@property(nonatomic, strong) id<MTLCommandQueue> queue;
+@property(nonatomic, strong) NSArray<id<MTLRenderPipelineState>>* pipelines;   // indexed by GPX_PRIM_*
+@property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* monoTextures;
+@property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* polyTextures;
+@property(nonatomic, assign) BOOL libraryFromSource;
+- (id<MTLTexture>)atlasTexture:(uint32_t)kind index:(uint32_t)index;
+@end
+
+// Instance-data layout of one frame inside an MTLBuffer.
+typedef struct { size_t offsets[GPX_PRIM_KINDS]; size_t total; } GpxFrameLayout;
+GpxFrameLayout gpx_frame_layout(const GpxFrame* f);
+void gpx_frame_copy(const GpxFrame* f, const GpxFrameLayout* layout, uint8_t* dst);
+@class GpxSurfaceHost;
+void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer> buf, const GpxFrameLayout* layout,
+                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces);
+
+// gpx_surface.m — latest upload per surface id.
+@interface GpxSurfaceEntry : NSObject
+@property(nonatomic, strong) id<MTLTexture> texture;   // nil without a GPU
+@property(nonatomic, strong) NSData* rgba;             // straight RGBA8, rows top-down
+@property(nonatomic, assign) int32_t width, height;
+@property(nonatomic, assign) uint64_t generation;
+@end
+@interface GpxSurfaceHost : NSObject
+@property(nonatomic, strong) GpxGpu* gpu;
+@property(nonatomic, strong) NSMutableDictionary<NSNumber*, GpxSurfaceEntry*>* entries;
+- (GpxSurfaceEntry*)entry:(uint64_t)surfaceId;
+@end
+MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]);
+void gpx_bgra_to_rgba_straight(const uint8_t* src, size_t src_stride, uint8_t* dst, int32_t w, int32_t h);
+int32_t gpx_cg_render_into(GpxGpu* gpu, const GpxFrame* frame, uint8_t* out_rgba_premul_or_straight, int32_t straight);
+NSString* gpx_str(const uint16_t* s, int32_t len);
+
+// gpx_services.m
+void gpx_services_start(void);
+#ifdef __OBJC__
+@class NSAppearance;
+int32_t gpx_appearance_code(NSAppearance* appearance);
+#endif

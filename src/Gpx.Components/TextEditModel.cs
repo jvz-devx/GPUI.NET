@@ -1,0 +1,308 @@
+// Owner: agent C. Editing model behind TextInput: UTF-16 offsets, grapheme-aware movement/deletion (System.Globalization
+// text elements, UAX #29 extended grapheme clusters incl. emoji ZWJ sequences and combining marks), word movement,
+// selection with anchor/head, IME marked text, undo/redo. Behavior modeled on gpui/examples/input.rs and macOS text fields.
+using System.Globalization;
+using System.Text;
+
+namespace Gpx.Components;
+
+/// <summary>Pure text editing state used by <see cref="TextInput"/>. All offsets are UTF-16 code units.</summary>
+public sealed class TextEditModel
+{
+    string _text = "";
+    int _anchor, _head;
+    readonly List<Snapshot> _undo = [], _redo = [];
+    EditKind _lastEdit = EditKind.None;
+
+    readonly record struct Snapshot(string Text, int Anchor, int Head);
+    enum EditKind { None, Typing, Deleting, Other }
+
+    public string Text => _text;
+    /// <summary>Selection start..end (ordered).</summary>
+    public Utf16Range Selection => new(Math.Min(_anchor, _head), Math.Max(_anchor, _head));
+    /// <summary>True when the caret (head) is at the start of the selection.</summary>
+    public bool SelectionReversed => _head < _anchor;
+    public int Caret => _head;
+    public int Anchor => _anchor;
+    /// <summary>IME composition range, or null.</summary>
+    public Utf16Range? MarkedRange { get; private set; }
+    /// <summary>Maximum number of undo steps kept.</summary>
+    public int UndoLimit { get; set; } = 200;
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    /// <summary>Replaces the whole text (clears history and marked text, caret at end).</summary>
+    public void SetText(string text)
+    {
+        _text = Sanitize(text);
+        _anchor = _head = _text.Length;
+        MarkedRange = null;
+        _undo.Clear(); _redo.Clear(); _lastEdit = EditKind.None;
+    }
+
+    /// <summary>Single-line fields drop line breaks from inserted text.</summary>
+    public bool SingleLine { get; set; } = true;
+    string Sanitize(string s) => SingleLine ? s.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ') : s;
+
+    // ------------------------------------------------------------------ grapheme / word boundaries
+
+    /// <summary>Offset of the grapheme boundary before offset (0 at start).</summary>
+    public int PrevBoundary(int offset)
+    {
+        if (offset <= 0) return 0;
+        int prev = 0, i = 0;
+        while (i < offset)
+        {
+            int len = StringInfo.GetNextTextElementLength(_text, i);
+            if (len <= 0) break;
+            prev = i; i += len;
+        }
+        return prev;
+    }
+
+    /// <summary>Offset of the grapheme boundary after offset (Length at end).</summary>
+    public int NextBoundary(int offset)
+    {
+        if (offset >= _text.Length) return _text.Length;
+        // Snap offset to the start of its cluster, then step one cluster.
+        int start = SnapToBoundary(offset);
+        int len = StringInfo.GetNextTextElementLength(_text, start);
+        int next = start + Math.Max(1, len);
+        return next <= offset ? NextBoundary(next) : Math.Min(next, _text.Length);
+    }
+
+    /// <summary>Largest grapheme boundary &lt;= offset.</summary>
+    public int SnapToBoundary(int offset)
+    {
+        offset = Math.Clamp(offset, 0, _text.Length);
+        int i = 0;
+        while (i < offset)
+        {
+            int len = StringInfo.GetNextTextElementLength(_text, i);
+            if (len <= 0 || i + len > offset) break;
+            i += len;
+        }
+        return i;
+    }
+
+    enum CharClass { Space, Punct, Word }
+    CharClass ClassAt(int i)
+    {
+        Rune.DecodeFromUtf16(_text.AsSpan(i), out var r, out _);
+        if (Rune.IsWhiteSpace(r)) return CharClass.Space;
+        if (Rune.IsLetterOrDigit(r) || r.Value == '_' || Rune.GetUnicodeCategory(r) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark) return CharClass.Word;
+        return CharClass.Punct;
+    }
+
+    /// <summary>Start of the previous word (macOS alt-left): skips spaces/punctuation, then word characters.</summary>
+    public int PrevWordBoundary(int offset)
+    {
+        int i = SnapToBoundary(offset);
+        while (i > 0) { int p = PrevBoundary(i); if (ClassAt(p) == CharClass.Word) break; i = p; }
+        while (i > 0) { int p = PrevBoundary(i); if (ClassAt(p) != CharClass.Word) break; i = p; }
+        return i;
+    }
+
+    /// <summary>End of the next word (macOS alt-right).</summary>
+    public int NextWordBoundary(int offset)
+    {
+        int i = SnapToBoundary(offset);
+        while (i < _text.Length && ClassAt(i) != CharClass.Word) i = NextBoundary(i);
+        while (i < _text.Length && ClassAt(i) == CharClass.Word) i = NextBoundary(i);
+        return i;
+    }
+
+    /// <summary>Range of the word (or run of spaces/punctuation) containing offset, for double-click selection.</summary>
+    public Utf16Range WordRangeAt(int offset)
+    {
+        if (_text.Length == 0) return new(0, 0);
+        int at = SnapToBoundary(Math.Min(offset, _text.Length - 1));
+        var cls = ClassAt(at);
+        int s = at, e = NextBoundary(at);
+        while (s > 0) { int p = PrevBoundary(s); if (ClassAt(p) != cls) break; s = p; }
+        while (e < _text.Length && ClassAt(e) == cls) e = NextBoundary(e);
+        return new(s, e);
+    }
+
+    // ------------------------------------------------------------------ selection
+
+    public void SetSelection(int anchor, int head)
+    {
+        _anchor = SnapToBoundary(anchor);
+        _head = SnapToBoundary(head);
+        _lastEdit = EditKind.None;
+    }
+
+    public void MoveTo(int offset, bool extend)
+    {
+        offset = SnapToBoundary(offset);
+        if (extend) _head = offset; else _anchor = _head = offset;
+        _lastEdit = EditKind.None;
+    }
+
+    public void MoveLeft(bool extend)
+    {
+        if (!extend && _anchor != _head) { MoveTo(Selection.Start, false); return; }
+        MoveTo(PrevBoundary(_head), extend);
+    }
+
+    public void MoveRight(bool extend)
+    {
+        if (!extend && _anchor != _head) { MoveTo(Selection.End, false); return; }
+        MoveTo(NextBoundary(_head), extend);
+    }
+
+    public void MoveWordLeft(bool extend) => MoveTo(PrevWordBoundary(_head), extend);
+    public void MoveWordRight(bool extend) => MoveTo(NextWordBoundary(_head), extend);
+    public void MoveHome(bool extend) => MoveTo(0, extend);
+    public void MoveEnd(bool extend) => MoveTo(_text.Length, extend);
+    public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; }
+
+    public string SelectedText => _text.Substring(Selection.Start, Selection.Length);
+
+    // ------------------------------------------------------------------ editing
+
+    void PushUndo(EditKind kind)
+    {
+        // Consecutive typing (or deleting) coalesces into one undo step, like native text fields.
+        if (kind is EditKind.Typing or EditKind.Deleting && _lastEdit == kind) return;
+        _undo.Add(new Snapshot(_text, _anchor, _head));
+        if (_undo.Count > UndoLimit) _undo.RemoveAt(0);
+        _redo.Clear();
+        _lastEdit = kind;
+    }
+
+    void Replace(Utf16Range range, string text)
+    {
+        int s = Math.Clamp(range.Start, 0, _text.Length), e = Math.Clamp(range.End, s, _text.Length);
+        _text = string.Concat(_text.AsSpan(0, s), text, _text.AsSpan(e));
+    }
+
+    /// <summary>Inserts text at the caret replacing the selection (or marked text). Returns true if the text changed.</summary>
+    public bool Insert(string text) => ReplaceTextInRange(null, text);
+
+    /// <summary>Pastes text over the selection as its own undo step (never coalesced with typing or another paste).</summary>
+    public bool Paste(string text)
+    {
+        text = Sanitize(text);
+        var r = MarkedRange ?? Selection;
+        if (r.IsEmpty && text.Length == 0) return false;
+        PushUndo(EditKind.Other);
+        Replace(r, text);
+        _anchor = _head = Math.Min(r.Start + text.Length, _text.Length);
+        MarkedRange = null;
+        return true;
+    }
+
+    /// <summary>IME/insert: replaces range (null = marked range, else selection), clears marked text, caret after the text.</summary>
+    public bool ReplaceTextInRange(Utf16Range? range, string text)
+    {
+        text = Sanitize(text);
+        var r = range ?? MarkedRange ?? Selection;
+        if (r.IsEmpty && text.Length == 0 && MarkedRange is null) return false;
+        // Committing a composition belongs to the undo step pushed when the composition started.
+        if (MarkedRange is null) PushUndo(text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
+        else _lastEdit = EditKind.Other;
+        Replace(r, text);
+        _anchor = _head = Math.Min(r.Start + text.Length, _text.Length);
+        MarkedRange = null;
+        return true;
+    }
+
+    /// <summary>IME composition: replaces range (null = marked range, else selection) with text and marks it.
+    /// newSelectedRange is relative to the start of the inserted text (null = caret at its end). Empty text unmarks.</summary>
+    public void ReplaceAndMarkTextInRange(Utf16Range? range, string text, Utf16Range? newSelectedRange)
+    {
+        text = Sanitize(text);
+        var r = range ?? MarkedRange ?? Selection;
+        if (MarkedRange is null) PushUndo(EditKind.Other);
+        Replace(r, text);
+        MarkedRange = text.Length > 0 ? new Utf16Range(r.Start, r.Start + text.Length) : null;
+        if (newSelectedRange is { } sel)
+        {
+            _anchor = Math.Clamp(r.Start + sel.Start, 0, _text.Length);
+            _head = Math.Clamp(r.Start + sel.End, 0, _text.Length);
+        }
+        else _anchor = _head = r.Start + text.Length;
+        _lastEdit = EditKind.Other;
+    }
+
+    /// <summary>Commits the marked text as-is.</summary>
+    public void UnmarkText() => MarkedRange = null;
+
+    /// <summary>Deletes the selection, or the grapheme before the caret.</summary>
+    public bool Backspace()
+    {
+        if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
+        if (_head == 0) return false;
+        return DeleteRange(new Utf16Range(PrevBoundary(_head), _head), EditKind.Deleting);
+    }
+
+    /// <summary>Deletes the selection, or the grapheme after the caret.</summary>
+    public bool DeleteForward()
+    {
+        if (_anchor != _head) return DeleteRange(Selection, EditKind.Deleting);
+        if (_head >= _text.Length) return false;
+        return DeleteRange(new Utf16Range(_head, NextBoundary(_head)), EditKind.Deleting);
+    }
+
+    /// <summary>alt-backspace: deletes to the previous word start (or the selection).</summary>
+    public bool BackspaceWord()
+    {
+        if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
+        return _head > 0 && DeleteRange(new Utf16Range(PrevWordBoundary(_head), _head), EditKind.Other);
+    }
+
+    /// <summary>ctrl-delete (Windows/Linux), alt-delete (macOS): deletes to the next word end (or the selection).</summary>
+    public bool DeleteWordForward()
+    {
+        if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
+        return _head < _text.Length && DeleteRange(new Utf16Range(_head, NextWordBoundary(_head)), EditKind.Other);
+    }
+
+    /// <summary>cmd-backspace: deletes to the start of the line (or the selection).</summary>
+    public bool BackspaceToStart()
+    {
+        if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
+        return _head > 0 && DeleteRange(new Utf16Range(0, _head), EditKind.Other);
+    }
+
+    bool DeleteRange(Utf16Range r, EditKind kind)
+    {
+        if (r.IsEmpty) return false;
+        PushUndo(kind);
+        Replace(r, "");
+        _anchor = _head = r.Start;
+        MarkedRange = null;
+        return true;
+    }
+
+    /// <summary>Returns the selected text and removes it (cut). Null when the selection is empty.</summary>
+    public string? Cut()
+    {
+        if (_anchor == _head) return null;
+        var t = SelectedText;
+        DeleteRange(Selection, EditKind.Other);
+        return t;
+    }
+
+    public bool Undo()
+    {
+        if (_undo.Count == 0) return false;
+        _redo.Add(new Snapshot(_text, _anchor, _head));
+        var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
+        (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
+        MarkedRange = null; _lastEdit = EditKind.None;
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redo.Count == 0) return false;
+        _undo.Add(new Snapshot(_text, _anchor, _head));
+        var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
+        (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
+        MarkedRange = null; _lastEdit = EditKind.None;
+        return true;
+    }
+}

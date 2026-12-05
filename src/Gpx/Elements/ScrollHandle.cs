@@ -1,0 +1,47 @@
+// Shared scroll state (GPUI: ScrollHandle in div.rs). Offset follows GPUI's convention: content moves by Offset, so
+// scrolling down makes Offset.Y negative; valid range is [-MaxOffset, 0].
+namespace Gpx;
+
+/// <summary>A handle to an element's scroll position, shareable between view code and the element (GPUI: ScrollHandle).</summary>
+public sealed partial class ScrollHandle
+{
+    Point _offset;
+    /// <summary>Current scroll offset (≤ 0 on each axis when scrolled).</summary>
+    public Point Offset
+    {
+        get => _offset;
+        set
+        {
+            var v = ClampOffset(value);
+            if (v == _offset) return;
+            _offset = v;
+            Window?.RefreshPaint();
+        }
+    }
+    /// <summary>Sets the offset without scheduling a frame (used by elements during prepaint).</summary>
+    public void SetOffsetDuringPrepaint(Point offset) => _offset = ClampOffset(offset);
+
+    /// <summary>Window that last laid out the scroll container; offset changes schedule a paint-only frame there.</summary>
+    public Window? Window { get; set; }
+    /// <summary>Bounds of the scroll container from the last prepaint (window coordinates).</summary>
+    public Bounds Bounds { get; internal set; }
+    /// <summary>Content size from the last prepaint.</summary>
+    public Size ContentSize { get; internal set; }
+    /// <summary>Largest scroll distance per axis (content minus viewport, ≥ 0).</summary>
+    public Size MaxOffset => new(MathF.Max(0, ContentSize.Width - Bounds.Width), MathF.Max(0, ContentSize.Height - Bounds.Height));
+
+    Point ClampOffset(Point p)
+    {
+        if (ContentSize == default) return p;
+        var max = MaxOffset;
+        return new Point(Math.Clamp(p.X, -max.Width, 0), Math.Clamp(p.Y, -max.Height, 0));
+    }
+
+    /// <summary>Records layout results (called by elements during prepaint) and re-clamps the offset.</summary>
+    public void SetLayout(Bounds bounds, Size contentSize) { Bounds = bounds; ContentSize = contentSize; _offset = ClampOffset(_offset); }
+
+    /// <summary>Scrolls by a pixel delta (positive Y delta moves content down, like a wheel delta), clamped.</summary>
+    public void ScrollBy(Point delta) => Offset = _offset + delta;
+    public void ScrollToTop() => Offset = _offset with { Y = 0 };
+    public void ScrollToBottom() => Offset = _offset with { Y = -MaxOffset.Height };
+}

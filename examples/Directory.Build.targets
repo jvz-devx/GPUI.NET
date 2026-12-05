@@ -1,0 +1,11 @@
+<Project>
+  <!-- Example apps. Projects opt in with GpxMacApp=true (default) / GpxExampleShared=true (default).
+       Test projects set GpxMacApp=false and reference Gpx.Platform.Headless instead.
+       Public snapshot: Metal-only. The wgpu renderer project is not part of this snapshot. -->
+  <ItemGroup Condition="'$(GpxMacApp)' != 'false'">
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/**/*.cs" Link="Shared/%(RecursiveDir)%(Filename)%(Extension)" Condition="'$(GpxExampleShared)' != 'false'" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" Condition="'$(GpxMacApp)' != 'false'" />
+</Project>

@@ -1,0 +1,178 @@
+// Virtualized list of equal-height rows (GPUI: uniform_list in gpui/src/elements/uniform_list.rs): the first item is
+// measured to get the row height, and only rows intersecting the viewport are rendered, laid out and painted.
+namespace Gpx;
+
+/// <summary>Half-open index range [Start, End) handed to the UniformList render callback.</summary>
+public readonly record struct ItemRange(int Start, int End) : IEnumerable<int>
+{
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    public int Count => Math.Max(0, End - Start);
+    public bool Contains(int i) => i >= Start && i < End;
+    public IEnumerator<int> GetEnumerator() { for (int i = Start; i < End; i++) yield return i; }
+    public override string ToString() => $"{Start}..{End}";
+}
+
+/// <summary>Where ScrollToItem places the item (GPUI: ScrollStrategy).</summary>
+public enum ScrollStrategy { Top, Center, Bottom, Nearest }
+
+/// <summary>Scroll handle for a UniformList (GPUI: UniformListScrollHandle).</summary>
+public sealed class UniformListScrollHandle
+{
+    public ScrollHandle Base { get; } = new();
+    internal (int Index, ScrollStrategy Strategy, bool Strict)? Deferred;
+    /// <summary>Row height measured in the last frame.</summary>
+    public float ItemHeight { get; internal set; }
+    /// <summary>Rows rendered in the last frame.</summary>
+    public ItemRange VisibleRange { get; internal set; }
+    public Point Offset { get => Base.Offset; set => Base.Offset = value; }
+
+    /// <summary>Scrolls so item ix is visible on the next frame. Non-strict: no scroll if already fully visible.</summary>
+    public void ScrollToItem(int ix, ScrollStrategy strategy = ScrollStrategy.Top) { Deferred = (ix, strategy, false); Base.Window?.RefreshPaint(); }
+    /// <summary>Scrolls so item ix is placed per strategy even if it is already visible.</summary>
+    public void ScrollToItemStrict(int ix, ScrollStrategy strategy) { Deferred = (ix, strategy, true); Base.Window?.RefreshPaint(); }
+    /// <summary>Index of the first (partially) visible row.</summary>
+    public int LogicalScrollTop => ItemHeight > 0 ? (int)MathF.Floor(-Offset.Y / ItemHeight) : 0;
+}
+
+public sealed class UniformListState
+{
+    internal Size ItemSize;
+    internal readonly List<AnyElement> Items = new();
+    internal Hitbox? Hitbox;
+    internal Style? Style;
+}
+
+/// <summary>A virtualized, scrollable list of uniform-height items (GPUI: UniformList).</summary>
+public sealed class UniformList : Element<UniformListState, UniformListState>, IStyled, IStatefulInteractiveElement
+{
+    readonly int _count;
+    readonly Func<ItemRange, Window, App, IEnumerable<IIntoElement>> _render;
+    readonly UniformListState _state = new();
+    UniformListScrollHandle? _handle;
+
+    public UniformList(ElementId id, int count, Func<ItemRange, Window, App, IEnumerable<IIntoElement>> render)
+    {
+        _count = count; _render = render;
+        Interactivity.ElementId = id;
+        Interactivity.BaseStyle.OverflowY = Overflow.Scroll;
+    }
+    public Interactivity Interactivity { get; } = new();
+    public StyleRefinement Style => Interactivity.BaseStyle;
+    public override ElementId? ElementId => Interactivity.ElementId;
+    public int ItemCount => _count;
+
+    /// <summary>Connects a scroll handle (GPUI: .track_scroll(handle)).</summary>
+    public UniformList TrackScroll(UniformListScrollHandle handle)
+    {
+        _handle = handle;
+        Interactivity.TrackedScrollHandle = handle.Base;
+        return this;
+    }
+
+    Size MeasureItem(float? width, Window window, App cx)
+    {
+        if (_count == 0) return Size.Zero;
+        var items = _render(new ItemRange(0, 1), window, cx).ToList();
+        if (items.Count == 0) return Size.Zero;
+        var el = items[0].IntoElement();
+        var avail = new AvailableSize(width is { } w ? AvailableSpace.Definite(w) : AvailableSpace.MinContent, AvailableSpace.MinContent);
+        return el.LayoutAsRoot(avail, window, cx);
+    }
+
+    public override (LayoutId, UniformListState) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        var st = _state;
+        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>
+        {
+            st.Style = style;
+            float padH = style.PaddingTop.ResolveAbsolute(w.RemSize) + style.PaddingBottom.ResolveAbsolute(w.RemSize) + style.BorderTop.ResolveAbsolute(w.RemSize) + style.BorderBottom.ResolveAbsolute(w.RemSize);
+            float padW = style.PaddingLeft.ResolveAbsolute(w.RemSize) + style.PaddingRight.ResolveAbsolute(w.RemSize) + style.BorderLeft.ResolveAbsolute(w.RemSize) + style.BorderRight.ResolveAbsolute(w.RemSize);
+            return w.RequestMeasuredLayout(style, c, (known, avail, w2, c2) =>
+            {
+                float? width = known.Width ?? avail.Width.AsDefinite;
+                var item = w2.WithTextStyle(style.Text, () => MeasureItem(width, w2, c2));
+                return new Size(known.Width ?? item.Width, known.Height ?? item.Height * _count);
+            });
+        });
+        return (layoutId, st);
+    }
+
+    public override UniformListState Prepaint(GlobalElementId? id, Bounds bounds, ref UniformListState state, Window window, App cx)
+    {
+        var st = state;
+        st.Items.Clear();
+        var style0 = st.Style ?? new Style();
+        float rem = window.RemSize;
+        var pad = new Edges(style0.PaddingTop.ResolveAbsolute(rem) + style0.BorderTop.ResolveAbsolute(rem), style0.PaddingRight.ResolveAbsolute(rem) + style0.BorderRight.ResolveAbsolute(rem),
+                            style0.PaddingBottom.ResolveAbsolute(rem) + style0.BorderBottom.ResolveAbsolute(rem), style0.PaddingLeft.ResolveAbsolute(rem) + style0.BorderLeft.ResolveAbsolute(rem));
+        var inner = bounds.Inset(pad);
+        var itemSize = window.WithTextStyle(style0.Text, () => MeasureItem(inner.Width, window, cx));
+        st.ItemSize = itemSize;
+        float itemH = itemSize.Height;
+        var contentSize = new Size(bounds.Width, itemH * _count + pad.Top + pad.Bottom);
+        var handle = _handle;
+        var scroll = handle?.Base ?? Interactivity.TrackedScrollHandle;
+        if (scroll is not null) { scroll.Window = window; scroll.SetLayout(bounds, contentSize); }
+        if (handle is not null)
+        {
+            handle.ItemHeight = itemH;
+            if (handle.Deferred is { } d && itemH > 0)
+            {
+                handle.Deferred = null;
+                float top = d.Index * itemH, viewport = inner.Height;
+                float cur = -handle.Base.Offset.Y;
+                bool visible = top >= cur && top + itemH <= cur + viewport;
+                if (d.Strict || !visible)
+                {
+                    float target = d.Strategy switch
+                    {
+                        ScrollStrategy.Center => top - (viewport - itemH) / 2,
+                        ScrollStrategy.Bottom => top + itemH - viewport,
+                        ScrollStrategy.Nearest => top < cur ? top : top + itemH - viewport,
+                        _ => top,
+                    };
+                    handle.Base.SetOffsetDuringPrepaint(handle.Base.Offset with { Y = -target });
+                }
+            }
+        }
+        Interactivity.Prepaint(id, bounds, contentSize, window, cx, (style, scrollOffset, hitbox, w, c) =>
+        {
+            st.Hitbox = hitbox;
+            st.Style = style;
+            if (style.Display == Display.None || itemH <= 0 || _count == 0) return;
+            float offY = scrollOffset.Y;
+            int first = Math.Clamp((int)MathF.Floor(-offY / itemH), 0, _count);
+            int last = Math.Clamp((int)MathF.Ceiling((-offY + inner.Height) / itemH), first, _count);
+            var range = new ItemRange(first, last);
+            if (handle is not null) handle.VisibleRange = range;
+            w.WithTextStyle(style.Text, () =>
+                w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
+                {
+                    int i = first;
+                    foreach (var item in _render(range, w, c))
+                    {
+                        var el = item.IntoElement();
+                        var origin = new Point(inner.Left + scrollOffset.X, inner.Top + offY + i * itemH);
+                        el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(inner.Width), AvailableSpace.Definite(itemH)), w, c);
+                        el.PrepaintAt(origin, w, c);
+                        st.Items.Add(el);
+                        i++;
+                    }
+                }));
+        });
+        return st;
+    }
+
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref UniformListState layout, ref UniformListState state, Window window, App cx)
+    {
+        var st = state;
+        if (st.Style is { Display: Display.None }) return;
+        window.WithElementOpacity(st.Style?.Opacity, () =>
+            Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
+                w.WithTextStyle(style.Text, () =>
+                    w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
+                    {
+                        foreach (var item in st.Items) item.Paint(w, c);
+                    }))));
+    }
+}

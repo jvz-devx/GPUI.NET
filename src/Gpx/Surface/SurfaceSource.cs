@@ -1,0 +1,242 @@
+// App-produced surfaces (DX13; .NET extension: upstream GPUI has a macOS-only Surface element for CVPixelBuffers in
+// gpui/src/elements/surface.rs; Gpx generalizes it into a renderer-neutral producer/consumer seam).
+// Threading: producers call TryBeginFrame/Submit/Cancel from any thread; everything else runs on the main thread.
+// Bounded: at most MaxFramesInFlight frames are begun-but-not-yet-shown, plus the one currently shown. A submitted frame that
+// is overtaken by a newer one before the main thread picks it up is dropped (DroppedFrames) and its buffer reused.
+namespace Gpx;
+
+/// <summary>State of a <see cref="SurfaceSource"/>.</summary>
+public enum SurfaceStatus
+{
+    /// <summary>No frame shown yet (or never painted).</summary>
+    Pending,
+    /// <summary>Frames are handed to the renderer.</summary>
+    Active,
+    /// <summary>A window painting this surface has a renderer without ISurfaceHost; nothing is drawn there (see LastError).</summary>
+    Unsupported,
+    /// <summary>Disposed: TryBeginFrame returns null, Submit returns false, renderer resources were released.</summary>
+    Disposed,
+}
+
+/// <summary>A frame a producer is filling (straight-alpha RGBA8, Size in device px, rows top to bottom).</summary>
+public sealed class SurfaceFrame
+{
+    internal readonly SurfaceSource Source;
+    internal byte[] Buffer;
+    internal int State; // 0 = writing, 1 = submitted, 2 = done (shown, dropped or cancelled)
+    internal SurfaceFrame(SurfaceSource source, ulong generation, IntSize size, byte[] buffer) { Source = source; Generation = generation; Size = size; Buffer = buffer; }
+    /// <summary>Strictly increasing per source.</summary>
+    public ulong Generation { get; }
+    /// <summary>Device-pixel size the frame was begun with (the surface's size at that time).</summary>
+    public IntSize Size { get; }
+    /// <summary>The pixels to fill: Size.Width * Size.Height * 4 bytes, RGBA straight alpha.</summary>
+    public Span<byte> Pixels => Buffer.AsSpan(0, Size.Width * Size.Height * 4);
+    /// <summary>Hands the frame to the main thread (any thread). False if the source was disposed or the frame already ended.</summary>
+    public bool Submit() => Source.Submit(this);
+    /// <summary>Abandons the frame and frees its in-flight slot.</summary>
+    public void Cancel() => Source.Cancel(this);
+}
+
+/// <summary>
+/// A surface whose pixels an app produces, typically on a background thread (DX13): video, a 3D viewport, a plot.
+/// Show it with <c>Ui.Surface(source)</c>; size, clip, rounded corners, z-order, hit testing and focus come from the element.
+/// Each submitted frame schedules a paint-only frame in the windows showing the surface (no render, no layout).
+/// <code>
+/// var src = SurfaceSource.Create(cx);                 // inside an entity: disposed when the entity is released
+/// _ = Task.Run(() => { while (src.Status != SurfaceStatus.Disposed) {
+///         if (src.TryBeginFrame() is { } f) { Draw(f.Pixels, f.Size); f.Submit(); } else Thread.Sleep(1); } });
+/// </code>
+/// </summary>
+public sealed class SurfaceSource : IDisposable
+{
+    static long s_nextId;
+    readonly object _gate = new();
+    readonly AppCore _core;
+    readonly Stack<byte[]> _pool = new();
+    ulong _nextGeneration;
+    SurfaceFrame? _ready;      // submitted, not yet picked up by the main thread
+    SurfaceFrame? _current;    // shown (uploaded to hosts); kept so other windows can upload it too
+    int _inFlight;
+    bool _disposed, _readyPosted;
+    IntSize _size;
+    readonly HashSet<Window> _windows = new();        // main thread only
+    readonly Dictionary<Window, ulong> _uploaded = new();
+
+    SurfaceSource(AppCore core, int maxFramesInFlight)
+    {
+        if (maxFramesInFlight < 1) throw new ArgumentOutOfRangeException(nameof(maxFramesInFlight), "maxFramesInFlight must be at least 1. Fix: pass 1 (strict handoff) or 2-3 (pipelined producer).");
+        _core = core;
+        MaxFramesInFlight = maxFramesInFlight;
+        Id = new SurfaceId((ulong)Interlocked.Increment(ref s_nextId));
+    }
+
+    /// <summary>Creates a source owned by the app; dispose it yourself (or use the Context overload).</summary>
+    public static SurfaceSource Create(App cx, int maxFramesInFlight = 2) => new(cx.Core, maxFramesInFlight);
+
+    /// <summary>Creates a source disposed automatically when the entity of cx is released.</summary>
+    public static SurfaceSource Create<T>(Context<T> cx, int maxFramesInFlight = 2) where T : class
+    {
+        var s = new SurfaceSource(cx.Core, maxFramesInFlight);
+        cx.OnRelease((_, _) => s.Dispose());
+        return s;
+    }
+
+    /// <summary>Identifies this surface in scenes and renderers.</summary>
+    public SurfaceId Id { get; }
+    /// <summary>Maximum frames begun but not yet shown.</summary>
+    public int MaxFramesInFlight { get; }
+    /// <summary>Device-pixel size of the element showing the surface (largest when several windows show it). Empty until painted.</summary>
+    public IntSize Size { get { lock (_gate) return _size; } }
+    /// <summary>Frames begun and not yet shown, dropped or cancelled.</summary>
+    public int InFlight { get { lock (_gate) return _inFlight; } }
+    /// <summary>Generation of the frame currently shown (0 = none).</summary>
+    public ulong PresentedGeneration { get { lock (_gate) return _current?.Generation ?? 0; } }
+    /// <summary>Submitted frames that were overtaken before being shown.</summary>
+    public long DroppedFrames { get; private set; }
+    /// <summary>Current status (main-thread view).</summary>
+    public SurfaceStatus Status { get; private set; } = SurfaceStatus.Pending;
+    /// <summary>Why the status is Unsupported.</summary>
+    public string? LastError { get; private set; }
+    /// <summary>Raised on the main thread when <see cref="Size"/> changes (layout, DPI change, window resize).</summary>
+    public event Action<SurfaceSource, IntSize>? Resized;
+
+    /// <summary>
+    /// Starts a frame at the current <see cref="Size"/> (any thread). Returns null when disposed, not laid out yet (size 0),
+    /// or when <see cref="MaxFramesInFlight"/> frames are already in flight (back-pressure: try again after a frame was shown).
+    /// </summary>
+    public SurfaceFrame? TryBeginFrame()
+    {
+        lock (_gate)
+        {
+            if (_disposed || _size.Width <= 0 || _size.Height <= 0 || _inFlight >= MaxFramesInFlight) return null;
+            int bytes = _size.Width * _size.Height * 4;
+            byte[]? buf = null;
+            while (_pool.Count > 0) { var b = _pool.Pop(); if (b.Length >= bytes) { buf = b; break; } }
+            buf ??= new byte[bytes];
+            _inFlight++;
+            return new SurfaceFrame(this, ++_nextGeneration, _size, buf);
+        }
+    }
+
+    internal bool Submit(SurfaceFrame f)
+    {
+        bool post;
+        lock (_gate)
+        {
+            if (f.Source != this || f.State != 0) return false;
+            if (_disposed) { f.State = 2; _inFlight--; return false; }
+            f.State = 1;
+            if (_ready is { } old && old.Generation < f.Generation) { old.State = 2; _inFlight--; _pool.Push(old.Buffer); DroppedFrames++; _ready = f; }
+            else if (_ready is null) _ready = f;
+            else { f.State = 2; _inFlight--; _pool.Push(f.Buffer); DroppedFrames++; return true; }
+            post = !_readyPosted;
+            _readyPosted = true;
+        }
+        if (post) _core.Platform.Dispatcher.DispatchOnMainThread(() => _core.Batch(OnReadyMain));
+        return true;
+    }
+
+    internal void Cancel(SurfaceFrame f)
+    {
+        lock (_gate)
+        {
+            if (f.Source != this || f.State != 0) return;
+            f.State = 2; _inFlight--;
+            if (!_disposed) _pool.Push(f.Buffer);
+        }
+    }
+
+    /// <summary>Main thread: moves the newest submitted frame to current. Returns true when current changed.</summary>
+    bool Promote()
+    {
+        lock (_gate)
+        {
+            _readyPosted = false;
+            if (_ready is not { } r) return false;
+            _ready = null;
+            if (_current is { } c) _pool.Push(c.Buffer);
+            r.State = 2;
+            _current = r;
+            _inFlight--;
+            return true;
+        }
+    }
+
+    void OnReadyMain()
+    {
+        if (!Promote()) return;
+        foreach (var w in _windows) w.RefreshPaint();
+    }
+
+    /// <summary>Main thread, from Window.PaintSurface: records the painted size and uploads the current frame to this window's
+    /// renderer if it has not seen it. Returns the generation to reference, or null when nothing can be drawn.</summary>
+    internal ulong? PrepareForPaint(Window window, IntSize deviceSize)
+    {
+        if (_disposed) return null;
+        if (_windows.Add(window)) _uploaded.Remove(window);
+        bool resized;
+        lock (_gate) { resized = _size != deviceSize; if (resized) _size = deviceSize; }
+        if (resized) Resized?.Invoke(this, deviceSize);
+        Promote();
+        var host = window.PlatformWindow.SurfaceHost;
+        if (host is null)
+        {
+            if (Status != SurfaceStatus.Unsupported)
+            {
+                Status = SurfaceStatus.Unsupported;
+                LastError = $"renderer '{window.RendererName}' does not implement ISurfaceHost; surface {Id.Value} is not drawn in window {window.Id.Value}";
+                Console.Error.WriteLine("[gpx] " + LastError);
+            }
+            return null;
+        }
+        SurfaceFrame? cur;
+        lock (_gate) cur = _current;
+        if (cur is null) return null;
+        if (!_uploaded.TryGetValue(window, out var seen) || seen < cur.Generation)
+        {
+            host.UploadSurface(Id, cur.Generation, cur.Size, cur.Buffer.AsSpan(0, cur.Size.Width * cur.Size.Height * 4));
+            _uploaded[window] = cur.Generation;
+        }
+        if (Status == SurfaceStatus.Pending) Status = SurfaceStatus.Active;
+        return cur.Generation;
+    }
+
+    /// <summary>Main thread: the window closed or stopped painting this surface.</summary>
+    internal void Detach(Window window, bool destroyInHost)
+    {
+        if (!_windows.Remove(window)) return;
+        _uploaded.Remove(window);
+        if (destroyInHost && !window.IsClosed) window.PlatformWindow.SurfaceHost?.DestroySurface(Id);
+    }
+
+    /// <summary>
+    /// Stops the surface (any thread). Frames in the producer's hands become inert (Submit returns false); on the main thread
+    /// the renderers release their copies and the windows repaint without it.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (_ready is { } r) { r.State = 2; _inFlight--; _ready = null; }
+            _current = null;
+            _pool.Clear();
+        }
+        void OnMain()
+        {
+            Status = SurfaceStatus.Disposed;
+            foreach (var w in _windows.ToArray())
+            {
+                if (!w.IsClosed) { w.PlatformWindow.SurfaceHost?.DestroySurface(Id); w.RefreshPaint(); }
+                w.ForgetSurface(this);
+            }
+            _windows.Clear(); _uploaded.Clear();
+        }
+        if (_core.Platform.Dispatcher.IsMainThread) OnMain();
+        else _core.Platform.Dispatcher.DispatchOnMainThread(() => _core.Batch(OnMain));
+    }
+
+    /// <summary>True after Dispose (any thread).</summary>
+    public bool IsDisposed { get { lock (_gate) return _disposed; } }
+}

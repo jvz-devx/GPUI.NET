@@ -1,0 +1,135 @@
+// Owner: agent C. Per-frame dispatch tree (behavior mirrors gpui/src/key_dispatch.rs DispatchTree: one node per painted
+// element, carrying key context, focus id, key/action/modifier listeners). Clean-room implementation.
+namespace Gpx;
+
+internal sealed class DispatchNode
+{
+    public int Parent = -1;
+    public KeyContext? Context;
+    public GlobalElementId? ElementId;
+    public FocusHandle? Focus;
+    public List<Action<PlatformInput, DispatchPhase, Window, App>>? KeyListeners;
+    public List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)>? ActionListeners;
+    public List<Action<ModifiersChangedEvent, Window, App>>? ModifiersListeners;
+}
+
+internal sealed class DispatchTree
+{
+    readonly List<DispatchNode> _nodes = [];
+    readonly List<int> _stack = [];
+    readonly Dictionary<FocusId, int> _focusable = [];
+
+    public int Count => _nodes.Count;
+    public DispatchNode Node(int id) => _nodes[id];
+
+    public void Clear() { _nodes.Clear(); _stack.Clear(); _focusable.Clear(); }
+
+    /// <summary>The root node exists implicitly so window-level listeners have a home.</summary>
+    void EnsureRoot()
+    {
+        if (_nodes.Count == 0) { _nodes.Add(new DispatchNode()); _stack.Add(0); }
+    }
+
+    public int PushNode()
+    {
+        EnsureRoot();
+        int parent = _stack[^1];
+        _nodes.Add(new DispatchNode { Parent = parent });
+        int id = _nodes.Count - 1;
+        _stack.Add(id);
+        return id;
+    }
+
+    /// <summary>Makes an existing node the active parent (deferred draws chain to the node that deferred them).</summary>
+    public void PushActive(int id) { EnsureRoot(); _stack.Add(id >= 0 && id < _nodes.Count ? id : 0); }
+    /// <summary>Undoes <see cref="PushActive"/>.</summary>
+    public void PopActive() { if (_stack.Count > 1) _stack.RemoveAt(_stack.Count - 1); }
+
+    public void PopNode()
+    {
+        if (_stack.Count > 1) _stack.RemoveAt(_stack.Count - 1);
+    }
+
+    public DispatchNode Active { get { EnsureRoot(); return _nodes[_stack[^1]]; } }
+    public int ActiveId { get { EnsureRoot(); return _stack[^1]; } }
+
+    public void SetKeyContext(KeyContext ctx)
+    {
+        var n = Active;
+        if (n.Context is null) n.Context = ctx;
+        else { var merged = new KeyContext(); merged.Extend(n.Context); merged.Extend(ctx); n.Context = merged; }
+    }
+
+    public void SetFocus(FocusHandle handle)
+    {
+        Active.Focus = handle;
+        _focusable[handle.Id] = ActiveId;
+    }
+
+    public void OnKeyEvent(Action<PlatformInput, DispatchPhase, Window, App> l) => (Active.KeyListeners ??= []).Add(l);
+    public void OnAction(Type t, Action<IAction, DispatchPhase, Window, App> l) => (Active.ActionListeners ??= []).Add((t, l));
+    public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> l) => (Active.ModifiersListeners ??= []).Add(l);
+
+    public int RootId { get { EnsureRoot(); return 0; } }
+
+    /// <summary>
+    /// Dispatch target when nothing is focused: the root, descended while a node has exactly one child, so the root view's
+    /// top element (where apps put window-wide .OnAction/.KeyContext) is on the path. Gpx deviation: GPUI uses the bare root
+    /// node, which misses listeners on the root view's element until something is focused.
+    /// </summary>
+    public int UnfocusedTarget()
+    {
+        EnsureRoot();
+        var count = new int[_nodes.Count]; var only = new int[_nodes.Count];
+        for (int i = 1; i < _nodes.Count; i++) { int p = _nodes[i].Parent; if (p < 0) continue; count[p]++; only[p] = i; }
+        int n = 0;
+        while (count[n] == 1) n = only[n];
+        return n;
+    }
+
+    public int? FocusableNode(FocusId id) => _focusable.TryGetValue(id, out var n) ? n : null;
+
+    /// <summary>Node ids from the root to target (inclusive).</summary>
+    public List<int> DispatchPath(int target)
+    {
+        var path = new List<int>();
+        if (_nodes.Count == 0) return path;
+        for (int n = target; n >= 0; n = _nodes[n].Parent) path.Add(n);
+        path.Reverse();
+        return path;
+    }
+
+    public List<KeyContext> ContextStack(List<int> path)
+    {
+        var list = new List<KeyContext>();
+        foreach (var n in path) if (_nodes[n].Context is { } c) list.Add(c);
+        return list;
+    }
+
+    /// <summary>Focus handles from the root to the focused element (inclusive).</summary>
+    public List<FocusHandle> FocusPath(FocusId id)
+    {
+        var list = new List<FocusHandle>();
+        if (FocusableNode(id) is not { } node) return list;
+        foreach (var n in DispatchPath(node)) if (_nodes[n].Focus is { } f) list.Add(f);
+        return list;
+    }
+
+    /// <summary>True when child's node is parent's node or below it.</summary>
+    public bool FocusContains(FocusId parent, FocusId child)
+    {
+        if (parent == child) return true;
+        if (FocusableNode(parent) is not { } p || FocusableNode(child) is not { } c) return false;
+        for (int n = c; n >= 0; n = _nodes[n].Parent) if (n == p) return true;
+        return false;
+    }
+
+    /// <summary>Action types that have a listener on the path from target to the root.</summary>
+    public HashSet<Type> AvailableActionTypes(int target)
+    {
+        var set = new HashSet<Type>();
+        foreach (var n in DispatchPath(target))
+            if (_nodes[n].ActionListeners is { } ls) foreach (var (t, _) in ls) set.Add(t);
+        return set;
+    }
+}

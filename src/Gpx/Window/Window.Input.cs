@@ -1,0 +1,656 @@
+// Owner: agent C. Mouse/keyboard dispatch, hitboxes, cursor, IME bridge registration.
+// Behavior mirrors gpui/src/window.rs (dispatch_event, dispatch_mouse_event, dispatch_key_event, insert_hitbox,
+// set_cursor_style, handle_input) and gpui/src/key_dispatch.rs. Clean-room implementation.
+namespace Gpx;
+
+/// <summary>Per-frame input registrations (GPUI: the input-related parts of Frame).</summary>
+internal sealed class InputFrame
+{
+    public readonly List<Hitbox> Hitboxes = [];
+    public readonly List<Action<PlatformInput, DispatchPhase, Window, App>> MouseListeners = [];
+    public readonly DispatchTree Dispatch = new();
+    public readonly TabStopMap TabStops = new();
+    public readonly List<InputNodeInfo> Nodes = [];
+    public readonly Dictionary<HitboxId, GlobalElementId> HitboxOwners = [];
+    public readonly Dictionary<FocusId, GlobalElementId> FocusOwners = [];
+    public readonly List<(HitboxId? Hitbox, CursorStyle Style)> Cursors = [];
+    public PlatformInputHandler? InputHandler;
+    public FocusHandle? Focus;   // the focused handle if it was painted in this frame
+    public bool WindowActive;
+
+    public void Clear()
+    {
+        Hitboxes.Clear(); MouseListeners.Clear(); Dispatch.Clear(); TabStops.Clear(); Cursors.Clear(); Nodes.Clear(); HitboxOwners.Clear(); FocusOwners.Clear();
+        InputHandler = null; Focus = null;
+    }
+}
+
+public sealed partial class Window
+{
+    InputFrame _renderedInput = new();
+    InputFrame _nextInput = new();
+    HitTest _mouseHitTest = new();
+    bool _hitTestStale;
+    bool _inFrame;
+    ulong _nextHitboxId = 1;
+    Point _mousePosition;
+    Modifiers _modifiers;
+    HitboxId? _capturedHitbox;
+    bool _lastInputWasKeyboard;
+    bool _defaultPrevented;
+    CursorStyle? _lastCursor;
+    PendingKeystrokes? _pending;
+    int _pendingGeneration;
+    /// <summary>How long a partial multi-keystroke binding waits for the next key (GPUI: 1 s).</summary>
+    public static TimeSpan PendingInputTimeout { get; set; } = TimeSpan.FromSeconds(1);
+
+    sealed class PendingKeystrokes
+    {
+        public List<Keystroke> Keystrokes = [];
+        public FocusId? Focus;
+    }
+
+    /// <summary>Mouse position in window logical pixels, as of the last mouse event.</summary>
+    public Point MousePosition => _mousePosition;
+    /// <summary>Current modifier state, as of the last input event.</summary>
+    public Modifiers Modifiers => _modifiers;
+    /// <summary>True when the most recent input was a key press (hover is suppressed, focus-visible styles apply).</summary>
+    public bool LastInputWasKeyboard => _lastInputWasKeyboard;
+    /// <summary>True when a multi-keystroke binding is waiting for more keys.</summary>
+    public bool HasPendingKeystrokes => _pending is not null;
+    public IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
+
+    // ---------------------------------------------------------------- frame hooks (called by B's Draw)
+
+    internal void InputBeginFrame()
+    {
+        RecordResizeIfChanged();
+        AccessibilityBeginFrame();
+        _nextInput.Clear();
+        _inFrame = true;
+        _hitTestStale = true;
+    }
+
+    internal void PushDispatchNode() => _nextInput.Dispatch.PushNode();
+
+    // B's deferred-draw seam (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
+    // popover's key context chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node +
+    // dispatch_tree.set_active_node). Accurate when called during paint; in prepaint the active node is the root.
+    partial void GetActiveDispatchNode(ref int nodeId) => nodeId = _nextInput.Dispatch.ActiveId;
+    partial void EnterDeferredDispatchParent(int nodeId) => _nextInput.Dispatch.PushActive(nodeId);
+    partial void ExitDeferredDispatchParent() => _nextInput.Dispatch.PopActive();
+    internal void SetDispatchNodeElementId(GlobalElementId id) => _nextInput.Dispatch.Active.ElementId ??= id;
+
+    /// <summary>
+    /// Root-to-focused path of the last rendered frame (DX10 inspector): for each dispatch node on the path that has an element id
+    /// or a key context, its GlobalElementId and key context text. Empty when nothing is focused and no node has an id.
+    /// </summary>
+    public IReadOnlyList<(GlobalElementId? Id, string? KeyContext)> FocusPath
+    {
+        get
+        {
+            var tree = _renderedInput.Dispatch;
+            var list = new List<(GlobalElementId?, string?)>();
+            foreach (var n in tree.DispatchPath(FocusNode()))
+            {
+                var node = tree.Node(n);
+                var ctx = node.Context?.ToString();
+                if (node.ElementId is not null || !string.IsNullOrEmpty(ctx)) list.Add((node.ElementId, string.IsNullOrEmpty(ctx) ? null : ctx));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Sees every platform input event for this window before dispatch (e.g. an inspector's pick mode). Return true to consume
+    /// the event: no element listener, key binding or text input sees it. Null (the default) costs nothing.
+    /// </summary>
+    public Func<PlatformInput, Window, App, bool>? InputInterceptor { get; set; }
+    internal void PopDispatchNode() => _nextInput.Dispatch.PopNode();
+
+    internal void InputEndFrame()
+    {
+        var cx = _core.Root;
+        if (!_overlaysPainted) { PaintActiveDrag(cx); PaintTooltip(cx); }
+        _overlaysPainted = false;
+        _groupHitboxes.Clear();
+        var prevPath = FocusPathOf(_renderedInput);
+        _nextInput.WindowActive = _windowActive;
+        if (_focus is { } f && _nextInput.Dispatch.FocusableNode(f.Id) is not null) _nextInput.Focus = f;
+        (_renderedInput, _nextInput) = (_nextInput, _renderedInput);
+        _nextInput.Clear();
+        _inFrame = false;
+        _mouseHitTest = HitTest.Compute(_renderedInput.Hitboxes, _mousePosition);
+        _hitTestStale = false;
+        PlatformWindow.SetInputHandler(_renderedInput.InputHandler);
+        ResetCursorStyle(cx);
+        AccessibilityEndFrame();
+        var curPath = FocusPathOf(_renderedInput);
+        FireFocusEvents(prevPath, curPath, cx);
+    }
+
+    List<FocusHandle> FocusPathOf(InputFrame frame)
+    {
+        if (!frame.WindowActive || frame.Focus is null) return [];
+        return frame.Dispatch.FocusPath(frame.Focus.Id);
+    }
+
+    HitTest CurrentHitTest()
+    {
+        if (_inFrame && _hitTestStale) { _mouseHitTest = HitTest.Compute(_nextInput.Hitboxes, _mousePosition); _hitTestStale = false; }
+        return _mouseHitTest;
+    }
+
+    // ---------------------------------------------------------------- drag & drop, groups
+
+    /// <summary>The drag in progress (started by an element's OnDrag), or null. Ends on the next mouse up.</summary>
+    public ActiveDrag? ActiveDrag { get; internal set; }
+    public bool HasActiveDrag => ActiveDrag is not null;
+
+    readonly Dictionary<string, List<HitboxId>> _groupHitboxes = [];
+    internal void PushGroupHitbox(string group, HitboxId id)
+    {
+        if (!_groupHitboxes.TryGetValue(group, out var l)) _groupHitboxes[group] = l = [];
+        l.Add(id);
+    }
+    internal void PopGroupHitbox(string group) { if (_groupHitboxes.TryGetValue(group, out var l) && l.Count > 0) l.RemoveAt(l.Count - 1); }
+    internal HitboxId? GroupHitbox(string group) => _groupHitboxes.TryGetValue(group, out var l) && l.Count > 0 ? l[^1] : null;
+
+    // Paints the drag preview on top of everything at the mouse position (GPUI draws the active drag after the root).
+    void PaintActiveDrag(App cx)
+    {
+        if (ActiveDrag is not { } drag) return;
+        var el = drag.View.IntoElement();
+        el.PrepaintAsRoot(_mousePosition - drag.CursorOffset, AvailableSize.Definite(ViewportSize), this, cx);
+        el.Paint(this, cx);
+    }
+
+    bool _overlaysPainted;
+
+    /// <summary>Paints input overlays (drag preview, tooltip) above the root. B's Draw calls this right after the root's Paint,
+    /// so overlay element state lands in the same frame; if it is not called, InputEndFrame paints them as a fallback.</summary>
+    internal void InputPaintOverlays()
+    {
+        var cx = _core.Root;
+        PaintActiveDrag(cx);
+        PaintTooltip(cx);
+        _overlaysPainted = true;
+    }
+
+    // ---------------------------------------------------------------- inspector data (DX10)
+
+    /// <summary>Collect <see cref="InputNodeInfo"/> for every interactive element each frame (on while an inspector is attached,
+    /// or when set explicitly). Read the result with <see cref="InputSnapshot"/>.</summary>
+    public bool CollectInputNodes { get => _collectInputNodes || Inspector is not null; set => _collectInputNodes = value; }
+    bool _collectInputNodes;
+
+    internal void RecordInputNode(InputNodeInfo node) => _nextInput.Nodes.Add(node);
+
+    /// <summary>
+    /// Input/focus state of the last drawn frame for inspectors (DX10): focus, dispatch path, keyboard modality, pending keystrokes,
+    /// pointer capture, drag/tooltip, and per-element state (hover/active/focus/focus-visible/tab stop/key context/listeners).
+    /// Per-element nodes are present only when <see cref="CollectInputNodes"/> was on during that frame. Join with B's
+    /// InspectorNode on <see cref="InputNodeInfo.Id"/> (GlobalElementId) or bounds.
+    /// </summary>
+    public InputSnapshot InputSnapshot() => new(
+        Focused: _focus?.Id,
+        FocusRendered: _focus is not null && IsFocusRendered(_focus),
+        DispatchPath: DescribeDispatchPath(),
+        KeyboardModality: _lastInputWasKeyboard,
+        PendingKeystrokes: PendingKeystrokeList.ToArray(),
+        CapturedHitbox: _capturedHitbox,
+        HoveredHitboxes: CurrentHitTest().Ids.Take(CurrentHitTest().HoverCount).ToArray(),
+        MousePosition: _mousePosition,
+        Cursor: CurrentCursorStyle,
+        TabOrder: TabOrder.Select(f => f.Id).ToArray(),
+        Dragging: ActiveDrag?.Value.GetType().Name,
+        Tooltip: ActiveTooltip is not null,
+        Nodes: _renderedInput.Nodes.ToArray());
+
+    // ---------------------------------------------------------------- tooltips
+
+    /// <summary>A tooltip being shown (GPUI: window tooltip_requests / ActiveTooltip).</summary>
+    public sealed record TooltipInfo(AnyView View, Point Anchor, object Owner);
+
+    /// <summary>The tooltip on screen, or null.</summary>
+    public TooltipInfo? ActiveTooltip { get; private set; }
+
+    /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
+    public static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    internal void ShowTooltip(Func<Window, App, AnyView> build, object owner)
+    {
+        var cx = _core.Root;
+        _core.Batch(() =>
+        {
+            HideTooltipNow(cx);
+            ActiveTooltip = new TooltipInfo(build(this, cx), _mousePosition, owner);
+            Refresh();
+        });
+    }
+
+    internal void HideTooltip(object owner)
+    {
+        if (ActiveTooltip?.Owner != owner) return;
+        HideTooltipNow(_core.Root);
+        Refresh();
+    }
+
+    void HideTooltipNow(App cx)
+    {
+        if (ActiveTooltip is not { } t) return;
+        ActiveTooltip = null;
+        if (!t.View.Entity.IsReleased) t.View.Entity.Release(cx);
+    }
+
+    // Below-right of the anchor, flipped/clamped to stay inside the window.
+    void PaintTooltip(App cx)
+    {
+        if (ActiveTooltip is not { } t || ActiveDrag is not null) return;
+        var el = t.View.IntoElement();
+        var size = el.LayoutAsRoot(AvailableSize.MaxContent, this, cx);
+        var vp = ViewportSize;
+        float x = t.Anchor.X + 4, y = t.Anchor.Y + 20;
+        if (x + size.Width > vp.Width) x = MathF.Max(0, vp.Width - size.Width);
+        if (y + size.Height > vp.Height) y = MathF.Max(0, t.Anchor.Y - size.Height - 4);
+        el.PrepaintAt(new Point(x, y), this, cx);
+        el.Paint(this, cx);
+    }
+
+    // ---------------------------------------------------------------- hitboxes / cursor
+
+    /// <summary>Registers a hitbox for the frame being drawn (call during prepaint). The current content mask clips it.</summary>
+    public Hitbox InsertHitbox(Bounds bounds, HitboxBehavior behavior = HitboxBehavior.Normal)
+    {
+        var h = new Hitbox(new HitboxId(_nextHitboxId++), bounds, ContentMask, behavior);
+        _nextInput.Hitboxes.Add(h);
+        _hitTestStale = true;
+        return h;
+    }
+
+    internal bool IsHitboxHovered(HitboxId id, bool ignoreKeyboardModality)
+    {
+        if (_capturedHitbox == id) return true;
+        if (!ignoreKeyboardModality && _lastInputWasKeyboard) return false;
+        return CurrentHitTest().Hovers(id);
+    }
+
+    internal bool ShouldHitboxHandleScroll(HitboxId id) => CurrentHitTest().Contains(id);
+
+    /// <summary>Sets the cursor shown while the mouse is over the hitbox (call during paint).</summary>
+    public void SetCursorStyle(CursorStyle style, Hitbox hitbox) => _nextInput.Cursors.Add((hitbox.Id, style));
+    /// <summary>Sets the cursor for the whole window for this frame, overriding hitbox cursors painted before it.</summary>
+    public void SetWindowCursorStyle(CursorStyle style) => _nextInput.Cursors.Add((null, style));
+
+    void ResetCursorStyle(App cx)
+    {
+        CursorStyle style = CursorStyle.Arrow;
+        var cursors = _renderedInput.Cursors;
+        for (int i = cursors.Count - 1; i >= 0; i--)
+        {
+            var (hb, s) = cursors[i];
+            if (hb is null) { style = s; break; }
+            if (IsHitboxHovered(hb.Value, ignoreKeyboardModality: true)) { style = s; break; }
+        }
+        if (_lastCursor != style && _windowActive)
+        {
+            _lastCursor = style;
+            cx.Platform.SetCursorStyle(style);
+        }
+    }
+
+    /// <summary>The cursor style the rendered frame requests at the mouse position.</summary>
+    public CursorStyle CurrentCursorStyle => _lastCursor ?? CursorStyle.Arrow;
+
+    /// <summary>Routes all mouse events to this hitbox (it counts as hovered) until the next mouse up or ReleasePointer.</summary>
+    public void CapturePointer(HitboxId id) => _capturedHitbox = id;
+    public void ReleasePointer() => _capturedHitbox = null;
+    public HitboxId? CapturedHitbox => _capturedHitbox;
+
+    // ---------------------------------------------------------------- listener registration (paint)
+
+    /// <summary>Registers a mouse listener for the next frame. TEvent: MouseDownEvent, MouseUpEvent, MouseMoveEvent,
+    /// MouseExitEvent or ScrollWheelEvent. Listeners run in Capture phase back-to-front, then Bubble front-to-back.</summary>
+    public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
+        => _nextInput.MouseListeners.Add((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+
+    /// <summary>Registers a key listener (KeyDownEvent / KeyUpEvent) on the current dispatch node.</summary>
+    public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
+        => _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+
+    public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener) => _nextInput.Dispatch.OnModifiersChanged(listener);
+
+    /// <summary>Sets the key context of the current dispatch node (call during paint).</summary>
+    public void SetKeyContext(KeyContext context) => _nextInput.Dispatch.SetKeyContext(context);
+
+    /// <summary>Associates the focus handle with the current dispatch node and inserts it into the tab order.</summary>
+    public void SetFocusHandle(FocusHandle handle, App cx)
+    {
+        _nextInput.Dispatch.SetFocus(handle);
+        _nextInput.TabStops.Insert(handle);
+    }
+
+    internal void BeginTabGroup(int tabIndex) => _nextInput.TabStops.BeginGroup(tabIndex);
+    internal void EndTabGroup() => _nextInput.TabStops.EndGroup();
+
+    /// <summary>Registers the IME/text input handler for the focused element (call during paint).
+    /// Ignored unless the handle is focused. The last registration in a frame wins.</summary>
+    public void HandleInput(FocusHandle focusHandle, IElementInputHandler handler, App cx)
+    {
+        if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root);
+    }
+
+    /// <summary>The input handler the platform currently talks to (null when no focused element accepts text).</summary>
+    public IPlatformInputHandler? CurrentInputHandler => _renderedInput.InputHandler;
+
+    // ---------------------------------------------------------------- propagation
+
+    /// <summary>Marks the event's default action as handled (e.g. a focusable parent should not take focus).</summary>
+    public void PreventDefault() => _defaultPrevented = true;
+    public bool DefaultPrevented => _defaultPrevented;
+
+    // ---------------------------------------------------------------- dispatch entry (B wires IPlatformWindow.OnInput here)
+
+    internal DispatchEventResult DispatchPlatformInput(PlatformInput e, App cx)
+    {
+        if (InputInterceptor is { } intercept && intercept(e, this, cx)) return new DispatchEventResult(Propagate: false, DefaultPrevented: true);
+        RecordInput(e);
+        _inputDepth++;
+        try { return DispatchPlatformInputCore(e, cx); }
+        finally { _inputDepth--; }
+    }
+
+    DispatchEventResult DispatchPlatformInputCore(PlatformInput e, App cx)
+    {
+        bool wasKeyboard = _lastInputWasKeyboard;
+        switch (e)
+        {
+            case KeyDownEvent: _lastInputWasKeyboard = true; break;
+            case MouseMoveEvent or MouseDownEvent: _lastInputWasKeyboard = false; break;
+        }
+        if (wasKeyboard != _lastInputWasKeyboard) Refresh();
+
+        cx.PropagateEvent = true;
+        _defaultPrevented = false;
+
+        switch (e)
+        {
+            case MouseMoveEvent mm: _mousePosition = mm.Position; _modifiers = mm.Modifiers; DispatchMouse(e, cx); break;
+            case MouseDownEvent md: _mousePosition = md.Position; _modifiers = md.Modifiers; DispatchMouse(e, cx); break;
+            case MouseUpEvent mu: _mousePosition = mu.Position; _modifiers = mu.Modifiers; DispatchMouse(e, cx); break;
+            case MouseExitEvent mx: _modifiers = mx.Modifiers; DispatchMouse(e, cx); break;
+            case ScrollWheelEvent sw: _mousePosition = sw.Position; _modifiers = sw.Modifiers; DispatchMouse(e, cx); break;
+            case ModifiersChangedEvent mc: _modifiers = mc.Modifiers; DispatchKey(e, cx); break;
+            case KeyDownEvent kd: _modifiers = kd.Keystroke.Modifiers; DispatchKey(e, cx); break;
+            case KeyUpEvent: DispatchKey(e, cx); break;
+        }
+        return new DispatchEventResult(cx.PropagateEvent, _defaultPrevented);
+    }
+
+    void DispatchMouse(PlatformInput e, App cx)
+    {
+        var before = _mouseHitTest;
+        _mouseHitTest = HitTest.Compute(_renderedInput.Hitboxes, _mousePosition);
+        _hitTestStale = false;
+        if (!SameHover(before, _mouseHitTest)) Refresh(); // hover styles depend on the hovered set
+
+        var listeners = _renderedInput.MouseListeners.ToArray();
+        // Capture: back to front (paint order).
+        foreach (var l in listeners)
+        {
+            l(e, DispatchPhase.Capture, this, cx);
+            if (!cx.PropagateEvent) break;
+        }
+        // Bubble: front to back.
+        if (cx.PropagateEvent)
+            for (int i = listeners.Length - 1; i >= 0; i--)
+            {
+                listeners[i](e, DispatchPhase.Bubble, this, cx);
+                if (!cx.PropagateEvent) break;
+            }
+        if (ActiveDrag is not null)
+        {
+            if (e is MouseMoveEvent) Refresh();                       // preview follows the mouse
+            else if (e is MouseUpEvent) { ActiveDrag = null; Refresh(); } // dropped nowhere: cancel
+        }
+        if (e is MouseUpEvent) _capturedHitbox = null;
+        ResetCursorStyle(cx);
+    }
+
+    static bool SameHover(HitTest a, HitTest b)
+    {
+        if (a.HoverCount != b.HoverCount) return false;
+        for (int i = 0; i < a.HoverCount; i++) if (a.Ids[i] != b.Ids[i]) return false;
+        return true;
+    }
+
+    int FocusNode()
+    {
+        var tree = _renderedInput.Dispatch;
+        if (_focus is { } f && tree.FocusableNode(f.Id) is { } n) return n;
+        return tree.UnfocusedTarget();
+    }
+
+    void DispatchKey(PlatformInput e, App cx)
+    {
+        int node = FocusNode();
+        var tree = _renderedInput.Dispatch;
+        var path = tree.DispatchPath(node);
+
+        Keystroke? keystroke = e is KeyDownEvent kd ? kd.Keystroke : null;
+        if (keystroke is null)
+        {
+            FinishKeyDispatch(e, path, cx);
+            return;
+        }
+
+        var pending = _pending;
+        _pending = null;
+        if (pending is not null && pending.Focus != _focus?.Id) pending = null;
+        var input = pending?.Keystrokes ?? [];
+        var result = MatchKeys(input, keystroke, path);
+
+        if (result.Replay.Count > 0)
+        {
+            ReplayKeys(result.Replay, cx);
+            cx.PropagateEvent = true;
+        }
+
+        if (result.Pending.Count > 0)
+        {
+            _pending = new PendingKeystrokes { Keystrokes = result.Pending, Focus = _focus?.Id };
+            int gen = ++_pendingGeneration;
+            cx.Platform.Dispatcher.DispatchAfter(PendingInputTimeout, () => { if (gen == _pendingGeneration) FlushPendingInput(_core.Root); });
+            cx.PropagateEvent = false;
+            return;
+        }
+        _pendingGeneration++;
+
+        foreach (var b in result.Bindings)
+        {
+            if (DispatchActionOnNode(node, b.Action, cx)) return;
+            ReportUnhandledAction(b.Action);
+            if (!cx.PropagateEvent) return;
+        }
+        if (result.Bindings.Count == 0 && result.Replay.Count == 0 && input.Count == 0)
+            ReportUnmatchedKeystroke(keystroke, tree.ContextStack(path));
+        FinishKeyDispatch(e, path, cx);
+        if (cx.PropagateEvent && e is KeyDownEvent kdown) TabFallback(kdown.Keystroke, cx);
+    }
+
+    // Gpx convenience (GPUI leaves Tab to app bindings): an unhandled tab / shift-tab moves focus between tab stops.
+    void TabFallback(Keystroke k, App cx)
+    {
+        if (k.Key != "tab" || k.Modifiers.Control || k.Modifiers.Alt || k.Modifiers.Platform || k.Modifiers.Function) return;
+        if (k.Modifiers.Shift) FocusPrev(); else FocusNext();
+        cx.PropagateEvent = false;
+    }
+
+    sealed class MatchResult
+    {
+        public List<Keystroke> Pending = [];
+        public List<KeyBinding> Bindings = [];
+        public List<(Keystroke Keystroke, List<KeyBinding> Bindings)> Replay = [];
+    }
+
+    // Behavior mirrors gpui/src/key_dispatch.rs dispatch_key/replay_prefix: when a pending prefix stops matching,
+    // the longest prefix that is itself bound is replayed and the rest is re-matched.
+    MatchResult MatchKeys(List<Keystroke> pendingInput, Keystroke keystroke, List<int> path)
+    {
+        var input = new List<Keystroke>(pendingInput) { keystroke };
+        var contexts = _renderedInput.Dispatch.ContextStack(path);
+        var (bindings, isPending) = _core.Root.Keymap.BindingsForInput(input, contexts);
+        if (isPending) return new MatchResult { Pending = input };
+        if (bindings.Count > 0) return new MatchResult { Bindings = bindings };
+        if (input.Count == 1) return new MatchResult();
+        input.RemoveAt(input.Count - 1);
+        var (suffix, replay) = ReplayPrefix(input, contexts);
+        var r = MatchKeys(suffix, keystroke, path);
+        replay.AddRange(r.Replay);
+        r.Replay = replay;
+        return r;
+    }
+
+    (List<Keystroke> Suffix, List<(Keystroke, List<KeyBinding>)> Replay) ReplayPrefix(List<Keystroke> input, List<KeyContext> contexts)
+    {
+        var replay = new List<(Keystroke, List<KeyBinding>)>();
+        for (int last = input.Count - 1; last >= 0; last--)
+        {
+            var (b, _) = _core.Root.Keymap.BindingsForInput(input.GetRange(0, last + 1), contexts);
+            if (b.Count > 0)
+            {
+                replay.Add((input[last], b));
+                return (input.GetRange(last + 1, input.Count - last - 1), replay);
+            }
+        }
+        replay.Add((input[0], []));
+        return (input.GetRange(1, input.Count - 1), replay);
+    }
+
+    void FlushPendingInput(App cx)
+    {
+        var p = _pending;
+        if (p is null || p.Focus != _focus?.Id) { _pending = null; return; }
+        _pending = null;
+        var contexts = _renderedInput.Dispatch.ContextStack(_renderedInput.Dispatch.DispatchPath(FocusNode()));
+        // Replay every pending keystroke: bound prefixes dispatch their action, the rest go to key listeners / text input.
+        var replay = new List<(Keystroke, List<KeyBinding>)>();
+        var rest = p.Keystrokes;
+        while (rest.Count > 0)
+        {
+            var (suffix, r) = ReplayPrefix(rest, contexts);
+            replay.AddRange(r);
+            rest = suffix;
+        }
+        ReplayKeys(replay, cx);
+        Refresh();
+    }
+
+    void ReplayKeys(List<(Keystroke Keystroke, List<KeyBinding> Bindings)> replays, App cx)
+    {
+        int node = FocusNode();
+        var path = _renderedInput.Dispatch.DispatchPath(node);
+        foreach (var (ks, bindings) in replays)
+        {
+            cx.PropagateEvent = true;
+            bool handled = false;
+            foreach (var b in bindings)
+            {
+                DispatchActionOnNode(node, b.Action, cx);
+                if (!cx.PropagateEvent) { handled = true; break; }
+            }
+            if (handled) continue;
+            var ev = new KeyDownEvent(ks);
+            DispatchKeyDownUp(ev, path, cx);
+            if (!cx.PropagateEvent) continue;
+            if (ks.KeyChar is { Length: > 0 } text && !ks.Modifiers.Control && !ks.Modifiers.Platform && _renderedInput.InputHandler is { } h)
+                h.ReplaceTextInRange(null, text);
+        }
+    }
+
+    void FinishKeyDispatch(PlatformInput e, List<int> path, App cx)
+    {
+        DispatchKeyDownUp(e, path, cx);
+        if (!cx.PropagateEvent) return;
+        if (e is ModifiersChangedEvent mc)
+        {
+            var tree = _renderedInput.Dispatch;
+            for (int i = path.Count - 1; i >= 0; i--)
+                if (tree.Node(path[i]).ModifiersListeners is { } ls)
+                    foreach (var l in ls.ToArray()) { l(mc, this, cx); if (!cx.PropagateEvent) return; }
+        }
+    }
+
+    void DispatchKeyDownUp(PlatformInput e, List<int> path, App cx)
+    {
+        var tree = _renderedInput.Dispatch;
+        foreach (var n in path)
+            if (tree.Node(n).KeyListeners is { } ls)
+                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Capture, this, cx); if (!cx.PropagateEvent) return; }
+        for (int i = path.Count - 1; i >= 0; i--)
+            if (tree.Node(path[i]).KeyListeners is { } ls)
+                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Bubble, this, cx); if (!cx.PropagateEvent) return; }
+    }
+
+    /// <summary>Dispatches a keystroke as if typed (GPUI: dispatch_keystroke). If nothing handles it and it produces a character,
+    /// the character goes to the focused text input handler. Returns true if something consumed it.</summary>
+    public bool DispatchKeystroke(Keystroke keystroke, App cx)
+    {
+        var r = DispatchPlatformInput(new KeyDownEvent(keystroke), cx);
+        if (!r.Propagate) return true;
+        if (keystroke.KeyChar is { Length: > 0 } text && !keystroke.Modifiers.Control && !keystroke.Modifiers.Platform
+            && _renderedInput.InputHandler is { } h)
+        {
+            h.ReplaceTextInRange(null, text);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Clears a partially typed multi-keystroke binding.</summary>
+    public void ClearPendingKeystrokes() { _pending = null; _pendingGeneration++; }
+
+    // ---------------------------------------------------------------- diagnostics
+
+    /// <summary>
+    /// Prints input diagnostics to stderr: actions nobody handled (with the dispatch path) and keystrokes that have bindings
+    /// whose context never matched (with the likely fix). On when the environment variable GPX_DEBUG_INPUT=1 is set.
+    /// </summary>
+    public static bool DebugInput { get; set; } = Environment.GetEnvironmentVariable("GPX_DEBUG_INPUT") == "1";
+
+    /// <summary>Called with each diagnostic line when <see cref="DebugInput"/> is on (default: write to stderr).</summary>
+    public static Action<string> DebugInputSink { get; set; } = line => Console.Error.WriteLine(line);
+
+    /// <summary>The key-context path and focus state used for dispatch, e.g. <c>Workspace &gt; Editor mode=full (focus #3)</c>.</summary>
+    public string DescribeDispatchPath()
+    {
+        var tree = _renderedInput.Dispatch;
+        var ctx = string.Join(" > ", tree.ContextStack(tree.DispatchPath(FocusNode())).Select(c => c.ToString()).Where(s => s.Length > 0));
+        string focus = _focus is null ? "nothing focused"
+            : IsFocusRendered(_focus) ? $"focus #{_focus.Id.Value}"
+            : $"focus #{_focus.Id.Value} is not attached to any painted element";
+        return ctx.Length == 0 ? $"(no key contexts; {focus})" : $"{ctx} ({focus})";
+    }
+
+    internal void ReportUnhandledAction(IAction action)
+    {
+        if (!DebugInput) return;
+        var name = action.GetType().Name;
+        DebugInputSink($"[gpx input] action {action.Name} was dispatched but nothing handled it. Dispatch path: {DescribeDispatchPath()}. " +
+                       $"Handle it with .OnAction<{name}>(...) on the focused element or one of its ancestors, or app-wide with cx.OnAction<{name}>(...).");
+    }
+
+    void ReportUnmatchedKeystroke(Keystroke k, List<KeyContext> contexts)
+    {
+        if (!DebugInput) return;
+        var candidates = _core.Root.Keymap.Bindings.Where(b => b.Match([k]) is not null && b.Action is not NoAction).Take(4).ToList();
+        if (candidates.Count == 0) return;
+        var wants = string.Join("; ", candidates.Select(b => $"{b.Action.Name} in \"{b.Context}\""));
+        string hint = _focus is null
+            ? "Nothing is focused: call handle.Focus(window) and attach the handle with .TrackFocus(handle) on the element that sets .KeyContext(...)."
+            : !IsFocusRendered(_focus)
+                ? "The focused handle is not attached to any painted element: add .TrackFocus(handle) to the element with the .KeyContext(...)."
+                : "The focused element is not inside an element with that .KeyContext(...).";
+        DebugInputSink($"[gpx input] '{k}' has bindings ({wants}) but none match the current context path {DescribeDispatchPath()}. {hint}");
+    }
+}

@@ -1,0 +1,287 @@
+// Metal GPU context: device, pipelines, atlas textures, frame encoding, offscreen render + readback (agent A).
+#import "gpx_internal.h"
+#include <mach/mach_time.h>
+#import <ImageIO/ImageIO.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+extern const unsigned char gpx_metallib_data[];
+extern const unsigned char gpx_metallib_end[];
+extern const char gpx_metal_source[];
+
+GpxCallbacks g_gpx_cb;
+
+int32_t gpx_abi_version(void) { return GPX_ABI_VERSION; }
+void gpx_set_callbacks(const GpxCallbacks* callbacks) { if (callbacks) g_gpx_cb = *callbacks; }
+void gpx_free(void* p) { free(p); }
+
+NSString* gpx_str(const uint16_t* s, int32_t len) {
+    if (!s || len <= 0) return @"";
+    return [[NSString alloc] initWithCharacters:(const unichar*)s length:(NSUInteger)len];
+}
+
+typedef struct { float viewport[2]; float atlas_size[2]; } GpxUniforms;
+
+@implementation GpxGpu
+- (id<MTLTexture>)atlasTexture:(uint32_t)kind index:(uint32_t)index {
+    NSMutableArray* arr = kind == 0 ? self.monoTextures : self.polyTextures;
+    return index < arr.count ? arr[index] : nil;
+}
+@end
+
+static id<MTLLibrary> load_library(id<MTLDevice> device, BOOL* fromSource) {
+    NSError* err = nil;
+    size_t size = (size_t)(gpx_metallib_end - gpx_metallib_data);
+    if (size > 0) {
+        dispatch_data_t data = dispatch_data_create(gpx_metallib_data, size, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+        id<MTLLibrary> lib = [device newLibraryWithData:data error:&err];
+        if (lib) { *fromSource = NO; return lib; }
+        NSLog(@"gpx: embedded metallib failed (%@); compiling shader source at runtime", err);
+    }
+    // Fallback only: compile the embedded shader source.
+    NSString* src = [NSString stringWithUTF8String:gpx_metal_source];
+    id<MTLLibrary> lib = [device newLibraryWithSource:src options:nil error:&err];
+    if (!lib) NSLog(@"gpx: runtime shader compile failed: %@", err);
+    *fromSource = YES;
+    return lib;
+}
+
+void* gpx_gpu_create(void) {
+    @autoreleasepool {
+        id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+        if (!device) return NULL;
+        GpxGpu* gpu = [GpxGpu new];
+        gpu.device = device;
+        gpu.queue = [device newCommandQueue];
+        BOOL fromSource = NO;
+        id<MTLLibrary> lib = load_library(device, &fromSource);
+        if (!lib) return NULL;
+        gpu.libraryFromSource = fromSource;
+        NSString* names[GPX_PRIM_KINDS][2] = {
+            {@"shadow_vertex", @"shadow_fragment"}, {@"quad_vertex", @"quad_fragment"},
+            {@"underline_vertex", @"underline_fragment"}, {@"mono_vertex", @"mono_fragment"},
+            {@"poly_vertex", @"poly_fragment"}, {@"surface_vertex", @"surface_fragment"}};
+        NSMutableArray* pipes = [NSMutableArray array];
+        for (int i = 0; i < GPX_PRIM_KINDS; i++) {
+            MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
+            d.vertexFunction = [lib newFunctionWithName:names[i][0]];
+            d.fragmentFunction = [lib newFunctionWithName:names[i][1]];
+            MTLRenderPipelineColorAttachmentDescriptor* c = d.colorAttachments[0];
+            c.pixelFormat = MTLPixelFormatBGRA8Unorm;
+            c.blendingEnabled = YES;
+            c.rgbBlendOperation = MTLBlendOperationAdd;
+            c.alphaBlendOperation = MTLBlendOperationAdd;
+            c.sourceRGBBlendFactor = MTLBlendFactorOne;
+            c.sourceAlphaBlendFactor = MTLBlendFactorOne;
+            c.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+            c.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+            NSError* err = nil;
+            id<MTLRenderPipelineState> ps = [device newRenderPipelineStateWithDescriptor:d error:&err];
+            if (!ps) { NSLog(@"gpx: pipeline %@ failed: %@", names[i][0], err); return NULL; }
+            [pipes addObject:ps];
+        }
+        gpu.pipelines = pipes;
+        gpu.monoTextures = [NSMutableArray array];
+        gpu.polyTextures = [NSMutableArray array];
+        GPX_COUNT(gpu_contexts_live, 1);
+        return (__bridge_retained void*)gpu;
+    }
+}
+
+void gpx_gpu_destroy(void* gpu) { @autoreleasepool {
+    if (!gpu) return;
+    GpxGpu* g = (__bridge_transfer GpxGpu*)gpu;
+    GPX_COUNT(atlas_textures_live, -(int64_t)(g.monoTextures.count + g.polyTextures.count));
+    GPX_COUNT(gpu_contexts_live, -1);
+}}
+
+int32_t gpx_gpu_device_name(void* gpu, uint16_t* buf, int32_t cap) { @autoreleasepool {
+    GpxGpu* g = (__bridge GpxGpu*)gpu;
+    NSString* name = [NSString stringWithFormat:@"%@%@", g.device.name, g.libraryFromSource ? @" (runtime-compiled shaders)" : @""];
+    int32_t n = (int32_t)MIN((NSUInteger)cap, name.length);
+    [name getCharacters:(unichar*)buf range:NSMakeRange(0, (NSUInteger)n)];
+    return n;
+}}
+
+int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t w, int32_t h) {
+    @autoreleasepool {
+        GpxGpu* g = (__bridge GpxGpu*)gpu;
+        MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:
+            kind == 0 ? MTLPixelFormatR8Unorm : MTLPixelFormatBGRA8Unorm width:(NSUInteger)w height:(NSUInteger)h mipmapped:NO];
+        d.usage = MTLTextureUsageShaderRead;
+        d.storageMode = MTLStorageModeShared;   // Apple silicon: unified memory; also lets the CG fallback read tiles
+        id<MTLTexture> t = [g.device newTextureWithDescriptor:d];
+        if (!t) return -1;
+        // Zero-initialize so unused texels sample as transparent.
+        size_t bpp = kind == 0 ? 1 : 4;
+        void* zeros = calloc((size_t)w * (size_t)h, bpp);
+        [t replaceRegion:MTLRegionMake2D(0, 0, (NSUInteger)w, (NSUInteger)h) mipmapLevel:0 withBytes:zeros bytesPerRow:(NSUInteger)w * bpp];
+        free(zeros);
+        NSMutableArray* arr = kind == 0 ? g.monoTextures : g.polyTextures;
+        [arr addObject:t];
+        GPX_COUNT(atlas_textures_live, 1);
+        return (int32_t)arr.count - 1;
+    }
+}
+
+void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int32_t y, int32_t w, int32_t h,
+                          const uint8_t* pixels, int32_t bytes_per_row) { @autoreleasepool {
+    GpxGpu* g = (__bridge GpxGpu*)gpu;
+    id<MTLTexture> t = [g atlasTexture:(uint32_t)kind index:(uint32_t)index];
+    if (!t || w <= 0 || h <= 0) return;
+    [t replaceRegion:MTLRegionMake2D((NSUInteger)x, (NSUInteger)y, (NSUInteger)w, (NSUInteger)h) mipmapLevel:0
+           withBytes:pixels bytesPerRow:(NSUInteger)bytes_per_row];
+}}
+
+int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind) {
+    GpxGpu* g = (__bridge GpxGpu*)gpu;
+    return (int32_t)(kind == 0 ? g.monoTextures.count : g.polyTextures.count);
+}
+
+GpxFrameLayout gpx_frame_layout(const GpxFrame* f) {
+    GpxFrameLayout l = {0};
+    int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count};
+    size_t off = 0;
+    for (int k = 0; k < GPX_PRIM_KINDS; k++) {
+        l.offsets[k] = off;
+        off += (size_t)counts[k] * gpx_prim_stride(k);
+        off = (off + 255) & ~(size_t)255;
+    }
+    l.total = off > 0 ? off : 256;
+    return l;
+}
+
+void gpx_frame_copy(const GpxFrame* f, const GpxFrameLayout* l, uint8_t* dst) {
+    const void* src[GPX_PRIM_KINDS] = {f->shadows, f->quads, f->underlines, f->monos, f->polys, f->surfaces};
+    int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count};
+    for (int k = 0; k < GPX_PRIM_KINDS; k++)
+        if (counts[k] > 0 && src[k]) memcpy(dst + l->offsets[k], src[k], (size_t)counts[k] * gpx_prim_stride(k));
+}
+
+MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]) {
+    MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    double a = clear[3];
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(clear[0] * a, clear[1] * a, clear[2] * a, a);
+    return pass;
+}
+
+void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer> buf, const GpxFrameLayout* layout,
+                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces) {
+    GpxUniforms u = {{(float)width, (float)height}, {1, 1}};
+    [enc setViewport:(MTLViewport){0, 0, (double)width, (double)height, 0, 1}];
+    int lastKind = -1;
+    for (int32_t i = 0; i < batch_count; i++) {
+        const GpxBatch* b = &batches[i];
+        if (b->count <= 0 || b->kind < 0 || b->kind >= GPX_PRIM_KINDS) continue;
+        if (b->kind == GPX_PRIM_SURFACE) {
+            // One draw per sprite: each samples its own surface texture.
+            const uint8_t* base = (const uint8_t*)buf.contents + layout->offsets[GPX_PRIM_SURFACE];
+            for (int32_t j = 0; j < b->count; j++) {
+                size_t off = layout->offsets[GPX_PRIM_SURFACE] + (size_t)(b->start + j) * GPX_SIZEOF_SURFACE;
+                uint64_t sid; memcpy(&sid, base + (size_t)(b->start + j) * GPX_SIZEOF_SURFACE + 64, 8);
+                GpxSurfaceEntry* e = [surfaces entry:sid];
+                if (!e.texture) { GPX_COUNT(surface_sprites_skipped, 1); continue; }
+                if (lastKind != GPX_PRIM_SURFACE) { [enc setRenderPipelineState:gpu.pipelines[GPX_PRIM_SURFACE]]; lastKind = GPX_PRIM_SURFACE; }
+                [enc setVertexBuffer:buf offset:off atIndex:0];
+                [enc setFragmentBuffer:buf offset:off atIndex:0];
+                [enc setFragmentTexture:e.texture atIndex:0];
+                [enc setVertexBytes:&u length:sizeof(u) atIndex:1];
+                [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:1];
+                GPX_COUNT(surface_sprites_drawn, 1);
+            }
+            continue;
+        }
+        if (b->kind != lastKind) { [enc setRenderPipelineState:gpu.pipelines[(NSUInteger)b->kind]]; lastKind = b->kind; }
+        size_t off = layout->offsets[b->kind] + (size_t)b->start * gpx_prim_stride(b->kind);
+        [enc setVertexBuffer:buf offset:off atIndex:0];
+        [enc setFragmentBuffer:buf offset:off atIndex:0];
+        if (b->kind == GPX_PRIM_MONO || b->kind == GPX_PRIM_POLY) {
+            id<MTLTexture> t = [gpu atlasTexture:b->tex_kind index:b->tex_index];
+            if (!t) continue;
+            u.atlas_size[0] = (float)t.width; u.atlas_size[1] = (float)t.height;
+            [enc setFragmentTexture:t atIndex:0];
+        }
+        [enc setVertexBytes:&u length:sizeof(u) atIndex:1];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:(NSUInteger)b->count];
+    }
+}
+
+void gpx_bgra_to_rgba_straight(const uint8_t* src, size_t src_stride, uint8_t* dst, int32_t w, int32_t h) {
+    for (int32_t y = 0; y < h; y++) {
+        const uint8_t* s = src + (size_t)y * src_stride;
+        uint8_t* d = dst + (size_t)y * (size_t)w * 4;
+        for (int32_t x = 0; x < w; x++, s += 4, d += 4) {
+            uint8_t b = s[0], g = s[1], r = s[2], a = s[3];
+            if (a == 0) { d[0] = d[1] = d[2] = d[3] = 0; continue; }
+            if (a == 255) { d[0] = r; d[1] = g; d[2] = b; d[3] = 255; continue; }
+            d[0] = (uint8_t)MIN(255, (r * 255 + a / 2) / a);
+            d[1] = (uint8_t)MIN(255, (g * 255 + a / 2) / a);
+            d[2] = (uint8_t)MIN(255, (b * 255 + a / 2) / a);
+            d[3] = a;
+        }
+    }
+}
+
+int32_t gpx_gpu_render_offscreen(void* gpu, const GpxFrame* frame, uint8_t* out_rgba, GpxFrameStats* stats) {
+    @autoreleasepool {
+        GpxGpu* g = (__bridge GpxGpu*)gpu;
+        if (!g || frame->width <= 0 || frame->height <= 0) return 0;
+        uint64_t t0 = mach_absolute_time();
+        MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+            width:(NSUInteger)frame->width height:(NSUInteger)frame->height mipmapped:NO];
+        d.usage = MTLTextureUsageRenderTarget;
+        d.storageMode = MTLStorageModePrivate;
+        id<MTLTexture> target = [g.device newTextureWithDescriptor:d];
+        GpxFrameLayout layout = gpx_frame_layout(frame);
+        id<MTLBuffer> buf = [g.device newBufferWithLength:layout.total options:MTLResourceStorageModeShared];
+        gpx_frame_copy(frame, &layout, (uint8_t*)buf.contents);
+        size_t stride = (size_t)frame->width * 4;
+        id<MTLBuffer> readback = [g.device newBufferWithLength:stride * (size_t)frame->height options:MTLResourceStorageModeShared];
+        id<MTLCommandBuffer> cb = [g.queue commandBuffer];
+        id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:gpx_pass(target, frame->clear)];
+        gpx_encode_frame(g, enc, buf, &layout, frame->batches, frame->batch_count, frame->width, frame->height,
+                         (__bridge GpxSurfaceHost*)frame->surface_host);
+        [enc endEncoding];
+        id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+        [blit copyFromTexture:target sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
+                   sourceSize:MTLSizeMake((NSUInteger)frame->width, (NSUInteger)frame->height, 1)
+                     toBuffer:readback destinationOffset:0 destinationBytesPerRow:stride destinationBytesPerImage:stride * (size_t)frame->height];
+        [blit endEncoding];
+        uint64_t t1 = mach_absolute_time();
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) { NSLog(@"gpx: offscreen command buffer failed: %@", cb.error); return 0; }
+        if (out_rgba) gpx_bgra_to_rgba_straight((const uint8_t*)readback.contents, stride, out_rgba, frame->width, frame->height);
+        if (stats) {
+            mach_timebase_info_data_t tb; mach_timebase_info(&tb);
+            stats->gpu_start = cb.GPUStartTime; stats->gpu_end = cb.GPUEndTime;
+            stats->cpu_encode_ms = (double)(t1 - t0) * tb.numer / tb.denom / 1e6;
+            stats->frames_presented = 1; stats->frames_requested = 0;
+            stats->drawable_w = frame->width; stats->drawable_h = frame->height;
+        }
+        return 1;
+    }
+}
+
+int32_t gpx_cg_render(void* gpu, const GpxFrame* frame, uint8_t* out_rgba) {
+    @autoreleasepool { return gpx_cg_render_into((__bridge GpxGpu*)gpu, frame, out_rgba, 1); }
+}
+
+int32_t gpx_write_png(const uint16_t* path, int32_t len, const uint8_t* rgba, int32_t w, int32_t h) {
+    @autoreleasepool {
+        NSURL* url = [NSURL fileURLWithPath:gpx_str(path, len)];
+        CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CFDataRef data = CFDataCreate(NULL, rgba, (CFIndex)w * h * 4);
+        CGDataProviderRef dp = CGDataProviderCreateWithCFData(data);
+        CGImageRef img = CGImageCreate((size_t)w, (size_t)h, 8, 32, (size_t)w * 4, cs,
+                                       (CGBitmapInfo)kCGImageAlphaLast | kCGBitmapByteOrder32Big, dp, NULL, false, kCGRenderingIntentDefault);
+        CGImageDestinationRef dst = CGImageDestinationCreateWithURL((__bridge CFURLRef)url, (__bridge CFStringRef)UTTypePNG.identifier, 1, NULL);
+        int32_t ok = 0;
+        if (dst && img) { CGImageDestinationAddImage(dst, img, NULL); ok = CGImageDestinationFinalize(dst) ? 1 : 0; }
+        if (dst) CFRelease(dst);
+        CGImageRelease(img); CGDataProviderRelease(dp); CFRelease(data); CGColorSpaceRelease(cs);
+        return ok;
+    }
+}

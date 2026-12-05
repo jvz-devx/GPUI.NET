@@ -1,0 +1,56 @@
+// Lengths (GPUI: Length / DefiniteLength / AbsoluteLength, px(), rems(), relative(); gpui/src/geometry.rs).
+namespace Gpx;
+
+public enum LengthKind { Auto, Px, Rems, Fraction }
+
+/// <summary>
+/// A CSS-like length: Auto, logical pixels, rems (multiples of the window rem size) or a fraction of the parent
+/// (1 = 100%). Floats convert implicitly to pixels.
+/// </summary>
+public readonly record struct Length(LengthKind Kind, float Value)
+{
+    public static readonly Length Auto = new(LengthKind.Auto, 0);
+    public static readonly Length Zero = new(LengthKind.Px, 0);
+    public static readonly Length Full = new(LengthKind.Fraction, 1);
+    public static Length Px(float px) => new(LengthKind.Px, px);
+    public static Length Rems(float rems) => new(LengthKind.Rems, rems);
+    /// <summary>Fraction of the containing block (1 = 100%).</summary>
+    public static Length Fraction(float f) => new(LengthKind.Fraction, f);
+    public static implicit operator Length(float px) => Px(px);
+    public static implicit operator Length(int px) => Px(px);
+    public bool IsAuto => Kind == LengthKind.Auto;
+    public bool IsFraction => Kind == LengthKind.Fraction;
+
+    /// <summary>Resolves to logical px. Auto → null; Fraction → null when percentBase is null.</summary>
+    public float? Resolve(float remSize, float? percentBase) => Kind switch
+    {
+        LengthKind.Px => Value,
+        LengthKind.Rems => Value * remSize,
+        LengthKind.Fraction => percentBase is { } b ? Value * b : null,
+        _ => null,
+    };
+
+    /// <summary>Resolves to px treating Auto as 0 and Fraction relative to percentBase (default 0).</summary>
+    public float ResolveAbsolute(float remSize, float percentBase = 0) => Resolve(remSize, percentBase) ?? 0;
+
+    public Length Negate() => this with { Value = -Value };
+
+    public override string ToString() => Kind switch
+    {
+        LengthKind.Auto => "auto",
+        LengthKind.Px => $"{Value}px",
+        LengthKind.Rems => $"{Value}rem",
+        _ => $"{Value * 100}%",
+    };
+}
+
+/// <summary>Unit constructors mirroring GPUI's px(), rems(), relative(), auto().</summary>
+public static class Units
+{
+    public static Length Px(float v) => Length.Px(v);
+    public static Length Rems(float v) => Length.Rems(v);
+    /// <summary>Fraction of the parent (1 = 100%).</summary>
+    public static Length Relative(float f) => Length.Fraction(f);
+    public static Length Percent(float p) => Length.Fraction(p / 100f);
+    public static Length Auto => Length.Auto;
+}

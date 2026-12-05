@@ -1,0 +1,62 @@
+// Owner: agent C. Key bindings (GPUI: KeyBinding, gpui/src/keymap/binding.rs). Clean-room implementation.
+namespace Gpx;
+
+/// <summary>
+/// Binds a keystroke sequence to an action, optionally only inside a key context.
+/// <code>new KeyBinding("cmd-shift-z", new Redo(), "Editor")</code>, multi-stroke: <c>new KeyBinding("g g", new Top())</c>.
+/// </summary>
+public sealed class KeyBinding
+{
+    public IReadOnlyList<Keystroke> Keystrokes { get; }
+    public IAction Action { get; }
+    /// <summary>The predicate source text, or null for a global binding.</summary>
+    public string? Context { get; }
+    public KeyBindingContextPredicate? Predicate { get; }
+
+    /// <summary>Parses keystrokes ("cmd-k left", space-separated) and the optional context predicate. Throws FormatException.</summary>
+    public KeyBinding(string keystrokes, IAction action, string? context = null)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var parts = keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) throw new FormatException("empty keystroke sequence");
+        var list = new Keystroke[parts.Length];
+        for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i]);
+        Keystrokes = list;
+        Action = action;
+        Context = string.IsNullOrWhiteSpace(context) ? null : context;
+        Predicate = Context is null ? null : KeyBindingContextPredicate.Parse(Context);
+    }
+
+    /// <summary>null = no match; false = complete match; true = typed is a strict prefix (more keystrokes needed).</summary>
+    public bool? Match(IReadOnlyList<Keystroke> typed)
+    {
+        if (typed.Count > Keystrokes.Count) return null;
+        for (int i = 0; i < typed.Count; i++)
+            if (!KeystrokeMatching.Matches(typed[i], Keystrokes[i])) return null;
+        return Keystrokes.Count > typed.Count;
+    }
+
+    public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";
+}
+
+/// <summary>Keystroke comparison used by binding resolution.</summary>
+public static class KeystrokeMatching
+{
+    /// <summary>
+    /// A typed keystroke matches a binding keystroke when key and modifiers are equal, or when the character the typed key
+    /// produced equals the binding key with shift ignored (so "?" matches a shift-/ press whose KeyChar is "?").
+    /// </summary>
+    public static bool Matches(Keystroke typed, Keystroke target)
+    {
+        if (typed.Modifiers == target.Modifiers && string.Equals(typed.Key, target.Key, StringComparison.Ordinal)) return true;
+        if (typed.KeyChar is { Length: > 0 } ch && ch == target.Key && !target.Modifiers.Shift)
+        {
+            var m = typed.Modifiers with { Shift = false };
+            return m == target.Modifiers;
+        }
+        return false;
+    }
+
+    /// <summary>True for keystrokes that are only a modifier key ("shift", "control", "alt", "platform", "function").</summary>
+    public static bool IsModifierKey(this Keystroke k) => k.Key is "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn";
+}

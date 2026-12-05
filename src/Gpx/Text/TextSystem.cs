@@ -1,0 +1,556 @@
+// Core text system over IPlatformTextSystem (GPUI: TextSystem / WindowTextSystem / LineLayoutCache / LineWrapper;
+// gpui/src/text_system.rs, text_system/line_layout.rs, text_system/line_wrapper.rs). Behavior mirrored, code our own.
+using System.Globalization;
+using System.Text;
+
+namespace Gpx;
+
+/// <summary>Font resolution, shaping cache (frame-to-frame reuse), line wrapping and truncation.</summary>
+public sealed class TextSystem
+{
+    readonly IPlatformTextSystem _platform;
+    readonly Dictionary<Font, FontId> _fonts = new();
+    readonly Dictionary<FontId, FontMetrics> _metrics = new();
+    readonly Dictionary<RenderGlyphParams, IntBounds> _rasterBounds = new();
+    Dictionary<LineKey, LineLayout> _current = new(), _previous = new();
+
+    public TextSystem(IPlatformTextSystem platform) { _platform = platform; }
+    public IPlatformTextSystem Platform => _platform;
+
+    /// <summary>Number of LineLayout cache hits/misses since creation (tests, benchmarks).</summary>
+    public long CacheHits { get; private set; }
+    public long CacheMisses { get; private set; }
+
+    public FontId ResolveFont(Font font)
+    {
+        if (_fonts.TryGetValue(font, out var id)) return id;
+        id = _platform.ResolveFont(font);
+        _fonts[font] = id;
+        return id;
+    }
+
+    public FontMetrics Metrics(FontId font)
+    {
+        if (_metrics.TryGetValue(font, out var m)) return m;
+        return _metrics[font] = _platform.GetFontMetrics(font);
+    }
+
+    public float Ascent(FontId font, float fontSize) => Metrics(font).AscentPx(fontSize);
+    public float Descent(FontId font, float fontSize) => Metrics(font).DescentPx(fontSize);
+
+    internal IntBounds RasterBounds(in RenderGlyphParams p)
+    {
+        if (_rasterBounds.TryGetValue(p, out var b)) return b;
+        return _rasterBounds[p] = _platform.GlyphRasterBounds(p);
+    }
+
+    readonly record struct LineKey(string Text, float FontSize, string Runs);
+
+    static string RunsKey(ReadOnlySpan<FontRun> runs)
+    {
+        var sb = new StringBuilder(runs.Length * 6);
+        foreach (var r in runs) sb.Append(r.Length).Append(':').Append(r.FontId.Value).Append(';');
+        return sb.ToString();
+    }
+
+    /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
+    /// survive into the next frame (GPUI: LineLayoutCache current/previous frame).</summary>
+    public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
+    {
+        var key = new LineKey(text, fontSize, RunsKey(runs));
+        if (_current.TryGetValue(key, out var l)) { CacheHits++; return l; }
+        if (_previous.Remove(key, out l)) { CacheHits++; _current[key] = l; return l; }
+        CacheMisses++;
+        l = text.Length == 0 && runs.Length > 0
+            ? LineLayout.Empty(fontSize, Ascent(runs[0].FontId, fontSize), Descent(runs[0].FontId, fontSize))
+            : _platform.LayoutLine(text, fontSize, runs);
+        _current[key] = l;
+        return l;
+    }
+
+    /// <summary>Called once per drawn frame: layouts not used in the last two frames are evicted.</summary>
+    public void FinishFrame()
+    {
+        (_previous, _current) = (_current, _previous);
+        _current.Clear();
+    }
+
+    FontRun[] ToFontRuns(string text, IReadOnlyList<TextRun> runs)
+    {
+        var list = new List<FontRun>(runs.Count);
+        int total = 0;
+        foreach (var r in runs)
+        {
+            if (r.Length <= 0) continue;
+            int len = Math.Min(r.Length, text.Length - total);
+            if (len <= 0) break;
+            var id = ResolveFont(r.Font);
+            if (list.Count > 0 && list[^1].FontId == id) list[^1] = new FontRun(list[^1].Length + len, id);
+            else list.Add(new FontRun(len, id));
+            total += len;
+        }
+        if (total < text.Length)
+        {
+            var id = list.Count > 0 ? list[^1].FontId : ResolveFont(runs.Count > 0 ? runs[^1].Font : new Font(Font.SystemUi));
+            if (list.Count > 0) list[^1] = new FontRun(list[^1].Length + text.Length - total, id);
+            else list.Add(new FontRun(text.Length - total, id));
+        }
+        return list.ToArray();
+    }
+
+    /// <summary>Shapes a single line (newlines are not interpreted). Runs must cover the text (GPUI: shape_line).</summary>
+    public ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs)
+    {
+        var fontRuns = ToFontRuns(text, runs);
+        var layout = LayoutLine(text, fontSize, fontRuns);
+        return new ShapedLine(text, layout, ToDecorations(text.Length, runs));
+    }
+
+    static DecorationRun[] ToDecorations(int length, IReadOnlyList<TextRun> runs)
+    {
+        var list = new List<DecorationRun>(runs.Count);
+        int total = 0;
+        foreach (var r in runs)
+        {
+            int len = Math.Min(r.Length, length - total);
+            if (len <= 0) continue;
+            list.Add(new DecorationRun(len, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
+            total += len;
+        }
+        if (total < length && runs.Count > 0)
+        {
+            var r = runs[^1];
+            list.Add(new DecorationRun(length - total, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough));
+        }
+        return list.ToArray();
+    }
+
+    /// <summary>
+    /// Shapes text that may contain newlines and wraps each paragraph at wrapWidth (null = no wrapping)
+    /// (GPUI: shape_text). maxLines limits the total number of visual lines (extra lines are dropped).
+    /// </summary>
+    public WrappedLine[] ShapeText(string text, float fontSize, IReadOnlyList<TextRun> runs, float? wrapWidth, int? maxLines = null)
+    {
+        var result = new List<WrappedLine>();
+        int start = 0, runIx = 0, runOffset = 0;
+        int linesLeft = maxLines ?? int.MaxValue;
+        while (true)
+        {
+            int nl = text.IndexOf('\n', start);
+            int end = nl < 0 ? text.Length : nl;
+            var paragraph = text.Substring(start, end - start);
+            // Slice runs for [start, end).
+            var pruns = new List<TextRun>();
+            int need = end - start;
+            while (need > 0 && runIx < runs.Count)
+            {
+                var r = runs[runIx];
+                int avail = r.Length - runOffset;
+                int take = Math.Min(avail, need);
+                if (take > 0) pruns.Add(r with { Length = take });
+                need -= take; runOffset += take;
+                if (runOffset >= r.Length) { runIx++; runOffset = 0; }
+            }
+            if (pruns.Count == 0 && runs.Count > 0) pruns.Add(runs[Math.Min(runIx, runs.Count - 1)] with { Length = paragraph.Length });
+            var shaped = ShapeLine(paragraph, fontSize, pruns);
+            var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww) : [];
+            var wl = new WrappedLine(shaped, boundaries);
+            if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray(), truncatedAtLine: linesLeft);
+            result.Add(wl);
+            linesLeft -= wl.LineCount;
+            if (nl < 0 || linesLeft <= 0) break;
+            // Consume the newline from runs.
+            start = nl + 1;
+            if (runIx < runs.Count) { runOffset++; if (runOffset >= runs[runIx].Length) { runIx++; runOffset = 0; } }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// Truncates text so that its shaped width plus the ellipsis fits maxWidth (GPUI: LineWrapper::truncate_line).
+    /// Truncation happens at grapheme-cluster boundaries. Returns the input when it already fits.
+    /// </summary>
+    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side)
+    {
+        if (side == TruncateSide.End) return TruncateLine(text, fontSize, runs, maxWidth, ellipsis);
+        var shaped = ShapeLine(text, fontSize, runs);
+        if (shaped.Width <= maxWidth + 0.01f) return (text, runs.ToList());
+        var bounds = new List<int>();
+        foreach (var b in LineWrapper.GraphemeStarts(text)) bounds.Add(b);
+        bounds.Add(text.Length);
+        float total = shaped.XForIndex(text.Length);
+        var ell = ShapeLine(ellipsis, fontSize, [(runs.Count > 0 ? runs[0] : default) with { Length = ellipsis.Length }]);
+        float limit = maxWidth - ell.Width;
+        int prefixEnd = 0;
+        if (side == TruncateSide.Middle)
+            foreach (var b in bounds) { if (shaped.XForIndex(b) > limit / 2 + 0.01f) break; prefixEnd = b; }
+        float rest = limit - shaped.XForIndex(prefixEnd);
+        int suffixStart = text.Length;
+        for (int i = bounds.Count - 1; i >= 0; i--)
+        {
+            int b = bounds[i];
+            if (b < prefixEnd) break;
+            if (total - shaped.XForIndex(b) > rest + 0.01f) break;
+            suffixStart = b;
+        }
+        var outRuns = SliceRuns(runs, 0, prefixEnd);
+        // The ellipsis takes the style of the text it replaces next to (last kept prefix run, else the first suffix run).
+        var styleFrom = outRuns.Count > 0 ? outRuns[^1] : SliceRuns(runs, suffixStart, text.Length) is { Count: > 0 } sr ? sr[0] : runs.Count > 0 ? runs[0] : default;
+        var ellRun = styleFrom with { Length = ellipsis.Length };
+        outRuns.Add(ellRun);
+        outRuns.AddRange(SliceRuns(runs, suffixStart, text.Length));
+        return (text[..prefixEnd] + ellipsis + text[suffixStart..], outRuns);
+    }
+
+    static List<TextRun> SliceRuns(IReadOnlyList<TextRun> runs, int start, int end)
+    {
+        var res = new List<TextRun>();
+        int pos = 0;
+        foreach (var r in runs)
+        {
+            int s = Math.Max(pos, start), e = Math.Min(pos + r.Length, end);
+            if (e > s) res.Add(r with { Length = e - s });
+            pos += r.Length;
+            if (pos >= end) break;
+        }
+        return res;
+    }
+
+    /// <summary>Cuts the end of a single line so it fits maxWidth, appending ellipsis (GPUI: TextOverflow::Truncate).</summary>
+    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis)
+    {
+        var shaped = ShapeLine(text, fontSize, runs);
+        if (shaped.Width <= maxWidth + 0.01f) return (text, runs.ToList());
+        var lastRun = runs.Count > 0 ? runs[^1] : default;
+        var ell = ShapeLine(ellipsis, fontSize, [lastRun with { Length = ellipsis.Length }]);
+        float limit = maxWidth - ell.Width;
+        int cut = 0;
+        foreach (var boundary in LineWrapper.GraphemeStarts(text))
+        {
+            if (boundary == 0) continue;
+            if (shaped.XForIndex(boundary) > limit + 0.01f) break;
+            cut = boundary;
+        }
+        if (shaped.XForIndex(text.Length) <= limit + 0.01f) cut = text.Length;
+        var outRuns = new List<TextRun>();
+        int remaining = cut;
+        foreach (var r in runs)
+        {
+            if (remaining <= 0) break;
+            int take = Math.Min(r.Length, remaining);
+            outRuns.Add(r with { Length = take });
+            remaining -= take;
+        }
+        var ellRun = (outRuns.Count > 0 ? outRuns[^1] : lastRun) with { Length = ellipsis.Length };
+        outRuns.Add(ellRun);
+        return (text[..cut] + ellipsis, outRuns);
+    }
+}
+
+/// <summary>Color/decoration for a range of a shaped line.</summary>
+public readonly record struct DecorationRun(int Length, Rgba Color, Rgba? BackgroundColor, UnderlineStyle? Underline, StrikethroughStyle? Strikethrough);
+
+/// <summary>A flattened glyph of a shaped line.</summary>
+public readonly record struct LineGlyph(FontId FontId, GlyphId GlyphId, float X, float Y, int Index, bool IsEmoji);
+
+/// <summary>A single shaped line with decorations (GPUI: ShapedLine). Indices are UTF-16 offsets.</summary>
+public sealed class ShapedLine
+{
+    public ShapedLine(string text, LineLayout layout, DecorationRun[] decorations)
+    {
+        Text = text; Layout = layout; Decorations = decorations;
+        var glyphs = new List<LineGlyph>();
+        foreach (var run in layout.Runs)
+            foreach (var g in run.Glyphs)
+                glyphs.Add(new LineGlyph(run.FontId, g.Id, g.Position.X, g.Position.Y, g.Index, g.IsEmoji));
+        glyphs.Sort((a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.X.CompareTo(b.X));
+        Glyphs = glyphs.ToArray();
+    }
+    public string Text { get; }
+    public LineLayout Layout { get; }
+    public DecorationRun[] Decorations { get; }
+    /// <summary>Glyphs in logical (UTF-16 index) order.</summary>
+    public LineGlyph[] Glyphs { get; }
+    public float Width => Layout.Width;
+    public int Length => Text.Length;
+    public float Ascent => Layout.Ascent;
+    public float Descent => Layout.Descent;
+
+    /// <summary>X offset of the caret before UTF-16 index (GPUI: x_for_index). Indices past the end give Width.</summary>
+    public float XForIndex(int index)
+    {
+        foreach (var g in Glyphs) if (g.Index >= index) return g.X;
+        return Width;
+    }
+
+    /// <summary>UTF-16 index of the glyph cluster under x, or null when x is outside the line (GPUI: index_for_x).</summary>
+    public int? IndexForX(float x)
+    {
+        if (x < 0 || x >= Width) return null;
+        for (int i = 0; i < Glyphs.Length; i++)
+        {
+            float right = i + 1 < Glyphs.Length ? Glyphs[i + 1].X : Width;
+            if (x >= Glyphs[i].X && x < right) return Glyphs[i].Index;
+        }
+        return null;
+    }
+
+    /// <summary>The caret index closest to x, including the end of the line (GPUI: closest_index_for_x).</summary>
+    public int ClosestIndexForX(float x)
+    {
+        int best = Length; float bestD = MathF.Abs(Width - x);
+        foreach (var g in Glyphs)
+        {
+            float d = MathF.Abs(g.X - x);
+            if (d < bestD) { bestD = d; best = g.Index; }
+        }
+        return best;
+    }
+
+    internal DecorationRun DecorationAt(int index, out int runStart, out int runEnd)
+    {
+        int s = 0;
+        foreach (var d in Decorations)
+        {
+            if (index < s + d.Length) { runStart = s; runEnd = s + d.Length; return d; }
+            s += d.Length;
+        }
+        runStart = s; runEnd = s;
+        return Decorations.Length > 0 ? Decorations[^1] : new DecorationRun(0, Rgba.Black, null, null, null);
+    }
+
+    /// <summary>Paints the line with its top-left at origin; the baseline is vertically centered in lineHeight.</summary>
+    public void Paint(Point origin, float lineHeight, Window window, App cx)
+        => PaintSegment(origin, lineHeight, 0, Length, 0, window);
+
+    /// <summary>Paints the glyphs with indices in [start, end) shifted left by startX.</summary>
+    internal void PaintSegment(Point origin, float lineHeight, int start, int end, float startX, Window window)
+    {
+        float padTop = (lineHeight - Layout.Ascent - Layout.Descent) / 2;
+        float baseline = origin.Y + padTop + Layout.Ascent;
+        float fontSize = Layout.FontSize;
+        // Backgrounds, underlines and strikethroughs per decoration run (clipped to the segment).
+        int ds = 0;
+        foreach (var d in Decorations)
+        {
+            int rs = Math.Max(ds, start), re = Math.Min(ds + d.Length, end);
+            ds += d.Length;
+            if (rs >= re) continue;
+            float x0 = origin.X + XForIndex(rs) - startX, x1 = origin.X + XForIndex(re) - startX;
+            if (re == end && end == Length) x1 = origin.X + Width - startX;
+            if (d.BackgroundColor is { } bg && !bg.IsTransparent)
+                window.PaintQuad(new PaintQuad(new Bounds(x0, origin.Y, x1 - x0, lineHeight), Corners.Zero, bg, Edges.Zero, Rgba.Transparent));
+            if (d.Underline is { } u)
+                window.PaintUnderline(new Point(x0, baseline + Layout.Descent * 0.618f), x1 - x0, u, d.Color);
+            if (d.Strikethrough is { } st)
+                window.PaintStrikethrough(new Point(x0, baseline - Layout.Ascent * 0.35f), x1 - x0, st, d.Color);
+        }
+        foreach (var g in Glyphs)
+        {
+            if (g.Index < start || g.Index >= end) continue;
+            var p = new Point(origin.X + g.X - startX, baseline + g.Y);
+            if (g.IsEmoji) window.PaintEmoji(p, g.FontId, g.GlyphId, fontSize);
+            else window.PaintGlyph(p, g.FontId, g.GlyphId, fontSize, DecorationAt(g.Index, out _, out _).Color);
+        }
+    }
+}
+
+/// <summary>A paragraph line split into visual lines at wrap boundaries (GPUI: WrappedLine).</summary>
+public sealed class WrappedLine
+{
+    readonly int[] _boundaries; // UTF-16 index where each wrapped visual line (after the first) starts
+    readonly int? _truncatedAt;
+
+    public WrappedLine(ShapedLine unwrapped, int[] boundaries, int? truncatedAtLine = null)
+    {
+        Unwrapped = unwrapped; _boundaries = boundaries; _truncatedAt = truncatedAtLine;
+    }
+    public ShapedLine Unwrapped { get; }
+    public string Text => Unwrapped.Text;
+    public int Length => Unwrapped.Length;
+    public IReadOnlyList<int> WrapBoundaries => _boundaries;
+    public int LineCount => _boundaries.Length + 1;
+
+    /// <summary>[start, end) UTF-16 range and x-range of visual line i.</summary>
+    public (int Start, int End, float StartX, float EndX) Segment(int i)
+    {
+        int s = i == 0 ? 0 : _boundaries[i - 1];
+        int e = i < _boundaries.Length ? _boundaries[i] : (_truncatedAt is not null && i == LineCount - 1 ? NextEnd(s) : Length);
+        float sx = Unwrapped.XForIndex(s);
+        float ex = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
+        return (s, e, sx, ex);
+    }
+    int NextEnd(int s) => Length;
+
+    /// <summary>Visual width of segment i without trailing whitespace.</summary>
+    public float SegmentWidth(int i)
+    {
+        var (s, e, sx, ex) = Segment(i);
+        int te = e;
+        while (te > s && char.IsWhiteSpace(Text[te - 1])) te--;
+        float tx = te >= Length ? Unwrapped.Width : Unwrapped.XForIndex(te);
+        return MathF.Max(0, tx - sx);
+    }
+
+    /// <summary>Widest visual line (trailing whitespace excluded).</summary>
+    public float Width
+    {
+        get { float w = 0; for (int i = 0; i < LineCount; i++) w = MathF.Max(w, SegmentWidth(i)); return w; }
+    }
+
+    public Size Size(float lineHeight) => new(Width, LineCount * lineHeight);
+
+    /// <summary>Caret position (top-left of the caret's line) for a UTF-16 index (GPUI: position_for_index).</summary>
+    public Point? PositionForIndex(int index, float lineHeight)
+    {
+        if (index < 0 || index > Length) return null;
+        for (int i = 0; i < LineCount; i++)
+        {
+            var (s, e, sx, _) = Segment(i);
+            bool last = i == LineCount - 1;
+            if (index >= s && (index < e || last && index <= e))
+                return new Point(Unwrapped.XForIndex(index) - sx, i * lineHeight);
+        }
+        return null;
+    }
+
+    /// <summary>UTF-16 index of the glyph at a position (relative to the paragraph origin), or null (GPUI: index_for_position).</summary>
+    public int? IndexForPosition(Point p, float lineHeight)
+    {
+        int line = (int)MathF.Floor(p.Y / lineHeight);
+        if (line < 0 || line >= LineCount) return null;
+        var (s, e, sx, ex) = Segment(line);
+        float x = p.X + sx;
+        if (x < sx || x >= ex) return null;
+        var idx = Unwrapped.IndexForX(x);
+        return idx is { } v && v >= s && v < e ? v : null;
+    }
+
+    /// <summary>Closest caret index to a position, clamped to the paragraph (GPUI: closest_index_for_position).</summary>
+    public int ClosestIndexForPosition(Point p, float lineHeight)
+    {
+        int line = Math.Clamp((int)MathF.Floor(p.Y / lineHeight), 0, LineCount - 1);
+        var (s, e, sx, _) = Segment(line);
+        float x = p.X + sx;
+        int best = s; float bestD = float.MaxValue;
+        foreach (var g in Unwrapped.Glyphs)
+        {
+            if (g.Index < s || g.Index >= e) continue;
+            float d = MathF.Abs(g.X - x);
+            if (d < bestD) { bestD = d; best = g.Index; }
+        }
+        float endX = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
+        if (MathF.Abs(endX - x) < bestD)
+        {
+            // End of a wrapped visual line maps to the position before the trailing boundary.
+            best = e;
+            if (line < LineCount - 1 && e > s) best = e - (char.IsLowSurrogate(Text[e - 1]) && e - 2 >= s ? 2 : 1);
+        }
+        return best;
+    }
+
+    /// <summary>Paints all visual lines. alignWidth is the box width used for center/right alignment.</summary>
+    public void Paint(Point origin, float lineHeight, TextAlign align, float? alignWidth, Window window, App cx)
+    {
+        for (int i = 0; i < LineCount; i++)
+        {
+            var (s, e, sx, _) = Segment(i);
+            float dx = 0;
+            if (align != TextAlign.Left && alignWidth is { } aw)
+            {
+                float w = SegmentWidth(i);
+                dx = align == TextAlign.Center ? (aw - w) / 2 : aw - w;
+            }
+            Unwrapped.PaintSegment(new Point(origin.X + dx, origin.Y + i * lineHeight), lineHeight, s, e, sx, window);
+        }
+    }
+}
+
+/// <summary>
+/// Line breaking (GPUI: LineWrapper): break opportunities after whitespace, after a hyphen, and between CJK characters;
+/// a word longer than the line breaks at grapheme-cluster boundaries, never inside a cluster.
+/// </summary>
+public static class LineWrapper
+{
+    /// <summary>UTF-16 start offsets of every grapheme cluster (text elements) in text.</summary>
+    public static IEnumerable<int> GraphemeStarts(string text)
+    {
+        var e = StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext()) yield return e.ElementIndex;
+    }
+
+    public static bool IsCjk(int cp) =>
+        cp is >= 0x1100 and <= 0x11FF or >= 0x2E80 and <= 0x9FFF or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7FF
+        or >= 0xF900 and <= 0xFAFF or >= 0xFE30 and <= 0xFE4F or >= 0xFF00 and <= 0xFFEF or >= 0x20000 and <= 0x3FFFF;
+
+    /// <summary>Width of the widest unbreakable segment (min-content width; trailing whitespace excluded).</summary>
+    public static float MinContentWidth(string text, ShapedLine shaped)
+    {
+        if (text.Length == 0) return 0;
+        var starts = GraphemeStarts(text).ToArray();
+        float best = 0, segStartX = 0, lastNonSpaceRight = 0;
+        for (int ci = 0; ci < starts.Length; ci++)
+        {
+            int idx = starts[ci];
+            int next = ci + 1 < starts.Length ? starts[ci + 1] : text.Length;
+            int cp = CodePointAt(text, idx);
+            bool isSpace = char.IsWhiteSpace(text[idx]);
+            if (ci > 0)
+            {
+                int prevIdx = starts[ci - 1];
+                int prevCp = CodePointAt(text, prevIdx);
+                bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
+                if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp))
+                {
+                    best = MathF.Max(best, lastNonSpaceRight - segStartX);
+                    segStartX = shaped.XForIndex(idx);
+                    lastNonSpaceRight = segStartX;
+                }
+            }
+            float right = next >= text.Length ? shaped.Width : shaped.XForIndex(next);
+            if (!isSpace) lastNonSpaceRight = right;
+        }
+        return MathF.Max(best, lastNonSpaceRight - segStartX);
+    }
+
+    /// <summary>Computes wrap boundaries (start index of each visual line after the first) for a shaped line.</summary>
+    public static int[] WrapBoundaries(string text, ShapedLine shaped, float wrapWidth)
+    {
+        if (text.Length == 0 || shaped.Width <= wrapWidth) return [];
+        var starts = GraphemeStarts(text).ToArray();
+        var result = new List<int>();
+        float lineStartX = 0;
+        int lineStartCluster = 0;
+        int lastCandidate = -1; // cluster index where a new line may start
+        for (int ci = 0; ci < starts.Length; ci++)
+        {
+            int idx = starts[ci];
+            int next = ci + 1 < starts.Length ? starts[ci + 1] : text.Length;
+            int cp = CodePointAt(text, idx);
+            bool isSpace = char.IsWhiteSpace(text[idx]);
+            if (ci > lineStartCluster)
+            {
+                int prevIdx = starts[ci - 1];
+                int prevCp = CodePointAt(text, prevIdx);
+                bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
+                if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp)) lastCandidate = ci;
+            }
+            float right = next >= text.Length ? shaped.Width : shaped.XForIndex(next);
+            if (!isSpace && right - lineStartX > wrapWidth + 0.01f && ci > lineStartCluster)
+            {
+                int breakAt = lastCandidate > lineStartCluster ? lastCandidate : ci;
+                result.Add(starts[breakAt]);
+                lineStartCluster = breakAt;
+                lineStartX = shaped.XForIndex(starts[breakAt]);
+                lastCandidate = -1;
+                ci = breakAt; // re-scan from the new line start
+                continue;
+            }
+        }
+        return result.ToArray();
+    }
+
+    /// <summary>Unicode scalar at UTF-16 index i (lone surrogates are returned as-is).</summary>
+    public static int CodePointAt(string s, int i)
+        => char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? char.ConvertToUtf32(s[i], s[i + 1]) : s[i];
+}

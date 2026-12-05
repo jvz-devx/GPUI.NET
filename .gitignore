@@ -1,0 +1,6 @@
+artifacts/
+bin/
+obj/
+out/
+*.dSYM/
+.DS_Store

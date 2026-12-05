@@ -1,0 +1,135 @@
+// The general-purpose container element (GPUI: div() in gpui/src/elements/div.rs). Styling via Styled extension
+// methods, children via ParentElement extensions, interaction via the composed Interactivity (agent C).
+namespace Gpx;
+
+/// <summary>Elements that accept children (GPUI: ParentElement).</summary>
+public interface IParentElement
+{
+    void AddChild(AnyElement child);
+}
+
+public static class ParentElementExtensions
+{
+    /// <summary>Adds a child element (GPUI: .child()).</summary>
+    public static T Child<T>(this T e, IIntoElement child) where T : IParentElement { e.AddChild(child.IntoElement()); return e; }
+    /// <summary>Adds a text child.</summary>
+    public static T Child<T>(this T e, string text) where T : IParentElement { e.AddChild(new StyledText(text).IntoElement()); return e; }
+    /// <summary>Adds children (GPUI: .children()).</summary>
+    public static T Children<T>(this T e, IEnumerable<IIntoElement> children) where T : IParentElement
+    {
+        foreach (var c in children) e.AddChild(c.IntoElement());
+        return e;
+    }
+    public static T Children<T>(this T e, params IIntoElement[] children) where T : IParentElement => e.Children((IEnumerable<IIntoElement>)children);
+    public static T Children<T>(this T e, IEnumerable<string> texts) where T : IParentElement
+    {
+        foreach (var s in texts) e.AddChild(new StyledText(s).IntoElement());
+        return e;
+    }
+}
+
+/// <summary>Per-frame layout state of a Div.</summary>
+public sealed class DivFrameState
+{
+    internal readonly List<AnyElement> Children = new();
+    internal Hitbox? Hitbox;
+    internal Style? Style;
+}
+
+/// <summary>A flex/block container with style, children and interactivity (GPUI: Div).</summary>
+public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParentElement, IStatefulInteractiveElement
+{
+    readonly List<AnyElement> _children = new();
+    readonly DivFrameState _state = new();
+
+    public Interactivity Interactivity { get; } = new();
+    /// <summary>Base style (same object as Interactivity.BaseStyle).</summary>
+    public StyleRefinement Style => Interactivity.BaseStyle;
+    public override ElementId? ElementId => Interactivity.ElementId;
+    public IReadOnlyList<AnyElement> ChildElements => _children;
+    public void AddChild(AnyElement child) => _children.Add(child);
+
+    public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        var state = _state;
+        state.Children.Clear();
+        state.Children.AddRange(_children);
+        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>
+        {
+            state.Style = style;
+            var ids = new LayoutId[state.Children.Count];
+            w.WithTextStyle(style.Text, () =>
+            {
+                for (int i = 0; i < ids.Length; i++) ids[i] = state.Children[i].RequestLayout(w, c);
+            });
+            return w.RequestLayout(style, ids, c);
+        });
+        return (layoutId, state);
+    }
+
+    public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
+    {
+        var st = state;
+        // Content size = extent of children (plus trailing padding), used for scroll limits.
+        float right = bounds.Right, bottom = bounds.Bottom;
+        foreach (var c in st.Children)
+        {
+            var cb = window.LayoutBounds(c.LayoutId);
+            right = MathF.Max(right, cb.Right); bottom = MathF.Max(bottom, cb.Bottom);
+        }
+        if (st.Style is { } s0)
+        {
+            right += s0.PaddingRight.ResolveAbsolute(window.RemSize, bounds.Width) + s0.BorderRight.ResolveAbsolute(window.RemSize);
+            bottom += s0.PaddingBottom.ResolveAbsolute(window.RemSize, bounds.Width) + s0.BorderBottom.ResolveAbsolute(window.RemSize);
+        }
+        var contentSize = new Size(MathF.Max(bounds.Width, right - bounds.Left), MathF.Max(bounds.Height, bottom - bounds.Top));
+        Interactivity.Prepaint(id, bounds, contentSize, window, cx, (style, scrollOffset, hitbox, w, c) =>
+        {
+            st.Hitbox = hitbox;
+            st.Style = style;
+            if (style.Display == Display.None) return;
+            w.WithTextStyle(style.Text, () =>
+                w.WithContentMask(ClipMask(style, bounds, w.RemSize), () =>
+                    w.WithElementOffset(scrollOffset, () =>
+                    {
+                        foreach (var child in st.Children) child.Prepaint(w, c);
+                    })));
+            // Scroll containers report child bounds for ScrollHandle item queries / ScrollToItem (C: internal design notes).
+            if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || Interactivity.TrackedScrollHandle is not null)
+            {
+                var childBounds = new Bounds[st.Children.Count];
+                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = st.Children[i].Bounds;
+                Interactivity.RecordChildBounds(childBounds);
+            }
+        });
+        return st;
+    }
+
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref DivFrameState layout, ref DivFrameState state, Window window, App cx)
+    {
+        var st = state;
+        if (st.Style is { Display: Display.None }) return;
+        window.WithElementOpacity(st.Style?.Opacity, () =>
+            Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
+            {
+                w.WithTextStyle(style.Text, () =>
+                    w.WithContentMask(ClipMask(style, bounds, w.RemSize), () =>
+                    {
+                        foreach (var child in st.Children) child.Paint(w, c);
+                    }));
+            }));
+    }
+
+    /// <summary>Clip rectangle for overflow (null when both axes are visible).</summary>
+    internal static Bounds? ClipMask(Style style, Bounds bounds, float remSize = 16)
+    {
+        bool cx = style.OverflowX != Overflow.Visible, cy = style.OverflowY != Overflow.Visible;
+        if (!cx && !cy) return null;
+        // Children are clipped inside a visible border (gpui/src/style.rs Style::overflow_mask).
+        if (style.BorderColor is { A: > 0 }) bounds = bounds.Inset(style.ResolvedBorderWidths(remSize));
+        const float Big = 1e7f;
+        float l = cx ? bounds.Left : -Big, r = cx ? bounds.Right : Big;
+        float t = cy ? bounds.Top : -Big, b = cy ? bounds.Bottom : Big;
+        return Bounds.FromCorners(new Point(l, t), new Point(r, b));
+    }
+}

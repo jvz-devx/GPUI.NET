@@ -1,0 +1,174 @@
+// The application context (GPUI: App in gpui/src/app.rs). Every Context<T> is an App, so a Context<T> can be passed
+// wherever an App is expected (GPUI: Context<T> derefs to App).
+namespace Gpx;
+
+/// <summary>Snapshot of app lifecycle counters (.NET extension for leak checks and self-tests).</summary>
+/// <param name="LiveEntities">Entities not yet released.</param>
+/// <param name="OpenWindows">Windows not yet closed.</param>
+/// <param name="ActiveSubscriptions">Active observe/subscribe/observe_release/observe_global registrations.</param>
+/// <param name="PendingEffects">Effects queued for the end of the current update.</param>
+/// <param name="PendingBackgroundWork">Background executor work items not yet finished.</param>
+public readonly record struct AppDiagnostics(int LiveEntities, int OpenWindows, int ActiveSubscriptions, int PendingEffects, int PendingBackgroundWork);
+
+/// <summary>When the application quits by itself (GPUI: QuitMode).</summary>
+public enum QuitMode
+{
+    /// <summary>Platform default: on macOS the app keeps running when the last window closes (like Explicit).</summary>
+    Default,
+    /// <summary>Quit when the last window closes.</summary>
+    LastWindowClosed,
+    /// <summary>Quit only when App.Quit is called.</summary>
+    Explicit,
+}
+
+/// <summary>
+/// Application context: creates entities and windows, owns globals and the effect queue, and gives access to platform
+/// services (GPUI: App). Single-threaded: use it only on the main thread (see <see cref="Spawn(Func{App, Task})"/> for async work).
+/// </summary>
+public partial class App
+{
+    internal readonly AppCore Core;
+    internal App(AppCore core) { Core = core; }
+
+    /// <summary>Owner used for entities created through this context (null = app-owned or window-owned).</summary>
+    internal virtual EntitySlot? OwnerSlot => null;
+
+    /// <summary>Routes a platform menu selection (wired to IPlatform.OnMenuAction by the app core).</summary>
+    internal void HandleMenuAction(IAction action) => DispatchMenuActionPartial(action);
+    /// <summary>Implemented by agent C's App partial (action dispatch); no-op until then.</summary>
+    partial void DispatchMenuActionPartial(IAction action);
+
+    /// <summary>The platform this app runs on.</summary>
+    public IPlatform Platform => Core.Platform;
+    /// <summary>Monotonic time from the platform dispatcher (virtual in headless tests; advance it with
+    /// TestAppContext.AdvanceClock). Animations read it.</summary>
+    public TimeSpan Now => Core.Platform.Dispatcher.Now;
+    /// <summary>
+    /// When true, animations render one static frame (the end state for one-shot animations, the start state for repeating
+    /// ones) and request no frames; springs jump to their target (GPUI: reduce_motion). Setting it refreshes all windows.
+    /// </summary>
+    public bool ReduceMotion
+    {
+        get => Core.ReduceMotion;
+        set { if (Core.ReduceMotion == value) return; Core.ReduceMotion = value; RefreshWindows(); }
+    }
+    /// <summary>Shared text system (font cache, line layout cache, wrapping).</summary>
+    public TextSystem TextSystem => Core.TextSystem;
+    /// <summary>Runs work on thread-pool threads (GPUI: BackgroundExecutor).</summary>
+    public BackgroundExecutor BackgroundExecutor => Core.Background;
+    /// <summary>Number of live (not released) entities. Useful in tests.</summary>
+    public int EntityCount => Core.LiveEntityCount;
+    /// <summary>Lifecycle counters for leak checks (live entities, open windows, active subscriptions, pending effects and background work).</summary>
+    public AppDiagnostics Diagnostics => new(Core.LiveEntityCount, Core.Windows.Count, Core.ActiveSubscriptionCount(), Core.PendingEffectCount, Core.Background.PendingCount);
+
+    /// <summary>
+    /// Creates an entity (GPUI: cx.new). When called on a Context&lt;T&gt; the new entity is owned by T and is released
+    /// with it. Created inside an OpenWindow builder without an owner it belongs to that window.
+    /// </summary>
+    public Entity<T> New<T>(Func<Context<T>, T> build) where T : class => Core.NewEntity(OwnerSlot, build);
+
+    /// <summary>
+    /// Creates an entity from a value that needs no context (.NET convenience: lets C# infer T,
+    /// e.g. <c>cx.New(() =&gt; new Counter())</c>; use <c>cx.New&lt;Counter&gt;(c =&gt; ...)</c> when the builder needs the context).
+    /// </summary>
+    public Entity<T> New<T>(Func<T> build) where T : class => Core.NewEntity<T>(OwnerSlot, _ => build());
+
+    /// <summary>Notifies observers of the entity with the given id (deferred to the end of the current update).</summary>
+    public void Notify(EntityId id) => Core.Notify(id);
+
+    /// <summary>Calls f when entity notifies. The subscription ends when either is released or it is disposed.</summary>
+    public Subscription Observe<U>(Entity<U> entity, Action<Entity<U>, App> f) where U : class
+        => Core.AddObserver(entity.Slot, OwnerSlot, app => f(entity, app));
+
+    /// <summary>Calls f for every event of type E that entity emits.</summary>
+    public Subscription Subscribe<U, E>(Entity<U> entity, Action<Entity<U>, E, App> f) where U : class, IEventEmitter<E>
+        => Core.AddEventHandler(entity.Slot, OwnerSlot, (ev, app) => { if (ev is E e) f(entity, e, app); });
+
+    /// <summary>Calls f with the entity's final state when it is released.</summary>
+    public Subscription ObserveRelease<U>(Entity<U> entity, Action<U, App> f) where U : class
+        => Core.AddReleaseObserver(entity.Slot, OwnerSlot, (v, app) => f((U)v!, app));
+
+    /// <summary>Runs f after the current outermost update completes (GPUI: cx.defer).</summary>
+    public void Defer(Action<App> f) => Core.Defer(f);
+
+    /// <summary>Spawns async work on the main thread. Awaits resume on the main thread (SynchronizationContext over
+    /// the platform dispatcher). The body starts on the next dispatcher turn.</summary>
+    /// <remarks>App-level tasks are cancelled when the app quits (pending continuations are dropped).</remarks>
+    public Task Spawn(Func<App, Task> f) => Core.SyncContext.Spawn(() => f(Core.Root), Core.AppScope);
+    /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{App, Task})"/>.</summary>
+    public Task<R> Spawn<R>(Func<App, Task<R>> f) => Core.SyncContext.Spawn(() => f(Core.Root), Core.AppScope);
+
+    /// <summary>Calls f(newState, window, cx) after every entity of type T is created (GPUI: observe_new). window is the
+    /// window being built or drawn when the entity was created, or null.</summary>
+    public Subscription ObserveNew<T>(Action<T, Window?, Context<T>> f) where T : class
+    {
+        bool active = true;
+        Core.AddNewObserver(typeof(T), (v, e, w, app) => { if (active) ((Entity<T>)e).Update(app, (t, c) => f(t, w, c)); });
+        return new Subscription(() => active = false);
+    }
+
+    /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
+    public void SetQuitMode(QuitMode mode) => Core.QuitMode = mode;
+    /// <summary>Calls f after a window closed (GPUI: on_window_closed).</summary>
+    public void OnWindowClosed(Action<App, WindowId> f) => Core.WindowClosedCallbacks.Add(f);
+    /// <summary>Handles of the open windows (GPUI: cx.windows()).</summary>
+    public IReadOnlyList<AnyWindowHandle> WindowHandles => Core.Windows.Select(w => w.Handle).ToList();
+    /// <summary>Removes every global (GPUI: clear_globals).</summary>
+    public void ClearGlobals() => Core.ClearGlobals();
+
+    // ---------------- globals (GPUI: cx.set_global / cx.global / cx.update_global) ----------------
+    public void SetGlobal<G>(G value) where G : class => Core.SetGlobal(typeof(G), value);
+    public G Global<G>() where G : class
+        => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : throw new InvalidOperationException($"no global of type {typeof(G).Name} is set. Fix: call cx.SetGlobal(new {typeof(G).Name}(..)) at startup, or use TryGlobal/GlobalOrDefault.");
+    public G? TryGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : null;
+    public bool HasGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out _);
+    public G GlobalOrDefault<G>(Func<G> create) where G : class
+    {
+        if (Core.TryGetGlobal(typeof(G), out var v)) return (G)v!;
+        var g = create(); Core.SetGlobal(typeof(G), g); return g;
+    }
+    public R UpdateGlobal<G, R>(Func<G, App, R> f) where G : class
+    {
+        var g = Global<G>();
+        var r = Core.Batch(() => f(g, this));
+        Core.NotifyGlobal(typeof(G));
+        return r;
+    }
+    public void UpdateGlobal<G>(Action<G, App> f) where G : class => UpdateGlobal<G, bool>((g, cx) => { f(g, cx); return true; });
+    public bool RemoveGlobal<G>() where G : class => Core.RemoveGlobal(typeof(G));
+    /// <summary>Calls f whenever global G is set or updated.</summary>
+    public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.AddGlobalObserver(typeof(G), f);
+
+    // ---------------- windows ----------------
+    /// <summary>
+    /// Opens a window whose root view is created by build (GPUI: cx.open_window). Entities created in build without an
+    /// owner belong to the window and are released when it closes.
+    /// </summary>
+    public WindowHandle<V> OpenWindow<V>(WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
+        => Window.Open(Core, options, build);
+
+    /// <summary>Open windows, in opening order.</summary>
+    public IReadOnlyList<Window> Windows => Core.Windows;
+    /// <summary>The active (key) window, if any.</summary>
+    public Window? ActiveWindow => Core.Windows.FirstOrDefault(w => w.IsActive);
+    /// <summary>Marks every window dirty so it redraws on the next frame (GPUI: refresh_windows).</summary>
+    public void RefreshWindows() { foreach (var w in Core.Windows) w.Refresh(); }
+    /// <summary>.NET convenience alias of <see cref="RefreshWindows"/>.</summary>
+    public void Refresh() => RefreshWindows();
+
+    // ---------------- platform passthrough ----------------
+    /// <summary>Quits: OnQuit callbacks run, windows close, all entities are released (reverse creation order), then the
+    /// platform run loop stops.</summary>
+    public void Quit()
+    {
+        Core.Shutdown();
+        Core.Platform.Quit();
+    }
+    /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
+    public void OnQuit(Action<App> f) => Core.QuitCallbacks.Add(f);
+    public void Activate(bool ignoringOtherApps) => Core.Platform.Activate(ignoringOtherApps);
+    public void Hide() => Core.Platform.Hide();
+    public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Core.Platform.SetMenus(menus);
+    public string? ReadClipboardText() => Core.Platform.ReadClipboardText();
+    public void WriteClipboardText(string text) => Core.Platform.WriteClipboardText(text);
+}

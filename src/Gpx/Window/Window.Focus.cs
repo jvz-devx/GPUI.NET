@@ -1,0 +1,120 @@
+// Owner: agent C. Focus state, traversal and focus change notifications.
+// Behavior mirrors gpui/src/window.rs (focus, blur, focus_next/prev, on_focus_in/out, focus events after draw) and
+// gpui/src/tab_stop.rs. Clean-room implementation.
+namespace Gpx;
+
+public sealed partial class Window
+{
+    FocusHandle? _focus;
+    bool _focusEnabled = true;
+    bool _windowActive = true;
+    long _focusGeneration;
+    readonly List<FocusListener> _focusListeners = [];
+
+    sealed class FocusListener
+    {
+        public required FocusHandle Handle;
+        public required bool In;
+        public Action<Window, App>? OnIn;
+        public Action<FocusOutEvent, Window, App>? OnOut;
+        public bool Active = true;
+    }
+
+    /// <summary>The focused element's handle, or null.</summary>
+    public FocusHandle? FocusedHandle => _focus;
+    /// <summary>Incremented whenever focus moves (used by keyboard activation).</summary>
+    public long FocusGeneration => _focusGeneration;
+    /// <summary>Whether the platform window is the key (active) window.</summary>
+
+    /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
+    public void Focus(FocusHandle handle)
+    {
+        if (!_focusEnabled || _focus?.Id == handle.Id) return;
+        _focus = handle;
+        _focusGeneration++;
+        ClearPendingKeystrokes();
+        Refresh();
+    }
+
+    /// <summary>Removes focus from every element in the window.</summary>
+    public void Blur()
+    {
+        ClearPendingKeystrokes();
+        if (!_focusEnabled) return;
+        if (_focus is not null) _focusGeneration++;
+        _focus = null;
+        Refresh();
+    }
+
+    /// <summary>Blurs and prevents any element from taking focus again.</summary>
+    public void DisableFocus() { Blur(); _focusEnabled = false; }
+
+    /// <summary>Moves focus to the next tab stop of the last rendered frame (tab-index order, then tree order; wraps).</summary>
+    public void FocusNext()
+    {
+        if (!_focusEnabled) return;
+        if (_renderedInput.TabStops.Next(_focus?.Id) is { } h) Focus(h);
+    }
+
+    /// <summary>Moves focus to the previous tab stop (wraps).</summary>
+    public void FocusPrev()
+    {
+        if (!_focusEnabled) return;
+        if (_renderedInput.TabStops.Prev(_focus?.Id) is { } h) Focus(h);
+    }
+
+    /// <summary>Tab stops of the last rendered frame in traversal order.</summary>
+    public IReadOnlyList<FocusHandle> TabOrder => _renderedInput.TabStops.Ordered();
+
+    internal bool FocusContains(FocusHandle parent, FocusHandle? child)
+        => child is not null && _renderedInput.Dispatch.FocusContains(parent.Id, child.Id);
+
+    internal bool IsFocusRendered(FocusHandle h) => _renderedInput.Dispatch.FocusableNode(h.Id) is not null;
+
+    /// <summary>Calls listener when the handle or a descendant gains focus (it was not focused before).
+    /// Dispose the returned subscription to stop.</summary>
+    public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
+    {
+        var l = new FocusListener { Handle = handle, In = true, OnIn = listener };
+        _focusListeners.Add(l);
+        return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });
+    }
+
+    /// <summary>Calls listener when the handle or a descendant loses focus (including when the window deactivates).</summary>
+    public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
+    {
+        var l = new FocusListener { Handle = handle, In = false, OnOut = listener };
+        _focusListeners.Add(l);
+        return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });
+    }
+
+    sealed class FocusListenerSubscription(Action dispose) : IDisposable
+    {
+        Action? _dispose = dispose;
+        public void Dispose() { _dispose?.Invoke(); _dispose = null; }
+    }
+
+    void FireFocusEvents(List<FocusHandle> prev, List<FocusHandle> cur, App cx)
+    {
+        if (prev.Count == cur.Count && prev.SequenceEqual(cur)) return;
+        var focusBefore = _focus;
+        foreach (var l in _focusListeners.ToArray())
+        {
+            if (!l.Active) continue;
+            bool inPrev = prev.Contains(l.Handle), inCur = cur.Contains(l.Handle);
+            if (l.In && !inPrev && inCur) l.OnIn!(this, cx);
+            else if (!l.In && inPrev && !inCur) l.OnOut!(new FocusOutEvent(prev[^1]), this, cx);
+        }
+        if (_focus != focusBefore) Refresh();
+    }
+
+    /// <summary>B calls this from IPlatformWindow.OnActiveStatusChange. Like GPUI, focus is kept while the window is inactive,
+    /// but focus-out listeners fire (and focus-in fires again on reactivation).</summary>
+    internal void OnWindowActivationChanged(bool active, App cx)
+    {
+        _windowActive = active;
+        RecordActivation(active);
+        if (!active) ClearPendingKeystrokes();
+        Refresh();
+    }
+}

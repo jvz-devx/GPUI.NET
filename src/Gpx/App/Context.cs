@@ -1,0 +1,186 @@
+// Entity-scoped context (GPUI: Context<T> in gpui/src/app/context.rs).
+namespace Gpx;
+
+/// <summary>Marker for entities that emit events of type E (GPUI: EventEmitter&lt;E&gt;).</summary>
+public interface IEventEmitter<E> { }
+
+/// <summary>
+/// The context passed to an entity's update/render callbacks (GPUI: Context&lt;T&gt;). It is an <see cref="App"/>,
+/// plus operations scoped to the entity being updated: Notify, Emit, Observe, Subscribe, Listener, Spawn.
+/// Entities created through it are owned by T and are released with T.
+/// </summary>
+public sealed class Context<T> : App where T : class
+{
+    readonly Entity<T> _entity;
+    internal Context(AppCore core, Entity<T> entity) : base(core) { _entity = entity; }
+
+    internal override EntitySlot? OwnerSlot => _entity.Slot;
+
+    /// <summary>The entity being updated (GPUI: cx.entity()).</summary>
+    public Entity<T> Entity => _entity;
+    public EntityId EntityId => _entity.Id;
+    public WeakEntity<T> WeakEntity => _entity.Downgrade();
+
+    /// <summary>Marks this entity changed: observers run and windows that rendered it redraw.</summary>
+    public void Notify() => Core.Notify(_entity.Id);
+
+    /// <summary>Calls f(this, entity, cx) when entity notifies. Cancelled when either entity is released.</summary>
+    public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
+    {
+        var self = _entity;
+        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, (t, c) => f(t, entity, c)); });
+    }
+
+    /// <summary>Like Observe, but also passes the window (skipped once the window has closed).</summary>
+    public Subscription ObserveIn<U>(Entity<U> entity, Window window, Action<T, Entity<U>, Window, Context<T>> f) where U : class
+    {
+        var self = _entity;
+        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased && !window.IsClosed) self.Update(app, (t, c) => f(t, entity, window, c)); });
+    }
+
+    /// <summary>Calls f(this, emitter, event, cx) for every event E the emitter emits.</summary>
+    public Subscription Subscribe<U, E>(Entity<U> emitter, Action<T, Entity<U>, E, Context<T>> f) where U : class, IEventEmitter<E>
+    {
+        var self = _entity;
+        return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
+        {
+            if (ev is E e && !self.IsReleased) self.Update(app, (t, c) => f(t, emitter, e, c));
+        });
+    }
+
+    /// <summary>Like Subscribe, but also passes the window (skipped once the window has closed).</summary>
+    public Subscription SubscribeIn<U, E>(Entity<U> emitter, Window window, Action<T, Entity<U>, E, Window, Context<T>> f) where U : class, IEventEmitter<E>
+    {
+        var self = _entity;
+        return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
+        {
+            if (ev is E e && !self.IsReleased && !window.IsClosed) self.Update(app, (t, c) => f(t, emitter, e, window, c));
+        });
+    }
+
+    /// <summary>Calls f with this entity's final state when it is released.</summary>
+    public void OnRelease(Action<T, App> f) => (_entity.Slot.ReleaseCallbacks ??= new()).Add((v, app) => f((T)v, app));
+
+    /// <summary>Calls f(this, releasedState, cx) when other is released (unless this entity was released first).</summary>
+    public Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f) where U : class
+    {
+        var self = _entity;
+        return Core.AddReleaseObserver(other.Slot, self.Slot, (v, app) =>
+        {
+            if (self.IsReleased) return;
+            // The observer must not be leased here: release callbacks run as effects outside any update.
+            Core.CheckReadable(self.Slot);
+            f((T)self.Slot.Value!, (U)v!, app);
+        });
+    }
+
+    /// <summary>Wraps a callback so it updates this entity when invoked (GPUI: cx.listener). Ignored once released.</summary>
+    public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
+    {
+        var weak = _entity.Downgrade();
+        return (e, window, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c));
+    }
+
+    SpawnScope Scope => _entity.Slot.Scope ??= new SpawnScope(Core.SyncContext);
+
+    /// <summary>
+    /// Spawns async work on the main thread with a weak handle to this entity (GPUI: cx.spawn). The task is tied to the
+    /// entity: when the entity is released, pending continuations are dropped and the returned task completes as
+    /// cancelled (GPUI: the Task is dropped with its owner). <see cref="SpawnToken"/> is cancelled at the same time.
+    /// </summary>
+    public Task Spawn(Func<WeakEntity<T>, App, Task> f)
+    {
+        var weak = _entity.Downgrade();
+        return Core.SyncContext.Spawn(() => f(weak, Core.Root), Scope);
+    }
+    /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{WeakEntity{T}, App, Task})"/>.</summary>
+    public Task<R> Spawn<R>(Func<WeakEntity<T>, App, Task<R>> f)
+    {
+        var weak = _entity.Downgrade();
+        return Core.SyncContext.Spawn(() => f(weak, Core.Root), Scope);
+    }
+    /// <summary>Cancelled when this entity is released (.NET convenience for passing to awaited APIs).</summary>
+    public CancellationToken SpawnToken => Scope.Token;
+
+    /// <summary>Calls f whenever this entity notifies (GPUI: observe_self).</summary>
+    public Subscription ObserveSelf(Action<T, Context<T>> f)
+    {
+        var self = _entity;
+        return Core.AddObserver(self.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, (t, c) => f(t, c)); });
+    }
+
+    /// <summary>Calls f for every event E this entity emits (GPUI: subscribe_self).</summary>
+    public Subscription SubscribeSelf<E>(Action<T, E, Context<T>> f)
+    {
+        var self = _entity;
+        return Core.AddEventHandler(self.Slot, self.Slot, (ev, app) => { if (ev is E e && !self.IsReleased) self.Update(app, (t, c) => f(t, e, c)); });
+    }
+
+    /// <summary>Runs f with this entity and the window after the current update (GPUI: defer_in).</summary>
+    public void DeferIn(Window window, Action<T, Window, Context<T>> f)
+    {
+        var weak = _entity.Downgrade();
+        Core.Defer(app => { if (!window.IsClosed) weak.Upgrade()?.Update(app, (t, c) => f(t, window, c)); });
+    }
+
+    /// <summary>Runs f before the window's next frame (GPUI: on_next_frame).</summary>
+    public void OnNextFrame(Window window, Action<T, Window, Context<T>> f)
+    {
+        var weak = _entity.Downgrade();
+        window.OnNextFrame((w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c)));
+    }
+
+    /// <summary>Calls f with the window when this entity is released, if the window is still open (GPUI: on_release_in).</summary>
+    public void OnReleaseIn(Window window, Action<T, Window, App> f) => OnRelease((t, app) => { if (!window.IsClosed) f(t, window, app); });
+
+    /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
+    public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Action<T, U, Window, App> f) where U : class
+        => ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); });
+
+    /// <summary>Calls f after the window's size or scale factor changed (GPUI: observe_window_bounds).</summary>
+    public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(f));
+    /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
+    public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(f));
+
+    Action<Window, App> Wrap(Action<T, Window, Context<T>> f)
+    {
+        var weak = _entity.Downgrade();
+        return (w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c));
+    }
+
+    /// <summary>Calls f when the app quits, while this entity is alive (GPUI: on_app_quit; synchronous in Gpx).</summary>
+    public void OnAppQuit(Action<T, App> f)
+    {
+        var weak = _entity.Downgrade();
+        Core.QuitCallbacks.Add(app => { if (weak.Upgrade() is { } e) f(e.Read(app), app); });
+    }
+}
+
+public static class ContextExtensions
+{
+    /// <summary>Emits an event to subscribers of this entity (delivered after the outermost update; GPUI: cx.emit).</summary>
+    public static void Emit<T, E>(this Context<T> cx, E ev) where T : class, IEventEmitter<E> where E : notnull
+        => cx.Core.Emit(cx.EntityId, ev);
+}
+
+/// <summary>
+/// A registration that can be cancelled (GPUI: Subscription). Dispose unsubscribes. It is also cancelled automatically
+/// when the observed or the observing entity is released. Detach() documents that it should live until then.
+/// </summary>
+public sealed class Subscription : IDisposable
+{
+    readonly SubEntry? _entry;
+    readonly Action? _onDispose;
+    internal static Subscription Inactive => new((SubEntry?)null);
+    internal Subscription(SubEntry? entry) { _entry = entry; }
+    /// <summary>A subscription that runs onDispose when disposed.</summary>
+    public Subscription(Action onDispose) { _onDispose = onDispose; }
+    public bool IsActive => _entry?.Active ?? false;
+    public void Dispose()
+    {
+        if (_entry is not null) _entry.Active = false;
+        _onDispose?.Invoke();
+    }
+    /// <summary>Keeps the subscription active until one side is released (GPUI: detach). No-op in .NET (no drop).</summary>
+    public void Detach() { }
+}

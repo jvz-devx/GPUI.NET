@@ -1,0 +1,132 @@
+// Entities: app-owned state with handles (GPUI: Entity<T>, WeakEntity<T>, EntityId; gpui/src/app/entity_map.rs).
+// Deliberate .NET mapping (docs/PHASE1.md §2): entities are released deterministically (owner release, window close,
+// app quit or explicit Release), never by the garbage collector.
+namespace Gpx;
+
+/// <summary>Unique id of an entity within an application.</summary>
+public readonly record struct EntityId(ulong Value)
+{
+    public override string ToString() => $"EntityId({Value})";
+}
+
+/// <summary>Thrown when a released entity is read or updated.</summary>
+public sealed class EntityReleasedException(string message) : InvalidOperationException(message);
+
+/// <summary>Thrown when an entity is read or updated while it is already being updated (re-entrant update).</summary>
+public sealed class EntityAlreadyBorrowedException(string message) : InvalidOperationException(message);
+
+/// <summary>Type-erased entity handle (GPUI: AnyEntity).</summary>
+public abstract class AnyEntity
+{
+    internal readonly EntitySlot Slot;
+    internal AnyEntity(EntitySlot slot) { Slot = slot; }
+    /// <summary>The entity's id.</summary>
+    public EntityId Id => Slot.Id;
+    /// <summary>True after the entity was released (explicitly, with its owner, its window, or at app quit).</summary>
+    public bool IsReleased => Slot.Released;
+    /// <summary>The CLR type of the entity's state.</summary>
+    public abstract Type EntityType { get; }
+    /// <summary>Releases this entity now: it and the entities it owns are released (reverse creation order) and their
+    /// OnRelease callbacks run after the current outermost update completes.</summary>
+    public void Release(App cx) => cx.Core.ReleaseEntity(Slot);
+    public override string ToString() => $"{EntityType.Name}#{Id.Value}";
+}
+
+/// <summary>
+/// A strong handle to app-owned state of type T (GPUI: Entity&lt;T&gt;). Read it with <see cref="Read"/>, mutate it with
+/// <see cref="Update"/>. There is exactly one handle object per entity, so reference equality is entity equality.
+/// When T implements <see cref="IRender{T}"/> the entity is also a view and can be used as a child element.
+/// </summary>
+public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
+{
+    internal Entity(EntitySlot slot) : base(slot) { }
+
+    public override Type EntityType => typeof(T);
+
+    /// <summary>Returns the entity's state. Throws if released or currently being updated.</summary>
+    public T Read(App cx)
+    {
+        var core = cx.Core;
+        core.CheckReadable(Slot);
+        core.RecordAccess(Slot.Id);
+        return (T)Slot.Value!;
+    }
+
+    /// <summary>Reads the state through a projection.</summary>
+    public R Read<R>(App cx, Func<T, App, R> f) => f(Read(cx), cx);
+
+    /// <summary>Mutates the entity. Notifications and events emitted inside are delivered after the outermost update completes.
+    /// Updating an entity that is already being updated throws <see cref="EntityAlreadyBorrowedException"/>.</summary>
+    public void Update(App cx, Action<T, Context<T>> f) => Update<bool>(cx, (t, c) => { f(t, c); return true; });
+
+    /// <summary>Mutates the entity and returns a value.</summary>
+    public R Update<R>(App cx, Func<T, Context<T>, R> f)
+    {
+        var core = cx.Core;
+        core.Lease(Slot);
+        core.RecordAccess(Slot.Id);
+        core.UpdateDepth++;
+        try
+        {
+            var ctx = new Context<T>(core, this);
+            return f((T)Slot.Value!, ctx);
+        }
+        finally
+        {
+            Slot.Leased = false;
+            core.UpdateDepth--;
+            if (core.UpdateDepth == 0) core.FlushEffects();
+        }
+    }
+
+    /// <summary>Creates a weak handle (GPUI: downgrade).</summary>
+    public WeakEntity<T> Downgrade() => new(this);
+
+    /// <summary>Marks the entity changed: observers run and windows that rendered it redraw (deferred to end of update).</summary>
+    public void Notify(App cx) => cx.Core.Notify(Slot.Id);
+
+    /// <summary>Wraps a view entity as an element. Throws if T does not implement IRender&lt;T&gt;.</summary>
+    public AnyElement IntoElement() => new AnyElement(new ViewElement<T>(this));
+
+    /// <summary>Type-erased view handle.</summary>
+    public AnyView ToAnyView() => new(this, () => new ViewElement<T>(this), style => new CachedViewElement<T>(this, style));
+}
+
+/// <summary>A weak entity handle (GPUI: WeakEntity&lt;T&gt;): does not keep the entity alive. Upgrade returns null after release.</summary>
+public sealed class WeakEntity<T> where T : class
+{
+    readonly Entity<T> _entity;
+    internal WeakEntity(Entity<T> entity) { _entity = entity; }
+    public EntityId Id => _entity.Id;
+    /// <summary>The strong handle, or null when the entity was released.</summary>
+    public Entity<T>? Upgrade() => _entity.IsReleased ? null : _entity;
+    /// <summary>Updates the entity; throws <see cref="EntityReleasedException"/> if it was released.</summary>
+    public R Update<R>(App cx, Func<T, Context<T>, R> f) => (Upgrade() ?? throw Released()).Update(cx, f);
+    public void Update(App cx, Action<T, Context<T>> f) => (Upgrade() ?? throw Released()).Update(cx, f);
+    /// <summary>Updates the entity if it is still alive. Returns false if it was released.</summary>
+    public bool TryUpdate(App cx, Action<T, Context<T>> f)
+    {
+        var e = Upgrade(); if (e is null) return false;
+        e.Update(cx, f); return true;
+    }
+    public R Read<R>(App cx, Func<T, App, R> f) => (Upgrade() ?? throw Released()).Read(cx, f);
+    EntityReleasedException Released() => AppCore.ReleasedError(_entity.Slot);
+}
+
+/// <summary>Bookkeeping for one entity (owner tree, release callbacks).</summary>
+internal sealed class EntitySlot
+{
+    public EntityId Id;
+    public object? Value;
+    public AnyEntity? Handle;
+    public Type? Type;
+    public bool Leased;
+    public bool Released;
+    public long Seq;
+    public EntitySlot? Owner;
+    public Window? OwnerWindow;
+    public List<EntitySlot>? Children;
+    public List<Action<object, App>>? ReleaseCallbacks;
+    /// <summary>Scope of tasks spawned from this entity's context (cancelled on release).</summary>
+    public SpawnScope? Scope;
+}

@@ -1,0 +1,234 @@
+// Owner: agent C. Key contexts and binding predicates.
+// Behavior mirrors gpui/src/keymap/context.rs (KeyContext / KeyBindingContextPredicate): identifiers, key=value entries,
+// predicate grammar with !, ==, !=, &&, ||, > (descendant) and parentheses. Clean-room implementation.
+using System.Text;
+
+namespace Gpx;
+
+/// <summary>One entry of a key context: an identifier (Value null) or a key=value pair.</summary>
+public readonly record struct ContextEntry(string Key, string? Value);
+
+/// <summary>
+/// The key context of one element in the dispatch tree (GPUI: KeyContext), e.g. <c>"Editor mode=full"</c>.
+/// Set it on an element with <c>.KeyContext("Editor")</c>; bindings with a context predicate only match when the focused
+/// element's context path satisfies the predicate.
+/// </summary>
+public sealed class KeyContext
+{
+    readonly List<ContextEntry> _entries = [];
+
+    public KeyContext() { }
+    public KeyContext(string source) { ParseInto(source, this); }
+
+    public IReadOnlyList<ContextEntry> Entries => _entries;
+    public bool IsEmpty => _entries.Count == 0;
+
+    /// <summary>Parses whitespace-separated identifiers and key=value pairs: <c>"Editor mode = full"</c>.</summary>
+    public static KeyContext Parse(string source) => new(source);
+    public static implicit operator KeyContext(string source) => new(source);
+
+    static void ParseInto(string source, KeyContext ctx)
+    {
+        int i = 0;
+        void SkipWs() { while (i < source.Length && char.IsWhiteSpace(source[i])) i++; }
+        string Ident()
+        {
+            int s = i;
+            while (i < source.Length && KeyBindingContextPredicate.IsIdentChar(source[i])) i++;
+            return source[s..i];
+        }
+        SkipWs();
+        while (i < source.Length)
+        {
+            var key = Ident();
+            if (key.Length == 0) throw new FormatException($"invalid key context '{source}' at {i}");
+            SkipWs();
+            if (i < source.Length && source[i] == '=')
+            {
+                i++; SkipWs();
+                var value = Ident();
+                SkipWs();
+                ctx.Set(key, value);
+            }
+            else ctx.Add(key);
+        }
+    }
+
+    /// <summary>Adds an identifier unless the key already exists.</summary>
+    public KeyContext Add(string identifier) { if (!Contains(identifier)) _entries.Add(new(identifier, null)); return this; }
+    /// <summary>Sets key=value unless the key already exists.</summary>
+    public KeyContext Set(string key, string value) { if (!Contains(key)) _entries.Add(new(key, value)); return this; }
+    public bool Contains(string key) { foreach (var e in _entries) if (e.Key == key) return true; return false; }
+    public string? Get(string key) { foreach (var e in _entries) if (e.Key == key) return e.Value; return null; }
+    public void Extend(KeyContext other) { foreach (var e in other._entries) if (!Contains(e.Key)) _entries.Add(e); }
+    public void Clear() => _entries.Clear();
+    /// <summary>The first identifier entry (usually the component name).</summary>
+    public ContextEntry? Primary { get { foreach (var e in _entries) if (e.Value is null) return e; return null; } }
+
+    public override string ToString()
+    {
+        var sb = new StringBuilder();
+        foreach (var e in _entries)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(e.Key);
+            if (e.Value is not null) sb.Append('=').Append(e.Value);
+        }
+        return sb.ToString();
+    }
+
+    public override bool Equals(object? obj) => obj is KeyContext o && _entries.SequenceEqual(o._entries);
+    public override int GetHashCode() { var h = new HashCode(); foreach (var e in _entries) h.Add(e); return h.ToHashCode(); }
+}
+
+/// <summary>
+/// A predicate over the key-context path (root first) of the focused element (GPUI: KeyBindingContextPredicate).
+/// Grammar (lowest to highest precedence): <c>a &gt; b</c> (b inside a), <c>a || b</c>, <c>a &amp;&amp; b</c>,
+/// <c>k == v</c> / <c>k != v</c>, <c>!a</c>, identifiers and parentheses.
+/// </summary>
+public abstract record KeyBindingContextPredicate
+{
+    public sealed record Identifier(string Name) : KeyBindingContextPredicate { public override string ToString() => Name; }
+    public sealed record Equal(string Key, string Value) : KeyBindingContextPredicate { public override string ToString() => $"{Key} == {Value}"; }
+    public sealed record NotEqual(string Key, string Value) : KeyBindingContextPredicate { public override string ToString() => $"{Key} != {Value}"; }
+    public sealed record Descendant(KeyBindingContextPredicate Parent, KeyBindingContextPredicate Child) : KeyBindingContextPredicate { public override string ToString() => $"{WrapOp(Parent)} > {WrapOp(Child)}"; }
+    public sealed record Not(KeyBindingContextPredicate Inner) : KeyBindingContextPredicate { public override string ToString() => Inner is Identifier ? $"!{Inner}" : $"!({Inner})"; }
+    public sealed record And(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { public override string ToString() => $"{Wrap(Left, this)} && {Wrap(Right, this)}"; }
+    public sealed record Or(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { public override string ToString() => $"{Wrap(Left, this)} || {Wrap(Right, this)}"; }
+
+    static string Wrap(KeyBindingContextPredicate p, KeyBindingContextPredicate parent) =>
+        (p is Or && parent is And) || (p is And && parent is Or) || p is Descendant ? $"({p})" : p.ToString()!;
+
+    static string WrapOp(KeyBindingContextPredicate p) => p is And or Or or Descendant ? $"({p})" : p.ToString()!;
+
+    const int PrecChild = 1, PrecOr = 2, PrecAnd = 3, PrecEq = 4, PrecNot = 5;
+
+    internal static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '-';
+
+    /// <summary>Parses a predicate. Throws FormatException on invalid input.</summary>
+    public static KeyBindingContextPredicate Parse(string source)
+    {
+        var p = new Parser(source);
+        p.SkipWs();
+        var result = p.Expr(0);
+        p.SkipWs();
+        if (!p.AtEnd) throw new FormatException($"unexpected character '{source[p.Pos]}' in context predicate '{source}'");
+        return result;
+    }
+
+    sealed class Parser(string s)
+    {
+        public int Pos;
+        public bool AtEnd => Pos >= s.Length;
+        public void SkipWs() { while (Pos < s.Length && char.IsWhiteSpace(s[Pos])) Pos++; }
+        bool StartsWith(string op) => string.CompareOrdinal(s, Pos, op, 0, op.Length) == 0;
+
+        public KeyBindingContextPredicate Expr(int minPrec)
+        {
+            var left = Primary();
+            while (true)
+            {
+                SkipWs();
+                if (AtEnd) break;
+                (string op, int prec)? found = null;
+                foreach (var cand in new[] { (">", PrecChild), ("&&", PrecAnd), ("||", PrecOr), ("==", PrecEq), ("!=", PrecEq) })
+                    if (StartsWith(cand.Item1) && cand.Item2 >= minPrec) { found = cand; break; }
+                if (found is not { } f) break;
+                Pos += f.op.Length; SkipWs();
+                // The right side of == / != is a bare identifier (a value), never a sub-expression.
+                var right = f.prec == PrecEq ? BareIdentifier() : Expr(f.prec + 1);
+                left = f.op switch
+                {
+                    ">" => new Descendant(left, right),
+                    "&&" => new And(left, right),
+                    "||" => new Or(left, right),
+                    "==" => left is Identifier l && right is Identifier r ? new Equal(l.Name, r.Name) : throw new FormatException("operands of == must be identifiers"),
+                    _ => left is Identifier l2 && right is Identifier r2 ? new NotEqual(l2.Name, r2.Name) : throw new FormatException("operands of != must be identifiers"),
+                };
+            }
+            return left;
+        }
+
+        Identifier BareIdentifier()
+        {
+            int start = Pos;
+            while (Pos < s.Length && IsIdentChar(s[Pos])) Pos++;
+            if (Pos == start) throw new FormatException($"expected a value after == or != at position {start} in context predicate '{s}'");
+            return new Identifier(s[start..Pos]);
+        }
+
+        KeyBindingContextPredicate Primary()
+        {
+            SkipWs();
+            if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
+            char c = s[Pos];
+            if (c == '(')
+            {
+                Pos++; SkipWs();
+                var inner = Expr(0);
+                SkipWs();
+                if (AtEnd || s[Pos] != ')') throw new FormatException($"expected ')' in context predicate '{s}'");
+                Pos++;
+                return inner;
+            }
+            if (c == '!' && !(Pos + 1 < s.Length && s[Pos + 1] == '='))
+            {
+                Pos++; SkipWs();
+                return new Not(Expr(PrecNot));
+            }
+            if (IsIdentChar(c))
+            {
+                int start = Pos;
+                while (Pos < s.Length && IsIdentChar(s[Pos])) Pos++;
+                return new Identifier(s[start..Pos]);
+            }
+            throw new FormatException($"unexpected character '{c}' in context predicate '{s}'");
+        }
+    }
+
+    /// <summary>True when the predicate holds for the context path (root first, focused element last).</summary>
+    public bool Eval(IReadOnlyList<KeyContext> contexts) => EvalOn(contexts, 0, contexts.Count, contexts);
+
+    /// <summary>
+    /// The deepest prefix length d (1..n) of the context path for which the predicate holds, or null. Used for binding precedence:
+    /// a binding matching deeper in the tree wins over one matching closer to the root.
+    /// </summary>
+    public int? DepthOf(IReadOnlyList<KeyContext> contexts)
+    {
+        for (int d = contexts.Count; d >= 1; d--)
+            if (EvalOn(contexts, 0, d, contexts)) return d;
+        return null;
+    }
+
+    // Evaluates against contexts[start..end) (the "current" element is end-1).
+    bool EvalOn(IReadOnlyList<KeyContext> ctx, int start, int end, IReadOnlyList<KeyContext> all)
+    {
+        if (end <= start) return false;
+        var last = ctx[end - 1];
+        switch (this)
+        {
+            case Identifier id: return last.Contains(id.Name);
+            case Equal eq: return last.Get(eq.Key) == eq.Value && last.Get(eq.Key) is not null;
+            case NotEqual ne: { var v = last.Get(ne.Key); return v is null || v != ne.Value; }
+            case Not not:
+                // "!x" holds when x holds at no level of the whole path (an ancestor match also negates).
+                for (int i = 1; i <= all.Count; i++) if (not.Inner.EvalOn(all, 0, i, all)) return false;
+                return true;
+            case Descendant d:
+                for (int i = start; i < end - 1; i++)
+                    if (d.Parent.EvalOn(ctx, start, i + 1, all) && d.Child.EvalOnSuffix(ctx, i + 1, end))
+                        return true;
+                return false;
+            case And a: return a.Left.EvalOn(ctx, start, end, all) && a.Right.EvalOn(ctx, start, end, all);
+            case Or o: return o.Left.EvalOn(ctx, start, end, all) || o.Right.EvalOn(ctx, start, end, all);
+            default: return false;
+        }
+    }
+
+    bool EvalOnSuffix(IReadOnlyList<KeyContext> ctx, int start, int end)
+    {
+        var suffix = new List<KeyContext>(end - start);
+        for (int i = start; i < end; i++) suffix.Add(ctx[i]);
+        return EvalOn(suffix, 0, suffix.Count, suffix);
+    }
+}

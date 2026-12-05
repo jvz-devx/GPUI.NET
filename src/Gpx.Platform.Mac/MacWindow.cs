@@ -1,0 +1,446 @@
+using System.Runtime.InteropServices;
+using Gpx.Platform.Mac.Native;
+
+namespace Gpx.Platform.Mac;
+
+/// <summary>
+/// NSWindow + CAMetalLayer-backed NSView (agent A). Frames are requested through a display link that only runs while a
+/// frame is pending (idle window: zero frames). Live resize and backing-scale changes call OnResize then redraw
+/// synchronously. Keys go to OnInput first; only unhandled keys reach the input method (NSTextInputClient) when the
+/// focused element accepts text — the order gpui_macos/src/window.rs uses.
+/// </summary>
+public sealed unsafe class MacWindow : IPlatformWindow
+{
+    readonly MacPlatform _platform;
+    readonly SceneSubmit _submit = new();
+    MetalSurfaceHost? _surfaces;
+    GCHandle _self;
+    nint _native;
+    bool _closed;
+    Size _size;
+    float _scale = 1;
+    Modifiers _mods;
+    bool _active;
+
+    internal IPlatformInputHandler? InputHandler { get; private set; }
+
+    internal MacWindow(MacPlatform platform, WindowOptions o)
+    {
+        _platform = platform;
+        _self = GCHandle.Alloc(this);
+        Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
+        var ctx = MetalContext.Shared;
+        var lane = ChooseLane(platform, o.Renderer, out var factory);
+        var opts = new GpxWindowOptions
+        {
+            HasBounds = o.Bounds is null ? 0 : 1,
+            X = o.Bounds?.Left ?? 0, Y = o.Bounds?.Top ?? 0, W = o.Bounds?.Width ?? 0, H = o.Bounds?.Height ?? 0,
+            MinW = o.MinSize?.Width ?? 0, MinH = o.MinSize?.Height ?? 0,
+            Focus = o.Focus ? 1 : 0, Show = o.Show ? 1 : 0, Resizable = o.Resizable ? 1 : 0, Movable = o.Movable ? 1 : 0,
+            Kind = o.Kind == WindowKind.PopUp ? 1 : 0,
+            BgR = o.BackgroundColor.R, BgG = o.BackgroundColor.G, BgB = o.BackgroundColor.B, BgA = o.BackgroundColor.A,
+            Renderer = lane switch { Lane.External => 2, Lane.Metal when ctx is not null => 0, _ => 1 },
+            Background = platform.Background ? 1 : 0,
+        };
+        _rendererName = opts.Renderer == 0 ? "metal" : "coregraphics";
+        fixed (char* t = o.Title)
+            _native = N.gpx_window_create(ctx?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
+        if (_native == 0) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); throw new InvalidOperationException("NSWindow creation failed"); }
+        RefreshInfo();
+        if (opts.Renderer == 2 && factory is not null)
+        {
+            try
+            {
+                _external = factory.CreateForSurface(Surface, DevicePixels, _scale);
+                _rendererName = _external.Info.Renderer;
+            }
+            catch (Exception e) when (o.Renderer == RendererPreference.Auto && Renderers.EnvironmentOverride is null && ctx is not null)
+            {
+                Console.Error.WriteLine($"[gpx] renderer '{factory.Name}' failed to start ({e.Message}); falling back to the built-in Metal renderer. Set GPX_RENDERER={factory.Name} to fail instead.");
+                N.gpx_window_use_builtin_metal(_native);
+                _rendererName = "metal";
+                MacDiagnostics.FallbackReason ??= $"renderer '{factory.Name}' failed to start: {e.Message}";
+            }
+        }
+        if (_external is null) { _surfaces = new MetalSurfaceHost(_rendererName == "metal" ? ctx : null); MacDiagnostics.EmitDiagOnce(RendererInfo); }   // the wgpu renderer prints its own GPX_DIAG line
+    }
+
+    enum Lane { Metal, CoreGraphics, External }
+
+    // Renderer choice: GPX_RENDERER (wgpu|metal|cg) > WindowOptions.Renderer > Auto (registered "wgpu" factory if it supports
+    // CAMetalLayer, else built-in Metal, else CoreGraphics).
+    static Lane ChooseLane(MacPlatform platform, RendererPreference pref, out IRendererFactory? factory)
+    {
+        factory = null;
+        var env = Renderers.EnvironmentOverride?.Trim().ToLowerInvariant();
+        if (env is "metal") return platform.UseCoreGraphics ? Lane.CoreGraphics : Lane.Metal;
+        if (env is "cg" or "coregraphics") return Lane.CoreGraphics;
+        if (env is not null && env is not "metal" && env is not "cg" && env is not "coregraphics" && env is not "auto")
+        {
+            factory = Renderers.Find(env) ?? throw new InvalidOperationException(
+                $"GPX_RENDERER={env} but no '{env}' renderer factory is registered. Call Renderers.Register(...) for it before opening windows (e.g. Renderers.Register(new WgpuRendererFactory())), or use GPX_RENDERER=metal|cg.");
+            if (!factory.Supports(SurfaceKind.MetalLayer)) throw new InvalidOperationException($"renderer '{env}' cannot draw to a CAMetalLayer on this machine");
+            return Lane.External;
+        }
+        switch (pref)
+        {
+            case RendererPreference.Metal: return platform.UseCoreGraphics ? Lane.CoreGraphics : Lane.Metal;
+            case RendererPreference.CoreGraphics: return Lane.CoreGraphics;
+            case RendererPreference.Direct3D11: throw new PlatformNotSupportedException("Direct3D11 is a Windows renderer; on macOS use Auto, Wgpu, Metal or CoreGraphics");
+            case RendererPreference.Wgpu:
+                factory = Renderers.Find("wgpu") ?? throw new InvalidOperationException(
+                    "WindowOptions.Renderer = Wgpu but no 'wgpu' renderer factory is registered. Reference Gpx.Renderer.Wgpu and call Renderers.Register(new WgpuRendererFactory()) before opening windows.");
+                return Lane.External;
+            default:
+                if (platform.UseCoreGraphics) return Lane.CoreGraphics;   // GPX_RENDERER=cg on the platform or no Metal device
+                if (Renderers.Find("wgpu") is { } f && f.Supports(SurfaceKind.MetalLayer)) { factory = f; return Lane.External; }
+                return Lane.Metal;
+        }
+    }
+
+    IRenderer? _external;
+    string _rendererName;
+    IntSize DevicePixels => new((int)MathF.Round(_size.Width * _scale), (int)MathF.Round(_size.Height * _scale));
+
+    /// <summary>The external renderer (e.g. wgpu) drawing this window, or null for the built-in Metal/CoreGraphics lanes.</summary>
+    public IRenderer? ExternalRenderer => _external;
+
+    /// <summary>MetalLayer surface (CAMetalLayer*) for external renderers; None for the CoreGraphics lane.</summary>
+    public PlatformSurface Surface
+    {
+        get
+        {
+            if (_native == 0) return PlatformSurface.None;
+            var layer = N.gpx_window_metal_layer(_native);
+            return layer == 0 ? PlatformSurface.None : new PlatformSurface(SurfaceKind.MetalLayer, layer, 0);
+        }
+    }
+
+    /// <summary>What renders this window.</summary>
+    public RendererInfo RendererInfo => _external?.Info ?? (_rendererName == "metal"
+        ? MetalContext.Require().Info
+        : CoreGraphicsInfo);
+
+    internal static readonly RendererInfo CoreGraphicsInfo =
+        new("coregraphics", "None", "CoreGraphics", "Cpu", true, "Gpx CoreGraphics CPU fallback (libgpx_native ABI " + N.AbiVersion + ")");
+
+    nint H => _native != 0 ? _native : throw new ObjectDisposedException(nameof(MacWindow));
+
+    void RefreshInfo()
+    {
+        if (_native == 0) return;
+        GpxWindowInfo info;
+        N.gpx_window_info(_native, &info);
+        if (info.Width > 0) { _size = new Size(info.Width, info.Height); _scale = info.Scale > 0 ? info.Scale : 1; }
+        _active = info.Active != 0;
+    }
+
+    public Size ContentSize { get { RefreshInfo(); return _size; } }
+    public float ScaleFactor { get { RefreshInfo(); return _scale; } }
+    public Point MousePosition
+    {
+        get
+        {
+            if (_native == 0) return Point.Zero;
+            GpxWindowInfo info; N.gpx_window_info(_native, &info);
+            return new Point(info.MouseX, info.MouseY);
+        }
+    }
+    public Modifiers Modifiers => _mods;
+    public bool IsActive { get { RefreshInfo(); return _active; } }
+    public string RendererName => _rendererName;
+    /// <summary>True once the native window closed (OnClose has fired).</summary>
+    public bool IsClosed => _closed;
+
+    public void SetTitle(string title) { fixed (char* t = title) N.gpx_window_set_title(H, t, title.Length); }
+    public void Activate() => N.gpx_window_activate(H);
+    public void Minimize() => N.gpx_window_minimize(H);
+    public void Zoom() => N.gpx_window_zoom(H);
+    public void Resize(Size contentSize) => N.gpx_window_resize(H, contentSize.Width, contentSize.Height);
+
+    GpxWindowState State() { GpxWindowState s = default; if (_native != 0) N.gpx_window_state(_native, &s); return s; }
+    static Bounds B(GpxRect r) => new(r.X, r.Y, r.W, r.H);
+    /// <summary>Content area in screen coordinates (logical px, top-left of the primary display, y down).</summary>
+    public Bounds ScreenBounds => B(State().Content);
+    /// <summary>Whole window frame (titlebar included) in screen coordinates.</summary>
+    public Bounds FrameBounds => B(State().Frame);
+    public void SetScreenPosition(Point origin) { if (!_closed && _native != 0) N.gpx_window_set_content_origin(_native, origin.X, origin.Y); }
+    public bool IsFullscreen => State().Fullscreen != 0;
+    /// <summary>The window can enter native fullscreen (normal, resizable windows).</summary>
+    public bool CanFullscreen => State().CanFullscreen != 0;
+    /// <summary>Native macOS fullscreen (own Space, animated). Asynchronous: IsFullscreen flips when the transition ends.</summary>
+    public void ToggleFullscreen() { if (!_closed && _native != 0) N.gpx_window_toggle_fullscreen(_native); }
+    public bool IsMinimized => State().Minimized != 0;
+    public bool IsMaximized => State().Zoomed != 0;
+    public bool IsVisible => State().Visible != 0;
+    public uint DisplayId => State().DisplayId;
+    /// <summary>DX13 surfaces: the built-in Metal and CoreGraphics lanes implement ISurfaceHost; an external renderer (wgpu) is
+    /// forwarded when it implements it, else null (core then reports SurfaceStatus.Unsupported).</summary>
+    public ISurfaceHost? SurfaceHost => _external is not null ? _external as ISurfaceHost : _surfaces;
+    public WindowAppearance Appearance => _native == 0 ? WindowAppearance.Light : (WindowAppearance)N.gpx_window_appearance(_native);
+    public void Close() { if (!_closed && _native != 0) N.gpx_window_close(_native); }
+    public void RequestFrame() { if (!_closed && _native != 0) N.gpx_window_request_frame(_native); }
+
+    public void Draw(Scene scene)
+    {
+        if (_closed || _native == 0) return;
+        var vp = scene.ViewportSize;
+        if (vp.Width <= 0 || vp.Height <= 0) vp = DevicePixels;
+        if (_external is not null) { _external.Draw(scene); return; }
+        _submit.Submit(scene, SceneSubmit.Target.Window, _native, vp, null, null, _surfaces);
+    }
+
+    public IPlatformAtlas SpriteAtlas => _external?.Atlas ?? MetalContext.Require().Atlas;
+
+    public void SetInputHandler(IPlatformInputHandler? handler)
+    {
+        InputHandler = handler;
+        if (_native != 0) N.gpx_window_set_ime_enabled(_native, handler is not null ? 1 : 0);
+    }
+
+    public RgbaImage? CaptureFrame()
+    {
+        if (_closed || _native == 0) return null;
+        if (_external is not null) return _external.Capture();
+        int w, h;
+        if (N.gpx_window_capture(_native, null, 0, &w, &h) == 0 || w <= 0 || h <= 0) return null;
+        var pixels = new byte[w * h * 4];
+        fixed (byte* p = pixels)
+            if (N.gpx_window_capture(_native, p, pixels.Length, &w, &h) == 0) return null;
+        return pixels.Length == w * h * 4 ? new RgbaImage(w, h, pixels) : null;
+    }
+
+    /// <summary>GPU/CPU timing of the last frame and frame counters (benchmarks).</summary>
+    public FrameStats FrameStats
+    {
+        get { FrameStats s = default; if (_native != 0) N.gpx_window_frame_stats(_native, &s); return s; }
+    }
+
+    /// <summary>Appends per-frame timings completed since the last call (ring of 256 per window; older entries are dropped).</summary>
+    public int DrainFrameTimings(List<FrameTiming> into)
+    {
+        if (_native == 0) return 0;
+        GpxFrameTiming* buf = stackalloc GpxFrameTiming[64];
+        int total = 0, n;
+        while ((n = N.gpx_window_drain_timings(_native, buf, 64)) > 0)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var t = buf[i];
+                into.Add(new FrameTiming((long)t.N, t.CpuMs, RendererName == "metal" ? t.GpuMs : null, t.CommitNs,
+                    t.PresentedNs == 0 ? null : t.PresentedNs, t.Capture != 0));
+            }
+            total += n;
+        }
+        return total;
+    }
+
+    public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
+    public Func<PlatformInput, DispatchEventResult>? OnInput { get; set; }
+    public Action<bool>? OnActiveStatusChange { get; set; }
+    public Action<Size, float>? OnResize { get; set; }
+    public Func<bool>? OnShouldClose { get; set; }
+    public Action? OnClose { get; set; }
+
+    public void Dispose()
+    {
+        if (_external is not null) { var e = _external; _external = null; e.Dispose(); }   // before the layer goes away
+        _surfaces?.Dispose(); _surfaces = null;
+        if (_native != 0)
+        {
+            var n = _native;
+            _native = 0;
+            N.gpx_window_destroy(n);
+        }
+        if (_self.IsAllocated) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); }
+        _platform.WindowGone(this);
+        InputHandler = null;
+    }
+
+    // ------------------------------------------------------------------ native → managed
+    internal void HandleFrame(bool force) => OnRequestFrame?.Invoke(new RequestFrameOptions(false, force));
+
+    internal void HandleResize(float w, float h, float scale)
+    {
+        _size = new Size(w, h);
+        _scale = scale;
+        _external?.Resize(DevicePixels, scale);
+        OnResize?.Invoke(_size, scale);
+    }
+
+    internal void HandleActive(bool active) { _active = active; OnActiveStatusChange?.Invoke(active); }
+    internal bool HandleShouldClose() => OnShouldClose?.Invoke() ?? true;
+
+    internal void HandleClosed()
+    {
+        if (_closed) return;
+        _closed = true;
+        OnClose?.Invoke();
+    }
+
+    /// <summary>IME edits change the document; ask for a frame so the element repaints.</summary>
+    internal void AfterImeEdit() => RequestFrame();
+
+    static Modifiers Mods(uint m, bool dropFunction = false) => new(
+        Control: (m & Ev.Ctrl) != 0, Alt: (m & Ev.Alt) != 0, Shift: (m & Ev.Shift) != 0, Platform: (m & Ev.Cmd) != 0,
+        Function: !dropFunction && (m & Ev.Fn) != 0);
+
+    static MouseButton Button(int b) => b switch { 0 => MouseButton.Left, 1 => MouseButton.Right, 2 => MouseButton.Middle, _ => MouseButton.Navigate };
+
+    /// <summary>Converts a native event into a PlatformInput (null when not representable).</summary>
+    internal static PlatformInput? Convert(GpxEvent* e)
+    {
+        var pos = new Point(e->X, e->Y);
+        switch (e->Type)
+        {
+            case Ev.KeyDown:
+            case Ev.KeyUp:
+            {
+                var unmod = new ReadOnlySpan<char>(e->CharsUnmod, e->CharsUnmodLen);
+                var chars = new ReadOnlySpan<char>(e->Chars, e->CharsLen);
+                var mods = Mods(e->Modifiers, KeyMap.IsFunctionKey(e->KeyCode));
+                var key = KeyMap.KeyName(e->KeyCode, unmod);
+                string? keyChar = null;
+                if (!mods.Control && !mods.Platform)
+                {
+                    if (key == "space") keyChar = " ";
+                    else if (key.Length > 0 && !KeyMap.IsFunctionKey(e->KeyCode) && key is not ("enter" or "tab" or "escape" or "backspace")
+                             && KeyMap.IsPrintable(chars)) keyChar = chars.ToString();
+                }
+                var ks = new Keystroke(mods, key, keyChar);
+                return e->Type == Ev.KeyDown ? new KeyDownEvent(ks, e->IsRepeat != 0) : new KeyUpEvent(ks);
+            }
+            case Ev.FlagsChanged: return new ModifiersChangedEvent(Mods(e->Modifiers));
+            case Ev.MouseDown: return new MouseDownEvent(Button(e->Button), pos, Mods(e->Modifiers), Math.Max(1, e->ClickCount), e->FirstMouse != 0);
+            case Ev.MouseUp: return new MouseUpEvent(Button(e->Button), pos, Mods(e->Modifiers), Math.Max(1, e->ClickCount));
+            case Ev.MouseMove: return new MouseMoveEvent(pos, e->Button >= 0 ? Button(e->Button) : null, Mods(e->Modifiers));
+            case Ev.MouseExit: return new MouseExitEvent(pos, e->Button >= 0 ? Button(e->Button) : null, Mods(e->Modifiers));
+            case Ev.Scroll:
+                return new ScrollWheelEvent(pos, new ScrollDelta(new Point(e->Dx, e->Dy), e->Precise != 0), Mods(e->Modifiers),
+                    e->Phase == 0 ? TouchPhase.Started : e->Phase == 2 ? TouchPhase.Ended : TouchPhase.Moved);
+            default: return null;
+        }
+    }
+
+    internal bool HandleNativeEvent(GpxEvent* e)
+    {
+        if (e->Type != Ev.Scroll && e->Type != Ev.MouseExit) _mods = Mods(e->Modifiers);
+        var input = Convert(e);
+        if (input is null) return false;
+        if (input is ModifiersChangedEvent mc) _mods = mc.Modifiers;
+        LastInput = input;
+        var r = OnInput?.Invoke(input) ?? DispatchEventResult.Unhandled;
+        return !r.Propagate;
+    }
+
+    /// <summary>The last PlatformInput delivered to OnInput (diagnostics/tests).</summary>
+    public PlatformInput? LastInput { get; private set; }
+
+    // ------------------------------------------------------------------ diagnostics: synthetic input through AppKit
+    static uint NativeMods(Modifiers m) =>
+        (m.Control ? Ev.Ctrl : 0) | (m.Alt ? Ev.Alt : 0) | (m.Shift ? Ev.Shift : 0) | (m.Platform ? Ev.Cmd : 0) | (m.Function ? Ev.Fn : 0);
+
+    /// <summary>Posts key down + key up NSEvents for each space-separated keystroke ("cmd-a backspace x") through
+    /// [NSWindow sendEvent:] (US ANSI key codes). Needs no Accessibility permission (in-process only).</summary>
+    public void SimulateKeystrokes(string keystrokes)
+    {
+        foreach (var part in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var k = Keystroke.Parse(part);
+            SimulateKey(k, down: true);
+            SimulateKey(k, down: false);
+        }
+    }
+
+    /// <summary>Types text: US-ANSI-typeable characters as key events (keyDown → interpretKeyEvents → insertText:), all others
+    /// (non-ASCII, emoji, CJK) through insertText: like an input method commit.</summary>
+    public void SimulateText(string text)
+    {
+        var pending = new System.Text.StringBuilder();
+        void Flush() { if (pending.Length > 0) { SimulateImeInsert(pending.ToString()); pending.Clear(); } }
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var s = rune.ToString();
+            Keystroke? k = s switch
+            {
+                " " => new Keystroke(default, "space", " "),
+                "\n" => new Keystroke(default, "enter"),
+                "\t" => new Keystroke(default, "tab"),
+                _ when s.Length == 1 && s[0] < 128 && KeyMap.TryEncode(new Keystroke(default, char.ToLowerInvariant(s[0]).ToString()), out _, out _, out _)
+                    => ShiftedKeystroke(s[0]),
+                _ => null,
+            };
+            if (k is null) { pending.Append(s); continue; }
+            Flush();
+            SimulateKey(k, true); SimulateKey(k, false);
+        }
+        Flush();
+    }
+
+    static Keystroke? ShiftedKeystroke(char c)
+    {
+        // Find the key whose unshifted or shifted US character is c.
+        const string shifted = "~!@#$%^&*()_+{}|:\"<>?";
+        const string bases = "\u0060" + "1234567890-=[]\\;',./";
+        if (char.IsAsciiLetterUpper(c)) return new Keystroke(new Modifiers(Shift: true), char.ToLowerInvariant(c).ToString(), c.ToString());
+        int i = shifted.IndexOf(c);
+        if (i >= 0) return new Keystroke(new Modifiers(Shift: true), bases[i].ToString(), c.ToString());
+        return new Keystroke(default, c.ToString(), c.ToString());
+    }
+
+    /// <summary>Posts a single key down or up NSEvent.</summary>
+    public void SimulateKey(Keystroke k, bool down, bool isRepeat = false)
+    {
+        if (!KeyMap.TryEncode(k, out var code, out var chars, out var unmod))
+            throw new ArgumentException($"no US-ANSI key code for '{k}'");
+        var mods = NativeMods(k.Modifiers);
+        if (KeyMap.IsFunctionKey(code)) mods |= Ev.Fn;
+        fixed (char* c = chars)
+        fixed (char* u = unmod)
+            N.gpx_window_post_key(_native, down ? 1 : 0, code, mods, isRepeat ? 1 : 0, c, chars.Length, u, unmod.Length);
+    }
+
+    /// <summary>Posts mouse down + up (a click) at a logical position.</summary>
+    public void SimulateClick(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int clickCount = 1)
+    {
+        SimulateMouseDown(position, button, modifiers, clickCount);
+        SimulateMouseUp(position, button, modifiers, clickCount);
+    }
+    public void SimulateMouseDown(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
+        => N.gpx_window_post_mouse(_native, Ev.MouseDown, (int)button, p.X, p.Y, NativeMods(m), clickCount);
+    public void SimulateMouseUp(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
+        => N.gpx_window_post_mouse(_native, Ev.MouseUp, (int)button, p.X, p.Y, NativeMods(m), clickCount);
+    /// <summary>Mouse move (pressedButton null) or drag.</summary>
+    public void SimulateMouseMove(Point p, MouseButton? pressedButton = null, Modifiers m = default)
+        => N.gpx_window_post_mouse(_native, Ev.MouseMove, pressedButton is { } b ? (int)b : -1, p.X, p.Y, NativeMods(m), 0);
+    public void SimulateMouseExit(Point p) => N.gpx_window_post_mouse(_native, Ev.MouseExit, -1, p.X, p.Y, 0, 0);
+    /// <summary>Scroll wheel event built from a CGEvent (precise = pixel deltas with phases, else line deltas).</summary>
+    public void SimulateScroll(Point p, Point delta, bool precise = true, TouchPhase phase = TouchPhase.Moved, Modifiers m = default)
+        => N.gpx_window_post_scroll(_native, p.X, p.Y, delta.X, delta.Y, precise ? 1 : 0, phase == TouchPhase.Started ? 0 : phase == TouchPhase.Ended ? 2 : 1, NativeMods(m));
+
+    /// <summary>Calls the view's NSTextInputClient insertText:replacementRange: (what an input method does on commit).</summary>
+    public void SimulateImeInsert(string text, Utf16Range? replacementRange = null)
+    {
+        var r = replacementRange ?? default;
+        fixed (char* t = text) N.gpx_window_ime_insert_text(_native, t, text.Length, replacementRange is null ? 0 : 1, new GpxRange(r.Start, r.End));
+    }
+
+    /// <summary>Calls setMarkedText:selectedRange:replacementRange: (composition in progress).</summary>
+    public void SimulateImeSetMarkedText(string text, Utf16Range selectedRange, Utf16Range? replacementRange = null)
+    {
+        var r = replacementRange ?? default;
+        fixed (char* t = text)
+            N.gpx_window_ime_set_marked_text(_native, t, text.Length, new GpxRange(selectedRange.Start, selectedRange.End),
+                replacementRange is null ? 0 : 1, new GpxRange(r.Start, r.End));
+    }
+
+    /// <summary>Calls unmarkText (composition committed as-is).</summary>
+    public void SimulateImeUnmark() => N.gpx_window_ime_unmark(_native);
+
+    /// <summary>firstRectForCharacterRange:actualRange: in screen coordinates (where the IME candidate window goes).</summary>
+    public Bounds? ImeFirstRect(Utf16Range range)
+    {
+        GpxRect r;
+        return N.gpx_window_ime_first_rect(_native, new GpxRange(range.Start, range.End), &r) != 0 ? new Bounds(r.X, r.Y, r.W, r.H) : null;
+    }
+}

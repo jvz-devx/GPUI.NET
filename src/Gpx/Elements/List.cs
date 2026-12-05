@@ -1,0 +1,298 @@
+// Variable-height virtualized list (GPUI: list() + ListState in gpui/src/elements/list.rs; behavior mirrored, code fresh).
+// Items are rendered only around the viewport (plus overdraw), measured lazily at the list width and their heights cached
+// until the width changes or the app invalidates them (Splice/Reset/Remeasure). The scroll position is logical: an item
+// index plus a pixel offset into that item, so inserting items above the viewport does not make the content jump.
+namespace Gpx;
+
+/// <summary>Where a list sits when its items do not fill it, and which end it sticks to (GPUI: ListAlignment).</summary>
+public enum ListAlignment
+{
+    /// <summary>Items start at the top.</summary>
+    Top,
+    /// <summary>Items end at the bottom; while scrolled to the end the list follows new items (chat logs).</summary>
+    Bottom,
+}
+
+/// <summary>Logical scroll position: item index plus pixels scrolled into that item (GPUI: ListOffset).</summary>
+public readonly record struct ListOffset(int ItemIndex, float OffsetInItem);
+
+/// <summary>State of a <see cref="ListElement"/> (GPUI: ListState). Keep it in your view and pass it to Ui.List each render.</summary>
+public sealed class ListState
+{
+    readonly List<float?> _heights = new();
+    ListOffset _top;
+    bool _followTail;
+    float _width = -1;
+    int? _reveal;
+    internal Window? Window;
+    internal readonly Dictionary<int, Bounds> ItemBounds = new();
+
+    /// <summary>Creates state for itemCount items. overdraw: extra pixels rendered above and below the viewport.</summary>
+    public ListState(int itemCount, ListAlignment alignment = ListAlignment.Top, float overdraw = 0)
+    {
+        for (int i = 0; i < itemCount; i++) _heights.Add(null);
+        Alignment = alignment; Overdraw = overdraw;
+        _followTail = alignment == ListAlignment.Bottom;
+    }
+
+    /// <summary>Number of items.</summary>
+    public int ItemCount => _heights.Count;
+    /// <summary>Top or Bottom.</summary>
+    public ListAlignment Alignment { get; }
+    /// <summary>Pixels rendered beyond the viewport on each side.</summary>
+    public float Overdraw { get; }
+    /// <summary>Items rendered in the last frame.</summary>
+    public ItemRange VisibleRange { get; internal set; }
+    /// <summary>Items whose height is currently known.</summary>
+    public int MeasuredCount { get { int n = 0; foreach (var h in _heights) if (h is not null) n++; return n; } }
+    /// <summary>The current logical scroll position (GPUI: logical_scroll_top).</summary>
+    public ListOffset LogicalScrollTop => _top;
+    /// <summary>True while a Bottom-aligned list is scrolled to its end and follows appended items.</summary>
+    public bool IsFollowingTail => _followTail;
+
+    void Changed() => Window?.RefreshPaint();
+
+    /// <summary>Replaces all items with count unmeasured ones and scrolls to the start (or end for Bottom) (GPUI: reset).</summary>
+    public void Reset(int count)
+    {
+        _heights.Clear();
+        for (int i = 0; i < count; i++) _heights.Add(null);
+        _top = default; _followTail = Alignment == ListAlignment.Bottom; _reveal = null;
+        Changed();
+    }
+
+    /// <summary>Replaces items [start, start+removed) with inserted new (unmeasured) items (GPUI: splice). The scroll
+    /// position stays on the same item when it is outside the replaced range.</summary>
+    public void Splice(int start, int removed, int inserted)
+    {
+        if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
+            throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
+        _heights.RemoveRange(start, removed);
+        _heights.InsertRange(start, Enumerable.Repeat<float?>(null, inserted));
+        if (_top.ItemIndex >= start + removed) _top = _top with { ItemIndex = _top.ItemIndex + inserted - removed };
+        else if (_top.ItemIndex >= start) _top = new ListOffset(Math.Min(start, Math.Max(0, _heights.Count - 1)), 0);
+        Changed();
+    }
+
+    /// <summary>Forgets all measured heights (e.g. after a font change).</summary>
+    public void Remeasure() { for (int i = 0; i < _heights.Count; i++) _heights[i] = null; Changed(); }
+    /// <summary>Forgets the heights of items in range (their content changed).</summary>
+    public void RemeasureItems(ItemRange range) { for (int i = Math.Max(0, range.Start); i < Math.Min(range.End, _heights.Count); i++) _heights[i] = null; Changed(); }
+
+    /// <summary>Sets the logical scroll position (GPUI: scroll_to).</summary>
+    public void ScrollTo(ListOffset offset)
+    {
+        _top = new ListOffset(Math.Clamp(offset.ItemIndex, 0, Math.Max(0, ItemCount - 1)), MathF.Max(0, offset.OffsetInItem));
+        _followTail = false; _reveal = null;
+        Changed();
+    }
+
+    /// <summary>Scrolls the minimum amount so item ix is fully visible on the next frame (GPUI: scroll_to_reveal_item).</summary>
+    public void ScrollToRevealItem(int ix) { _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1)); Changed(); }
+
+    /// <summary>Scrolls by dy pixels (positive = towards the end).</summary>
+    public void ScrollBy(float dy)
+    {
+        if (ItemCount == 0 || dy == 0) return;
+        float est = Estimate();
+        int ix = _top.ItemIndex; float off = _top.OffsetInItem + dy;
+        while (off < 0 && ix > 0) { ix--; off += _heights[ix] ?? est; }
+        if (off < 0) off = 0;
+        while (ix < ItemCount - 1 && off >= (_heights[ix] ?? est)) { off -= _heights[ix] ?? est; ix++; }
+        _top = new ListOffset(ix, off);
+        if (dy < 0) _followTail = false;
+        _reveal = null;
+        Changed();
+    }
+
+    /// <summary>Bounds (window coordinates) of item ix in the last frame, if it was rendered (GPUI: bounds_for_item).</summary>
+    public Bounds? BoundsForItem(int ix) => ItemBounds.TryGetValue(ix, out var b) ? b : null;
+
+    internal float Estimate()
+    {
+        float sum = 0; int n = 0;
+        foreach (var h in _heights) if (h is { } v) { sum += v; n++; }
+        return n > 0 ? sum / n : 24;
+    }
+    internal float? HeightOf(int ix) => _heights[ix];
+    internal void SetHeight(int ix, float h) => _heights[ix] = h;
+    internal void SetWidth(float w) { if (w != _width) { _width = w; for (int i = 0; i < _heights.Count; i++) _heights[i] = null; } }
+    internal ListOffset Top { get => _top; set => _top = value; }
+    internal bool FollowTail { get => _followTail; set => _followTail = value; }
+    internal int? TakeReveal() { var r = _reveal; _reveal = null; return r; }
+}
+
+/// <summary>Per-frame state of a ListElement.</summary>
+public sealed class ListFrameState
+{
+    internal readonly List<AnyElement> Items = new();
+    internal Hitbox? Hitbox, ScrollHitbox;
+    internal Style? Style;
+}
+
+/// <summary>A virtualized list of items with different heights (GPUI: List). Give it a size (e.g. .SizeFull()).</summary>
+public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyled, IStatefulInteractiveElement
+{
+    readonly ListState _list;
+    readonly Func<int, Window, App, IIntoElement> _render;
+    readonly ListFrameState _frame = new();
+
+    /// <summary>Renders item ix on demand.</summary>
+    public ListElement(ListState state, Func<int, Window, App, IIntoElement> render) { _list = state; _render = render; }
+    /// <inheritdoc/>
+    public Interactivity Interactivity { get; } = new();
+    /// <inheritdoc/>
+    public StyleRefinement Style => Interactivity.BaseStyle;
+    /// <inheritdoc/>
+    public override ElementId? ElementId => Interactivity.ElementId;
+
+    /// <inheritdoc/>
+    public override (LayoutId, ListFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        var st = _frame;
+        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) => { st.Style = style; return w.RequestLayout(style, Array.Empty<LayoutId>(), c); });
+        return (layoutId, st);
+    }
+
+    (AnyElement El, float H) Measure(int ix, float width, Window w, App c)
+    {
+        var el = _render(ix, w, c).IntoElement();
+        var size = el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(width), AvailableSpace.MaxContent), w, c);
+        _list.SetHeight(ix, size.Height);
+        return (el, size.Height);
+    }
+
+    /// <inheritdoc/>
+    public override ListFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref ListFrameState state, Window window, App cx)
+    {
+        var st = state;
+        st.Items.Clear();
+        var list = _list;
+        list.Window = window;
+        list.ItemBounds.Clear();
+        var style0 = st.Style ?? new Style();
+        float rem = window.RemSize;
+        var pad = new Edges(style0.PaddingTop.ResolveAbsolute(rem) + style0.BorderTop.ResolveAbsolute(rem), style0.PaddingRight.ResolveAbsolute(rem) + style0.BorderRight.ResolveAbsolute(rem),
+                            style0.PaddingBottom.ResolveAbsolute(rem) + style0.BorderBottom.ResolveAbsolute(rem), style0.PaddingLeft.ResolveAbsolute(rem) + style0.BorderLeft.ResolveAbsolute(rem));
+        var inner = bounds.Inset(pad);
+        Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, (style, _, hitbox, w, c) =>
+        {
+            st.Hitbox = hitbox;
+            st.Style = style;
+            st.ScrollHitbox = w.InsertHitbox(bounds);
+            int count = list.ItemCount;
+            if (style.Display == Display.None || count == 0 || inner.Height <= 0) { list.VisibleRange = default; return; }
+            w.WithTextStyle(style.Text, () => LayoutItems(st, list, inner, style, bounds, w, c));
+        });
+        return st;
+    }
+
+    void LayoutItems(ListFrameState st, ListState list, Bounds inner, Style style, Bounds bounds, Window w, App c)
+    {
+        int count = list.ItemCount;
+        float width = inner.Width, viewport = inner.Height, over = list.Overdraw;
+        list.SetWidth(width);
+        var cache = new Dictionary<int, (AnyElement El, float H)>();
+        (AnyElement El, float H) Get(int ix)
+        {
+            if (cache.TryGetValue(ix, out var v)) return v;
+            var el = _render(ix, w, c).IntoElement();
+            var size = el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(width), AvailableSpace.MaxContent), w, c);
+            list.SetHeight(ix, size.Height);
+            return cache[ix] = (el, size.Height);
+        }
+
+        // 1. Anchor: an item index and the y of its top edge (relative to the content top).
+        int anchor; float anchorY;
+        var top = list.Top;
+        top = new ListOffset(Math.Clamp(top.ItemIndex, 0, count - 1), top.OffsetInItem);
+        if (list.TakeReveal() is { } rv)
+        {
+            list.FollowTail = false;
+            if (rv <= top.ItemIndex) { anchor = rv; anchorY = 0; }
+            else
+            {
+                float y = -top.OffsetInItem; int ix = top.ItemIndex;
+                for (; ix < rv && y < viewport; ix++) y += Get(ix).H;
+                float h = Get(rv).H;
+                if (ix < rv || y + h > viewport) { anchor = rv; anchorY = viewport - h; }
+                else { anchor = top.ItemIndex; anchorY = -top.OffsetInItem; }
+            }
+        }
+        else if (list.FollowTail) { anchor = count - 1; anchorY = viewport - Get(count - 1).H; }
+        else { anchor = top.ItemIndex; anchorY = -top.OffsetInItem; }
+
+        // 2. Lay out down to viewport + overdraw and up to -overdraw.
+        int first = anchor, last = anchor;
+        float firstY = anchorY, bottom = anchorY + Get(anchor).H;
+        while (last + 1 < count && bottom < viewport + over) { last++; bottom += Get(last).H; }
+        while (first > 0 && firstY > -over) { first--; firstY -= Get(first).H; }
+
+        // 3. Never leave empty space below the last item while items above could fill it.
+        if (last == count - 1 && bottom < viewport)
+        {
+            float missing = viewport - bottom;
+            while (missing > 0 && (firstY < 0 || first > 0))
+            {
+                if (firstY >= 0) { first--; firstY -= Get(first).H; continue; }
+                float shift = MathF.Min(missing, -firstY);
+                firstY += shift; bottom += shift; missing -= shift;
+            }
+        }
+        // 4. Never scroll above the first item.
+        if (first == 0 && firstY > 0) { bottom -= firstY; firstY = 0; }
+        // 5. Bottom alignment: content shorter than the viewport sits at the bottom.
+        if (list.Alignment == ListAlignment.Bottom && first == 0 && last == count - 1 && bottom - firstY < viewport)
+        {
+            float shift = viewport - bottom; firstY += shift; bottom += shift;
+        }
+
+        // 6. Prepaint and record the new logical top.
+        var mask = Div.ClipMask(style, bounds, w.RemSize) ?? bounds;
+        int visFirst = int.MaxValue, visLast = -1;
+        ListOffset? newTop = null;
+        w.WithContentMask(mask, () =>
+        {
+            float y = firstY;
+            for (int ix = first; ix <= last; ix++)
+            {
+                var (el, h) = Get(ix);
+                var origin = new Point(inner.Left, inner.Top + y);
+                el.PrepaintAt(origin, w, c);
+                st.Items.Add(el);
+                list.ItemBounds[ix] = new Bounds(origin, new Size(width, h));
+                if (y + h > 0 && y < viewport) { visFirst = Math.Min(visFirst, ix); visLast = Math.Max(visLast, ix); }
+                if (newTop is null && y + h > 0) newTop = new ListOffset(ix, MathF.Max(0, -y));
+                y += h;
+            }
+        });
+        list.Top = newTop ?? new ListOffset(first, 0);
+        list.VisibleRange = visLast >= 0 ? new ItemRange(visFirst, visLast + 1) : default;
+        // 7. A Bottom-aligned list scrolled to its end keeps following new items.
+        if (list.Alignment == ListAlignment.Bottom && last == count - 1 && bottom <= viewport + 0.5f) list.FollowTail = true;
+    }
+
+    /// <inheritdoc/>
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref ListFrameState layout, ref ListFrameState state, Window window, App cx)
+    {
+        var st = state;
+        if (st.Style is { Display: Display.None }) return;
+        var list = _list;
+        var scrollHitbox = st.ScrollHitbox;
+        window.WithElementOpacity(st.Style?.Opacity, () => Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
+        {
+            if (scrollHitbox is not null)
+                w.OnMouseEvent<ScrollWheelEvent>((e, phase, ww, app) =>
+                {
+                    if (phase != DispatchPhase.Bubble || !scrollHitbox.IsHovered(ww)) return;
+                    float dy = e.Delta.Precise ? e.Delta.Delta.Y : e.Delta.Delta.Y * ww.LineHeight;
+                    list.ScrollBy(-dy);
+                });
+            w.WithTextStyle(style.Text, () =>
+                w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
+                {
+                    foreach (var el in st.Items) el.Paint(w, c);
+                }));
+        }));
+    }
+}

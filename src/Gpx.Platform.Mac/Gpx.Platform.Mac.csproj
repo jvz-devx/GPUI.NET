@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- macOS platform: AppKit window/input, CoreText text system, Metal renderer (+ CoreGraphics fallback) via the native shim. Owner: agent A. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Gpx.Platform.Mac</RootNamespace>
+    <GpxNativeSrc>$(MSBuildThisFileDirectory)../../native/</GpxNativeSrc>
+    <GpxNativeOut>$(MSBuildThisFileDirectory)../../artifacts/native/</GpxNativeOut>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <InternalsVisibleTo Include="Gpx.Render.Tests" />
+    <None Include="build/Gpx.Platform.Mac.targets" />
+  </ItemGroup>
+  <ItemGroup>
+    <GpxNativeInput Include="$(GpxNativeSrc)src/*.m;$(GpxNativeSrc)src/*.h;$(GpxNativeSrc)include/*.h;$(GpxNativeSrc)shaders/*.metal;$(GpxNativeSrc)Makefile;$(GpxNativeSrc)build.sh" />
+  </ItemGroup>
+  <!-- Incremental native build (Objective-C shim + offline-compiled Metal shaders) before C# compilation. -->
+  <Target Name="GpxBuildNative" BeforeTargets="CoreCompile" Inputs="@(GpxNativeInput)"
+          Outputs="$(GpxNativeOut)libgpx_native.a;$(GpxNativeOut)libgpx_native.dylib">
+    <Exec Command="&quot;$(GpxNativeSrc)build.sh&quot;" />
+    <Touch Files="$(GpxNativeOut)libgpx_native.a;$(GpxNativeOut)libgpx_native.dylib" />
+  </Target>
+</Project>

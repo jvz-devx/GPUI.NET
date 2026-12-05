@@ -1,0 +1,655 @@
+// Window: frame loop, layout/prepaint/paint driving, element state, stacks, paint APIs (agent B).
+// Input/focus/actions live in Window.Input.cs / Window.Focus.cs / Window.Actions.cs (agent C).
+// Frame pipeline mirrors gpui/src/window.rs Window::draw: render root → request layout → compute layout → prepaint → paint.
+namespace Gpx;
+
+/// <summary>Identifies a window within an app.</summary>
+public readonly record struct WindowId(ulong Value);
+
+/// <summary>A paint request for a rounded rectangle in logical px (GPUI: PaintQuad / quad() / fill() / outline()).</summary>
+public readonly record struct PaintQuad(Bounds Bounds, Corners CornerRadii, Background Background, Edges BorderWidths, Rgba BorderColor, BorderStyle BorderStyle = BorderStyle.Solid);
+
+/// <summary>
+/// A native window plus Gpx's per-window frame state (GPUI: Window). All coordinates in the public API are logical
+/// pixels in window content space; scene primitives are emitted in device pixels.
+/// </summary>
+public sealed partial class Window
+{
+    readonly AppCore _core;
+    internal readonly IPlatformWindow PlatformWindow;
+    internal readonly List<EntitySlot> OwnedEntities = new();
+    AnyView? _root;
+    bool _dirty = true;
+    HashSet<EntityId> _renderedEntities = new(), _nextRenderedEntities = new();
+    readonly Scene _scene = new();
+    readonly LayoutEngine _layout = new();
+    readonly List<ElementId> _idStack = new();
+    readonly List<Point> _offsetStack = new();
+    readonly List<Bounds> _maskStack = new();
+    readonly List<TextStyleRefinement> _textStyleStack = new();
+    readonly List<float> _opacityStack = new();
+    readonly List<EntityId> _viewStack = new();
+    Dictionary<(GlobalElementId, Type), object?> _renderedState = new(), _nextState = new();
+    readonly HashSet<(GlobalElementId, Type)> _layoutPhaseStateKeys = new();
+    Func<Window, App, bool>? _shouldClose;
+    readonly List<Action<Window, App>> _nextFrameCallbacks = new();
+    Size _viewport;
+    float _scale;
+    bool _paintDirty;
+    AnyElement? _lastRoot;
+    int _layoutNodeMark;
+    Size _layoutViewport;
+    float _layoutScale, _layoutRem;
+    TextStyle? _baseTextStyle;
+
+    internal Window(AppCore core, IPlatformWindow platformWindow, WindowId id)
+    {
+        _core = core;
+        PlatformWindow = platformWindow;
+        Id = id;
+        Handle = new AnyWindowHandle(this);
+        Diagnostics.Owner = this;
+        _viewport = platformWindow.ContentSize;
+        _scale = platformWindow.ScaleFactor;
+        platformWindow.OnRequestFrame = OnPlatformRequestFrame;
+        platformWindow.OnInput = e => core.Batch(() => IsClosed ? DispatchEventResult.Unhandled : DispatchInputTracked(e, core.Root));
+        platformWindow.OnActiveStatusChange = active => core.Batch(() => { if (!IsClosed) { OnWindowActivationChanged(active, core.Root); MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive"); RunObservers(_activationObservers); } });
+        platformWindow.OnResize = (size, scale) => core.Batch(() => { if (IsClosed) return; _viewport = size; _scale = scale; MarkDirty(InvalidationKind.Resize, null, $"{size.Width}x{size.Height}@{scale}"); RunObservers(_boundsObservers); });
+        platformWindow.OnShouldClose = () => core.Batch(() => _shouldClose?.Invoke(this, core.Root) ?? true);
+        platformWindow.OnClose = () => core.Batch(() => CloseInternal(fromPlatform: true));
+    }
+
+    internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
+    {
+        var pw = core.Platform.OpenWindow(options);
+        var window = new Window(core, pw, new WindowId(core.NextWindowId()));
+        window._scene.ClearColor = options.BackgroundColor;
+        core.Windows.Add(window);
+        var prev = core.BuildingWindow;
+        core.BuildingWindow = window;
+        Entity<V> root;
+        try { root = core.Batch(() => build(window, core.Root)); }
+        catch { core.BuildingWindow = prev; window.CloseInternal(fromPlatform: false); throw; }
+        finally { core.BuildingWindow = prev; }
+        window._root = root.ToAnyView();
+        window.MarkDirty(InvalidationKind.Initial);
+        var handle = new WindowHandle<V>(window, root);
+        window.Handle = handle;
+        return handle;
+    }
+
+    // ---------------- properties ----------------
+    public WindowId Id { get; }
+    /// <summary>Type-erased handle of this window (GPUI: window.window_handle()).</summary>
+    public AnyWindowHandle Handle { get; private set; }
+    /// <summary>Whether the platform window is in fullscreen (GPUI: is_fullscreen).</summary>
+    public bool IsFullscreen => PlatformWindow.IsFullscreen;
+    /// <summary>Toggles fullscreen (GPUI: toggle_fullscreen). No-op on platforms without fullscreen support.</summary>
+    public void ToggleFullscreen() => PlatformWindow.ToggleFullscreen();
+    /// <summary>Content size in logical px.</summary>
+    public Size ViewportSize => _viewport;
+    /// <summary>Device pixels per logical pixel.</summary>
+    public float ScaleFactor => _scale;
+    /// <summary>Size of 1 rem in logical px (default 16).</summary>
+    public float RemSize { get; set; } = 16;
+    public TextSystem TextSystem => _core.TextSystem;
+    public bool IsActive => PlatformWindow.IsActive;
+    public bool IsClosed { get; private set; }
+    /// <summary>Whether a redraw is pending.</summary>
+    public bool IsDirty => _dirty;
+    /// <summary>Number of frames drawn (painted and handed to the platform).</summary>
+    public long FrameCount { get; private set; }
+    /// <summary>Renderer name reported by the platform window ("metal", "headless", ...).</summary>
+    public string RendererName => PlatformWindow.RendererName;
+    /// <summary>The root view.</summary>
+    public AnyView? Root => _root;
+    /// <summary>The scene of the last drawn frame (device px). Reused between frames.</summary>
+    public Scene Scene => _scene;
+    /// <summary>Frame counters for tests and benchmarks (layout vs paint-only frames).</summary>
+    public WindowDiagnostics Diagnostics { get; } = new();
+    /// <summary>The view currently rendering/painting (innermost), if any.</summary>
+    public EntityId? CurrentView => _viewStack.Count > 0 ? _viewStack[^1] : null;
+
+    /// <summary>Sets the title bar text (GPUI: set_window_title).</summary>
+    public void SetTitle(string title) => PlatformWindow.SetTitle(title);
+    /// <summary>Brings the window to front and makes it key (GPUI: activate_window).</summary>
+    public void Activate() => PlatformWindow.Activate();
+    /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
+    public void Minimize() => PlatformWindow.Minimize();
+    /// <summary>Zooms (maximizes) the window (GPUI: zoom_window).</summary>
+    public void Zoom() => PlatformWindow.Zoom();
+    /// <summary>Resizes the content area to contentSize logical px (GPUI: resize).</summary>
+    public void Resize(Size contentSize) => PlatformWindow.Resize(contentSize);
+    /// <summary>Whether the window is the active (key) window (GPUI: is_window_active).</summary>
+    public bool IsWindowActive => IsActive;
+    /// <summary>Content bounds in logical px, origin at the content top-left (GPUI: window.bounds() size; Gpx does not expose screen position yet).</summary>
+    public Bounds Bounds => new(new Point(0, 0), _viewport);
+
+    readonly List<SubEntry> _boundsObservers = new(), _activationObservers = new();
+    internal Subscription AddBoundsObserver(Action<Window, App> f) => AddObs(_boundsObservers, f);
+    internal Subscription AddActivationObserver(Action<Window, App> f) => AddObs(_activationObservers, f);
+    /// <summary>Calls f after the window's content size or scale factor changed (GPUI: observe_window_bounds).</summary>
+    public Subscription ObserveBounds(Action<Window, App> f) => AddObs(_boundsObservers, f);
+    /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
+    public Subscription ObserveActivation(Action<Window, App> f) => AddObs(_activationObservers, f);
+    Subscription AddObs(List<SubEntry> list, Action<Window, App> f)
+    {
+        var e = new SubEntry { Fn = (_, app) => f(this, app) };
+        list.Add(e);
+        return new Subscription(e);
+    }
+    void RunObservers(List<SubEntry> list)
+    {
+        list.RemoveAll(e => !e.Active);
+        foreach (var e in list.ToArray()) if (e.Active && !IsClosed) e.Fn(null, _core.Root);
+    }
+    /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
+    public void OnShouldClose(Func<Window, App, bool> f) => _shouldClose = f;
+    /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
+    public void Close() => _core.Batch(() => CloseInternal(fromPlatform: false));
+    /// <summary>Schedules a full redraw: render, layout, prepaint, paint (GPUI: window.refresh).</summary>
+    public void Refresh() => MarkDirty();
+
+    /// <summary>
+    /// Schedules a paint-only frame (.NET extension; GPUI always re-renders): the last frame's element tree and layout are
+    /// reused and only prepaint + paint run again. Use it when only paint-affecting state changed (scroll offset, hover
+    /// colors, opacity). Falls back to a full frame when the viewport, scale or rem size changed or a full refresh is pending.
+    /// </summary>
+    public void RefreshPaint()
+    {
+        if (_reasons is not null && !IsClosed) Invalidated(InvalidationKind.RefreshPaint);
+        if (IsClosed || _dirty || _paintDirty) return;
+        _paintDirty = true;
+        PlatformWindow.RequestFrame();
+    }
+    /// <summary>Runs f before the next frame is drawn and schedules that frame (GPUI: on_next_frame / request_animation_frame).</summary>
+    public void OnNextFrame(Action<Window, App> f) { _nextFrameCallbacks.Add(f); MarkDirty(InvalidationKind.NextFrame); }
+    /// <summary>Schedules another frame (for animations).</summary>
+    public void RequestAnimationFrame()
+    {
+        if (IsClosed) return;
+        if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, null);
+        if (CurrentView is { } view) MarkViewDirty(view); // GPUI: request_animation_frame notifies the current view (cached views re-render)
+        if (_animationFramePending) return;
+        _animationFramePending = true;
+        PlatformWindow.RequestAnimationFrame();
+    }
+    bool _animationFramePending;
+
+    internal void MarkDirty(InvalidationReason r) => MarkDirty(r.Kind, r.Entity, r.Detail);
+    internal void MarkDirty(InvalidationKind kind = InvalidationKind.Refresh, EntityId? entity = null, string? detail = null)
+    {
+        if (IsClosed) return;
+        if (_reasons is not null) Invalidated(kind, entity, detail);
+        if (kind is not (InvalidationKind.EntityNotified or InvalidationKind.AnimationFrame or InvalidationKind.NextFrame)) _refreshAll = true;
+        if (_dirty && FrameCount > 0) return;
+        _dirty = true;
+        PlatformWindow.RequestFrame();
+    }
+
+    internal void RecordEntityAccess(EntityId id) { _nextRenderedEntities.Add(id); _accessCapture?.Add(id); }
+    internal void OnEntityNotified(EntityId id)
+    {
+        MarkViewDirty(id);
+        if (_renderedEntities.Contains(id)) MarkDirty(InvalidationKind.EntityNotified, id, _reasons is null ? null : _core.EntityTypeOf(id)?.Name);
+    }
+    internal void PushView(EntityId id)
+    {
+        if (_viewStack.Count > 0) _viewParents[id] = _viewStack[^1];
+        _viewStack.Add(id);
+    }
+    internal void PopView() => _viewStack.RemoveAt(_viewStack.Count - 1);
+
+    internal void CloseInternal(bool fromPlatform)
+    {
+        if (IsClosed) return;
+        IsClosed = true;
+        _core.Windows.Remove(this);
+        for (int i = OwnedEntities.Count - 1; i >= 0; i--)
+            if (i < OwnedEntities.Count) _core.ReleaseEntity(OwnedEntities[i]);
+        OwnedEntities.Clear();
+        _renderedState.Clear(); _nextState.Clear();
+        _boundsObservers.Clear(); _activationObservers.Clear();
+        SurfacesClose();
+        if (!fromPlatform) PlatformWindow.Close();
+        PlatformWindow.Dispose();
+        _core.OnWindowClosed(this);
+    }
+
+    void OnPlatformRequestFrame(RequestFrameOptions options)
+    {
+        if (IsClosed) return;
+        if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
+        if (!_dirty && !_paintDirty && !options.ForceRender && _nextFrameCallbacks.Count == 0) return;
+        if (options.ForceRender && _reasons is not null) Invalidated(InvalidationKind.Forced);
+        Draw(paintOnly: !_dirty && !options.ForceRender && _nextFrameCallbacks.Count == 0);
+    }
+
+    // ---------------- frame ----------------
+    /// <summary>Renders, lays out, prepaints and paints the root view, then hands the scene to the platform.</summary>
+    sealed record TestRoot(Func<Window, App, IIntoElement> Build, Point Origin, AvailableSize Space);
+    TestRoot? _testRoot;
+    internal Bounds LastTestDrawBounds;
+
+    /// <summary>Test support (VisualTestContext.Draw): runs one full frame that lays out build's element with space at origin
+    /// instead of the root view, presents it, and returns the element's bounds. The next frame renders the root view.</summary>
+    internal Bounds DrawElementForTest(Func<Window, App, IIntoElement> build, Point origin, AvailableSize space)
+    {
+        _testRoot = new TestRoot(build, origin, space);
+        Draw();
+        return LastTestDrawBounds;
+    }
+
+    internal void Draw(bool paintOnly = false)
+    {
+        if (IsClosed || _root is null) return;
+        if (paintOnly && (_lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
+            paintOnly = false;
+        if (paintOnly) { DrawPaintOnly(); return; }
+        var app = _core.Root;
+        InspectorBeginFrame();
+        _core.Batch(() =>
+        {
+            if (_nextFrameCallbacks.Count > 0)
+            {
+                var cbs = _nextFrameCallbacks.ToArray(); _nextFrameCallbacks.Clear();
+                foreach (var cb in cbs) cb(this, app);
+            }
+            var prevDrawing = _core.DrawingWindow;
+            _core.DrawingWindow = this;
+            try
+            {
+                _dirty = false;
+                _paintDirty = false;
+                _animationFramePending = false;
+                _viewport = PlatformWindow.ContentSize;
+                _scale = PlatformWindow.ScaleFactor;
+                InputBeginFrame();
+                _nextRenderedEntities.Clear();
+                _scene.Clear();
+                _scene.ScaleFactor = _scale;
+                _scene.ViewportSize = new IntSize((int)MathF.Ceiling(_viewport.Width * _scale), (int)MathF.Ceiling(_viewport.Height * _scale));
+                _layout.Clear();
+                _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+                _baseTextStyle = null;
+
+                var testRoot = _testRoot; _testRoot = null;
+                var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : _root.IntoElement();
+                Diagnostics.RenderPasses++;
+                _deferred.Clear();
+                _layoutPhaseStateKeys.Clear();
+                ViewsBeginFrame();
+                _phase = FramePhase.Layout;
+                root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
+                Diagnostics.LayoutPasses++;
+                InspectorLayoutDone();
+                _layoutNodeMark = _layout.NodeCount;
+                _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
+                _phase = FramePhase.Prepaint;
+                root.PrepaintAt(testRoot?.Origin ?? Point.Zero, this, app);
+                PrepaintDeferredDraws(app);
+                _phase = FramePhase.Paint;
+                SurfacesBeginPaint();
+                root.Paint(this, app);
+                PaintDeferredDraws(app);
+                SurfacesEndPaint();
+                InspectorPaintOverlay(app);
+                Diagnostics.PaintPasses++;
+                Diagnostics.LayoutNodes = _layout.NodeCount;
+                // A test-drawn element is a one-off: the next frame renders the root view again (full frame).
+                _lastRoot = testRoot is null ? root : null;
+                if (testRoot is not null) LastTestDrawBounds = root.Bounds;
+
+                // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
+                (_renderedState, _nextState) = (_nextState, _renderedState);
+                _nextState.Clear();
+                Diagnostics.ElementStates = _renderedState.Count;
+                (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
+                _core.TextSystem.FinishFrame();
+                InputEndFrame();
+            }
+            finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
+            FrameCount++;
+            Diagnostics.Frames++;
+            InspectorBeforePlatformDraw();
+            PlatformWindow.Draw(_scene);
+            InspectorEndFrame(paintOnly: false);
+        });
+    }
+
+    /// <summary>Reuses the last element tree and layout; runs prepaint and paint only.</summary>
+    void DrawPaintOnly()
+    {
+        var app = _core.Root;
+        var root = _lastRoot!;
+        InspectorBeginFrame();
+        _core.Batch(() =>
+        {
+            var prevDrawing = _core.DrawingWindow;
+            _core.DrawingWindow = this;
+            try
+            {
+                _paintDirty = false;
+                InputBeginFrame();
+                _scene.Clear();
+                _layout.Truncate(_layoutNodeMark);
+                _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+                _deferred.Clear();
+                _phase = FramePhase.Prepaint;
+                root.PrepaintAt(Point.Zero, this, app);
+                PrepaintDeferredDraws(app);
+                _phase = FramePhase.Paint;
+                SurfacesBeginPaint();
+                root.Paint(this, app);
+                PaintDeferredDraws(app);
+                SurfacesEndPaint();
+                InspectorPaintOverlay(app);
+                Diagnostics.PaintPasses++;
+                Diagnostics.PaintOnlyFrames++;
+                Diagnostics.LayoutNodes = _layout.NodeCount;
+                // Render/layout did not run: keep state and entity dependencies that only those phases touch.
+                // Only states touched during the last full frame's layout phase are carried over; states of elements created
+                // in prepaint/paint (list rows scrolled out of view) are dropped, so long paint-only scrolls stay bounded.
+                foreach (var key in _layoutPhaseStateKeys)
+                    if (!_nextState.ContainsKey(key) && _renderedState.TryGetValue(key, out var kept)) _nextState[key] = kept;
+                (_renderedState, _nextState) = (_nextState, _renderedState);
+                _nextState.Clear();
+                Diagnostics.ElementStates = _renderedState.Count;
+                _renderedEntities.UnionWith(_nextRenderedEntities);
+                _nextRenderedEntities.Clear();
+                InputEndFrame();
+            }
+            finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
+            FrameCount++;
+            Diagnostics.Frames++;
+            InspectorBeforePlatformDraw();
+            PlatformWindow.Draw(_scene);
+            InspectorEndFrame(paintOnly: true);
+        });
+    }
+
+    // ---------------- layout ----------------
+    /// <summary>Requests a layout node with children (GPUI: window.request_layout).</summary>
+    public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx) => _layout.RequestLayout(style, RemSize, children);
+    /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
+    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure) => _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
+    /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
+    public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
+    {
+        if (_rootSpaces is not null) InspectorRootSpace(id, availableSpace);
+        _layout.ComputeLayout(id, availableSpace, _scale);
+    }
+    /// <summary>Bounds of a laid-out node in window coordinates: position within its layout root plus the current element offset.</summary>
+    public Bounds LayoutBounds(LayoutId id) { var b = _layout.LayoutBounds(id); return b.Offset(ElementOffset); }
+    internal Size LayoutSize(LayoutId id) => _layout.LayoutBounds(id).Size;
+
+    // ---------------- element ids & state ----------------
+    internal void PushElementId(ElementId id) => _idStack.Add(id);
+    internal void PopElementId() => _idStack.RemoveAt(_idStack.Count - 1);
+    internal GlobalElementId CurrentGlobalElementId() => new(_idStack.ToArray());
+
+    /// <summary>Runs f with id pushed on the element id stack; f receives the resulting global id (null if id is null).</summary>
+    public R WithElementId<R>(ElementId? id, Func<GlobalElementId?, R> f)
+    {
+        if (id is not { } eid) return f(null);
+        PushElementId(eid);
+        try { return f(CurrentGlobalElementId()); } finally { PopElementId(); }
+    }
+
+    /// <summary>
+    /// Accesses state of type S retained across frames for element id (GPUI: with_element_state). f receives the state
+    /// from the previous frame (or default when absent) and returns (result, new state). State survives as long as the
+    /// element calls this every frame; it is dropped after a frame in which it was not accessed.
+    /// </summary>
+    public R WithElementState<S, R>(GlobalElementId id, Func<S?, Window, (R Result, S State)> f)
+    {
+        var key = (id, typeof(S));
+        S? current = default;
+        if (_nextState.Remove(key, out var n)) current = (S?)n;
+        else if (_renderedState.Remove(key, out var r)) current = (S?)r;
+        var (result, state) = f(current, this);
+        _nextState[key] = state;
+        if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
+        return result;
+    }
+
+    /// <summary>Like WithElementState, but a null id runs f without state.</summary>
+    public R WithOptionalElementState<S, R>(GlobalElementId? id, Func<S?, Window, (R Result, S? State)> f)
+    {
+        if (id is null) return f(default, this).Result;
+        return WithElementState<S?, R>(id, (s, w) => f(s, w));
+    }
+
+    // ---------------- offsets, masks, styles ----------------
+    /// <summary>Offset added to layout bounds during prepaint (scrolling, absolute placement).</summary>
+    public Point ElementOffset => _offsetStack.Count > 0 ? _offsetStack[^1] : Point.Zero;
+    public void WithElementOffset(Point offset, Action f) => WithAbsoluteElementOffset(ElementOffset + offset, f);
+    public void WithAbsoluteElementOffset(Point offset, Action f)
+    {
+        _offsetStack.Add(offset);
+        try { f(); } finally { _offsetStack.RemoveAt(_offsetStack.Count - 1); }
+    }
+
+    /// <summary>The current clip rectangle (logical px, window coordinates).</summary>
+    public Bounds ContentMask => _maskStack.Count > 0 ? _maskStack[^1] : new Bounds(Point.Zero, _viewport);
+    /// <summary>Intersects the content mask with mask while f runs (null = unchanged).</summary>
+    public void WithContentMask(Bounds? mask, Action f)
+    {
+        if (mask is not { } m) { f(); return; }
+        _maskStack.Add(ContentMask.Intersect(m));
+        try { f(); } finally { _maskStack.RemoveAt(_maskStack.Count - 1); }
+    }
+
+    /// <summary>The inherited text style at this point of the tree.</summary>
+    public TextStyle TextStyle()
+    {
+        var s = _baseTextStyle ??= new TextStyle();
+        foreach (var r in _textStyleStack) s = s.Refine(r);
+        return s;
+    }
+    /// <summary>Pushes a text style refinement for descendants while f runs.</summary>
+    public void WithTextStyle(TextStyleRefinement? style, Action f)
+    {
+        if (style is null || style.IsEmpty) { f(); return; }
+        _textStyleStack.Add(style);
+        try { f(); } finally { _textStyleStack.RemoveAt(_textStyleStack.Count - 1); }
+    }
+    public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
+    {
+        R r = default!; WithTextStyle(style, () => { r = f(); }); return r;
+    }
+
+    /// <summary>Line height (logical px) of the current text style; used e.g. to convert line-based wheel deltas.</summary>
+    public float LineHeight => TextStyle().LineHeightPx(RemSize);
+
+    /// <summary>Current element opacity (product of ancestors' opacity).</summary>
+    public float ElementOpacity => _opacityStack.Count > 0 ? _opacityStack[^1] : 1f;
+    public void WithElementOpacity(float? opacity, Action f)
+    {
+        if (opacity is not { } o) { f(); return; }
+        _opacityStack.Add(ElementOpacity * Math.Clamp(o, 0, 1));
+        try { f(); } finally { _opacityStack.RemoveAt(_opacityStack.Count - 1); }
+    }
+
+    // ---------------- paint APIs (emit device-pixel primitives) ----------------
+    Bounds DeviceMask => ContentMask.Scale(_scale);
+    Rgba Fade(Rgba c) { var o = ElementOpacity; return o >= 1 ? c : c with { A = c.A * o }; }
+    Background Fade(Background b) { var o = ElementOpacity; return o >= 1 ? b : b with { Color0 = b.Color0 with { A = b.Color0.A * o }, Color1 = b.Color1 with { A = b.Color1.A * o } }; }
+
+    /// <summary>Paints a rounded rectangle with optional border.</summary>
+    public void PaintQuad(PaintQuad q)
+    {
+        _scene.Insert(new Quad
+        {
+            Bounds = q.Bounds.Scale(_scale),
+            ContentMask = DeviceMask,
+            Background = Fade(q.Background),
+            BorderColor = Fade(q.BorderColor),
+            CornerRadii = q.CornerRadii.Scale(_scale),
+            BorderWidths = q.BorderWidths.Scale(_scale),
+            BorderStyle = q.BorderStyle,
+        });
+    }
+
+    /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
+    public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
+    {
+        foreach (var s in shadows)
+        {
+            var b = bounds.Offset(s.Offset);
+            b = new Bounds(b.Left - s.SpreadRadius, b.Top - s.SpreadRadius, MathF.Max(0, b.Width + 2 * s.SpreadRadius), MathF.Max(0, b.Height + 2 * s.SpreadRadius));
+            _scene.Insert(new Shadow
+            {
+                Bounds = b.Scale(_scale),
+                CornerRadii = cornerRadii.Scale(_scale),
+                BlurRadius = s.BlurRadius * _scale,
+                ContentMask = DeviceMask,
+                Color = Fade(s.Color),
+            });
+        }
+    }
+
+    /// <summary>Paints an underline starting at origin (top-left of the line stroke), width logical px.</summary>
+    public void PaintUnderline(Point origin, float width, UnderlineStyle style, Rgba color)
+    {
+        float t = style.Thickness;
+        float h = style.Wavy ? t * 3 : t;
+        _scene.Insert(new Underline
+        {
+            Bounds = new Bounds(origin, new Size(width, h)).Scale(_scale),
+            ContentMask = DeviceMask,
+            Color = Fade(style.Color ?? color),
+            Thickness = t * _scale,
+            Wavy = style.Wavy ? 1u : 0u,
+        });
+    }
+
+    /// <summary>Paints a strikethrough line starting at origin, width logical px.</summary>
+    public void PaintStrikethrough(Point origin, float width, StrikethroughStyle style, Rgba color)
+    {
+        _scene.Insert(new Underline
+        {
+            Bounds = new Bounds(origin, new Size(width, style.Thickness)).Scale(_scale),
+            ContentMask = DeviceMask,
+            Color = Fade(style.Color ?? color),
+            Thickness = style.Thickness * _scale,
+        });
+    }
+
+    /// <summary>Number of horizontal subpixel glyph variants (GPUI: SUBPIXEL_VARIANTS_X).</summary>
+    public const int SubpixelVariants = 4;
+
+    /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
+    public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
+    {
+        var o = origin * _scale;
+        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
+        byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
+        var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, _scale, false);
+        var rb = _core.TextSystem.RasterBounds(p);
+        if (rb.Width <= 0 || rb.Height <= 0) return;
+        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), () =>
+        {
+            var px = _core.TextSystem.Platform.RasterizeGlyph(p, rb);
+            return px is null ? null : (rb.Size, px);
+        });
+        if (tile is not { } t) return;
+        _scene.Insert(new MonochromeSprite
+        {
+            Bounds = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height),
+            ContentMask = DeviceMask,
+            Color = Fade(color),
+            Tile = t,
+        });
+    }
+
+    /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
+    public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
+    {
+        var o = origin * _scale;
+        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
+        var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
+        var rb = _core.TextSystem.RasterBounds(p);
+        if (rb.Width <= 0 || rb.Height <= 0) return;
+        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), () =>
+        {
+            var px = _core.TextSystem.Platform.RasterizeGlyph(p, rb);
+            return px is null ? null : (rb.Size, px);
+        });
+        if (tile is not { } t) return;
+        _scene.Insert(new PolychromeSprite
+        {
+            Bounds = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height),
+            ContentMask = DeviceMask,
+            Opacity = ElementOpacity,
+            Tile = t,
+        });
+    }
+
+    /// <summary>Paints f's primitives as a layer clipped to bounds (GPUI: paint_layer). Gpx keeps global paint order,
+    /// so this only intersects the content mask.</summary>
+    public void PaintLayer(Bounds bounds, Action f) => WithContentMask(bounds, f);
+}
+
+/// <summary>Per-window frame counters (tests/benchmarks). Layout and paint invalidation are distinct: a paint-only frame
+/// (Window.RefreshPaint, scroll offset changes) increments PaintPasses but not RenderPasses/LayoutPasses.</summary>
+public sealed partial class WindowDiagnostics
+{
+    /// <summary>Frames presented to the platform.</summary>
+    public long Frames { get; internal set; }
+    /// <summary>Times the root view was rendered (full frames).</summary>
+    public long RenderPasses { get; internal set; }
+    /// <summary>Times the window's layout tree was computed from scratch.</summary>
+    public long LayoutPasses { get; internal set; }
+    /// <summary>Times prepaint + paint ran (every frame).</summary>
+    public long PaintPasses { get; internal set; }
+    /// <summary>Frames that reused the previous layout.</summary>
+    public long PaintOnlyFrames { get; internal set; }
+    /// <summary>Layout nodes in the last full frame (including nested roots such as list items).</summary>
+    public int LayoutNodes { get; internal set; }
+    /// <summary>Element states (WithElementState entries) kept after the last frame. Bounded by what is on screen: states of
+    /// elements not drawn in a frame are dropped (DX12: a 100k-row list keeps only visible rows' state).</summary>
+    public int ElementStates { get; internal set; }
+    public override string ToString() => $"frames={Frames} render={RenderPasses} layout={LayoutPasses} paint={PaintPasses} paintOnly={PaintOnlyFrames} nodes={LayoutNodes}";
+}
+
+/// <summary>Type-erased window handle (GPUI: AnyWindowHandle). Equal handles refer to the same window.</summary>
+public class AnyWindowHandle
+{
+    internal AnyWindowHandle(Window window) { Window = window; }
+    /// <summary>The window (check <see cref="IsOpen"/> before using it after awaits).</summary>
+    public Window Window { get; }
+    /// <summary>The window's id.</summary>
+    public WindowId Id => Window.Id;
+    /// <summary>False after the window closed.</summary>
+    public bool IsOpen => !Window.IsClosed;
+    /// <summary>The root view's entity type.</summary>
+    public Type? RootViewType => Window.Root?.Entity.EntityType;
+    /// <summary>Returns a typed handle if the root view is a V (GPUI: downcast), else null.</summary>
+    public WindowHandle<V>? Downcast<V>() where V : class, IRender<V> => Window.Handle as WindowHandle<V>;
+    /// <summary>Runs f with the window (GPUI: AnyWindowHandle::update). Throws with a fix if the window closed.</summary>
+    public R Update<R>(App cx, Func<Window, App, R> f)
+    {
+        if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen (or keep the handle only while the window lives, e.g. via cx.OnWindowClosed).");
+        return cx.Core.Batch(() => f(Window, cx));
+    }
+    /// <summary>Runs f with the window; see <see cref="Update{R}"/>.</summary>
+    public void Update(App cx, Action<Window, App> f) => Update<bool>(cx, (w, c) => { f(w, c); return true; });
+    public override bool Equals(object? obj) => obj is AnyWindowHandle h && h.Window == Window;
+    public override int GetHashCode() => Window.GetHashCode();
+}
+
+/// <summary>Typed handle to a window whose root view is V (GPUI: WindowHandle&lt;V&gt;).</summary>
+public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V>
+{
+    internal WindowHandle(Window window, Entity<V> root) : base(window) { RootView = root; }
+    public Entity<V> RootView { get; }
+    /// <summary>Updates the root view with access to the window.</summary>
+    public R Update<R>(App cx, Func<V, Window, Context<V>, R> f)
+    {
+        if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen before updating it.");
+        return RootView.Update(cx, (v, c) => f(v, Window, c));
+    }
+    public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });
+    public V Read(App cx) => RootView.Read(cx);
+}

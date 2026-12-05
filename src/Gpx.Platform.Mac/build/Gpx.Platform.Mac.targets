@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    Import from any app/test project that references Gpx.Platform.Mac (agent A):
+      <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
+    Native AOT publish: links artifacts/native/libgpx_native.a statically (DirectPInvoke) + system frameworks → one executable.
+    JIT (dotnet build/run): copies libgpx_native.dylib next to the app.
+  -->
+  <PropertyGroup>
+    <GpxNativeDir Condition="'$(GpxNativeDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/native/'))</GpxNativeDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <NativeLibrary Include="$(GpxNativeDir)libgpx_native.a" />
+    <DirectPInvoke Include="gpx_native" />
+    <NativeFramework Include="AppKit" />
+    <NativeFramework Include="Metal" />
+    <NativeFramework Include="QuartzCore" />
+    <NativeFramework Include="CoreText" />
+    <NativeFramework Include="CoreGraphics" />
+    <NativeFramework Include="ImageIO" />
+    <NativeFramework Include="UniformTypeIdentifiers" />
+    <NativeFramework Include="Carbon" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(GpxNativeDir)libgpx_native.dylib" Link="libgpx_native.dylib" Visible="false"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="Never" Condition="'$(PublishAot)' == 'true'" />
+    <None Include="$(GpxNativeDir)libgpx_native.dylib" Link="libgpx_native.dylib" Visible="false"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Condition="'$(PublishAot)' != 'true'" />
+  </ItemGroup>
+</Project>
