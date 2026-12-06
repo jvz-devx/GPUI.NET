@@ -252,7 +252,7 @@ internal static class WaylandIntegrationTests
                         WaylandInputTests.SendKeymap(server, keyboard);
                         server.SendEvent(keyboard, (ushort)WlKeyboardEvt.Enter, w => { w.WriteUInt(2); w.WriteObject(surfaceId); w.WriteArray([]); });
                         server.SendEvent(pointer, (ushort)WlPointerEvt.Enter, w =>
-                        { w.WriteUInt(3); w.WriteObject(surfaceId); w.WriteFixed(76); w.WriteFixed(36); });
+                        { w.WriteUInt(3); w.WriteObject(surfaceId); w.WriteFixed(76.0); w.WriteFixed(36.0); });
                         foreach (var down in new uint[] { 1, 0 })
                             server.SendEvent(pointer, (ushort)WlPointerEvt.Button, w =>
                             { w.WriteUInt(5 - down); w.WriteUInt(100); w.WriteUInt(0x110); w.WriteUInt(down); });

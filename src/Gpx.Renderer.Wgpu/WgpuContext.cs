@@ -135,7 +135,7 @@ public sealed unsafe class WgpuContext
             "all" => Usage.InstanceBackendAll,
             _ => OperatingSystem.IsMacOS() ? Usage.InstanceBackendMetal
                : OperatingSystem.IsWindows() ? Usage.InstanceBackendDX12
-               : Usage.InstanceBackendVulkan | Usage.InstanceBackendGL,
+               : Usage.InstanceBackendVulkan,
         };
         bool validation = Environment.GetEnvironmentVariable("GPX_WGPU_VALIDATION") == "1";
         var extras = new WGPUInstanceExtras
