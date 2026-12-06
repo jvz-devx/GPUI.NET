@@ -51,13 +51,13 @@ public static class Program
     }
 
     static void BindKeys(App cx) => cx.BindKeys(
-        new KeyBinding("cmd-=", new Increment(), "Showcase"),
-        new KeyBinding("cmd--", new Decrement(), "Showcase"),
-        new KeyBinding("cmd-0", new ResetClicks(), "Showcase"),
-        new KeyBinding("cmd-d", new ToggleDark(), "Showcase"),
-        new KeyBinding("cmd-e", new ToggleZebra(), "Showcase"),
-        new KeyBinding("cmd-l", new FocusNote(), "Showcase"),
-        new KeyBinding("cmd-j", new FocusList(), "Showcase"),
+        new KeyBinding("secondary-=", new Increment(), "Showcase"),
+        new KeyBinding("secondary--", new Decrement(), "Showcase"),
+        new KeyBinding("secondary-0", new ResetClicks(), "Showcase"),
+        new KeyBinding("secondary-d", new ToggleDark(), "Showcase"),
+        new KeyBinding("secondary-e", new ToggleZebra(), "Showcase"),
+        new KeyBinding("secondary-l", new FocusNote(), "Showcase"),
+        new KeyBinding("secondary-j", new FocusList(), "Showcase"),
         new KeyBinding("down", new SelectNext(), "Rows"),
         new KeyBinding("up", new SelectPrev(), "Rows"),
         new KeyBinding("home", new SelectFirst(), "Rows"),

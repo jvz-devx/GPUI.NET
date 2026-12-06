@@ -172,7 +172,7 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                 var k = e.Keystroke;
                 if (k.Modifiers.Control || k.Modifiers.Platform || k.Modifiers.Alt) return;
                 // Read the rows and selection now, not from the last render: several keys can arrive before the next frame, and an
-                // expand or collapse changes the rows (internal design notes item 5).
+                // expand or collapse changes the rows (coord/issues/D-K-workbench-gaps.md item 5).
                 rows = FlattenRows(roots, children, st.Expanded);
                 int cur = st.HasSelection ? rows.FindIndex(r => EqualityComparer<TKey>.Default.Equals(r.Key, st.Selected!)) : -1;
                 nav.Count = rows.Count;

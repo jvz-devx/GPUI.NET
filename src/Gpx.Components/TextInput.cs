@@ -1,6 +1,9 @@
 // Owner: agent C. Single-line text field (behavior modeled on GPUI's examples/input.rs and the editor's single-line mode;
 // clean-room). Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
+// Secure (password) mode (lane C2): masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
+using System.Globalization;
+
 namespace Gpx.Components;
 
 /// <summary>Actions of <see cref="TextInput"/>, bound in the <c>TextInput</c> key context (see <see cref="TextInput.DefaultBindings"/>).
@@ -101,6 +104,17 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     /// <summary>Reports the field as disabled to assistive technology (AXEnabled = false). Semantic only: keyboard and mouse
     /// handling stay with the owner (remove the focus handle's tab stop and block clicks as Kit's TextField does).</summary>
     public bool AccessibleDisabled { get; set; }
+    /// <summary>
+    /// Secure (password) entry. The field shows one <see cref="MaskChar"/> per grapheme instead of the text, copy and cut do nothing
+    /// (paste still works), word movement and word deletion jump to the start/end (no word boundaries are revealed), double click
+    /// selects everything, and the accessibility node is marked with <c>.AriaSecure()</c>: it never carries the value, only its length
+    /// and the placeholder. Typing, IME composition (shown masked and underlined), undo and submit work as usual; input methods only
+    /// read back their own marked text, everything else reads as mask characters. <see cref="Text"/> still returns the real text to
+    /// the app. Set it before the frame renders, or call <c>cx.Notify()</c> on the input.
+    /// </summary>
+    public bool Secure { get; set; }
+    /// <summary>The character a secure field shows per grapheme (U+2022 BULLET).</summary>
+    public const char MaskChar = '\u2022';
     /// <summary>Called after every text change (in addition to the <see cref="TextInputChanged"/> event).</summary>
     public Action<string, Window, App>? OnChange { get; set; }
     /// <summary>Called when Enter is pressed (in addition to the <see cref="TextInputSubmitted"/> event).</summary>
@@ -264,6 +278,71 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     void Edit(Func<TextEditModel, bool> f, Window w, Context<TextInput> cx) { if (f(Model)) Changed(w, cx); else Moved(cx); }
     void Move(Action<TextEditModel> f, Context<TextInput> cx) { f(Model); Moved(cx); }
 
+    // ------------------------------------------------------------------------------------------------ secure mode
+
+    /// <summary>The text the field paints (placeholder aside): <see cref="Text"/>, or in <see cref="Secure"/> mode one
+    /// <see cref="MaskChar"/> per grapheme.</summary>
+    public string DisplayText => Secure ? new string(MaskChar, GraphemeCount(Model.Text)) : Model.Text;
+
+    static int GraphemeCount(string text)
+    {
+        int n = 0;
+        for (int i = 0; i < text.Length; n++)
+        {
+            int len = StringInfo.GetNextTextElementLength(text, i);
+            if (len <= 0) break;
+            i += len;
+        }
+        return n;
+    }
+
+    /// <summary>Model offset (UTF-16) to display offset: identical unless secure, where it is the number of whole graphemes before it.</summary>
+    internal int ToDisplay(int modelOffset)
+    {
+        if (!Secure) return modelOffset;
+        var text = Model.Text;
+        int n = 0, i = 0;
+        while (i < modelOffset && i < text.Length)
+        {
+            int len = StringInfo.GetNextTextElementLength(text, i);
+            if (len <= 0 || i + len > modelOffset) break;
+            i += len; n++;
+        }
+        return n;
+    }
+
+    /// <summary>Display offset to model offset (UTF-16): the start of the n-th grapheme in secure mode.</summary>
+    internal int ToModel(int displayOffset)
+    {
+        if (!Secure) return displayOffset;
+        var text = Model.Text;
+        int n = 0, i = 0;
+        while (n < displayOffset && i < text.Length)
+        {
+            int len = StringInfo.GetNextTextElementLength(text, i);
+            if (len <= 0) break;
+            i += len; n++;
+        }
+        return i;
+    }
+
+    // Word movement/deletion in secure mode goes to the ends instead (word boundaries would reveal where spaces/punctuation are).
+    void WordMove(bool left, bool extend, Context<TextInput> cx) => Move(m =>
+    {
+        if (Secure) { if (left) m.MoveHome(extend); else m.MoveEnd(extend); }
+        else if (left) m.MoveWordLeft(extend); else m.MoveWordRight(extend);
+    }, cx);
+
+    void WordDelete(bool left, Window w, Context<TextInput> cx) => Edit(m =>
+    {
+        if (!Secure) return left ? m.BackspaceWord() : m.DeleteWordForward();
+        if (left) return m.BackspaceToStart();
+        if (!m.Selection.IsEmpty) return m.Backspace();
+        if (m.Caret >= m.Text.Length) return false;
+        m.MoveEnd(true);
+        return m.Backspace();
+    }, w, cx);
+
     // ------------------------------------------------------------------------------------------------ render
 
     /// <inheritdoc/>
@@ -275,7 +354,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         var self = cx.Entity;
         return Ui.Div()
             .Id(("text-input", (int)cx.EntityId.Value))
-            .Role(AccessibilityRole.TextInput).AriaValue(Model.Text).AriaPlaceholder(Placeholder)
+            .Role(AccessibilityRole.TextInput).AriaValue(Model.Text).AriaSecure(Secure).AriaPlaceholder(Placeholder)   // secure: core exports the length only
             .AriaLabel(AccessibleLabel!).AriaDescription(AccessibleDescription!).AriaDisabled(AccessibleDisabled)   // null: no label/description
             .KeyContext(KeyContextName)
             .TrackFocus(FocusHandle)
@@ -283,26 +362,27 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             .W(Length.Full)
             .OnAction<Backspace>(cx.Listener<Backspace>((t, _, w, c) => t.Edit(m => m.Backspace(), w, c)))
             .OnAction<Delete>(cx.Listener<Delete>((t, _, w, c) => t.Edit(m => m.DeleteForward(), w, c)))
-            .OnAction<DeleteWordLeft>(cx.Listener<DeleteWordLeft>((t, _, w, c) => t.Edit(m => m.BackspaceWord(), w, c)))
-            .OnAction<DeleteWordRight>(cx.Listener<DeleteWordRight>((t, _, w, c) => t.Edit(m => m.DeleteWordForward(), w, c)))
+            .OnAction<DeleteWordLeft>(cx.Listener<DeleteWordLeft>((t, _, w, c) => t.WordDelete(true, w, c)))
+            .OnAction<DeleteWordRight>(cx.Listener<DeleteWordRight>((t, _, w, c) => t.WordDelete(false, w, c)))
             .OnAction<DeleteToLineStart>(cx.Listener<DeleteToLineStart>((t, _, w, c) => t.Edit(m => m.BackspaceToStart(), w, c)))
             .OnAction<Left>(cx.Listener<Left>((t, _, w, c) => t.Move(m => m.MoveLeft(false), c)))
             .OnAction<Right>(cx.Listener<Right>((t, _, w, c) => t.Move(m => m.MoveRight(false), c)))
             .OnAction<SelectLeft>(cx.Listener<SelectLeft>((t, _, w, c) => t.Move(m => m.MoveLeft(true), c)))
             .OnAction<SelectRight>(cx.Listener<SelectRight>((t, _, w, c) => t.Move(m => m.MoveRight(true), c)))
-            .OnAction<WordLeft>(cx.Listener<WordLeft>((t, _, w, c) => t.Move(m => m.MoveWordLeft(false), c)))
-            .OnAction<WordRight>(cx.Listener<WordRight>((t, _, w, c) => t.Move(m => m.MoveWordRight(false), c)))
-            .OnAction<SelectWordLeft>(cx.Listener<SelectWordLeft>((t, _, w, c) => t.Move(m => m.MoveWordLeft(true), c)))
-            .OnAction<SelectWordRight>(cx.Listener<SelectWordRight>((t, _, w, c) => t.Move(m => m.MoveWordRight(true), c)))
+            .OnAction<WordLeft>(cx.Listener<WordLeft>((t, _, w, c) => t.WordMove(true, false, c)))
+            .OnAction<WordRight>(cx.Listener<WordRight>((t, _, w, c) => t.WordMove(false, false, c)))
+            .OnAction<SelectWordLeft>(cx.Listener<SelectWordLeft>((t, _, w, c) => t.WordMove(true, true, c)))
+            .OnAction<SelectWordRight>(cx.Listener<SelectWordRight>((t, _, w, c) => t.WordMove(false, true, c)))
             .OnAction<Home>(cx.Listener<Home>((t, _, w, c) => t.Move(m => m.MoveHome(false), c)))
             .OnAction<End>(cx.Listener<End>((t, _, w, c) => t.Move(m => m.MoveEnd(false), c)))
             .OnAction<SelectToHome>(cx.Listener<SelectToHome>((t, _, w, c) => t.Move(m => m.MoveHome(true), c)))
             .OnAction<SelectToEnd>(cx.Listener<SelectToEnd>((t, _, w, c) => t.Move(m => m.MoveEnd(true), c)))
             .OnAction<SelectAll>(cx.Listener<SelectAll>((t, _, w, c) => t.Move(m => m.SelectAll(), c)))
-            .OnAction<Copy>(cx.Listener<Copy>((t, _, w, c) => { if (t.Model.SelectedText is { Length: > 0 } s) c.WriteClipboardText(s); }))
+            // Secure fields never put their text on the clipboard (copy and cut are no-ops, as in NSSecureTextField).
+            .OnAction<Copy>(cx.Listener<Copy>((t, _, w, c) => { if (!t.Secure && t.Model.SelectedText is { Length: > 0 } s) c.WriteClipboardText(s); }))
             .OnAction<Cut>(cx.Listener<Cut>((t, _, w, c) =>
             {
-                if (t.Model.SelectedText is not { Length: > 0 } s) return;
+                if (t.Secure || t.Model.SelectedText is not { Length: > 0 } s) return;
                 c.WriteClipboardText(s);
                 t.Edit(m => m.Cut() is { Length: > 0 }, w, c);
             }))
@@ -327,7 +407,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     {
         if (LastLine is not { } line || LastBounds is not { } b) return Model.Caret;
         if (Model.Text.Length == 0) return 0;
-        return Math.Clamp(line.ClosestIndexForX(p.X - b.Left - ScrollX), 0, Model.Text.Length);
+        return Math.Clamp(ToModel(line.ClosestIndexForX(p.X - b.Left - ScrollX)), 0, Model.Text.Length);
     }
 
     void MouseDown(MouseDownEvent e, Window window, Context<TextInput> cx)
@@ -336,6 +416,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         int ix = IndexForPosition(e.Position);
         switch (e.ClickCount)
         {
+            case 2 when Secure: Model.SelectAll(); break;
             case 2: { var r = Model.WordRangeAt(ix); Model.SetSelection(r.Start, r.End); break; }
             case >= 3: Model.SelectAll(); break;
             default: Model.MoveTo(ix, e.Modifiers.Shift); break;
@@ -380,13 +461,24 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     // ------------------------------------------------------------------------------------------------ IME (IEntityInputHandler)
 
+    /// <summary>True in <see cref="Secure"/> mode: the input recorder redacts the text sent here and the platform may protect the keyboard
+    /// (macOS secure event input). (The element's .AriaSecure() gives the core the same answer.)</summary>
+    public bool IsSecure(Window window, Context<TextInput> cx) => Secure;
+
     /// <inheritdoc/>
     public string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, Context<TextInput> cx)
     {
         int len = Model.Text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
         adjustedRange = new Utf16Range(s, e);
-        return Model.Text[s..e];
+        if (!Secure) return Model.Text[s..e];
+        // Secure: an input method gets its own marked (composing) text back, everything else as mask characters of the same UTF-16
+        // length, so its ranges stay valid without revealing the committed secret.
+        var chars = new char[e - s];
+        var marked = Model.MarkedRange;
+        for (int i = s; i < e; i++)
+            chars[i - s] = marked is { } mr && i >= mr.Start && i < mr.End ? Model.Text[i] : MaskChar;
+        return new string(chars);
     }
 
     /// <inheritdoc/>
@@ -420,7 +512,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         var b = LastBounds ?? elementBounds;
         int len = Model.Text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
-        float x0 = len == 0 ? 0 : line.XForIndex(s), x1 = len == 0 ? 0 : line.XForIndex(e);
+        float x0 = len == 0 ? 0 : line.XForIndex(ToDisplay(s)), x1 = len == 0 ? 0 : line.XForIndex(ToDisplay(e));
         float lh = LastLineHeight > 0 ? LastLineHeight : b.Height;
         return new Bounds(b.Left + ScrollX + x0, b.Top + (b.Height - lh) / 2, x1 - x0, lh);
     }
@@ -460,11 +552,11 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         var ts = window.TextStyle();
         float rem = window.RemSize, fontSize = ts.FontSizePx(rem), lh = ts.LineHeightPx(rem);
         bool placeholder = m.Text.Length == 0;
-        string display = placeholder ? t.Placeholder : m.Text;
+        string display = placeholder ? t.Placeholder : t.DisplayText;   // secure: one mask character per grapheme
         var baseRun = ts.ToRun(display.Length);
         var runs = new List<TextRun>();
         if (placeholder) runs.Add(baseRun with { Color = baseRun.Color with { A = baseRun.Color.A * 0.45f } });
-        else if (m.MarkedRange is { } mr && mr.End <= display.Length)
+        else if (m.MarkedRange is { } mr0 && new Utf16Range(t.ToDisplay(mr0.Start), t.ToDisplay(mr0.End)) is var mr && mr.End <= display.Length && mr.Length > 0)
         {
             if (mr.Start > 0) runs.Add(baseRun with { Length = mr.Start });
             runs.Add(baseRun with { Length = mr.Length, Underline = new UnderlineStyle(1, baseRun.Color) });
@@ -473,7 +565,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         else runs.Add(baseRun);
         var line = window.TextSystem.ShapeLine(display, fontSize, runs);
 
-        float caretX = placeholder ? 0 : line.XForIndex(m.Caret);
+        float caretX = placeholder ? 0 : line.XForIndex(t.ToDisplay(m.Caret));
         const float CaretWidth = 1.5f;
         float avail = MathF.Max(0, bounds.Width - CaretWidth);
         float scroll = t.ScrollX;
@@ -488,7 +580,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         var frame = new Frame { Line = line, LineHeight = lh, Placeholder = placeholder };
         if (!placeholder && !m.Selection.IsEmpty)
         {
-            float x0 = line.XForIndex(m.Selection.Start), x1 = line.XForIndex(m.Selection.End);
+            float x0 = line.XForIndex(t.ToDisplay(m.Selection.Start)), x1 = line.XForIndex(t.ToDisplay(m.Selection.End));
             frame.Selection = new Bounds(bounds.Left + scroll + x0, top, x1 - x0, lh);
         }
         frame.Caret = new Bounds(bounds.Left + scroll + caretX, top, CaretWidth, lh);

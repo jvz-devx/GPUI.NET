@@ -19,6 +19,13 @@ public static class Ui
     public static Img Img(ImageSource source) => new(source);
     /// <summary>An SVG icon tinted with the text color (GPUI: svg()); set its source with .Path(..) or .Source(..).</summary>
     public static Svg Svg() => new();
+    /// <summary>A container whose Img descendants load through the given cache (GPUI: image_cache()); pass an
+    /// Entity&lt;RetainAllImageCache&gt; or <see cref="RetainAll"/>.</summary>
+    public static ImageCacheElement ImageCache(ImageCacheProvider provider) => new(provider);
+    /// <summary>A retain-all image cache kept in element state under id (GPUI: retain_all), for <see cref="ImageCache"/>.</summary>
+    public static ImageCacheProvider RetainAll(ElementId id) => ImageCacheProvider.RetainAll(id);
+    /// <summary>Renders content from the size the element was given (GPUI: container_query); fills its parent by default.</summary>
+    public static ContainerQuery ContainerQuery(Func<Size, Window, App, IIntoElement> render) => new(render);
 
     /// <summary>A quad to paint with Window.PaintQuad.</summary>
     public static PaintQuad Quad(Bounds bounds, Corners radii, Background background, Edges borderWidths, Rgba borderColor, BorderStyle borderStyle = BorderStyle.Solid)

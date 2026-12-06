@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dev tool (agent G, not shipped, not in Gpx.slnx): checks the hand-written Windows interop in src/Gpx.Platform.Windows/Interop
+       (vtable slots, IIDs, struct sizes) against Microsoft's Win32 metadata (Windows.Win32.winmd from the official NuGet package). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.Windows.SDK.Win32Metadata" Version="[71.0.45-preview]" />
+  </ItemGroup>
+</Project>

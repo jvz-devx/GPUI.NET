@@ -227,6 +227,9 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
                             sel.Click(rows, new GridCell<TKey>(key, colIx), extend: e.Modifiers.Shift, toggle: e.Modifiers.Platform);
                             w2.Focus(gridFocus);
                             if (e.ClickCount == 2) BeginEdit(w2, a2);
+                            // The grid's own TrackFocus handler bubbles after this one and would take focus back from the editor;
+                            // this handler already focused what it wants (grid or editor), so mark the default as handled.
+                            w2.PreventDefault();
                             w2.Refresh();
                         });
                     }

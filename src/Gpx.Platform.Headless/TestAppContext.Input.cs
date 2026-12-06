@@ -264,17 +264,37 @@ public sealed partial class TestAppContext
     /// Replays a recording into the window headlessly (DX11): advances the virtual clock to each event's timestamp, resolves
     /// mouse targets by GlobalElementId path (falling back to the recorded position), and sends raw platform input through
     /// the same path a real window uses. Redacted text is replayed as 'x' characters of the recorded length; redacted keystrokes
-    /// are skipped (their text arrives through the following text event). Returns the replayed window's final focus element id,
-    /// to compare with <see cref="InputRecording.FinalFocus"/>:
+    /// are skipped (their text arrives through the following text event). Text redacted because it went to a secure field
+    /// (<see cref="RecordedEvent.Secure"/>) cannot be typed back: such a recording is refused before any event is sent, unless the
+    /// <see cref="Replay(InputRecording, ReplayOptions, Window?)"/> overload gives a placeholder. Focus/blur events (format version 2)
+    /// focus the element with the recorded id through its tracked focus handle, or throw when the replayed window has none.
+    /// Returns the replayed window's final focus element id, to compare with <see cref="InputRecording.FinalFocus"/>:
     /// <code>
     /// var rec = InputRecording.Parse(File.ReadAllText("tests/fixtures/input/dialog-focus-restore.json"));
     /// var cx = TestAppContext.New(); /* open the same view */
     /// Assert(cx.Replay(rec) == rec.FinalFocus);
     /// </code>
     /// </summary>
-    public string? Replay(InputRecording recording, Window? window = null)
+    public string? Replay(InputRecording recording, Window? window = null) => Replay(recording, new ReplayOptions(), window);
+
+    /// <summary>Replays a recording with options (see <see cref="Replay(InputRecording, Window?)"/>), e.g.
+    /// <c>cx.Replay(rec, new ReplayOptions { SecureTextPlaceholder = 'x' })</c> to type 'x' for each redacted unit of secure text.</summary>
+    public string? Replay(InputRecording recording, ReplayOptions options, Window? window = null)
     {
         var w = window ?? Window ?? throw new InvalidOperationException("no window");
+        if (options.SecureTextPlaceholder is null)
+        {
+            int first = recording.Events.FindIndex(e => e.Secure && e.Redacted);
+            if (first >= 0)
+            {
+                var e0 = recording.Events[first];
+                int count = recording.Events.Count(e => e.Secure && e.Redacted);
+                throw new InvalidOperationException(
+                    $"the recording holds {count} event(s) of text typed into a secure field (first: event {first}, {e0.Kind} at {e0.TimeMs} ms, " +
+                    $"{e0.TextLength} chars); the text was never recorded, so a replay cannot reproduce it. Replay with " +
+                    "new ReplayOptions { SecureTextPlaceholder = 'x' } to type that character for each redacted unit instead.");
+            }
+        }
         var pw = Pw(w);
         if (pw.ContentSize != recording.WindowSize) { pw.SimulateResize(recording.WindowSize, pw.ScaleFactor); RunUntilParked(); }
         double clock = 0;
@@ -295,9 +315,9 @@ public sealed partial class TestAppContext
                     pw.SimulateInput(e.Kind == RecordedKind.KeyDown ? new KeyDownEvent(k) : new KeyUpEvent(k));
                     break;
                 case RecordedKind.Modifiers: pw.SimulateInput(new ModifiersChangedEvent(e.Modifiers)); break;
-                case RecordedKind.Text: pw.InputHandler?.ReplaceTextInRange(null, TextOf(e)); break;
+                case RecordedKind.Text: pw.InputHandler?.ReplaceTextInRange(null, TextOf(e, options)); break;
                 case RecordedKind.MarkedText:
-                    var marked = TextOf(e);
+                    var marked = TextOf(e, options);
                     pw.InputHandler?.ReplaceAndMarkTextInRange(null, marked, new Utf16Range(marked.Length, marked.Length));
                     break;
                 case RecordedKind.Unmark: pw.InputHandler?.UnmarkText(); break;
@@ -307,6 +327,13 @@ public sealed partial class TestAppContext
                     break;
                 case RecordedKind.Resize: if (e.Size is { } s) pw.SimulateResize(s, pw.ScaleFactor); break;
                 case RecordedKind.Activate: pw.SimulateActivation(e.Active); break;
+                case RecordedKind.Focus:
+                    var target = e.Target ?? throw new FormatException($"focus event at {e.TimeMs} ms has no target");
+                    if (!Update(app => w.FocusElementById(target)))
+                        throw new InvalidOperationException($"focus event at {e.TimeMs} ms: the replayed window has no element '{target}' with a " +
+                            "tracked focus handle (.TrackFocus) in the last frame, so keyboard focus cannot be restored");
+                    break;
+                case RecordedKind.Blur: Update(app => { w.Blur(); return true; }); break;
             }
             RunUntilParked();
         }
@@ -318,6 +345,7 @@ public sealed partial class TestAppContext
             if (e.Target is { } t && e.TargetOffset is { } off && w.BoundsOfElement(t) is { } b) return b.Origin + off;
             return e.Position ?? throw new FormatException($"{e.Kind} event at {e.TimeMs} ms has no position or resolvable target");
         }
-        static string TextOf(RecordedEvent e) => e.Text ?? new string('x', e.TextLength);
+        static string TextOf(RecordedEvent e, ReplayOptions o) =>
+            e.Text ?? new string(e.Secure ? o.SecureTextPlaceholder ?? 'x' : 'x', e.TextLength);
     }
 }

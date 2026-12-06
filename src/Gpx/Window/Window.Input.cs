@@ -13,6 +13,8 @@ internal sealed class InputFrame
     public readonly List<InputNodeInfo> Nodes = [];
     public readonly Dictionary<HitboxId, GlobalElementId> HitboxOwners = [];
     public readonly Dictionary<FocusId, GlobalElementId> FocusOwners = [];
+    /// <summary>Focus handles tracked by an element marked .AriaSecure() (password fields) in this frame.</summary>
+    public readonly HashSet<FocusId> SecureFocus = [];
     public readonly List<(HitboxId? Hitbox, CursorStyle Style)> Cursors = [];
     public PlatformInputHandler? InputHandler;
     public FocusHandle? Focus;   // the focused handle if it was painted in this frame
@@ -20,7 +22,7 @@ internal sealed class InputFrame
 
     public void Clear()
     {
-        Hitboxes.Clear(); MouseListeners.Clear(); Dispatch.Clear(); TabStops.Clear(); Cursors.Clear(); Nodes.Clear(); HitboxOwners.Clear(); FocusOwners.Clear();
+        Hitboxes.Clear(); MouseListeners.Clear(); Dispatch.Clear(); TabStops.Clear(); Cursors.Clear(); Nodes.Clear(); HitboxOwners.Clear(); FocusOwners.Clear(); SecureFocus.Clear();
         InputHandler = null; Focus = null;
     }
 }
@@ -223,6 +225,12 @@ public sealed partial class Window
 
     /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
     public static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>How long a hoverable tooltip stays after the mouse left both its element and the tooltip (GPUI: HOVERABLE_TOOLTIP_HIDE_DELAY,
+    /// 500 ms). Lane C4.</summary>
+    public static TimeSpan HoverableTooltipHideDelay { get; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>Where the tooltip was last painted (window px), or null (hoverable tooltips, lane C4).</summary>
+    internal Bounds? TooltipBounds { get; private set; }
+    internal bool IsMouseOverTooltip => ActiveTooltip is not null && TooltipBounds is { } b && b.Contains(_mousePosition);
 
     internal void ShowTooltip(Func<Window, App, AnyView> build, object owner)
     {
@@ -246,6 +254,7 @@ public sealed partial class Window
     {
         if (ActiveTooltip is not { } t) return;
         ActiveTooltip = null;
+        TooltipBounds = null;
         if (!t.View.Entity.IsReleased) t.View.Entity.Release(cx);
     }
 
@@ -259,6 +268,7 @@ public sealed partial class Window
         float x = t.Anchor.X + 4, y = t.Anchor.Y + 20;
         if (x + size.Width > vp.Width) x = MathF.Max(0, vp.Width - size.Width);
         if (y + size.Height > vp.Height) y = MathF.Max(0, t.Anchor.Y - size.Height - 4);
+        TooltipBounds = new Bounds(new Point(x, y), size);
         el.PrepaintAt(new Point(x, y), this, cx);
         el.Paint(this, cx);
     }
@@ -346,8 +356,21 @@ public sealed partial class Window
     /// Ignored unless the handle is focused. The last registration in a frame wins.</summary>
     public void HandleInput(FocusHandle focusHandle, IElementInputHandler handler, App cx)
     {
-        if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root);
+        if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root, focusHandle);
     }
+
+    /// <summary>Marks a focus handle as belonging to a secure element (.AriaSecure()) for this frame (Interactivity paint).</summary>
+    internal void MarkSecureFocus(FocusId id) => _nextInput.SecureFocus.Add(id);
+
+    /// <summary>True when the element tracking this focus handle was marked .AriaSecure() in the last drawn frame.</summary>
+    internal bool IsSecureFocusId(FocusId id) => _renderedInput.SecureFocus.Contains(id);
+
+    /// <summary>True when keyboard input now goes to a secure (password) field: the focused element was marked .AriaSecure() in the
+    /// last frame (Kit/Components TextInput.Secure does this), or the registered text input handler reports
+    /// <see cref="IElementInputHandler.IsSecure"/>. The input recorder redacts that text always; platforms read the same answer
+    /// through <see cref="IPlatformInputHandler.IsSecure"/> (e.g. macOS secure event input).</summary>
+    public bool FocusIsSecure =>
+        (_focus is { } f && IsSecureFocusId(f.Id)) || (_renderedInput.InputHandler is { } h && h.HandlerIsSecure);
 
     /// <summary>The input handler the platform currently talks to (null when no focused element accepts text).</summary>
     public IPlatformInputHandler? CurrentInputHandler => _renderedInput.InputHandler;
@@ -656,7 +679,7 @@ public sealed partial class Window
     void ReportUnmatchedKeystroke(Keystroke k, List<KeyContext> contexts)
     {
         if (!DebugInput) return;
-        var candidates = _core.Root.Keymap.Bindings.Where(b => b.Match([k]) is not null && b.Action is not NoAction).Take(4).ToList();
+        var candidates = _core.Root.Keymap.Bindings.Where(b => b.Match([k]) is not null && b.Action is not (NoAction or Unbind)).Take(4).ToList();
         if (candidates.Count == 0) return;
         var wants = string.Join("; ", candidates.Select(b => $"{b.Action.Name} in \"{b.Context}\""));
         string hint = _focus is null

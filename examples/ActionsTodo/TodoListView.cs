@@ -121,7 +121,7 @@ public sealed class TodoListView : IRender<TodoListView>
                 .Child(Probe.Wrap("open-summary", new Button("open-summary", "New summary window").Style(ButtonStyle.Outlined)
                     .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => SummaryView.Open(self._store, cx))))))
             .Child(Ui.Div().TextColor(Palette.Muted).Child(
-                $"{store.Items.Count} items · {store.DoneCount} done   —   tab: focus list · ↑/↓ select · space toggle · cmd-backspace delete · cmd-n summary window · cmd-w close"));
+                $"{store.Items.Count} items · {store.DoneCount} done   —   tab: focus list · ↑/↓ select · space toggle · {Gpx.Examples.KeyHints.For(cx, new DeleteSelected())} delete · {Gpx.Examples.KeyHints.For(cx, new OpenSummary())} summary window · {Gpx.Examples.KeyHints.For(cx, new CloseWindow())} close"));
     }
 }
 

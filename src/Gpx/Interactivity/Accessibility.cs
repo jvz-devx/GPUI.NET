@@ -79,6 +79,33 @@ public enum AccessibilityRole
 /// <summary>Tri-state toggle value (checkbox, switch).</summary>
 public enum AccessibilityToggled { /** <summary>Off.</summary> */ False, /** <summary>On.</summary> */ True, /** <summary>Partly on.</summary> */ Mixed }
 
+/// <summary>Controls when assistive technology announces a live region's updates.</summary>
+public enum AccessibilityLive
+{
+    /// <summary>Suppress live announcements for this region.</summary>
+    Off,
+    /// <summary>Announce updates when the reader is idle.</summary>
+    Polite,
+    /// <summary>Announce updates immediately.</summary>
+    Assertive,
+}
+
+// A record compares its backing fields. Freeze caller-owned lists and compare their contents in order.
+internal sealed class ControlIds : System.Collections.ObjectModel.ReadOnlyCollection<string>
+{
+    private ControlIds(IReadOnlyList<string> ids) : base(ids.ToArray()) { }
+    internal static ControlIds? Freeze(IReadOnlyList<string>? ids) =>
+        ids is null ? null : ids as ControlIds ?? new ControlIds(ids);
+
+    public override bool Equals(object? obj) => obj is ControlIds ids && this.SequenceEqual(ids, StringComparer.Ordinal);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var id in this) hash.Add(id, StringComparer.Ordinal);
+        return hash.ToHashCode();
+    }
+}
+
 /// <summary>Actions an assistive technology can request.</summary>
 public enum AccessibilityAction
 {
@@ -114,6 +141,12 @@ public sealed class AriaProperties
     public string? KeyShortcuts;
     /// <summary>Automation identifier (AXIdentifier).</summary>
     public string? AuthorId;
+    /// <summary>Destination URI of the node's hyperlink.</summary>
+    public string? Url;
+    /// <summary>Ordered controlled target identifiers. Each matches an author ID first, then an element ID.</summary>
+    public IReadOnlyList<string>? Controls;
+    /// <summary>Live announcement priority. Null inherits the nearest ancestor's priority.</summary>
+    public AccessibilityLive? Live;
     /// <summary>Toggle state (checkbox, switch).</summary>
     public AccessibilityToggled? Toggled;
     /// <summary>Selected state (list items, cells, tabs).</summary>
@@ -150,6 +183,10 @@ public sealed class AriaProperties
     public int? RowCount;
     /// <summary>Columns in a grid/table.</summary>
     public int? ColumnCount;
+    /// <summary>Secure (password) field: the exported node never carries <see cref="Value"/>; it reports
+    /// <see cref="AccessibilityNode.IsSecure"/> and the value's length in graphemes (<see cref="AccessibilityNode.ValueLength"/>) instead.
+    /// Set with <see cref="AccessibilityExtensions.AriaSecure{T}(T, bool)"/>.</summary>
+    public bool Secure;
 }
 
 /// <summary>One node of the exported accessibility tree (window logical px bounds). Records compare by value, so two trees
@@ -158,7 +195,22 @@ public sealed record AccessibilityNode(
     int Index, int Parent, string Id, string? AuthorId, AccessibilityRole Role, string? Label, string? Description, string? Value,
     string? Placeholder, string? KeyShortcuts, AccessibilityToggled? Toggled, bool? Selected, bool? Expanded, bool Disabled,
     double? NumericValue, double? MinValue, double? MaxValue, double? Step, int? Level, int? PositionInSet, int? SizeOfSet,
-    int? RowIndex, int? ColumnIndex, int? RowCount, int? ColumnCount, Bounds Bounds, bool Focused, AccessibilityActions Actions);
+    int? RowIndex, int? ColumnIndex, int? RowCount, int? ColumnCount, Bounds Bounds, bool Focused, AccessibilityActions Actions)
+{
+    /// <summary>Destination URI of the hyperlink, or null when unspecified.</summary>
+    public string? Url { get; init; }
+    readonly ControlIds? _controls;
+    /// <summary>Ordered identifiers of controlled nodes. Each resolves by <see cref="AuthorId"/> first, then by <see cref="Id"/>.</summary>
+    public IReadOnlyList<string>? Controls { get => _controls; init => _controls = ControlIds.Freeze(value); }
+    /// <summary>Live announcement priority. Null inherits the nearest explicit ancestor setting, defaulting to off.</summary>
+    public AccessibilityLive? Live { get; init; }
+    /// <summary>Secure (password) field, set with <c>.AriaSecure()</c>: <see cref="Value"/> is always null and
+    /// <see cref="ValueLength"/> gives the number of characters (graphemes). Platform bridges map it to the OS password role
+    /// (NSSecureTextField, UIA IsPassword, AT-SPI password text); test tools redact by it.</summary>
+    public bool IsSecure { get; init; }
+    /// <summary>Length of a secure field's value in graphemes (one masked bullet each); null when the node is not secure or has no value.</summary>
+    public int? ValueLength { get; init; }
+}
 
 /// <summary>The accessibility tree of the last frame: nodes in paint order (parents before children; Parent = -1 at the top)
 /// and the index of the focused node (-1: none).</summary>
@@ -182,14 +234,30 @@ public static class AccessibilityExtensions
     public static T AriaLabel<T>(this T e, string label) where T : IInteractiveElement { A(e).Label = label; return e; }
     /// <summary>Extra information read after the name, role and value.</summary>
     public static T AriaDescription<T>(this T e, string description) where T : IInteractiveElement { A(e).Description = description; return e; }
-    /// <summary>String value (a text field's content).</summary>
+    /// <summary>String value (a text field's content). On a node marked <see cref="AriaSecure{T}(T, bool)"/> the value is never exported:
+    /// only its length is.</summary>
     public static T AriaValue<T>(this T e, string value) where T : IInteractiveElement { A(e).Value = value; return e; }
+    /// <summary>
+    /// Marks the node as a secure (password) field. Its value never leaves the element: the exported <see cref="AccessibilityNode"/> has
+    /// <c>Value = null</c>, <see cref="AccessibilityNode.IsSecure"/> = true and <see cref="AccessibilityNode.ValueLength"/> = the value's
+    /// grapheme count. Kit/Components' <c>TextInput.Secure</c> sets it. (Upstream GPUI at the pinned revision has no accessibility
+    /// tree; the name follows the other Aria* builders.)
+    /// </summary>
+    public static T AriaSecure<T>(this T e, bool secure = true) where T : IInteractiveElement { A(e).Secure = secure; return e; }
     /// <summary>Placeholder text announced for an empty field.</summary>
     public static T AriaPlaceholder<T>(this T e, string placeholder) where T : IInteractiveElement { A(e).Placeholder = placeholder; return e; }
     /// <summary>Announced shortcut text ("cmd-s"); does not bind keys.</summary>
     public static T AriaKeyShortcuts<T>(this T e, string keys) where T : IInteractiveElement { A(e).KeyShortcuts = keys; return e; }
     /// <summary>Stable identifier visible to automation (AXIdentifier).</summary>
     public static T AccessibilityId<T>(this T e, string id) where T : IInteractiveElement { A(e).AuthorId = id; return e; }
+    /// <summary>Sets the destination URI exposed to assistive technology.</summary>
+    public static T AriaUrl<T>(this T e, string url) where T : IInteractiveElement { A(e).Url = url; return e; }
+    /// <summary>Sets the ordered targets controlled by this element. Each identifier matches a node's
+    /// <see cref="AccessibilityNode.AuthorId"/> first, then its <see cref="AccessibilityNode.Id"/>.</summary>
+    public static T AriaControls<T>(this T e, params string[] targetIds) where T : IInteractiveElement
+    { A(e).Controls = ControlIds.Freeze(targetIds); return e; }
+    /// <summary>Sets live announcement priority for this element and descendants that inherit it.</summary>
+    public static T AriaLive<T>(this T e, AccessibilityLive live) where T : IInteractiveElement { A(e).Live = live; return e; }
     /// <summary>Toggle state (False/True/Mixed).</summary>
     public static T AriaToggled<T>(this T e, AccessibilityToggled toggled) where T : IInteractiveElement { A(e).Toggled = toggled; return e; }
     /// <summary>Toggle state on/off.</summary>
@@ -266,12 +334,16 @@ public sealed partial class Interactivity
             window.OnAccessibilityAction(key, act, h);
         }
         bool focused = focusHandle?.IsFocused(window) ?? false;
+        // Secure fields: the value stays inside the element; only its grapheme count is exported.
+        string? value = a.Secure ? null : a.Value;
+        int? valueLength = a.Secure ? (a.Value is { } sv ? System.Globalization.StringInfo.ParseCombiningCharacters(sv).Length : 0) : null;
         return window.AddAccessibilityNode(new AccessibilityNode(
-            Index: 0, Parent: -1, Id: key, AuthorId: a.AuthorId, Role: role, Label: a.Label, Description: a.Description, Value: a.Value,
+            Index: 0, Parent: -1, Id: key, AuthorId: a.AuthorId, Role: role, Label: a.Label, Description: a.Description, Value: value,
             Placeholder: a.Placeholder, KeyShortcuts: a.KeyShortcuts, Toggled: a.Toggled, Selected: a.Selected, Expanded: a.Expanded,
             Disabled: a.Disabled, NumericValue: a.NumericValue, MinValue: a.MinValue, MaxValue: a.MaxValue, Step: a.Step, Level: a.Level,
             PositionInSet: a.PositionInSet, SizeOfSet: a.SizeOfSet, RowIndex: a.RowIndex, ColumnIndex: a.ColumnIndex,
-            RowCount: a.RowCount, ColumnCount: a.ColumnCount, Bounds: bounds, Focused: focused, Actions: actions),
+            RowCount: a.RowCount, ColumnCount: a.ColumnCount, Bounds: bounds, Focused: focused, Actions: actions)
+            { IsSecure = a.Secure, ValueLength = valueLength, Url = a.Url, Controls = a.Controls, Live = a.Live },
             activeDescendant: a.ActiveDescendant, activeDescendantFor: a.ActiveDescendantFor);
     }
 }
@@ -341,7 +413,13 @@ public sealed partial class Window
 
     void AccessibilityEndFrame()
     {
-        if (!_accessibilityActive) { if (_a11yTree.Nodes.Count > 0) _a11yTree = new([], -1); return; }
+        if (!_accessibilityActive)
+        {
+            // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
+            // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
+            if (_a11yTree.Nodes.Count > 0) { _a11yTree = new([], -1); AccessibilityTreeChanged?.Invoke(this, _a11yTree); }
+            return;
+        }
         int focused = _a11yFocusNext;
         // aria-activedescendant: honored only while a focused node is one of its ancestors (GPUI parity).
         if (_a11yActiveDescNext >= 0 && focused >= 0)

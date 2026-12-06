@@ -16,9 +16,9 @@ public static class Program
         Application.New(platform).Run(cx =>
         {
             cx.BindKeys(
-                new KeyBinding("cmd-t", new ToggleThemeAction(), "Gallery"),
-                new KeyBinding("cmd-d", new ToggleDirection(), "Gallery"),
-                new KeyBinding("cmd-j", new NextJustify(), "Gallery"));
+                new KeyBinding("secondary-t", new ToggleThemeAction(), "Gallery"),
+                new KeyBinding("secondary-d", new ToggleDirection(), "Gallery"),
+                new KeyBinding("secondary-j", new NextJustify(), "Gallery"));
 
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Style Gallery", Bounds = new Bounds(80, 60, 1240, 800), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Background },

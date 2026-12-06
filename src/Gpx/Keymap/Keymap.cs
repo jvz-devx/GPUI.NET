@@ -4,6 +4,7 @@
 //    bindings without a context count as matching at the deepest level;
 //  * at equal depth the binding added later wins (user bindings after defaults);
 //  * a NoAction binding for the same keystrokes disables bindings of lower precedence;
+//  * an Unbind binding disables lower-precedence bindings for the same keystrokes that dispatch the action it names (lane C4);
 //  * a multi-stroke binding keeps input pending unless a complete binding added later already matched.
 namespace Gpx;
 
@@ -45,26 +46,50 @@ public sealed class Keymap
         matched.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : b.Index.CompareTo(a.Index));
         var result = new List<KeyBinding>();
         int? firstIndex = null;
+        List<KeyBinding>? unbinds = null;
         foreach (var (_, ix, b) in matched)
         {
             if (b.Action is NoAction) break; // disables everything of lower precedence
+            if (b.Action is Unbind) { (unbinds ??= []).Add(b); continue; } // disables lower ones that dispatch the named action
+            if (unbinds is not null && unbinds.Exists(u => u.Unbinds(b))) continue;
             result.Add(b);
             firstIndex ??= ix;
         }
-        bool isPending = false;
-        foreach (var (ix, b) in pending)
+        // Pending multi-stroke bindings in the order they were added: a later NoAction/Unbind for the same keystrokes cancels the
+        // pending state of earlier ones (GPUI: resolve_bindings_for_input).
+        HashSet<string>? pendingKeys = null;
+        for (int k = pending.Count - 1; k >= 0; k--)
         {
+            var (ix, b) = pending[k];
             if (firstIndex is { } f && f > ix) continue; // a later-added complete binding wins over an older multi-stroke one
-            if (b.Action is NoAction) continue;
-            isPending = true; break;
+            var key = string.Join(" ", b.Keystrokes);
+            if (b.IsDisabler()) { pendingKeys?.Remove(key); continue; }
+            (pendingKeys ??= new(StringComparer.Ordinal)).Add(key);
         }
-        return (result, isPending);
+        return (result, pendingKeys is { Count: > 0 });
     }
 
-    /// <summary>Bindings whose action equals the given action, in the order they were added (last = highest precedence).</summary>
+    /// <summary>Bindings whose action equals the given action, in the order they were added (last = highest precedence). A binding is
+    /// left out when a NoAction or a matching Unbind for the same keystrokes was added after it with no context or a context that
+    /// covers the binding's context (GPUI: bindings_for_action).</summary>
     public IEnumerable<KeyBinding> BindingsForAction(IAction action)
     {
-        foreach (var b in _bindings)
-            if (b.Action.GetType() == action.GetType() && b.Action.Equals(action)) yield return b;
+        for (int ix = 0; ix < _bindings.Count; ix++)
+        {
+            var b = _bindings[ix];
+            if (b.IsDisabler() || b.Action.GetType() != action.GetType() || !b.Action.Equals(action)) continue;
+            if (!IsDisabledLater(ix, b)) yield return b;
+        }
+    }
+
+    bool IsDisabledLater(int ix, KeyBinding b)
+    {
+        for (int d = ix + 1; d < _bindings.Count; d++)
+        {
+            var disabler = _bindings[d];
+            if (!disabler.IsDisabler() || !BindingDisabling.SameKeystrokes(disabler, b) || !BindingDisabling.ContextCovers(disabler, b)) continue;
+            if (disabler.Action is NoAction || disabler.Unbinds(b)) return true;
+        }
+        return false;
     }
 }

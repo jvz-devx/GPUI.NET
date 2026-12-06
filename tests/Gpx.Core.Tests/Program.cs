@@ -31,4 +31,9 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     AlignTests.Register,
     TruncateTests.Register,
     StateTests.Register,
-    LayoutReuseTests.Register);
+    LayoutReuseTests.Register,
+    QuitModeTests.Register,
+    FrameThrottleTests.Register,
+    WindowTabTests.Register,
+    ExecutorThreadTests.Register,
+    C4ParityTests.Register); // lane C4

@@ -1,0 +1,281 @@
+using Gpx.Platform.Windows.Rendering;
+using Gpx.Renderer.Wgpu;
+using Gpx.Renderer.Wgpu.Native;
+using Gpx.Testing;
+using static Gpx.Wgpu.Tests.H;
+
+namespace Gpx.Wgpu.Tests;
+
+/// <summary>
+/// Lane WG1: configure/reconfigure never reaches wgpu-native in a state where it would abort. Portable: a fake surface (FakeSurface)
+/// applies wgpu-core's configure rules and records every call that would have panicked; an injected precondition plays the platform
+/// (Windows: desktop/session checks). Every test ends with FakeSurface.AssertClean.
+/// </summary>
+static class SurfaceGateTests
+{
+    static WgpuRenderer Fake(FakeSurface s, int w = 64, int h = 48) => WgpuRenderer.CreateWithBackend(s, new IntSize(w, h), 1);
+
+    static void DrawRed(WgpuRenderer r) => r.Draw(NewScene(r.Size.Width, r.Size.Height, Red));
+
+    public static void Register(TestRegistry t) => t.Group("gate", t =>
+    {
+        t.Test("fake surface: lazy configure on first draw, presents, resize reconfigures before the next acquire", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            Assert.Equal(0, s.Configures, "nothing configured before the first frame");
+            DrawRed(r);
+            Assert.Equal(1, s.Configures); Assert.Equal(1L, r.ConfigureCount); Assert.Equal(1L, r.PresentedFrames);
+            Assert.Equal((64u, 48u), (s.LastConfig.Width, s.LastConfig.Height));
+            var img = r.Capture() ?? throw new AssertionException("capture");
+            Assert.Equal("swapchain", r.LastCaptureSource);
+            Color(img, 10, 10, 255, 0, 0, what: "fake swapchain frame");
+            r.Resize(new IntSize(80, 60), 1);
+            Assert.Equal(1, s.Configures, "resize defers the configure to the next acquire");
+            DrawRed(r);
+            Assert.Equal(2, s.Configures);
+            Assert.Equal((80u, 60u), (s.LastConfig.Width, s.LastConfig.Height));
+            r.Resize(new IntSize(80, 60), 1);
+            DrawRed(r);
+            Assert.Equal(2, s.Configures, "same size: no reconfigure");
+            Assert.Null(r.PresentBlockedReason);
+            s.AssertClean("lazy configure");
+            Assert.Equal(0, WgpuContext.DrainErrors().Length);
+        });
+
+        t.Test("failing precondition: frames skipped, surface never configured or acquired; recovery configures at the latest size and presents", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            string? block = "desktop gone (test)";
+            IPresentGatedRenderer gated = r;
+            gated.PresentPrecondition = () => block;
+            for (int i = 0; i < 3; i++) DrawRed(r);
+            Assert.Equal(0, s.Configures); Assert.Equal(0, s.Acquires);
+            Assert.Equal(3L, r.BlockedFrames); Assert.Equal(0L, r.PresentedFrames);
+            Assert.Equal("desktop gone (test)", gated.PresentBlockedReason);
+            var img = r.Capture() ?? throw new AssertionException("capture while blocked");
+            Assert.Equal("rerender", r.LastCaptureSource, "capture re-renders offscreen while blocked");
+            Color(img, 5, 5, 255, 0, 0, what: "blocked frame still captured");
+            r.Resize(new IntSize(100, 70), 1);
+            DrawRed(r);
+            Assert.Equal(0, s.Configures, "resize while blocked does not configure");
+            block = null;
+            DrawRed(r);
+            Assert.Equal(1, s.Configures); Assert.Equal((100u, 70u), (s.LastConfig.Width, s.LastConfig.Height));
+            Assert.Equal(1L, r.PresentedFrames); Assert.Equal(1L, r.Recoveries);
+            Assert.Null(gated.PresentBlockedReason);
+            s.AssertClean("precondition");
+        });
+
+        t.Test("block while running: the surface is reconfigured from scratch when the precondition clears", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            string? block = null;
+            r.PresentPrecondition = () => block;
+            DrawRed(r); DrawRed(r);
+            Assert.Equal(1, s.Configures); Assert.Equal(2L, r.PresentedFrames);
+            block = "session disconnected (test)";
+            int acquires = s.Acquires;
+            DrawRed(r); DrawRed(r);
+            Assert.Equal(acquires, s.Acquires, "no acquire while blocked");
+            block = null;
+            DrawRed(r);
+            Assert.Equal(2, s.Configures, "recovery reconfigures even at the same size");
+            Assert.Equal(3L, r.PresentedFrames);
+            s.AssertClean("block while running");
+        });
+
+        t.Test("Outdated and Lost reconfigure through the gate; a precondition that closes during recovery skips the frame", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            int calls = 0; int blockOnCall = -1;
+            r.PresentPrecondition = () => ++calls == blockOnCall ? "closed during recovery (test)" : null;
+            DrawRed(r);
+            s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Outdated);
+            DrawRed(r);
+            Assert.Equal(2, s.Configures); Assert.Equal(2L, r.PresentedFrames); Assert.Equal(1L, r.SurfaceOutdatedRecoveries);
+            s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Lost);
+            blockOnCall = calls + 2;   // the check before the reconfigure says no
+            DrawRed(r);
+            Assert.Equal(2, s.Configures, "no reconfigure while the precondition says no");
+            Assert.Equal(2L, r.PresentedFrames); Assert.Equal(1L, r.SurfaceLostRecoveries);
+            DrawRed(r);
+            Assert.Equal(3, s.Configures); Assert.Equal(3L, r.PresentedFrames);
+            s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Lost);
+            s.NextStatuses.Enqueue(WGPUSurfaceGetCurrentTextureStatus.Lost);
+            DrawRed(r);
+            Assert.Equal("surface lost/outdated after reconfigure", r.LastSkipReason);
+            DrawRed(r);
+            Assert.Equal(4L, r.PresentedFrames);
+            s.AssertClean("outdated/lost");
+        });
+
+        t.Test("capabilities: a changed format list re-chooses the format; missing caps, usage or alpha modes block instead of configuring", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            DrawRed(r);
+            Assert.Equal("BGRA8Unorm", r.TargetFormat);
+            s.Caps = s.Caps! with { Formats = [WGPUTextureFormat.RGBA8Unorm] };
+            r.Resize(new IntSize(70, 50), 1);
+            DrawRed(r);
+            Assert.Equal(1L, r.CapsReselections);
+            Assert.Equal(WGPUTextureFormat.RGBA8Unorm, s.LastConfig.Format);
+            Assert.Equal("RGBA8Unorm", r.TargetFormat);
+            var img = r.Capture() ?? throw new AssertionException("capture");
+            Color(img, 10, 10, 255, 0, 0, what: "after the format change");
+            s.Caps = null;
+            r.Resize(new IntSize(72, 50), 1);
+            DrawRed(r);
+            Assert.True(r.PresentBlockedReason?.Contains("capabilities unavailable") == true, r.PresentBlockedReason ?? "not blocked");
+            s.Caps = FakeSurface.DefaultCaps with { Usages = Usage.TextureCopySrc };
+            DrawRed(r);
+            Assert.True(r.PresentBlockedReason?.Contains("usage") == true, r.PresentBlockedReason ?? "not blocked");
+            s.Caps = FakeSurface.DefaultCaps with { AlphaModes = [] };
+            DrawRed(r);
+            Assert.True(r.PresentBlockedReason?.Contains("alpha mode Auto") == true, "Auto alpha without Opaque/Inherit would hit wgpu-core's unreachable!: " + r.PresentBlockedReason);
+            s.Caps = FakeSurface.DefaultCaps with { PresentModes = [WGPUPresentMode.Mailbox] };
+            DrawRed(r);
+            Assert.Null(r.PresentBlockedReason, "present mode re-chosen from the list");
+            s.Caps = FakeSurface.DefaultCaps;
+            DrawRed(r);
+            Assert.Null(r.PresentBlockedReason);
+            Assert.Equal("BGRA8Unorm", r.TargetFormat);
+            s.AssertClean("capabilities");
+        });
+
+        t.Test("fallback event: once after FallbackAfter while blocked, never when it recovers in time, again after a new long block", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            var reasons = new List<string>();
+            IPresentGatedRenderer gated = r;
+            gated.FallbackRequested += reasons.Add;
+            r.FallbackAfter = TimeSpan.FromMilliseconds(80);
+            string? block = "blocked (test)";
+            r.PresentPrecondition = () => block;
+            DrawRed(r);
+            Assert.Equal(0, reasons.Count, "not before the threshold");
+            block = null; DrawRed(r);
+            block = "blocked again (test)"; DrawRed(r);
+            Thread.Sleep(40); DrawRed(r);
+            Assert.Equal(0, reasons.Count, "the earlier block ended, so its time does not count");
+            Thread.Sleep(60); DrawRed(r); DrawRed(r); DrawRed(r);
+            Assert.Equal(1, reasons.Count, "raised once"); Assert.Equal("blocked again (test)", reasons[0]);
+            block = null; DrawRed(r);
+            block = "third block (test)"; DrawRed(r); Thread.Sleep(100); DrawRed(r);
+            Assert.Equal(2, reasons.Count); Assert.Equal(2L, r.FallbackRequests);
+            r.FallbackAfter = null;
+            block = null; DrawRed(r);
+            block = "no fallback (test)"; DrawRed(r); Thread.Sleep(100); DrawRed(r);
+            Assert.Equal(2, reasons.Count, "FallbackAfter = null never raises for a blocked period");
+            s.AssertClean("fallback");
+        });
+
+        t.Test("a precondition that throws blocks the frame (it never configures)", () =>
+        {
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            r.PresentPrecondition = () => throw new InvalidOperationException("boom");
+            DrawRed(r);
+            Assert.Equal(0, s.Configures);
+            Assert.True(r.PresentBlockedReason?.Contains("InvalidOperationException: boom") == true, r.PresentBlockedReason ?? "not blocked");
+            s.AssertClean("throwing precondition");
+        });
+
+        t.Test("hal configure failure is what the precondition must predict: without it the fake records the abort", () =>
+        {
+            // Documents the residual risk: a configure that wgpu-core accepts but the driver refuses cannot be detected from the
+            // renderer. The fake records the would-be abort; the platform precondition is the only protection (Windows: PresentGate).
+            var s = new FakeSurface { HalConfigureWorks = false };
+            using (var r = Fake(s)) DrawRed(r);
+            Assert.True(s.Violations.Count >= 1 && s.Violations[0].Contains("hal configure failed"), "the unprotected configure would have aborted: " + string.Join(" | ", s.Violations));
+            var s2 = new FakeSurface { HalConfigureWorks = false };
+            using (var r2 = Fake(s2))
+            {
+                r2.PresentPrecondition = () => s2.HalConfigureWorks ? null : "swap chain unavailable (test)";
+                DrawRed(r2); DrawRed(r2);
+                s2.HalConfigureWorks = true;
+                DrawRed(r2);
+                Assert.Equal(1L, r2.PresentedFrames);
+            }
+            s2.AssertClean("protected by the precondition");
+        });
+
+        t.Test("device lost: blocked, fallback requested at once, no surface call; dispose does not poll the lost device", () =>
+        {
+            ResetWgpu();
+            Assert.Equal(0, WgpuContext.References);
+            var s = new FakeSurface();
+            var r = Fake(s);
+            Assert.Equal(1, WgpuContext.References);
+            DrawRed(r);
+            var reasons = new List<string>();
+            r.FallbackRequested += reasons.Add;
+            r.FallbackAfter = TimeSpan.FromHours(1);
+            r.Context.SimulateDeviceLost();
+            int configures = s.Configures, acquires = s.Acquires;
+            r.Resize(new IntSize(90, 40), 1);
+            DrawRed(r); DrawRed(r);
+            Assert.Equal(1, reasons.Count, "requested once, without waiting for FallbackAfter");
+            Assert.Equal(WgpuRenderer.DeviceLostReason, reasons[0]);
+            Assert.Equal((configures, acquires), (s.Configures, s.Acquires), "no surface call after the loss");
+            r.Dispose();
+            Assert.True(s.Disposed);
+            Assert.Equal(0, WgpuContext.References);
+            s.AssertClean("device lost");
+        });
+
+        t.Test("Windows present gate (portable facts): disconnect blocks the renderer, recovery waits for the DXGI probe, then reconfigures", () =>
+        {
+            var facts = new WindowsPresentFacts(true, true, 0, null);
+            string? probe = null; long now = 0;
+            var gate = new WindowsPresentGate(() => facts, () => probe, () => now);
+            var s = new FakeSurface();
+            using var r = Fake(s);
+            r.PresentPrecondition = gate.Check;
+            DrawRed(r);
+            Assert.Equal(1L, r.PresentedFrames);
+            facts = facts with { SessionConnectState = 4 };   // WTSDisconnected
+            s.HalConfigureWorks = false;                      // what DXGI does in a disconnected session
+            r.Resize(new IntSize(66, 44), 1);
+            DrawRed(r);
+            Assert.True(r.PresentBlockedReason?.Contains("WTSDisconnected") == true, r.PresentBlockedReason ?? "not blocked");
+            facts = facts with { SessionConnectState = 0 };
+            probe = "DXGI still cannot create a swap chain (test)";
+            DrawRed(r);
+            Assert.Equal(1L, gate.ProbeRuns);
+            Assert.Equal(probe, r.PresentBlockedReason);
+            now += 500; DrawRed(r);
+            Assert.Equal(1L, gate.ProbeRuns, "probe rate-limited to once per second");
+            probe = null; s.HalConfigureWorks = true;
+            now += 600; DrawRed(r);
+            Assert.Equal(2L, gate.ProbeRuns);
+            Assert.Null(r.PresentBlockedReason);
+            Assert.Equal(2L, r.PresentedFrames);
+            Assert.Equal((66u, 44u), (s.LastConfig.Width, s.LastConfig.Height));
+            Assert.Equal(1L, gate.Reopens);
+            s.AssertClean("windows gate");
+        });
+
+        t.Test("Windows present gate decision table", () =>
+        {
+            var ok = new WindowsPresentFacts(true, true, 0, null);
+            Assert.Null(WindowsPresentGate.Decide(ok));
+            foreach (var st in new[] { 0, 1, 2, 3 }) Assert.Null(WindowsPresentGate.Decide(ok with { SessionConnectState = st }), "state " + st);
+            Assert.Null(WindowsPresentGate.Decide(ok with { SessionConnectState = null }), "unknown state passes");
+            for (int st = 4; st <= 9; st++)
+                Assert.True(WindowsPresentGate.Decide(ok with { SessionConnectState = st })?.Contains(WindowsPresentGate.ConnectStateName(st)) == true, "state " + st);
+            Assert.True(WindowsPresentGate.Decide(ok with { WindowStationVisible = false })?.Contains("0x887A0022") == true);
+            Assert.True(WindowsPresentGate.Decide(ok with { WindowAlive = false })?.Contains("no longer exists") == true);
+            Assert.Equal("forced", WindowsPresentGate.Decide(ok with { ForcedBlock = "forced", WindowAlive = false }));
+            Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
+            try { Assert.True(WindowsPresentGate.ForcedBlockFromEnvironment()?.Contains(WindowsPresentGate.ForceBlockVariable) == true); }
+            finally { Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null); }
+            Assert.Null(WindowsPresentGate.ForcedBlockFromEnvironment());
+        });
+    });
+}

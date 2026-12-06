@@ -3,7 +3,9 @@
        precedence, text inheritance, layout-vs-paint invalidation). Owner: agent S. Headless platform + Metal and wgpu offscreen. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <!-- Lane B1: on Windows/Linux a plain build targets the host (win-x64, linux-x64, …), not macOS; -r overrides both. -->
+    <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
     <RootNamespace>Gpx.StyleTests</RootNamespace>

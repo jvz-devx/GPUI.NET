@@ -20,7 +20,7 @@ public static class Program
             cx.BindKeys(
                 new KeyBinding("up", new Increment(), "Counter"),
                 new KeyBinding("down", new Decrement(), "Counter"),
-                new KeyBinding("cmd-0", new Reset(), "Counter"));
+                new KeyBinding("secondary-0", new Reset(), "Counter"));
 
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Counter", Bounds = new Bounds(200, 200, 360, 240), BackgroundColor = Theme.Background },

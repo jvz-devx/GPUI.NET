@@ -15,5 +15,6 @@
     <Compile Include="../Counter/Counter.cs" Link="UnderTest/Counter.cs" />
     <Compile Include="../ActionsTodo/TodoStore.cs" Link="UnderTest/TodoStore.cs" />
     <Compile Include="../Shared/Probe.cs" Link="UnderTest/Probe.cs" />
+    <Compile Include="../Shared/KeyHints.cs" Link="UnderTest/KeyHints.cs" />
   </ItemGroup>
 </Project>

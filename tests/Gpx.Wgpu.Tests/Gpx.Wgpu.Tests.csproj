@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- wgpu renderer tests (agent W): ABI layout vs a clang probe of the pinned headers, adapter info, offscreen pixel tests for
+       every primitive, Metal-lane parity, atlas, resource cleanup cycles, real NSWindow through the wgpu surface.
+       Run serially under the lock: GPX_AGENT=W scripts/locked.sh <dotnet> run -/-project tests/Gpx.Wgpu.Tests -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <!-- Lane B1: on Windows/Linux a plain build targets the host (win-x64, linux-x64, …), not macOS; -r overrides both. -->
+    <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <ProjectReference Include="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <!-- WG1: portable tests of the Windows present gate (Rendering/PresentGate.cs) driving the wgpu renderer with a fake surface. -->
+    <ProjectReference Include="../../src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+
+  <!-- ABI probe: compile native/wgpu/abi_probe.c with clang against the pinned headers and store its output next to the test exe. -->
+  <Target Name="GpxWgpuAbiProbe" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+          Inputs="$(GpxRoot)native/wgpu/abi_probe.c;$(GpxRoot)native/wgpu/include/webgpu/webgpu.h;$(GpxRoot)native/wgpu/include/webgpu/wgpu.h" Outputs="$(TargetDir)abi_probe.txt">
+    <PropertyGroup>
+      <_GpxAbiSrc>$(GpxRoot)native/wgpu/abi_probe.c</_GpxAbiSrc>
+      <_GpxAbiObj>$([MSBuild]::NormalizeDirectory('$(ProjectDir)', '$(IntermediateOutputPath)'))</_GpxAbiObj>
+      <_GpxAbiExe>$(_GpxAbiObj)abi_probe</_GpxAbiExe>
+      <_GpxAbiOut>$(TargetDir)abi_probe.txt</_GpxAbiOut>
+    </PropertyGroup>
+    <MakeDir Directories="$(_GpxAbiObj)" />
+    <Exec Command="xcrun clang -std=c11 -Wall -Werror -I &quot;$(GpxRoot)native/wgpu/include&quot; &quot;$(_GpxAbiSrc)&quot; -o &quot;$(_GpxAbiExe)&quot; &amp;&amp; &quot;$(_GpxAbiExe)&quot; &gt; &quot;$(_GpxAbiOut)&quot;" />
+  </Target>
+  <!-- W2: publish (AOT) output gets the probe output of the same build, so the AOT abi test never reads a stale copy. -->
+  <Target Name="GpxWgpuAbiProbePublish" AfterTargets="Publish" Condition="Exists('$(TargetDir)abi_probe.txt')">
+    <Copy SourceFiles="$(TargetDir)abi_probe.txt" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="false" />
+  </Target>
+</Project>

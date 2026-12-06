@@ -10,7 +10,7 @@ namespace Gpx.StyleTests;
 /// S-B-style-model #7 (inset shadows) and #8 (pattern fills, gradient color space), added by B 2026-12-06 after the lead's
 /// pre-approval. Model and snapshot tests run on the headless platform; the CPU SoftwareRaster checks the pixel semantics.
 /// The Metal (A) and wgpu (W2) pixel checks are known gaps until their renderers draw the new primitive / background kinds
-/// (internal design notes); they turn into PASS once implemented.
+/// (coord/issues/B-style-7-8-12.md); they turn into PASS once implemented.
 /// </summary>
 static class StyleModelTests
 {
@@ -225,28 +225,36 @@ static class StyleModelTests
     {
         foreach (var gpu in new[] { "metal", "wgpu" })
         {
-            t.Gap($"{gpu}: inset shadow paints the band and leaves the hole", "B-style-7-8-12", () =>
+            void Register(string description, Action body)
+            {
+                string name = $"{gpu}: {description}";
+                if (gpu == "metal" && !OperatingSystem.IsMacOS())
+                    t.Skip(name, "macOS only: the metal lane is A's Metal OffscreenRenderer (gpx_native); the wgpu lane runs the same check here");
+                else
+                    t.Gap(name, "B-style-7-8-12", body);
+            }
+            Register("inset shadow paints the band and leaves the hole", () =>
             {
                 var img = Gpu(gpu, () => InsetBox(new BoxShadow(Blue, default, 0, 10, Inset: true)));
                 ColorNear(Red, P(img, 60, 40), msg: "hole");
                 ColorNear(Blue, P(img, 14, 40), msg: "band");
                 ColorNear(White, P(img, 5, 40), msg: "outside");
             });
-            t.Gap($"{gpu}: checkerboard background", "B-style-7-8-12", () =>
+            Register("checkerboard background", () =>
             {
                 var img = Gpu(gpu, () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.Checkerboard(Blue, 10))));
                 ColorNear(White, P(img, 15, 15), msg: "cell (0,0)");
                 ColorNear(Blue, P(img, 25, 15), msg: "cell (1,0)");
                 ColorNear(White, P(img, 25, 25), msg: "cell (1,1)");
             });
-            t.Gap($"{gpu}: slash pattern background", "B-style-7-8-12", () =>
+            Register("slash pattern background", () =>
             {
                 var img = Gpu(gpu, () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.PatternSlash(Blue, 4, 4))));
                 ColorNear(Blue, P(img, 10, 10), 0.1f, "stripe");
                 ColorNear(White, P(img, 14, 10), 0.1f, "gap");
                 ColorNear(Blue, P(img, 10, 18), 0.1f, "stripe (x + y equal)");
             });
-            t.Gap($"{gpu}: Oklab gradient midpoint", "B-style-7-8-12", () =>
+            Register("Oklab gradient midpoint", () =>
             {
                 var img = Gpu(gpu, () => Ui.Div().W(200).H(20).Bg(Background.LinearGradient(90, Rgba.Black, Rgba.White).WithColorSpace(ColorSpace.Oklab)));
                 var mid = P(img, 100, 10);

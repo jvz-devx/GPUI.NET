@@ -1,0 +1,38 @@
+<Project>
+  <!-- Gpx.Platform.Mac NuGet package glue (lane N packaging). Shipped as buildTransitive/Gpx.Platform.Mac.targets, so every project
+       that references the package directly or transitively gets it; nothing to import by hand.
+       JIT (dotnet build / run): NuGet copies runtimes/osx-arm64/native/libgpx_native.dylib (deps.json probing for RID-less builds,
+         next to the app for -r osx-arm64).
+       Native AOT (PublishAot=true, -r osx-arm64): staticlib/osx-arm64/libgpx_native.a is linked into the executable (DirectPInvoke)
+         with the system frameworks it needs, and the dylib is removed from the publish output -> one self-contained executable.
+       Only osx-arm64 is shipped; Native AOT for another osx RID fails with a clear error instead of producing a broken binary. -->
+  <PropertyGroup>
+    <_GpxMacPkgRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../'))</_GpxMacPkgRoot>
+    <_GpxMacPkgStatic Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">true</_GpxMacPkgStatic>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_GpxMacPkgStatic)' == 'true'">
+    <NativeLibrary Include="$(_GpxMacPkgRoot)staticlib/osx-arm64/libgpx_native.a" />
+    <DirectPInvoke Include="gpx_native" />
+    <NativeFramework Include="AppKit" />
+    <NativeFramework Include="Metal" />
+    <NativeFramework Include="QuartzCore" />
+    <NativeFramework Include="CoreText" />
+    <NativeFramework Include="CoreGraphics" />
+    <NativeFramework Include="ImageIO" />
+    <NativeFramework Include="UniformTypeIdentifiers" />
+    <NativeFramework Include="Carbon" />
+  </ItemGroup>
+
+  <Target Name="_GpxMacPkgCheckRid" BeforeTargets="PrepareForPublish"
+          Condition="'$(PublishAot)' == 'true' and $(RuntimeIdentifier.StartsWith('osx')) and '$(RuntimeIdentifier)' != 'osx-arm64'">
+    <Error Text="Gpx.Platform.Mac ships its native shim for osx-arm64 only; Native AOT for '$(RuntimeIdentifier)' is not supported by this package." />
+  </Target>
+
+  <!-- The shim is linked statically: do not also copy the dylib next to the AOT executable. -->
+  <Target Name="_GpxMacPkgDropDylibFromAotPublish" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_GpxMacPkgStatic)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libgpx_native.dylib'" />
+    </ItemGroup>
+  </Target>
+</Project>

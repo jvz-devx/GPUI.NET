@@ -9,7 +9,7 @@ namespace KitGalleryExample;
 /// <summary>
 /// GPX_BENCH=datagrid-scroll (DX12 datagrid/scroll-frame-metrics): the gallery's DataGrid holds 100,000 rows and is scrolled
 /// programmatically by GPX_BENCH_PX_PER_FRAME logical px per frame. Per-frame CPU and GPU times are measured exactly as
-/// Showcase's GPX_BENCH=scroll (format agreed with agent E in internal design notes): CPU = managed frame time from the
+/// Showcase's GPX_BENCH=scroll (format agreed with agent E in coord/issues/D-bench.md): CPU = managed frame time from the
 /// OnNextFrame callback to the end of the root paint + native encode (FrameStats.CpuEncodeMs); GPU = command buffer GPU time
 /// from FrameStats when a new sample appears. Also records the layout node count per frame (bounded by virtualization).
 /// </summary>

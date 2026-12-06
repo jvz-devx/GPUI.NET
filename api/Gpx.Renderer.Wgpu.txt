@@ -1,0 +1,135 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.Renderer.Wgpu
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.Renderer.Wgpu.WgpuAtlas
+  decl public sealed class : Gpx.IPlatformAtlas, System.IDisposable
+  field public const int InitialSize = 512
+  method public Gpx.AtlasTile Insert(Gpx.AtlasTextureKind kind, Gpx.IntSize size, byte[] pixels)
+  method public Gpx.AtlasTile? GetOrInsertWith(ref Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
+  method public Gpx.IntSize TextureSize(Gpx.AtlasTextureId id)
+  method public int TextureCount(Gpx.AtlasTextureKind kind)
+  method public void Dispose()
+  property public int Count { get; }
+  property public int GrowCount { get; }
+  property public int MaxSize { get; }
+Gpx.Renderer.Wgpu.WgpuContext
+  decl public sealed class
+  field public const string PinnedVersion = "29.0.1.1"
+  method public static Gpx.Renderer.Wgpu.WgpuContext Acquire()
+  method public static string[] DrainErrors()
+  method public void Release()
+  method public void WaitIdle()
+  property public Gpx.RendererInfo Info { get; }
+  property public bool DeviceLost { get; }
+  property public bool TimestampsSupported { get; }
+  property public double StartupMs { get; }
+  property public double TimestampPeriodNs { get; }
+  property public nint Adapter { get; }
+  property public nint Device { get; }
+  property public nint Instance { get; }
+  property public nint Queue { get; }
+  property public static Gpx.Renderer.Wgpu.WgpuContext Current { get; }
+  property public static bool IsLibraryAvailable { get; }
+  property public static int References { get; }
+  property public static string LibraryVersion { get; }
+  property public string TimestampsUnavailableReason { get; }
+  property public uint MaxTextureDimension2D { get; }
+Gpx.Renderer.Wgpu.WgpuFrameTiming
+  decl public readonly struct : System.IEquatable<Gpx.Renderer.Wgpu.WgpuFrameTiming>
+  ctor public WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string GpuMsUnavailableReason, ulong SubmitUptimeNs, ulong? PresentCallUptimeNs, ulong? GpuDoneUptimeNs, bool Presented)
+  method public bool Equals(Gpx.Renderer.Wgpu.WgpuFrameTiming other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Renderer.Wgpu.WgpuFrameTiming left, Gpx.Renderer.Wgpu.WgpuFrameTiming right)
+  method public static bool op_Inequality(Gpx.Renderer.Wgpu.WgpuFrameTiming left, Gpx.Renderer.Wgpu.WgpuFrameTiming right)
+  method public string ToTraceJson(ulong intervalNs)
+  method public void Deconstruct(out long Frame, out double CpuMs, out double? GpuMs, out string GpuMsUnavailableReason, out ulong SubmitUptimeNs, out ulong? PresentCallUptimeNs, out ulong? GpuDoneUptimeNs, out bool Presented)
+  property public bool Presented { get; init; }
+  property public double CpuMs { get; init; }
+  property public double? GpuMs { get; init; }
+  property public long Frame { get; init; }
+  property public string GpuMsUnavailableReason { get; init; }
+  property public ulong SubmitUptimeNs { get; init; }
+  property public ulong? GpuDoneUptimeNs { get; init; }
+  property public ulong? PresentCallUptimeNs { get; init; }
+Gpx.Renderer.Wgpu.WgpuRenderer
+  decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPresentGatedRenderer, Gpx.IRenderer, Gpx.ISurfaceHost, System.IDisposable
+  event public System.Action<string> FallbackRequested
+  method public Gpx.Renderer.Wgpu.WgpuSurfaceTarget CreateSurfaceTarget(Gpx.SurfaceId id, Gpx.IntSize devicePixels)
+  method public Gpx.RgbaImage Capture()
+  method public Gpx.RgbaImage Render(Gpx.Scene scene)
+  method public bool WaitForFrameTimings(System.TimeSpan timeout)
+  method public int DrainFrameTimings(System.Collections.Generic.List<Gpx.Renderer.Wgpu.WgpuFrameTiming> into)
+  method public static Gpx.Renderer.Wgpu.WgpuRenderer CreateForSurface(Gpx.PlatformSurface surface, Gpx.IntSize devicePixels, float scaleFactor)
+  method public static Gpx.Renderer.Wgpu.WgpuRenderer CreateOffscreen(Gpx.IntSize devicePixels, float scaleFactor)
+  method public void DestroySurface(Gpx.SurfaceId id)
+  method public void Dispose()
+  method public void Draw(Gpx.Scene scene)
+  method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
+  method public void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
+  property public Gpx.IPlatformAtlas Atlas { get; }
+  property public Gpx.IntSize PathCoverageSize { get; }
+  property public Gpx.IntSize Size { get; }
+  property public Gpx.Renderer.Wgpu.WgpuAtlas WgpuAtlas { get; }
+  property public Gpx.Renderer.Wgpu.WgpuContext Context { get; }
+  property public Gpx.RendererInfo Info { get; }
+  property public Gpx.RgbaImage LastPresentedImage { get; }
+  property public System.Func<string> PresentPrecondition { get; set; }
+  property public System.TimeSpan? FallbackAfter { get; set; }
+  property public System.ValueTuple<long, long, long> SurfaceStats { get; }
+  property public bool CapturesSwapchainTexture { get; }
+  property public bool GpuTimingSupported { get; }
+  property public bool HasPendingPresent { get; }
+  property public bool IsOffscreen { get; }
+  property public bool ReadBackPresentedFrames { get; set; }
+  property public double LastCpuMs { get; }
+  property public double LastSyncPresentWaitMs { get; }
+  property public double? LastGpuMs { get; }
+  property public float ScaleFactor { get; }
+  property public int LastBatchCount { get; }
+  property public int PendingFrameTimings { get; }
+  property public int SurfaceCount { get; }
+  property public long BlockedFrames { get; }
+  property public long CapsReselections { get; }
+  property public long ConfigureCount { get; }
+  property public long DeferredPresents { get; }
+  property public long FallbackRequests { get; }
+  property public long PathsSkipped { get; }
+  property public long PresentErrors { get; }
+  property public long PresentedFrames { get; }
+  property public long Recoveries { get; }
+  property public long SkippedFrames { get; }
+  property public long SurfaceLostRecoveries { get; }
+  property public long SurfaceOutdatedRecoveries { get; }
+  property public long SyncResizePresents { get; }
+  property public long TimedFrames { get; }
+  property public long UnsupportedPrimitivesSkipped { get; }
+  property public string GpuTimingUnavailableReason { get; }
+  property public string LastCaptureSource { get; }
+  property public string LastSkipReason { get; }
+  property public string PresentBlockedReason { get; }
+  property public string TargetFormat { get; }
+  property public ulong DisplayIntervalNs { get; }
+Gpx.Renderer.Wgpu.WgpuRendererFactory
+  decl public sealed class : Gpx.IRendererFactory
+  ctor public WgpuRendererFactory()
+  method public Gpx.IRenderer CreateForSurface(Gpx.PlatformSurface surface, Gpx.IntSize devicePixels, float scaleFactor)
+  method public Gpx.IRenderer CreateOffscreen(Gpx.IntSize devicePixels, float scaleFactor)
+  method public bool Supports(Gpx.SurfaceKind kind)
+  property public string Name { get; }
+Gpx.Renderer.Wgpu.WgpuSurfaceTarget
+  decl public sealed class : Gpx.INativeSurfaceTarget, System.IDisposable
+  method public void Dispose()
+  method public void Present(ulong generation)
+  property public Gpx.IntSize Size { get; }
+  property public Gpx.SurfaceId Id { get; }
+  property public bool IsValid { get; }
+  property public nint Device { get; }
+  property public nint Queue { get; }
+  property public nint Texture { get; }
+  property public nint TextureView { get; }
+  property public string Backend { get; }
+  property public string FormatName { get; }
+  property public uint WgpuTextureFormat { get; }
+  property public ulong PresentedGeneration { get; }

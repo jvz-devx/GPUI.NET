@@ -51,6 +51,6 @@ public sealed class ShowcaseView : IRender<ShowcaseView>
                 .Child(Ui.Div().Flex1().MinW(Length.Px(0)).Child(Rows))
                 .Child(Ui.Div().W(Length.Px(340)).FlexShrink0().RoundedMd().Border(1).BorderColor(p.PanelBorder).OverflowHidden().Child(Inspector)))
             .Child(Ui.Div().Px4().Py1().TextXs().TextColor(p.Muted).Bg(p.Header).BorderT(1).BorderColor(p.PanelBorder)
-                .Child($"{window.ViewportSize.Width:0}×{window.ViewportSize.Height:0} pt @{window.ScaleFactor}x · tab/shift-tab move focus · cmd-d theme")));
+                .Child($"{window.ViewportSize.Width:0}×{window.ViewportSize.Height:0} pt @{window.ScaleFactor}x · tab/shift-tab move focus · {Gpx.Examples.KeyHints.For(cx, new ToggleDark())} theme")));
     }
 }

@@ -83,13 +83,9 @@ static class ReplayInspectorTests
     const string Fixture = "dialog-focus-restore.json";
     static readonly string[] ExpectedLog = ["open", "save", "close:escape", "open", "close:cancel"];
 
-    static string FixturePath(string name)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Gpx.slnx"))) dir = dir.Parent;
-        if (dir is null) throw new InvalidOperationException("project root (Gpx.slnx) not found above " + AppContext.BaseDirectory);
-        return Path.Combine(dir.FullName, "tests", "fixtures", "input", name);
-    }
+    // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
+    // source checkout.
+    static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
 
     /// <summary>One fresh context: inspector installed and active, the committed fixture replayed, then the node under the recorded
     /// opener click picked. Returns everything the comparison needs.</summary>
@@ -195,11 +191,11 @@ static class ReplayInspectorTests
             Assert.SequenceEqual(ExpectedLog, s1.Log);
             Assert.SequenceEqual(s1.Log, s2.Log, "inspector use changed what the app saw");
             Assert.False(ins!.Active);
-            var json = inspected.ToJson();
-            var pl = plain.ToJson().Split('\n'); var il = json.Split('\n');
+            var json = inspected.ToJson().Replace("\r\n", "\n");
+            var pl = plain.ToJson().Replace("\r\n", "\n").Split('\n'); var il = json.Split('\n');
             var firstDiff = Enumerable.Range(0, Math.Min(pl.Length, il.Length)).FirstOrDefault(i => pl[i] != il[i], -1);
             Assert.True(firstDiff < 0 && pl.Length == il.Length, $"inspector use changed the recording (line {firstDiff}: '{(firstDiff >= 0 ? pl[firstDiff].Trim() : "")}' vs '{(firstDiff >= 0 ? il[firstDiff].Trim() : "")}'; {pl.Length} vs {il.Length} lines)\n{json}");
-            Assert.Equal(File.ReadAllText(FixturePath(Fixture)).TrimEnd('\n'), json, "recording with inspector use = committed fixture");
+            Assert.Equal(File.ReadAllText(FixturePath(Fixture)).Replace("\r\n", "\n").TrimEnd('\n'), json, "recording with inspector use = committed fixture");
             Assert.False(json.Contains("cmd-alt-i", StringComparison.Ordinal), "hotkey (down or up) not recorded");
         });
 

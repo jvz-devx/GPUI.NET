@@ -16,14 +16,20 @@ public sealed class KeyBinding
     /// <summary>Parsed context predicate, or null for a global binding.</summary>
     public KeyBindingContextPredicate? Predicate { get; }
 
-    /// <summary>Parses keystrokes ("cmd-k left", space-separated) and the optional context predicate. Throws FormatException.</summary>
+    /// <summary>Parses keystrokes ("cmd-k left", space-separated) and the optional context predicate. Throws FormatException.
+    /// "secondary-" resolves for this host (cmd on macOS, ctrl elsewhere), as upstream's KeyBinding::load with the platform OS.</summary>
     public KeyBinding(string keystrokes, IAction action, string? context = null)
+        : this(keystrokes, action, context, secondaryIsPlatform: OperatingSystem.IsMacOS()) { }
+
+    /// <summary>Same, with an explicit meaning for "secondary-": the platform key (macOS keymaps) or control (Windows, Linux),
+    /// e.g. to build another OS's keymap in a portable test (upstream: Keystroke::parse_with_os).</summary>
+    public KeyBinding(string keystrokes, IAction action, string? context, bool secondaryIsPlatform)
     {
         ArgumentNullException.ThrowIfNull(action);
         var parts = keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) throw new FormatException("empty keystroke sequence");
         var list = new Keystroke[parts.Length];
-        for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i]);
+        for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i], secondaryIsPlatform);
         Keystrokes = list;
         Action = action;
         Context = string.IsNullOrWhiteSpace(context) ? null : context;

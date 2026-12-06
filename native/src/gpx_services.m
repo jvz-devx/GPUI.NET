@@ -22,7 +22,12 @@ static void appearance_maybe_changed(void) {
 - (void)observeValueForKeyPath:(NSString*)k ofObject:(id)o change:(NSDictionary*)c context:(void*)ctx { appearance_maybe_changed(); }
 - (void)themeChanged:(NSNotification*)n { appearance_maybe_changed(); }
 - (void)keyboardChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_KEYBOARD); }
-- (void)screensChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_DISPLAYS); }
+// Lane M4: AppKit delivers this notification synchronously, possibly while the app is mid-update (as upstream gpui_macos notes), so the
+// callback runs on the next main-queue turn, never inside the post. NSApplicationDidChangeScreenParametersNotification is posted when a
+// display is connected, disconnected, rearranged or changes mode (incl. refresh rate).
+- (void)screensChanged:(NSNotification*)n {
+    dispatch_async(dispatch_get_main_queue(), ^{ if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_DISPLAYS); });
+}
 @end
 
 static GpxServicesObserver* g_observer;
@@ -40,6 +45,13 @@ void gpx_services_start(void) { @autoreleasepool {
         suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
     [NSNotificationCenter.defaultCenter addObserver:g_observer selector:@selector(screensChanged:)
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
+}}
+
+// Lane M4 (tests): posts NSApplicationDidChangeScreenParametersNotification to this process's default center on the main thread, the same
+// way AppKit does, so the real observer path runs without changing any display setting. Only in-process observers see it.
+void gpx_debug_post_screen_parameters(void) { @autoreleasepool {
+    void (^post)(void) = ^{ [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp]; };
+    if (NSThread.isMainThread) post(); else dispatch_sync(dispatch_get_main_queue(), post);
 }}
 
 int32_t gpx_appearance_code(NSAppearance* a) {

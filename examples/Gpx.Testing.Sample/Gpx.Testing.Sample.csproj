@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gpx.Testing sample (lane T): a small sign-up view and UI tests for it in a plain console program. No test runner: each test
+       is a method, a failure is an exception, the exit code says pass/fail. docs/TESTING.md shows the same tests under xUnit, NUnit and
+       MSTest. Headless only (GpxMacApp=false): no window, no AppKit, no GPU. Publishes with Native AOT (./gx publish Gpx.Testing.Sample)
+       to show Gpx.Testing is trim/AOT clean. -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <RootNamespace>GpxTestingSample</RootNamespace>
+    <AssemblyName>Gpx.Testing.Sample</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Gpx.Testing.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Workbench on Windows (lane W3; launcher from the settled Windows lead "lane2" + WV1's [STAThread]/WorkbenchKeys, provenance in
+       coord/status/W3.md). Compiles the platform-neutral Workbench sources from ../Workbench (linked, not copied) against
+       Gpx.Platform.Windows + Gpx.Renderer.Wgpu (DX12; GPX_RENDERER=software or a failed swap-chain preflight → labelled software-gdi).
+       Not built here: ../Workbench/Program.cs (MacPlatform), MetalShaderRenderer.cs (Metal), WorkbenchSelfTest.cs and
+       ../Shared/SelfTestRunner.cs (AppKit event injection). The Windows self-test is WorkbenchAutomation.cs (GPX_SELFTEST=1,
+       the self-test argument, or the older diag-smoke argument / GPX_DIAG_SMOKE=1).
+       GPX_WORKBENCH_NOT_MACOS: the one shared guard the shared Workbench sources use to leave out their macOS-only parts
+       (also defined by examples/WorkbenchLinux).
+       Mac:  dotnet build -c Release -r win-x64 (compile + trim/AOT analyzers); cross-OS Native AOT publish is unsupported.
+       Windows: dotnet publish -c Release -r win-x64 (Native AOT: PublishAot=true from examples/Directory.Build.props),
+                or -p:PublishAot=false for a self-contained JIT build. -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RootNamespace>WorkbenchExample</RootNamespace>
+    <AssemblyName>Workbench</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);GPX_WORKBENCH_NOT_MACOS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GpxBuildHost" Value="$([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)" />
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/WorkbenchWin (lane W3)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Platform-neutral Workbench sources, shared with the Mac app (linked, not copied). -->
+    <Compile Include="../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs" LinkBase="Workbench" />
+    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Unattended self-test launcher: sets env, logs stdout/stderr into its own folder, returns the exit code. -->
+    <None Include="run.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- wgpu_native.dll (pinned, native/wgpu/fetch.sh win-x64) next to the exe. -->
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

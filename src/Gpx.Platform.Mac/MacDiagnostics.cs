@@ -109,7 +109,7 @@ public static unsafe class MacDiagnostics
 
     /// <summary>With <c>GPX_DIAG=1</c>: one <c>GPX_DIAG {json}</c> line on stderr when the first window on a built-in lane (metal, coregraphics, or the
     /// fallback after an external renderer failed) starts; external renderers (wgpu) print their own line
-    /// (E's format, internal design notes). Fields: renderer, backend, adapter, device_type, software, driver,
+    /// (E's format, coord/issues/E-trace-format.md). Fields: renderer, backend, adapter, device_type, software, driver,
     /// shader_library, native_lib, os, headless, fallback_reason.</summary>
     internal static void EmitDiagOnce(RendererInfo info)
     {

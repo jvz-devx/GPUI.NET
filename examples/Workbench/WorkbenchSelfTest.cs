@@ -65,11 +65,11 @@ static class WorkbenchSelfTest
             await Settle(3);
             var vr = V().Grid.ScrollHandle.VisibleRange;
             t.Check("grid:wheel-scroll", vr.Start > 30, $"visible {vr.Start}..{vr.End} after 2400 px wheel");
-            native.SimulateKeystrokes("cmd-down");
+            native.SimulateKeystrokes("secondary-down");
             await Settle(3);
             vr = V().Grid.ScrollHandle.VisibleRange;
             t.Check("grid:cmd-down-last-row", G().Cursor?.Row == Orders.Count - 1 && vr.End == Orders.Count, $"cursor={G().Cursor}, visible {vr.Start}..{vr.End}");
-            native.SimulateKeystrokes("cmd-up");
+            native.SimulateKeystrokes("secondary-up");
             await Settle(3);
             vr = V().Grid.ScrollHandle.VisibleRange;
             t.Check("grid:cmd-up-first-row", G().Cursor?.Row == 0 && vr.Start == 0, $"cursor={G().Cursor}, visible {vr.Start}..{vr.End}");
@@ -83,7 +83,7 @@ static class WorkbenchSelfTest
             // 4. Copy as TSV, only through the private pasteboard.
             if (Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") is { Length: > 0 } pb)
             {
-                native.SimulateKeystrokes("cmd-c");
+                native.SimulateKeystrokes("secondary-c");
                 await Settle();
                 var text = t.Platform.ReadClipboardText() ?? "";
                 var parsed = Tsv.Parse(text);
@@ -99,7 +99,7 @@ static class WorkbenchSelfTest
             native.SimulateKeystrokes("enter");
             await Settle();
             bool editing = V().Grid.EditingCell is not null && !Equals(w.FocusedHandle, gridFocus);
-            native.SimulateKeystrokes("cmd-a");
+            native.SimulateKeystrokes("secondary-a");
             native.SimulateImeInsert("Acme Workbench Ltd");
             native.SimulateKeystrokes("enter");
             await Settle();
@@ -107,7 +107,7 @@ static class WorkbenchSelfTest
                 $"editor opened={editing}, customer[0]=“{S().Data.Customer[0]}”, edits={S().Edits}, focus back on grid={Equals(w.FocusedHandle, gridFocus)}");
             native.SimulateKeystrokes("enter");
             await Settle();
-            native.SimulateKeystrokes("cmd-a");
+            native.SimulateKeystrokes("secondary-a");
             native.SimulateImeInsert("should not stick");
             native.SimulateKeystrokes("escape");
             await Settle();
@@ -115,21 +115,21 @@ static class WorkbenchSelfTest
                 $"customer[0]=“{S().Data.Customer[0]}”, focus back on grid={Equals(w.FocusedHandle, gridFocus)}");
             native.SimulateKeystrokes("right right enter");
             await Settle();
-            native.SimulateKeystrokes("cmd-a");
+            native.SimulateKeystrokes("secondary-a");
             native.SimulateImeInsert("42");
             native.SimulateKeystrokes("enter");
             await Settle();
             t.Check("grid:edit-number-column", S().Data.Qty[0] == 42 && G().Cursor == (0, 3), $"qty[0]={S().Data.Qty[0]}, cursor={G().Cursor}");
 
             // 6. Filter field (app state) narrows the rows; the grid keeps the selected record across the refresh.
-            native.SimulateKeystrokes("cmd-f");
+            native.SimulateKeystrokes("secondary-f");
             await Settle();
             bool filterFocused = V().FilterInput.Read(cx).FocusHandle.IsFocused(w);
             native.SimulateImeInsert("Acme Workbench");
             await Settle();
             t.Check("field:filter-narrows-rows", filterFocused && S().Rows.Count == 1 && G().Cursor?.Row == 0,
                 $"filter focused={filterFocused}, rows={S().Rows.Count:N0}, cursor={G().Cursor}");
-            native.SimulateKeystrokes("cmd-a backspace");
+            native.SimulateKeystrokes("secondary-a backspace");
             await Settle();
             t.Check("field:filter-cleared-selection-kept", S().Rows.Count == Orders.Count && G().Cursor?.Row == 0, $"rows={S().Rows.Count:N0}, cursor={G().Cursor}");
 
@@ -137,7 +137,7 @@ static class WorkbenchSelfTest
             native.SimulateKeystrokes("shift-tab");
             await Settle();
             bool nameFocused = V().NameInput.Read(cx).FocusHandle.IsFocused(w);
-            native.SimulateKeystrokes("cmd-a");
+            native.SimulateKeystrokes("secondary-a");
             native.SimulateImeInsert("Q4 orders");
             await Settle();
             t.Check("field:name-updates-header", nameFocused && S().DatasetName == "Q4 orders" && V().RenderedTitle == "Q4 orders",
@@ -180,19 +180,19 @@ static class WorkbenchSelfTest
             float w1 = S().SidebarWidth;
             t.Check("split:drag-resizes-sidebar", Math.Abs(w1 - (w0 + 80)) <= 1 && Math.Abs(B("splitter").Left - (sp.Left + 80)) <= 1,
                 $"sidebar {w0} → {w1} px, splitter x {sp.Left} → {B("splitter").Left}");
-            native.SimulateKeystrokes("cmd-]");
+            native.SimulateKeystrokes("secondary-]");
             await Settle();
             t.Check("split:cmd-]-widens", Math.Abs(S().SidebarWidth - (w1 + 20)) <= 1, $"sidebar {w1} → {S().SidebarWidth} px");
-            native.SimulateKeystrokes("cmd-b");
+            native.SimulateKeystrokes("secondary-b");
             await Settle();
             bool hidden = !S().SidebarVisible;
-            native.SimulateKeystrokes("cmd-b");
+            native.SimulateKeystrokes("secondary-b");
             await Settle();
             t.Check("split:cmd-b-toggles-sidebar", hidden && S().SidebarVisible, $"hidden={hidden}, shown again={S().SidebarVisible}, focus={Focus()}");
             t.Capture("workbench-orders", native, ChromeProbes(Gpx.ComponentKit.KitTheme.Light));
 
             // 10. Command palette: cmd-k, type, enter runs the command; the palette closes.
-            native.SimulateKeystrokes("cmd-k");
+            native.SimulateKeystrokes("secondary-k");
             await Settle(3);
             bool paletteOpen = S().PaletteOpen;
             native.SimulateImeInsert("live surface");
@@ -306,7 +306,7 @@ static class WorkbenchSelfTest
                     t.Capture("workbench-surface-gpu", native);
                     // Resize while GPU mode is on: the panel takes a new target from SurfaceSource.Resized and keeps rendering.
                     var size0 = gpu.Size;
-                    native.SimulateKeystrokes("cmd-b");           // hide the sidebar: the surface gets wider
+                    native.SimulateKeystrokes("secondary-b");           // hide the sidebar: the surface gets wider
                     await Settle(3);
                     await SelfTestRunner.Delay(150);
                     long rf0 = P().Gpu?.Frames ?? 0;
@@ -316,7 +316,7 @@ static class WorkbenchSelfTest
                     var srcSize = surf.Source.Size;
                     t.Check("surface:gpu-follows-resize", g2 is not null && g2.Size == srcSize && g2.Size.Width > size0.Width && g2.Frames - rf0 >= 5,
                         $"target {size0.Width}x{size0.Height} → {g2?.Size.Width}x{g2?.Size.Height} (surface {srcSize.Width}x{srcSize.Height}); frames +{(g2?.Frames ?? 0) - rf0} in 200 ms after the resize");
-                    native.SimulateKeystrokes("cmd-b");
+                    native.SimulateKeystrokes("secondary-b");
                     await Settle(3);
                 }
                 native.SimulateClick(gswAt);
@@ -331,7 +331,7 @@ static class WorkbenchSelfTest
 
             // 12. Theme from the palette, back to the grid with cmd-1.
             string path = string.Join(" > ", w.FocusPath.Select(p => p.KeyContext ?? p.Id?.ToString() ?? "?"));
-            native.SimulateKeystrokes("cmd-k");
+            native.SimulateKeystrokes("secondary-k");
             await Settle(3);
             t.Check("palette:opens-from-surface-controls", S().PaletteOpen, $"open={S().PaletteOpen}, focus={Focus()}, focus path before cmd-k: {path}");
             native.SimulateImeInsert("dark theme");
@@ -348,7 +348,7 @@ static class WorkbenchSelfTest
             await Settle(3);
             t.Check("palette:dark-theme", S().Dark, $"dark={S().Dark}");
             t.Capture("workbench-surface-dark", native, ChromeProbes(Gpx.ComponentKit.KitTheme.Dark));
-            native.SimulateKeystrokes("cmd-1");
+            native.SimulateKeystrokes("secondary-1");
             await Settle(3);
             t.Check("key:cmd-1-orders-tab", S().Tab == "orders" && Probe.BoundsOf("grid") is not null, $"tab={S().Tab}");
             t.Capture("workbench-orders-dark", native, ChromeProbes(Gpx.ComponentKit.KitTheme.Dark));

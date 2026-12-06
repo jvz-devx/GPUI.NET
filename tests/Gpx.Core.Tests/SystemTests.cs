@@ -7,6 +7,8 @@ namespace Gpx.Core.Tests;
 // open_url, reveal_path, path prompts, keyboard layout, auto-hide scrollbars) against the headless platform's simulation.
 sealed record SysPing : IAction;
 sealed record SysPong : IAction;
+[System.Text.Json.Serialization.JsonSerializable(typeof(int[]))]
+internal sealed partial class M2ClipboardJson : System.Text.Json.Serialization.JsonSerializerContext;
 
 static class SystemTests
 {
@@ -184,6 +186,259 @@ static class SystemTests
             Assert.True(win.IsWindowEdited);
             win.StartWindowMove();
             Assert.Equal(1, pw.WindowMoveRequests);
+        });
+
+        // Lane M: native tab actions from the system Window menu and WindowKind.AnchoredPopup (upstream @7c643f45), headless.
+        t.Test("lane M: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100), 1);
+            WindowHandle<FnView> Open(string title) => cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = title, TabbingIdentifier = "docs" });
+            var a = Open("A"); var b = Open("B"); var c = Open("C");
+            var pa = cx.PlatformWindow(a.Window); var pb = cx.PlatformWindow(b.Window); var pc = cx.PlatformWindow(c.Window);
+            var seen = new List<string>();
+            using var sa = a.Window.ObserveSystemWindowTabActions((act, w, app) => seen.Add("A:" + act));
+            using var sb = b.Window.ObserveSystemWindowTabActions((act, w, app) => seen.Add("B:" + act));
+
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.MergeAllWindows);
+            Assert.Equal(3, a.Window.TabbedWindows()?.Count ?? 0, "merged: three tabs");
+            Assert.True(ReferenceEquals(pa.SelectedTab, pa), "the merging window stays selected");
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.SelectNextTab);
+            Assert.True(ReferenceEquals(pa.SelectedTab, pb) && ReferenceEquals(pc.SelectedTab, pb), "next: B, the same for every tab of the group");
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.SelectPreviousTab);
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.SelectPreviousTab);
+            Assert.True(ReferenceEquals(pa.SelectedTab, pc), "previous twice from B: wraps to the last tab");
+            Assert.True(a.Window.TabBarVisible, "tab bar shown with three tabs");
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.ToggleTabBar);
+            Assert.True(!a.Window.TabBarVisible, "toggled off");
+            pb.SimulateSystemWindowTabAction(SystemWindowTabAction.MoveTabToNewWindow);
+            Assert.True(b.Window.TabbedWindows() is null && a.Window.TabbedWindows()?.Count == 2, "B moved out");
+            Assert.Equal("A:MergeAllWindows,A:SelectNextTab,A:SelectPreviousTab,A:SelectPreviousTab,A:ToggleTabBar,B:MoveTabToNewWindow",
+                string.Join(",", seen), "each action reported once, to the window it was sent to");
+            sa.Dispose();
+            pa.SimulateSystemWindowTabAction(SystemWindowTabAction.ToggleTabBar);
+            Assert.Equal(6, seen.Count, "disposed subscription: no call");
+        });
+
+        t.Test("lane M: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100), 1);
+            var parent = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "parent" });
+            var popup = new PopupOptions(parent.Window.Handle, new Bounds(10, 20, 80, 24), PopupAnchor.BottomLeft, PopupGravity.BottomRight,
+                PopupConstraintAdjustment.FlipY | PopupConstraintAdjustment.SlideX);
+            var opts = new WindowOptions { Kind = WindowKind.AnchoredPopup, Popup = popup, Bounds = new Bounds(0, 0, 120, 90) };
+            int before = cx.App.WindowHandles.Count;
+            var ex = Assert.Throws<PopupNotSupportedException>(() => cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), opts));
+            Assert.Equal("popups are not supported on this platform", ex.Message, "upstream's message");
+            Assert.Equal(before, cx.App.WindowHandles.Count, "no window was created");
+            var d = new PopupOptions(parent.Window.Handle, new Bounds(0, 0, 1, 1));
+            Assert.True(d.Anchor == PopupAnchor.Center && d.Gravity == PopupGravity.Center && d.ConstraintAdjustment == PopupConstraintAdjustment.None
+                && d.Offset == default && !d.Grab, "defaults as upstream (Center, Center, no adjustment, no offset, no grab)");
+            Assert.True((int)PopupConstraintAdjustment.SlideX == 1 && (int)PopupConstraintAdjustment.ResizeY == 32, "flag values as upstream");
+        });
+
+        // M2 window chrome (lead): core forwarders + headless simulation of the GPUI PlatformWindow members (upstream @7c643f45).
+        t.Test("M2 chrome: title, document path, titlebar double-click per setting, traffic lights, titlebar visibility, controls, decorations", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100), 1);
+            var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "Doc", Bounds = new Bounds(10, 10, 300, 200) });
+            var w = h.Window; var pw = cx.PlatformWindow(w);
+            Assert.Equal("Doc", w.WindowTitle(), "window_title");
+            w.SetTitle("Renamed");
+            Assert.Equal("Renamed", w.WindowTitle(), "set_window_title reaches the platform");
+            Assert.True(w.IsResizable && w.IsMinimizable, "defaults: resizable, minimizable");
+            Assert.True(w.DocumentPath is null, "no document path by default");
+            w.SetDocumentPath("/tmp/report.txt");
+            Assert.Equal("/tmp/report.txt", w.DocumentPath);
+            w.SetDocumentPath(null);
+            Assert.True(w.DocumentPath is null, "null clears it");
+
+            pw.TitlebarDoubleClickAction = "None";
+            w.TitlebarDoubleClick();
+            Assert.True(!w.IsMaximized && !w.IsMinimized, "None: nothing");
+            pw.TitlebarDoubleClickAction = "Maximize";
+            w.TitlebarDoubleClick();
+            Assert.True(w.IsMaximized, "Maximize: zoom");
+            w.TitlebarDoubleClick();
+            Assert.True(!w.IsMaximized, "again: unzoom");
+            pw.TitlebarDoubleClickAction = "Minimize";
+            w.TitlebarDoubleClick();
+            Assert.True(w.IsMinimized, "Minimize: minimize");
+            w.Activate();
+
+            var fixedWin = cx.OpenWindow(() => new FnView((v, ww, c) => Ui.Div().SizeFull()), new WindowOptions { Resizable = false, Minimizable = false });
+            var fpw = cx.PlatformWindow(fixedWin.Window);
+            Assert.True(!fixedWin.Window.IsResizable && !fixedWin.Window.IsMinimizable, "is_resizable/is_minimizable follow WindowOptions");
+            fpw.TitlebarDoubleClickAction = "Maximize"; fixedWin.Window.TitlebarDoubleClick();
+            fpw.TitlebarDoubleClickAction = "Minimize"; fixedWin.Window.TitlebarDoubleClick();
+            Assert.True(!fixedWin.Window.IsMaximized && !fixedWin.Window.IsMinimized, "not resizable/minimizable: the setting does nothing");
+            Assert.Equal(2, fpw.TitlebarDoubleClicks);
+
+            w.SetTrafficLightPosition(new Point(12, 18));
+            Assert.Equal(new Point(12, 18), pw.TrafficLightPosition, "set_traffic_light_position");
+            w.SetNativeTitlebarVisibility(false);
+            Assert.True(!pw.NativeTitlebarVisible, "set_native_titlebar_visibility(false)");
+            Assert.Equal(new WindowControls(), w.WindowControls(), "default controls: all");
+            Assert.True(w.WindowControls() is { Fullscreen: true, Maximize: true, Minimize: true, WindowMenu: true }, "all true");
+            Assert.Equal(Decorations.Server, w.WindowDecorations(), "server decorations by default");
+            w.RequestDecorations(WindowDecorations.Client);
+            Assert.Equal(WindowDecorations.Client, w.WindowDecorations().Kind, "request_decorations (headless grants it like a compositor would)");
+        });
+
+        t.Test("M2 chrome: visibility observers, request_attention only while inactive, native tabs merge/move, native window state round-trip", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100), 1);
+            var a = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "A", TabbingIdentifier = "docs", Bounds = new Bounds(10, 10, 300, 200) });
+            var b = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "B", TabbingIdentifier = "docs" });
+            var other = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "C", TabbingIdentifier = "other" });
+            var pa = cx.PlatformWindow(a.Window);
+            var seen = new List<WindowVisibility>();
+            using var sub = a.Window.ObserveWindowVisibility((vis, w, app) => seen.Add(vis));
+            Assert.True(a.Window.IsVisible, "visible at open");
+            pa.SimulateVisibility(WindowVisibility.Hidden);
+            pa.SimulateVisibility(WindowVisibility.Hidden);
+            cx.RunUntilParked();
+            Assert.True(!a.Window.IsVisible && a.Window.Visibility == WindowVisibility.Hidden, "covered: hidden");
+            pa.SimulateVisibility(WindowVisibility.Visible);
+            cx.RunUntilParked();
+            Assert.Equal("Hidden,Visible", string.Join(",", seen), "one call per change");
+
+            a.Window.Activate();
+            a.Window.RequestAttention();
+            Assert.Equal(0, pa.AttentionRequests, "active window: no attention request (upstream returns early)");
+            b.Window.Activate();
+            a.Window.RequestAttention();
+            Assert.Equal(1, pa.AttentionRequests, "inactive: requested");
+
+            Assert.True(a.Window.TabbedWindows() is null && !a.Window.TabBarVisible, "not tabbed yet");
+            a.Window.MergeAllWindows();
+            var tabs = a.Window.TabbedWindows()!;
+            Assert.Equal("A,B", string.Join(",", tabs.Select(t => t.Title)), "merge_all_windows: same tabbing identifier only");
+            Assert.True(tabs[1].Handle == b.Window.Handle && a.Window.TabBarVisible, "tabs map to Gpx window handles; tab bar visible");
+            b.Window.MoveTabToNewWindow();
+            Assert.True(a.Window.TabbedWindows() is null && !a.Window.TabBarVisible, "move_tab_to_new_window: back to one window");
+            a.Window.SetTabbingIdentifier("other");
+            a.Window.MergeAllWindows();
+            Assert.Equal("A,C", string.Join(",", a.Window.TabbedWindows()!.Select(t => t.Title)), "set_tabbing_identifier changes the group");
+
+            var state = a.Window.NativeWindowState()!;
+            a.Window.Resize(new Size(500, 400));
+            cx.PlatformWindow(a.Window).SetScreenPosition(new Point(40, 50));
+            a.Window.RestoreNativeWindowState(state);
+            Assert.Equal(new Bounds(10, 10, 300, 200), a.Window.ScreenBounds, "restore_native_window_state puts the window back");
+            a.Window.RestoreNativeWindowState("garbage"u8);
+            Assert.Equal(new Bounds(10, 10, 300, 200), a.Window.ScreenBounds, "invalid state is ignored");
+        });
+        // ---- lane M2: SS6 clipboard parity, power/thermal state, frame-interval policy (headless simulation of the platform side)
+        t.Test("lane M2/SS6: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)", () =>
+        {
+            Assert.Equal("a", ClipboardItem.FromString("a").Text);
+            Assert.Null(new ClipboardItem().Text, "no entries, no text");
+            Assert.Null(ClipboardItem.FromString("").Text, "an empty string is no text (upstream text() → None)");
+            var mixed = new ClipboardItem(new ClipboardString("a", "m1"), new ClipboardExternalPaths(["/x"]), new ClipboardString("b", "m2"));
+            Assert.Equal("ab", mixed.Text, "string entries joined, paths ignored when there is text");
+            Assert.Equal("/x/y", ClipboardItem.FromPaths(["/x", "/y"]).Text, "paths joined (no separator) when there is no string, as upstream");
+            Assert.Null(mixed.Metadata, "metadata only for exactly one string entry");
+            Assert.Equal("m", ClipboardItem.FromStringWithMetadata("t", "m").Metadata);
+            Assert.Equal(new ClipboardString("ab", "m1"), mixed.CombinedString(), "combined string keeps the first metadata");
+            Assert.Null(ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Png, [1])).CombinedString());
+
+            Assert.Equal(ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Png, [1, 2])), ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Png, [1, 2])), "images compare by bytes");
+            Assert.True(ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Png, [1, 2])) != ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Jpeg, [1, 2])), "and format");
+            Assert.Equal(ClipboardItem.FromPaths(["/a", "/b"]), ClipboardItem.FromPaths(new List<string> { "/a", "/b" }), "paths compare by value");
+            Assert.True(ClipboardItem.FromString("x") != ClipboardItem.FromStringWithMetadata("x", "m"), "metadata is part of equality");
+            Assert.Equal(ClipboardItem.FromString("x").GetHashCode(), new ClipboardItem("x").GetHashCode());
+
+            var json = ClipboardItem.FromStringWithJsonMetadata("t", new[] { 3, 4 }, M2ClipboardJson.Default.Int32Array);
+            Assert.Equal("[3,4]", json.Metadata);
+            Assert.SequenceEqual(new[] { 3, 4 }, ((ClipboardString)json.Entries[0]).MetadataJson(M2ClipboardJson.Default.Int32Array)!);
+            Assert.Null(new ClipboardString("t", "not json").MetadataJson(M2ClipboardJson.Default.Int32Array), "unparsable metadata → default");
+
+            Assert.Equal(0xE71FA2190541574BUL, ClipboardString.TextHash("abc"), "text hash: FNV-1a 64 of UTF-8, stable across runs");
+            Assert.Equal(0xA35FF71F960240E0UL, ClipboardString.TextHash("héllo"));
+            foreach (var f in ImageFormats.All) Assert.Equal(f, ImageFormats.FromMimeType(f.MimeType()), f.ToString());
+            Assert.SequenceEqual(new[] { "png", "jpg", "webp", "gif", "svg", "bmp", "tiff", "ico", "pnm" }, ImageFormats.All.Select(f => f.Extension()));
+            Assert.Equal(ImageFormat.Png, ImageFormats.All[0], "reading preference starts with PNG");
+            Assert.Equal("clipboard access was denied: nope", new ClipboardReadException(ClipboardReadError.Denied, "nope").Message);
+            Assert.Equal("the clipboard is unavailable", new ClipboardReadException(ClipboardReadError.Unavailable).Message);
+        });
+
+        t.Test("lane M2/SS6: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", () =>
+        {
+            using var cx = TestAppContext.New();
+            var app = cx.App;
+            var item = ClipboardItem.FromStringWithMetadata("needle", "{\"case\":true}");
+            app.WriteToClipboard(item);
+            Assert.Equal(item, app.ReadFromClipboard(), "metadata survives");
+            Assert.Equal("needle", cx.ClipboardText, "plain-text view of the same clipboard");
+            app.WriteToClipboard("plain");
+            Assert.Equal(ClipboardItem.FromString("plain"), app.ReadFromClipboard());
+            var img = ClipboardItem.FromImage(new ClipboardImage(ImageFormat.Gif, [1, 2, 3]));
+            app.WriteToClipboard(img);
+            Assert.Equal(img, app.ReadFromClipboard());
+            Assert.Null(cx.ClipboardText, "an image has no text");
+            app.WriteToClipboard(new ClipboardItem());
+            Assert.Null(app.ReadFromClipboard(), "an empty item clears");
+
+            Assert.Null(app.ReadFromFindPasteboard());
+            app.WriteToFindPasteboard(ClipboardItem.FromString("find me"));
+            Assert.Equal("find me", app.ReadFromFindPasteboard()!.Text);
+            Assert.Null(app.ReadFromClipboard(), "the find pasteboard is separate");
+            app.WriteToPrimary(ClipboardItem.FromString("sel"));
+            Assert.Equal("sel", ((IPlatform)cx.Platform).ReadPrimaryText());
+            Assert.Null(app.ReadFromClipboard(), "PRIMARY is separate");
+
+            app.WriteToClipboard("later");
+            cx.Platform.SimulatedClipboardReadDelayMs = 50;
+            var pending = app.ReadFromClipboardAsync();
+            cx.RunUntilParked();
+            Assert.False(pending.IsCompleted, "an asynchronous clipboard completes only when its contents arrive");
+            cx.AdvanceClock(TimeSpan.FromMilliseconds(50));
+            Assert.True(pending.IsCompletedSuccessfully && pending.Result!.Text == "later", "completed with the item");
+            cx.Platform.SimulatedClipboardReadDelayMs = null;
+            cx.Platform.SimulatedClipboardReadError = new ClipboardReadException(ClipboardReadError.Denied, "user declined");
+            var denied = app.ReadFromClipboardAsync();
+            Assert.True(denied.IsFaulted && denied.Exception!.InnerException is ClipboardReadException { Error: ClipboardReadError.Denied } e
+                && e.Message == "clipboard access was denied: user declined", "permission-gated read fails with ClipboardReadError.Denied");
+        });
+
+        t.Test("lane M2: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
+        {
+            using var cx = TestAppContext.New();
+            IPlatform ip = cx.Platform;
+            Assert.True(ip.ThermalState == ThermalState.Nominal && ip.PowerMode == PowerMode.Unknown, "defaults");
+            int thermal = 0, power = 0;
+            ip.OnThermalStateChange(() => { Assert.True(ip.Dispatcher.IsMainThread, "main thread"); thermal++; });
+            ip.OnPowerModeChange(() => power++);
+            cx.Platform.SimulateThermalStateChange(ThermalState.Serious);
+            Assert.True(ip.ThermalState == ThermalState.Serious && thermal == 0, "state visible at once, callback deferred");
+            cx.RunUntilParked();
+            Assert.Equal(1, thermal);
+            cx.Platform.SimulatePowerModeChange(PowerMode.LowPower);
+            cx.RunUntilParked();
+            Assert.True(power == 1 && thermal == 1 && ip.PowerMode == PowerMode.LowPower, "power callback only");
+
+            var o = new WindowOptions();
+            Assert.True(o.InactiveFrameInterval == TimeSpan.FromMicroseconds(33_333) && o.LowPowerFrameInterval == TimeSpan.FromMicroseconds(33_333)
+                && o.ThermalFrameInterval == TimeSpan.FromMicroseconds(16_667), "upstream defaults ≈30/30/60 fps");
+            TimeSpan? Min(bool throttle, bool inactive, ThermalState ts, PowerMode pm, WindowOptions? w = null) =>
+                FrameIntervalPolicy.MinimumFrameInterval(w ?? o, throttle, inactive, ts, pm);
+            var ms33 = TimeSpan.FromMicroseconds(33_333); var ms16 = TimeSpan.FromMicroseconds(16_667);
+            Assert.Null(Min(false, true, ThermalState.Critical, PowerMode.LowPower), "required presentations are never limited");
+            Assert.Null(Min(true, false, ThermalState.Nominal, PowerMode.Unknown), "active, nominal: no limit");
+            foreach (var pm in new[] { PowerMode.Unknown, PowerMode.Balanced, PowerMode.HighPower })
+            {
+                Assert.Null(Min(true, false, ThermalState.Nominal, pm), pm + ": no limit");
+                Assert.Equal(ms16, Min(true, false, ThermalState.Serious, pm), pm + " + Serious: thermal limit");
+            }
+            Assert.Equal(ms33, Min(true, false, ThermalState.Nominal, PowerMode.LowPower), "low power");
+            Assert.Equal(ms33, Min(true, false, ThermalState.Critical, PowerMode.LowPower), "longest applicable limit wins");
+            Assert.Null(Min(true, false, ThermalState.Fair, PowerMode.Unknown), "Fair does not limit");
+            Assert.Equal(ms33, Min(true, true, ThermalState.Nominal, PowerMode.Unknown), "inactive without high-rate input");
+            var custom = new WindowOptions { InactiveFrameInterval = TimeSpan.FromMilliseconds(10), LowPowerFrameInterval = null, ThermalFrameInterval = TimeSpan.FromMilliseconds(100) };
+            Assert.Equal(TimeSpan.FromMilliseconds(100), Min(true, true, ThermalState.Critical, PowerMode.LowPower, custom), "custom: thermal 100 > inactive 10; low power disabled");
+            Assert.Equal(TimeSpan.FromMilliseconds(10), Min(true, true, ThermalState.Nominal, PowerMode.LowPower, custom), "null limit takes no part");
+            var off = new WindowOptions { InactiveFrameInterval = null, LowPowerFrameInterval = null, ThermalFrameInterval = null };
+            Assert.Null(Min(true, true, ThermalState.Critical, PowerMode.LowPower, off), "all limits disabled");
         });
     });
 }

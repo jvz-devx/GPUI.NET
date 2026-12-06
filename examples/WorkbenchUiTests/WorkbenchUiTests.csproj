@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Workbench UI tests on Gpx.Testing (lane T). Compiles the real Workbench view and state in (like examples/CounterTests does
+       for Counter) and drives them through the accessibility tree: command palette, the 100,000-row DataGrid (edit + commit), focus
+       restore after the palette and the delete dialog close, and TSV copy/paste through the private clipboard.
+       Headless (default): deterministic, virtual clock, private in-memory clipboard. Real-window subset (argument "real-window" with two leading dashes): a background
+       NSWindow, needs GPX_NO_ACTIVATE=1 and GPX_PASTEBOARD_NAME. Gpx.Testing is referenced only here, never by Workbench itself. -->
+  <PropertyGroup>
+    <RootNamespace>WorkbenchUiTests</RootNamespace>
+    <AssemblyName>WorkbenchUiTests</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Gpx.Testing.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
+    <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <!-- The app under test, compiled in: everything but its entry point and its AppKit self-test. -->
+    <Compile Include="../Workbench/*.cs" Exclude="../Workbench/Program.cs;../Workbench/WorkbenchSelfTest.cs" Link="UnderTest/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

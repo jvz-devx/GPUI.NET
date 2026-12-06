@@ -13,7 +13,9 @@ public readonly record struct AppDiagnostics(int LiveEntities, int OpenWindows, 
 /// <summary>When the application quits by itself (GPUI: QuitMode).</summary>
 public enum QuitMode
 {
-    /// <summary>Platform default: on macOS the app keeps running when the last window closes (like Explicit).</summary>
+    /// <summary>Platform default, as upstream (GPUI: <c>cfg!(not(target_os = "macos"))</c>): on macOS the app keeps running when the
+    /// last window closes (like <see cref="Explicit"/>); on Windows and Linux it quits (like <see cref="LastWindowClosed"/>). On the
+    /// headless test platform it keeps running, matching upstream's test platform, whose quit is a no-op.</summary>
     Default,
     /// <summary>Quit when the last window closes.</summary>
     LastWindowClosed,

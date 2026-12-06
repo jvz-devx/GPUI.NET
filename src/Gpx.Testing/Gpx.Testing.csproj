@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gpx.Testing (lane T): dev-only UI testing library for Gpx apps. A library, not a test runner: use it from any .NET test
+       framework or a plain console Program. Apps must never reference it (tests reference it; release builds of apps contain
+       none of it: see docs/TESTING.md "Not in your app"). Headless by default (Gpx.Platform.Headless, virtual clock); the
+       real-window Mac driver lives in Mac/Gpx.Testing.Mac.csproj so this assembly stays platform-neutral. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Gpx.Testing</RootNamespace>
+    <Description>Dev-only, runner-agnostic UI testing for Gpx apps: semantic locators over the accessibility tree, deterministic actionability on the virtual clock, assertions with retry, and scoped replay artifacts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Mac/**" />
+    <None Remove="Mac/**" />
+  </ItemGroup>
+  <!-- lane N2 packaging (owner: lane N2, see docs/PACKAGING.md). Only read by packaging/pack.sh (-p:GpxPack=true); normal builds ignore it.
+       Dev/test-only package: test projects reference it, apps never do (pack.sh, verify-packages.sh and verify-consumer.sh check that no
+       other package depends on it and that a consumer app's Native AOT binary contains none of it). -->
+  <PropertyGroup Condition="'$(GpxPack)' == 'true'">
+    <PackageTags>$(PackageTags);testing;ui-testing;test-only</PackageTags>
+  </PropertyGroup>
+  <!-- end lane N2 packaging -->
+  <ItemGroup>
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+  </ItemGroup>
+</Project>

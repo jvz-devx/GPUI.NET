@@ -1,0 +1,41 @@
+# upstream example (crates/gpui/examples/<name>)	Gpx scenario counterpart(s), comma-separated repo paths	note
+# A counterpart exercises the same scenario; it is not a port and does not prove parity on its own (see ACCEPTANCE.md).
+animation	examples/Motion	Motion names examples/animation.rs as its GPUI equivalent
+drag_drop	examples/Board	Board drags cards with synthesized NSEvents
+input	src/Gpx.Components/TextInput.cs,examples/Showcase	TextInput names examples/input.rs
+painting	examples/Canvas	Canvas names examples/painting.rs
+testing	examples/Counter,examples/CounterTests	Counter mirrors examples/testing.rs
+text_wrapper	examples/Text	Text names examples/text_wrapper.rs
+text	examples/Text	text features side by side
+hello_world	examples/Counter	smallest app + window
+list_example	examples/Lists,tests/Gpx.Core.Tests/ListTests.cs	list() + ListState
+uniform_list	examples/Showcase/RowsPanel.cs,tests/Gpx.Core.Tests/UniformListSizingTests.cs	10,000-row uniform_list
+data_table	src/Gpx.Kit/Components/DataGrid.cs,examples/KitGallery	Kit DataGrid (GPUI.NET-specific, larger scope)
+move_entity_between_windows	tests/Gpx.Core.Tests/LifecycleTests.cs,examples/ActionsTodo	entity shared across windows
+on_window_close_quit	tests/Gpx.Core.Tests/LifecycleTests.cs	QuitMode LastWindowClosed
+set_menus	tests/Gpx.Render.Tests/MenuTests.cs	app menu bar (macOS)
+tab_stop	tests/Gpx.Input.Tests/FocusKeyboardTests.cs,examples/ActionsTodo	tab order
+focus_visible	tests/Gpx.Input.Tests/FocusKeyboardTests.cs,examples/StyleGallery	focus-visible styling
+anchor	tests/Gpx.Core.Tests/OverlayTests.cs	anchored()
+popover	src/Gpx.Kit/Components/Popover.cs,tests/Gpx.Kit.Tests/ComponentTests.cs	Kit Popover
+tree	src/Gpx.Kit/Components/Tree.cs,examples/Lists	Kit Tree + Lists file tree
+scrollable	examples/Showcase,tests/Gpx.Core.Tests/SystemTests.cs	scroll containers
+grid_layout	tests/Gpx.Core.Tests/GridTests.cs,tests/Gpx.Style.Tests/GridTests.cs	CSS grid
+gradient	examples/Canvas,examples/StyleGallery	linear gradients
+pattern	tests/Gpx.Render.Tests/StyleRenderTests.cs	pattern_slash background
+shadow	examples/StyleGallery,tests/Gpx.Core.Tests/ElementTests.cs	box shadows
+opacity	tests/Gpx.Core.Tests/ElementTests.cs	opacity
+image_loading	tests/Gpx.Core.Tests/ImageTests.cs,examples/Canvas	image load states
+image_gallery	tests/Gpx.Core.Tests/ImageTests.cs	image cache
+gif_viewer	tests/Gpx.Render.Tests/ImageTests.cs	animated image frames
+svg_animation	tests/Gpx.Render.Tests/ImageTests.cs	svg transforms
+a11y	tests/Gpx.Render.Tests/AccessibilityTests.cs,tests/Gpx.Kit.Tests/AccessibilityTests.cs	AX tree
+window	tests/Gpx.Core.Tests/LifecycleTests.cs,tests/Gpx.Render.Tests/WindowTests.cs	window options/lifecycle
+window_positioning	tests/Gpx.Render.Tests/WindowTests.cs	window geometry, displays
+window_movable	tests/Gpx.Render.Tests/ChromeTests.cs	movable flag
+mouse_pressure	tests/Gpx.Render.Tests/InputBridgeTests.cs	pressure events
+view_example	tests/Gpx.Core.Tests/CachedViewTests.cs	views / AnyView
+ownership_post	examples/ActionsTodo	entities, observe/subscribe
+paths_bench	tests/Gpx.Core.Tests/PathTests.cs,tests/Gpx.Wgpu.Tests/PathTests.cs	paths
+active_state_bug	tests/Gpx.Style.Tests/StateTests.cs	active state styling
+toggle_headless	tests/Gpx.Core.Tests/VisualTests.cs	headless app context

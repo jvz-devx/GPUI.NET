@@ -33,6 +33,7 @@ public sealed partial class Window
         _focus = handle;
         _focusGeneration++;
         ClearPendingKeystrokes();
+        RecordFocusChange(handle);
         Refresh();
     }
 
@@ -41,7 +42,7 @@ public sealed partial class Window
     {
         ClearPendingKeystrokes();
         if (!_focusEnabled) return;
-        if (_focus is not null) _focusGeneration++;
+        if (_focus is not null) { _focusGeneration++; RecordFocusChange(null); }
         _focus = null;
         Refresh();
     }

@@ -23,6 +23,12 @@ static class ComponentTests
 
     static string Text(TestAppContext cx, Entity<TextInput> e) => cx.Read(e).Text;
 
+    // Keys as TextInput.DefaultBindings binds them on this host (src/Gpx.Components/TextInput.cs): "secondary-" is cmd on macOS and
+    // ctrl on Windows/Linux (select-all, clipboard, undo/redo). Word motion differs: alt on macOS, ctrl on Windows/Linux; the line
+    // start is cmd-left on macOS and home on Windows/Linux. So each OS exercises its own binding set.
+    static readonly string Word = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
+    static readonly string LineStart = OperatingSystem.IsMacOS() ? "cmd-left" : "home";
+
     public static void Register(TestRegistry t)
     {
         t.Group("textinput", t =>
@@ -43,7 +49,7 @@ static class ComponentTests
                 var (cx, input) = OpenInput("go \U0001F468\u200D\U0001F469\u200D\U0001F467 cafe\u0301");
                 cx.SimulateKeystrokes("backspace");
                 Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 caf", Text(cx, input));
-                cx.SimulateKeystrokes("alt-backspace");
+                cx.SimulateKeystrokes(Word + "-backspace");
                 Assert.Equal("go \U0001F468\u200D\U0001F469\u200D\U0001F467 ", Text(cx, input));
                 cx.SimulateKeystrokes("backspace backspace");
                 Assert.Equal("go ", Text(cx, input));
@@ -51,26 +57,26 @@ static class ComponentTests
             t.Test("selection/shift-arrows, cmd-a and typing over the selection; undo/redo", () =>
             {
                 var (cx, input) = OpenInput("hello world");
-                cx.SimulateKeystrokes("alt-shift-left");
+                cx.SimulateKeystrokes(Word + "-shift-left");
                 Assert.Equal("world", cx.Read(input).Model.SelectedText);
                 cx.SimulateInput("there");
                 Assert.Equal("hello there", Text(cx, input));
-                cx.SimulateKeystrokes("cmd-a x");
+                cx.SimulateKeystrokes("secondary-a x");
                 Assert.Equal("x", Text(cx, input));
-                cx.SimulateKeystrokes("cmd-z");
+                cx.SimulateKeystrokes("secondary-z");
                 Assert.Equal("hello there", Text(cx, input));
-                cx.SimulateKeystrokes("cmd-shift-z");
+                cx.SimulateKeystrokes("secondary-shift-z");
                 Assert.Equal("x", Text(cx, input));
             });
             t.Test("clipboard/cut, copy and paste use the (headless) clipboard", () =>
             {
                 var (cx, input) = OpenInput("abc def");
-                cx.SimulateKeystrokes("alt-shift-left cmd-x");
+                cx.SimulateKeystrokes(Word + "-shift-left secondary-x");
                 Assert.Equal("def", cx.ClipboardText);
                 Assert.Equal("abc ", Text(cx, input));
-                cx.SimulateKeystrokes("cmd-left cmd-v");
+                cx.SimulateKeystrokes(LineStart + " secondary-v");
                 Assert.Equal("defabc ", Text(cx, input));
-                cx.SimulateKeystrokes("cmd-a cmd-c");
+                cx.SimulateKeystrokes("secondary-a secondary-c");
                 Assert.Equal("defabc ", cx.ClipboardText);
             });
             t.Test("ime/marked text is underlined, replaced while composing and committed once", () =>
@@ -90,7 +96,7 @@ static class ComponentTests
                 cx.SimulateImeCommit("日本");
                 Assert.Equal("x日本", cx.Read(input).Text);
                 Assert.Null(cx.Read(input).Model.MarkedRange);
-                cx.SimulateKeystrokes("cmd-z");
+                cx.SimulateKeystrokes("secondary-z");
                 Assert.Equal("x", Text(cx, input), "the whole composition is one undo step");
             });
             t.Test("mouse/click places caret, double click selects a word, drag selects", () =>

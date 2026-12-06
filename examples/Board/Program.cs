@@ -16,8 +16,8 @@ public static class Program
         Application.New(platform).Run(cx =>
         {
             cx.BindKeys(
-                new KeyBinding("cmd-right", new MoveCardRight(), "Board"),
-                new KeyBinding("cmd-left", new MoveCardLeft(), "Board"));
+                new KeyBinding("secondary-right", new MoveCardRight(), "Board"),
+                new KeyBinding("secondary-left", new MoveCardLeft(), "Board"));
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Board", Bounds = new Bounds(160, 120, 820, 560) },
                 (window, cx) => cx.New<BoardView>(c => new BoardView(window, c)));

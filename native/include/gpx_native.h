@@ -79,7 +79,11 @@ typedef struct {
     int32_t (*menu_validate)(int32_t tag);                                       // app menu item enabled? 1 = yes
     void (*win_moved)(void* ctx);                                                // windowDidMove: (origin changed)
     void (*alert_done)(void* ctx, int32_t index);                                // window.prompt sheet ended (A2); -1 = no button
+    void (*win_visibility)(void* ctx, int32_t visible);                          // M2: occlusion visibility changed (1 visible)
+    void (*win_tab_action)(void* ctx, int32_t action);                           // lane M: GPX_TAB_* after the system ran it
 } GpxCallbacks;
+// lane M: native tab actions (Window menu): same order as Gpx.SystemWindowTabAction.
+enum { GPX_TAB_MOVE_TO_NEW_WINDOW = 0, GPX_TAB_MERGE_ALL = 1, GPX_TAB_SELECT_NEXT = 2, GPX_TAB_SELECT_PREVIOUS = 3, GPX_TAB_TOGGLE_BAR = 4 };
 
 // ---------------------------------------------------------------- system services (PARITY 3.3)
 #define GPX_APP_EVENT_APPEARANCE 1
@@ -94,6 +98,9 @@ int32_t gpx_auto_hide_scrollbars(void);
 int32_t gpx_url_check(const uint16_t* url, int32_t len);     // 1 = parses as an absolute URL with a scheme
 int32_t gpx_open_url(const uint16_t* url, int32_t len);
 int32_t gpx_reveal_path(const uint16_t* path, int32_t len);  // 0 = path does not exist
+// Lane M4 (tests): post NSApplicationDidChangeScreenParametersNotification in-process (main thread); app_event DISPLAYS follows on the
+// next main-queue turn. Changes no display setting.
+void gpx_debug_post_screen_parameters(void);
 typedef struct GpxPathPrompt { int32_t files, directories, multiple, save; } GpxPathPrompt;
 void* gpx_prompt_create(const GpxPathPrompt* o, const uint16_t* prompt, int32_t plen, const uint16_t* dir, int32_t dlen,
                         const uint16_t* name, int32_t nlen);   // retained NSOpenPanel/NSSavePanel, not shown
@@ -131,6 +138,13 @@ void gpx_menu_add_separator(void);
 void gpx_menu_end(void);
 // GPX_NO_ACTIVATE=1 + GPX_BACKGROUND=0: windows are shown with orderFrontRegardless (on screen, app not activated, no focus change).
 void gpx_app_set_front_regardless(int32_t on);
+int32_t gpx_app_focus_state(uint16_t* out, int32_t cap);   // lane M: "app_active=;key=;main=;front_is_self=;policy=;activations=;dropped_requests=" (diagnostic)
+void gpx_app_set_no_activate(int32_t on);                  // lane M: GPX_NO_ACTIVATE / Background: check in before the first window
+int32_t gpx_app_activation_requests_dropped(void);         // lane M: implicit activation requests dropped in no-activation mode
+int32_t gpx_app_activation_count(void);
+// lane M: sends a native tab action (GPX_TAB_*) to the window through [NSApp sendAction:to:from:], the call a Window menu item makes
+// once AppKit has picked its target. 1 = sent.
+int32_t gpx_window_send_tab_action(void* window, int32_t action);                    // lane M: NSApplicationDidBecomeActiveNotification count since gpx_app_init
 void gpx_menu_begin_dock(void);   // then gpx_menu_add_item/separator, gpx_menu_end → Dock menu (applicationDockMenu:)
 int32_t gpx_menu_describe(int32_t dock, uint16_t* out, int32_t cap);   // after validation; one line per item
 int32_t gpx_menu_perform(const uint16_t* path, int32_t len);           // "Menu/Item" or "dock:Item": 1 ok, -1 disabled, -2 not found
@@ -140,6 +154,32 @@ void gpx_clipboard_use_named(const uint16_t* name, int32_t len);
 int32_t gpx_clipboard_read(uint16_t** text, int32_t* len);   // 0 = no text; *text malloc'd → gpx_free
 void gpx_clipboard_write(const uint16_t* text, int32_t len);
 void gpx_clipboard_release(void);
+// pasteboards as items (lane M2, SS6; upstream gpui_macos pasteboard.rs). which: GPX_PB_CLIPBOARD = the pasteboard gpx_clipboard_* use
+// (general, or the private named one); GPX_PB_FIND = the system Find pasteboard, or a private named one set with
+// gpx_find_pasteboard_use_named (tests never touch the system one). Data is raw bytes per pasteboard type (UTI).
+#define GPX_PB_CLIPBOARD 0
+#define GPX_PB_FIND 1
+void gpx_find_pasteboard_use_named(const uint16_t* name, int32_t len);   // NULL/0 = the system Find pasteboard
+int32_t gpx_pasteboard_is_private(int32_t which);                         // 1 = a private named pasteboard is in use
+int64_t gpx_pasteboard_change_count(int32_t which);
+int32_t gpx_pasteboard_types(int32_t which, uint16_t** joined, int32_t* len);   // '\n'-separated types; malloc'd → gpx_free; 0 = none
+int32_t gpx_pasteboard_data(int32_t which, const uint16_t* type, int32_t type_len, uint8_t** data, int32_t* len);   // 0 = type absent
+int32_t gpx_pasteboard_paths(int32_t which, uint16_t** joined, int32_t* len);   // file paths ('\0'-separated); 0 = none
+void gpx_pasteboard_clear(int32_t which);
+int32_t gpx_pasteboard_set_data(int32_t which, const uint16_t* type, int32_t type_len, const uint8_t* data, int32_t len);   // adds a type
+int32_t gpx_pasteboard_write_paths(int32_t which, const uint16_t* joined, int32_t len);   // tests: a Finder-style file copy ('\0'-separated)
+
+// power and thermal state (lane M2; upstream gpui_apple process_info.rs). Changes arrive as app_event GPX_APP_EVENT_THERMAL / _POWER on
+// the main queue (deferred: the notification may be posted on any thread).
+#define GPX_APP_EVENT_THERMAL 4
+#define GPX_APP_EVENT_POWER 5
+int32_t gpx_thermal_state(void);        // NSProcessInfoThermalState: 0 nominal, 1 fair, 2 serious, 3 critical
+int32_t gpx_low_power_mode(void);       // NSProcessInfo.lowPowerModeEnabled
+// tests: move the observers to a private NSNotificationCenter (1) or back to the default center (0); post on the private center
+// (which: GPX_APP_EVENT_THERMAL/_POWER; returns 0 unless the private center is in use); count notifications seen.
+int32_t gpx_process_info_use_private_center(int32_t on);
+int32_t gpx_process_info_post(int32_t which);
+int32_t gpx_process_info_notifications(int32_t which);
 int32_t gpx_text_resolve_ex(void* ts, const uint16_t* family, int32_t len, float weight, int32_t italic,
                             const uint16_t* features, int32_t flen, const uint16_t* fallbacks, int32_t fblen);   // style #12
 void gpx_cursor_set(int32_t style);                           // Gpx.CursorStyle order
@@ -233,6 +273,9 @@ typedef struct {
     int32_t titlebar_transparent;              // 1 = full-size content under a transparent titlebar, title hidden
     int32_t has_traffic;                       // 1 = place the window buttons at (traffic_x, traffic_y), window px from top-left
     float traffic_x, traffic_y;
+    int32_t use_p3;                            // M2: 1 = CAMetalLayer colorspace Display P3 (GPUI use_display_p3)
+    int32_t app_owns_titlebar_drag;            // M5: 1 = the view reports itself as app-owned titlebar content (GPUI app_owns_titlebar_drag)
+    void* sheet_parent;                        // M5: Dialog kind: this window (a gpx window) stands in for NSApp.mainWindow; NULL = NSApp.mainWindow
 } GpxWindowOptions;
 
 typedef struct {
@@ -271,6 +314,15 @@ int32_t gpx_alert_key(void* alert, uint16_t ch);       // test hook: key equival
 void gpx_alert_abort(void* alert);                     // ends the sheet with alert_done(ctx, -1) (window closing, prompt replaced)
 void gpx_alert_release(void* alert);
 void gpx_window_toggle_fullscreen(void* window);
+// Lane M5 (A6 toggle_simple_fullscreen). Rects in AppKit screen coordinates (bottom-left origin of the primary display).
+typedef struct { double x, y, w, h; } GpxNSRect;
+// The window's style mask, frame and its screen's frame. 0 = closed or not on a screen (nothing written).
+int32_t gpx_window_style_frame(void* window, uint64_t* style_mask, GpxNSRect* frame, GpxNSRect* screen_frame);
+// setStyleMask, then setFrame:display:YES, then brings the window back as upstream does (makeKeyAndOrderFront; in the no-activation
+// modes: background windows stay where they are, GPX_NO_ACTIVATE windows orderFrontRegardless) and makes the view first responder.
+void gpx_window_apply_style_frame(void* window, uint64_t style_mask, const GpxNSRect* frame);
+uint64_t gpx_app_presentation_options(void);              // NSApp.presentationOptions
+void gpx_app_set_presentation_options(uint64_t options);  // NSApp.presentationOptions = options
 void gpx_window_set_content_origin(void* window, float x, float y);   // screen coords, top-left
 
 // Displays (PARITY 2.1 / 3.3). Same coordinate space as GpxWindowState.
@@ -381,7 +433,9 @@ int32_t gpx_window_drain_timings(void* window, GpxFrameTiming* out, int32_t cap)
 // stroke only). Integers after the strings: -1 = not set (A2, K2-a11y-export-for-A: level, set position, grid counts/indices).
 #define GPX_AX_STR_COUNT 10
 typedef struct {
-    int32_t parent, flags, pad0, pad1;
+    int32_t parent, flags;
+    int32_t secure_len;           // GPX_AX_SECURE: length of the hidden value in characters (graphemes); the value itself is never sent
+    int32_t pad1;
     float x, y, w, h;
     double value, min, max;       // value used when GPX_AX_NUMERIC; min/max with GPX_AX_HAS_MIN/MAX
     int32_t str_off[GPX_AX_STR_COUNT], str_len[GPX_AX_STR_COUNT];
@@ -399,6 +453,7 @@ typedef struct {
 #define GPX_AX_NUMERIC      (1 << 5)
 #define GPX_AX_HAS_MIN      (1 << 6)
 #define GPX_AX_HAS_MAX      (1 << 7)
+#define GPX_AX_SECURE       (1 << 8)   // M3: secure (password) field → AXSecureTextField; AXValue = secure_len bullets, never the text
 #define GPX_AX_ACT_PRESS     (1 << 16)
 #define GPX_AX_ACT_FOCUS     (1 << 17)
 #define GPX_AX_ACT_INCREMENT (1 << 18)
@@ -438,7 +493,24 @@ int32_t gpx_window_simulate_gesture(void* window, int32_t kind, float x, float y
 void gpx_window_set_background_appearance(void* win, int32_t appearance);   // 0 opaque, 1 transparent, 2 blurred
 int32_t gpx_window_start_move(void* win);            // performWindowDragWithEvent: with the current mouse-down; 0 = no button down
 void gpx_window_set_edited(void* win, int32_t edited);
-int32_t gpx_window_chrome(void* win, uint16_t* out, int32_t cap);   // "key=value;..." description of the AppKit state (tests)
+int32_t gpx_window_chrome(void* win, uint16_t* out, int32_t cap);
+// M2 window chrome (lead). Strings are UTF-16; getters return the length (copied when it fits cap).
+int32_t gpx_window_get_title(void* window, uint16_t* out, int32_t cap);
+void gpx_window_set_document_path(void* window, const uint16_t* path, int32_t len);   // len 0 = none
+int32_t gpx_window_get_document_path(void* window, uint16_t* out, int32_t cap);
+int32_t gpx_titlebar_double_click_action(uint16_t* out, int32_t cap);   // NSGlobalDomain AppleActionOnDoubleClick, read-only; "" = unset
+void gpx_window_set_traffic_light_position(void* window, float x, float y);
+void gpx_window_set_native_titlebar_visible(void* window, int32_t visible);
+int32_t gpx_window_titlebar_container_hidden(void* window);   // 1 hidden, 0 shown, -1 no titlebar container
+int32_t gpx_window_tabbed_windows(void* window, void** ctx_out, int32_t cap);   // -1 = not tabbed; else count (ctx of Gpx windows)
+int32_t gpx_window_tab_bar_visible(void* window);
+void gpx_window_merge_all_windows(void* window);        // async (main queue)
+void gpx_window_move_tab_to_new_window(void* window);   // async (main queue)
+void gpx_window_toggle_tab_overview(void* window);
+void gpx_window_request_attention(void* window);        // informational Dock bounce when the window is not key
+int32_t gpx_window_visibility(void* window);            // 1 = occlusion state visible
+int32_t gpx_window_native_state(void* window, uint8_t* out, int32_t cap);   // -1 = none (fullscreen / failed)
+int32_t gpx_window_restore_native_state(void* window, const uint8_t* data, int32_t len);   // 1 = restored   // "key=value;..." description of the AppKit state (tests)
 // occlusion: out3 = {occlusion change events, forced redraws on becoming visible, visible now}
 void gpx_window_occlusion_stats(void* win, int32_t* out3);
 void gpx_window_post_occlusion_change(void* win);   // test helper

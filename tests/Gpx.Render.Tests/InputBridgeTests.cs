@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
-/// <summary>PARITY 2.9 (A part, C's internal design notes) and 2.5 cursors: file drop, force-touch pressure and
+/// <summary>PARITY 2.9 (A part, C's coord/issues/C-gestures-filedrop-for-A.md) and 2.5 cursors: file drop, force-touch pressure and
 /// pinch go from the NSView handlers into IPlatformWindow.OnInput; CursorStyle maps to public NSCursors. The handlers are driven
 /// through test entry points that call the same code AppKit calls (no real drag or trackpad needed, nothing shown).</summary>
 static class InputBridgeTests

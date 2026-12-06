@@ -46,17 +46,17 @@ static class ShowcaseSelfTest
             t.Check("click:−1", S().Clicks == 2, $"clicks={S().Clicks}");
 
             // ---- keybindings (context "Showcase", focus is inside it)
-            native.SimulateKeystrokes("cmd-= cmd-=");
+            native.SimulateKeystrokes("secondary-= secondary-=");
             await F();
             t.Check("key:cmd-= ×2", S().Clicks == 4, $"clicks={S().Clicks}");
-            native.SimulateKeystrokes("cmd-0");
+            native.SimulateKeystrokes("secondary-0");
             await F();
             t.Check("key:cmd-0", S().Clicks == 0, $"clicks={S().Clicks}");
 
             var bgPoint = new Point(5, window.ViewportSize.Height / 2);
             t.Capture("showcase-light", native,
                 new SelfTestRunner.PixelProbe("root-background", Dev(bgPoint.X), Dev(bgPoint.Y), 0xeff1f5, 3));
-            native.SimulateKeystrokes("cmd-d");
+            native.SimulateKeystrokes("secondary-d");
             await F(2);
             t.Check("key:cmd-d dark", S().Dark, $"dark={S().Dark}");
             t.Capture("showcase-dark", native,
@@ -73,7 +73,7 @@ static class ShowcaseSelfTest
             await F();
 
             // ---- text input: focus by shortcut, type through key events, IME commit + marked text
-            native.SimulateKeystrokes("cmd-l");
+            native.SimulateKeystrokes("secondary-l");
             await F();
             t.Check("key:cmd-l focuses note", Note().FocusHandle.IsFocused(window), "note focused");
             native.SimulateKeystrokes("h i space");
@@ -96,13 +96,13 @@ static class ShowcaseSelfTest
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME")))
             {
                 var before = S().Note;
-                native.SimulateKeystrokes("cmd-a cmd-c");
+                native.SimulateKeystrokes("secondary-a secondary-c");
                 await F();
                 var clip = t.Platform.ReadClipboardText();
                 native.SimulateKeystrokes("backspace");
                 await F();
                 bool cleared = S().Note.Length == 0;
-                native.SimulateKeystrokes("cmd-v");
+                native.SimulateKeystrokes("secondary-v");
                 await F();
                 t.Check("clipboard:copy/paste roundtrip (private pasteboard)", clip == before && cleared && S().Note == before,
                     $"clipboard=“{clip}”, cleared={cleared}, note after paste=“{S().Note}”");
@@ -116,7 +116,7 @@ static class ShowcaseSelfTest
             native.SimulateKeystrokes("shift-tab");
             await F();
             t.Check("shift-tab:list→note", Note().FocusHandle.IsFocused(window), $"note focused={Note().FocusHandle.IsFocused(window)}");
-            native.SimulateKeystrokes("cmd-j");
+            native.SimulateKeystrokes("secondary-j");
             await F();
 
             // ---- list keyboard + click + scroll
@@ -175,7 +175,7 @@ static class ShowcaseSelfTest
             t.Fact("lifecycle.nativeWindowsBaseline", baseline);
 
             // ---- main window still alive and interactive after the others closed
-            native.SimulateKeystrokes("cmd-=");
+            native.SimulateKeystrokes("secondary-=");
             await F();
             t.Check("after-lifecycle:still-interactive", S().Clicks == 1, $"clicks={S().Clicks}");
 

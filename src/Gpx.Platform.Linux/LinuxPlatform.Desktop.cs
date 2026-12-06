@@ -1,0 +1,174 @@
+// Desktop services of the Linux platform (lane L1): xdg-desktop-portal file dialogs and the system appearance over the session bus
+// (DBus/*). Upstream gpui_linux does the same through ashpd (platform.rs prompt_for_paths / prompt_for_new_path,
+// xdg_desktop_portal.rs color scheme); this is an original implementation. GPX_LINUX_PORTAL=0 turns all of it off.
+using Gpx.Platform.Linux.DBus;
+
+namespace Gpx.Platform.Linux;
+
+public sealed partial class LinuxPlatform
+{
+    readonly object _busLock = new();
+    DBusConnection? _bus;
+    XdgFileChooser? _chooser;
+    readonly List<Action> _onAppearance = [];
+    int _appearance = -1;            // -1 unknown, 0 light, 1 dark
+    volatile bool _appearanceObserved;
+    Task? _appearanceInit;
+    IDisposable? _appearanceWatch;
+
+    static bool PortalsDisabled => Environment.GetEnvironmentVariable("GPX_LINUX_PORTAL") == "0";
+
+    /// <summary>Why the session bus is unavailable (null while connected or before the first attempt).</summary>
+    public string? SessionBusError { get; private set; }
+    /// <summary>Our unique name on the session bus, once connected.</summary>
+    public string? SessionBusName => _bus?.UniqueName;
+    /// <summary>Where <see cref="Appearance"/> came from: "portal color-scheme=N", or "default Light: reason".</summary>
+    public string AppearanceSource { get; private set; } = "not read yet";
+    /// <summary>The portal's color-scheme value (0 no preference, 1 dark, 2 light), null when it could not be read.</summary>
+    public uint? ColorScheme { get; private set; }
+
+    /// <summary>The session bus connection, opened on first use (reopened if it closed). Null with <see cref="SessionBusError"/> set when
+    /// there is no bus (or GPX_LINUX_PORTAL=0). Thread-safe; handlers run on the UI thread.</summary>
+    internal DBusConnection? SessionBus()
+    {
+        lock (_busLock)
+        {
+            if (_bus is { IsConnected: true }) return _bus;
+            if (_disposed) { SessionBusError = "platform disposed"; return null; }
+            if (PortalsDisabled) { SessionBusError = "disabled by GPX_LINUX_PORTAL=0"; return null; }
+            _bus?.Dispose();
+            _bus = null; _chooser = null;
+            try
+            {
+                _bus = DBusConnection.ConnectSessionBus(_dispatcher.DispatchOnMainThread, TimeSpan.FromSeconds(2));
+                SessionBusError = null;
+            }
+            catch (Exception e) when (e is DBusErrorException or DBusAuthException or DBusProtocolException or IOException or System.Net.Sockets.SocketException)
+            {
+                SessionBusError = e.Message;
+            }
+            return _bus;
+        }
+    }
+
+    XdgFileChooser Chooser()
+    {
+        var bus = SessionBus() ?? throw new PortalNotFoundException(Portal.FilePickerMissing + " (" + SessionBusError + ")");
+        lock (_busLock) return _chooser ??= new XdgFileChooser(bus);
+    }
+
+    /// <summary>Parent window for portal dialogs: "x11:&lt;xid&gt;" of the focused window (as upstream: keyboard-focused only), else "".</summary>
+    public string PortalParentWindow
+    {
+        get
+        {
+            foreach (var w in Windows.Values) if (w.IsActive) return Portal.X11Parent(w.XWindow);
+            return "";
+        }
+    }
+
+    /// <summary>Open dialog through org.freedesktop.portal.FileChooser.OpenFile (modal to the focused window). Completes on the UI thread
+    /// with the chosen paths, null when the user cancelled, or fails with <see cref="PortalNotFoundException"/> when there is no session bus
+    /// or no portal (never hangs: the portal leaving the bus or the connection closing also fails the task).</summary>
+    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    {
+        string parent = PortalParentWindow;
+        return OnUiThread(Task.Run(() => Chooser().OpenFileAsync(parent, options)));
+    }
+
+    /// <summary>Save dialog through org.freedesktop.portal.FileChooser.SaveFile (current_folder = directory, current_name =
+    /// suggestedName). Same completion rules as <see cref="PromptForPaths"/>.</summary>
+    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
+    {
+        string parent = PortalParentWindow;
+        return OnUiThread(Task.Run(() => Chooser().SaveFileAsync(parent, directory, suggestedName)));
+    }
+
+    /// <summary>Closes open portal dialogs (Request.Close); their prompts complete with null. For tests and app shutdown.</summary>
+    public void ClosePortalDialogs() { lock (_busLock) _chooser?.CloseAll(); }
+
+    /// <summary>Portal dialogs waiting for the user.</summary>
+    public int OpenPortalDialogs { get { lock (_busLock) return _chooser?.ActiveRequests ?? 0; } }
+
+    Task<T> OnUiThread<T>(Task<T> work)
+    {
+        var tcs = new TaskCompletionSource<T>();
+        work.ContinueWith(t => _dispatcher.DispatchOnMainThread(() =>
+        {
+            if (t.IsFaulted) tcs.TrySetException(t.Exception!.InnerExceptions);
+            else if (t.IsCanceled) tcs.TrySetCanceled();
+            else tcs.TrySetResult(t.Result);
+        }), TaskScheduler.Default);
+        return tcs.Task;
+    }
+
+    /// <summary>Light/Dark from the portal's org.freedesktop.appearance color-scheme (1 = Dark, else Light, as upstream). The first
+    /// read connects in the background and waits for it at most 250 ms; until it arrives (or without a portal) this is Light.</summary>
+    public WindowAppearance Appearance
+    {
+        get
+        {
+            var init = StartAppearanceWatch();
+            if (Volatile.Read(ref _appearance) < 0) init.Wait(TimeSpan.FromMilliseconds(250));
+            _appearanceObserved = true;
+            return Volatile.Read(ref _appearance) == 1 ? WindowAppearance.Dark : WindowAppearance.Light;
+        }
+    }
+
+    /// <summary>Registers a callback (UI thread) for color-scheme changes (portal SettingChanged), and starts watching.</summary>
+    public void OnAppearanceChange(Action callback)
+    {
+        _onAppearance.Add(callback);
+        StartAppearanceWatch();
+    }
+
+    Task StartAppearanceWatch()
+    {
+        lock (_busLock)
+            return _appearanceInit ??= Task.Run(() =>
+            {
+                var bus = SessionBus();
+                if (bus is null) { AppearanceSource = "default Light: " + SessionBusError; return; }
+                try { SetColorScheme(XdgSettings.ReadColorScheme(bus, TimeSpan.FromSeconds(1))); }
+                catch (Exception e) when (e is DBusErrorException or DBusProtocolException or InvalidCastException or FormatException or OverflowException)
+                { AppearanceSource = "default Light: " + e.Message; }
+                try { _appearanceWatch = XdgSettings.WatchColorScheme(bus, SetColorScheme); }
+                catch (DBusErrorException e) { AppearanceSource += " (no change watch: " + e.Message + ")"; }
+            });
+    }
+
+    void SetColorScheme(uint scheme)
+    {
+        ColorScheme = scheme;
+        AppearanceSource = "portal color-scheme=" + scheme;
+        int v = Portal.AppearanceFromColorScheme(scheme) == WindowAppearance.Dark ? 1 : 0;
+        int old = Interlocked.Exchange(ref _appearance, v);
+        int seen = old < 0 ? 0 : old;
+        if (seen != v && (old >= 0 || _appearanceObserved))
+            _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onAppearance.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnAppearanceChange", e); } } });
+    }
+
+    void DisposeDesktopServices()
+    {
+        lock (_busLock)
+        {
+            _appearanceWatch?.Dispose();
+            _chooser?.CloseAll();
+            _bus?.Dispose();
+            _bus = null; _chooser = null;
+        }
+    }
+
+    /// <summary>Desktop-service facts for logs and results JSON: session bus, appearance, cursor theme.</summary>
+    public IEnumerable<KeyValuePair<string, string>> DesktopFacts()
+    {
+        var cs = CursorSettings;
+        yield return new("session_bus", SessionBusName ?? "unavailable: " + SessionBusError);
+        yield return new("appearance", Appearance + " (" + AppearanceSource + ")");
+        yield return new("cursor_theme", $"{cs.Theme} ({cs.ThemeSource}), size {cs.Size} ({cs.SizeSource})");
+        yield return new("cursor_arrow", CursorSource(CursorStyle.Arrow));
+        yield return new("cursor_ibeam", CursorSource(CursorStyle.IBeam));
+        yield return new("power_mode", CurrentPowerMode + " (" + PowerModeSource + ")"); // lane L4
+        yield return new("randr_change_events", RandREventBase < 0 ? "not selected" : RandREventBase == 0 ? "no RandR" : "selected, event base " + RandREventBase);
+    }
+}

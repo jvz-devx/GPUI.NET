@@ -55,7 +55,14 @@ static class PixelTests
         });
         foreach (var gpu in new[] { "metal", "wgpu" })
         {
-            t.Test($"{gpu}: solid fill, per-side border, rounded corner leaves the clear color", () =>
+            // The metal lane renders through A's OffscreenRenderer (Metal via gpx_native), which exists only on macOS; elsewhere those
+            // tests are reported as SKIP with the reason. The wgpu lane runs on every host with wgpu-native.
+            void Gpu(string name, Action body)
+            {
+                if (gpu == "metal" && !OperatingSystem.IsMacOS()) t.Skip(name, "macOS only: the metal lane is A's Metal OffscreenRenderer (gpx_native); the wgpu lane runs the same check here");
+                else t.Test(name, body);
+            }
+            Gpu($"{gpu}: solid fill, per-side border, rounded corner leaves the clear color", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().Flex().P(10).Child(Ui.Div().W(100).H(60).Bg(Red).BorderL4().BorderColor(Blue).RoundedLg()));
                 ColorNear(Red, P(img, 60, 40), msg: "fill");
@@ -63,7 +70,7 @@ static class PixelTests
                 ColorNear(Red, P(img, 60, 11), msg: "no top border");
                 ColorNear(White, P(img, 10, 10), msg: "outside the 8px corner arc");
             });
-            t.Test($"{gpu}: linear gradient 90° runs left → right with stops", () =>
+            Gpu($"{gpu}: linear gradient 90° runs left → right with stops", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().W(200).H(20).Bg(Backgrounds.LinearGradient(90, Backgrounds.LinearColorStop(Rgba.Black, 0.25f), Backgrounds.LinearColorStop(Rgba.White, 0.75f))));
                 ColorNear(Rgba.Black, P(img, 10, 10), 0.03f, "before the first stop: from color");
@@ -71,31 +78,31 @@ static class PixelTests
                 var mid = P(img, 100, 10);
                 Assert.True(mid.R is > 0.25f and < 0.75f, $"midpoint is a blend, got {Snapshot.Hex(mid)}");
             });
-            t.Test($"{gpu}: gradient 180° runs top → bottom", () =>
+            Gpu($"{gpu}: gradient 180° runs top → bottom", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().W(20).H(100).Bg(Backgrounds.LinearGradient(180, Backgrounds.LinearColorStop(Red, 0), Backgrounds.LinearColorStop(Blue, 1))), 40, 120);
                 Assert.True(P(img, 10, 2).R > 0.9f && P(img, 10, 97).B > 0.9f, $"top {Snapshot.Hex(P(img, 10, 2))} bottom {Snapshot.Hex(P(img, 10, 97))}");
             });
-            t.Test($"{gpu}: opacity 0.5 blends with the background", () =>
+            Gpu($"{gpu}: opacity 0.5 blends with the background", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().Flex().Child(Ui.Div().W(50).H(50).Bg(Red).Opacity(0.5f)));
                 ColorNear(new Rgba(1, 0.5f, 0.5f, 1), P(img, 25, 25), 0.03f);
             });
-            t.Test($"{gpu}: drop shadow darkens below the box, not far away", () =>
+            Gpu($"{gpu}: drop shadow darkens below the box, not far away", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().Flex().P(20).Child(Ui.Div().W(60).H(40).Bg(White).ShadowLg()), 200, 140);
                 var under = P(img, 50, 66);
                 Assert.True(under.R < 0.99f, $"pixel just below the box should be shaded, got {Snapshot.Hex(under)}");
                 ColorNear(White, P(img, 190, 130), msg: "far corner untouched");
             });
-            t.Test($"{gpu}: dashed border has gaps along the edge", () =>
+            Gpu($"{gpu}: dashed border has gaps along the edge", () =>
             {
                 var img = GpuImage(gpu, () => Ui.Div().Flex().P(10).Child(Ui.Div().W(150).H(40).Border2().BorderColor(Rgba.Black).BorderDashed()));
                 int dark = 0, light = 0;
                 for (int x = 20; x < 150; x++) { var p = P(img, x, 10); if (p.R < 0.3f) dark++; else if (p.R > 0.7f) light++; }
                 Assert.True(dark > 20 && light > 20, $"expected dashes and gaps on the top edge, dark={dark} light={light}");
             });
-            t.Test($"{gpu}: nested clip (overflow hidden inside a scrolled container)", () =>
+            Gpu($"{gpu}: nested clip (overflow hidden inside a scrolled container)", () =>
             {
                 var handle = new ScrollHandle(); handle.Offset = new Point(0, -20);
                 var img = GpuImage(gpu, () => Ui.Div().Flex().P(10).Child(

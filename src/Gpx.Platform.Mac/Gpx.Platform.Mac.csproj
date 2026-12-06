@@ -7,6 +7,15 @@
     <GpxNativeSrc>$(MSBuildThisFileDirectory)../../native/</GpxNativeSrc>
     <GpxNativeOut>$(MSBuildThisFileDirectory)../../artifacts/native/</GpxNativeOut>
   </PropertyGroup>
+  <!-- Lane B1: native/build.sh (clang + Metal toolchain) runs only on a macOS host building for macOS. On Windows or Linux, and for a
+       non-osx target (a cross-RID build passes GpxMacNative=false to every project reference, see build/Gpx.Platform.Mac.targets), the
+       managed assembly still compiles (its P/Invokes bind lazily and are only called on macOS) and the shim is skipped with a message.
+       -p:GpxMacNative=true|false overrides; true on a non-macOS host fails at once instead of running the script. -->
+  <PropertyGroup>
+    <GpxMacNative Condition="'$(GpxMacNative)' == '' and '$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('osx'))">false</GpxMacNative>
+    <GpxMacNative Condition="'$(GpxMacNative)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">true</GpxMacNative>
+    <GpxMacNative Condition="'$(GpxMacNative)' == ''">false</GpxMacNative>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <InternalsVisibleTo Include="Gpx.Render.Tests" />
@@ -16,9 +25,15 @@
     <GpxNativeInput Include="$(GpxNativeSrc)src/*.m;$(GpxNativeSrc)src/*.h;$(GpxNativeSrc)include/*.h;$(GpxNativeSrc)shaders/*.metal;$(GpxNativeSrc)Makefile;$(GpxNativeSrc)build.sh" />
   </ItemGroup>
   <!-- Incremental native build (Objective-C shim + offline-compiled Metal shaders) before C# compilation. -->
-  <Target Name="GpxBuildNative" BeforeTargets="CoreCompile" Inputs="@(GpxNativeInput)"
+  <Target Name="GpxBuildNative" BeforeTargets="CoreCompile" Condition="'$(GpxMacNative)' == 'true'" Inputs="@(GpxNativeInput)"
           Outputs="$(GpxNativeOut)libgpx_native.a;$(GpxNativeOut)libgpx_native.dylib">
     <Exec Command="&quot;$(GpxNativeSrc)build.sh&quot;" />
     <Touch Files="$(GpxNativeOut)libgpx_native.a;$(GpxNativeOut)libgpx_native.dylib" />
+  </Target>
+  <Target Name="GpxNativeHostCheck" BeforeTargets="GpxBuildNative;CoreCompile" Condition="'$(GpxMacNative)' == 'true' and !$([MSBuild]::IsOSPlatform('OSX'))">
+    <Error Text="Gpx.Platform.Mac: GpxMacNative=true, but native/build.sh needs a macOS host (clang + Metal toolchain); this host is $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription). Build the shim on a Mac, or drop -p:GpxMacNative=true." />
+  </Target>
+  <Target Name="GpxSkipNative" BeforeTargets="CoreCompile" Condition="'$(GpxMacNative)' != 'true'">
+    <Message Importance="high" Text="Gpx.Platform.Mac: native/build.sh skipped (GpxMacNative=false; macOS host: $([MSBuild]::IsOSPlatform('OSX')); RuntimeIdentifier: '$(RuntimeIdentifier)'). The managed assembly builds; the gpx_native shim is not built or linked." />
   </Target>
 </Project>

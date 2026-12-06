@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RETIRED (A2, 2026-12-06 02:21): the contract files now depend on core types (Transformation.cs → Animation Easing), so this
+       contract-only harness no longer compiles without the core. The gate is the real project tests/Gpx.Render.Tests (JIT + AOT). -->
+  <!-- Agent A dev harness: compiles ONLY the lead's contract files (Platform/Scene/Geometry/Color) + Gpx.Platform.Mac +
+       the render tests into one exe, so the renderer/text system can be verified while the core is mid-change.
+       Not part of Gpx.slnx. Run: GPX_AGENT=A scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet run - -project tests/Gpx.Render.Tests/Standalone -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <AssemblyName>Gpx.Render.Standalone</AssemblyName>
+    <RootNamespace>Gpx</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);GPX_STANDALONE</DefineConstants>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/Gpx/Platform/*.cs;../../../src/Gpx/Scene/Primitives.cs;../../../src/Gpx/Scene/Scene.cs;../../../src/Gpx/Scene/Transformation.cs;../../../src/Gpx/Geometry/*.cs;../../../src/Gpx/Color/*.cs" />
+    <Compile Include="../../../src/Gpx.Platform.Mac/**/*.cs" Exclude="../../../src/Gpx.Platform.Mac/obj/**;../../../src/Gpx.Platform.Mac/MacPlatform.Application.cs" />
+    <Compile Include="../../Gpx.TestKit/TestKit.cs;../*.cs;AccessibilityStubs.cs" Exclude="../AccessibilityCoreTests.cs;../PathCoreTests.cs;../SurfaceCoreTests.cs" />
+  </ItemGroup>
+  <Target Name="GpxBuildNativeStandalone" BeforeTargets="CoreCompile">
+    <Exec Command="&quot;$(MSBuildThisFileDirectory)../../../native/build.sh&quot;" />
+  </Target>
+  <Import Project="../../../src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
+</Project>

@@ -27,6 +27,10 @@ public interface IElementInputHandler
     int? CharacterIndexForPoint(Point point, Window window, App cx);
     /// <summary>Whether the element currently accepts text (false for read-only fields); the platform then skips IME.</summary>
     bool AcceptsTextInput(Window window, App cx);
+    /// <summary>Whether the element is a secure (password) field (default false). Text sent to it is never recorded verbatim, and
+    /// the platform may protect the keyboard (macOS secure event input). An element marked <c>.AriaSecure()</c> that tracks the
+    /// focus handle counts as secure without this.</summary>
+    bool IsSecure(Window window, App cx) => false;
 }
 
 /// <summary>
@@ -53,6 +57,8 @@ public interface IEntityInputHandler<TSelf> where TSelf : class
     int? CharacterIndexForPoint(Point point, Window window, Context<TSelf> cx);
     /// <summary>Whether the view accepts text input now (default true).</summary>
     bool AcceptsTextInput(Window window, Context<TSelf> cx) => true;
+    /// <summary>Whether the view is a secure (password) field now (default false; see <see cref="IElementInputHandler.IsSecure"/>).</summary>
+    bool IsSecure(Window window, Context<TSelf> cx) => false;
 }
 
 /// <summary>Adapts a view implementing <see cref="IEntityInputHandler{TSelf}"/> to <see cref="IElementInputHandler"/>
@@ -91,13 +97,21 @@ public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds)
         => view.Update(cx, (v, c) => v.CharacterIndexForPoint(point, window, c));
     /// <summary>Forwards to the view inside view.Update.</summary>
     public bool AcceptsTextInput(Window window, App cx) => view.Update(cx, (v, c) => v.AcceptsTextInput(window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
+    public bool IsSecure(Window window, App cx) => view.Update(cx, (v, c) => v.IsSecure(window, c));
 }
 
 /// <summary>The object handed to IPlatformWindow.SetInputHandler: forwards platform IME calls to the element handler with the
 /// window and app (GPUI: PlatformInputHandler). Exceptions are caught so they never cross into native code.</summary>
-internal sealed class PlatformInputHandler(Window window, IElementInputHandler handler, App cx) : IPlatformInputHandler
+internal sealed class PlatformInputHandler(Window window, IElementInputHandler handler, App cx, FocusHandle focus) : IPlatformInputHandler
 {
     public IElementInputHandler Handler => handler;
+
+    /// <summary>The element handler's own answer (no window lookup).</summary>
+    internal bool HandlerIsSecure => Guard(() => handler.IsSecure(window, cx), false);
+
+    /// <summary>Secure when the handler says so or the element tracking its focus handle is marked .AriaSecure().</summary>
+    public bool IsSecure => window.IsSecureFocusId(focus.Id) || HandlerIsSecure;
 
     T Guard<T>(Func<T> f, T fallback)
     {
@@ -120,9 +134,9 @@ internal sealed class PlatformInputHandler(Window window, IElementInputHandler h
         return t;
     }
     public void ReplaceTextInRange(Utf16Range? replacementRange, string text)
-        => Guard(() => { window.RecordTextInput(text, marked: false); handler.ReplaceTextInRange(replacementRange, text, window, cx); });
+        => Guard(() => { window.RecordTextInput(text, marked: false, IsSecure); handler.ReplaceTextInRange(replacementRange, text, window, cx); });
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange)
-        => Guard(() => { window.RecordTextInput(newText, marked: true); handler.ReplaceAndMarkTextInRange(range, newText, newSelectedRange, window, cx); });
+        => Guard(() => { window.RecordTextInput(newText, marked: true, IsSecure); handler.ReplaceAndMarkTextInRange(range, newText, newSelectedRange, window, cx); });
     public void UnmarkText() => Guard(() => { window.RecordUnmark(); handler.UnmarkText(window, cx); });
     public Bounds? BoundsForRange(Utf16Range range) => Guard(() => handler.BoundsForRange(range, window, cx), null);
     public int? CharacterIndexForPoint(Point point) => Guard(() => handler.CharacterIndexForPoint(point, window, cx), null);

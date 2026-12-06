@@ -10,6 +10,39 @@ static class AccessibilityTests
 {
     public static void Register(TestRegistry t) => t.Group("a11y", t =>
     {
+        t.Test("metadata/url controls and live survive recording without exporting secure values", () =>
+        {
+            string[] targets = ["a b", "view/form/child"];
+            var (cx, _) = Harness.Open((_, _) =>
+            {
+                var field = Div().Id("input").Role(AccessibilityRole.TextInput)
+                    .AriaValue("🔐x").AriaSecure().AriaControls(targets).AriaLive(AccessibilityLive.Assertive);
+                return Div().Id("link").Role(AccessibilityRole.Link).AriaUrl("https://example.test/").Child(field);
+            });
+            var window = cx.Window!;
+            window.AccessibilityActive = true;
+            cx.RunUntilParked();
+            var tree = window.AccessibilityTree;
+            Assert.Equal("https://example.test/", tree.Nodes[0].Url);
+            Assert.True(tree.Nodes[0].Live is null && tree.Nodes[0].Controls is null);
+            var field = tree.Nodes[1];
+            Assert.Equal(AccessibilityLive.Assertive, field.Live);
+            Assert.True(field.IsSecure && field.Value is null);
+            Assert.Equal(2, field.ValueLength);
+            Assert.SequenceEqual(targets, field.Controls!);
+
+            string[] copy = [.. targets];
+            var equal = field with { Controls = copy };
+            Assert.True(field == equal && field.GetHashCode() == equal.GetHashCode());
+            AccessibilityTree With(AccessibilityNode node) => new([tree.Nodes[0], node], tree.Focused);
+            Assert.True(tree.SameAs(With(equal)));
+            copy[0] = targets[0] = "changed";
+            Assert.Equal("a b", equal.Controls![0]);
+            Assert.Equal("a b", field.Controls![0]);
+            Assert.False(tree.SameAs(With(field with { Controls = ["view/form/child", "a b"] })));
+            Assert.False(tree.SameAs(With(field with { Controls = targets })));
+        });
+
         t.Test("tree/only id+role elements are nodes; parents, labels, values, toggles, bounds; changes raise TreeChanged", () =>
         {
             bool agreed = false; int saves = 0;
@@ -54,6 +87,25 @@ static class AccessibilityTests
             Assert.Equal(1, saves);
             Assert.False(cx.Update(app => w.PerformAccessibilityAction("view-1/form/off", AccessibilityAction.Click, app)), "disabled button");
             Assert.False(cx.Update(app => w.PerformAccessibilityAction("view-1/nope", AccessibilityAction.Click, app)));
+        });
+
+        t.Test("tree/switching collection off empties the tree and raises TreeChanged once with the empty tree", () =>
+        {
+            var (cx, _) = Harness.Open((w, c) => Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile")
+                .Child(new Button("save", "Save")));
+            var w = cx.Window!;
+            var seen = new List<int>();
+            w.AccessibilityTreeChanged += (_, tree) => seen.Add(tree.Nodes.Count);
+            w.AccessibilityActive = true;
+            cx.RunUntilParked();
+            Assert.SequenceEqual(new[] { 2 }, seen);
+            w.AccessibilityActive = false;
+            cx.RunUntilParked();
+            Assert.Equal(0, w.AccessibilityTree.Nodes.Count, "tree emptied");
+            Assert.SequenceEqual(new[] { 2, 0 }, seen, "bridges learn the tree is gone (they disconnect stale nodes)");
+            w.Refresh();
+            cx.RunUntilParked();
+            Assert.SequenceEqual(new[] { 2, 0 }, seen, "no repeat while inactive");
         });
 
         t.Test("focus/focused node follows keyboard focus; AX Focus action focuses; active descendant inside a focused list", () =>

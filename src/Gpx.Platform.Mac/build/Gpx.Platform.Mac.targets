@@ -4,11 +4,28 @@
       <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
     Native AOT publish: links artifacts/native/libgpx_native.a statically (DirectPInvoke) + system frameworks → one executable.
     JIT (dotnet build/run): copies libgpx_native.dylib next to the app.
+    Lane B1, other targets: the shim is linked/copied only when the app targets macOS (RuntimeIdentifier osx-*, or no RID on a
+    macOS host). For a win-/linux- RID nothing of the shim is added, and on a macOS host GpxMacNative=false is passed to every
+    project reference so Gpx.Platform.Mac skips native/build.sh (Windows/Linux hosts skip it anyway). Targeting osx from another
+    host needs the prebuilt artifacts/native/libgpx_native.{a,dylib} and fails at once without them.
   -->
   <PropertyGroup>
     <GpxNativeDir Condition="'$(GpxNativeDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/native/'))</GpxNativeDir>
+    <_GpxMacTargetIsOsx Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier.StartsWith('osx'))</_GpxMacTargetIsOsx>
+    <_GpxMacTargetIsOsx Condition="'$(RuntimeIdentifier)' == ''">$([MSBuild]::IsOSPlatform('OSX'))</_GpxMacTargetIsOsx>
   </PropertyGroup>
-  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+  <!-- Cross-RID build on a Mac: every referenced project (also Gpx.Platform.Mac reached through another library) gets GpxMacNative=false. -->
+  <ItemDefinitionGroup Condition="'$(_GpxMacTargetIsOsx)' != 'true' and $([MSBuild]::IsOSPlatform('OSX'))">
+    <ProjectReference>
+      <AdditionalProperties>GpxMacNative=false</AdditionalProperties>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <Target Name="GpxMacNativeHostCheck" BeforeTargets="PrepareForBuild" Condition="'$(_GpxMacTargetIsOsx)' == 'true' and !$([MSBuild]::IsOSPlatform('OSX'))">
+    <Error Condition="!Exists('$(GpxNativeDir)libgpx_native.dylib') or ('$(PublishAot)' == 'true' and !Exists('$(GpxNativeDir)libgpx_native.a'))"
+           Text="$(MSBuildProjectName) targets macOS ('$(RuntimeIdentifier)') on a non-macOS host: the gpx_native shim can only be built on a Mac and no prebuilt copy is in $(GpxNativeDir). Build for this OS instead (-r win-x64 / -r linux-x64)." />
+    <Message Importance="high" Text="$(MSBuildProjectName): targets macOS from a non-macOS host; using the prebuilt gpx_native shim in $(GpxNativeDir)." />
+  </Target>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(_GpxMacTargetIsOsx)' == 'true'">
     <NativeLibrary Include="$(GpxNativeDir)libgpx_native.a" />
     <DirectPInvoke Include="gpx_native" />
     <NativeFramework Include="AppKit" />
@@ -21,7 +38,7 @@
     <NativeFramework Include="Carbon" />
   </ItemGroup>
   <!-- dotnet watch (./gx dev) sees edits to the native shim and shaders, but in hot-reload mode it only logs them
-       ("No managed code changes to apply"); it does not rebuild or restart (H measured this, internal design notes).
+       ("No managed code changes to apply"); it does not rebuild or restart (H measured this, coord/issues/H-E-devloop-hot-reload-docs.md).
        Restart by hand (Ctrl+R in ./gx dev); the rebuild then runs native/build.sh through Gpx.Platform.Mac's GpxBuildNative target. -->
   <PropertyGroup>
     <GpxNativeSrcDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../native/'))</GpxNativeSrcDir>
@@ -29,7 +46,7 @@
   <ItemGroup>
     <Watch Include="$(GpxNativeSrcDir)src/**/*.m;$(GpxNativeSrcDir)src/**/*.h;$(GpxNativeSrcDir)include/**/*.h;$(GpxNativeSrcDir)shaders/**/*.metal" />
   </ItemGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(_GpxMacTargetIsOsx)' == 'true'">
     <None Include="$(GpxNativeDir)libgpx_native.dylib" Link="libgpx_native.dylib" Visible="false"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="Never" Condition="'$(PublishAot)' == 'true'" />

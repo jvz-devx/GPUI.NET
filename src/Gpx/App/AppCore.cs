@@ -37,6 +37,9 @@ internal sealed class AppCore
     public readonly List<Action<App>> QuitCallbacks = new();
     public readonly List<Action<App, WindowId>> WindowClosedCallbacks = new();
     public QuitMode QuitMode = QuitMode.Default;
+    /// <summary>Which platform family decides what <see cref="QuitMode.Default"/> means (set from the platform in the constructor;
+    /// tests override it to check every family on one host).</summary>
+    internal QuitPlatformKind QuitPlatform;
     public SpawnScope AppScope = null!;
     /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
     public PromptBuilder? PromptBuilder;
@@ -56,6 +59,11 @@ internal sealed class AppCore
     public bool ReduceMotion;
     /// <summary>Counter for Window.StackSeq (window_stack order).</summary>
     public long StackCounter;
+    /// <summary>App-wide record of native window tab groups (App.SystemWindowTabs).</summary>
+    public readonly SystemWindowTabController WindowTabs;
+    /// <summary>Whether windows apply their frame-rate limits (WindowOptions.InactiveFrameInterval and the others). Off on the headless
+    /// test platform, as upstream's test mode draws without platform frame throttling; tests that check throttling turn it on.</summary>
+    internal bool FrameThrottling;
 
     // Thread that owns all UI state; -1 when the app was created off the platform main thread (checks disabled).
     readonly int _mainThreadId;
@@ -73,7 +81,12 @@ internal sealed class AppCore
         Platform = platform;
         _mainThreadId = platform.Dispatcher.IsMainThread ? Environment.CurrentManagedThreadId : -1;
         _detScheduler = platform.Dispatcher as IDeterministicScheduler;
+        QuitPlatform = QuitPolicy.KindOf(platform);
         Root = new App(this);
+        WindowTabs = new SystemWindowTabController(this);
+        // GPX_FRAME_THROTTLE=0 turns the inactive/low-power/thermal frame limits off process-wide (the bench driver sets it so
+        // background benchmark windows measure the renderer, not the 30 fps inactive cap).
+        FrameThrottling = platform.Name != "headless" && Environment.GetEnvironmentVariable("GPX_FRAME_THROTTLE") != "0";
         TextSystem = new TextSystem(platform.TextSystem);
         Background = new BackgroundExecutor(platform.Dispatcher);
         SyncContext = new MainThreadSynchronizationContext(platform.Dispatcher, this);
@@ -84,6 +97,18 @@ internal sealed class AppCore
         platform.OnAppearanceChange(() => Batch(AppearanceChanged));
         platform.OnValidateMenuAction = a => !ShutDown && Root.IsMenuActionAvailable(a);
         platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
+        platform.OnThermalStateChange(() => Batch(() => PowerStateChanged(ThermalStateObservers)));
+        platform.OnPowerModeChange(() => Batch(() => PowerStateChanged(PowerModeObservers)));
+        _displays = ReadDisplays(platform);                                  // lane C4: observe_displays
+        platform.OnDisplaysChanged(() => Batch(DisplaysChanged));
+    }
+
+    /// <summary>A thermal or power-mode change: frames waiting out a limit are re-checked at once (a lifted limit must not delay them),
+    /// then the app's observers run.</summary>
+    void PowerStateChanged(List<SubEntry> observers)
+    {
+        foreach (var w in Windows.ToArray()) w.RetryDeferredFrameNow();
+        RunListObservers(observers);
     }
 
     // ---- assets and images (Assets.cs, Elements/Img.cs)
@@ -100,7 +125,35 @@ internal sealed class AppCore
     }
 
     // ---- system service observers (App.System.cs)
-    public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new();
+    public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
+    public readonly List<SubEntry> DisplayObservers = new(); // lane C4 (App.ObserveDisplays); entries get a DisplayEvent as the argument
+    List<(uint Id, Bounds Bounds, float RefreshHz)> _displays;
+    static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatform p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
+    /// <summary>Compares the platform's displays with the last snapshot and reports removed, then added or changed displays to the
+    /// display observers (GPUI: App::displays_changed / display_events). Bounds and refresh rate count as changes, as upstream.</summary>
+    internal void DisplaysChanged()
+    {
+        var previous = _displays;
+        var current = ReadDisplays(Platform);
+        _displays = current;
+        var events = new List<DisplayEvent>();
+        foreach (var p in previous) if (!current.Exists(c => c.Id == p.Id)) events.Add(new DisplayEvent(DisplayEventKind.Removed, p.Id));
+        foreach (var c in current)
+        {
+            int i = previous.FindIndex(p => p.Id == c.Id);
+            if (i < 0) { events.Add(new DisplayEvent(DisplayEventKind.Added, c.Id)); continue; }
+            var changes = DisplayChanges.None;
+            if (previous[i].Bounds != c.Bounds) changes |= DisplayChanges.Bounds;
+            if (previous[i].RefreshHz != c.RefreshHz) changes |= DisplayChanges.RefreshRate;
+            if (changes != DisplayChanges.None) events.Add(new DisplayEvent(DisplayEventKind.Changed, c.Id, changes));
+        }
+        if (ShutDown) return;
+        foreach (var e in events)
+        {
+            DisplayObservers.RemoveAll(o => !o.Active);
+            foreach (var o in DisplayObservers.ToArray()) if (o.Active) o.Fn(e, Root);
+        }
+    }
     public Subscription AddListObserver(List<SubEntry> list, Action<App> f)
     {
         CheckThread("Observe");
@@ -108,7 +161,7 @@ internal sealed class AppCore
         list.Add(e);
         return new Subscription(e);
     }
-    void RunListObservers(List<SubEntry> list)
+    internal void RunListObservers(List<SubEntry> list)
     {
         if (ShutDown) return;
         list.RemoveAll(e => !e.Active);
@@ -323,6 +376,10 @@ internal sealed class AppCore
         if (UpdateDepth == 0) FlushEffects();
     }
 
+    /// <summary>True while deferred effects (cx.Defer, observers, subscriptions) run: work the app does in reaction to something else
+    /// (lane C3: the input recorder does not record focus changes made here; a replay repeats them by itself).</summary>
+    internal bool FlushingEffects => _flushing;
+
     public void FlushEffects()
     {
         if (_flushing) return;
@@ -361,7 +418,8 @@ internal sealed class AppCore
     }
 
     // ---------------- lifecycle ----------------
-    /// <summary>Runs on_window_closed callbacks and applies the quit mode (GPUI: QuitMode::LastWindowClosed).</summary>
+    /// <summary>Runs on_window_closed callbacks, then applies the quit mode (GPUI: the window-removal path in app.rs: observers first,
+    /// then quit when no window is left and the mode asks for it). A callback that opens a new window keeps the app running.</summary>
     public void OnWindowClosed(Window w)
     {
         if (Quitting) return;
@@ -369,7 +427,7 @@ internal sealed class AppCore
         Defer(app =>
         {
             foreach (var cb in WindowClosedCallbacks.ToArray()) cb(app, id);
-            if (QuitMode == QuitMode.LastWindowClosed && Windows.Count == 0 && !Quitting) app.Quit();
+            if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) app.Quit();
         });
     }
 
@@ -387,4 +445,37 @@ internal sealed class AppCore
         AppScope.Cancel();
         HotReload.Unregister(this);
     }
+}
+
+/// <summary>Platform families that decide what <see cref="QuitMode.Default"/> means.</summary>
+internal enum QuitPlatformKind
+{
+    /// <summary>macOS (AppKit): Default keeps the app running after the last window closes.</summary>
+    MacOS,
+    /// <summary>Windows (Win32): Default quits after the last window closes.</summary>
+    Windows,
+    /// <summary>Linux and other non-macOS desktops (X11/Wayland): Default quits after the last window closes.</summary>
+    Linux,
+    /// <summary>The headless test platform: Default keeps running (upstream's test platform ignores quit).</summary>
+    Headless,
+}
+
+/// <summary>Quit-on-last-window policy (GPUI: <c>QuitMode</c> handling when a window is removed, crates/gpui/src/app.rs).</summary>
+internal static class QuitPolicy
+{
+    /// <summary>True when closing the last window should quit the app for this mode on this platform family.</summary>
+    public static bool QuitsWhenLastWindowCloses(QuitMode mode, QuitPlatformKind kind) => mode switch
+    {
+        QuitMode.Explicit => false,
+        QuitMode.LastWindowClosed => true,
+        _ => kind is QuitPlatformKind.Windows or QuitPlatformKind.Linux,
+    };
+
+    /// <summary>The family of a platform: the headless test platform by name (as Recording does), otherwise the OS this process runs on
+    /// (upstream decides at compile time with <c>cfg!(target_os = "macos")</c>; a .NET binary decides at run time).</summary>
+    public static QuitPlatformKind KindOf(IPlatform platform) =>
+        platform.Name == "headless" ? QuitPlatformKind.Headless
+        : OperatingSystem.IsMacOS() ? QuitPlatformKind.MacOS
+        : OperatingSystem.IsWindows() ? QuitPlatformKind.Windows
+        : QuitPlatformKind.Linux;
 }

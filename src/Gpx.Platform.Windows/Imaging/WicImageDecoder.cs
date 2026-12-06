@@ -1,0 +1,141 @@
+// IPlatform.DecodeImage on Windows: Windows Imaging Component (PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR, plus installed codecs such
+// as WebP/HEIF). GPUI decodes with the image crate on every platform; Windows' native codec stack is used here instead, the way the Mac
+// backend uses ImageIO. Frames are converted to straight-alpha RGBA (GUID_WICPixelFormat32bppRGBA). GIF frames are composited onto
+// the logical screen (frame offset from /imgdesc, disposal and delay from the graphic control extension) so every returned frame is a
+// full picture; other multi-frame containers (ICO sizes, TIFF pages) return their largest frame only. Own implementation.
+using System.Runtime.Versioning;
+using Gpx.Platform.Windows.Interop;
+
+namespace Gpx.Platform.Windows.Imaging;
+
+[SupportedOSPlatform("windows")]
+internal static unsafe class WicImageDecoder
+{
+    const int RPC_E_CHANGED_MODE = unchecked((int)0x80010106);
+
+    /// <summary>Decodes <paramref name="data"/>; null when WIC has no codec for it or it is corrupt. Any thread (initializes COM
+    /// for the call when the thread has not).</summary>
+    public static DecodedImage? Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty) return null;
+        int init = Ole32.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED);
+        try
+        {
+            fixed (byte* p = data) return DecodeCore(p, (uint)data.Length);
+        }
+        catch (WindowsApiException) { return null; }
+        finally { if (init >= 0) Ole32.CoUninitialize(); } // S_OK/S_FALSE: balance our call; RPC_E_CHANGED_MODE: the thread is STA, leave it
+    }
+
+    static DecodedImage? DecodeCore(byte* data, uint length)
+    {
+        Unk* factory = Wic.CreateFactory(), stream = null, decoder = null;
+        try
+        {
+            if (Wic.CreateStream(factory, &stream) < 0 || Wic.InitializeFromMemory(stream, data, length) < 0) return null;
+            if (Wic.CreateDecoderFromStream(factory, stream, &decoder) < 0) return null; // no codec for this data
+            uint count = 0;
+            if (Wic.GetFrameCount(decoder, &count) < 0 || count == 0) return null;
+            Guid container;
+            Wic.GetContainerFormat(decoder, &container);
+            return container == Wic.GUID_ContainerFormatGif && count > 1 ? DecodeGif(factory, decoder, count) : DecodeLargest(factory, decoder, count);
+        }
+        finally { Com.Release(decoder); Com.Release(stream); Com.Release(factory); }
+    }
+
+    static DecodedImage? DecodeLargest(Unk* factory, Unk* decoder, uint count)
+    {
+        RgbaImage? best = null;
+        for (uint i = 0; i < count; i++)
+        {
+            var img = Frame(factory, decoder, i, out _, out _);
+            if (img is not null && (best is null || img.Width * img.Height > best.Width * best.Height)) best = img;
+        }
+        return best is null ? null : new DecodedImage([new ImageFrame(best, TimeSpan.Zero)]);
+    }
+
+    static DecodedImage? DecodeGif(Unk* factory, Unk* decoder, uint count)
+    {
+        Unk* reader = null;
+        Wic.GetDecoderQueryReader(decoder, &reader);
+        int width = Wic.ReadUInt(reader, "/logscrdesc/Width") ?? 0, height = Wic.ReadUInt(reader, "/logscrdesc/Height") ?? 0;
+        Com.Release(reader);
+        var frames = new List<ImageFrame>((int)count);
+        byte[]? canvas = null;
+        for (uint i = 0; i < count; i++)
+        {
+            var img = Frame(factory, decoder, i, out var meta, out bool ok);
+            if (!ok || img is null) continue;
+            if (canvas is null)
+            {
+                if (width <= 0 || height <= 0) { width = meta.Left + img.Width; height = meta.Top + img.Height; }
+                canvas = new byte[checked(width * height * 4)];
+            }
+            byte[]? restore = meta.Disposal == 3 ? (byte[])canvas.Clone() : null;
+            Blit(canvas, width, height, img, meta.Left, meta.Top);
+            // GIF delays are in 1/100 s; 0 or 1 means "as fast as possible", which browsers and ImageIO treat as 100 ms
+            var delay = TimeSpan.FromMilliseconds(meta.Delay <= 1 ? 100 : meta.Delay * 10);
+            frames.Add(new ImageFrame(new RgbaImage(width, height, (byte[])canvas.Clone()), delay));
+            if (meta.Disposal == 2) Clear(canvas, width, height, meta.Left, meta.Top, img.Width, img.Height);
+            else if (restore is not null) canvas = restore;
+        }
+        return frames.Count == 0 ? null : new DecodedImage(frames);
+    }
+
+    record struct GifMeta(int Left, int Top, int Delay, int Disposal);
+
+    static RgbaImage? Frame(Unk* factory, Unk* decoder, uint index, out GifMeta meta, out bool ok)
+    {
+        meta = default; ok = false;
+        Unk* frame = null, converter = null, reader = null;
+        try
+        {
+            if (Wic.GetFrame(decoder, index, &frame) < 0) return null;
+            if (Wic.GetFrameQueryReader(frame, &reader) >= 0)
+                meta = new GifMeta(Wic.ReadUInt(reader, "/imgdesc/Left") ?? 0, Wic.ReadUInt(reader, "/imgdesc/Top") ?? 0,
+                    Wic.ReadUInt(reader, "/grctlext/Delay") ?? 0, Wic.ReadUInt(reader, "/grctlext/Disposal") ?? 0);
+            if (Wic.CreateFormatConverter(factory, &converter) < 0) return null;
+            var rgba = Wic.GUID_WICPixelFormat32bppRGBA;
+            if (Wic.InitializeConverter(converter, frame, &rgba) < 0) return null;
+            uint w = 0, h = 0;
+            if (Wic.GetSize(converter, &w, &h) < 0 || w == 0 || h == 0 || w > 32768 || h > 32768) return null;
+            var px = new byte[checked((int)(w * h * 4))];
+            fixed (byte* b = px) if (Wic.CopyPixels(converter, w * 4, (uint)px.Length, b) < 0) return null;
+            ok = true;
+            return new RgbaImage((int)w, (int)h, px);
+        }
+        finally { Com.Release(reader); Com.Release(converter); Com.Release(frame); }
+    }
+
+    /// <summary>Source-over of a straight-alpha frame onto the canvas at (left, top), clipped to the canvas.</summary>
+    static void Blit(byte[] canvas, int cw, int ch, RgbaImage img, int left, int top)
+    {
+        for (int y = 0; y < img.Height; y++)
+        {
+            int cy = top + y;
+            if (cy < 0 || cy >= ch) continue;
+            for (int x = 0; x < img.Width; x++)
+            {
+                int cx = left + x;
+                if (cx < 0 || cx >= cw) continue;
+                int s = (y * img.Width + x) * 4, d = (cy * cw + cx) * 4;
+                int sa = img.Pixels[s + 3];
+                if (sa == 0) continue;
+                if (sa == 255) { Buffer.BlockCopy(img.Pixels, s, canvas, d, 4); continue; }
+                int da = canvas[d + 3], oa = sa + da * (255 - sa) / 255;
+                for (int c = 0; c < 3; c++)
+                    canvas[d + c] = (byte)((img.Pixels[s + c] * sa + canvas[d + c] * da * (255 - sa) / 255) / Math.Max(1, oa));
+                canvas[d + 3] = (byte)oa;
+            }
+        }
+    }
+
+    static void Clear(byte[] canvas, int cw, int ch, int left, int top, int w, int h)
+    {
+        for (int y = Math.Max(0, top); y < Math.Min(ch, top + h); y++)
+        {
+            int x0 = Math.Max(0, left), x1 = Math.Min(cw, left + w);
+            if (x1 > x0) Array.Clear(canvas, (y * cw + x0) * 4, (x1 - x0) * 4);
+        }
+    }
+}

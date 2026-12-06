@@ -1,0 +1,290 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.Testing
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.Testing.ActionabilityTimeoutException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public ActionabilityTimeoutException(string message)
+Gpx.Testing.ArtifactPolicy
+  decl public enum : int
+  value Always = 2
+  value Never = 0
+  value OnFailure = 1
+Gpx.Testing.ClickOptions
+  decl public sealed class : System.IEquatable<Gpx.Testing.ClickOptions>
+  ctor public ClickOptions()
+  method public bool Equals(Gpx.Testing.ClickOptions other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Testing.ClickOptions left, Gpx.Testing.ClickOptions right)
+  method public static bool op_Inequality(Gpx.Testing.ClickOptions left, Gpx.Testing.ClickOptions right)
+  property public Gpx.Modifiers Modifiers { get; init; }
+  property public Gpx.MouseButton Button { get; init; }
+  property public Gpx.Point? Position { get; init; }
+  property public bool Force { get; init; }
+  property public int ClickCount { get; init; }
+Gpx.Testing.ExpectationFailedException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public ExpectationFailedException(string message)
+Gpx.Testing.GpxTestingException
+  decl public class : System.Exception
+  ctor public GpxTestingException(string message, System.Exception inner = default)
+  property public string ArtifactsDirectory { get; }
+Gpx.Testing.HeadlessDriver
+  decl public sealed class : Gpx.Testing.UiDriver
+  ctor public HeadlessDriver(Gpx.Headless.TestAppContext cx, Gpx.Window window = default)
+  method public override Gpx.RgbaImage Capture()
+  method public override int? FocusedTextLength()
+  method public override string ReadClipboard()
+  method public override void AdvanceClock(System.TimeSpan by)
+  method public override void CommitText(Gpx.Utf16Range? range, string text)
+  method public override void Draw()
+  method public override void Keystrokes(string keystrokes)
+  method public override void MouseDown(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
+  method public override void MouseMove(Gpx.Point position, Gpx.MouseButton? pressed, Gpx.Modifiers modifiers)
+  method public override void MouseUp(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
+  method public override void Scroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers)
+  method public override void Settle()
+  method public override void Step(System.TimeSpan step)
+  method public override void TypeText(string text)
+  method public override void WriteClipboard(string text)
+  property public Gpx.Headless.TestAppContext Context { get; }
+  property public override Gpx.App App { get; }
+  property public override Gpx.Testing.UiTestMode Mode { get; }
+  property public override Gpx.Window Window { get; }
+  property public override System.Func<System.TimeSpan> RecordingClock { get; }
+  property public override System.TimeSpan Now { get; }
+  property public override bool IsVirtualClock { get; }
+  property public override string CaptureUnavailableReason { get; }
+Gpx.Testing.Keys
+  decl public static class
+  method public static Gpx.Modifiers Modifiers(string modifiers)
+Gpx.Testing.Locator
+  decl public sealed class
+  method public Gpx.Testing.Locator Filter(Gpx.Testing.TextMatch? hasText = null, Gpx.Testing.Locator has = default, Gpx.Testing.Locator hasNot = default, bool? visible = null, System.Func<Gpx.Testing.UiElement, bool> predicate = default, string predicateDescription = null)
+  method public Gpx.Testing.Locator First()
+  method public Gpx.Testing.Locator GetByLabel(Gpx.Testing.TextMatch label)
+  method public Gpx.Testing.Locator GetByPlaceholder(Gpx.Testing.TextMatch placeholder)
+  method public Gpx.Testing.Locator GetByRole(Gpx.AccessibilityRole role, Gpx.Testing.TextMatch? name = null)
+  method public Gpx.Testing.Locator GetByTestId(string testId)
+  method public Gpx.Testing.Locator GetByText(System.Text.RegularExpressions.Regex pattern)
+  method public Gpx.Testing.Locator GetByText(string text, bool exact = false)
+  method public Gpx.Testing.Locator Last()
+  method public Gpx.Testing.Locator Nth(int index)
+  method public Gpx.Testing.Locator Where(System.Func<Gpx.AccessibilityNode, bool> predicate, string description)
+  method public Gpx.Testing.UiElement Element()
+  method public System.Collections.Generic.IReadOnlyList<Gpx.Testing.UiElement> All()
+  method public bool IsVisible()
+  method public int Count()
+  method public override string ToString()
+  method public void Blur()
+  method public void Clear()
+  method public void Click(Gpx.Testing.ClickOptions options = default)
+  method public void DoubleClick(Gpx.Testing.ClickOptions options = default)
+  method public void Fill(string text)
+  method public void Focus()
+  method public void Hover(Gpx.Testing.ClickOptions options = default)
+  method public void Perform(Gpx.AccessibilityAction action)
+  method public void Press(string keystrokes)
+  method public void Type(string text)
+  method public void WaitFor(Gpx.Testing.LocatorState state = (Gpx.Testing.LocatorState)2)
+  method public void Wheel(float deltaX, float deltaY)
+  property public Gpx.Testing.UiSession Session { get; }
+  property public string Description { get; }
+Gpx.Testing.LocatorAssertions
+  decl public sealed class
+  method public Gpx.Testing.LocatorAssertions WithTimeoutFrames(int frames)
+  method public void ToBeAttached()
+  method public void ToBeChecked()
+  method public void ToBeDisabled()
+  method public void ToBeEnabled()
+  method public void ToBeFocused()
+  method public void ToBeHidden()
+  method public void ToBeSelected()
+  method public void ToBeVisible()
+  method public void ToHaveAccessibleDescription(Gpx.Testing.TextMatch description)
+  method public void ToHaveAccessibleName(Gpx.Testing.TextMatch name)
+  method public void ToHaveCount(int count)
+  method public void ToHaveRole(Gpx.AccessibilityRole role)
+  method public void ToHaveTestId(string testId)
+  method public void ToHaveText(Gpx.Testing.TextMatch text)
+  method public void ToHaveValue(Gpx.Testing.TextMatch value)
+  property public Gpx.Testing.LocatorAssertions Not { get; }
+Gpx.Testing.LocatorException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public LocatorException(string message)
+Gpx.Testing.LocatorState
+  decl public enum : int
+  value Attached = 0
+  value Detached = 1
+  value Hidden = 3
+  value Visible = 2
+Gpx.Testing.ModeBoundaryException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public ModeBoundaryException(string message)
+Gpx.Testing.RealWindowInfo
+  decl public sealed class : System.IEquatable<Gpx.Testing.RealWindowInfo>
+  ctor public RealWindowInfo(string Platform, float ScaleFactor, bool IsActive, bool IsVisible, string Renderer)
+  method public bool Equals(Gpx.Testing.RealWindowInfo other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Testing.RealWindowInfo left, Gpx.Testing.RealWindowInfo right)
+  method public static bool op_Inequality(Gpx.Testing.RealWindowInfo left, Gpx.Testing.RealWindowInfo right)
+  method public void Deconstruct(out string Platform, out float ScaleFactor, out bool IsActive, out bool IsVisible, out string Renderer)
+  property public bool IsActive { get; init; }
+  property public bool IsVisible { get; init; }
+  property public float ScaleFactor { get; init; }
+  property public string Platform { get; init; }
+  property public string Renderer { get; init; }
+Gpx.Testing.TextMatch
+  decl public readonly struct
+  method public bool IsMatch(string value)
+  method public override string ToString()
+  method public static Gpx.Testing.TextMatch Contains(string text)
+  method public static Gpx.Testing.TextMatch Exact(string text)
+  method public static Gpx.Testing.TextMatch Pattern(System.Text.RegularExpressions.Regex regex)
+  method public static Gpx.Testing.TextMatch op_Implicit(System.Text.RegularExpressions.Regex regex)
+  method public static Gpx.Testing.TextMatch op_Implicit(string text)
+Gpx.Testing.UiClipboard
+  decl public sealed class
+  method public string ReadText()
+  method public void WriteText(string text)
+Gpx.Testing.UiDriver
+  decl public abstract class : System.IDisposable
+  ctor protected UiDriver()
+  method public abstract int? FocusedTextLength()
+  method public abstract string ReadClipboard()
+  method public abstract void CommitText(Gpx.Utf16Range? range, string text)
+  method public abstract void Draw()
+  method public abstract void Keystrokes(string keystrokes)
+  method public abstract void MouseDown(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
+  method public abstract void MouseMove(Gpx.Point position, Gpx.MouseButton? pressed, Gpx.Modifiers modifiers)
+  method public abstract void MouseUp(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
+  method public abstract void Scroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers)
+  method public abstract void Settle()
+  method public abstract void Step(System.TimeSpan step)
+  method public abstract void TypeText(string text)
+  method public abstract void WriteClipboard(string text)
+  method public virtual Gpx.RgbaImage Capture()
+  method public virtual void AdvanceClock(System.TimeSpan by)
+  method public virtual void Dispose()
+  property public abstract Gpx.App App { get; }
+  property public abstract Gpx.Testing.UiTestMode Mode { get; }
+  property public abstract Gpx.Window Window { get; }
+  property public abstract System.Func<System.TimeSpan> RecordingClock { get; }
+  property public abstract System.TimeSpan Now { get; }
+  property public virtual Gpx.Testing.RealWindowInfo RealWindowInfo { get; }
+  property public virtual bool IsVirtualClock { get; }
+  property public virtual bool RecordingNeedsRealInputConsent { get; }
+  property public virtual string CaptureUnavailableReason { get; }
+Gpx.Testing.UiElement
+  decl public sealed class
+  method public override string ToString()
+  method public string Describe()
+  property public Gpx.AccessibilityNode Node { get; }
+  property public Gpx.AccessibilityRole Role { get; }
+  property public Gpx.Bounds Bounds { get; }
+  property public Gpx.Bounds? VisibleBounds { get; }
+  property public Gpx.Testing.UiFrame Frame { get; }
+  property public bool IsEnabled { get; }
+  property public bool IsFocused { get; }
+  property public bool IsVisible { get; }
+  property public string Id { get; }
+  property public string Name { get; }
+  property public string Path { get; }
+  property public string TestId { get; }
+  property public string Value { get; }
+Gpx.Testing.UiFrame
+  decl public sealed class
+  method public Gpx.Bounds? VisibleBounds(Gpx.AccessibilityNode n)
+  method public Gpx.Testing.UiElement Element(int index)
+  method public bool IsFocused(Gpx.AccessibilityNode n)
+  method public bool IsSecure(Gpx.AccessibilityNode n)
+  method public static string AccessibleName(Gpx.AccessibilityNode n)
+  method public string PathOf(Gpx.AccessibilityNode n)
+  property public Gpx.AccessibilityTree Tree { get; }
+  property public Gpx.Size Viewport { get; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.AccessibilityNode> Nodes { get; }
+  property public System.Collections.Generic.IReadOnlyList<string> Warnings { get; }
+  property public long Serial { get; }
+  property public string FocusedElementId { get; }
+Gpx.Testing.UiKeyboard
+  decl public sealed class
+  method public void InsertText(string text)
+  method public void Press(string keystrokes)
+  method public void Type(string text)
+Gpx.Testing.UiMouse
+  decl public sealed class
+  method public void Click(Gpx.Point p, Gpx.Testing.ClickOptions options = default)
+  method public void Move(Gpx.Point p)
+  method public void Wheel(Gpx.Point p, float deltaX, float deltaY)
+Gpx.Testing.UiSession
+  decl public sealed class : System.IDisposable
+  ctor public UiSession(Gpx.Testing.UiDriver driver, Gpx.Testing.UiTestOptions options = default)
+  method public Gpx.InputRecording Recording()
+  method public Gpx.Testing.Locator Focused()
+  method public Gpx.Testing.Locator GetByLabel(Gpx.Testing.TextMatch label)
+  method public Gpx.Testing.Locator GetByPlaceholder(Gpx.Testing.TextMatch placeholder)
+  method public Gpx.Testing.Locator GetByRole(Gpx.AccessibilityRole role, Gpx.Testing.TextMatch? name = null)
+  method public Gpx.Testing.Locator GetByTestId(string testId)
+  method public Gpx.Testing.Locator GetByText(System.Text.RegularExpressions.Regex pattern)
+  method public Gpx.Testing.Locator GetByText(string text, bool exact = false)
+  method public Gpx.Testing.Locator Where(System.Func<Gpx.AccessibilityNode, bool> predicate, string description)
+  method public Gpx.Testing.LocatorAssertions Expect(Gpx.Testing.Locator locator)
+  method public Gpx.Testing.UiFrame Frame()
+  method public bool IsSecure(Gpx.AccessibilityNode node)
+  method public static Gpx.Testing.UiSession Headless(Gpx.Headless.TestAppContext cx, Gpx.Window window = default, Gpx.Testing.UiTestOptions options = default)
+  method public static Gpx.Testing.UiSession Headless(Gpx.Headless.VisualTestContext cx, Gpx.Testing.UiTestOptions options = default)
+  method public static Gpx.Testing.UiSession OpenHeadless<V>(System.Func<Gpx.Window, Gpx.Context<V>, V> build, out Gpx.Entity<V> view, Gpx.Testing.UiTestOptions options = default, Gpx.Size? windowSize = null, System.Action<Gpx.App> setup = default, int? seed = null) where V : class, Gpx.IRender<V>
+  method public string SnapshotText()
+  method public string WriteArtifacts(System.Exception failure = default)
+  method public void AdvanceClock(System.TimeSpan by)
+  method public void Dispose()
+  method public void MarkSecure(Gpx.Testing.Locator locator)
+  method public void Require(Gpx.Testing.UiTestMode mode, string why)
+  method public void Run(System.Action body)
+  method public void Settle()
+  method public void WaitFor(System.Func<bool> condition, string description, int? timeoutFrames = null)
+  property public Gpx.App App { get; }
+  property public Gpx.Testing.RealWindowInfo RealWindow { get; }
+  property public Gpx.Testing.UiClipboard Clipboard { get; }
+  property public Gpx.Testing.UiDriver Driver { get; }
+  property public Gpx.Testing.UiKeyboard Keyboard { get; }
+  property public Gpx.Testing.UiMouse Mouse { get; }
+  property public Gpx.Testing.UiTestMode Mode { get; }
+  property public Gpx.Testing.UiTestOptions Options { get; }
+  property public Gpx.Window Window { get; }
+  property public System.Collections.Generic.IReadOnlyList<string> NotRecordedSteps { get; }
+  property public int RedactedEventCount { get; }
+  property public int RetryFrames { get; }
+  property public long FramesDrawn { get; }
+  property public string LastArtifactsDirectory { get; }
+Gpx.Testing.UiTestFailedException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public UiTestFailedException(string message, System.Exception inner)
+Gpx.Testing.UiTestMode
+  decl public enum : int
+  value Headless = 0
+  value RealWindow = 1
+Gpx.Testing.UiTestOptions
+  decl public sealed class : System.IEquatable<Gpx.Testing.UiTestOptions>
+  ctor public UiTestOptions()
+  method public bool Equals(Gpx.Testing.UiTestOptions other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Testing.UiTestOptions left, Gpx.Testing.UiTestOptions right)
+  method public static bool op_Inequality(Gpx.Testing.UiTestOptions left, Gpx.Testing.UiTestOptions right)
+  property public Gpx.Testing.ArtifactPolicy Artifacts { get; init; }
+  property public System.Func<Gpx.AccessibilityNode, bool> IsSecure { get; init; }
+  property public System.TimeSpan FrameStep { get; init; }
+  property public System.TimeSpan Timeout { get; init; }
+  property public bool RecordInput { get; init; }
+  property public bool RecordText { get; init; }
+  property public int TimeoutFrames { get; init; }
+  property public string ArtifactsDirectory { get; init; }
+  property public string TestName { get; init; }
+Gpx.Testing.WaitTimeoutException
+  decl public sealed class : Gpx.Testing.GpxTestingException
+  ctor public WaitTimeoutException(string message)

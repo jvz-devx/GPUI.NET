@@ -2,7 +2,7 @@ using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
-/// <summary>Style #7/#8 (B's internal design notes) on the Metal and CoreGraphics lanes: InsetShadow primitive, slash pattern,
+/// <summary>Style #7/#8 (B's coord/issues/B-style-7-8-12.md) on the Metal and CoreGraphics lanes: InsetShadow primitive, slash pattern,
 /// checkerboard and Oklab gradients (quads and paths). Expected values follow the headless SoftwareRaster reference.</summary>
 static class StyleRenderTests
 {

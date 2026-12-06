@@ -72,7 +72,7 @@ internal sealed class DispatchTree
 
     public int RootId { get { EnsureRoot(); return 0; } }
 
-    // ---- cached-view replay (added by B, internal design notes; GPUI: DispatchTree::reuse_subtree) ----
+    // ---- cached-view replay (added by B, coord/issues/B-C2-replay-files.md; GPUI: DispatchTree::reuse_subtree) ----
 
     /// <summary>Start of a node range (the root node always exists before it).</summary>
     public int MarkRange() { EnsureRoot(); return _nodes.Count; }

@@ -3,7 +3,9 @@
        integration, hot-reload hints, and one real Mac window for DX11.a (recording consent; needs Gpx.Platform.Mac). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <!-- Lane B1: on Windows/Linux a plain build targets the host (win-x64, linux-x64, …), not macOS; -r overrides both. -->
+    <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
   </PropertyGroup>
@@ -13,6 +15,11 @@
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
     <ProjectReference Include="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Lane TX1: the committed replay fixtures next to the binary (build and publish output), so a published test binary on another
+         host finds them without the source checkout (TestFiles.Find in tests/Gpx.TestKit). -->
+    <None Include="../fixtures/input/*.json" Link="testdata/tests/fixtures/input/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
 </Project>

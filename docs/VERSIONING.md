@@ -1,0 +1,146 @@
+# Versioning and API compatibility
+
+Owner: lane N2 (packaging). This covers how the GPUI.NET NuGet packages are versioned, what counts as a breaking change, and the
+checks that guard the public API before and after the first stable release. **Nothing is released.** Every package built today is a
+`0.x` prerelease with a `-local` suffix (`0.1.0-local`), lives in a local folder feed, and makes no compatibility promise. No stable
+version exists, so there is nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
+
+Related: [PACKAGING.md](PACKAGING.md) (package set, scripts, per-RID claims), [RELEASE-TRACKS.md](RELEASE-TRACKS.md) (what each
+release track needs, and which steps are Jens's decisions).
+
+## Version scheme
+
+- [Semantic Versioning 2.0](https://semver.org/): `MAJOR.MINOR.PATCH[-prerelease]`.
+- **Lockstep:** every `Gpx.*` package of one build has the same version, and they depend on each other at that version. The packages
+  share internal contracts (`InternalsVisibleTo` between Gpx and the platform packages, the native shim inside Gpx.Platform.Mac), so
+  mixing versions is not supported. A future decision could pin the inter-package dependencies to an exact range (`[1.2.3]`); today they
+  are NuGet's default minimum (`>= 0.1.0-local`).
+- **Local builds:** `packaging/pack.sh` refuses any version without `-local` (`0.1.0-local`, `0.1.0-local.2`, ...).
+  `verify-consumer.sh` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
+  release decisions (see RELEASE-TRACKS.md), not something these scripts pick.
+- **0.x:** SemVer gives 0.x no compatibility promise. The API baseline check still fails on every change so that each break is a
+  visible, reviewed choice rather than an accident.
+- **After the first stable release (N.0.0):** MAJOR for any breaking change, MINOR for compatible additions, PATCH for compatible fixes
+  without API additions. Deprecate with `[Obsolete]` for at least one MINOR release before removing in the next MAJOR.
+
+## What counts as breaking
+
+Breaking for a consumer compiled against the previous version (binary) or recompiled against the new one (source):
+
+| Change | Binary | Source | Caught by api-check |
+|---|---|---|---|
+| Remove or rename a public/protected type, member or package | yes | yes | yes (removed line / orphan baseline) |
+| Change a member signature: parameter or return type, ref kind (`ref`/`in`/`out`/`ref readonly`), static-ness, generic arity | yes | yes | yes (removed + added line) |
+| Add a parameter, even an optional one | yes | no | yes (removed + added) |
+| Rename a parameter | no | yes (named arguments) | yes |
+| Change a default parameter value or a `const` / enum member value (callers compiled the old value in) | behaviour | behaviour | yes |
+| Add an abstract member to an unsealed public class, or a non-default member to a public interface | yes | yes | yes (flagged as breaking addition) |
+| Seal a class, make a class abstract/static, struct ↔ class, change the base type, remove an interface | yes | yes | yes (changed `decl`) |
+| Make a virtual member non-virtual, or a member abstract | yes | yes | yes (modifier change) |
+| Narrow accessibility (public → protected/internal) | yes | yes | yes |
+| Tighten a generic constraint | yes | yes | yes (`where` clause) |
+| Add `required` to a member, add `[Obsolete]` as error, add `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` | no | yes / warnings | yes (listed attributes) |
+| Move a type to another assembly/package without a type forwarder | yes | maybe | yes (removed from one baseline) |
+| Drop a target framework, a RID's native assets, raise the minimum OS | yes | yes | no: package validation + PACKAGING.md per-RID table |
+| Change behaviour (layout results, event order, defaults, threading) | n/a | n/a | no: tests and release notes |
+| Change nullable annotations | no | warnings | no (not tracked, see limits) |
+
+Compatible: new types; new non-abstract members on classes; new interface members with a default body or `static`; new enum members
+(review: exhaustive `switch`es in consumer code); loosening constraints; widening accessibility. New overloads are compatible in binary
+but can make existing calls ambiguous (`null` arguments, lambdas): they are listed as additions and need a look in review.
+
+## The pre-stable guard: `api/<Assembly>.txt` + `packaging/api-check.sh`
+
+`api/` holds one checked-in text file per packaged assembly (Gpx, Gpx.Components, Gpx.Kit, Gpx.Platform.Headless, Gpx.Platform.Mac,
+Gpx.Platform.Windows, Gpx.Platform.Linux, Gpx.Renderer.Wgpu, Gpx.DevTools, Gpx.Testing): the public and protected surface, generated
+from the compiled Release assembly by `packaging/api-tool` (System.Reflection.Metadata; it reads metadata only, never loads or runs the
+code). Format: a type's full display name, then indented lines:
+
+```
+Gpx.Testing.UiDriver
+  decl public abstract class
+  ctor protected UiDriver()
+  method public abstract Gpx.RgbaImage Capture()
+  property public abstract Gpx.App App { get; }
+```
+
+What is listed: public types and public / protected / protected internal nested types of those; their public, protected and protected
+internal members (protected members of sealed types are skipped: nobody can reach them); type kind and modifiers (`static`, `abstract`,
+`sealed`, `readonly`/`ref` struct), base type, visible interfaces (sorted), generic parameters with variance and constraints; members
+with modifiers (`static`, `abstract`, `virtual`, `override`, `sealed override`, `readonly`), fully qualified parameter and return types,
+ref kinds, `params`, `this` (extension methods), parameter names, default values, property accessors (`get`/`set`/`init`, narrower
+accessor visibility), indexers, `required`, events, `const` and enum values, and the attributes `[Obsolete]`, `[Experimental]`, `[Flags]`,
+`[SetsRequiredMembers]`, `[RequiresUnreferencedCode]`, `[RequiresDynamicCode]`. Everything is sorted ordinally and formatted
+invariantly, so the same assembly always gives byte-identical text.
+
+Not tracked (limits): nullable reference annotations, other attributes, XML docs, behaviour, the internal C ABI between
+Gpx.Platform.Mac and its bundled native shim (always shipped together at the same version), `InternalsVisibleTo` surfaces.
+
+### Commands
+
+```sh
+packaging/api-check.sh                 # compare the packages in artifacts/packages with api/*.txt (exit 1 on any difference)
+packaging/api-check.sh --build         # same, from a fresh Release build of src/ (no pack needed)
+packaging/api-check.sh --update        # accept: rewrite api/*.txt from the current surface; then review: git diff -- api/
+```
+
+The report (`results/<lane>/api-check-<stamp>/report.txt`) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
+members, changed declarations, a changed signature shown as the old line and its replacement, new abstract members) apart from
+**ADDITIONS**. A baseline without a matching assembly (a package that disappeared) is reported as breaking too. `summary.json` has the
+counts; `<Assembly>.current.txt` the full current listing.
+
+`packaging/pack.sh` runs `api-check.sh --feed` on the packages it just built and **fails the pack on any difference**, so a package with
+an unreviewed API change never reaches the feed as a good build (`--no-api-check` exists for experiments and is recorded in
+`record.json`).
+
+### Workflow for a public API change (now)
+
+1. Change the code. `pack.sh` (or `api-check.sh --build`) fails and prints the diff.
+2. Decide whether the change is intended. Removals and changes are allowed before the first stable release, but they must be
+   deliberate.
+3. `packaging/api-check.sh --update`, then read `git diff -- api/` and keep it in the same change as the code. That diff is the API
+   review record.
+
+Verified behaviour of the check (lane N2, 2026-12-06): two runs on the same feed and a separate Release build gave byte-identical
+listings for all 10 assemblies; a mutated baseline produced the expected classes (removed member, removed type, changed `decl`, new
+abstract member flagged breaking, plain addition) and exit 1; an orphan baseline was reported as breaking:
+`results/N2/apicheck-selftest-20261206T094521Z/`.
+
+## SDK package validation
+
+`packaging/nuget/Gpx.Packaging.props` sets `EnablePackageValidation=true` for every packed project. Without a baseline version the SDK
+validates the package against itself: all compatible target frameworks and RID-specific assets must expose compatible APIs. With one
+`net11.0` library per package this is a small check today; it starts to matter if a package ever gains a second TFM or
+`runtimes/<rid>/lib/` assemblies. Its warnings fail `pack.sh` like any other warning. Evidence that it runs:
+`results/N2/package-validation-check/pack-detailed.log` (target `RunPackageValidation`).
+
+### `PackageValidationBaselineVersion`: only against the first stable release
+
+`PackageValidationBaselineVersion` makes the SDK download a previously **released** package and fail on API breaks against it. It is
+**deliberately unset**, and must stay unset until a stable release exists:
+
+- Never set it to a `-local` build or any other prerelease (`0.1.0-local` is not a release, and prereleases promise nothing). The props
+  refuse this: with a prerelease value, baseline validation is switched off at evaluation (so NuGet never goes looking for the package)
+  and a guard target stops the pack with an explanation. Tested: `-p:PackageValidationBaselineVersion=0.1.0-local` fails with
+  "PackageValidationBaselineVersion=0.1.0-local is a prerelease..." and no restore lookup
+  (`results/N2/package-validation-check/pack-guard-2.log`).
+- Never set it to a stable version that has not been released: the restore fails (the SDK adds a `PackageDownload` for it), and, worse,
+  it queries every configured feed for that package ID.
+
+The road from here:
+
+1. **Now (0.x, `-local`):** `api/*.txt` + `api-check.sh` are the guard. Package validation runs without a baseline.
+2. **First stable release (version and date: Jens's decision):** release from a pack whose `api-check` passed; keep the released
+   `.nupkg` files (exact bytes) and the `api/*.txt` they were built with. Breaking changes up to this point are allowed; from here on
+   they cost a MAJOR version.
+3. **Every later revision:** set `<PackageValidationBaselineVersion>FIRST-STABLE</PackageValidationBaselineVersion>` in the packaging
+   props (`packaging/nuget/Gpx.Packaging.props`) for all packages that shipped in that release (a package added later gets its own
+   first stable version as its baseline). Move the baseline forward to the latest released stable version of the same MAJOR as
+   releases happen. Consider `EnableStrictModeForBaselineValidation` and `ApiCompatEnableRuleCannotChangeParameterName` (parameter
+   renames are source breaks; `api-check` already flags them). The baseline package is restored from the feed the release was
+   published to. For an offline or private check, point `PackageValidationBaselinePath` at the archived released `.nupkg` instead.
+4. **Intentional breaks in a new MAJOR:** reset the baseline to the previous MAJOR's last release, generate the suppression file with
+   `-p:ApiCompatGenerateSuppressionFile=true`, review `CompatibilitySuppressions.xml` like code, and keep `api/*.txt` updated.
+
+`api/*.txt` stays useful after stable releases: package validation only reports breaks, while the baseline diff also shows every
+addition for review.

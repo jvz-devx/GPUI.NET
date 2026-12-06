@@ -53,7 +53,7 @@ static class StyleGallerySelfTest
             // The theme button's label changes ("Dark theme" ↔ "Light theme"), so it may resize; everything else must not move.
             var before = probes.Where(p => p != "theme-button").ToDictionary(p => p, B);
             var d0 = window.Diagnostics.ToString();
-            native.SimulateKeystrokes("cmd-t");
+            native.SimulateKeystrokes("secondary-t");
             await Frames();
             t.Check("theme:cmd-t→dark", cx.Theme() == Theme.Dark, cx.Theme().Name);
             var moved = before.Keys.Where(p => B(p) != before[p]).ToList();
@@ -101,11 +101,11 @@ static class StyleGallerySelfTest
             // Layout playground: cmd-d flips row → column, cmd-j moves the boxes (justify start → center), click flips back.
             var r0 = (B("box-0"), B("box-1"));
             t.Check("playground:row", r0.Item1.Top == r0.Item2.Top && r0.Item2.Left > r0.Item1.Left, $"box-0 {r0.Item1}, box-1 {r0.Item2}");
-            native.SimulateKeystrokes("cmd-d");
+            native.SimulateKeystrokes("secondary-d");
             await Frames();
             var c0 = (B("box-0"), B("box-1"));
             t.Check("playground:cmd-d→column", c0.Item1.Left == c0.Item2.Left && c0.Item2.Top > c0.Item1.Top, $"box-0 {c0.Item1}, box-1 {c0.Item2}");
-            native.SimulateKeystrokes("cmd-j");
+            native.SimulateKeystrokes("secondary-j");
             await Frames();
             var j0 = B("box-0");
             t.Check("playground:cmd-j→justify-center", j0.Top > c0.Item1.Top, $"box-0 top {c0.Item1.Top} → {j0.Top}");

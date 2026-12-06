@@ -13,4 +13,12 @@
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Lane TX1: the committed replay fixture and the ./gx add registry with the component sources it hashes, next to the binary
+         (build and publish output), so a published test binary on another host runs these tests without the source checkout
+         (TestFiles.Find in tests/Gpx.TestKit). -->
+    <None Include="../fixtures/input/*.json" Link="testdata/tests/fixtures/input/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../src/Gpx.Kit/registry.json" Link="testdata/src/Gpx.Kit/registry.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../src/Gpx.Kit/Components/*.cs" Link="testdata/src/Gpx.Kit/Components/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

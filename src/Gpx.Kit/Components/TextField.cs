@@ -16,6 +16,7 @@ public sealed class TextField : IRenderOnce
     readonly Entity<TextInput> _input;
     string? _label, _description, _error;
     bool _disabled;
+    bool? _secure;
     KitSize _size = KitSize.Medium;
     Length? _width;
 
@@ -30,6 +31,9 @@ public sealed class TextField : IRenderOnce
     public TextField Error(string? message) { _error = message; return this; }
     /// <summary>Disabled: not focusable by Tab or mouse, dimmed. Focus is removed if the field had it.</summary>
     public TextField Disabled(bool disabled = true) { _disabled = disabled; return this; }
+    /// <summary>Password entry: sets the input's <see cref="TextInput.Secure"/> (masked bullets, no copy/cut, value kept out of the
+    /// accessibility tree, only its length). Without this call the input's own Secure setting is left as it is.</summary>
+    public TextField Secure(bool secure = true) { _secure = secure; return this; }
     /// <summary>Height scale.</summary>
     public TextField Size(KitSize size) { _size = size; return this; }
     /// <summary>Fixed width (default: fill the parent).</summary>
@@ -48,6 +52,7 @@ public sealed class TextField : IRenderOnce
         input.AccessibleLabel = _label;
         input.AccessibleDescription = _error ?? _description;
         input.AccessibleDisabled = _disabled;
+        if (_secure is { } secure) input.Secure = secure;
         handle.TabStop(!_disabled);
         if (_disabled && handle.IsFocused(window)) cx.Defer(_ => window.Blur());
         if (!_disabled) KitState.RegisterFocusable(handle);

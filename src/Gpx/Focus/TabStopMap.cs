@@ -15,7 +15,7 @@ internal sealed class TabStopMap
     readonly List<int> _groupPath = [];
     int _order;
     bool _sorted;
-    // Insertions of this frame in order (cached-view replay; added by B, internal design notes).
+    // Insertions of this frame in order (cached-view replay; added by B, coord/issues/B-C2-replay-files.md).
     readonly List<(int[] Path, FocusHandle Handle)> _log = [];
 
     public int Count => _nodes.Count;

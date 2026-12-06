@@ -57,7 +57,7 @@ static class DataGridTests
                 // Keyboard to the last row: cursor and scroll follow, node count stays bounded.
                 cx.SimulateClick(Cell(H.B(a), 0, 0));
                 textCalls = 0;
-                cx.SimulateKeystrokes("cmd-down");
+                cx.SimulateKeystrokes(OperatingSystem.IsMacOS() ? "cmd-down" : "ctrl-end");   // GridKeys.DefaultBindings: last row
                 cx.RunUntilParked();
                 Assert.Equal(N - 1, state.Selection.Cursor!.Value.Row);
                 Assert.True(state.ScrollHandle.VisibleRange.Contains(N - 1), $"last row visible, range {state.ScrollHandle.VisibleRange}");
@@ -124,13 +124,13 @@ static class DataGridTests
                 cx.SimulateKeystrokes("enter");
                 Assert.Equal(new GridCell<int>(1, 0), state.EditingCell!.Value);
                 Assert.False(Equals(gridFocus, cx.Window!.FocusedHandle), "editor has focus while editing");
-                cx.SimulateKeystrokes("cmd-a backspace h o p p e r");
+                cx.SimulateKeystrokes("secondary-a backspace h o p p e r");   // cmd-a on macOS, ctrl-a on Windows/Linux
                 cx.SimulateKeystrokes("enter");
                 Assert.Equal("hopper", names[1]);
                 Assert.True(state.EditingCell is null, "enter commits and ends editing");
                 Assert.True(Equals(gridFocus, cx.Window!.FocusedHandle), "focus returns to the grid after commit");
 
-                cx.SimulateKeystrokes("down f2 cmd-a backspace x y z escape");
+                cx.SimulateKeystrokes("down f2 secondary-a backspace x y z escape");
                 Assert.Equal("Linus", names[2]);
                 Assert.True(state.EditingCell is null, "escape cancels");
                 Assert.True(Equals(gridFocus, cx.Window!.FocusedHandle), "focus returns to the grid after cancel");
@@ -152,13 +152,13 @@ static class DataGridTests
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("tsv", state, new IndexRows(data.Length))
                     .Column("A", k => data[k][0]).Column("B", k => data[k][1]).Column("C", k => data[k][2]).AnchoredBy(a)));
                 cx.SimulateClick(Cell(H.B(a), 0, 0));
-                cx.SimulateKeystrokes("shift-right shift-down cmd-c");
+                cx.SimulateKeystrokes("shift-right shift-down secondary-c");   // cmd-c on macOS, ctrl-c on Windows/Linux
                 Assert.Equal("a\t\"b\tc\"\n\"say \"\"hi\"\"\"\t\"x\ny\"", ((MemoryClipboard)state.Clipboard!).Text);
                 Assert.SequenceEqual(new[] { "a", "b\tc", "say \"hi\"", "x\ny" }, Tsv.Parse(((MemoryClipboard)state.Clipboard!).Text!).SelectMany(r => r), "round-trips through Tsv.Parse");
 
                 // Default adapter: the app clipboard (headless platform's private clipboard in tests). Cmd+A copies everything.
                 state.Clipboard = null;
-                cx.SimulateKeystrokes("cmd-a cmd-c");
+                cx.SimulateKeystrokes("secondary-a secondary-c");
                 Assert.Equal(3, Tsv.Parse(cx.ClipboardText!).Count);
                 Assert.Equal("1\t2\t3", cx.ClipboardText!.Split('\n')[^1]);
             });

@@ -17,6 +17,10 @@
 @property(nonatomic, copy) NSDictionary<NSString*, id>* extraAttributes;
 @property(nonatomic, assign) BOOL hasLevel, hasIndex, hasDisclosing, hasGridSize, hasCellRange;
 @property(nonatomic, assign) BOOL mirroring;   // inside gpx_ax_apply's own state sets (not a client request)
+// M3: secure (password) field, as NSSecureTextField reports it: AXTextField/AXSecureTextField, AXValue = secureLength bullets
+// (U+2022), AXNumberOfCharacters = secureLength, AXSelectedText empty, string-for-range answers bullets; AXValue is not settable.
+@property(nonatomic, assign) BOOL secure;
+@property(nonatomic, assign) NSInteger secureLength;
 @end
 @interface GpxAxTree : NSObject
 @property(nonatomic, strong) NSDictionary<NSString*, GpxAxElement*>* byId;

@@ -1,0 +1,173 @@
+# Rendering on macOS (agent A)
+
+How a Gpx frame becomes pixels on macOS: what runs as our own GPU commands, what runs on the CPU, and what the system compositor does.
+Clean-room: behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/platform/mac/metal_renderer.rs`, `shaders.metal`,
+`metal_atlas.rs`, `window.rs`); no upstream code or shaders are copied.
+
+## Renderer lanes
+
+| Lane | Selected by | Status | Used for |
+|---|---|---|---|
+| **wgpu** (agent W, `src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when a `"wgpu"` factory is registered | intended cross-platform renderer | the same scene on Metal/Vulkan/DX12 |
+| **metal** (built in, this doc) | `GPX_RENDERER=metal`, Auto without wgpu | baseline + diagnostic lane, always kept working | reference pixels, parity tests, fallback when wgpu fails in Auto |
+| **coregraphics** (built in) | `GPX_RENDERER=cg`, or automatically when no Metal device exists | CPU fallback | machines/VMs without Metal, CPU reference pixels |
+
+Order of precedence: `GPX_RENDERER` > `WindowOptions.Renderer` > Auto. With Auto, if the wgpu factory throws while creating the window's
+renderer, the window switches to built-in Metal and prints
+`[gpx] renderer 'wgpu' failed to start (…); falling back to the built-in Metal renderer. Set GPX_RENDERER=wgpu to fail instead.`
+Without a Metal device: `Metal device unavailable: falling back to CoreGraphics; set GPX_RENDERER=metal to fail instead.`
+`MacWindow.RendererInfo` / `IPlatformWindow.RendererInfo` says which lane draws a window; `GPX_DIAG=1` prints it once as JSON.
+
+Text shaping, glyph rasterization (CoreText) and IME always stay in the macOS platform, whatever the lane.
+
+## One frame, step by step (metal lane)
+
+1. **Request.** Something calls `IPlatformWindow.RequestFrame()`. The window's display link (`-[NSView displayLinkWithTarget:selector:]`,
+   macOS 14+) is unpaused. It is paused again in its first callback, so an idle window costs no frames and no CPU.
+2. **Build (CPU, managed).** On the next vsync the display link calls `OnRequestFrame`; the core (agent B) runs render → layout → prepaint →
+   paint and fills a `Scene`: quads, shadows, underlines, monochrome sprites (glyphs), polychrome sprites (emoji/images), each with a draw
+   order and a content mask. New glyphs are rasterized by CoreText on the CPU (A8 for text, BGRA premultiplied for color emoji) and uploaded
+   into the atlas (below).
+3. **Batch (CPU, managed).** `SceneSubmit` merges the primitive lists in paint order into batches of one kind (and one atlas texture for sprites),
+   without allocating. Each batch is a contiguous run of structs exactly as the C# `Primitives.cs` defines them (packed 4-byte fields;
+   sizes Quad 136, Shadow 72, Underline 64, Mono 88, Poly 96 bytes, checked at startup on both sides).
+4. **Copy (CPU, native).** The shim copies all batches into one shared-storage `MTLBuffer` (256-byte aligned regions). There are 3 such
+   buffers per window, used round-robin and guarded by a semaphore, so the CPU never writes a buffer the GPU is still reading.
+5. **Encode (CPU, native).** One render pass into the drawable from `CAMetalLayer nextDrawable` (BGRA8Unorm, sRGB colorspace).
+   The pass clears to `Scene.ClearColor`, then for each batch: bind the pipeline, bind the instance buffer region (and the atlas texture),
+   draw an instanced 4-vertex triangle strip (one instance per primitive).
+6. **GPU work (our commands).** Vertex shaders place each unit quad at the primitive's bounds (device pixels, scaled by the window's backing
+   scale) and pass the instance id flat to the fragment shader, which reads the primitive and computes coverage:
+   - quads: signed distance to a rounded rectangle with per-corner radii, per-side border widths, solid or dashed borders, solid or 2-stop
+     linear gradient backgrounds; the border is drawn over the background;
+   - shadows: Gaussian blur of a rounded rectangle (closed form along x with `erf`, 6-sample integration along y, clamped to the shape);
+   - underlines: straight or wavy (sine) lines with anti-aliased edges;
+   - monochrome sprites: alpha from the R8 atlas texture × the glyph color;
+   - polychrome sprites: premultiplied BGRA from the atlas, with opacity, grayscale and rounded-corner clipping.
+   Every fragment shader also clips to the primitive's content mask (and discards outside it). Output is premultiplied alpha; blending is
+   `ONE, ONE_MINUS_SRC_ALPHA`. All shaders are compiled offline at build time (`xcrun metal` → `.metallib`) and embedded in the binary;
+   compiling the embedded source at runtime is only a fallback (`PlatformDiagnostics.ShaderLibrary` says which one ran).
+7. **Present.** `[commandBuffer presentDrawable:]`, commit. During a live resize the layer uses `presentsWithTransaction` and the frame is
+   committed, scheduled and presented synchronously inside the resize callback, so content and window frame change together.
+8. **Compositor (system).** WindowServer/Core Animation composites the presented `CAMetalLayer` contents with the window frame, titlebar,
+   shadow and other windows. We do not draw the titlebar, window shadow or rounded window corners; those are AppKit/WindowServer.
+
+Completion and presentation are reported asynchronously: the command buffer's completed handler records GPU time
+(`GPUEndTime − GPUStartTime`) and the drawable's presented handler records `presentedTime`; both feed the per-window timing ring
+(`MacWindow.DrainFrameTimings`) and the `GPX_FRAME` / `GPX_PRESENTED` trace lines.
+
+## Atlas
+
+- Packing runs in C# (`MetalAtlas`, skyline bottom-left with a 1 px gap) on 1024×1024 textures: R8 for monochrome glyphs, BGRA8 for
+  polychrome sprites. Pixels are uploaded with `replaceRegion` into shared-storage textures.
+- When a texture is full a new one is added; tiles bigger than 1024 get their own power-of-two texture. Nothing is evicted in v0.1.
+- `GetOrInsertWith(key, build)` caches by key, including "no pixels" results (e.g. a space glyph), so a glyph is rasterized once.
+- Glyph variants: 4 subpixel x positions (¼ px), raster bounds with a 1 px margin.
+
+## CoreGraphics lane (CPU)
+
+The same batches are replayed with CoreGraphics into a bitmap: rounded-rect paths, gradient fills, borders and dashes as strokes, shadows via
+CG's shadow (drawn offset off-canvas), glyphs as image masks from the same atlas tiles (read back from the Metal textures when a Metal device
+exists), emoji as images. The bitmap becomes the contents of a plain `CALayer`. Everything except compositing runs on the CPU;
+`RendererInfo.IsSoftware` is true. Pixels agree with the Metal lane within small tolerances (tested), not exactly.
+
+## Offscreen rendering and capture
+
+- `OffscreenRenderer.RenderMetal(scene)` runs the real pipelines into an offscreen `MTLTexture` and reads it back (straight-alpha RGBA);
+  `RenderCoreGraphics(scene)` does the same on the CPU. `NativeRendererFactory.CreateOffscreen` wraps both as `IRenderer` for parity tests.
+- `MacWindow.CaptureFrame()` re-encodes the last frame's instance data into a fresh drawable plus a texture it can read back, presents it,
+  and waits for completion. It needs no screen-recording permission because it reads our own textures, not the screen.
+
+## What costs what
+
+| Work | Where |
+|---|---|
+| Layout, paint, scene building, batching | CPU, managed (main thread) |
+| Text shaping, glyph rasterization | CPU, CoreText (cached per font/glyph/size/subpixel variant) |
+| Buffer copy, command encoding | CPU, native (shim); reported per frame as `cpu_ms` (`GPX_FRAME`, `FrameTiming.CpuMs`) |
+| Coverage, SDFs, blur, blending, clipping | GPU, our Metal shaders |
+| Window compositing, titlebar, window shadow | WindowServer / Core Animation |
+
+## App surfaces (DX13: v1 CPU upload, phase 2 GPU producers)
+Contract: B's `ISurfaceHost` (src/Gpx/Platform/Surface.cs) and `SurfaceSprite` (coord/issues/B-surface-contract.md).
+- **Who implements it.** Built-in lanes: `MacWindow.SurfaceHost` is a `MetalSurfaceHost` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceHost.cs).
+  On the external (wgpu) lane it is whatever the factory's IRenderer implements, or null; the core then reports `SurfaceStatus.Unsupported`.
+  Offscreen: `NativeOffscreenRenderer` and `OffscreenRenderer.Surfaces` implement it too. `RendererInfo.Driver` names the surface path.
+- **Upload** (`gpx_surface_upload`, native/src/gpx_surface.m): straight-alpha RGBA8, top-down, copied during the call. Each upload creates a fresh
+  `MTLTexture` (RGBA8Unorm, shared storage, `replaceRegion`). Frames already encoded keep the old texture alive because Metal retains it,
+  so nothing waits and nothing is overwritten while the GPU reads it. An upload with a generation lower than or equal to the stored one is ignored.
+  The host also keeps an `NSData` copy of the pixels for the CoreGraphics lane.
+- **Draw (metal).** Pipeline 6, `surface_vertex`/`surface_fragment` (native/shaders/gpx.metal): one instanced quad per sprite, its own texture bound,
+  linear sampling stretched to `Bounds`, content-mask clip, rounded-rect SDF like quads, `× Opacity`, output premultiplied. Sprites keep paint
+  order with the other primitives because SceneSubmit merges them into the same batch sequence.
+- **Draw (CoreGraphics).** `draw_surface` in native/src/gpx_cg.m makes a CGImage (`kCGImageAlphaLast`) from the CPU copy, clips to mask + rounded rect,
+  draws with alpha = opacity. Metal vs CG mean difference on the test scene is under 6/255.
+- **Unknown id or no upload yet:** nothing is drawn; `MacDiagnostics.Counters().SurfaceSpritesSkipped` counts it. Also counted:
+  `SurfacesLive`, `SurfaceUploads`, `SurfaceSpritesDrawn`.
+- **Destroy:** `DestroySurface(id)` drops the entry (textures still used by in-flight frames are freed when those finish); window dispose
+  disposes the host. Upload after dispose throws ObjectDisposedException.
+- **Cost:** one texture allocation + copy per upload (a 1000×600 surface is 2.4 MB per frame) and one draw call per sprite. Fine for charts,
+  previews and video-rate small surfaces; zero-copy GPU producers are phase 2 (B-surface-contract.md).
+- Tests: Render.Tests `surface/*` (7 tests: metal composite, CG agreement, generations/opacity, unknown id, resize + 200 create/destroy cycles,
+  IRenderer adapter, window capture).
+
+### Phase 2: GPU producers on the Metal lane (A2)
+Contract: B's `INativeSurfaceHost` / `INativeSurfaceTarget` (src/Gpx/Platform/Surface.cs). `MetalSurfaceHost` implements it on the Metal lane
+(and `NativeOffscreenRenderer` on its Metal lane); `CreateNativeTarget` returns a `MetalSurfaceTarget` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceTarget.cs).
+Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast it.
+- **What the producer gets.** `Device` (id<MTLDevice>), `Queue` (the renderer's own id<MTLCommandQueue>), `Texture` (id<MTLTexture>,
+  `MTLPixelFormatRGBA8Unorm`, private storage, usage render target + shader read/write, fixed `Size` in device px). Content is
+  **premultiplied** alpha (the surface shader gets a per-draw flag; CPU uploads stay straight alpha). Same convention as the wgpu target.
+- **Sync model: single-queue ordering, no MTLSharedEvent.** The producer encodes into `Texture` with command buffers from `Queue` (any thread),
+  commits them, then calls `Present(generation)` (or `SurfaceSource.PresentNative(target)`). Work committed to the queue before Present runs
+  before any frame the renderer commits afterwards; Metal's hazard tracking (tracked resources, one queue) orders the producer's next write after
+  a frame that samples the texture, so a frame never samples a half-written texture. Work on another queue is **not** synchronized: use `Queue`.
+  There is one texture per target: a producer that commits a newer frame before the window draws may show it under the older generation (newest wins).
+- **Generations** are shared with CPU uploads per id: `Present` returns false unless its generation is newer than the last upload/present,
+  and a later upload with a newer generation replaces the GPU content (and vice versa). Counters: `NativeTargetsCreated`, `NativePresents`.
+- **Lifetime.** A new target for the same id, `DestroySurface(id)`, host disposal (window close) make `IsValid` false and `Present` return false.
+  The target retains its device/queue/texture until `Dispose`, so a producer thread never sees a dangling handle. Present/Dispose are
+  thread-safe (lock per target; the host's entry table is `@synchronized`, entry content properties are atomic).
+- **Not supported:** the CoreGraphics lane (no device: `CreateNativeTarget` → null and core reports the reason); the CG replay does not read GPU
+  targets back (sprite skipped, counted). No cross-process sharing and **no zero-copy claim** for external sources: an IOSurface/CVPixelBuffer
+  from a decoder still needs the producer's own blit or render pass into `Texture`.
+- Tests: Render.Tests `surface/GPU target: …` (4: present + shared generations + premultiplied, stretch/clip/rounded, lifetime/invalidations,
+  producer thread vs main-thread rendering) and `surface-core/GPU producer through SurfaceSource on a Metal window` (real core, PresentNative
+  → paint-only frame → pixels in the window's frame). The test producer is `MetalSurfaceTarget.DebugClear` (a clear pass committed on `Queue`).
+
+## SVG transformations (PARITY 2.13, A2)
+`IPlatform.RasterizeSvg(svg, size, unitToOutput)` (B's overload, lead decision option b) is overridden in MacPlatform.Images.cs: the NSImage is
+drawn with `unitToOutput` as the CoreGraphics CTM (y flipped, drawing rect = the lengths the unit axes map to), so rotation/scale/translation are
+applied to the vectors, not to a bitmap. It renders at 4× supersampling (2× / 1× when the buffer would pass 16 Mpx) and box-filters down in
+premultiplied space: CoreGraphics antialiases each shape's edges on its own, which leaves a seam between abutting shapes at 1×; at 4× the seam
+mostly averages out. Measured on the 45° test (Render.Tests `image/SVG transform: …`): mean alpha error against an 8× reference 0.043/255,
+versus 0.394/255 for the interface's software default (render, then bilinear resample). The sprite stays an axis-aligned MonochromeSprite
+whose tile covers the rotated bounds (core computes the tile size).
+
+## Paths (PARITY 2.13)
+A `PathPrimitive` is a list of triangles (`Scene.PathVertices`) plus a Background. Each triangle adds +1 or −1 (its orientation in y-down
+device space) wherever it covers, except outside a curve (Loop-Blinn: `s² − t > 0`); a pixel is filled where the sum is not 0 (non-zero rule).
+- **Metal**: before the main pass, the frame's command buffer runs one extra render pass. Each path gets its own region (its bounds ∩ content
+  mask ∩ viewport) shelf-packed into a 4× MSAA R16Float texture; its triangles are drawn there with additive blending, one fragment per sample.
+  In the main pass a path is one quad at its paint order: coverage = share of the pixel's 4 samples with non-zero winding, times the Background.
+  Separate regions mean overlapping paths never add up their windings. Cost: one extra pass and one transient texture per frame with paths.
+- **CoreGraphics**: the same windings are counted on the CPU at the same 4 sample positions, turned into an 8-bit mask and used as a clip.
+- More than 16384 rows of packed regions in one frame: the remaining paths are skipped (counted), never drawn as something else.
+
+## Inset shadows and pattern backgrounds (style #7/#8)
+- `InsetShadow` has its own pipeline: alpha = coverage(element rounded rect) × (1 − blurred coverage(hole)), with the drop-shadow blur.
+- Background kinds for quads and paths: 0 solid, 1 sRGB gradient, 2 slash stripes, 3 checkerboard, 4 Oklab gradient. All are evaluated in
+  the fragment shader (`background_at`). The CoreGraphics lane draws kinds 2–4 from a per-pixel CPU image with the same formulas.
+
+## Limits (v0.1)
+
+- No opacity layers. Paths, images and SVG (with transformations) are in (PARITY 2.13).
+- Atlas never evicts; very long sessions with many distinct glyph sizes grow memory.
+- One render pass per frame, no MSAA (all anti-aliasing is analytic in the shaders).
+- Shadows are approximations (y integration with 6 samples); they match the CoreGraphics lane within tolerance, not exactly.
+
+## Diagnostics
+
+`GPX_DEBUG=1` prints `MacPlatform.Diagnostics` (device, GPU family, shader library, ABI, macOS, displays). `GPX_TRACE_STARTUP=1` /
+`GPX_TRACE_FRAMES=1` print first-present and per-frame timing lines. `MacDiagnostics.Counters()` gives live native objects and per-handler
+input counts. `GPX_RENDERER=cg` is the quickest way to tell a GPU problem from a scene problem.

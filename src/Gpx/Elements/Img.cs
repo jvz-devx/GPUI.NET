@@ -183,7 +183,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
 {
     readonly DivFrameState _state = new();
     Func<IIntoElement>? _loading, _fallback;
-    ImageCache.Entry? _entry;
+    Gpx.ImageCache.Entry? _entry;
 
     /// <summary>Shows source.</summary>
     public Img(ImageSource source) { Source = source; }
@@ -208,13 +208,17 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
     public Img WithLoading(Func<IIntoElement> content) { _loading = content; return this; }
     /// <summary>Content shown when the image failed to load (GPUI: with_fallback).</summary>
     public Img WithFallback(Func<IIntoElement> content) { _fallback = content; return this; }
+    /// <summary>Loads through cache instead of the enclosing ImageCache element or the app-wide cache (GPUI: Img::image_cache).</summary>
+    public Img ImageCache(Entity<RetainAllImageCache> cache) { _imageCache = cache; return this; }
+    Entity<RetainAllImageCache>? _imageCache;
 
     /// <inheritdoc/>
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
         state.Children.Clear();
-        var entry = _entry = cx.Core.Images.Get(Source, window, cx.Core);
+        var store = (_imageCache is { } own ? own.Read(cx) : window.CurrentImageCache)?.Cache ?? cx.Core.Images; // lane C4: scoped caches
+        var entry = _entry = store.Get(Source, window, cx.Core);
         if (entry.State == ImageLoadState.Loading && _loading is not null) state.Children.Add(_loading().IntoElement());
         else if (entry.State == ImageLoadState.Failed && _fallback is not null) state.Children.Add(_fallback().IntoElement());
         var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>

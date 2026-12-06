@@ -1,0 +1,193 @@
+# Run Workbench
+
+Workbench uses the same C# view and state on Windows, Linux and macOS. These instructions use the unreleased development checkout. Public main at `0b2f999` contains the macOS backend and its own [quickstart](../QUICKSTART.md). [Platform evidence](PLATFORMS.md) records which revisions and build modes ran on each host.
+
+## Windows x64
+
+Install the .NET SDK pinned in `global.json`. Native AOT also needs MSVC build tools. For wgpu on Direct3D 12, fetch the pinned library with `bash native/wgpu/fetch.sh win-x64` from the checkout root. The host needs the Visual C++ 2015–2022 runtime. The validation run fetched the library on the build Mac before copying the checkout to Windows.
+
+From PowerShell on Windows, publish and launch Workbench. Use a separate output directory for each build mode.
+
+```powershell
+dotnet publish examples/WorkbenchWin -c Release -r win-x64 --self-contained -p:PublishAot=false -o out/win-jit
+.\out\win-jit\Workbench.exe
+```
+
+For Native AOT, publish with `-p:PublishAot=true -o out/win-aot`. Run `run.cmd` from either publish directory for the unattended self-test. It writes `workbench-diag.json` there and returns a nonzero exit code if a check fails. The Windows suite passed under JIT and Native AOT on the older GO-2 snapshot. [Windows launcher](../examples/WorkbenchWin) · [Win32 backend](WINDOWS-BACKEND.md).
+
+## Linux x64
+
+The validated build path uses the pinned SDK on an Apple silicon Mac. From the checkout root on the Mac, fetch the Linux wgpu library and publish the self-contained JIT app.
+
+```sh
+./gx bootstrap --no-run
+native/wgpu/fetch.sh linux-x64
+./gx dotnet publish examples/WorkbenchLinux -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/linux-jit
+```
+
+Copy the contents of `out/linux-jit` to the Linux machine. Run the following in that directory from an X11 or XWayland session with libX11, xkbcommon, fontconfig and FreeType. The GPU path needs a Vulkan driver.
+
+```sh
+./Workbench
+./Workbench --evidence out/wb
+```
+
+The second command records the renderer and frames without sending input. The Linux run used XWayland on GNOME and Vulkan on an Intel UHD 630. Linux Native AOT remains unvalidated. There is no native Wayland backend. [Linux launcher](../examples/WorkbenchLinux) · [X11 backend](LINUX-BACKEND.md).
+
+## macOS on Apple silicon
+
+Install Xcode with the Metal Toolchain component and keep at least 30 GiB free for bootstrap. From the checkout root, build and launch Workbench with AppKit and wgpu on Metal.
+
+```sh
+./gx bootstrap --example Workbench
+```
+
+Bootstrap downloads the pinned SDK and wgpu into `.tools/`. After closing Workbench, use the commands below to run the JIT app on the built-in Metal renderer or exercise the packaged Native AOT app.
+
+```sh
+GPX_RENDERER=metal ./gx run Workbench
+./gx smoke Workbench
+```
+
+The smoke test checks the app's self-test report and frames. Native AOT and both renderers ran on earlier private snapshots. [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
+
+## How the Counter view works
+
+[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The parts you will use in every app:
+
+```csharp
+public sealed record Increment : IAction;                       // an action (GPUI: actions!(counter, [Increment]))
+
+public sealed class Counter : IRender<Counter>                  // a view: state + Render
+{
+    readonly FocusHandle _focus;
+    public int Count { get; private set; }
+
+    public Counter(Window window, Context<Counter> cx)
+    {
+        _focus = cx.FocusHandle();
+        window.Focus(_focus);                                   // key bindings for "Counter" need focus inside this view
+    }
+
+    public IIntoElement Render(Window window, Context<Counter> cx) =>
+        Ui.Div()
+            .KeyContext("Counter").TrackFocus(_focus)
+            .OnAction(cx.Listener<Increment>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
+            .Flex().FlexCol().Gap4().SizeFull().JustifyCenter().ItemsCenter()
+            .Child(Count.ToString())
+            .Child(Ui.Div().Id("increment").Px4().Py2().RoundedMd().Bg(Colors.Rgb(0x313244))
+                .Hover(s => s.Bg(Colors.Rgb(0x45475a)))
+                .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
+                .Child("+"));
+}
+```
+
+The launcher creates the platform, registers key bindings and opens a window. The view and its `cx.Notify()` calls are shared. [Windows launcher](../examples/WorkbenchWin/Program.cs) · [Linux launcher](../examples/WorkbenchLinux/Program.cs) · [macOS launcher](../examples/Counter/Program.cs).
+
+## Test the view without a window
+
+Tests run on a deterministic headless platform (no window, no GPU) through `TestAppContext`. Copy the pattern from
+[`examples/CounterTests`](../examples/CounterTests): a console project with `GpxMacApp=false`, references to
+`Gpx.Platform.Headless` and `tests/Gpx.TestKit`, and the shared `Probe.cs` and `KeyHints.cs` example files.
+
+`Probe` is example code, not part of Gpx: it records an element's bounds while it paints, so a test can click it by name.
+The view under test has to wrap the element with it. In the Counter that is (examples/Counter/Counter.cs):
+```csharp
+.Child(Probe.Wrap("increment", Button("increment", "+", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(+1, cx)))))
+```
+Without the wrapper, `Probe.CenterOf("increment")` throws "probe 'increment' was not painted". Then tests look like:
+
+```csharp
+t.Test("clicking + twice counts 2", () =>
+{
+    using var cx = TestAppContext.New(new Size(360, 240));
+    var window = cx.OpenWindow((w, app) => app.New<Counter>(c => new Counter(w, c)));
+    cx.Draw();                                            // one frame, so hitboxes exist
+    cx.SimulateClick(Probe.CenterOf("increment"));        // Probe records an element's bounds while it paints
+    cx.SimulateClick(Probe.CenterOf("increment"));
+    Assert.Equal(2, window.Read(cx.App).Count);
+});
+```
+
+```sh
+./gx dotnet run --project examples/CounterTests
+```
+
+<details>
+<summary>Write and package a macOS example</summary>
+
+## Write a macOS app
+
+Create a folder under `examples/` with a project file and a `Program.cs`. Projects under `examples/` get the shared settings
+from [`examples/Directory.Build.props`](../examples/Directory.Build.props) / `.targets` (net11.0, osx-arm64, Native AOT, the Gpx
+references and the native shim), so the project file stays tiny.
+
+`examples/Hello/Hello.csproj`:
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Hello</AssemblyName>
+  </PropertyGroup>
+</Project>
+```
+
+`examples/Hello/Program.cs`:
+```csharp
+using Gpx;
+using Gpx.Components;
+using Gpx.Platform.Mac;
+using Gpx.Renderer.Wgpu;
+
+Renderers.Register(new WgpuRendererFactory());   // wgpu is the default renderer; GPX_RENDERER=metal picks the built-in Metal one
+Application.New(new MacPlatform()).Run(cx =>
+{
+    cx.OpenWindow(new WindowOptions { Title = "Hello", Bounds = new Bounds(200, 200, 420, 200) },
+        (window, cx) => cx.New<Hello>(cx => new Hello()));
+    cx.Activate(true);
+});
+
+sealed class Hello : IRender<Hello>
+{
+    int _clicks;
+
+    public IIntoElement Render(Window window, Context<Hello> cx) =>
+        Ui.Div().SizeFull().Flex().FlexCol().Gap3().P6().Bg(Colors.Rgb(0xffffff))
+            .Child(Ui.Div().TextXl().Child($"Hello from Gpx — clicked {_clicks} times"))
+            .Child(new Button("click", "Click me")
+                .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self._clicks++; cx.Notify(); })));
+}
+```
+
+Run it:
+```sh
+./gx run Hello
+```
+
+Iterate with hot reload:
+```sh
+./gx dev Hello
+```
+What applies on save (measured with this SDK on macOS):
+- Changes inside `Render`, handlers and helper methods: applied in place, usually within a quarter of a second.
+- New fields: applied, but views that already exist keep the default value (their initializers do not run). Restart to see them.
+- Code that already ran (`Main`, the `Run(cx => ...)` setup, `BindKeys`, constructors of existing views): applied but has no effect until you restart.
+- `native/` and shaders: not watched. Restart yourself.
+
+To restart: press **Ctrl+R** in the `./gx dev` terminal (dotnet watch prints the hint), or quit and run it again.
+
+## Package the macOS example
+
+```sh
+./gx publish Hello     # Native AOT; fails on any trim/AOT warning
+./gx package Hello     # Hello.app + DMG in artifacts/gx/package/
+```
+
+The published executable is a single arm64 Mach-O with no .NET runtime or JIT inside; see [DEV-LOOP.md](DEV-LOOP.md) for the
+checks `publish`/`package` run.
+
+</details>
+
+## Next
+- [API-GUIDE.md](API-GUIDE.md): "to do X, write Y" for entities, views, elements, styling, actions, focus, lists, custom elements and tests.
+- [STYLING.md](STYLING.md): the styling methods.
+- The other examples, in order: ActionsTodo (multi-window + shared state), CustomElementList (custom rendering), Showcase.

@@ -7,13 +7,16 @@ using static Gpx.Ui;
 
 namespace KitGalleryExample;
 
-/// <summary>Opens the command palette (bound to cmd-k in the KitGallery context).</summary>
+/// <summary>Opens the command palette (bound to cmd-k on macOS, ctrl-k elsewhere, in the KitGallery context).</summary>
 public sealed record OpenPalette : IAction;
 
 /// <summary>The gallery: one card per component group. All values are owned here and passed into Kit components.</summary>
 public sealed class GalleryView : IRender<GalleryView>
 {
     public static GalleryView? Current { get; private set; }
+
+    /// <summary>The palette button text (and accessible name), with the OpenPalette binding read from the keymap ("Search commands  ⌘K" on macOS).</summary>
+    public static string PaletteButtonLabel(App cx) => KeyDisplay.ForAction(cx, new OpenPalette()) is { } k ? "Search commands  " + k : "Search commands";
 
     /// <summary>Grid rows: 10,000 normally, 100,000 for GPX_BENCH=datagrid-scroll.</summary>
     public static readonly int RowCount = Environment.GetEnvironmentVariable("GPX_BENCH") == "datagrid-scroll" ? 100_000 : 10_000;
@@ -25,6 +28,7 @@ public sealed class GalleryView : IRender<GalleryView>
     public string Tab = "account", Plan = "pro";
     public string Status = "Ready.";
     public int DialogOpens;
+    internal readonly ScrollHandle BodyScroll = new();
     public readonly DataGridState<int> Grid = new();
     public readonly TreeState<string> Files = new();
     static readonly Dictionary<string, string[]> s_tree = new()
@@ -90,7 +94,7 @@ public sealed class GalleryView : IRender<GalleryView>
                 .Child(Div().TextSize(t.Typography.Lg).FontWeight(t.Typography.Semibold).Child("Gpx Kit"))
                 .Child(Div().TextColor(c.MutedForeground).Child("A starter component kit for Gpx: Base behaviors + styled components")))
             .Child(Div().Flex().FlexRow().ItemsCenter().Gap(16)
-                .Child(Kit.Button("Search commands  ⌘K").Outline().Small().Id("palette-button").OnClick((_, w, _) => { PaletteOpen = true; w.Refresh(); }))
+                .Child(Kit.Button(PaletteButtonLabel(cx)).Outline().Small().Id("palette-button").OnClick((_, w, _) => { PaletteOpen = true; w.Refresh(); }))
                 .Child(Probe.Wrap("dark-switch", Kit.Switch("dark", Dark).Label("Dark").OnChange((v, w, app) =>
                 {
                     Dark = v;
@@ -130,8 +134,8 @@ public sealed class GalleryView : IRender<GalleryView>
             Row(Probe.Wrap("open-dialog", Kit.Button("Open dialog").Outline().Id("open-dialog").OnClick((_, w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); })),
                 Probe.Wrap("file-menu", Kit.DropdownMenu("file-menu", "File").Variant(ButtonVariant.Outline).Items(
                     Kit.MenuLabel("File"),
-                    Kit.MenuItem("New file").Shortcut("cmd-n").OnSelect((w, _) => SetStatus("Menu: New file", w)),
-                    Kit.MenuItem("Open…").Shortcut("cmd-o").OnSelect((w, _) => SetStatus("Menu: Open", w)),
+                    Kit.MenuItem("New file").Shortcut("secondary-n").OnSelect((w, _) => SetStatus("Menu: New file", w)),
+                    Kit.MenuItem("Open…").Shortcut("secondary-o").OnSelect((w, _) => SetStatus("Menu: Open", w)),
                     Kit.MenuSeparator(),
                     Kit.MenuItem("Delete").Destructive().OnSelect((w, _) => SetStatus("Menu: Delete", w)))),
                 Kit.Popover("popover", "Popover").Variant(ButtonVariant.Outline).Content(() => Div().Flex().FlexCol().Gap(6).W(Length.Rems(14))
@@ -158,7 +162,7 @@ public sealed class GalleryView : IRender<GalleryView>
                 .Column("Role", k => _roles[k], col => col.Width(120))
                 .Column("Score", k => _scores[k].ToString(), col => col.Width(80).RightAligned())));
 
-        var body = Div().Id("scroll").Flex1().OverflowYScroll().P(Length.Rems(1.5f))
+        var body = Div().Id("scroll").Flex1().OverflowYScroll().TrackScroll(BodyScroll).P(Length.Rems(1.5f))
             .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree))
                 .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid)));

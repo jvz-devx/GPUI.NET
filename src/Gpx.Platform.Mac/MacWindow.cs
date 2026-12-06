@@ -12,6 +12,7 @@ namespace Gpx.Platform.Mac;
 public sealed unsafe partial class MacWindow : IPlatformWindow
 {
     readonly MacPlatform _platform;
+    readonly WindowOptions _options;
     readonly SceneSubmit _submit = new();
     MetalSurfaceHost? _surfaces;
     GCHandle _self;
@@ -27,6 +28,8 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     internal MacWindow(MacPlatform platform, WindowOptions o)
     {
         _platform = platform;
+        _stateOps = platform.WindowStateOps;
+        _options = o;
         _self = GCHandle.Alloc(this);
         Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
         var ctx = MetalContext.Shared;
@@ -37,7 +40,8 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             X = o.Bounds?.Left ?? 0, Y = o.Bounds?.Top ?? 0, W = o.Bounds?.Width ?? 0, H = o.Bounds?.Height ?? 0,
             MinW = o.MinSize?.Width ?? 0, MinH = o.MinSize?.Height ?? 0,
             Focus = o.Focus ? 1 : 0, Show = o.Show ? 1 : 0, Resizable = o.Resizable ? 1 : 0, Movable = o.Movable ? 1 : 0,
-            Kind = o.Kind switch { WindowKind.PopUp => 1, WindowKind.Floating => 2, _ => 0 },
+            Kind = o.Kind switch { WindowKind.PopUp => 1, WindowKind.Floating => 2, WindowKind.Dialog => 3, _ => 0 },
+            UseP3 = o.UseDisplayP3 ? 1 : 0,
             Appearance = (int)o.WindowBackground,
             TitlebarTransparent = o.Titlebar?.AppearsTransparent == true ? 1 : 0,
             HasTraffic = o.Titlebar?.TrafficLightPosition is null ? 0 : 1,
@@ -45,6 +49,8 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             BgR = o.BackgroundColor.R, BgG = o.BackgroundColor.G, BgB = o.BackgroundColor.B, BgA = o.BackgroundColor.A,
             Renderer = lane switch { Lane.External => 2, Lane.Metal when ctx is not null => 0, _ => 1 },
             Background = platform.Background ? 1 : 0,
+            AppOwnsTitlebarDrag = o.AppOwnsTitlebarDrag ? 1 : 0,
+            SheetParent = o.Kind == WindowKind.Dialog && platform.MainWindowForSheets is { _closed: false, _native: not 0 } main ? main._native : 0,
         };
         _rendererName = opts.Renderer == 0 ? "metal" : "coregraphics";
         fixed (char* t = o.Title)
@@ -70,7 +76,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         if (_external is null) { _surfaces = new MetalSurfaceHost(_rendererName == "metal" ? ctx : null); MacDiagnostics.EmitDiagOnce(RendererInfo); }   // the wgpu renderer prints its own GPX_DIAG line
     }
 
-    // PARITY 2.1.6 (A2; B's WindowOptions fields, internal design notes). Behavior mirrors gpui_macos window.rs
+    // PARITY 2.1.6 (A2; B's WindowOptions fields, coord/issues/B-window-options-2-1-6.md). Behavior mirrors gpui_macos window.rs
     // (is_minimizable → style mask, tabbing_identifier → NSWindow tabbing, display_id → centered on that screen, WindowBounds::Maximized /
     // Fullscreen → zoom / toggleFullScreen: after opening with Bounds as the restore frame). AppId and Decorations are Linux hints: ignored here.
     void ApplyStartOptions(MacPlatform platform, WindowOptions o)
@@ -87,11 +93,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
                 break;
             }
         }
-        switch (o.StartState)
-        {
-            case WindowStartState.Maximized: if (!IsMaximized) Zoom(); break;
-            case WindowStartState.Fullscreen: if (o.Show) ToggleFullscreen(); break;   // needs an on-screen window; animates into its own Space
-        }
+        if (o.StartState == WindowStartState.Maximized && !IsMaximized) Zoom();
     }
 
     enum Lane { Metal, CoreGraphics, External }
@@ -212,6 +214,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         get
         {
             if (_closed || _native == 0) return ScreenBounds;
+            if (_simpleFullscreen is { } simple) return simple.Bounds;   // M5: upstream window_bounds → the bounds before simple fullscreen
             GpxRect r;
             return N.gpx_window_restore_content(_native, &r) != 0 ? B(r) : ScreenBounds;
         }
@@ -225,11 +228,18 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     /// <summary>The window can enter native fullscreen (normal, resizable windows).</summary>
     public bool CanFullscreen => State().CanFullscreen != 0;
     /// <summary>Native macOS fullscreen (own Space, animated). Asynchronous: IsFullscreen flips when the transition ends.</summary>
-    public void ToggleFullscreen() { if (!_closed && _native != 0) N.gpx_window_toggle_fullscreen(_native); }
+    public void ToggleFullscreen()
+    {
+        if (_closed || _native == 0) return;
+        _platform.Dispatcher.DispatchOnMainThread(() =>
+        {
+            if (!_closed && _native != 0) _stateOps.ToggleFullscreen(this);
+        });
+    }
     /// <inheritdoc/>
     public bool IsMinimized => State().Minimized != 0;
     /// <inheritdoc/>
-    public bool IsMaximized => State().Zoomed != 0;
+    public bool IsMaximized => !IsSimpleFullscreen && State().Zoomed != 0;
     /// <inheritdoc/>
     public bool IsVisible => State().Visible != 0;
     /// <inheritdoc/>
@@ -262,6 +272,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     {
         InputHandler = handler;
         if (_native != 0) N.gpx_window_set_ime_enabled(_native, handler is not null ? 1 : 0);
+        SetSecureTextFocus(handler?.IsSecure == true);   // core signal (lane C3): secure event input while a password field has focus
     }
 
     /// <inheritdoc/>
@@ -323,6 +334,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     {
         if (_external is not null) { var e = _external; _external = null; e.Dispose(); }   // before the layer goes away
         _surfaces?.Dispose(); _surfaces = null;
+        LeaveSimpleFullscreenOnClose();
         CancelPrompt();   // before the window (the sheet's parent) goes
         if (_native != 0)
         {
@@ -346,14 +358,16 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         OnResize?.Invoke(_size, scale);
     }
 
-    internal void HandleActive(bool active) { _active = active; OnActiveStatusChange?.Invoke(active); }
+    internal void HandleActive(bool active) { _active = active; _platform.UpdateSecureEventInput(); OnActiveStatusChange?.Invoke(active); }
     internal bool HandleShouldClose() => OnShouldClose?.Invoke() ?? true;
 
     internal void HandleClosed()
     {
         if (_closed) return;
         _closed = true;
+        _platform.UpdateSecureEventInput();   // M3: a closed window gives up secure event input
         CancelPrompt();
+        LeaveSimpleFullscreenOnClose();       // M5: upstream close_window gives back the presentation options
         OnClose?.Invoke();
     }
 

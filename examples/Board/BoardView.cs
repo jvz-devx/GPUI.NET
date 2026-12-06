@@ -91,7 +91,7 @@ public sealed class BoardView : IRender<BoardView>
             .Child(Probe.Wrap("header", Ui.Div().Px4().Pt4().Flex().Gap3().ItemsCenter()
                 .Child(Ui.Div().TextLg().Child("Board"))
                 .Child(Ui.Div().TextSm().TextColor(Colors.Rgb(0x64748b))
-                    .Child("Drag a card to another column, or click it and press ⌘→ / ⌘←"))))
+                    .Child($"Drag a card to another column, or click it and press {Gpx.ComponentKit.KeyDisplay.ForAction(cx, new MoveCardRight())} / {Gpx.ComponentKit.KeyDisplay.ForAction(cx, new MoveCardLeft())}"))))
             .Child(board);
     }
 }

@@ -32,6 +32,8 @@ public sealed class Application
         _core.Platform.Run(() =>
         {
             SynchronizationContext.SetSynchronizationContext(_core.SyncContext);
+            // Some platforms report displays only once their run loop started (GPUI: Application::run calls displays_changed first).
+            _core.Batch(_core.DisplaysChanged);
             _core.Batch(() => onFinishLaunching(_core.Root));
         });
         _core.Shutdown();

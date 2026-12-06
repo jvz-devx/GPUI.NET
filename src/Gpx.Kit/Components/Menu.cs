@@ -15,7 +15,7 @@ public enum MenuItemKind
     Label,
 }
 
-/// <summary>An entry of a menu or command list: <c>Kit.MenuItem("Copy").Shortcut("cmd-c").OnSelect((w, cx) =&gt; ...)</c>.</summary>
+/// <summary>An entry of a menu or command list: <c>Kit.MenuItem("Copy").Shortcut("secondary-c").OnSelect((w, cx) =&gt; ...)</c>.</summary>
 public sealed class MenuItem
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
@@ -24,7 +24,7 @@ public sealed class MenuItem
     public MenuItemKind Kind { get; }
     /// <summary>Label text.</summary>
     public string Text { get; }
-    /// <summary>Shortcut shown on the right (display only), e.g. "cmd-s" (rendered as ⌘S).</summary>
+    /// <summary>Shortcut shown on the right (display only), in binding syntax, e.g. "secondary-s" (⌘S on macOS, Ctrl+S on Windows; see <see cref="KeyDisplay"/>).</summary>
     public string? ShortcutText { get; private set; }
     /// <summary>Whether the item is disabled.</summary>
     public bool IsDisabled { get; private set; }
@@ -55,32 +55,111 @@ public sealed class MenuItem
     internal bool Selectable => Kind == MenuItemKind.Item && !IsDisabled;
 }
 
-/// <summary>Formats key bindings for display (macOS glyphs).</summary>
+/// <summary>The operating system whose conventions <see cref="KeyDisplay"/> follows when it shows a key binding.</summary>
+public enum KeyDisplayOs
+{
+    /// <summary>macOS: modifier glyphs in menu order ⌃⌥⇧⌘ and key glyphs (↩ ⌫ ⇥ ←), strokes separated by a space ("⇧⌘P").</summary>
+    MacOS,
+    /// <summary>Windows: the Win32 menu wording, "Ctrl+Shift+P"; the platform modifier is the Windows key ("Win"); strokes ", ".</summary>
+    Windows,
+    /// <summary>Linux and other desktops, as upstream GPUI displays a keystroke there: "ctrl-shift-P", super as "❖".</summary>
+    Linux,
+}
+
+/// <summary>
+/// Formats key bindings for display in the conventions of an operating system (upstream: Keystroke's display with an explicit
+/// OperatingSystem in crates/gpui/src/platform/keystroke.rs). Kit menus, the command palette and examples show shortcuts through
+/// this, so a Windows or Linux build never shows macOS glyphs. <see cref="Os"/> defaults to the host and can be set for tests.
+/// </summary>
 public static class KeyDisplay
 {
-    /// <summary>"cmd-shift-p" → "⇧⌘P"; multi-stroke "cmd-k cmd-s" → "⌘K ⌘S".</summary>
-    public static string Format(string keystrokes)
+    /// <summary>The operating system this process runs on.</summary>
+    public static KeyDisplayOs HostOs { get; } =
+        OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst() ? KeyDisplayOs.MacOS
+        : OperatingSystem.IsWindows() ? KeyDisplayOs.Windows
+        : KeyDisplayOs.Linux;
+
+    /// <summary>The conventions <see cref="Format(string)"/>, <see cref="ForAction(App, IAction)"/> and Kit components use
+    /// (default <see cref="HostOs"/>). Set it to render another OS's labels, e.g. in portable tests; restore it afterwards.</summary>
+    public static KeyDisplayOs Os { get; set; } = HostOs;
+
+    /// <summary>Formats binding syntax for <see cref="Os"/>: "cmd-shift-p" → "⇧⌘P" on macOS, "ctrl-shift-p" → "Ctrl+Shift+P" on
+    /// Windows, "ctrl-shift-P" on Linux. Multi-stroke "cmd-k cmd-s" → "⌘K ⌘S" (macOS). GPUI's "secondary-" is resolved for that OS:
+    /// "secondary-s" → "⌘S" on macOS, "Ctrl+S" on Windows, "ctrl-S" on Linux.</summary>
+    public static string Format(string keystrokes) => Format(keystrokes, Os);
+
+    /// <summary>Formats binding syntax (strokes separated by spaces) in the conventions of os; empty for null or blank.</summary>
+    public static string Format(string? keystrokes, KeyDisplayOs os)
     {
+        if (string.IsNullOrWhiteSpace(keystrokes)) return "";
         var parts = new List<string>();
         foreach (var stroke in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            var k = Keystroke.Parse(stroke);
-            var s = "";
-            if (k.Modifiers.Control) s += "⌃";
-            if (k.Modifiers.Alt) s += "⌥";
-            if (k.Modifiers.Shift) s += "⇧";
-            if (k.Modifiers.Platform) s += "⌘";
-            s += k.Key switch
+            var k = Keystroke.Parse(stroke, secondaryIsPlatform: os == KeyDisplayOs.MacOS);   // "secondary-" as that OS binds it
+            parts.Add(os switch
             {
-                "enter" => "↩", "escape" => "Esc", "backspace" => "⌫", "delete" => "⌦", "tab" => "⇥", "space" => "Space",
-                "up" => "↑", "down" => "↓", "left" => "←", "right" => "→",
-                { Length: 1 } one => one.ToUpperInvariant(),
-                var other => char.ToUpperInvariant(other[0]) + other[1..],
-            };
-            parts.Add(s);
+                KeyDisplayOs.MacOS => MacStroke(k),
+                KeyDisplayOs.Windows => WindowsStroke(k),
+                _ => LinuxStroke(k),
+            });
         }
-        return string.Join(" ", parts);
+        return string.Join(os == KeyDisplayOs.Windows ? ", " : " ", parts);
     }
+
+    // macOS: the order AppKit menus use (⌃⌥⇧⌘), so Kit menus match the native menu bar.
+    static string MacStroke(Keystroke k)
+    {
+        var s = "";
+        if (k.Modifiers.Control) s += "⌃";
+        if (k.Modifiers.Alt) s += "⌥";
+        if (k.Modifiers.Shift) s += "⇧";
+        if (k.Modifiers.Platform) s += "⌘";
+        return s + k.Key switch
+        {
+            "enter" => "↩", "escape" => "Esc", "backspace" => "⌫", "delete" => "⌦", "tab" => "⇥", "space" => "Space",
+            "up" => "↑", "down" => "↓", "left" => "←", "right" => "→",
+            _ => TitleKey(k.Key),
+        };
+    }
+
+    // Windows: the same words as the native Win32 menu text (Gpx.Platform.Windows WindowsKeyDisplay): Ctrl, Alt, Win, Shift, Fn.
+    static string WindowsStroke(Keystroke k)
+    {
+        var parts = new List<string>(5);
+        if (k.Modifiers.Control) parts.Add("Ctrl");
+        if (k.Modifiers.Alt) parts.Add("Alt");
+        if (k.Modifiers.Platform) parts.Add("Win");
+        if (k.Modifiers.Shift) parts.Add("Shift");
+        if (k.Modifiers.Function) parts.Add("Fn");
+        parts.Add(k.Key switch
+        {
+            "enter" => "Enter", "escape" => "Esc", "backspace" => "Backspace", "delete" => "Del", "insert" => "Ins", "tab" => "Tab",
+            "space" => "Space", "left" => "Left", "right" => "Right", "up" => "Up", "down" => "Down", "home" => "Home", "end" => "End",
+            "pageup" => "PgUp", "pagedown" => "PgDn",
+            ['f', .. var n] when n.Length is 1 or 2 && n.All(char.IsAsciiDigit) => "F" + n,
+            _ => TitleKey(k.Key),
+        });
+        return string.Join("+", parts);
+    }
+
+    // Linux: upstream's display for non-macOS hosts: word prefixes "ctrl-", "alt-", super as "❖", "shift-"; a one-character key
+    // upper-cased, named keys as written ("enter", "f5").
+    static string LinuxStroke(Keystroke k)
+    {
+        var s = "";
+        if (k.Modifiers.Control) s += "ctrl-";
+        if (k.Modifiers.Alt) s += "alt-";
+        if (k.Modifiers.Platform) s += "❖";
+        if (k.Modifiers.Shift) s += "shift-";
+        return s + (k.Key.Length == 1 ? k.Key.ToUpperInvariant() : k.Key);
+    }
+
+    static string TitleKey(string key) => key.Length switch
+    {
+        0 => "",
+        1 => key.ToUpperInvariant(),
+        _ => char.ToUpperInvariant(key[0]) + key[1..],
+    };
 
     /// <summary>The first binding of action in binding syntax ("cmd-s", "cmd-k cmd-s"), or null (for AriaKeyShortcuts).</summary>
     public static string? BindingFor(App cx, IAction action)
@@ -90,13 +169,12 @@ public static class KeyDisplay
         return null;
     }
 
-    /// <summary>The display text of the first binding of action in the app's keymap, or null.</summary>
-    public static string? ForAction(App cx, IAction action)
-    {
-        foreach (var b in cx.Keymap.BindingsForAction(action))
-            return string.Join(" ", b.Keystrokes.Select(k => Format(k.ToString())));
-        return null;
-    }
+    /// <summary>The display text (for <see cref="Os"/>) of the first binding of action in the app's keymap, or null.</summary>
+    public static string? ForAction(App cx, IAction action) => ForAction(cx, action, Os);
+
+    /// <summary>The display text (for os) of the first binding of action in the app's keymap, or null.</summary>
+    public static string? ForAction(App cx, IAction action, KeyDisplayOs os) =>
+        BindingFor(cx, action) is { } binding ? Format(binding, os) : null;
 }
 
 /// <summary>Retained open/highlight state of a menu.</summary>

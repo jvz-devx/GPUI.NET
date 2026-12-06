@@ -50,7 +50,7 @@ public sealed class Counter : IRender<Counter>
                 // Probe.Wrap only records the button's bounds so the self-test/unit test can click it; it draws nothing.
                 .Child(Probe.Wrap("decrement", Button("decrement", "−", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(-1, cx)))))
                 .Child(Probe.Wrap("increment", Button("increment", "+", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(+1, cx))))))
-            .Child(Ui.Div().TextSm().TextColor(Theme.Muted).Child("↑/↓ or click · cmd-0 resets"));
+            .Child(Ui.Div().TextSm().TextColor(Theme.Muted).Child($"↑/↓ or click · {Gpx.Examples.KeyHints.For(cx, new Reset())} resets"));   // "cmd-0" on macOS, "ctrl-0" elsewhere
     }
 
     // A tiny reusable piece of UI is just a method that returns an element (GPUI: a fn returning Stateful<Div>).

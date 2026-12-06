@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />   <!-- lane C3: Kit secure TextField drives secure event input -->
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
   </ItemGroup>
   <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />

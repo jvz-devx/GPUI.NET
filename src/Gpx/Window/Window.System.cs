@@ -76,4 +76,97 @@ public sealed partial class Window
         MarkDirty(InvalidationKind.Appearance, null, a.ToString());
         RunObservers(_appearanceObservers);
     }
+
+    // ---------------- M2 window chrome (lead; GPUI window.rs @7c643f45). Forwarders to IPlatformWindow; see docs/WINDOW-CHROME.md.
+    readonly List<SubEntry> _visibilityObservers = new();
+    bool _visibilityWired;
+    readonly List<SubEntry> _tabActionObservers = new();
+    bool _tabActionWired;
+    SystemWindowTabAction _lastTabAction;
+
+    /// <summary>The window title as the platform has it (GPUI: window_title).</summary>
+    public string WindowTitle() => PlatformWindow.Title;
+    /// <summary>The user can resize this window (GPUI: is_resizable).</summary>
+    public bool IsResizable => PlatformWindow.IsResizable;
+    /// <summary>The user can minimize this window (GPUI: is_minimizable).</summary>
+    public bool IsMinimizable => PlatformWindow.IsMinimizable;
+    /// <summary>Whether this window owns the mouse (GPUI: is_window_hovered). On macOS this is IsActive, as upstream.</summary>
+    public bool IsWindowHovered => IsActive;
+    /// <summary>Sets the file this window represents, or null (GPUI: set_document_path; macOS: proxy icon and AXDocument).</summary>
+    public void SetDocumentPath(string? path) => PlatformWindow.SetDocumentPath(path);
+    /// <summary>The file this window represents, or null.</summary>
+    public string? DocumentPath => PlatformWindow.DocumentPath;
+    /// <summary>Performs the system titlebar double-click action for this window (GPUI: titlebar_double_click). For custom titlebars:
+    /// call it from the titlebar's double-click handler.</summary>
+    public void TitlebarDoubleClick() => PlatformWindow.TitlebarDoubleClick(IsResizable, IsMinimizable);
+    /// <summary>Moves the macOS window buttons to position, window px from the top-left (GPUI: set_traffic_light_position).</summary>
+    public void SetTrafficLightPosition(Point position) => PlatformWindow.SetTrafficLightPosition(position);
+    /// <summary>Shows or hides the native titlebar and its buttons (GPUI: set_native_titlebar_visibility).</summary>
+    public void SetNativeTitlebarVisibility(bool visible) => PlatformWindow.SetNativeTitlebarVisible(visible);
+    /// <summary>Window controls the platform supports (GPUI: window_controls).</summary>
+    public WindowControls WindowControls() => PlatformWindow.WindowControls;
+    /// <summary>The decorations the window has (GPUI: window_decorations). macOS: always Server.</summary>
+    public Decorations WindowDecorations() => PlatformWindow.Decorations;
+    /// <summary>Asks for server- or client-side decorations (GPUI: request_decorations; X11/Wayland, ignored on macOS).</summary>
+    public void RequestDecorations(WindowDecorations decorations) => PlatformWindow.RequestDecorations(decorations);
+    /// <summary>Asks the OS to draw attention to this window when it is not active (GPUI: request_attention).</summary>
+    public void RequestAttention() => PlatformWindow.RequestAttention();
+    /// <summary>Whether the platform presents this window's frames (GPUI: visibility).</summary>
+    public WindowVisibility Visibility => PlatformWindow.Visibility;
+    /// <summary>Whether frames drawn for this window are shown (GPUI: is_visible). Not the shown/hidden state: a covered or minimized
+    /// window is not visible here.</summary>
+    public bool IsVisible => Visibility == WindowVisibility.Visible;
+    /// <summary>Calls f with the new visibility after it changed (GPUI: observe_window_visibility).</summary>
+    public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
+    {
+        if (!_visibilityWired)
+        {
+            _visibilityWired = true;
+            PlatformWindow.OnVisibilityChange = _ => _core.Batch(() => { if (!IsClosed) RunObservers(_visibilityObservers); });
+        }
+        return AddObs(_visibilityObservers, (w, app) => f(w.Visibility, w, app));
+    }
+    /// <summary>The windows in this window's native tab group with their titles, in tab order (GPUI: tabbed_windows); null when the
+    /// platform has no native tabs. Platform windows Gpx did not open are skipped.</summary>
+    public IReadOnlyList<SystemWindowTab>? TabbedWindows()
+    {
+        if (PlatformWindow.TabbedWindows is not { } tabs) return null;
+        var result = new List<SystemWindowTab>(tabs.Count);
+        foreach (var pw in tabs)
+            foreach (var w in _core.Windows)
+                if (ReferenceEquals(w.PlatformWindow, pw)) { result.Add(new SystemWindowTab(pw.Title, w.Handle)); break; }
+        return result;
+    }
+    /// <summary>Whether the native tab bar is shown (GPUI: tab_bar_visible).</summary>
+    public bool TabBarVisible => PlatformWindow.TabBarVisible;
+    /// <summary>Merges every window with the same tabbing identifier into this window's tabs (GPUI: merge_all_windows).</summary>
+    public void MergeAllWindows() => PlatformWindow.MergeAllWindows();
+    /// <summary>Moves this window's tab into its own window (GPUI: move_tab_to_new_window).</summary>
+    public void MoveTabToNewWindow() => PlatformWindow.MoveTabToNewWindow();
+    /// <summary>Shows or hides the native tab overview (GPUI: toggle_window_tab_overview).</summary>
+    public void ToggleWindowTabOverview() => PlatformWindow.ToggleWindowTabOverview();
+    /// <summary>Sets the native tabbing identifier, or null to turn automatic tabbing off (GPUI: set_tabbing_identifier).</summary>
+    public void SetTabbingIdentifier(string? identifier) => PlatformWindow.SetTabbingIdentifier(identifier);
+    /// <summary>The window's native restorable state as an opaque blob, or null (GPUI: native_window_state).</summary>
+    public byte[]? NativeWindowState() => PlatformWindow.NativeWindowState();
+    /// <summary>Restores a blob from NativeWindowState (GPUI: restore_native_window_state).</summary>
+    public void RestoreNativeWindowState(ReadOnlySpan<byte> state) => PlatformWindow.RestoreNativeWindowState(state);
+    /// <summary>Calls f after the system performed a native tab action on this window: Window menu Move Tab to New Window, Merge All
+    /// Windows, Show Next/Previous Tab, or Show/Hide Tab Bar (GPUI: the platform window's on_move_tab_to_new_window, on_merge_all_windows,
+    /// on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar). Upstream feeds these into its app-wide SystemWindowTabController;
+    /// Gpx reports them to the app (no tab controller yet). Lane M.</summary>
+    public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
+    {
+        if (!_tabActionWired)
+        {
+            _tabActionWired = true;
+            PlatformWindow.OnSystemWindowTabAction = a => _core.Batch(() => { if (!IsClosed) { _lastTabAction = a; RunObservers(_tabActionObservers); } });
+        }
+        return AddObs(_tabActionObservers, (w, app) => f(w._lastTabAction, w, app));
+    }
 }
+
+/// <summary>One native tab (GPUI: SystemWindowTab): its title and the Gpx window.</summary>
+/// <param name="Title">The tab's title.</param>
+/// <param name="Handle">The window shown in that tab.</param>
+public sealed record SystemWindowTab(string Title, AnyWindowHandle Handle);

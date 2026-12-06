@@ -54,8 +54,17 @@ public sealed partial class Window
         _scale = platformWindow.ScaleFactor;
         _appearance = platformWindow.Appearance;
         platformWindow.OnRequestFrame = OnPlatformRequestFrame;
-        platformWindow.OnInput = e => core.Batch(() => IsClosed ? DispatchEventResult.Unhandled : DispatchInputTracked(e, core.Root));
-        platformWindow.OnActiveStatusChange = active => core.Batch(() => { if (!IsClosed) { if (active) StackSeq = ++core.StackCounter; OnWindowActivationChanged(active, core.Root); MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive"); RunObservers(_activationObservers); } });
+        platformWindow.OnInput = DispatchInputThrottled;
+        platformWindow.OnActiveStatusChange = active => core.Batch(() =>
+        {
+            if (IsClosed) return;
+            if (active) { StackSeq = ++core.StackCounter; core.WindowTabs.WindowActivated(this); }
+            OnWindowActivationChanged(active, core.Root);
+            MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
+            RunObservers(_activationObservers);
+            if (active) core.WindowTabs.UpdateLastActive(Id);
+            RetryDeferredFrameNow();   // the inactive-window limit may no longer apply
+        });
         platformWindow.OnMoved = () => core.Batch(() => { if (!IsClosed) RunObservers(_boundsObservers); });
         platformWindow.OnResize = (size, scale) => core.Batch(() => { if (IsClosed) return; _viewport = size; _scale = scale; MarkDirty(InvalidationKind.Resize, null, $"{size.Width}x{size.Height}@{scale}"); RunObservers(_boundsObservers); });
         platformWindow.OnShouldClose = () => core.Batch(() => _shouldClose?.Invoke(this, core.Root) ?? true);
@@ -68,7 +77,9 @@ public sealed partial class Window
         var pw = core.Platform.OpenWindow(options);
         var window = new Window(core, pw, new WindowId(core.NextWindowId()));
         window._scene.ClearColor = options.BackgroundColor;
+        window.InitFrameThrottle(options);
         core.Windows.Add(window);
+        core.WindowTabs.WindowOpened(window);
         var prev = core.BuildingWindow;
         core.BuildingWindow = window;
         Entity<V> root;
@@ -91,6 +102,13 @@ public sealed partial class Window
     public bool IsFullscreen => PlatformWindow.IsFullscreen;
     /// <summary>Toggles fullscreen (GPUI: toggle_fullscreen). No-op on platforms without fullscreen support.</summary>
     public void ToggleFullscreen() => PlatformWindow.ToggleFullscreen();
+    /// <summary>Whether the window is in simple (borderless) fullscreen, covering the whole screen including the menu bar (GPUI:
+    /// is_simple_fullscreen). Always false on platforms other than macOS. Added by lane M5.</summary>
+    public bool IsSimpleFullscreen => PlatformWindow.IsSimpleFullscreen;
+    /// <summary>Toggles simple (borderless) fullscreen (GPUI: toggle_simple_fullscreen): the window covers its whole screen including the
+    /// menu bar and the area around a notch, without moving to its own Space as <see cref="ToggleFullscreen"/> does. macOS only; applied
+    /// on the next run-loop turn; ignored while the window is in native fullscreen. Added by lane M5.</summary>
+    public void ToggleSimpleFullscreen() => PlatformWindow.ToggleSimpleFullscreen();
     /// <summary>Content size in logical px.</summary>
     public Size ViewportSize => _viewport;
     /// <summary>Device pixels per logical pixel.</summary>
@@ -119,7 +137,7 @@ public sealed partial class Window
     public EntityId? CurrentView => _viewStack.Count > 0 ? _viewStack[^1] : null;
 
     /// <summary>Sets the title bar text (GPUI: set_window_title).</summary>
-    public void SetTitle(string title) => PlatformWindow.SetTitle(title);
+    public void SetTitle(string title) { PlatformWindow.SetTitle(title); _core.WindowTabs.UpdateTabTitle(Id, title); }
     /// <summary>Brings the window to front and makes it key (GPUI: activate_window).</summary>
     public void Activate() => PlatformWindow.Activate();
     /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
@@ -165,7 +183,7 @@ public sealed partial class Window
     /// </summary>
     public void RefreshPaint()
     {
-        if (!IsClosed) _paintRequested = true; // a full frame that absorbs this request must not replay cached views
+        if (!IsClosed) { _paintRequested = true; NoteInvalidation(); } // a full frame that absorbs this request must not replay cached views
         if (_reasons is not null && !IsClosed) Invalidated(InvalidationKind.RefreshPaint);
         if (IsClosed || _dirty || _paintDirty) return;
         _paintDirty = true;
@@ -177,6 +195,7 @@ public sealed partial class Window
     public void RequestAnimationFrame()
     {
         if (IsClosed) return;
+        NoteInvalidation();
         if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, null);
         if (CurrentView is { } view) MarkViewDirty(view); // GPUI: request_animation_frame notifies the current view (cached views re-render)
         if (_animationFramePending) return;
@@ -189,6 +208,7 @@ public sealed partial class Window
     internal void MarkDirty(InvalidationKind kind = InvalidationKind.Refresh, EntityId? entity = null, string? detail = null)
     {
         if (IsClosed) return;
+        NoteInvalidation();
         if (_reasons is not null) Invalidated(kind, entity, detail);
         if (kind is not (InvalidationKind.EntityNotified or InvalidationKind.AnimationFrame or InvalidationKind.NextFrame)) _refreshAll = true;
         if (_dirty && FrameCount > 0) return;
@@ -214,6 +234,7 @@ public sealed partial class Window
         if (IsClosed) return;
         IsClosed = true;
         _core.Windows.Remove(this);
+        _core.WindowTabs.RemoveTab(Id);
         ClosePrompt();
         for (int i = OwnedEntities.Count - 1; i >= 0; i--)
             if (i < OwnedEntities.Count) _core.ReleaseEntity(OwnedEntities[i]);
@@ -230,7 +251,10 @@ public sealed partial class Window
     {
         if (IsClosed) return;
         if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
+        // Idle ticks neither take a frame slot nor arm a retry: only frames with work are limited (GPUI: has_frame_demand).
         if (!_dirty && !_paintDirty && !options.ForceRender && _nextFrameCallbacks.Count == 0) return;
+        // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
+        if (DeferFrameForThrottle(mandatory: options.ForceRender)) return;
         if (options.ForceRender && _reasons is not null) Invalidated(InvalidationKind.Forced);
         Draw(paintOnly: !_dirty && !options.ForceRender && _nextFrameCallbacks.Count == 0);
     }
@@ -686,6 +710,8 @@ public sealed partial class WindowDiagnostics
     public long PaintPasses { get; internal set; }
     /// <summary>Frames that reused the previous layout.</summary>
     public long PaintOnlyFrames { get; internal set; }
+    /// <summary>Frame requests with pending work that waited for the window's frame-rate limit (see Window.MinimumFrameInterval).</summary>
+    public long ThrottledFrames { get; internal set; }
     /// <summary>Layout nodes in the last full frame (including nested roots such as list items).</summary>
     public int LayoutNodes { get; internal set; }
     /// <summary>Element states (WithElementState entries) kept after the last frame. Bounded by what is on screen: states of

@@ -1,0 +1,196 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.Platform.Windows
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.Platform.Windows.Accessibility.WindowsAccessibility
+  decl public sealed class : System.IDisposable
+  method public void Dispose()
+  property public Gpx.AccessibilityTree Tree { get; }
+  property public int ElementsDisconnected { get; }
+  property public int EventsRaised { get; }
+  property public int RootRequests { get; }
+Gpx.Platform.Windows.Interop.WindowsApiException
+  decl public sealed class : System.Exception
+  ctor public WindowsApiException(string operation, int hresult)
+  property public int HResult32 { get; }
+  property public string Operation { get; }
+Gpx.Platform.Windows.Rendering.SoftwareGdiRenderer
+  decl public sealed class : Gpx.IRenderer, System.IDisposable
+  ctor public SoftwareGdiRenderer(nint hwnd, string reason)
+  method public Gpx.RgbaImage Capture()
+  method public void Dispose()
+  method public void Draw(Gpx.Scene scene)
+  method public void Present()
+  method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
+  property public Gpx.IPlatformAtlas Atlas { get; }
+  property public Gpx.RendererInfo Info { get; }
+Gpx.Platform.Windows.Rendering.WindowsPresentFacts
+  decl public readonly struct : System.IEquatable<Gpx.Platform.Windows.Rendering.WindowsPresentFacts>
+  ctor public WindowsPresentFacts(bool WindowAlive, bool WindowStationVisible, int? SessionConnectState, string ForcedBlock)
+  method public bool Equals(Gpx.Platform.Windows.Rendering.WindowsPresentFacts other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Platform.Windows.Rendering.WindowsPresentFacts left, Gpx.Platform.Windows.Rendering.WindowsPresentFacts right)
+  method public static bool op_Inequality(Gpx.Platform.Windows.Rendering.WindowsPresentFacts left, Gpx.Platform.Windows.Rendering.WindowsPresentFacts right)
+  method public void Deconstruct(out bool WindowAlive, out bool WindowStationVisible, out int? SessionConnectState, out string ForcedBlock)
+  property public bool WindowAlive { get; init; }
+  property public bool WindowStationVisible { get; init; }
+  property public int? SessionConnectState { get; init; }
+  property public string ForcedBlock { get; init; }
+Gpx.Platform.Windows.Rendering.WindowsPresentGate
+  decl public sealed class
+  ctor public WindowsPresentGate(System.Func<Gpx.Platform.Windows.Rendering.WindowsPresentFacts> facts, System.Func<string> recoveryProbe = default, System.Func<long> clockMs = default)
+  field public const string ForceBlockVariable = "GPX_WINDOWS_FORCE_PRESENT_BLOCK"
+  method public static Gpx.Platform.Windows.Rendering.WindowsPresentGate ForWindow(nint hwnd)
+  method public static string ConnectStateName(int state)
+  method public static string Decide(Gpx.Platform.Windows.Rendering.WindowsPresentFacts f)
+  method public static string ForcedBlockFromEnvironment()
+  method public string Check()
+  property public long Blocks { get; }
+  property public long ProbeRuns { get; }
+  property public long Reopens { get; }
+  property public string Reason { get; }
+Gpx.Platform.Windows.Text.DirectWriteTextSystem
+  decl public sealed class : Gpx.IPlatformTextSystem, System.IDisposable
+  ctor public DirectWriteTextSystem()
+  field public const string SystemUiFamily = "Segoe UI"
+  method public Gpx.FontFeatures FeaturesOf(Gpx.FontId id)
+  method public Gpx.FontId ResolveFont(Gpx.Font font)
+  method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
+  method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
+  method public Gpx.IntBounds GlyphRasterBounds(ref Gpx.RenderGlyphParams p)
+  method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
+  method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
+  method public System.ValueTuple<string, Gpx.FontWeight, Gpx.FontStyle, bool> Describe(Gpx.FontId id)
+  method public bool IsCustomFont(Gpx.FontId id)
+  method public byte[] RasterizeGlyph(ref Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
+  method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
+  method public static string MapFamily(string family)
+  method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
+  method public void Dispose()
+  property public System.Collections.Generic.IReadOnlyList<string> CustomFamilies { get; }
+  property public int CustomFontFileCount { get; }
+Gpx.Platform.Windows.WindowsDispatcher
+  decl public sealed class : Gpx.IPlatformDispatcher
+  method public void DispatchAfter(System.TimeSpan delay, System.Action action)
+  method public void DispatchOnMainThread(System.Action action)
+  property public bool IsMainThread { get; }
+  property public int MainThreadId { get; }
+Gpx.Platform.Windows.WindowsEnvironment
+  decl public static class
+  method public static string Json()
+  property public static bool WindowStationVisible { get; }
+  property public static string ExecutionMode { get; }
+  property public static string SessionKind { get; }
+  property public static uint ActiveConsoleSessionId { get; }
+  property public static uint SessionId { get; }
+Gpx.Platform.Windows.WindowsPlatform
+  decl public sealed class : Gpx.IPlatform
+  ctor public WindowsPlatform()
+  method public Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
+  method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
+  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
+  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
+  method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
+  method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
+  method public int PumpMessages(int max = 1000)
+  method public static Gpx.Application Application()
+  method public string ReadClipboardText()
+  method public void Activate(bool ignoringOtherApps)
+  method public void Hide()
+  method public void OnAppearanceChange(System.Action callback)
+  method public void OnKeyboardLayoutChange(System.Action callback)
+  method public void OnQuit(System.Action callback)
+  method public void OnReopen(System.Action callback)
+  method public void OpenUrl(string url)
+  method public void Quit()
+  method public void RevealPath(string path)
+  method public void Run(System.Action onFinishLaunching)
+  method public void SetCursorStyle(Gpx.CursorStyle style)
+  method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
+  method public void WriteClipboardText(string text)
+  property public Gpx.IPlatformDispatcher Dispatcher { get; }
+  property public Gpx.IPlatformTextSystem TextSystem { get; }
+  property public Gpx.KeyboardLayout KeyboardLayout { get; }
+  property public Gpx.Platform.Windows.WindowsWindow LastOpenedWindow { get; }
+  property public Gpx.WindowAppearance Appearance { get; }
+  property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
+  property public System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
+  property public bool ShouldAutoHideScrollbars { get; }
+  property public int OleInitializeResult { get; }
+  property public static bool UsesPrivateClipboard { get; }
+  property public string DpiAwareness { get; }
+  property public string DragDropMode { get; }
+  property public string LastDialogError { get; }
+  property public string LastShellError { get; }
+  property public string Name { get; }
+Gpx.Platform.Windows.WindowsWindow
+  decl public sealed class : Gpx.IPlatformWindow, System.IDisposable
+  method public Gpx.RgbaImage CaptureFrame()
+  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
+  method public System.ValueTuple<int, int> ClientOriginOnScreen()
+  method public nint SendMessage(uint msg, nuint wParam, nint lParam)
+  method public static nint MakeLParam(int x, int y)
+  method public void Activate()
+  method public void Close()
+  method public void Dispose()
+  method public void Draw(Gpx.Scene scene)
+  method public void DrawNow()
+  method public void Minimize()
+  method public void PlaySystemBell()
+  method public void RequestFrame()
+  method public void Resize(Gpx.Size contentSize)
+  method public void SetEdited(bool edited)
+  method public void SetInputHandler(Gpx.IPlatformInputHandler handler)
+  method public void SetScreenPosition(Gpx.Point origin)
+  method public void SetTitle(string title)
+  method public void SimulateClick(Gpx.Point logical)
+  method public void SimulateImeCommit(string text)
+  method public void SimulateImeComposition(string composing, int cursor)
+  method public void SimulateText(string text)
+  method public void SimulateVirtualKey(int vk, char? typedChar = null)
+  method public void StartWindowMove()
+  method public void ToggleFullscreen()
+  method public void Zoom()
+  property public Gpx.Bounds RestoreBounds { get; }
+  property public Gpx.Bounds ScreenBounds { get; }
+  property public Gpx.IPlatformAtlas SpriteAtlas { get; }
+  property public Gpx.IRenderer Renderer { get; }
+  property public Gpx.ISurfaceHost SurfaceHost { get; }
+  property public Gpx.IntSize DevicePixelSize { get; }
+  property public Gpx.Modifiers Modifiers { get; }
+  property public Gpx.Modifiers? SimulatedModifiers { get; set; }
+  property public Gpx.Platform.Windows.Accessibility.WindowsAccessibility UiAutomation { get; }
+  property public Gpx.Platform.Windows.Rendering.WindowsPresentGate PresentGate { get; }
+  property public Gpx.PlatformSurface Surface { get; }
+  property public Gpx.Point MousePosition { get; }
+  property public Gpx.RendererInfo RendererInfo { get; }
+  property public Gpx.Size ContentSize { get; }
+  property public Gpx.WindowAppearance Appearance { get; }
+  property public System.Action OnClose { get; set; }
+  property public System.Action OnMoved { get; set; }
+  property public System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
+  property public System.Action<Gpx.Size, float> OnResize { get; set; }
+  property public System.Action<bool> OnActiveStatusChange { get; set; }
+  property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
+  property public System.Func<bool> OnShouldClose { get; set; }
+  property public bool IsActive { get; }
+  property public bool IsEdited { get; }
+  property public bool IsFullscreen { get; }
+  property public bool IsMaximized { get; }
+  property public bool IsMinimized { get; }
+  property public double LastDrawMs { get; }
+  property public float ScaleFactor { get; }
+  property public int AppIdResult { get; }
+  property public int ImeUpdateCount { get; }
+  property public int KeyDownCount { get; }
+  property public int RendererSwitches { get; }
+  property public int TextInsertCount { get; }
+  property public long DrawCount { get; }
+  property public nint Hwnd { get; }
+  property public static string PromptSupport { get; }
+  property public string RendererFallbackReason { get; }
+  property public string RendererName { get; }
+  property public uint DisplayId { get; }
+  property public uint Dpi { get; }

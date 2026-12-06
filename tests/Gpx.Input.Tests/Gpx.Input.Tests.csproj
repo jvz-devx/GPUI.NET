@@ -12,4 +12,9 @@
     <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Lane TX1: the committed replay fixtures next to the binary (build and publish output), so a published test binary on another
+         host finds them without the source checkout (TestFiles.Find in tests/Gpx.TestKit). -->
+    <None Include="../fixtures/input/*.json" Link="testdata/tests/fixtures/input/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -4,11 +4,47 @@
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 #include <pthread.h>
+#import <objc/runtime.h>
 
 @interface GpxAppDelegate : NSObject <NSApplicationDelegate>
 @end
 
 static GpxAppDelegate* g_delegate;
+// Lane M (no-activation modes). A process the frontmost app launches is still "launching" for the window server until it first asks
+// AppKit for an event; a window ordered in before that makes the window server activate the process and make that window key, even
+// for orderBack: and the Accessory policy (observed with NSApplicationWillBecomeActive: a KitDefined subtype-1 "activated" event in
+// the first pump; results/M/probe6). In GPX_NO_ACTIVATE / Background mode Gpx therefore finishes launching and checks in with one
+// non-dequeuing event peek before it creates its first window. Activations are counted so tests can check the mode.
+static BOOL g_launch_started, g_checked_in, g_explicit_activation;
+static int32_t g_no_activate;
+static _Atomic int32_t g_activations, g_activation_requests_dropped;
+void gpx_app_set_no_activate(int32_t on) { g_no_activate = on; }
+int32_t gpx_app_activation_requests_dropped(void) { return atomic_load(&g_activation_requests_dropped); }
+
+// Lane M. AppKit asks for activation on its own, e.g. -[NSAlert beginSheetModalForWindow:completionHandler:] calls
+// -[NSApplication activateIgnoringOtherApps:] for every sheet (results/M/prompt-swizzle), and the window server may honour such a
+// request later (seen when the sheet's window closed). In the no-activation modes those implicit requests are dropped and counted;
+// gpx_app_activate (an explicit app request) still goes through. Upstream registers its own NSApplication subclass too
+// (GPUIApplication); this one only adds the activation gate.
+@interface GpxApplication : NSApplication
+@end
+@implementation GpxApplication
+static BOOL gpx_drop_activation(void) {
+    if (!g_no_activate || g_explicit_activation) return NO;
+    atomic_fetch_add(&g_activation_requests_dropped, 1);
+    return YES;
+}
+- (void)activateIgnoringOtherApps:(BOOL)flag { if (!gpx_drop_activation()) [super activateIgnoringOtherApps:flag]; }
+- (void)activate API_AVAILABLE(macos(14.0)) { if (!gpx_drop_activation()) [super activate]; }
+@end
+void gpx_app_ensure_launched(void) {
+    if (!g_launch_started) { g_launch_started = YES; [NSApp finishLaunching]; }
+    if (g_no_activate && !g_checked_in) {
+        g_checked_in = YES;
+        (void)[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantPast inMode:NSDefaultRunLoopMode dequeue:NO];
+    }
+}
+int32_t gpx_app_activation_count(void) { return atomic_load(&g_activations); }
 int32_t g_gpx_front_regardless;   // visible-but-not-activated mode (GPX_NO_ACTIVATE=1 + GPX_BACKGROUND=0)
 void gpx_app_set_front_regardless(int32_t on) { g_gpx_front_regardless = on; }
 static BOOL g_quitting;
@@ -22,6 +58,7 @@ static void gpx_stop_run_loop(void) {
 }
 
 @implementation GpxAppDelegate
+- (void)applicationWillFinishLaunching:(NSNotification*)n { g_launch_started = YES; }   // -[NSApp run] or gpx_app_ensure_launched
 - (void)applicationDidFinishLaunching:(NSNotification*)n {
     if (g_gpx_cb.app_did_finish_launching) g_gpx_cb.app_did_finish_launching();
 }
@@ -48,13 +85,24 @@ static void gpx_stop_run_loop(void) {
 
 void gpx_app_init(int32_t policy) {
     @autoreleasepool {
-        [NSApplication sharedApplication];
+        [GpxApplication sharedApplication];
+        // NSApp created earlier by other code as a plain NSApplication: give it the gate (the subclass adds no state).
+        if (object_getClass(NSApp) == NSApplication.class) object_setClass(NSApp, GpxApplication.class);
         NSApplicationActivationPolicy p = policy == 1 ? NSApplicationActivationPolicyAccessory
                                         : policy == 2 ? NSApplicationActivationPolicyProhibited
                                                       : NSApplicationActivationPolicyRegular;
         [NSApp setActivationPolicy:p];
-        if (!g_delegate) { g_delegate = [GpxAppDelegate new]; [NSApp setDelegate:g_delegate]; }
+        if (!g_delegate) {
+            g_delegate = [GpxAppDelegate new]; [NSApp setDelegate:g_delegate];
+            [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification object:NSApp queue:nil
+                usingBlock:^(NSNotification* note) {
+                    (void)note;
+                    int32_t n = atomic_fetch_add(&g_activations, 1) + 1;
+                    if (g_no_activate) fprintf(stderr, "[gpx] warning: the app became active in no-activation mode (GPX_NO_ACTIVATE/Background; activation %d)\n", n);
+                }];
+        }
         gpx_services_start();
+        gpx_process_info_start();   // lane M2
     }
 }
 
@@ -71,16 +119,18 @@ void gpx_app_quit(void) { @autoreleasepool {
 }}
 
 void gpx_app_activate(int32_t ignoring) { @autoreleasepool {
+    g_explicit_activation = YES;
     if (@available(macOS 14.0, *)) { (void)ignoring; [NSApp activate]; }
     else [NSApp activateIgnoringOtherApps:ignoring != 0];
+    g_explicit_activation = NO;
 }}
 void gpx_app_hide(void) { [NSApp hide:nil]; }
 
 int32_t gpx_app_pump(double seconds) {
     int32_t n = 0;
     @autoreleasepool {
-        static BOOL launched;
-        if (!launched) { launched = YES; [NSApp finishLaunching]; }
+        gpx_app_ensure_launched();
+        g_checked_in = YES;   // the nextEventMatchingMask: below checks in
         NSDate* until = [NSDate dateWithTimeIntervalSinceNow:seconds];
         while (true) {
             @autoreleasepool {   // one pool per event, like -[NSApplication run]
@@ -264,7 +314,133 @@ void gpx_clipboard_write(const uint16_t* text, int32_t len) {
     }
 }
 
-void gpx_clipboard_release(void) { @autoreleasepool { if (g_named) { [g_named releaseGlobally]; g_named = nil; } }}
+void gpx_clipboard_release(void) { @autoreleasepool {
+    if (g_named) { [g_named releaseGlobally]; g_named = nil; }
+    gpx_find_pasteboard_use_named(NULL, 0);
+}}
+
+// ---- lane M2 (SS6): pasteboards as typed items. The item logic (paths, then text + metadata, then images; metadata hash check) is in
+// MacPasteboard.cs; these are thin, type-level accessors. Never the system Find pasteboard while a private one is set.
+static NSPasteboard* g_find_named;
+static NSString* nul_separator(void) { static const unichar z = 0; return [NSString stringWithCharacters:&z length:1]; }
+void gpx_find_pasteboard_use_named(const uint16_t* name, int32_t len) { @autoreleasepool {
+    if (g_find_named) { [g_find_named releaseGlobally]; g_find_named = nil; }
+    if (name && len > 0) g_find_named = [NSPasteboard pasteboardWithName:gpx_str(name, len)];
+}}
+static NSPasteboard* pb_for(int32_t which) {
+    if (which == GPX_PB_FIND) return g_find_named ? g_find_named : [NSPasteboard pasteboardWithName:NSPasteboardNameFind];
+    return pasteboard();
+}
+int32_t gpx_pasteboard_is_private(int32_t which) { return (which == GPX_PB_FIND ? g_find_named : g_named) ? 1 : 0; }
+int64_t gpx_pasteboard_change_count(int32_t which) { @autoreleasepool { return (int64_t)pb_for(which).changeCount; } }
+static int32_t take_utf16(NSString* s, uint16_t** out, int32_t* len) {
+    *len = (int32_t)s.length;
+    *out = malloc(sizeof(uint16_t) * (s.length + 1));
+    if (s.length) [s getCharacters:(unichar*)*out range:NSMakeRange(0, s.length)];
+    return 1;
+}
+int32_t gpx_pasteboard_types(int32_t which, uint16_t** joined, int32_t* len) { @autoreleasepool {
+    NSArray<NSPasteboardType>* types = pb_for(which).types;
+    *joined = NULL; *len = 0;
+    if (!types.count) return 0;
+    return take_utf16([types componentsJoinedByString:@"\n"], joined, len);
+}}
+int32_t gpx_pasteboard_data(int32_t which, const uint16_t* type, int32_t type_len, uint8_t** data, int32_t* len) { @autoreleasepool {
+    NSPasteboard* pb = pb_for(which);
+    NSString* t = gpx_str(type, type_len);
+    *data = NULL; *len = 0;
+    if (![pb.types containsObject:t]) return 0;
+    NSData* d = [pb dataForType:t];
+    if (!d) return 0;
+    *len = (int32_t)d.length;
+    *data = malloc(d.length ? d.length : 1);
+    if (d.length) memcpy(*data, d.bytes, d.length);
+    return 1;
+}}
+// File paths: the legacy filenames property list first (what upstream reads; Finder still writes it), else file URLs.
+static NSString* const kGpxFilenamesType = @"NSFilenamesPboardType";   // = NSFilenamesPboardType, without the deprecation warning
+int32_t gpx_pasteboard_paths(int32_t which, uint16_t** joined, int32_t* len) { @autoreleasepool {
+    NSPasteboard* pb = pb_for(which);
+    NSMutableArray<NSString*>* paths = [NSMutableArray array];
+    id list = [pb.types containsObject:kGpxFilenamesType] ? [pb propertyListForType:kGpxFilenamesType] : nil;
+    if ([list isKindOfClass:NSArray.class]) for (id p in (NSArray*)list) if ([p isKindOfClass:NSString.class] && [p length]) [paths addObject:p];
+    if (!paths.count) {
+        NSArray* urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+        for (NSURL* u in urls) if (u.path.length) [paths addObject:u.path];
+    }
+    *joined = NULL; *len = 0;
+    if (!paths.count) return 0;
+    return take_utf16([paths componentsJoinedByString:nul_separator()], joined, len);
+}}
+void gpx_pasteboard_clear(int32_t which) { @autoreleasepool { [pb_for(which) clearContents]; }}
+int32_t gpx_pasteboard_set_data(int32_t which, const uint16_t* type, int32_t type_len, const uint8_t* data, int32_t len) { @autoreleasepool {
+    NSData* d = [NSData dataWithBytes:data length:(NSUInteger)MAX(len, 0)];
+    return [pb_for(which) setData:d forType:gpx_str(type, type_len)] ? 1 : 0;
+}}
+int32_t gpx_pasteboard_write_paths(int32_t which, const uint16_t* joined, int32_t len) { @autoreleasepool {
+    NSPasteboard* pb = pb_for(which);
+    NSArray<NSString*>* paths = [gpx_str(joined, len) componentsSeparatedByString:nul_separator()];
+    NSMutableArray* urls = [NSMutableArray array];
+    for (NSString* p in paths) [urls addObject:[NSURL fileURLWithPath:p]];
+    [pb clearContents];
+    BOOL ok = [pb writeObjects:urls];
+    ok = [pb setPropertyList:paths forType:kGpxFilenamesType] && ok;
+    ok = [pb setString:[paths componentsJoinedByString:@"\n"] forType:NSPasteboardTypeString] && ok;
+    return ok ? 1 : 0;
+}}
+
+// ---- lane M2: power and thermal state (upstream gpui_apple process_info.rs). Observers live on the default notification center, or a
+// private one in tests; a notification (any thread) is forwarded to managed code on the main queue, never synchronously.
+static NSNotificationCenter* g_pi_center;
+static id g_pi_thermal_observer, g_pi_power_observer;
+static _Atomic int32_t g_pi_thermal_seen, g_pi_power_seen;
+int32_t gpx_thermal_state(void) { @autoreleasepool {
+    switch (NSProcessInfo.processInfo.thermalState) {
+        case NSProcessInfoThermalStateFair: return 1;
+        case NSProcessInfoThermalStateSerious: return 2;
+        case NSProcessInfoThermalStateCritical: return 3;
+        default: return 0;
+    }
+}}
+int32_t gpx_low_power_mode(void) { @autoreleasepool { return NSProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0; } }
+static void pi_unobserve(void) {
+    if (g_pi_center && g_pi_thermal_observer) [g_pi_center removeObserver:g_pi_thermal_observer];
+    if (g_pi_center && g_pi_power_observer) [g_pi_center removeObserver:g_pi_power_observer];
+    g_pi_thermal_observer = nil; g_pi_power_observer = nil;
+}
+static void pi_observe(NSNotificationCenter* center) {
+    pi_unobserve();
+    g_pi_center = center;
+    (void)gpx_thermal_state();   // Foundation: read thermalState before registering for its change notification
+    g_pi_thermal_observer = [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:NSProcessInfo.processInfo
+        queue:nil usingBlock:^(NSNotification* n) {
+            (void)n; atomic_fetch_add(&g_pi_thermal_seen, 1);
+            dispatch_async(dispatch_get_main_queue(), ^{ if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_THERMAL); });
+        }];
+    g_pi_power_observer = [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:NSProcessInfo.processInfo
+        queue:nil usingBlock:^(NSNotification* n) {
+            (void)n; atomic_fetch_add(&g_pi_power_seen, 1);
+            dispatch_async(dispatch_get_main_queue(), ^{ if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_POWER); });
+        }];
+}
+void gpx_process_info_start(void) { @autoreleasepool { if (!g_pi_center) pi_observe(NSNotificationCenter.defaultCenter); }}
+static BOOL g_pi_private;
+int32_t gpx_process_info_use_private_center(int32_t on) { @autoreleasepool {
+    g_pi_private = on != 0;
+    pi_observe(on ? [NSNotificationCenter new] : NSNotificationCenter.defaultCenter);
+    return 1;
+}}
+int32_t gpx_process_info_post(int32_t which) { @autoreleasepool {
+    if (!g_pi_private || !g_pi_center) return 0;   // never post on the default center
+    NSNotificationName name = which == GPX_APP_EVENT_THERMAL ? NSProcessInfoThermalStateDidChangeNotification
+                            : which == GPX_APP_EVENT_POWER ? NSProcessInfoPowerStateDidChangeNotification : nil;
+    if (!name) return 0;
+    [g_pi_center postNotificationName:name object:NSProcessInfo.processInfo];
+    return 1;
+}}
+int32_t gpx_process_info_notifications(int32_t which) {
+    return which == GPX_APP_EVENT_THERMAL ? atomic_load(&g_pi_thermal_seen) : which == GPX_APP_EVENT_POWER ? atomic_load(&g_pi_power_seen) : 0;
+}
 
 // CursorStyle (Gpx.Platform.Input.cs order) → NSCursor; upstream gpui_macos platform.rs set_cursor_style. Public API only: the
 // diagonal resize cursors and the column/row dividers use the macOS 15 frame/column/row resize cursors; before macOS 15 the

@@ -5,19 +5,36 @@
     <Project Path="src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
     <Project Path="src/Gpx.Components/Gpx.Components.csproj" />
     <Project Path="src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
-    <Project Path="src/Gpx.Kit/Gpx.Kit.csproj" />
-    <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" />
+    <Project Path="src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" /><!-- agent G -->
+    <Project Path="src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" /><!-- agent L -->
+    <Project Path="src/Gpx.Kit/Gpx.Kit.csproj" /><!-- agent K -->
+    <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" /><!-- agent E (dev-only, DX10) -->
+    <Project Path="src/Gpx.Testing/Gpx.Testing.csproj" /><!-- lane T (dev/test-only) -->
+    <Project Path="src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" /><!-- lane T (dev/test-only, macOS real-window driver) -->
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Gpx.TestKit/Gpx.TestKit.csproj" />
     <Project Path="tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj" />
     <Project Path="tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj" />
     <Project Path="tests/Gpx.Render.Tests/Gpx.Render.Tests.csproj" />
-    <Project Path="tests/Gpx.Style.Tests/Gpx.Style.Tests.csproj" />
-    <Project Path="tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj" />
-    <Project Path="tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj" />
+    <Project Path="tests/Gpx.Style.Tests/Gpx.Style.Tests.csproj" /> <!-- agent S -->
+    <Project Path="tests/Gpx.Windows.Tests/Gpx.Windows.Tests.csproj" /><!-- agent G -->
+    <Project Path="tests/Gpx.Linux.Tests/Gpx.Linux.Tests.csproj" /><!-- agent L -->
+    <Project Path="tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj" /><!-- agent K -->
+    <Project Path="tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj" /><!-- agent E -->
+    <Project Path="tests/Gpx.Wgpu.Tests/Gpx.Wgpu.Tests.csproj" />
+    <Project Path="tests/Gpx.Testing.Tests/Gpx.Testing.Tests.csproj" /><!-- lane T -->
+    <Project Path="tests/Gpx.Testing.Validation/Gpx.Testing.Validation.csproj" /><!-- lane TV -->
+  </Folder>
+  <Folder Name="/bench/">
+    <!-- agent E -->
+    <Project Path="bench/Gpx.BenchRunner/Gpx.BenchRunner.csproj" />
+    <Project Path="bench/Gpx.BaselineHello/Gpx.BaselineHello.csproj" />
+    <Project Path="bench/Gpx.DevLoopApp/Gpx.DevLoopApp.csproj" />
+    <Project Path="bench/Gpx.SurfaceBench/Gpx.SurfaceBench.csproj" />
   </Folder>
   <Folder Name="/examples/">
+    <!-- agent D -->
     <Project Path="examples/Counter/Counter.csproj" />
     <Project Path="examples/CounterTests/CounterTests.csproj" />
     <Project Path="examples/ActionsTodo/ActionsTodo.csproj" />
@@ -29,7 +46,15 @@
     <Project Path="examples/Board/Board.csproj" />
     <Project Path="examples/Text/Text.csproj" />
     <Project Path="examples/Canvas/Canvas.csproj" />
-    <Project Path="examples/StyleGallery/StyleGallery.csproj" />
-    <Project Path="examples/KitGallery/KitGallery.csproj" />
+    <Project Path="examples/StyleGallery/StyleGallery.csproj" /><!-- agent S -->
+    <Project Path="examples/KitGallery/KitGallery.csproj" /><!-- agent K -->
+    <Project Path="examples/Gpx.Testing.Sample/Gpx.Testing.Sample.csproj" /><!-- lane T -->
+    <Project Path="examples/WorkbenchUiTests/WorkbenchUiTests.csproj" /><!-- lane T -->
   </Folder>
+  <Project Path="examples/WorkbenchWin/WorkbenchWin.csproj" /><!-- lane W3: Workbench on Windows (win-x64) -->
+  <Project Path="examples/WorkbenchLinux/WorkbenchLinux.csproj" /><!-- lane LX1: Workbench on Linux X11 (linux-x64) -->
+  <Project Path="examples/KitGalleryWin/KitGalleryWin.csproj" /><!-- lane X3: KitGallery on Windows (win-x64) -->
+  <Project Path="examples/KitGalleryLinux/KitGalleryLinux.csproj" /><!-- lane X3: KitGallery on Linux X11 (linux-x64) -->
+  <Project Path="examples/KitGalleryWin/Headless/KitGalleryHeadless.csproj" /><!-- lane X3: KitGallery headless verifier -->
+  <!-- Owners add their projects here when they create them (examples/*, bench/*, tests/Gpx.Verification). -->
 </Solution>

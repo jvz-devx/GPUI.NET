@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows backend tests (agent G). Portable tests (input mapping) run on every OS; Windows-only tests (DirectWrite, Win32
+       window + synthetic input, CPU fallback readback) report SKIP elsewhere. On the VM: cross-published win-x64 from the Mac
+       (scripts/windows/publish-tests.sh) — self-contained JIT, NOT Native AOT (see docs/WINDOWS-BACKEND.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Provenance for results/windows/*.json: the OS that compiled this exe (the VM lane runs binaries cross-built on macOS). -->
+    <AssemblyMetadata Include="GpxBuildHost" Value="$([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)" />  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Gpx.Wgpu.Tests/PresentedResize.cs" Link="PresentedResize.cs" />
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
+    <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+  <!-- agent W's wgpu-native assets (wgpu_native.dll for win-x64, libwgpu_native.dylib on the Mac); run native/wgpu/fetch.sh <rid>. -->
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

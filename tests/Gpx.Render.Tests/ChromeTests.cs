@@ -11,7 +11,14 @@ static class ChromeTests
     static Dictionary<string, string> Chrome(MacWindow w) =>
         w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);
 
-    public static void Register(TestRegistry t) => t.Group("chrome", t =>
+    public static void Register(TestRegistry t)
+    {
+        MacFocusTests.Register(t);
+        RegisterChrome(t);
+        MacWindowKindTests.Register(t);
+    }
+
+    static void RegisterChrome(TestRegistry t) => t.Group("chrome", t =>
     {
         if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         var P = WindowTests.P;
@@ -141,11 +148,145 @@ static class ChromeTests
             }
             finally { plain.Dispose(); w.Dispose(); centered.Dispose(); max.Dispose(); P.PumpEvents(0.02); }
         });
+        // M2 window chrome (lead, upstream gpui_macos window.rs @7c643f45). Background windows of an Accessory app: nothing is activated,
+        // nothing goes fullscreen, the Dock is not bounced (RequestAttention and ToggleWindowTabOverview are not driven).
+        t.Test("M2: title, document path, runtime traffic lights + titlebar visibility, Display P3 layer, controls/decorations, double-click actions", () =>
+        {
+            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-chrome", Bounds = new Bounds(400, 240, 260, 140) });
+            var p3 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-p3", Bounds = new Bounds(420, 260, 120, 80), UseDisplayP3 = true });
+            var fixedW = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-fixed", Bounds = new Bounds(440, 280, 160, 90), Resizable = false, Minimizable = false });
+            try
+            {
+                Assert.Equal("m2-chrome", ((IPlatformWindow)w).Title, "get_title");
+                w.SetTitle("m2 renamed ✓");
+                Assert.Equal("m2 renamed ✓", ((IPlatformWindow)w).Title, "set_title round-trips (non-ASCII)");
+
+                w.SetTrafficLightPosition(new Point(14, 20));
+                Assert.Equal("14,20", Chrome(w)["close"], "set_traffic_light_position at runtime: " + w.DescribeChrome());
+                var doc = Path.Combine(Path.GetTempPath(), "gpx-m2-doc.txt");
+                w.SetDocumentPath(doc);
+                var c = Chrome(w);
+                Assert.True(c["represented"] == doc && w.DocumentPath == doc, "set_document_path → representedFilename: " + w.DescribeChrome());
+                Assert.Equal("14,20", c["close"], "buttons stay where they were put after the proxy icon changed the titlebar");
+                w.SetTitle("again");
+                Assert.Equal("14,20", Chrome(w)["close"], "and after a title change");
+                w.SetDocumentPath(null);
+                Assert.True(w.DocumentPath is null && Chrome(w)["represented"] == "", "null clears it");
+
+                Assert.True(w.NativeTitlebarHidden == false, "titlebar shown by default");
+                w.SetNativeTitlebarVisible(false);
+                Assert.True(w.NativeTitlebarHidden == true && Chrome(w)["titlebar_hidden"] == "1", "set_native_titlebar_visibility(false) hides the container");
+                w.SetNativeTitlebarVisible(true);
+                Assert.True(w.NativeTitlebarHidden == false, "and shows it again");
+
+                Assert.True(Chrome(w)["colorspace"].Contains("SRGB", StringComparison.OrdinalIgnoreCase), "default layer: sRGB, got " + Chrome(w)["colorspace"]);
+                Assert.True(Chrome(p3)["colorspace"].Contains("DisplayP3", StringComparison.OrdinalIgnoreCase), "use_display_p3: " + Chrome(p3)["colorspace"]);
+
+                Assert.True(w.WindowControls is { Fullscreen: true, Maximize: true, Minimize: true, WindowMenu: true }, "controls: upstream default");
+                Assert.Equal(Decorations.Server, w.Decorations, "macOS: server decorations");
+                ((IPlatformWindow)w).RequestDecorations(WindowDecorations.Client);
+                Assert.Equal(Decorations.Server, w.Decorations, "request_decorations is ignored on macOS");
+                Assert.True(w.IsResizable && w.IsMinimizable && !fixedW.IsResizable && !fixedW.IsMinimizable, "is_resizable / is_minimizable");
+
+                var setting = MacWindow.TitlebarDoubleClickSetting;   // read-only; value depends on the user's System Settings
+                Assert.True(setting is "" or "Maximize" or "Fill" or "Minimize" or "None", "AppleActionOnDoubleClick read: '" + setting + "'");
+                Assert.Equal("none", w.PerformTitlebarAction("None", true, true), "None");
+                Assert.True(!w.IsMaximized, "None did nothing");
+                Assert.Equal("zoom", w.PerformTitlebarAction("Maximize", true, true), "Maximize zooms");
+                for (int i = 0; i < 50 && !w.IsMaximized; i++) P.PumpEvents(0.01);
+                Assert.True(w.IsMaximized, "zoomed");
+                Assert.Equal("zoom", w.PerformTitlebarAction("Fill", true, true), "Fill zooms (public zoom:)");
+                for (int i = 0; i < 50 && w.IsMaximized; i++) P.PumpEvents(0.01);
+                Assert.True(!w.IsMaximized, "toggled back");
+                var fixedBefore = (fixedW.FrameBounds, fixedW.IsMinimized, fixedW.IsMaximized);   // AppKit can report isZoomed for a non-resizable window
+                Assert.Equal("none", fixedW.PerformTitlebarAction("Maximize", fixedW.IsResizable, fixedW.IsMinimizable), "not resizable: no zoom");
+                Assert.Equal("none", fixedW.PerformTitlebarAction("Minimize", fixedW.IsResizable, fixedW.IsMinimizable), "not minimizable: no minimize");
+                P.PumpEvents(0.05);
+                Assert.Equal(fixedBefore, (fixedW.FrameBounds, fixedW.IsMinimized, fixedW.IsMaximized), "fixed window unchanged");
+            }
+            finally { w.Dispose(); p3.Dispose(); fixedW.Dispose(); P.PumpEvents(0.02); }
+        });
+
+        t.Test("M2: Dialog kind without a main window, visibility callback on change only, native window state round-trip", () =>
+        {
+            var dlg = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-dialog", Kind = WindowKind.Dialog, Bounds = new Bounds(400, 240, 200, 100) });
+            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-state", Bounds = new Bounds(410, 250, 240, 130) });
+            try
+            {
+                var c = Chrome(dlg);
+                Assert.True(c["kind"] == "3" && c["titled"] == "1" && c["closable"] == "1" && c["miniaturizable"] == "0" && c["fullscreen_primary"] == "0",
+                    "Dialog: titled, closable, no minimize, no fullscreen: " + dlg.DescribeChrome());
+                Assert.True(c["sheet"] == "0" && c["level"] == "normal", "no main window (tests never activate): a free-standing dialog, not a sheet");
+                Assert.True(!dlg.IsMinimizable, "Dialog is not minimizable");
+
+                var seen = new List<WindowVisibility>();
+                w.OnVisibilityChange = v => seen.Add(v);
+                w.SimulateOcclusionChange();
+                P.PumpEvents(0.02);
+                Assert.True(seen.Count == 1 && seen[0] == w.Visibility, $"first occlusion notification reports the current state ({string.Join(",", seen)} vs {w.Visibility})");
+                w.SimulateOcclusionChange();
+                P.PumpEvents(0.02);
+                Assert.Equal(1, seen.Count, "same state again: no second call (reported on change only)");
+
+                var before = w.ScreenBounds;
+                var state = w.NativeWindowState();
+                Assert.True(state is { Length: > 0 }, "native_window_state: keyed archive bytes");
+                w.SetScreenPosition(new Point(before.Left + 60, before.Top + 40));
+                w.Resize(new Size(300, 170));
+                P.PumpEvents(0.02);
+                Assert.True(w.ScreenBounds != before, "moved and resized: " + w.ScreenBounds);
+                w.RestoreNativeWindowState(state);
+                P.PumpEvents(0.02);
+                var after = w.ScreenBounds;
+                Assert.True(Math.Abs(after.Left - before.Left) <= 1 && Math.Abs(after.Top - before.Top) <= 1 && Math.Abs(after.Width - before.Width) <= 1
+                    && Math.Abs(after.Height - before.Height) <= 1, $"restore_native_window_state: {after} == {before}");
+                w.RestoreNativeWindowState([1, 2, 3, 4]);
+                P.PumpEvents(0.02);
+                Assert.True(Math.Abs(w.ScreenBounds.Left - before.Left) <= 1, "garbage state is ignored");
+            }
+            finally { dlg.Dispose(); w.Dispose(); P.PumpEvents(0.02); }
+        });
+
+        t.Test("M2: native tabs — merge_all_windows groups the same tabbing identifier, tabbed_windows maps back, move_tab_to_new_window, identifier off", () =>
+        {
+            var a = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-tab-a", TabbingIdentifier = "gpx-m2-tabs", Bounds = new Bounds(400, 240, 260, 140) });
+            var b = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-tab-b", TabbingIdentifier = "gpx-m2-tabs", Bounds = new Bounds(430, 270, 260, 140) });
+            var other = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m2-tab-other", TabbingIdentifier = "gpx-m2-other", Bounds = new Bounds(460, 300, 200, 100) });
+            try
+            {
+                P.PumpEvents(0.05);
+                var before = a.TabbedWindows;
+                a.MergeAllWindows();
+                List<IPlatformWindow>? tabs = null;
+                for (int i = 0; i < 100; i++) { P.PumpEvents(0.01); tabs = a.TabbedWindows?.ToList(); if (tabs is { Count: 2 }) break; }
+                Assert.True(tabs is { Count: 2 } && tabs.Contains(a) && tabs.Contains(b) && !tabs.Contains(other),
+                    $"merge: a+b tabbed (before: {before?.Count.ToString() ?? "null"}, after: {tabs?.Count.ToString() ?? "null"}) " + a.DescribeChrome());
+                Assert.True(a.TabBarVisible, "tab bar visible with two tabs");
+                Assert.Equal(2, int.Parse(Chrome(b)["tabbed"]), "b sees the same group");
+                int activations = MacPlatform.ActivationCount;
+                b.MoveTabToNewWindow();
+                for (int i = 0; i < 100 && a.TabbedWindows is { Count: > 1 }; i++) P.PumpEvents(0.01);
+                Assert.True(a.TabbedWindows is null or { Count: 1 }, "move_tab_to_new_window: a is alone again");
+                Assert.True(b.TabbedWindows is null or { Count: 1 } && b.IsVisible, "b is its own visible window: " + b.DescribeChrome());
+                // Upstream follows moveTabToNewWindow: with makeKeyAndOrderFront:. AppKit itself makes the moved tab key, but only in an
+                // active app; background mode skips the makeKeyAndOrderFront: and the app is never active, so no window is key and the
+                // user's frontmost app keeps focus. (This assertion failed when the test process had been activated at launch.)
+                var f = MacFocusTests.Focus();
+                Assert.True(!b.IsActive && !a.IsActive && f["app_active"] == "0" && f["key"] == "-" && f["front_is_self"] == "0"
+                    && MacPlatform.ActivationCount == activations, "the moved tab did not take focus (background mode): " + MacPlatform.DescribeFocus());
+                a.SetTabbingIdentifier(null);
+                var ca = Chrome(a);
+                Assert.True(ca["tabbing_mode"] == "0" && a.TabbingIdentifier is null, "identifier off → automatic mode: " + a.DescribeChrome());
+            }
+            finally { a.Dispose(); b.Dispose(); other.Dispose(); P.PumpEvents(0.02); }
+        });
+
         // PARITY 3.3.4 (A2): window.prompt as an NSAlert sheet. Answered through the buttons' own actions and key equivalents (no real
         // input, nothing activated).
         t.Test("native prompt: NSAlert sheet, style from level, index = position in answers, Escape, replaced and closed prompts cancel", () =>
         {
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "prompt", Bounds = new Bounds(460, 300, 420, 200) });
+            int activations = MacPlatform.ActivationCount;
             Task<int>? Wait(Task<int>? task) { for (int i = 0; i < 300 && task is { IsCompleted: false }; i++) P.PumpEvents(0.01); return task; }
             // A sheet that follows another one is attached once the previous sheet has finished ending.
             void Shown() { for (int i = 0; i < 300 && !w.DescribePrompt().EndsWith("parent=1"); i++) P.PumpEvents(0.01); }
@@ -188,8 +329,15 @@ static class ChromeTests
                 w.Dispose();
                 Assert.True(Wait(t5)!.IsCanceled, "closing the window cancels the prompt");
                 Assert.True(iw.Prompt(PromptLevel.Info, "x", null, ["Ok"]) is null, "closed window: null (in-window fallback)");
+                // NSAlert's sheet path asks AppKit to activate the app for every sheet; the no-activation modes drop those requests
+                // (lane M), so the user's frontmost app keeps focus even when a window closes with its sheet up.
+                P.PumpEvents(0.1);
+                Assert.True(MacPlatform.ActivationCount == activations && MacFocusTests.Focus()["app_active"] == "0",
+                    "native prompts did not activate the app: " + MacPlatform.DescribeFocus());
             }
             finally { w.Dispose(); P.PumpEvents(0.02); }
         });
+
+        t.Test("no-activation mode: still never activated after the chrome tests (tabs, dialogs, sheets, zoom)", () => MacFocusTests.AssertNeverActivated("after the chrome tests"));
     });
 }

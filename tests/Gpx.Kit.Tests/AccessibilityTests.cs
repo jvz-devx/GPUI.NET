@@ -114,7 +114,7 @@ static class AccessibilityTests
                 Assert.Equal("Your name", input.Placeholder);
                 tree = Do(cx, input, AccessibilityAction.Focus);
                 Assert.Equal(input.Id, Focused(tree)?.Id, "Focus action focuses the input");
-                cx.SimulateKeystrokes("cmd-a backspace G r a c e");
+                cx.SimulateKeystrokes("secondary-a backspace G r a c e");   // cmd-a on macOS, ctrl-a on Windows/Linux
                 tree = Ax(cx);
                 Assert.True(tree.Nodes.Any(n => n.Role == AccessibilityRole.TextInput && n.Value == "Grace"), "value follows typing");
 

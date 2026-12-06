@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Compile Include="../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
+    <Compile Include="../Shared/Probe.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Remove="Headless/**/*.cs" />
+    <Compile Include="../WorkbenchWin/UiaSummary.cs" LinkBase="Windows" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

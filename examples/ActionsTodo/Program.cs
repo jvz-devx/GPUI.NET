@@ -18,15 +18,15 @@ public static class Program
         Application.New(platform).Run(cx =>
         {
             cx.BindKeys(
-                new KeyBinding("cmd-enter", new AddTodo(), "TodoList"),
-                new KeyBinding("cmd-n", new OpenSummary(), "TodoList"),
-                new KeyBinding("cmd-n", new OpenSummary(), "TodoSummary"),
-                new KeyBinding("cmd-w", new CloseWindow(), "TodoList"),
-                new KeyBinding("cmd-w", new CloseWindow(), "TodoSummary"),
+                new KeyBinding("secondary-enter", new AddTodo(), "TodoList"),
+                new KeyBinding("secondary-n", new OpenSummary(), "TodoList"),
+                new KeyBinding("secondary-n", new OpenSummary(), "TodoSummary"),
+                new KeyBinding("secondary-w", new CloseWindow(), "TodoList"),
+                new KeyBinding("secondary-w", new CloseWindow(), "TodoSummary"),
                 new KeyBinding("down", new SelectNext(), "TodoItems"),
                 new KeyBinding("up", new SelectPrev(), "TodoItems"),
                 new KeyBinding("space", new ToggleSelected(), "TodoItems"),
-                new KeyBinding("cmd-backspace", new DeleteSelected(), "TodoItems"));
+                new KeyBinding("secondary-backspace", new DeleteSelected(), "TodoItems"));
 
             // The shared model lives at app level; every window gets a handle to the same entity.
             var store = cx.New<TodoStore>(_ => new TodoStore());

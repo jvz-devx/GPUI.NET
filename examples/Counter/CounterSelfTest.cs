@@ -38,7 +38,7 @@ static class CounterSelfTest
             await SelfTestRunner.Frames(window);
             t.Check("click:decrement-twice", Count() == -1, $"count={Count()} (expected -1)");
 
-            native.SimulateKeystrokes("cmd-0");
+            native.SimulateKeystrokes("secondary-0");
             await SelfTestRunner.Frames(window);
             t.Check("key:cmd-0→Reset", Count() == 0, $"count={Count()} (expected 0)");
 

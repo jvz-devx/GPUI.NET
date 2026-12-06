@@ -1,7 +1,8 @@
 // Owner: agent C. Keymap text loader. Format mirrors the shape of Zed keymap files (behavior only):
 // [ { "context": "Editor && mode == full", "bindings": { "cmd-z": "editor::Undo", "ctrl-k up": ["editor::MoveBy", {"lines": 3}],
 //     "cmd-w": null } } ]
-// A null binding becomes NoAction (disables lower-precedence bindings for those keystrokes). Uses JsonDocument (AOT-safe).
+// A null binding becomes NoAction (disables lower-precedence bindings for those keystrokes); ["gpx::Unbind", "editor::Undo"] becomes
+// Unbind (disables only lower bindings of that action). Uses JsonDocument (AOT-safe).
 using System.Text.Json;
 
 namespace Gpx;
@@ -30,6 +31,11 @@ public static class KeymapFile
                     IAction action = prop.Value.ValueKind switch
                     {
                         JsonValueKind.Null => new NoAction(),
+                        JsonValueKind.Array when prop.Value.GetArrayLength() >= 1 && prop.Value[0].ValueKind == JsonValueKind.String
+                                                 && prop.Value[0].GetString() == Unbind.KeymapName =>
+                            prop.Value.GetArrayLength() == 2 && prop.Value[1].ValueKind == JsonValueKind.String && prop.Value[1].GetString() is { Length: > 0 } target
+                                ? new Unbind(target)
+                                : throw new ActionBuildException($"{Unbind.KeymapName} takes one argument, the action name to unbind: [\"{Unbind.KeymapName}\", \"editor::Undo\"]"),
                         JsonValueKind.String => registry.Build(prop.Value.GetString()!),
                         JsonValueKind.Array when prop.Value.GetArrayLength() >= 1 && prop.Value[0].ValueKind == JsonValueKind.String =>
                             registry.Build(prop.Value[0].GetString()!, prop.Value.GetArrayLength() > 1 ? prop.Value[1].Clone() : null),

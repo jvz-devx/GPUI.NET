@@ -45,6 +45,8 @@ internal static unsafe class Callbacks
             cb.MenuValidate = &MenuValidate;
             cb.WinMoved = &WinMoved;
             cb.AlertDone = &AlertDone;
+            cb.WinVisibility = &WinVisibility;
+            cb.WinTabAction = &WinTabAction;
             N.gpx_set_callbacks(&cb);   // copied by the shim
             s_installed = true;
         }
@@ -76,6 +78,8 @@ internal static unsafe class Callbacks
         catch (Exception e) { MacDiagnostics.ReportException(e); return 0; }
     }
     [UnmanagedCallersOnly] static void AlertDone(nint ctx, int index) { try { MacWindow.HandleAlertDone((int)ctx, index); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly] static void WinVisibility(nint ctx, int visible) { try { Win(ctx)?.HandleVisibility(visible != 0); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly] static void WinTabAction(nint ctx, int action) { try { Win(ctx)?.HandleSystemWindowTabAction((SystemWindowTabAction)action); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static void WinMoved(nint ctx) { try { Win(ctx)?.HandleMoved(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static int MenuValidate(int tag) { try { return MacPlatform.MenuOwner?.HandleMenuValidate(tag) == false ? 0 : 1; } catch (Exception e) { MacDiagnostics.ReportException(e); return 1; } }
     [UnmanagedCallersOnly] static void AppMenuAction(int tag) { try { MacPlatform.MenuOwner?.HandleMenuAction(tag); } catch (Exception e) { MacDiagnostics.ReportException(e); } }

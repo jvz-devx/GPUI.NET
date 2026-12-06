@@ -11,7 +11,7 @@ namespace WorkbenchExample;
 /// GPU mode of the live surface (DX13 phase 2). Renders a plasma, a live two-line chart and a crosshair at the last pointer
 /// position with a full-screen triangle straight into the renderer-owned texture from <see cref="SurfaceSource.TryCreateNativeTarget"/>,
 /// then calls <see cref="SurfaceSource.PresentNative"/>. No pixels go through the CPU. Two backends draw the same picture: a WGSL
-/// shader on the wgpu renderer (<see cref="WgpuShaderRenderer"/>) and an MSL shader on the Metal renderer (<see cref="MetalShaderRenderer"/>).
+/// shader on the wgpu renderer (<see cref="WgpuShaderRenderer"/>) and an MSL shader on the Metal renderer (<c>MetalShaderRenderer</c>, macOS builds only).
 /// All calls happen on the main thread: targets are replaced and released on the main thread (resize, window close), so a frame is
 /// never encoded into a texture that is being released.
 /// </summary>
@@ -38,7 +38,9 @@ public abstract class GpuSurfaceRenderer : IDisposable
         GpuSurfaceRenderer? r = t switch
         {
             WgpuSurfaceTarget => new WgpuShaderRenderer(source),
+#if !GPX_WORKBENCH_NOT_MACOS // the shared "not macOS" guard: WorkbenchWin / WorkbenchLinux define it and do not compile MetalShaderRenderer.cs
             Gpx.Platform.Mac.MetalSurfaceTarget => new MetalShaderRenderer(source),
+#endif
             _ => null,
         };
         if (r is null) { reason = $"the GPU target is a '{t.Backend}' texture; this sample has WGSL (wgpu) and MSL (Metal) shaders only"; return null; }

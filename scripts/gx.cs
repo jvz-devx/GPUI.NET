@@ -1,0 +1,218 @@
+#:property PublishAot=false
+// Cross-platform developer commands. Run from the checkout root, or use gx.cmd on Windows.
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+return await DevLoop.Run(args);
+
+internal static class DevLoop
+{
+    const string WgpuTag = "v29.0.1.1";
+    const string WindowsWgpuHash = "7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132";
+    static readonly string Root = Directory.GetCurrentDirectory();
+    static readonly string Rid = RuntimeInformation.RuntimeIdentifier;
+    static readonly string Dotnet = Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
+        OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+    static readonly string[] BuildFlags = ["-m:4", "-nodeReuse:false", "-p:UseSharedCompilation=false", "--nologo"];
+
+    public static async Task<int> Run(string[] args)
+    {
+        try
+        {
+            if (!File.Exists("Gpx.slnx")) throw new ArgumentException("Run the command from the GPUI.NET checkout root.");
+            string command = args.FirstOrDefault() ?? "help";
+            if (command is "help" or "--help" or "-h")
+            {
+                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | test [--suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]");
+                return 0;
+            }
+            if (command is not ("doctor" or "bootstrap" or "build" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
+            string? suite = null, only = null, filter = null, results = null;
+            bool list = false, skipWgpu = false, rebuild = false;
+            var seen = new HashSet<string>();
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (!seen.Add(args[i])) throw new ArgumentException($"Repeated option {args[i]}.");
+                string Value() => ++i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal)
+                    ? args[i] : throw new ArgumentException($"Missing value for {args[i - 1]}.");
+                switch (command, args[i])
+                {
+                    case ("test", "--suite"): suite = Value(); break;
+                    case ("test", "--results"): results = Value(); break;
+                    case ("test", "--only"): only = Path.GetFullPath(Value()); break;
+                    case ("test", "--filter"): filter = Value(); break;
+                    case ("test", "--list"): list = true; break;
+                    case ("build", "--no-incremental"): rebuild = true; break;
+                    case ("bootstrap", "--no-wgpu"): skipWgpu = true; break;
+                    default: throw new ArgumentException($"Unknown {command} option '{args[i]}'.");
+                }
+            }
+            if (only != null && (suite == null || filter != null || !File.Exists(only)))
+                throw new ArgumentException("--only needs one --suite and an existing allowlist. It cannot be combined with --filter.");
+            if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+                throw new PlatformNotSupportedException($"Unsupported development host: {Rid}");
+            int diskGateGiB = 30;
+            if (Environment.GetEnvironmentVariable("GPX_MIN_FREE_GIB") is { } configured &&
+                (!int.TryParse(configured, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out diskGateGiB) || diskGateGiB < 10))
+                throw new ArgumentException("GPX_MIN_FREE_GIB must be an integer of at least 10 GiB.");
+            using var pins = JsonDocument.Parse(File.ReadAllText("global.json"));
+            string pin = pins.RootElement.GetProperty("sdk").GetProperty("version").GetString()!;
+            var version = await Execute(["--version"], capture: true);
+            long free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(Root)! : Root).AvailableFreeSpace;
+            string nativeLib = Path.Combine(".tools", "wgpu-native", WgpuTag, Rid, "lib", OperatingSystem.IsWindows() ?
+                "wgpu_native.dll" : OperatingSystem.IsLinux() ? "libwgpu_native.so" : "libwgpu_native.dylib");
+            string gallery = OperatingSystem.IsWindows() ? "KitGalleryWin" : OperatingSystem.IsLinux() ? "KitGalleryLinux" : "KitGallery";
+            Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), {free >> 30} GiB free (minimum {diskGateGiB} GiB), checkout {Root}");
+            if (version.Code != 0 || version.Output.Trim() != pin)
+                throw new InvalidOperationException($"SDK {pin} required. Run gx.cmd bootstrap on Windows.");
+            if (command == "doctor")
+            {
+                Console.WriteLine($"wgpu-native {WgpuTag}: {(File.Exists(nativeLib) ? "present" : "missing")} at {nativeLib}. Native AOT requires the host linker.");
+                Console.WriteLine($"Renderer request: {Environment.GetEnvironmentVariable("GPX_RENDERER") ?? "platform default"}");
+                Console.WriteLine($"NuGet cache: {Environment.GetEnvironmentVariable("NUGET_PACKAGES") ?? "SDK default"}");
+                if (OperatingSystem.IsWindows())
+                {
+                    string kits = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windows Kits", "10", "Lib");
+                    bool sdkLibs = Directory.Exists(kits) && Directory.EnumerateDirectories(kits)
+                        .Any(versionDir => File.Exists(Path.Combine(versionDir, "um", "x64", "kernel32.lib")));
+                    Console.WriteLine($"Windows SDK x64 import libraries: {(sdkLibs ? "found" : "not found in " + kits)}");
+                    Console.WriteLine($"MSVC developer shell: {Environment.GetEnvironmentVariable("VCToolsInstallDir") ?? "not selected"}");
+                }
+            }
+            if ((free >> 30) < diskGateGiB) throw new IOException($"The checkout volume needs at least {diskGateGiB} GiB free.");
+            if (command == "doctor") return 0;
+            using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
+            if (command == "bootstrap")
+            {
+                if (!skipWgpu)
+                {
+                    if (OperatingSystem.IsWindows()) await FetchWindowsWgpu(nativeLib);
+                    else if ((await Execute([Rid], "native/wgpu/fetch.sh")).Code != 0) return 1;
+                }
+                string project = $"examples/{gallery}/{gallery}.csproj";
+                if ((await Execute(["restore", project, "-r", Rid, .. BuildFlags])).Code != 0) return 1;
+                return (await Execute(["build", project, "-r", Rid, "--no-restore", .. BuildFlags])).Code;
+            }
+
+            var suites = Directory.GetDirectories("tests").Select(Path.GetFileName).OfType<string>()
+                .Where(n => n.EndsWith(".Tests", StringComparison.Ordinal) || n == "Gpx.Testing.Validation")
+                .Where(n => OperatingSystem.IsMacOS() || n != "Gpx.Render.Tests")
+                .Order(StringComparer.Ordinal).ToArray();
+            if (command == "build")
+            {
+                string[] extra = rebuild ? ["--no-incremental"] : [];
+                if (OperatingSystem.IsMacOS()) return (await Execute(["build", "Gpx.slnx", .. BuildFlags, .. extra])).Code;
+                string workbench = OperatingSystem.IsWindows() ? "WorkbenchWin" : "WorkbenchLinux";
+                foreach (string project in suites.Select(n => $"tests/{n}/{n}.csproj")
+                             .Append($"examples/{workbench}/{workbench}.csproj").Append($"examples/{gallery}/{gallery}.csproj"))
+                    if ((await Execute(["build", project, "-r", Rid, .. BuildFlags, .. extra])).Code != 0) return 1;
+                return 0;
+            }
+
+            if (suite != null && !suites.Contains(suite, StringComparer.Ordinal))
+                throw new ArgumentException($"Unknown suite '{suite}'. Available: {string.Join(", ", suites)}");
+            string dir = Path.GetFullPath(results ?? Path.Combine("results", "tests", DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ")));
+            Directory.CreateDirectory(dir);
+            if (Directory.EnumerateFileSystemEntries(dir).Any())
+                throw new IOException($"Choose an empty --results directory: {dir}");
+            var summaries = new List<SuiteResult>();
+            bool ok = true;
+            Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
+            Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
+            Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
+            foreach (string name in suite == null ? suites : [suite])
+            {
+                string project = $"tests/{name}/{name}.csproj";
+                string json = Path.Combine(dir, name + ".json");
+                var build = await Execute(["build", project, "-r", Rid, .. BuildFlags]);
+                int rc = build.Code;
+                if (rc == 0)
+                {
+                    List<string> run = ["run", "--project", project, "-r", Rid, "--no-build", "--"];
+                    if (list) run.Add("--list");
+                    else run.AddRange(["--results", json]);
+                    if (filter != null) run.AddRange(["--filter", filter]);
+                    if (only != null) run.AddRange(["--only", only]);
+                    var outcome = await Execute(run, capture: true, timeout: TimeSpan.FromMinutes(10));
+                    rc = outcome.Code;
+                    string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
+                    await File.WriteAllTextAsync(log, outcome.Output);
+                    Console.WriteLine($"{name}: exit {rc}, {log}");
+                    if (rc == 0 && !list && !File.Exists(json)) rc = 1;
+                }
+                summaries.Add(new SuiteResult(name, build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : "fail", rc));
+                ok &= rc == 0;
+            }
+            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(ok, list, summaries), SummaryJson.Default.TestSummary));
+            return ok ? 0 : 1;
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
+    }
+
+    static async Task<(int Code, string Output)> Execute(IEnumerable<string> args, string? program = null,
+        bool capture = false, TimeSpan? timeout = null)
+    {
+        var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        Console.Error.WriteLine($"> {Path.GetFileName(info.FileName)} {string.Join(' ', info.ArgumentList)}");
+        if (capture) info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        using var proc = Process.Start(info) ?? throw new IOException($"Could not start {info.FileName}.");
+        var output = capture ? proc.StandardOutput.ReadToEndAsync() : Task.FromResult("");
+        using var timer = new CancellationTokenSource(timeout ?? Timeout.InfiniteTimeSpan);
+        try { await proc.WaitForExitAsync(timer.Token); }
+        catch (OperationCanceledException) when (timer.IsCancellationRequested)
+        {
+            proc.Kill(entireProcessTree: true);
+            await proc.WaitForExitAsync();
+            return (124, await output);
+        }
+        return (proc.ExitCode, await output);
+    }
+
+    static FileStream LockWindowsCheckout()
+    {
+        Directory.CreateDirectory(".locks");
+        try { return File.Open(Path.Combine(".locks", "gx-windows.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException ex) { throw new IOException("Cannot lock this checkout for gx. Check for another gx build or test and retry.", ex); }
+    }
+
+    static async Task FetchWindowsWgpu(string library)
+    {
+        if (Rid != "win-x64") throw new PlatformNotSupportedException("The Windows wgpu archive is pinned for win-x64.");
+        string parent = Path.Combine(".tools", "wgpu-native", WgpuTag);
+        string dest = Path.Combine(parent, Rid);
+        string receipt = Path.Combine(dest, ".verified");
+        if (File.Exists(library) && File.Exists(receipt) && File.ReadAllText(receipt).Trim() == WindowsWgpuHash) return;
+        if (Directory.Exists(dest)) throw new IOException($"Incomplete wgpu files in {dest}. Move them aside and rerun bootstrap.");
+        string stage = Path.Combine(parent, $"stage-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stage);
+        try
+        {
+            using var http = new HttpClient();
+            string url = $"https://github.com/gfx-rs/wgpu-native/releases/download/{WgpuTag}/wgpu-windows-x86_64-msvc-release.zip";
+            string zip = Path.Combine(stage, "wgpu.zip");
+            await using (var input = await http.GetStreamAsync(url))
+            await using (var file = File.Create(zip)) await input.CopyToAsync(file);
+            using (var file = File.OpenRead(zip))
+                if (Convert.ToHexStringLower(await SHA256.HashDataAsync(file)) != WindowsWgpuHash)
+                    throw new InvalidDataException("wgpu archive SHA-256 mismatch.");
+            string extracted = Path.Combine(stage, "expanded");
+            ZipFile.ExtractToDirectory(zip, extracted);
+            if (!File.Exists(Path.Combine(extracted, "lib", "wgpu_native.dll"))) throw new InvalidDataException("wgpu_native.dll missing from archive.");
+            File.WriteAllText(Path.Combine(extracted, ".verified"), WindowsWgpuHash);
+            Directory.Move(extracted, dest);
+        }
+        finally { Directory.Delete(stage, recursive: true); }
+    }
+}
+
+internal record SuiteResult(string Suite, string Status, int ExitCode);
+internal record TestSummary(bool Ok, bool List, List<SuiteResult> Suites);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(TestSummary))]
+internal partial class SummaryJson : JsonSerializerContext;

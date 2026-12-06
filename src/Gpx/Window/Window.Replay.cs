@@ -24,6 +24,7 @@ internal sealed class PaintRecord
     public DispatchNode[] DispatchNodes = [];
     public (int[] Path, FocusHandle Handle)[] TabStops = [];
     public (FocusId Id, GlobalElementId Owner)[] FocusOwners = [];
+    public FocusId[] SecureFocus = [];
     public PlatformInputHandler? InputHandler;
     /// <summary>Whether accessibility collection was on when this was recorded (replayed only in a frame with the same setting).</summary>
     public bool Accessibility;
@@ -101,8 +102,12 @@ public sealed partial class Window
     {
         var nodes = _nextInput.Dispatch.CaptureRange(m.DispatchNodes);
         var owners = new List<(FocusId, GlobalElementId)>();
+        var secure = new List<FocusId>();
         foreach (var n in nodes)
+        {
             if (n.Focus is { } f && _nextInput.FocusOwners.TryGetValue(f.Id, out var o)) owners.Add((f.Id, o));
+            if (n.Focus is { } sf && _nextInput.SecureFocus.Contains(sf.Id)) secure.Add(sf.Id);
+        }
         return new PaintRecord
         {
             Scene = _scene.Capture(m.Scene),
@@ -111,6 +116,7 @@ public sealed partial class Window
             DispatchNodes = nodes,
             TabStops = _nextInput.TabStops.CaptureLog(m.TabStops),
             FocusOwners = owners.ToArray(),
+            SecureFocus = secure.ToArray(),
             InputHandler = ReferenceEquals(_nextInput.InputHandler, m.InputHandler) ? null : _nextInput.InputHandler,
             Replayable = _surfacePaints == m.Surfaces,
         }.WithAccessibility(this, m);
@@ -161,6 +167,7 @@ public sealed partial class Window
         _nextInput.Dispatch.ReplayRange(r.DispatchNodes);
         foreach (var (path, handle) in r.TabStops) _nextInput.TabStops.InsertPath(path, handle);
         foreach (var (id, owner) in r.FocusOwners) _nextInput.FocusOwners[id] = owner;
+        foreach (var id in r.SecureFocus) _nextInput.SecureFocus.Add(id);
         if (r.InputHandler is { } h) _nextInput.InputHandler = h;
         ReplayAccessibility(r);
     }

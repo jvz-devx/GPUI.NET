@@ -26,13 +26,9 @@ static class ReplayTests
                 .OnOpenChange((v, w2, _) => { Open = v; Log.Add(v ? "open" : "dismiss"); w2.Refresh(); })), new Size(480, 360));
     }
 
-    static string FixturePath(string name)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Gpx.slnx"))) dir = dir.Parent;
-        if (dir is null) throw new InvalidOperationException("project root (Gpx.slnx) not found above " + AppContext.BaseDirectory);
-        return Path.Combine(dir.FullName, "tests", "fixtures", "input", name);
-    }
+    // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
+    // source checkout. Regenerating (GPX_UPDATE_FIXTURES=1) writes the checkout's file.
+    static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
 
     static (InputRecording Rec, Scene Scene, TestAppContext Cx) Record()
     {
@@ -61,14 +57,17 @@ static class ReplayTests
                 Assert.False(scene.Open);
                 Assert.True(rec.FinalFocus is not null && rec.FinalFocus.EndsWith("opener", StringComparison.Ordinal), "final focus is the opener: " + rec.FinalFocus);
 
-                var path = FixturePath("kit-dialog-focus-restore.json");
-                var fresh = rec.ToJson();
-                if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1" || !File.Exists(path))
+                const string Name = "kit-dialog-focus-restore.json";
+                var fresh = rec.ToJson().Replace("\r\n", "\n");
+                string path;
+                if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1")
                 {
+                    path = TestFiles.InSourceTree("tests/fixtures/input/" + Name);
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     File.WriteAllText(path, fresh + "\n");
                 }
-                var text = File.ReadAllText(path);
+                else path = FixturePath(Name);
+                var text = File.ReadAllText(path).Replace("\r\n", "\n");
                 Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; rerun with GPX_UPDATE_FIXTURES=1 if intended");
 
                 var scene2 = new Scene();

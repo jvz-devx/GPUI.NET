@@ -22,7 +22,7 @@ static void Counter(TestRegistry t) => t.Group("counter", t =>
         cx.Update(app => app.BindKeys(
             new KeyBinding("up", new Increment(), "Counter"),
             new KeyBinding("down", new Decrement(), "Counter"),
-            new KeyBinding("cmd-0", new Reset(), "Counter")));
+            new KeyBinding("secondary-0", new Reset(), "Counter")));
         var window = cx.OpenWindow((w, app) => app.New<Counter>(c => new Counter(w, c)));
         cx.Draw();
         return (cx, window);
@@ -50,7 +50,7 @@ static void Counter(TestRegistry t) => t.Group("counter", t =>
         var (cx, window) = Open();
         using var _ = cx;
         cx.SimulateKeystrokes("up up");
-        cx.SimulateKeystrokes("cmd-0");
+        cx.SimulateKeystrokes("secondary-0");
         Assert.Equal(0, window.Read(cx.App).Count);
     });
 

@@ -59,6 +59,47 @@ public partial class App
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars).</summary>
     public bool ShouldAutoHideScrollbars => Core.Platform.ShouldAutoHideScrollbars;
 
+    /// <summary>The system's thermal pressure (GPUI: thermal_state). Windows limit their frame rate at Serious and Critical
+    /// (WindowOptions.ThermalFrameInterval).</summary>
+    public ThermalState ThermalState => Core.Platform.ThermalState;
+    /// <summary>Calls f on the main thread after the platform reported a thermal-state change (GPUI: on_thermal_state_change). Read
+    /// <see cref="ThermalState"/> inside f.</summary>
+    public Subscription OnThermalStateChange(Action<App> f) => Core.AddListObserver(Core.ThermalStateObservers, f);
+    /// <summary>The OS energy/performance preference, or Unknown (GPUI: power_mode). Windows limit their frame rate in LowPower
+    /// (WindowOptions.LowPowerFrameInterval).</summary>
+    public PowerMode PowerMode => Core.Platform.PowerMode;
+    /// <summary>Calls f on the main thread after the platform reported a power-mode change (.NET extension; upstream updates its cached
+    /// power_mode from the same platform callback without app observers).</summary>
+    public Subscription OnPowerModeChange(Action<App> f) => Core.AddListObserver(Core.PowerModeObservers, f);
+
+    /// <summary>The app-wide record of native window tab groups (GPUI: the SystemWindowTabController global).</summary>
+    public SystemWindowTabController SystemWindowTabs => Core.WindowTabs;
+
+    // ---- clipboard (GPUI App::read_from_clipboard, write_to_clipboard, read_from_clipboard_async, read_from_primary, write_to_primary,
+    // read_from_find_pasteboard, write_to_find_pasteboard; platform side: lane M2 / L1)
+    /// <summary>The clipboard as a typed item (text with metadata, an image, or file paths), or null when empty (GPUI: read_from_clipboard).</summary>
+    public ClipboardItem? ReadFromClipboard() => Core.Platform.ReadFromClipboard();
+    /// <summary>Reads the clipboard, completing once the contents are available (GPUI: read_from_clipboard_async). Prefer it in code that
+    /// can await: platforms whose clipboard is asynchronous or permission-gated fail the task with ClipboardReadException.</summary>
+    public Task<ClipboardItem?> ReadFromClipboardAsync() => Core.Platform.ReadFromClipboardAsync();
+    /// <summary>Replaces the clipboard with item (GPUI: write_to_clipboard).</summary>
+    public void WriteToClipboard(ClipboardItem item) => Core.Platform.WriteToClipboard(item);
+    /// <summary>The X11/Wayland PRIMARY selection (the text selected last, pasted with the middle button), or null (GPUI: read_from_primary).
+    /// Linux only: upstream compiles it on Linux/FreeBSD only; Gpx has it everywhere and returns null where there is no primary
+    /// selection (macOS, Windows).</summary>
+    public ClipboardItem? ReadFromPrimary() => Core.Platform.ReadFromPrimary();
+    /// <summary>Takes the PRIMARY selection with item (GPUI: write_to_primary). Linux only; ignored on other platforms.</summary>
+    public void WriteToPrimary(ClipboardItem item) => Core.Platform.WriteToPrimary(item);
+    /// <summary>The PRIMARY selection as text, or null (see <see cref="ReadFromPrimary"/>).</summary>
+    public string? ReadPrimaryText() => Core.Platform.ReadPrimaryText();
+    /// <summary>Takes the PRIMARY selection with text (see <see cref="WriteToPrimary"/>).</summary>
+    public void WritePrimaryText(string text) => Core.Platform.WritePrimaryText(text);
+    /// <summary>The macOS Find pasteboard, through which apps share the current search string, or null (GPUI: read_from_find_pasteboard;
+    /// macOS only, null elsewhere).</summary>
+    public ClipboardItem? ReadFromFindPasteboard() => Core.Platform.ReadFromFindPasteboard();
+    /// <summary>Writes the macOS Find pasteboard (GPUI: write_to_find_pasteboard; macOS only, ignored elsewhere).</summary>
+    public void WriteToFindPasteboard(ClipboardItem item) => Core.Platform.WriteToFindPasteboard(item);
+
     /// <summary>Sets the Dock icon menu (GPUI: set_dock_menu). Choosing an item dispatches its action like an app menu item.</summary>
     public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items) => Core.Platform.SetDockMenu(items);
 

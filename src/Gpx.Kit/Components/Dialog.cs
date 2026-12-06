@@ -164,7 +164,7 @@ public sealed class Popover : IRenderOnce
 }
 
 /// <summary>
-/// A hover hint: <c>Kit.Tooltip("save-tip", Kit.Button("Save"), "Save (⌘S)")</c>. Appears after <see cref="Delay"/> of hover
+/// A hover hint: <c>Kit.Tooltip("save-tip", Kit.Button("Save"), "Save (" + KeyDisplay.Format("secondary-s") + ")")</c>. Appears after <see cref="Delay"/> of hover
 /// (or immediately while focus is on the wrapped content via keyboard), disappears when the mouse leaves or presses.
 /// </summary>
 public sealed class Tooltip : IRenderOnce

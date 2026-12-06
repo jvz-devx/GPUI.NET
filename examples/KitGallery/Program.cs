@@ -16,7 +16,7 @@ public static class Program
 
         Application.New(platform).Run(cx =>
         {
-            cx.BindKeys(new KeyBinding("cmd-k", new OpenPalette(), "KitGallery"));
+            cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette(), "KitGallery"));
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Kit Gallery", Bounds = new Bounds(100, 70, 1120, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
                 (window, cx) => cx.New<GalleryView>(cx => new GalleryView(window, cx)));

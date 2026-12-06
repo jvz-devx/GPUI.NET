@@ -11,4 +11,8 @@
   <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(GpxStyleProvenance)' != 'true'">
     <RuntimeHostConfigurationOption Include="Gpx.Styling.StyleProvenance.IsSupported" Value="false" Trim="true" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Gpx.Kit for KeyDisplay only: per-OS shortcut labels and cmd-/ctrl- bindings (lane K1). -->
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
 </Project>

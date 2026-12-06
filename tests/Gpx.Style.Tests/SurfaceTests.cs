@@ -27,7 +27,7 @@ static class SurfaceTests
             Assert.True(SurfaceTable.Rows.Length > 2000, "table should cover the full upstream box surface");
         });
 
-        t.Gap("rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)", "internal design notes", () =>
+        t.Gap("rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)", "coord/issues/S-B-style-model.md#rounded-scale", () =>
         {
             var errors = Check(KnownMismatch);
             if (errors.Count > 0) Assert.Fail($"{errors.Count} mismatches, e.g. {errors[0]}");
@@ -124,7 +124,7 @@ static class SurfaceTests
             Assert.Equal(0, new StyleRefinement().ShadowNone().BoxShadows!.Count);
         });
 
-        t.Gap("shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)", "internal design notes", () =>
+        t.Gap("shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)", "coord/issues/S-B-style-model.md#shadow-sm", () =>
         {
             var r = new StyleRefinement().ShadowSm();
             Assert.Equal("0,1 b3 s0 a0.1 | 0,1 b2 s-1 a0.1", string.Join(" | ", r.BoxShadows!.Select(s => $"{s.Offset.X},{s.Offset.Y} b{s.BlurRadius} s{s.SpreadRadius} a{MathF.Round(s.Color.A, 2)}")));
@@ -157,7 +157,7 @@ static class SurfaceTests
             Assert.Equal("Menlo", f.Text.FontFamily); Assert.Equal(FontWeight.Bold, f.Text.FontWeight); Assert.Equal(FontStyle.Italic, f.Text.FontStyle);
         });
 
-        t.Gap("text: line_clamp clips both axes like upstream (overflow_hidden)", "internal design notes", () =>
+        t.Gap("text: line_clamp clips both axes like upstream (overflow_hidden)", "coord/issues/S-B-style-model.md#line-clamp", () =>
         {
             var r = new StyleRefinement().LineClamp(2);
             Assert.Equal(2, r.Text.LineClamp);

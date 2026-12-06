@@ -558,7 +558,11 @@ public sealed unsafe class WgpuContext
     }
 
     /// <summary>Blocks until the GPU finished all submitted work.</summary>
-    public void WaitIdle() { if (Device != 0) wgpuDevicePoll(Device, 1, null); }
+    public void WaitIdle() => PollWait();
+
+    /// <summary>wgpuDevicePoll(wait) unless the device was reported lost: wgpu-native panics (aborts the process) when the poll returns
+    /// an error, which a lost device can produce (lane WG1). Waiting for a lost device is pointless anyway.</summary>
+    internal void PollWait() { if (Device != 0 && !DeviceLost) wgpuDevicePoll(Device, 1, null); }
 
     /// <summary>wgpu's internal object registry counts (wgpu.h wgpuGenerateReport), for leak tests.</summary>
     internal WGPUGlobalReport Report()
@@ -570,7 +574,7 @@ public sealed unsafe class WgpuContext
 
     void Teardown()
     {
-        if (Device != 0) wgpuDevicePoll(Device, 1, null);
+        PollWait();
         foreach (var p in _pipelines.Values) foreach (var h in p) if (h != 0) wgpuRenderPipelineRelease(h);
         _pipelines.Clear();
         for (int k = 0; k < KindCount; k++)

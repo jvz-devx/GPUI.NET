@@ -69,7 +69,7 @@ static class KitGallerySelfTest
 
             // Command palette: cmd-k, type, Enter runs the best match.
             int toasts = cx.Toasts().Count;
-            native.SimulateKeystrokes("cmd-k");
+            native.SimulateKeystrokes("secondary-k");
             await Frames();
             t.Check("palette:cmd-k-opens", view.PaletteOpen, $"open={view.PaletteOpen}");
             native.SimulateText("toast");
@@ -88,7 +88,7 @@ static class KitGallerySelfTest
             t.Check("grid:keyboard-range", sel.Cursor?.Row == 3 && sel.SelectedCount(view.Rows) == 3, $"cursor={sel.Cursor}, selected={sel.SelectedCount(view.Rows)}");
             if (Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") is { Length: > 0 })
             {
-                native.SimulateKeystrokes("cmd-c");
+                native.SimulateKeystrokes("secondary-c");
                 await Frames();
                 var text = cx.ReadClipboardText() ?? "";
                 t.Check("grid:copy-tsv-private-pasteboard", text.Split('\n').Length == 3 && text.Contains("Alan"), text.Replace("\n", "\\n"));
@@ -159,7 +159,7 @@ static class KitGallerySelfTest
 
             // Command palette (C2's AriaActiveDescendantFor): focus stays in the query field, the highlighted command is what the
             // NSAccessibility export reports as the focused element, and it follows Down.
-            pressed = native.AccessibilityPerform("Search commands  ⌘K", AccessibilityAction.Click);
+            pressed = native.AccessibilityPerform(GalleryView.PaletteButtonLabel(cx), AccessibilityAction.Click);
             var palDump = await DumpUntil(d => d.Contains("AXGroup/AXDialog label=Command palette", StringComparison.Ordinal)
                 && d.StartsWith("AXGroup focused-element=Open dialog", StringComparison.Ordinal));
             native.SimulateKeystrokes("down");

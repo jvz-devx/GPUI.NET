@@ -64,7 +64,7 @@ public static class CommandPaletteActions
 /// <summary>
 /// A command palette with app-owned open state. Open it from a key binding:
 /// <code>
-/// cx.BindKeys(new KeyBinding("cmd-k", new OpenPalette()));
+/// cx.BindKeys(new KeyBinding("secondary-k", new OpenPalette()));   // cmd-k on macOS, ctrl-k on Windows/Linux
 /// // root element: .OnAction&lt;OpenPalette&gt;((a, w, cx) =&gt; { _paletteOpen = true; w.Refresh(); })
 /// Kit.CommandPalette("palette", _paletteOpen).Commands(...).OnOpenChange((v, w, cx) =&gt; { _paletteOpen = v; w.Refresh(); })
 /// </code>
@@ -117,7 +117,7 @@ public sealed class CommandPalette : IRenderOnce
     /// <summary>Commands matching query, best first (stable for equal scores).</summary>
     public static List<Command> Filter(IReadOnlyList<Command> commands, string query)
         // Keyword matches rank 100 below title matches. A missing match stays int.MinValue (subtracting from it would wrap around to
-        // a huge score and rank every command with non-matching keywords first: internal design notes).
+        // a huge score and rank every command with non-matching keywords first: coord/issues/D-K-palette-stale-list.md).
         => commands.Select((c, i) => (c, i, s: Math.Max(Score(query, c.Title) ?? int.MinValue,
                 c.KeywordText is { } k && Score(query, k) is { } ks ? ks - 100 : int.MinValue)))
             .Where(x => x.s > int.MinValue).OrderByDescending(x => x.s).ThenBy(x => x.i).Select(x => x.c).ToList();

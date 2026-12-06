@@ -90,9 +90,10 @@ public static class InteractiveElementExtensions
     /// <summary>Any mouse button released over the element, capture phase.</summary>
     public static T CaptureAnyMouseUp<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
-    /// <summary>Mouse down anywhere outside this element (capture phase).</summary>
+    /// <summary>Mouse down anywhere outside this element (capture phase). Not called while an in-window prompt is shown, so a click on
+    /// the prompt does not close popovers behind it (GPUI: on_mouse_down_out checks has_active_prompt).</summary>
     public static T OnMouseDownOut<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
-    { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
+    { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !w.HasActivePrompt && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
     /// <summary>Mouse button released outside the element (for example to close a popover).</summary>
     public static T OnMouseUpOut<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
@@ -121,11 +122,23 @@ public static class InteractiveElementExtensions
     // ---- scroll
     /// <summary>Uses your ScrollHandle for this scroll container (read or set its offset, ScrollToItem...).</summary>
     public static T TrackScroll<T>(this T e, ScrollHandle handle) where T : IInteractiveElement { e.Interactivity.TrackedScrollHandle = handle; return e; }
+    /// <summary>Scrolls this container only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel no longer scrolls
+    /// a horizontal-only container (the outer container gets it instead), and a trackpad gesture keeps the axis it started on unless it
+    /// clearly turns. Use it for horizontally scrolling rows inside a vertical list.</summary>
+    public static T RestrictScrollToAxis<T>(this T e) where T : IInteractiveElement { e.Interactivity.BaseStyle.RestrictScrollToAxis = true; return e; }
 
     // ---- drag & drop
     /// <summary>Shows build's view near the mouse after it rests on this element for <see cref="Window.TooltipDelay"/>
     /// (GPUI: .tooltip()). The element needs an .Id(..).</summary>
     public static T Tooltip<T>(this T e, Func<Window, App, AnyView> build) where T : IInteractiveElement { e.Interactivity.TooltipBuilder = build; return e; }
+    /// <summary>Like <see cref="Tooltip{T}(T, Func{Window, App, AnyView})"/>, but the tooltip itself can be hovered and clicked: it stays
+    /// while the mouse is over the element or the tooltip, a press inside it does not hide it, and it hides
+    /// <see cref="Window.HoverableTooltipHideDelay"/> after the mouse left both (GPUI: hoverable_tooltip). The element needs an .Id(..).</summary>
+    public static T HoverableTooltip<T>(this T e, Func<Window, App, AnyView> build) where T : IInteractiveElement
+    { e.Interactivity.TooltipBuilder = build; e.Interactivity.TooltipHoverable = true; return e; }
+    /// <summary>How long the mouse must rest on this element before its tooltip shows (GPUI: tooltip_show_delay). Default
+    /// <see cref="Window.TooltipDelay"/>.</summary>
+    public static T TooltipShowDelay<T>(this T e, TimeSpan delay) where T : IInteractiveElement { e.Interactivity.TooltipShowDelay = delay; return e; }
     /// <summary>A plain text tooltip (small rounded box). The element needs an .Id(..).</summary>
     public static T Tooltip<T>(this T e, string text) where T : IInteractiveElement
     { e.Interactivity.TooltipBuilder = (w, cx) => cx.New<TextTooltip>(_ => new TextTooltip(text)).ToAnyView(); return e; }
@@ -148,6 +161,18 @@ public static class InteractiveElementGenericExtensions
         /// <summary>Handles action A in the capture phase (before descendants).</summary>
         public T CaptureAction<A>(Action<A, Window, App> l) where A : IAction
         { e.Interactivity.ActionListeners.Add((typeof(A), (a, p, w, cx) => { if (p == DispatchPhase.Capture) l((A)a, w, cx); })); return e; }
+        /// <summary>Called on every mouse move, inside or outside this element, while a drag whose value has exactly type V is in progress
+        /// and this element is painted (capture phase; GPUI: on_drag_move). Use it for resizers and other drags that are not drop
+        /// targets. The event carries the move, this element's bounds and the dragged value.</summary>
+        public T OnDragMove<V>(Action<DragMoveEvent<V>, Window, App> l)
+        {
+            e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) =>
+            {
+                if (p == DispatchPhase.Capture && w.ActiveDrag is { } drag && drag.Value.GetType() == typeof(V))
+                    l(new DragMoveEvent<V>(ev, h.Bounds, (V)drag.Value), w, cx);
+            });
+            return e;
+        }
         /// <summary>Accepts a dragged value of type V dropped on this element.</summary>
         public T OnDrop<V>(Action<V, Window, App> l)
         { e.Interactivity.DropListeners.Add((typeof(V), (v, w, cx) => l((V)v, w, cx))); return e; }
@@ -166,6 +191,12 @@ public static class InteractiveElementGenericExtensions
         }
     }
 }
+
+/// <summary>A mouse move during a drag of a value of type T (GPUI: DragMoveEvent), passed to OnDragMove listeners.</summary>
+/// <param name="Event">The mouse move.</param>
+/// <param name="Bounds">Bounds of the element that registered the listener (window px).</param>
+/// <param name="Drag">The dragged value.</param>
+public sealed record DragMoveEvent<T>(MouseMoveEvent Event, Bounds Bounds, T Drag);
 
 /// <summary>Drag source registered by OnDrag.</summary>
 internal sealed record DragSource(object Value, Func<object, Point, Window, App, AnyView> Render, CursorStyle? CursorStyle)
@@ -193,6 +224,8 @@ public static class DivInteractivityExtensions
     public static Div DragOver<V>(this Div e, Func<StyleRefinement, StyleRefinement> style) => e.DragOver<Div, V>(style);
     /// <summary>Style while a value of type V is dragged over the named group.</summary>
     public static Div GroupDragOver<V>(this Div e, string group, Func<StyleRefinement, StyleRefinement> style) => e.GroupDragOver<Div, V>(group, style);
+    /// <summary>Mouse moves while a value of type V is dragged (see the generic OnDragMove).</summary>
+    public static Div OnDragMove<V>(this Div e, Action<DragMoveEvent<V>, Window, App> listener) => e.OnDragMove<Div, V>(listener);
 
     /// <inheritdoc cref="OnAction{A}(Div, Action{A, Window, App})"/>
     public static UniformList OnAction<A>(this UniformList e, Action<A, Window, App> listener) where A : IAction => e.OnAction<UniformList, A>(listener);

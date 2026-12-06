@@ -27,6 +27,8 @@ internal sealed class InteractiveElementState
     public DragState? Drag;
     public int TooltipGeneration;
     public bool TooltipScheduled;
+    public int TooltipHideGeneration;   // hoverable tooltips: pending delayed hide (lane C4)
+    public bool TooltipHidePending;
 }
 
 internal sealed class DragState
@@ -94,6 +96,8 @@ public sealed partial class Interactivity
     internal Action<bool, Window, App>? HoverListener;
     internal DragSource? DragListener;
     internal Func<Window, App, AnyView>? TooltipBuilder;
+    internal bool TooltipHoverable;        // .HoverableTooltip (lane C4)
+    internal TimeSpan? TooltipShowDelay;   // .TooltipShowDelay (lane C4)
     internal readonly List<(Type Type, Action<object, Window, App> Listener)> DropListeners = [];
     internal readonly List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles = [];
     internal readonly List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles = [];
@@ -303,6 +307,7 @@ public sealed partial class Interactivity
                 {
                     window.SetFocusHandle(fh, cx);
                     if (id is not null) window.SetFocusOwner(fh.Id, id);
+                    if (Aria is { Secure: true }) window.MarkSecureFocus(fh.Id);   // recorder redaction + IPlatformInputHandler.IsSecure
                 }
                 if (hitbox is not null)
                 {
@@ -433,7 +438,7 @@ public sealed partial class Interactivity
             });
         }
 
-        if (TooltipBuilder is { } tooltip) PaintTooltipListeners(tooltip, hitbox, state, window);
+        if (TooltipBuilder is { } tooltip) PaintTooltipListeners(tooltip, TooltipHoverable, TooltipShowDelay ?? Window.TooltipDelay, hitbox, state, window);
 
         if (HoverListener is { } hoverListener)
         {
@@ -473,27 +478,51 @@ public sealed partial class Interactivity
         });
     }
 
-    // Tooltip: shown after the mouse rests on the hitbox for Window.TooltipDelay; hidden when the mouse leaves, a button is
-    // pressed or a drag starts (GPUI: div.rs register_tooltip / handle_tooltip_mouse_move).
-    static void PaintTooltipListeners(Func<Window, App, AnyView> build, Hitbox hitbox, InteractiveElementState state, Window window)
+    // Tooltip: shown after the mouse rests on the hitbox for the show delay (Window.TooltipDelay unless .TooltipShowDelay); hidden when
+    // the mouse leaves, a button is pressed or a drag starts (GPUI: div.rs register_tooltip / handle_tooltip_mouse_move). A hoverable
+    // tooltip (GPUI: hoverable_tooltip) stays while the mouse is over the element or the tooltip, survives presses inside the tooltip,
+    // and hides Window.HoverableTooltipHideDelay after the mouse left both (GPUI: handle_tooltip_check_visible_and_update).
+    static void PaintTooltipListeners(Func<Window, App, AnyView> build, bool hoverable, TimeSpan showDelay, Hitbox hitbox, InteractiveElementState state, Window window)
     {
-        void Hide(Window w) { state.TooltipScheduled = false; state.TooltipGeneration++; w.HideTooltip(state); }
+        void CancelHide() { if (state.TooltipHidePending) { state.TooltipHidePending = false; state.TooltipHideGeneration++; } }
+        void Hide(Window w) { state.TooltipScheduled = false; state.TooltipGeneration++; CancelHide(); w.HideTooltip(state); }
+        bool Shown(Window w) => w.ActiveTooltip?.Owner == state;
+        void ScheduleHide(Window w, App app)
+        {
+            if (state.TooltipHidePending) return;
+            state.TooltipHidePending = true;
+            int gen = ++state.TooltipHideGeneration;
+            app.Platform.Dispatcher.DispatchAfter(Window.HoverableTooltipHideDelay, () =>
+            {
+                if (state.TooltipHideGeneration != gen || !state.TooltipHidePending || w.IsClosed) return;
+                state.TooltipHidePending = false;
+                app.Core.Batch(() => w.HideTooltip(state));
+            });
+        }
         window.OnMouseEvent<MouseMoveEvent>((e, phase, w, app) =>
         {
             if (phase != DispatchPhase.Bubble) return;
             bool hovered = hitbox.IsHovered(w) && w.ActiveDrag is null && e.PressedButton is null;
-            if (!hovered) { if (state.TooltipScheduled || w.ActiveTooltip?.Owner == state) Hide(w); return; }
-            if (state.TooltipScheduled || w.ActiveTooltip?.Owner == state) return;
+            if (hoverable && Shown(w) && w.ActiveDrag is null)
+            {
+                if (hitbox.IsHovered(w) || w.IsMouseOverTooltip) CancelHide(); else ScheduleHide(w, app);
+                return;
+            }
+            if (!hovered) { if (state.TooltipScheduled || Shown(w)) Hide(w); return; }
+            if (state.TooltipScheduled || Shown(w)) return;
             state.TooltipScheduled = true;
             int gen = ++state.TooltipGeneration;
-            app.Platform.Dispatcher.DispatchAfter(Window.TooltipDelay, () =>
+            app.Platform.Dispatcher.DispatchAfter(showDelay, () =>
             {
                 if (state.TooltipGeneration != gen || !state.TooltipScheduled || w.IsClosed) return;
                 state.TooltipScheduled = false;
                 w.ShowTooltip(build, state);
             });
         });
-        window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) => { if (phase == DispatchPhase.Capture) Hide(w); });
+        window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) =>
+        {
+            if (phase == DispatchPhase.Capture && !(hoverable && Shown(w) && w.IsMouseOverTooltip)) Hide(w);
+        });
         window.OnMouseEvent<MouseExitEvent>((e, phase, w, app) => { if (phase == DispatchPhase.Bubble) Hide(w); });
     }
 
@@ -557,14 +586,17 @@ public sealed partial class Interactivity
     {
         if (ScrollFor(state) is not { } scroll) return;
         var ox = style.OverflowX; var oy = style.OverflowY;
+        bool restrict = style.RestrictScrollToAxis;
         float lineHeight = window.TextStyle().LineHeightPx(window.RemSize);
         window.OnMouseEvent<ScrollWheelEvent>((e, phase, w, app) =>
         {
             if (phase != DispatchPhase.Bubble || !hitbox.ShouldHandleScroll(w)) return;
             var delta = e.Delta.PixelDelta(lineHeight);
-            // A vertical wheel scrolls a horizontal-only container (and vice versa), like GPUI.
-            float dx = ox == Overflow.Scroll ? (delta.X != 0 ? delta.X : (oy != Overflow.Scroll ? delta.Y : 0)) : 0;
-            float dy = oy == Overflow.Scroll ? (delta.Y != 0 ? delta.Y : (ox != Overflow.Scroll ? delta.X : 0)) : 0;
+            // RestrictScrollToAxis: trackpad gestures keep the axis they started on (GPUI: OngoingScroll::filter).
+            if (restrict && e.Delta.Precise) delta = scroll.AxisLock.Filter(delta, e.Phase, app.Platform.Dispatcher.Now);
+            // A vertical wheel scrolls a horizontal-only container (and vice versa), like GPUI, unless RestrictScrollToAxis is set.
+            float dx = ox == Overflow.Scroll ? (delta.X != 0 ? delta.X : (!restrict && oy != Overflow.Scroll ? delta.Y : 0)) : 0;
+            float dy = oy == Overflow.Scroll ? (delta.Y != 0 ? delta.Y : (!restrict && ox != Overflow.Scroll ? delta.X : 0)) : 0;
             if (dx != 0 && dy != 0) { if (MathF.Abs(dx) > MathF.Abs(dy)) dy = 0; else dx = 0; }
             var old = scroll.Offset;
             var max = scroll.MaxOffset;

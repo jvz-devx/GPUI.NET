@@ -16,14 +16,7 @@ public static class Program
 
         Application.New(platform).Run(cx =>
         {
-            cx.BindKeys(
-                new KeyBinding("cmd-k", new OpenPalette(), "Workbench"),
-                new KeyBinding("cmd-1", new ShowOrders(), "Workbench"),
-                new KeyBinding("cmd-2", new ShowSurface(), "Workbench"),
-                new KeyBinding("cmd-b", new ToggleSidebar(), "Workbench"),
-                new KeyBinding("cmd-]", new WidenSidebar(), "Workbench"),
-                new KeyBinding("cmd-[", new NarrowSidebar(), "Workbench"),
-                new KeyBinding("cmd-f", new FocusFilter(), "Workbench"));
+            cx.BindKeys(WorkbenchKeys.Bindings());
 
             // The app state lives at app level, outside any window (GPUI: cx.new(|_| State::default())).
             var state = cx.New<WorkbenchState>(() => new WorkbenchState());

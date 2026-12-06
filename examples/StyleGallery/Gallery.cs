@@ -60,7 +60,10 @@ public sealed class Gallery : IRender<Gallery>
             .Child(Probe.Wrap("theme-button", Ui.Div().Id("theme-button")
                 .Apply(th.ButtonPrimary()).Hover(th.ButtonPrimaryHover()).Active(th.ButtonPrimaryActive())
                 .OnClick(cx.Listener<ClickEvent>((_, _, _, cx) => cx.ToggleTheme()))
-                .Child(th.Appearance == ThemeAppearance.Light ? "Dark theme  ⌘T" : "Light theme  ⌘T")));
+                .Child((th.Appearance == ThemeAppearance.Light ? "Dark theme" : "Light theme") + Keys(cx, new ToggleThemeAction()))));
+
+    /// <summary>"  " + the action's shortcut as the keymap binds it on this OS ("  ⌘T" on macOS, "  Ctrl+T" on Windows), or "".</summary>
+    static string Keys(App cx, IAction action) => Gpx.ComponentKit.KeyDisplay.ForAction(cx, action) is { } k ? "  " + k : "";
 
     static Probe Panel(Theme th, string id, string title, IIntoElement body) =>
         Probe.Wrap(id, Ui.Div().Apply(th.Card()).W(392).Flex().FlexCol().Gap3()
@@ -94,8 +97,8 @@ public sealed class Gallery : IRender<Gallery>
 
         return Ui.Div().Flex().FlexCol().Gap3()
             .Child(Ui.Div().Flex().Gap2()
-                .Child(Probe.Wrap("direction-button", SecondaryButton(th, "direction", $"Direction: {(Column ? "col" : "row")}  ⌘D", cx.Listener<ClickEvent>((self, _, _, cx) => self.Flip(cx)))))
-                .Child(Probe.Wrap("justify-button", SecondaryButton(th, "justify", $"Justify: {JustifyNames[Justify]}  ⌘J", cx.Listener<ClickEvent>((self, _, _, cx) => self.Cycle(cx))))))
+                .Child(Probe.Wrap("direction-button", SecondaryButton(th, "direction", $"Direction: {(Column ? "col" : "row")}{Keys(cx, new ToggleDirection())}", cx.Listener<ClickEvent>((self, _, _, cx) => self.Flip(cx)))))
+                .Child(Probe.Wrap("justify-button", SecondaryButton(th, "justify", $"Justify: {JustifyNames[Justify]}{Keys(cx, new NextJustify())}", cx.Listener<ClickEvent>((self, _, _, cx) => self.Cycle(cx))))))
             .Child(area)
             .Child(Ui.Div().Flex().Gap2()
                 .Child(Ui.Div().W1_3().H(8).RoundedFull().Bg(th.Colors.Accent))

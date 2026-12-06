@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Linux platform (agent L): X11 window/input (Xlib + xkbcommon), fontconfig + FreeType text system, renderer via the
+       IRendererFactory seam (agent W's wgpu: Vulkan surface from the Xlib window) or the labelled CPU fallback (SoftwareRaster +
+       XPutImage). Compiles on every OS (plain net11.0); every Linux code path is [SupportedOSPlatform("linux")] and only runs when
+       OperatingSystem.IsLinux(). Native libraries are dlopen'ed by soname at first use (LibraryImport, no marshalling stubs, no
+       reflection), so the library is trim/AOT-safe. Design and limits: docs/LINUX-BACKEND.md. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- DX2: XML docs are required here (re-enables CS1591, which Directory.Build.props suppresses repo-wide). -->
+    <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
+    <RootNamespace>Gpx.Platform.Linux</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <!-- SoftwareRaster/HeadlessAtlas power the labelled CPU fallback renderer (Rendering/X11SoftwareRenderer.cs). -->
+    <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
+  </ItemGroup>
+</Project>

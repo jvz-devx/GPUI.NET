@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 namespace Gpx.Testing;
@@ -12,6 +13,9 @@ public sealed class TestRegistry
     public void Test(string name, Action body) => Tests.Add((_prefix + name, body, null));
     public void Skip(string name, string reason) => Tests.Add((_prefix + name, () => { }, reason));
 }
+
+/// <summary>Skips the selected test when a runtime prerequisite is unavailable.</summary>
+public sealed class TestSkippedException(string reason) : Exception(reason);
 
 public sealed class AssertionException(string message) : Exception(message);
 
@@ -40,44 +44,117 @@ public static class Assert
     public static void Fail(string msg) => throw new AssertionException(msg);
 }
 
-/// <summary>Runs registered suites. Args: --filter &lt;substring&gt;, --results &lt;file.json&gt;, --list. Exit code 0 when all pass.</summary>
+/// <summary>Runs registered suites. Args: --filter &lt;substring&gt;, --only &lt;allowlist file&gt;, --results &lt;file.json&gt;, --list.
+/// Exit code 0 when all pass, 1 when a test fails, 2 when the --only allowlist cannot be resolved (nothing is run then).</summary>
 public static class TestRunner
 {
     public static int Run(string suiteName, string[] args, params Action<TestRegistry>[] suites)
     {
         var reg = new TestRegistry();
         foreach (var s in suites) s(reg);
-        string? filter = null, results = null; bool list = false;
+        string? filter = null, results = null, only = null; bool list = false;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--filter" && i + 1 < args.Length) filter = args[++i];
+            else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
             else if (args[i] == "--results" && i + 1 < args.Length) results = args[++i];
             else if (args[i] == "--list") list = true;
+        }
+        HashSet<string>? allow = null;
+        if (only is not null)
+        {
+            if (filter is not null) { Console.Error.WriteLine("--only cannot be combined with --filter (an allowlist run selects exact ids only); nothing was run"); return 2; }
+            string[] lines;
+            try { lines = File.ReadAllLines(only); }
+            catch (Exception e) { Console.Error.WriteLine($"--only {only}: cannot read the allowlist ({e.Message}); nothing was run"); return 2; }
+            allow = ResolveAllowlist(reg.Tests.Select(x => x.Name).ToList(), lines, out var problems);
+            if (allow is null) { foreach (var p in problems) Console.Error.WriteLine(p); Console.Error.WriteLine("allowlist not resolved; nothing was run"); return 2; }
+            Console.WriteLine($"allowlist {only}: {allow.Count} exact test id(s)");
         }
         int pass = 0, fail = 0, skip = 0;
         var json = new StringBuilder("[");
         var total = Stopwatch.StartNew();
+        // --list writes UTF-8 whatever the console code page is (a Windows OEM code page turned "→" into 0x1A, so allowlists built from
+        // --list did not match), without changing the console's own code page.
+        using var listOut = list ? new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true } : null;
         foreach (var (name, body, skipReason) in reg.Tests)
         {
             if (filter is not null && !name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-            if (list) { Console.WriteLine(name); continue; }
+            if (allow is not null && !allow.Contains(name)) continue;
+            if (list) { listOut!.WriteLine(name); continue; }
             string status; string? error = null; var sw = Stopwatch.StartNew();
             if (skipReason is not null) { status = "skip"; skip++; error = skipReason; }
             else
             {
                 try { body(); status = "pass"; pass++; }
+                catch (TestSkippedException e) { status = "skip"; skip++; error = e.Message; }
                 catch (Exception e) { status = "fail"; fail++; error = e is AssertionException ? e.Message : e.ToString(); }
             }
             sw.Stop();
             var tag = status switch { "pass" => "PASS", "fail" => "FAIL", _ => "SKIP" };
             Console.WriteLine($"{tag} {name} ({sw.Elapsed.TotalMilliseconds:F1} ms){(error is null ? "" : " :: " + error)}");
             if (json.Length > 1) json.Append(',');
-            json.Append($"{{\"name\":{Q(name)},\"status\":\"{status}\",\"ms\":{sw.Elapsed.TotalMilliseconds:F2}{(error is null ? "" : ",\"error\":" + Q(error))}}}");
+            json.Append(ResultJson(name, status, sw.Elapsed.TotalMilliseconds, error));
         }
         json.Append(']');
         Console.WriteLine($"== {suiteName}: {pass} passed, {fail} failed, {skip} skipped in {total.Elapsed.TotalSeconds:F2} s");
         if (results is not null) File.WriteAllText(results, json.ToString());
         return fail == 0 ? 0 : 1;
     }
-    static string Q(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "") + "\"";
+    /// <summary>Resolves an --only allowlist (one exact test id per line; blank lines and lines starting with '#' are ignored; ids are
+    /// compared ordinally, whole line, after trimming the line end only). Fails closed: returns null and lists every problem when an id is
+    /// not registered, is registered more than once (ambiguous), or is listed twice, or when the list names no test.</summary>
+    internal static HashSet<string>? ResolveAllowlist(IReadOnlyList<string> registered, IEnumerable<string> lines, out List<string> problems)
+    {
+        problems = [];
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var n in registered) counts[n] = counts.GetValueOrDefault(n) + 1;
+        var allow = new HashSet<string>(StringComparer.Ordinal);
+        int lineNo = 0;
+        foreach (var raw in lines)
+        {
+            lineNo++;
+            var id = raw.TrimEnd('\r', '\n');
+            if (id.Length == 0 || id.StartsWith('#')) continue;
+            if (!counts.TryGetValue(id, out var c)) problems.Add($"allowlist line {lineNo}: no test has the exact id '{id}'");
+            else if (c > 1) problems.Add($"allowlist line {lineNo}: ambiguous id '{id}' ({c} tests are registered under it)");
+            else if (!allow.Add(id)) problems.Add($"allowlist line {lineNo}: '{id}' is listed twice");
+        }
+        if (allow.Count == 0 && problems.Count == 0) problems.Add("allowlist names no test");
+        return problems.Count == 0 ? allow : null;
+    }
+
+    /// <summary>One --results entry. Strict JSON (RFC 8259): see <see cref="JsonString"/>; ms always with a '.' decimal point.</summary>
+    internal static string ResultJson(string name, string status, double ms, string? error) =>
+        "{\"name\":" + JsonString(name) + ",\"status\":" + JsonString(status) + ",\"ms\":" + ms.ToString("F2", CultureInfo.InvariantCulture) +
+        (error is null ? "" : ",\"error\":" + JsonString(error)) + "}";
+
+    /// <summary>A JSON string literal (RFC 8259 section 7): quote and backslash escaped, every control character U+0000..U+001F
+    /// escaped (short forms for \b \f \n \r \t, \u00XX otherwise), U+007F/U+2028/U+2029 escaped for line-based readers, and a lone
+    /// UTF-16 surrogate (not encodable as UTF-8) written as U+FFFD.</summary>
+    internal static string JsonString(string s)
+    {
+        var sb = new StringBuilder(s.Length + 2).Append('"');
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            switch (c)
+            {
+                case '"': sb.Append("\\\""); break;
+                case '\\': sb.Append("\\\\"); break;
+                case '\b': sb.Append("\\b"); break;
+                case '\f': sb.Append("\\f"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (c < 0x20 || c == '\u007f' || c == '\u2028' || c == '\u2029') sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    else if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { sb.Append(c).Append(s[i + 1]); i++; }
+                    else if (char.IsSurrogate(c)) sb.Append("\\ufffd");
+                    else sb.Append(c);
+                    break;
+            }
+        }
+        return sb.Append('"').ToString();
+    }
 }

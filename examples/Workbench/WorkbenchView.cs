@@ -60,6 +60,8 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
         var rows = s.Rows;
         int selected = Grid.Selection.SelectedCount(rows);
         RenderedTitle = s.DatasetName;
+        string K(IAction a) => WorkbenchKeys.Label(cx, a);
+        Gpx.ComponentKit.Command Keys(Gpx.ComponentKit.Command command, IAction a) => KeyDisplay.BindingFor(cx, a) is { } keys ? command.Shortcut(keys) : command;
 
         // Header: title follows the editable "Dataset name" field through the shared state.
         var header = Ui.Div().Flex().FlexRow().ItemsCenter().JustifyBetween().H(Length.Px(52)).Px(20).FlexShrink0()
@@ -69,7 +71,7 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
                 .Child(Probe.Wrap("title", Ui.Div().TextColor(c.MutedForeground).Child(s.DatasetName.Length == 0 ? "(untitled)" : s.DatasetName))))
             .Child(Ui.Div().Flex().FlexRow().ItemsCenter().Gap(12)
                 .Child(Ui.Div().TextColor(c.MutedForeground).TextSize(t.Typography.Sm).WhitespaceNowrap().Child(_rendererLabel()))
-                .Child(Probe.Wrap("palette-button", Kit.Button("Commands  ⌘K").Outline().Small().Id("palette-button")
+                .Child(Probe.Wrap("palette-button", Kit.Button(WorkbenchKeys.PaletteButton(cx)).Outline().Small().Id("palette-button")
                     .OnClick((_, _, app) => Update(state, app, (st, c2) => st.SetPaletteOpen(true, c2))))));
 
         // Sidebar.
@@ -87,7 +89,7 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
                 .Child(Ui.Div().FontWeight(t.Typography.Semibold).Child("RECENT CHANGES"))
                 .Children(s.Log.Count == 0 ? new[] { "—" } : s.Log.ToArray()));
 
-        // Splitter: drag to resize the sidebar (cmd-[ / cmd-] do the same from the keyboard).
+        // Splitter: drag to resize the sidebar (the NarrowSidebar / WidenSidebar bindings do the same from the keyboard).
         var splitter = Probe.Wrap("splitter", Ui.Div().Id("splitter").W(Length.Px(6)).H(Length.Full).FlexShrink0().CursorEwResize()
             .Bg(_drag is null ? c.Border : c.Ring).Hover(st => st.Bg(c.Ring))
             .OnMouseDown(MouseButton.Left, (e, _, app) => { _drag = (e.Position.X, s.SidebarWidth); app.StopPropagation(); }));
@@ -118,7 +120,8 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
         var status = Ui.Div().Flex().FlexRow().ItemsCenter().JustifyBetween().H(Length.Px(30)).Px(16).FlexShrink0()
             .BorderT(1).BorderColor(c.Border).Bg(c.Background).TextSize(t.Typography.Xs).TextColor(c.MutedForeground)
             .Child($"{rows.Count:N0} rows · {selected:N0} selected · last change: {_lastEvent}")
-            .Child("⌘K commands · ⌘1 orders · ⌘2 surface · ⌘B sidebar · ⌘[ ⌘] resize · ⌘F filter");
+            .Child($"{K(new OpenPalette())} commands · {K(new ShowOrders())} orders · {K(new ShowSurface())} surface · {K(new ToggleSidebar())} sidebar · "
+                + $"{K(new NarrowSidebar())} {K(new WidenSidebar())} resize · {K(new FocusFilter())} filter");
 
         var dialog = Kit.Dialog("delete-dialog", s.DeleteDialogOpen)
             .Title("Delete selected rows?")
@@ -136,9 +139,9 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
         var palette = Kit.CommandPalette("palette", s.PaletteOpen)
             .Placeholder("Type a command…")
             .Commands(
-                Kit.Command("Show orders").Group("View").Shortcut("cmd-1").OnRun((_, app) => Update(state, app, (st, c2) => st.SetTab("orders", c2))),
-                Kit.Command("Show live surface").Group("View").Shortcut("cmd-2").Keywords("gpu chart animation").OnRun((_, app) => Update(state, app, (st, c2) => st.SetTab("surface", c2))),
-                Kit.Command("Toggle sidebar").Group("View").Shortcut("cmd-b").OnRun((_, app) => Update(state, app, (st, c2) => st.ToggleSidebar(c2))),
+                Keys(Kit.Command("Show orders").Group("View"), new ShowOrders()).OnRun((_, app) => Update(state, app, (st, c2) => st.SetTab("orders", c2))),
+                Keys(Kit.Command("Show live surface").Group("View"), new ShowSurface()).Keywords("gpu chart animation").OnRun((_, app) => Update(state, app, (st, c2) => st.SetTab("surface", c2))),
+                Keys(Kit.Command("Toggle sidebar").Group("View"), new ToggleSidebar()).OnRun((_, app) => Update(state, app, (st, c2) => st.ToggleSidebar(c2))),
                 Kit.Command("Toggle dark theme").Group("View").Keywords("appearance light").OnRun((_, app) => ToggleDark(state, app)),
                 Kit.Command("Pause or resume animation").Group("Surface").OnRun((_, app) => Update(state, app, (st, c2) => st.SetAnimate(!st.Animate, c2))),
                 Kit.Command("Delete selected rows…").Group("Data").OnRun((_, app) => Update(state, app, (st, c2) => st.SetDeleteDialogOpen(true, c2))),

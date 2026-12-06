@@ -47,10 +47,10 @@ public sealed class ControlsPanel : IRender<ControlsPanel>
             .Child(Probe.Wrap("note", Note))
             .Child(Section("Keyboard", p))
             .Child(Ui.Div().Flex().FlexCol().Gap1().TextColor(p.Muted)
-                .Children(new[] {
-                    "cmd-= / cmd-- / cmd-0   counter",
-                    "cmd-d   dark theme   ·   cmd-e   zebra rows",
-                    "cmd-l   focus note   ·   cmd-j   focus list",
+                .Children(new[] {   // chords read from the keymap ("secondary-" bindings: cmd on macOS, ctrl elsewhere)
+                    $"{KeyHints.For(cx, new Increment())} / {KeyHints.For(cx, new Decrement())} / {KeyHints.For(cx, new ResetClicks())}   counter",
+                    $"{KeyHints.For(cx, new ToggleDark())}   dark theme   ·   {KeyHints.For(cx, new ToggleZebra())}   zebra rows",
+                    $"{KeyHints.For(cx, new FocusNote())}   focus note   ·   {KeyHints.For(cx, new FocusList())}   focus list",
                     "tab / shift-tab   move focus",
                     "↑ ↓ home end pageup pagedown   list",
                     "space / enter   press focused control" }));

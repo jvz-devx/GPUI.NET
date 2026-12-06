@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="!$([MSBuild]::IsOSPlatform('OSX'))">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <RootNamespace>KitGalleryExample</RootNamespace>
+    <AssemblyName>KitGalleryHeadless</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/KitGalleryWin/Headless (lane X3)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../KitGallery/GalleryView.cs" LinkBase="KitGallery" />
+    <Compile Include="../Portable/*.cs" Exclude="../Portable/DesktopGallery.cs" LinkBase="Portable" />
+    <Compile Include="../../Shared/Probe.cs;../../Shared/PngWriter.cs" LinkBase="Shared" />
+  </ItemGroup>
+</Project>

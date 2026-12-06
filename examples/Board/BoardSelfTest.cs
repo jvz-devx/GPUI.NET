@@ -66,16 +66,16 @@ static class BoardSelfTest
             // ---- the keyboard alternative
             native.SimulateClick(B("card-3").Center);
             await F();
-            native.SimulateKeystrokes("cmd-right");
+            native.SimulateKeystrokes("secondary-right");
             await F();
             int afterOne = V().ColumnOf(3);
-            native.SimulateKeystrokes("cmd-right");
+            native.SimulateKeystrokes("secondary-right");
             await F();
             int afterTwo = V().ColumnOf(3);
-            native.SimulateKeystrokes("cmd-right");
+            native.SimulateKeystrokes("secondary-right");
             await F();
             int afterThree = V().ColumnOf(3);
-            native.SimulateKeystrokes("cmd-left");
+            native.SimulateKeystrokes("secondary-left");
             await F(2);
             t.Check("board:keyboard-moves-card", afterOne == 1 && afterTwo == 2 && afterThree == 2 && V().ColumnOf(3) == 1,
                 $"cmd-right ×3 → columns {afterOne}, {afterTwo}, {afterThree} (stops at the last); cmd-left → {V().ColumnOf(3)}");

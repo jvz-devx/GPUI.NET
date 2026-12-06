@@ -26,7 +26,7 @@ static class TodoSelfTest
             t.Check("type+enter:adds-item", S().Items.Count == 1 && S().Items[0].Title == "buy milk",
                 $"store items: [{string.Join(", ", S().Items.Select(i => i.Title))}]");
             mainNative.SimulateImeInsert("Grüße 日本 🎉");
-            mainNative.SimulateKeystrokes("cmd-enter");
+            mainNative.SimulateKeystrokes("secondary-enter");
             await Settle();
             t.Check("ime-text+cmd-enter:adds-item", S().Items.Count == 2 && S().Items[1].Title == "Grüße 日本 🎉",
                 $"second item: {(S().Items.Count > 1 ? S().Items[1].Title : "(missing)")}");
@@ -77,7 +77,7 @@ static class TodoSelfTest
 
             // 6. Close the second summary window with cmd-w; its view entity is released, other windows keep working.
             // The window closes on the key down; Simulate* calls on a closed window are no-ops (A, 2026-12-05), so the key up is harmless.
-            native3.SimulateKeystrokes("cmd-w");
+            native3.SimulateKeystrokes("secondary-w");
             await Settle();
             await SelfTestRunner.Delay(100);
             t.Check("window:close-releases-view", SummaryView.OpenCount == 1 && Platform(t).Windows.Count == 2,

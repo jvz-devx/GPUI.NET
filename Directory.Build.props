@@ -1,5 +1,5 @@
 <Project>
-  <!-- Shared settings for every Gpx project. Owner: lead (changes: note them in internal design notes). -->
+  <!-- Shared settings for every Gpx project. Owner: lead (changes: note them in coord/CHANGELOG.md). -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -15,10 +15,15 @@
     <GpxRoot>$(MSBuildThisFileDirectory)</GpxRoot>
     <Version>0.1.0</Version>
     <Authors>Gpx contributors</Authors>
+    <Copyright>Copyright (c) 2026 Jens van Zutphen</Copyright>
     <!-- Library projects set IsAotCompatible=true in their csproj. -->
   </PropertyGroup>
   <!-- DX2 (lead 02:30): public API under src/ must carry XML docs (CS1591 on). Tests, examples, bench and tools stay exempt. -->
   <PropertyGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(MSBuildThisFileDirectory.Replace('\', '/'))src/'))">
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <!-- lane N packaging (owner: lane N, see docs/PACKAGING.md). Inert unless -p:GpxPack=true, which only packaging/pack.sh passes:
+       normal build/test/publish runs never import it. -->
+  <Import Project="$(MSBuildThisFileDirectory)packaging/nuget/Gpx.Packaging.props" Condition="'$(GpxPack)' == 'true'" />
+  <!-- end lane N packaging -->
 </Project>

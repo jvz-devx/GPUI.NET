@@ -70,6 +70,6 @@ public sealed class SummaryView : IRender<SummaryView>
                     .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self._store.Update(cx, (st, c) => st.ClearDone(c)))))))
             .Child(Ui.Div().TextColor(Palette.Muted).Child("Events received by this window (cx.Subscribe):"))
             .Child(Ui.Div().Flex().FlexCol().Gap1().Children(_log.Select(l => (IIntoElement)Ui.Div().Child(l))))
-            .Child(Ui.Div().TextColor(Palette.Muted).Child($"open summary windows: {OpenCount} · cmd-w closes this one"));
+            .Child(Ui.Div().TextColor(Palette.Muted).Child($"open summary windows: {OpenCount} · {Gpx.Examples.KeyHints.For(cx, new CloseWindow())} closes this one"));
     }
 }

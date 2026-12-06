@@ -8,7 +8,7 @@ namespace ShowcaseExample;
 
 /// <summary>
 /// GPX_BENCH=scroll: scrolls the 10,000-row list programmatically by GPX_BENCH_PX_PER_FRAME logical px per frame and records
-/// per-frame CPU and GPU times. Output format agreed with agent E in internal design notes (+ E-trace-format.md).
+/// per-frame CPU and GPU times. Output format agreed with agent E in coord/issues/D-bench.md (+ E-trace-format.md).
 /// CPU per frame = managed frame time (from the frame's start, i.e. the OnNextFrame callback at the top of Window.Draw, to the
 /// end of the root element's paint) + the native encode time reported by the renderer for that frame (FrameStats.CpuEncodeMs).
 /// GPU per frame = MTLCommandBuffer GPUEndTime − GPUStartTime as reported by FrameStats (sampled when a new value appears; null

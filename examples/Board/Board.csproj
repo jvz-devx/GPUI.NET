@@ -6,4 +6,8 @@
     <RootNamespace>BoardExample</RootNamespace>
     <AssemblyName>Board</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Gpx.Kit for KeyDisplay only: per-OS shortcut labels and cmd-/ctrl- bindings (lane K1). -->
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
 </Project>

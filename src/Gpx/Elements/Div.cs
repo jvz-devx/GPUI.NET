@@ -104,7 +104,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
                     {
                         foreach (var child in st.Children) child.Prepaint(w, c);
                     })));
-            // Scroll containers report child bounds for ScrollHandle item queries / ScrollToItem (C: internal design notes).
+            // Scroll containers report child bounds for ScrollHandle item queries / ScrollToItem (C: coord/issues/C-scrollhandle-for-B.md).
             if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || Interactivity.TrackedScrollHandle is not null)
             {
                 var childBounds = new Bounds[st.Children.Count];

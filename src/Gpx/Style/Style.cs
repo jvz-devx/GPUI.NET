@@ -177,6 +177,9 @@ public sealed class Style
     public float? Opacity = null;
     /// <summary>Hides scrollbars of a scroll container.</summary>
     public bool ScrollbarHidden = false;
+    /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel does not scroll a horizontal-only
+    /// container, and a trackpad gesture stays on the axis it started on unless it clearly turns. Off by default, as upstream.</summary>
+    public bool RestrictScrollToAxis = false;
     /// <summary>Space reserved for scrollbars on scrolling axes (GPUI: scrollbar_width): the right edge when OverflowY is Scroll,
     /// the bottom edge when OverflowX is Scroll. Null = 0.</summary>
     public Length? ScrollbarWidth = null;
@@ -244,6 +247,7 @@ public sealed class Style
         if (r.Cursor is { } v_Cursor) Cursor = v_Cursor;
         if (r.Opacity is { } v_Opacity) Opacity = v_Opacity;
         if (r.ScrollbarHidden is { } v_ScrollbarHidden) ScrollbarHidden = v_ScrollbarHidden;
+        if (r.RestrictScrollToAxis is { } v_RestrictScrollToAxis) RestrictScrollToAxis = v_RestrictScrollToAxis;
         if (r.ScrollbarWidth is { } v_ScrollbarWidth) ScrollbarWidth = v_ScrollbarWidth;
         if (r.GridCols is { } v_GridCols) GridCols = v_GridCols;
         if (r.GridRows is { } v_GridRows) GridRows = v_GridRows;
@@ -307,6 +311,7 @@ public sealed class Style
         s.Cursor = Cursor;
         s.Opacity = Opacity;
         s.ScrollbarHidden = ScrollbarHidden;
+        s.RestrictScrollToAxis = RestrictScrollToAxis;
         s.ScrollbarWidth = ScrollbarWidth;
         s.GridCols = GridCols; s.GridRows = GridRows; s.GridLocation = GridLocation;
         s.Text = Text.Clone();
@@ -490,6 +495,8 @@ public sealed class StyleRefinement : IStyled
     public float? Opacity;
     /// <summary>Hides scrollbars of a scroll container. Null = not set.</summary>
     public bool? ScrollbarHidden;
+    /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis). Null = not set.</summary>
+    public bool? RestrictScrollToAxis;
     /// <summary>Space reserved for scrollbars on scrolling axes. Null = not set.</summary>
     public Length? ScrollbarWidth;
     /// <summary>Column template of a grid container. Null = not set.</summary>
@@ -558,6 +565,7 @@ public sealed class StyleRefinement : IStyled
         if (r.Cursor is { } v_Cursor) Cursor = v_Cursor;
         if (r.Opacity is { } v_Opacity) Opacity = v_Opacity;
         if (r.ScrollbarHidden is { } v_ScrollbarHidden) ScrollbarHidden = v_ScrollbarHidden;
+        if (r.RestrictScrollToAxis is { } v_RestrictScrollToAxis) RestrictScrollToAxis = v_RestrictScrollToAxis;
         if (r.ScrollbarWidth is { } v_ScrollbarWidth) ScrollbarWidth = v_ScrollbarWidth;
         if (r.GridCols is { } v_GridCols) GridCols = v_GridCols;
         if (r.GridRows is { } v_GridRows) GridRows = v_GridRows;

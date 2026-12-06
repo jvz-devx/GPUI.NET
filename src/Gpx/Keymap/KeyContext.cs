@@ -205,6 +205,23 @@ public abstract record KeyBindingContextPredicate
         }
     }
 
+    /// <summary>
+    /// True when this predicate holds wherever other holds, judged by structure (GPUI: is_superset): equal predicates, either side of an
+    /// Or here, the child of a Descendant there, or either side of an And there. Used to decide whether a NoAction/Unbind with this
+    /// context hides a binding with the other context from <see cref="Keymap.BindingsForAction"/>.
+    /// </summary>
+    public bool IsSuperset(KeyBindingContextPredicate other)
+    {
+        if (Equals(other)) return true;
+        if (this is Or or) return or.Left.IsSuperset(other) || or.Right.IsSuperset(other);
+        return other switch
+        {
+            Descendant d => IsSuperset(d.Child),
+            And a => IsSuperset(a.Left) || IsSuperset(a.Right),
+            _ => false,
+        };
+    }
+
     /// <summary>True when the predicate holds for the context path (root first, focused element last).</summary>
     public bool Eval(IReadOnlyList<KeyContext> contexts) => EvalOn(contexts, 0, contexts.Count, contexts);
 

@@ -9,4 +9,7 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     PaletteTests.Register,
     TreeTests.Register,
     AccessibilityTests.Register,
-    PaletteRegressionTests.Register);
+    PaletteRegressionTests.Register,
+    RegistryTests.Register,
+    KeyDisplayTests.Register,
+    SecureTextFieldTests.Register);

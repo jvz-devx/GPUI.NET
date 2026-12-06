@@ -21,7 +21,7 @@ namespace Gpx.Renderer.Wgpu;
 public readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string? GpuMsUnavailableReason,
     ulong SubmitUptimeNs, ulong? PresentCallUptimeNs, ulong? GpuDoneUptimeNs, bool Presented)
 {
-    /// <summary>The JSON payload of E's <c>GPX_FRAME</c> trace line (internal design notes) for this frame:
+    /// <summary>The JSON payload of E's <c>GPX_FRAME</c> trace line (coord/issues/E-trace-format.md) for this frame:
     /// n, uptime_ns (after submit), presented_ns (always null: wgpu-native has no presentation feedback), cpu_ms, gpu_ms (null with
     /// gpu_ms_reason when unavailable), interval_ns (when known), present_call_ns, gpu_done_ns, renderer "wgpu".</summary>
     public string ToTraceJson(ulong intervalNs)
@@ -43,7 +43,7 @@ public readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? 
 // GPU frame timing (agent W2). Each timed frame writes a timestamp at the start and the end of its render pass into a query set
 // slot (WGPUPassTimestampWrites), resolves the two values into a 256-byte-aligned resolve buffer and copies them into a small
 // mappable buffer, all in the frame's own command buffer. A background thread blocks in wgpuDevicePoll(wait) after each submit,
-// maps the finished slots in submission order and prints E's GPX_FRAME line with gpu_ms (internal design notes), the way
+// maps the finished slots in submission order and prints E's GPX_FRAME line with gpu_ms (coord/issues/E-trace-format.md), the way
 // A's Metal lane prints from the command buffer's completed handler. Frames never wait for the GPU unless all slots are in flight.
 public sealed unsafe partial class WgpuRenderer
 {
@@ -172,7 +172,7 @@ public sealed unsafe partial class WgpuRenderer
     }
 
     /// <summary>Timing thread, after the frame's GPU work completed: resolve the slot's two timestamps in their own submission.
-    /// Resolving in the frame's own command buffer read back 0 for the end-of-pass value on Apple GPUs (wgpu-native 29);
+    /// Resolving in the frame's own command buffer read back 0 for the end-of-pass value on Apple GPUs (M5 Pro, wgpu-native 29);
     /// Dawn documents a write/resolve race on M1-and-later GPUs and also resolves late.</summary>
     void SubmitLateResolve(int slot)
     {
@@ -260,7 +260,7 @@ public sealed unsafe partial class WgpuRenderer
                     {
                         while (Volatile.Read(ref s->WorkDone) == 0 && sw.ElapsedMilliseconds < 5000)
                         {
-                            wgpuDevicePoll(_ctx.Device, 1, null);
+                            _ctx.PollWait();
                             wgpuInstanceProcessEvents(_ctx.Instance);
                             if (Volatile.Read(ref s->WorkDone) == 0) Thread.Sleep(0);
                         }
@@ -269,7 +269,7 @@ public sealed unsafe partial class WgpuRenderer
                     }
                     while (Volatile.Read(ref s->MapDone) == 0 && sw.ElapsedMilliseconds < 5000)
                     {
-                        wgpuDevicePoll(_ctx.Device, 1, null);
+                        _ctx.PollWait();
                         wgpuInstanceProcessEvents(_ctx.Instance);
                         if (Volatile.Read(ref s->MapDone) == 0) Thread.Sleep(0);
                     }
@@ -332,12 +332,12 @@ public sealed unsafe partial class WgpuRenderer
             if (_readBuffers[i] != 0) { wgpuBufferDestroy(_readBuffers[i]); wgpuBufferRelease(_readBuffers[i]); _readBuffers[i] = 0; }
         if (_resolveBuffer != 0) { wgpuBufferDestroy(_resolveBuffer); wgpuBufferRelease(_resolveBuffer); _resolveBuffer = 0; }
         // Release only: wgpu-native 29's wgpuQuerySetDestroy already removes the query set from wgpu-core's registry, so a following
-        // Release panicked ("Cannot remove a vacant resource", abort at app quit; internal design notes).
+        // Release panicked ("Cannot remove a vacant resource", abort at app quit; coord/issues/D-W-queryset-double-release.md).
         if (_querySet != 0) { wgpuQuerySetRelease(_querySet); _querySet = 0; }
         if (_slots != null)
         {
             // Any map callback still pending fires (aborted) during this poll, before the slot memory goes away.
-            if (_ctx.Device != 0) { wgpuDevicePoll(_ctx.Device, 1, null); wgpuInstanceProcessEvents(_ctx.Instance); }
+            if (_ctx.Device != 0) { _ctx.PollWait(); wgpuInstanceProcessEvents(_ctx.Instance); }
             NativeMemory.Free(_slots);
             _slots = null;
         }

@@ -17,6 +17,13 @@ public sealed record MacPlatformOptions
     public bool? Background { get; init; }
     /// <summary>Install the default App/Edit/Window menus at launch (replaced by any SetMenus call). Default true.</summary>
     public bool InstallDefaultMenus { get; init; } = true;
+    /// <summary>Private named pasteboard used instead of the general pasteboard (tests, sandboxes). Default: GPX_PASTEBOARD_NAME, else
+    /// the general pasteboard. Lane M2.</summary>
+    public string? PasteboardName { get; init; }
+    /// <summary>Private named pasteboard used instead of the system Find pasteboard. Default: GPX_FIND_PASTEBOARD_NAME, else
+    /// "&lt;PasteboardName&gt;.find" when a private clipboard is in use (so tests never touch the user's Find pasteboard), else the system
+    /// Find pasteboard. Lane M2.</summary>
+    public string? FindPasteboardName { get; init; }
 }
 
 /// <summary>NSApplication activation policy.</summary>
@@ -64,6 +71,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     {
         get
         {
+            if (DisplaysOverride is { } simulated) return simulated();   // lane M4 test seam
             var buf = stackalloc GpxDisplay[16];
             int n = N.gpx_displays(buf, 16);
             var list = new PlatformDisplay[n];
@@ -80,6 +88,9 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public IAction? LastMenuAction { get; private set; }
     internal bool UseCoreGraphics { get; }
     internal bool Background { get; }
+    internal IMacWindowStateOps WindowStateOps { get; set; } = NativeWindowStateOps.Instance;
+    // A background app has no main window. Tests can supply their own sheet host.
+    internal MacWindow? MainWindowForSheets { get; set; }
 
     /// <summary>Creates the AppKit platform: NSApplication setup (activation policy, menus, background mode) per <paramref name="options"/> (defaults when null). One instance per process is typical; <c>new MacPlatform()</c> is all a Hello app needs. <see cref="Run"/> starts the event loop.</summary>
     public MacPlatform(MacPlatformOptions? options = null)
@@ -99,12 +110,18 @@ public sealed unsafe partial class MacPlatform : IPlatform
         }
         NoActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
         Background = ResolveBackground(Options.Background, Environment.GetEnvironmentVariable("GPX_BACKGROUND"), NoActivate);
-        var pb = Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME");
-        if (!string.IsNullOrEmpty(pb))
-            fixed (char* p = pb) N.gpx_clipboard_use_named(p, pb.Length);
+        // Lane M2: a private clipboard also makes the Find pasteboard private unless a name is given for it.
+        var pb = NonEmpty(Options.PasteboardName) ?? NonEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"));
+        var findPb = NonEmpty(Options.FindPasteboardName) ?? NonEmpty(Environment.GetEnvironmentVariable("GPX_FIND_PASTEBOARD_NAME"))
+            ?? (pb is null ? null : pb + ".find");
+        if (pb is not null) UseClipboardPasteboard(pb);
+        if (findPb is not null) UseFindPasteboard(findPb);
         N.gpx_app_init((int)Options.ActivationPolicy);
         // Visible-but-not-activated (GPX_NO_ACTIVATE=1 + background off): order windows front regardless of the active app.
         N.gpx_app_set_front_regardless(NoActivate && !Background ? 1 : 0);
+        // Neither mode may activate the app: finish launching and check in with the window server before the first window (see
+        // gpx_app_ensure_launched; without it the first window of a process launched by the frontmost app takes focus).
+        N.gpx_app_set_no_activate(NoActivate || Background ? 1 : 0);
         Current = this;
         if (Environment.GetEnvironmentVariable("GPX_DEBUG") == "1")
             Console.Error.WriteLine("[gpx] diagnostics (GPX_DEBUG=1)\n" + Diagnostics);
@@ -135,7 +152,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         Current = this;
         _onFinishLaunching = onFinishLaunching;
         try { N.gpx_app_run(); }
-        finally { N.gpx_clipboard_release(); }
+        finally { N.gpx_clipboard_release(); s_pasteboardName = null; s_findPasteboardName = null; }
     }
 
     internal void HandleFinishLaunching()
@@ -202,6 +219,24 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// "Menu/Item" or "dock:Item". 1 performed, -1 disabled by validation, -2 not found.</summary>
     public static int PerformMenuItem(string path) { fixed (char* p = path) return N.gpx_menu_perform(p, path.Length); }
 
+    /// <summary>Focus diagnostics as AppKit reports them: "app_active=0|1;key=&lt;title&gt;|-;main=&lt;title&gt;|-;front_is_self=0|1;policy=N;
+    /// activations=N;dropped_requests=N" (NSApp.isActive, NSApp.keyWindow, NSApp.mainWindow, whether this process is the frontmost app,
+    /// activation policy, <see cref="ActivationCount"/>, <see cref="DroppedActivationRequests"/>). Read-only; tests use it to state what an inactive (GPX_NO_ACTIVATE) app is given.</summary>
+    public static string DescribeFocus()
+    {
+        var buf = new char[512];
+        int n;
+        fixed (char* b = buf) n = N.gpx_app_focus_state(b, buf.Length);
+        return new string(buf, 0, Math.Min(n, buf.Length));
+    }
+
+    /// <summary>How often this process became the active app (NSApplicationDidBecomeActiveNotification) since the platform was
+    /// created. Stays 0 in the no-activation modes (GPX_NO_ACTIVATE / Background) unless something activated the app.</summary>
+    public static int ActivationCount => N.gpx_app_activation_count();
+    /// <summary>Activation requests AppKit made on its own (e.g. NSAlert sheets call activateIgnoringOtherApps:) that the no-activation
+    /// modes dropped. Explicit <see cref="Activate"/> calls are not gated (and are a no-op under GPX_NO_ACTIVATE).</summary>
+    public static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
+
     /// <inheritdoc/>
     public void Quit() => N.gpx_app_quit();
     /// <inheritdoc/>
@@ -216,11 +251,17 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <inheritdoc/>
     public IPlatformWindow OpenWindow(WindowOptions options)
     {
+        // Lane M: upstream gpui_macos rejects WindowKind::AnchoredPopup in open_window (no native implementation on macOS).
+        if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var w = new MacWindow(this, options);
         _windows.Add(w);
+        // Only a fully constructed window can start an AppKit fullscreen transition.
+        if (options.StartState == WindowStartState.Fullscreen) w.ToggleFullscreen();
         return w;
     }
-    internal void WindowGone(MacWindow w) => _windows.Remove(w);
+    internal void WindowGone(MacWindow w) { _windows.Remove(w); UpdateSecureEventInput(); }
+    /// <summary>M3: re-evaluates secure event input (see MacSecureEventInput) after a window's key status or focused input changed.</summary>
+    internal void UpdateSecureEventInput() => MacSecureEventInput.Update(_windows);
 
     /// <summary>Processes AppKit events for up to <paramref name="seconds"/> without entering Run (tests/tools).</summary>
     public int PumpEvents(double seconds) => N.gpx_app_pump(seconds);

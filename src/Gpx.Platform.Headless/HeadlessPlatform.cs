@@ -4,12 +4,13 @@ namespace Gpx.Headless;
 /// <summary>A platform with no OS: virtual clock, deterministic text metrics, in-memory windows and clipboard.</summary>
 public sealed class HeadlessPlatform : IPlatform
 {
+    internal readonly Dictionary<List<HeadlessWindow>, HeadlessWindow> TabSelection = new(ReferenceEqualityComparer.Instance);   // lane M
     readonly HeadlessDispatcher _dispatcher;
     readonly HeadlessTextSystem _textSystem = new();
     readonly List<Action> _onQuit = new(), _onReopen = new();
     readonly List<HeadlessWindow> _windows = new();
     bool _quit;
-    string? _clipboard;
+    ClipboardItem? _clipboard, _findPasteboard, _primary;
 
     /// <summary>Creates the platform; new windows get the default size and scale unless WindowOptions says otherwise.
     /// A seed makes background-executor work run on the test thread in a seeded order (see HeadlessDispatcher).</summary>
@@ -50,6 +51,40 @@ public sealed class HeadlessPlatform : IPlatform
     }
     /// <inheritdoc/>
     public void RevealPath(string path) => RevealedPaths.Add(path);
+    /// <summary>Paths passed to OpenWithSystem (nothing is opened). Lane C4.</summary>
+    public List<string> OpenedWithSystem { get; } = new();
+    /// <inheritdoc/>
+    public void OpenWithSystem(string path) => OpenedWithSystem.Add(path);
+
+    // ---- display hot-plug (lane C4, GPUI on_displays_changed). Callbacks run deferred on the main-thread queue, as the macOS screen
+    // parameters notification and the Win32/X11 display messages arrive from the run loop, not inside the call that changed displays.
+    readonly List<Action> _displayCallbacks = new();
+    /// <inheritdoc/>
+    public void OnDisplaysChanged(Action callback) => _displayCallbacks.Add(callback);
+    /// <summary>Simulates the OS reporting a display change after SimulatedDisplays was edited directly; the callbacks are queued on
+    /// the main-thread queue (run them with RunUntilParked).</summary>
+    public void SimulateDisplaysChanged() { foreach (var cb in _displayCallbacks.ToArray()) _dispatcher.DispatchOnMainThread(cb); }
+    /// <summary>Simulates connecting a display (appended to SimulatedDisplays). Throws when a display with its id is connected.</summary>
+    public void SimulateDisplayAdded(PlatformDisplay display)
+    {
+        if (SimulatedDisplays.Exists(d => d.Id == display.Id)) throw new ArgumentException($"display {display.Id} is already connected", nameof(display));
+        SimulatedDisplays.Add(display);
+        SimulateDisplaysChanged();
+    }
+    /// <summary>Simulates disconnecting the display with id. Throws when no such display is connected.</summary>
+    public void SimulateDisplayRemoved(uint id)
+    {
+        if (SimulatedDisplays.RemoveAll(d => d.Id == id) == 0) throw new ArgumentException($"no display {id} is connected", nameof(id));
+        SimulateDisplaysChanged();
+    }
+    /// <summary>Simulates a connected display changing (resolution, arrangement, refresh rate): replaces the display with the same id.</summary>
+    public void SimulateDisplayChanged(PlatformDisplay display)
+    {
+        int i = SimulatedDisplays.FindIndex(d => d.Id == display.Id);
+        if (i < 0) throw new ArgumentException($"no display {display.Id} is connected", nameof(display));
+        SimulatedDisplays[i] = display;
+        SimulateDisplaysChanged();
+    }
     /// <summary>Options of every open-panel request.</summary>
     public List<PathPromptOptions> PathPrompts { get; } = new();
     /// <summary>Answers open-panel requests; null (or no responder) means the user cancelled.</summary>
@@ -172,6 +207,8 @@ public sealed class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public IPlatformWindow OpenWindow(WindowOptions options)
     {
+        // Lane M: as upstream on every platform without a native implementation (macOS included).
+        if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var size = options.Bounds?.Size ?? DefaultWindowSize;
         if (options.MinSize is { } min) size = new Size(Math.Max(size.Width, min.Width), Math.Max(size.Height, min.Height));
         var display = options.DisplayId is { } did ? SimulatedDisplays.Find(d => d.Id == did) : null;
@@ -203,9 +240,73 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>Simulates choosing a menu item.</summary>
     public void SimulateMenuAction(IAction action) => OnMenuAction?.Invoke(action);
     /// <inheritdoc/>
-    public string? ReadClipboardText() => _clipboard;
+    public string? ReadClipboardText() => TextOf(_clipboard);
     /// <inheritdoc/>
-    public void WriteClipboardText(string text) => _clipboard = text;
+    public void WriteClipboardText(string text) => _clipboard = ClipboardItem.FromString(text);
+
+    // ---- SS6 clipboard parity (lane M2): items are stored as written, like upstream's TestPlatform (no conversion, nothing lost).
+    // An item with no entries clears the slot, as the real platforms do.
+    static string? TextOf(ClipboardItem? item) => item is null ? null : item.Entries is [ClipboardString s] ? s.Text : item.Text;
+    static ClipboardItem? Stored(ClipboardItem item) { ArgumentNullException.ThrowIfNull(item); return item.Entries.Count == 0 ? null : item; }
+    /// <inheritdoc/>
+    public ClipboardItem? ReadFromClipboard() => _clipboard;
+    /// <inheritdoc/>
+    public void WriteToClipboard(ClipboardItem item) => _clipboard = Stored(item);
+    /// <summary>When set, <see cref="ReadFromClipboardAsync"/> fails with this error (simulates a permission-gated clipboard, GPUI web).</summary>
+    public ClipboardReadException? SimulatedClipboardReadError { get; set; }
+    /// <summary>When set, <see cref="ReadFromClipboardAsync"/> completes only after this many virtual-clock milliseconds (simulates an
+    /// asynchronous clipboard); null completes at once.</summary>
+    public int? SimulatedClipboardReadDelayMs { get; set; }
+    /// <inheritdoc/>
+    public Task<ClipboardItem?> ReadFromClipboardAsync()
+    {
+        if (SimulatedClipboardReadDelayMs is not { } ms)
+            return SimulatedClipboardReadError is { } e0 ? Task.FromException<ClipboardItem?>(e0) : Task.FromResult(_clipboard);
+        var tcs = new TaskCompletionSource<ClipboardItem?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(ms), () =>
+        {
+            if (SimulatedClipboardReadError is { } e) tcs.TrySetException(e); else tcs.TrySetResult(_clipboard);
+        });
+        return tcs.Task;
+    }
+    /// <inheritdoc/>
+    public ClipboardItem? ReadFromFindPasteboard() => _findPasteboard;
+    /// <inheritdoc/>
+    public void WriteToFindPasteboard(ClipboardItem item) => _findPasteboard = Stored(item);
+    /// <inheritdoc/>
+    public string? ReadPrimaryText() => TextOf(_primary);
+    /// <inheritdoc/>
+    public void WritePrimaryText(string text) => _primary = ClipboardItem.FromString(text);
+    /// <inheritdoc/>
+    public ClipboardItem? ReadFromPrimary() => _primary;
+    /// <inheritdoc/>
+    public void WriteToPrimary(ClipboardItem item) => _primary = Stored(item);
+
+    // ---- power and thermal state (lane M2), simulated. Callbacks run deferred on the main-thread queue, as upstream defers the
+    // NSProcessInfo notification (it may arrive on any thread and must not re-enter the app synchronously).
+    readonly List<Action> _thermalCallbacks = new(), _powerCallbacks = new();
+    /// <inheritdoc/>
+    public ThermalState ThermalState { get; private set; } = ThermalState.Nominal;
+    /// <inheritdoc/>
+    public PowerMode PowerMode { get; private set; } = PowerMode.Unknown;
+    /// <inheritdoc/>
+    public void OnThermalStateChange(Action callback) => _thermalCallbacks.Add(callback);
+    /// <inheritdoc/>
+    public void OnPowerModeChange(Action callback) => _powerCallbacks.Add(callback);
+    /// <summary>Simulates the OS reporting a thermal-state change: sets ThermalState now, queues the callbacks on the main-thread queue
+    /// (run them with RunUntilParked). Every report notifies, also an unchanged state, like the macOS notification.</summary>
+    public void SimulateThermalStateChange(ThermalState state)
+    {
+        ThermalState = state;
+        foreach (var cb in _thermalCallbacks.ToArray()) _dispatcher.DispatchOnMainThread(cb);
+    }
+    /// <summary>Simulates the OS reporting a power-mode change (e.g. Low Power Mode on/off); callbacks are queued like
+    /// <see cref="SimulateThermalStateChange"/>.</summary>
+    public void SimulatePowerModeChange(PowerMode mode)
+    {
+        PowerMode = mode;
+        foreach (var cb in _powerCallbacks.ToArray()) _dispatcher.DispatchOnMainThread(cb);
+    }
     /// <inheritdoc/>
     public void SetCursorStyle(CursorStyle style) => CursorStyle = style;
 }
@@ -298,6 +399,140 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     }
     /// <inheritdoc/>
     public string Title { get; private set; }
+
+    // ---- M2 window chrome (lead): simulated the way macOS behaves, so core code paths are testable headless.
+    /// <inheritdoc/>
+    public bool IsResizable => Options.Resizable;
+    /// <inheritdoc/>
+    public bool IsMinimizable => Options.Minimizable;
+    /// <inheritdoc/>
+    public string? DocumentPath { get; private set; }
+    /// <inheritdoc/>
+    public void SetDocumentPath(string? path) => DocumentPath = string.IsNullOrEmpty(path) ? null : path;
+    /// <summary>The simulated system setting TitlebarDoubleClick follows (macOS "AppleActionOnDoubleClick": "Maximize" (default),
+    /// "Fill", "Minimize" or "None").</summary>
+    public string TitlebarDoubleClickAction { get; set; } = "Maximize";
+    /// <summary>Number of TitlebarDoubleClick calls.</summary>
+    public int TitlebarDoubleClicks { get; private set; }
+    /// <inheritdoc/>
+    public void TitlebarDoubleClick(bool resizable, bool minimizable)
+    {
+        TitlebarDoubleClicks++;
+        switch (TitlebarDoubleClickAction)
+        {
+            case "None": break;
+            case "Minimize": if (minimizable) Minimize(); break;
+            default: if (resizable) Zoom(); break;   // Maximize, Fill and unknown values zoom, as on macOS
+        }
+    }
+    /// <summary>Last SetTrafficLightPosition value, or WindowOptions.Titlebar's position.</summary>
+    public Point? TrafficLightPosition => _traffic ?? Options.Titlebar?.TrafficLightPosition;
+    Point? _traffic;
+    /// <inheritdoc/>
+    public void SetTrafficLightPosition(Point position) => _traffic = position;
+    /// <summary>Last SetNativeTitlebarVisible value (default true).</summary>
+    public bool NativeTitlebarVisible { get; private set; } = true;
+    /// <inheritdoc/>
+    public void SetNativeTitlebarVisible(bool visible) => NativeTitlebarVisible = visible;
+    WindowDecorations? _requestedDecorations;
+    /// <inheritdoc/>
+    public Decorations Decorations => (_requestedDecorations ?? Options.Decorations) == WindowDecorations.Client ? Decorations.Client() : Decorations.Server;
+    /// <inheritdoc/>
+    public void RequestDecorations(WindowDecorations decorations) => _requestedDecorations = decorations;
+    /// <summary>Number of RequestAttention calls made while the window was not active (active windows ignore it, as on macOS).</summary>
+    public int AttentionRequests { get; private set; }
+    /// <inheritdoc/>
+    public void RequestAttention() { if (!IsActive) AttentionRequests++; }
+    /// <inheritdoc/>
+    public WindowVisibility Visibility { get; private set; } = WindowVisibility.Visible;
+    /// <inheritdoc/>
+    public Action<WindowVisibility>? OnVisibilityChange { get; set; }
+    /// <summary>Simulates the OS covering/uncovering the window: updates Visibility and calls OnVisibilityChange when it changed.</summary>
+    public void SimulateVisibility(WindowVisibility visibility)
+    {
+        if (visibility == Visibility) return;
+        Visibility = visibility;
+        OnVisibilityChange?.Invoke(visibility);
+    }
+    List<HeadlessWindow>? _tabGroup;
+    string? _tabbingId;
+    bool _tabbingSet;
+    /// <inheritdoc/>
+    public string? TabbingIdentifier => _tabbingSet ? _tabbingId : Options.TabbingIdentifier;
+    /// <inheritdoc/>
+    public void SetTabbingIdentifier(string? identifier) { _tabbingSet = true; _tabbingId = identifier; }
+    /// <inheritdoc/>
+    public IReadOnlyList<IPlatformWindow>? TabbedWindows => _tabGroup is { Count: > 1 } g ? g.ToArray() : null;   // AppKit: nil when not tabbed
+    /// <inheritdoc/>
+    public bool TabBarVisible => _tabBarShown ?? _tabGroup is { Count: > 1 };
+    bool? _tabBarShown;   // lane M: set by a ToggleTabBar action (AppKit: the tab bar stays as toggled)
+    /// <inheritdoc/>
+    public void MergeAllWindows()
+    {
+        if (TabbingIdentifier is not { } id) return;
+        var group = _tabGroup ??= [this];
+        foreach (var o in _platform.OpenWindows)
+        {
+            if (o == this || o.TabbingIdentifier != id || group.Contains(o)) continue;
+            o._tabGroup?.Remove(o);
+            o._tabGroup = group;
+            group.Add(o);
+        }
+    }
+    /// <inheritdoc/>
+    public void MoveTabToNewWindow()
+    {
+        if (_tabGroup is not { } g) return;
+        g.Remove(this);
+        _tabGroup = null;
+    }
+    // ---- lane M: native tab actions from the system Window menu (GPUI on_move_tab_to_new_window, on_merge_all_windows,
+    // on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).
+    /// <inheritdoc/>
+    public Action<SystemWindowTabAction>? OnSystemWindowTabAction { get; set; }
+    /// <summary>The selected tab of this window's tab group (AppKit: tabGroup.selectedWindow); this window when it is not tabbed.</summary>
+    public HeadlessWindow SelectedTab => _tabGroup is { Count: > 1 } g && _platform.TabSelection.TryGetValue(g, out var s) && g.Contains(s) ? s : this;
+    /// <summary>Simulates the user choosing a native tab item in the Window menu (or its shortcut) on this window: does what AppKit does
+    /// (move the tab out, merge, select the next/previous tab with wrap-around, toggle the tab bar), then calls OnSystemWindowTabAction.</summary>
+    public void SimulateSystemWindowTabAction(SystemWindowTabAction action)
+    {
+        switch (action)
+        {
+            case SystemWindowTabAction.MoveTabToNewWindow: MoveTabToNewWindow(); break;
+            case SystemWindowTabAction.MergeAllWindows:
+                MergeAllWindows();
+                if (_tabGroup is { } merged) _platform.TabSelection[merged] = this;
+                break;
+            case SystemWindowTabAction.SelectNextTab or SystemWindowTabAction.SelectPreviousTab when _tabGroup is { Count: > 1 } g:
+                int i = g.IndexOf(SelectedTab), n = g.Count;
+                _platform.TabSelection[g] = g[(i + (action == SystemWindowTabAction.SelectNextTab ? 1 : n - 1)) % n];
+                break;
+            case SystemWindowTabAction.ToggleTabBar: _tabBarShown = !TabBarVisible; break;
+        }
+        OnSystemWindowTabAction?.Invoke(action);
+    }
+    /// <summary>Number of ToggleWindowTabOverview calls.</summary>
+    public int TabOverviewToggles { get; private set; }
+    /// <inheritdoc/>
+    public void ToggleWindowTabOverview() => TabOverviewToggles++;
+    /// <inheritdoc/>
+    public byte[]? NativeWindowState() =>
+        IsFullscreen ? null : System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"gpx-headless-1;{_origin.X};{_origin.Y};{ContentSize.Width};{ContentSize.Height};{(IsZoomed ? 1 : 0)}"));
+    /// <inheritdoc/>
+    public void RestoreNativeWindowState(ReadOnlySpan<byte> state)
+    {
+        var parts = System.Text.Encoding.UTF8.GetString(state).Split(';');
+        if (parts.Length != 6 || parts[0] != "gpx-headless-1") return;
+        static float F(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            var size = new Size(F(parts[3]), F(parts[4]));
+            if (size != ContentSize) SimulateResize(size, ScaleFactor);
+            SimulateMove(new Point(F(parts[1]), F(parts[2])));
+            if ((parts[5] == "1") != IsZoomed) Zoom();
+        }
+        catch (FormatException) { }
+    }
     /// <inheritdoc/>
     public Size ContentSize { get; private set; }
     /// <inheritdoc/>
@@ -361,6 +596,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     {
         if (_closed) return;
         _closed = true;
+        _tabGroup?.Remove(this); _tabGroup = null;
         _platform.RemoveWindow(this);
         OnClose?.Invoke();
     }

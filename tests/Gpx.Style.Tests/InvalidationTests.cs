@@ -57,7 +57,7 @@ static class InvalidationTests
             Eq(new(0, 0, 200, 100), QuadBounds(cx.Scene()!, 1));
             cx.Dispose();
         });
-        t.Gap("theme switch with unchanged sizes reuses layout (paint-only invalidation for color tokens)", "internal design notes", () =>
+        t.Gap("theme switch with unchanged sizes reuses layout (paint-only invalidation for color tokens)", "coord/issues/S-B-layout-cache.md", () =>
         {
             var (cx, h) = Open((v, w, c) => Ui.Div().Flex().P4().Child(Ui.Div().Apply(c.Theme().Card()).W(120).H(40)));
             var d = h.Window.Diagnostics; long l0 = d.LayoutPasses, r0 = d.RenderPasses;

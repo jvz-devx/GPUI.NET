@@ -281,6 +281,7 @@ public static class StyleProvenance
         new("Cursor", r => r.Cursor, s => s.Cursor),
         new("Opacity", r => r.Opacity, s => s.Opacity),
         new("ScrollbarHidden", r => r.ScrollbarHidden, s => s.ScrollbarHidden),
+        new("RestrictScrollToAxis", r => r.RestrictScrollToAxis, s => s.RestrictScrollToAxis),
         new("ScrollbarWidth", r => r.ScrollbarWidth, s => s.ScrollbarWidth),
         new("GridCols", r => r.GridCols, s => s.GridCols),
         new("GridRows", r => r.GridRows, s => s.GridRows),

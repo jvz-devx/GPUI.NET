@@ -31,14 +31,15 @@ public sealed unsafe partial class MacPlatform
     }
     /// <inheritdoc/>
     public void OnKeyboardLayoutChange(Action callback) => _onKeyboard.Add(callback);
-    /// <summary>Called when displays are added, removed or rearranged (NSApplicationDidChangeScreenParametersNotification).</summary>
+    /// <summary>Called on the main thread when displays are added, removed, rearranged or change mode
+    /// (NSApplicationDidChangeScreenParametersNotification, delivered on the next main-queue turn).</summary>
     public void OnDisplaysChange(Action callback) => _onDisplays.Add(callback);
     /// <inheritdoc/>
     public bool ShouldAutoHideScrollbars => N.gpx_auto_hide_scrollbars() != 0;
 
     internal static void HandleAppEvent(int kind)
     {
-        var list = kind switch { 1 => _onAppearance, 2 => _onKeyboard, 3 => _onDisplays, _ => null };
+        var list = kind switch { 1 => _onAppearance, 2 => _onKeyboard, 3 => _onDisplays, 4 => _onThermal, 5 => _onPower, _ => null };
         if (list is null) return;
         foreach (var cb in list.ToArray()) cb();
     }

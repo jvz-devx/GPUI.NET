@@ -1,7 +1,7 @@
 // Hand-written upstream Styled helpers that agent B's StyledExtensions does not provide yet (owner: agent S).
 // Behavior mirrors gpui/src/styled.rs and gpui_macros/src/styles.rs (box_shadow_style_methods) at zed @ 7c643f45.
 // Exact upstream API (not .NET conveniences). Coordination: B must not add methods with these names to StyledExtensions
-// (ambiguous calls); if B wants to own one, file internal design notes and S removes it here in the same step.
+// (ambiguous calls); if B wants to own one, file coord/issues/B-S-*.md and S removes it here in the same step.
 namespace Gpx;
 
 public static partial class StyledParityExtensions

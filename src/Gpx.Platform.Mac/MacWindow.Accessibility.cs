@@ -51,7 +51,7 @@ public sealed unsafe partial class MacWindow
         {
             var n = nodes[i];
             ref var g = ref packed[i];
-            var (role, subrole) = AxRole(n.Role);
+            var (role, subrole) = AxRoleFor(n);
             g.Parent = n.Parent;
             g.X = n.Bounds.Left; g.Y = n.Bounds.Top; g.W = n.Bounds.Width; g.H = n.Bounds.Height;
             int f = n.Disabled ? GpxAxNode.Disabled : 0;
@@ -59,6 +59,8 @@ public sealed unsafe partial class MacWindow
             if (n.Expanded is { } exp) f |= GpxAxNode.HasExpanded | (exp ? GpxAxNode.Expanded : 0);
             if (n.Toggled is { } t) { f |= GpxAxNode.Numeric; g.Value = t switch { AccessibilityToggled.True => 1, AccessibilityToggled.Mixed => 2, _ => 0 }; }
             else if (n.NumericValue is { } v) { f |= GpxAxNode.Numeric; g.Value = v; }
+            // M3: secure (password) field. Only the length crosses into native code; the native side answers bullets.
+            if (n.IsSecure) { f |= GpxAxNode.Secure; g.SecureLength = Math.Max(0, n.ValueLength ?? 0); }
             if (n.MinValue is { } mn) { f |= GpxAxNode.HasMin; g.Min = mn; }
             if (n.MaxValue is { } mx) { f |= GpxAxNode.HasMax; g.Max = mx; }
             if (!n.Disabled)
@@ -82,7 +84,8 @@ public sealed unsafe partial class MacWindow
             var shortcut = n.KeyShortcuts is { Length: > 0 } ks ? DescribeKeyShortcuts(ks) : default;
             g.CmdMods = shortcut.CmdChar is null ? -1 : shortcut.CmdModifiers;
             Put(ref g, 0, n.Id); Put(ref g, 1, role); Put(ref g, 2, subrole); Put(ref g, 3, n.Label); Put(ref g, 4, n.Description);
-            Put(ref g, 5, n.Toggled is null && n.NumericValue is null ? n.Value : null); Put(ref g, 6, n.AuthorId); Put(ref g, 7, n.Placeholder);
+            // Secure nodes: never the value (core already sends null; this keeps it out even if a value arrives).
+            Put(ref g, 5, n.Toggled is null && n.NumericValue is null && !n.IsSecure ? n.Value : null); Put(ref g, 6, n.AuthorId); Put(ref g, 7, n.Placeholder);
             Put(ref g, 8, shortcut.Display); Put(ref g, 9, shortcut.CmdChar);
         }
         var text = strings.ToString();
@@ -149,6 +152,11 @@ public sealed unsafe partial class MacWindow
             _ => k.Length == 1 ? k.ToUpperInvariant() : char.ToUpperInvariant(k[0]) + k[1..],
         };
     }
+
+    /// <summary>Role and subrole for one node: a secure text input is AXTextField / AXSecureTextField, as NSSecureTextField reports itself
+    /// (AccessKit 0.26.3, locked by upstream @7c643f45, maps Role::PasswordInput the same way); everything else follows <see cref="AxRole"/>.</summary>
+    internal static (string Role, string? Subrole) AxRoleFor(AccessibilityNode n)
+        => n.IsSecure && n.Role == AccessibilityRole.TextInput ? ("AXTextField", "AXSecureTextField") : AxRole(n.Role);
 
     /// <summary>NSAccessibility role and subrole for a core role (VoiceOver names these: "button", "checkbox", "switch"...).</summary>
     public static (string Role, string? Subrole) AxRole(AccessibilityRole role) => role switch
@@ -238,7 +246,7 @@ public sealed unsafe partial class MacWindow
     public void SetBackgroundAppearance(WindowBackgroundAppearance appearance)
     { if (!_closed && _native != 0) N.gpx_window_set_background_appearance(_native, (int)appearance); }
     /// <summary>Starts a system window drag with the current mouse-down (custom titlebars). False when no button is down.</summary>
-    public bool TryStartWindowMove() => !_closed && _native != 0 && N.gpx_window_start_move(_native) != 0;
+    public bool TryStartWindowMove() => !_closed && _native != 0 && _simpleFullscreen is null && N.gpx_window_start_move(_native) != 0;   // M5: none in simple fullscreen, as upstream
     /// <inheritdoc cref="IPlatformWindow.StartWindowMove"/>
     public void StartWindowMove() => TryStartWindowMove();
     /// <summary>Marks the document edited (dot in the close button).</summary>
@@ -250,9 +258,9 @@ public sealed unsafe partial class MacWindow
     public string DescribeChrome()
     {
         if (_closed || _native == 0) return "";
-        char* buf = stackalloc char[1024];
-        int n = N.gpx_window_chrome(_native, buf, 1024);
-        return new string(buf, 0, Math.Min(n, 1024));
+        char* buf = stackalloc char[4096];
+        int n = N.gpx_window_chrome(_native, buf, 4096);
+        return new string(buf, 0, Math.Min(n, 4096));
     }
 
     /// <summary>Occlusion handling: change notifications seen, frames forced because the window became visible (renderers that skip

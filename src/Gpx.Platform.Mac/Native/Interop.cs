@@ -71,13 +71,15 @@ internal unsafe struct GpxCallbacks
     public delegate* unmanaged<int, int> MenuValidate;
     public delegate* unmanaged<nint, void> WinMoved;
     public delegate* unmanaged<nint, int, void> AlertDone;
+    public delegate* unmanaged<nint, int, void> WinVisibility;   // M2 (lead)
+    public delegate* unmanaged<nint, int, void> WinTabAction;    // lane M: GPX_TAB_* (= SystemWindowTabAction)
 }
 
 /// <summary>gpx_native.h GpxAxNode (168 bytes): one accessibility node; strings index one shared UTF-16 buffer.</summary>
 [StructLayout(LayoutKind.Sequential)]
 unsafe struct GpxAxNode
 {
-    public int Parent, Flags, Pad0, Pad1;
+    public int Parent, Flags, SecureLength, Pad1;   // SecureLength: with Secure, the hidden value's length (no value is sent)
     public float X, Y, W, H;
     public double Value, Min, Max;
     public fixed int StrOff[StrCount];
@@ -86,7 +88,7 @@ unsafe struct GpxAxNode
 
     public const int StrCount = 10;
     public const int Disabled = 1 << 0, HasSelected = 1 << 1, Selected = 1 << 2, HasExpanded = 1 << 3, Expanded = 1 << 4,
-        Numeric = 1 << 5, HasMin = 1 << 6, HasMax = 1 << 7,
+        Numeric = 1 << 5, HasMin = 1 << 6, HasMax = 1 << 7, Secure = 1 << 8,
         ActPress = 1 << 16, ActFocus = 1 << 17, ActIncrement = 1 << 18, ActDecrement = 1 << 19,
         ActExpand = 1 << 20, ActCollapse = 1 << 21, ActShowMenu = 1 << 22;
 }
@@ -144,7 +146,14 @@ internal struct GpxWindowOptions
     public int Background;
     public int Appearance, TitlebarTransparent, HasTraffic;
     public float TrafficX, TrafficY;
+    public int UseP3;   // M2 (lead)
+    public int AppOwnsTitlebarDrag;   // M5
+    public nint SheetParent;          // M5: gpx window standing in for NSApp.mainWindow (Dialog kind), 0 = NSApp.mainWindow
 }
+
+/// <summary>An AppKit rect (screen coordinates, bottom-left origin of the primary display). Lane M5.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpxNSRect { public double X, Y, W, H; public GpxNSRect(double x, double y, double w, double h) { X = x; Y = y; W = w; H = h; } }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpxWindowInfo
@@ -214,6 +223,23 @@ internal static unsafe partial class N
     public const int AbiVersion = 1;
 
     [LibraryImport(Lib)] public static partial int gpx_abi_version();
+    // M2 window chrome (lead)
+    [LibraryImport(Lib)] public static partial int gpx_window_get_title(nint w, char* outS, int cap);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_document_path(nint w, char* path, int len);
+    [LibraryImport(Lib)] public static partial int gpx_window_get_document_path(nint w, char* outS, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_titlebar_double_click_action(char* outS, int cap);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_traffic_light_position(nint w, float x, float y);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_native_titlebar_visible(nint w, int visible);
+    [LibraryImport(Lib)] public static partial int gpx_window_titlebar_container_hidden(nint w);
+    [LibraryImport(Lib)] public static partial int gpx_window_tabbed_windows(nint w, nint* ctxOut, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_window_tab_bar_visible(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_merge_all_windows(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_move_tab_to_new_window(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_toggle_tab_overview(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_request_attention(nint w);
+    [LibraryImport(Lib)] public static partial int gpx_window_visibility(nint w);
+    [LibraryImport(Lib)] public static partial int gpx_window_native_state(nint w, byte* outB, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_window_restore_native_state(nint w, byte* data, int len);
     [LibraryImport(Lib)] public static partial void gpx_set_callbacks(GpxCallbacks* cb);
     [LibraryImport(Lib)] public static partial void gpx_free(void* p);
 
@@ -237,6 +263,21 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_clipboard_read(ushort** text, int* len);
     [LibraryImport(Lib)] public static partial void gpx_clipboard_write(char* text, int len);
     [LibraryImport(Lib)] public static partial void gpx_clipboard_release();
+    // lane M2 (SS6 pasteboard items, power/thermal state)
+    [LibraryImport(Lib)] public static partial void gpx_find_pasteboard_use_named(char* name, int len);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_is_private(int which);
+    [LibraryImport(Lib)] public static partial long gpx_pasteboard_change_count(int which);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_types(int which, ushort** joined, int* len);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_data(int which, char* type, int typeLen, byte** data, int* len);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_paths(int which, ushort** joined, int* len);
+    [LibraryImport(Lib)] public static partial void gpx_pasteboard_clear(int which);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_set_data(int which, char* type, int typeLen, byte* data, int len);
+    [LibraryImport(Lib)] public static partial int gpx_pasteboard_write_paths(int which, char* joined, int len);
+    [LibraryImport(Lib)] public static partial int gpx_thermal_state();
+    [LibraryImport(Lib)] public static partial int gpx_low_power_mode();
+    [LibraryImport(Lib)] public static partial int gpx_process_info_use_private_center(int on);
+    [LibraryImport(Lib)] public static partial int gpx_process_info_post(int which);
+    [LibraryImport(Lib)] public static partial int gpx_process_info_notifications(int which);
     [LibraryImport(Lib)] public static partial void gpx_cursor_set(int style);
     [LibraryImport(Lib)] public static partial int gpx_cursor_describe(int style, byte* outp, int cap);
     [LibraryImport(Lib)] public static partial void gpx_window_set_origin(nint w, float x, float y);
@@ -270,6 +311,10 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_alert_abort(nint alert);
     [LibraryImport(Lib)] public static partial void gpx_alert_release(nint alert);
     [LibraryImport(Lib)] public static partial void gpx_window_toggle_fullscreen(nint w);
+    [LibraryImport(Lib)] public static partial int gpx_window_style_frame(nint w, ulong* styleMask, GpxNSRect* frame, GpxNSRect* screenFrame);   // M5
+    [LibraryImport(Lib)] public static partial void gpx_window_apply_style_frame(nint w, ulong styleMask, GpxNSRect* frame);   // M5
+    [LibraryImport(Lib)] public static partial ulong gpx_app_presentation_options();   // M5
+    [LibraryImport(Lib)] public static partial void gpx_app_set_presentation_options(ulong options);   // M5
     [LibraryImport(Lib)] public static partial void gpx_window_set_content_origin(nint w, float x, float y);
     [LibraryImport(Lib)] public static partial int gpx_displays(GpxDisplay* outDisplays, int max);
     [LibraryImport(Lib)] public static partial nint gpx_surface_host_create(nint gpu);
@@ -307,6 +352,11 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_window_set_edited(nint w, int edited);
     [LibraryImport(Lib)] public static partial int gpx_window_chrome(nint w, char* outText, int cap);
     [LibraryImport(Lib)] public static partial void gpx_app_set_front_regardless(int on);
+    [LibraryImport(Lib)] public static partial int gpx_app_focus_state(char* output, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_app_activation_count();
+    [LibraryImport(Lib)] public static partial int gpx_app_activation_requests_dropped();
+    [LibraryImport(Lib)] public static partial void gpx_app_set_no_activate(int on);
+    [LibraryImport(Lib)] public static partial int gpx_window_send_tab_action(nint window, int action);
     [LibraryImport(Lib)] public static partial int gpx_menu_describe(int dock, char* outText, int cap);
     [LibraryImport(Lib)] public static partial int gpx_menu_perform(char* path, int len);
     [LibraryImport(Lib)] public static partial void gpx_window_occlusion_stats(nint w, int* out3);
@@ -316,6 +366,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_url_check(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_open_url(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_reveal_path(char* path, int len);
+    [LibraryImport(Lib)] public static partial void gpx_debug_post_screen_parameters();   // lane M4 (tests)
     [LibraryImport(Lib)] public static partial nint gpx_prompt_create(GpxPathPrompt* o, char* prompt, int plen, char* dir, int dlen, char* name, int nlen);
     [LibraryImport(Lib)] public static partial int gpx_prompt_describe(nint panel, char* outText, int cap);
     [LibraryImport(Lib)] public static partial void gpx_prompt_begin(nint panel, nint ctx);

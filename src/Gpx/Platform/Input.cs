@@ -24,8 +24,10 @@ public enum MouseButton { /** <summary>Primary button.</summary> */ Left, /** <s
 /// </summary>
 public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar = null)
 {
-    /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter".</summary>
-    public static Keystroke Parse(string source)
+    /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter". "secondary-" means cmd on macOS and ctrl elsewhere (GPUI).</summary>
+    public static Keystroke Parse(string source) => Parse(source, secondaryIsPlatform: OperatingSystem.IsMacOS());
+    /// <summary>Parses the text form with an explicit meaning for "secondary-": the platform key (macOS) or control (Windows, Linux).</summary>
+    public static Keystroke Parse(string source, bool secondaryIsPlatform)
     {
         var parts = source.Split('-');
         bool ctrl = false, alt = false, shift = false, cmd = false, fn = false;
@@ -43,6 +45,7 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
                     case "shift": shift = true; continue;
                     case "cmd": case "super": case "win": case "platform": cmd = true; continue;
                     case "fn": fn = true; continue;
+                    case "secondary": if (secondaryIsPlatform) cmd = true; else ctrl = true; continue;
                 }
             }
             key = p;
@@ -167,6 +170,10 @@ public interface IPlatformInputHandler
     int? CharacterIndexForPoint(Point point);
     /// <summary>False when the element is read-only.</summary>
     bool AcceptsTextInput { get; }
+    /// <summary>True when the focused text input is a secure (password) field (default false). Platforms use it for OS-level
+    /// protection such as macOS secure event input; the core reports it from <c>.AriaSecure()</c> or
+    /// <see cref="IElementInputHandler.IsSecure"/>.</summary>
+    bool IsSecure => false;
 }
 
 /// <summary>Mouse cursor shape.</summary>

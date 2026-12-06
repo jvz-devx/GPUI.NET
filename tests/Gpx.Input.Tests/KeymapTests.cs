@@ -18,6 +18,18 @@ static class KeymapTests
 
     public static void Register(TestRegistry t) => t.Group("keymap", t =>
     {
+        t.Test("parse/secondary- is cmd on macOS and ctrl on Windows/Linux (GPUI keystroke.rs)", () =>
+        {
+            var mac = Keystroke.Parse("secondary-shift-p", secondaryIsPlatform: true);
+            Assert.True(mac.Modifiers.Platform && mac.Modifiers.Shift && !mac.Modifiers.Control, "mac: cmd-shift-p, got " + mac);
+            Assert.Equal("shift-cmd-p", mac.ToString());
+            var other = Keystroke.Parse("secondary-k", secondaryIsPlatform: false);
+            Assert.True(other.Modifiers.Control && !other.Modifiers.Platform, "windows/linux: ctrl-k, got " + other);
+            Assert.Equal("ctrl-k", other.ToString());
+            Assert.Equal(OperatingSystem.IsMacOS(), Keystroke.Parse("secondary-a").Modifiers.Platform, "default follows the host OS");
+            Assert.Equal("secondary", Keystroke.Parse("secondary").Key, "a lone 'secondary' is a key name, not a modifier");
+        });
+
         t.Test("context/parse identifiers and pairs", () =>
         {
             var c = KeyContext.Parse("Editor mode = full  vim");

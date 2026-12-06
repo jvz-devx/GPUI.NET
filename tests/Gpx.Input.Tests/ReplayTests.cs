@@ -70,13 +70,10 @@ sealed class DialogScene
 
 static class ReplayTests
 {
-    static string FixturePath(string name)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Gpx.slnx"))) dir = dir.Parent;
-        if (dir is null) throw new InvalidOperationException("project root (Gpx.slnx) not found above " + AppContext.BaseDirectory);
-        return Path.Combine(dir.FullName, "tests", "fixtures", "input", name);
-    }
+    // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
+    // source checkout. Regenerating (GPX_UPDATE_FIXTURES=1) writes the checkout's file.
+    static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
+    static string FixtureSourcePath(string name) => TestFiles.InSourceTree("tests/fixtures/input/" + name);
 
     /// <summary>The scripted session behind the dialog fixture: open the dialog by clicking, tab inside it, save via an action,
     /// resize, close with escape, then open again and close with the cancel button.</summary>
@@ -131,14 +128,17 @@ static class ReplayTests
 
         t.Test("fixture/dialog-focus-restore.json replays to the recorded final focus (set GPX_UPDATE_FIXTURES=1 to regenerate)", () =>
         {
-            var path = FixturePath("dialog-focus-restore.json");
-            var fresh = RecordDialogSession(out _, out _).ToJson();
-            if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1" || !File.Exists(path))
+            const string Name = "dialog-focus-restore.json";
+            var fresh = RecordDialogSession(out _, out _).ToJson().Replace("\r\n", "\n");
+            string path;
+            if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1")
             {
+                path = FixtureSourcePath(Name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, fresh + "\n");
             }
-            var text = File.ReadAllText(path);
+            else path = FixturePath(Name);
+            var text = File.ReadAllText(path).Replace("\r\n", "\n");
             Assert.Equal(fresh, text.TrimEnd('\n'), "recording format or behavior drifted from the committed fixture; rerun with GPX_UPDATE_FIXTURES=1 if intended");
             var rec = InputRecording.Parse(text);
             var (cx, scene) = DialogScene.Start();
@@ -162,14 +162,14 @@ static class ReplayTests
             cx.RunUntilParked();
             cx.StartRecording();
             cx.SimulateInput("hunter2");
-            cx.SimulateKeystrokes("cmd-a backspace");
+            cx.SimulateKeystrokes("secondary-a backspace");   // cmd-a on macOS, ctrl-a on Windows/Linux (TextInput.DefaultBindings)
             cx.SimulateImeCommit("日本");
             var rec = cx.Window!.StopRecording()!;
             var json = rec.ToJson();
             foreach (var secret in new[] { "hunter2", "\"h\"", "日本", "\"2\"" })
                 Assert.False(json.Contains(secret), "secret leaked into the recording: " + secret);
             Assert.True(rec.Events.Any(e => e.Redacted && e.Kind == RecordedKind.Text && e.TextLength == 2), "IME text stored as its length");
-            Assert.True(rec.Events.Any(e => e.Keystroke == "cmd-a"), "shortcuts (ctrl/cmd) are not text and stay readable");
+            Assert.True(rec.Events.Any(e => e.Keystroke == Keystroke.Parse("secondary-a").ToString()), "shortcuts (ctrl/cmd) are not text and stay readable");
 
             var (cx2, _) = OpenField();
             var second = input!;

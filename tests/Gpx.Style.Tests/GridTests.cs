@@ -41,7 +41,7 @@ static class GridTests
                 .Child(Ui.Div().Bg(C(1))).Child(Ui.Div().Bg(C(2))));
             Eq(new Bounds(0, 0, 100, 46), at(1)); Eq(new Bounds(0, 54, 100, 46), at(2));
         });
-        t.Gap("implicit auto column stretches to the container width (no grid_cols)", "internal design notes", () =>
+        t.Gap("implicit auto column stretches to the container width (no grid_cols)", "coord/issues/S-B-style-model.md#grid-auto-stretch", () =>
         {
             var at = Layout(() => Ui.Div().Grid().GridRows(2).Gap2().W(100).H(100)
                 .Child(Ui.Div().Bg(C(1))).Child(Ui.Div().Bg(C(2))));

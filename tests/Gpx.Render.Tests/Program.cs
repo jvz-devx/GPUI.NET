@@ -7,5 +7,10 @@ using Gpx.Testing;
 return TestRunner.Run("Gpx.Render.Tests", args, MetalTests.Register, TextTests.Register, WindowTests.Register, SystemTests.Register, SurfaceTests.Register, AccessibilityTests.Register, MenuTests.Register, ChromeTests.Register, ImageTests.Register, PathRenderTests.Register, InputBridgeTests.Register, StyleRenderTests.Register, FontFeatureTests.Register
 #if !GPX_STANDALONE
             , AccessibilityCoreTests.Register, PathCoreTests.Register, SurfaceCoreTests.Register
+            , MacClipboardTests.Register, MacDispatcherTests.Register, MacPowerTests.Register, MacWindowOptionsTests.Register   // lane M2
+            , MacFrameThrottleTests.Register, MacSecureTextTests.Register   // lane M3
+            , MacSecureSignalTests.Register   // lane C3
+            , MacOpenDisplaysTests.Register   // lane M4
+            , MacWindowModesTests.Register   // lane M5
 #endif
             );

@@ -16,6 +16,7 @@ static class MacRecordingTests
     public static void Register(TestRegistry t) => t.Group("mac-recording", t =>
     {
         const string name = "real window: StartRecording needs AllowRealInput (actionable refusal); with it a simulated NSEvent click is recorded, inspector input is not";
+        if (!OperatingSystem.IsMacOS()) { t.Skip(name, "macOS only: records NSEvents in an NSWindow"); return; }
         if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip(name, "GPX_SKIP_WINDOW=1"); return; }
         if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") { t.Skip(name, "needs GPX_NO_ACTIVATE=1 (never activate a window from a test)"); return; }
 

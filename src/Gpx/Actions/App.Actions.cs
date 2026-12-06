@@ -2,9 +2,6 @@
 // menu-action routing (GPUI: App::bind_keys, on_action, stop_propagation/propagate, focus_handle, write_to_clipboard).
 namespace Gpx;
 
-/// <summary>Plain-text clipboard content (GPUI: ClipboardItem, text only in v0.1).</summary>
-public sealed record ClipboardItem(string Text);
-
 /// <summary>Per-application input state shared by every App/Context&lt;T&gt; instance of one application.</summary>
 internal sealed class InputAppState
 {
@@ -105,11 +102,9 @@ public partial class App
         return w is not null ? w.DispatchActionNow(action, this) : DispatchGlobalAction(action);
     }
 
-    /// <summary>Writes plain text to the platform clipboard (headless: in-memory; macOS: general pasteboard unless
-    /// GPX_PASTEBOARD_NAME selects a private one).</summary>
-    public void WriteToClipboard(ClipboardItem item) => Platform.WriteClipboardText(item.Text);
+    // Clipboard: the typed-item App API (ReadFromClipboard, WriteToClipboard(ClipboardItem), ReadFromClipboardAsync, Find pasteboard,
+    // PRIMARY) lives in src/Gpx/App/App.System.cs (lane C1); the item types in src/Gpx/Platform/Clipboard.cs (lane M2). The v0.1 text-only
+    // ClipboardItem record that was here is replaced by those types (same name, Text property and string constructor kept).
     /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
     public void WriteToClipboard(string text) => Platform.WriteClipboardText(text);
-    /// <summary>Reads the platform clipboard, or null when it has no text.</summary>
-    public ClipboardItem? ReadFromClipboard() => Platform.ReadClipboardText() is { } t ? new ClipboardItem(t) : null;
 }

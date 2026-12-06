@@ -32,7 +32,7 @@ static class HotReloadTests
             HotReloadHints.Hint -= On;
 #endif
         }
-        var printed = sw.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => l.StartsWith("GPX_HOT_RELOAD_HINT", StringComparison.Ordinal)).ToList();
+        var printed = sw.ToString().Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => l.StartsWith("GPX_HOT_RELOAD_HINT", StringComparison.Ordinal)).ToList();
 #if DEBUG
         Assert.SequenceEqual(got, printed, "every hint is printed to stderr as one line");
 #endif

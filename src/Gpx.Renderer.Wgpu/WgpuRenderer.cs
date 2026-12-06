@@ -15,13 +15,13 @@ namespace Gpx.Renderer.Wgpu;
 /// a 256-byte-row-aligned buffer (wgpuCommandEncoderCopyTextureToBuffer) and converts to straight-alpha RGBA8.
 /// Frame structure mirrors gpui's renderers (gpui_macos metal_renderer.rs draw → batches → per-kind draw calls); code is original.
 /// </summary>
-public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost
+public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer
 {
     readonly WgpuContext _ctx;
     readonly WgpuAtlas _atlas;
     readonly bool _offscreen;
     readonly PlatformSurface _platformSurface;
-    nint _surface;
+    ISurfaceBackend? _backend;                // native surface (or a test fake); null offscreen
     WGPUTextureFormat _surfaceFormat, _viewFormat;
     WGPUCompositeAlphaMode _alphaMode;
     WGPUPresentMode _presentMode;
@@ -112,7 +112,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         catch (InvalidOperationException) { return null; }
     }
 
-    WgpuRenderer(PlatformSurface surface, IntSize size, float scale, bool offscreen)
+    WgpuRenderer(PlatformSurface surface, IntSize size, float scale, bool offscreen, ISurfaceBackend? backend = null)
     {
         _offscreen = offscreen;
         _platformSurface = surface;
@@ -127,7 +127,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             if (offscreen) Resize(size, _scale);
             else
             {
-                _surface = CreateSurface(surface);
+                _backend = backend ?? new NativeSurfaceBackend(CreateSurface(surface));
                 ChooseSurfaceConfig();
                 Resize(size, _scale);
             }
@@ -150,6 +150,11 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         if (surface.Kind == SurfaceKind.None || surface.Handle0 == 0) throw new ArgumentException("no native surface handle", nameof(surface));
         return new(surface, devicePixels, scaleFactor, false);
     }
+
+    /// <summary>Tests (lane WG1): a surface renderer over a fake surface backend, so the configure/acquire state machine runs without a
+    /// native window and without ever reaching wgpu-native's aborting configure.</summary>
+    internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
+        => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
 
     // --------------------------------------------------------------------------------------------- surface setup
     nint CreateSurface(PlatformSurface s)
@@ -201,49 +206,31 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
 
     void ChooseSurfaceConfig()
     {
-        WGPUSurfaceCapabilities caps = default;
-        if (wgpuSurfaceGetCapabilities(_surface, _ctx.Adapter, &caps) != WGPUStatus.Success || caps.FormatCount == 0)
+        var caps = _backend!.GetCapabilities(_ctx.Adapter);
+        if (caps is null || caps.Formats.Length == 0)
             throw new InvalidOperationException("surface is not compatible with the wgpu adapter");
-        try
-        {
-            // sRGB handling: Gpx colors are sRGB-encoded and blended as such (like GPUI and the Metal lane), so we render into
-            // a unorm (non-sRGB) view. Prefer a unorm 8-bit format; if the surface only offers *Srgb, configure it with the
-            // matching unorm view format so the stored values stay the sRGB-encoded ones.
-            var formats = new Span<WGPUTextureFormat>(caps.Formats, (int)caps.FormatCount);
-            WGPUTextureFormat chosen = WGPUTextureFormat.Undefined;
-            foreach (var f in formats) if (f is WGPUTextureFormat.BGRA8Unorm or WGPUTextureFormat.RGBA8Unorm) { chosen = f; break; }
-            if (chosen == WGPUTextureFormat.Undefined)
-                foreach (var f in formats) if (f is WGPUTextureFormat.BGRA8UnormSrgb or WGPUTextureFormat.RGBA8UnormSrgb) { chosen = f; break; }
-            if (chosen == WGPUTextureFormat.Undefined) chosen = formats[0];
-            _surfaceFormat = chosen;
-            _viewFormat = Unorm(chosen);
-            var alphas = new Span<WGPUCompositeAlphaMode>(caps.AlphaModes, (int)caps.AlphaModeCount);
-            _alphaMode = alphas.Contains(WGPUCompositeAlphaMode.Opaque) ? WGPUCompositeAlphaMode.Opaque : alphas.Length > 0 ? alphas[0] : WGPUCompositeAlphaMode.Auto;
-            var modes = new Span<WGPUPresentMode>(caps.PresentModes, (int)caps.PresentModeCount);
-            _presentMode = modes.Contains(WGPUPresentMode.Fifo) || modes.Length == 0 ? WGPUPresentMode.Fifo : modes[0];
-            _surfaceCopySrc = (caps.Usages & Usage.TextureCopySrc) != 0;
-        }
-        finally { wgpuSurfaceCapabilitiesFreeMembers(caps); }
+        ChooseFrom(caps);
     }
 
-    void Configure()
+    /// <summary>Picks format, view format, alpha mode, present mode and COPY_SRC from the capabilities.</summary>
+    void ChooseFrom(SurfaceCaps caps)
     {
-        if (_surface == 0 || _size.Width <= 0 || _size.Height <= 0) return;
-        var viewFormat = _viewFormat;
-        var config = new WGPUSurfaceConfiguration
-        {
-            Device = _ctx.Device,
-            Format = _surfaceFormat,
-            Usage = Usage.TextureRenderAttachment | (_surfaceCopySrc ? Usage.TextureCopySrc : 0),
-            Width = (uint)_size.Width,
-            Height = (uint)_size.Height,
-            ViewFormatCount = viewFormat != _surfaceFormat ? 1u : 0u,
-            ViewFormats = viewFormat != _surfaceFormat ? &viewFormat : null,
-            AlphaMode = _alphaMode,
-            PresentMode = _presentMode,
-        };
-        wgpuSurfaceConfigure(_surface, &config);
-        _configured = true;
+        // sRGB handling: Gpx colors are sRGB-encoded and blended as such (like GPUI and the Metal lane), so we render into
+        // a unorm (non-sRGB) view. Prefer a unorm 8-bit format; if the surface only offers *Srgb, configure it with the
+        // matching unorm view format so the stored values stay the sRGB-encoded ones.
+        var formats = caps.Formats;
+        WGPUTextureFormat chosen = WGPUTextureFormat.Undefined;
+        foreach (var f in formats) if (f is WGPUTextureFormat.BGRA8Unorm or WGPUTextureFormat.RGBA8Unorm) { chosen = f; break; }
+        if (chosen == WGPUTextureFormat.Undefined)
+            foreach (var f in formats) if (f is WGPUTextureFormat.BGRA8UnormSrgb or WGPUTextureFormat.RGBA8UnormSrgb) { chosen = f; break; }
+        if (chosen == WGPUTextureFormat.Undefined && formats.Length > 0) chosen = formats[0];
+        _surfaceFormat = chosen;
+        _viewFormat = Unorm(chosen);
+        var alphas = caps.AlphaModes;
+        _alphaMode = alphas.Contains(WGPUCompositeAlphaMode.Opaque) ? WGPUCompositeAlphaMode.Opaque : alphas.Length > 0 ? alphas[0] : WGPUCompositeAlphaMode.Auto;
+        var modes = caps.PresentModes;
+        _presentMode = modes.Contains(WGPUPresentMode.Fifo) || modes.Length == 0 ? WGPUPresentMode.Fifo : modes[0];
+        _surfaceCopySrc = (caps.Usages & Usage.TextureCopySrc) != 0;
     }
 
     // --------------------------------------------------------------------------------------------- IRenderer
@@ -256,7 +243,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         var size = new IntSize(Math.Max(1, devicePixels.Width), Math.Max(1, devicePixels.Height));
         int max = (int)_ctx.Limits.MaxTextureDimension2D;
         if (max > 0) size = new IntSize(Math.Min(size.Width, max), Math.Min(size.Height, max));
-        if (size == _size && (_offscreen ? _target != 0 : _configured)) return;
+        if (size == _size && (_offscreen ? _target != 0 : _configured && !_needsConfigure)) return;
         _size = size;
         if (_offscreen)
         {
@@ -278,7 +265,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         else
         {
-            Configure();
+            // Lane WG1: the surface is (re)configured lazily, right before the next acquire, after the platform precondition and the
+            // current surface capabilities were checked (TryConfigure); a failing wgpuSurfaceConfigure would abort the process.
+            _needsConfigure = true;
             _intervalNs = DisplayInterval.ForMetalLayer(_platformSurface);   // the window may have moved to another screen
         }
     }
@@ -288,7 +277,12 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     public void Draw(Scene scene)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_ctx.DeviceLost) return;
+        if (_ctx.DeviceLost)
+        {
+            // A lost device never presents again in this renderer (docs/WGPU.md section 10): ask the window to fall back now.
+            if (!_offscreen) { Block(DeviceLostReason); RequestFallbackIfBlocked(immediately: true); }
+            return;
+        }
         long t0 = Stopwatch.GetTimestamp();
         Upload(scene);
         CollectBatches(scene);
@@ -309,6 +303,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         if (!AcquireSurfaceTexture(out var tex))
         {
+            RequestFallbackIfBlocked(immediately: false);
             // No surface texture (wgpu reports Occluded until the window server says the window is visible, ~100 ms after it
             // opens, or while it is covered). Keep the frame and present it later from a main-run-loop timer, so a window whose app
             // requests no further frames does not stay blank.
@@ -351,11 +346,11 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         long submitted = Stopwatch.GetTimestamp();
         LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
-        wgpuSurfacePresent(_surface);
+        if (_backend!.Present() != WGPUStatus.Success) PresentErrors++;
         long presentTs = Stopwatch.GetTimestamp();
         if (resized)
         {
-            wgpuDevicePoll(_ctx.Device, 1, null);
+            _ctx.PollWait();
             LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs).TotalMilliseconds;
             SyncResizePresents++;
         }
@@ -401,7 +396,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
 
     void RetryPresent()
     {
-        if (_disposed || !_pendingPresent || _ctx.DeviceLost || _surface == 0) { StopRetry(); return; }
+        if (_disposed || !_pendingPresent || _ctx.DeviceLost || _backend is null) { StopRetry(); return; }
         _retryTicks++;
         bool ok;
         nint tex;
@@ -463,7 +458,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             var img = ReadBack(tex, _viewFormat, view);
             LastCaptureSource = "swapchain";
             _pendingPresent = false;   // the re-encoded frame is presented below
-            wgpuSurfacePresent(_surface);
+            if (_backend!.Present() != WGPUStatus.Success) PresentErrors++;
             wgpuTextureViewRelease(view);
             wgpuTextureRelease(tex);
             return img;
@@ -490,29 +485,35 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     // --------------------------------------------------------------------------------------------- frame encoding
+    /// <summary>Acquires the next surface texture. Order (lane WG1): device and platform precondition first (a "no" skips the frame
+    /// without touching the surface), then a lazy, validated configure (TryConfigure), then wgpuSurfaceGetCurrentTexture; Outdated/Lost
+    /// reconfigure through the same validated path. Returns false (frame skipped) whenever any step says no.</summary>
     bool AcquireSurfaceTexture(out nint texture)
     {
         texture = 0;
-        if (!_configured) Configure();
-        if (!_configured) return false;
+        if (_backend is null) return false;
+        if (!CheckPresentAllowed()) return false;
+        if ((!_configured || _needsConfigure) && !TryConfigure()) return false;
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            WGPUSurfaceTexture st = default;
-            wgpuSurfaceGetCurrentTexture(_surface, &st);
-            switch (st.Status)
+            var status = _backend.GetCurrentTexture(out var st);
+            switch (status)
             {
                 case WGPUSurfaceGetCurrentTextureStatus.SuccessOptimal:
                 case WGPUSurfaceGetCurrentTextureStatus.SuccessSuboptimal:
-                    texture = st.Texture;
+                    texture = st;
+                    if (texture != 0) Unblock();
                     return texture != 0;
                 case WGPUSurfaceGetCurrentTextureStatus.Outdated:
                 case WGPUSurfaceGetCurrentTextureStatus.Lost:
-                    if (st.Texture != 0) wgpuTextureRelease(st.Texture);
-                    Configure();
+                    if (st != 0) wgpuTextureRelease(st);
+                    if (status == WGPUSurfaceGetCurrentTextureStatus.Lost) SurfaceLostRecoveries++; else SurfaceOutdatedRecoveries++;
+                    _needsConfigure = true;
+                    if (!CheckPresentAllowed() || !TryConfigure()) return false;
                     continue;
                 default:   // Timeout / Occluded / Error: skip this frame
-                    if (st.Texture != 0) wgpuTextureRelease(st.Texture);
-                    NoteSkip(st.Status.ToString());
+                    if (st != 0) wgpuTextureRelease(st);
+                    NoteSkip(status.ToString());
                     return false;
             }
         }
@@ -639,7 +640,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             if (!WgpuContext.Draws(k) || pipelines[k] == 0)
             {
                 // A kind this renderer cannot draw (Path today, or one added to PrimitiveKind later): skip it and say so once,
-                // never draw it as something else and never throw (lead rule, internal design notes).
+                // never draw it as something else and never throw (lead rule, coord/issues/B-style-7-8-12.md).
                 if (!_capturing) UnsupportedPrimitivesSkipped += b.Count;
                 ReportUnsupported(b.Kind.ToString(), $"{b.Kind} primitives are not drawn by the wgpu renderer yet; skipped");
                 continue;
@@ -824,12 +825,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         if (_uniform != 0) { wgpuBufferDestroy(_uniform); wgpuBufferRelease(_uniform); _uniform = 0; }
         _surfaces?.Dispose();
         ReleaseTarget();
-        if (_surface != 0)
-        {
-            if (_configured) wgpuSurfaceUnconfigure(_surface);
-            wgpuSurfaceRelease(_surface);
-            _surface = 0; _configured = false;
-        }
+        _backend?.Dispose();
+        _backend = null; _configured = false;
         StopRetry();
         _atlas?.Dispose();
         _ctx.WaitIdle();

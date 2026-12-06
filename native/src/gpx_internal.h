@@ -8,6 +8,7 @@
 #include <stdatomic.h>
 #include <time.h>
 extern GpxCallbacks g_gpx_cb;
+void gpx_app_ensure_launched(void);   // finishLaunching once, before the first window (gpx_app.m)
 
 // Same layout as GpxDebugCounters, atomic.
 typedef struct {
@@ -144,6 +145,8 @@ NSString* gpx_str(const uint16_t* s, int32_t len);
 
 // gpx_services.m
 void gpx_services_start(void);
+// gpx_app.m (lane M2)
+void gpx_process_info_start(void);
 #ifdef __OBJC__
 @class NSAppearance;
 int32_t gpx_appearance_code(NSAppearance* appearance);

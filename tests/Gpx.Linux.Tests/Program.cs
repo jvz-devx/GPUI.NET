@@ -1,0 +1,39 @@
+using Gpx;
+using Gpx.Linux.Tests;
+using Gpx.Renderer.Wgpu;
+using Gpx.Testing;
+
+// Extra args (stripped before the TestKit runner): --env-json <file> writes environment facts used by results/linux/*.json.
+// GPX_LINUX_REPORT=<file> makes the app/wgpu suites write their measurements (first frame, renderer info, pixel probes) there.
+var rest = new List<string>();
+string? envJson = null;
+for (int i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--env-json" && i + 1 < args.Length) envJson = args[++i];
+    else rest.Add(args[i]);
+}
+// agent W's wgpu renderer is the GPU-API path on Linux (Vulkan; on a Linux headless host the adapter is Mesa lavapipe = CPU). GPX_RENDERER=software
+// keeps every window on the labelled CPU fallback, so the same suite runs once per renderer.
+Renderers.Register(new WgpuRendererFactory());
+var env = Report.EnvironmentJson();
+Console.WriteLine("env: " + env);
+if (envJson is not null) File.WriteAllText(envJson, env);
+Console.WriteLine("renderer override (GPX_RENDERER): " + (Renderers.EnvironmentOverride ?? "-"));
+int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
+    LinuxImagingTests.Register, PortableTests.Register, AbiTests.Register, TextTests.Register, BidiTests.Register, X11Tests.Register, X11ExtTests.Register, AppTests.Register, WgpuTests.Register,
+    DBusTests.Register, DesktopTests.Register, // lane L1
+    ImeTests.Register, X11ComposeTests.Register, X11WindowKindTests.Register,
+    AtspiTests.Register, // lane L2 (AT-SPI)
+    PopupTests.Register, // lane C4 (G13)
+    SystemTests.Register, X2Tests.Register); // lane L4
+if (OperatingSystem.IsLinux())
+{
+    // Which shared objects this process actually mapped: proves no JIT runtime (libcoreclr/libclrjit) in Native AOT builds and
+    // shows which system libraries (X11, xkbcommon, fontconfig, FreeType, Vulkan loader + lavapipe) were really used.
+    var libs = File.ReadAllLines("/proc/self/maps").Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        .Where(p => p.Length >= 6 && p[5].Contains(".so")).Select(p => Path.GetFileName(p[5])).Distinct().Order().ToArray();
+    Report.Add("process.mapped_libs", string.Join(" ", libs));
+    Report.Add("process.jit_runtime_mapped", libs.Any(l => l.StartsWith("libcoreclr") || l.StartsWith("libclrjit")));
+}
+Report.Flush();
+return code;

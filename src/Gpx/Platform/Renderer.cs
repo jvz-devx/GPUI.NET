@@ -1,4 +1,4 @@
-// CONTRACT (lead, added 2026-12-05 23:25: wgpu is the intended cross-platform renderer; native Metal stays as the
+// CONTRACT (lead, added 2026-12-05 23:25 on Jens's direction: wgpu is the intended cross-platform renderer; native Metal stays as the
 // baseline/diagnostic lane). Seams: platform window/surface (A on macOS, G on Windows) | renderer (W: wgpu; A: Metal + CoreGraphics)
 // | shared Scene/style/display list (B). Additive only; existing implementers keep compiling via default interface members.
 namespace Gpx;
@@ -72,4 +72,23 @@ public static class Renderers
     public static IReadOnlyList<IRendererFactory> All { get { lock (s_factories) return s_factories.ToArray(); } }
     /// <summary>GPX_RENDERER env override, or null.</summary>
     public static string? EnvironmentOverride => Environment.GetEnvironmentVariable("GPX_RENDERER") is { Length: > 0 } v ? v : null;
+}
+
+// WG1 (2026-12-06, additive; coord/issues/WG1-root-present-gate-contract.md): lets a platform window gate a GPU renderer's surface
+// configuration without referencing the renderer package.
+/// <summary>Optional capability of a renderer that presents to a native surface whose (re)configuration cannot fail gracefully
+/// (wgpu-native aborts the process when surface configuration fails). The renderer calls <see cref="PresentPrecondition"/> before it
+/// configures the surface or acquires a frame. While the precondition gives a reason, frames are skipped (the surface is neither
+/// configured nor drawn); when it returns null again, the renderer reconfigures and presents. When presenting stays blocked past the
+/// renderer's threshold, <see cref="FallbackRequested"/> fires once so the window can switch to a CPU renderer.</summary>
+public interface IPresentGatedRenderer
+{
+    /// <summary>Platform check: returns null when the native surface can be configured and presented now, otherwise why not.
+    /// Null (the default) means always allowed. Called on the drawing thread, before every configure and frame acquire.</summary>
+    Func<string?>? PresentPrecondition { get; set; }
+    /// <summary>Why frames are currently not presented (the precondition's reason or a renderer-side check), null while presenting.</summary>
+    string? PresentBlockedReason { get; }
+    /// <summary>Raised once per blocked period, from inside Draw on the drawing thread, when presenting stayed blocked past the
+    /// renderer's threshold. Handlers must not dispose the renderer synchronously; defer the switch (for example post a message).</summary>
+    event Action<string>? FallbackRequested;
 }

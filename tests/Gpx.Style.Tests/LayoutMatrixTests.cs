@@ -91,7 +91,7 @@ static class LayoutMatrixTests
             var b = Layout(() => Ui.Div().Flex().FlexWrap().W(100).GapX(10).GapY(5).Child(Box(1, 40, 20)).Child(Box(2, 40, 20)).Child(Box(3, 40, 20)));
             Eq(new(0, 0, 40, 20), b(1)); Eq(new(50, 0, 40, 20), b(2)); Eq(new(0, 25, 40, 20), b(3));
         });
-        t.Gap("flex: wrap: text chips size to their text; the second line is inside the container height", "internal design notes", () =>
+        t.Gap("flex: wrap: text chips size to their text; the second line is inside the container height", "coord/issues/S-B-style-model.md#flex-wrap-stretch", () =>
         {
             // HeadlessTextSystem: advance 0.5em per grapheme; text_xs = 12px font, default line height = round(phi × 12)?
             // Chips: px_2 (8px) + text. Container 100 wide: "aaaa" chips are 8+24+8 = 40 wide, so two fit per line (gap_x_2 = 8).
@@ -220,7 +220,7 @@ static class LayoutMatrixTests
             var b = Layout(() => Row(300, 50).Child(Box(1, 50, 10).Absolute().Top(20)).Child(Box(2, 50, 10)));
             Eq(new(0, 0, 50, 10), b(2));
         });
-        t.Gap("relative: insets shift the element after layout without moving siblings", "internal design notes", () =>
+        t.Gap("relative: insets shift the element after layout without moving siblings", "coord/issues/S-B-style-model.md#relative-insets", () =>
         {
             var b = Layout(() => Row(300, 50).ItemsStart().Child(Box(1, 50, 10).Relative().Top(10).Left(5)).Child(Box(2, 50, 10)));
             Eq(new(5, 10, 50, 10), b(1)); Eq(new(50, 0, 50, 10), b(2));

@@ -6,7 +6,7 @@ using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
-/// <summary>Regression for internal design notes (Workbench, second palette open showed the wrong list).</summary>
+/// <summary>Regression for coord/issues/D-K-palette-stale-list.md (Workbench, second palette open showed the wrong list).</summary>
 static class PaletteRegressionTests
 {
     public static void Register(TestRegistry t) => t.Group("palette", t =>

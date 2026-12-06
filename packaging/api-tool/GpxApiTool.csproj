@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- lane N2: public API baseline tool (dev-time only, never packed or shipped). Reads compiled assemblies with
+       System.Reflection.Metadata (part of the shared framework: no package references, no loading of the inspected code) and
+       writes a deterministic, sorted text listing of the public + protected surface; compares it with api/<Assembly>.txt.
+       Driven by packaging/api-check.sh; design and policy: docs/VERSIONING.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GpxApiTool</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WorkbenchLinux (owner: lane LX1): Linux launcher for the Workbench sample. Compiles Workbench's platform-neutral sources (state,
+       view, surface panel, WGSL GPU renderer, WebGPU binding, WorkbenchKeys) against Gpx.Platform.Linux (X11 only; under a Wayland
+       session it runs through XWayland, there is no Gpx Wayland backend) + Gpx.Renderer.Wgpu (Vulkan) with the labelled CPU fallback.
+       Provenance: started from the a Linux desktop host launcher of the settled Linux lanes (scratch 2dbc2d94 examples/WorkbenchLinux, as
+       patched in edad3d75: LinuxEvidence.cs); LX1 switched the bindings to WorkbenchKeys (secondary-) and made it an in-tree example.
+       Mac-only Workbench files are not compiled (Program.cs, WorkbenchSelfTest.cs, MetalShaderRenderer.cs, Shared/SelfTestRunner.cs).
+       The Metal arm in Workbench/GpuSurfaceRenderer.cs needs the shared guard GPX_WORKBENCH_NOT_MACOS (requested from lane W3:
+       coord/issues/LX1-W3-workbench-shared-guards.md); this project defines it.
+       Build on the Mac: dotnet publish -c Release -r linux-x64 with self-contained=true and PublishAot=false (cross-OS Native AOT is
+       unsupported; Linux Native AOT needs a Linux host with the SDK). -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <GpxExampleShared>false</GpxExampleShared>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <RootNamespace>WorkbenchExample</RootNamespace>
+    <AssemblyName>Workbench</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);GPX_WORKBENCH_LINUX;GPX_WORKBENCH_NOT_MACOS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/WorkbenchLinux (LX1)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Workbench/WorkbenchState.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs;../Workbench/WorkbenchKeys.cs" LinkBase="Workbench" />
+    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <!-- libwgpu_native.so (pinned v29.0.1.1, SHA-256 checked) next to the executable. -->
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

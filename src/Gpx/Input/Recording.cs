@@ -13,7 +13,9 @@ namespace Gpx;
 public sealed class RecordingOptions
 {
     /// <summary>Record typed/committed text verbatim (fixtures and demos only). Off: text is stored as its length and printable
-    /// keystrokes without ctrl/cmd are stored as "redacted".</summary>
+    /// keystrokes without ctrl/cmd are stored as "redacted". Text that goes to a secure field (an element marked
+    /// <c>.AriaSecure()</c>, e.g. <c>TextInput.Secure</c>, or an input handler whose <see cref="IElementInputHandler.IsSecure"/> is
+    /// true) is always stored redacted, with <see cref="RecordedEvent.Secure"/> set, whatever this says.</summary>
     public bool IncludeText { get; init; }
     /// <summary>Dev-only consent to record a real (non-headless) platform window. Without it StartRecording throws there.</summary>
     public bool AllowRealInput { get; init; }
@@ -30,6 +32,19 @@ public enum RecordedKind
     /** <summary>Text committed through the input handler.</summary> */ Text, /** <summary>IME composition text.</summary> */ MarkedText,
     /** <summary>IME composition ended.</summary> */ Unmark, /** <summary>Action dispatched from code or a menu.</summary> */ Action,
     /** <summary>Window content resized.</summary> */ Resize, /** <summary>Window activated or deactivated.</summary> */ Activate,
+    /** <summary>Keyboard focus moved to <see cref="RecordedEvent.Target"/> outside window input (code, an accessibility Focus
+    /// action, a test tool's focus step). Format version 2.</summary> */ Focus,
+    /** <summary>Keyboard focus was removed (Window.Blur) outside window input. Format version 2.</summary> */ Blur,
+}
+
+/// <summary>Options for replaying an <see cref="InputRecording"/> (TestAppContext.Replay).</summary>
+public sealed class ReplayOptions
+{
+    /// <summary>Character typed for each UTF-16 unit of text that was redacted because it went to a secure field
+    /// (<see cref="RecordedEvent.Secure"/>). Null (default): the replay refuses such a recording before sending any event, because it
+    /// cannot type the secret and would end in a different state. Text redacted only because
+    /// <see cref="RecordingOptions.IncludeText"/> was off always replays as 'x' placeholders.</summary>
+    public char? SecureTextPlaceholder { get; init; }
 }
 
 /// <summary>One recorded event. Only the fields that matter for its <see cref="Kind"/> are set.</summary>
@@ -61,6 +76,9 @@ public sealed class RecordedEvent
     public int TextLength { get; init; }
     /// <summary>True when the text/keystroke was not recorded.</summary>
     public bool Redacted { get; init; }
+    /// <summary>True when the event was redacted because it went to a secure field (always redacted, even with IncludeText).
+    /// Replay refuses it unless <see cref="ReplayOptions.SecureTextPlaceholder"/> is set. Format version 2.</summary>
+    public bool Secure { get; init; }
     /// <summary>Scroll delta and whether it is in pixels (precise) or lines.</summary>
     public Point? Delta { get; init; }
     /// <inheritdoc cref="Delta"/>
@@ -76,8 +94,16 @@ public sealed class RecordedEvent
 /// <summary>A finished recording: window size, events, and the final focus to check a replay against.</summary>
 public sealed class InputRecording
 {
-    /// <summary>Format version.</summary>
+    /// <summary>Newest format version this build reads and writes. 1: the original events. 2: adds focus/blur events and the
+    /// per-event "secure" flag. ToJson writes the lowest version that can hold the events (a recording without version-2 content
+    /// stays version 1, readable by older builds); Parse reads every version up to this one and rejects newer ones.</summary>
+    public const int CurrentVersion = 2;
+
+    /// <summary>Format version (as parsed, or 1 for a new recording; ToJson raises it to what the events need).</summary>
     public int Version { get; init; } = 1;
+
+    /// <summary>The format version the events need: 2 when there is a focus/blur event or a secure-redacted event, else 1.</summary>
+    public int RequiredVersion => Events.Exists(e => e.Kind is RecordedKind.Focus or RecordedKind.Blur || e.Secure) ? 2 : 1;
     /// <summary>Window content size when recording started.</summary>
     public Size WindowSize { get; init; }
     /// <summary>Whether text was recorded verbatim.</summary>
@@ -97,7 +123,7 @@ public sealed class InputRecording
         {
             w.WriteStartObject();
             w.WriteString("format", "gpx-input-recording");
-            w.WriteNumber("version", Version);
+            w.WriteNumber("version", Math.Max(Version, RequiredVersion));
             w.WriteStartObject("window"); w.WriteNumber("width", WindowSize.Width); w.WriteNumber("height", WindowSize.Height); w.WriteEndObject();
             w.WriteBoolean("includeText", IncludeText);
             if (FinalFocus is not null) w.WriteString("finalFocus", FinalFocus);
@@ -125,6 +151,7 @@ public sealed class InputRecording
         if (e.KeyChar is not null) w.WriteString("keyChar", e.KeyChar);
         if (e.Text is not null) w.WriteString("text", e.Text);
         if (e.Redacted) { w.WriteBoolean("redacted", true); w.WriteNumber("length", e.TextLength); }
+        if (e.Secure) w.WriteBoolean("secure", true);
         if (e.Delta is { } d) { w.WriteNumber("dx", d.X); w.WriteNumber("dy", d.Y); w.WriteBoolean("precise", e.Precise); }
         if (e.Action is not null) w.WriteString("action", e.Action);
         if (e.Size is { } s) { w.WriteNumber("width", s.Width); w.WriteNumber("height", s.Height); }
@@ -138,7 +165,7 @@ public sealed class InputRecording
         (RecordedKind.MouseExit, "mouse_exit"), (RecordedKind.Scroll, "scroll"), (RecordedKind.KeyDown, "key_down"),
         (RecordedKind.KeyUp, "key_up"), (RecordedKind.Modifiers, "modifiers"), (RecordedKind.Text, "text"),
         (RecordedKind.MarkedText, "marked_text"), (RecordedKind.Unmark, "unmark"), (RecordedKind.Action, "action"),
-        (RecordedKind.Resize, "resize"), (RecordedKind.Activate, "activate"),
+        (RecordedKind.Resize, "resize"), (RecordedKind.Activate, "activate"), (RecordedKind.Focus, "focus"), (RecordedKind.Blur, "blur"),
     ];
     static string KindName(RecordedKind k) => Array.Find(Names, n => n.Kind == k).Name;
     static RecordedKind ParseKind(string s)
@@ -156,10 +183,14 @@ public sealed class InputRecording
         var root = doc.RootElement;
         if (!root.TryGetProperty("format", out var fmt) || fmt.GetString() != "gpx-input-recording")
             throw new FormatException("not a Gpx input recording (missing \"format\": \"gpx-input-recording\")");
+        int version = root.GetProperty("version").GetInt32();
+        if (version < 1 || version > CurrentVersion)
+            throw new FormatException($"input recording version {version} is not supported: this build reads versions 1 to {CurrentVersion}" +
+                (version > CurrentVersion ? " (the file was written by a newer Gpx)" : ""));
         var win = root.GetProperty("window");
         var rec = new InputRecording
         {
-            Version = root.GetProperty("version").GetInt32(),
+            Version = version,
             WindowSize = new Size(win.GetProperty("width").GetSingle(), win.GetProperty("height").GetSingle()),
             IncludeText = root.TryGetProperty("includeText", out var it) && it.GetBoolean(),
             FinalFocus = root.TryGetProperty("finalFocus", out var ff) ? ff.GetString() : null,
@@ -195,6 +226,7 @@ public sealed class InputRecording
             KeyChar = S("keyChar"),
             Text = S("text"),
             Redacted = B("redacted"),
+            Secure = B("secure"),
             TextLength = e.TryGetProperty("length", out var l) ? l.GetInt32() : 0,
             Delta = F("dx") is { } dx && F("dy") is { } dy ? new Point(dx, dy) : null,
             Precise = B("precise"),
@@ -241,7 +273,8 @@ public sealed partial class Window
 
     /// <summary>
     /// Starts recording this window's input (DX11). Opt-in and local: only events delivered to this window are recorded; text is
-    /// redacted to lengths unless <see cref="RecordingOptions.IncludeText"/>. On a real platform window it requires
+    /// redacted to lengths unless <see cref="RecordingOptions.IncludeText"/>, and text sent to a secure field is redacted always.
+    /// Focus changes made outside window input (code, accessibility Focus action) are recorded as focus/blur events. On a real platform window it requires
     /// <see cref="RecordingOptions.AllowRealInput"/>. Stop with <see cref="StopRecording"/> and save <see cref="InputRecording.ToJson"/>.
     /// </summary>
     public InputRecorder StartRecording(RecordingOptions? options = null)
@@ -323,19 +356,48 @@ public sealed partial class Window
         }
         RecordedEvent Key(RecordedKind kind, Keystroke k)
         {
-            // A printable key without ctrl/cmd is user text: redact it unless text recording was asked for.
+            // A printable key without ctrl/cmd is user text: redact it unless text recording was asked for. A secure field's text
+            // is redacted always.
             bool isText = k.KeyChar is { Length: > 0 } ch && !char.IsControl(ch[0]) && !k.Modifiers.Control && !k.Modifiers.Platform;
+            if (isText && FocusIsSecure) return new RecordedEvent { TimeMs = t, Kind = kind, Redacted = true, Secure = true, TextLength = k.KeyChar!.Length };
             if (isText && !text) return new RecordedEvent { TimeMs = t, Kind = kind, Redacted = true, TextLength = k.KeyChar!.Length };
             return new RecordedEvent { TimeMs = t, Kind = kind, Keystroke = k.ToString(), KeyChar = isText ? k.KeyChar : null, Modifiers = k.Modifiers };
         }
     }
 
-    internal void RecordTextInput(string textValue, bool marked)
+    /// <summary>Records committed (or, marked: composing) text. secure: the handler that receives it reports a secure field.</summary>
+    internal void RecordTextInput(string textValue, bool marked, bool secure)
     {
         if (_recorder is not { } r) return;
-        r.Add(r.Options.IncludeText
-            ? new RecordedEvent { TimeMs = r.Now, Kind = marked ? RecordedKind.MarkedText : RecordedKind.Text, Text = textValue }
-            : new RecordedEvent { TimeMs = r.Now, Kind = marked ? RecordedKind.MarkedText : RecordedKind.Text, Redacted = true, TextLength = textValue.Length });
+        var kind = marked ? RecordedKind.MarkedText : RecordedKind.Text;
+        r.Add(secure ? new RecordedEvent { TimeMs = r.Now, Kind = kind, Redacted = true, Secure = true, TextLength = textValue.Length }
+            : r.Options.IncludeText ? new RecordedEvent { TimeMs = r.Now, Kind = kind, Text = textValue }
+            : new RecordedEvent { TimeMs = r.Now, Kind = kind, Redacted = true, TextLength = textValue.Length });
+    }
+
+    /// <summary>Records a focus change made outside window input: an accessibility Focus action, a test tool's focus step, code that runs
+    /// directly (not as a reaction). Not recorded, because a replay repeats them by itself: changes caused by recorded input (a click,
+    /// Tab) and changes the app makes while flushing effects (cx.Defer, observers: e.g. a dialog's auto-focus and focus restore). A
+    /// handle whose element has no id cannot be targeted by a replay and is not recorded either.</summary>
+    void RecordFocusChange(FocusHandle? focused)
+    {
+        if (_recorder is not { } r || _inputDepth > 0 || _core.FlushingEffects) return;
+        if (focused is null) { r.Add(new RecordedEvent { TimeMs = r.Now, Kind = RecordedKind.Blur }); return; }
+        if (_renderedInput.FocusOwners.TryGetValue(focused.Id, out var owner))
+            r.Add(new RecordedEvent { TimeMs = r.Now, Kind = RecordedKind.Focus, Target = owner.ToString() });
+    }
+
+    /// <summary>Focuses the tracked focus handle of the element with this GlobalElementId path in the last frame (replay of a
+    /// recorded focus event). Returns false when no such element with a tracked handle was drawn.</summary>
+    internal bool FocusElementById(string globalId)
+    {
+        foreach (var (fid, owner) in _renderedInput.FocusOwners)
+            if (owner.ToString() == globalId && _renderedInput.Dispatch.FocusableNode(fid) is { } n && _renderedInput.Dispatch.Node(n).Focus is { } h)
+            {
+                Focus(h);
+                return true;
+            }
+        return false;
     }
 
     internal void RecordUnmark() { if (_recorder is { } r) r.Add(new RecordedEvent { TimeMs = r.Now, Kind = RecordedKind.Unmark }); }

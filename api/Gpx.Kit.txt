@@ -1,0 +1,543 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.Kit
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.ComponentKit.Base.BehaviorExtensions
+  decl public static class
+  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, bool disabled = false, int tabIndex = 0)
+  method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0)
+  method public static Gpx.Div Toggle(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Action<bool, Gpx.Window, Gpx.App> onChange, bool disabled = false)
+Gpx.ComponentKit.Base.Collapsible
+  decl public static class
+  method public static Gpx.Div Build(Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool open, System.Action<bool, Gpx.Window, Gpx.App> onOpenChange, Gpx.Div trigger, System.Func<Gpx.IIntoElement> content)
+  method public static bool Uncontrolled(Gpx.Window window, Gpx.ElementId id, bool defaultOpen, out System.Action<bool, Gpx.Window, Gpx.App> setOpen)
+Gpx.ComponentKit.Base.DismissReason
+  decl public enum : int
+  value Escape = 0
+  value OutsideClick = 1
+Gpx.ComponentKit.Base.DismissableLayerExtensions
+  decl public static class
+  method public static Gpx.Div DismissableLayer(this Gpx.Div layer, System.Action<Gpx.ComponentKit.Base.DismissReason, Gpx.Window, Gpx.App> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, System.Func<Gpx.Point, bool> ignore = default)
+Gpx.ComponentKit.Base.FocusScope
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public FocusScope(Gpx.ElementId id, Gpx.Div content)
+  method public Gpx.ComponentKit.Base.FocusScope AutoFocus(bool autoFocus = true)
+  method public Gpx.ComponentKit.Base.FocusScope InitialFocus(Gpx.FocusHandle handle)
+  method public Gpx.ComponentKit.Base.FocusScope OnState(System.Action<Gpx.ComponentKit.Base.KitFocusScopeState, Gpx.Window, Gpx.App> f)
+  method public Gpx.ComponentKit.Base.FocusScope Restore(bool restore = true)
+  method public Gpx.ComponentKit.Base.FocusScope Trap(bool trap = true)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+  method public static void CycleFocus(Gpx.ComponentKit.Base.KitFocusScopeState st, Gpx.Window window, bool backwards)
+Gpx.ComponentKit.Base.KitAnchor
+  decl public sealed class
+  ctor public KitAnchor()
+  property public Gpx.Bounds? Bounds { get; }
+Gpx.ComponentKit.Base.KitAnchorExtensions
+  decl public static class
+  method public static Gpx.IIntoElement AnchoredBy(this Gpx.IIntoElement element, Gpx.ComponentKit.Base.KitAnchor anchor)
+Gpx.ComponentKit.Base.KitClock
+  decl public static class
+  property public static System.Func<System.TimeSpan> Source { get; set; }
+  property public static System.TimeSpan Now { get; }
+Gpx.ComponentKit.Base.KitFocusScopeState
+  decl public sealed class
+  ctor public KitFocusScopeState()
+  method public System.Collections.Generic.List<Gpx.FocusHandle> TabStops(Gpx.Window window)
+  method public bool ContainsFocus(Gpx.Window window)
+  property public Gpx.FocusHandle ContainerHandle { get; }
+  property public Gpx.FocusHandle FocusBeforeMount { get; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.FocusHandle> Members { get; }
+Gpx.ComponentKit.Base.KitRoot
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public KitRoot(Gpx.IIntoElement content)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Base.KitState
+  decl public static class
+  method public static Gpx.FocusHandle FocusHandle(Gpx.Window window, Gpx.App cx, Gpx.ElementId id, string what = "focusable")
+  method public static Gpx.GlobalElementId Key(Gpx.Window window, Gpx.ElementId id)
+  method public static S Claim<S>(Gpx.Window window, Gpx.ElementId id, System.Func<S> create, string what) where S : class
+  method public static S Get<S>(Gpx.Window window, Gpx.ElementId id, System.Func<S> create) where S : class
+  method public static void RegisterFocusable(Gpx.FocusHandle handle)
+Gpx.ComponentKit.Base.KitWindowState
+  decl public sealed class
+  ctor public KitWindowState()
+  method public bool IsInsideOverlayAbove(int index, Gpx.Point point)
+  method public static Gpx.ComponentKit.Base.KitWindowState Last(Gpx.Window window)
+  method public static Gpx.ComponentKit.Base.KitWindowState TryGet(Gpx.Window window)
+  property public System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.Base.OverlayRequest> Overlays { get; }
+Gpx.ComponentKit.Base.ListNavigator
+  decl public sealed class
+  ctor public ListNavigator()
+  method public bool HandleKey(Gpx.Keystroke k, System.TimeSpan now)
+  method public bool Typeahead(string text, System.TimeSpan now)
+  method public int First()
+  method public int Last()
+  method public int Next()
+  method public int Prev()
+  method public void ResetTypeahead()
+  property public System.Func<int, bool> IsDisabled { get; set; }
+  property public System.Func<int, string> Label { get; set; }
+  property public System.TimeSpan TypeaheadTimeout { get; set; }
+  property public bool Loop { get; set; }
+  property public int Count { get; set; }
+  property public int Highlighted { get; set; }
+Gpx.ComponentKit.Base.OverlayAlign
+  decl public enum : int
+  value Center = 1
+  value End = 2
+  value Start = 0
+Gpx.ComponentKit.Base.OverlayRequest
+  decl public sealed class
+  ctor [Obsolete] public OverlayRequest()
+  property public Gpx.Bounds Bounds { get; }
+  property public Gpx.Bounds? AnchorBounds { get; init; }
+  property public Gpx.ComponentKit.Base.KitAnchor Anchor { get; init; }
+  property public Gpx.ComponentKit.Base.OverlayAlign Align { get; init; }
+  property public Gpx.ComponentKit.Base.OverlaySide Side { get; init; }
+  property public bool FullWindow { get; init; }
+  property public float Gap { get; init; }
+  property public int Index { get; }
+  property public required Gpx.ElementId Key { get; init; }
+  property public required System.Func<Gpx.Window, Gpx.App, Gpx.IIntoElement> Build { get; init; }
+Gpx.ComponentKit.Base.OverlaySide
+  decl public enum : int
+  value Bottom = 0
+  value Left = 3
+  value Right = 2
+  value Top = 1
+Gpx.ComponentKit.Base.Overlays
+  decl public static class
+  method public static Gpx.ComponentKit.Base.OverlayRequest Request(Gpx.Window window, Gpx.ComponentKit.Base.OverlayRequest request)
+Gpx.ComponentKit.Base.Placement
+  decl public static class
+  method public static Gpx.Point Compute(Gpx.Bounds anchor, Gpx.Size content, Gpx.Size viewport, Gpx.ComponentKit.Base.OverlaySide side, Gpx.ComponentKit.Base.OverlayAlign align, float gap = 4, float margin = 8)
+Gpx.ComponentKit.Base.RovingFocusGroup
+  decl public sealed class
+  method public Gpx.ComponentKit.Base.RovingFocusGroup Loop(bool loop)
+  method public Gpx.ComponentKit.Base.RovingFocusGroup OnFocusItem(System.Action<int, Gpx.Window, Gpx.App> f)
+  method public Gpx.ComponentKit.Base.RovingFocusGroup Orientation(Gpx.ComponentKit.Base.RovingOrientation o)
+  method public Gpx.FocusHandle Item(Gpx.ElementId itemId, bool current = false, bool disabled = false)
+  method public T Attach<T>(T container) where T : Gpx.IInteractiveElement
+  method public int TabStopIndex()
+  method public static Gpx.ComponentKit.Base.RovingFocusGroup Begin(Gpx.Window window, Gpx.App cx, Gpx.ElementId id)
+  property public int Count { get; }
+Gpx.ComponentKit.Base.RovingOrientation
+  decl public enum : int
+  value Both = 2
+  value Horizontal = 0
+  value Vertical = 1
+Gpx.ComponentKit.Button
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Button(string label)
+  method public Gpx.ComponentKit.Button AriaLabel(string label)
+  method public Gpx.ComponentKit.Button Destructive()
+  method public Gpx.ComponentKit.Button Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Button Expanded(bool expanded)
+  method public Gpx.ComponentKit.Button FullWidth(bool full = true)
+  method public Gpx.ComponentKit.Button Ghost()
+  method public Gpx.ComponentKit.Button Id(Gpx.ElementId id)
+  method public Gpx.ComponentKit.Button Large()
+  method public Gpx.ComponentKit.Button Leading(Gpx.IIntoElement element)
+  method public Gpx.ComponentKit.Button Link()
+  method public Gpx.ComponentKit.Button OnClick(System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Button Outline()
+  method public Gpx.ComponentKit.Button Pressed(bool pressed = true)
+  method public Gpx.ComponentKit.Button Primary()
+  method public Gpx.ComponentKit.Button Secondary()
+  method public Gpx.ComponentKit.Button Size(Gpx.ComponentKit.KitSize size)
+  method public Gpx.ComponentKit.Button Small()
+  method public Gpx.ComponentKit.Button TabIndex(int index)
+  method public Gpx.ComponentKit.Button Trailing(Gpx.IIntoElement element)
+  method public Gpx.ComponentKit.Button Variant(Gpx.ComponentKit.ButtonVariant variant)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+  property public Gpx.ElementId EffectiveId { get; }
+Gpx.ComponentKit.ButtonVariant
+  decl public enum : int
+  value Destructive = 4
+  value Ghost = 3
+  value Link = 5
+  value Outline = 2
+  value Primary = 0
+  value Secondary = 1
+Gpx.ComponentKit.Checkbox
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Checkbox(Gpx.ElementId id, bool isChecked)
+  method public Gpx.ComponentKit.Checkbox Description(string text)
+  method public Gpx.ComponentKit.Checkbox Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Checkbox Label(string label)
+  method public Gpx.ComponentKit.Checkbox OnChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Command
+  decl public sealed class
+  ctor public Command(string title)
+  method public Gpx.ComponentKit.Command Action(Gpx.IAction action)
+  method public Gpx.ComponentKit.Command Group(string group)
+  method public Gpx.ComponentKit.Command Keywords(string words)
+  method public Gpx.ComponentKit.Command OnRun(System.Action<Gpx.Window, Gpx.App> run)
+  method public Gpx.ComponentKit.Command Shortcut(string keystrokes)
+  property public string GroupName { get; }
+  property public string KeywordText { get; }
+  property public string ShortcutText { get; }
+  property public string Title { get; }
+Gpx.ComponentKit.CommandPalette
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public CommandPalette(Gpx.ElementId id, bool open)
+  method public Gpx.ComponentKit.CommandPalette Commands(System.Collections.Generic.IEnumerable<Gpx.ComponentKit.Command> commands)
+  method public Gpx.ComponentKit.CommandPalette Commands(params Gpx.ComponentKit.Command[] commands)
+  method public Gpx.ComponentKit.CommandPalette OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.CommandPalette Placeholder(string text)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+  method public static System.Collections.Generic.List<Gpx.ComponentKit.Command> Filter(System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.Command> commands, string query)
+  method public static int? Score(string query, string text)
+Gpx.ComponentKit.CommandPaletteActions
+  decl public static class
+  method public static void EnsureBindings(Gpx.App cx)
+Gpx.ComponentKit.CommandPaletteActions.Next
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Next>
+  ctor public Next()
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Next other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Next left, Gpx.ComponentKit.CommandPaletteActions.Next right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Next left, Gpx.ComponentKit.CommandPaletteActions.Next right)
+  property public string Name { get; }
+Gpx.ComponentKit.CommandPaletteActions.Prev
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Prev>
+  ctor public Prev()
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Prev other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Prev left, Gpx.ComponentKit.CommandPaletteActions.Prev right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Prev left, Gpx.ComponentKit.CommandPaletteActions.Prev right)
+  property public string Name { get; }
+Gpx.ComponentKit.CommandPaletteActions.Run
+  decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Run>
+  ctor public Run()
+  method public bool Equals(Gpx.ComponentKit.CommandPaletteActions.Run other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.CommandPaletteActions.Run left, Gpx.ComponentKit.CommandPaletteActions.Run right)
+  method public static bool op_Inequality(Gpx.ComponentKit.CommandPaletteActions.Run left, Gpx.ComponentKit.CommandPaletteActions.Run right)
+  property public string Name { get; }
+Gpx.ComponentKit.ContextMenu
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public ContextMenu(Gpx.ElementId id, Gpx.IIntoElement content)
+  method public Gpx.ComponentKit.ContextMenu AriaLabel(string label)
+  method public Gpx.ComponentKit.ContextMenu Items(params Gpx.ComponentKit.MenuItem[] items)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.DataGrid<TKey>
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public DataGrid(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
+  method public Gpx.ComponentKit.DataGrid<TKey> AriaLabel(string label)
+  method public Gpx.ComponentKit.DataGrid<TKey> Column(string header, System.Func<TKey, string> text, System.Func<Gpx.ComponentKit.DataGridColumn<TKey>, Gpx.ComponentKit.DataGridColumn<TKey>> configure = default)
+  method public Gpx.ComponentKit.DataGrid<TKey> Fill(bool fill = true)
+  method public Gpx.ComponentKit.DataGrid<TKey> Height(Gpx.Length height)
+  method public Gpx.ComponentKit.DataGrid<TKey> OnActivate(System.Action<Gpx.Components.GridCell<TKey>, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.DataGrid<TKey> RowHeight(float px)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.DataGridColumn<TKey>
+  decl public sealed class
+  ctor public DataGridColumn(string header, System.Func<TKey, string> text)
+  method public Gpx.ComponentKit.DataGridColumn<TKey> Editable(System.Action<TKey, string, Gpx.Window, Gpx.App> onCommit)
+  method public Gpx.ComponentKit.DataGridColumn<TKey> MinimumWidth(float px)
+  method public Gpx.ComponentKit.DataGridColumn<TKey> RightAligned(bool right = true)
+  method public Gpx.ComponentKit.DataGridColumn<TKey> Width(float px)
+  property public System.Func<TKey, string> Text { get; }
+  property public bool AlignRight { get; }
+  property public bool IsEditable { get; }
+  property public float InitialWidth { get; }
+  property public float MinWidth { get; }
+  property public string Header { get; }
+Gpx.ComponentKit.DataGridState<TKey>
+  decl public sealed class
+  ctor public DataGridState()
+  method public bool Focus(Gpx.Window window)
+  method public float? ColumnWidth(int column)
+  property public Gpx.Components.GridCell<TKey>? EditingCell { get; }
+  property public Gpx.Components.GridSelection<TKey> Selection { get; }
+  property public Gpx.Components.IClipboardAdapter Clipboard { get; set; }
+  property public Gpx.FocusHandle FocusHandle { get; }
+  property public Gpx.UniformListScrollHandle ScrollHandle { get; }
+Gpx.ComponentKit.Dialog
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Dialog(Gpx.ElementId id, bool open)
+  method public Gpx.ComponentKit.Dialog Alert(bool alert = true)
+  method public Gpx.ComponentKit.Dialog Child(Gpx.IIntoElement content)
+  method public Gpx.ComponentKit.Dialog Description(string text)
+  method public Gpx.ComponentKit.Dialog Footer(params Gpx.IIntoElement[] actions)
+  method public Gpx.ComponentKit.Dialog InitialFocus(Gpx.FocusHandle handle)
+  method public Gpx.ComponentKit.Dialog OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Dialog Title(string title)
+  method public Gpx.ComponentKit.Dialog Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.DropdownMenu
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public DropdownMenu(Gpx.ElementId id, string label)
+  method public Gpx.ComponentKit.DropdownMenu Align(Gpx.ComponentKit.Base.OverlayAlign align)
+  method public Gpx.ComponentKit.DropdownMenu Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.DropdownMenu Items(params Gpx.ComponentKit.MenuItem[] items)
+  method public Gpx.ComponentKit.DropdownMenu Size(Gpx.ComponentKit.KitSize size)
+  method public Gpx.ComponentKit.DropdownMenu Variant(Gpx.ComponentKit.ButtonVariant variant)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.KeyDisplay
+  decl public static class
+  method public static string BindingFor(Gpx.App cx, Gpx.IAction action)
+  method public static string ForAction(Gpx.App cx, Gpx.IAction action)
+  method public static string ForAction(Gpx.App cx, Gpx.IAction action, Gpx.ComponentKit.KeyDisplayOs os)
+  method public static string Format(string keystrokes)
+  method public static string Format(string keystrokes, Gpx.ComponentKit.KeyDisplayOs os)
+  property public static Gpx.ComponentKit.KeyDisplayOs HostOs { get; }
+  property public static Gpx.ComponentKit.KeyDisplayOs Os { get; set; }
+Gpx.ComponentKit.KeyDisplayOs
+  decl public enum : int
+  value Linux = 2
+  value MacOS = 0
+  value Windows = 1
+Gpx.ComponentKit.Kit
+  decl public static class
+  method public static Gpx.ComponentKit.Base.KitRoot Root(Gpx.IIntoElement content)
+  method public static Gpx.ComponentKit.Button Button(string label)
+  method public static Gpx.ComponentKit.Checkbox Checkbox(Gpx.ElementId id, bool isChecked)
+  method public static Gpx.ComponentKit.Command Command(string title)
+  method public static Gpx.ComponentKit.CommandPalette CommandPalette(Gpx.ElementId id, bool open)
+  method public static Gpx.ComponentKit.ContextMenu ContextMenu(Gpx.ElementId id, Gpx.IIntoElement content)
+  method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
+  method public static Gpx.ComponentKit.Dialog Dialog(Gpx.ElementId id, bool open)
+  method public static Gpx.ComponentKit.DropdownMenu DropdownMenu(Gpx.ElementId id, string label)
+  method public static Gpx.ComponentKit.MenuItem MenuItem(string label)
+  method public static Gpx.ComponentKit.MenuItem MenuLabel(string text)
+  method public static Gpx.ComponentKit.MenuItem MenuSeparator()
+  method public static Gpx.ComponentKit.Popover Popover(Gpx.ElementId id, string triggerLabel)
+  method public static Gpx.ComponentKit.Select Select(Gpx.ElementId id, string value)
+  method public static Gpx.ComponentKit.Switch Switch(Gpx.ElementId id, bool on)
+  method public static Gpx.ComponentKit.Tabs Tabs(Gpx.ElementId id, string selected)
+  method public static Gpx.ComponentKit.TextField TextField(Gpx.Entity<Gpx.Components.TextInput> input)
+  method public static Gpx.ComponentKit.Tooltip Tooltip(Gpx.ElementId id, Gpx.IIntoElement content, string text)
+  method public static Gpx.ComponentKit.Tree<TKey> Tree<TKey>(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label)
+Gpx.ComponentKit.KitColor
+  decl public static class
+  method public static Gpx.Rgba Fade(Gpx.Rgba c, float factor)
+  method public static Gpx.Rgba Mix(Gpx.Rgba a, Gpx.Rgba b, float t)
+Gpx.ComponentKit.KitColors
+  decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitColors>
+  ctor [Obsolete] public KitColors()
+  method public bool Equals(Gpx.ComponentKit.KitColors other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.KitColors left, Gpx.ComponentKit.KitColors right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitColors left, Gpx.ComponentKit.KitColors right)
+  property public required Gpx.Rgba Accent { get; init; }
+  property public required Gpx.Rgba AccentForeground { get; init; }
+  property public required Gpx.Rgba Background { get; init; }
+  property public required Gpx.Rgba Border { get; init; }
+  property public required Gpx.Rgba Card { get; init; }
+  property public required Gpx.Rgba CardForeground { get; init; }
+  property public required Gpx.Rgba Destructive { get; init; }
+  property public required Gpx.Rgba DestructiveForeground { get; init; }
+  property public required Gpx.Rgba Foreground { get; init; }
+  property public required Gpx.Rgba Input { get; init; }
+  property public required Gpx.Rgba Muted { get; init; }
+  property public required Gpx.Rgba MutedForeground { get; init; }
+  property public required Gpx.Rgba Overlay { get; init; }
+  property public required Gpx.Rgba Popover { get; init; }
+  property public required Gpx.Rgba PopoverForeground { get; init; }
+  property public required Gpx.Rgba Primary { get; init; }
+  property public required Gpx.Rgba PrimaryForeground { get; init; }
+  property public required Gpx.Rgba Ring { get; init; }
+  property public required Gpx.Rgba Secondary { get; init; }
+  property public required Gpx.Rgba SecondaryForeground { get; init; }
+  property public required Gpx.Rgba Success { get; init; }
+  property public required Gpx.Rgba Warning { get; init; }
+Gpx.ComponentKit.KitRadius
+  decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitRadius>
+  ctor public KitRadius()
+  method public bool Equals(Gpx.ComponentKit.KitRadius other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.KitRadius left, Gpx.ComponentKit.KitRadius right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitRadius left, Gpx.ComponentKit.KitRadius right)
+  property public Gpx.Length Full { get; init; }
+  property public Gpx.Length Lg { get; init; }
+  property public Gpx.Length Md { get; init; }
+  property public Gpx.Length Sm { get; init; }
+  property public Gpx.Length Xl { get; init; }
+Gpx.ComponentKit.KitSize
+  decl public enum : int
+  value Large = 2
+  value Medium = 1
+  value Small = 0
+Gpx.ComponentKit.KitStyle
+  decl public static class
+  method public static Gpx.Div Label(string text)
+  method public static Gpx.Div Muted(Gpx.Div d, Gpx.ComponentKit.KitTheme t)
+  method public static Gpx.Div PopoverSurface(Gpx.Div d, Gpx.ComponentKit.KitTheme t)
+  method public static Gpx.Length Height(Gpx.ComponentKit.KitSize size)
+  method public static Gpx.Length PaddingX(Gpx.ComponentKit.KitSize size)
+  method public static System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> FocusRing(Gpx.ComponentKit.KitTheme t)
+Gpx.ComponentKit.KitTheme
+  decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitTheme>
+  ctor public KitTheme(string Name, Gpx.Styling.ThemeAppearance Appearance, Gpx.ComponentKit.KitColors Colors, Gpx.ComponentKit.KitRadius Radius, Gpx.ComponentKit.KitTypography Typography, Gpx.Styling.ThemeSpacing Spacing)
+  method public bool Equals(Gpx.ComponentKit.KitTheme other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static Gpx.ComponentKit.KitTheme FromTheme(Gpx.Styling.Theme t)
+  method public static bool op_Equality(Gpx.ComponentKit.KitTheme left, Gpx.ComponentKit.KitTheme right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitTheme left, Gpx.ComponentKit.KitTheme right)
+  method public void Deconstruct(out string Name, out Gpx.Styling.ThemeAppearance Appearance, out Gpx.ComponentKit.KitColors Colors, out Gpx.ComponentKit.KitRadius Radius, out Gpx.ComponentKit.KitTypography Typography, out Gpx.Styling.ThemeSpacing Spacing)
+  property public Gpx.ComponentKit.KitColors Colors { get; init; }
+  property public Gpx.ComponentKit.KitRadius Radius { get; init; }
+  property public Gpx.ComponentKit.KitTypography Typography { get; init; }
+  property public Gpx.Styling.ThemeAppearance Appearance { get; init; }
+  property public Gpx.Styling.ThemeSpacing Spacing { get; init; }
+  property public static Gpx.ComponentKit.KitTheme Dark { get; }
+  property public static Gpx.ComponentKit.KitTheme Light { get; }
+  property public string Name { get; init; }
+Gpx.ComponentKit.KitThemeExtensions
+  decl public static class
+  method public static Gpx.ComponentKit.KitTheme KitTheme(this Gpx.App cx)
+  method public static void SetKitAppearance(this Gpx.App cx, Gpx.Styling.ThemeAppearance appearance)
+  method public static void SetKitTheme(this Gpx.App cx, Gpx.ComponentKit.KitTheme theme)
+  method public static void SetKitThemeOverride(this Gpx.App cx, System.Func<Gpx.ComponentKit.KitTheme, Gpx.ComponentKit.KitTheme> customize)
+Gpx.ComponentKit.KitTypography
+  decl public sealed class : System.IEquatable<Gpx.ComponentKit.KitTypography>
+  ctor public KitTypography()
+  method public bool Equals(Gpx.ComponentKit.KitTypography other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.KitTypography left, Gpx.ComponentKit.KitTypography right)
+  method public static bool op_Inequality(Gpx.ComponentKit.KitTypography left, Gpx.ComponentKit.KitTypography right)
+  property public Gpx.FontWeight Medium { get; init; }
+  property public Gpx.FontWeight Normal { get; init; }
+  property public Gpx.FontWeight Semibold { get; init; }
+  property public Gpx.Length Base { get; init; }
+  property public Gpx.Length Lg { get; init; }
+  property public Gpx.Length Sm { get; init; }
+  property public Gpx.Length Xl { get; init; }
+  property public Gpx.Length Xs { get; init; }
+  property public string FontFamily { get; init; }
+  property public string MonoFamily { get; init; }
+Gpx.ComponentKit.MenuItem
+  decl public sealed class
+  ctor public MenuItem(Gpx.ComponentKit.MenuItemKind kind, string label)
+  method public Gpx.ComponentKit.MenuItem Action(Gpx.IAction action)
+  method public Gpx.ComponentKit.MenuItem Checked(bool isChecked)
+  method public Gpx.ComponentKit.MenuItem Destructive(bool destructive = true)
+  method public Gpx.ComponentKit.MenuItem Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.MenuItem OnSelect(System.Action<Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.MenuItem Shortcut(string keystrokes)
+  property public Gpx.ComponentKit.MenuItemKind Kind { get; }
+  property public Gpx.IAction BoundAction { get; }
+  property public bool IsDestructive { get; }
+  property public bool IsDisabled { get; }
+  property public bool? IsChecked { get; }
+  property public string ShortcutText { get; }
+  property public string Text { get; }
+Gpx.ComponentKit.MenuItemKind
+  decl public enum : int
+  value Item = 0
+  value Label = 2
+  value Separator = 1
+Gpx.ComponentKit.Popover
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Popover(Gpx.ElementId id, string label)
+  method public Gpx.ComponentKit.Popover Content(System.Func<Gpx.IIntoElement> content)
+  method public Gpx.ComponentKit.Popover OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Popover Open(bool open)
+  method public Gpx.ComponentKit.Popover Placement(Gpx.ComponentKit.Base.OverlaySide side, Gpx.ComponentKit.Base.OverlayAlign align = (Gpx.ComponentKit.Base.OverlayAlign)0)
+  method public Gpx.ComponentKit.Popover Variant(Gpx.ComponentKit.ButtonVariant variant)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Select
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Select(Gpx.ElementId id, string value)
+  method public Gpx.ComponentKit.Select AriaLabel(string label)
+  method public Gpx.ComponentKit.Select Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Select OnChange(System.Action<string, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Select Option(string value, string label, bool disabled = false)
+  method public Gpx.ComponentKit.Select Placeholder(string text)
+  method public Gpx.ComponentKit.Select Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Switch
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Switch(Gpx.ElementId id, bool on)
+  method public Gpx.ComponentKit.Switch Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Switch Label(string label)
+  method public Gpx.ComponentKit.Switch OnChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Switch Size(Gpx.ComponentKit.KitSize size)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.Tabs
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Tabs(Gpx.ElementId id, string selected)
+  method public Gpx.ComponentKit.Tabs AriaLabel(string label)
+  method public Gpx.ComponentKit.Tabs Content(System.Func<string, Gpx.IIntoElement> panel)
+  method public Gpx.ComponentKit.Tabs Fill(bool fill = true)
+  method public Gpx.ComponentKit.Tabs FullWidth(bool full = true)
+  method public Gpx.ComponentKit.Tabs OnChange(System.Action<string, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Tabs Size(Gpx.ComponentKit.KitSize size)
+  method public Gpx.ComponentKit.Tabs Tab(string value, string label, bool disabled = false)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.TextField
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public TextField(Gpx.Entity<Gpx.Components.TextInput> input)
+  method public Gpx.ComponentKit.TextField Description(string text)
+  method public Gpx.ComponentKit.TextField Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.TextField Error(string message)
+  method public Gpx.ComponentKit.TextField Label(string label)
+  method public Gpx.ComponentKit.TextField Secure(bool secure = true)
+  method public Gpx.ComponentKit.TextField Size(Gpx.ComponentKit.KitSize size)
+  method public Gpx.ComponentKit.TextField Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+Gpx.ComponentKit.ToastItem
+  decl public sealed class : System.IEquatable<Gpx.ComponentKit.ToastItem>
+  ctor public ToastItem(long Id, string Title, string Description, Gpx.ComponentKit.ToastVariant Variant)
+  method public bool Equals(Gpx.ComponentKit.ToastItem other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.ComponentKit.ToastItem left, Gpx.ComponentKit.ToastItem right)
+  method public static bool op_Inequality(Gpx.ComponentKit.ToastItem left, Gpx.ComponentKit.ToastItem right)
+  method public void Deconstruct(out long Id, out string Title, out string Description, out Gpx.ComponentKit.ToastVariant Variant)
+  property public Gpx.ComponentKit.ToastVariant Variant { get; init; }
+  property public long Id { get; init; }
+  property public string Description { get; init; }
+  property public string Title { get; init; }
+Gpx.ComponentKit.ToastVariant
+  decl public enum : int
+  value Default = 0
+  value Destructive = 2
+  value Success = 1
+Gpx.ComponentKit.Toaster
+  decl public static class
+  method public static System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.ToastItem> Toasts(this Gpx.App cx)
+  method public static long ShowToast(this Gpx.App cx, string title, string description = null, Gpx.ComponentKit.ToastVariant variant = (Gpx.ComponentKit.ToastVariant)0, System.TimeSpan? duration = null)
+  method public static void DismissToast(this Gpx.App cx, long id)
+  property public static System.TimeSpan DefaultDuration { get; set; }
+Gpx.ComponentKit.Tooltip
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Tooltip(Gpx.ElementId id, Gpx.IIntoElement content, string text)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+  method public static bool IsVisible(Gpx.Window window, Gpx.ElementId id)
+  property public static System.TimeSpan Delay { get; set; }
+Gpx.ComponentKit.Tree<TKey>
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Tree(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label)
+  method public Gpx.ComponentKit.Tree<TKey> AriaLabel(string label)
+  method public Gpx.ComponentKit.Tree<TKey> Height(Gpx.Length height)
+  method public Gpx.ComponentKit.Tree<TKey> OnActivate(System.Action<TKey, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Tree<TKey> OnSelect(System.Action<TKey, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Tree<TKey> RowHeight(float px)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
+  method public static System.Collections.Generic.List<System.ValueTuple<TKey, int, int, bool>> Flatten(System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Collections.Generic.ISet<TKey> expanded)
+Gpx.ComponentKit.TreeState<TKey>
+  decl public sealed class
+  ctor public TreeState()
+  method public void Select(TKey key)
+  property public Gpx.UniformListScrollHandle ScrollHandle { get; }
+  property public System.Collections.Generic.HashSet<TKey> Expanded { get; }
+  property public TKey Selected { get; set; }
+  property public bool HasSelection { get; set; }

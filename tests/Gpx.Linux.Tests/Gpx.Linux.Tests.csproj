@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Linux backend tests (agent L). Portable tests (keysym/modifier/button mapping, scale parsing) run on every OS; Linux-only
+       tests (ABI offsets, fontconfig/FreeType text, X11 window + XTEST input via xdotool, clipboard, a full Gpx app, wgpu on
+       Vulkan/lavapipe) report SKIP elsewhere. Run on a Linux headless host under Xvfb: scripts/linux/run-remote.sh (see docs/LINUX-BACKEND.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gpx.Wgpu.Tests/PresentedResize.cs" Link="PresentedResize.cs" />
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+  <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+</Project>

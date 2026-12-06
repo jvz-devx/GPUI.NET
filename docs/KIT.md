@@ -1,0 +1,229 @@
+# Gpx.Kit: a starter component kit
+
+Owner: agent K. Project: `src/Gpx.Kit` (namespace `Gpx.ComponentKit`, base layer `Gpx.ComponentKit.Base`).
+Tests: `tests/Gpx.Kit.Tests`. Gallery: `examples/KitGallery`.
+
+Gpx.Kit is a **starter kit**. It borrows two ideas from GPUI Kit (gpui-kit.com) and shadcn/ui: a split between unstyled
+behavior (Base) and styled components, and source you own and can change. It does **not** cover all of GPUI Kit. The code is
+a clean-room C# implementation on Gpx: no CSS, React, markup or WebView, no code, styles, assets or text copied from GPUI Kit,
+shadcn/ui or Zed. Gpx core has no dependency on it.
+
+## Use it
+
+```csharp
+using Gpx.ComponentKit;
+
+public IIntoElement Render(Window window, Context<MyView> cx) =>
+    Kit.Root(Div().P(16).Flex().FlexCol().Gap(8)
+        .Child(Kit.Button("Save").Primary().Small().OnClick((e, w, app) => Save(app)))
+        .Child(Kit.Switch("wifi", _wifi).Label("Wi-Fi").OnChange((v, w, _) => { _wifi = v; w.Refresh(); }))
+        .Child(Kit.Dialog("confirm", _open).Title("Delete file?")
+            .Footer(Kit.Button("Cancel").Outline().OnClick((_, w, _) => { _open = false; w.Refresh(); }),
+                    Kit.Button("Delete").Destructive().OnClick((_, w, app) => Delete(app)))
+            .OnOpenChange((v, w, _) => { _open = v; w.Refresh(); })));
+```
+
+- Everything starts at the static class `Kit`: type `Kit.` and the IDE lists every component.
+- **State is app-owned.** Checked, selected, open and text values live in your view. You pass them in and update them in the
+  change handlers, as in GPUI. Kit keeps only interaction state, such as menu highlight, focus handles and scroll position,
+  keyed by element id.
+- **Wrap your root view in `Kit.Root(...)`.** It paints the theme background and hosts overlays: dialogs, menus, popovers,
+  tooltips, toasts and the command palette. Without it, the first overlay throws an error that says this.
+- Ids: controls default to an id derived from their label (`"button:Save"`). If two controls in one view share an id, Kit
+  throws an error that names the id and gives the fix (`.Id("save-draft")`).
+
+## Base vs Component
+
+| Layer | Namespace | What it is |
+|---|---|---|
+| Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + C's TextInput/grid primitives: Button, Checkbox, Switch, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
+
+Use Base to build a component with your own look. Use Component when the default look fits.
+
+## Theming
+
+`KitTheme` holds semantic tokens: `Background, Foreground, Card, Popover, Primary, Secondary, Muted, Accent, Destructive,
+Border, Input, Ring, Overlay, Success, Warning` (each with a `*Foreground` pair where text sits on it), `Radius` (Sm, Md,
+Lg, Xl, Full), `Typography` (font families, Xs to Xl, weights) and `Spacing`. They come from agent S's `Gpx.Styling.Theme`
+(`KitTheme.FromTheme`), so the app theme and the Kit theme stay in step.
+
+```csharp
+cx.SetKitAppearance(ThemeAppearance.Dark);                                   // light/dark at runtime (sets S's theme too)
+cx.SetKitThemeOverride(t => t with { Colors = t.Colors with { Primary = Colors.Rgb(0x7c3aed) } });  // brand override
+cx.SetKitTheme(myTheme);                                                     // or a whole custom KitTheme
+```
+
+A theme switch repaints without new layout. The tests check that bounds stay the same and the pixels change.
+
+## Source ownership
+
+Every file in `src/Gpx.Kit/Components` is plain C# built on the public Base API. To restyle a component past what the theme
+tokens allow, copy it into your app and change it. That is the shadcn model. `./gx add` does the copying (draft by K;
+E wires it into `./gx`). It copies from this repository only, never from the network:
+
+```sh
+./gx add --list                                   # what can be copied
+./gx add dialog select --to examples/MyApp/Ui     # copies Dialog.cs, Menu.cs (Select needs it), Select.cs + LocalKit.cs
+```
+
+- Each copy starts with a provenance header: Gpx version, source path, sha256 of the source and the date.
+- The namespace becomes yours: by default the nearest `.csproj` name plus the folders below it, or `--namespace`.
+- Copies call `LocalKit.X(...)`. `LocalKit.cs` is Kit's factory class in your namespace, so it builds your copies where they
+  exist and Gpx.Kit's components otherwise. Use `LocalKit.Dialog(...)` in your app to get your version.
+- Copies keep using Gpx.Kit's Base layer, theme and `KitStyle`, so keep the Gpx.Kit reference.
+- Existing files are never overwritten without `--force`, and every target is checked before anything is written.
+- Not copyable: toast (Kit.Root draws Gpx.Kit's own toast queue) and the Base layer. The list lives in `src/Gpx.Kit/registry.json`.
+- The registry records the sha256 of every copyable file (`fileHashes`). The test `registry/registry.json matches the component
+  sources` fails when a component file changes without a hash update, when a listed file or type is missing, or when a new file in
+  `Components/` is neither listed nor in `notCopyable`. After changing a component, update its hash (`shasum -a 256`).
+- Component constructors are public, so copies (and you) can also write `new Button("Save")`.
+
+## Overlays
+
+Kit draws overlays through its own portal layer (`OverlayLayerElement` inside `Kit.Root`). Each component registers a
+request while it renders. The layer lays requests out last with `LayoutAsRoot`, places them against their anchor (flipping
+and shifting to stay in the window) and paints them on top. Kit needs this registry for stacking (Escape closes only the
+topmost layer), for detecting focus-scope unmount (focus restore) and for toasts.
+
+Agent B's `Deferred`/`Anchored` elements landed later. Kit does not use them, and K2 decided (2026-12-06) not to move onto
+them yet, because the move would change behavior:
+- Kit builds overlay content in the layer's prepaint, after the trigger's bounds are known in the same frame. `Deferred` lays its
+  child out in the normal layout pass, so `Anchored.Attach(target)` would place a menu against the trigger's bounds from the
+  previous frame (one frame late on open, resize and scroll).
+- Focus restore detects unmounted focus scopes at the end of the layer's prepaint. Deferred prepaint runs after the whole root,
+  so that check would need a hook after deferred draws, which Kit does not have.
+- Kit's stacking order (`OverlayRequest.Index`: Escape and outside clicks go to the topmost layer) would have to map onto
+  `Deferred` priorities shared with any non-Kit deferred elements.
+- The gain is small: Kit.Root's layer already paints last, above all app content.
+
+## Component status
+
+DONE means: implemented and covered by a passing test. Last run (K2, 2026-12-06 01:47): `tests/Gpx.Kit.Tests` 51/51 and the
+KitGallery self-test 21/21 through real AppKit events, JIT and Native AOT builds, wgpu and Metal renderers. C2 (02:05, Kit a11y adoption of
+TextInput labels and AriaActiveDescendantFor): Kit.Tests 51/51, KitGallery 22/22 (new step a11y:palette-active-descendant); see coord/status/K.md.
+
+| Component | Status | Tests (group/name) |
+|---|---|---|
+| Pressable, Toggle | DONE | button/*, toggles/* |
+| RovingFocusGroup | DONE | base/roving |
+| FocusScope (trap/restore) | DONE | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
+| DismissableLayer | DONE | dialog/*, menu/*, popover+tooltip+toast/* |
+| ListNavigator + typeahead | DONE | base/listnav/* |
+| Overlay placement | DONE | base/placement |
+| Theme (tokens, light/dark, overrides) | DONE | theme/*, KitGallery theme:* |
+| Button | DONE | button/* |
+| Checkbox, Switch | DONE | toggles/* |
+| TextField | DONE | textfield/* |
+| Tabs | DONE | tabs/* |
+| DropdownMenu, ContextMenu | DONE | menu/* |
+| Select | DONE | select/* |
+| Dialog | DONE | dialog/*, replay/kit-dialog-focus-restore |
+| Popover, Tooltip, Toast | DONE | popover+tooltip+toast/* |
+| CommandPalette | DONE | palette/* |
+| DataGrid | DONE | datagrid/* (virtualization-bounded-node-count, selection-stable-on-refresh, edit-commit-cancel-focus-restore, copy-tsv, column resize) |
+| Tree | DONE | tree/* |
+| Accessibility semantics | DONE (K2) | a11y/* (one test per component), KitGallery a11y:* |
+| `./gx add` registry (K6) | DONE (script by K, wired into ./gx by E) | registry/*, scratch-app copies compile |
+
+The status column is filled in from verified runs. `coord/status/K.md` holds the commands and results.
+
+## Keyboard
+
+| Component | Keys |
+|---|---|
+| Button, Checkbox, Switch | Tab to focus; Enter/Space activates |
+| Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
+| Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
+| Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
+| Tree | Up/Down, Right expands then enters, Left collapses then goes to the parent, Home/End, Enter activates, letters jump |
+| CommandPalette | Type to filter; Up/Down (Ctrl+P/N) move; Enter runs; Escape closes and focus returns |
+| DataGrid | C's `GridKeys`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
+
+### Shortcut labels per OS
+
+`KeyDisplay` (Components/Menu.cs) turns binding syntax into the label an OS shows, like upstream's keystroke display with an
+explicit operating system (crates/gpui/src/platform/keystroke.rs at the pinned commit). Menus, the command palette and the examples
+use it, so no Kit UI hard-codes `⌘`.
+
+| `KeyDisplay.Os` | "cmd-shift-p" / "ctrl-shift-p" | Multi-stroke "ctrl-k ctrl-s" |
+|---|---|---|
+| `MacOS` | ⇧⌘P (glyphs in AppKit menu order ⌃⌥⇧⌘; ↩ ⌫ ⌦ ⇥ arrows) | ⌃K ⌃S |
+| `Windows` | Ctrl+Shift+P (same words as the native Win32 menu text, `WindowsKeyDisplay`; the platform key is "Win") | Ctrl+K, Ctrl+S |
+| `Linux` | ctrl-shift-P (upstream's non-macOS display; super is "❖") | ctrl-K ctrl-S |
+
+- `KeyDisplay.Os` defaults to `KeyDisplay.HostOs`. Tests may set it (and restore it), or call `Format(keys, os)` / `ForAction(cx, action, os)`.
+- `KeyDisplay.ForAction(cx, action)` reads the label from the app's keymap, so a label always matches the chord that is bound.
+- Bind app shortcuts once for every OS with GPUI's `secondary-` modifier: `new KeyBinding("secondary-k", new OpenPalette())` is cmd-k on
+  macOS and ctrl-k on Windows and Linux (`Keystroke.Parse` resolves it for the host; `new KeyBinding(keys, action, context,
+  secondaryIsPlatform)` builds another OS's keymap in tests). `KeyDisplay.Format("secondary-k", os)` resolves it for the OS it
+  formats for. A plain `cmd-` means the Windows/Super key off macOS. (The earlier `KeyDisplay.PlatformKeys` helper was removed in
+  favour of `secondary-`; it was never released.)
+- Deviation from upstream on macOS: upstream writes Control as "^" and orders ⌘ before ⇧; Kit keeps the AppKit menu order and ⌃ so Kit
+  menus match the native menu bar.
+
+### Password fields
+
+`Kit.TextField(input).Label("Password").Secure()` sets `TextInput.Secure` on the input (lane C2). A secure input:
+- paints one `TextInput.MaskChar` (U+2022) per grapheme (`DisplayText`), caret, selection, clicks and IME geometry follow the bullets;
+- ignores copy and cut (paste works), moves/deletes by word to the start/end, and selects everything on double click, so word
+  boundaries are not revealed;
+- keeps IME composition working (the marked text is shown masked and underlined; an input method reading text back gets mask
+  characters except for its own marked text);
+- marks its accessibility node `.AriaSecure()`: core exports `IsSecure = true` and `ValueLength` (graphemes), never the value; label and
+  placeholder stay. Gpx.Testing redacts by this flag.
+- `TextInput.Text` still returns the real text to the app. Mapping the flag to NSSecureTextField / UIA IsPassword / AT-SPI password
+  text is platform work (coord/issues/C2-M2-secure-text-mac-exposure.md, C2-root-secure-text-windows-linux-exposure.md).
+
+## Accessibility
+
+Kit components describe themselves on agent C's accessibility tree (PARITY 3.4; `.Role/.Aria*` builders). The platform layer
+(agent A) mirrors that tree to NSAccessibility on macOS. Collection is off until an assistive client asks, so it costs nothing
+by default. Mapping:
+
+| Component | Nodes and properties | Actions |
+|---|---|---|
+| Button | Button: label (`.AriaLabel(..)` overrides it for icon buttons), disabled; menu/popover triggers report expanded | Click, Focus |
+| Checkbox, Switch | CheckBox / Switch: label, description, toggled, disabled | Click (toggles), Focus |
+| TextField | C's TextInput node itself: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
+| Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
+| DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
+| Select | ComboBox (`.AriaLabel`, value = selected option, placeholder, expanded) + List > ListItem (selected, disabled); highlight is the focused node | Click opens / chooses |
+| Dialog | Dialog (AlertDialog with `.Alert()`): label = title, description; content and footer are inside it | Escape closes (keyboard) |
+| Popover, Tooltip | Popover panel: Dialog labelled with the trigger. Tooltip: Tooltip node with the text while shown | Click on the trigger |
+| Toast | Group "Notifications" > per toast a Group (AlertDialog for Destructive): label = title, description; close button "Dismiss notification" | Click dismisses |
+| CommandPalette | Dialog "Command palette" > query TextInput (label "Search commands") + List "Commands" > ListItem (label, group as description, key shortcut, selected = highlight). The highlighted command is the focused node while the query field has focus (`.AriaActiveDescendantFor(queryFocusHandle)`) | Click runs |
+| DataGrid | Grid (`.AriaLabel`, size = all rows + header row, columns) > Row 0 with ColumnHeader cells, then Row r+1 > Cell (label = text, grid position, selected). Only visible rows have nodes. The cursor cell is the focused node while the grid has focus | Click on a cell moves the cursor there |
+| Tree | List (`.AriaLabel`) > ListItem (label, level, expanded on nodes with children, position among siblings, selected); the selected row is the focused node | Click selects, Expand, Collapse |
+
+An accessibility press on a Kit control focuses it first, like a mouse click, so dialogs and menus opened that way return focus
+to it. The two gaps K2 asked C about (coord/issues/C-a11y-for-K.md) are closed (C2, 2026-12-06 02:05): TextField puts its label,
+help/error text and disabled state on the TextInput node (the labelled wrapper Group is gone), and the palette reports the highlighted
+command as the active descendant of the query field (core resolves it into `AccessibilityTree.Focused`, which the Mac export already
+reads as the focused element; KitGallery `a11y:palette-active-descendant` checks it). The macOS export (agent A, MacWindow.Accessibility.cs) carries
+roles, labels, descriptions, values, placeholders, enabled, selected, expanded, focus and the press/focus/increment/decrement
+actions. Level, position in set, grid size, key shortcuts and the Expand/Collapse/ShowMenu actions are in the core tree (tested
+headless) but are not exported to NSAccessibility yet.
+
+Tests: `a11y/*` in Gpx.Kit.Tests (tree shape, labels, state after interaction, actions reaching app state). On the Mac, the
+KitGallery self-test reads its own window's NSAccessibility tree in-process (`MacWindow.AccessibilityDump`, no VoiceOver, no
+TCC permission): `a11y:kit-roles-and-labels` (expects `AXTextField label=Name`), `a11y:grid-visible-cells-only`, `a11y:press-checkbox`, `a11y:dialog`, `a11y:menu`,
+`a11y:palette-active-descendant` (C2: open the palette by an AX press, the focused element is "Open dialog", after Down "Show toast")
+(dumps in artifacts/selftest/KitGallery*/a11y-dump*.txt).
+
+## DataGrid
+
+`Kit.DataGrid(id, state, rows)` builds on agent C's `GridSelection<TKey>`, `GridKeys`, `Tsv` and `IClipboardAdapter`
+(`src/Gpx.Components/Grid.cs`) and on B's `UniformList`. Only visible rows become elements. Selection is keyed by row
+identity. When you pass a new `IGridRows` after sorting, filtering or reloading, the grid calls `Reconcile`, and the
+same records stay selected. Copy goes through `DataGridState.Clipboard`: the app clipboard by default, or a
+`MemoryClipboard` in tests. Rows span the full grid width, so row separators reach the right edge even when the columns are
+narrower than the grid. `DataGridState.Focus(window)` / `.FocusHandle` put focus on the grid or check it. `.Fill()` makes the
+grid take the remaining height of a flex-column parent; with `Kit.Tabs(..).Fill()` a grid can fill a tab panel.
+
+## Gallery
+
+`examples/KitGallery` shows every component in light and dark. Run it with `./gx run KitGallery`. `GPX_SELFTEST=1` drives it
+through real AppKit events (`MacWindow.Simulate*`) and checks pixels, focus restore, menus, the palette, grid selection and
+the theme switch. Evidence goes to `artifacts/selftest/KitGallery/selftest.json` plus PNGs. Set `GPX_PASTEBOARD_NAME` to
+include the copy step (it uses a private pasteboard).

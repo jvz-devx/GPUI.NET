@@ -2,7 +2,7 @@ using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
 
-/// <summary>Style #12 (B's internal design notes) on CoreText: Font.Features → kCTFontFeatureSettingsAttribute,
+/// <summary>Style #12 (B's coord/issues/B-style-7-8-12.md) on CoreText: Font.Features → kCTFontFeatureSettingsAttribute,
 /// Font.Fallbacks → kCTFontCascadeListAttribute, both part of the FontId.</summary>
 static class FontFeatureTests
 {
