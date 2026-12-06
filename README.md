@@ -10,22 +10,24 @@ upstream API or file they mirror.
 
 ## Platform status
 
-GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
+GPUI.NET is under development. The public source implements part of GPUI's API.
 
-| Platform | Desktop backend in the public checkout at `e728e6ba` | Private validation of unreleased snapshots |
+| Platform | Desktop backend in the public checkout at `9fd6fa0b` | Private validation of unreleased snapshots |
 |---|---|---|
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal | Apple silicon ran JIT and Native AOT suites. Six examples ran with both renderers in both modes. |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 | On a Windows 11 VM with Intel graphics, Workbench passed 26/26 and KitGallery passed 25/25 in both JIT and Native AOT. |
 | Linux x64, X11 | X11 with wgpu on Vulkan or CPU rendering | Workbench passed 18/18 in JIT and Native AOT under XWayland on Intel UHD 630 Vulkan. Separate Xvfb tests exercised software rendering. |
 | Linux x64, native Wayland | Wayland with wgpu on Vulkan or shared-memory CPU rendering | On bare-metal GNOME Shell 50.4 / Mutter 50.5 with Intel UHD 630 Vulkan and `DISPLAY` unset, both JIT and Native AOT presented frames. Native AOT Workbench passed 14/14 and the gallery passed all 23 executed steps. |
 
-The C4f review of the private C4e snapshot verifies 90 of 95 required feature rows. On C4c, asynchronously decoded images and tinted SVGs produced the expected window pixels on native Wayland and X11 in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Five required rows remain open for window behavior, input method checks and macOS file panels.
+The C4g review of private desktop evidence verifies 90 of 95 required feature rows. On C4c, asynchronously decoded images and tinted SVGs produced the expected window pixels on native Wayland and X11 in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Five required rows remain open for window behavior, input method checks and macOS file panels.
 
-Windows verified Open and Save acceptance and cancellation in JIT and Native AOT. The console exposed one 640×480 mode. A larger desktop and Windows CJK input remain untested. On macOS, eleven C4e JIT suites recorded 1,201 passes, no failures and 183 skips.
+On XWayland with IBus/Anthy and on native Wayland in visible nested Sway with Fcitx5/Anthy, the Japanese candidate list followed the caret after a click and a window drag. Both clients committed 日本 and cancelled か. Direct Mutter CJK placement remains unverified. On Mutter's own Wayland display, Orca queried the app, frame, button and entry over a temporary AT-SPI bus during physical input. The default bus and audible speech still need a working desktop session.
 
-In private headless sessions, X11/Anthy committed 日本 and native Wayland/Fcitx5 committed 你好. Both kept the committed text after a second composition was cancelled. On headless Sway, Orca inspected the application, frame, button and text entry. The X11 desktop had already passed its scoped Orca check. Sway also exchanged both clipboard selections with independent clients. On Xvfb, the C4e activation request carried the X server's press time. The earlier unsolicited restore on Mutter failed with exit 5.
+Earlier physical tests on Mutter verified the Wayland cursor, clipboard exchange with GTK4, a Nautilus file drop, X11 pointer and keyboard delivery, and Open and Save on both Linux backends. Both windows regained visibility after a sibling click or Overview selection. Alt+Tab alone left them hidden. Headless native Wayland passed the URI-list round trip alone and with the socketpair drop test in both runtimes. All four processes ran with `DISPLAY` unset and mapped zero libX11 libraries.
 
-On bare-metal Mutter, physical input verified the Wayland cursor in JIT and Native AOT, clipboard exchange with GTK4, a Nautilus file drop, X11 pointer and keyboard delivery, and Open and Save on both backends. Both targets restored after a sibling click and Overview selection. Alt+Tab alone left them hidden. In a headless native Wayland session, the URI-list round trip passed alone and with the socketpair drop test in both JIT and Native AOT. All four processes ran with `DISPLAY` unset and mapped zero libX11 libraries. Visible CJK candidate placement and screen-reader speech remain open. The five active-Mac checks cover window behavior, candidate placement, file panels, VoiceOver and mixed-DPI displays. [Platform evidence and limits](docs/PLATFORMS.md).
+In headless Sway 1.12, JIT and Native AOT negotiated a 25 px server frame and switched both decoration modes at runtime. A parented Floating child stayed above its refocused parent. A standalone Floating window stayed tiled.
+
+Windows passed native Open and Save acceptance and cancellation in JIT and Native AOT. The console had ten disabled CJK profiles, one 640×480 mode and no audio endpoint. The Windows kit passed six extracted self-checks. The Mac launcher passed its five CLI guards and all ten API baselines matched. Four required rows await macOS observations for window behavior, input and file panels. Windows CJK input accounts for the fifth. [Platform evidence and limits](docs/PLATFORMS.md).
 
 ## Repository layout
 
