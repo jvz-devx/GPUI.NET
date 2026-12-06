@@ -1,13 +1,10 @@
 # Windows backend (Gpx.Platform.Windows) — design, status, test lanes
 
 Owner: agent G. Unofficial clean-room port of GPUI's Windows platform behavior to C#; not affiliated with Zed Industries.
-Upstream reference (read-only): `.reference/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
+Upstream reference: `zed-industries/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
 No upstream code, shaders, comments or tests were copied; files cite the upstream file whose *behavior* they mirror.
 
-**Status in one line:** the Win32 platform, DirectWrite text system and input/IME bridge are written and compile on macOS
-(AOT analyzers on, 0 warnings); their interop is machine-checked against Microsoft's Win32 metadata. **Nothing has run on Windows
-yet**: the VM lane is parked on an SSH host-key decision (coord/issues/G-vm-hostkey.md). No Windows feature is claimed as working
-until a result file in `results/windows/` shows it ran on the VM.
+On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. CJK composition still needs an installed input method. [Platform evidence](PLATFORMS.md).
 
 ## 1. Direction (2026-12-05)
 - Rendering on Windows is **wgpu (DX12 backend) via agent W's binding** (`src/Gpx.Renderer.Wgpu`), attached to the window through
@@ -16,7 +13,7 @@ until a result file in `results/windows/` shows it ran on the VM.
 - The app is a native Windows app, not a wrapper around OS widgets: custom-rendered UI (wgpu), idiomatic C#, but real OS behavior
   (per-monitor DPI, Win32 keyboard/IME, clipboard, menus, cursors, accessibility through UI Automation — see the parity plan, §7).
 - The Linux lane (agent L) consumes the same wgpu binding through `PlatformSurface`; G keeps the platform shape parallel
-  (Platform / Window / Dispatcher / TextSystem / input mapping) and shares findings via coord/issues.
+  (Platform / Window / Dispatcher / TextSystem / input mapping).
 
 ## 2. Architecture
 
@@ -60,7 +57,7 @@ records why in `RendererFallbackReason` and `RendererInfo.Driver`; `RendererInfo
   objects, and the one callback interface (`IDWriteTextRenderer`) is a vtable of `[UnmanagedCallersOnly]` methods in native memory.
   `[GeneratedComInterface]` would also be AOT-safe; hand-written slots were chosen because they can be checked mechanically (next point)
   and keep the generated code size zero.
-- **ABI check against official metadata** (`scripts/windows/abi-check.sh` → `results/windows/abi-check.json`): reads every vtable
+- **ABI check against official metadata** (`scripts/windows/abi-check.sh`): reads every vtable
   slot constant (Interop/Vtbl.cs), every `V(p)[Vt.I.M]` call signature (parameter count + return kind) and every IID, and the size of
   every interop struct, and compares them with `Windows.Win32.winmd` from the official `Microsoft.Windows.SDK.Win32Metadata` NuGet
   package (71.0.45-preview), using x64 layout rules. This is how slot/struct mistakes are caught without a Windows machine.
@@ -84,33 +81,28 @@ records why in `RendererFallbackReason` and `RendererInfo.Driver`; `RendererInfo
 | display.rs, platform.rs (open_url, reveal_path, keyboard_layout, appearance), events.rs (WM_SETTINGCHANGE, WM_INPUTLANGCHANGE), window.rs (toggle_fullscreen, dark title bar) | WindowsPlatform.System.cs, WindowsWindow.System.cs | displays, appearance, keyboard layout, shell, screen position, fullscreen |
 
 ## 5. The test VM and what can be measured there
-VM: Windows 11 test VM, Intel GPU virtual function, auto-logon console session.
-Environment discovery (`results/windows/vm-environment.json`): **not done** — parked before login (host key not pinned for this
-address; same ed25519 fingerprint is pinned for <private-ip>, see coord/issues/G-vm-hostkey.md).
-
-Planned discovery (read-only): OS edition/build, CPU arch, `Get-CimInstance Win32_VideoController` (adapter + driver), session facts
-(`query session`), whether `dotnet` / .NET 11 SDK / VS Build Tools (`vswhere`, `link.exe`) / Windows SDK exist.
+The Windows test VM has Intel graphics and a 640×480 desktop. The interactive console and session 0 exercise different Win32 behavior.
 
 Test lanes (every result says which lane produced it):
 | Lane | How | Can show | Cannot show |
 |---|---|---|---|
 | **mac-portable** | `./gx test` on macOS | input mapping logic, compile/AOT-analyzer cleanliness, ABI check | anything Windows actually does |
-| **vm-ssh-offscreen/synthetic** | test exe over SSH in `C:\Users\testuser\gpx-scratch\<stamp>` | DirectWrite shaping/raster on real Windows fonts; HWND creation + message translation driven by `SendMessage` (synthetic, in-process); dispatcher/vsync; CPU fallback readback; wgpu offscreen render + adapter report | real keyboard/mouse/IME, anything a user sees, DWM-composed output (the SSH window station is not visible) |
-| **vm-interactive-console** | GUI launched in testuser's console session via a one-shot `schtasks /IT` task | on-screen wgpu swap chain, real DPI of the display, focus/activation, real IME candidate UI, Narrator | — needs Jens's permission (guest config change); **PARKED** |
+| **vm-ssh-offscreen/synthetic** | test executable in session 0 | DirectWrite shaping/raster on real Windows fonts; HWND creation + message translation driven by `SendMessage` (synthetic, in-process); dispatcher/vsync; CPU fallback readback; wgpu offscreen render + adapter report | real keyboard/mouse/IME, anything a user sees, DWM-composed output (the SSH window station is not visible) |
+| **vm-interactive-console** | GUI launched in the interactive console | on-screen wgpu swap chain, real DPI of the display, focus/activation, real IME candidate UI, Narrator | physical input, CJK candidate UI and spoken output need separate observations |
 
 ### Native AOT on Windows
 - From macOS: impossible. `dotnet publish -r win-x64 -p:PublishAot=true` fails with
-  `error : Cross-OS native compilation is not supported.` (results/windows/aot-cross-publish-attempt.txt). Native AOT for win-x64 needs
+  `error : Cross-OS native compilation is not supported.`. Native AOT for win-x64 needs
   a Windows host with the .NET SDK, the MSVC linker and the Windows SDK libraries.
-- On the VM: only if those already exist there (discovery pending); installing them is forbidden by the brief → otherwise PARKED.
+- On the VM: the installed toolchain built and ran the Native AOT probes.
 - Fallback used for the VM lane: `scripts/windows/publish-tests.sh` → self-contained **JIT** win-x64 build made on the Mac
   (PE32+ x86-64 console exe, 206 files, 84 MB, verified 2026-12-05 23:31). Results from it carry `"mode": "jit"` (from
   `RuntimeFeature.IsDynamicCodeSupported`) and are never presented as Native AOT.
 
 ### Portable suites that reference Gpx.Platform.Mac (lane B1, 2026-12-06)
 Gpx.Style.Tests, Gpx.DevTools.Tests, Gpx.Testing.Tests, Gpx.Testing.Validation and Gpx.Wgpu.Tests reference Gpx.Platform.Mac (directly,
-or through Gpx.Testing.Mac). Until B1, Gpx.Platform.Mac's `GpxBuildNative` target ran `native/build.sh` on every host: on a Windows test VM cmd.exe
-was handed the .sh file and the Native AOT publish hung for 50 minutes (docs/evidence/WINDOWS-HOST-20261206T110440Z.md). Now:
+or through Gpx.Testing.Mac). Until B1, Gpx.Platform.Mac's `GpxBuildNative` target ran `native/build.sh` on every host: on Windows, cmd.exe
+was handed the .sh file and the Native AOT publish hung for 50 minutes. Now:
 - `native/build.sh` runs only on a macOS host for a macOS target (property `GpxMacNative`, default true only there). On Windows and
   Linux it is skipped; a build for a win-/linux- RID on the Mac passes `GpxMacNative=false` to every project reference
   (src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets), so it is skipped there too. Each skip prints
@@ -125,8 +117,9 @@ Native AOT of these suites must be published on the target OS (cross-OS native c
 (same for the other four; Linux: `-r linux-x64`). On the Mac, `dotnet build … -c Release -r win-x64` (or linux-x64) compiles them with
 the trim/AOT analyzers on and without running `native/build.sh`.
 
-## 6. Implemented vs not (honest list)
-Implemented (compiled; Windows execution pending the VM):
+## 6. Implementation notes
+
+These notes describe the initial backend. The platform guide records the later desktop runs.
 - Win32 window lifecycle, per-monitor-v2 DPI, logical/device conversion, min size, resize, close veto, idempotent Dispose.
 - Mouse (move/leave/down/up incl. X buttons, click counting, capture), wheel/hwheel (lines), keys (named/letters/digits/F-keys/OEM
   via layout, modifiers-changed events, key repeat flag, Win key = `Platform` modifier), WM_CHAR text (surrogate pairs, control chars
@@ -138,7 +131,7 @@ Implemented (compiled; Windows execution pending the VM):
   per-run collection (test `text/fonts/AddFonts…`; Windows run pending the VM). Font features (B's FontFeatures) → IDWriteTypography per
   run; font fallbacks (FontFallbacks) → IDWriteFontFallbackBuilder mapping per base family in front of the system fallback, set with
   IDWriteTextLayout2.SetFontFallback; fonts with features/fallbacks get their own FontId (tests `text/fonts/features…`,
-  `text/fonts/fallbacks…`; coord/issues/G-B-font-features.md).
+  `text/fonts/fallbacks…`).
 - Synthetic-input API on WindowsWindow (SendMessage-based, no OS permissions): SimulateClick, SimulateVirtualKey (+ SimulatedModifiers
   for ctrl/shift/alt without touching the system keyboard state), SimulateText, SimulateImeComposition/Commit (drives our bridge,
   not a real IME), DrawNow (one synchronous frame).
@@ -214,11 +207,11 @@ Gaps (not implemented):
 - Precise touchpad scrolling (upstream uses DirectManipulation), WM_POINTER pen/touch, dragging out of the window (OLE drag source), jump lists (SetDockMenu no-op), notifications, Mica/acrylic backdrop and
   DirectComposition transparency (SetBackgroundAppearance no-op), ShowCharacterPalette.
 - Shortcut convention: `Modifiers.Platform` is the Win key. Windows apps bind `ctrl-…`; a keymap that only binds `cmd-…` does not fire
-  on Windows. Components.TextInput now picks Windows/Linux bindings off macOS (C, after coord/issues/G-windows-keymap-for-C.md); app
+  on Windows. Components.TextInput now picks Windows/Linux bindings off macOS; app
   keymaps still have to bind `ctrl-…` themselves (no `secondary-` modifier yet).
 
 ## 6a. App lifecycle, swap-chain preflight, UI-thread apartment (lane W2, 2026-12-06)
-Source of the bugs: the a Windows test VM run (scratch 76b58b80, RESULTS-WINDOWS.md, bugs 1, 3, 4, 6). Everything below is **fixed in code and
+Source of the bugs: the Windows VM run. Everything below is **fixed in code and
 checked on macOS only (portable tests, build); NOT yet verified on Windows.** The Windows test ids are listed at the end.
 
 **Quit when the last window closes.** `QuitMode.Default` now matches upstream (crates/gpui/src/app.rs, window removal:
@@ -247,7 +240,7 @@ not started because a failing wgpuSurfaceConfigure aborts the process". **Later 
 configured; when it clears, the renderer reconfigures and presents. A block longer than 3 s (`GPX_WGPU_FALLBACK_AFTER_MS`) or a lost
 device switches the window to software-gdi (`RendererSwitches`, `RendererFallbackReason` "wgpu presenting stayed blocked: …").
 Remaining risk: a driver that refuses the swap chain with no visible session change (wgpu-native v29 still aborts on any configure
-error). Details: docs/WGPU.md section 5a. Verified on macOS only (portable tests + fake surface); Windows run needed (coord/status/WG1.md).
+error). Details: docs/WGPU.md section 5a. Verified on macOS only (portable tests + fake surface); Windows run needed.
 
 **Switching back to wgpu (lane C2).** After such a fallback the window polls the same present gate every 250 ms on a Win32 timer
 (WM_TIMER from the message loop, never inside Draw; Rendering/RendererSwitcher.cs). Once the gate has stayed open for 2 s without a
@@ -256,7 +249,7 @@ creates wgpu again, gated as before; `RendererSwitches` counts both directions a
 a fallback within 60 s of a switch-back, or a failed creation, doubles the required open time (2, 4, 8 s, capped at 60 s); after three
 failures in a row, or 10 switch-backs in the window's life, the window stays on software-gdi and logs why. Stderr lines:
 "[gpx-windows] renderer switched back to wgpu: the present gate stayed open for … ms". Portable tests `portable/switch-back/*` drive
-the real switcher and the real gate with fake facts and clock; `wgpu/switch-back/*` need a Windows desktop (coord/status/C2.md).
+the real switcher and the real gate with fake facts and clock; `wgpu/switch-back/*` need a Windows desktop.
 
 **UI thread apartment (OLE drag and drop).** Upstream calls OleInitialize on the thread that creates the platform and fails if it
 cannot; a Rust thread has no COM apartment yet, so that works there. A .NET `Main` is MTA unless it carries `[STAThread]`, so
@@ -272,12 +265,11 @@ which thread owns the App and every UI callback. What apps must do:
   [STAThread] …)", `OleInitializeResult` has the HRESULT, and one "[gpx-windows] warning: …" line goes to stderr.
 - Gpx.Windows.Tests now has `[STAThread]` on Main, so the OLE IDropTarget test runs instead of skipping. Note for UI Automation: the
   providers are registered as ServerSideProvider without UseComThreading, so UIA calls them on its own threads either way; the a11y
-  tests must still be re-run on the STA host (coord/issues/W2-W1-sta-ui-thread.md).
+  tests must still be re-run on the STA host.
 
 **Menu shortcut text.** Native menu items show the accelerator in Windows words (`Input/WindowsKeyDisplay.cs`: "cmd-shift-p" →
 "Win+Shift+P", "ctrl-k ctrl-s" → "Ctrl+K, Ctrl+S"; the platform modifier is the Windows key, as upstream's `win-`/⊞). The ⌘ labels seen
-on the VM come from Gpx.Kit `KeyDisplay.Format` and hard-coded Workbench strings, not from this backend
-(coord/issues/W2-root-shortcut-labels.md).
+on the VM come from Gpx.Kit `KeyDisplay.Format` and hard-coded Workbench strings, not from this backend.
 
 **Anchored popups.** `WindowsPlatform.OpenWindow` throws `PopupNotSupportedException` for `WindowKind.AnchoredPopup`, as upstream
 gpui_windows window.rs does; callers fall back to an in-window `Ui.Anchored` overlay.
@@ -285,13 +277,10 @@ gpui_windows window.rs does; callers fall back to an in-window `Ui.Anchored` ove
 Windows test ids for the next authorized Windows run (JIT and Native AOT; interactive console session and the OpenSSH session):
 `lifecycle/quit/…` (3), `lifecycle/popup/…`, `sta/…` (2), `wgpu/fallback/…` (2), `wgpu/preflight/…`,
 `window/dragdrop/OLE IDropTarget…` (must run, not skip), `portable/renderer/…`, `portable/keys/…`, `portable/ole/…`, and the whole
-suite with the default renderer over OpenSSH (session 0), which must finish without a wgpu panic. Expected results are in
-coord/status/W2.md ("Windows run needed").
+suite with the default renderer over OpenSSH (session 0), which must finish without a wgpu panic.
 
-## 6b. Fixes from the first a Windows test VM run (lane W3, 2026-12-06)
-Source: the a Windows test VM run (coord/issues/WV1-root-windows-run-findings.md, WV1-W1-aot-uia-out-reset-crash.md,
-WV1-W2-WG1-tests-under-forced-software.md). **Fixed in code and checked on macOS only (portable tests, win-x64 build with the AOT/trim
-analyzers). NOT yet verified on Windows**; the test ids for the next host run are in coord/status/W3.md.
+## 6b. Fixes from the first Windows VM run (lane W3, 2026-12-06)
+The initial Windows run exposed problems with COM out-parameters and the forced-software tests. The changes below were first checked on macOS.
 
 **COM out-parameters under Native AOT (P1).** The AOT run died with 0xC0000409 in `a11y/regression`. Two things are involved, and they are
 separate:
@@ -325,7 +314,7 @@ the test (`Shared.WithoutRendererOverride`) because it tests the preflight, not 
 **Default window size follows the work area (as upstream).** Upstream `gpui` gives a window without bounds 1536x1095 clipped to the
 display (`default_bounds`), `Bounds::centered` clips to the visible bounds, and explicit bounds are never clamped. Gpx's default is
 1024x700 client; it now shrinks so client + frame (`AdjustWindowRectExForDpi`) fit the work area of the target monitor
-(`WindowsWindow.DefaultClientSize` / `FitDefault`). On a Windows test VM (640x432 work area) the old default made centering margins negative.
+(`WindowsWindow.DefaultClientSize` / `FitDefault`). On the test VM (640x432 work area) the old default made centering margins negative.
 Explicit `Bounds` stay as asked, even when the frame overhangs (test `system/window larger than the work area…`). Like upstream,
 Gpx leaves `ptMaxTrackSize` in WM_GETMINMAXINFO at the system default (SM_CXMAXTRACK/SM_CYMAXTRACK, a few px larger than the virtual
 screen), so Windows caps the frame there: on a display without a taskbar (the session-0 1024x768 virtual display) a frame taller than
@@ -349,7 +338,7 @@ Battery Saver).
 `[STAThread]` Main). It compiles the shared sources of examples/Workbench; the shared guard `GPX_WORKBENCH_NOT_MACOS` leaves out the Metal
 arm (also used by examples/WorkbenchLinux). Self-test: `Workbench.exe --self-test` or `GPX_SELFTEST=1` (run.cmd sets up a private
 pasteboard and temp folder), writes workbench-diag.json next to the exe and exits 0 only when every non-informational check passed.
-The resize check targets min(1000, 80 % of the work area) x min(700, 70 %) instead of a fixed size. On small work areas (a Windows test VM
+The resize check targets min(1000, 80 % of the work area) x min(700, 70 %) instead of a fixed size. On small work areas (the test VM
 640x480: client 512x302) the sidebar and the 230 px surface controls leave the Live surface no width, so it never laid out ("Pending");
 the surface step now hides the sidebar and, if the surface is still under 64 px, maximizes the window, then undoes both. Check
 `surface laid out at a non-zero size` (not informational) plus facts `surface_size_on_tab`, `surface_layout`, `surface_size` (lane B1). Its UIA summary uses its own small
@@ -357,7 +346,7 @@ UIA client interop, so the product needs no InternalsVisibleTo.
 
 ## 6c. open_with_system, display changes, clipboard images, dispatcher X2 (lane W4, 2026-12-06)
 
-Mac-side verification only; every Win32 test below still needs a Windows host run (a Windows test VM was off-limits to this lane).
+Mac-side verification only; every Win32 test below still needs a Windows host run (the test VM was off-limits to this lane).
 
 **open_with_system (upstream platform.rs `open_with_system` → `open_target`).** `IPlatform.OpenWithSystem(path)` (explicit member, no
 new public API) does nothing for an empty path, else runs `ShellExecuteW(0, "open", path, null, null, SW_SHOWDEFAULT)` on a short-lived
@@ -410,7 +399,7 @@ marshalling back to the UI thread, release cancels, timers, one posted wake mess
 Render `dispatcher` group.
 
 ## 7. Windows parity plan — acceptance cases
-Each case lists the lane that can prove it. "PARKED" = blocked on a decision or access Jens must give; no parity is claimed for it.
+The original plan below records the checks proposed before desktop qualification. Current results appear in the opening paragraph and the platform guide.
 
 | # | Case | Acceptance check | Lane | Status |
 |---|---|---|---|---|
@@ -419,18 +408,18 @@ Each case lists the lane that can prove it. "PARKED" = blocked on a decision or 
 | W3 | Tab focus traversal | Tab/Shift-Tab via WM_KEYDOWN moves focus between two Components.TextInput tab stops; WM_CHAR text lands in the focused one; the tab's WM_CHAR is not inserted | vm-ssh-synthetic (`app/focus/…`) | written; VM run PARKED |
 | W4 | Keyboard shortcuts | an app `ctrl-k` binding fires from inside a focused TextInput without inserting text; TextInput's Windows keymap (ctrl-a/c/v/z, ctrl-backspace) works through WM_KEYDOWN with the private clipboard; handled keystrokes suppress WM_CHAR | vm-ssh-synthetic (`app/shortcuts/…`, `window/keys/…`); Alt+F4/system menu with real keys: vm-interactive-console | written; VM run PARKED |
 | W5 | DirectWrite text | Segoe UI resolution, weights/italic, CJK fallback, emoji color glyph, RTL order, combining marks, A8 raster with sub-pixel variants; typed text in a TextInput adds glyph ink to the captured frame | vm-ssh-offscreen (`text/*`, `app/text/…`) | written; VM run PARKED |
-| W6 | IME composition + commit while editing | WM_IME_COMPOSITION(GCS_COMPSTR) → marked text with cursor, keys go to the IME while composing, GCS_RESULTSTR commits once (no duplicate WM_CHAR), candidate window under the caret | synthetic bridge tests: vm-ssh-synthetic (`window/ime/…` with a test document, `app/ime/…` inside a real TextInput); real IME (Japanese/Chinese): vm-interactive-console | bridge test written; real IME PARKED (needs interactive console + an IME installed — installing one is not allowed) |
-| W7 | UI Automation / Narrator | Custom controls (button, check box, TextInput) exposed as UIA elements with name/role/state/value, Invoke/Toggle/Value patterns working, focus events; Narrator reads them | provider vtables + the real UIA client (CUIAutomation from an MTA thread: ElementFromHandle → FindAll → Invoke/Toggle) in-process: vm-ssh-synthetic (`a11y/*`); Narrator speech: vm-interactive-console | provider + tests written (ABI-checked, not yet run on Windows); Narrator PARKED (interactive console) |
+| W6 | IME composition + commit while editing | WM_IME_COMPOSITION(GCS_COMPSTR) → marked text with cursor, keys go to the IME while composing, GCS_RESULTSTR commits once (no duplicate WM_CHAR), candidate window under the caret | synthetic bridge tests: vm-ssh-synthetic (`window/ime/…` with a test document, `app/ime/…` inside a real TextInput); real IME (Japanese/Chinese): vm-interactive-console | Synthetic bridge tests passed. The live console exercised a US input context. CJK selection and placement remain open. |
+| W7 | UI Automation / Narrator | Custom controls (button, check box, TextInput) exposed as UIA elements with name/role/state/value, Invoke/Toggle/Value patterns working, focus events; Narrator reads them | provider vtables + the real UIA client (CUIAutomation from an MTA thread: ElementFromHandle → FindAll → Invoke/Toggle) in-process: vm-ssh-synthetic (`a11y/*`); Narrator speech: vm-interactive-console | UIA client tests passed. The live JIT probe observed callbacks with Narrator running. Speech remains open. |
 | W8 | wgpu DX12 rendering | Offscreen pixel checks + on-screen swap chain; report the adapter wgpu gets (Intel VF hardware vs WARP) from RendererInfo | offscreen + hidden HWND swap chain: vm-ssh-offscreen (`wgpu/*`: backend must be Dx12, adapter/device type/software printed, quad pixels, HWND surface draw + readback); visible on-screen present: vm-interactive-console | written against W's binding (offscreen pixel test passes on macOS/Metal); VM PARKED |
 | W9 | Native AOT exe | win-x64 PublishAot with 0 IL warnings, runs on the VM | VM with SDK + MSVC | PARKED (cross-OS unsupported; installs forbidden) |
 
 ## 8. Commands
 ```
-GPX_AGENT=G scripts/windows/abi-check.sh          # interop vs Windows.Win32.winmd → results/windows/abi-check.json
+GPX_AGENT=G scripts/windows/abi-check.sh          # interop vs Windows.Win32.winmd
 GPX_AGENT=G scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Windows.Tests
 GPX_AGENT=G scripts/locked.sh artifacts/bin/Gpx.Windows.Tests/debug/Gpx.Windows.Tests   # (source scripts/env.sh first)
 GPX_AGENT=G scripts/windows/publish-tests.sh      # win-x64 self-contained JIT → artifacts/windows/tests-win-x64/
-# on the VM (when unparked), once per renderer:
+# on a Windows test host, once per renderer:
 #   Gpx.Windows.Tests.exe --env-json env.json --results tests-wgpu.json
 #   set GPX_RENDERER=software && Gpx.Windows.Tests.exe --results tests-software.json
 #   (wgpu window tests skip under GPX_RENDERER=software and say why; section 6b)

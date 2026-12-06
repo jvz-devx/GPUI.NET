@@ -12,16 +12,18 @@ upstream API or file they mirror.
 
 GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
 
-| Platform | Desktop backend in the public checkout at `010391f` | Private validation of unreleased snapshots |
+| Platform | Desktop backend in the public checkout at `fb127774` | Private validation of unreleased snapshots |
 |---|---|---|
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal | Apple silicon ran JIT and Native AOT suites. Six examples ran with both renderers in both modes. |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 | On a Windows 11 VM with Intel graphics, Workbench passed 26/26 and KitGallery passed 25/25 in both JIT and Native AOT. |
 | Linux x64, X11 | X11 with wgpu on Vulkan or CPU rendering | Workbench passed 18/18 in JIT and Native AOT under XWayland on Intel UHD 630 Vulkan. Separate Xvfb tests exercised software rendering. |
 | Linux x64, native Wayland | Wayland with wgpu on Vulkan or shared-memory CPU rendering | On bare-metal GNOME Shell 50.4 / Mutter 50.5 with Intel UHD 630 Vulkan and `DISPLAY` unset, both JIT and Native AOT presented frames. Native AOT Workbench passed 14/14 and the gallery passed all 23 executed steps. |
 
-The private C4c snapshot meets 84 of 95 required feature rows. On native Wayland and X11, asynchronously decoded images and tinted SVGs produced the expected window pixels in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Eleven feature rows still need operator, permission or hardware checks, including a physical pointer-enter on Mutter.
+The private C4d snapshot meets 84 of 95 required feature rows. On C4c, asynchronously decoded images and tinted SVGs produced the expected window pixels on native Wayland and X11 in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Eleven feature rows still need operator, permission or hardware checks, including a physical pointer-enter on Mutter.
 
-The desktop runs above used private development snapshots. Physical input, screen readers, live IME candidate selection and physical display-scale changes still need operator checks.
+Windows verified real Open and Save accept/cancel in JIT and Native AOT on C4c. UIA callbacks reached a named button while Narrator ran. Independent clients read live AT-SPI trees on X11 and native Wayland, and Orca inspected the X11 app, frame and button. X11 exercised live IBus and XIM. On C4d a second X11 client verified the application and decoration hints in both runtimes. Mutter still reported the window as iconified after unsolicited activation.
+
+Operator checks remain for physical Linux input, Wayland clipboard and PRIMARY exchange, file-manager drops, Linux portal and macOS file panels, live CJK candidate selection, screen-reader speech, mixed-DPI displays and macOS Space, Dock and titlebar interactions.
 
 ## Repository layout
 
