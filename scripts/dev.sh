@@ -23,6 +23,8 @@ usage: scripts/dev.sh <command> [args]
   test [Suite [runner args]]   run every test suite, or one suite with runner args (--list, --filter <text>)
                                Suite is a folder name under tests/ (e.g. Gpx.Input.Tests) or CounterTests
   run <Example> [-- args]      dotnet run an example (Debug, JIT), e.g. scripts/dev.sh run Workbench
+  watch <Example> [watch options]
+                               dotnet watch an example (Debug, JIT): saved C# edits are applied to the running app (Hot Reload)
   publish <Example> [--no-wgpu]
                                Native AOT Release build into out/<Example>/ (one executable)
   selftest <Example> [--renderer wgpu|metal] [--background]
@@ -102,6 +104,9 @@ case "$cmd" in
     need_mac; example_dir "${1:-}"; ex="$1"; shift
     [ "${1:-}" = "--" ] && shift
     cd "$ROOT"; exec "$DOTNET" run --project "examples/$ex" -c Debug -- "$@" ;;
+  watch)
+    need_mac; example_dir "${1:-}"; ex="$1"; shift
+    cd "$ROOT"; exec "$DOTNET" watch --project "examples/$ex" "$@" ;;
   publish)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
     extra=""

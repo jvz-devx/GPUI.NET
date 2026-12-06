@@ -109,6 +109,16 @@ scripts/dev.sh test Gpx.Input.Tests --filter replay
 scripts/dev.sh test Gpx.Kit.Tests --filter replay
 ```
 
+`Gpx.DevTools.Tests` adds three checks on the same fixture and one real window: input the inspector consumes (its hotkey,
+pick clicks, Escape) never reaches a running recording, and on a real Mac window `StartRecording` without
+`AllowRealInput` is refused with a message saying how to opt in, while with it a synthesized click is recorded with its
+element path and typed keys stay redacted:
+
+```sh
+scripts/dev.sh test Gpx.DevTools.Tests --filter replay
+scripts/dev.sh test Gpx.DevTools.Tests --filter mac-recording   # opens one background window
+```
+
 `GPX_UPDATE_FIXTURES=1` makes these tests rewrite the fixture files; use it only when a behavior change is intended, and
 review the diff.
 
@@ -135,10 +145,29 @@ and install it on the window when it opens, e.g. in `examples/Counter/Program.cs
 ```
 
 The import adds the reference and the `GPX_DEVTOOLS` symbol only to Debug builds, so Release and Native AOT builds contain
-no inspector code. `cmd-alt-i` turns the inspector on in pick mode, then stops picking, then turns it off; `Escape`
-leaves pick mode, then turns it off. In pick mode the pointer highlights elements and a click selects one instead of reaching
+no inspector code. `cmd-alt-i` turns the inspector on in pick mode, then stops picking, then turns it off. `Escape`
+leaves pick mode, then, while an element is selected, turns the inspector off; with nothing picked or selected, `Escape`
+goes to the app. Every key or click the inspector handles is consumed whole (down and up), so the app never sees half of it.
+In pick mode the pointer highlights elements and a click selects one instead of reaching
 the app. `Gpx.DevTools.Tests` checks the hotkey, picking, selection and the overlay on the headless platform; on a real
 window only the install shown above was checked (the Counter self-test still passes with it).
+
+## 8. Hot reload
+
+```sh
+scripts/dev.sh watch Counter         # dotnet watch --project examples/Counter (Debug, JIT)
+```
+
+Save a C# change and `dotnet watch` applies it to the running app; Gpx then redraws every window. Some edits are applied
+but cannot show in the running app because existing objects keep their old state: a view or entity type gains instance
+fields, a constructor or field initializer changes, or `Main`/the `Application.Run` setup changes. For those, Debug builds
+print one `GPX_HOT_RELOAD_HINT` line on stderr naming the type and the reason; press `Ctrl+R` in the `dotnet watch`
+terminal to restart. Each applied update also prints a `GPX_HOT_RELOAD {...}` line with the updated types. Changes under
+`native/` (Objective-C, Metal shaders) are not hot-reloaded; restart to rebuild them. Release and Native AOT builds contain
+none of this code.
+
+If `dotnet watch` fails with "is of an invalid length for use with domain sockets", your `TMPDIR` path is too long for a
+Unix socket; use the default macOS temporary folder.
 
 ## What was checked
 
@@ -152,8 +181,9 @@ of exactly this tree, with `DOTNET` pointing at an official .NET SDK 11.0.100, a
 | `publish Counter` before `fetch-wgpu` | restores from nuget.org, prints the Metal-only note, 0 trim/AOT warnings; `selftest Counter --background` 7/7 on Metal |
 | `fetch-wgpu` | downloads and verifies the pinned asset; a second run reports it already present |
 | `build` | 0 warnings, 0 errors |
-| `test` | all 7 suites pass: Core 215, Input 89, Style 149, Kit 50, DevTools 11, Render 124, CounterTests 7 |
-| `test Gpx.Input.Tests --filter replay` / `test Gpx.Kit.Tests --filter replay` | 5/5 and 1/1, committed fixtures unchanged |
+| `test` | all 7 suites pass: Core 215, Input 89, Style 149, Kit 50, DevTools 16, Render 124, CounterTests 7 |
+| `test ... --filter replay` on Gpx.Input.Tests / Gpx.Kit.Tests / Gpx.DevTools.Tests, and `--filter mac-recording` | 5/5, 1/1, 3/3 and 1/1; committed fixtures unchanged |
 | `publish Workbench`, `selftest Workbench --background`, `selftest Workbench --renderer metal --background` | 0 trim/AOT warnings; 40/40 on wgpu, 40/40 on Metal |
 | `GPX_SELFTEST=1 scripts/dev.sh run Workbench` (JIT) | 40/40 |
+| `watch Counter`, then a string edit in `examples/Counter/Counter.cs`, then a new field in the view | the first edit was applied (`GPX_HOT_RELOAD` line naming the view type); the second printed `GPX_HOT_RELOAD_HINT ... gained field(s)` |
 | inspector opt-in above, applied to Counter | Debug: the build includes `Gpx.DevTools` and the self-test passes 7/7; Release Native AOT: no `Gpx.DevTools` code in the executable |

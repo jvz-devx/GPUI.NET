@@ -1,6 +1,9 @@
 // DX10 inspector (agent E): pick an element, highlight its bounds and clip, show its rows in a panel above the app.
 // Installed per window; zero per-frame cost until activated (only an input interceptor is installed).
-// Hotkey cmd-alt-i: inactive -> active + pick mode; picking -> stop picking; active -> off. Escape: leave pick mode, then off.
+// Hotkey cmd-alt-i: inactive -> active + pick mode; picking -> stop picking; active -> off. Escape: leave pick mode, then (with a
+// selection) off; with nothing picked or selected Escape belongs to the app. Every event the inspector consumes is consumed whole
+// (the key-up of a consumed key-down, the mouse-up of a consumed mouse-down), so none of it reaches the app or a running
+// input recording (Window.StartRecording records only what passes the InputInterceptor).
 using Gpx.Styling;
 
 namespace Gpx.DevTools;
@@ -16,6 +19,8 @@ public sealed class Inspector : IWindowInspector
     readonly Window _window;
     readonly Func<PlatformInput, Window, App, bool>? _previousInterceptor;
     Point? _hoverPoint;
+    string? _swallowKeyUp;      // key of a consumed key-down: its key-up is consumed too
+    bool _swallowMouseUp;       // a consumed mouse-down: its mouse-up is consumed too (pick mode ends on the down)
 
     Inspector(Window window)
     {
@@ -118,18 +123,28 @@ public sealed class Inspector : IWindowInspector
 
     bool Intercept(PlatformInput e, Window w, App cx)
     {
-        if (e is KeyDownEvent k && !k.IsHeld)
+        if (e is KeyUpEvent up && _swallowKeyUp is { } key && string.Equals(up.Keystroke.Key, key, StringComparison.OrdinalIgnoreCase))
         {
-            if (k.Keystroke.Modifiers == Hotkey.Modifiers && string.Equals(k.Keystroke.Key, Hotkey.Key, StringComparison.OrdinalIgnoreCase))
+            _swallowKeyUp = null;
+            return true;
+        }
+        if (e is MouseUpEvent && _swallowMouseUp)
+        {
+            _swallowMouseUp = false;
+            return true;
+        }
+        if (e is KeyDownEvent k)
+        {
+            bool hotkey = k.Keystroke.Modifiers == Hotkey.Modifiers && string.Equals(k.Keystroke.Key, Hotkey.Key, StringComparison.OrdinalIgnoreCase);
+            // Escape is the inspector's only while it shows something to dismiss (pick mode or a selection).
+            bool escape = Active && (PickMode || Selected is not null) && k.Keystroke.Key == "escape" && k.Keystroke.Modifiers == default;
+            if (hotkey || escape)
             {
-                if (!Active) Activate(true);
+                _swallowKeyUp = k.Keystroke.Key;
+                if (k.IsHeld) return true;   // auto-repeat of a consumed key: consumed, no second toggle
+                if (hotkey) { if (!Active) Activate(true); else if (PickMode) SetPickMode(false); else Deactivate(); }
                 else if (PickMode) SetPickMode(false);
                 else Deactivate();
-                return true;
-            }
-            if (Active && k.Keystroke.Key == "escape" && k.Keystroke.Modifiers == default)
-            {
-                if (PickMode) SetPickMode(false); else Deactivate();
                 return true;
             }
         }
@@ -138,7 +153,7 @@ public sealed class Inspector : IWindowInspector
             switch (e)
             {
                 case MouseMoveEvent m: HoverAt(m.Position); return true;
-                case MouseDownEvent d: SelectAt(d.Position); return true;
+                case MouseDownEvent d: _swallowMouseUp = true; SelectAt(d.Position); return true;
                 case MouseUpEvent: return true;
             }
         }

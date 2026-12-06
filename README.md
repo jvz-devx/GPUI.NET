@@ -41,7 +41,9 @@ by `native/wgpu/fetch.sh`:
 | Check | Result |
 |---|---|
 | `dotnet build Gpx.slnx` (Debug) | succeeds with 0 warnings |
-| Test suites (`dotnet run --project tests/<suite>`, Debug, JIT) | Gpx.Core.Tests 215/215, Gpx.Input.Tests 89/89, Gpx.Style.Tests 149/149, Gpx.Kit.Tests 50/50, Gpx.DevTools.Tests 11/11, Gpx.Render.Tests 124/124, CounterTests 7/7 |
+| Test suites (`dotnet run --project tests/<suite>`, Debug, JIT) | Gpx.Core.Tests 215/215, Gpx.Input.Tests 89/89, Gpx.Style.Tests 149/149, Gpx.Kit.Tests 50/50, Gpx.DevTools.Tests 16/16, Gpx.Render.Tests 124/124, CounterTests 7/7 |
+| The same 7 suites published with Native AOT (Release) | 0 trim/AOT warnings; the same counts, all passing |
+| Hot reload (`dotnet watch` on Counter) | an edit to a string in the view was applied to the running app; adding a field printed the restart hint |
 | Native AOT publish (`osx-arm64`) of all 12 example apps, and of Counter without wgpu (`-p:GpxWgpu=false`) | all succeed with 0 trim/AOT warnings; each executable links only libraries and frameworks that ship with macOS |
 | Counter self-test (clicks, key bindings, pixel probes on a captured frame) | 7/7 steps on wgpu, 7/7 on Metal, 7/7 on Metal in the build without wgpu |
 | Showcase self-test (shared state, keyboard, text input incl. IME marked text, private-pasteboard copy/paste, Tab focus, 10,000-row list, scrolling, resize, opening and closing windows, in-process accessibility queries) | 36/36 steps on wgpu, 36/36 on Metal |
@@ -58,11 +60,11 @@ checks were run on this commit; nothing else in this repository is claimed to wo
 | Area | State |
 |---|---|
 | wgpu ABI and renderer test suite, packaging (`.app`/DMG), benchmarks, the `gx` tool | not included in this snapshot (the wgpu tests need the upstream C headers in the repository) |
-| Test suites under Native AOT | not run on this commit (the suites above ran under JIT) |
 | App-drawn GPU panels | the app's shader renders into a texture the renderer owns, on the same device. Importing external textures, sharing across processes, zero-copy video and media decoding are not implemented |
 | Windows and Linux backends | in development, not included; nothing is claimed for them |
 | Accessibility | early; only the in-process checks above, not tested with a screen reader |
 | Example apps under JIT `dotnet run` | Workbench and Counter self-tests only (QUICKSTART.md) |
+| Newer macOS window-chrome work (title, document path, titlebar actions, native tabs) | held back from this snapshot: one of its window tests did not pass reproducibly on the verification machine |
 | Intel Macs, macOS versions other than 26 | not verified at this commit |
 
 ## Build

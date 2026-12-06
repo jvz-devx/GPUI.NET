@@ -172,7 +172,7 @@ static class InspectorTests
             Assert.Equal(1, f.Clicks);
         });
 
-        t.Test("hotkey cmd-alt-i toggles pick mode; Escape leaves pick, then turns the inspector off", () =>
+        t.Test("hotkey cmd-alt-i toggles pick mode; Escape leaves pick, then (with a selection) turns the inspector off", () =>
         {
             var f = new Fixture();
             var ins = Inspector.Install(f.Window);
@@ -182,6 +182,11 @@ static class InspectorTests
             Assert.True(ReferenceEquals(f.Window.Inspector, ins));
             f.Cx.SimulateKeystrokes("escape");
             Assert.True(ins.Active && !ins.PickMode);
+            // Active with nothing picked or selected: Escape is the app's (M2-R: an armed inspector must not eat app keys).
+            var r = f.Cx.SimulateKeystroke(Keystroke.Parse("escape"));
+            Assert.True(r.Propagate && ins.Active, $"escape reached the app ({r}), inspector still on");
+            f.Frame();
+            Assert.NotNull(ins.SelectById("card"));
             f.Cx.SimulateKeystrokes("escape");
             Assert.False(ins.Active);
             Assert.Null(f.Window.Inspector);

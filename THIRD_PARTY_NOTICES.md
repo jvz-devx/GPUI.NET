@@ -31,6 +31,12 @@ project's own files; see the License section of the README.
 A Native AOT build links the .NET runtime (MIT, Copyright (c) .NET Foundation and Contributors) into the executable. If you
 distribute a binary, include the [.NET runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
 
+## Oklab
+
+The Oklab gradient interpolation in `native/shaders/gpx.metal` and `src/Gpx.Renderer.Wgpu/Shaders/gpx.wgsl` uses the
+published Oklab conversion matrices by Björn Ottosson (https://bottosson.github.io/posts/oklab/). Only the numeric constants
+of the color space are used; the shader code is written for this project.
+
 ## GPUI and component-kit references (reference only)
 
 GPUI (https://github.com/zed-industries/zed) was read as a reference for its public API shape and behavior. No GPUI source,
