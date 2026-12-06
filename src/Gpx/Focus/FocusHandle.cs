@@ -4,6 +4,7 @@ namespace Gpx;
 /// <summary>Identity of a focusable element.</summary>
 public readonly record struct FocusId(long Value)
 {
+    /// <summary>Debug text.</summary>
     public override string ToString() => $"FocusId({Value})";
 }
 
@@ -16,6 +17,7 @@ public readonly record struct FocusId(long Value)
 public sealed class FocusHandle : IEquatable<FocusHandle>
 {
     static long s_next;
+    /// <summary>Identity of the handle (stable for its lifetime).</summary>
     public FocusId Id { get; }
     /// <summary>Position in the tab order (lower first; equal indices keep tree order).</summary>
     public int TabIndexValue { get; private set; }
@@ -31,23 +33,30 @@ public sealed class FocusHandle : IEquatable<FocusHandle>
 
     /// <summary>Moves focus to this element. Takes effect immediately; the window re-renders.</summary>
     public void Focus(Window window) => window.Focus(this);
+    /// <summary>Focuses the handle's element in window (cx is accepted for GPUI-style call sites).</summary>
     public void Focus(Window window, App cx) => window.Focus(this);
     /// <summary>True when this exact element has focus.</summary>
     public bool IsFocused(Window window) => window.FocusedHandle?.Id == Id;
     /// <summary>True when this element or one of its descendants (last rendered frame) has focus.</summary>
     public bool ContainsFocused(Window window) => window.FocusContains(this, window.FocusedHandle);
+    /// <summary>True when the handle's element or a descendant is focused.</summary>
     public bool ContainsFocused(Window window, App cx) => ContainsFocused(window);
     /// <summary>True when this element is the focused element or inside it.</summary>
     public bool WithinFocused(Window window) => window.FocusedHandle is { } f && window.FocusContains(f, this);
+    /// <summary>True when the handle's element is focused or contains the focused element.</summary>
     public bool WithinFocused(Window window, App cx) => WithinFocused(window);
     /// <summary>True when this handle was attached to an element in the last rendered frame.</summary>
     public bool IsRendered(Window window) => window.IsFocusRendered(this);
     /// <summary>Dispatches an action as if it was triggered with this element focused.</summary>
     public void DispatchAction(IAction action, Window window, App cx) => window.DispatchActionFrom(this, action, cx);
 
+    /// <summary>Handles are equal when they have the same id.</summary>
     public bool Equals(FocusHandle? other) => other is not null && other.Id == Id;
+    /// <summary>Handles are equal when they have the same id.</summary>
     public override bool Equals(object? obj) => obj is FocusHandle f && Equals(f);
+    /// <summary>Hash of the id.</summary>
     public override int GetHashCode() => Id.GetHashCode();
+    /// <summary>Debug text.</summary>
     public override string ToString() => $"FocusHandle({Id.Value})";
 }
 

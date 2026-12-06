@@ -7,10 +7,13 @@ namespace Gpx;
 /// </summary>
 public sealed class KeyBinding
 {
+    /// <summary>The keystrokes, one per step ("cmd-k cmd-s" has two).</summary>
     public IReadOnlyList<Keystroke> Keystrokes { get; }
+    /// <summary>The action dispatched when the keystrokes match.</summary>
     public IAction Action { get; }
     /// <summary>The predicate source text, or null for a global binding.</summary>
     public string? Context { get; }
+    /// <summary>Parsed context predicate, or null for a global binding.</summary>
     public KeyBindingContextPredicate? Predicate { get; }
 
     /// <summary>Parses keystrokes ("cmd-k left", space-separated) and the optional context predicate. Throws FormatException.</summary>
@@ -36,6 +39,7 @@ public sealed class KeyBinding
         return Keystrokes.Count > typed.Count;
     }
 
+    /// <summary>Debug text.</summary>
     public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";
 }
 

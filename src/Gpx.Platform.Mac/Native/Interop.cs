@@ -17,7 +17,7 @@ namespace Gpx.Platform.Mac.Native;
 
 internal static class Ev
 {
-    public const int KeyDown = 1, KeyUp = 2, FlagsChanged = 3, MouseDown = 4, MouseUp = 5, MouseMove = 6, MouseExit = 7, Scroll = 8;
+    public const int KeyDown = 1, KeyUp = 2, FlagsChanged = 3, MouseDown = 4, MouseUp = 5, MouseMove = 6, MouseExit = 7, Scroll = 8, Pressure = 9, Magnify = 10, FileDrop = 11;
     public const uint Ctrl = 1, Alt = 2, Shift = 4, Cmd = 8, Fn = 16, Caps = 32;
 }
 
@@ -66,6 +66,28 @@ internal unsafe struct GpxCallbacks
     public delegate* unmanaged<nint, float, float, int> ImeCharIndexForPoint;
     public delegate* unmanaged<int, void> AppEvent;
     public delegate* unmanaged<nint, ushort*, int, int, void> PromptDone;
+    public delegate* unmanaged<nint, void> AxActivate;
+    public delegate* unmanaged<nint, ushort*, int, int, int> AxAction;
+    public delegate* unmanaged<int, int> MenuValidate;
+    public delegate* unmanaged<nint, void> WinMoved;
+}
+
+/// <summary>gpx_native.h GpxAxNode (168 bytes): one accessibility node; strings index one shared UTF-16 buffer.</summary>
+[StructLayout(LayoutKind.Sequential)]
+unsafe struct GpxAxNode
+{
+    public int Parent, Flags, Pad0, Pad1;
+    public float X, Y, W, H;
+    public double Value, Min, Max;
+    public fixed int StrOff[StrCount];
+    public fixed int StrLen[StrCount];
+    public int Level, PosInSet, SetSize, RowIndex, ColIndex, RowCount, ColCount, CmdMods;   // -1 = not set
+
+    public const int StrCount = 10;
+    public const int Disabled = 1 << 0, HasSelected = 1 << 1, Selected = 1 << 2, HasExpanded = 1 << 3, Expanded = 1 << 4,
+        Numeric = 1 << 5, HasMin = 1 << 6, HasMax = 1 << 7,
+        ActPress = 1 << 16, ActFocus = 1 << 17, ActIncrement = 1 << 18, ActDecrement = 1 << 19,
+        ActExpand = 1 << 20, ActCollapse = 1 << 21, ActShowMenu = 1 << 22;
 }
 [StructLayout(LayoutKind.Sequential)] internal struct GpxPathPrompt { public int Files, Directories, Multiple, Save; }
 
@@ -85,6 +107,9 @@ internal unsafe struct GpxFrame
     public GpxBatch* Batches; public int BatchCount;
     public void* Surfaces; public int SurfaceCount;
     public nint SurfaceHost;
+    public void* Paths; public int PathCount;                 // Gpx.PathPrimitive (96 bytes)
+    public void* PathVertices; public int PathVertexCount;    // Gpx.PathVertex (16 bytes)
+    public void* InsetShadows; public int InsetShadowCount;   // Gpx.InsetShadow (104 bytes)
 }
 
 /// <summary>GPU/CPU timing of a rendered frame (from MTLCommandBuffer GPUStartTime/GPUEndTime).</summary>
@@ -95,8 +120,15 @@ public struct FrameStats
     public double GpuStart, GpuEnd;
     /// <summary>CPU milliseconds spent encoding the last frame (native side).</summary>
     public double CpuEncodeMs;
-    public ulong FramesPresented, FramesRequested;
-    public int DrawableWidth, DrawableHeight;
+    /// <summary>Frames presented so far.</summary>
+    public ulong FramesPresented;
+    /// <summary>Display-link frame requests delivered so far.</summary>
+    public ulong FramesRequested;
+    /// <summary>Drawable width in device px.</summary>
+    public int DrawableWidth;
+    /// <summary>Drawable height in device px.</summary>
+    public int DrawableHeight;
+    /// <summary>GPU time of the last completed frame in milliseconds.</summary>
     public readonly double GpuMs => (GpuEnd - GpuStart) * 1000.0;
 }
 
@@ -109,6 +141,8 @@ internal struct GpxWindowOptions
     public float BgR, BgG, BgB, BgA;
     public int Renderer;
     public int Background;
+    public int Appearance, TitlebarTransparent, HasTraffic;
+    public float TrafficX, TrafficY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -202,6 +236,11 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_clipboard_write(char* text, int len);
     [LibraryImport(Lib)] public static partial void gpx_clipboard_release();
     [LibraryImport(Lib)] public static partial void gpx_cursor_set(int style);
+    [LibraryImport(Lib)] public static partial int gpx_cursor_describe(int style, byte* outp, int cap);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_origin(nint w, float x, float y);
+    [LibraryImport(Lib)] public static partial int gpx_window_drag_paths(nint w, char* outp, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_window_simulate_file_drop(nint w, int phase, float x, float y, char* paths, int len, char* pb, int pbLen);
+    [LibraryImport(Lib)] public static partial int gpx_window_simulate_gesture(nint w, int kind, float x, float y, float value, int arg, uint mods);
 
     [LibraryImport(Lib)] public static partial nint gpx_gpu_create();
     [LibraryImport(Lib)] public static partial void gpx_gpu_destroy(nint gpu);
@@ -230,6 +269,29 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_app_appearance();
     [LibraryImport(Lib)] public static partial void gpx_app_set_appearance(int appearance);
     [LibraryImport(Lib)] public static partial int gpx_window_appearance(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_ax_update(nint w, GpxAxNode* nodes, int count, char* strings, int focused);
+    [LibraryImport(Lib)] public static partial int gpx_window_ax_dump(nint w, char* outText, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_window_ax_perform(nint w, char* label, int len, int action);
+    [LibraryImport(Lib)] public static partial int gpx_window_ax_hit(nint w, float x, float y, char* outText, int cap);
+    [LibraryImport(Lib)] public static partial ulong gpx_window_ax_element(nint w, char* label, int len);
+    [LibraryImport(Lib)] public static partial void gpx_window_ax_stats(nint w, int* out5);
+    [LibraryImport(Lib)] public static partial void gpx_window_show_character_palette(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_menu_begin_dock();
+    [LibraryImport(Lib)] public static partial nint gpx_image_open(byte* data, int len, int* frames);
+    [LibraryImport(Lib)] public static partial int gpx_image_frame_info(nint src, int index, int* w, int* h, double* delay);
+    [LibraryImport(Lib)] public static partial int gpx_image_frame_pixels(nint src, int index, byte* rgba, int w, int h);
+    [LibraryImport(Lib)] public static partial void gpx_image_close(nint src);
+    [LibraryImport(Lib)] public static partial int gpx_svg_rasterize(byte* data, int len, int w, int h, byte* rgba);
+    [LibraryImport(Lib)] public static partial int gpx_image_encode(char* path, int len, int format, byte* rgba, int count, int w, int h, double delay);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_background_appearance(nint w, int appearance);
+    [LibraryImport(Lib)] public static partial int gpx_window_start_move(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_edited(nint w, int edited);
+    [LibraryImport(Lib)] public static partial int gpx_window_chrome(nint w, char* outText, int cap);
+    [LibraryImport(Lib)] public static partial void gpx_app_set_front_regardless(int on);
+    [LibraryImport(Lib)] public static partial int gpx_menu_describe(int dock, char* outText, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_menu_perform(char* path, int len);
+    [LibraryImport(Lib)] public static partial void gpx_window_occlusion_stats(nint w, int* out3);
+    [LibraryImport(Lib)] public static partial void gpx_window_post_occlusion_change(nint w);
     [LibraryImport(Lib)] public static partial int gpx_keyboard_layout(char* id, int idCap, int* idLen, char* name, int nameCap, int* nameLen);
     [LibraryImport(Lib)] public static partial int gpx_auto_hide_scrollbars();
     [LibraryImport(Lib)] public static partial int gpx_url_check(char* url, int len);
@@ -264,6 +326,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_text_add_font(nint ts, byte* data, int len);
     [LibraryImport(Lib)] public static partial int gpx_text_font_family_names(nint ts, ushort** outText, int* len);
     [LibraryImport(Lib)] public static partial int gpx_text_resolve(nint ts, char* family, int len, float weight, int italic);
+    [LibraryImport(Lib)] public static partial int gpx_text_resolve_ex(nint ts, char* family, int len, float weight, int italic, char* features, int flen, char* fallbacks, int fblen);
     [LibraryImport(Lib)] public static partial int gpx_text_font_name(nint ts, int font, char* buf, int cap);
     [LibraryImport(Lib)] public static partial void gpx_text_metrics(nint ts, int font, GpxFontMetrics* m);
     [LibraryImport(Lib)] public static partial float gpx_text_advance(nint ts, int font, uint glyph, float size);
@@ -297,6 +360,10 @@ internal static unsafe partial class N
         Eq(56, sizeof(GpxWindowState), nameof(GpxWindowState));
         Eq(80, Unsafe.SizeOf<SurfaceSprite>(), nameof(SurfaceSprite));
         Eq(48, sizeof(GpxDisplay), nameof(GpxDisplay));
+        Eq(168, sizeof(GpxAxNode), nameof(GpxAxNode));
+        Eq(96, sizeof(PathPrimitive), nameof(PathPrimitive));
+        Eq(16, sizeof(PathVertex), nameof(PathVertex));
+        Eq(104, sizeof(InsetShadow), nameof(InsetShadow));
         if (gpx_abi_version() != AbiVersion) throw new InvalidOperationException($"libgpx_native ABI {gpx_abi_version()} != {AbiVersion}");
     }
 }

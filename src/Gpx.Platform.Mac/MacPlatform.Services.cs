@@ -7,15 +7,18 @@ namespace Gpx.Platform.Mac;
 // prompt_for_paths, prompt_for_new_path, keyboard_layout, should_auto_hide_scrollbars); implementation is original.
 public sealed unsafe partial class MacPlatform
 {
-    readonly List<Action> _onAppearance = new(), _onKeyboard = new(), _onDisplays = new();
+    // NSApp is process-wide, so these notifications are too: every MacPlatform instance's callbacks run.
+    static readonly List<Action> _onAppearance = new(), _onKeyboard = new(), _onDisplays = new();
 
     /// <summary>App-wide effective appearance (follows the system unless <see cref="SetAppearanceOverride"/> was used).</summary>
     public WindowAppearance Appearance => (WindowAppearance)N.gpx_app_appearance();
+    /// <inheritdoc/>
     public void OnAppearanceChange(Action callback) => _onAppearance.Add(callback);
     /// <summary>Forces light or dark for this app only (NSApp.appearance); null follows the system. Fires OnAppearanceChange.</summary>
     public void SetAppearanceOverride(WindowAppearance? appearance)
         => N.gpx_app_set_appearance(appearance is null ? -1 : (int)appearance.Value);
 
+    /// <inheritdoc/>
     public KeyboardLayout KeyboardLayout
     {
         get
@@ -26,17 +29,22 @@ public sealed unsafe partial class MacPlatform
             return new(new string(id, 0, Math.Min(idLen, 256)), new string(name, 0, Math.Min(nameLen, 256)));
         }
     }
+    /// <inheritdoc/>
     public void OnKeyboardLayoutChange(Action callback) => _onKeyboard.Add(callback);
     /// <summary>Called when displays are added, removed or rearranged (NSApplicationDidChangeScreenParametersNotification).</summary>
     public void OnDisplaysChange(Action callback) => _onDisplays.Add(callback);
+    /// <inheritdoc/>
     public bool ShouldAutoHideScrollbars => N.gpx_auto_hide_scrollbars() != 0;
 
-    internal void HandleAppEvent(int kind)
+    internal static void HandleAppEvent(int kind)
     {
         var list = kind switch { 1 => _onAppearance, 2 => _onKeyboard, 3 => _onDisplays, _ => null };
         if (list is null) return;
         foreach (var cb in list.ToArray()) cb();
     }
+
+    /// <summary>Intercepts MacWindow.ShowCharacterPalette (tests: the palette is system UI): return true when handled.</summary>
+    public static Func<MacWindow, bool>? CharacterPaletteHandler { get; set; }
 
     /// <summary>Intercepts <see cref="OpenUrl"/> (tests, sandboxes): return true when handled; the system handler is not called.</summary>
     public Func<string, bool>? OpenUrlHandler { get; set; }
@@ -46,6 +54,7 @@ public sealed unsafe partial class MacPlatform
     /// <summary>True when <paramref name="url"/> parses as an absolute URL with a scheme (NSURL).</summary>
     public static bool IsValidUrl(string url) { fixed (char* u = url) return N.gpx_url_check(u, url.Length) != 0; }
 
+    /// <inheritdoc/>
     public void OpenUrl(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -55,6 +64,7 @@ public sealed unsafe partial class MacPlatform
             if (N.gpx_open_url(u, url.Length) == 0) Console.Error.WriteLine($"[gpx] no application could open '{url}'");
     }
 
+    /// <inheritdoc/>
     public void RevealPath(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -64,6 +74,7 @@ public sealed unsafe partial class MacPlatform
         fixed (char* p = full) N.gpx_reveal_path(p, full.Length);
     }
 
+    /// <inheritdoc/>
     public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
         var tcs = new TaskCompletionSource<IReadOnlyList<string>?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -72,6 +83,7 @@ public sealed unsafe partial class MacPlatform
         return tcs.Task;
     }
 
+    /// <inheritdoc/>
     public Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
     {
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);

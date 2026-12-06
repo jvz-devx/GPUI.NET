@@ -9,37 +9,147 @@ namespace Gpx;
 public enum AccessibilityRole
 {
     /// <summary>Push button.</summary>
-    Button, CheckBox, Switch, RadioButton, TextInput, Label, StaticText, Heading, Link, Image, Group, List, ListItem,
-    Grid, Row, Cell, ColumnHeader, Table, Menu, MenuBar, MenuItem, Dialog, AlertDialog, Tab, TabList, TabPanel, Slider,
-    ProgressIndicator, ScrollArea, Toolbar, Tooltip, ComboBox, Canvas,
+    Button,
+    /// <summary>Check box.</summary>
+    CheckBox,
+    /// <summary>On/off switch.</summary>
+    Switch,
+    /// <summary>Radio button.</summary>
+    RadioButton,
+    /// <summary>Editable text field.</summary>
+    TextInput,
+    /// <summary>Label for another control.</summary>
+    Label,
+    /// <summary>Read-only text.</summary>
+    StaticText,
+    /// <summary>Section heading (see AriaLevel).</summary>
+    Heading,
+    /// <summary>Hyperlink.</summary>
+    Link,
+    /// <summary>Image.</summary>
+    Image,
+    /// <summary>Generic group with a label.</summary>
+    Group,
+    /// <summary>List.</summary>
+    List,
+    /// <summary>Item of a List.</summary>
+    ListItem,
+    /// <summary>Interactive grid (data grid).</summary>
+    Grid,
+    /// <summary>Row of a Grid or Table.</summary>
+    Row,
+    /// <summary>Cell of a Row.</summary>
+    Cell,
+    /// <summary>Column header cell.</summary>
+    ColumnHeader,
+    /// <summary>Read-only table.</summary>
+    Table,
+    /// <summary>Menu.</summary>
+    Menu,
+    /// <summary>Menu bar.</summary>
+    MenuBar,
+    /// <summary>Menu item.</summary>
+    MenuItem,
+    /// <summary>Dialog.</summary>
+    Dialog,
+    /// <summary>Alert dialog.</summary>
+    AlertDialog,
+    /// <summary>Tab.</summary>
+    Tab,
+    /// <summary>Tab strip.</summary>
+    TabList,
+    /// <summary>Content of a tab.</summary>
+    TabPanel,
+    /// <summary>Slider (see AriaNumericValue).</summary>
+    Slider,
+    /// <summary>Progress indicator.</summary>
+    ProgressIndicator,
+    /// <summary>Scrollable region.</summary>
+    ScrollArea,
+    /// <summary>Toolbar.</summary>
+    Toolbar,
+    /// <summary>Tooltip.</summary>
+    Tooltip,
+    /// <summary>Combo box.</summary>
+    ComboBox,
+    /// <summary>Custom-drawn surface.</summary>
+    Canvas,
 }
 
 /// <summary>Tri-state toggle value (checkbox, switch).</summary>
-public enum AccessibilityToggled { False, True, Mixed }
+public enum AccessibilityToggled { /** <summary>Off.</summary> */ False, /** <summary>On.</summary> */ True, /** <summary>Partly on.</summary> */ Mixed }
 
 /// <summary>Actions an assistive technology can request.</summary>
-public enum AccessibilityAction { Click, Focus, Increment, Decrement, ScrollIntoView, Expand, Collapse, ShowMenu }
+public enum AccessibilityAction
+{
+    /** <summary>Press/activate.</summary> */ Click, /** <summary>Move keyboard focus here.</summary> */ Focus,
+    /** <summary>Increase the value.</summary> */ Increment, /** <summary>Decrease the value.</summary> */ Decrement,
+    /** <summary>Scroll the element into view.</summary> */ ScrollIntoView, /** <summary>Expand.</summary> */ Expand,
+    /** <summary>Collapse.</summary> */ Collapse, /** <summary>Open the context menu.</summary> */ ShowMenu,
+}
 
 /// <summary>Set of supported actions on a node.</summary>
 [Flags]
 public enum AccessibilityActions
 {
-    /// <summary>No actions.</summary>
-    None = 0, Click = 1, Focus = 2, Increment = 4, Decrement = 8, ScrollIntoView = 16, Expand = 32, Collapse = 64, ShowMenu = 128,
+    /** <summary>No actions.</summary> */ None = 0, /** <summary>Press.</summary> */ Click = 1, /** <summary>Focus.</summary> */ Focus = 2,
+    /** <summary>Increase.</summary> */ Increment = 4, /** <summary>Decrease.</summary> */ Decrement = 8, /** <summary>Scroll into view.</summary> */ ScrollIntoView = 16,
+    /** <summary>Expand.</summary> */ Expand = 32, /** <summary>Collapse.</summary> */ Collapse = 64, /** <summary>Context menu.</summary> */ ShowMenu = 128,
 }
 
 /// <summary>Accessibility properties set with the <c>.Role(...)</c>/<c>.Aria*(...)</c> builders.</summary>
 public sealed class AriaProperties
 {
-#pragma warning disable CS1591
+    /// <summary>Role (null: not a node).</summary>
     public AccessibilityRole? Role;
-    public string? Label, Description, Value, Placeholder, KeyShortcuts, AuthorId;
+    /// <summary>Name read by screen readers.</summary>
+    public string? Label;
+    /// <summary>Extra description.</summary>
+    public string? Description;
+    /// <summary>String value.</summary>
+    public string? Value;
+    /// <summary>Placeholder text of an empty field.</summary>
+    public string? Placeholder;
+    /// <summary>Announced shortcut text.</summary>
+    public string? KeyShortcuts;
+    /// <summary>Automation identifier (AXIdentifier).</summary>
+    public string? AuthorId;
+    /// <summary>Toggle state (checkbox, switch).</summary>
     public AccessibilityToggled? Toggled;
-    public bool? Selected, Expanded;
-    public bool Disabled, ActiveDescendant;
-    public double? NumericValue, MinValue, MaxValue, Step;
-    public int? Level, PositionInSet, SizeOfSet, RowIndex, ColumnIndex, RowCount, ColumnCount;
-#pragma warning restore CS1591
+    /// <summary>Selected state (list items, cells, tabs).</summary>
+    public bool? Selected;
+    /// <summary>Expanded state (disclosures, menus).</summary>
+    public bool? Expanded;
+    /// <summary>Not interactive.</summary>
+    public bool Disabled;
+    /// <summary>Reported as focused while an ancestor has keyboard focus.</summary>
+    public bool ActiveDescendant;
+    /// <summary>Reported as focused while this handle has keyboard focus, wherever the handle's element is (combobox / command
+    /// palette: the query field keeps focus, the highlighted option is the active descendant). Set with
+    /// <see cref="AccessibilityExtensions.AriaActiveDescendantFor{T}(T, FocusHandle, bool)"/>.</summary>
+    public FocusHandle? ActiveDescendantFor;
+    /// <summary>Numeric value.</summary>
+    public double? NumericValue;
+    /// <summary>Minimum of NumericValue.</summary>
+    public double? MinValue;
+    /// <summary>Maximum of NumericValue.</summary>
+    public double? MaxValue;
+    /// <summary>Step of NumericValue.</summary>
+    public double? Step;
+    /// <summary>Heading or tree level (1-based).</summary>
+    public int? Level;
+    /// <summary>1-based position in a set.</summary>
+    public int? PositionInSet;
+    /// <summary>Number of items in the set.</summary>
+    public int? SizeOfSet;
+    /// <summary>0-based row in a grid/table.</summary>
+    public int? RowIndex;
+    /// <summary>0-based column in a grid/table.</summary>
+    public int? ColumnIndex;
+    /// <summary>Rows in a grid/table.</summary>
+    public int? RowCount;
+    /// <summary>Columns in a grid/table.</summary>
+    public int? ColumnCount;
 }
 
 /// <summary>One node of the exported accessibility tree (window logical px bounds). Records compare by value, so two trees
@@ -66,7 +176,6 @@ public sealed record AccessibilityTree(IReadOnlyList<AccessibilityNode> Nodes, i
 public static class AccessibilityExtensions
 {
     static AriaProperties A(IInteractiveElement e) => e.Interactivity.Aria ??= new AriaProperties();
-#pragma warning disable CS1591
     /// <summary>Sets the role. Elements without a role (or without an id) are not in the accessibility tree.</summary>
     public static T Role<T>(this T e, AccessibilityRole role) where T : IInteractiveElement { A(e).Role = role; return e; }
     /// <summary>The name read by screen readers ("Save").</summary>
@@ -75,30 +184,47 @@ public static class AccessibilityExtensions
     public static T AriaDescription<T>(this T e, string description) where T : IInteractiveElement { A(e).Description = description; return e; }
     /// <summary>String value (a text field's content).</summary>
     public static T AriaValue<T>(this T e, string value) where T : IInteractiveElement { A(e).Value = value; return e; }
+    /// <summary>Placeholder text announced for an empty field.</summary>
     public static T AriaPlaceholder<T>(this T e, string placeholder) where T : IInteractiveElement { A(e).Placeholder = placeholder; return e; }
     /// <summary>Announced shortcut text ("cmd-s"); does not bind keys.</summary>
     public static T AriaKeyShortcuts<T>(this T e, string keys) where T : IInteractiveElement { A(e).KeyShortcuts = keys; return e; }
     /// <summary>Stable identifier visible to automation (AXIdentifier).</summary>
     public static T AccessibilityId<T>(this T e, string id) where T : IInteractiveElement { A(e).AuthorId = id; return e; }
+    /// <summary>Toggle state (False/True/Mixed).</summary>
     public static T AriaToggled<T>(this T e, AccessibilityToggled toggled) where T : IInteractiveElement { A(e).Toggled = toggled; return e; }
+    /// <summary>Toggle state on/off.</summary>
     public static T AriaToggled<T>(this T e, bool on) where T : IInteractiveElement { A(e).Toggled = on ? AccessibilityToggled.True : AccessibilityToggled.False; return e; }
+    /// <summary>Selected state (list item, cell, tab).</summary>
     public static T AriaSelected<T>(this T e, bool selected) where T : IInteractiveElement { A(e).Selected = selected; return e; }
+    /// <summary>Expanded state (disclosure, menu button, tree item).</summary>
     public static T AriaExpanded<T>(this T e, bool expanded) where T : IInteractiveElement { A(e).Expanded = expanded; return e; }
+    /// <summary>Marks the element as disabled (AXEnabled = false); also removes the Click action.</summary>
     public static T AriaDisabled<T>(this T e, bool disabled = true) where T : IInteractiveElement { A(e).Disabled = disabled; return e; }
     /// <summary>Numeric value with optional range and step (sliders, steppers).</summary>
     public static T AriaNumericValue<T>(this T e, double value, double? min = null, double? max = null, double? step = null) where T : IInteractiveElement
     { var a = A(e); a.NumericValue = value; a.MinValue = min; a.MaxValue = max; a.Step = step; return e; }
+    /// <summary>Heading or tree level (1-based).</summary>
     public static T AriaLevel<T>(this T e, int level) where T : IInteractiveElement { A(e).Level = level; return e; }
+    /// <summary>1-based position and set size (list items, tabs, menu items).</summary>
     public static T AriaPositionInSet<T>(this T e, int position, int size) where T : IInteractiveElement { var a = A(e); a.PositionInSet = position; a.SizeOfSet = size; return e; }
+    /// <summary>0-based row/column of a row or cell in a grid or table.</summary>
     public static T AriaGridPosition<T>(this T e, int? row = null, int? column = null) where T : IInteractiveElement { var a = A(e); a.RowIndex = row; a.ColumnIndex = column; return e; }
+    /// <summary>Total rows and columns of a grid or table (including virtualized rows).</summary>
     public static T AriaGridSize<T>(this T e, int rows, int columns) where T : IInteractiveElement { var a = A(e); a.RowCount = rows; a.ColumnCount = columns; return e; }
     /// <summary>Report this element as focused while an ancestor holds keyboard focus (aria-activedescendant on the child).</summary>
     public static T AriaActiveDescendant<T>(this T e, bool active = true) where T : IInteractiveElement { A(e).ActiveDescendant = active; return e; }
+    /// <summary>
+    /// Report this element as focused while <paramref name="owner"/> has keyboard focus, even when the owner's element is not an
+    /// ancestor (aria-activedescendant on a combobox input pointing at an option in a sibling list). With
+    /// <paramref name="active"/> false the call clears it. When several elements claim the same frame, the last one painted wins.
+    /// <code>row.Role(AccessibilityRole.ListItem).AriaSelected(i == highlight).AriaActiveDescendantFor(query.FocusHandle, i == highlight)</code>
+    /// </summary>
+    public static T AriaActiveDescendantFor<T>(this T e, FocusHandle owner, bool active = true) where T : IInteractiveElement
+    { A(e).ActiveDescendantFor = active ? owner : null; return e; }
     /// <summary>Handles an assistive-technology action (Increment on a slider, Expand on a disclosure...). Click and Focus work
     /// without this when the element has click listeners or a tracked focus handle.</summary>
     public static T OnAccessibilityAction<T>(this T e, AccessibilityAction action, Action<Window, App> handler) where T : IInteractiveElement
     { e.Interactivity.AccessibilityActionListeners.Add((action, handler)); return e; }
-#pragma warning restore CS1591
 }
 
 public sealed partial class Interactivity
@@ -109,7 +235,13 @@ public sealed partial class Interactivity
 
     int RecordAccessibility(GlobalElementId? id, Bounds bounds, InteractiveElementState? state, Window window, App cx)
     {
-        if (!window.AccessibilityActive || id is null || Aria is not { Role: { } role } a) return -1;
+        if (!window.AccessibilityActive || Aria is not { Role: { } role } a) return -1;
+        if (id is null)
+        {
+            window.WarnAccessibility($"{role} node{(a.Label is { } l ? $" \"{l}\"" : "")} dropped: the element has no id. Add .Id(\"some-name\") next to .Role(..) " +
+                "(accessibility nodes need a stable id across frames).");
+            return -1;
+        }
         var actions = AccessibilityActions.None;
         var key = id.ToString();
         if (ClickListeners.Count > 0 && !a.Disabled)
@@ -140,7 +272,7 @@ public sealed partial class Interactivity
             Disabled: a.Disabled, NumericValue: a.NumericValue, MinValue: a.MinValue, MaxValue: a.MaxValue, Step: a.Step, Level: a.Level,
             PositionInSet: a.PositionInSet, SizeOfSet: a.SizeOfSet, RowIndex: a.RowIndex, ColumnIndex: a.ColumnIndex,
             RowCount: a.RowCount, ColumnCount: a.ColumnCount, Bounds: bounds, Focused: focused, Actions: actions),
-            activeDescendant: a.ActiveDescendant);
+            activeDescendant: a.ActiveDescendant, activeDescendantFor: a.ActiveDescendantFor);
     }
 }
 
@@ -151,13 +283,32 @@ public sealed partial class Window
     readonly List<int> _a11yStack = [];
     readonly Dictionary<(string, AccessibilityAction), Action<Window, App>> _a11yActionsNext = [], _a11yActions = [];
     int _a11yFocusNext = -1, _a11yActiveDescNext = -1;
+    readonly List<(int Index, FocusHandle Owner)> _a11yActiveDescForNext = [];
     AccessibilityTree _a11yTree = new([], -1);
+    IPlatformAccessibility? _platformA11y;
+    /// <summary>The adapter handed to IPlatformWindow.Accessibility (set on the first frame).</summary>
+    internal IPlatformAccessibility? PlatformAccessibility => _platformA11y;
 
     /// <summary>
     /// Turns accessibility tree collection on (the platform layer sets it when an assistive technology asks, tests set it
     /// directly). Off by default: no cost. The tree of each frame is in <see cref="AccessibilityTree"/>.
     /// </summary>
     public bool AccessibilityActive { get => _accessibilityActive; set { if (_accessibilityActive != value) { _accessibilityActive = value; Refresh(); } } }
+
+    readonly HashSet<string> _a11yWarned = [];
+    readonly List<string> _a11yWarnings = [];
+    /// <summary>
+    /// Problems found while collecting the tree (for example a <c>.Role(..)</c> on an element without <c>.Id(..)</c>, which produces no
+    /// node). Each distinct message is listed once per window and also written once to stderr as <c>[gpx] a11y: ...</c>.
+    /// Only filled while <see cref="AccessibilityActive"/> is on.
+    /// </summary>
+    public IReadOnlyList<string> AccessibilityWarnings => _a11yWarnings;
+    internal void WarnAccessibility(string message)
+    {
+        if (!_a11yWarned.Add(message)) return;
+        _a11yWarnings.Add(message);
+        Console.Error.WriteLine("[gpx] a11y: " + message);
+    }
 
     /// <summary>The accessibility tree of the last drawn frame (empty while <see cref="AccessibilityActive"/> is off).</summary>
     public AccessibilityTree AccessibilityTree => _a11yTree;
@@ -166,13 +317,14 @@ public sealed partial class Window
     /// notifications).</summary>
     public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged;
 
-    internal int AddAccessibilityNode(AccessibilityNode node, bool activeDescendant)
+    internal int AddAccessibilityNode(AccessibilityNode node, bool activeDescendant, FocusHandle? activeDescendantFor = null)
     {
         int index = _a11yNext.Count;
         int parent = _a11yStack.Count > 0 ? _a11yStack[^1] : -1;
         _a11yNext.Add(node with { Index = index, Parent = parent });
         if (node.Focused) _a11yFocusNext = index;
         if (activeDescendant) _a11yActiveDescNext = index;
+        if (activeDescendantFor is not null) _a11yActiveDescForNext.Add((index, activeDescendantFor));
         return index;
     }
 
@@ -182,8 +334,9 @@ public sealed partial class Window
 
     void AccessibilityBeginFrame()
     {
+        _platformA11y ??= PlatformWindow.Accessibility = new WindowAccessibility(this, _core);
         _a11yNext.Clear(); _a11yStack.Clear(); _a11yActionsNext.Clear();
-        _a11yFocusNext = -1; _a11yActiveDescNext = -1;
+        _a11yFocusNext = -1; _a11yActiveDescNext = -1; _a11yActiveDescForNext.Clear();
     }
 
     void AccessibilityEndFrame()
@@ -194,6 +347,9 @@ public sealed partial class Window
         if (_a11yActiveDescNext >= 0 && focused >= 0)
             for (int p = _a11yNext[_a11yActiveDescNext].Parent; p >= 0; p = _a11yNext[p].Parent)
                 if (p == focused) { focused = _a11yActiveDescNext; break; }
+        // AriaActiveDescendantFor(owner): honored while owner holds keyboard focus, wherever owner's element is (last claim wins).
+        for (int i = _a11yActiveDescForNext.Count - 1; i >= 0; i--)
+            if (_a11yActiveDescForNext[i].Owner.IsFocused(this)) { focused = _a11yActiveDescForNext[i].Index; break; }
         if (focused != _a11yFocusNext)
             for (int i = 0; i < _a11yNext.Count; i++) _a11yNext[i] = _a11yNext[i] with { Focused = i == focused };
         var tree = new AccessibilityTree(_a11yNext.ToArray(), focused);
@@ -216,4 +372,21 @@ public sealed partial class Window
         Refresh();
         return true;
     }
+}
+
+/// <summary>Adapter that hands a window's accessibility tree to the platform layer (IPlatformWindow.Accessibility, agent A's contract).</summary>
+internal sealed class WindowAccessibility : IPlatformAccessibility
+{
+    readonly Window _window;
+    readonly AppCore _core;
+    internal WindowAccessibility(Window window, AppCore core)
+    {
+        _window = window; _core = core;
+        window.AccessibilityTreeChanged += (_, tree) => TreeChanged?.Invoke(tree);
+    }
+    public bool Active { get => _window.AccessibilityActive; set => _core.Batch(() => { _window.AccessibilityActive = value; }); }
+    public AccessibilityTree Tree => _window.AccessibilityTree;
+    public event Action<AccessibilityTree>? TreeChanged;
+    public bool Perform(string nodeId, AccessibilityAction action) =>
+        _core.Batch(() => !_window.IsClosed && _window.PerformAccessibilityAction(nodeId, action, _core.Root));
 }

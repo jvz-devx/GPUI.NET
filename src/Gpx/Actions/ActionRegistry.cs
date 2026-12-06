@@ -44,7 +44,9 @@ public sealed class ActionRegistry
 
     /// <summary>True when an action with this name is registered.</summary>
     public bool Contains(string name) => _byName.ContainsKey(name);
+    /// <summary>Every registered action name.</summary>
     public IEnumerable<string> Names => _byName.Keys;
+    /// <summary>The registered name of an action type, or null.</summary>
     public string? NameOf(Type actionType) => _nameByType.TryGetValue(actionType, out var n) ? n : null;
 
     string UnknownMessage(string name)

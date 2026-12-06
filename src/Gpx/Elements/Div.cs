@@ -5,9 +5,11 @@ namespace Gpx;
 /// <summary>Elements that accept children (GPUI: ParentElement).</summary>
 public interface IParentElement
 {
+    /// <summary>Adds a type-erased child.</summary>
     void AddChild(AnyElement child);
 }
 
+/// <summary>Child helpers for elements that take children (Div and others).</summary>
 public static class ParentElementExtensions
 {
     /// <summary>Adds a child element (GPUI: .child()).</summary>
@@ -20,7 +22,9 @@ public static class ParentElementExtensions
         foreach (var c in children) e.AddChild(c.IntoElement());
         return e;
     }
+    /// <summary>Adds the children in order.</summary>
     public static T Children<T>(this T e, params IIntoElement[] children) where T : IParentElement => e.Children((IEnumerable<IIntoElement>)children);
+    /// <summary>Adds one text child per string.</summary>
     public static T Children<T>(this T e, IEnumerable<string> texts) where T : IParentElement
     {
         foreach (var s in texts) e.AddChild(new StyledText(s).IntoElement());
@@ -42,13 +46,18 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     readonly List<AnyElement> _children = new();
     readonly DivFrameState _state = new();
 
+    /// <summary>Listeners, state and style of the div.</summary>
     public Interactivity Interactivity { get; } = new();
     /// <summary>Base style (same object as Interactivity.BaseStyle).</summary>
     public StyleRefinement Style => Interactivity.BaseStyle;
+    /// <inheritdoc/>
     public override ElementId? ElementId => Interactivity.ElementId;
+    /// <summary>The children added so far.</summary>
     public IReadOnlyList<AnyElement> ChildElements => _children;
+    /// <summary>Adds an already type-erased child.</summary>
     public void AddChild(AnyElement child) => _children.Add(child);
 
+    /// <inheritdoc/>
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
@@ -67,6 +76,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         return (layoutId, state);
     }
 
+    /// <inheritdoc/>
     public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
@@ -105,6 +115,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         return st;
     }
 
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref DivFrameState layout, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
@@ -115,10 +126,26 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
                 w.WithTextStyle(style.Text, () =>
                     w.WithContentMask(ClipMask(style, bounds, w.RemSize), () =>
                     {
+#if DEBUG
+                        PaintDebugLabel(id, st.Hitbox, style, w, c);
+#endif
                         foreach (var child in st.Children) child.Paint(w, c);
                     }));
             }));
     }
+
+#if DEBUG
+    // gpui div.rs paint_debug_info (debug builds): an element with an id and a hitbox, under debug / debug_below, shows its global id as
+    // 10px text at its top-left while hovered (before its children, like upstream). Source-location jumps are not ported.
+    static void PaintDebugLabel(GlobalElementId? id, Hitbox? hitbox, Style style, Window window, App cx)
+    {
+        if (id is not { } gid || hitbox is null || !(style.Debug || style.DebugBelow || window.DebugBelowDepth > 0) || !hitbox.IsHovered(window)) return;
+        var text = gid.ToString();
+        if (text.Length == 0) return;
+        var line = window.TextSystem.ShapeLine(text, 10, [window.TextStyle().ToRun(text.Length)]);
+        line.Paint(hitbox.Bounds.Origin, 10, window, cx);
+    }
+#endif
 
     /// <summary>Clip rectangle for overflow (null when both axes are visible).</summary>
     internal static Bounds? ClipMask(Style style, Bounds bounds, float remSize = 16)

@@ -105,6 +105,7 @@ public static class StyleProvenance
     /// Explains a resolved style field by field. For each field that differs from the default <see cref="Style"/> (or that any
     /// considered layer sets), finds the last layer in GPUI precedence order whose refinement holds the resolved value, then the
     /// preset that wrote it and its tokens. Without a recorded preset the tokens are found by value in <paramref name="theme"/>.
+    /// With inspector data: <c>Explain(node.LayoutStyle!, node.Interactivity, cx.Theme())</c>.
     /// </summary>
     /// <param name="resolved">The resolved style (e.g. an inspector node's style, or Interactivity.ComputeStyle).</param>
     /// <param name="interactivity">The element's refinements (base and state layers); null explains by token value only.</param>
@@ -132,12 +133,18 @@ public static class StyleProvenance
             object? value = f.Resolved(resolved);
             bool anyLayerSets = layers.Exists(l => f.Get(l.Ref) is not null);
             if (!anyLayerSets && ValueEquals(value, f.Resolved(defaults))) continue;
+            // The last layer whose value equals the resolved value wins; if none matches (layer inactive, or the value was
+            // inherited / changed by the engine), report the last layer that sets the field with a note.
             StyleLayers winner = StyleLayers.None; StyleRefinement? winnerRef = null; object? winnerValue = null;
+            StyleLayers match = StyleLayers.None; StyleRefinement? matchRef = null; object? matchValue = null;
             foreach (var (layer, r) in layers)
             {
                 var v = f.Get(r);
-                if (v is not null) { winner = layer; winnerRef = r; winnerValue = v; }
+                if (v is null) continue;
+                winner = layer; winnerRef = r; winnerValue = v;
+                if (ValueEquals(v, value)) { match = layer; matchRef = r; matchValue = v; }
             }
+            if (matchRef is not null) { winner = match; winnerRef = matchRef; winnerValue = matchValue; }
             string? source = null, note = null; IReadOnlyList<string> tokens = [];
             if (winnerRef is not null && !ValueEquals(winnerValue, value))
                 note = $"{winner} sets {Show(winnerValue)}, but the resolved value differs (layer not active, or inherited)";
@@ -274,6 +281,7 @@ public static class StyleProvenance
         new("Cursor", r => r.Cursor, s => s.Cursor),
         new("Opacity", r => r.Opacity, s => s.Opacity),
         new("ScrollbarHidden", r => r.ScrollbarHidden, s => s.ScrollbarHidden),
+        new("ScrollbarWidth", r => r.ScrollbarWidth, s => s.ScrollbarWidth),
         new("GridCols", r => r.GridCols, s => s.GridCols),
         new("GridRows", r => r.GridRows, s => s.GridRows),
         new("GridLocation", r => r.GridLocation, s => s.GridLocation),
@@ -282,6 +290,8 @@ public static class StyleProvenance
         new("Text.FontSize", r => r.Text.FontSize, s => s.Text.FontSize),
         new("Text.FontWeight", r => r.Text.FontWeight, s => s.Text.FontWeight),
         new("Text.FontStyle", r => r.Text.FontStyle, s => s.Text.FontStyle),
+        new("Text.FontFeatures", r => r.Text.FontFeatures, s => s.Text.FontFeatures),
+        new("Text.FontFallbacks", r => r.Text.FontFallbacks, s => s.Text.FontFallbacks),
         new("Text.LineHeight", r => r.Text.LineHeight, s => s.Text.LineHeight),
         new("Text.BackgroundColor", r => r.Text.BackgroundColor, s => s.Text.BackgroundColor),
         new("Text.Underline", r => r.Text.Underline, s => s.Text.Underline),

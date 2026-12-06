@@ -1996,6 +1996,10 @@ public static class StyledExtensions
     public static T BorderColor<T>(this T e, Rgba c) where T : IStyled { var s = e.Style; s.BorderColor = c; return e; }
     /// <summary>Sets BorderColor from c.</summary>
     public static T BorderColor<T>(this T e, Hsla c) where T : IStyled { var s = e.Style; s.BorderColor = c.ToRgba(); return e; }
+    /// <summary>Debug builds: red outline around this element (GPUI: debug). No effect in Release builds.</summary>
+    public static T Debug<T>(this T e) where T : IStyled { e.Style.Debug = true; return e; }
+    /// <summary>Debug builds: red outline around this element and every element below it (GPUI: debug_below). No effect in Release builds.</summary>
+    public static T DebugBelow<T>(this T e) where T : IStyled { e.Style.DebugBelow = true; return e; }
     /// <summary>Sets BorderStyle to BorderStyle.Dashed.</summary>
     public static T BorderDashed<T>(this T e) where T : IStyled { var s = e.Style; s.BorderStyle = Gpx.BorderStyle.Dashed; return e; }
     /// <summary>Sets BorderTop, BorderRight, BorderBottom, BorderLeft from v.</summary>
@@ -2376,6 +2380,32 @@ public static class StyledExtensions
     public static T CursorNsResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeUpDown; return e; }
     /// <summary>Sets Cursor to CursorStyle.OperationNotAllowed.</summary>
     public static T CursorNotAllowed<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.OperationNotAllowed; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ContextualMenu (GPUI: cursor_context_menu).</summary>
+    public static T CursorContextMenu<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ContextualMenu; return e; }
+    /// <summary>Sets Cursor to CursorStyle.Crosshair (GPUI: cursor_crosshair).</summary>
+    public static T CursorCrosshair<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.Crosshair; return e; }
+    /// <summary>Sets Cursor to CursorStyle.IBeamCursorForVerticalLayout (GPUI: cursor_vertical_text).</summary>
+    public static T CursorVerticalText<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.IBeamCursorForVerticalLayout; return e; }
+    /// <summary>Sets Cursor to CursorStyle.DragLink (GPUI: cursor_alias).</summary>
+    public static T CursorAlias<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.DragLink; return e; }
+    /// <summary>Sets Cursor to CursorStyle.DragCopy (GPUI: cursor_copy).</summary>
+    public static T CursorCopy<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.DragCopy; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeUpRightDownLeft (GPUI: cursor_nesw_resize).</summary>
+    public static T CursorNeswResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeUpRightDownLeft; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeUpLeftDownRight (GPUI: cursor_nwse_resize).</summary>
+    public static T CursorNwseResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeUpLeftDownRight; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeColumn (GPUI: cursor_col_resize).</summary>
+    public static T CursorColResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeColumn; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeRow (GPUI: cursor_row_resize).</summary>
+    public static T CursorRowResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeRow; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeUp (GPUI: cursor_n_resize).</summary>
+    public static T CursorNResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeUp; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeRight (GPUI: cursor_e_resize).</summary>
+    public static T CursorEResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeRight; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeDown (GPUI: cursor_s_resize).</summary>
+    public static T CursorSResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeDown; return e; }
+    /// <summary>Sets Cursor to CursorStyle.ResizeLeft (GPUI: cursor_w_resize).</summary>
+    public static T CursorWResize<T>(this T e) where T : IStyled { var s = e.Style; s.Cursor = CursorStyle.ResizeLeft; return e; }
     /// <summary>Sets ScrollbarHidden to true.</summary>
     public static T ScrollbarHidden<T>(this T e) where T : IStyled { var s = e.Style; s.ScrollbarHidden = true; return e; }
 }

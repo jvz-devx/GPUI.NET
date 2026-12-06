@@ -8,14 +8,23 @@ public sealed partial class Window
 {
     sealed class DeferredDraw
     {
+        /// <summary>The deferred element.</summary>
         public required AnyElement Element;
+        /// <summary>Element offset at the point of deferral.</summary>
         public Point Offset;
+        /// <summary>Paint priority (higher paints later).</summary>
         public int Priority;
+        /// <summary>Element id stack at the point of deferral.</summary>
         public required ElementId[] Ids;
+        /// <summary>Text style stack at the point of deferral.</summary>
         public required TextStyleRefinement[] TextStyles;
+        /// <summary>View stack at the point of deferral.</summary>
         public required EntityId[] Views;
+        /// <summary>Rem size at the point of deferral.</summary>
         public float Rem;
+        /// <summary>Content mask at the point of deferral.</summary>
         public Bounds? Mask;
+        /// <summary>Hitbox dispatch parent at the point of deferral.</summary>
         public int DispatchParent;
     }
 

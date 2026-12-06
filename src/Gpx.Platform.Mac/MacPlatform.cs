@@ -13,13 +13,22 @@ public sealed record MacPlatformOptions
     /// <summary>"metal" (default) or "cg" (CoreGraphics CPU fallback). Default comes from GPX_RENDERER.</summary>
     public string? Renderer { get; init; }
     /// <summary>Open windows without activating/keying them, ordered behind other windows (tests/smoke runs).
-    /// Default: GPX_BACKGROUND=1.</summary>
+    /// Default: GPX_BACKGROUND=1 (or GPX_NO_ACTIVATE=1 unless GPX_BACKGROUND=0).</summary>
     public bool? Background { get; init; }
     /// <summary>Install the default App/Edit/Window menus at launch (replaced by any SetMenus call). Default true.</summary>
     public bool InstallDefaultMenus { get; init; } = true;
 }
 
-public enum MacActivationPolicy { Regular = 0, Accessory = 1, Prohibited = 2 }
+/// <summary>NSApplication activation policy.</summary>
+public enum MacActivationPolicy
+{
+    /// <summary>Normal app: Dock icon and menu bar.</summary>
+    Regular = 0,
+    /// <summary>No Dock icon; can still show windows and become active (tests, tools).</summary>
+    Accessory = 1,
+    /// <summary>No Dock icon and never activates.</summary>
+    Prohibited = 2,
+}
 
 /// <summary>
 /// macOS AppKit platform (agent A): NSApplication run loop, main-thread dispatcher, windows rendered with Metal,
@@ -37,10 +46,15 @@ public sealed unsafe partial class MacPlatform : IPlatform
     Action? _onFinishLaunching;
     bool _menusSet;
 
+    /// <summary>The options this platform was created with.</summary>
     public MacPlatformOptions Options { get; }
+    /// <inheritdoc/>
     public string Name => "macos-appkit-metal";
+    /// <inheritdoc/>
     public IPlatformDispatcher Dispatcher => _dispatcher;
+    /// <inheritdoc/>
     public IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
+    /// <inheritdoc/>
     public Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Open windows (not yet closed).</summary>
     public IReadOnlyList<MacWindow> Windows => _windows;
@@ -67,6 +81,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     internal bool UseCoreGraphics { get; }
     internal bool Background { get; }
 
+    /// <summary>Creates the AppKit platform: NSApplication setup (activation policy, menus, background mode) per <paramref name="options"/> (defaults when null). One instance per process is typical; <c>new MacPlatform()</c> is all a Hello app needs. <see cref="Run"/> starts the event loop.</summary>
     public MacPlatform(MacPlatformOptions? options = null)
     {
         Options = options ?? new MacPlatformOptions();
@@ -83,11 +98,13 @@ public sealed unsafe partial class MacPlatform : IPlatform
             Console.Error.WriteLine("[gpx] Metal device unavailable: falling back to the CoreGraphics CPU renderer; set GPX_RENDERER=metal to fail instead.");
         }
         NoActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
-        Background = Options.Background ?? (Environment.GetEnvironmentVariable("GPX_BACKGROUND") == "1" || NoActivate);
+        Background = ResolveBackground(Options.Background, Environment.GetEnvironmentVariable("GPX_BACKGROUND"), NoActivate);
         var pb = Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME");
         if (!string.IsNullOrEmpty(pb))
             fixed (char* p = pb) N.gpx_clipboard_use_named(p, pb.Length);
         N.gpx_app_init((int)Options.ActivationPolicy);
+        // Visible-but-not-activated (GPX_NO_ACTIVATE=1 + background off): order windows front regardless of the active app.
+        N.gpx_app_set_front_regardless(NoActivate && !Background ? 1 : 0);
         Current = this;
         if (Environment.GetEnvironmentVariable("GPX_DEBUG") == "1")
             Console.Error.WriteLine("[gpx] diagnostics (GPX_DEBUG=1)\n" + Diagnostics);
@@ -96,15 +113,22 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <summary>Built-in lane for new windows ("metal" or "coregraphics"); an external renderer (wgpu) may replace it per window
     /// — see MacWindow.RendererInfo.</summary>
     public string RendererName => UseCoreGraphics ? "coregraphics" : "metal";
-    /// <summary>GPX_NO_ACTIVATE=1: Activate() is a no-op and windows open in background mode (benchmarks, smoke runs).</summary>
+    /// <summary>Background mode: the option wins; else GPX_BACKGROUND=1 → on, GPX_BACKGROUND=0 → off (visible-but-not-activated:
+    /// windows are ordered front without activating the app, so renderers that skip occluded windows, e.g. wgpu, present);
+    /// else on when GPX_NO_ACTIVATE=1.</summary>
+    internal static bool ResolveBackground(bool? option, string? env, bool noActivate)
+        => option ?? env switch { "1" => true, "0" => false, _ => noActivate };
+    /// <summary>GPX_NO_ACTIVATE=1: Activate() is a no-op and windows open in background mode unless GPX_BACKGROUND=0 (benchmarks, smoke runs).</summary>
     public bool NoActivate { get; }
     /// <summary>Renderer/backend/driver info (DX5). Also logged at startup with GPX_DEBUG=1.</summary>
     public PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
     /// <summary>Native live objects + AppKit handler counters.</summary>
     public static NativeCounters DebugCounters() => MacDiagnostics.Counters();
 
+    /// <summary>Application name: <see cref="MacPlatformOptions.AppName"/>, else the executable name, else "Gpx".</summary>
     public string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
 
+    /// <inheritdoc/>
     public void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("MacPlatform.Run must be called on the main thread");
@@ -131,17 +155,65 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     internal void HandleMenuAction(int tag)
     {
-        if (tag < 0 || tag >= _menuActions.Count || _menuActions[tag] is not { } a) return;
+        if (MenuActionForTag(tag) is not { } a) return;
         LastMenuAction = a;
         OnMenuAction?.Invoke(a);
     }
 
+    // NSApp's menus are process-wide: their callbacks go to the platform that installed them (not MacPlatform.Current, which is the
+    // newest instance).
+    static MacPlatform? s_menuOwner;
+    internal static MacPlatform? MenuOwner => s_menuOwner ?? Current;
+
+    // Dock items use tags from DockTagBase so both menus can be installed independently.
+    const int DockTagBase = 1 << 20;
+    readonly List<IAction?> _dockActions = new();
+    IAction? MenuActionForTag(int tag)
+    {
+        var (list, i) = tag >= DockTagBase ? (_dockActions, tag - DockTagBase) : (_menuActions, tag);
+        return i >= 0 && i < list.Count ? list[i] : null;
+    }
+
+    /// <summary>Asked before a menu opens (validateMenuItem:): false disables the item (GPUI: on_validate_app_menu_command).</summary>
+    public Func<IAction, bool>? OnValidateMenuAction { get; set; }
+    internal bool HandleMenuValidate(int tag) => MenuActionForTag(tag) is not { } a || OnValidateMenuAction?.Invoke(a) != false;
+
+    /// <summary>Dock icon menu (GPUI: set_dock_menu). Items with an Action call OnMenuAction; OsAction items work as in SetMenus.</summary>
+    public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
+    {
+        s_menuOwner = this;
+        _dockActions.Clear();
+        N.gpx_menu_begin_dock();
+        foreach (var item in items) AddMenuItem(item, _dockActions, DockTagBase);
+        N.gpx_menu_end();
+    }
+
+    /// <summary>The installed main menu (or Dock menu) after validation, one line per item:
+    /// "Title key=s mods=cmd enabled=1 action=app:N|os:selector" (tests, diagnostics).</summary>
+    public static string DescribeMenus(bool dock = false)
+    {
+        int n = N.gpx_menu_describe(dock ? 1 : 0, null, 0);
+        var buf = new char[Math.Max(n, 1)];
+        fixed (char* b = buf) n = N.gpx_menu_describe(dock ? 1 : 0, b, buf.Length);
+        return new string(buf, 0, Math.Min(n, buf.Length));
+    }
+
+    /// <summary>Invokes a menu item in-process the way AppKit does (NSMenu update + performActionForItemAtIndex:):
+    /// "Menu/Item" or "dock:Item". 1 performed, -1 disabled by validation, -2 not found.</summary>
+    public static int PerformMenuItem(string path) { fixed (char* p = path) return N.gpx_menu_perform(p, path.Length); }
+
+    /// <inheritdoc/>
     public void Quit() => N.gpx_app_quit();
+    /// <inheritdoc/>
     public void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
+    /// <inheritdoc/>
     public void Hide() => N.gpx_app_hide();
+    /// <inheritdoc/>
     public void OnQuit(Action callback) => _onQuit.Add(callback);
+    /// <inheritdoc/>
     public void OnReopen(Action callback) => _onReopen.Add(callback);
 
+    /// <inheritdoc/>
     public IPlatformWindow OpenWindow(WindowOptions options)
     {
         var w = new MacWindow(this, options);
@@ -185,6 +257,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         ]),
     ];
 
+    /// <inheritdoc/>
     public void SetMenus(IReadOnlyList<PlatformMenu> menus)
     {
         _menusSet = true;
@@ -202,14 +275,20 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     void InstallMenus(IReadOnlyList<PlatformMenu> menus)
     {
+        s_menuOwner = this;
         _menuActions.Clear();
         N.gpx_menu_begin();
         foreach (var menu in menus)
         {
             fixed (char* t = menu.Name) N.gpx_menu_add_menu(t, menu.Name.Length);
-            foreach (var item in menu.Items)
-            {
-                if (item.Action is null && item.OsAction is null && item.Title == "-") { N.gpx_menu_add_separator(); continue; }
+            foreach (var item in menu.Items) AddMenuItem(item, _menuActions, 0);
+        }
+        N.gpx_menu_end();
+    }
+
+    static void AddMenuItem(PlatformMenuItem item, List<IAction?> actions, int tagBase)
+    {
+                if (item.Action is null && item.OsAction is null && item.Title == "-") { N.gpx_menu_add_separator(); return; }
                 string key = ""; uint mods = 0;
                 if (!string.IsNullOrEmpty(item.KeyEquivalent))
                 {
@@ -221,14 +300,11 @@ public sealed unsafe partial class MacPlatform : IPlatform
                     if (ks.Modifiers.Platform) mods |= Ev.Cmd;
                     if (ks.Modifiers.Function) mods |= Ev.Fn;
                 }
-                int tag = _menuActions.Count;
-                _menuActions.Add(item.Action);
+                int tag = tagBase + actions.Count;
+                actions.Add(item.Action);
                 fixed (char* t = item.Title)
                 fixed (char* k = key)
                     N.gpx_menu_add_item(t, item.Title.Length, k, key.Length, mods, tag, OsActionCode(item.OsAction));
-            }
-        }
-        N.gpx_menu_end();
     }
 
     static string KeyEquivalentChar(string key) => key switch
@@ -239,23 +315,34 @@ public sealed unsafe partial class MacPlatform : IPlatform
     };
 
     // ------------------------------------------------------------------ clipboard / cursor
+    /// <inheritdoc/>
     public string? ReadClipboardText()
     {
         ushort* text; int len;
         return N.gpx_clipboard_read(&text, &len) != 0 ? N.TakeString(text, len) : null;
     }
 
+    /// <inheritdoc/>
     public void WriteClipboardText(string text)
     {
         fixed (char* t = text) N.gpx_clipboard_write(t, text.Length);
     }
 
     CursorStyle? _cursor;
+    /// <inheritdoc/>
     public void SetCursorStyle(CursorStyle style)
     {
         if (_cursor == style) return;
         _cursor = style;
         N.gpx_cursor_set((int)style);
+    }
+
+    /// <summary>Which NSCursor a CursorStyle maps to, e.g. "crosshair|not-arrow" or "frameResize:topLeft|not-arrow" (tests/docs).</summary>
+    public static string DescribeCursor(CursorStyle style)
+    {
+        var buf = stackalloc byte[256];
+        int n = N.gpx_cursor_describe((int)style, buf, 256);
+        return n <= 0 ? "" : System.Text.Encoding.UTF8.GetString(buf, Math.Min(n, 255));
     }
 }
 

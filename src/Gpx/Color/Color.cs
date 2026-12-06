@@ -7,15 +7,21 @@ namespace Gpx;
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Rgba(float R, float G, float B, float A)
 {
+    /// <summary>Fully transparent.</summary>
     public static readonly Rgba Transparent = new(0, 0, 0, 0);
+    /// <summary>Opaque black.</summary>
     public static readonly Rgba Black = new(0, 0, 0, 1);
+    /// <summary>Opaque white.</summary>
     public static readonly Rgba White = new(1, 1, 1, 1);
     /// <summary>From 0xRRGGBB with alpha 1.</summary>
     public static Rgba FromRgb(uint hex) => new(((hex >> 16) & 0xFF) / 255f, ((hex >> 8) & 0xFF) / 255f, (hex & 0xFF) / 255f, 1f);
     /// <summary>From 0xRRGGBBAA.</summary>
     public static Rgba FromRgba(uint hex) => new(((hex >> 24) & 0xFF) / 255f, ((hex >> 16) & 0xFF) / 255f, ((hex >> 8) & 0xFF) / 255f, (hex & 0xFF) / 255f);
+    /// <summary>The same color with a different alpha.</summary>
     public Rgba WithAlpha(float a) => this with { A = a };
+    /// <summary>True when alpha is zero.</summary>
     public bool IsTransparent => A <= 0f;
+    /// <summary>Converts to hue/saturation/lightness.</summary>
     public Hsla ToHsla()
     {
         float max = MathF.Max(R, MathF.Max(G, B)), min = MathF.Min(R, MathF.Min(G, B));
@@ -35,6 +41,7 @@ public readonly record struct Rgba(float R, float G, float B, float A)
 /// <summary>Hue/saturation/lightness/alpha, each 0..1 (GPUI's primary color type).</summary>
 public readonly record struct Hsla(float H, float S, float L, float A)
 {
+    /// <summary>Converts to RGBA.</summary>
     public Rgba ToRgba()
     {
         if (S <= 0) return new Rgba(L, L, L, A);
@@ -49,18 +56,27 @@ public readonly record struct Hsla(float H, float S, float L, float A)
             return p;
         }
     }
+    /// <summary>The same color with alpha multiplied by the factor.</summary>
     public Hsla Opacity(float factor) => this with { A = A * factor };
+    /// <summary>Converts HSLA to RGBA.</summary>
     public static implicit operator Rgba(Hsla c) => c.ToRgba();
+    /// <summary>Converts RGBA to HSLA.</summary>
     public static implicit operator Hsla(Rgba c) => c.ToHsla();
 }
 
 /// <summary>Color constructors mirroring GPUI's rgb()/rgba()/hsla() free functions.</summary>
 public static class Colors
 {
+    /// <summary>Opaque color from 0xRRGGBB.</summary>
     public static Rgba Rgb(uint hex) => Rgba.FromRgb(hex);
+    /// <summary>Color from 0xRRGGBBAA.</summary>
     public static Rgba RgbaHex(uint hex) => Rgba.FromRgba(hex);
+    /// <summary>Color from hue, saturation, lightness and alpha (all 0–1).</summary>
     public static Hsla Hsla(float h, float s, float l, float a) => new(h, s, l, a);
+    /// <summary>Opaque white.</summary>
     public static Rgba White => Rgba.White;
+    /// <summary>Opaque black.</summary>
     public static Rgba Black => Rgba.Black;
+    /// <summary>Fully transparent.</summary>
     public static Rgba Transparent => Rgba.Transparent;
 }

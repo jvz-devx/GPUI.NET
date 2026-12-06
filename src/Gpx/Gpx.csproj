@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- DX2: public API docs are required here; Directory.Build.props suppresses CS1591 repo-wide, this project opts back in. -->
+    <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
     <RootNamespace>Gpx</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

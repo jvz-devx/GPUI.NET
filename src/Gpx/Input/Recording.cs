@@ -22,7 +22,15 @@ public sealed class RecordingOptions
 }
 
 /// <summary>Kind of a recorded input event.</summary>
-public enum RecordedKind { MouseMove, MouseDown, MouseUp, MouseExit, Scroll, KeyDown, KeyUp, Modifiers, Text, MarkedText, Unmark, Action, Resize, Activate }
+public enum RecordedKind
+{
+    /** <summary>Pointer moved.</summary> */ MouseMove, /** <summary>Button pressed.</summary> */ MouseDown, /** <summary>Button released.</summary> */ MouseUp,
+    /** <summary>Pointer left the window.</summary> */ MouseExit, /** <summary>Wheel/trackpad scroll.</summary> */ Scroll,
+    /** <summary>Key pressed.</summary> */ KeyDown, /** <summary>Key released.</summary> */ KeyUp, /** <summary>Modifier keys changed.</summary> */ Modifiers,
+    /** <summary>Text committed through the input handler.</summary> */ Text, /** <summary>IME composition text.</summary> */ MarkedText,
+    /** <summary>IME composition ended.</summary> */ Unmark, /** <summary>Action dispatched from code or a menu.</summary> */ Action,
+    /** <summary>Window content resized.</summary> */ Resize, /** <summary>Window activated or deactivated.</summary> */ Activate,
+}
 
 /// <summary>One recorded event. Only the fields that matter for its <see cref="Kind"/> are set.</summary>
 public sealed class RecordedEvent

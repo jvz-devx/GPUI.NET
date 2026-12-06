@@ -1,0 +1,93 @@
+// Element-scoped state entities (GPUI: Window::use_state / use_keyed_state in gpui/src/window.rs). Behavior mirrored, code written fresh.
+using System.Runtime.CompilerServices;
+
+namespace Gpx;
+
+public sealed partial class Window
+{
+    List<(GlobalElementId, Type)>? _stateCapture;
+    /// <summary>Depth of open debug_below scopes during paint (debug builds).</summary>
+    internal int DebugBelowDepth;
+    /// <summary>Order key for App.WindowStack: set when the window opens or becomes active.</summary>
+    internal long StackSeq;
+
+    /// <summary>
+    /// An entity that lives as long as the calling element keeps being rendered (GPUI: window.use_keyed_state). The first call
+    /// creates it with init; later frames return the same entity. It is released after the first frame in which the element
+    /// did not call this (element state is dropped). Notifying it re-renders the view that called this.
+    /// Call it while rendering (in Render or an IRenderOnce component), inside the element whose lifetime it should follow;
+    /// key must be unique among the calls of that element.
+    /// Gpx note: the entity is released explicitly when the state is dropped (GPUI drops its last strong handle).
+    /// </summary>
+    public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<Window, Context<T>, T> init) where T : class
+    {
+        if (_phase is not (FramePhase.Layout or FramePhase.Prepaint))
+            throw new InvalidOperationException($"UseKeyedState<{typeof(T).Name}>(\"{key}\") was called outside rendering. Fix: call it from Render (or an IRenderOnce component's Render), not from an event handler or after the frame.");
+        var entity = WithElementId(key, gid => WithElementState<UseStateSlot<T>, Entity<T>>(gid!, (slot, w) =>
+        {
+            if (slot is null || !slot.IsAlive)
+            {
+                slot = new UseStateSlot<T>(cx.New<T>(c => init(w, c)), _core);
+                // Like GPUI observe_keyed_state: a notify of the state re-renders the view that owns it (or the whole window).
+                var view = w.CurrentView;
+                cx.Observe(slot.Entity, (_, app) => { if (w.IsClosed) return; if (view is { } v) app.Notify(v); else w.Refresh(); });
+            }
+            return (slot.Entity, slot);
+        }));
+        return entity;
+    }
+
+    /// <summary>UseKeyedState with an init that needs no context (lets C# infer T: <c>window.UseKeyedState("n", cx, () => new Counter())</c>).</summary>
+    public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<T> init) where T : class => UseKeyedState<T>(key, cx, (_, _) => init());
+
+    /// <summary>UseState with an init that needs no context (lets C# infer T).</summary>
+    public Entity<T> UseState<T>(App cx, Func<T> init, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
+        => UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, (_, _) => init());
+
+    /// <summary>
+    /// Like UseKeyedState, keyed by the calling source line (GPUI: window.use_state with #[track_caller]). Two calls on the same
+    /// line of the same element share one entity; use UseKeyedState in loops.
+    /// </summary>
+    public Entity<T> UseState<T>(App cx, Func<Window, Context<T>, T> init,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
+        => UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, init);
+
+    /// <summary>Element states not carried into the new frame: disposable ones (use_state slots) are disposed.</summary>
+    void DropElementStates(Dictionary<(GlobalElementId, Type), object?> dropped)
+    {
+        if (dropped.Count == 0) return;
+        List<IDisposable>? disposables = null;
+        foreach (var v in dropped.Values) if (v is IDisposable d) (disposables ??= new()).Add(d);
+        dropped.Clear();
+        if (disposables is not null) foreach (var d in disposables) d.Dispose();
+    }
+
+    internal List<(GlobalElementId, Type)>? BeginStateCapture() { var prev = _stateCapture; _stateCapture = new(); return prev; }
+    internal List<(GlobalElementId, Type)> EndStateCapture(List<(GlobalElementId, Type)>? prev)
+    {
+        var mine = _stateCapture!;
+        _stateCapture = prev;
+        prev?.AddRange(mine);
+        return mine;
+    }
+
+    /// <summary>Keeps element states that a skipped Render would have touched (cached views).</summary>
+    internal void RetainElementStates(List<(GlobalElementId, Type)> keys)
+    {
+        foreach (var key in keys)
+        {
+            if (_nextState.ContainsKey(key)) continue;
+            if (_renderedState.Remove(key, out var v)) _nextState[key] = v;
+            _stateCapture?.Add(key);
+            if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
+        }
+    }
+}
+
+/// <summary>Element-state slot holding a use_state entity; releasing the slot releases the entity.</summary>
+sealed class UseStateSlot<T>(Entity<T> entity, AppCore core) : IDisposable where T : class
+{
+    public Entity<T> Entity { get; } = entity;
+    public bool IsAlive => core.IsAlive(Entity.Id);
+    public void Dispose() { if (IsAlive) Entity.Release(core.Root); }
+}

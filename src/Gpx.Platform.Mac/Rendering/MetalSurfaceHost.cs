@@ -22,6 +22,7 @@ public sealed unsafe class MetalSurfaceHost : ISurfaceHost, IDisposable
     /// <summary>Surfaces currently held.</summary>
     public int Count => _host == 0 ? 0 : N.gpx_surface_count(_host);
 
+    /// <inheritdoc/>
     public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {
         ObjectDisposedException.ThrowIf(_host == 0, this);
@@ -31,8 +32,10 @@ public sealed unsafe class MetalSurfaceHost : ISurfaceHost, IDisposable
         fixed (byte* p = rgba) N.gpx_surface_upload(_host, id.Value, generation, size.Width, size.Height, p);
     }
 
+    /// <inheritdoc/>
     public void DestroySurface(SurfaceId id) { if (_host != 0) N.gpx_surface_destroy(_host, id.Value); }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         var h = _host; _host = 0;

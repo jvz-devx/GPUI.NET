@@ -5,12 +5,16 @@ namespace Gpx;
 /// <summary>Modifier key state. Platform = Cmd on macOS.</summary>
 public readonly record struct Modifiers(bool Control = false, bool Alt = false, bool Shift = false, bool Platform = false, bool Function = false)
 {
+    /// <summary>No modifiers pressed.</summary>
     public static readonly Modifiers None = default;
+    /// <summary>True when any modifier is pressed.</summary>
     public bool Any => Control || Alt || Shift || Platform || Function;
+    /// <summary>Only the platform key (Cmd on macOS).</summary>
     public static Modifiers Command => new(Platform: true);
 }
 
-public enum MouseButton { Left, Right, Middle, Navigate }
+/// <summary>A mouse button.</summary>
+public enum MouseButton { /** <summary>Primary button.</summary> */ Left, /** <summary>Secondary button.</summary> */ Right, /** <summary>Middle button / wheel press.</summary> */ Middle, /** <summary>Back/forward side button.</summary> */ Navigate }
 
 /// <summary>
 /// A key press. Key names are lowercase: "a".."z", "0".."9", punctuation as the unshifted character,
@@ -20,6 +24,7 @@ public enum MouseButton { Left, Right, Middle, Navigate }
 /// </summary>
 public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar = null)
 {
+    /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter".</summary>
     public static Keystroke Parse(string source)
     {
         var parts = source.Split('-');
@@ -44,6 +49,7 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
         }
         return new Keystroke(new Modifiers(ctrl, alt, shift, cmd, fn), key);
     }
+    /// <inheritdoc/>
     public override string ToString()
     {
         var m = Modifiers; var s = "";
@@ -54,33 +60,81 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
 
 /// <summary>Base of every platform input event.</summary>
 public abstract record PlatformInput;
+/// <summary>A key was pressed (IsHeld = auto-repeat).</summary>
 public sealed record KeyDownEvent(Keystroke Keystroke, bool IsHeld = false) : PlatformInput;
+/// <summary>A key was released.</summary>
 public sealed record KeyUpEvent(Keystroke Keystroke) : PlatformInput;
+/// <summary>The set of pressed modifier keys changed.</summary>
 public sealed record ModifiersChangedEvent(Modifiers Modifiers) : PlatformInput;
+/// <summary>A mouse button was pressed (FirstMouse = the click also activated the window).</summary>
 public sealed record MouseDownEvent(MouseButton Button, Point Position, Modifiers Modifiers, int ClickCount = 1, bool FirstMouse = false) : PlatformInput;
+/// <summary>A mouse button was released.</summary>
 public sealed record MouseUpEvent(MouseButton Button, Point Position, Modifiers Modifiers, int ClickCount = 1) : PlatformInput;
+/// <summary>The mouse moved inside the window (PressedButton = drag).</summary>
 public sealed record MouseMoveEvent(Point Position, MouseButton? PressedButton, Modifiers Modifiers) : PlatformInput;
+/// <summary>The mouse left the window.</summary>
 public sealed record MouseExitEvent(Point Position, MouseButton? PressedButton, Modifiers Modifiers) : PlatformInput;
-public enum TouchPhase { Started, Moved, Ended }
+/// <summary>Phase of a scroll gesture.</summary>
+public enum TouchPhase { /** <summary>Gesture began.</summary> */ Started, /** <summary>Gesture continues.</summary> */ Moved, /** <summary>Gesture ended.</summary> */ Ended }
 /// <summary>Precise = pixel deltas (trackpad); otherwise Delta is in lines.</summary>
 public readonly record struct ScrollDelta(Point Delta, bool Precise)
 {
     /// <summary>Pixel delta; line deltas are multiplied by lineHeight.</summary>
     public Point PixelDelta(float lineHeight) => Precise ? Delta : Delta * lineHeight;
 }
+/// <summary>Scroll wheel or trackpad scroll.</summary>
 public sealed record ScrollWheelEvent(Point Position, ScrollDelta Delta, Modifiers Modifiers, TouchPhase Phase = TouchPhase.Moved) : PlatformInput;
+/// <summary>Stage of a force-touch trackpad press (GPUI: PressureStage).</summary>
+public enum PressureStage { /** <summary>No pressure.</summary> */ Zero, /** <summary>Normal click pressure.</summary> */ Normal, /** <summary>Pressed hard enough for a force click.</summary> */ Force }
+/// <summary>Force-touch trackpad pressure changed (macOS; GPUI: MousePressureEvent). Pressure is 0..1 within Stage.</summary>
+public sealed record MousePressureEvent(Point Position, float Pressure, PressureStage Stage, Modifiers Modifiers) : PlatformInput;
+/// <summary>Trackpad pinch/magnify (GPUI: PinchEvent). Delta &gt; 0 zooms in (0.1 = 10% larger), &lt; 0 zooms out.</summary>
+public sealed record PinchEvent(Point Position, float Delta, Modifiers Modifiers, TouchPhase Phase = TouchPhase.Moved) : PlatformInput;
+/// <summary>
+/// Paths of files dragged in from the OS (GPUI: ExternalPaths). While they are over the window they are the active drag value,
+/// so <c>.OnDrop&lt;ExternalPaths&gt;(...)</c> and <c>.DragOver&lt;ExternalPaths&gt;(...)</c> work as for in-app drags.
+/// </summary>
+public sealed record ExternalPaths(IReadOnlyList<string> Paths)
+{
+    /// <summary>Equal when both hold the same paths in the same order.</summary>
+    public bool Equals(ExternalPaths? other) => other is not null && Paths.SequenceEqual(other.Paths);
+    /// <summary>Hash over the paths.</summary>
+    public override int GetHashCode() { var h = new HashCode(); foreach (var p in Paths) h.Add(p); return h.ToHashCode(); }
+}
+/// <summary>Step of an OS file drag over a window (GPUI: FileDropEvent variants).</summary>
+public enum FileDropPhase
+{
+    /// <summary>Files entered the window (Paths set).</summary>
+    Entered,
+    /// <summary>The drag moved over the window.</summary>
+    Pending,
+    /// <summary>The files were dropped.</summary>
+    Submit,
+    /// <summary>The drag left the window without a drop.</summary>
+    Exited,
+}
+/// <summary>
+/// An OS file drag over the window (GPUI: FileDropEvent). Core turns it into an in-app drag of <see cref="ExternalPaths"/>: Entered/Pending
+/// are mouse moves with the left button held, Submit is a mouse up (the result's Propagate is false when a drop target took the files),
+/// Exited cancels the drag. Platforms send Entered with the paths, then Pending, then Submit or Exited.
+/// </summary>
+public sealed record FileDropEvent(FileDropPhase Phase, Point Position, ExternalPaths? Paths = null) : PlatformInput;
 
 /// <summary>Result of dispatching a platform input event (GPUI: DispatchEventResult).</summary>
 public readonly record struct DispatchEventResult(bool Propagate, bool DefaultPrevented)
 {
+    /// <summary>Not handled: the platform should continue default processing.</summary>
     public static readonly DispatchEventResult Unhandled = new(true, false);
+    /// <summary>Handled: default processing is suppressed.</summary>
     public static readonly DispatchEventResult Handled = new(false, true);
 }
 
 /// <summary>UTF-16 code-unit range [Start, End) used across the platform text-input boundary (as GPUI does).</summary>
 public readonly record struct Utf16Range(int Start, int End)
 {
+    /// <summary>Number of code units.</summary>
     public int Length => End - Start;
+    /// <summary>True when the range has no code units.</summary>
     public bool IsEmpty => End <= Start;
 }
 
@@ -95,15 +149,39 @@ public readonly record struct Utf16Selection(Utf16Range Range, bool Reversed);
 /// </summary>
 public interface IPlatformInputHandler
 {
+    /// <summary>Current selection, or null when there is none.</summary>
     Utf16Selection? SelectedTextRange(bool ignoreDisabledInput);
+    /// <summary>Range of the marked (composing) text, if any.</summary>
     Utf16Range? MarkedTextRange();
+    /// <summary>Text in the range; adjustedRange is the range actually returned.</summary>
     string? TextForRange(Utf16Range range, out Utf16Range adjustedRange);
+    /// <summary>Replaces the range (or the marked text / selection when null) with text and unmarks.</summary>
     void ReplaceTextInRange(Utf16Range? replacementRange, string text);
+    /// <summary>Replaces the range with newText and marks it as composing text.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange);
+    /// <summary>Commits the marked text.</summary>
     void UnmarkText();
+    /// <summary>Window bounds of the range (for the IME candidate window).</summary>
     Bounds? BoundsForRange(Utf16Range range);
+    /// <summary>UTF-16 index at a window point, if any.</summary>
     int? CharacterIndexForPoint(Point point);
+    /// <summary>False when the element is read-only.</summary>
     bool AcceptsTextInput { get; }
 }
 
-public enum CursorStyle { Arrow, IBeam, PointingHand, ClosedHand, OpenHand, ResizeLeftRight, ResizeUpDown, OperationNotAllowed }
+/// <summary>Mouse cursor shape.</summary>
+public enum CursorStyle { /** <summary>Default arrow.</summary> */ Arrow, /** <summary>Text cursor.</summary> */ IBeam, /** <summary>Link / clickable.</summary> */ PointingHand, /** <summary>Dragging.</summary> */ ClosedHand, /** <summary>Draggable.</summary> */ OpenHand, /** <summary>Horizontal resize.</summary> */ ResizeLeftRight, /** <summary>Vertical resize.</summary> */ ResizeUpDown, /** <summary>Action not allowed.</summary> */ OperationNotAllowed,
+    // Added 2026-12-06 01:20 (lead, PARITY 2.5 cursor parity; upstream gpui CursorStyle @7c643f45). Platforms without a native match fall back to Arrow and say so in their docs.
+    /** <summary>Crosshair (precise selection).</summary> */ Crosshair,
+    /** <summary>Resize toward the left edge.</summary> */ ResizeLeft,
+    /** <summary>Resize toward the right edge.</summary> */ ResizeRight,
+    /** <summary>Resize toward the top edge.</summary> */ ResizeUp,
+    /** <summary>Resize toward the bottom edge.</summary> */ ResizeDown,
+    /** <summary>Diagonal resize, top-left ↔ bottom-right (nwse).</summary> */ ResizeUpLeftDownRight,
+    /** <summary>Diagonal resize, top-right ↔ bottom-left (nesw).</summary> */ ResizeUpRightDownLeft,
+    /** <summary>Column resize (col-resize).</summary> */ ResizeColumn,
+    /** <summary>Row resize (row-resize).</summary> */ ResizeRow,
+    /** <summary>Text cursor for vertical layout.</summary> */ IBeamCursorForVerticalLayout,
+    /** <summary>Drag will create a link/alias.</summary> */ DragLink,
+    /** <summary>Drag will copy.</summary> */ DragCopy,
+    /** <summary>Context menu available.</summary> */ ContextualMenu }

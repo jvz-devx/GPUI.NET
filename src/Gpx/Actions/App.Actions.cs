@@ -33,7 +33,9 @@ public partial class App
 
     /// <summary>Adds key bindings (later bindings win over earlier ones at the same context depth).</summary>
     public void BindKeys(IEnumerable<KeyBinding> bindings) => Keymap.Add(bindings);
+    /// <summary>Adds key bindings; later bindings win over earlier ones at the same context depth.</summary>
     public void BindKeys(params KeyBinding[] bindings) => Keymap.Add(bindings);
+    /// <summary>Removes every key binding.</summary>
     public void ClearKeyBindings() => Keymap.Clear();
 
     /// <summary>Set by event/action dispatch; listeners call StopPropagation() or Propagate().</summary>
@@ -96,6 +98,7 @@ public partial class App
         return best?.Keystrokes[0];
     }
 
+    /// <summary>Dispatches a menu-selected action from the focused element of the active window (or app listeners). Returns true if handled.</summary>
     public bool DispatchMenuAction(IAction action)
     {
         var w = ActiveWindow ?? (Windows.Count > 0 ? Windows[0] : null);
@@ -105,6 +108,8 @@ public partial class App
     /// <summary>Writes plain text to the platform clipboard (headless: in-memory; macOS: general pasteboard unless
     /// GPX_PASTEBOARD_NAME selects a private one).</summary>
     public void WriteToClipboard(ClipboardItem item) => Platform.WriteClipboardText(item.Text);
+    /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
     public void WriteToClipboard(string text) => Platform.WriteClipboardText(text);
+    /// <summary>Reads the platform clipboard, or null when it has no text.</summary>
     public ClipboardItem? ReadFromClipboard() => Platform.ReadClipboardText() is { } t ? new ClipboardItem(t) : null;
 }

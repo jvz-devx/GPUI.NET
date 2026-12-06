@@ -48,12 +48,15 @@ public sealed partial class Window
         PlatformWindow = platformWindow;
         Id = id;
         Handle = new AnyWindowHandle(this);
+        StackSeq = ++core.StackCounter;
         Diagnostics.Owner = this;
         _viewport = platformWindow.ContentSize;
         _scale = platformWindow.ScaleFactor;
+        _appearance = platformWindow.Appearance;
         platformWindow.OnRequestFrame = OnPlatformRequestFrame;
         platformWindow.OnInput = e => core.Batch(() => IsClosed ? DispatchEventResult.Unhandled : DispatchInputTracked(e, core.Root));
-        platformWindow.OnActiveStatusChange = active => core.Batch(() => { if (!IsClosed) { OnWindowActivationChanged(active, core.Root); MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive"); RunObservers(_activationObservers); } });
+        platformWindow.OnActiveStatusChange = active => core.Batch(() => { if (!IsClosed) { if (active) StackSeq = ++core.StackCounter; OnWindowActivationChanged(active, core.Root); MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive"); RunObservers(_activationObservers); } });
+        platformWindow.OnMoved = () => core.Batch(() => { if (!IsClosed) RunObservers(_boundsObservers); });
         platformWindow.OnResize = (size, scale) => core.Batch(() => { if (IsClosed) return; _viewport = size; _scale = scale; MarkDirty(InvalidationKind.Resize, null, $"{size.Width}x{size.Height}@{scale}"); RunObservers(_boundsObservers); });
         platformWindow.OnShouldClose = () => core.Batch(() => _shouldClose?.Invoke(this, core.Root) ?? true);
         platformWindow.OnClose = () => core.Batch(() => CloseInternal(fromPlatform: true));
@@ -61,6 +64,7 @@ public sealed partial class Window
 
     internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
     {
+        core.CheckThread("OpenWindow");
         var pw = core.Platform.OpenWindow(options);
         var window = new Window(core, pw, new WindowId(core.NextWindowId()));
         window._scene.ClearColor = options.BackgroundColor;
@@ -79,6 +83,7 @@ public sealed partial class Window
     }
 
     // ---------------- properties ----------------
+    /// <summary>Id of the window.</summary>
     public WindowId Id { get; }
     /// <summary>Type-erased handle of this window (GPUI: window.window_handle()).</summary>
     public AnyWindowHandle Handle { get; private set; }
@@ -92,8 +97,11 @@ public sealed partial class Window
     public float ScaleFactor => _scale;
     /// <summary>Size of 1 rem in logical px (default 16).</summary>
     public float RemSize { get; set; } = 16;
+    /// <summary>The app-wide text system.</summary>
     public TextSystem TextSystem => _core.TextSystem;
+    /// <summary>True when the window is the key (active) window.</summary>
     public bool IsActive => PlatformWindow.IsActive;
+    /// <summary>True after the window was closed.</summary>
     public bool IsClosed { get; private set; }
     /// <summary>Whether a redraw is pending.</summary>
     public bool IsDirty => _dirty;
@@ -122,7 +130,7 @@ public sealed partial class Window
     public void Resize(Size contentSize) => PlatformWindow.Resize(contentSize);
     /// <summary>Whether the window is the active (key) window (GPUI: is_window_active).</summary>
     public bool IsWindowActive => IsActive;
-    /// <summary>Content bounds in logical px, origin at the content top-left (GPUI: window.bounds() size; Gpx does not expose screen position yet).</summary>
+    /// <summary>Content bounds in logical px, origin at the content top-left (layout space). For the position on screen use <see cref="ScreenBounds"/>.</summary>
     public Bounds Bounds => new(new Point(0, 0), _viewport);
 
     readonly List<SubEntry> _boundsObservers = new(), _activationObservers = new();
@@ -208,8 +216,8 @@ public sealed partial class Window
         for (int i = OwnedEntities.Count - 1; i >= 0; i--)
             if (i < OwnedEntities.Count) _core.ReleaseEntity(OwnedEntities[i]);
         OwnedEntities.Clear();
-        _renderedState.Clear(); _nextState.Clear();
-        _boundsObservers.Clear(); _activationObservers.Clear();
+        DropElementStates(_renderedState); DropElementStates(_nextState);
+        _boundsObservers.Clear(); _activationObservers.Clear(); _appearanceObservers.Clear();
         SurfacesClose();
         if (!fromPlatform) PlatformWindow.Close();
         PlatformWindow.Dispose();
@@ -281,7 +289,7 @@ public sealed partial class Window
                 ViewsBeginFrame();
                 _phase = FramePhase.Layout;
                 root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
-                Diagnostics.LayoutPasses++;
+                if (_layout.LastComputeReused) Diagnostics.LayoutReuses++; else Diagnostics.LayoutPasses++;
                 InspectorLayoutDone();
                 _layoutNodeMark = _layout.NodeCount;
                 _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
@@ -302,7 +310,7 @@ public sealed partial class Window
 
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
                 (_renderedState, _nextState) = (_nextState, _renderedState);
-                _nextState.Clear();
+                DropElementStates(_nextState);
                 Diagnostics.ElementStates = _renderedState.Count;
                 (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
                 _core.TextSystem.FinishFrame();
@@ -351,9 +359,9 @@ public sealed partial class Window
                 // Only states touched during the last full frame's layout phase are carried over; states of elements created
                 // in prepaint/paint (list rows scrolled out of view) are dropped, so long paint-only scrolls stay bounded.
                 foreach (var key in _layoutPhaseStateKeys)
-                    if (!_nextState.ContainsKey(key) && _renderedState.TryGetValue(key, out var kept)) _nextState[key] = kept;
+                    if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
                 (_renderedState, _nextState) = (_nextState, _renderedState);
-                _nextState.Clear();
+                DropElementStates(_nextState);
                 Diagnostics.ElementStates = _renderedState.Count;
                 _renderedEntities.UnionWith(_nextRenderedEntities);
                 _nextRenderedEntities.Clear();
@@ -373,6 +381,14 @@ public sealed partial class Window
     public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx) => _layout.RequestLayout(style, RemSize, children);
     /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure) => _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
+    /// <summary>
+    /// Like RequestMeasuredLayout, with a reuse key (Gpx extension). Equal keys (Equals) in consecutive frames promise equal measure
+    /// results for equal constraints; when the whole layout tree of a full frame matches the previous frame (styles, children,
+    /// keys, viewport), Gpx reuses the previous layout instead of running the layout pass, and measure is not called. Elements
+    /// must then get what measure would have computed some other way (Text reshapes in prepaint). Without a key the frame
+    /// always runs layout.
+    /// </summary>
+    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure, object reuseKey) => _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
     /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
     public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
     {
@@ -410,6 +426,7 @@ public sealed partial class Window
         var (result, state) = f(current, this);
         _nextState[key] = state;
         if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
+        _stateCapture?.Add(key);
         return result;
     }
 
@@ -423,7 +440,9 @@ public sealed partial class Window
     // ---------------- offsets, masks, styles ----------------
     /// <summary>Offset added to layout bounds during prepaint (scrolling, absolute placement).</summary>
     public Point ElementOffset => _offsetStack.Count > 0 ? _offsetStack[^1] : Point.Zero;
+    /// <summary>Runs f with the element offset moved by offset (relative to the current one).</summary>
     public void WithElementOffset(Point offset, Action f) => WithAbsoluteElementOffset(ElementOffset + offset, f);
+    /// <summary>Runs f with the element offset set to offset.</summary>
     public void WithAbsoluteElementOffset(Point offset, Action f)
     {
         _offsetStack.Add(offset);
@@ -454,6 +473,7 @@ public sealed partial class Window
         _textStyleStack.Add(style);
         try { f(); } finally { _textStyleStack.RemoveAt(_textStyleStack.Count - 1); }
     }
+    /// <summary>Runs f with the text style refined by style for the elements inside.</summary>
     public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
     {
         R r = default!; WithTextStyle(style, () => { r = f(); }); return r;
@@ -464,6 +484,7 @@ public sealed partial class Window
 
     /// <summary>Current element opacity (product of ancestors' opacity).</summary>
     public float ElementOpacity => _opacityStack.Count > 0 ? _opacityStack[^1] : 1f;
+    /// <summary>Runs f with the paint opacity multiplied by opacity (null leaves it unchanged).</summary>
     public void WithElementOpacity(float? opacity, Action f)
     {
         if (opacity is not { } o) { f(); return; }
@@ -474,7 +495,13 @@ public sealed partial class Window
     // ---------------- paint APIs (emit device-pixel primitives) ----------------
     Bounds DeviceMask => ContentMask.Scale(_scale);
     Rgba Fade(Rgba c) { var o = ElementOpacity; return o >= 1 ? c : c with { A = c.A * o }; }
-    Background Fade(Background b) { var o = ElementOpacity; return o >= 1 ? b : b with { Color0 = b.Color0 with { A = b.Color0.A * o }, Color1 = b.Color1 with { A = b.Color1.A * o } }; }
+    // Device form of a background: element opacity applied, pattern sizes (Stop0/Stop1 of PatternSlash/Checkerboard) scaled to device px.
+    Background Fade(Background b)
+    {
+        if (b.IsPattern && _scale != 1) b = b with { Stop0 = b.Stop0 * _scale, Stop1 = b.Stop1 * _scale };
+        var o = ElementOpacity;
+        return o >= 1 ? b : b with { Color0 = b.Color0 with { A = b.Color0.A * o }, Color1 = b.Color1 with { A = b.Color1.A * o } };
+    }
 
     /// <summary>Paints a rounded rectangle with optional border.</summary>
     public void PaintQuad(PaintQuad q)
@@ -491,11 +518,27 @@ public sealed partial class Window
         });
     }
 
+    /// <summary>
+    /// Fills a path (PARITY 2.13; GPUI: paint_path) with color, clipped to the current content mask, with the current element
+    /// opacity. Call from paint. Non-zero winding fill; see <see cref="PathBuilder"/>.
+    /// </summary>
+    public void PaintPath(PathBuilder path, Background color)
+    {
+        if (_phase != FramePhase.Paint)
+            throw new InvalidOperationException($"Window.PaintPath was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
+        var src = path.Vertices;
+        if (src.Count < 3) return;
+        Span<PathVertex> buf = src.Count <= 1024 ? stackalloc PathVertex[src.Count] : new PathVertex[src.Count];
+        for (int i = 0; i < src.Count; i++) buf[i] = new PathVertex(new Point(src[i].Xy.X * _scale, src[i].Xy.Y * _scale), src[i].St);
+        _scene.Insert(new PathPrimitive { ContentMask = DeviceMask, Color = Fade(color) }, buf);
+    }
+
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         foreach (var s in shadows)
         {
+            if (s.Inset) continue; // painted after the background by PaintInsetShadows
             var b = bounds.Offset(s.Offset);
             b = new Bounds(b.Left - s.SpreadRadius, b.Top - s.SpreadRadius, MathF.Max(0, b.Width + 2 * s.SpreadRadius), MathF.Max(0, b.Height + 2 * s.SpreadRadius));
             _scene.Insert(new Shadow
@@ -505,6 +548,33 @@ public sealed partial class Window
                 BlurRadius = s.BlurRadius * _scale,
                 ContentMask = DeviceMask,
                 Color = Fade(s.Color),
+            });
+        }
+    }
+
+    /// <summary>
+    /// Paints the inset entries of shadows inside the rounded rect bounds/cornerRadii (GPUI: paint_inset_shadows; S #7). Call it after the
+    /// element's background and before its children and border. Drop (non-inset) entries are ignored here. The hole is bounds offset by the
+    /// shadow offset and shrunk by its spread; its radii shrink by the spread (never below 0). Each shadow is one <see cref="InsetShadow"/>.
+    /// </summary>
+    public void PaintInsetShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
+    {
+        foreach (var s in shadows)
+        {
+            if (!s.Inset || s.Color.A <= 0) continue;
+            var h = bounds.Offset(s.Offset);
+            h = new Bounds(h.Left + s.SpreadRadius, h.Top + s.SpreadRadius, MathF.Max(0, h.Width - 2 * s.SpreadRadius), MathF.Max(0, h.Height - 2 * s.SpreadRadius));
+            var hr = new Corners(MathF.Max(0, cornerRadii.TopLeft - s.SpreadRadius), MathF.Max(0, cornerRadii.TopRight - s.SpreadRadius),
+                MathF.Max(0, cornerRadii.BottomRight - s.SpreadRadius), MathF.Max(0, cornerRadii.BottomLeft - s.SpreadRadius));
+            _scene.Insert(new InsetShadow
+            {
+                Bounds = bounds.Scale(_scale),
+                CornerRadii = cornerRadii.Scale(_scale),
+                BlurRadius = s.BlurRadius * _scale,
+                ContentMask = DeviceMask,
+                Color = Fade(s.Color),
+                HoleBounds = h.Scale(_scale),
+                HoleCornerRadii = hr.Scale(_scale),
             });
         }
     }
@@ -601,6 +671,9 @@ public sealed partial class WindowDiagnostics
     public long RenderPasses { get; internal set; }
     /// <summary>Times the window's layout tree was computed from scratch.</summary>
     public long LayoutPasses { get; internal set; }
+    /// <summary>Full frames whose layout tree matched the previous frame, so the previous layout was reused instead of a layout
+    /// pass (Gpx extension; only trees whose measured nodes all pass a reuse key, see Window.RequestMeasuredLayout).</summary>
+    public long LayoutReuses { get; internal set; }
     /// <summary>Times prepaint + paint ran (every frame).</summary>
     public long PaintPasses { get; internal set; }
     /// <summary>Frames that reused the previous layout.</summary>
@@ -610,6 +683,7 @@ public sealed partial class WindowDiagnostics
     /// <summary>Element states (WithElementState entries) kept after the last frame. Bounded by what is on screen: states of
     /// elements not drawn in a frame are dropped (DX12: a 100k-row list keeps only visible rows' state).</summary>
     public int ElementStates { get; internal set; }
+    /// <inheritdoc/>
     public override string ToString() => $"frames={Frames} render={RenderPasses} layout={LayoutPasses} paint={PaintPasses} paintOnly={PaintOnlyFrames} nodes={LayoutNodes}";
 }
 
@@ -635,7 +709,9 @@ public class AnyWindowHandle
     }
     /// <summary>Runs f with the window; see <see cref="Update{R}"/>.</summary>
     public void Update(App cx, Action<Window, App> f) => Update<bool>(cx, (w, c) => { f(w, c); return true; });
+    /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is AnyWindowHandle h && h.Window == Window;
+    /// <inheritdoc/>
     public override int GetHashCode() => Window.GetHashCode();
 }
 
@@ -643,6 +719,7 @@ public class AnyWindowHandle
 public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V>
 {
     internal WindowHandle(Window window, Entity<V> root) : base(window) { RootView = root; }
+    /// <summary>The root view of the window.</summary>
     public Entity<V> RootView { get; }
     /// <summary>Updates the root view with access to the window.</summary>
     public R Update<R>(App cx, Func<V, Window, Context<V>, R> f)
@@ -650,6 +727,8 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
         if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen before updating it.");
         return RootView.Update(cx, (v, c) => f(v, Window, c));
     }
+    /// <summary>Updates the root view with the window and a context for it.</summary>
     public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });
+    /// <summary>Reads the root view.</summary>
     public V Read(App cx) => RootView.Read(cx);
 }

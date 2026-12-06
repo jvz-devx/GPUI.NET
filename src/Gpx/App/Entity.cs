@@ -6,6 +6,7 @@ namespace Gpx;
 /// <summary>Unique id of an entity within an application.</summary>
 public readonly record struct EntityId(ulong Value)
 {
+    /// <inheritdoc/>
     public override string ToString() => $"EntityId({Value})";
 }
 
@@ -29,6 +30,7 @@ public abstract class AnyEntity
     /// <summary>Releases this entity now: it and the entities it owns are released (reverse creation order) and their
     /// OnRelease callbacks run after the current outermost update completes.</summary>
     public void Release(App cx) => cx.Core.ReleaseEntity(Slot);
+    /// <inheritdoc/>
     public override string ToString() => $"{EntityType.Name}#{Id.Value}";
 }
 
@@ -41,6 +43,7 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 {
     internal Entity(EntitySlot slot) : base(slot) { }
 
+    /// <inheritdoc/>
     public override Type EntityType => typeof(T);
 
     /// <summary>Returns the entity's state. Throws if released or currently being updated.</summary>
@@ -97,11 +100,13 @@ public sealed class WeakEntity<T> where T : class
 {
     readonly Entity<T> _entity;
     internal WeakEntity(Entity<T> entity) { _entity = entity; }
+    /// <summary>Id of the entity.</summary>
     public EntityId Id => _entity.Id;
     /// <summary>The strong handle, or null when the entity was released.</summary>
     public Entity<T>? Upgrade() => _entity.IsReleased ? null : _entity;
     /// <summary>Updates the entity; throws <see cref="EntityReleasedException"/> if it was released.</summary>
     public R Update<R>(App cx, Func<T, Context<T>, R> f) => (Upgrade() ?? throw Released()).Update(cx, f);
+    /// <summary>Updates the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
     public void Update(App cx, Action<T, Context<T>> f) => (Upgrade() ?? throw Released()).Update(cx, f);
     /// <summary>Updates the entity if it is still alive. Returns false if it was released.</summary>
     public bool TryUpdate(App cx, Action<T, Context<T>> f)
@@ -109,6 +114,7 @@ public sealed class WeakEntity<T> where T : class
         var e = Upgrade(); if (e is null) return false;
         e.Update(cx, f); return true;
     }
+    /// <summary>Reads the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
     public R Read<R>(App cx, Func<T, App, R> f) => (Upgrade() ?? throw Released()).Read(cx, f);
     EntityReleasedException Released() => AppCore.ReleasedError(_entity.Slot);
 }

@@ -59,7 +59,8 @@ void* gpx_gpu_create(void) {
         NSString* names[GPX_PRIM_KINDS][2] = {
             {@"shadow_vertex", @"shadow_fragment"}, {@"quad_vertex", @"quad_fragment"},
             {@"underline_vertex", @"underline_fragment"}, {@"mono_vertex", @"mono_fragment"},
-            {@"poly_vertex", @"poly_fragment"}, {@"surface_vertex", @"surface_fragment"}};
+            {@"poly_vertex", @"poly_fragment"}, {@"surface_vertex", @"surface_fragment"}, {@"path_vertex", @"path_fragment"},
+            {@"inset_shadow_vertex", @"inset_shadow_fragment"}};
         NSMutableArray* pipes = [NSMutableArray array];
         for (int i = 0; i < GPX_PRIM_KINDS; i++) {
             MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
@@ -80,6 +81,22 @@ void* gpx_gpu_create(void) {
             [pipes addObject:ps];
         }
         gpu.pipelines = pipes;
+        {
+            // Winding accumulation: additive, no culling, 4 samples per pixel (curve edges are tested per sample).
+            MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
+            d.vertexFunction = [lib newFunctionWithName:@"path_raster_vertex"];
+            d.fragmentFunction = [lib newFunctionWithName:@"path_raster_fragment"];
+            d.rasterSampleCount = 4;
+            MTLRenderPipelineColorAttachmentDescriptor* c = d.colorAttachments[0];
+            c.pixelFormat = MTLPixelFormatR16Float;
+            c.blendingEnabled = YES;
+            c.rgbBlendOperation = MTLBlendOperationAdd; c.alphaBlendOperation = MTLBlendOperationAdd;
+            c.sourceRGBBlendFactor = MTLBlendFactorOne; c.sourceAlphaBlendFactor = MTLBlendFactorOne;
+            c.destinationRGBBlendFactor = MTLBlendFactorOne; c.destinationAlphaBlendFactor = MTLBlendFactorOne;
+            NSError* err = nil;
+            gpu.pathRaster = [device newRenderPipelineStateWithDescriptor:d error:&err];
+            if (!gpu.pathRaster) { NSLog(@"gpx: path raster pipeline failed: %@", err); return NULL; }
+        }
         gpu.monoTextures = [NSMutableArray array];
         gpu.polyTextures = [NSMutableArray array];
         GPX_COUNT(gpu_contexts_live, 1);
@@ -139,22 +156,28 @@ int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind) {
 
 GpxFrameLayout gpx_frame_layout(const GpxFrame* f) {
     GpxFrameLayout l = {0};
-    int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count};
+    int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count,
+                                      f->paths ? f->path_count : 0, f->inset_shadows ? f->inset_shadow_count : 0};
     size_t off = 0;
     for (int k = 0; k < GPX_PRIM_KINDS; k++) {
         l.offsets[k] = off;
-        off += (size_t)counts[k] * gpx_prim_stride(k);
+        l.counts[k] = MAX(counts[k], 0);
+        off += (size_t)l.counts[k] * gpx_prim_stride(k);
         off = (off + 255) & ~(size_t)255;
     }
+    l.vertex_offset = off;
+    l.vertex_count = f->path_vertices && l.counts[GPX_PRIM_PATH] > 0 ? MAX(f->path_vertex_count, 0) : 0;
+    off += (size_t)l.vertex_count * GPX_SIZEOF_PATH_VERTEX;
+    off = (off + 255) & ~(size_t)255;
     l.total = off > 0 ? off : 256;
     return l;
 }
 
 void gpx_frame_copy(const GpxFrame* f, const GpxFrameLayout* l, uint8_t* dst) {
-    const void* src[GPX_PRIM_KINDS] = {f->shadows, f->quads, f->underlines, f->monos, f->polys, f->surfaces};
-    int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count};
+    const void* src[GPX_PRIM_KINDS] = {f->shadows, f->quads, f->underlines, f->monos, f->polys, f->surfaces, f->paths, f->inset_shadows};
     for (int k = 0; k < GPX_PRIM_KINDS; k++)
-        if (counts[k] > 0 && src[k]) memcpy(dst + l->offsets[k], src[k], (size_t)counts[k] * gpx_prim_stride(k));
+        if (l->counts[k] > 0 && src[k]) memcpy(dst + l->offsets[k], src[k], (size_t)l->counts[k] * gpx_prim_stride(k));
+    if (l->vertex_count > 0) memcpy(dst + l->vertex_offset, f->path_vertices, (size_t)l->vertex_count * GPX_SIZEOF_PATH_VERTEX);
 }
 
 MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]) {
@@ -167,8 +190,77 @@ MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]) {
     return pass;
 }
 
+// ------------------------------------------------------------------------------------------------ paths (PARITY 2.13)
+// GPUI reference: crates/gpui/src/platform/mac/metal_renderer.rs (paths rasterized to an intermediate texture, then drawn
+// as sprites at their paint order). This is an independent design: winding numbers instead of colors, one shelf-packed
+// region per path so overlapping paths never mix, and the non-zero rule applied per sample in the composite shader.
+typedef struct { float dst[4]; float atlas[2]; float pad[2]; GBounds bounds, mask; GBackground bg; } GPathInst;
+_Static_assert(sizeof(GPathInst) == 112, "path instance size");
+typedef struct { float off[2]; float size[2]; uint32_t base, pad[3]; } GPathRasterUniforms;
+
+@implementation GpxPathPass
+@end
+
+GpxPathPass* gpx_paths_prepass(GpxGpu* gpu, id<MTLCommandBuffer> cb, id<MTLBuffer> buf, const GpxFrameLayout* l, int32_t width, int32_t height) {
+    int32_t n = l->counts[GPX_PRIM_PATH];
+    if (n <= 0 || !gpu.pathRaster) return nil;
+    const GPath* paths = (const GPath*)((const uint8_t*)buf.contents + l->offsets[GPX_PRIM_PATH]);
+    GpxPathPass* pass = [GpxPathPass new];
+    NSMutableData* instData = [NSMutableData dataWithLength:(size_t)n * sizeof(GPathInst)];
+    GPathInst* inst = (GPathInst*)instData.mutableBytes;
+    const int32_t maxDim = 16384;
+    int32_t atlasW = MIN(MAX(width, 1), maxDim), x = 0, y = 0, shelf = 0;
+    for (int32_t i = 0; i < n; i++) {
+        GPath p = paths[i];   // one copy: buf may be write-combined memory
+        if (p.vcount < 3 || p.vstart < 0 || (int64_t)p.vstart + p.vcount > l->vertex_count) { pass.skipped++; continue; }
+        float x0 = fmaxf(fmaxf(p.bounds.x, p.mask.x), 0), y0 = fmaxf(fmaxf(p.bounds.y, p.mask.y), 0);
+        float x1 = fminf(fminf(p.bounds.x + p.bounds.w, p.mask.x + p.mask.w), (float)width);
+        float y1 = fminf(fminf(p.bounds.y + p.bounds.h, p.mask.y + p.mask.h), (float)height);
+        int32_t ix0 = (int32_t)floorf(x0), iy0 = (int32_t)floorf(y0), ix1 = (int32_t)ceilf(x1), iy1 = (int32_t)ceilf(y1);
+        int32_t rw = ix1 - ix0, rh = iy1 - iy0;
+        if (rw <= 0 || rh <= 0) continue;                     // fully clipped: nothing to draw
+        if (x + rw > atlasW) { y += shelf; x = 0; shelf = 0; }
+        if (rw > atlasW || y + rh > maxDim) { pass.skipped++; continue; }
+        inst[i] = (GPathInst){{(float)ix0, (float)iy0, (float)rw, (float)rh}, {(float)x, (float)y}, {0, 0}, p.bounds, p.mask, p.bg};
+        x += rw; shelf = MAX(shelf, rh);
+    }
+    int32_t atlasH = y + shelf;
+    pass.instances = [gpu.device newBufferWithBytes:instData.bytes length:instData.length options:MTLResourceStorageModeShared];
+    if (atlasH <= 0) return pass;
+    MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
+        width:(NSUInteger)atlasW height:(NSUInteger)atlasH mipmapped:NO];
+    d.textureType = MTLTextureType2DMultisample;
+    d.sampleCount = 4;
+    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    d.storageMode = MTLStorageModePrivate;
+    pass.coverage = [gpu.device newTextureWithDescriptor:d];
+    MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    rp.colorAttachments[0].texture = pass.coverage;
+    rp.colorAttachments[0].loadAction = MTLLoadActionClear;
+    rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+    rp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
+    id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
+    enc.label = @"gpx paths";
+    [enc setRenderPipelineState:gpu.pathRaster];
+    [enc setViewport:(MTLViewport){0, 0, (double)atlasW, (double)atlasH, 0, 1}];
+    [enc setVertexBuffer:buf offset:l->vertex_offset atIndex:0];
+    for (int32_t i = 0; i < n; i++) {
+        const GPathInst* pi = &inst[i];
+        if (pi->dst[2] <= 0) continue;
+        GPath p = paths[i];
+        GPathRasterUniforms u = {{pi->atlas[0] - pi->dst[0], pi->atlas[1] - pi->dst[1]}, {(float)atlasW, (float)atlasH}, (uint32_t)p.vstart, {0, 0, 0}};
+        [enc setScissorRect:(MTLScissorRect){(NSUInteger)pi->atlas[0], (NSUInteger)pi->atlas[1], (NSUInteger)pi->dst[2], (NSUInteger)pi->dst[3]}];
+        [enc setVertexBytes:&u length:sizeof(u) atIndex:1];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:(NSUInteger)p.vstart vertexCount:(NSUInteger)(p.vcount - p.vcount % 3)];
+        pass.drawn++;
+    }
+    [enc endEncoding];
+    return pass;
+}
+
 void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer> buf, const GpxFrameLayout* layout,
-                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces) {
+                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces,
+                      GpxPathPass* paths) {
     GpxUniforms u = {{(float)width, (float)height}, {1, 1}};
     [enc setViewport:(MTLViewport){0, 0, (double)width, (double)height, 0, 1}];
     int lastKind = -1;
@@ -191,6 +283,17 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
                 [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:1];
                 GPX_COUNT(surface_sprites_drawn, 1);
             }
+            continue;
+        }
+        if (b->kind == GPX_PRIM_PATH) {
+            if (!paths.coverage || b->start < 0 || b->start + b->count > layout->counts[GPX_PRIM_PATH]) continue;
+            if (lastKind != GPX_PRIM_PATH) { [enc setRenderPipelineState:gpu.pipelines[GPX_PRIM_PATH]]; lastKind = GPX_PRIM_PATH; }
+            size_t off = (size_t)b->start * sizeof(GPathInst);
+            [enc setVertexBuffer:paths.instances offset:off atIndex:0];
+            [enc setFragmentBuffer:paths.instances offset:off atIndex:0];
+            [enc setFragmentTexture:paths.coverage atIndex:0];
+            [enc setVertexBytes:&u length:sizeof(u) atIndex:1];
+            [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:(NSUInteger)b->count];
             continue;
         }
         if (b->kind != lastKind) { [enc setRenderPipelineState:gpu.pipelines[(NSUInteger)b->kind]]; lastKind = b->kind; }
@@ -240,9 +343,10 @@ int32_t gpx_gpu_render_offscreen(void* gpu, const GpxFrame* frame, uint8_t* out_
         size_t stride = (size_t)frame->width * 4;
         id<MTLBuffer> readback = [g.device newBufferWithLength:stride * (size_t)frame->height options:MTLResourceStorageModeShared];
         id<MTLCommandBuffer> cb = [g.queue commandBuffer];
+        GpxPathPass* paths = gpx_paths_prepass(g, cb, buf, &layout, frame->width, frame->height);
         id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:gpx_pass(target, frame->clear)];
         gpx_encode_frame(g, enc, buf, &layout, frame->batches, frame->batch_count, frame->width, frame->height,
-                         (__bridge GpxSurfaceHost*)frame->surface_host);
+                         (__bridge GpxSurfaceHost*)frame->surface_host, paths);
         [enc endEncoding];
         id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
         [blit copyFromTexture:target sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)

@@ -17,14 +17,19 @@ public sealed class KeyContext
 {
     readonly List<ContextEntry> _entries = [];
 
+    /// <summary>An empty context.</summary>
     public KeyContext() { }
+    /// <summary>Parses identifiers and key=value pairs, e.g. "Editor mode=full".</summary>
     public KeyContext(string source) { ParseInto(source, this); }
 
+    /// <summary>Identifiers (Value null) and key=value pairs in order.</summary>
     public IReadOnlyList<ContextEntry> Entries => _entries;
+    /// <summary>True when the context has no entries.</summary>
     public bool IsEmpty => _entries.Count == 0;
 
     /// <summary>Parses whitespace-separated identifiers and key=value pairs: <c>"Editor mode = full"</c>.</summary>
     public static KeyContext Parse(string source) => new(source);
+    /// <summary>Parses a context from text (same as the string constructor).</summary>
     public static implicit operator KeyContext(string source) => new(source);
 
     static void ParseInto(string source, KeyContext ctx)
@@ -58,13 +63,18 @@ public sealed class KeyContext
     public KeyContext Add(string identifier) { if (!Contains(identifier)) _entries.Add(new(identifier, null)); return this; }
     /// <summary>Sets key=value unless the key already exists.</summary>
     public KeyContext Set(string key, string value) { if (!Contains(key)) _entries.Add(new(key, value)); return this; }
+    /// <summary>True when the context has the identifier or key.</summary>
     public bool Contains(string key) { foreach (var e in _entries) if (e.Key == key) return true; return false; }
+    /// <summary>The value of key (null for a bare identifier or when missing).</summary>
     public string? Get(string key) { foreach (var e in _entries) if (e.Key == key) return e.Value; return null; }
+    /// <summary>Adds entries of other whose keys are not present yet.</summary>
     public void Extend(KeyContext other) { foreach (var e in other._entries) if (!Contains(e.Key)) _entries.Add(e); }
+    /// <summary>Removes every entry.</summary>
     public void Clear() => _entries.Clear();
     /// <summary>The first identifier entry (usually the component name).</summary>
     public ContextEntry? Primary { get { foreach (var e in _entries) if (e.Value is null) return e; return null; } }
 
+    /// <summary>Text form, e.g. "Editor mode=full".</summary>
     public override string ToString()
     {
         var sb = new StringBuilder();
@@ -77,7 +87,9 @@ public sealed class KeyContext
         return sb.ToString();
     }
 
+    /// <summary>Equal when both have the same entries in the same order.</summary>
     public override bool Equals(object? obj) => obj is KeyContext o && _entries.SequenceEqual(o._entries);
+    /// <summary>Hash over the entries.</summary>
     public override int GetHashCode() { var h = new HashCode(); foreach (var e in _entries) h.Add(e); return h.ToHashCode(); }
 }
 
@@ -88,13 +100,20 @@ public sealed class KeyContext
 /// </summary>
 public abstract record KeyBindingContextPredicate
 {
-    public sealed record Identifier(string Name) : KeyBindingContextPredicate { public override string ToString() => Name; }
-    public sealed record Equal(string Key, string Value) : KeyBindingContextPredicate { public override string ToString() => $"{Key} == {Value}"; }
-    public sealed record NotEqual(string Key, string Value) : KeyBindingContextPredicate { public override string ToString() => $"{Key} != {Value}"; }
-    public sealed record Descendant(KeyBindingContextPredicate Parent, KeyBindingContextPredicate Child) : KeyBindingContextPredicate { public override string ToString() => $"{WrapOp(Parent)} > {WrapOp(Child)}"; }
-    public sealed record Not(KeyBindingContextPredicate Inner) : KeyBindingContextPredicate { public override string ToString() => Inner is Identifier ? $"!{Inner}" : $"!({Inner})"; }
-    public sealed record And(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { public override string ToString() => $"{Wrap(Left, this)} && {Wrap(Right, this)}"; }
-    public sealed record Or(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { public override string ToString() => $"{Wrap(Left, this)} || {Wrap(Right, this)}"; }
+    /// <summary>Matches a context that has the identifier.</summary>
+    public sealed record Identifier(string Name) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => Name; }
+    /// <summary>Matches when key has this value ("mode == full").</summary>
+    public sealed record Equal(string Key, string Value) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => $"{Key} == {Value}"; }
+    /// <summary>Matches when key is missing or has another value.</summary>
+    public sealed record NotEqual(string Key, string Value) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => $"{Key} != {Value}"; }
+    /// <summary>Matches when Child matches at some level below a level where Parent matches ("Workspace > Editor").</summary>
+    public sealed record Descendant(KeyBindingContextPredicate Parent, KeyBindingContextPredicate Child) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => $"{WrapOp(Parent)} > {WrapOp(Child)}"; }
+    /// <summary>Negation ("!Editor").</summary>
+    public sealed record Not(KeyBindingContextPredicate Inner) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => Inner is Identifier ? $"!{Inner}" : $"!({Inner})"; }
+    /// <summary>Both sides match ("a &amp;&amp; b").</summary>
+    public sealed record And(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => $"{Wrap(Left, this)} && {Wrap(Right, this)}"; }
+    /// <summary>Either side matches ("a || b").</summary>
+    public sealed record Or(KeyBindingContextPredicate Left, KeyBindingContextPredicate Right) : KeyBindingContextPredicate { /** <summary>The predicate in keymap syntax.</summary> */ public override string ToString() => $"{Wrap(Left, this)} || {Wrap(Right, this)}"; }
 
     static string Wrap(KeyBindingContextPredicate p, KeyBindingContextPredicate parent) =>
         (p is Or && parent is And) || (p is And && parent is Or) || p is Descendant ? $"({p})" : p.ToString()!;

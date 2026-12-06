@@ -58,6 +58,7 @@ public sealed partial class Window
     public bool LastInputWasKeyboard => _lastInputWasKeyboard;
     /// <summary>True when a multi-keystroke binding is waiting for more keys.</summary>
     public bool HasPendingKeystrokes => _pending is not null;
+    /// <summary>Keystrokes typed so far of a pending multi-stroke binding (empty when none).</summary>
     public IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
 
     // ---------------------------------------------------------------- frame hooks (called by B's Draw)
@@ -72,6 +73,10 @@ public sealed partial class Window
     }
 
     internal void PushDispatchNode() => _nextInput.Dispatch.PushNode();
+
+    /// <summary>Opens the system character palette (emoji and symbols); the chosen text arrives through the focused element's
+    /// text input handler like an IME commit (GPUI: Window::show_character_palette).</summary>
+    public void ShowCharacterPalette() => PlatformWindow.ShowCharacterPalette();
 
     // B's deferred-draw seam (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
     // popover's key context chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node +
@@ -145,6 +150,7 @@ public sealed partial class Window
 
     /// <summary>The drag in progress (started by an element's OnDrag), or null. Ends on the next mouse up.</summary>
     public ActiveDrag? ActiveDrag { get; internal set; }
+    /// <summary>True while a drag started by OnDrag is in progress.</summary>
     public bool HasActiveDrag => ActiveDrag is not null;
 
     readonly Dictionary<string, List<HitboxId>> _groupHitboxes = [];
@@ -304,7 +310,9 @@ public sealed partial class Window
 
     /// <summary>Routes all mouse events to this hitbox (it counts as hovered) until the next mouse up or ReleasePointer.</summary>
     public void CapturePointer(HitboxId id) => _capturedHitbox = id;
+    /// <summary>Stops routing mouse events to the captured hitbox.</summary>
     public void ReleasePointer() => _capturedHitbox = null;
+    /// <summary>Hitbox that receives mouse events until release, or null.</summary>
     public HitboxId? CapturedHitbox => _capturedHitbox;
 
     // ---------------------------------------------------------------- listener registration (paint)
@@ -318,6 +326,7 @@ public sealed partial class Window
     public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
         => _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
 
+    /// <summary>Registers a modifiers-changed listener on the current dispatch node (call during paint).</summary>
     public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener) => _nextInput.Dispatch.OnModifiersChanged(listener);
 
     /// <summary>Sets the key context of the current dispatch node (call during paint).</summary>
@@ -347,6 +356,7 @@ public sealed partial class Window
 
     /// <summary>Marks the event's default action as handled (e.g. a focusable parent should not take focus).</summary>
     public void PreventDefault() => _defaultPrevented = true;
+    /// <summary>True when a listener called PreventDefault for the current event.</summary>
     public bool DefaultPrevented => _defaultPrevented;
 
     // ---------------------------------------------------------------- dispatch entry (B wires IPlatformWindow.OnInput here)
@@ -380,6 +390,9 @@ public sealed partial class Window
             case MouseUpEvent mu: _mousePosition = mu.Position; _modifiers = mu.Modifiers; DispatchMouse(e, cx); break;
             case MouseExitEvent mx: _modifiers = mx.Modifiers; DispatchMouse(e, cx); break;
             case ScrollWheelEvent sw: _mousePosition = sw.Position; _modifiers = sw.Modifiers; DispatchMouse(e, cx); break;
+            case MousePressureEvent mp: _modifiers = mp.Modifiers; DispatchMouse(e, cx); break;
+            case PinchEvent pe: _mousePosition = pe.Position; _modifiers = pe.Modifiers; DispatchMouse(e, cx); break;
+            case FileDropEvent fd: return DispatchFileDrop(fd, cx);
             case ModifiersChangedEvent mc: _modifiers = mc.Modifiers; DispatchKey(e, cx); break;
             case KeyDownEvent kd: _modifiers = kd.Keystroke.Modifiers; DispatchKey(e, cx); break;
             case KeyUpEvent: DispatchKey(e, cx); break;

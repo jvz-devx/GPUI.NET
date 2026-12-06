@@ -56,19 +56,67 @@ vertex VOut quad_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     VOut o; o.position = ndc(p, u.viewport); o.uv = float2(0); o.inst = iid; return o;
 }
 
-static float4 quad_background(GQuad q, float2 p) {
-    if (q.bg.kind == 0u) return premul(q.bg.c0);
-    // CSS-like linear gradient: angle 0 = bottom→top, 90 = left→right.
-    float a = q.bg.angle * (M_PI_F / 180.0);
-    float2 dir = float2(sin(a), -cos(a));
-    float2 size = float2(q.bounds.w, q.bounds.h);
-    float span = abs(size.x * dir.x) + abs(size.y * dir.y);
-    float2 center = float2(q.bounds.x, q.bounds.y) + size * 0.5;
-    float t = dot(p - center, dir) / max(span, 1e-4) + 0.5;
-    float range = max(q.bg.stop1 - q.bg.stop0, 1e-5);
-    t = saturate((t - q.bg.stop0) / range);
-    return mix(premul(q.bg.c0), premul(q.bg.c1), t);
+// Oklab (Björn Ottosson's published sRGB-linear <-> Oklab matrices), used by BackgroundKind.LinearGradientOklab.
+static float3 srgb_to_linear(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+static float3 linear_to_srgb(float3 c) { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
+static float3 to_oklab(float3 srgb) {
+    float3 c = srgb_to_linear(saturate(srgb));
+    float3 lms = float3(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b,
+                        0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
+                        0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b);
+    lms = pow(max(lms, 0.0), 1.0 / 3.0);
+    return float3(0.2104542553 * lms.x + 0.7936177850 * lms.y - 0.0040720468 * lms.z,
+                  1.9779984951 * lms.x - 2.4285922050 * lms.y + 0.4505937099 * lms.z,
+                  0.0259040371 * lms.x + 0.7827717662 * lms.y - 0.8086757660 * lms.z);
 }
+static float3 from_oklab(float3 lab) {
+    float3 lms = float3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+                        lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+                        lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+    lms = lms * lms * lms;
+    float3 c = float3(4.0767416621 * lms.x - 3.3077115913 * lms.y + 0.2309699292 * lms.z,
+                      -1.2684380046 * lms.x + 2.6097574011 * lms.y - 0.3413193965 * lms.z,
+                      -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z);
+    return linear_to_srgb(saturate(c));
+}
+
+// Background kinds: 0 solid, 1 linear gradient (sRGB), 2 slash pattern (stop0 stripe width, stop1 gap, along x; stripes of constant
+// x + y), 3 checkerboard (stop0 cell, odd cells painted), 4 linear gradient interpolated in Oklab. Pattern origin = bounds top-left.
+static float4 background_at(GBackground bg, GBounds bounds, float2 p) {
+    if (bg.kind == 0u) return premul(bg.c0);
+    float2 rel = p - float2(bounds.x, bounds.y);
+    if (bg.kind == 2u) {
+        float sum = bg.stop0 + bg.stop1;
+        if (sum <= 0.0) return float4(0);
+        float period = sum * M_SQRT1_2_F, half_w = period * (bg.stop0 / sum) * 0.5;
+        float u = (rel.x + rel.y) * M_SQRT1_2_F;
+        float m = u - period * floor(u / period);
+        float d = min(m, period - m);                     // distance to the stripe centre line (px)
+        return premul(bg.c0) * saturate(half_w + 0.5 - d);
+    }
+    if (bg.kind == 3u) {
+        if (bg.stop0 <= 0.0) return float4(0);
+        float2 cell = floor(rel / bg.stop0);
+        return (int(cell.x + cell.y) & 1) != 0 ? premul(bg.c0) : float4(0);
+    }
+    // CSS-like linear gradient: angle 0 = bottom→top, 90 = left→right.
+    float a = bg.angle * (M_PI_F / 180.0);
+    float2 dir = float2(sin(a), -cos(a));
+    float2 size = float2(bounds.w, bounds.h);
+    float span = abs(size.x * dir.x) + abs(size.y * dir.y);
+    float2 center = float2(bounds.x, bounds.y) + size * 0.5;
+    float t = dot(p - center, dir) / max(span, 1e-4) + 0.5;
+    float range = max(bg.stop1 - bg.stop0, 1e-5);
+    t = saturate((t - bg.stop0) / range);
+    if (bg.kind == 4u) {
+        float3 lab = mix(to_oklab(float3(bg.c0.r, bg.c0.g, bg.c0.b)), to_oklab(float3(bg.c1.r, bg.c1.g, bg.c1.b)), t);
+        float a = mix(bg.c0.a, bg.c1.a, t);
+        return float4(from_oklab(lab) * a, a);
+    }
+    return mix(premul(bg.c0), premul(bg.c1), t);
+}
+
+static float4 quad_background(GQuad q, float2 p) { return background_at(q.bg, q.bounds, p); }
 
 fragment float4 quad_fragment(VOut in [[stage_in]], const device GQuad* quads [[buffer(0)]]) {
     GQuad q = quads[in.inst];
@@ -139,31 +187,54 @@ vertex VOut shadow_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     VOut o; o.position = ndc(p, u.viewport); o.uv = float2(0); o.inst = iid; return o;
 }
 
+// Coverage of a rounded rect blurred with a Gaussian of the given sigma (hard, antialiased edge when sigma is ~0).
+static float blurred_rrect(float2 p, float2 origin, float2 size, GCorners radii, float sigma) {
+    if (sigma < 0.05) return saturate(0.5 - rounded_rect_distance(p, origin, size, radii));
+    float2 half_size = size * 0.5;
+    float2 rel = p - (origin + half_size);
+    float radius = rel.x < 0.0 ? (rel.y < 0.0 ? radii.tl : radii.bl) : (rel.y < 0.0 ? radii.tr : radii.br);
+    radius = min(radius, min(half_size.x, half_size.y));
+    // Integrate only over rows that belong to the shape and lie within 3 sigma.
+    float lo = max(rel.y - 3.0 * sigma, -half_size.y), hi = min(rel.y + 3.0 * sigma, half_size.y);
+    float step = max(hi - lo, 0.0) / 6.0;
+    float alpha = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float y = lo + step * (float(i) + 0.5);
+        alpha += shadow_row(rel.x, y, sigma, radius, half_size) * gaussian(rel.y - y, sigma) * step;
+    }
+    return saturate(alpha);
+}
+
 fragment float4 shadow_fragment(VOut in [[stage_in]], const device GShadow* shadows [[buffer(0)]]) {
     GShadow s = shadows[in.inst];
     float2 p = in.position.xy;
     if (outside_mask(p, s.mask)) discard_fragment();
-    float2 origin = float2(s.bounds.x, s.bounds.y), size = float2(s.bounds.w, s.bounds.h);
-    float alpha;
-    float sigma = s.blur * 0.5;
-    if (sigma < 0.05) {
-        alpha = saturate(0.5 - rounded_rect_distance(p, origin, size, s.radii));
-    } else {
-        float2 half_size = size * 0.5;
-        float2 rel = p - (origin + half_size);
-        float radius = rel.x < 0.0 ? (rel.y < 0.0 ? s.radii.tl : s.radii.bl) : (rel.y < 0.0 ? s.radii.tr : s.radii.br);
-        radius = min(radius, min(half_size.x, half_size.y));
-        // Integrate only over rows that belong to the shape and lie within 3 sigma.
-        float lo = max(rel.y - 3.0 * sigma, -half_size.y), hi = min(rel.y + 3.0 * sigma, half_size.y);
-        float step = max(hi - lo, 0.0) / 6.0;
-        alpha = 0.0;
-        for (int i = 0; i < 6; i++) {
-            float y = lo + step * (float(i) + 0.5);
-            alpha += shadow_row(rel.x, y, sigma, radius, half_size) * gaussian(rel.y - y, sigma) * step;
-        }
-        alpha = saturate(alpha);
-    }
+    float alpha = blurred_rrect(p, float2(s.bounds.x, s.bounds.y), float2(s.bounds.w, s.bounds.h), s.radii, s.blur * 0.5);
     return premul(s.color) * alpha;
+}
+
+// ------------------------------------------------------------------------------------------------ inset shadows (style #7)
+// Painted inside the element's rounded rect, everywhere except a (blurred) hole: alpha = color.a × coverage(element) ×
+// (1 − blurred coverage(hole)). Same blur falloff as drop shadows. CSS box-shadow inset behaviour, upstream paint_inset_shadows.
+struct GInsetShadow { uint order; float blur; GBounds bounds; GCorners radii; GBounds mask; GColor color; GBounds hole; GCorners hole_radii; };
+
+vertex VOut inset_shadow_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                                const device GInsetShadow* s [[buffer(0)]], constant Uniforms& u [[buffer(1)]]) {
+    GInsetShadow sh = s[iid];
+    float2 p = float2(sh.bounds.x, sh.bounds.y) + corner_of(vid) * float2(sh.bounds.w, sh.bounds.h);
+    VOut o; o.position = ndc(p, u.viewport); o.uv = float2(0); o.inst = iid; return o;
+}
+
+fragment float4 inset_shadow_fragment(VOut in [[stage_in]], const device GInsetShadow* s [[buffer(0)]]) {
+    GInsetShadow sh = s[in.inst];
+    float2 p = in.position.xy;
+    if (outside_mask(p, sh.mask)) discard_fragment();
+    float element = saturate(0.5 - rounded_rect_distance(p, float2(sh.bounds.x, sh.bounds.y), float2(sh.bounds.w, sh.bounds.h), sh.radii));
+    float hole = (sh.hole.w > 0.0 && sh.hole.h > 0.0)
+        ? blurred_rrect(p, float2(sh.hole.x, sh.hole.y), float2(sh.hole.w, sh.hole.h), sh.hole_radii, sh.blur * 0.5) : 0.0;
+    float alpha = element * (1.0 - hole);
+    if (alpha <= 0.0) discard_fragment();
+    return premul(sh.color) * alpha;
 }
 
 // ------------------------------------------------------------------------------------------------ underlines
@@ -261,4 +332,64 @@ fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s 
     float4 c = tex.sample(lin, in.uv);          // straight alpha
     float a = c.a * cover;
     return float4(c.rgb * a, a);
+}
+
+
+// ------------------------------------------------------------------------------------------------ paths (PARITY 2.13)
+// Pass 1 (path_raster_*): each path's triangles go into its own region of a 4x MSAA R16Float texture. A triangle adds its
+// orientation sign (+1 when (b−a)×(c−a) > 0 in y-down device space, −1 when < 0) to every sample it covers, except where the
+// per-sample interpolated Loop-Blinn coordinates give s² − t > 0 (outside a curve). Pass 2 (path_*): one quad per path at its
+// paint order; coverage = fraction of samples whose winding is non-zero, times the Background sampled over the path bounds.
+struct GPathVertex { float2 xy; float2 st; };
+struct GPathRasterUniforms { float2 off; float2 size; uint base; uint pad0, pad1, pad2; };
+struct GPathInst { float4 dst; float2 atlas; float2 pad; GBounds bounds; GBounds mask; GBackground bg; };
+
+struct PathRasterOut {
+    float4 position [[position]];
+    float2 st [[sample_perspective]];
+    float winding [[flat]];
+};
+
+vertex PathRasterOut path_raster_vertex(uint vid [[vertex_id]], const device GPathVertex* v [[buffer(0)]],
+                                        constant GPathRasterUniforms& u [[buffer(1)]]) {
+    uint first = u.base + (vid - u.base) / 3u * 3u;
+    float2 a = v[first].xy, b = v[first + 1u].xy, c = v[first + 2u].xy;
+    float cross_z = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    PathRasterOut o;
+    o.position = ndc(v[vid].xy + u.off, u.size);
+    o.st = v[vid].st;
+    o.winding = cross_z > 0.0 ? 1.0 : (cross_z < 0.0 ? -1.0 : 0.0);
+    return o;
+}
+
+// Reading sample_id makes this run once per sample, so st (sample_perspective) is evaluated at each MSAA sample position.
+fragment float path_raster_fragment(PathRasterOut in [[stage_in]], uint sample [[sample_id]]) {
+    (void)sample;
+    if (in.st.x * in.st.x - in.st.y > 0.0) discard_fragment();
+    return in.winding;
+}
+
+struct PathOut {
+    float4 position [[position]];
+    uint inst [[flat]];
+};
+
+vertex PathOut path_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                           const device GPathInst* paths [[buffer(0)]], constant Uniforms& u [[buffer(1)]]) {
+    GPathInst pi = paths[iid];
+    float2 p = pi.dst.xy + corner_of(vid) * pi.dst.zw;
+    PathOut o; o.position = ndc(p, u.viewport); o.inst = iid; return o;
+}
+
+fragment float4 path_fragment(PathOut in [[stage_in]], const device GPathInst* paths [[buffer(0)]],
+                              texture2d_ms<float> winding [[texture(0)]]) {
+    GPathInst pi = paths[in.inst];
+    float2 p = in.position.xy;
+    if (pi.dst.z <= 0.0 || outside_mask(p, pi.mask)) discard_fragment();
+    uint2 tc = uint2(pi.atlas + floor(p - pi.dst.xy));
+    float covered = 0.0;
+    for (uint s = 0u; s < 4u; s++) covered += min(abs(winding.read(tc, s).r), 1.0);
+    covered *= 0.25;
+    if (covered <= 0.0) discard_fragment();
+    return background_at(pi.bg, pi.bounds, p) * covered;
 }

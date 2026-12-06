@@ -36,7 +36,10 @@ void gpx_trace_first_present(uint64_t commitNs, uint64_t presentedNs, const char
 #define GPX_SIZEOF_MONO 88
 #define GPX_SIZEOF_POLY 96
 #define GPX_SIZEOF_SURFACE 80
-#define GPX_PRIM_KINDS 6
+#define GPX_SIZEOF_PATH 96
+#define GPX_SIZEOF_PATH_VERTEX 16
+#define GPX_SIZEOF_INSET_SHADOW 104
+#define GPX_PRIM_KINDS 8
 
 static inline size_t gpx_prim_stride(int kind) {
     switch (kind) {
@@ -45,6 +48,8 @@ static inline size_t gpx_prim_stride(int kind) {
         case GPX_PRIM_UNDERLINE: return GPX_SIZEOF_UNDERLINE;
         case GPX_PRIM_MONO: return GPX_SIZEOF_MONO;
         case GPX_PRIM_SURFACE: return GPX_SIZEOF_SURFACE;
+        case GPX_PRIM_PATH: return GPX_SIZEOF_PATH;
+        case GPX_PRIM_INSET_SHADOW: return GPX_SIZEOF_INSET_SHADOW;
         default: return GPX_SIZEOF_POLY;
     }
 }
@@ -61,6 +66,9 @@ typedef struct { uint32_t order, wavy; GBounds bounds, mask; GColor color; float
 typedef struct { uint32_t tex_index, tex_kind, tile_id; int32_t padding; int32_t x, y, w, h; } GTile;
 typedef struct { uint32_t order, pad; GBounds bounds, mask; GColor color; GTile tile; } GMono;
 typedef struct { uint32_t order, grayscale; float opacity, pad; GBounds bounds, mask; GCorners radii; GTile tile; } GPoly;
+typedef struct { uint32_t order, pad; GBounds bounds, mask; GBackground bg; int32_t vstart, vcount; } GPath;
+typedef struct { float x, y, s, t; } GPathVertex;
+typedef struct { uint32_t order; float blur; GBounds bounds; GCorners radii; GBounds mask; GColor color; GBounds hole; GCorners hole_radii; } GInsetShadow;
 
 _Static_assert(sizeof(GpxEvent) == 120, "event size");
 _Static_assert(sizeof(GQuad) == GPX_SIZEOF_QUAD, "quad size");
@@ -68,11 +76,15 @@ _Static_assert(sizeof(GShadow) == GPX_SIZEOF_SHADOW, "shadow size");
 _Static_assert(sizeof(GUnderline) == GPX_SIZEOF_UNDERLINE, "underline size");
 _Static_assert(sizeof(GMono) == GPX_SIZEOF_MONO, "mono size");
 _Static_assert(sizeof(GPoly) == GPX_SIZEOF_POLY, "poly size");
+_Static_assert(sizeof(GPath) == GPX_SIZEOF_PATH, "path size");
+_Static_assert(sizeof(GPathVertex) == GPX_SIZEOF_PATH_VERTEX, "path vertex size");
+_Static_assert(sizeof(GInsetShadow) == GPX_SIZEOF_INSET_SHADOW, "inset shadow size");
 
 @interface GpxGpu : NSObject
 @property(nonatomic, strong) id<MTLDevice> device;
 @property(nonatomic, strong) id<MTLCommandQueue> queue;
 @property(nonatomic, strong) NSArray<id<MTLRenderPipelineState>>* pipelines;   // indexed by GPX_PRIM_*
+@property(nonatomic, strong) id<MTLRenderPipelineState> pathRaster;             // R16Float 4x MSAA winding accumulation
 @property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* monoTextures;
 @property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* polyTextures;
 @property(nonatomic, assign) BOOL libraryFromSource;
@@ -80,12 +92,21 @@ _Static_assert(sizeof(GPoly) == GPX_SIZEOF_POLY, "poly size");
 @end
 
 // Instance-data layout of one frame inside an MTLBuffer.
-typedef struct { size_t offsets[GPX_PRIM_KINDS]; size_t total; } GpxFrameLayout;
+typedef struct { size_t offsets[GPX_PRIM_KINDS]; int32_t counts[GPX_PRIM_KINDS]; size_t vertex_offset; int32_t vertex_count; size_t total; } GpxFrameLayout;
 GpxFrameLayout gpx_frame_layout(const GpxFrame* f);
 void gpx_frame_copy(const GpxFrame* f, const GpxFrameLayout* layout, uint8_t* dst);
 @class GpxSurfaceHost;
+// Paths (PARITY 2.13): a pre-pass on the same command buffer accumulates each path's winding into its own region of a 4x MSAA
+// R16Float texture; gpx_encode_frame then composites one quad per path at its paint order. nil when the frame has no paths.
+@interface GpxPathPass : NSObject
+@property(nonatomic, strong) id<MTLTexture> coverage;
+@property(nonatomic, strong) id<MTLBuffer> instances;   // GPathInst per path index
+@property(nonatomic, assign) int32_t drawn, skipped;
+@end
+GpxPathPass* gpx_paths_prepass(GpxGpu* gpu, id<MTLCommandBuffer> cb, id<MTLBuffer> buf, const GpxFrameLayout* layout, int32_t width, int32_t height);
 void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer> buf, const GpxFrameLayout* layout,
-                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces);
+                      const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces,
+                      GpxPathPass* paths);
 
 // gpx_surface.m — latest upload per surface id.
 @interface GpxSurfaceEntry : NSObject
@@ -110,3 +131,4 @@ void gpx_services_start(void);
 @class NSAppearance;
 int32_t gpx_appearance_code(NSAppearance* appearance);
 #endif
+extern int32_t g_gpx_front_regardless;   // gpx_app.m

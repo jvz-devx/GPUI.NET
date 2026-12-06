@@ -9,14 +9,23 @@ namespace Gpx;
 /// </summary>
 public interface IElementInputHandler
 {
+    /// <summary>The selected range (or caret) in UTF-16 offsets, or null when the element has no selection. ignoreDisabledInput: report it even when input is disabled.</summary>
     Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, App cx);
+    /// <summary>The IME composition (marked text) range, or null when nothing is being composed.</summary>
     Utf16Range? MarkedTextRange(Window window, App cx);
+    /// <summary>Text in range; adjustedRange receives the range actually returned (clamped to the document and grapheme boundaries).</summary>
     string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, App cx);
+    /// <summary>Replaces replacementRange (null: the marked range, else the selection) with text and ends any composition (typing, IME commit, paste).</summary>
     void ReplaceTextInRange(Utf16Range? replacementRange, string text, Window window, App cx);
+    /// <summary>Replaces range (null: marked range or selection) with newText and marks it as IME composition; newSelectedRange is relative to newText.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, App cx);
+    /// <summary>Ends the IME composition, keeping the marked text as normal text.</summary>
     void UnmarkText(Window window, App cx);
+    /// <summary>Window-space bounds of range, used to place the IME candidate window; null if unknown.</summary>
     Bounds? BoundsForRange(Utf16Range range, Window window, App cx);
+    /// <summary>UTF-16 offset of the character under point (window logical px), or null when the point is outside the text.</summary>
     int? CharacterIndexForPoint(Point point, Window window, App cx);
+    /// <summary>Whether the element currently accepts text (false for read-only fields); the platform then skips IME.</summary>
     bool AcceptsTextInput(Window window, App cx);
 }
 
@@ -26,14 +35,23 @@ public interface IElementInputHandler
 /// </summary>
 public interface IEntityInputHandler<TSelf> where TSelf : class
 {
+    /// <summary>Text in range; adjustedRange receives the range actually returned.</summary>
     string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, Context<TSelf> cx);
+    /// <summary>The selection (or caret) in UTF-16 offsets, or null.</summary>
     Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, Context<TSelf> cx);
+    /// <summary>The IME composition range, or null.</summary>
     Utf16Range? MarkedTextRange(Window window, Context<TSelf> cx);
+    /// <summary>Ends the IME composition, keeping its text.</summary>
     void UnmarkText(Window window, Context<TSelf> cx);
+    /// <summary>Replaces range (null: marked range, else the selection) with text and ends any composition.</summary>
     void ReplaceTextInRange(Utf16Range? range, string text, Window window, Context<TSelf> cx);
+    /// <summary>Replaces range with newText and marks it as IME composition; newSelectedRange is relative to newText.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TSelf> cx);
+    /// <summary>Window-space bounds of range (elementBounds is the bounds given to ElementInputHandler) for the IME candidate window.</summary>
     Bounds? BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TSelf> cx);
+    /// <summary>UTF-16 offset of the character under point (window logical px), or null.</summary>
     int? CharacterIndexForPoint(Point point, Window window, Context<TSelf> cx);
+    /// <summary>Whether the view accepts text input now (default true).</summary>
     bool AcceptsTextInput(Window window, Context<TSelf> cx) => true;
 }
 
@@ -42,26 +60,36 @@ public interface IEntityInputHandler<TSelf> where TSelf : class
 public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds) : IElementInputHandler
     where V : class, IEntityInputHandler<V>
 {
+    /// <summary>The element bounds passed to the constructor (forwarded to BoundsForRange).</summary>
     public Bounds ElementBounds => elementBounds;
 
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, App cx)
         => view.Update(cx, (v, c) => v.SelectedTextRange(ignoreDisabledInput, window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public Utf16Range? MarkedTextRange(Window window, App cx) => view.Update(cx, (v, c) => v.MarkedTextRange(window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, App cx)
     {
         var (text, adj) = view.Update(cx, (v, c) => { var t = v.TextForRange(range, out var a, window, c); return (t, a); });
         adjustedRange = adj;
         return text;
     }
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public void ReplaceTextInRange(Utf16Range? replacementRange, string text, Window window, App cx)
         => view.Update(cx, (v, c) => v.ReplaceTextInRange(replacementRange, text, window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, App cx)
         => view.Update(cx, (v, c) => v.ReplaceAndMarkTextInRange(range, newText, newSelectedRange, window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public void UnmarkText(Window window, App cx) => view.Update(cx, (v, c) => v.UnmarkText(window, c));
+    /// <summary>Forwards to the view inside view.Update, adding the element bounds.</summary>
     public Bounds? BoundsForRange(Utf16Range range, Window window, App cx)
         => view.Update(cx, (v, c) => v.BoundsForRange(range, elementBounds, window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public int? CharacterIndexForPoint(Point point, Window window, App cx)
         => view.Update(cx, (v, c) => v.CharacterIndexForPoint(point, window, c));
+    /// <summary>Forwards to the view inside view.Update.</summary>
     public bool AcceptsTextInput(Window window, App cx) => view.Update(cx, (v, c) => v.AcceptsTextInput(window, c));
 }
 

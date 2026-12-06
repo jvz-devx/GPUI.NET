@@ -1,0 +1,74 @@
+<Project>
+  <!--
+    Gpx.Renderer.Wgpu native assets (agent W). Import from any app/test project that references Gpx.Renderer.Wgpu:
+      <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
+    Native binaries come from the pinned official wgpu-native release (native/wgpu/fetch.sh, SHA-256 checked) in
+    .tools/wgpu-native/$(GpxWgpuTag)/<rid>/lib. Run native/wgpu/fetch.sh [rid] first (the build fails with that hint otherwise).
+
+    GpxWgpu (default: true when the pinned library was fetched, else false with a build message): false = do not link/copy wgpu-native at all (the managed renderer stays, WgpuRendererFactory.Supports
+    returns false at runtime and the platform falls back to its built-in renderer). Used by gx to measure size without wgpu.
+    Native AOT, macOS: static link of libwgpu_native.a (DirectPInvoke) + the frameworks it needs -> one executable.
+    Native AOT, Windows: wgpu_native.dll next to the exe by default (GpxWgpuStaticWindows=true tries the static .lib; untested).
+    JIT (dotnet build/run): copies the shared library (libwgpu_native.dylib / wgpu_native.dll / libwgpu_native.so) to the output.
+  -->
+  <PropertyGroup>
+    <GpxWgpuTag Condition="'$(GpxWgpuTag)' == ''">v29.0.1.1</GpxWgpuTag>
+    <_GpxWgpuRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../.tools/wgpu-native/$(GpxWgpuTag)/'))</_GpxWgpuRoot>
+    <_GpxWgpuRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_GpxWgpuRid>
+    <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == '' and $([MSBuild]::IsOSPlatform('OSX')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">osx-arm64</_GpxWgpuRid>
+    <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-x64</_GpxWgpuRid>
+    <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">win-arm64</_GpxWgpuRid>
+    <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</_GpxWgpuRid>
+    <_GpxWgpuRid Condition="'$(_GpxWgpuRid)' == ''">linux-x64</_GpxWgpuRid>
+    <GpxWgpuLibDir Condition="'$(GpxWgpuLibDir)' == ''">$(_GpxWgpuRoot)$(_GpxWgpuRid)/lib/</GpxWgpuLibDir>
+    <_GpxWgpuIsMac>$(_GpxWgpuRid.StartsWith('osx'))</_GpxWgpuIsMac>
+    <_GpxWgpuIsWin>$(_GpxWgpuRid.StartsWith('win'))</_GpxWgpuIsWin>
+    <_GpxWgpuShared Condition="'$(_GpxWgpuIsMac)' == 'true'">$(GpxWgpuLibDir)libwgpu_native.dylib</_GpxWgpuShared>
+    <_GpxWgpuShared Condition="'$(_GpxWgpuIsWin)' == 'true'">$(GpxWgpuLibDir)wgpu_native.dll</_GpxWgpuShared>
+    <_GpxWgpuShared Condition="'$(_GpxWgpuShared)' == ''">$(GpxWgpuLibDir)libwgpu_native.so</_GpxWgpuShared>
+    <!-- GpxWgpu defaults to true when the pinned native library is present, else false (Metal-only build + a message saying
+         how to enable it). An explicit -p:GpxWgpu=true without the library fails with the fetch.sh hint. -->
+    <_GpxWgpuDefaulted Condition="'$(GpxWgpu)' == '' and !Exists('$(_GpxWgpuShared)')">true</_GpxWgpuDefaulted>
+    <GpxWgpu Condition="'$(GpxWgpu)' == '' and Exists('$(_GpxWgpuShared)')">true</GpxWgpu>
+    <GpxWgpu Condition="'$(GpxWgpu)' == ''">false</GpxWgpu>
+    <_GpxWgpuStatic Condition="'$(PublishAot)' == 'true' and '$(_GpxWgpuIsMac)' == 'true'">true</_GpxWgpuStatic>
+    <_GpxWgpuStatic Condition="'$(PublishAot)' == 'true' and '$(_GpxWgpuIsWin)' == 'true' and '$(GpxWgpuStaticWindows)' == 'true'">true</_GpxWgpuStatic>
+    <_GpxWgpuStatic Condition="'$(_GpxWgpuStatic)' == ''">false</_GpxWgpuStatic>
+  </PropertyGroup>
+
+  <Target Name="GpxWgpuReportMissing" BeforeTargets="Build;PrepareForPublish" Condition="'$(_GpxWgpuDefaulted)' == 'true'">
+    <Message Importance="high" Text="wgpu-native $(GpxWgpuTag) for $(_GpxWgpuRid) not present: $(MSBuildProjectName) builds without it (GPX_RENDERER=wgpu unavailable). Run native/wgpu/fetch.sh $(_GpxWgpuRid) to enable." />
+  </Target>
+
+  <Target Name="GpxWgpuCheckNative" BeforeTargets="Build;PrepareForPublish" Condition="'$(GpxWgpu)' == 'true'">
+    <Error Condition="!Exists('$(_GpxWgpuShared)')"
+           Text="wgpu-native $(GpxWgpuTag) for $(_GpxWgpuRid) not found at $(GpxWgpuLibDir). Run: native/wgpu/fetch.sh $(_GpxWgpuRid)  (or build with -p:GpxWgpu=false)" />
+  </Target>
+
+  <!-- Native AOT, macOS: static link. -->
+  <ItemGroup Condition="'$(GpxWgpu)' == 'true' and '$(_GpxWgpuStatic)' == 'true' and '$(_GpxWgpuIsMac)' == 'true'">
+    <NativeLibrary Include="$(GpxWgpuLibDir)libwgpu_native.a" />
+    <DirectPInvoke Include="wgpu_native" />
+    <NativeFramework Include="Metal" />
+    <NativeFramework Include="QuartzCore" />
+    <NativeFramework Include="CoreGraphics" />
+    <NativeFramework Include="Foundation" />
+    <NativeFramework Include="CoreFoundation" />
+    <NativeFramework Include="IOSurface" />
+    <NativeFramework Include="AppKit" />
+  </ItemGroup>
+  <!-- Native AOT, Windows (opt-in, unverified): static .lib + the system libraries Rust/wgpu-hal need. -->
+  <ItemGroup Condition="'$(GpxWgpu)' == 'true' and '$(_GpxWgpuStatic)' == 'true' and '$(_GpxWgpuIsWin)' == 'true'">
+    <NativeLibrary Include="$(GpxWgpuLibDir)wgpu_native.lib" />
+    <DirectPInvoke Include="wgpu_native" />
+    <NativeLibrary Include="d3d12.lib;dxgi.lib;d3dcompiler.lib;dxguid.lib;user32.lib;gdi32.lib;opengl32.lib;ws2_32.lib;userenv.lib;bcrypt.lib;ntdll.lib;advapi32.lib;ole32.lib;oleaut32.lib;propsys.lib;runtimeobject.lib" />
+  </ItemGroup>
+  <!-- Shared library next to the app for build/run (JIT, also when PublishAot=true is set in the project), and in the publish
+       output only when it is not statically linked. -->
+  <ItemGroup Condition="'$(GpxWgpu)' == 'true'">
+    <None Include="$(_GpxWgpuShared)" Link="$([System.IO.Path]::GetFileName('$(_GpxWgpuShared)'))" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="'$(_GpxWgpuStatic)' == 'true'" />
+    <None Include="$(_GpxWgpuShared)" Link="$([System.IO.Path]::GetFileName('$(_GpxWgpuShared)'))" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(_GpxWgpuStatic)' != 'true'" />
+  </ItemGroup>
+</Project>

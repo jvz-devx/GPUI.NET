@@ -6,24 +6,30 @@ namespace Gpx;
 public readonly record struct ItemRange(int Start, int End) : IEnumerable<int>
 {
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    /// <summary>Number of items in the range.</summary>
     public int Count => Math.Max(0, End - Start);
+    /// <summary>True when the index lies in the range.</summary>
     public bool Contains(int i) => i >= Start && i < End;
+    /// <summary>Enumerates the indices in the range.</summary>
     public IEnumerator<int> GetEnumerator() { for (int i = Start; i < End; i++) yield return i; }
+    /// <inheritdoc/>
     public override string ToString() => $"{Start}..{End}";
 }
 
 /// <summary>Where ScrollToItem places the item (GPUI: ScrollStrategy).</summary>
-public enum ScrollStrategy { Top, Center, Bottom, Nearest }
+public enum ScrollStrategy { /** <summary>Item at the top of the viewport.</summary> */ Top, /** <summary>Item centered in the viewport.</summary> */ Center, /** <summary>Item at the bottom of the viewport.</summary> */ Bottom, /** <summary>Scroll as little as needed to show the item; no scroll if it is visible.</summary> */ Nearest }
 
 /// <summary>Scroll handle for a UniformList (GPUI: UniformListScrollHandle).</summary>
 public sealed class UniformListScrollHandle
 {
+    /// <summary>The underlying scroll handle (offset, max offset, child bounds).</summary>
     public ScrollHandle Base { get; } = new();
     internal (int Index, ScrollStrategy Strategy, bool Strict)? Deferred;
     /// <summary>Row height measured in the last frame.</summary>
     public float ItemHeight { get; internal set; }
     /// <summary>Rows rendered in the last frame.</summary>
     public ItemRange VisibleRange { get; internal set; }
+    /// <summary>Scroll offset (negative Y scrolls down).</summary>
     public Point Offset { get => Base.Offset; set => Base.Offset = value; }
 
     /// <summary>Scrolls so item ix is visible on the next frame. Non-strict: no scroll if already fully visible.</summary>
@@ -34,6 +40,7 @@ public sealed class UniformListScrollHandle
     public int LogicalScrollTop => ItemHeight > 0 ? (int)MathF.Floor(-Offset.Y / ItemHeight) : 0;
 }
 
+/// <summary>Per-frame layout state of a UniformList (item size, visible range).</summary>
 public sealed class UniformListState
 {
     internal Size ItemSize;
@@ -50,15 +57,20 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     readonly UniformListState _state = new();
     UniformListScrollHandle? _handle;
 
+    /// <summary>Creates a list of count rows of equal height; render is called with the visible range only.</summary>
     public UniformList(ElementId id, int count, Func<ItemRange, Window, App, IEnumerable<IIntoElement>> render)
     {
         _count = count; _render = render;
         Interactivity.ElementId = id;
         Interactivity.BaseStyle.OverflowY = Overflow.Scroll;
     }
+    /// <summary>Listeners and style of the list container.</summary>
     public Interactivity Interactivity { get; } = new();
+    /// <summary>Style of the list container.</summary>
     public StyleRefinement Style => Interactivity.BaseStyle;
+    /// <inheritdoc/>
     public override ElementId? ElementId => Interactivity.ElementId;
+    /// <summary>Number of items.</summary>
     public int ItemCount => _count;
 
     /// <summary>Connects a scroll handle (GPUI: .track_scroll(handle)).</summary>
@@ -79,6 +91,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         return el.LayoutAsRoot(avail, window, cx);
     }
 
+    /// <inheritdoc/>
     public override (LayoutId, UniformListState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var st = _state;
@@ -97,6 +110,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         return (layoutId, st);
     }
 
+    /// <inheritdoc/>
     public override UniformListState Prepaint(GlobalElementId? id, Bounds bounds, ref UniformListState state, Window window, App cx)
     {
         var st = state;
@@ -163,6 +177,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         return st;
     }
 
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref UniformListState layout, ref UniformListState state, Window window, App cx)
     {
         var st = state;

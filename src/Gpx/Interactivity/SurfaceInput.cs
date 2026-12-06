@@ -79,10 +79,11 @@ public sealed partial class Interactivity
         {
             if (phase != DispatchPhase.Bubble) return;
             bool hovered = hitbox.IsHovered(w);
-            if (hovered != state.SurfaceHovered)
+            // While a press that started inside is held, Enter/Leave wait for the release (the surface owns the drag).
+            if (hovered != state.SurfaceHovered && !state.SurfacePressed)
             {
                 state.SurfaceHovered = hovered;
-                if (!state.SurfacePressed) Emit(hovered ? SurfacePointerKind.Enter : SurfacePointerKind.Leave, e.Position, w, cx, mods: e.Modifiers);
+                Emit(hovered ? SurfacePointerKind.Enter : SurfacePointerKind.Leave, e.Position, w, cx, mods: e.Modifiers);
             }
             if (hovered || state.SurfacePressed) Emit(SurfacePointerKind.Move, e.Position, w, cx, e.PressedButton, 0, e.Modifiers);
         });

@@ -16,7 +16,7 @@ public enum GridTemplateMinSize
 public readonly record struct GridTemplate(ushort Repeat, GridTemplateMinSize MinSize = GridTemplateMinSize.Zero);
 
 /// <summary>Kind of a grid line placement.</summary>
-public enum GridPlacementKind { Auto, Line, Span }
+public enum GridPlacementKind { /** <summary>Placed by the auto-placement algorithm.</summary> */ Auto, /** <summary>At a grid line (1-based; negative counts from the end).</summary> */ Line, /** <summary>Spans a number of tracks.</summary> */ Span }
 
 /// <summary>Start or end of an item's placement (GPUI: GridPlacement): auto, a 1-based line (negative counts from the end), or a span.</summary>
 public readonly record struct GridPlacement(GridPlacementKind Kind, short Value)

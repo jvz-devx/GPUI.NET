@@ -5,14 +5,19 @@ namespace Gpx;
 public sealed class PrimitiveList<T> where T : struct
 {
     T[] _items = new T[64];
+    /// <summary>Number of items.</summary>
     public int Count { get; private set; }
+    /// <summary>Appends an item.</summary>
     public void Add(in T item)
     {
         if (Count == _items.Length) Array.Resize(ref _items, _items.Length * 2);
         _items[Count++] = item;
     }
+    /// <summary>Removes all items (keeps capacity).</summary>
     public void Clear() => Count = 0;
+    /// <summary>The items as a span.</summary>
     public Span<T> AsSpan() => _items.AsSpan(0, Count);
+    /// <summary>Item at the index, by reference.</summary>
     public ref T this[int index] => ref _items[index];
 }
 
@@ -23,13 +28,24 @@ public sealed class PrimitiveList<T> where T : struct
 public sealed class Scene
 {
     uint _nextOrder;
+    /// <summary>Shadows in insertion order.</summary>
     public PrimitiveList<Shadow> Shadows { get; } = new();
+    /// <summary>Quads in insertion order.</summary>
     public PrimitiveList<Quad> Quads { get; } = new();
+    /// <summary>Underlines in insertion order.</summary>
     public PrimitiveList<Underline> Underlines { get; } = new();
+    /// <summary>Single-color (glyph) sprites in insertion order.</summary>
     public PrimitiveList<MonochromeSprite> MonochromeSprites { get; } = new();
+    /// <summary>Full-color (emoji, image) sprites in insertion order.</summary>
     public PrimitiveList<PolychromeSprite> PolychromeSprites { get; } = new();
     /// <summary>App-produced surfaces (DX13, added by B 2026-12-06 under the lead's 23:41 pre-approval).</summary>
     public PrimitiveList<SurfaceSprite> Surfaces { get; } = new();
+    /// <summary>Filled paths in insertion order (PARITY 2.13); their triangles are in <see cref="PathVertices"/>.</summary>
+    public PrimitiveList<PathPrimitive> Paths { get; } = new();
+    /// <summary>Triangle vertices of all paths (3 per triangle, device px).</summary>
+    public PrimitiveList<PathVertex> PathVertices { get; } = new();
+    /// <summary>Inset shadows in insertion order (S #7).</summary>
+    public PrimitiveList<InsetShadow> InsetShadows { get; } = new();
     /// <summary>Device pixels per logical pixel this scene was painted at.</summary>
     public float ScaleFactor { get; set; } = 1;
     /// <summary>Viewport in device pixels.</summary>
@@ -47,30 +63,62 @@ public sealed class Scene
         foreach (var p in MonochromeSprites.AsSpan()) s.MonochromeSprites.Add(p);
         foreach (var p in PolychromeSprites.AsSpan()) s.PolychromeSprites.Add(p);
         foreach (var p in Surfaces.AsSpan()) s.Surfaces.Add(p);
+        foreach (var p in Paths.AsSpan()) s.Paths.Add(p);
+        foreach (var v in PathVertices.AsSpan()) s.PathVertices.Add(v);
+        foreach (var p in InsetShadows.AsSpan()) s.InsetShadows.Add(p);
         return s;
     }
 
-    public int PrimitiveCount => Shadows.Count + Quads.Count + Underlines.Count + MonochromeSprites.Count + PolychromeSprites.Count + Surfaces.Count;
+    /// <summary>Total number of primitives.</summary>
+    public int PrimitiveCount => Shadows.Count + Quads.Count + Underlines.Count + MonochromeSprites.Count + PolychromeSprites.Count + Surfaces.Count + Paths.Count + InsetShadows.Count;
 
+    /// <summary>Removes all primitives for the next frame.</summary>
     public void Clear()
     {
         _nextOrder = 0;
-        Shadows.Clear(); Quads.Clear(); Underlines.Clear(); MonochromeSprites.Clear(); PolychromeSprites.Clear(); Surfaces.Clear();
+        Shadows.Clear(); Quads.Clear(); Underlines.Clear(); MonochromeSprites.Clear(); PolychromeSprites.Clear(); Surfaces.Clear(); Paths.Clear(); PathVertices.Clear(); InsetShadows.Clear();
     }
 
     static bool Visible(in Bounds b, in Bounds mask) => !b.IsEmpty && b.Intersects(mask);
 
+    /// <summary>Adds a shadow (skipped when fully clipped).</summary>
     public void Insert(Shadow p) { if (!Visible(p.Bounds.Inset(Edges.All(-p.BlurRadius * 2)), p.ContentMask)) return; p.Order = _nextOrder++; Shadows.Add(p); }
+    /// <summary>Adds an inset shadow (skipped when fully clipped or transparent).</summary>
+    public void Insert(InsetShadow p) { if (p.Color.A <= 0 || !Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; InsetShadows.Add(p); }
+    /// <summary>Adds a quad (skipped when fully clipped).</summary>
     public void Insert(Quad p) { if (!Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; Quads.Add(p); }
+    /// <summary>Adds an underline (skipped when fully clipped).</summary>
     public void Insert(Underline p) { if (!Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; Underlines.Add(p); }
+    /// <summary>Adds a single-color sprite (skipped when fully clipped).</summary>
     public void Insert(MonochromeSprite p) { if (!Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; MonochromeSprites.Add(p); }
+    /// <summary>Adds a full-color sprite (skipped when fully clipped).</summary>
     public void Insert(PolychromeSprite p) { if (!Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; PolychromeSprites.Add(p); }
+    /// <summary>Adds a surface sprite (skipped when fully clipped).</summary>
     public void Insert(SurfaceSprite p) { if (!Visible(p.Bounds, p.ContentMask)) return; p.Order = _nextOrder++; Surfaces.Add(p); }
+    /// <summary>Adds a path with its triangles (count must be a multiple of 3; skipped when empty or fully clipped). Bounds is computed
+    /// from the vertices when p.Bounds is empty.</summary>
+    public void Insert(PathPrimitive p, ReadOnlySpan<PathVertex> vertices)
+    {
+        if (vertices.Length < 3) return;
+        if (vertices.Length % 3 != 0) throw new ArgumentException("path vertex count must be a multiple of 3 (triangles)", nameof(vertices));
+        if (p.Bounds.IsEmpty)
+        {
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            foreach (var v in vertices) { x0 = MathF.Min(x0, v.Xy.X); y0 = MathF.Min(y0, v.Xy.Y); x1 = MathF.Max(x1, v.Xy.X); y1 = MathF.Max(y1, v.Xy.Y); }
+            p.Bounds = new Bounds(new Point(x0, y0), new Size(x1 - x0, y1 - y0));
+        }
+        if (!Visible(p.Bounds, p.ContentMask)) return;
+        p.Order = _nextOrder++;
+        p.VertexStart = PathVertices.Count;
+        p.VertexCount = vertices.Length;
+        foreach (var v in vertices) PathVertices.Add(v);
+        Paths.Add(p);
+    }
 
     /// <summary>Merges the per-kind lists by Order into batches of consecutive same-kind (and same-texture) primitives.</summary>
     public IEnumerable<PrimitiveBatch> Batches()
     {
-        int s = 0, q = 0, u = 0, m = 0, pc = 0, sf = 0;
+        int s = 0, q = 0, u = 0, m = 0, pc = 0, sf = 0, pa = 0, ins = 0;
         while (true)
         {
             uint best = uint.MaxValue; PrimitiveKind kind = PrimitiveKind.Quad;
@@ -80,6 +128,8 @@ public sealed class Scene
             if (m < MonochromeSprites.Count && MonochromeSprites[m].Order < best) { best = MonochromeSprites[m].Order; kind = PrimitiveKind.MonochromeSprite; }
             if (pc < PolychromeSprites.Count && PolychromeSprites[pc].Order < best) { best = PolychromeSprites[pc].Order; kind = PrimitiveKind.PolychromeSprite; }
             if (sf < Surfaces.Count && Surfaces[sf].Order < best) { best = Surfaces[sf].Order; kind = PrimitiveKind.Surface; }
+            if (pa < Paths.Count && Paths[pa].Order < best) { best = Paths[pa].Order; kind = PrimitiveKind.Path; }
+            if (ins < InsetShadows.Count && InsetShadows[ins].Order < best) { best = InsetShadows[ins].Order; kind = PrimitiveKind.InsetShadow; }
             if (best == uint.MaxValue) yield break;
             // Next order owned by another kind bounds this batch.
             uint limit = uint.MaxValue;
@@ -89,10 +139,14 @@ public sealed class Scene
             if (kind != PrimitiveKind.MonochromeSprite && m < MonochromeSprites.Count) limit = Math.Min(limit, MonochromeSprites[m].Order);
             if (kind != PrimitiveKind.PolychromeSprite && pc < PolychromeSprites.Count) limit = Math.Min(limit, PolychromeSprites[pc].Order);
             if (kind != PrimitiveKind.Surface && sf < Surfaces.Count) limit = Math.Min(limit, Surfaces[sf].Order);
+            if (kind != PrimitiveKind.Path && pa < Paths.Count) limit = Math.Min(limit, Paths[pa].Order);
+            if (kind != PrimitiveKind.InsetShadow && ins < InsetShadows.Count) limit = Math.Min(limit, InsetShadows[ins].Order);
             switch (kind)
             {
                 case PrimitiveKind.Shadow: { int st = s; while (s < Shadows.Count && Shadows[s].Order < limit) s++; yield return new(kind, st, s - st, default); break; }
                 case PrimitiveKind.Quad: { int st = q; while (q < Quads.Count && Quads[q].Order < limit) q++; yield return new(kind, st, q - st, default); break; }
+                case PrimitiveKind.Path: { int st = pa; while (pa < Paths.Count && Paths[pa].Order < limit) pa++; yield return new(kind, st, pa - st, default); break; }
+                case PrimitiveKind.InsetShadow: { int st = ins; while (ins < InsetShadows.Count && InsetShadows[ins].Order < limit) ins++; yield return new(kind, st, ins - st, default); break; }
                 case PrimitiveKind.Surface: { int st = sf; while (sf < Surfaces.Count && Surfaces[sf].Order < limit) sf++; yield return new(kind, st, sf - st, default); break; }
                 case PrimitiveKind.Underline: { int st = u; while (u < Underlines.Count && Underlines[u].Order < limit) u++; yield return new(kind, st, u - st, default); break; }
                 case PrimitiveKind.MonochromeSprite:

@@ -25,6 +25,7 @@ public sealed class SelfTestRunner
     readonly string _app;
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly List<Step> _steps = [];
+    readonly List<(string Name, string Reason, double AtMs)> _blocked = [];
     readonly List<CaptureRecord> _captures = [];
     readonly List<(string Key, string? Str, double? Num, bool? Bool)> _facts = [];
     bool _finished;
@@ -49,7 +50,14 @@ public sealed class SelfTestRunner
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--out") outDir = args[i + 1];
         OutDir = Path.GetFullPath(outDir ?? Path.Combine("artifacts", "selftest", app));
         Directory.CreateDirectory(OutDir);
+        _nativeStart = MacPlatform.DebugCounters();
     }
+
+    // Counters from the layers that did the work (for the verifier, internal design notes): the Objective-C shim's
+    // AppKit handler counters and live native objects (A, MacPlatform.DebugCounters) and the app core's diagnostics (B, App.Diagnostics).
+    readonly NativeCounters _nativeStart;
+    NativeCounters? _nativeEnd;
+    AppDiagnostics? _appStart, _appEnd;
 
     RendererInfo? _renderer;
     /// <summary>Records the window's RendererInfo (renderer, backend, adapter, device type, software?) in the evidence.</summary>
@@ -65,6 +73,16 @@ public sealed class SelfTestRunner
     public void Fact(string key, double value) => _facts.Add((key, null, value, null));
     public void Fact(string key, bool value) => _facts.Add((key, null, null, value));
 
+    /// <summary>
+    /// Records a step that could not run because something it depends on is missing (for example a renderer without surface
+    /// support). Not a pass: it is listed under "blocked" in the JSON, "complete" becomes false and the summary line names it.
+    /// </summary>
+    public void Blocked(string name, string reason)
+    {
+        _blocked.Add((name, reason, _clock.Elapsed.TotalMilliseconds));
+        Console.Error.WriteLine($"[selftest] BLOCKED {name}: {reason}");
+    }
+
     public bool Check(string name, bool ok, string detail)
     {
         _steps.Add(new Step(name, ok, detail, _clock.Elapsed.TotalMilliseconds));
@@ -75,6 +93,7 @@ public sealed class SelfTestRunner
     /// <summary>Runs body on the main thread (continuations resume there), then writes evidence and quits the app.</summary>
     public void Start(App cx, Func<App, Task> body, TimeSpan timeout)
     {
+        _appStart = cx.Diagnostics;
         Platform.Dispatcher.DispatchAfter(timeout, () =>
         {
             if (_finished) return;
@@ -149,9 +168,12 @@ public sealed class SelfTestRunner
         if (_finished) return;
         _finished = true;
         _exitCode = AllOk ? 0 : 1;
+        _nativeEnd = MacPlatform.DebugCounters();
+        _appEnd = cx.Diagnostics;
         try { WriteJson(); }
         catch (Exception e) { Console.Error.WriteLine($"[selftest] could not write evidence: {e}"); _exitCode = 1; }
-        Console.Error.WriteLine($"[selftest] {(_exitCode == 0 ? "OK" : "FAILED")} — {_steps.Count(s => s.Ok)}/{_steps.Count} steps passed; evidence in {OutDir}");
+        string blocked = _blocked.Count == 0 ? "" : $", {_blocked.Count} BLOCKED ({string.Join(", ", _blocked.Select(b => b.Name))})";
+        Console.Error.WriteLine($"[selftest] {(_exitCode == 0 ? "OK" : "FAILED")} — {_steps.Count(s => s.Ok)}/{_steps.Count} steps passed{blocked}; evidence in {OutDir}");
         cx.Quit();
     }
 
@@ -163,6 +185,7 @@ public sealed class SelfTestRunner
             w.WriteStartObject();
             w.WriteString("app", _app);
             w.WriteBoolean("ok", AllOk);
+            w.WriteBoolean("complete", _blocked.Count == 0);
             w.WriteString("platform", Platform.Name);
             w.WriteString("injection", "MacWindow.Simulate*: synthesized NSEvents via [NSWindow sendEvent:]; text/IME via the view's NSTextInputClient methods");
             w.WriteString("pasteboard", Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") ?? "(none: clipboard steps skipped)");
@@ -182,11 +205,20 @@ public sealed class SelfTestRunner
                 w.WriteString("deviceType", ri.DeviceType); w.WriteBoolean("software", ri.IsSoftware); w.WriteString("driver", ri.Driver);
                 w.WriteEndObject();
             }
+            WriteCounters(w);
             w.WriteStartArray("steps");
             foreach (var s in _steps)
             {
                 w.WriteStartObject();
                 w.WriteString("name", s.Name); w.WriteBoolean("ok", s.Ok); w.WriteString("detail", s.Detail); w.WriteNumber("atMs", Math.Round(s.AtMs, 1));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("blocked");
+            foreach (var (name, reason, at) in _blocked)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", name); w.WriteString("reason", reason); w.WriteNumber("atMs", Math.Round(at, 1));
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -212,5 +244,47 @@ public sealed class SelfTestRunner
             w.WriteEndObject();
         }
         File.WriteAllBytes(Path.Combine(OutDir, "selftest.json"), ms.ToArray());
+    }
+
+    void WriteCounters(Utf8JsonWriter w)
+    {
+        if (_nativeEnd is not { } e) return;
+        var s = _nativeStart;
+        // nativeInput: how many times each AppKit handler in the shim ran during the self-test (end minus start).
+        w.WriteStartObject("nativeInput");
+        w.WriteString("source", "gpx_debug_counters (native/src, incremented inside the NSView/NSTextInputClient handlers); end minus start");
+        void D(string k, long a, long b) => w.WriteNumber(k, b - a);
+        D("keyDown", s.KeyDown, e.KeyDown); D("keyUp", s.KeyUp, e.KeyUp); D("flagsChanged", s.FlagsChanged, e.FlagsChanged);
+        D("mouseDown", s.MouseDown, e.MouseDown); D("mouseUp", s.MouseUp, e.MouseUp); D("mouseMoved", s.MouseMoved, e.MouseMoved);
+        D("mouseDragged", s.MouseDragged, e.MouseDragged); D("mouseExited", s.MouseExited, e.MouseExited); D("scrollWheel", s.ScrollWheel, e.ScrollWheel);
+        D("performKeyEquivalent", s.PerformKeyEquivalent, e.PerformKeyEquivalent); D("interpretKeyEvents", s.InterpretKeyEvents, e.InterpretKeyEvents);
+        D("insertText", s.InsertText, e.InsertText); D("setMarkedText", s.SetMarkedText, e.SetMarkedText); D("unmarkText", s.UnmarkText, e.UnmarkText);
+        D("syntheticPosted", s.SyntheticPosted, e.SyntheticPosted); D("framesPresented", s.FramesPresented, e.FramesPresented);
+        D("displayLinkCallbacks", s.DisplayLinkCallbacks, e.DisplayLinkCallbacks);
+        w.WriteEndObject();
+        // lifecycle: live objects when the runner was created (before any window) and when it finished (main window still open).
+        w.WriteStartObject("lifecycle");
+        void N(string name, NativeCounters c)
+        {
+            w.WriteStartObject(name);
+            w.WriteNumber("windowsLive", c.WindowsLive); w.WriteNumber("viewsLive", c.ViewsLive); w.WriteNumber("metalLayersLive", c.MetalLayersLive);
+            w.WriteNumber("gpuContextsLive", c.GpuContextsLive); w.WriteNumber("textSystemsLive", c.TextSystemsLive);
+            w.WriteNumber("atlasTexturesLive", c.AtlasTexturesLive); w.WriteNumber("surfacesLive", c.SurfacesLive);
+            w.WriteNumber("windowsCreated", c.WindowsCreated); w.WriteNumber("windowsDestroyed", c.WindowsDestroyed);
+            w.WriteNumber("managedHandles", c.ManagedHandles);
+            w.WriteEndObject();
+        }
+        void A(string name, AppDiagnostics? d)
+        {
+            if (d is not { } a) return;
+            w.WriteStartObject(name);
+            w.WriteNumber("liveEntities", a.LiveEntities); w.WriteNumber("openWindows", a.OpenWindows);
+            w.WriteNumber("activeSubscriptions", a.ActiveSubscriptions); w.WriteNumber("pendingEffects", a.PendingEffects);
+            w.WriteNumber("pendingBackgroundWork", a.PendingBackgroundWork);
+            w.WriteEndObject();
+        }
+        N("nativeAtStart", s); N("nativeAtEnd", e);
+        A("appAtStart", _appStart); A("appAtEnd", _appEnd);
+        w.WriteEndObject();
     }
 }

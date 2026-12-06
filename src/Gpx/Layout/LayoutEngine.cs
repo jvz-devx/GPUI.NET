@@ -3,25 +3,36 @@
 // Final positions are rounded to device pixels so adjacent edges never overlap or leave gaps.
 namespace Gpx;
 
-public enum AvailableSpaceKind { Definite, MinContent, MaxContent }
+/// <summary>How much space a layout constraint offers along one axis.</summary>
+public enum AvailableSpaceKind { /** <summary>A definite amount of pixels.</summary> */ Definite, /** <summary>Size to min-content.</summary> */ MinContent, /** <summary>Size to max-content.</summary> */ MaxContent }
 
 /// <summary>Space available to a node along one axis (GPUI/Taffy: AvailableSpace).</summary>
 public readonly record struct AvailableSpace(AvailableSpaceKind Kind, float Value)
 {
+    /// <summary>A definite amount of space in logical pixels.</summary>
     public static AvailableSpace Definite(float v) => new(AvailableSpaceKind.Definite, v);
+    /// <summary>Size to the smallest content size (min-content).</summary>
     public static readonly AvailableSpace MinContent = new(AvailableSpaceKind.MinContent, 0);
+    /// <summary>Size to the largest content size (max-content).</summary>
     public static readonly AvailableSpace MaxContent = new(AvailableSpaceKind.MaxContent, 0);
+    /// <summary>True for a definite amount of space.</summary>
     public bool IsDefinite => Kind == AvailableSpaceKind.Definite;
+    /// <summary>The definite value, or null for min/max-content.</summary>
     public float? AsDefinite => IsDefinite ? Value : null;
+    /// <summary>Definite space reduced by the given amount (not below 0); min/max-content unchanged.</summary>
     public AvailableSpace Shrink(float by) => IsDefinite ? Definite(MathF.Max(0, Value - by)) : this;
+    /// <inheritdoc/>
     public override string ToString() => Kind == AvailableSpaceKind.Definite ? Value.ToString() : Kind.ToString();
 }
 
 /// <summary>Available space in both axes.</summary>
 public readonly record struct AvailableSize(AvailableSpace Width, AvailableSpace Height)
 {
+    /// <summary>Definite space in both axes.</summary>
     public static AvailableSize Definite(Size s) => new(AvailableSpace.Definite(s.Width), AvailableSpace.Definite(s.Height));
+    /// <summary>Max-content in both axes.</summary>
     public static readonly AvailableSize MaxContent = new(AvailableSpace.MaxContent, AvailableSpace.MaxContent);
+    /// <summary>Min-content in both axes.</summary>
     public static readonly AvailableSize MinContent = new(AvailableSpace.MinContent, AvailableSpace.MinContent);
 }
 
@@ -42,6 +53,9 @@ internal sealed partial class LayoutEngine
         public Bounds Rel;     // relative to parent border box
         public Bounds Abs;     // relative to the layout root, rounded to device pixels
         public Dictionary<CacheKey, Size>? Cache;
+        public LayoutSig Sig;
+        public object? MeasureKey;
+        public Bounds PrevRel, PrevAbs;
     }
     readonly record struct CacheKey(float? Kw, float? Kh, AvailableSpace Aw, AvailableSpace Ah, float? Pw, float? Ph, int Ignore);
 
@@ -49,37 +63,43 @@ internal sealed partial class LayoutEngine
     int _count;
     public int NodeCount => _count;
 
-    public void Clear() => _count = 0;
+    public void Clear() { _count = 0; _changed = false; _computes = 0; LastComputeReused = false; }
     /// <summary>The style a node was requested with (inspector), or null for an out-of-range id.</summary>
     public Style? StyleOf(LayoutId id) => id.Value >= 0 && id.Value < _count ? _nodes[id.Value].Style : null;
     /// <summary>Drops nodes allocated after count (nested roots created during a previous prepaint).</summary>
-    public void Truncate(int count) => _count = Math.Min(_count, count);
-
-    Node Alloc(out int id)
-    {
-        id = _count++;
-        if (id == _nodes.Count) _nodes.Add(new Node());
-        var n = _nodes[id];
-        n.Children = []; n.Measure = null; n.Rel = default; n.Abs = default; n.Cache?.Clear();
-        return n;
-    }
+    /// <summary>Paint-only frames: drops nodes allocated after the layout phase; computes in this frame never reuse or record.</summary>
+    public void Truncate(int count) { _count = Math.Min(_count, count); _computes = 1; }
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
-        var n = Alloc(out var id);
-        n.Style = style; n.Rem = rem;
-        n.Children = children.Select(c => c.Value).ToArray();
+        var n = Next(out var id);
+        var kids = children.Select(c => c.Value).ToArray();
+        var sig = LayoutSig.Of(style);
+        if (!_changed && !SameAsLastFrame(id, n, sig, rem, kids, null, measured: false)) _changed = true;
+        Reset(n);
+        n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = null; n.MeasureKey = null; n.Sig = sig;
         return new LayoutId(id);
     }
 
-    public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure)
+    public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null)
     {
-        var n = Alloc(out var id);
-        n.Style = style; n.Rem = rem; n.Measure = measure;
+        var n = Next(out var id);
+        var sig = LayoutSig.Of(style);
+        if (!_changed && !SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true)) _changed = true;
+        Reset(n);
+        n.Style = style; n.Rem = rem; n.Children = []; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
         return new LayoutId(id);
     }
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
+    {
+        bool first = _computes == 0;
+        if (TryReuse(root, available, scale, out bool isTop)) return;
+        ComputeLayoutCore(root, available, scale);
+        RecordTop(isTop, first, root, available, scale);
+    }
+
+    void ComputeLayoutCore(LayoutId root, AvailableSize available, float scale)
     {
         var n = _nodes[root.Value];
         ClearCaches(n);
@@ -253,7 +273,9 @@ internal sealed partial class LayoutEngine
             it.CrossStyle = (row ? cs.Height : cs.Width).Resolve(crem, pCross);
             if (it.CrossStyle is { } csv) it.CrossStyle = Clamp(csv, it.MinCross, it.MaxCross);
             float? knownCross = it.CrossStyle;
-            if (knownCross is null && it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
+            // Only a single-line (nowrap) container stretches items to its own cross size; in a multi-line container items
+            // stretch to their line, which is known only after the lines are built (CSS flexbox §9.4 / Taffy).
+            if (knownCross is null && wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
                 knownCross = Clamp(MathF.Max(0, icd - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
 
             var contentMainAvail = innerMainDef is not null ? AvailableSpace.MaxContent
@@ -322,6 +344,7 @@ internal sealed partial class LayoutEngine
 
         // Cross sizes of items (before stretch) and lines.
         var lineCross = new float[lines.Count];
+        var lineBaseline = new float[lines.Count];
         for (int li = 0; li < lines.Count; li++)
         {
             float lc = 0;
@@ -332,7 +355,7 @@ internal sealed partial class LayoutEngine
                 {
                     var c = it.Node;
                     var ca = crossAvail.Shrink(it.MCrossS + it.MCrossE);
-                    if (it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
+                    if (wrap == FlexWrap.NoWrap && it.Align == AlignItems.Stretch && innerCrossDef is { } icd && !it.AutoCrossS && !it.AutoCrossE)
                         it.Cross = Clamp(MathF.Max(0, icd - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
                     else
                     {
@@ -344,12 +367,22 @@ internal sealed partial class LayoutEngine
                 }
                 lc = MathF.Max(lc, it.OuterCross);
             }
+            // Baseline alignment (rows only; Taffy treats it as flex-start in columns). Measured leaves report no baseline,
+            // so, as in Taffy, an item's baseline is the bottom of its box; items share the line's largest one.
+            if (row)
+            {
+                float mb = 0, below = 0; bool anyB = false;
+                foreach (var it in lines[li])
+                    if (it.Align == AlignItems.Baseline && !it.AutoCrossS && !it.AutoCrossE)
+                    { anyB = true; mb = MathF.Max(mb, it.MCrossS + it.Cross); below = MathF.Max(below, it.MCrossE); }
+                if (anyB) { lc = MathF.Max(lc, mb + below); lineBaseline[li] = mb; }
+            }
             lineCross[li] = lc;
         }
-        if (lines.Count == 1 && innerCrossDef is { } single) lineCross[0] = single;
+        if (wrap == FlexWrap.NoWrap && innerCrossDef is { } single) lineCross[0] = single;
         float sumCross = gapCross * Math.Max(0, lines.Count - 1); foreach (var lc in lineCross) sumCross += lc;
         float innerCross = innerCrossDef ?? Clamp(sumCross, MathF.Max(0, (row ? minH : minW) - (row ? pbh : pbw)), MathF.Max(0, (row ? maxH : maxW) - (row ? pbh : pbw)));
-        if (innerCrossDef is null && lines.Count == 1) lineCross[0] = innerCross;
+        if (innerCrossDef is null && wrap == FlexWrap.NoWrap) lineCross[0] = innerCross;
 
         // align-content: distribute extra cross space between lines.
         // Writing-mode Start/End are expressed in flex-relative terms here (line positions are mirrored for wrap-reverse below).
@@ -436,6 +469,7 @@ internal sealed partial class LayoutEngine
                 {
                     AlignItems.End => freeC,
                     AlignItems.Center => freeC / 2,
+                    AlignItems.Baseline when row => lineBaseline[li] - it.MCrossS - it.Cross,
                     _ => 0,
                 };
                 float linePos = wrap == FlexWrap.WrapReverse ? contentCross - crossPos - lc : crossPos;

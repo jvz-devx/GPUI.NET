@@ -2,6 +2,7 @@
 // NSTextInputClient bridge, synthetic event injection and frame capture (agent A).
 // Behavior mirrors gpui_macos/src/window.rs (key order: keystroke dispatch first, then the input method; live-resize
 // synchronous redraw; display link paused when idle); implementation is original.
+#import "gpx_ax.h"
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 #include <mach/mach_time.h>
@@ -27,6 +28,13 @@
     dispatch_semaphore_t inflight;
     NSMutableData* lastBatches;
     GpxSurfaceHost* lastSurfaces;   // surface textures of the last frame (capture re-encodes it)
+    GpxAxTree* ax;                  // accessibility elements (created when an assistive client first asks)
+    int32_t occlusionEvents, occlusionRedraws;
+    int32_t appearance, hasTraffic; NSPoint trafficPos;   // window chrome (PARITY 3.2)
+    NSColor* bgColor;
+    NSVisualEffectView* effect;
+    NSEvent* lastMouseDown;                                // for start_window_move
+    NSArray<NSString*>* dragPaths;                         // file paths of the OS drag over the view (Entered..Submit/Exited)
     GpxFrameLayout lastLayout;
     float lastClear[4];
     BOOL hasLastFrame;
@@ -69,6 +77,85 @@ static NSEventModifierFlags ns_mods(uint32_t m) {
 @interface GpxView : NSView <NSTextInputClient>
 @property(nonatomic, weak) GpxWindowObj* owner;
 @end
+
+// ---- window chrome (PARITY 3.2). Behaviour follows gpui_macos window.rs (set_background_appearance, titlebar options,
+// traffic light position, start_window_move, set_edited); implementation is original (public AppKit API only, no private blur calls).
+static void position_traffic_lights(GpxWindowObj* w) {
+    if (!w->hasTraffic || !w->window) return;
+    NSButton* b[3] = { [w->window standardWindowButton:NSWindowCloseButton], [w->window standardWindowButton:NSWindowMiniaturizeButton],
+                       [w->window standardWindowButton:NSWindowZoomButton] };
+    if (!b[0] || !b[1]) return;
+    NSView* bar = b[0].superview;
+    CGFloat spacing = b[1].frame.origin.x - b[0].frame.origin.x;
+    for (int i = 0; i < 3; i++) {
+        if (!b[i]) continue;
+        NSRect f = b[i].frame;
+        CGFloat y = bar.isFlipped ? w->trafficPos.y : bar.frame.size.height - w->trafficPos.y - f.size.height;
+        [b[i] setFrameOrigin:NSMakePoint(w->trafficPos.x + i * spacing, y)];
+    }
+}
+static void apply_background(GpxWindowObj* w, int32_t a) {
+    w->appearance = a;
+    BOOL opaque = a == 0;
+    w->window.opaque = opaque && w->bgColor.alphaComponent >= 1.0;
+    w->window.backgroundColor = opaque ? w->bgColor : NSColor.clearColor;
+    if (w->metalLayer) w->metalLayer.opaque = opaque && w->bgColor.alphaComponent >= 1.0;
+    if (w->cgLayer) w->cgLayer.opaque = opaque && w->bgColor.alphaComponent >= 1.0;
+    BOOL wantBlur = a == 2;
+    if (wantBlur && !w->effect) {
+        NSVisualEffectView* e = [[NSVisualEffectView alloc] initWithFrame:w->view.frame];
+        e.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        e.material = NSVisualEffectMaterialUnderWindowBackground;
+        e.state = NSVisualEffectStateActive;
+        BOOL wasFirst = w->window.firstResponder == w->view;
+        w->window.contentView = e;            // the effect view sits behind; the Gpx view renders on top of it
+        w->view.frame = e.bounds;
+        w->view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [e addSubview:w->view];
+        if (wasFirst) [w->window makeFirstResponder:w->view];
+        w->effect = e;
+    } else if (!wantBlur && w->effect) {
+        BOOL wasFirst = w->window.firstResponder == w->view;
+        [w->view removeFromSuperview];
+        w->window.contentView = w->view;
+        if (wasFirst) [w->window makeFirstResponder:w->view];
+        w->effect = nil;
+    }
+}
+
+
+static int32_t send_event(GpxWindowObj* w, GpxEvent* ev);
+// ---- file drop + gestures (PARITY 2.9; upstream gpui_macos window.rs dragging_entered / pressure / magnify handlers)
+static NSArray<NSString*>* file_paths_from_pasteboard(NSPasteboard* pb) {
+    NSArray* urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    NSMutableArray<NSString*>* paths = [NSMutableArray array];
+    // NSURL.path comes back decomposed (NFD); hand over NFC like typed text (APFS and HFS+ look up either form).
+    for (NSURL* u in urls) if (u.isFileURL && u.path) [paths addObject:u.path.precomposedStringWithCanonicalMapping];
+    return paths;
+}
+
+static int32_t send_file_drop(GpxWindowObj* w, int32_t phase, NSPoint p, NSArray<NSString*>* paths) {
+    if (phase == GPX_DROP_ENTERED) w->dragPaths = paths ?: @[];
+    GpxEvent ev; memset(&ev, 0, sizeof(ev));
+    ev.type = GPX_EV_FILE_DROP; ev.button = phase; ev.x = (float)p.x; ev.y = (float)p.y; ev.modifiers = w->modifiers;
+    int32_t handled = send_event(w, &ev);
+    if (phase == GPX_DROP_SUBMIT || phase == GPX_DROP_EXITED) w->dragPaths = nil;
+    return handled;
+}
+
+static int32_t send_pressure(GpxWindowObj* w, NSPoint p, float pressure, NSInteger stage, uint32_t mods) {
+    GpxEvent ev; memset(&ev, 0, sizeof(ev));
+    ev.type = GPX_EV_PRESSURE; ev.x = (float)p.x; ev.y = (float)p.y; ev.dx = pressure;
+    ev.button = (int32_t)MAX(0, MIN(2, stage)); ev.modifiers = mods;
+    return send_event(w, &ev);
+}
+
+static int32_t send_magnify(GpxWindowObj* w, NSPoint p, float magnification, NSEventPhase ph, uint32_t mods) {
+    GpxEvent ev; memset(&ev, 0, sizeof(ev));
+    ev.type = GPX_EV_MAGNIFY; ev.x = (float)p.x; ev.y = (float)p.y; ev.dx = magnification; ev.modifiers = mods;
+    ev.phase = (ph & NSEventPhaseBegan) ? GPX_PHASE_STARTED : (ph & (NSEventPhaseEnded | NSEventPhaseCancelled)) ? GPX_PHASE_ENDED : GPX_PHASE_MOVED;
+    return send_event(w, &ev);
+}
 
 static NSPoint view_point(GpxWindowObj* w, NSEvent* e) {
     NSPoint loc = e.locationInWindow;
@@ -149,6 +236,29 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
 @implementation GpxView
 - (void)dealloc { GPX_COUNT(views_live, -1); }
 - (BOOL)isFlipped { return YES; }
+// Accessibility (PARITY 3.4): the content view is an AXGroup whose children mirror the core's accessibility tree (gpx_ax.m).
+// The first request turns tree collection on (ax_activate); the tree arrives with the next frame and posts LayoutChanged.
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
+- (NSArray*)accessibilityChildren {
+    GpxWindowObj* w = self.owner;
+    if (!w || w->closed) return @[];
+    if (!w->ax) w->ax = [GpxAxTree new];
+    if (!w->ax.active) {
+        w->ax.active = YES;
+        if (w->ready && g_gpx_cb.ax_activate) g_gpx_cb.ax_activate(w->ctx);
+    }
+    return w->ax.roots ?: @[];
+}
+- (id)accessibilityHitTest:(NSPoint)p {
+    GpxWindowObj* w = self.owner;
+    id hit = w && w->ax ? gpx_ax_hit_test(w->ax, p) : nil;
+    return hit ?: self;
+}
+- (id)accessibilityFocusedUIElement {
+    GpxWindowObj* w = self.owner;
+    return w && w->ax.focused ? w->ax.focused : self;
+}
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)wantsUpdateLayer { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e {
@@ -178,6 +288,7 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
     ev.click_count = (int32_t)e.clickCount;
     ev.first_mouse = w->firstMouseNext ? 1 : 0; w->firstMouseNext = NO;
     w->pressedButton = ev.button;
+    w->lastMouseDown = e;
     // Input methods want to see clicks (to commit composition) before the app handles them.
     if (w->imeEnabled && ime_composing(w)) [self.inputContext handleEvent:e];
     send_event(w, &ev);
@@ -188,6 +299,7 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
     GpxEvent ev; fill_mouse(w, e, &ev, GPX_EV_MOUSE_UP, ns_button(e));
     ev.click_count = (int32_t)e.clickCount;
     w->pressedButton = -1;
+    w->lastMouseDown = nil;
     send_event(w, &ev);
 }
 - (void)mouseMoveCommon:(NSEvent*)e button:(int32_t)b {
@@ -212,6 +324,37 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
     GpxEvent ev; fill_mouse(w, e, &ev, GPX_EV_MOUSE_EXIT, w->pressedButton);
     send_event(w, &ev);
 }
+- (void)pressureChangeWithEvent:(NSEvent*)e {
+    GpxWindowObj* w = self.owner; if (!w) return;
+    send_pressure(w, view_point(w, e), e.pressure, e.stage, gpx_mods(e.modifierFlags));
+}
+- (void)magnifyWithEvent:(NSEvent*)e {
+    GpxWindowObj* w = self.owner; if (!w) return;
+    send_magnify(w, view_point(w, e), (float)e.magnification, e.phase, gpx_mods(e.modifierFlags));
+}
+// NSDraggingDestination (file URLs only; registered at creation). Positions are view coordinates (flipped: top-left origin).
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info {
+    GpxWindowObj* w = self.owner; if (!w) return NSDragOperationNone;
+    NSArray* paths = file_paths_from_pasteboard(info.draggingPasteboard);
+    if (paths.count == 0) return NSDragOperationNone;
+    send_file_drop(w, GPX_DROP_ENTERED, [self convertPoint:info.draggingLocation fromView:nil], paths);
+    return NSDragOperationCopy;
+}
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info {
+    GpxWindowObj* w = self.owner; if (!w || !w->dragPaths) return NSDragOperationNone;
+    send_file_drop(w, GPX_DROP_PENDING, [self convertPoint:info.draggingLocation fromView:nil], nil);
+    return NSDragOperationCopy;
+}
+- (void)draggingExited:(id<NSDraggingInfo>)info {
+    GpxWindowObj* w = self.owner; if (!w || !w->dragPaths) return;
+    send_file_drop(w, GPX_DROP_EXITED, NSZeroPoint, nil);
+}
+- (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)info { return self.owner && self.owner->dragPaths != nil; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+    GpxWindowObj* w = self.owner; if (!w || !w->dragPaths) return NO;
+    return send_file_drop(w, GPX_DROP_SUBMIT, [self convertPoint:info.draggingLocation fromView:nil], nil) != 0;
+}
+- (BOOL)wantsPeriodicDraggingUpdates { return NO; }
 - (void)scrollWheel:(NSEvent*)e {
     GPX_COUNT(scroll_wheel, 1);
     GpxWindowObj* w = self.owner; if (!w) return;
@@ -353,6 +496,7 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
 }
 - (void)sizeChanged {
     if (!view) return;
+    position_traffic_lights(self);
     NSSize s = view.bounds.size;
     CGFloat scale = window.backingScaleFactor;
     if (metalLayer) {
@@ -386,6 +530,15 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
     [displayLink invalidate]; displayLink = nil;
     if (ready && g_gpx_cb.win_closed) g_gpx_cb.win_closed(ctx);
 }
+// Uncovered windows repaint at once: renderers that skip frames while occluded (wgpu returns Occluded for the drawable) would
+// otherwise keep a blank or stale window until something else requests a frame. Behaviour as in gpui_macos window.rs
+// (window_did_change_occlusion_state); implementation is original.
+- (void)windowDidChangeOcclusionState:(NSNotification*)n {
+    if (!ready || closed) return;
+    occlusionEvents++;
+    if ((window.occlusionState & NSWindowOcclusionStateVisible) && g_gpx_cb.win_frame) { occlusionRedraws++; g_gpx_cb.win_frame(ctx, 1); }
+}
+- (void)windowDidMove:(NSNotification*)n { if (ready && !closed && g_gpx_cb.win_moved) g_gpx_cb.win_moved(ctx); }
 - (void)windowDidBecomeKey:(NSNotification*)n { if (ready && g_gpx_cb.win_active) g_gpx_cb.win_active(ctx, 1); }
 - (void)windowDidResignKey:(NSNotification*)n { if (ready && g_gpx_cb.win_active) g_gpx_cb.win_active(ctx, 0); }
 @end
@@ -436,6 +589,7 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         else {
             style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
             if (o->resizable) style |= NSWindowStyleMaskResizable;
+            if (o->titlebar_transparent) style |= NSWindowStyleMaskFullSizeContentView;
         }
         NSWindow* win = [[NSWindow alloc] initWithContentRect:content styleMask:style backing:NSBackingStoreBuffered defer:NO];
         win.releasedWhenClosed = NO;
@@ -447,6 +601,10 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         win.restorable = NO;
         if (o->kind != 1 && o->resizable) win.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         if (o->kind == 1) win.level = NSPopUpMenuWindowLevel;
+        if (o->kind == 2) win.level = NSFloatingWindowLevel;
+        if (o->kind != 1 && o->titlebar_transparent) { win.titlebarAppearsTransparent = YES; win.titleVisibility = NSWindowTitleHidden; }
+        w->bgColor = win.backgroundColor;
+        w->hasTraffic = o->kind != 1 && o->has_traffic; w->trafficPos = NSMakePoint(o->traffic_x, o->traffic_y);
         if (o->min_w > 0 || o->min_h > 0) win.contentMinSize = NSMakeSize(o->min_w, o->min_h);
         w->window = win;
         GpxView* v = [[GpxView alloc] initWithFrame:NSMakeRect(0, 0, content.size.width, content.size.height)];
@@ -455,9 +613,12 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         v.wantsLayer = YES;
         v.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
         w->view = v;
+        [v registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
         win.contentView = v;
         [win makeFirstResponder:v];
         if (!o->has_bounds) [win center];
+        if (o->appearance) apply_background(w, o->appearance);
+        position_traffic_lights(w);
         if (@available(macOS 14.0, *)) {
             GpxLinkProxy* proxy = [GpxLinkProxy new]; proxy.owner = w;
             CADisplayLink* link = [v displayLinkWithTarget:proxy selector:@selector(onDisplayLink:)];
@@ -468,6 +629,9 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         [w sizeChanged];
         if (o->show) {
             if (o->background) [win orderBack:nil];
+            // An inactive Regular app's orderFront stays behind the active app's windows (occluded: wgpu never gets a drawable);
+            // orderFrontRegardless shows it without activating the app or taking focus.
+            else if (g_gpx_front_regardless) [win orderFrontRegardless];
             else if (o->focus) [win makeKeyAndOrderFront:nil];
             else [win orderFront:nil];
         }
@@ -574,9 +738,10 @@ static int32_t present_slot(GpxWindowObj* w, int slotIdx, id<MTLBuffer>* capture
     id<MTLTexture> target = drawable.texture;
     int32_t width = (int32_t)target.width, height = (int32_t)target.height;
     id<MTLCommandBuffer> cb = [w->gpu.queue commandBuffer];
+    GpxPathPass* paths = gpx_paths_prepass(w->gpu, cb, w->buffers[slotIdx], &w->lastLayout, width, height);
     id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:gpx_pass(target, w->lastClear)];
     gpx_encode_frame(w->gpu, enc, w->buffers[slotIdx], &w->lastLayout, (const GpxBatch*)w->lastBatches.bytes,
-                     (int32_t)(w->lastBatches.length / sizeof(GpxBatch)), width, height, w->lastSurfaces);
+                     (int32_t)(w->lastBatches.length / sizeof(GpxBatch)), width, height, w->lastSurfaces, paths);
     [enc endEncoding];
     id<MTLBuffer> cap = nil;
     if (capture) {
@@ -908,4 +1073,149 @@ int32_t gpx_displays(GpxDisplay* out, int32_t max) { @autoreleasepool {
 int32_t gpx_window_appearance(void* p) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     return w && w->window ? gpx_appearance_code(w->window.effectiveAppearance) : gpx_app_appearance();
+}}
+
+// ---------------------------------------------------------------- accessibility (PARITY 3.4)
+int32_t gpx_view_ax_action(NSView* v, NSString* nodeId, int32_t action) {
+    if (![v isKindOfClass:GpxView.class]) return 0;
+    GpxWindowObj* w = ((GpxView*)v).owner;
+    if (!w || w->closed || !w->ready || !g_gpx_cb.ax_action || !nodeId) return 0;
+    NSUInteger n = nodeId.length;
+    unichar* buf = malloc(MAX(n, 1) * sizeof(unichar));
+    [nodeId getCharacters:buf range:NSMakeRange(0, n)];
+    int32_t r = g_gpx_cb.ax_action(w->ctx, (const uint16_t*)buf, (int32_t)n, action);
+    free(buf);
+    return r;
+}
+void gpx_window_ax_update(void* p, const GpxAxNode* nodes, int32_t count, const uint16_t* strings, int32_t focused) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !w->view) return;
+    if (!w->ax) w->ax = [GpxAxTree new];
+    gpx_ax_apply(w->ax, w->view, nodes, count, strings, focused);
+}}
+static int32_t put_utf16(NSString* s, uint16_t* out, int32_t cap) {
+    if (!s) s = @"";
+    NSUInteger n = MIN((NSUInteger)MAX(cap, 0), s.length);
+    if (out && n) [s getCharacters:(unichar*)out range:NSMakeRange(0, n)];
+    return (int32_t)s.length;
+}
+int32_t gpx_window_ax_dump(void* p, uint16_t* out, int32_t cap) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !w->view) return 0;
+    return put_utf16(gpx_ax_dump(w->view), out, cap);
+}}
+int32_t gpx_window_ax_perform(void* p, const uint16_t* label, int32_t len, int32_t action) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !w->view) return -2;
+    id e = gpx_ax_find_label(w->view, gpx_str(label, len));
+    return e ? gpx_ax_perform(e, action) : -2;
+}}
+int32_t gpx_window_ax_hit(void* p, float x, float y, uint16_t* out, int32_t cap) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !w->view) return 0;
+    NSPoint screen = [w->window convertPointToScreen:[w->view convertPoint:NSMakePoint(x, y) toView:nil]];
+    id hit = [w->view accessibilityHitTest:screen];
+    return put_utf16(hit == w->view ? @"<view>" : ([hit accessibilityLabel] ?: @"<unlabelled>"), out, cap);
+}}
+uint64_t gpx_window_ax_element(void* p, const uint16_t* label, int32_t len) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !w->view) return 0;
+    return (uint64_t)(uintptr_t)(__bridge void*)gpx_ax_find_label(w->view, gpx_str(label, len));
+}}
+void gpx_window_ax_stats(void* p, int32_t* o) {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    GpxAxTree* t = w ? w->ax : nil;
+    o[0] = t.updates; o[1] = t.layoutNotes; o[2] = t.focusNotes; o[3] = t.valueNotes; o[4] = t.destroyedNotes;
+}
+// Upstream: gpui_macos window.rs show_character_palette. The chosen character arrives through insertText: (NSTextInputClient).
+// Moves the window's top-left to (x, y) in screen coordinates (top-left of the primary display, y down). windowDidMove: follows.
+void gpx_window_set_origin(void* p, float x, float y) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed) return;
+    CGFloat primaryH = NSScreen.screens.count ? NSScreen.screens[0].frame.size.height : 0;
+    [w->window setFrameTopLeftPoint:NSMakePoint(x, primaryH - y)];
+}}
+
+int32_t gpx_window_drag_paths(void* p, uint16_t* out, int32_t cap) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || !w->dragPaths) return 0;
+    NSString* joined = [w->dragPaths componentsJoinedByString:[NSString stringWithFormat:@"%C", (unichar)0]];
+    int32_t n = (int32_t)joined.length;
+    if (out && cap >= n) [joined getCharacters:(unichar*)out range:NSMakeRange(0, (NSUInteger)n)];
+    return n;
+}}
+
+int32_t gpx_window_simulate_file_drop(void* p, int32_t phase, float x, float y, const uint16_t* paths, int32_t len,
+                                      const uint16_t* pasteboard, int32_t pasteboard_len) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed) return 0;
+    NSArray<NSString*>* list = nil;
+    if (phase == GPX_DROP_ENTERED) {
+        if (pasteboard_len <= 0) return 0;   // never the general pasteboard
+        NSPasteboard* pb = [NSPasteboard pasteboardWithName:gpx_str(pasteboard, pasteboard_len)];
+        [pb clearContents];
+        NSMutableArray* urls = [NSMutableArray array];
+        for (NSString* s in [gpx_str(paths, len) componentsSeparatedByString:[NSString stringWithFormat:@"%C", (unichar)0]]) if (s.length) [urls addObject:[NSURL fileURLWithPath:s]];
+        [pb writeObjects:urls];
+        list = file_paths_from_pasteboard(pb);
+        [pb releaseGlobally];
+    }
+    return send_file_drop(w, phase, NSMakePoint(x, y), list);
+}}
+
+int32_t gpx_window_simulate_gesture(void* p, int32_t kind, float x, float y, float value, int32_t arg, uint32_t mods) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed) return 0;
+    if (kind == GPX_EV_PRESSURE) return send_pressure(w, NSMakePoint(x, y), value, arg, mods);
+    if (kind == GPX_EV_MAGNIFY) return send_magnify(w, NSMakePoint(x, y), value, (NSEventPhase)arg, mods);
+    return 0;
+}}
+
+void gpx_window_show_character_palette(void* p) { @autoreleasepool { [NSApp orderFrontCharacterPalette:nil]; } }
+void gpx_window_occlusion_stats(void* p, int32_t* out3) {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    out3[0] = w ? w->occlusionEvents : 0; out3[1] = w ? w->occlusionRedraws : 0;
+    out3[2] = w && !w->closed ? ((w->window.occlusionState & NSWindowOcclusionStateVisible) ? 1 : 0) : 0;
+}
+// Test helper: posts NSWindowDidChangeOcclusionStateNotification for this window (as the window server would).
+void gpx_window_post_occlusion_change(void* p) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (w && !w->closed) [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidChangeOcclusionStateNotification object:w->window];
+}}
+// ---------------------------------------------------------------- window chrome (PARITY 3.2)
+void gpx_window_set_background_appearance(void* p, int32_t a) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (w && !w->closed) apply_background(w, a < 0 || a > 2 ? 0 : a);
+}}
+int32_t gpx_window_start_move(void* p) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || w->pressedButton < 0 || !w->lastMouseDown) return 0;
+    [w->window performWindowDragWithEvent:w->lastMouseDown];
+    return 1;
+}}
+void gpx_window_set_edited(void* p, int32_t e) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (w && !w->closed) w->window.documentEdited = e != 0;
+}}
+int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed) return 0;
+    NSWindow* win = w->window;
+    NSButton* close = [win standardWindowButton:NSWindowCloseButton];
+    NSString* closeAt = @"none";
+    if (close && !close.hidden) {
+        NSRect r = [close convertRect:close.bounds toView:nil];   // window base coords, bottom-left origin
+        closeAt = [NSString stringWithFormat:@"%.0f,%.0f", r.origin.x, win.frame.size.height - NSMaxY(r)];
+    }
+    NSString* level = win.level == NSPopUpMenuWindowLevel ? @"popup" : win.level == NSFloatingWindowLevel ? @"floating"
+                    : win.level == NSNormalWindowLevel ? @"normal" : [NSString stringWithFormat:@"%ld", (long)win.level];
+    NSString* s = [NSString stringWithFormat:
+        @"appearance=%d;opaque=%d;bg_alpha=%.2f;layer_opaque=%d;effect=%d;view_parent=%@;titled=%d;fullsize=%d;titlebar_transparent=%d;"
+         "title_hidden=%d;close=%@;level=%@;edited=%d;movable=%d;first_responder_is_view=%d",
+        w->appearance, win.isOpaque, win.backgroundColor.alphaComponent, (w->metalLayer ?: w->cgLayer).isOpaque,
+        w->effect != nil, NSStringFromClass(w->view.superview.class),
+        (win.styleMask & NSWindowStyleMaskTitled) != 0, (win.styleMask & NSWindowStyleMaskFullSizeContentView) != 0,
+        win.titlebarAppearsTransparent, win.titleVisibility == NSWindowTitleHidden, closeAt, level, win.isDocumentEdited, win.isMovable,
+        win.firstResponder == w->view];
+    return put_utf16(s, out, cap);
 }}

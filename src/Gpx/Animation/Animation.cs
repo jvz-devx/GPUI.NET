@@ -114,9 +114,13 @@ public sealed class AnimationElement<E> : Element<AnyElement, bool> where E : II
 {
     sealed class Run
     {
+        /// <summary>Time the current animation started.</summary>
         public TimeSpan Start;
+        /// <summary>Index of the current animation in the chain.</summary>
         public int Index;
+        /// <summary>When the next wake-up is due, if one is armed.</summary>
         public TimeSpan? WakeDue;
+        /// <summary>Token that invalidates older wake-ups.</summary>
         public int WakeToken;
     }
 
@@ -328,10 +332,15 @@ public sealed class SpringAnimationElement<E> : Element<AnyElement, bool> where 
 {
     sealed class Run
     {
+        /// <summary>Current spring position and velocity.</summary>
         public SpringState Spring;
+        /// <summary>Target and starting value.</summary>
         public float Target, Initial;
+        /// <summary>Spring parameters.</summary>
         public SpringConfig Config;
+        /// <summary>How the spring is played back.</summary>
         public SpringPlayback Playback;
+        /// <summary>Time of the last spring step.</summary>
         public TimeSpan UpdatedAt;
     }
 

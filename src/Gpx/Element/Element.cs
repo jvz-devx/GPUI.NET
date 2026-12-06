@@ -164,20 +164,25 @@ public interface IRenderOnce : IIntoElement
 /// <summary>Element wrapper for <see cref="IRenderOnce"/> components.</summary>
 internal sealed class ComponentElement(IRenderOnce component) : Element<AnyElement, bool>
 {
+    /// <inheritdoc/>
     public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var child = component.Render(window, cx).IntoElement();
         return (child.RequestLayout(window, cx), child);
     }
+    /// <inheritdoc/>
     public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx) { child.Prepaint(window, cx); return true; }
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx) => child.Paint(window, cx);
 }
 
 /// <summary>Renders an entity that implements IRender&lt;T&gt; as an element (GPUI: Entity&lt;V&gt; as IntoElement / AnyView).</summary>
 internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, bool> where T : class
 {
+    /// <inheritdoc/>
     public override ElementId? ElementId => new Gpx.ElementId("view", (long)entity.Id.Value);
 
+    /// <inheritdoc/>
     public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         window.PushView(entity.Id);
@@ -190,12 +195,14 @@ internal sealed class ViewElement<T>(Entity<T> entity) : Element<AnyElement, boo
         }
         finally { window.PopView(); }
     }
+    /// <inheritdoc/>
     public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx)
     {
         window.PushView(entity.Id);
         try { child.Prepaint(window, cx); } finally { window.PopView(); }
         return true;
     }
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool p, Window window, App cx)
     {
         window.PushView(entity.Id);

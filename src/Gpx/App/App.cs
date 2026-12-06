@@ -117,16 +117,22 @@ public partial class App
     public void ClearGlobals() => Core.ClearGlobals();
 
     // ---------------- globals (GPUI: cx.set_global / cx.global / cx.update_global) ----------------
+    /// <summary>Sets (or replaces) the global of type G and notifies its observers.</summary>
     public void SetGlobal<G>(G value) where G : class => Core.SetGlobal(typeof(G), value);
+    /// <summary>The global of type G; throws with a fix message when it was never set.</summary>
     public G Global<G>() where G : class
         => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : throw new InvalidOperationException($"no global of type {typeof(G).Name} is set. Fix: call cx.SetGlobal(new {typeof(G).Name}(..)) at startup, or use TryGlobal/GlobalOrDefault.");
+    /// <summary>The global of type G, or null.</summary>
     public G? TryGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out var v) ? (G)v! : null;
+    /// <summary>True when a global of type G is set.</summary>
     public bool HasGlobal<G>() where G : class => Core.TryGetGlobal(typeof(G), out _);
+    /// <summary>The global of type G, created with the factory when missing.</summary>
     public G GlobalOrDefault<G>(Func<G> create) where G : class
     {
         if (Core.TryGetGlobal(typeof(G), out var v)) return (G)v!;
         var g = create(); Core.SetGlobal(typeof(G), g); return g;
     }
+    /// <summary>Updates the global of type G and notifies its observers; returns the callback result.</summary>
     public R UpdateGlobal<G, R>(Func<G, App, R> f) where G : class
     {
         var g = Global<G>();
@@ -134,7 +140,9 @@ public partial class App
         Core.NotifyGlobal(typeof(G));
         return r;
     }
+    /// <summary>Updates the global of type G and notifies its observers.</summary>
     public void UpdateGlobal<G>(Action<G, App> f) where G : class => UpdateGlobal<G, bool>((g, cx) => { f(g, cx); return true; });
+    /// <summary>Removes the global of type G; true when one was set.</summary>
     public bool RemoveGlobal<G>() where G : class => Core.RemoveGlobal(typeof(G));
     /// <summary>Calls f whenever global G is set or updated.</summary>
     public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.AddGlobalObserver(typeof(G), f);
@@ -151,6 +159,9 @@ public partial class App
     public IReadOnlyList<Window> Windows => Core.Windows;
     /// <summary>The active (key) window, if any.</summary>
     public Window? ActiveWindow => Core.Windows.FirstOrDefault(w => w.IsActive);
+    /// <summary>Open windows front to back (GPUI: window_stack). Gpx orders by the most recent activation or opening, which
+    /// matches the platform z-order unless windows were reordered without activating them.</summary>
+    public IReadOnlyList<AnyWindowHandle> WindowStack => Core.Windows.OrderByDescending(w => w.StackSeq).Select(w => w.Handle).ToList();
     /// <summary>Marks every window dirty so it redraws on the next frame (GPUI: refresh_windows).</summary>
     public void RefreshWindows() { foreach (var w in Core.Windows) w.Refresh(); }
     /// <summary>.NET convenience alias of <see cref="RefreshWindows"/>.</summary>
@@ -166,9 +177,14 @@ public partial class App
     }
     /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
     public void OnQuit(Action<App> f) => Core.QuitCallbacks.Add(f);
+    /// <summary>Brings the application to the front.</summary>
     public void Activate(bool ignoringOtherApps) => Core.Platform.Activate(ignoringOtherApps);
+    /// <summary>Hides the application.</summary>
     public void Hide() => Core.Platform.Hide();
+    /// <summary>Sets the application menus.</summary>
     public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Core.Platform.SetMenus(menus);
+    /// <summary>Reads text from the clipboard adapter of the platform.</summary>
     public string? ReadClipboardText() => Core.Platform.ReadClipboardText();
+    /// <summary>Writes text to the clipboard adapter of the platform.</summary>
     public void WriteClipboardText(string text) => Core.Platform.WriteClipboardText(text);
 }

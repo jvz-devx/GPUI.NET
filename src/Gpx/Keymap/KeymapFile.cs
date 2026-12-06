@@ -6,6 +6,7 @@ using System.Text.Json;
 
 namespace Gpx;
 
+/// <summary>Loads key bindings from keymap JSON (blocks with an optional "context" and a "bindings" object mapping keystrokes to an action name or [name, args]).</summary>
 public static class KeymapFile
 {
     /// <summary>Parses keymap JSON into bindings. Errors (bad JSON, unknown action, bad keystroke or predicate) are collected

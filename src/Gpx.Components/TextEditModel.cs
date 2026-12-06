@@ -17,18 +17,23 @@ public sealed class TextEditModel
     readonly record struct Snapshot(string Text, int Anchor, int Head);
     enum EditKind { None, Typing, Deleting, Other }
 
+    /// <summary>The current text.</summary>
     public string Text => _text;
     /// <summary>Selection start..end (ordered).</summary>
     public Utf16Range Selection => new(Math.Min(_anchor, _head), Math.Max(_anchor, _head));
     /// <summary>True when the caret (head) is at the start of the selection.</summary>
     public bool SelectionReversed => _head < _anchor;
+    /// <summary>Caret offset (the moving end of the selection), UTF-16.</summary>
     public int Caret => _head;
+    /// <summary>Fixed end of the selection, UTF-16.</summary>
     public int Anchor => _anchor;
     /// <summary>IME composition range, or null.</summary>
     public Utf16Range? MarkedRange { get; private set; }
     /// <summary>Maximum number of undo steps kept.</summary>
     public int UndoLimit { get; set; } = 200;
+    /// <summary>True when there is a step to undo.</summary>
     public bool CanUndo => _undo.Count > 0;
+    /// <summary>True when there is a step to redo.</summary>
     public bool CanRedo => _redo.Count > 0;
 
     /// <summary>Replaces the whole text (clears history and marked text, caret at end).</summary>
@@ -126,6 +131,7 @@ public sealed class TextEditModel
 
     // ------------------------------------------------------------------ selection
 
+    /// <summary>Sets the selection (clamped to grapheme boundaries); head is where the caret goes.</summary>
     public void SetSelection(int anchor, int head)
     {
         _anchor = SnapToBoundary(anchor);
@@ -133,6 +139,7 @@ public sealed class TextEditModel
         _lastEdit = EditKind.None;
     }
 
+    /// <summary>Moves the caret to offset; extend keeps the anchor (shift).</summary>
     public void MoveTo(int offset, bool extend)
     {
         offset = SnapToBoundary(offset);
@@ -140,24 +147,32 @@ public sealed class TextEditModel
         _lastEdit = EditKind.None;
     }
 
+    /// <summary>Moves one grapheme left, or collapses a selection to its start.</summary>
     public void MoveLeft(bool extend)
     {
         if (!extend && _anchor != _head) { MoveTo(Selection.Start, false); return; }
         MoveTo(PrevBoundary(_head), extend);
     }
 
+    /// <summary>Moves one grapheme right, or collapses a selection to its end.</summary>
     public void MoveRight(bool extend)
     {
         if (!extend && _anchor != _head) { MoveTo(Selection.End, false); return; }
         MoveTo(NextBoundary(_head), extend);
     }
 
+    /// <summary>Moves to the previous word start.</summary>
     public void MoveWordLeft(bool extend) => MoveTo(PrevWordBoundary(_head), extend);
+    /// <summary>Moves to the next word end.</summary>
     public void MoveWordRight(bool extend) => MoveTo(NextWordBoundary(_head), extend);
+    /// <summary>Moves to the start of the text.</summary>
     public void MoveHome(bool extend) => MoveTo(0, extend);
+    /// <summary>Moves to the end of the text.</summary>
     public void MoveEnd(bool extend) => MoveTo(_text.Length, extend);
+    /// <summary>Selects the whole text.</summary>
     public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; }
 
+    /// <summary>The selected text (empty when the selection is collapsed).</summary>
     public string SelectedText => _text.Substring(Selection.Start, Selection.Length);
 
     // ------------------------------------------------------------------ editing
@@ -286,6 +301,7 @@ public sealed class TextEditModel
         return t;
     }
 
+    /// <summary>Restores the previous undo step. Returns false when there is none.</summary>
     public bool Undo()
     {
         if (_undo.Count == 0) return false;
@@ -296,6 +312,7 @@ public sealed class TextEditModel
         return true;
     }
 
+    /// <summary>Re-applies the last undone step. Returns false when there is none.</summary>
     public bool Redo()
     {
         if (_redo.Count == 0) return false;

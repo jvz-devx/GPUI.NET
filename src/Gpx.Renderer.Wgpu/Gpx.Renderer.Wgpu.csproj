@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- wgpu renderer (agent W): IRenderer over wgpu-native's C ABI (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux).
+       Native library: pinned official wgpu-native release fetched by native/wgpu/fetch.sh into .tools/wgpu-native/<tag>/<rid>/.
+       App projects import build/Gpx.Renderer.Wgpu.targets (dylib/dll copy for JIT, static lib + frameworks for Native AOT). -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Gpx.Renderer.Wgpu</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <EmbeddedResource Include="Shaders/gpx.wgsl" LogicalName="Gpx.Renderer.Wgpu.gpx.wgsl" />
+    <None Include="build/Gpx.Renderer.Wgpu.targets" />
+    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
+  </ItemGroup>
+</Project>

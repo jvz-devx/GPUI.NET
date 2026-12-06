@@ -59,16 +59,26 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
 {
     sealed class CacheState
     {
+        /// <summary>Bounds and content mask the cached subtree was prepainted with.</summary>
         public Bounds Bounds, Mask;
+        /// <summary>Text style the subtree was rendered with.</summary>
         public TextStyle? TextStyle;
+        /// <summary>Opacity the subtree was rendered with.</summary>
         public float Opacity;
+        /// <summary>The kept element tree.</summary>
         public AnyElement? Element;
+        /// <summary>Entities read while rendering the subtree.</summary>
         public List<EntityId> Accessed = new();
+        /// <summary>Full frame in which the subtree was rendered.</summary>
         public long RenderedInFullFrame = -1;
+        /// <summary>Element states touched by Render (use_state); kept alive while Render is skipped.</summary>
+        public List<(GlobalElementId, Type)> RenderStates = new();
     }
 
+    /// <inheritdoc/>
     public override ElementId? ElementId => new Gpx.ElementId("view", (long)entity.Id.Value);
 
+    /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         window.PushView(entity.Id);
@@ -81,6 +91,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         finally { window.PopView(); }
     }
 
+    /// <inheritdoc/>
     public override AnyElement? Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
     {
         window.PushView(entity.Id);
@@ -96,6 +107,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 {
                     w.CountCachedView(hit: true);
                     w.ReplayEntityAccess(st.Accessed);
+                    w.RetainElementStates(st.RenderStates);
                     element = kept;
                     var prev = w.BeginAccessCapture();
                     element.LayoutAsRoot(AvailableSize.Definite(bounds.Size), w, cx);
@@ -106,9 +118,14 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 w.CountCachedView(hit: false);
                 st ??= new CacheState();
                 var outer = w.BeginAccessCapture();
+                var outerStates = w.BeginStateCapture();
+                try
+                {
                 element = entity.Update(cx, (v, c) => v is IRender<T> r
                     ? r.Render(w, c).IntoElement()
                     : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as a cached view. Fix: implement IRender<{typeof(T).Name}> on it."));
+                }
+                finally { st.RenderStates = w.EndStateCapture(outerStates); }
                 element.LayoutAsRoot(AvailableSize.Definite(bounds.Size), w, cx);
                 element.PrepaintAt(bounds.Origin, w, cx);
                 st.Accessed = w.EndAccessCapture(outer);
@@ -120,6 +137,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         finally { window.PopView(); }
     }
 
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref AnyElement? element, Window window, App cx)
     {
         if (element is null) return;

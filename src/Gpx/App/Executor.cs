@@ -4,8 +4,10 @@ namespace Gpx;
 /// <summary>Posts continuations to the platform main-thread dispatcher so awaits inside Spawn resume on the main thread.</summary>
 internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispatcher, AppCore core) : SynchronizationContext
 {
+    /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state) => dispatcher.DispatchOnMainThread(() => RunInside(() => d(state)));
 
+    /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state)
     {
         if (dispatcher.IsMainThread) { RunInside(() => d(state)); return; }
@@ -16,6 +18,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         if (error is not null) throw error;
     }
 
+    /// <inheritdoc/>
     public override SynchronizationContext CreateCopy() => this;
 
     /// <summary>Runs f with this context installed and effects flushed afterwards.</summary>
@@ -27,6 +30,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         finally { SetSynchronizationContext(prev); }
     }
 
+    /// <summary>Runs async work on the main thread; cancelled with the scope.</summary>
     public Task Spawn(Func<Task> f, SpawnScope? scope = null) => Spawn<bool>(async () => { await f(); return true; }, scope);
 
     /// <summary>Starts f on the next dispatcher turn inside scope (a cancellable SynchronizationContext). When the scope is
@@ -71,6 +75,7 @@ public sealed class SpawnScope : SynchronizationContext
     readonly MainThreadSynchronizationContext _main;
     List<Action>? _onCancel;
     internal SpawnScope(MainThreadSynchronizationContext main) { _main = main; }
+    /// <summary>True once the scope was cancelled.</summary>
     public bool IsCancelled { get; private set; }
     /// <summary>A token cancelled together with the scope (pass it to awaited APIs to stop background work early).</summary>
     public CancellationToken Token => (_cts ??= new()).Token;
@@ -86,9 +91,12 @@ public sealed class SpawnScope : SynchronizationContext
         if (_onCancel is { } l) foreach (var a in l) a();
         _onCancel = null;
     }
+    /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state)
         => _main.Dispatcher.DispatchOnMainThread(() => { if (!IsCancelled) RunInside(() => d(state)); });
+    /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state) => _main.Send(_ => { if (!IsCancelled) RunInside(() => d(state)); }, null);
+    /// <inheritdoc/>
     public override SynchronizationContext CreateCopy() => this;
     internal void RunInside(Action f)
     {
@@ -104,21 +112,59 @@ public sealed class SpawnScope : SynchronizationContext
 public sealed class BackgroundExecutor
 {
     readonly IPlatformDispatcher _dispatcher;
+    readonly IDeterministicScheduler? _det;
     int _pending;
-    internal BackgroundExecutor(IPlatformDispatcher dispatcher) { _dispatcher = dispatcher; }
+    internal BackgroundExecutor(IPlatformDispatcher dispatcher) { _dispatcher = dispatcher; _det = dispatcher as IDeterministicScheduler; }
+    bool Deterministic => _det is { RunsBackgroundDeterministically: true };
 
     /// <summary>Number of background work items not yet finished (tests use this to run until parked).</summary>
     public int PendingCount => Volatile.Read(ref _pending);
 
+    /// <summary>Runs work on a background thread.</summary>
     public Task<T> Run<T>(Func<T> work)
     {
         Interlocked.Increment(ref _pending);
+        if (Deterministic)
+        {
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _det!.DispatchBackground(() =>
+            {
+                try { tcs.SetResult(work()); }
+                catch (Exception e) { tcs.SetException(e); }
+                finally { Interlocked.Decrement(ref _pending); }
+            });
+            return tcs.Task;
+        }
         return Task.Run(() => { try { return work(); } finally { Interlocked.Decrement(ref _pending); } });
     }
+    /// <summary>Runs work on a background thread.</summary>
     public Task Run(Action work) => Run(() => { work(); return true; });
+    /// <summary>Runs async work on a background thread.</summary>
     public Task<T> Run<T>(Func<Task<T>> work)
     {
         Interlocked.Increment(ref _pending);
+        if (Deterministic)
+        {
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ctx = new DeterministicBackgroundContext(_det!);
+            _det!.DispatchBackground(() =>
+            {
+                var prev = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(ctx); // awaits inside work resume as background items
+                Task<T> t;
+                try { t = work(); }
+                catch (Exception e) { Interlocked.Decrement(ref _pending); tcs.SetException(e); return; }
+                finally { SynchronizationContext.SetSynchronizationContext(prev); }
+                t.ContinueWith(c =>
+                {
+                    Interlocked.Decrement(ref _pending);
+                    if (c.IsFaulted) tcs.SetException(c.Exception!.InnerExceptions);
+                    else if (c.IsCanceled) tcs.SetCanceled();
+                    else tcs.SetResult(c.Result);
+                }, TaskContinuationOptions.ExecuteSynchronously);
+            });
+            return tcs.Task;
+        }
         return Task.Run(async () => { try { return await work().ConfigureAwait(false); } finally { Interlocked.Decrement(ref _pending); } });
     }
 
@@ -129,4 +175,32 @@ public sealed class BackgroundExecutor
         _dispatcher.DispatchAfter(delay, () => tcs.TrySetResult());
         return tcs.Task;
     }
+}
+
+/// <summary>
+/// Implemented by test dispatchers that run background work on the test thread in a seeded order (GPUI: TestDispatcher).
+/// When <see cref="RunsBackgroundDeterministically"/> is true, <see cref="BackgroundExecutor"/> hands work to
+/// <see cref="DispatchBackground"/> instead of the thread pool, and the main-thread checks treat that work as off the main thread.
+/// </summary>
+public interface IDeterministicScheduler
+{
+    /// <summary>True when background work should go through <see cref="DispatchBackground"/> (seeded test runs).</summary>
+    bool RunsBackgroundDeterministically { get; }
+    /// <summary>True while a background item runs (it runs on the test thread, but counts as a background thread).</summary>
+    bool InBackground { get; }
+    /// <summary>Queues a background work item; the scheduler interleaves it with main-thread work.</summary>
+    void DispatchBackground(Action work);
+}
+
+/// <summary>Resumes awaits inside deterministic background work as further background items.</summary>
+sealed class DeterministicBackgroundContext(IDeterministicScheduler scheduler) : SynchronizationContext
+{
+    public override void Post(SendOrPostCallback d, object? state) => scheduler.DispatchBackground(() =>
+    {
+        var prev = Current;
+        SetSynchronizationContext(this);
+        try { d(state); } finally { SetSynchronizationContext(prev); }
+    });
+    public override void Send(SendOrPostCallback d, object? state) => d(state);
+    public override SynchronizationContext CreateCopy() => this;
 }

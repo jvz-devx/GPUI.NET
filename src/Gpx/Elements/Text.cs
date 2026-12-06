@@ -14,10 +14,13 @@ public sealed class TextLayout
     public IReadOnlyList<WrappedLine> Paragraphs => Lines;
     /// <summary>Bounds of the element in the last prepaint (window coordinates).</summary>
     public Bounds Bounds { get; internal set; }
+    /// <summary>Line height in pixels.</summary>
     public float LineHeight { get; internal set; }
+    /// <summary>Font size in pixels.</summary>
     public float FontSize { get; internal set; }
     /// <summary>The displayed text (after truncation, if any).</summary>
     public string Text { get; internal set; } = "";
+    /// <summary>Size of the laid-out text.</summary>
     public Size Size
     {
         get
@@ -80,7 +83,9 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     List<TextRun>? _runs;
     readonly TextLayout _layout = new();
 
+    /// <summary>Creates styled text (runs can be added with WithRuns / WithHighlights).</summary>
     public StyledText(string text) { _text = text ?? ""; }
+    /// <summary>The text.</summary>
     public string Text => _text;
     /// <summary>Layout of the last frame (valid after prepaint).</summary>
     public TextLayout Layout => _layout;
@@ -107,7 +112,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
                 if (s > pos) runs.Add(baseRun with { Length = s - pos });
                 if (e > s)
                 {
-                    var font = new Font(style.FontFamily, h.FontWeight ?? style.FontWeight, h.FontStyle ?? style.FontStyle);
+                    var font = style.Font with { Weight = h.FontWeight ?? style.FontWeight, Style = h.FontStyle ?? style.FontStyle };
                     var color = h.Color ?? style.Color;
                     if (h.FadeOut is { } f) color = color with { A = color.A * (1 - Math.Clamp(f, 0, 1)) };
                     runs.Add(new TextRun(e - s, font, color, h.BackgroundColor ?? style.BackgroundColor, h.Underline ?? style.Underline, h.Strikethrough ?? style.Strikethrough));
@@ -118,6 +123,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         return runs;
     }
 
+    /// <inheritdoc/>
     public override (LayoutId, TextLayout) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var style = window.TextStyle();
@@ -159,6 +165,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
             return m;
         }
 
+        var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, nowrap, overflow, clamp, FontSignature(_runsCur));
         var layoutId = window.RequestMeasuredLayout(new Style(), cx, (known, avail, w, c) =>
         {
             bool minContent = avail.Width.Kind == AvailableSpaceKind.MinContent;
@@ -168,15 +175,26 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
             var size = layout.Size;
             float lines = 0; foreach (var l in layout.Lines) lines += l.LineCount;
             return new Size(known.Width ?? size.Width, known.Height ?? lines * lineHeight);
-        });
+        }, reuseKey);
         _shape = Shape;
         return (layoutId, layout);
+    }
+
+    // Everything the measure result depends on (colors and decorations do not change metrics).
+    sealed record TextMeasureKey(string Text, float FontSize, float LineHeight, bool Nowrap, TextOverflow? Overflow, int? Clamp, string Fonts);
+    static string FontSignature(List<TextRun> runs)
+    {
+        if (runs.Count == 1) return runs[0].Font.ToString();
+        var sb = new System.Text.StringBuilder();
+        foreach (var r in runs) sb.Append(r.Length).Append(':').Append(r.Font).Append('|');
+        return sb.ToString();
     }
 
     Action<float?, bool>? _shape;
     List<TextRun>? _runsCur;
     TextStyle? _styleCur;
 
+    /// <inheritdoc/>
     public override TextLayout Prepaint(GlobalElementId? id, Bounds bounds, ref TextLayout layout, Window window, App cx)
     {
         // Paint-only frames may change inherited paint properties (color, decorations): rebuild runs, reuse shaping (cache hit).
@@ -190,6 +208,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         return layout;
     }
 
+    /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref TextLayout layout, ref TextLayout prepaint, Window window, App cx)
     {
         var align = layout.Align;

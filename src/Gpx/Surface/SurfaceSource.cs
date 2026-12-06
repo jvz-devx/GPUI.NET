@@ -61,6 +61,9 @@ public sealed class SurfaceSource : IDisposable
     IntSize _size;
     readonly HashSet<Window> _windows = new();        // main thread only
     readonly Dictionary<Window, ulong> _uploaded = new();
+    INativeSurfaceTarget? _native;   // phase 2: GPU target in _nativeWindow's renderer
+    Window? _nativeWindow;
+    ulong _nativeGen, _nativeNotified;
 
     SurfaceSource(AppCore core, int maxFramesInFlight)
     {
@@ -164,8 +167,82 @@ public sealed class SurfaceSource : IDisposable
 
     void OnReadyMain()
     {
-        if (!Promote()) return;
+        bool changed = Promote();
+        lock (_gate) { if (_nativeGen > _nativeNotified) { _nativeNotified = _nativeGen; changed = true; } }
+        if (!changed) return;
         foreach (var w in _windows) w.RefreshPaint();
+    }
+
+    /// <summary>The GPU target created by <see cref="TryCreateNativeTarget"/> (null when none or after it was released).</summary>
+    public INativeSurfaceTarget? NativeTarget { get { lock (_gate) return _native; } }
+
+    /// <summary>
+    /// Main thread (DX13 phase 2). Creates a renderer-owned GPU texture at the current <see cref="Size"/> in the first window
+    /// that shows this surface and whose renderer implements <see cref="INativeSurfaceHost"/>, replacing an earlier target
+    /// (the old one is disposed). The producer renders into it on any thread and calls <see cref="PresentNative"/>.
+    /// Returns null with a reason when the surface has not been painted yet, every renderer showing it lacks the capability,
+    /// or the source is disposed; CPU frames (TryBeginFrame/Submit) keep working in every case. Other windows showing the same
+    /// source only show CPU frames. Recreate the target from <see cref="Resized"/> to follow size changes.
+    /// </summary>
+    public INativeSurfaceTarget? TryCreateNativeTarget(out string? reason)
+    {
+        _core.CheckThread("SurfaceSource.TryCreateNativeTarget");
+        IntSize size;
+        lock (_gate)
+        {
+            if (_disposed) { reason = "the source is disposed"; return null; }
+            size = _size;
+        }
+        if (size.Width <= 0 || size.Height <= 0) { reason = "the surface has not been painted yet (size 0). Fix: create the target after the first frame, e.g. from Resized"; return null; }
+        string? why = null;
+        foreach (var w in _windows)
+        {
+            if (w.IsClosed) continue;
+            if (w.PlatformWindow.SurfaceHost is not INativeSurfaceHost nh) { why ??= $"renderer '{w.RendererName}' has no INativeSurfaceHost (GPU targets); use TryBeginFrame/Submit there"; continue; }
+            var t = nh.CreateNativeTarget(Id, size);
+            if (t is null) { why = $"renderer '{w.RendererName}' could not create a GPU target of {size.Width}x{size.Height}"; continue; }
+            INativeSurfaceTarget? old;
+            lock (_gate) { old = _native; _native = t; _nativeWindow = w; }
+            if (old is not null && !ReferenceEquals(old, t)) old.Dispose();
+            reason = null;
+            return t;
+        }
+        reason = why ?? "no open window shows this surface yet";
+        return null;
+    }
+
+    /// <summary>
+    /// Any thread (DX13 phase 2). The producer finished rendering into target (its GPU work is submitted); takes the next
+    /// generation, presents it and schedules a paint-only frame. False when target is not this source's current target,
+    /// is invalid, or the source is disposed.
+    /// </summary>
+    public bool PresentNative(INativeSurfaceTarget target)
+    {
+        bool post;
+        lock (_gate)
+        {
+            if (_disposed || !ReferenceEquals(target, _native) || !target.IsValid) return false;
+            var gen = ++_nextGeneration;
+            if (!target.Present(gen)) return false;
+            _nativeGen = gen;
+            post = !_readyPosted;
+            _readyPosted = true;
+        }
+        if (post) _core.Platform.Dispatcher.DispatchOnMainThread(() => _core.Batch(OnReadyMain));
+        return true;
+    }
+
+    /// <summary>Generation of the newest GPU-presented frame (0 = none).</summary>
+    public ulong NativePresentedGeneration { get { lock (_gate) return _nativeGen; } }
+
+    INativeSurfaceTarget? TakeNative(Window? onlyFor)
+    {
+        lock (_gate)
+        {
+            if (_native is null || (onlyFor is not null && _nativeWindow != onlyFor)) return null;
+            var t = _native; _native = null; _nativeWindow = null;
+            return t;
+        }
     }
 
     /// <summary>Main thread, from Window.PaintSurface: records the painted size and uploads the current frame to this window's
@@ -189,16 +266,29 @@ public sealed class SurfaceSource : IDisposable
             }
             return null;
         }
-        SurfaceFrame? cur;
-        lock (_gate) cur = _current;
-        if (cur is null) return null;
-        if (!_uploaded.TryGetValue(window, out var seen) || seen < cur.Generation)
+        SurfaceFrame? cur; INativeSurfaceTarget? nt; ulong ng;
+        lock (_gate)
         {
-            host.UploadSurface(Id, cur.Generation, cur.Size, cur.Buffer.AsSpan(0, cur.Size.Width * cur.Size.Height * 4));
-            _uploaded[window] = cur.Generation;
+            cur = _current;
+            bool mine = _nativeWindow == window;
+            nt = mine ? _native : null;
+            ng = mine ? _nativeGen : 0;
         }
+        ulong gen = 0;
+        // A CPU frame older than the newest GPU present in this window is never uploaded (generations increase per id).
+        if (cur is not null && cur.Generation > ng)
+        {
+            if (!_uploaded.TryGetValue(window, out var seen) || seen < cur.Generation)
+            {
+                host.UploadSurface(Id, cur.Generation, cur.Size, cur.Buffer.AsSpan(0, cur.Size.Width * cur.Size.Height * 4));
+                _uploaded[window] = cur.Generation;
+            }
+            gen = cur.Generation;
+        }
+        else if (nt is { IsValid: true } && ng > 0) gen = ng;
+        if (gen == 0) return null;
         if (Status == SurfaceStatus.Pending) Status = SurfaceStatus.Active;
-        return cur.Generation;
+        return gen;
     }
 
     /// <summary>Main thread: the window closed or stopped painting this surface.</summary>
@@ -206,6 +296,7 @@ public sealed class SurfaceSource : IDisposable
     {
         if (!_windows.Remove(window)) return;
         _uploaded.Remove(window);
+        TakeNative(window)?.Dispose();
         if (destroyInHost && !window.IsClosed) window.PlatformWindow.SurfaceHost?.DestroySurface(Id);
     }
 
@@ -223,6 +314,7 @@ public sealed class SurfaceSource : IDisposable
             _current = null;
             _pool.Clear();
         }
+        TakeNative(null)?.Dispose();
         void OnMain()
         {
             Status = SurfaceStatus.Disposed;

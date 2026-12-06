@@ -40,6 +40,10 @@ internal static unsafe class Callbacks
             cb.ImeCharIndexForPoint = &ImeCharIndexForPoint;
             cb.AppEvent = &AppEvent;
             cb.PromptDone = &PromptDone;
+            cb.AxActivate = &AxActivate;
+            cb.AxAction = &AxAction;
+            cb.MenuValidate = &MenuValidate;
+            cb.WinMoved = &WinMoved;
             N.gpx_set_callbacks(&cb);   // copied by the shim
             s_installed = true;
         }
@@ -50,7 +54,7 @@ internal static unsafe class Callbacks
     [UnmanagedCallersOnly] static void AppDidFinishLaunching() { try { MacPlatform.Current?.HandleFinishLaunching(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static void AppWillTerminate() { try { MacPlatform.Current?.HandleWillTerminate(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static void AppReopen() { try { MacPlatform.Current?.HandleReopen(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
-    [UnmanagedCallersOnly] static void AppEvent(int kind) { try { MacPlatform.Current?.HandleAppEvent(kind); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly] static void AppEvent(int kind) { try { MacPlatform.HandleAppEvent(kind); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly]
     static void PromptDone(nint ctx, ushort* paths, int len, int ok)
     {
@@ -63,7 +67,16 @@ internal static unsafe class Callbacks
         }
         catch (Exception e) { MacDiagnostics.ReportException(e); }
     }
-    [UnmanagedCallersOnly] static void AppMenuAction(int tag) { try { MacPlatform.Current?.HandleMenuAction(tag); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly] static void AxActivate(nint ctx) { try { Win(ctx)?.HandleAxActivate(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly]
+    static int AxAction(nint ctx, ushort* id, int len, int action)
+    {
+        try { return Win(ctx)?.HandleAxAction(new string((char*)id, 0, len), action) == true ? 1 : 0; }
+        catch (Exception e) { MacDiagnostics.ReportException(e); return 0; }
+    }
+    [UnmanagedCallersOnly] static void WinMoved(nint ctx) { try { Win(ctx)?.HandleMoved(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
+    [UnmanagedCallersOnly] static int MenuValidate(int tag) { try { return MacPlatform.MenuOwner?.HandleMenuValidate(tag) == false ? 0 : 1; } catch (Exception e) { MacDiagnostics.ReportException(e); return 1; } }
+    [UnmanagedCallersOnly] static void AppMenuAction(int tag) { try { MacPlatform.MenuOwner?.HandleMenuAction(tag); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
 
     [UnmanagedCallersOnly]
     static void Dispatch(nint ctx)

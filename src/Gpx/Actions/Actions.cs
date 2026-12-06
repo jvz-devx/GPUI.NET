@@ -2,11 +2,14 @@
 namespace Gpx;
 
 /// <summary>Event dispatch phase (GPUI: DispatchPhase). Capture runs root→target first, then Bubble target→root.</summary>
-public enum DispatchPhase { Bubble, Capture }
+public enum DispatchPhase { /** <summary>Leaf to root (default for handlers).</summary> */ Bubble, /** <summary>Root to leaf, before descendants.</summary> */ Capture }
 
+/// <summary>Helpers on <see cref="DispatchPhase"/>.</summary>
 public static class DispatchPhaseExtensions
 {
+    /// <summary>True for the bubble phase (leaf to root).</summary>
     public static bool IsBubble(this DispatchPhase p) => p == DispatchPhase.Bubble;
+    /// <summary>True for the capture phase (root to leaf).</summary>
     public static bool IsCapture(this DispatchPhase p) => p == DispatchPhase.Capture;
 }
 
@@ -21,7 +24,7 @@ public static class ActionExtensions
 public static class WindowActions
 {
     /// <summary>Move focus to the next tab stop (default binding: tab).</summary>
-    public sealed record FocusNext : IAction { public string Name => "gpx::FocusNext"; }
+    public sealed record FocusNext : IAction { /** <summary>"gpx::FocusNext".</summary> */ public string Name => "gpx::FocusNext"; }
     /// <summary>Move focus to the previous tab stop (default binding: shift-tab).</summary>
-    public sealed record FocusPrev : IAction { public string Name => "gpx::FocusPrev"; }
+    public sealed record FocusPrev : IAction { /** <summary>"gpx::FocusPrev".</summary> */ public string Name => "gpx::FocusPrev"; }
 }

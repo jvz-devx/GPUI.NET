@@ -52,10 +52,25 @@ internal sealed class AppCore
     /// <summary>Shared clock origin for Animation.RepeatSynced.</summary>
     public TimeSpan AnimationEpoch;
     public bool ReduceMotion;
+    /// <summary>Counter for Window.StackSeq (window_stack order).</summary>
+    public long StackCounter;
+
+    // Thread that owns all UI state; -1 when the app was created off the platform main thread (checks disabled).
+    readonly int _mainThreadId;
+    readonly IDeterministicScheduler? _detScheduler; // seeded tests: background items run on the test thread but count as background
+
+    /// <summary>Throws with a fix when called off the main thread (GPUI asserts the same through its foreground executor).</summary>
+    public void CheckThread(string what)
+    {
+        if (_mainThreadId >= 0 && (Environment.CurrentManagedThreadId != _mainThreadId || _detScheduler is { InBackground: true }))
+            throw new InvalidOperationException($"{what} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.Background.Run(...)) and apply its result on the main thread, e.g. await it inside cx.Spawn(async (weak, cx) => ...), whose continuations run on the main thread.");
+    }
 
     public AppCore(IPlatform platform)
     {
         Platform = platform;
+        _mainThreadId = platform.Dispatcher.IsMainThread ? Environment.CurrentManagedThreadId : -1;
+        _detScheduler = platform.Dispatcher as IDeterministicScheduler;
         Root = new App(this);
         TextSystem = new TextSystem(platform.TextSystem);
         Background = new BackgroundExecutor(platform.Dispatcher);
@@ -64,6 +79,43 @@ internal sealed class AppCore
         AnimationEpoch = platform.Dispatcher.Now;
         HotReload.Register(this);
         platform.OnMenuAction = a => Batch(() => Root.HandleMenuAction(a));
+        platform.OnAppearanceChange(() => Batch(AppearanceChanged));
+        platform.OnValidateMenuAction = a => !ShutDown && Root.IsMenuActionAvailable(a);
+        platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
+    }
+
+    // ---- assets and images (Assets.cs, Elements/Img.cs)
+    public IAssetSource? Assets;
+    public IHttpClient? Http;
+    public readonly ImageCache Images = new();
+    public readonly Dictionary<string, byte[]?> SvgData = new(StringComparer.Ordinal);
+    public byte[]? LoadAsset(string path)
+    {
+        if (Assets?.Load(path) is { } d) return d;
+        try { return File.Exists(path) ? File.ReadAllBytes(path) : null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    // ---- system service observers (App.System.cs)
+    public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new();
+    public Subscription AddListObserver(List<SubEntry> list, Action<App> f)
+    {
+        CheckThread("Observe");
+        var e = new SubEntry { Fn = (_, app) => f(app) };
+        list.Add(e);
+        return new Subscription(e);
+    }
+    void RunListObservers(List<SubEntry> list)
+    {
+        if (ShutDown) return;
+        list.RemoveAll(e => !e.Active);
+        foreach (var e in list.ToArray()) if (e.Active) e.Fn(null, Root);
+    }
+    void AppearanceChanged()
+    {
+        foreach (var w in Windows.ToArray()) w.PlatformAppearanceChanged();
+        RunListObservers(AppearanceObservers);
     }
 
     public ulong NextWindowId() => _nextWindowId++;
@@ -83,6 +135,7 @@ internal sealed class AppCore
     public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build) where T : class
     {
         if (ShutDown) throw new InvalidOperationException("the application has quit");
+        CheckThread($"New<{typeof(T).Name}>");
         var slot = new EntitySlot { Id = new EntityId(_nextEntityId++), Seq = _seq++, Type = typeof(T) };
         var entity = new Entity<T>(slot);
         slot.Handle = entity;
@@ -120,6 +173,7 @@ internal sealed class AppCore
 
     public void CheckReadable(EntitySlot slot)
     {
+        CheckThread($"Read of {slot.Type?.Name}");
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
             $"cannot read {slot.Type?.Name}#{slot.Id.Value} while it is being updated. Fix: inside its Update callback use the state parameter you were given instead of calling Read on the same entity.");
@@ -127,6 +181,7 @@ internal sealed class AppCore
 
     public void Lease(EntitySlot slot)
     {
+        CheckThread($"Update of {slot.Type?.Name}");
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
             $"cannot update {slot.Type?.Name}#{slot.Id.Value} while it is already being updated (re-entrant Update). Fix: use the state and Context<T> passed to the outer Update callback, or schedule the nested change with cx.Defer(...).");
@@ -230,6 +285,7 @@ internal sealed class AppCore
     // ---------------- effects ----------------
     public void Notify(EntityId id)
     {
+        CheckThread("Notify");
         if (!_pendingNotify.Add(id)) return;
         _effects.Enqueue(() => ProcessNotify(id));
         if (UpdateDepth == 0) FlushEffects();
@@ -249,6 +305,7 @@ internal sealed class AppCore
 
     public void Emit(EntityId emitter, object ev)
     {
+        CheckThread("Emit");
         _effects.Enqueue(() =>
         {
             if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;

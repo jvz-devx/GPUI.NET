@@ -30,6 +30,8 @@ public enum InvalidationKind
     HotReload,
     /// <summary>The platform asked for a forced render.</summary>
     Forced,
+    /// <summary>The window's light/dark appearance changed.</summary>
+    Appearance,
 }
 
 /// <summary>One reason a frame was requested.</summary>
@@ -55,8 +57,11 @@ public readonly record struct InvalidationReason(InvalidationKind Kind, EntityId
 /// <param name="AvailableSpace">Available space given when this node was computed as a layout root; null for non-roots.</param>
 /// <param name="SceneFirst">Scene.PrimitiveCount when the element started painting.</param>
 /// <param name="SceneCount">Primitives the element and its descendants added to the scene.</param>
+/// <param name="Interactivity">The element's Interactivity (base + hover/active/focus/group refinements and listeners) for Div and other
+/// IInteractiveElement elements; null otherwise. Lets the inspector explain which state layer produced a value (S-E-token-provenance).</param>
 public sealed record InspectorNode(int Index, int Parent, int Depth, string ElementType, GlobalElementId? Id, EntityId? View,
-    Bounds Bounds, Bounds ContentMask, Style? LayoutStyle, AvailableSize? AvailableSpace, int SceneFirst = 0, int SceneCount = 0);
+    Bounds Bounds, Bounds ContentMask, Style? LayoutStyle, AvailableSize? AvailableSpace, int SceneFirst = 0, int SceneCount = 0,
+    Interactivity? Interactivity = null);
 
 /// <summary>Stats and reasons for one drawn frame (DX10). Only produced while an inspector is attached.</summary>
 public sealed class FrameReport
@@ -222,7 +227,7 @@ public sealed partial class Window
         int index = _nodes.Count;
         AvailableSize? space = _rootSpaces!.TryGetValue(e.LayoutId, out var s) ? s : null;
         _nodes.Add(new InspectorNode(index, parent, _nodeParents.Count, e.Inner.GetType().Name, id, CurrentView, e.Bounds, ContentMask,
-            _layout.StyleOf(e.LayoutId), space));
+            _layout.StyleOf(e.LayoutId), space, Interactivity: (e.Inner as IInteractiveElement)?.Interactivity));
         _nodeParents.Add(index);
         _paintFirst!.Add(0); _paintCount!.Add(0);
         return index;

@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>Image file helpers (ImageIO) for diagnostics and tests.</summary>
-public static unsafe class ImageFiles
+public static unsafe partial class ImageFiles
 {
     /// <summary>Writes an RGBA image as PNG. Returns false if ImageIO failed.</summary>
     public static bool WritePng(string path, RgbaImage image)

@@ -6,6 +6,7 @@ namespace Gpx;
 /// <summary>Elements that carry an <see cref="Gpx.Interactivity"/> (GPUI: InteractiveElement).</summary>
 public interface IInteractiveElement
 {
+    /// <summary>The element's interactivity state (listeners, state styles, focus, scroll); the fluent builders write to it.</summary>
     Interactivity Interactivity { get; }
 }
 
@@ -37,28 +38,45 @@ internal sealed class DragState
 /// <summary>Per-element interaction configuration and state composition used by Div (GPUI: Interactivity).</summary>
 public sealed partial class Interactivity
 {
+    /// <summary>Element id; required for state kept between frames (click, active, focus, scroll, tooltip).</summary>
     public ElementId? ElementId { get; set; }
     /// <summary>The element's base style; Styled fluent methods write here.</summary>
     public StyleRefinement BaseStyle { get; } = new();
 
     // style refinements
+    /// <summary>Refinement applied while hovered (.Hover).</summary>
     public StyleRefinement? HoverStyle;
+    /// <summary>Refinement applied while pressed (.Active).</summary>
     public StyleRefinement? ActiveStyle;
+    /// <summary>Refinement applied while the focus handle is focused (.Focus).</summary>
     public StyleRefinement? FocusStyle;
+    /// <summary>Refinement applied while focus is inside this element (.InFocus).</summary>
     public StyleRefinement? InFocusStyle;
+    /// <summary>Refinement applied while focused after keyboard input (.FocusVisible).</summary>
     public StyleRefinement? FocusVisibleStyle;
+    /// <summary>Group name that descendants refer to with GroupHover/GroupActive/GroupDragOver (.Group).</summary>
     public string? Group;
+    /// <summary>Refinement applied while the named group is hovered (.GroupHover).</summary>
     public (string Group, StyleRefinement Style)? GroupHoverStyle;
+    /// <summary>Refinement applied while the named group is pressed (.GroupActive).</summary>
     public (string Group, StyleRefinement Style)? GroupActiveStyle;
 
     // focus / keyboard
+    /// <summary>Key context added to the dispatch path (.KeyContext).</summary>
     public KeyContext? KeyContext;
+    /// <summary>Focus handle attached with .TrackFocus (or created for .TabIndex).</summary>
     public FocusHandle? TrackedFocusHandle;
+    /// <summary>True when .TabIndex made the element focusable without an explicit handle.</summary>
     public bool Focusable;
+    /// <summary>Tab index (.TabIndex).</summary>
     public int? TabIndex;
+    /// <summary>Tab stop override (.TabStop).</summary>
     public bool? TabStop;
+    /// <summary>Keeps the children together in tab order (.TabGroup).</summary>
     public bool TabGroup;
+    /// <summary>Scroll handle attached with .TrackScroll.</summary>
     public ScrollHandle? TrackedScrollHandle;
+    /// <summary>Hit-test behavior: Normal, BlockMouse (.Occlude) or BlockMouseExceptScroll.</summary>
     public HitboxBehavior HitboxBehavior = HitboxBehavior.Normal;
 
     // listeners
@@ -78,6 +96,7 @@ public sealed partial class Interactivity
     internal Func<Window, App, AnyView>? TooltipBuilder;
     internal readonly List<(Type Type, Action<object, Window, App> Listener)> DropListeners = [];
     internal readonly List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles = [];
+    internal readonly List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles = [];
     internal Func<object, Window, App, bool>? CanDrop;
 
     /// <summary>Set after paint: whether the element's hitbox was hovered (GPUI: Interactivity.hovered).</summary>
@@ -129,6 +148,7 @@ public sealed partial class Interactivity
 
     // ------------------------------------------------------------------------------------------------ layout
 
+    /// <summary>Layout phase: resolves state (focus/scroll handles) and the style for layout, then calls f to request the layout node.</summary>
     public LayoutId RequestLayout(GlobalElementId? id, Window window, App cx, Func<Style, Window, App, LayoutId> f)
     {
         return WithState(id, window, state =>
@@ -152,6 +172,7 @@ public sealed partial class Interactivity
 
     ScrollHandle? ScrollFor(InteractiveElementState? state) => TrackedScrollHandle ?? state?.Scroll;
 
+    /// <summary>Prepaint phase: inserts the hitbox, applies scroll requests and clamps the offset, then calls f with the style, scroll offset and hitbox.</summary>
     public void Prepaint(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx,
                          Action<Style, Point, Hitbox?, Window, App> f)
     {
@@ -188,7 +209,8 @@ public sealed partial class Interactivity
         || TrackedFocusHandle is not null || HoverStyle is not null || GroupHoverStyle is not null || HoverListener is not null || TooltipBuilder is not null
         || SurfacePointerListeners.Count > 0 || MouseDownListeners.Count > 0 || MouseUpListeners.Count > 0 || MouseMoveListeners.Count > 0 || MouseExitListeners.Count > 0
         || ScrollWheelListeners.Count > 0 || ClickListeners.Count > 0 || AuxClickListeners.Count > 0 || DragListener is not null
-        || DropListeners.Count > 0 || DragOverStyles.Count > 0 || ActiveStyle is not null;
+        || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
+        || DropListeners.Count > 0 || DragOverStyles.Count > 0 || GroupDragOverStyles.Count > 0 || ActiveStyle is not null;
 
     // The element passes a content size that already includes its trailing padding (Div/UniformList), so the scroll range
     // is content - bounds (GPUI: div.rs clamp_scroll_position). Axes that don't scroll keep a zero offset.
@@ -205,6 +227,7 @@ public sealed partial class Interactivity
 
     // ------------------------------------------------------------------------------------------------ style
 
+    /// <summary>The style after state refinements (hover, active, focus, group, drag-over), in upstream precedence order.</summary>
     public Style ComputeStyle(GlobalElementId? id, Hitbox? hitbox, Window window, App cx)
         => id is null ? ComputeStyleInternal(hitbox, null, window, cx)
                       : WithState(id, window, s => ComputeStyleInternal(hitbox, s, window, cx));
@@ -233,12 +256,18 @@ public sealed partial class Interactivity
                 if (hovered) style.Refine(HoverStyle);
             }
         }
-        else if (hitbox is not null && window.ActiveDrag is { } drag && hitbox.IsHovered(window))
+        else if (hitbox is not null && window.ActiveDrag is { } drag)
         {
+            // div.rs order: group drag-over styles, then the element's own drag-over styles.
             bool can = CanDrop?.Invoke(drag.Value, window, cx) ?? true;
             if (can)
-                foreach (var (t, f) in DragOverStyles)
-                    if (t.IsInstanceOfType(drag.Value)) style.Refine(f(new StyleRefinement()));
+            {
+                foreach (var (t, group, s) in GroupDragOverStyles)
+                    if (t.IsInstanceOfType(drag.Value) && window.GroupHitbox(group) is { } gid && window.IsHitboxHovered(gid, false)) style.Refine(s);
+                if (hitbox.IsHovered(window))
+                    foreach (var (t, f) in DragOverStyles)
+                        if (t.IsInstanceOfType(drag.Value)) style.Refine(f(new StyleRefinement()));
+            }
         }
         if (state is not null)
         {
@@ -250,13 +279,15 @@ public sealed partial class Interactivity
 
     // ------------------------------------------------------------------------------------------------ paint
 
+    /// <summary>Paint phase: registers listeners, focus, cursor, tooltips and accessibility, then calls paintChildren inside the style's paint.</summary>
     public void Paint(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, Action<Style, Window, App> paintChildren)
     {
         Hovered = hitbox?.IsHovered(window);
         WithState(id, window, state =>
         {
             var style = ComputeStyleInternal(hitbox, state, window, cx);
-            if (state is not null && hitbox is not null) state.Hovered = hitbox.IsHovered(window);
+            // Hover state for layout/prepaint is written only by the mouse-move listener (GPUI parity: div.rs compares the live
+            // hitbox with hover_state on mouse move). Writing it here would hide a change that layout has not seen yet.
             PaintHoverStateListener(hitbox, state, window);
             PaintSurfacePointerListeners(hitbox, state, window);
             if (window.CollectInputNodes) window.RecordInputNode(DescribeNode(id, bounds, hitbox, state, style, window));
@@ -302,6 +333,7 @@ public sealed partial class Interactivity
         Add("MouseExit", MouseExitListeners.Count); Add("ScrollWheel", ScrollWheelListeners.Count); Add("Click", ClickListeners.Count);
         Add("AuxClick", AuxClickListeners.Count); Add("KeyDown", KeyDownListeners.Count); Add("KeyUp", KeyUpListeners.Count);
         Add("ModifiersChanged", ModifiersChangedListeners.Count); Add("Drop", DropListeners.Count);
+        Add("MousePressure", MousePressureListeners.Count); Add("Pinch", PinchListeners.Count);
         if (HoverListener is not null) listeners.Add("Hover");
         if (DragListener is not null) listeners.Add("Drag");
         if (TooltipBuilder is not null) listeners.Add("Tooltip");
@@ -334,6 +366,8 @@ public sealed partial class Interactivity
         foreach (var l in MouseMoveListeners) window.OnMouseEvent<MouseMoveEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
         foreach (var l in MouseExitListeners) window.OnMouseEvent<MouseExitEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
         foreach (var l in ScrollWheelListeners) window.OnMouseEvent<ScrollWheelEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in MousePressureListeners) window.OnMouseEvent<MousePressureEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in PinchListeners) window.OnMouseEvent<PinchEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
 
         if (DropListeners.Count > 0)
         {
@@ -471,7 +505,6 @@ public sealed partial class Interactivity
         if (state is null) return;
         var hb = HoverStyle is not null ? hitbox : null;
         HitboxId? group = GroupHoverStyle is { } g ? window.GroupHitbox(g.Group) : null;
-        if (group is { } g0) state.GroupHovered = window.IsHitboxHovered(g0, false);
         if (hb is null && group is null) return;
         window.OnMouseEvent<MouseMoveEvent>((e, phase, w, app) =>
         {

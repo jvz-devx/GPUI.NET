@@ -8,6 +8,14 @@ namespace Gpx.Styling;
 /// </summary>
 public static class StateStyles
 {
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Interactivity, object> s_disabled = new();
+
+    /// <summary>
+    /// True when <see cref="Disabled{T}"/> was applied with <c>disabled: true</c> to the element owning this interactivity
+    /// (for inspectors; core GPUI/Gpx has no disabled state). Recorded only for disabled elements, so it costs nothing otherwise.
+    /// </summary>
+    public static bool IsDisabled(Interactivity interactivity) => s_disabled.TryGetValue(interactivity, out _);
+
     /// <summary>The default disabled look: 50% opacity and the not-allowed cursor.</summary>
     public static StyleRefinement DefaultDisabled(StyleRefinement s) => s.Opacity(0.5f).CursorNotAllowed();
 
@@ -23,6 +31,7 @@ public static class StateStyles
         if (!disabled) return e;
         var i = e.Interactivity;
         i.HoverStyle = null; i.ActiveStyle = null; i.GroupHoverStyle = null; i.GroupActiveStyle = null;
+        s_disabled.AddOrUpdate(i, s_disabled);
         return e.Apply(style ?? DefaultDisabled);
     }
 }

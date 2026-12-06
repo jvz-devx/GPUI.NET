@@ -14,13 +14,17 @@ public sealed class TextSystem
     readonly Dictionary<RenderGlyphParams, IntBounds> _rasterBounds = new();
     Dictionary<LineKey, LineLayout> _current = new(), _previous = new();
 
+    /// <summary>Creates a text system over the platform shaper.</summary>
     public TextSystem(IPlatformTextSystem platform) { _platform = platform; }
+    /// <summary>The platform text system used for shaping and rasterizing.</summary>
     public IPlatformTextSystem Platform => _platform;
 
     /// <summary>Number of LineLayout cache hits/misses since creation (tests, benchmarks).</summary>
     public long CacheHits { get; private set; }
+    /// <summary>Line layout cache misses since startup.</summary>
     public long CacheMisses { get; private set; }
 
+    /// <summary>Resolves a font description to a platform font id (cached).</summary>
     public FontId ResolveFont(Font font)
     {
         if (_fonts.TryGetValue(font, out var id)) return id;
@@ -29,13 +33,16 @@ public sealed class TextSystem
         return id;
     }
 
+    /// <summary>Metrics of a font (cached).</summary>
     public FontMetrics Metrics(FontId font)
     {
         if (_metrics.TryGetValue(font, out var m)) return m;
         return _metrics[font] = _platform.GetFontMetrics(font);
     }
 
+    /// <summary>Ascent in pixels at the given font size.</summary>
     public float Ascent(FontId font, float fontSize) => Metrics(font).AscentPx(fontSize);
+    /// <summary>Descent in pixels at the given font size.</summary>
     public float Descent(FontId font, float fontSize) => Metrics(font).DescentPx(fontSize);
 
     internal IntBounds RasterBounds(in RenderGlyphParams p)
@@ -256,53 +263,115 @@ public readonly record struct LineGlyph(FontId FontId, GlyphId GlyphId, float X,
 /// <summary>A single shaped line with decorations (GPUI: ShapedLine). Indices are UTF-16 offsets.</summary>
 public sealed class ShapedLine
 {
+    /// <summary>Creates a shaped line from its text, layout and decoration runs.</summary>
     public ShapedLine(string text, LineLayout layout, DecorationRun[] decorations)
     {
         Text = text; Layout = layout; Decorations = decorations;
-        var glyphs = new List<LineGlyph>();
+        var glyphs = new List<(LineGlyph G, bool Rtl)>();
         foreach (var run in layout.Runs)
+        {
+            bool rtl = RunIsRtl(run, text);
             foreach (var g in run.Glyphs)
-                glyphs.Add(new LineGlyph(run.FontId, g.Id, g.Position.X, g.Position.Y, g.Index, g.IsEmoji));
-        glyphs.Sort((a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.X.CompareTo(b.X));
-        Glyphs = glyphs.ToArray();
+                glyphs.Add((new LineGlyph(run.FontId, g.Id, g.Position.X, g.Position.Y, g.Index, g.IsEmoji), rtl));
+        }
+        glyphs.Sort((a, b) => a.G.Index != b.G.Index ? a.G.Index.CompareTo(b.G.Index) : a.G.X.CompareTo(b.G.X));
+        Glyphs = glyphs.Select(g => g.G).ToArray();
+
+        // Visual extent of each glyph: from its x to the next glyph's x in visual (x) order; the last one ends at Width.
+        int n = Glyphs.Length;
+        _right = new float[n];
+        var visual = new int[n];
+        for (int i = 0; i < n; i++) visual[i] = i;
+        Array.Sort(visual, (a, b) => Glyphs[a].X != Glyphs[b].X ? Glyphs[a].X.CompareTo(Glyphs[b].X) : Glyphs[a].Index.CompareTo(Glyphs[b].Index));
+        for (int k = 0; k < n; k++) _right[visual[k]] = k + 1 < n ? Glyphs[visual[k + 1]].X : MathF.Max(Width, Glyphs[visual[k]].X);
+
+        // Clusters in logical order: glyphs sharing an Index; logical range [Start, next cluster's Start).
+        var clusters = new List<Cluster>();
+        for (int i = 0; i < n;)
+        {
+            int j = i; float left = float.MaxValue, right = float.MinValue; bool rtl = false;
+            for (; j < n && Glyphs[j].Index == Glyphs[i].Index; j++) { left = MathF.Min(left, Glyphs[j].X); right = MathF.Max(right, _right[j]); rtl |= glyphs[j].Rtl; }
+            clusters.Add(new Cluster(Glyphs[i].Index, j < n ? Glyphs[j].Index : Math.Max(text.Length, Glyphs[i].Index + 1), left, right, rtl));
+            i = j;
+        }
+        _clusters = clusters.ToArray();
     }
+
+    readonly float[] _right;
+    readonly Cluster[] _clusters;
+    // A cluster's caret edges: its logical start is the left edge in LTR text and the right edge in RTL text.
+    readonly record struct Cluster(int Start, int End, float Left, float Right, bool Rtl)
+    {
+        public float StartX => Rtl ? Right : Left;
+        public float EndX => Rtl ? Left : Right;
+    }
+
+    // A run is right-to-left when its cluster indices decrease with x; a one-cluster run uses the strong direction of its character.
+    static bool RunIsRtl(ShapedRun run, string text)
+    {
+        if (run.Glyphs.Length == 0) return false;
+        ShapedGlyph first = run.Glyphs[0], last = run.Glyphs[0];
+        foreach (var g in run.Glyphs)
+        {
+            if (g.Position.X < first.Position.X) first = g;
+            if (g.Position.X >= last.Position.X) last = g;
+        }
+        if (first.Index != last.Index) return first.Index > last.Index;
+        int i = first.Index;
+        if ((uint)i >= (uint)text.Length) return false;
+        int cp = char.IsHighSurrogate(text[i]) && i + 1 < text.Length ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+        return cp is >= 0x0590 and <= 0x08FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF or >= 0x10800 and <= 0x10FFF or >= 0x1E800 and <= 0x1EFFF;
+    }
+    /// <summary>The text of the line.</summary>
     public string Text { get; }
+    /// <summary>The shaped glyph layout.</summary>
     public LineLayout Layout { get; }
+    /// <summary>Color and decoration runs covering the text.</summary>
     public DecorationRun[] Decorations { get; }
     /// <summary>Glyphs in logical (UTF-16 index) order.</summary>
     public LineGlyph[] Glyphs { get; }
+    /// <summary>Width in pixels.</summary>
     public float Width => Layout.Width;
+    /// <summary>Length of the text in UTF-16 code units.</summary>
     public int Length => Text.Length;
+    /// <summary>Ascent in pixels.</summary>
     public float Ascent => Layout.Ascent;
+    /// <summary>Descent in pixels.</summary>
     public float Descent => Layout.Descent;
 
-    /// <summary>X offset of the caret before UTF-16 index (GPUI: x_for_index). Indices past the end give Width.</summary>
+    /// <summary>
+    /// X offset of the caret before UTF-16 index (GPUI: x_for_index). Direction-aware: the caret sits at the left edge of a left-to-right
+    /// cluster and at the right edge of a right-to-left one (runs whose glyph indices decrease with x). An index inside a cluster maps
+    /// to the next cluster; indices past the last cluster give the trailing edge of the logically last cluster (Width for LTR text).
+    /// </summary>
     public float XForIndex(int index)
     {
-        foreach (var g in Glyphs) if (g.Index >= index) return g.X;
-        return Width;
+        if (_clusters.Length == 0) return Width;
+        foreach (var c in _clusters) if (c.Start >= index) return c.StartX;
+        return _clusters[^1].EndX;
     }
 
-    /// <summary>UTF-16 index of the glyph cluster under x, or null when x is outside the line (GPUI: index_for_x).</summary>
+    /// <summary>UTF-16 index of the glyph cluster under x (visual position), or null when x is outside the line (GPUI: index_for_x).</summary>
     public int? IndexForX(float x)
     {
         if (x < 0 || x >= Width) return null;
         for (int i = 0; i < Glyphs.Length; i++)
-        {
-            float right = i + 1 < Glyphs.Length ? Glyphs[i + 1].X : Width;
-            if (x >= Glyphs[i].X && x < right) return Glyphs[i].Index;
-        }
+            if (x >= Glyphs[i].X && x < _right[i]) return Glyphs[i].Index;
         return null;
     }
 
-    /// <summary>The caret index closest to x, including the end of the line (GPUI: closest_index_for_x).</summary>
+    /// <summary>
+    /// The caret index closest to x, including the end of the line (GPUI: closest_index_for_x). Candidates are every cluster's start and
+    /// end caret (direction-aware, see <see cref="XForIndex"/>), so x in the right half of a right-to-left glyph picks its start index.
+    /// </summary>
     public int ClosestIndexForX(float x)
     {
-        int best = Length; float bestD = MathF.Abs(Width - x);
-        foreach (var g in Glyphs)
+        int best = Length; float bestD = MathF.Abs(XForIndex(Length) - x);
+        foreach (var c in _clusters)
         {
-            float d = MathF.Abs(g.X - x);
-            if (d < bestD) { bestD = d; best = g.Index; }
+            float d = MathF.Abs(c.StartX - x);
+            if (d < bestD) { bestD = d; best = c.Start; }
+            if (c.End < Length) { d = MathF.Abs(c.EndX - x); if (d < bestD) { bestD = d; best = c.End; } }
         }
         return best;
     }
@@ -361,14 +430,20 @@ public sealed class WrappedLine
     readonly int[] _boundaries; // UTF-16 index where each wrapped visual line (after the first) starts
     readonly int? _truncatedAt;
 
+    /// <summary>Creates a wrapped line from an unwrapped shaped line and the indices where it wraps.</summary>
     public WrappedLine(ShapedLine unwrapped, int[] boundaries, int? truncatedAtLine = null)
     {
         Unwrapped = unwrapped; _boundaries = boundaries; _truncatedAt = truncatedAtLine;
     }
+    /// <summary>The line before wrapping.</summary>
     public ShapedLine Unwrapped { get; }
+    /// <summary>The text of the line.</summary>
     public string Text => Unwrapped.Text;
+    /// <summary>Length of the text in UTF-16 code units.</summary>
     public int Length => Unwrapped.Length;
+    /// <summary>Text indices where a new visual line starts.</summary>
     public IReadOnlyList<int> WrapBoundaries => _boundaries;
+    /// <summary>Number of visual lines.</summary>
     public int LineCount => _boundaries.Length + 1;
 
     /// <summary>[start, end) UTF-16 range and x-range of visual line i.</summary>
@@ -398,6 +473,7 @@ public sealed class WrappedLine
         get { float w = 0; for (int i = 0; i < LineCount; i++) w = MathF.Max(w, SegmentWidth(i)); return w; }
     }
 
+    /// <summary>Size of all visual lines at the given line height.</summary>
     public Size Size(float lineHeight) => new(Width, LineCount * lineHeight);
 
     /// <summary>Caret position (top-left of the caret's line) for a UTF-16 index (GPUI: position_for_index).</summary>
@@ -479,6 +555,7 @@ public static class LineWrapper
         while (e.MoveNext()) yield return e.ElementIndex;
     }
 
+    /// <summary>True for code points in CJK ranges (each may wrap on its own).</summary>
     public static bool IsCjk(int cp) =>
         cp is >= 0x1100 and <= 0x11FF or >= 0x2E80 and <= 0x9FFF or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7FF
         or >= 0xF900 and <= 0xFAFF or >= 0xFE30 and <= 0xFE4F or >= 0xFF00 and <= 0xFFEF or >= 0x20000 and <= 0x3FFFF;

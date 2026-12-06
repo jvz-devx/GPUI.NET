@@ -34,7 +34,7 @@ public sealed unsafe class MetalContext
         N.gpx_system_info(Handle, &si);
         string type = si.LowPower != 0 || si.UnifiedMemory != 0 ? "IntegratedGpu" : "DiscreteGpu";
         string lib = si.ShadersFromSource == 1 ? "runtime-compiled shaders" : "offline metallib";
-        return new RendererInfo("metal", "Metal", DeviceName, type, false, $"Gpx native Metal renderer (libgpx_native ABI {si.AbiVersion}, {lib}, Apple GPU family {si.GpuFamilyApple})");
+        return new RendererInfo("metal", "Metal", DeviceName, type, false, $"Gpx native Metal renderer (libgpx_native ABI {si.AbiVersion}, {lib}, Apple GPU family {si.GpuFamilyApple}; surfaces: ISurfaceHost, MTLTexture per id, CPU upload)");
     }
 
     /// <summary>The process-wide context, or null when this machine has no Metal device.</summary>

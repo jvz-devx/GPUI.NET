@@ -1,0 +1,36 @@
+# Third-party notices
+
+This file covers third-party material that this repository refers to or depends on. It does not grant a license to the
+project's own files; see the License section of the README.
+
+## wgpu-native (optional renderer dependency)
+
+- Project: https://github.com/gfx-rs/wgpu-native, release `v29.0.1.1` (commit `6aed50955d934ac36049ba8d002034841633ae02`).
+- License: MIT OR Apache-2.0, Copyright (c) 2021 The gfx-rs developers. Texts: [native/wgpu/licenses/LICENSE.MIT](native/wgpu/licenses/LICENSE.MIT),
+  [native/wgpu/licenses/LICENSE.APACHE](native/wgpu/licenses/LICENSE.APACHE) (identical to the files in that commit).
+- Not included in this repository. `native/wgpu/fetch.sh` downloads the official release asset from GitHub and refuses it
+  unless its SHA-256 matches the pinned value.
+- `src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs` is a hand-written C# binding that mirrors declarations of the C headers `wgpu.h`
+  (wgpu-native, license above) and `webgpu.h` (below).
+- A Native AOT build with wgpu enabled links `libwgpu_native.a` statically, including the Rust crates it is built from. If you
+  distribute such a binary, include the notices for wgpu-native and those crates. A per-crate license list taken from that
+  release's `Cargo.lock` is in [native/wgpu/LICENSES-inventory.md](native/wgpu/LICENSES-inventory.md); it is a superset of what
+  the macOS library links.
+
+## webgpu-headers
+
+- Project: https://github.com/webgpu-native/webgpu-headers, commit `673658bc2bd70ec39fc55ebe6bb0173cf6d0a603` (the version
+  wgpu-native `v29.0.1.1` uses).
+- License: BSD-3-Clause, Copyright (c) 2019, "WebGPU native" developers. Full text:
+  [native/wgpu/licenses/LICENSE.webgpu-headers](native/wgpu/licenses/LICENSE.webgpu-headers) (identical to the file in that commit).
+- The header itself is not included; the C# binding mirrors some of its declarations.
+
+## .NET runtime
+
+A Native AOT build links the .NET runtime (MIT, Copyright (c) .NET Foundation and Contributors) into the executable. If you
+distribute a binary, include the [.NET runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT).
+
+## GPUI (reference only)
+
+GPUI (https://github.com/zed-industries/zed) was read as a reference for its public API shape and behavior. No GPUI source,
+shaders, comments, tests or assets are included.

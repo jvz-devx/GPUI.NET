@@ -6,7 +6,7 @@ public enum Display { /** <summary>Block layout (children stacked).</summary> */
 /// <summary>Whether a laid-out element paints.</summary>
 public enum Visibility { /** <summary>Painted.</summary> */ Visible, /** <summary>Keeps its space, not painted.</summary> */ Hidden }
 /// <summary>Visible: content may overflow. Clip/Hidden: content is clipped. Scroll: clipped and scrollable (offset from Interactivity).</summary>
-public enum Overflow { Visible, Clip, Hidden, Scroll }
+public enum Overflow { /** <summary>Content may overflow.</summary> */ Visible, /** <summary>Content is clipped.</summary> */ Clip, /** <summary>Content is clipped (min size 0 in flex).</summary> */ Hidden, /** <summary>Content is clipped and scrollable.</summary> */ Scroll }
 /// <summary>Positioning scheme.</summary>
 public enum Position { /** <summary>In flow; insets shift it visually.</summary> */ Relative, /** <summary>Out of flow; placed by insets.</summary> */ Absolute }
 /// <summary>Main axis of a flex container.</summary>
@@ -22,7 +22,8 @@ public enum AlignItems
     End,
     /// <summary>Centered on the cross axis.</summary>
     Center,
-    /// <summary>Baseline alignment (Gpx: treated as Start).</summary>
+    /// <summary>Baseline alignment in rows: items share the line's largest baseline. As in GPUI (Taffy with text measured without
+    /// baselines), an item's baseline is the bottom of its box. In columns it acts as Start.</summary>
     Baseline,
     /// <summary>Stretched to fill the line (default).</summary>
     Stretch,
@@ -60,7 +61,11 @@ public enum TextAlign { /** <summary>Left.</summary> */ Left, /** <summary>Cente
 public enum WhiteSpace { /** <summary>Wrap at the available width.</summary> */ Normal, /** <summary>No wrapping.</summary> */ Nowrap }
 
 /// <summary>A drop shadow (GPUI: BoxShadow). Offset/BlurRadius/SpreadRadius in logical px.</summary>
-public readonly record struct BoxShadow(Rgba Color, Point Offset, float BlurRadius, float SpreadRadius = 0);
+public readonly record struct BoxShadow(Rgba Color, Point Offset, float BlurRadius, float SpreadRadius = 0, bool Inset = false)
+{
+    /// <summary>The same shadow drawn inside the element, after its background (GPUI: BoxShadow::inset).</summary>
+    public BoxShadow AsInset() => this with { Inset = true };
+}
 
 /// <summary>
 /// Fully resolved style of an element (GPUI: Style). Defaults mirror GPUI: display block, flex row/no-wrap,
@@ -100,6 +105,10 @@ public sealed class Style
     public Length MaxHeight = Length.Auto;
     /// <summary>Width / height ratio used when one of the two is auto.</summary>
     public float? AspectRatio = null;
+    /// <summary>Debug builds: paint a red outline around this element (GPUI: debug). Ignored in Release builds.</summary>
+    public bool Debug;
+    /// <summary>Debug builds: paint a red outline around this element and every element below it (GPUI: debug_below).</summary>
+    public bool DebugBelow;
     /// <summary>Top margin (auto margins absorb free space).</summary>
     public Length MarginTop = Length.Zero;
     /// <summary>Right margin.</summary>
@@ -199,6 +208,8 @@ public sealed class Style
         if (r.MaxWidth is { } v_MaxWidth) MaxWidth = v_MaxWidth;
         if (r.MaxHeight is { } v_MaxHeight) MaxHeight = v_MaxHeight;
         if (r.AspectRatio is { } v_AspectRatio) AspectRatio = v_AspectRatio;
+        if (r.Debug is { } v_Debug) Debug = v_Debug;
+        if (r.DebugBelow is { } v_DebugBelow) DebugBelow = v_DebugBelow;
         if (r.MarginTop is { } v_MarginTop) MarginTop = v_MarginTop;
         if (r.MarginRight is { } v_MarginRight) MarginRight = v_MarginRight;
         if (r.MarginBottom is { } v_MarginBottom) MarginBottom = v_MarginBottom;
@@ -261,6 +272,7 @@ public sealed class Style
         s.MaxWidth = MaxWidth;
         s.MaxHeight = MaxHeight;
         s.AspectRatio = AspectRatio;
+        s.Debug = Debug; s.DebugBelow = DebugBelow;
         s.MarginTop = MarginTop;
         s.MarginRight = MarginRight;
         s.MarginBottom = MarginBottom;
@@ -342,11 +354,28 @@ public sealed class Style
     public void Paint(Bounds bounds, Window window, App cx, Action continuation)
     {
         if (Visibility == Visibility.Hidden) return;
+#if DEBUG
+        // gpui/src/style.rs Style::paint: debug_below sets a flag for the subtree; debug (or the flag) paints a red outline first.
+        if (DebugBelow) window.DebugBelowDepth++;
+        try
+        {
+            if (Debug || window.DebugBelowDepth > 0) window.PaintQuad(Ui.Outline(bounds, Rgba.FromRgb(0xFF0000)));
+            PaintCore(bounds, window, continuation);
+        }
+        finally { if (DebugBelow) window.DebugBelowDepth--; }
+#else
+        PaintCore(bounds, window, continuation);
+#endif
+    }
+
+    void PaintCore(Bounds bounds, Window window, Action continuation)
+    {
         float rem = window.RemSize;
         var radii = ResolvedCornerRadii(bounds.Size, rem);
         if (BoxShadows is { Count: > 0 } shadows) window.PaintShadows(bounds, radii, shadows);
         if (Background is { } bg && !bg.IsTransparent)
             window.PaintQuad(new PaintQuad(bounds, radii, bg, Edges.Zero, Rgba.Transparent, BorderStyle));
+        if (BoxShadows is { Count: > 0 } inset) window.PaintInsetShadows(bounds, radii, inset);
         continuation();
         var borders = ResolvedBorderWidths(rem);
         if (!borders.IsZero && BorderColor is { } bc && !bc.IsTransparent)
@@ -389,6 +418,10 @@ public sealed class StyleRefinement : IStyled
     public Length? MaxHeight;
     /// <summary>Width / height ratio used when one of the two is auto. Null = not set.</summary>
     public float? AspectRatio;
+    /// <summary>Debug outline on this element. Null = not set.</summary>
+    public bool? Debug;
+    /// <summary>Debug outline on this element and all below it. Null = not set.</summary>
+    public bool? DebugBelow;
     /// <summary>Top margin (auto margins absorb free space). Null = not set.</summary>
     public Length? MarginTop;
     /// <summary>Right margin. Null = not set.</summary>
@@ -489,6 +522,8 @@ public sealed class StyleRefinement : IStyled
         if (r.MaxWidth is { } v_MaxWidth) MaxWidth = v_MaxWidth;
         if (r.MaxHeight is { } v_MaxHeight) MaxHeight = v_MaxHeight;
         if (r.AspectRatio is { } v_AspectRatio) AspectRatio = v_AspectRatio;
+        if (r.Debug is { } v_Debug) Debug = v_Debug;
+        if (r.DebugBelow is { } v_DebugBelow) DebugBelow = v_DebugBelow;
         if (r.MarginTop is { } v_MarginTop) MarginTop = v_MarginTop;
         if (r.MarginRight is { } v_MarginRight) MarginRight = v_MarginRight;
         if (r.MarginBottom is { } v_MarginBottom) MarginBottom = v_MarginBottom;

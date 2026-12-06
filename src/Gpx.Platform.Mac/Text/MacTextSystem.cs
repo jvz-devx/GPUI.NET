@@ -12,6 +12,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
 {
     nint _ts;
 
+    /// <summary>Creates a CoreText text system (own font table; dispose to release it).</summary>
     public MacTextSystem()
     {
         Callbacks.EnsureInstalled();
@@ -21,11 +22,13 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
 
     nint H => _ts != 0 ? _ts : throw new ObjectDisposedException(nameof(MacTextSystem));
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (_ts != 0) { N.gpx_text_destroy(_ts); _ts = 0; }
     }
 
+    /// <inheritdoc/>
     public void AddFonts(IEnumerable<byte[]> fonts)
     {
         foreach (var f in fonts)
@@ -33,6 +36,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
                 if (N.gpx_text_add_font(H, p, f.Length) == 0) throw new ArgumentException("not a valid font file");
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<string> AllFontNames()
     {
         ushort* text; int len;
@@ -40,11 +44,16 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
         return N.TakeString(text, len).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>Resolves the whole Font (style #12): family/weight/style, plus OpenType Features (kCTFontFeatureSettingsAttribute)
+    /// and Fallbacks (kCTFontCascadeListAttribute, tried before the system cascade). Different features/fallbacks → different FontId.
+    /// Features CoreText does not know are ignored by CoreText (the font still resolves).</summary>
     public FontId ResolveFont(Font font)
     {
-        fixed (char* f = font.Family)
-            return new FontId(N.gpx_text_resolve(H, f, font.Family.Length, font.EffectiveWeight.Value,
-                font.Style == FontStyle.Normal ? 0 : 1));
+        var features = font.Features is { Settings.Count: > 0 } fs ? string.Join(';', fs.Settings.Select(s => $"{s.Tag}={s.Value}")) : "";
+        var fallbacks = font.Fallbacks is { Families.Count: > 0 } fb ? string.Join('\n', fb.Families) : "";
+        fixed (char* f = font.Family) fixed (char* fe = features) fixed (char* fl = fallbacks)
+            return new FontId(N.gpx_text_resolve_ex(H, f, font.Family.Length, font.EffectiveWeight.Value,
+                font.Style == FontStyle.Normal ? 0 : 1, fe, features.Length, fl, fallbacks.Length));
     }
 
     /// <summary>PostScript name of a resolved font (diagnostics/tests).</summary>
@@ -57,6 +66,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
     /// <summary>True when the font has color glyphs (e.g. Apple Color Emoji).</summary>
     public bool IsColorFont(FontId font) => N.gpx_text_font_is_color(H, font.Value) != 0;
 
+    /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font)
     {
         GpxFontMetrics m;
@@ -64,8 +74,10 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
         return new FontMetrics(m.UnitsPerEm, m.Ascent, m.Descent, m.LineGap, m.UnderlinePosition, m.UnderlineThickness, m.CapHeight, m.XHeight);
     }
 
+    /// <inheritdoc/>
     public float Advance(FontId font, GlyphId glyph, float fontSize) => N.gpx_text_advance(H, font.Value, glyph.Value, fontSize);
 
+    /// <inheritdoc/>
     public GlyphId? GlyphForChar(FontId font, int codePoint)
     {
         uint g;
@@ -78,6 +90,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
         SubX = p.SubpixelVariantX, SubY = p.SubpixelVariantY, Emoji = p.IsEmoji ? 1 : 0,
     };
 
+    /// <inheritdoc/>
     public IntBounds GlyphRasterBounds(in RenderGlyphParams p)
     {
         var gp = Params(p);
@@ -86,6 +99,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
         return new IntBounds(r.X, r.Y, r.W, r.H);
     }
 
+    /// <inheritdoc/>
     public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds)
     {
         if (rasterBounds.Width <= 0 || rasterBounds.Height <= 0) return null;
@@ -96,6 +110,7 @@ public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
             return N.gpx_text_rasterize(H, &gp, r, b, buf.Length) != 0 ? buf : null;
     }
 
+    /// <inheritdoc/>
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
         if (text.Length == 0)

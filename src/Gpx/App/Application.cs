@@ -10,6 +10,8 @@ public sealed class Application
     readonly AppCore _core;
     Application(IPlatform platform) { _core = new AppCore(platform); }
 
+    /// <summary>Creates an application on the given platform (e.g. <c>new MacPlatform()</c>, or <c>new HeadlessPlatform()</c> in tests).
+    /// Call it on the main thread, then <c>Run(cx => cx.OpenWindow(...))</c>. All entity and window calls must stay on that thread.</summary>
     public static Application New(IPlatform platform) => new(platform);
 
     /// <summary>The application context (available before Run, e.g. for tests).</summary>

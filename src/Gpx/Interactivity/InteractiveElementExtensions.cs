@@ -2,6 +2,7 @@
 // Generic self type so chains keep the concrete element type: div().Id("x").OnClick(..).Hover(s => s.Bg(..)).
 namespace Gpx;
 
+/// <summary>Fluent interactivity builders for any element with <see cref="IInteractiveElement"/> (Div, Surface, UniformList...): state styles, focus, keys, mouse, scroll, drag and drop.</summary>
 public static class InteractiveElementExtensions
 {
     /// <summary>Gives the element an id (needed for click, active, drag, Focusable and overflow scroll state).</summary>
@@ -11,14 +12,19 @@ public static class InteractiveElementExtensions
 
     // ---- style refinements
     static StyleRefinement Apply(StyleRefinement? existing, Func<StyleRefinement, StyleRefinement> f) => f(existing ?? new StyleRefinement());
+    /// <summary>Style while the pointer is over the element (not while a drag is active or in keyboard modality).</summary>
     public static T Hover<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.HoverStyle = Apply(i.HoverStyle, f); return e; }
+    /// <summary>Style while the element is pressed (mouse down on it, until release). Needs .Id(...).</summary>
     public static T Active<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.ActiveStyle = Apply(i.ActiveStyle, f); return e; }
+    /// <summary>Style while the element's focus handle is focused (needs .TrackFocus or .TabIndex).</summary>
     public static T Focus<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.FocusStyle = Apply(i.FocusStyle, f); return e; }
     /// <summary>Style while this element or a descendant has focus.</summary>
     public static T InFocus<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.InFocusStyle = Apply(i.InFocusStyle, f); return e; }
     /// <summary>Style while focused and the last input was the keyboard (GPUI: focus_visible).</summary>
     public static T FocusVisible<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.FocusVisibleStyle = Apply(i.FocusVisibleStyle, f); return e; }
+    /// <summary>Style while the pointer is over the nearest ancestor named group (see .Group(name)).</summary>
     public static T GroupHover<T>(this T e, string group, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { e.Interactivity.GroupHoverStyle = (group, f(new StyleRefinement())); return e; }
+    /// <summary>Style while the named group ancestor is pressed.</summary>
     public static T GroupActive<T>(this T e, string group, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { e.Interactivity.GroupActiveStyle = (group, f(new StyleRefinement())); return e; }
 
     // ---- hitbox behavior
@@ -28,24 +34,36 @@ public static class InteractiveElementExtensions
     public static T BlockMouseExceptScroll<T>(this T e) where T : IInteractiveElement { e.Interactivity.HitboxBehavior = HitboxBehavior.BlockMouseExceptScroll; return e; }
 
     // ---- focus / keyboard
+    /// <summary>Attaches a focus handle: the element becomes focusable, joins tab order when the handle is a tab stop, and receives key events while focused. A press focuses it.
+    /// Key bindings for this element's <c>KeyContext</c> fire only while the handle (or a descendant) is focused, so call this on any element that has a KeyContext and should react to keys.
+    /// <code>Ui.Div().Id("editor").KeyContext("Editor").TrackFocus(_focus).OnAction&lt;Save&gt;((a, w, cx) =&gt; Save())</code></summary>
     public static T TrackFocus<T>(this T e, FocusHandle handle) where T : IInteractiveElement { e.Interactivity.TrackedFocusHandle = handle; return e; }
     /// <summary>Makes the element focusable with a handle kept in its element state (needs an id).</summary>
     public static T Focusable<T>(this T e) where T : IInteractiveElement { e.Interactivity.Focusable = true; return e; }
+    /// <summary>Makes the element a tab stop at this tab index (lower first, then document order). Needs .Id(...) unless .TrackFocus is used.</summary>
     public static T TabIndex<T>(this T e, int index) where T : IInteractiveElement { var i = e.Interactivity; i.Focusable = true; i.TabIndex = index; i.TabStop ??= true; return e; }
+    /// <summary>Includes or excludes the element from Tab traversal.</summary>
     public static T TabStop<T>(this T e, bool tabStop) where T : IInteractiveElement { e.Interactivity.TabStop = tabStop; return e; }
     /// <summary>Descendant tab stops are ordered as one group at this element's TabIndex.</summary>
     public static T TabGroup<T>(this T e) where T : IInteractiveElement { e.Interactivity.TabGroup = true; return e; }
+    /// <summary>Adds a key context ("Editor", "mode=full") used by key binding predicates while focus is at or below this element.</summary>
     public static T KeyContext<T>(this T e, KeyContext context) where T : IInteractiveElement { e.Interactivity.KeyContext = context; return e; }
+    /// <summary>Adds a key context parsed from text ("Editor mode=full"). Throws FormatException with the position on invalid input.</summary>
     public static T KeyContext<T>(this T e, string context) where T : IInteractiveElement { e.Interactivity.KeyContext = Gpx.KeyContext.Parse(context); return e; }
 
+    /// <summary>Key down while focus is at or below this element (bubble phase: deepest element first).</summary>
     public static T OnKeyDown<T>(this T e, Action<KeyDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.KeyDownListeners.Add((ev, p, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    /// <summary>Key down in the capture phase (root first, before descendants).</summary>
     public static T CaptureKeyDown<T>(this T e, Action<KeyDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.KeyDownListeners.Add((ev, p, w, cx) => { if (p == DispatchPhase.Capture) l(ev, w, cx); }); return e; }
+    /// <summary>Key up while focus is at or below this element (bubble phase).</summary>
     public static T OnKeyUp<T>(this T e, Action<KeyUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.KeyUpListeners.Add((ev, p, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    /// <summary>Key up in the capture phase.</summary>
     public static T CaptureKeyUp<T>(this T e, Action<KeyUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.KeyUpListeners.Add((ev, p, w, cx) => { if (p == DispatchPhase.Capture) l(ev, w, cx); }); return e; }
+    /// <summary>Modifier keys changed while focus is at or below this element.</summary>
     public static T OnModifiersChanged<T>(this T e, Action<ModifiersChangedEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.ModifiersChangedListeners.Add(l); return e; }
 
@@ -54,21 +72,28 @@ public static class InteractiveElementExtensions
     { e.Interactivity.ActionListeners.Add((action.GetType(), (a, p, w, cx) => { if (p == DispatchPhase.Bubble) l(a, w, cx); })); return e; }
 
     // ---- mouse
+    /// <summary>Mouse button pressed over the element (bubble phase).</summary>
     public static T OnMouseDown<T>(this T e, MouseButton button, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && ev.Button == button && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Any mouse button pressed over the element (bubble phase).</summary>
     public static T OnAnyMouseDown<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Any mouse button pressed over the element, capture phase (before descendants).</summary>
     public static T CaptureAnyMouseDown<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Mouse button released over the element (bubble phase).</summary>
     public static T OnMouseUp<T>(this T e, MouseButton button, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && ev.Button == button && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Any mouse button released over the element (bubble phase).</summary>
     public static T OnAnyMouseUp<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Any mouse button released over the element, capture phase.</summary>
     public static T CaptureAnyMouseUp<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
     /// <summary>Mouse down anywhere outside this element (capture phase).</summary>
     public static T OnMouseDownOut<T>(this T e, Action<MouseDownEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseDownListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
+    /// <summary>Mouse button released outside the element (for example to close a popover).</summary>
     public static T OnMouseUpOut<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
     /// <summary>Mouse moves anywhere in the window while this element is painted (check hitbox via the window yourself if needed).</summary>
@@ -77,8 +102,10 @@ public static class InteractiveElementExtensions
     /// <summary>Mouse moves anywhere in the window (bubble), e.g. to track drags that leave the element.</summary>
     public static T OnAnyMouseMove<T>(this T e, Action<MouseMoveEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    /// <summary>The pointer left the window while over the element.</summary>
     public static T OnMouseExit<T>(this T e, Action<MouseExitEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseExitListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble) l(ev, w, cx); }); return e; }
+    /// <summary>Scroll wheel or trackpad scroll over the element.</summary>
     public static T OnScrollWheel<T>(this T e, Action<ScrollWheelEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.ScrollWheelListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.ShouldHandleScroll(w)) l(ev, w, cx); }); return e; }
 
@@ -92,6 +119,7 @@ public static class InteractiveElementExtensions
     public static T OnAuxClick<T>(this T e, Action<ClickEvent, Window, App> l) where T : IInteractiveElement { e.Interactivity.AuxClickListeners.Add(l); return e; }
 
     // ---- scroll
+    /// <summary>Uses your ScrollHandle for this scroll container (read or set its offset, ScrollToItem...).</summary>
     public static T TrackScroll<T>(this T e, ScrollHandle handle) where T : IInteractiveElement { e.Interactivity.TrackedScrollHandle = handle; return e; }
 
     // ---- drag & drop
@@ -101,6 +129,7 @@ public static class InteractiveElementExtensions
     /// <summary>A plain text tooltip (small rounded box). The element needs an .Id(..).</summary>
     public static T Tooltip<T>(this T e, string text) where T : IInteractiveElement
     { e.Interactivity.TooltipBuilder = (w, cx) => cx.New<TextTooltip>(_ => new TextTooltip(text)).ToAnyView(); return e; }
+    /// <summary>Decides whether a dragged value may be dropped here; when false, drag-over styles and drops are skipped.</summary>
     public static T CanDrop<T>(this T e, Func<object, Window, App, bool> predicate) where T : IInteractiveElement { e.Interactivity.CanDrop = predicate; return e; }
 }
 
@@ -125,6 +154,9 @@ public static class InteractiveElementGenericExtensions
         /// <summary>Style while a value of type V is dragged over this element.</summary>
         public T DragOver<V>(Func<StyleRefinement, StyleRefinement> f)
         { e.Interactivity.DragOverStyles.Add((typeof(V), f)); return e; }
+        /// <summary>Style while a value of type V is dragged over this element's group (an ancestor with <c>.Group(name)</c>).</summary>
+        public T GroupDragOver<V>(string group, Func<StyleRefinement, StyleRefinement> f)
+        { e.Interactivity.GroupDragOverStyles.Add((typeof(V), group, f(new StyleRefinement()))); return e; }
         /// <summary>Starts a drag carrying value when the mouse moves more than 2 px with the left button down on this element.
         /// build renders the preview that follows the mouse (cursorOffset = mouse position relative to the element).</summary>
         public T OnDrag<V, W>(V value, Func<V, Point, Window, App, Entity<W>> build) where V : notnull where W : class, IRender<W>
@@ -159,6 +191,8 @@ public static class DivInteractivityExtensions
     public static Div OnDrop<V>(this Div e, Action<V, Window, App> listener) => e.OnDrop<Div, V>(listener);
     /// <summary>Style while a value of type V is dragged over this element.</summary>
     public static Div DragOver<V>(this Div e, Func<StyleRefinement, StyleRefinement> style) => e.DragOver<Div, V>(style);
+    /// <summary>Style while a value of type V is dragged over the named group.</summary>
+    public static Div GroupDragOver<V>(this Div e, string group, Func<StyleRefinement, StyleRefinement> style) => e.GroupDragOver<Div, V>(group, style);
 
     /// <inheritdoc cref="OnAction{A}(Div, Action{A, Window, App})"/>
     public static UniformList OnAction<A>(this UniformList e, Action<A, Window, App> listener) where A : IAction => e.OnAction<UniformList, A>(listener);

@@ -12,12 +12,14 @@ public sealed unsafe class OffscreenRenderer
     readonly SceneSubmit _submit = new();
     /// <summary>The Metal context (and atlas) used; scenes must reference tiles from <see cref="Atlas"/>.</summary>
     public MetalContext Context { get; }
+    /// <summary>The context's sprite atlas (glyphs, images) used by scenes rendered here.</summary>
     public MetalAtlas Atlas => Context.Atlas;
     /// <summary>GPU timing of the last Metal render.</summary>
     public FrameStats LastStats { get; private set; }
     /// <summary>Batches submitted in the last render (for tests).</summary>
     public int LastBatchCount => _submit.BatchCount;
 
+    /// <summary>Creates an offscreen renderer on <paramref name="context"/>, or on the shared Metal context when null (throws when Metal is unavailable).</summary>
     public OffscreenRenderer(MetalContext? context = null) { Context = context ?? MetalContext.Require(); Surfaces = new MetalSurfaceHost(Context); }
 
     /// <summary>DX13 surfaces sampled by SurfaceSprites in rendered scenes (both lanes).</summary>

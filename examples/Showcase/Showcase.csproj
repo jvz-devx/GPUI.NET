@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The main Gpx demo: controls + keyboard shortcuts drive one shared state entity rendered by several views; 10,000-row
+       uniform_list; Unicode text; focus/tab; hover/active; renderer + frame stats. Modes: normal, self-test (GPX_SELFTEST=1 or the self-test argument),
+       GPX_BENCH=scroll. Owner: agent D. Shared settings: examples/Directory.Build.props/.targets. -->
+  <PropertyGroup>
+    <RootNamespace>ShowcaseExample</RootNamespace>
+    <AssemblyName>Showcase</AssemblyName>
+  </PropertyGroup>
+</Project>

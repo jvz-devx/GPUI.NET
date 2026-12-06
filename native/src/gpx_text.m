@@ -184,6 +184,50 @@ int32_t gpx_text_resolve(void* p, const uint16_t* family, int32_t len, float wei
     }
 }}
 
+// Style #12: a resolved font plus OpenType feature settings and a fallback cascade (upstream gpui_macos text_system.rs applies
+// features through kCTFontFeatureSettingsAttribute). Each distinct (font, features, fallbacks) gets its own FontId; the
+// features and the cascade list live on the CTFont's descriptor, so shaping and glyph lookup pick them up.
+// features: "tag=value;tag=value" (4-char OpenType tags), fallbacks: family names separated by '\n'.
+int32_t gpx_text_resolve_ex(void* p, const uint16_t* family, int32_t len, float weight, int32_t italic,
+                            const uint16_t* features, int32_t flen, const uint16_t* fallbacks, int32_t fblen) { @autoreleasepool {
+    int32_t base = gpx_text_resolve(p, family, len, weight, italic);
+    if (flen <= 0 && fblen <= 0) return base;
+    GpxTextSystem* ts = (__bridge GpxTextSystem*)p;
+    NSString* feat = gpx_str(features, flen), *fb = gpx_str(fallbacks, fblen);
+    NSString* key = [NSString stringWithFormat:@"%d|f:%@|fb:%@", base, feat, fb];
+    @synchronized (ts) {
+        NSNumber* cached = ts->resolveCache[key];
+        if (cached) return cached.intValue;
+        NSMutableDictionary* attrs = [NSMutableDictionary dictionary];
+        NSMutableArray* settings = [NSMutableArray array];
+        for (NSString* part in [feat componentsSeparatedByString:@";"]) {
+            NSArray* kv = [part componentsSeparatedByString:@"="];
+            if (kv.count != 2 || [kv[0] length] != 4) continue;
+            [settings addObject:@{(__bridge NSString*)kCTFontOpenTypeFeatureTag: kv[0],
+                                  (__bridge NSString*)kCTFontOpenTypeFeatureValue: @([kv[1] longLongValue])}];
+        }
+        if (settings.count) attrs[(__bridge NSString*)kCTFontFeatureSettingsAttribute] = settings;
+        NSMutableArray* cascade = [NSMutableArray array];
+        for (NSString* f in [fb componentsSeparatedByString:@"\n"]) {
+            if (!f.length) continue;
+            CTFontDescriptorRef d = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)@{(__bridge NSString*)kCTFontFamilyNameAttribute: f});
+            [cascade addObject:(__bridge_transfer id)d];
+        }
+        if (cascade.count) attrs[(__bridge NSString*)kCTFontCascadeListAttribute] = cascade;
+        int32_t fid = base;
+        if (attrs.count) {
+            CTFontDescriptorRef desc = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)attrs);
+            CTFontRef f = CTFontCreateCopyWithAttributes(font_at(ts, base), 12.0, NULL, desc);
+            CFRelease(desc);
+            [ts->fonts addObject:(__bridge_transfer id)f];   // never shared through byPostScript: same face, different settings
+            fid = (int32_t)ts->fonts.count - 1;
+            GPX_COUNT(fonts_cached, 1);
+        }
+        ts->resolveCache[key] = @(fid);
+        return fid;
+    }
+}}
+
 int32_t gpx_text_font_name(void* p, int32_t fid, uint16_t* buf, int32_t cap) { @autoreleasepool {
     GpxTextSystem* ts = (__bridge GpxTextSystem*)p;
     NSString* ps;

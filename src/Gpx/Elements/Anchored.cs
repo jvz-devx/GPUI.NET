@@ -2,7 +2,7 @@
 namespace Gpx;
 
 /// <summary>A corner or edge midpoint of a box (GPUI: Anchor).</summary>
-public enum Anchor { TopLeft, TopRight, BottomLeft, BottomRight, TopCenter, BottomCenter, LeftCenter, RightCenter }
+public enum Anchor { /** <summary>Top-left corner.</summary> */ TopLeft, /** <summary>Top-right corner.</summary> */ TopRight, /** <summary>Bottom-left corner.</summary> */ BottomLeft, /** <summary>Bottom-right corner.</summary> */ BottomRight, /** <summary>Middle of the top edge.</summary> */ TopCenter, /** <summary>Middle of the bottom edge.</summary> */ BottomCenter, /** <summary>Middle of the left edge.</summary> */ LeftCenter, /** <summary>Middle of the right edge.</summary> */ RightCenter }
 
 /// <summary>How anchored positions are interpreted (GPUI: AnchoredPositionMode).</summary>
 public enum AnchoredPositionMode

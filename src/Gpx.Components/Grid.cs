@@ -45,7 +45,14 @@ public static class GridRows
 public readonly record struct GridCell<TKey>(TKey Row, int Column) where TKey : notnull;
 
 /// <summary>Cursor movements (see <see cref="GridSelection{TKey}.Move"/>).</summary>
-public enum GridMove { Up, Down, Left, Right, PageUp, PageDown, RowStart, RowEnd, First, Last }
+public enum GridMove
+{
+    /** <summary>One row up.</summary> */ Up, /** <summary>One row down.</summary> */ Down,
+    /** <summary>One column left.</summary> */ Left, /** <summary>One column right.</summary> */ Right,
+    /** <summary>One page up.</summary> */ PageUp, /** <summary>One page down.</summary> */ PageDown,
+    /** <summary>First column of the row.</summary> */ RowStart, /** <summary>Last column of the row.</summary> */ RowEnd,
+    /** <summary>First row.</summary> */ First, /** <summary>Last row.</summary> */ Last,
+}
 
 /// <summary>
 /// Active cell, anchor and selected range of a grid, keyed by row identity. The selection is a set of rows times a column span
@@ -328,19 +335,50 @@ public static class GridKeys
     /// <summary>The key context the default bindings use. Put <c>.KeyContext(GridKeys.Context)</c> on the focused grid element.</summary>
     public const string Context = "Grid";
 
-#pragma warning disable CS1591
-    public sealed record MoveUp : IGridAction; public sealed record MoveDown : IGridAction;
-    public sealed record MoveLeft : IGridAction; public sealed record MoveRight : IGridAction;
-    public sealed record PageUp : IGridAction; public sealed record PageDown : IGridAction;
-    public sealed record RowStart : IGridAction; public sealed record RowEnd : IGridAction;
-    public sealed record First : IGridAction; public sealed record Last : IGridAction;
-    public sealed record SelectUp : IGridAction; public sealed record SelectDown : IGridAction;
-    public sealed record SelectLeft : IGridAction; public sealed record SelectRight : IGridAction;
-    public sealed record SelectPageUp : IGridAction; public sealed record SelectPageDown : IGridAction;
-    public sealed record SelectToRowStart : IGridAction; public sealed record SelectToRowEnd : IGridAction;
-    public sealed record SelectToFirst : IGridAction; public sealed record SelectToLast : IGridAction;
-    public sealed record SelectAllCells : IGridAction; public sealed record CopyCells : IGridAction;
-#pragma warning restore CS1591
+    /// <summary>Cursor one row up (up).</summary>
+    public sealed record MoveUp : IGridAction;
+    /// <summary>Cursor one row down (down).</summary>
+    public sealed record MoveDown : IGridAction;
+    /// <summary>Cursor one column left (left).</summary>
+    public sealed record MoveLeft : IGridAction;
+    /// <summary>Cursor one column right (right).</summary>
+    public sealed record MoveRight : IGridAction;
+    /// <summary>Cursor one page up (pageup).</summary>
+    public sealed record PageUp : IGridAction;
+    /// <summary>Cursor one page down (pagedown).</summary>
+    public sealed record PageDown : IGridAction;
+    /// <summary>Cursor to the first column (home).</summary>
+    public sealed record RowStart : IGridAction;
+    /// <summary>Cursor to the last column (end).</summary>
+    public sealed record RowEnd : IGridAction;
+    /// <summary>Cursor to the first row (cmd-up / ctrl-home).</summary>
+    public sealed record First : IGridAction;
+    /// <summary>Cursor to the last row (cmd-down / ctrl-end).</summary>
+    public sealed record Last : IGridAction;
+    /// <summary>Extend the selection one row up (shift-up).</summary>
+    public sealed record SelectUp : IGridAction;
+    /// <summary>Extend the selection one row down (shift-down).</summary>
+    public sealed record SelectDown : IGridAction;
+    /// <summary>Extend the selection one column left.</summary>
+    public sealed record SelectLeft : IGridAction;
+    /// <summary>Extend the selection one column right.</summary>
+    public sealed record SelectRight : IGridAction;
+    /// <summary>Extend the selection one page up.</summary>
+    public sealed record SelectPageUp : IGridAction;
+    /// <summary>Extend the selection one page down.</summary>
+    public sealed record SelectPageDown : IGridAction;
+    /// <summary>Extend the selection to the first column.</summary>
+    public sealed record SelectToRowStart : IGridAction;
+    /// <summary>Extend the selection to the last column.</summary>
+    public sealed record SelectToRowEnd : IGridAction;
+    /// <summary>Extend the selection to the first row.</summary>
+    public sealed record SelectToFirst : IGridAction;
+    /// <summary>Extend the selection to the last row.</summary>
+    public sealed record SelectToLast : IGridAction;
+    /// <summary>Select every cell (cmd-a / ctrl-a).</summary>
+    public sealed record SelectAllCells : IGridAction;
+    /// <summary>Copy the selection as TSV (cmd-c / ctrl-c).</summary>
+    public sealed record CopyCells : IGridAction;
 
     /// <summary>Maps an action to (movement, extend), or null for SelectAll/Copy.</summary>
     public static (GridMove Move, bool Extend)? MoveFor(IAction action) => action switch

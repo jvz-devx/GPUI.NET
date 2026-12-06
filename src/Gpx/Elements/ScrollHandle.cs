@@ -42,6 +42,8 @@ public sealed partial class ScrollHandle
 
     /// <summary>Scrolls by a pixel delta (positive Y delta moves content down, like a wheel delta), clamped.</summary>
     public void ScrollBy(Point delta) => Offset = _offset + delta;
+    /// <summary>Scrolls to the top.</summary>
     public void ScrollToTop() => Offset = _offset with { Y = 0 };
+    /// <summary>Scrolls to the bottom.</summary>
     public void ScrollToBottom() => Offset = _offset with { Y = -MaxOffset.Height };
 }

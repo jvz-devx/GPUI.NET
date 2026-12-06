@@ -13,47 +13,52 @@ upstream API or file they mirror.
 Early, active development. This is a work-in-progress snapshot, not a release. It is not GPUI feature parity: expect
 missing APIs and breaking changes.
 
-This snapshot contains the core library, the macOS platform layer, basic components and the Counter example:
-
 | Path | What it is |
 |---|---|
 | `src/Gpx` | core: app and entity model, views and elements, flexbox layout, styling, text, input dispatch, focus, actions, key bindings |
 | `src/Gpx.Platform.Mac` | macOS platform: AppKit windows and input, CoreText text, Metal renderer, via the Objective-C shim in `native/` |
+| `src/Gpx.Renderer.Wgpu` | optional renderer on [wgpu-native](https://github.com/gfx-rs/wgpu-native); on macOS it draws through Metal |
 | `src/Gpx.Components` | basic controls and a text input |
-| `native/` | Objective-C shim and Metal shaders, built by the Mac project with Xcode's `clang` and `metal` |
+| `native/` | Objective-C shim and Metal shaders (built by the Mac project with Xcode's `clang` and `metal`); `native/wgpu/fetch.sh` downloads the pinned wgpu-native release |
 | `examples/Counter` | the smallest app: state in a view, buttons, key bindings in a key context |
+| `examples/Showcase` | a larger demo: controls and shortcuts driving shared state across views, a 10,000-row list, text input, focus, resize |
 
 ### Verified at this commit
 
-On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode:
+On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of exactly this tree, with wgpu-native fetched
+by `native/wgpu/fetch.sh`:
 
-- `examples/Counter` publishes as a Native AOT `osx-arm64` executable (3,157,928 bytes) with 0 trim/AOT warnings.
-  It links only libraries and frameworks that ship with macOS.
-- Its self-test passes 7 of 7 steps on the Metal renderer: layout, mouse clicks and key bindings change the count
-  through synthesized AppKit events, and pixel probes check a captured frame.
+| Check | Result |
+|---|---|
+| Native AOT publish (`osx-arm64`) of Counter, with wgpu / without wgpu (`-p:GpxWgpu=false`), and of Showcase | all succeed with 0 trim/AOT warnings; each executable links only libraries and frameworks that ship with macOS |
+| Counter self-test (clicks, key bindings, pixel probes on a captured frame) | 7/7 steps on wgpu, 7/7 on Metal, 7/7 on Metal in the build without wgpu |
+| Showcase self-test (shared state, keyboard, text input incl. IME marked text, private-pasteboard copy/paste, Tab focus, 10,000-row list, scrolling, resize, opening and closing windows, in-process accessibility queries) | 36/36 steps on wgpu, 36/36 on Metal |
 
-Only these two checks were run on this commit. Nothing else in this repository is claimed to work.
+The self-tests drive the app with synthesized AppKit events inside the process. Only these checks were run on this commit;
+nothing else in this repository is claimed to work.
 
 ### Not verified or not included
 
 | Area | State |
 |---|---|
 | Other examples, test suites, packaging (`.app`/DMG), benchmarks | not included in this snapshot |
-| wgpu renderer | in development, not included |
-| Windows backend | in development, not included |
-| Linux backend | in development, not included |
-| Accessibility (screen readers) | not implemented |
-| JIT `dotnet run`, other Macs and macOS versions | not verified at this commit |
+| Windows and Linux backends | in development, not included |
+| Accessibility | early; only the in-process checks above, not tested with a screen reader |
+| JIT `dotnet run`, Intel Macs, other macOS versions | not verified at this commit |
 
 ## Build
 
 Requires macOS on Apple silicon, the .NET SDK 11.0.100 (pinned in `global.json`) and Xcode with the Metal toolchain.
 
 ```sh
+native/wgpu/fetch.sh osx-arm64     # optional: downloads wgpu-native (SHA-256 checked) into .tools/
 dotnet publish examples/Counter/Counter.csproj -c Release -r osx-arm64 -o out
-./out/Counter                                  # opens the Counter window
+./out/Counter                                                # opens the Counter window
 GPX_SELFTEST=1 GPX_SELFTEST_OUT=out/selftest ./out/Counter   # self-test; exit code 0 = all steps passed
 ```
+
+Without the fetch step the build is Metal-only. With wgpu available, windows use it by default; `GPX_RENDERER=metal` or
+`GPX_RENDERER=wgpu` picks one explicitly. Replace `Counter` with `Showcase` for the larger demo.
 
 ## Upstream references
 
@@ -63,10 +68,10 @@ GPX_SELFTEST=1 GPX_SELFTEST_OUT=out/selftest ./out/Counter   # self-test; exit c
 
 ## Third-party code
 
-The source in this repository contains no third-party code. GPUI was read as a reference only. A Native AOT build links
-the .NET runtime (MIT, .NET Foundation and Contributors) into the executable; if you distribute a binary you build, include
-the [.NET runtime notices](https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT). No binaries are published here.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No third-party binaries or headers are included in this repository.
+No binaries are published here.
 
 ## License
 
-No license has been published in this repository yet. Until one is added, no rights to reuse the contents are granted.
+No license has been published for this project's own files yet. Until one is added, no rights to reuse them are granted.
+Third-party material keeps its own license (see above).

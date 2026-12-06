@@ -26,7 +26,8 @@ internal sealed unsafe class SceneSubmit
         _count = 0;
         var sh = scene.Shadows.AsSpan(); var qu = scene.Quads.AsSpan(); var un = scene.Underlines.AsSpan();
         var mo = scene.MonochromeSprites.AsSpan(); var po = scene.PolychromeSprites.AsSpan(); var sf = scene.Surfaces.AsSpan();
-        int s = 0, q = 0, u = 0, m = 0, p = 0, f = 0;
+        var pa = scene.Paths.AsSpan(); var ins = scene.InsetShadows.AsSpan();
+        int s = 0, q = 0, u = 0, m = 0, p = 0, f = 0, a = 0, n = 0;
         while (true)
         {
             uint best = uint.MaxValue; var kind = PrimitiveKind.Quad;
@@ -36,6 +37,8 @@ internal sealed unsafe class SceneSubmit
             if (m < mo.Length && mo[m].Order < best) { best = mo[m].Order; kind = PrimitiveKind.MonochromeSprite; }
             if (p < po.Length && po[p].Order < best) { best = po[p].Order; kind = PrimitiveKind.PolychromeSprite; }
             if (f < sf.Length && sf[f].Order < best) { best = sf[f].Order; kind = PrimitiveKind.Surface; }
+            if (a < pa.Length && pa[a].Order < best) { best = pa[a].Order; kind = PrimitiveKind.Path; }
+            if (n < ins.Length && ins[n].Order < best) { best = ins[n].Order; kind = PrimitiveKind.InsetShadow; }
             if (best == uint.MaxValue) return;
             uint limit = uint.MaxValue;
             if (kind != PrimitiveKind.Shadow && s < sh.Length) limit = Math.Min(limit, sh[s].Order);
@@ -44,12 +47,16 @@ internal sealed unsafe class SceneSubmit
             if (kind != PrimitiveKind.MonochromeSprite && m < mo.Length) limit = Math.Min(limit, mo[m].Order);
             if (kind != PrimitiveKind.PolychromeSprite && p < po.Length) limit = Math.Min(limit, po[p].Order);
             if (kind != PrimitiveKind.Surface && f < sf.Length) limit = Math.Min(limit, sf[f].Order);
+            if (kind != PrimitiveKind.Path && a < pa.Length) limit = Math.Min(limit, pa[a].Order);
+            if (kind != PrimitiveKind.InsetShadow && n < ins.Length) limit = Math.Min(limit, ins[n].Order);
             int st;
             switch (kind)
             {
                 case PrimitiveKind.Shadow: st = s; while (s < sh.Length && sh[s].Order < limit) s++; Add(kind, st, s - st, default); break;
                 case PrimitiveKind.Quad: st = q; while (q < qu.Length && qu[q].Order < limit) q++; Add(kind, st, q - st, default); break;
                 case PrimitiveKind.Surface: st = f; while (f < sf.Length && sf[f].Order < limit) f++; Add(kind, st, f - st, default); break;
+                case PrimitiveKind.InsetShadow: st = n; while (n < ins.Length && ins[n].Order < limit) n++; Add(kind, st, n - st, default); break;
+                case PrimitiveKind.Path: st = a; while (a < pa.Length && pa[a].Order < limit) a++; Add(kind, st, a - st, default); break;
                 case PrimitiveKind.Underline: st = u; while (u < un.Length && un[u].Order < limit) u++; Add(kind, st, u - st, default); break;
                 case PrimitiveKind.MonochromeSprite:
                 {
@@ -57,12 +64,13 @@ internal sealed unsafe class SceneSubmit
                     while (m < mo.Length && mo[m].Order < limit && mo[m].Tile.TextureId == tex) m++;
                     Add(kind, st, m - st, tex); break;
                 }
-                default:
+                case PrimitiveKind.PolychromeSprite:
                 {
                     st = p; var tex = po[p].Tile.TextureId;
                     while (p < po.Length && po[p].Order < limit && po[p].Tile.TextureId == tex) p++;
                     Add(kind, st, p - st, tex); break;
                 }
+                default: return;   // unreachable: every kind chosen above has a case
             }
         }
     }
@@ -78,6 +86,9 @@ internal sealed unsafe class SceneSubmit
         fixed (MonochromeSprite* mo = scene.MonochromeSprites.AsSpan())
         fixed (PolychromeSprite* po = scene.PolychromeSprites.AsSpan())
         fixed (SurfaceSprite* sf = scene.Surfaces.AsSpan())
+        fixed (PathPrimitive* pa = scene.Paths.AsSpan())
+        fixed (PathVertex* pv = scene.PathVertices.AsSpan())
+        fixed (InsetShadow* ish = scene.InsetShadows.AsSpan())
         fixed (GpxBatch* b = _batches)
         {
             var f = new GpxFrame
@@ -91,6 +102,9 @@ internal sealed unsafe class SceneSubmit
                 Polys = po, PolyCount = scene.PolychromeSprites.Count,
                 Batches = b, BatchCount = _count,
                 Surfaces = sf, SurfaceCount = scene.Surfaces.Count, SurfaceHost = surfaces?.Handle ?? 0,
+                Paths = pa, PathCount = scene.Paths.Count,
+                PathVertices = pv, PathVertexCount = scene.PathVertices.Count,
+                InsetShadows = ish, InsetShadowCount = scene.InsetShadows.Count,
             };
             return target switch
             {

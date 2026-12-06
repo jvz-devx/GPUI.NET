@@ -5,15 +5,16 @@ namespace Gpx;
 
 /// <summary>Which renderer a window should use. Auto = the platform default (macOS: Wgpu when the Gpx.Renderer.Wgpu package is
 /// registered and an adapter is found, else Metal). Override at runtime with GPX_RENDERER=wgpu|metal|cg.</summary>
-public enum RendererPreference { Auto, Wgpu, Metal, CoreGraphics, Direct3D11 }
+public enum RendererPreference { /** <summary>Platform default.</summary> */ Auto, /** <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary> */ Wgpu, /** <summary>Native Metal renderer (macOS).</summary> */ Metal, /** <summary>CPU CoreGraphics fallback (macOS).</summary> */ CoreGraphics, /** <summary>Direct3D 11 (Windows).</summary> */ Direct3D11 }
 
 /// <summary>Native drawable surface a renderer can attach to (GPUI: raw window handle).</summary>
-public enum SurfaceKind { None, MetalLayer, Win32Hwnd, WaylandSurface, XlibWindow }
+public enum SurfaceKind { /** <summary>No native surface.</summary> */ None, /** <summary>A CAMetalLayer.</summary> */ MetalLayer, /** <summary>A Win32 window handle.</summary> */ Win32Hwnd, /** <summary>A Wayland surface.</summary> */ WaylandSurface, /** <summary>An Xlib window.</summary> */ XlibWindow }
 
 /// <summary>Handles for creating a GPU surface. MetalLayer: Handle0 = CAMetalLayer*. Win32Hwnd: Handle0 = HWND, Handle1 = HINSTANCE.
 /// WaylandSurface: Handle0 = wl_display*, Handle1 = wl_surface*. XlibWindow: Handle0 = Display*, Handle1 = Window.</summary>
 public readonly record struct PlatformSurface(SurfaceKind Kind, nint Handle0, nint Handle1)
 {
+    /// <summary>No surface.</summary>
     public static readonly PlatformSurface None = default;
 }
 
@@ -26,13 +27,16 @@ public readonly record struct PlatformSurface(SurfaceKind Kind, nint Handle0, ni
 /// <param name="Driver">Driver / library description and version (e.g. "wgpu-native v27.x").</param>
 public sealed record RendererInfo(string Renderer, string Backend, string Adapter, string DeviceType, bool IsSoftware, string Driver)
 {
+    /// <inheritdoc/>
     public override string ToString() => $"{Renderer} ({Backend}, {Adapter}, {DeviceType}{(IsSoftware ? ", software" : "")}, {Driver})";
 }
 
 /// <summary>A scene renderer bound to one surface or offscreen target. Owns its atlas and GPU resources; Dispose releases them in order.</summary>
 public interface IRenderer : IDisposable
 {
+    /// <summary>What renders the frames.</summary>
     RendererInfo Info { get; }
+    /// <summary>The renderer-owned sprite atlas.</summary>
     IPlatformAtlas Atlas { get; }
     /// <summary>Surface size in device pixels and the scale factor (logical → device).</summary>
     void Resize(IntSize devicePixels, float scaleFactor);
@@ -49,7 +53,9 @@ public interface IRendererFactory
     string Name { get; }
     /// <summary>Whether this factory can draw to the given surface kind on this machine (cheap check; no device creation required).</summary>
     bool Supports(SurfaceKind kind);
+    /// <summary>Creates a renderer that presents to a native surface.</summary>
     IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor);
+    /// <summary>Creates a renderer that draws into an offscreen target (Capture reads it back).</summary>
     IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor);
 }
 
@@ -58,8 +64,11 @@ public interface IRendererFactory
 public static class Renderers
 {
     static readonly List<IRendererFactory> s_factories = [];
+    /// <summary>Registers a factory (replaces one with the same name).</summary>
     public static void Register(IRendererFactory factory) { lock (s_factories) { s_factories.RemoveAll(f => f.Name == factory.Name); s_factories.Add(factory); } }
+    /// <summary>The factory with the given name (case-insensitive), or null.</summary>
     public static IRendererFactory? Find(string name) { lock (s_factories) return s_factories.Find(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)); }
+    /// <summary>All registered factories.</summary>
     public static IReadOnlyList<IRendererFactory> All { get { lock (s_factories) return s_factories.ToArray(); } }
     /// <summary>GPX_RENDERER env override, or null.</summary>
     public static string? EnvironmentOverride => Environment.GetEnvironmentVariable("GPX_RENDERER") is { Length: > 0 } v ? v : null;

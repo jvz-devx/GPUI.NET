@@ -14,11 +14,16 @@ public sealed record NoAction : IAction;
 public sealed class Keymap
 {
     readonly List<KeyBinding> _bindings = [];
+    /// <summary>Incremented on every change (caches compare it).</summary>
     public int Version { get; private set; }
+    /// <summary>All bindings in the order they were added.</summary>
     public IReadOnlyList<KeyBinding> Bindings => _bindings;
 
+    /// <summary>Adds bindings (later ones win at equal context depth).</summary>
     public void Add(IEnumerable<KeyBinding> bindings) { _bindings.AddRange(bindings); Version++; }
+    /// <summary>Adds one binding.</summary>
     public void Add(KeyBinding binding) { _bindings.Add(binding); Version++; }
+    /// <summary>Removes every binding.</summary>
     public void Clear() { _bindings.Clear(); Version++; }
 
     /// <summary>Resolves typed input against the context path (root first). Returns matching bindings in precedence order and

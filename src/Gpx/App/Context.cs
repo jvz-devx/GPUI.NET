@@ -18,7 +18,9 @@ public sealed class Context<T> : App where T : class
 
     /// <summary>The entity being updated (GPUI: cx.entity()).</summary>
     public Entity<T> Entity => _entity;
+    /// <summary>Id of the entity this context belongs to.</summary>
     public EntityId EntityId => _entity.Id;
+    /// <summary>A weak handle to the entity this context belongs to.</summary>
     public WeakEntity<T> WeakEntity => _entity.Downgrade();
 
     /// <summary>Marks this entity changed: observers run and windows that rendered it redraw.</summary>
@@ -141,6 +143,8 @@ public sealed class Context<T> : App where T : class
     public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(f));
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
     public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(f));
+    /// <summary>Calls f after the window's light/dark appearance changed (GPUI: observe_window_appearance).</summary>
+    public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(f));
 
     Action<Window, App> Wrap(Action<T, Window, Context<T>> f)
     {
@@ -156,6 +160,7 @@ public sealed class Context<T> : App where T : class
     }
 }
 
+/// <summary>Event helpers for contexts of entities that emit events.</summary>
 public static class ContextExtensions
 {
     /// <summary>Emits an event to subscribers of this entity (delivered after the outermost update; GPUI: cx.emit).</summary>
@@ -175,7 +180,9 @@ public sealed class Subscription : IDisposable
     internal Subscription(SubEntry? entry) { _entry = entry; }
     /// <summary>A subscription that runs onDispose when disposed.</summary>
     public Subscription(Action onDispose) { _onDispose = onDispose; }
+    /// <summary>True until disposed or until the subscriber or target is released.</summary>
     public bool IsActive => _entry?.Active ?? false;
+    /// <summary>Stops the subscription.</summary>
     public void Dispose()
     {
         if (_entry is not null) _entry.Active = false;

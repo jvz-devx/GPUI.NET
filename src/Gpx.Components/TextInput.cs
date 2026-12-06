@@ -10,32 +10,54 @@ public interface ITextInputAction : IAction
     string IAction.Name => "text_input::" + GetType().Name;
 }
 
-#pragma warning disable CS1591 // the action records are self-describing
+/// <summary>Delete the selection or the grapheme before the caret.</summary>
 public sealed record Backspace : ITextInputAction;
+/// <summary>Delete the selection or the grapheme after the caret.</summary>
 public sealed record Delete : ITextInputAction;
+/// <summary>Delete to the previous word start (alt/ctrl-backspace).</summary>
 public sealed record DeleteWordLeft : ITextInputAction;
+/// <summary>Delete to the next word end (alt/ctrl-delete).</summary>
 public sealed record DeleteWordRight : ITextInputAction;
+/// <summary>Delete to the start of the line (cmd-backspace).</summary>
 public sealed record DeleteToLineStart : ITextInputAction;
+/// <summary>Move the caret one grapheme left.</summary>
 public sealed record Left : ITextInputAction;
+/// <summary>Move the caret one grapheme right.</summary>
 public sealed record Right : ITextInputAction;
+/// <summary>Extend the selection one grapheme left.</summary>
 public sealed record SelectLeft : ITextInputAction;
+/// <summary>Extend the selection one grapheme right.</summary>
 public sealed record SelectRight : ITextInputAction;
+/// <summary>Move to the previous word start.</summary>
 public sealed record WordLeft : ITextInputAction;
+/// <summary>Move to the next word end.</summary>
 public sealed record WordRight : ITextInputAction;
+/// <summary>Extend the selection to the previous word start.</summary>
 public sealed record SelectWordLeft : ITextInputAction;
+/// <summary>Extend the selection to the next word end.</summary>
 public sealed record SelectWordRight : ITextInputAction;
+/// <summary>Move to the start of the text.</summary>
 public sealed record Home : ITextInputAction;
+/// <summary>Move to the end of the text.</summary>
 public sealed record End : ITextInputAction;
+/// <summary>Extend the selection to the start.</summary>
 public sealed record SelectToHome : ITextInputAction;
+/// <summary>Extend the selection to the end.</summary>
 public sealed record SelectToEnd : ITextInputAction;
+/// <summary>Select all text.</summary>
 public sealed record SelectAll : ITextInputAction;
+/// <summary>Copy the selection to the clipboard.</summary>
 public sealed record Copy : ITextInputAction;
+/// <summary>Cut the selection to the clipboard.</summary>
 public sealed record Cut : ITextInputAction;
+/// <summary>Paste clipboard text (one undo step).</summary>
 public sealed record Paste : ITextInputAction;
+/// <summary>Undo the last edit.</summary>
 public sealed record Undo : ITextInputAction;
+/// <summary>Redo the last undone edit.</summary>
 public sealed record Redo : ITextInputAction;
+/// <summary>Submit (enter): raises TextInputSubmitted and OnSubmit.</summary>
 public sealed record Submit : ITextInputAction;
-#pragma warning restore CS1591
 
 /// <summary>Emitted by <see cref="TextInput"/> after every change of its text (typing, IME commit, paste, undo...).</summary>
 public sealed record TextInputChanged(string Text);
@@ -68,6 +90,17 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public FocusHandle FocusHandle { get; }
     /// <summary>Text shown in a muted color while the field is empty.</summary>
     public string Placeholder { get; set; } = "";
+    /// <summary>
+    /// Accessible name of the field (the visible label next to it: "Name"); exported as the node's label, so a screen reader
+    /// reads "Name, text field". Null: no label. The field cannot see its surrounding label, so the owner sets this
+    /// (<c>Gpx.Kit</c>'s TextField passes its <c>.Label(..)</c>). Set it before the frame renders, or call <c>cx.Notify()</c> on the input.
+    /// </summary>
+    public string? AccessibleLabel { get; set; }
+    /// <summary>Accessible description (help or validation text read after the label, role and value). Null: none.</summary>
+    public string? AccessibleDescription { get; set; }
+    /// <summary>Reports the field as disabled to assistive technology (AXEnabled = false). Semantic only: keyboard and mouse
+    /// handling stay with the owner (remove the focus handle's tab stop and block clicks as Kit's TextField does).</summary>
+    public bool AccessibleDisabled { get; set; }
     /// <summary>Called after every text change (in addition to the <see cref="TextInputChanged"/> event).</summary>
     public Action<string, Window, App>? OnChange { get; set; }
     /// <summary>Called when Enter is pressed (in addition to the <see cref="TextInputSubmitted"/> event).</summary>
@@ -243,6 +276,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return Ui.Div()
             .Id(("text-input", (int)cx.EntityId.Value))
             .Role(AccessibilityRole.TextInput).AriaValue(Model.Text).AriaPlaceholder(Placeholder)
+            .AriaLabel(AccessibleLabel!).AriaDescription(AccessibleDescription!).AriaDisabled(AccessibleDisabled)   // null: no label/description
             .KeyContext(KeyContextName)
             .TrackFocus(FocusHandle)
             .CursorText()

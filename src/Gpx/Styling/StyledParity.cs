@@ -80,16 +80,20 @@ public static partial class StyledParityExtensions
     public static T TextDecoration8<T>(this T e) where T : IStyled => e.DecorationThickness(8);
     static T DecorationThickness<T>(this T e, float px) where T : IStyled { e.Style.Text.Underline = CurrentUnderline(e.Style) with { Thickness = px }; return e; }
 
-    /// <summary>
-    /// Sets family, weight and style from a font (upstream <c>font</c>). Upstream also sets font features and fallbacks;
-    /// Gpx's <see cref="Gpx.Font"/> has neither yet (gap tracked in docs/STYLING.md).
-    /// </summary>
+    /// <summary>Sets family, weight, style, OpenType features and fallbacks from a font (upstream <c>font</c>).</summary>
     public static T Font<T>(this T e, Font font) where T : IStyled
     {
         var t = e.Style.Text;
         t.FontFamily = font.Family; t.FontWeight = font.Weight; t.FontStyle = font.Style;
+        t.FontFeatures = font.Features; t.FontFallbacks = font.Fallbacks;
         return e;
     }
+    /// <summary>Sets the OpenType feature settings for this element's text (TextStyleRefinement.font_features).</summary>
+    public static T FontFeatures<T>(this T e, FontFeatures features) where T : IStyled { e.Style.Text.FontFeatures = features; return e; }
+    /// <summary>Sets OpenType feature settings from tag/value pairs, e.g. ("calt", 0), ("tnum", 1).</summary>
+    public static T FontFeatures<T>(this T e, params (string Tag, uint Value)[] settings) where T : IStyled => e.FontFeatures(new FontFeatures(settings));
+    /// <summary>Sets the fallback families for this element's text (TextStyleRefinement.font_fallbacks).</summary>
+    public static T FontFallbacks<T>(this T e, params string[] families) where T : IStyled { e.Style.Text.FontFallbacks = new FontFallbacks(families); return e; }
 
     /// <summary>Cursor while hovering: <c>move</c>, which upstream maps to the closed hand (gpui_macros styles.rs cursor_move).</summary>
     public static T CursorMove<T>(this T e) where T : IStyled { e.Style.Cursor = CursorStyle.ClosedHand; return e; }

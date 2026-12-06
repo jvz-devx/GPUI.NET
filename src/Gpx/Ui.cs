@@ -15,7 +15,12 @@ public static class Ui
     public static Canvas<T> Canvas<T>(Func<Bounds, Window, App, T> prepaint, Action<Bounds, T, Window, App> paint) => new(prepaint, paint);
     /// <summary>An element that renders nothing.</summary>
     public static EmptyElement Empty() => new();
+    /// <summary>An image (GPUI: img(source)); a string is an asset or file path.</summary>
+    public static Img Img(ImageSource source) => new(source);
+    /// <summary>An SVG icon tinted with the text color (GPUI: svg()); set its source with .Path(..) or .Source(..).</summary>
+    public static Svg Svg() => new();
 
+    /// <summary>A quad to paint with Window.PaintQuad.</summary>
     public static PaintQuad Quad(Bounds bounds, Corners radii, Background background, Edges borderWidths, Rgba borderColor, BorderStyle borderStyle = BorderStyle.Solid)
         => new(bounds, radii, background, borderWidths, borderColor, borderStyle);
     /// <summary>Shows an app-produced surface (DX13): <c>Ui.Surface(src).Size(..).RoundedMd()</c>.</summary>

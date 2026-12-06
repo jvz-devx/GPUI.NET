@@ -27,6 +27,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     /// <summary>Number of MTLTextures of a kind.</summary>
     public int TextureCount(AtlasTextureKind kind) => N.gpx_gpu_atlas_texture_count(_gpu.Handle, (int)kind);
 
+    /// <inheritdoc/>
     public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build)
     {
         lock (_lock)
