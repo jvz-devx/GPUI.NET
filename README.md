@@ -15,7 +15,7 @@ GPUI.NET is under development. The public source implements part of GPUI's API, 
 | Platform | Desktop backend in public source | Private validation of unreleased source |
 |---|---|---|
 | Windows | No Windows backend | Win32 with wgpu on Direct3D 12. On a Windows 11 VM, all 132 tests in `Gpx.Windows.Tests` passed in the interactive console session under both JIT and Native AOT. This run used an older snapshot and does not cover subsequent changes. |
-| Linux | No Linux backend | An X11 client ran through XWayland on a bare-metal Linux workstation with GNOME and an Intel UHD 630. Workbench passed all 18 checks with wgpu on Vulkan under JIT. Linux Native AOT remains unvalidated. There is no native Wayland backend. |
+| Linux | No Linux backend | An X11 client ran through XWayland on a bare-metal Linux workstation with GNOME and an Intel UHD 630. Workbench passed all 18 checks with wgpu on Vulkan under JIT and, on an unreleased C3b snapshot, under Linux x64 Native AOT. A fresh Native AOT app using the local packages also passed its headless and Vulkan window checks. There is no native Wayland backend. |
 | macOS | AppKit with Metal or wgpu on Metal. Seven suites passed under JIT and Native AOT on Apple silicon. | The full JIT suite passed on Apple silicon. Earlier snapshots passed the Native AOT suites and smoke tests for six examples with both renderers. |
 
 Screen readers, real input methods (IMEs), physical keyboard and mouse input, and changes in display scale or DPI remain unvalidated on all three platforms.
