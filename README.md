@@ -1,4 +1,4 @@
-# GPUI.NET
+# Native GPU UI for .NET
 
 GPUI.NET is an independent, unofficial clean-room reimplementation of the programming model of
 [GPUI](https://www.gpui.rs/), the UI framework of the [Zed](https://github.com/zed-industries/zed) editor, in C# for
@@ -8,10 +8,19 @@ It is not affiliated with or endorsed by Zed Industries. No GPUI source code, sh
 copied. The implementation is written from GPUI's public API shape and observable behavior; some comments name the
 upstream API or file they mirror.
 
-## Status
+## Platform status
 
-Early, active development. This is a work-in-progress snapshot, not a release. It is not GPUI feature parity: expect
-missing APIs and breaking changes.
+GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
+
+| Platform | Desktop backend in public source | Private validation of unreleased source |
+|---|---|---|
+| Windows | No Windows backend | Win32 with wgpu on Direct3D 12. On a Windows 11 VM, all 132 tests in `Gpx.Windows.Tests` passed in the interactive console session under both JIT and Native AOT. This run used an older snapshot and does not cover subsequent changes. |
+| Linux | No Linux backend | An X11 client ran through XWayland on a bare-metal Linux workstation with GNOME and an Intel UHD 630. Workbench passed all 18 checks with wgpu on Vulkan under JIT. Linux Native AOT remains unvalidated. There is no native Wayland backend. |
+| macOS | AppKit with Metal or wgpu on Metal. Seven suites passed under JIT and Native AOT on Apple silicon. | The full JIT suite passed on Apple silicon. Earlier snapshots passed the Native AOT suites and smoke tests for six examples with both renderers. |
+
+Screen readers, real input methods (IMEs), physical keyboard and mouse input, and changes in display scale or DPI remain unvalidated on all three platforms.
+
+## Repository layout
 
 | Path | What it is |
 |---|---|
@@ -33,9 +42,9 @@ missing APIs and breaking changes.
 | `scripts/dev.sh`, `QUICKSTART.md` | a small helper for checking prerequisites, building, testing, running, publishing and self-testing, and the guide that uses it |
 | `examples/Workbench` | a larger app built on the Kit: resizable split view, tabs, command palette, a 100,000-row data grid with range selection, inline edit and copy, a dialog, and a panel whose pixels the app draws itself (on the CPU, or with its own shader on the GPU) |
 
-### Verified at this commit
+### Verification of the public macOS source
 
-On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of exactly this tree, with wgpu-native fetched
+On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of the public source at `0b2f999`, with wgpu-native fetched
 by `native/wgpu/fetch.sh`:
 
 | Check | Result |
@@ -52,8 +61,8 @@ by `native/wgpu/fetch.sh`:
 | Workbench self-test (100,000-row grid: scrolling, jump to last row, range selection, copy, inline edit commit and cancel; filter and name fields; dialog focus restore; split view resize; command palette; dark theme; app-drawn panel: pixels change, pointer input reaches the app, pause; GPU mode with a WGSL shader on wgpu or an MSL shader on Metal, checked by pixel probes, including after a resize) | 40/40 steps on wgpu, 40/40 on Metal |
 
 The self-tests drive the app with synthesized AppKit events inside the process. Every command in QUICKSTART.md was also run
-from a fresh clone of this commit with an empty environment and empty NuGet cache (results in its last section). Only these
-checks were run on this commit; nothing else in this repository is claimed to work.
+from a fresh clone of that source revision with an empty environment and empty NuGet cache. The quickstart records those results in its last section. Only these
+checks were run on that revision; nothing else in this repository is claimed to work.
 
 ### Not verified or not included
 
@@ -61,7 +70,6 @@ checks were run on this commit; nothing else in this repository is claimed to wo
 |---|---|
 | wgpu ABI and renderer test suite, packaging (`.app`/DMG), benchmarks, the `gx` tool | not included in this snapshot (the wgpu tests need the upstream C headers in the repository) |
 | App-drawn GPU panels | the app's shader renders into a texture the renderer owns, on the same device. Importing external textures, sharing across processes, zero-copy video and media decoding are not implemented |
-| Windows and Linux backends | in development, not included; nothing is claimed for them |
 | Accessibility | early; only the in-process checks above, not tested with a screen reader |
 | Example apps under JIT `dotnet run` | Workbench and Counter self-tests only (QUICKSTART.md) |
 | Newer macOS window-chrome work (title, document path, titlebar actions, native tabs) | held back from this snapshot: one of its window tests did not pass reproducibly on the verification machine |
