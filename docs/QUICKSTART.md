@@ -1,6 +1,6 @@
 # Run Workbench
 
-Workbench uses the same C# view and state on Windows, Linux and macOS. These instructions use the unreleased development checkout. Public main at `0b2f999` contains the macOS backend and its own [quickstart](../QUICKSTART.md). [Platform evidence](PLATFORMS.md) records which revisions and build modes ran on each host.
+Workbench uses the same C# view and state on Windows, Linux and macOS. The public checkpoint at `010391f` contains all three launchers. The [macOS quickstart](../QUICKSTART.md) includes the earlier clean-checkout verification. [Platform evidence](PLATFORMS.md) records which revisions and build modes ran on each host.
 
 ## Windows x64
 
@@ -25,14 +25,14 @@ native/wgpu/fetch.sh linux-x64
 ./gx dotnet publish examples/WorkbenchLinux -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/linux-jit
 ```
 
-Copy the contents of `out/linux-jit` to the Linux machine. Run the following in that directory from an X11 or XWayland session with libX11, xkbcommon, fontconfig and FreeType. The GPU path needs a Vulkan driver.
+Copy the contents of `out/linux-jit` to the Linux machine. Run the following in that directory from a native Wayland session with libwayland-client and libwayland-cursor, or from an X11 or XWayland session with libX11. Both paths use xkbcommon, fontconfig and FreeType. The GPU path needs a Vulkan driver.
 
 ```sh
 ./Workbench
 ./Workbench --evidence out/wb
 ```
 
-The second command records the renderer and frames without sending input. The Linux run used XWayland on GNOME and Vulkan on an Intel UHD 630. Linux Native AOT remains unvalidated. There is no native Wayland backend. [Linux launcher](../examples/WorkbenchLinux) · [X11 backend](LINUX-BACKEND.md).
+The evidence command checks the hardware Vulkan adapter and records frames without sending input. Set `GPX_LINUX_BACKEND=wayland` or `x11` to select the backend explicitly. Private snapshots ran Workbench in JIT and Native AOT on native Wayland and XWayland with Intel UHD 630 Vulkan. A clean public checkout at `fc21994` cross-published both Linux JIT examples on macOS. [Linux launcher](../examples/WorkbenchLinux), [Wayland backend](WAYLAND-BACKEND.md), [X11 backend](LINUX-BACKEND.md).
 
 ## macOS on Apple silicon
 

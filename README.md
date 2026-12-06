@@ -12,12 +12,14 @@ upstream API or file they mirror.
 
 GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
 
-| Platform | Desktop backend in the public checkout at `fc21994` | Private validation of unreleased snapshots |
+| Platform | Desktop backend in the public checkout at `010391f` | Private validation of unreleased snapshots |
 |---|---|---|
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal | Apple silicon ran JIT and Native AOT suites. Six examples ran with both renderers in both modes. |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 | On a Windows 11 VM with Intel graphics, Workbench passed 26/26 and KitGallery passed 25/25 in both JIT and Native AOT. |
 | Linux x64, X11 | X11 with wgpu on Vulkan or CPU rendering | Workbench passed 18/18 in JIT and Native AOT under XWayland on Intel UHD 630 Vulkan. Separate Xvfb tests exercised software rendering. |
 | Linux x64, native Wayland | Wayland with wgpu on Vulkan or shared-memory CPU rendering | On bare-metal GNOME Shell 50.4 / Mutter 50.5 with Intel UHD 630 Vulkan and `DISPLAY` unset, both JIT and Native AOT presented frames. Native AOT Workbench passed 14/14 and the gallery passed all 23 executed steps. |
+
+The private C4c snapshot meets 84 of 95 required feature rows. On native Wayland and X11, asynchronously decoded images and tinted SVGs produced the expected window pixels in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Eleven feature rows still need operator, permission or hardware checks, including a physical pointer-enter on Mutter.
 
 The desktop runs above used private development snapshots. Physical input, screen readers, live IME candidate selection and physical display-scale changes still need operator checks.
 

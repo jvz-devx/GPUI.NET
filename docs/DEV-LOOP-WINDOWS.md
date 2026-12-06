@@ -38,7 +38,7 @@ $dotnet = '.\.tools\dotnet-sdk-11.0.100\dotnet.exe'
 & $dotnet watch --project examples/KitGalleryWin
 ```
 
-The Windows gallery uses wgpu with DX12 when available. `GPX_RENDERER=software` selects the Windows software renderer. The self-test clicks the gallery through Win32 window messages, types into the palette, walks the window's UI Automation tree and writes renderer readbacks to its output directory. Set `GPX_PASTEBOARD_NAME` for the process-private clipboard check. The Linux launcher uses an X11 window, sends synthetic input to the window's Gpx callback and checks the Gpx accessibility tree. It skips clipboard copy on the desktop.
+The Windows gallery uses wgpu with DX12 when available. `GPX_RENDERER=software` selects the Windows software renderer. The self-test clicks the gallery through Win32 window messages, types into the palette, walks the window's UI Automation tree and writes renderer readbacks to its output directory. Set `GPX_PASTEBOARD_NAME` for the process-private clipboard check. KitGalleryLinux selects its Wayland or X11 window driver through `GPX_LINUX_BACKEND` (`auto`, `wayland` or `x11`). Its self-test sends synthetic input to the window's Gpx callback and checks the Gpx accessibility tree. It skips clipboard copy on the desktop.
 
 Both launchers support `--list`, `--only FILE`, `--out DIR` and `--results FILE`. Each registers one gallery scenario because its steps share the same running window. The scenario ids are `KitGalleryWin/self-test` and `KitGalleryLinux/self-test`. The detailed checks, actual renderer, skipped checks and PNG names appear in `DIR/selftest.json`.
 

@@ -8,11 +8,11 @@ The backend follows the public behavior of `crates/gpui_linux` in Zed at `7c643f
 
 Private bare-metal runs used NixOS with GNOME Shell 50.4, Mutter 50.5, Intel UHD 630 Vulkan (`anv`) and Wayland 1.26.0. The compositor advertised the 40 registry globals listed in section 5.
 
-## 2. Backend selection and zero-XWayland guarantee
+## 2. Backend selection and display connections
 
 Backend selection mirrors upstream `crates/gpui_linux/src/linux/display_connection.rs` (`select_backend`) and `platform.rs`, controlled by `GPX_LINUX_BACKEND` (`auto`, `wayland`, or `x11`; default `auto`):
 
-1. `GPX_LINUX_BACKEND=wayland`: connect to Wayland only. Fail with an actionable error if neither `WAYLAND_SOCKET` nor `WAYLAND_DISPLAY` is available or if `libwayland-client.so.0` cannot load. Never touch `DISPLAY` or `libX11`.
+1. `GPX_LINUX_BACKEND=wayland`: connect to Wayland only. Fail with an actionable error if neither `WAYLAND_SOCKET` nor `WAYLAND_DISPLAY` is available or if `libwayland-client.so.0` cannot load. The backend opens only a Wayland display connection.
 2. `GPX_LINUX_BACKEND=x11`: connect to X11 only via `DISPLAY`. Never touch Wayland.
 3. `GPX_LINUX_BACKEND=auto` (default, or unset): if `WAYLAND_SOCKET` or a non-empty `WAYLAND_DISPLAY` is set and `libwayland-client.so.0` loads, select Wayland. Otherwise, if a non-empty `DISPLAY` is set, select X11. If neither is available, throw `InvalidOperationException` naming both `WAYLAND_DISPLAY` and `DISPLAY`.
 
@@ -22,7 +22,7 @@ Connection socket rules match `libwayland-client` and upstream `client.rs`:
 - Otherwise resolve `WAYLAND_DISPLAY` (absolute path as given, relative name joined under `XDG_RUNTIME_DIR`) via `wl_display_connect`.
 - Startup `XDG_ACTIVATION_TOKEN` is read once at platform creation and removed from the environment so child processes do not inherit it.
 
-Zero-XWayland guarantee: when `WAYLAND_DISPLAY` is set and `DISPLAY` is unset, `LinuxPlatform` takes the Wayland path exclusively, never calls `XOpenDisplay`, and never loads `libX11.so.6`. `IPlatform.Name` reports `"linux-wayland"` under Wayland and `"linux-x11"` under X11.
+With `WAYLAND_DISPLAY` set and `DISPLAY` unset, the native Wayland backend connects to the compositor without calling `XOpenDisplay`. Optional libraries used by an app can still map libX11, as the SVG test in section 8 demonstrates. `IPlatform.Name` reports `"linux-wayland"` under Wayland and `"linux-x11"` under X11.
 
 ## 3. Architecture and Native AOT interop
 
@@ -267,9 +267,11 @@ The verification plan covers three environments:
 
 1. **Portable unit tests (macOS and Linux):** Verify `WlArgument` 8-byte layout, `WlFixed` 24.8 conversions, `WaylandInterfaces` signature/opcode table integrity, `WaylandSerialTracker` rollover and per-kind rules, `WaylandDisplayRegistry` atomic commits, `WaylandFrameLoop` state transitions, `xdg_positioner` anchor clamping, `zwp_text_input_v3` state machine, and backend auto-selection logic.
 2. **Real `libwayland-client` wire tests against in-process `MockWaylandServer` (Linux, no compositor needed):** Connects `WaylandConnection` to an in-process Unix `socketpair` server via `wl_display_connect_to_fd` speaking genuine Wayland binary framing and `SCM_RIGHTS` fd passing. Exercises registry binding, `xdg_wm_base.ping` / `pong`, `xdg_toplevel` configure/resize/close/tiling/capabilities/suspended, `xdg_popup` placement/grab/reposition/popup_done, `xdg_dialog_v1`, `wp_fractional_scale_v1` + `wp_viewporter`, `wl_pointer` / `wl_keyboard` / `repeat_info` / `xkb` keymap fd, `wp_cursor_shape_v1`, `wl_data_device` clipboard and `text/uri-list` DnD pipes, `zwp_primary_selection_v1`, `zwp_text_input_v3` preedit/commit, and `xdg_activation_v1`.
-3. **Private bare-metal runs.** With `DISPLAY` unset, explicit Wayland selection presented GPU and software windows under JIT and Native AOT. Automatic selection also presented a frame in Native AOT. Each process reported `linux-wayland` and ran without mapping `libX11.so`. Mesa mapped the separate `libX11-xcb.so.1` during Vulkan driver discovery.
+3. **C4b private bare-metal runs.** With `DISPLAY` unset, explicit Wayland selection presented GPU and software windows under JIT and Native AOT. Automatic selection also presented a frame in Native AOT. Each process reported `linux-wayland` and ran without mapping `libX11.so`. Mesa mapped the separate `libX11-xcb.so.1` during Vulkan driver discovery.
 
 The C4b snapshot passed all twelve Native AOT socketpair tests individually and together. On Mutter, each grouped live run recorded six passes and one skip. The cursor test completed its dispatcher checks, then skipped because the compositor never sent a pointer-enter event. Native AOT passed 72 wgpu checks with 22 skips, 14 Workbench checks and all 23 executed gallery steps. Physical input, live CJK IME, Orca, desktop clipboard/PRIMARY, file-manager drops, interactive FileChooser, display hot-plug and user-driven window-manager transitions remain unverified.
+
+C4c checked the software window buffer on native Wayland with `DISPLAY` unset and on X11. IM1 sampled asynchronously decoded image pixels. IM4 sampled the tinted SVG mask. Both passed alone and together in JIT and Native AOT on each backend. Neither Wayland image-only process mapped libX11. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry for `libX11.so.6` mapped that library in all four SVG-only and grouped Wayland processes. The window used no X11 connection. All four failed the separate zero-libX11 loader check.
 
 ### Operator check for the live Wayland cursor (IN10)
 
