@@ -1,0 +1,117 @@
+// Owner: agent K. Retained per-element state for Kit primitives, stored with B's Window.WithElementState so it lives exactly
+// as long as the element keeps being rendered (GPUI: window.with_element_state / use_keyed_state).
+namespace Gpx.ComponentKit.Base;
+
+/// <summary>
+/// Retained state for Kit behavior primitives. Keys are built from the view being rendered, the Kit scopes around the element
+/// (overlays) and the id you pass, so ids only need to be unique within one view (and one overlay).
+/// </summary>
+public static class KitState
+{
+    [ThreadStatic] static List<ElementId>? t_prefix;
+    [ThreadStatic] static List<KitFocusScopeState>? t_scopes;
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, FrameIds> s_claimed = new();
+    sealed class FrameIds { public long Frame = -1; public readonly HashSet<GlobalElementId> Ids = []; }
+
+    internal static void PushPrefix(ElementId id) => (t_prefix ??= []).Add(id);
+    internal static void PopPrefix() => t_prefix!.RemoveAt(t_prefix.Count - 1);
+    internal static void PushScope(KitFocusScopeState s) => (t_scopes ??= []).Add(s);
+    internal static void PopScope() => t_scopes!.RemoveAt(t_scopes.Count - 1);
+
+    /// <summary>The state key for id in the current view/overlay scope.</summary>
+    public static GlobalElementId Key(Window window, ElementId id)
+    {
+        var parts = new List<ElementId>(6) { "gpx-kit" };
+        if (window.CurrentView is { } v) parts.Add(new ElementId("view", (long)v.Value));
+        if (t_prefix is { Count: > 0 } p) parts.AddRange(p);
+        parts.Add(id);
+        return new GlobalElementId(parts.ToArray());
+    }
+
+    /// <summary>Returns the retained state of type S for id, creating it with create on first use.</summary>
+    public static S Get<S>(Window window, ElementId id, Func<S> create) where S : class
+        => window.WithElementState<S, S>(Key(window, id), (s, _) => { s ??= create(); return (s, s); });
+
+    /// <summary>
+    /// Like <see cref="Get{S}"/>, but throws when two Kit controls of the same view claim the same id in one frame (their
+    /// focus/press state would be shared, which shows up as "both buttons focus together").
+    /// </summary>
+    public static S Claim<S>(Window window, ElementId id, Func<S> create, string what) where S : class
+    {
+        var key = Key(window, id);
+        var ids = s_claimed.GetOrCreateValue(window);
+        if (ids.Frame != window.FrameCount) { ids.Frame = window.FrameCount; ids.Ids.Clear(); }
+        if (!ids.Ids.Add(key))
+            throw new InvalidOperationException(
+                $"Two Kit controls in the same view use the id '{id}' ({what}). Kit keeps focus and press state per id, so they would share it. " +
+                $"Fix: give one of them a unique id, e.g. Kit.Button(\"Save\").Id(\"save-draft\").");
+        return window.WithElementState<S, S>(key, (s, _) => { s ??= create(); return (s, s); });
+    }
+
+    sealed class FocusHolder { public FocusHandle? Handle; }
+
+    /// <summary>
+    /// A focus handle retained for id (created on first use) and registered with every enclosing Kit focus scope, so focus traps
+    /// and dialogs can cycle through it. Attach it with <c>.TrackFocus(handle)</c>.
+    /// </summary>
+    public static FocusHandle FocusHandle(Window window, App cx, ElementId id, string what = "focusable")
+    {
+        var h = Claim(window, id, () => new FocusHolder(), what);
+        h.Handle ??= cx.FocusHandle();
+        RegisterFocusable(h.Handle);
+        return h.Handle;
+    }
+
+    /// <summary>
+    /// Registers a focus handle you own (e.g. a TextInput's) with the enclosing Kit focus scopes. Kit's TextField calls this;
+    /// call it yourself for custom focusable elements inside a <see cref="FocusScope"/> so Tab can reach them.
+    /// </summary>
+    public static void RegisterFocusable(FocusHandle handle)
+    {
+        if (t_scopes is null) return;
+        foreach (var s in t_scopes) s.Register(handle);
+    }
+}
+
+/// <summary>
+/// An element that runs enter/exit around its child's request-layout phase (where components render), then forwards the other
+/// phases unchanged. Kit uses it to give components an id prefix or a focus scope.
+/// </summary>
+internal sealed class ScopeElement(Action enter, Action exit, AnyElement child) : Element<bool, bool>
+{
+    public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        enter();
+        try { return (child.RequestLayout(window, cx), true); }
+        finally { exit(); }
+    }
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) { child.Prepaint(window, cx); return true; }
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx) => child.Paint(window, cx);
+}
+
+/// <summary>Records an element's window bounds during prepaint (used to anchor overlays to their trigger).</summary>
+public sealed class KitAnchor
+{
+    /// <summary>Bounds of the anchored element in the most recent prepaint, or null before it was laid out.</summary>
+    public Bounds? Bounds { get; internal set; }
+}
+
+internal sealed class AnchorElement(KitAnchor anchor, AnyElement child) : Element<bool, bool>
+{
+    public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx) => (child.RequestLayout(window, cx), true);
+    public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
+    {
+        anchor.Bounds = bounds;
+        child.Prepaint(window, cx);
+        return true;
+    }
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx) => child.Paint(window, cx);
+}
+
+/// <summary>Fluent helpers for anchoring.</summary>
+public static class KitAnchorExtensions
+{
+    /// <summary>Wraps an element so its laid-out bounds are written to anchor every frame (in prepaint).</summary>
+    public static IIntoElement AnchoredBy(this IIntoElement element, KitAnchor anchor) => new AnchorElement(anchor, element.IntoElement());
+}

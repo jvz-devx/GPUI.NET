@@ -13,7 +13,7 @@ namespace Gpx.Renderer.Wgpu.Native;
 
 // ------------------------------------------------------------------------------------------------ basic types
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUStringView
+internal unsafe struct WGPUStringView
 {
     public byte* Data;
     public nuint Length;
@@ -30,16 +30,16 @@ public unsafe struct WGPUStringView
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUChainedStruct
+internal unsafe struct WGPUChainedStruct
 {
     public WGPUChainedStruct* Next;
     public uint SType;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUFuture { public ulong Id; }
+internal struct WGPUFuture { public ulong Id; }
 
-public static class SType
+internal static class SType
 {
     public const uint ShaderSourceWGSL = 0x00000002;
     public const uint SurfaceSourceMetalLayer = 0x00000004;
@@ -50,54 +50,54 @@ public static class SType
     public const uint SurfaceConfigurationExtras = 0x00030008;
 }
 
-public enum WGPUBackendType : uint { Undefined = 0, Null = 1, WebGPU = 2, D3D11 = 3, D3D12 = 4, Metal = 5, Vulkan = 6, OpenGL = 7, OpenGLES = 8 }
-public enum WGPUAdapterType : uint { DiscreteGPU = 1, IntegratedGPU = 2, CPU = 3, Unknown = 4 }
-public enum WGPUCallbackMode : uint { WaitAnyOnly = 1, AllowProcessEvents = 2, AllowSpontaneous = 3 }
-public enum WGPURequestAdapterStatus : uint { Success = 1, CallbackCancelled = 2, Unavailable = 3, Error = 4 }
-public enum WGPURequestDeviceStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
-public enum WGPUMapAsyncStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3, Aborted = 4 }
+internal enum WGPUBackendType : uint { Undefined = 0, Null = 1, WebGPU = 2, D3D11 = 3, D3D12 = 4, Metal = 5, Vulkan = 6, OpenGL = 7, OpenGLES = 8 }
+internal enum WGPUAdapterType : uint { DiscreteGPU = 1, IntegratedGPU = 2, CPU = 3, Unknown = 4 }
+internal enum WGPUCallbackMode : uint { WaitAnyOnly = 1, AllowProcessEvents = 2, AllowSpontaneous = 3 }
+internal enum WGPURequestAdapterStatus : uint { Success = 1, CallbackCancelled = 2, Unavailable = 3, Error = 4 }
+internal enum WGPURequestDeviceStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
+internal enum WGPUMapAsyncStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3, Aborted = 4 }
 /// <summary>WGPUFeatureName subset used by Gpx (webgpu.h).</summary>
-public enum WGPUFeatureName : uint { TimestampQuery = 0x00000009 }
-public enum WGPUQueryType : uint { Occlusion = 1, Timestamp = 2 }
-public enum WGPUQueueWorkDoneStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
-public enum WGPUSurfaceGetCurrentTextureStatus : uint { SuccessOptimal = 1, SuccessSuboptimal = 2, Timeout = 3, Outdated = 4, Lost = 5, Error = 6, Occluded = 0x00030001 }
-public enum WGPUCompositeAlphaMode : uint { Auto = 0, Opaque = 1, Premultiplied = 2, Unpremultiplied = 3, Inherit = 4 }
-public enum WGPUPresentMode : uint { Undefined = 0, Fifo = 1, FifoRelaxed = 2, Immediate = 3, Mailbox = 4 }
-public enum WGPULoadOp : uint { Undefined = 0, Load = 1, Clear = 2 }
-public enum WGPUStoreOp : uint { Undefined = 0, Store = 1, Discard = 2 }
-public enum WGPUFeatureLevel : uint { Undefined = 0, Compatibility = 1, Core = 2 }
-public enum WGPUPowerPreference : uint { Undefined = 0, LowPower = 1, HighPerformance = 2 }
-public enum WGPUErrorType : uint { NoError = 1, Validation = 2, OutOfMemory = 3, Internal = 4, Unknown = 5 }
-public enum WGPUTextureDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D3 = 3 }
-public enum WGPUTextureViewDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D2Array = 3, Cube = 4, CubeArray = 5, D3 = 6 }
-public enum WGPUTextureAspect : uint { Undefined = 0, All = 1, StencilOnly = 2, DepthOnly = 3 }
-public enum WGPUAddressMode : uint { Undefined = 0, ClampToEdge = 1, Repeat = 2, MirrorRepeat = 3 }
-public enum WGPUFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
-public enum WGPUMipmapFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
-public enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, Src = 3, OneMinusSrc = 4, SrcAlpha = 5, OneMinusSrcAlpha = 6, Dst = 7, OneMinusDst = 8, DstAlpha = 9, OneMinusDstAlpha = 10 }
-public enum WGPUBlendOperation : uint { Undefined = 0, Add = 1, Subtract = 2, ReverseSubtract = 3, Min = 4, Max = 5 }
-public enum WGPUPrimitiveTopology : uint { Undefined = 0, PointList = 1, LineList = 2, LineStrip = 3, TriangleList = 4, TriangleStrip = 5 }
-public enum WGPUIndexFormat : uint { Undefined = 0, Uint16 = 1, Uint32 = 2 }
-public enum WGPUFrontFace : uint { Undefined = 0, CCW = 1, CW = 2 }
-public enum WGPUCullMode : uint { Undefined = 0, None = 1, Front = 2, Back = 3 }
-public enum WGPUBufferBindingType : uint { BindingNotUsed = 0, Undefined = 1, Uniform = 2, Storage = 3, ReadOnlyStorage = 4 }
-public enum WGPUSamplerBindingType : uint { BindingNotUsed = 0, Undefined = 1, Filtering = 2, NonFiltering = 3, Comparison = 4 }
-public enum WGPUTextureSampleType : uint { BindingNotUsed = 0, Undefined = 1, Float = 2, UnfilterableFloat = 3, Depth = 4, Sint = 5, Uint = 6 }
-public enum WGPUStorageTextureAccess : uint { BindingNotUsed = 0, Undefined = 1 }
-public enum WGPUCompareFunction : uint { Undefined = 0 }
-public enum WGPUStatus : uint { Success = 1, Error = 2 }
-public enum WGPULogLevel : uint { Off = 0, Error = 1, Warn = 2, Info = 3, Debug = 4, Trace = 5 }
-public enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
-public enum WGPUPopErrorScopeStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
+internal enum WGPUFeatureName : uint { TimestampQuery = 0x00000009 }
+internal enum WGPUQueryType : uint { Occlusion = 1, Timestamp = 2 }
+internal enum WGPUQueueWorkDoneStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
+internal enum WGPUSurfaceGetCurrentTextureStatus : uint { SuccessOptimal = 1, SuccessSuboptimal = 2, Timeout = 3, Outdated = 4, Lost = 5, Error = 6, Occluded = 0x00030001 }
+internal enum WGPUCompositeAlphaMode : uint { Auto = 0, Opaque = 1, Premultiplied = 2, Unpremultiplied = 3, Inherit = 4 }
+internal enum WGPUPresentMode : uint { Undefined = 0, Fifo = 1, FifoRelaxed = 2, Immediate = 3, Mailbox = 4 }
+internal enum WGPULoadOp : uint { Undefined = 0, Load = 1, Clear = 2 }
+internal enum WGPUStoreOp : uint { Undefined = 0, Store = 1, Discard = 2 }
+internal enum WGPUFeatureLevel : uint { Undefined = 0, Compatibility = 1, Core = 2 }
+internal enum WGPUPowerPreference : uint { Undefined = 0, LowPower = 1, HighPerformance = 2 }
+internal enum WGPUErrorType : uint { NoError = 1, Validation = 2, OutOfMemory = 3, Internal = 4, Unknown = 5 }
+internal enum WGPUTextureDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D3 = 3 }
+internal enum WGPUTextureViewDimension : uint { Undefined = 0, D1 = 1, D2 = 2, D2Array = 3, Cube = 4, CubeArray = 5, D3 = 6 }
+internal enum WGPUTextureAspect : uint { Undefined = 0, All = 1, StencilOnly = 2, DepthOnly = 3 }
+internal enum WGPUAddressMode : uint { Undefined = 0, ClampToEdge = 1, Repeat = 2, MirrorRepeat = 3 }
+internal enum WGPUFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
+internal enum WGPUMipmapFilterMode : uint { Undefined = 0, Nearest = 1, Linear = 2 }
+internal enum WGPUBlendFactor : uint { Undefined = 0, Zero = 1, One = 2, Src = 3, OneMinusSrc = 4, SrcAlpha = 5, OneMinusSrcAlpha = 6, Dst = 7, OneMinusDst = 8, DstAlpha = 9, OneMinusDstAlpha = 10 }
+internal enum WGPUBlendOperation : uint { Undefined = 0, Add = 1, Subtract = 2, ReverseSubtract = 3, Min = 4, Max = 5 }
+internal enum WGPUPrimitiveTopology : uint { Undefined = 0, PointList = 1, LineList = 2, LineStrip = 3, TriangleList = 4, TriangleStrip = 5 }
+internal enum WGPUIndexFormat : uint { Undefined = 0, Uint16 = 1, Uint32 = 2 }
+internal enum WGPUFrontFace : uint { Undefined = 0, CCW = 1, CW = 2 }
+internal enum WGPUCullMode : uint { Undefined = 0, None = 1, Front = 2, Back = 3 }
+internal enum WGPUBufferBindingType : uint { BindingNotUsed = 0, Undefined = 1, Uniform = 2, Storage = 3, ReadOnlyStorage = 4 }
+internal enum WGPUSamplerBindingType : uint { BindingNotUsed = 0, Undefined = 1, Filtering = 2, NonFiltering = 3, Comparison = 4 }
+internal enum WGPUTextureSampleType : uint { BindingNotUsed = 0, Undefined = 1, Float = 2, UnfilterableFloat = 3, Depth = 4, Sint = 5, Uint = 6 }
+internal enum WGPUStorageTextureAccess : uint { BindingNotUsed = 0, Undefined = 1 }
+internal enum WGPUCompareFunction : uint { Undefined = 0 }
+internal enum WGPUStatus : uint { Success = 1, Error = 2 }
+internal enum WGPULogLevel : uint { Off = 0, Error = 1, Warn = 2, Info = 3, Debug = 4, Trace = 5 }
+internal enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
+internal enum WGPUPopErrorScopeStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
 
-public enum WGPUTextureFormat : uint
+internal enum WGPUTextureFormat : uint
 {
     Undefined = 0x00, R8Unorm = 0x01, R16Float = 0x09, RGBA8Unorm = 0x16, RGBA8UnormSrgb = 0x17, BGRA8Unorm = 0x1B, BGRA8UnormSrgb = 0x1C,
     RGB10A2Unorm = 0x1F, RGBA16Float = 0x28,
 }
 
 /// <summary>WGPUFlags values (uint64_t in this header version).</summary>
-public static class Usage
+internal static class Usage
 {
     public const ulong BufferMapRead = 0x1, BufferMapWrite = 0x2, BufferCopySrc = 0x4, BufferCopyDst = 0x8, BufferIndex = 0x10,
         BufferVertex = 0x20, BufferUniform = 0x40, BufferStorage = 0x80, BufferQueryResolve = 0x200;
@@ -109,7 +109,7 @@ public static class Usage
     public const ulong InstanceFlagDefault = 1 << 24, InstanceFlagValidation = 1 << 1, InstanceFlagDebug = 1 << 0;
 }
 
-public static class Sentinel
+internal static class Sentinel
 {
     public const uint MipLevelCountUndefined = uint.MaxValue;
     public const uint ArrayLayerCountUndefined = uint.MaxValue;
@@ -120,7 +120,7 @@ public static class Sentinel
 
 // ------------------------------------------------------------------------------------------------ instance / adapter / device
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUInstanceDescriptor
+internal unsafe struct WGPUInstanceDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public nuint RequiredFeatureCount;
@@ -130,7 +130,7 @@ public unsafe struct WGPUInstanceDescriptor
 
 /// <summary>wgpu.h WGPUNativeDisplayHandle: enum + union { xlib{void*,int}, xcb{void*,int}, wayland{void*} }.</summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUNativeDisplayHandle
+internal struct WGPUNativeDisplayHandle
 {
     public uint Type;
     public nint Data0;
@@ -138,7 +138,7 @@ public struct WGPUNativeDisplayHandle
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUInstanceExtras
+internal unsafe struct WGPUInstanceExtras
 {
     public WGPUChainedStruct Chain;
     public ulong Backends;
@@ -155,7 +155,7 @@ public unsafe struct WGPUInstanceExtras
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPURequestAdapterOptions
+internal unsafe struct WGPURequestAdapterOptions
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUFeatureLevel FeatureLevel;
@@ -167,7 +167,7 @@ public unsafe struct WGPURequestAdapterOptions
 
 /// <summary>Shared shape of every WGPU*CallbackInfo with a mode field (RequestAdapter/RequestDevice/BufferMap/DeviceLost/QueueWorkDone/PopErrorScope).</summary>
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUCallbackInfo
+internal unsafe struct WGPUCallbackInfo
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUCallbackMode Mode;
@@ -178,7 +178,7 @@ public unsafe struct WGPUCallbackInfo
 
 /// <summary>WGPUUncapturedErrorCallbackInfo (no mode field).</summary>
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUUncapturedErrorCallbackInfo
+internal unsafe struct WGPUUncapturedErrorCallbackInfo
 {
     public WGPUChainedStruct* NextInChain;
     public void* Callback;
@@ -187,7 +187,7 @@ public unsafe struct WGPUUncapturedErrorCallbackInfo
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUAdapterInfo
+internal unsafe struct WGPUAdapterInfo
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Vendor;
@@ -203,7 +203,7 @@ public unsafe struct WGPUAdapterInfo
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPULimits
+internal unsafe struct WGPULimits
 {
     public WGPUChainedStruct* NextInChain;
     public uint MaxTextureDimension1D, MaxTextureDimension2D, MaxTextureDimension3D, MaxTextureArrayLayers, MaxBindGroups,
@@ -219,14 +219,14 @@ public unsafe struct WGPULimits
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUQueueDescriptor
+internal unsafe struct WGPUQueueDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUDeviceDescriptor
+internal unsafe struct WGPUDeviceDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -240,23 +240,23 @@ public unsafe struct WGPUDeviceDescriptor
 
 // ------------------------------------------------------------------------------------------------ surface
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSurfaceDescriptor
+internal unsafe struct WGPUSurfaceDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUSurfaceSourceMetalLayer { public WGPUChainedStruct Chain; public nint Layer; }
+internal struct WGPUSurfaceSourceMetalLayer { public WGPUChainedStruct Chain; public nint Layer; }
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUSurfaceSourceWindowsHWND { public WGPUChainedStruct Chain; public nint Hinstance; public nint Hwnd; }
+internal struct WGPUSurfaceSourceWindowsHWND { public WGPUChainedStruct Chain; public nint Hinstance; public nint Hwnd; }
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUSurfaceSourceXlibWindow { public WGPUChainedStruct Chain; public nint Display; public ulong Window; }
+internal struct WGPUSurfaceSourceXlibWindow { public WGPUChainedStruct Chain; public nint Display; public ulong Window; }
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUSurfaceSourceWaylandSurface { public WGPUChainedStruct Chain; public nint Display; public nint Surface; }
+internal struct WGPUSurfaceSourceWaylandSurface { public WGPUChainedStruct Chain; public nint Display; public nint Surface; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSurfaceCapabilities
+internal unsafe struct WGPUSurfaceCapabilities
 {
     public WGPUChainedStruct* NextInChain;
     public ulong Usages;
@@ -269,7 +269,7 @@ public unsafe struct WGPUSurfaceCapabilities
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSurfaceConfiguration
+internal unsafe struct WGPUSurfaceConfiguration
 {
     public WGPUChainedStruct* NextInChain;
     public nint Device;
@@ -284,10 +284,10 @@ public unsafe struct WGPUSurfaceConfiguration
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUSurfaceConfigurationExtras { public WGPUChainedStruct Chain; public uint DesiredMaximumFrameLatency; }
+internal struct WGPUSurfaceConfigurationExtras { public WGPUChainedStruct Chain; public uint DesiredMaximumFrameLatency; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSurfaceTexture
+internal unsafe struct WGPUSurfaceTexture
 {
     public WGPUChainedStruct* NextInChain;
     public nint Texture;
@@ -296,7 +296,7 @@ public unsafe struct WGPUSurfaceTexture
 
 // ------------------------------------------------------------------------------------------------ resources
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBufferDescriptor
+internal unsafe struct WGPUBufferDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -306,12 +306,12 @@ public unsafe struct WGPUBufferDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUExtent3D { public uint Width, Height, DepthOrArrayLayers; }
+internal struct WGPUExtent3D { public uint Width, Height, DepthOrArrayLayers; }
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUOrigin3D { public uint X, Y, Z; }
+internal struct WGPUOrigin3D { public uint X, Y, Z; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUTextureDescriptor
+internal unsafe struct WGPUTextureDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -326,7 +326,7 @@ public unsafe struct WGPUTextureDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUTextureViewDescriptor
+internal unsafe struct WGPUTextureViewDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -341,7 +341,7 @@ public unsafe struct WGPUTextureViewDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSamplerDescriptor
+internal unsafe struct WGPUSamplerDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -354,26 +354,26 @@ public unsafe struct WGPUSamplerDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUShaderModuleDescriptor
+internal unsafe struct WGPUShaderModuleDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUShaderSourceWGSL { public WGPUChainedStruct Chain; public WGPUStringView Code; }
+internal struct WGPUShaderSourceWGSL { public WGPUChainedStruct Chain; public WGPUStringView Code; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBufferBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUBufferBindingType Type; public uint HasDynamicOffset; public ulong MinBindingSize; }
+internal unsafe struct WGPUBufferBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUBufferBindingType Type; public uint HasDynamicOffset; public ulong MinBindingSize; }
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUSamplerBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUSamplerBindingType Type; }
+internal unsafe struct WGPUSamplerBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUSamplerBindingType Type; }
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUTextureBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUTextureSampleType SampleType; public WGPUTextureViewDimension ViewDimension; public uint Multisampled; }
+internal unsafe struct WGPUTextureBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUTextureSampleType SampleType; public WGPUTextureViewDimension ViewDimension; public uint Multisampled; }
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUStorageTextureBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUStorageTextureAccess Access; public WGPUTextureFormat Format; public WGPUTextureViewDimension ViewDimension; }
+internal unsafe struct WGPUStorageTextureBindingLayout { public WGPUChainedStruct* NextInChain; public WGPUStorageTextureAccess Access; public WGPUTextureFormat Format; public WGPUTextureViewDimension ViewDimension; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBindGroupLayoutEntry
+internal unsafe struct WGPUBindGroupLayoutEntry
 {
     public WGPUChainedStruct* NextInChain;
     public uint Binding;
@@ -386,7 +386,7 @@ public unsafe struct WGPUBindGroupLayoutEntry
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBindGroupLayoutDescriptor
+internal unsafe struct WGPUBindGroupLayoutDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -395,7 +395,7 @@ public unsafe struct WGPUBindGroupLayoutDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUPipelineLayoutDescriptor
+internal unsafe struct WGPUPipelineLayoutDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -405,7 +405,7 @@ public unsafe struct WGPUPipelineLayoutDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBindGroupEntry
+internal unsafe struct WGPUBindGroupEntry
 {
     public WGPUChainedStruct* NextInChain;
     public uint Binding;
@@ -417,7 +417,7 @@ public unsafe struct WGPUBindGroupEntry
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUBindGroupDescriptor
+internal unsafe struct WGPUBindGroupDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -427,7 +427,7 @@ public unsafe struct WGPUBindGroupDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUVertexState
+internal unsafe struct WGPUVertexState
 {
     public WGPUChainedStruct* NextInChain;
     public nint Module;
@@ -439,7 +439,7 @@ public unsafe struct WGPUVertexState
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUPrimitiveState
+internal unsafe struct WGPUPrimitiveState
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUPrimitiveTopology Topology;
@@ -450,7 +450,7 @@ public unsafe struct WGPUPrimitiveState
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUMultisampleState
+internal unsafe struct WGPUMultisampleState
 {
     public WGPUChainedStruct* NextInChain;
     public uint Count;
@@ -459,12 +459,12 @@ public unsafe struct WGPUMultisampleState
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUBlendComponent { public WGPUBlendOperation Operation; public WGPUBlendFactor SrcFactor; public WGPUBlendFactor DstFactor; }
+internal struct WGPUBlendComponent { public WGPUBlendOperation Operation; public WGPUBlendFactor SrcFactor; public WGPUBlendFactor DstFactor; }
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUBlendState { public WGPUBlendComponent Color; public WGPUBlendComponent Alpha; }
+internal struct WGPUBlendState { public WGPUBlendComponent Color; public WGPUBlendComponent Alpha; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUColorTargetState
+internal unsafe struct WGPUColorTargetState
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUTextureFormat Format;
@@ -473,7 +473,7 @@ public unsafe struct WGPUColorTargetState
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUFragmentState
+internal unsafe struct WGPUFragmentState
 {
     public WGPUChainedStruct* NextInChain;
     public nint Module;
@@ -485,7 +485,7 @@ public unsafe struct WGPUFragmentState
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPURenderPipelineDescriptor
+internal unsafe struct WGPURenderPipelineDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -499,15 +499,15 @@ public unsafe struct WGPURenderPipelineDescriptor
 
 // ------------------------------------------------------------------------------------------------ commands
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUCommandEncoderDescriptor { public WGPUChainedStruct* NextInChain; public WGPUStringView Label; }
+internal unsafe struct WGPUCommandEncoderDescriptor { public WGPUChainedStruct* NextInChain; public WGPUStringView Label; }
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUCommandBufferDescriptor { public WGPUChainedStruct* NextInChain; public WGPUStringView Label; }
+internal unsafe struct WGPUCommandBufferDescriptor { public WGPUChainedStruct* NextInChain; public WGPUStringView Label; }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUColor { public double R, G, B, A; }
+internal struct WGPUColor { public double R, G, B, A; }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPURenderPassColorAttachment
+internal unsafe struct WGPURenderPassColorAttachment
 {
     public WGPUChainedStruct* NextInChain;
     public nint View;
@@ -519,7 +519,7 @@ public unsafe struct WGPURenderPassColorAttachment
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPURenderPassDescriptor
+internal unsafe struct WGPURenderPassDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -532,7 +532,7 @@ public unsafe struct WGPURenderPassDescriptor
 
 /// <summary>WGPUPassTimestampWrites: GPU timestamps written at the start and end of a render pass (TIMESTAMP_QUERY).</summary>
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUPassTimestampWrites
+internal unsafe struct WGPUPassTimestampWrites
 {
     public WGPUChainedStruct* NextInChain;
     public nint QuerySet;
@@ -541,7 +541,7 @@ public unsafe struct WGPUPassTimestampWrites
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct WGPUQuerySetDescriptor
+internal unsafe struct WGPUQuerySetDescriptor
 {
     public WGPUChainedStruct* NextInChain;
     public WGPUStringView Label;
@@ -550,7 +550,7 @@ public unsafe struct WGPUQuerySetDescriptor
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUTexelCopyTextureInfo
+internal struct WGPUTexelCopyTextureInfo
 {
     public nint Texture;
     public uint MipLevel;
@@ -559,27 +559,27 @@ public struct WGPUTexelCopyTextureInfo
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUTexelCopyBufferLayout { public ulong Offset; public uint BytesPerRow; public uint RowsPerImage; }
+internal struct WGPUTexelCopyBufferLayout { public ulong Offset; public uint BytesPerRow; public uint RowsPerImage; }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUTexelCopyBufferInfo { public WGPUTexelCopyBufferLayout Layout; public nint Buffer; }
+internal struct WGPUTexelCopyBufferInfo { public WGPUTexelCopyBufferLayout Layout; public nint Buffer; }
 
 // ------------------------------------------------------------------------------------------------ wgpu.h diagnostics
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPURegistryReport { public nuint NumAllocated, NumKeptFromUser, NumReleasedFromUser, ElementSize; }
+internal struct WGPURegistryReport { public nuint NumAllocated, NumKeptFromUser, NumReleasedFromUser, ElementSize; }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUHubReport
+internal struct WGPUHubReport
 {
     public WGPURegistryReport Adapters, Devices, Queues, PipelineLayouts, ShaderModules, BindGroupLayouts, BindGroups, CommandBuffers,
         RenderBundles, RenderPipelines, ComputePipelines, PipelineCaches, QuerySets, Buffers, Textures, TextureViews, Samplers;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct WGPUGlobalReport { public WGPURegistryReport Surfaces; public WGPUHubReport Hub; }
+internal struct WGPUGlobalReport { public WGPURegistryReport Surfaces; public WGPUHubReport Hub; }
 
 // ------------------------------------------------------------------------------------------------ functions
-public static unsafe partial class Wgpu
+internal static unsafe partial class Wgpu
 {
     public const string Lib = "wgpu_native";
 

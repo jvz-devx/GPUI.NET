@@ -38,16 +38,21 @@
     int32_t need = open ? GPX_AX_ACT_EXPAND : GPX_AX_ACT_COLLAPSE;
     return (self.actions & need) && [self run:open ? GPX_AX_EXPAND : GPX_AX_COLLAPSE];
 }
-- (void)setAccessibilityDisclosed:(BOOL)d { [self gpxDisclose:d]; }
-- (void)setAccessibilityExpanded:(BOOL)e { [self gpxDisclose:e]; }
-- (void)gpxSetDisclosed:(BOOL)d { [super setAccessibilityDisclosed:d]; }
-- (void)gpxSetExpanded:(BOOL)e { [super setAccessibilityExpanded:e]; }
+// Mirroring the tree sets the stored state through super; AppKit's setters may call back into accessibilitySetValue:forAttribute:,
+// so 'mirroring' marks those calls as ours (not a client request) to avoid routing them to the app.
+- (void)setAccessibilityDisclosed:(BOOL)d { if (self.mirroring) [super setAccessibilityDisclosed:d]; else [self gpxDisclose:d]; }
+- (void)setAccessibilityExpanded:(BOOL)e { if (self.mirroring) [super setAccessibilityExpanded:e]; else [self gpxDisclose:e]; }
+- (void)gpxSetDisclosed:(BOOL)d { self.mirroring = YES; [super setAccessibilityDisclosed:d]; self.mirroring = NO; }
+- (void)gpxSetExpanded:(BOOL)e { self.mirroring = YES; [super setAccessibilityExpanded:e]; self.mirroring = NO; }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+// NSAccessibilityElement implements only part of the attribute-based API (accessibilityActionNames is missing): call super only
+// where it exists.
+static BOOL super_has(SEL s) { return [NSAccessibilityElement instancesRespondToSelector:s]; }
 // Extra attributes go through the attribute-based NSAccessibility entry points (what the accessibility server calls for a named
 // attribute); everything else falls through to the property-based implementation.
 - (NSArray<NSAccessibilityAttributeName>*)accessibilityAttributeNames {
-    NSArray* base = [super accessibilityAttributeNames] ?: @[];
+    NSArray* base = super_has(_cmd) ? ([super accessibilityAttributeNames] ?: @[]) : @[];
     if (self.extraAttributes.count == 0) return base;
     NSMutableArray* all = [base mutableCopy];
     for (NSString* k in self.extraAttributes) if (![all containsObject:k]) [all addObject:k];
@@ -55,7 +60,30 @@
 }
 - (id)accessibilityAttributeValue:(NSAccessibilityAttributeName)attribute {
     id v = self.extraAttributes[attribute];
-    return v ?: [super accessibilityAttributeValue:attribute];
+    return v ?: (super_has(_cmd) ? [super accessibilityAttributeValue:attribute] : nil);
+}
+// Setting AXDisclosing / AXExpanded by name (attribute-based clients) routes like the property setters.
+- (BOOL)accessibilityIsAttributeSettable:(NSAccessibilityAttributeName)attribute {
+    if ([attribute isEqualToString:NSAccessibilityDisclosingAttribute] || [attribute isEqualToString:NSAccessibilityExpandedAttribute])
+        return (self.actions & (GPX_AX_ACT_EXPAND | GPX_AX_ACT_COLLAPSE)) != 0;
+    return super_has(_cmd) ? [super accessibilityIsAttributeSettable:attribute] : NO;
+}
+- (void)accessibilitySetValue:(id)value forAttribute:(NSAccessibilityAttributeName)attribute {
+    if (!self.mirroring && ([attribute isEqualToString:NSAccessibilityDisclosingAttribute] || [attribute isEqualToString:NSAccessibilityExpandedAttribute])) {
+        if ([value respondsToSelector:@selector(boolValue)]) [self gpxDisclose:[value boolValue]];
+        return;
+    }
+    if (super_has(_cmd)) [super accessibilitySetValue:value forAttribute:attribute];
+}
+// AXShowMenu by name (attribute-based clients).
+- (NSArray<NSAccessibilityActionName>*)accessibilityActionNames {
+    NSArray* base = super_has(_cmd) ? ([super accessibilityActionNames] ?: @[]) : @[];
+    if (!(self.actions & GPX_AX_ACT_SHOWMENU) || [base containsObject:NSAccessibilityShowMenuAction]) return base;
+    return [base arrayByAddingObject:NSAccessibilityShowMenuAction];
+}
+- (void)accessibilityPerformAction:(NSAccessibilityActionName)action {
+    if ([action isEqualToString:NSAccessibilityShowMenuAction] && (self.actions & GPX_AX_ACT_SHOWMENU)) { [self run:GPX_AX_SHOWMENU]; return; }
+    if (super_has(_cmd)) [super accessibilityPerformAction:action];
 }
 #pragma clang diagnostic pop
 @end
@@ -121,6 +149,17 @@ void gpx_ax_apply(GpxAxTree* t, NSView* view, const GpxAxNode* nodes, int32_t co
         if (keys) extra[@"AXKeyShortcutsValue"] = keys;
         NSString* cmdChar = ax_str(n, s, 9);
         if (cmdChar) { extra[@"AXMenuItemCmdChar"] = cmdChar; extra[@"AXMenuItemCmdModifiers"] = @(n->cmd_mods >= 0 ? n->cmd_mods : 0); }
+        // AppKit does not answer these by attribute name for every role (AXGroup rows, AXTable here returned nil), so they are
+        // served explicitly as well as set as properties.
+        if (n->level > 0) extra[NSAccessibilityDisclosureLevelAttribute] = @(n->level - 1);
+        if (disclosable) extra[NSAccessibilityDisclosingAttribute] = @((n->flags & GPX_AX_EXPANDED) != 0);
+        if (index >= 0) extra[NSAccessibilityIndexAttribute] = @(index);
+        if (n->row_count >= 0) extra[NSAccessibilityRowCountAttribute] = @(n->row_count);
+        if (n->col_count >= 0) extra[NSAccessibilityColumnCountAttribute] = @(n->col_count);
+        if (e.hasCellRange) {
+            extra[NSAccessibilityRowIndexRangeAttribute] = [NSValue valueWithRange:NSMakeRange((NSUInteger)n->row_index, 1)];
+            extra[NSAccessibilityColumnIndexRangeAttribute] = [NSValue valueWithRange:NSMakeRange((NSUInteger)n->col_index, 1)];
+        }
         e.extraAttributes = extra;
         id value = (n->flags & GPX_AX_NUMERIC) ? @(n->value) : ax_str(n, s, 5);
         if (!same(e.accessibilityValue, value)) { e.accessibilityValue = value; if (!fresh) [valueChanged addObject:e]; }
@@ -196,6 +235,8 @@ static void append_extras(GpxAxElement* c, NSMutableString* out) {
     }
     if (v(@"AXARIARowIndex") || v(@"AXARIAColumnIndex")) [out appendFormat:@" aria-row=%@ aria-col=%@", v(@"AXARIARowIndex") ?: @"-", v(@"AXARIAColumnIndex") ?: @"-"];
     if (v(@"AXKeyShortcutsValue")) [out appendFormat:@" keys=%@", v(@"AXKeyShortcutsValue")];
+    if ([c accessibilityIsAttributeSettable:NSAccessibilityDisclosingAttribute]) [out appendString:@" disclosing-settable"];
+    if ([[c accessibilityActionNames] containsObject:NSAccessibilityShowMenuAction]) [out appendString:@" AXShowMenu"];
     if (v(@"AXMenuItemCmdChar")) [out appendFormat:@" cmdchar=%@ cmdmods=%@", v(@"AXMenuItemCmdChar"), v(@"AXMenuItemCmdModifiers")];
 }
 #pragma clang diagnostic pop

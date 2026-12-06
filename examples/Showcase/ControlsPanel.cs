@@ -15,7 +15,10 @@ public sealed class ControlsPanel : IRender<ControlsPanel>
     {
         _state = state;
         Note = TextInput.New(cx, placeholder: "Type anything: é, 日本語, 👩‍👩‍👧, مرحبا");
-        cx.Observe(state, (_, _, cx) => cx.Notify()).Detach();
+        Note.Update(cx, (t, _) => t.AccessibleLabel = "Note");   // the AXTextField's label for assistive clients
+        // Gpx.Components controls (Button/Checkbox/Switch) take their colours from the app's control theme; follow light/dark.
+        cx.SetControlTheme(Palette.For(state.Read(cx)).Controls);
+        cx.Observe(state, (_, s, cx) => { cx.SetControlTheme(Palette.For(s.Read(cx)).Controls); cx.Notify(); }).Detach();
         // Every edit of the text field updates the shared note (GPUI: cx.subscribe(&input, |this, _, event, cx| ..)).
         cx.Subscribe<TextInput, TextInputChanged>(Note, (self, _, e, cx) => self._state.Update(cx, (s, c) => s.SetNote(e.Text, c))).Detach();
     }
@@ -24,7 +27,6 @@ public sealed class ControlsPanel : IRender<ControlsPanel>
     {
         var s = _state.Read(cx);
         var p = Palette.For(s);
-        ControlTheme.Current = p.Controls; // Gpx.Components controls read one global theme; follow the light/dark state
         RenderedRevision = s.Revision;
         void Update(Action<ShowcaseState, Context<ShowcaseState>> f, App app) => _state.Update(app, f);
 

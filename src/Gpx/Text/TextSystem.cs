@@ -51,7 +51,27 @@ public sealed class TextSystem
         return _rasterBounds[p] = _platform.GlyphRasterBounds(p);
     }
 
-    readonly record struct LineKey(string Text, float FontSize, string Runs);
+    internal readonly record struct LineKey(string Text, float FontSize, string Runs);
+    List<LineKey>? _lineCapture;
+
+    // Cached-view replay (GPUI: LineLayoutCache reuse_layouts): a replayed subtree does not lay out its text, so the lines it used
+    // are carried into the current frame explicitly; otherwise they would be evicted and reshaped when the view renders again.
+    internal List<LineKey>? BeginLineCapture() { var prev = _lineCapture; _lineCapture = []; return prev; }
+    internal List<LineKey> EndLineCapture(List<LineKey>? prev)
+    {
+        var mine = _lineCapture!;
+        _lineCapture = prev;
+        prev?.AddRange(mine);
+        return mine;
+    }
+    internal void RetainLines(List<LineKey> keys)
+    {
+        foreach (var k in keys)
+        {
+            if (!_current.ContainsKey(k) && _previous.Remove(k, out var l)) _current[k] = l;
+            _lineCapture?.Add(k);
+        }
+    }
 
     static string RunsKey(ReadOnlySpan<FontRun> runs)
     {
@@ -65,6 +85,7 @@ public sealed class TextSystem
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
         var key = new LineKey(text, fontSize, RunsKey(runs));
+        _lineCapture?.Add(key);
         if (_current.TryGetValue(key, out var l)) { CacheHits++; return l; }
         if (_previous.Remove(key, out l)) { CacheHits++; _current[key] = l; return l; }
         CacheMisses++;

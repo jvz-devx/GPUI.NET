@@ -16,6 +16,9 @@
     <Version>0.1.0</Version>
     <Authors>Gpx contributors</Authors>
     <!-- Library projects set IsAotCompatible=true in their csproj. -->
+  </PropertyGroup>
+  <!-- DX2 (lead 02:30): public API under src/ must carry XML docs (CS1591 on). Tests, examples, bench and tools stay exempt. -->
+  <PropertyGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(MSBuildThisFileDirectory.Replace('\', '/'))src/'))">
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 </Project>

@@ -17,6 +17,7 @@ typedef struct {
     _Atomic int64_t perform_key_equivalent, interpret_key_events, insert_text, set_marked_text, unmark_text;
     _Atomic int64_t synthetic_posted, frames_presented, display_link_callbacks;
     _Atomic int64_t surfaces_live, surface_uploads, surface_sprites_drawn, surface_sprites_skipped;
+    _Atomic int64_t native_targets_created, native_presents;
 } GpxDebugCountersAtomic;
 extern GpxDebugCountersAtomic g_gpx_counters;
 #define GPX_COUNT(field, delta) atomic_fetch_add(&g_gpx_counters.field, (delta))
@@ -109,16 +110,32 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
                       GpxPathPass* paths);
 
 // gpx_surface.m — latest upload per surface id.
+// DX13 phase 2 (A2): a renderer-owned texture a GPU producer renders into; Present (any thread) makes it the entry's content.
+@class GpxSurfaceHost;
+@interface GpxNativeTarget : NSObject
+@property(atomic, strong) id<MTLTexture> texture;      // RGBA8Unorm, premultiplied content, private storage
+@property(atomic, strong) id<MTLDevice> device;
+@property(atomic, strong) id<MTLCommandQueue> queue;   // the renderer's queue: producers commit here (ordering = queue order)
+@property(atomic, weak) GpxSurfaceHost* host;
+@property(atomic, assign) BOOL valid;
+@property(atomic, assign) uint64_t surfaceId;
+@end
+// Entries are shared with producer threads (Present): every access to entries and to an entry's content goes through
+// @synchronized(host) (see gpx_surface.m); content properties are atomic.
 @interface GpxSurfaceEntry : NSObject
-@property(nonatomic, strong) id<MTLTexture> texture;   // nil without a GPU
-@property(nonatomic, strong) NSData* rgba;             // straight RGBA8, rows top-down
-@property(nonatomic, assign) int32_t width, height;
-@property(nonatomic, assign) uint64_t generation;
+@property(atomic, strong) id<MTLTexture> texture;   // nil without a GPU
+@property(atomic, strong) NSData* rgba;             // straight RGBA8, rows top-down (CPU uploads only)
+@property(atomic, assign) int32_t width, height;
+@property(atomic, assign) uint64_t generation;
+@property(atomic, assign) BOOL premultiplied;       // YES when the content came from a native target
+@property(atomic, strong) GpxNativeTarget* nativeTarget;
 @end
 @interface GpxSurfaceHost : NSObject
 @property(nonatomic, strong) GpxGpu* gpu;
 @property(nonatomic, strong) NSMutableDictionary<NSNumber*, GpxSurfaceEntry*>* entries;
 - (GpxSurfaceEntry*)entry:(uint64_t)surfaceId;
+// Snapshot for drawing: texture, CPU pixels and premultiplied flag of the newest content, read together under the host lock.
+- (BOOL)content:(uint64_t)surfaceId texture:(id<MTLTexture>*)texture rgba:(NSData**)rgba width:(int32_t*)w height:(int32_t*)h premultiplied:(BOOL*)pm;
 @end
 MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]);
 void gpx_bgra_to_rgba_straight(const uint8_t* src, size_t src_stride, uint8_t* dst, int32_t w, int32_t h);

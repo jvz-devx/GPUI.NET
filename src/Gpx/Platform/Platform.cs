@@ -135,6 +135,40 @@ public sealed record WindowOptions
     public WindowBackgroundAppearance WindowBackground { get; init; } = WindowBackgroundAppearance.Opaque;
     /// <summary>Titlebar options; null = the standard titlebar (ignored for PopUp). Added by A (PARITY 3.2).</summary>
     public TitlebarOptions? Titlebar { get; init; }
+    /// <summary>Open windowed, maximized or fullscreen (GPUI: WindowBounds::Windowed/Maximized/Fullscreen); Bounds is then the restore
+    /// bounds. Added by B (PARITY 2.1.6).</summary>
+    public WindowStartState StartState { get; init; } = WindowStartState.Windowed;
+    /// <summary>Display to open on (PlatformDisplay.Id) when Bounds is null: the window is centered on it (GPUI: display_id). Null = the
+    /// platform default. Added by B (PARITY 2.1.6).</summary>
+    public uint? DisplayId { get; init; }
+    /// <summary>The user can minimize the window (GPUI: is_minimizable). Added by B (PARITY 2.1.6).</summary>
+    public bool Minimizable { get; init; } = true;
+    /// <summary>Application id that desktop environments group windows by (GPUI: app_id; Linux/Wayland). Added by B (PARITY 2.1.6).</summary>
+    public string? AppId { get; init; }
+    /// <summary>Windows with the same identifier open as native tabs of each other (GPUI: tabbing_identifier; macOS). Added by B (PARITY 2.1.6).</summary>
+    public string? TabbingIdentifier { get; init; }
+    /// <summary>Server- or client-side decorations (GPUI: window_decorations; X11/Wayland, others may ignore it). Added by B (PARITY 2.1.6).</summary>
+    public WindowDecorations Decorations { get; init; } = WindowDecorations.Server;
+}
+
+/// <summary>State a window opens in (GPUI: the WindowBounds variants). Added by B (PARITY 2.1.6).</summary>
+public enum WindowStartState
+{
+    /// <summary>A normal window with WindowOptions.Bounds.</summary>
+    Windowed,
+    /// <summary>Maximized (zoomed); WindowOptions.Bounds is the restore size.</summary>
+    Maximized,
+    /// <summary>Fullscreen; WindowOptions.Bounds is the restore size.</summary>
+    Fullscreen,
+}
+
+/// <summary>Who draws the window frame (GPUI: WindowDecorations). Added by B (PARITY 2.1.6).</summary>
+public enum WindowDecorations
+{
+    /// <summary>The system draws the frame and titlebar.</summary>
+    Server,
+    /// <summary>The app draws them (client-side decorations).</summary>
+    Client,
 }
 
 /// <summary>Frame request details (GPUI: RequestFrameOptions).</summary>
@@ -190,6 +224,17 @@ public interface IPlatformWindow : IDisposable
     bool IsMaximized => false;
     /// <summary>Id of the display the window is mostly on (<see cref="PlatformDisplay.Id"/>), 0 if unknown.</summary>
     uint DisplayId => 0;
+    /// <summary>Bounds the window returns to when it leaves maximized/fullscreen (screen coordinates; GPUI: window_bounds().get_bounds()).
+    /// Default: ScreenBounds. Added by B (PARITY 2.1.6).</summary>
+    Bounds RestoreBounds => ScreenBounds;
+    /// <summary>Plays the system alert sound (GPUI: play_system_bell; macOS NSBeep). Default: nothing. Added by B.</summary>
+    void PlaySystemBell() { }
+    /// <summary>
+    /// Shows a native modal dialog with message, detail and one button per answer, and completes with the index of the
+    /// button the user picked (GPUI: PlatformWindow::prompt). Return null when the platform has no native prompt:
+    /// Window.Prompt then draws one inside the window. Default: null. Added by B (PARITY 3.3.4).
+    /// </summary>
+    Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers) => null;
     /// <summary>The window's effective appearance (may differ from the app's). Default Light.</summary>
     WindowAppearance Appearance => WindowAppearance.Light;
     /// <summary>Accessibility bridge (PARITY 3.4): set by the core window; the platform mirrors its tree to the OS accessibility API.

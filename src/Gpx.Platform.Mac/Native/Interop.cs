@@ -70,6 +70,7 @@ internal unsafe struct GpxCallbacks
     public delegate* unmanaged<nint, ushort*, int, int, int> AxAction;
     public delegate* unmanaged<int, int> MenuValidate;
     public delegate* unmanaged<nint, void> WinMoved;
+    public delegate* unmanaged<nint, int, void> AlertDone;
 }
 
 /// <summary>gpx_native.h GpxAxNode (168 bytes): one accessibility node; strings index one shared UTF-16 buffer.</summary>
@@ -181,6 +182,7 @@ internal struct GpxDebugCounters
     public long PerformKeyEquivalent, InterpretKeyEvents, InsertText, SetMarkedText, UnmarkText;
     public long SyntheticPosted, FramesPresented, DisplayLinkCallbacks;
     public long SurfacesLive, SurfaceUploads, SurfaceSpritesDrawn, SurfaceSpritesSkipped;
+    public long NativeTargetsCreated, NativePresents;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -258,6 +260,15 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_window_use_builtin_metal(nint w);
     [LibraryImport(Lib)] public static partial void gpx_window_info(nint w, GpxWindowInfo* info);
     [LibraryImport(Lib)] public static partial void gpx_window_state(nint w, GpxWindowState* state);
+    [LibraryImport(Lib)] public static partial int gpx_window_restore_content(nint w, GpxRect* rect);
+    [LibraryImport(Lib)] public static partial void gpx_system_bell();
+    [LibraryImport(Lib)] public static partial nint gpx_alert_create(int level, char* msg, int mlen, char* detail, int dlen, char* labels, int* lens, int* kinds, int count);
+    [LibraryImport(Lib)] public static partial int gpx_alert_describe(nint alert, char* buf, int cap);
+    [LibraryImport(Lib)] public static partial int gpx_alert_begin(nint window, nint alert, nint ctx);
+    [LibraryImport(Lib)] public static partial int gpx_alert_click(nint alert, int index);
+    [LibraryImport(Lib)] public static partial int gpx_alert_key(nint alert, ushort ch);
+    [LibraryImport(Lib)] public static partial void gpx_alert_abort(nint alert);
+    [LibraryImport(Lib)] public static partial void gpx_alert_release(nint alert);
     [LibraryImport(Lib)] public static partial void gpx_window_toggle_fullscreen(nint w);
     [LibraryImport(Lib)] public static partial void gpx_window_set_content_origin(nint w, float x, float y);
     [LibraryImport(Lib)] public static partial int gpx_displays(GpxDisplay* outDisplays, int max);
@@ -266,6 +277,13 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_surface_upload(nint host, ulong id, ulong generation, int w, int h, byte* rgba);
     [LibraryImport(Lib)] public static partial void gpx_surface_destroy(nint host, ulong id);
     [LibraryImport(Lib)] public static partial int gpx_surface_count(nint host);
+    [LibraryImport(Lib)] public static partial nint gpx_surface_native_create(nint host, ulong id, int w, int h);
+    [LibraryImport(Lib)] public static partial int gpx_surface_native_present(nint target, ulong generation);
+    [LibraryImport(Lib)] public static partial int gpx_surface_native_valid(nint target);
+    [LibraryImport(Lib)] public static partial void gpx_surface_native_invalidate(nint target);
+    [LibraryImport(Lib)] public static partial void gpx_surface_native_release(nint target);
+    [LibraryImport(Lib)] public static partial void gpx_surface_native_handles(nint target, nint* device, nint* queue, nint* texture);
+    [LibraryImport(Lib)] public static partial int gpx_surface_native_debug_clear(nint target, float r, float g, float b, float a, int wait);
     [LibraryImport(Lib)] public static partial int gpx_app_appearance();
     [LibraryImport(Lib)] public static partial void gpx_app_set_appearance(int appearance);
     [LibraryImport(Lib)] public static partial int gpx_window_appearance(nint w);
@@ -282,6 +300,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_image_frame_pixels(nint src, int index, byte* rgba, int w, int h);
     [LibraryImport(Lib)] public static partial void gpx_image_close(nint src);
     [LibraryImport(Lib)] public static partial int gpx_svg_rasterize(byte* data, int len, int w, int h, byte* rgba);
+    [LibraryImport(Lib)] public static partial int gpx_svg_rasterize_transformed(byte* data, int len, int w, int h, float* m, byte* rgba);
     [LibraryImport(Lib)] public static partial int gpx_image_encode(char* path, int len, int format, byte* rgba, int count, int w, int h, double delay);
     [LibraryImport(Lib)] public static partial void gpx_window_set_background_appearance(nint w, int appearance);
     [LibraryImport(Lib)] public static partial int gpx_window_start_move(nint w);
@@ -305,6 +324,8 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_window_activate(nint w);
     [LibraryImport(Lib)] public static partial void gpx_window_minimize(nint w);
     [LibraryImport(Lib)] public static partial void gpx_window_zoom(nint w);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_minimizable(nint w, int on);
+    [LibraryImport(Lib)] public static partial void gpx_window_set_tabbing_identifier(nint w, char* id, int len);
     [LibraryImport(Lib)] public static partial void gpx_window_resize(nint w, float width, float height);
     [LibraryImport(Lib)] public static partial void gpx_window_close(nint w);
     [LibraryImport(Lib)] public static partial void gpx_window_request_frame(nint w);

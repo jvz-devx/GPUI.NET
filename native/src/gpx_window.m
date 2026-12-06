@@ -43,6 +43,7 @@
     NSEvent* lastUnhandledKeyEquivalent;
     NSEvent* syntheticKey; NSString* syntheticUnmod;
     uint32_t modifiers;
+    NSRect restoreFrame; BOOL hasRestore;                  // frame before zoom / fullscreen (A2, IPlatformWindow.RestoreBounds)
     int32_t pressedButton;
     BOOL hadMetalLayer;
     os_unfair_lock timingLock;
@@ -538,6 +539,14 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
     occlusionEvents++;
     if ((window.occlusionState & NSWindowOcclusionStateVisible) && g_gpx_cb.win_frame) { occlusionRedraws++; g_gpx_cb.win_frame(ctx, 1); }
 }
+// RestoreBounds (A2): remember the user frame before AppKit zooms or enters fullscreen (zoom: asks the delegate first).
+- (BOOL)windowShouldZoom:(NSWindow*)win toFrame:(NSRect)newFrame {
+    if (!win.isZoomed && !(win.styleMask & NSWindowStyleMaskFullScreen)) { restoreFrame = win.frame; hasRestore = YES; }
+    return YES;
+}
+- (void)windowWillEnterFullScreen:(NSNotification*)n {
+    if (!window.isZoomed) { restoreFrame = window.frame; hasRestore = YES; }   // zoomed: keep the pre-zoom frame
+}
 - (void)windowDidMove:(NSNotification*)n { if (ready && !closed && g_gpx_cb.win_moved) g_gpx_cb.win_moved(ctx); }
 - (void)windowDidBecomeKey:(NSNotification*)n { if (ready && g_gpx_cb.win_active) g_gpx_cb.win_active(ctx, 1); }
 - (void)windowDidResignKey:(NSNotification*)n { if (ready && g_gpx_cb.win_active) g_gpx_cb.win_active(ctx, 0); }
@@ -676,6 +685,18 @@ void gpx_window_set_title(void* p, const uint16_t* t, int32_t len) { @autoreleas
 void gpx_window_activate(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window makeKeyAndOrderFront:nil]; }}
 void gpx_window_minimize(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window miniaturize:nil]; }}
 void gpx_window_zoom(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window zoom:nil]; }}
+// PARITY 2.1.6 (A2): is_minimizable and tabbing_identifier.
+void gpx_window_set_minimizable(void* p, int32_t on) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed || !(w->window.styleMask & NSWindowStyleMaskTitled)) return;
+    if (on) w->window.styleMask |= NSWindowStyleMaskMiniaturizable; else w->window.styleMask &= ~NSWindowStyleMaskMiniaturizable;
+}}
+void gpx_window_set_tabbing_identifier(void* p, const uint16_t* id, int32_t len) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || w->closed) return;
+    w->window.tabbingIdentifier = gpx_str(id, len);
+    w->window.tabbingMode = NSWindowTabbingModePreferred;   // same identifier → tabs of one window (GPUI: tabbing_identifier)
+}}
 void gpx_window_resize(void* p, float wd, float ht) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window setContentSize:NSMakeSize(wd, ht)]; }}
 void gpx_window_close(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; if (!w->closed) [w->window close]; }}
 void gpx_window_request_frame(void* p) { @autoreleasepool {
@@ -1041,6 +1062,16 @@ void gpx_window_state(void* p, GpxWindowState* out) { @autoreleasepool {
     out->visible = win.isVisible ? 1 : 0;
     out->can_fullscreen = (win.collectionBehavior & NSWindowCollectionBehaviorFullScreenPrimary) ? 1 : 0;
 }}
+// Content rect the window returns to from zoom/fullscreen (screen top-left coords). 0 = not zoomed/fullscreen or not known: use the current one.
+int32_t gpx_window_restore_content(void* p, GpxRect* out) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)p;
+    if (!w || !w->window || !w->hasRestore) return 0;
+    NSWindow* win = w->window;
+    if (!win.isZoomed && !(win.styleMask & NSWindowStyleMaskFullScreen)) return 0;
+    *out = to_top_left([win contentRectForFrameRect:w->restoreFrame]);
+    return 1;
+}}
+void gpx_system_bell(void) { @autoreleasepool { NSBeep(); }}
 void gpx_window_toggle_fullscreen(void* p) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     if (!w || w->closed) return;
@@ -1211,11 +1242,97 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
                     : win.level == NSNormalWindowLevel ? @"normal" : [NSString stringWithFormat:@"%ld", (long)win.level];
     NSString* s = [NSString stringWithFormat:
         @"appearance=%d;opaque=%d;bg_alpha=%.2f;layer_opaque=%d;effect=%d;view_parent=%@;titled=%d;fullsize=%d;titlebar_transparent=%d;"
-         "title_hidden=%d;close=%@;level=%@;edited=%d;movable=%d;first_responder_is_view=%d",
+         "title_hidden=%d;close=%@;level=%@;edited=%d;movable=%d;first_responder_is_view=%d;miniaturizable=%d;minimize_button=%d;"
+         "tabbing_id=%@;tabbing_mode=%ld;zoomed=%d",
         w->appearance, win.isOpaque, win.backgroundColor.alphaComponent, (w->metalLayer ?: w->cgLayer).isOpaque,
         w->effect != nil, NSStringFromClass(w->view.superview.class),
         (win.styleMask & NSWindowStyleMaskTitled) != 0, (win.styleMask & NSWindowStyleMaskFullSizeContentView) != 0,
         win.titlebarAppearsTransparent, win.titleVisibility == NSWindowTitleHidden, closeAt, level, win.isDocumentEdited, win.isMovable,
-        win.firstResponder == w->view];
+        win.firstResponder == w->view, (win.styleMask & NSWindowStyleMaskMiniaturizable) != 0,
+        [win standardWindowButton:NSWindowMiniaturizeButton].isEnabled, win.tabbingIdentifier, (long)win.tabbingMode, win.isZoomed];
     return put_utf16(s, out, cap);
 }}
+
+
+// ---------------------------------------------------------------- window.prompt (PARITY 3.3.4, A2)
+// An NSAlert run as a sheet on the window. Behaviour follows gpui_macos window.rs fn prompt: alert style from the level, buttons in
+// the order given, the Cancel button gets Escape, initial focus on the last non-cancel button after the first. Original code.
+// The completion reports the answer's index (button tag - NSAlertFirstButtonReturn), or -1 when the sheet ends any other way.
+void* gpx_alert_create(int32_t level, const uint16_t* msg, int32_t mlen, const uint16_t* detail, int32_t dlen,
+                       const uint16_t* labels, const int32_t* lens, const int32_t* kinds, int32_t count) { @autoreleasepool {
+    NSAlert* a = [[NSAlert alloc] init];
+    a.alertStyle = level == 2 ? NSAlertStyleCritical : level == 1 ? NSAlertStyleWarning : NSAlertStyleInformational;
+    a.messageText = gpx_str(msg, mlen);
+    if (dlen > 0 && detail) a.informativeText = gpx_str(detail, dlen);
+    int32_t focus = -1;
+    for (int32_t i = count - 1; i > 0; i--) if (kinds[i] != 1) { focus = i; break; }
+    NSButton* focusButton = nil;
+    int32_t off = 0;
+    for (int32_t i = 0; i < count; i++) {
+        NSButton* b = [a addButtonWithTitle:gpx_str(labels + off, lens[i])];
+        off += lens[i];
+        b.tag = NSAlertFirstButtonReturn + i;
+        if (kinds[i] == 1) b.keyEquivalent = @"\e";
+        else if (i == focus) focusButton = b;
+    }
+    if (focusButton) a.window.initialFirstResponder = focusButton;
+    return (__bridge_retained void*)a;
+}}
+
+int32_t gpx_alert_describe(void* p, uint16_t* out, int32_t cap) { @autoreleasepool {
+    NSAlert* a = (__bridge NSAlert*)p;
+    if (!a) return 0;
+    NSMutableArray<NSString*>* buttons = [NSMutableArray array];
+    for (NSButton* b in a.buttons)
+        [buttons addObject:[NSString stringWithFormat:@"%@#%ld%@", b.title, (long)(b.tag - NSAlertFirstButtonReturn),
+            [b.keyEquivalent isEqualToString:@"\e"] ? @"(esc)"
+                : ([b.keyEquivalent isEqualToString:@"\r"] || (a.window.defaultButtonCell && b.cell == a.window.defaultButtonCell)) ? @"(return)" : @""]];
+    NSWindow* sheet = a.window;
+    NSView* focus = (NSView*)sheet.initialFirstResponder;
+    NSString* focusTitle = [focus isKindOfClass:NSButton.class] ? ((NSButton*)focus).title : @"";
+    NSString* s = [NSString stringWithFormat:@"style=%ld;message=%@;detail=%@;buttons=%@;focus=%@;sheet=%d;parent=%d",
+        (long)a.alertStyle, a.messageText, a.informativeText ?: @"", [buttons componentsJoinedByString:@"|"], focusTitle,
+        sheet.isSheet ? 1 : 0, sheet.sheetParent != nil ? 1 : 0];
+    return put_utf16(s, out, cap);
+}}
+
+int32_t gpx_alert_begin(void* window, void* p, void* ctx) { @autoreleasepool {
+    GpxWindowObj* w = (__bridge GpxWindowObj*)window;
+    NSAlert* a = (__bridge NSAlert*)p;
+    if (!w || w->closed || !w->window || !a) return 0;
+    NSInteger n = (NSInteger)a.buttons.count;
+    [a beginSheetModalForWindow:w->window completionHandler:^(NSModalResponse r) {
+        NSInteger ix = r - NSAlertFirstButtonReturn;
+        int32_t index = ix >= 0 && ix < n ? (int32_t)ix : -1;
+        (void)a;   // the block keeps the alert alive until the sheet ends
+        if (g_gpx_cb.alert_done) g_gpx_cb.alert_done(ctx, index);
+    }];
+    return 1;
+}}
+
+int32_t gpx_alert_click(void* p, int32_t index) { @autoreleasepool {
+    NSAlert* a = (__bridge NSAlert*)p;
+    if (!a || index < 0 || index >= (int32_t)a.buttons.count || !a.window.sheetParent) return 0;
+    [a.buttons[(NSUInteger)index] performClick:nil];
+    return 1;
+}}
+
+int32_t gpx_alert_key(void* p, uint16_t ch) { @autoreleasepool {
+    NSAlert* a = (__bridge NSAlert*)p;
+    if (!a || !a.window.sheetParent) return 0;
+    NSString* c = [NSString stringWithCharacters:&ch length:1];
+    NSEvent* e = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0
+                                windowNumber:a.window.windowNumber context:nil characters:c charactersIgnoringModifiers:c
+                                   isARepeat:NO keyCode:ch == 27 ? 53 : ch == 13 ? 36 : 0];
+    // Escape reaches the Cancel button this way. Return (the default button) is only handled by a key window, and a test sheet of an
+    // inactive app is not key, so Return is not driven here.
+    return [a.window performKeyEquivalent:e] ? 1 : 0;
+}}
+
+void gpx_alert_abort(void* p) { @autoreleasepool {
+    NSAlert* a = (__bridge NSAlert*)p;
+    NSWindow* parent = a.window.sheetParent;
+    if (parent) [parent endSheet:a.window returnCode:NSModalResponseAbort];
+}}
+
+void gpx_alert_release(void* p) { if (p) CFRelease(p); }

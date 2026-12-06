@@ -1,0 +1,195 @@
+using Gpx;
+using Gpx.ComponentKit;
+using Gpx.Components;
+using Gpx.Examples;
+using Gpx.Styling;
+using static Gpx.Ui;
+
+namespace KitGalleryExample;
+
+/// <summary>Opens the command palette (bound to cmd-k in the KitGallery context).</summary>
+public sealed record OpenPalette : IAction;
+
+/// <summary>The gallery: one card per component group. All values are owned here and passed into Kit components.</summary>
+public sealed class GalleryView : IRender<GalleryView>
+{
+    public static GalleryView? Current { get; private set; }
+
+    /// <summary>Grid rows: 10,000 normally, 100,000 for GPX_BENCH=datagrid-scroll.</summary>
+    public static readonly int RowCount = Environment.GetEnvironmentVariable("GPX_BENCH") == "datagrid-scroll" ? 100_000 : 10_000;
+    static readonly string[] s_first = ["Ada", "Grace", "Alan", "Edsger", "Barbara", "Donald", "Margaret", "Ken", "Frances", "John"];
+    static readonly string[] s_roles = ["Engineer", "Designer", "Researcher", "Manager", "Writer"];
+
+    readonly Entity<TextInput> _name, _email;
+    public bool Dark, Notifications = true, Terms, DialogOpen, PaletteOpen;
+    public string Tab = "account", Plan = "pro";
+    public string Status = "Ready.";
+    public int DialogOpens;
+    public readonly DataGridState<int> Grid = new();
+    public readonly TreeState<string> Files = new();
+    static readonly Dictionary<string, string[]> s_tree = new()
+    {
+        ["src"] = ["Gpx.Kit", "Gpx.Components"], ["Gpx.Kit"] = ["Base", "Components", "Kit.cs"], ["Base"] = ["FocusScope.cs", "Overlay.cs"],
+        ["Components"] = ["Button.cs", "DataGrid.cs", "Tree.cs"], ["Gpx.Components"] = ["TextInput.cs", "Grid.cs"], ["docs"] = ["KIT.md"],
+    };
+    static IReadOnlyList<string> TreeChildren(string node) => s_tree.TryGetValue(node, out var kids) ? kids : [];
+    readonly string[] _names = new string[RowCount];
+    readonly string[] _roles = new string[RowCount];
+    readonly int[] _scores = new int[RowCount];
+    List<int> _order;
+    IGridRows<int> _rows;
+    bool _sortedByScore;
+
+    public GalleryView(Window window, Context<GalleryView> cx)
+    {
+        Current = this;
+        _name = TextInput.New(cx, "", "Ada Lovelace");
+        _email = TextInput.New(cx, "", "ada@example.com");
+        for (int i = 0; i < RowCount; i++)
+        {
+            _names[i] = s_first[i % s_first.Length] + " " + (i + 1);
+            _roles[i] = s_roles[(i * 7) % s_roles.Length];
+            _scores[i] = (i * 7919) % 1000;
+        }
+        _order = Enumerable.Range(0, RowCount).ToList();
+        _rows = GridRows.From(_order);
+        Files.Expanded.Add("src");
+        Files.Expanded.Add("Gpx.Kit");
+    }
+
+    public IGridRows<int> Rows => _rows;
+
+    void SetStatus(string s, Window w) { Status = s; w.Refresh(); }
+
+    static Div Card(KitTheme t, string title, string description, params IIntoElement[] content)
+    {
+        var c = t.Colors;
+        var card = Div().Flex().FlexCol().Gap(14).P(Length.Rems(1.25f)).Rounded(t.Radius.Lg).Border(1).BorderColor(c.Border).Bg(c.Card)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.04f), new Point(0, 1), 2))
+            .Child(Div().Flex().FlexCol().Gap(4)
+                .Child(Div().TextSize(t.Typography.Base).FontWeight(t.Typography.Semibold).Child(title))
+                .Child(Div().TextColor(c.MutedForeground).Child(description)));
+        foreach (var e in content) card.Child(e);
+        return card;
+    }
+
+    static Div Row(params IIntoElement[] items)
+    {
+        var d = Div().Flex().FlexRow().FlexWrap().ItemsCenter().Gap(8);
+        foreach (var i in items) d.Child(i);
+        return d;
+    }
+
+    public IIntoElement Render(Window window, Context<GalleryView> cx)
+    {
+        var t = cx.KitTheme();
+        var c = t.Colors;
+
+        var header = Div().Flex().FlexRow().ItemsCenter().JustifyBetween().Px(Length.Rems(1.5f)).H(Length.Rems(3.5f)).BorderB(1).BorderColor(c.Border).Bg(c.Background)
+            .Child(Div().Flex().FlexRow().ItemsCenter().Gap(10)
+                .Child(Div().TextSize(t.Typography.Lg).FontWeight(t.Typography.Semibold).Child("Gpx Kit"))
+                .Child(Div().TextColor(c.MutedForeground).Child("A starter component kit for Gpx: Base behaviors + styled components")))
+            .Child(Div().Flex().FlexRow().ItemsCenter().Gap(16)
+                .Child(Kit.Button("Search commands  ⌘K").Outline().Small().Id("palette-button").OnClick((_, w, _) => { PaletteOpen = true; w.Refresh(); }))
+                .Child(Probe.Wrap("dark-switch", Kit.Switch("dark", Dark).Label("Dark").OnChange((v, w, app) =>
+                {
+                    Dark = v;
+                    app.SetKitAppearance(v ? ThemeAppearance.Dark : ThemeAppearance.Light);
+                    SetStatus(v ? "Dark theme." : "Light theme.", w);
+                }))));
+
+        var buttons = Card(t, "Button", "Six variants, three sizes, disabled, focus-visible ring on keyboard focus.",
+            Row(Probe.Wrap("btn-primary", Kit.Button("Primary").OnClick((_, w, _) => SetStatus("Primary clicked.", w))),
+                Kit.Button("Secondary").Secondary(), Kit.Button("Outline").Outline(), Kit.Button("Ghost").Ghost(),
+                Probe.Wrap("btn-destructive", Kit.Button("Delete").Destructive()), Kit.Button("Link").Link()),
+            Row(Kit.Button("Small").Small(), Kit.Button("Medium"), Kit.Button("Large").Large(), Kit.Button("Disabled").Disabled()));
+
+        var form = Card(t, "Form controls", "TextField on C's TextInput, Checkbox, Switch, Select.",
+            Kit.TextField(_name).Label("Name").Description("Shown on your profile."),
+            Kit.TextField(_email).Label("Email").Error(_email.Read(cx).Text is { Length: > 0 } e && !e.Contains('@') ? "Enter a valid email address." : null),
+            Row(Kit.Checkbox("terms", Terms).Label("Accept terms").Description("Required to continue.").OnChange((v, w, _) => { Terms = v; w.Refresh(); })),
+            Row(Kit.Switch("notify", Notifications).Label("Notifications").OnChange((v, w, _) => { Notifications = v; w.Refresh(); }),
+                Kit.Select("plan", Plan).AriaLabel("Plan").Option("free", "Free").Option("pro", "Pro").Option("team", "Team").Option("ent", "Enterprise", disabled: true)
+                    .Width(Length.Rems(10)).OnChange((v, w, _) => { Plan = v; SetStatus("Plan: " + v, w); })));
+
+        var tabs = Card(t, "Tabs", "Arrow keys move and select; one tab stop.",
+            Kit.Tabs("tabs", Tab).AriaLabel("Account settings").Tab("account", "Account").Tab("password", "Password").Tab("team", "Team").Tab("billing", "Billing", disabled: true)
+                .OnChange((v, w, _) => { Tab = v; w.Refresh(); })
+                .Content(v => Div().P(12).TextColor(c.MutedForeground).Child(v switch
+                {
+                    "account" => "Make changes to your account here.",
+                    "password" => "Change your password here.",
+                    _ => "Invite people to your team.",
+                })));
+
+        var tree = Card(t, "Tree", "Virtualized. Up/Down, Right expands, Left collapses, letters jump.",
+            Kit.Tree("files", Files, ["src", "docs", "README.md"], TreeChildren, n => n).AriaLabel("Files").Height(Length.Rems(10))
+                .OnActivate((n, w, _) => SetStatus("Opened " + n, w)));
+
+        var overlays = Card(t, "Overlays", "Dialog (focus trap + restore), dropdown and context menus, popover, tooltip, toast.",
+            Row(Probe.Wrap("open-dialog", Kit.Button("Open dialog").Outline().Id("open-dialog").OnClick((_, w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); })),
+                Probe.Wrap("file-menu", Kit.DropdownMenu("file-menu", "File").Variant(ButtonVariant.Outline).Items(
+                    Kit.MenuLabel("File"),
+                    Kit.MenuItem("New file").Shortcut("cmd-n").OnSelect((w, _) => SetStatus("Menu: New file", w)),
+                    Kit.MenuItem("Open…").Shortcut("cmd-o").OnSelect((w, _) => SetStatus("Menu: Open", w)),
+                    Kit.MenuSeparator(),
+                    Kit.MenuItem("Delete").Destructive().OnSelect((w, _) => SetStatus("Menu: Delete", w)))),
+                Kit.Popover("popover", "Popover").Variant(ButtonVariant.Outline).Content(() => Div().Flex().FlexCol().Gap(6).W(Length.Rems(14))
+                    .Child(Div().FontWeight(t.Typography.Medium).Child("Dimensions"))
+                    .Child(Div().TextColor(c.MutedForeground).Child("Set the dimensions for the layer."))),
+                Kit.Tooltip("tip", Kit.Button("Hover me").Ghost(), "Tooltips wait 500 ms"),
+                Kit.Button("Show toast").Secondary().OnClick((_, _, app) => app.ShowToast("Saved", "Your changes were saved."))),
+            Kit.ContextMenu("ctx", Div().H(Length.Rems(4)).Flex().ItemsCenter().JustifyCenter().Rounded(t.Radius.Md).Border(1).BorderColor(c.Border)
+                    .TextColor(c.MutedForeground).Child("Right-click here"))
+                .AriaLabel("Context menu area")
+                .Items(Kit.MenuItem("Back").OnSelect((w, _) => SetStatus("Context: Back", w)), Kit.MenuItem("Reload").OnSelect((w, _) => SetStatus("Context: Reload", w))));
+
+        var grid = Card(t, "DataGrid", $"{RowCount:N0} rows, virtualized. Arrows, Shift to extend, Cmd+C copies TSV, Enter edits the name.",
+            Row(Probe.Wrap("sort", Kit.Button(_sortedByScore ? "Original order" : "Sort by score").Small().Outline().Id("sort").OnClick((_, w, _) =>
+            {
+                _sortedByScore = !_sortedByScore;
+                _order = _sortedByScore ? Enumerable.Range(0, RowCount).OrderByDescending(i => _scores[i]).ToList() : Enumerable.Range(0, RowCount).ToList();
+                _rows = GridRows.From(_order);
+                SetStatus(_sortedByScore ? "Sorted by score (selection kept)." : "Original order.", w);
+            }))),
+            Probe.Wrap("grid", Kit.DataGrid("people", Grid, _rows).AriaLabel("People").Height(Length.Rems(18))
+                .Column("#", k => (k + 1).ToString(), col => col.Width(64).RightAligned())
+                .Column("Name", k => _names[k], col => col.Width(170).Editable((k, text, w, _) => { _names[k] = text; SetStatus("Renamed row " + (k + 1), w); }))
+                .Column("Role", k => _roles[k], col => col.Width(120))
+                .Column("Score", k => _scores[k].ToString(), col => col.Width(80).RightAligned())));
+
+        var body = Div().Id("scroll").Flex1().OverflowYScroll().P(Length.Rems(1.5f))
+            .Child(Div().Flex().FlexRow().ItemsStart().Gap(Length.Rems(1.5f))
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(buttons).Child(form).Child(tabs).Child(tree))
+                .Child(Div().Flex1().Flex().FlexCol().Gap(Length.Rems(1.5f)).Child(overlays).Child(grid)));
+
+        var footer = Div().Flex().FlexRow().ItemsCenter().Px(Length.Rems(1.5f)).H(Length.Rems(2)).BorderT(1).BorderColor(c.Border).Bg(c.Background)
+            .TextSize(t.Typography.Xs).TextColor(c.MutedForeground).Child(Status);
+
+        var dialog = Kit.Dialog("dialog", DialogOpen).Title("Edit profile").Description("Make changes to your profile. Click save when you're done.")
+            .Footer(Kit.Button("Cancel").Outline().Id("dialog-cancel").OnClick((_, w, _) => { DialogOpen = false; SetStatus("Dialog cancelled.", w); }),
+                    Kit.Button("Save changes").Id("dialog-save").OnClick((_, w, _) => { DialogOpen = false; SetStatus("Profile saved.", w); }))
+            .OnOpenChange((v, w, _) => { DialogOpen = v; SetStatus(v ? "Dialog open." : "Dialog dismissed.", w); });
+
+        var palette = Kit.CommandPalette("palette", PaletteOpen)
+            .Commands(
+                Kit.Command("Open dialog").Group("Actions").OnRun((w, _) => { DialogOpen = true; DialogOpens++; w.Refresh(); }),
+                Kit.Command("Show toast").Group("Actions").Keywords("notify message").OnRun((w, app) => { app.ShowToast("Hello from the palette"); SetStatus("Toast from palette.", w); }),
+                Kit.Command("Toggle dark theme").Group("Appearance").Keywords("theme light").OnRun((w, app) =>
+                {
+                    Dark = !Dark; app.SetKitAppearance(Dark ? ThemeAppearance.Dark : ThemeAppearance.Light); w.Refresh();
+                }),
+                Kit.Command("Sort grid by score").Group("Data").OnRun((w, _) =>
+                {
+                    _sortedByScore = true;
+                    _order = Enumerable.Range(0, RowCount).OrderByDescending(i => _scores[i]).ToList();
+                    _rows = GridRows.From(_order);
+                    SetStatus("Sorted by score (selection kept).", w);
+                }))
+            .OnOpenChange((v, w, _) => { PaletteOpen = v; w.Refresh(); });
+
+        return Probe.Wrap("root", Kit.Root(Div().Id("gallery").KeyContext("KitGallery").Size(Length.Full).Flex().FlexCol()
+            .OnAction<OpenPalette>((_, w, _) => { PaletteOpen = true; w.Refresh(); })
+            .Child(header).Child(body).Child(footer).Child(dialog).Child(palette)));
+    }
+}

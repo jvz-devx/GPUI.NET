@@ -91,6 +91,65 @@ public readonly record struct Transformation(Size Scale, Point Translate, float 
             .Then(TransformationMatrix.Translation(center.X + Translate.X * scaleFactor, center.Y + Translate.Y * scaleFactor));
 }
 
+/// <summary>
+/// A transformation that repeatedly moves from one pose to another over Period (GPUI: TimedTransformation), for
+/// Svg.WithTimedTransformation. Each value (scale, translation, rotation, alpha) has its own easing. The clock is the app's
+/// animation clock, so all timed SVGs in an app run in step. With App.ReduceMotion on, the SVG is drawn at From and requests no frames.
+/// Gpx note: each animated frame re-renders the SVG's view (GPUI animates the sprite in the scene without re-rendering).
+/// </summary>
+public sealed record TimedTransformation(TimeSpan Period)
+{
+    /// <summary>Pose at the start of each period.</summary>
+    public Transformation From { get; init; } = Transformation.None;
+    /// <summary>Pose reached at the end of each period.</summary>
+    public Transformation To { get; init; } = Transformation.None;
+    /// <summary>Easing of the scale (default Easing.Linear).</summary>
+    public Func<float, float> ScaleEasing { get; init; } = Easing.Linear;
+    /// <summary>Easing of the translation.</summary>
+    public Func<float, float> TranslationEasing { get; init; } = Easing.Linear;
+    /// <summary>Easing of the rotation.</summary>
+    public Func<float, float> RotationEasing { get; init; } = Easing.Linear;
+    /// <summary>Easing of the alpha.</summary>
+    public Func<float, float> AlphaEasing { get; init; } = Easing.Linear;
+    /// <summary>Go from From to To and back within each period instead of jumping back.</summary>
+    public bool Alternate { get; init; }
+
+    /// <summary>One clockwise turn of start per period (GPUI: TimedTransformation::rotation).</summary>
+    public static TimedTransformation Rotation(TimeSpan period, Transformation start) =>
+        new(period) { From = start, To = start with { Rotate = start.Rotate + MathF.Tau } };
+    /// <summary>A timed transformation that stays at transformation.</summary>
+    public static implicit operator TimedTransformation(Transformation transformation) =>
+        new(TimeSpan.Zero) { From = transformation, To = transformation };
+
+    /// <summary>Same, starting each period at start.</summary>
+    public TimedTransformation WithFrom(Transformation start) => this with { From = start };
+    /// <summary>Same, ending each period at end.</summary>
+    public TimedTransformation WithTo(Transformation end) => this with { To = end };
+    /// <summary>Same with one easing for every value.</summary>
+    public TimedTransformation WithEasing(Func<float, float> easing) =>
+        this with { ScaleEasing = easing, TranslationEasing = easing, RotationEasing = easing, AlphaEasing = easing };
+    /// <summary>Same, going back and forth.</summary>
+    public TimedTransformation WithAlternate(bool alternate = true) => this with { Alternate = alternate };
+
+    /// <summary>True when there is something to animate (a positive period and From ≠ To).</summary>
+    public bool IsAnimated => Period > TimeSpan.Zero && From != To;
+
+    /// <summary>The pose elapsed after the clock started.</summary>
+    public Transformation At(TimeSpan elapsed)
+    {
+        if (Period <= TimeSpan.Zero) return From;
+        long ticks = elapsed.Ticks % Period.Ticks; if (ticks < 0) ticks += Period.Ticks;
+        float d = (float)((double)ticks / Period.Ticks);
+        if (Alternate) d = 1 - MathF.Abs(2 * d - 1);
+        float L(float a, float b, Func<float, float> e) => a + (b - a) * e(d);
+        return new Transformation(
+            new Size(L(From.Scale.Width, To.Scale.Width, ScaleEasing), L(From.Scale.Height, To.Scale.Height, ScaleEasing)),
+            new Point(L(From.Translate.X, To.Translate.X, TranslationEasing), L(From.Translate.Y, To.Translate.Y, TranslationEasing)),
+            L(From.Rotate, To.Rotate, RotationEasing),
+            L(From.Alpha, To.Alpha, AlphaEasing));
+    }
+}
+
 /// <summary>Software fallback for IPlatform.RasterizeSvg with a transform.</summary>
 public static class SvgTransformRaster
 {

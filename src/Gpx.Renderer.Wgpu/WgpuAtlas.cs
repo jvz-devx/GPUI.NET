@@ -13,6 +13,7 @@ namespace Gpx.Renderer.Wgpu;
 /// </summary>
 public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 {
+    /// <summary>Edge of a new atlas texture in pixels; a full texture doubles up to the device limit, then a new texture is added.</summary>
     public const int InitialSize = 512;
     const int Gap = 1;
 
@@ -43,9 +44,13 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     /// <summary>Cached keys (including empty glyphs that produced no tile).</summary>
     public int Count { get { lock (_lock) return _tiles.Count; } }
+    /// <summary>Number of GPU textures of a kind (monochrome R8 or polychrome BGRA8) currently allocated.</summary>
     public int TextureCount(AtlasTextureKind kind) { lock (_lock) return _pages[(int)kind].Count; }
+    /// <summary>Current size in pixels of one atlas texture.</summary>
     public IntSize TextureSize(AtlasTextureId id) { lock (_lock) { var p = _pages[(int)id.Kind][(int)id.Index]; return new IntSize(p.Size, p.Size); } }
 
+    /// <summary>Returns the cached tile for the key, or calls <paramref name="build"/> once, packs its pixels (R8 coverage or premultiplied
+    /// BGRA8, rows tightly packed) and uploads them. Null when build returns null or an empty size (cached too). Thread-safe.</summary>
     public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build)
     {
         lock (_lock)
@@ -168,6 +173,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         if (p.Texture != 0) { wgpuTextureRelease(p.Texture); p.Texture = 0; }
     }
 
+    /// <summary>Releases all atlas textures and bind groups. Called by the owning renderer's Dispose.</summary>
     public void Dispose()
     {
         lock (_lock)

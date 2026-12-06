@@ -341,10 +341,11 @@ static void draw_poly(CGContextRef ctx, CGColorSpaceRef cs, GpxGpu* gpu, const G
 typedef struct { uint32_t order, pad0; float opacity, pad1; GBounds bounds, mask; GCorners radii; uint64_t surface_id, generation; } GSurfaceSprite;
 _Static_assert(sizeof(GSurfaceSprite) == GPX_SIZEOF_SURFACE, "SurfaceSprite layout");
 static void draw_surface(CGContextRef ctx, CGColorSpaceRef cs, GpxSurfaceHost* host, const GSurfaceSprite* s) {
-    GpxSurfaceEntry* e = [host entry:s->surface_id];
-    if (!e.rgba) { GPX_COUNT(surface_sprites_skipped, 1); return; }
-    CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)e.rgba);
-    CGImageRef img = CGImageCreate((size_t)e.width, (size_t)e.height, 8, 32, (size_t)e.width * 4, cs,
+    // CPU content only: a GPU producer's texture (DX13 phase 2) is not read back here; that sprite is skipped and counted.
+    NSData* rgba = nil; int32_t ew = 0, eh = 0;
+    if (![host content:s->surface_id texture:NULL rgba:&rgba width:&ew height:&eh premultiplied:NULL] || !rgba) { GPX_COUNT(surface_sprites_skipped, 1); return; }
+    CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)rgba);
+    CGImageRef img = CGImageCreate((size_t)ew, (size_t)eh, 8, 32, (size_t)ew * 4, cs,
                                    kCGImageAlphaLast | kCGBitmapByteOrder32Big, dp, NULL, true, kCGRenderingIntentDefault);
     CGContextSaveGState(ctx);
     clip_mask(ctx, s->mask);

@@ -6,8 +6,10 @@ namespace Gpx.Platform.Mac;
 /// DX13 surfaces on the built-in lanes (agent A): keeps the newest upload per <see cref="SurfaceId"/> as an MTLTexture
 /// (Metal lane, sampled by the surface pipeline) plus a CPU copy (CoreGraphics lane). Every upload goes into a fresh texture,
 /// so frames still in flight keep sampling the previous one (no tearing). Main thread only, like the rest of ISurfaceHost.
+/// On the Metal lane it is also an <see cref="INativeSurfaceHost"/> (DX13 phase 2): <see cref="CreateNativeTarget"/> returns a
+/// <see cref="MetalSurfaceTarget"/> a GPU producer renders into.
 /// </summary>
-public sealed unsafe class MetalSurfaceHost : ISurfaceHost, IDisposable
+public sealed unsafe class MetalSurfaceHost : ISurfaceHost, INativeSurfaceHost, IDisposable
 {
     nint _host;
 
@@ -16,6 +18,7 @@ public sealed unsafe class MetalSurfaceHost : ISurfaceHost, IDisposable
     {
         Callbacks.EnsureInstalled();
         _host = N.gpx_surface_host_create(context?.Handle ?? 0);
+        SupportsNativeTargets = context is not null;
     }
 
     internal nint Handle => _host;
@@ -34,6 +37,21 @@ public sealed unsafe class MetalSurfaceHost : ISurfaceHost, IDisposable
 
     /// <inheritdoc/>
     public void DestroySurface(SurfaceId id) { if (_host != 0) N.gpx_surface_destroy(_host, id.Value); }
+
+    /// <summary>True when this host can create native targets (it has a Metal device: Metal lane, offscreen renderer).</summary>
+    public bool SupportsNativeTargets { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>Null on the CoreGraphics lane (no device), for an empty size, or after Dispose.</remarks>
+    public INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size) => CreateMetalTarget(id, size);
+
+    /// <summary>Same as <see cref="CreateNativeTarget"/>, typed: a renderer-owned MTLTexture for id (main thread).</summary>
+    public MetalSurfaceTarget? CreateMetalTarget(SurfaceId id, IntSize size)
+    {
+        if (_host == 0 || !SupportsNativeTargets || size.Width <= 0 || size.Height <= 0) return null;
+        var t = N.gpx_surface_native_create(_host, id.Value, size.Width, size.Height);
+        return t == 0 ? null : new MetalSurfaceTarget(t, id, size);
+    }
 
     /// <inheritdoc/>
     public void Dispose()

@@ -287,7 +287,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
 public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IStatefulInteractiveElement
 {
     readonly DivFrameState _state = new();
-    string? _path; byte[]? _data; string _key = ""; Transformation? _transformation;
+    string? _path; byte[]? _data; string _key = ""; TimedTransformation? _transformation;
 
     /// <summary>Loads the SVG from an asset or file path (cached per app).</summary>
     public Svg Path(string path) { _path = path; _data = null; _key = "path:" + path; return this; }
@@ -296,6 +296,17 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     /// <summary>Scales, rotates and moves the drawn SVG around the center of its bounds, and fades it (GPUI: with_transformation).
     /// Layout and hit testing keep the untransformed bounds.</summary>
     public Svg WithTransformation(Transformation transformation) { _transformation = transformation; return this; }
+    /// <summary>Animates the SVG between two poses, repeating every period (GPUI: with_timed_transformation). Drawn at From, with no
+    /// frames requested, while App.ReduceMotion is on.</summary>
+    public Svg WithTimedTransformation(TimedTransformation transformation) { _transformation = transformation; return this; }
+
+    Transformation? Pose(Window w, App c)
+    {
+        if (_transformation is not { } t) return null;
+        if (!t.IsAnimated || c.ReduceMotion) return t.From;
+        w.RequestAnimationFrame();
+        return t.At(c.Now - c.Core.AnimationEpoch);
+    }
     /// <inheritdoc/>
     public Interactivity Interactivity { get; } = new();
     /// <inheritdoc/>
@@ -339,7 +350,7 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
                     }
                 }
                 if (data is null) return;
-                w.WithTextStyle(style.Text, () => w.PaintSvg(bounds, _key, data, w.TextStyle().Color, _transformation));
+                w.WithTextStyle(style.Text, () => w.PaintSvg(bounds, _key, data, w.TextStyle().Color, Pose(w, c)));
             }));
     }
 }
@@ -425,7 +436,11 @@ public sealed partial class Window
             .Then(tr.ToMatrix(new Point(x + w / 2, y + h / 2), _scale));
         var (ox, oy, size) = unitToDevice.UnitSquarePixelBounds();
         if (size.Width <= 0 || size.Height <= 0 || size.Width > 8192 || size.Height > 8192) return;
-        var unitToOutput = unitToDevice.Then(TransformationMatrix.Translation(-ox, -oy));
+        // Quantized to 1/16 device px (<= 1/32 px error) and rasterized with the quantized matrix, so the tile id matches its pixels and
+        // an animated transform reuses tiles instead of adding one per frame (a 24 px icon spinning has a few hundred distinct poses).
+        var exact = unitToDevice.Then(TransformationMatrix.Translation(-ox, -oy));
+        static float Q(float f) => MathF.Round(f * 16) / 16;
+        var unitToOutput = new TransformationMatrix(Q(exact.M11), Q(exact.M12), Q(exact.M21), Q(exact.M22), Q(exact.Dx), Q(exact.Dy));
         ulong id = SvgTileId(key, size, unitToOutput);
         var platform = _core.Platform;
         var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, () =>
@@ -449,9 +464,9 @@ public sealed partial class Window
     static ulong SvgTileId(string key, IntSize size, TransformationMatrix m)
     {
         ulong h = SvgTileId(key, size);
-        // The matrix is part of the identity: quantize to 1/1024 px so float noise does not split tiles.
+        // The (already 1/16 px quantized) matrix is part of the identity.
         foreach (float f in (ReadOnlySpan<float>)[m.M11, m.M12, m.M21, m.M22, m.Dx, m.Dy])
-        { h ^= (ulong)(long)MathF.Round(f * 1024); h *= 1099511628211UL; }
+        { h ^= (ulong)(long)MathF.Round(f * 16); h *= 1099511628211UL; }
         return h | (1UL << 63);
     }
 

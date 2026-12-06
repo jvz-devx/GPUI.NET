@@ -280,20 +280,31 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
         _ctxRef = ctx;
     }
 
+    /// <summary>The surface id this target renders for (the id SurfaceSprite primitives reference).</summary>
     public SurfaceId Id { get; }
     /// <summary>Texture size in pixels (clamped to the device's maximum texture dimension).</summary>
     public IntSize Size { get; }
     /// <summary>"wgpu" (INativeSurfaceTarget.Backend).</summary>
     public string Backend => "wgpu";
     /// <summary>Always RGBA8Unorm.</summary>
-    public WGPUTextureFormat Format => WGPUTextureFormat.RGBA8Unorm;
+    internal WGPUTextureFormat Format => WGPUTextureFormat.RGBA8Unorm;
+    /// <summary>The texture format as its webgpu.h value (<c>WGPUTextureFormat_RGBA8Unorm</c> = 0x16), for producers that create
+    /// views or pipelines with their own wgpu binding.</summary>
+    public uint WgpuTextureFormat => (uint)WGPUTextureFormat.RGBA8Unorm;
+    /// <summary>The texture format name ("RGBA8Unorm"); content is premultiplied alpha.</summary>
+    public string FormatName => "RGBA8Unorm";
     /// <summary>False once disposed, destroyed through ISurfaceHost.DestroySurface, the renderer was disposed or the device was lost.</summary>
     public bool IsValid => _valid && !_owner.Context.DeviceLost;
     /// <summary>The last generation passed to <see cref="Present"/> (0 = none yet).</summary>
     public ulong PresentedGeneration { get { lock (_entry) return _entry.HasContent ? _entry.Generation : 0; } }
+    /// <summary>WGPUDevice to render with (the renderer's; do not release). Throws once the target is invalid.</summary>
     public nint Device => Checked(_owner.Context.Device);
+    /// <summary>WGPUQueue to submit on before <see cref="Present"/> (do not release). Throws once the target is invalid.</summary>
     public nint Queue => Checked(_owner.Context.Queue);
+    /// <summary>WGPUTexture to render into (RGBA8Unorm, premultiplied alpha, <see cref="Size"/>; usage RenderAttachment | TextureBinding
+    /// | CopyDst | CopySrc). Owned by the renderer. Throws once the target is invalid.</summary>
     public nint Texture => Checked(_entry.Texture);
+    /// <summary>A WGPUTextureView of <see cref="Texture"/> usable as a color attachment. Owned by the renderer.</summary>
     public nint TextureView => Checked(_entry.View);
 
     /// <summary>Marks the texture content submitted so far as frame <paramref name="generation"/> (strictly increasing). Sprites

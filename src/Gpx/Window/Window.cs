@@ -165,6 +165,7 @@ public sealed partial class Window
     /// </summary>
     public void RefreshPaint()
     {
+        if (!IsClosed) _paintRequested = true; // a full frame that absorbs this request must not replay cached views
         if (_reasons is not null && !IsClosed) Invalidated(InvalidationKind.RefreshPaint);
         if (IsClosed || _dirty || _paintDirty) return;
         _paintDirty = true;
@@ -203,7 +204,7 @@ public sealed partial class Window
     }
     internal void PushView(EntityId id)
     {
-        if (_viewStack.Count > 0) _viewParents[id] = _viewStack[^1];
+        if (_viewStack.Count > 0) { _viewParents[id] = _viewStack[^1]; _viewLinkCapture?.Add((id, _viewStack[^1])); }
         _viewStack.Add(id);
     }
     internal void PopView() => _viewStack.RemoveAt(_viewStack.Count - 1);
@@ -213,6 +214,7 @@ public sealed partial class Window
         if (IsClosed) return;
         IsClosed = true;
         _core.Windows.Remove(this);
+        ClosePrompt();
         for (int i = OwnedEntities.Count - 1; i >= 0; i--)
             if (i < OwnedEntities.Count) _core.ReleaseEntity(OwnedEntities[i]);
         OwnedEntities.Clear();
@@ -273,6 +275,7 @@ public sealed partial class Window
                 _viewport = PlatformWindow.ContentSize;
                 _scale = PlatformWindow.ScaleFactor;
                 InputBeginFrame();
+                ReplayBeginFullFrame();
                 _nextRenderedEntities.Clear();
                 _scene.Clear();
                 _scene.ScaleFactor = _scale;
@@ -296,10 +299,12 @@ public sealed partial class Window
                 _phase = FramePhase.Prepaint;
                 root.PrepaintAt(testRoot?.Origin ?? Point.Zero, this, app);
                 PrepaintDeferredDraws(app);
+                PrepaintPrompt(app);
                 _phase = FramePhase.Paint;
                 SurfacesBeginPaint();
                 root.Paint(this, app);
                 PaintDeferredDraws(app);
+                PaintPrompt(app);
                 SurfacesEndPaint();
                 InspectorPaintOverlay(app);
                 Diagnostics.PaintPasses++;
@@ -339,6 +344,7 @@ public sealed partial class Window
             {
                 _paintDirty = false;
                 InputBeginFrame();
+                ReplayBeginPaintOnlyFrame();
                 _scene.Clear();
                 _layout.Truncate(_layoutNodeMark);
                 _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
@@ -346,10 +352,12 @@ public sealed partial class Window
                 _phase = FramePhase.Prepaint;
                 root.PrepaintAt(Point.Zero, this, app);
                 PrepaintDeferredDraws(app);
+                PrepaintPrompt(app);
                 _phase = FramePhase.Paint;
                 SurfacesBeginPaint();
                 root.Paint(this, app);
                 PaintDeferredDraws(app);
+                PaintPrompt(app);
                 SurfacesEndPaint();
                 InspectorPaintOverlay(app);
                 Diagnostics.PaintPasses++;

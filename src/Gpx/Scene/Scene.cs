@@ -79,6 +79,51 @@ public sealed class Scene
         Shadows.Clear(); Quads.Clear(); Underlines.Clear(); MonochromeSprites.Clear(); PolychromeSprites.Clear(); Surfaces.Clear(); Paths.Clear(); PathVertices.Clear(); InsetShadows.Clear();
     }
 
+    // ---------------- cached-view replay (GPUI: Scene::replay over a range of the previous frame's primitives) ----------------
+
+    /// <summary>Position in the primitive lists and paint order (start of a cached view's paint).</summary>
+    internal SceneMark Mark() => new(_nextOrder, Shadows.Count, Quads.Count, Underlines.Count, MonochromeSprites.Count, PolychromeSprites.Count,
+        Surfaces.Count, Paths.Count, PathVertices.Count, InsetShadows.Count);
+
+    /// <summary>Copies every primitive added since mark, with Order relative to the mark (so it can be appended to a later frame).</summary>
+    internal SceneRange Capture(SceneMark m)
+    {
+        static T[] From<T>(PrimitiveList<T> l, int start) where T : struct => l.AsSpan()[start..].ToArray();
+        var r = new SceneRange
+        {
+            OrderCount = _nextOrder - m.Order,
+            Shadows = From(Shadows, m.Shadows), Quads = From(Quads, m.Quads), Underlines = From(Underlines, m.Underlines),
+            MonochromeSprites = From(MonochromeSprites, m.MonochromeSprites), PolychromeSprites = From(PolychromeSprites, m.PolychromeSprites),
+            Surfaces = From(Surfaces, m.Surfaces), Paths = From(Paths, m.Paths), PathVertices = From(PathVertices, m.PathVertices),
+            InsetShadows = From(InsetShadows, m.InsetShadows),
+        };
+        for (int i = 0; i < r.Shadows.Length; i++) r.Shadows[i].Order -= m.Order;
+        for (int i = 0; i < r.Quads.Length; i++) r.Quads[i].Order -= m.Order;
+        for (int i = 0; i < r.Underlines.Length; i++) r.Underlines[i].Order -= m.Order;
+        for (int i = 0; i < r.MonochromeSprites.Length; i++) r.MonochromeSprites[i].Order -= m.Order;
+        for (int i = 0; i < r.PolychromeSprites.Length; i++) r.PolychromeSprites[i].Order -= m.Order;
+        for (int i = 0; i < r.Surfaces.Length; i++) r.Surfaces[i].Order -= m.Order;
+        for (int i = 0; i < r.Paths.Length; i++) { r.Paths[i].Order -= m.Order; r.Paths[i].VertexStart -= m.PathVertices; }
+        for (int i = 0; i < r.InsetShadows.Length; i++) r.InsetShadows[i].Order -= m.Order;
+        return r;
+    }
+
+    /// <summary>Appends a captured range at the current paint position (orders rebased, path vertices moved along).</summary>
+    internal void Replay(SceneRange r)
+    {
+        uint o = _nextOrder; int v = PathVertices.Count;
+        foreach (var p in r.Shadows) { var q = p; q.Order += o; Shadows.Add(q); }
+        foreach (var p in r.Quads) { var q = p; q.Order += o; Quads.Add(q); }
+        foreach (var p in r.Underlines) { var q = p; q.Order += o; Underlines.Add(q); }
+        foreach (var p in r.MonochromeSprites) { var q = p; q.Order += o; MonochromeSprites.Add(q); }
+        foreach (var p in r.PolychromeSprites) { var q = p; q.Order += o; PolychromeSprites.Add(q); }
+        foreach (var p in r.Surfaces) { var q = p; q.Order += o; Surfaces.Add(q); }
+        foreach (var p in r.Paths) { var q = p; q.Order += o; q.VertexStart += v; Paths.Add(q); }
+        foreach (var p in r.PathVertices) PathVertices.Add(p);
+        foreach (var p in r.InsetShadows) { var q = p; q.Order += o; InsetShadows.Add(q); }
+        _nextOrder += r.OrderCount;
+    }
+
     static bool Visible(in Bounds b, in Bounds mask) => !b.IsEmpty && b.Intersects(mask);
 
     /// <summary>Adds a shadow (skipped when fully clipped).</summary>
@@ -164,4 +209,25 @@ public sealed class Scene
             }
         }
     }
+}
+
+/// <summary>Start of a primitive range in a Scene (cached-view replay).</summary>
+internal readonly record struct SceneMark(uint Order, int Shadows, int Quads, int Underlines, int MonochromeSprites, int PolychromeSprites,
+    int Surfaces, int Paths, int PathVertices, int InsetShadows);
+
+/// <summary>Primitives a cached view painted, with Order relative to the range start (cached-view replay).</summary>
+internal sealed class SceneRange
+{
+    public uint OrderCount;
+    public Shadow[] Shadows = [];
+    public Quad[] Quads = [];
+    public Underline[] Underlines = [];
+    public MonochromeSprite[] MonochromeSprites = [];
+    public PolychromeSprite[] PolychromeSprites = [];
+    public SurfaceSprite[] Surfaces = [];
+    public PathPrimitive[] Paths = [];
+    public PathVertex[] PathVertices = [];
+    public InsetShadow[] InsetShadows = [];
+    public int PrimitiveCount => Shadows.Length + Quads.Length + Underlines.Length + MonochromeSprites.Length + PolychromeSprites.Length
+        + Surfaces.Length + Paths.Length + InsetShadows.Length;
 }

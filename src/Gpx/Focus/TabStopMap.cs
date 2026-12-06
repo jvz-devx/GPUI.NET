@@ -15,10 +15,24 @@ internal sealed class TabStopMap
     readonly List<int> _groupPath = [];
     int _order;
     bool _sorted;
+    // Insertions of this frame in order (cached-view replay; added by B, internal design notes).
+    readonly List<(int[] Path, FocusHandle Handle)> _log = [];
 
     public int Count => _nodes.Count;
 
-    public void Clear() { _nodes.Clear(); _groupPath.Clear(); _order = 0; _sorted = false; }
+    public void Clear() { _nodes.Clear(); _groupPath.Clear(); _log.Clear(); _order = 0; _sorted = false; }
+
+    /// <summary>Number of insertions this frame (start of a replay range).</summary>
+    public int LogCount => _log.Count;
+    /// <summary>Insertions since from, with their full tab-group paths.</summary>
+    public (int[] Path, FocusHandle Handle)[] CaptureLog(int from) => _log.GetRange(from, _log.Count - from).ToArray();
+    /// <summary>Re-inserts a captured stop (its group path was recorded with it).</summary>
+    public void InsertPath(int[] path, FocusHandle handle)
+    {
+        _nodes.Add(new Node(path, _order++, handle));
+        _log.Add((path, handle));
+        _sorted = false;
+    }
     public void BeginGroup(int tabIndex) => _groupPath.Add(tabIndex);
     public void EndGroup() { if (_groupPath.Count > 0) _groupPath.RemoveAt(_groupPath.Count - 1); }
 
@@ -28,6 +42,7 @@ internal sealed class TabStopMap
         _groupPath.CopyTo(path);
         path[^1] = handle.TabIndexValue;
         _nodes.Add(new Node(path, _order++, handle));
+        _log.Add((path, handle));
         _sorted = false;
     }
 

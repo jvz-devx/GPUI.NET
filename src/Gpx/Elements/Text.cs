@@ -202,8 +202,12 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         bool restyled = _runs is null && _styleCur is { } prev && (prev.Color != now.Color || prev.BackgroundColor != now.BackgroundColor
             || prev.Underline != now.Underline || prev.Strikethrough != now.Strikethrough);
         if (restyled) { _runsCur = BuildRuns(now with { FontFamily = _styleCur!.FontFamily, FontSize = _styleCur.FontSize, FontWeight = _styleCur.FontWeight, FontStyle = _styleCur.FontStyle }); _styleCur = now; }
-        if (restyled || !layout.Measured || layout.WrapWidth is not { } ww || MathF.Abs(ww - bounds.Width) > 0.5f)
-            _shape?.Invoke(bounds.Width, false);
+        // Layout snaps edges to device pixels, so bounds.Width can be up to one device pixel narrower than the width the text was
+        // measured with. Shaping at bounds.Width would then wrap the last glyph onto a line layout never made room for (frames that
+        // reuse the previous layout do not measure; E-B-text-wrap-regression). Allow that pixel of slack.
+        float slack = 1f / (window.ScaleFactor > 0 ? window.ScaleFactor : 1f) + 0.01f;
+        if (restyled || !layout.Measured || layout.WrapWidth is not { } ww || MathF.Abs(ww - bounds.Width) > slack)
+            _shape?.Invoke(layout.Measured && layout.WrapWidth is { } w0 && MathF.Abs(w0 - bounds.Width) <= slack ? w0 : bounds.Width + slack, false);
         layout.Bounds = bounds;
         return layout;
     }

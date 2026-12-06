@@ -1,0 +1,105 @@
+// Owner: agent K. Checkbox and Switch (K3): app-owned value, click/Enter/Space toggle, focus ring, disabled state.
+using Gpx.ComponentKit.Base;
+using Gpx.Styling;
+
+namespace Gpx.ComponentKit;
+
+/// <summary>
+/// A checkbox: <c>Kit.Checkbox("terms", accepted).Label("Accept terms").OnChange((v, w, cx) =&gt; ...)</c>. The value is
+/// app-owned: store it in your view and pass it back next render.
+/// </summary>
+public sealed class Checkbox : IRenderOnce
+{
+    readonly ElementId _id;
+    readonly bool _checked;
+    string? _label, _description;
+    bool _disabled;
+    Action<bool, Window, App>? _onChange;
+
+    /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    public Checkbox(ElementId id, bool isChecked) { _id = id; _checked = isChecked; }
+
+    /// <summary>Label to the right of the box (clicking it toggles too).</summary>
+    public Checkbox Label(string label) { _label = label; return this; }
+    /// <summary>Muted helper text under the label.</summary>
+    public Checkbox Description(string text) { _description = text; return this; }
+    /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
+    public Checkbox Disabled(bool disabled = true) { _disabled = disabled; return this; }
+    /// <summary>Called with the new value.</summary>
+    public Checkbox OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
+
+    /// <inheritdoc/>
+    public IIntoElement Render(Window window, App cx)
+    {
+        var t = cx.KitTheme();
+        var c = t.Colors;
+        var box = Ui.Div().Size(Length.Rems(1f)).FlexShrink0().Rounded(t.Radius.Sm).Border(1)
+            .Flex().ItemsCenter().JustifyCenter()
+            .BorderColor(_checked ? c.Primary : c.Input).Bg(_checked ? c.Primary : Rgba.Transparent)
+            .TextColor(c.PrimaryForeground).TextSize(t.Typography.Xs).LineHeight(Length.Rems(1f));
+        if (_checked) box.Child("✓");
+        var row = Ui.Div().Toggle(window, cx, _id, _checked, _onChange, _disabled)
+            .Flex().FlexRow().ItemsStart().Gap(Length.Rems(0.5f)).Rounded(t.Radius.Sm).Border(1).BorderColor(Rgba.Transparent)
+            .Child(box)
+            .Role(AccessibilityRole.CheckBox).AriaToggled(_checked).AriaDisabled(_disabled);
+        if (_label is not null) row.AriaLabel(_label);
+        if (_description is not null) row.AriaDescription(_description);
+        if (_label is not null || _description is not null)
+        {
+            var text = Ui.Div().Flex().FlexCol().Gap(Length.Rems(0.125f));
+            if (_label is not null) text.Child(Ui.Div().FontWeight(t.Typography.Medium).LineHeight(Length.Rems(1f)).Child(_label));
+            if (_description is not null) text.Child(KitStyle.Muted(Ui.Div(), t).Child(_description));
+            row.Child(text);
+        }
+        if (_disabled) return row.Opacity(0.5f).CursorNotAllowed();
+        return row.FocusVisible(KitStyle.FocusRing(t));
+    }
+}
+
+/// <summary>
+/// An on/off switch: <c>Kit.Switch("wifi", on).Label("Wi-Fi").OnChange((v, w, cx) =&gt; ...)</c>. App-owned value.
+/// </summary>
+public sealed class Switch : IRenderOnce
+{
+    readonly ElementId _id;
+    readonly bool _on;
+    string? _label;
+    bool _disabled;
+    KitSize _size = KitSize.Medium;
+    Action<bool, Window, App>? _onChange;
+
+    /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    public Switch(ElementId id, bool on) { _id = id; _on = on; }
+
+    /// <summary>Label to the right of the switch.</summary>
+    public Switch Label(string label) { _label = label; return this; }
+    /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
+    public Switch Disabled(bool disabled = true) { _disabled = disabled; return this; }
+    /// <summary>Small or medium (large renders as medium).</summary>
+    public Switch Size(KitSize size) { _size = size; return this; }
+    /// <summary>Called with the new value.</summary>
+    public Switch OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
+
+    /// <inheritdoc/>
+    public IIntoElement Render(Window window, App cx)
+    {
+        var t = cx.KitTheme();
+        var c = t.Colors;
+        float h = _size == KitSize.Small ? 16 : 20, w = _size == KitSize.Small ? 28 : 36, knob = h - 4;
+        var track = Ui.Div().W(w).H(h).FlexShrink0().RoundedFull().P(2).Flex().FlexRow().ItemsCenter()
+            .Bg(_on ? c.Primary : c.Input).Border(1).BorderColor(Rgba.Transparent);
+        if (_on) track.JustifyEnd(); else track.JustifyStart();
+        track.Child(Ui.Div().Size(knob - 2).RoundedFull().Bg(_on ? c.PrimaryForeground : c.Background)
+            .Shadow(new BoxShadow(new Rgba(0, 0, 0, 0.2f), new Point(0, 1), 2, 0)));
+        var onChange = _onChange; bool on = _on;
+        var row = Ui.Div().Pressable(window, cx, _id, onChange is null ? null : (_, w2, app) => onChange(!on, w2, app), out var focus, _disabled)
+            .Flex().FlexRow().ItemsCenter().Gap(Length.Rems(0.5f)).Child(track)
+            .Role(AccessibilityRole.Switch).AriaToggled(_on).AriaDisabled(_disabled);
+        if (_label is not null) row.AriaLabel(_label);
+        if (_label is not null) row.Child(Ui.Div().FontWeight(t.Typography.Medium).Child(_label));
+        if (_disabled) return row.Opacity(0.5f).CursorNotAllowed();
+        // The ring goes around the track, not the label: read the row's focus state during render (focus changes re-render).
+        if (focus.IsFocused(window) && window.LastInputWasKeyboard) track.Apply(KitStyle.FocusRing(t));
+        return row;
+    }
+}

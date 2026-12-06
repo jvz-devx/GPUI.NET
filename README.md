@@ -18,10 +18,13 @@ missing APIs and breaking changes.
 | `src/Gpx` | core: app and entity model, views and elements, flexbox layout, styling, text, input dispatch, focus, actions, key bindings |
 | `src/Gpx.Platform.Mac` | macOS platform: AppKit windows and input, CoreText text, Metal renderer, via the Objective-C shim in `native/` |
 | `src/Gpx.Renderer.Wgpu` | optional renderer on [wgpu-native](https://github.com/gfx-rs/wgpu-native); on macOS it draws through Metal |
-| `src/Gpx.Components` | basic controls and a text input |
+| `src/Gpx.Components` | basic controls, a text input, keyboard grid navigation and selection |
+| `src/Gpx.Kit` | a starter component kit on top of the core: button, checkbox, switch, text field, tabs, menus, select, dialog, command palette, virtualized data grid, tree, light/dark theme |
 | `native/` | Objective-C shim and Metal shaders (built by the Mac project with Xcode's `clang` and `metal`); `native/wgpu/fetch.sh` downloads the pinned wgpu-native release |
 | `examples/Counter` | the smallest app: state in a view, buttons, key bindings in a key context |
 | `examples/Showcase` | a larger demo: controls and shortcuts driving shared state across views, a 10,000-row list, text input, focus, resize |
+| `examples/KitGallery` | every Kit component in light and dark |
+| `examples/Workbench` | a larger app built on the Kit: resizable split view, tabs, command palette, a 100,000-row data grid with range selection, inline edit and copy, a dialog, and a panel whose pixels the app draws itself (on the CPU, or with its own shader on the GPU) |
 
 ### Verified at this commit
 
@@ -30,9 +33,11 @@ by `native/wgpu/fetch.sh`:
 
 | Check | Result |
 |---|---|
-| Native AOT publish (`osx-arm64`) of Counter, with wgpu / without wgpu (`-p:GpxWgpu=false`), and of Showcase | all succeed with 0 trim/AOT warnings; each executable links only libraries and frameworks that ship with macOS |
+| Native AOT publish (`osx-arm64`) of Counter (with wgpu and without, `-p:GpxWgpu=false`), Showcase, KitGallery and Workbench | all succeed with 0 trim/AOT warnings; each executable links only libraries and frameworks that ship with macOS |
 | Counter self-test (clicks, key bindings, pixel probes on a captured frame) | 7/7 steps on wgpu, 7/7 on Metal, 7/7 on Metal in the build without wgpu |
 | Showcase self-test (shared state, keyboard, text input incl. IME marked text, private-pasteboard copy/paste, Tab focus, 10,000-row list, scrolling, resize, opening and closing windows, in-process accessibility queries) | 36/36 steps on wgpu, 36/36 on Metal |
+| KitGallery self-test (dialog focus trap and restore, menu and palette by keyboard, grid range selection, copy and sort, theme switch, in-process accessibility queries) | 22/22 steps on wgpu, 22/22 on Metal |
+| Workbench self-test (100,000-row grid: scrolling, jump to last row, range selection, copy, inline edit commit and cancel; filter and name fields; dialog focus restore; split view resize; command palette; dark theme; app-drawn panel: pixels change, pointer input reaches the app, pause; GPU mode with a WGSL shader on wgpu or an MSL shader on Metal, checked by pixel probes, including after a resize) | 40/40 steps on wgpu, 40/40 on Metal |
 
 The self-tests drive the app with synthesized AppKit events inside the process. Only these checks were run on this commit;
 nothing else in this repository is claimed to work.
@@ -41,8 +46,9 @@ nothing else in this repository is claimed to work.
 
 | Area | State |
 |---|---|
-| Other examples, test suites, packaging (`.app`/DMG), benchmarks | not included in this snapshot |
-| Windows and Linux backends | in development, not included |
+| Other examples, test suites, packaging (`.app`/DMG), benchmarks, the `gx` tool, the dev inspector | not included in this snapshot |
+| App-drawn GPU panels | the app's shader renders into a texture the renderer owns, on the same device. Importing external textures, sharing across processes, zero-copy video and media decoding are not implemented |
+| Windows and Linux backends | in development, not included; nothing is claimed for them |
 | Accessibility | early; only the in-process checks above, not tested with a screen reader |
 | JIT `dotnet run`, Intel Macs, other macOS versions | not verified at this commit |
 
@@ -58,7 +64,8 @@ GPX_SELFTEST=1 GPX_SELFTEST_OUT=out/selftest ./out/Counter   # self-test; exit c
 ```
 
 Without the fetch step the build is Metal-only. With wgpu available, windows use it by default; `GPX_RENDERER=metal` or
-`GPX_RENDERER=wgpu` picks one explicitly. Replace `Counter` with `Showcase` for the larger demo.
+`GPX_RENDERER=wgpu` picks one explicitly. Replace `Counter` with `Showcase`, `KitGallery` or `Workbench` for the larger demos
+(Workbench's GPU panel uses a WGSL shader on wgpu and an MSL shader on Metal).
 
 ## Upstream references
 

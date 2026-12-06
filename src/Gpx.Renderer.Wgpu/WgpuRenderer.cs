@@ -46,13 +46,19 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
 
     /// <summary>Format the render pipelines target (offscreen: RGBA8Unorm; surface: the non-sRGB view of the surface format).</summary>
     public string TargetFormat => (_offscreen ? WGPUTextureFormat.RGBA8Unorm : _viewFormat).ToString();
+    /// <summary>Renderer, backend and adapter of the shared context (see <see cref="WgpuContext.Info"/>).</summary>
     public RendererInfo Info => _ctx.Info;
+    /// <summary>The glyph/image atlas whose tiles this renderer samples.</summary>
     public IPlatformAtlas Atlas => _atlas;
     /// <summary>The atlas with its wgpu-specific diagnostics.</summary>
     public WgpuAtlas WgpuAtlas => _atlas;
+    /// <summary>The process-wide wgpu context (instance, adapter, device, queue) this renderer uses.</summary>
     public WgpuContext Context => _ctx;
+    /// <summary>Target size in device pixels.</summary>
     public IntSize Size => _size;
+    /// <summary>Device pixels per logical pixel.</summary>
     public float ScaleFactor => _scale;
+    /// <summary>True for an offscreen renderer (no native surface).</summary>
     public bool IsOffscreen => _offscreen;
     /// <summary>Batches drawn in the last frame.</summary>
     public int LastBatchCount => _batchCount;
@@ -62,6 +68,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     public bool CapturesSwapchainTexture => !_offscreen && _surfaceCopySrc;
     /// <summary>Frames presented to the native surface (Draw), and frames skipped because no surface texture was available.</summary>
     public long PresentedFrames { get; private set; }
+    /// <summary>Frames not presented because wgpu gave no surface texture (e.g. Occluded); a deferred present may show them later.</summary>
     public long SkippedFrames { get; private set; }
     /// <summary>Status of the last skipped frame (e.g. Timeout, Occluded), null if none.</summary>
     public string? LastSkipReason { get; private set; }
@@ -133,7 +140,11 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
     }
 
+    /// <summary>Creates a renderer that draws into an RGBA8Unorm texture of the given device-pixel size; read it back with
+    /// <see cref="Render"/> or <see cref="Capture"/>. Throws when no adapter or device is available.</summary>
     public static WgpuRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => new(PlatformSurface.None, devicePixels, scaleFactor, true);
+    /// <summary>Creates a renderer that presents to a native surface (CAMetalLayer, HWND, Wayland or Xlib) with Fifo present mode.
+    /// Call from the thread that owns the window (main thread on macOS). Throws for a missing handle or when wgpu cannot configure it.</summary>
     public static WgpuRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
     {
         if (surface.Kind == SurfaceKind.None || surface.Handle0 == 0) throw new ArgumentException("no native surface handle", nameof(surface));
@@ -236,6 +247,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     // --------------------------------------------------------------------------------------------- IRenderer
+    /// <summary>Changes the target size (device pixels) and scale; reconfigures the surface or recreates the offscreen texture.
+    /// The next present after a size change waits for the GPU so a live resize shows the new size (docs/WGPU.md section 5).</summary>
     public void Resize(IntSize devicePixels, float scaleFactor)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -270,6 +283,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
     }
 
+    /// <summary>Uploads the scene, encodes one frame and submits it; on a surface it presents (or defers the present when the window
+    /// is occluded). Not thread-safe: call from one thread per renderer (the window's main thread).</summary>
     public void Draw(Scene scene)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -419,6 +434,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         if (_retryHandle.IsAllocated) _retryHandle.Free();
     }
 
+    /// <summary>Straight-alpha RGBA8 copy of the last drawn frame: on a surface from the swapchain texture when available
+    /// (<see cref="CapturesSwapchainTexture"/>), otherwise re-rendered offscreen. Null before the first Draw. Blocks on the GPU.</summary>
     public RgbaImage? Capture()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

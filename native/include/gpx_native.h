@@ -78,6 +78,7 @@ typedef struct {
     int32_t (*ax_action)(void* ctx, const uint16_t* node_id, int32_t len, int32_t action);   // GPX_AX_PRESS.. ; 1 = handled
     int32_t (*menu_validate)(int32_t tag);                                       // app menu item enabled? 1 = yes
     void (*win_moved)(void* ctx);                                                // windowDidMove: (origin changed)
+    void (*alert_done)(void* ctx, int32_t index);                                // window.prompt sheet ended (A2); -1 = no button
 } GpxCallbacks;
 
 // ---------------------------------------------------------------- system services (PARITY 3.3)
@@ -171,6 +172,18 @@ void gpx_surface_host_destroy(void* host);
 void gpx_surface_upload(void* host, uint64_t id, uint64_t generation, int32_t w, int32_t h, const uint8_t* rgba_straight);
 void gpx_surface_destroy(void* host, uint64_t id);
 int32_t gpx_surface_count(void* host);
+// DX13 phase 2 (A2): GPU producers. A native target is a renderer-owned MTLTexture (RGBA8Unorm, private, render target + shader
+// read/write; premultiplied content) for one surface id. Producers render into it on the renderer's MTLCommandQueue (handles), then
+// call present (any thread): from then on the surface samples the target (newest generation wins across uploads and presents).
+// create replaces (invalidates) an earlier target for the id; gpx_surface_destroy / host destroy invalidate it. The returned handle is
+// retained: release it with gpx_surface_native_release. present returns 0 when invalid or the generation is not newer.
+void* gpx_surface_native_create(void* host, uint64_t id, int32_t w, int32_t h);   // NULL without a GPU or for size 0
+int32_t gpx_surface_native_present(void* target, uint64_t generation);
+int32_t gpx_surface_native_valid(void* target);
+void gpx_surface_native_invalidate(void* target);
+void gpx_surface_native_release(void* target);
+void gpx_surface_native_handles(void* target, void** device, void** queue, void** texture);   // id<MTLDevice>, id<MTLCommandQueue>, id<MTLTexture>
+int32_t gpx_surface_native_debug_clear(void* target, float r, float g, float b, float a, int32_t wait);   // test producer
 
 typedef struct {
     double gpu_start, gpu_end;       // seconds (CFTimeInterval, host time) of the last completed command buffer
@@ -199,6 +212,10 @@ int32_t gpx_image_frame_info(void* src, int32_t index, int32_t* w, int32_t* h, d
 int32_t gpx_image_frame_pixels(void* src, int32_t index, uint8_t* rgba, int32_t w, int32_t h);
 void gpx_image_close(void* src);
 int32_t gpx_svg_rasterize(const uint8_t* data, int32_t len, int32_t w, int32_t h, uint8_t* rgba);   // NSImage (SVG via _NSSVGImageRep)
+// SVG through an affine transform (A2, PARITY 2.13 SVG transformations): m = {M11, M12, M21, M22, Dx, Dy} maps the unit box (u, v),
+// v down, that gpx_svg_rasterize fills, to output pixels (x, y), y down: x = M11 u + M12 v + Dx, y = M21 u + M22 v + Dy.
+// The vectors are drawn through that transform (no resampling). Output w x h straight RGBA.
+int32_t gpx_svg_rasterize_transformed(const uint8_t* data, int32_t len, int32_t w, int32_t h, const float* m, uint8_t* rgba);
 int32_t gpx_image_encode(const uint16_t* path, int32_t len, int32_t format, const uint8_t* rgba, int32_t count, int32_t w, int32_t h,
                          double delay);   // tests: 0 PNG, 1 JPEG, 2 GIF (count frames)
 // Writes straight-alpha RGBA8 as a PNG via ImageIO (diagnostics/tests). Returns 1 on success.
@@ -241,6 +258,18 @@ typedef struct GpxWindowState {
     int32_t fullscreen, minimized, zoomed, visible, can_fullscreen;
 } GpxWindowState;
 void gpx_window_state(void* window, GpxWindowState* out);
+int32_t gpx_window_restore_content(void* window, GpxRect* out);   // A2: pre-zoom/fullscreen content rect; 0 = use the current content rect
+void gpx_system_bell(void);                                       // NSBeep (IPlatformWindow.PlaySystemBell)
+// window.prompt (PARITY 3.3.4, A2): NSAlert sheet. level 0 info, 1 warning, 2 critical. labels: all labels back to back, lens[i] UTF-16
+// units each; kinds[i]: 0 ok, 1 cancel (gets Escape), 2 other. Returns a retained NSAlert.
+void* gpx_alert_create(int32_t level, const uint16_t* msg, int32_t mlen, const uint16_t* detail, int32_t dlen,
+                       const uint16_t* labels, const int32_t* lens, const int32_t* kinds, int32_t count);
+int32_t gpx_alert_describe(void* alert, uint16_t* out, int32_t cap);   // "style=…;message=…;detail=…;buttons=A#0|B#1(esc);focus=…;sheet=1;parent=1"
+int32_t gpx_alert_begin(void* window, void* alert, void* ctx);   // sheet on window; later alert_done(ctx, index or -1); 0 = not shown
+int32_t gpx_alert_click(void* alert, int32_t index);   // test hook: performClick on button index while the sheet is up; 0 = not shown
+int32_t gpx_alert_key(void* alert, uint16_t ch);       // test hook: key equivalent (27 = Escape) via performKeyEquivalent:; 1 = handled
+void gpx_alert_abort(void* alert);                     // ends the sheet with alert_done(ctx, -1) (window closing, prompt replaced)
+void gpx_alert_release(void* alert);
 void gpx_window_toggle_fullscreen(void* window);
 void gpx_window_set_content_origin(void* window, float x, float y);   // screen coords, top-left
 
@@ -256,6 +285,8 @@ void gpx_window_set_title(void* window, const uint16_t* title, int32_t len);
 void gpx_window_activate(void* window);
 void gpx_window_minimize(void* window);
 void gpx_window_zoom(void* window);
+void gpx_window_set_minimizable(void* window, int32_t on);                                    // PARITY 2.1.6 (A2)
+void gpx_window_set_tabbing_identifier(void* window, const uint16_t* id, int32_t len);       // + tabbingMode = preferred
 void gpx_window_resize(void* window, float w, float h);
 void gpx_window_close(void* window);
 void gpx_window_request_frame(void* window);
@@ -318,6 +349,7 @@ typedef struct {
     int64_t perform_key_equivalent, interpret_key_events, insert_text, set_marked_text, unmark_text;
     int64_t synthetic_posted, frames_presented, display_link_callbacks;
     int64_t surfaces_live, surface_uploads, surface_sprites_drawn, surface_sprites_skipped;   // DX13
+    int64_t native_targets_created, native_presents;                                           // DX13 phase 2 (A2)
 } GpxDebugCounters;
 void gpx_debug_counters(GpxDebugCounters* out);
 

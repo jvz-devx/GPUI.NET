@@ -321,7 +321,9 @@ vertex VOut surface_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     VOut o; o.position = ndc(p, u.viewport); o.uv = c; o.inst = iid; return o;
 }
 
-fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s [[buffer(0)]], texture2d<float> tex [[texture(0)]]) {
+// premultiplied = 1 for GPU producer targets (DX13 phase 2): the texture already holds premultiplied colour.
+fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s [[buffer(0)]], constant uint& premultiplied [[buffer(1)]],
+                                 texture2d<float> tex [[texture(0)]]) {
     constexpr sampler lin(coord::normalized, address::clamp_to_edge, filter::linear);
     GSurface q = s[in.inst];
     float2 p = in.position.xy;
@@ -329,8 +331,9 @@ fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s 
     float d = rounded_rect_distance(p, float2(q.bounds.x, q.bounds.y), float2(q.bounds.w, q.bounds.h), q.radii);
     float cover = saturate(0.5 - d) * q.opacity;
     if (cover <= 0.0) discard_fragment();
-    float4 c = tex.sample(lin, in.uv);          // straight alpha
-    float a = c.a * cover;
+    float4 c = tex.sample(lin, in.uv);
+    if (premultiplied != 0u) return c * cover;
+    float a = c.a * cover;                      // straight alpha (CPU uploads)
     return float4(c.rgb * a, a);
 }
 

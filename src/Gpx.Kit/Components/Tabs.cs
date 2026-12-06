@@ -1,0 +1,93 @@
+// Owner: agent K. Tabs (K3): roving-focus tab list (arrow keys move focus and select, Home/End), app-owned selection,
+// selected tab shown by its own surface (design guide: no one-sided selection bars).
+using Gpx.ComponentKit.Base;
+
+namespace Gpx.ComponentKit;
+
+/// <summary>
+/// Tabs with app-owned selection: <c>Kit.Tabs("settings", selected).Tab("account", "Account").Tab("password", "Password")
+/// .OnChange((value, w, cx) =&gt; ...).Content(value =&gt; ...)</c>. Arrow keys move between tabs and select (automatic activation).
+/// </summary>
+public sealed class Tabs : IRenderOnce
+{
+    readonly ElementId _id;
+    readonly string _selected;
+    readonly List<(string Value, string Label, bool Disabled)> _tabs = [];
+    Action<string, Window, App>? _onChange;
+    Func<string, IIntoElement>? _content;
+    KitSize _size = KitSize.Medium;
+    bool _fullWidth, _fill;
+    string? _ariaLabel;
+
+    /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
+    public Tabs(ElementId id, string selected) { _id = id; _selected = selected; }
+
+    /// <summary>Adds a tab.</summary>
+    public Tabs Tab(string value, string label, bool disabled = false) { _tabs.Add((value, label, disabled)); return this; }
+    /// <summary>Called with the newly selected value (click, Enter/Space, or arrow keys).</summary>
+    public Tabs OnChange(Action<string, Window, App> handler) { _onChange = handler; return this; }
+    /// <summary>Renders the panel for the selected value under the tab list.</summary>
+    public Tabs Content(Func<string, IIntoElement> panel) { _content = panel; return this; }
+    /// <summary>Tab height scale.</summary>
+    public Tabs Size(KitSize size) { _size = size; return this; }
+    /// <summary>Stretch the tab list to the parent's width (tabs share it equally).</summary>
+    public Tabs FullWidth(bool full = true) { _fullWidth = full; return this; }
+
+    /// <summary>Grows to fill a flex-column parent and gives the panel the remaining height (Flex1, MinH 0), so content such as
+    /// <c>DataGrid.Fill()</c> can take the full panel.</summary>
+    public Tabs Fill(bool fill = true) { _fill = fill; return this; }
+    /// <summary>Name of the tab list read by screen readers ("Settings sections").</summary>
+    public Tabs AriaLabel(string label) { _ariaLabel = label; return this; }
+
+    /// <inheritdoc/>
+    public IIntoElement Render(Window window, App cx)
+    {
+        var t = cx.KitTheme();
+        var c = t.Colors;
+        var group = RovingFocusGroup.Begin(window, cx, _id).Orientation(RovingOrientation.Horizontal);
+        var tabs = _tabs.ToArray();
+        var onChange = _onChange;
+        group.OnFocusItem((i, w, app) => onChange?.Invoke(tabs[i].Value, w, app));
+        var list = Ui.Div().Id(new ElementId(_id.ToString() + ":list")).Role(AccessibilityRole.TabList).Flex().FlexRow().ItemsCenter().P(3).Gap(2).Rounded(t.Radius.Lg).Bg(c.Muted).TextColor(c.MutedForeground);
+        if (_fullWidth) list.W(Length.Full);
+        if (_ariaLabel is not null) list.AriaLabel(_ariaLabel);
+        string? selectedLabel = null;
+        int position = 0;
+        foreach (var (value, label, disabled) in tabs)
+        {
+            position++;
+            bool sel = value == _selected;
+            var id = new ElementId(_id.ToString() + ":tab:" + value);
+            var h = group.Item(id, current: sel, disabled: disabled);
+            var v = value;
+            var trigger = Ui.Div().Id(id).TrackFocus(h)
+                .Flex().ItemsCenter().JustifyCenter().Px(Length.Rems(0.75f)).H(_size == KitSize.Small ? Length.Rems(1.5f) : Length.Rems(1.75f))
+                .Rounded(t.Radius.Md).Border(1).BorderColor(Rgba.Transparent)
+                .TextSize(t.Typography.Sm).FontWeight(t.Typography.Medium).WhitespaceNowrap()
+                .Child(label)
+                .Role(AccessibilityRole.Tab).AriaLabel(label).AriaSelected(sel).AriaPositionInSet(position, tabs.Length).AriaDisabled(disabled);
+            if (sel) selectedLabel = label;
+            if (_fullWidth) trigger.Flex1();
+            if (sel) trigger.Bg(c.Background).TextColor(c.Foreground).Shadow(new BoxShadow(new Rgba(0, 0, 0, 0.08f), new Point(0, 1), 2, 0));
+            if (disabled) { trigger.Opacity(0.5f).CursorNotAllowed(); }
+            else
+            {
+                trigger.OnClick((_, w, app) => { if (!sel) onChange?.Invoke(v, w, app); });
+                if (!sel) trigger.Hover(s => s.TextColor(c.Foreground));
+                trigger.FocusVisible(KitStyle.FocusRing(t));
+            }
+            list.Child(trigger);
+        }
+        group.Attach(list);
+        var root = Ui.Div().Flex().FlexCol().Gap(Length.Rems(0.5f)).Child(list);
+        if (_fill) root.Flex1().MinH(Length.Px(0));
+        if (_content is not null)
+        {
+            var panel = Ui.Div().Id(new ElementId(_id.ToString() + ":panel")).Role(AccessibilityRole.TabPanel).AriaLabel(selectedLabel ?? _selected)
+                .Flex().FlexCol().Child(_content(_selected));
+            if (_fill) panel.Flex1().MinH(Length.Px(0));
+            root.Child(panel);
+        }
+        return root;
+    }
+}

@@ -38,6 +38,8 @@ internal sealed class AppCore
     public readonly List<Action<App, WindowId>> WindowClosedCallbacks = new();
     public QuitMode QuitMode = QuitMode.Default;
     public SpawnScope AppScope = null!;
+    /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
+    public PromptBuilder? PromptBuilder;
     readonly Dictionary<Type, List<Action<object, AnyEntity, Window?, App>>> _newObservers = new();
 
     public void AddNewObserver(Type t, Action<object, AnyEntity, Window?, App> f)

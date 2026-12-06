@@ -38,7 +38,26 @@ public sealed unsafe partial class MacPlatform
     /// size with the document's aspect ratio). Null if AppKit cannot read it.</summary>
     public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Svg(svg, size);
 
-    /// <summary>Same as <see cref="RasterizeSvg"/>, without a platform instance.</summary>
+    /// <summary>
+    /// Rasterizes an SVG through an affine transform (GPUI svg().with_transformation; IPlatform overload added by B, lead decision
+    /// option b). unitToOutput maps the unit box the two-argument overload fills to pixels of the returned size x size image. On the Mac
+    /// the NSImage vectors are drawn with that transform as the CoreGraphics CTM, so rotated and scaled edges are antialiased at output
+    /// resolution (no resampling of a bitmap, unlike the interface's software default). Null if AppKit cannot read the SVG.
+    /// </summary>
+    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) => Svg(svg, size, unitToOutput);
+
+    /// <summary>Same as <see cref="RasterizeSvg(ReadOnlySpan{byte}, IntSize, TransformationMatrix)"/>, without a platform instance.</summary>
+    public static RgbaImage? Svg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
+    {
+        if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
+        var px = new byte[checked(size.Width * size.Height * 4)];
+        float* m = stackalloc float[6] { unitToOutput.M11, unitToOutput.M12, unitToOutput.M21, unitToOutput.M22, unitToOutput.Dx, unitToOutput.Dy };
+        fixed (byte* s = svg) fixed (byte* p = px)
+            if (N.gpx_svg_rasterize_transformed(s, svg.Length, size.Width, size.Height, m, p) == 0) return null;
+        return new RgbaImage(size.Width, size.Height, px);
+    }
+
+    /// <summary>Same as <see cref="RasterizeSvg(ReadOnlySpan{byte}, IntSize)"/>, without a platform instance.</summary>
     public static RgbaImage? Svg(ReadOnlySpan<byte> svg, IntSize size)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;

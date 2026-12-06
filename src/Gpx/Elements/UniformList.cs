@@ -19,6 +19,24 @@ public readonly record struct ItemRange(int Start, int End) : IEnumerable<int>
 /// <summary>Where ScrollToItem places the item (GPUI: ScrollStrategy).</summary>
 public enum ScrollStrategy { /** <summary>Item at the top of the viewport.</summary> */ Top, /** <summary>Item centered in the viewport.</summary> */ Center, /** <summary>Item at the bottom of the viewport.</summary> */ Bottom, /** <summary>Scroll as little as needed to show the item; no scroll if it is visible.</summary> */ Nearest }
 
+/// <summary>How a UniformList sizes itself (GPUI: ListSizingBehavior).</summary>
+public enum ListSizingBehavior
+{
+    /// <summary>Height from its items: row height × count, capped at a definite available height (Gpx default).</summary>
+    Infer,
+    /// <summary>Size only from the list's own style (GPUI's default); give it a size, e.g. .SizeFull() or .H(..).</summary>
+    Auto,
+}
+
+/// <summary>How wide a UniformList lays out its rows (GPUI: ListHorizontalSizingBehavior).</summary>
+public enum ListHorizontalSizingBehavior
+{
+    /// <summary>Rows are as wide as the list (default).</summary>
+    FitList,
+    /// <summary>Rows are as wide as the widest measured row when that is wider than the list; the list scrolls horizontally.</summary>
+    Unconstrained,
+}
+
 /// <summary>Scroll handle for a UniformList (GPUI: UniformListScrollHandle).</summary>
 public sealed class UniformListScrollHandle
 {
@@ -56,6 +74,9 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     readonly Func<ItemRange, Window, App, IEnumerable<IIntoElement>> _render;
     readonly UniformListState _state = new();
     UniformListScrollHandle? _handle;
+    ListSizingBehavior _sizing = ListSizingBehavior.Infer;
+    ListHorizontalSizingBehavior _horizontal = ListHorizontalSizingBehavior.FitList;
+    int _measureIndex;
 
     /// <summary>Creates a list of count rows of equal height; render is called with the visible range only.</summary>
     public UniformList(ElementId id, int count, Func<ItemRange, Window, App, IEnumerable<IIntoElement>> render)
@@ -81,13 +102,28 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         return this;
     }
 
+    /// <summary>Sizing (GPUI: with_sizing_behavior). Gpx default: Infer (GPUI's default is Auto).</summary>
+    public UniformList WithSizingBehavior(ListSizingBehavior behavior) { _sizing = behavior; return this; }
+
+    /// <summary>Row width (GPUI: with_horizontal_sizing_behavior). Unconstrained also makes the list scroll horizontally.</summary>
+    public UniformList WithHorizontalSizingBehavior(ListHorizontalSizingBehavior behavior)
+    {
+        _horizontal = behavior;
+        Interactivity.BaseStyle.OverflowX = behavior == ListHorizontalSizingBehavior.Unconstrained ? Overflow.Scroll : null;
+        return this;
+    }
+
+    /// <summary>Measures row index (default 0) for the row height and the Unconstrained width (GPUI: with_width_from_item).</summary>
+    public UniformList WithWidthFromItem(int? index) { _measureIndex = Math.Max(0, index ?? 0); return this; }
+
     Size MeasureItem(float? width, Window window, App cx)
     {
         if (_count == 0) return Size.Zero;
-        var items = _render(new ItemRange(0, 1), window, cx).ToList();
+        int ix = Math.Min(_measureIndex, _count - 1);
+        var items = _render(new ItemRange(ix, ix + 1), window, cx).ToList();
         if (items.Count == 0) return Size.Zero;
         var el = items[0].IntoElement();
-        var avail = new AvailableSize(width is { } w ? AvailableSpace.Definite(w) : AvailableSpace.MinContent, AvailableSpace.MinContent);
+        var avail = new AvailableSize(width is { } w ? AvailableSpace.Definite(w) : AvailableSpace.MaxContent, AvailableSpace.MinContent);
         return el.LayoutAsRoot(avail, window, cx);
     }
 
@@ -100,11 +136,14 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
             st.Style = style;
             float padH = style.PaddingTop.ResolveAbsolute(w.RemSize) + style.PaddingBottom.ResolveAbsolute(w.RemSize) + style.BorderTop.ResolveAbsolute(w.RemSize) + style.BorderBottom.ResolveAbsolute(w.RemSize);
             float padW = style.PaddingLeft.ResolveAbsolute(w.RemSize) + style.PaddingRight.ResolveAbsolute(w.RemSize) + style.BorderLeft.ResolveAbsolute(w.RemSize) + style.BorderRight.ResolveAbsolute(w.RemSize);
+            if (_sizing == ListSizingBehavior.Auto) return w.RequestLayout(style, [], c);
             return w.RequestMeasuredLayout(style, c, (known, avail, w2, c2) =>
             {
                 float? width = known.Width ?? avail.Width.AsDefinite;
                 var item = w2.WithTextStyle(style.Text, () => MeasureItem(width, w2, c2));
-                return new Size(known.Width ?? item.Width, known.Height ?? item.Height * _count);
+                float desired = item.Height * _count;
+                float height = known.Height ?? (avail.Height.AsDefinite is { } ah ? MathF.Min(desired, ah) : desired);
+                return new Size(known.Width ?? item.Width, height);
             });
         });
         return (layoutId, st);
@@ -120,10 +159,12 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         var pad = new Edges(style0.PaddingTop.ResolveAbsolute(rem) + style0.BorderTop.ResolveAbsolute(rem), style0.PaddingRight.ResolveAbsolute(rem) + style0.BorderRight.ResolveAbsolute(rem),
                             style0.PaddingBottom.ResolveAbsolute(rem) + style0.BorderBottom.ResolveAbsolute(rem), style0.PaddingLeft.ResolveAbsolute(rem) + style0.BorderLeft.ResolveAbsolute(rem));
         var inner = bounds.Inset(pad);
-        var itemSize = window.WithTextStyle(style0.Text, () => MeasureItem(inner.Width, window, cx));
+        bool unconstrained = _horizontal == ListHorizontalSizingBehavior.Unconstrained;
+        var itemSize = window.WithTextStyle(style0.Text, () => MeasureItem(unconstrained ? null : inner.Width, window, cx));
         st.ItemSize = itemSize;
         float itemH = itemSize.Height;
-        var contentSize = new Size(bounds.Width, itemH * _count + pad.Top + pad.Bottom);
+        float rowW = unconstrained ? MathF.Max(inner.Width, itemSize.Width) : inner.Width;
+        var contentSize = new Size(rowW + pad.Left + pad.Right, itemH * _count + pad.Top + pad.Bottom);
         var handle = _handle;
         var scroll = handle?.Base ?? Interactivity.TrackedScrollHandle;
         if (scroll is not null) { scroll.Window = window; scroll.SetLayout(bounds, contentSize); }
@@ -167,7 +208,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
                     {
                         var el = item.IntoElement();
                         var origin = new Point(inner.Left + scrollOffset.X, inner.Top + offY + i * itemH);
-                        el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(inner.Width), AvailableSpace.Definite(itemH)), w, c);
+                        el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(rowW), AvailableSpace.Definite(itemH)), w, c);
                         el.PrepaintAt(origin, w, c);
                         st.Items.Add(el);
                         i++;

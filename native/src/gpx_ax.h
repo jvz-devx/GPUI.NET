@@ -16,6 +16,7 @@
 // AXARIAColumnIndex, AXKeyShortcutsValue) and AppKit's menu item attributes (AXMenuItemCmdChar, AXMenuItemCmdModifiers).
 @property(nonatomic, copy) NSDictionary<NSString*, id>* extraAttributes;
 @property(nonatomic, assign) BOOL hasLevel, hasIndex, hasDisclosing, hasGridSize, hasCellRange;
+@property(nonatomic, assign) BOOL mirroring;   // inside gpx_ax_apply's own state sets (not a client request)
 @end
 @interface GpxAxTree : NSObject
 @property(nonatomic, strong) NSDictionary<NSString*, GpxAxElement*>* byId;

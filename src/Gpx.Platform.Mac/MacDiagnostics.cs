@@ -13,7 +13,9 @@ public sealed record NativeCounters(
     // ManagedHandles: managed GCHandles held for native callbacks (open MacWindows + queued dispatches).
     long ManagedHandles,
     // DX13 surfaces: textures held, uploads, sprites drawn, sprites skipped (no upload for that id yet).
-    long SurfacesLive = 0, long SurfaceUploads = 0, long SurfaceSpritesDrawn = 0, long SurfaceSpritesSkipped = 0);
+    long SurfacesLive = 0, long SurfaceUploads = 0, long SurfaceSpritesDrawn = 0, long SurfaceSpritesSkipped = 0,
+    // DX13 phase 2 (GPU producers): native targets created, successful presents.
+    long NativeTargetsCreated = 0, long NativePresents = 0);
 
 /// <summary>One display as seen by AppKit.</summary>
 public sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
@@ -95,7 +97,7 @@ public static unsafe class MacDiagnostics
             c.MouseDragged, c.MouseExited, c.ScrollWheel, c.PerformKeyEquivalent, c.InterpretKeyEvents, c.InsertText, c.SetMarkedText,
             c.UnmarkText, c.SyntheticPosted, c.FramesPresented, c.DisplayLinkCallbacks,
             Interlocked.Read(ref s_pendingDispatch) + Interlocked.Read(ref s_windowHandles),
-            c.SurfacesLive, c.SurfaceUploads, c.SurfaceSpritesDrawn, c.SurfaceSpritesSkipped);
+            c.SurfacesLive, c.SurfaceUploads, c.SurfaceSpritesDrawn, c.SurfaceSpritesSkipped, c.NativeTargetsCreated, c.NativePresents);
     }
 
     /// <summary>How synthetic input reaches AppKit (for self-test reports).</summary>

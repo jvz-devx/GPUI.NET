@@ -28,6 +28,17 @@ public partial class App
         foreach (var d in Core.Platform.Displays) if (d.Id == id) return d;
         return null;
     }
+    /// <summary>
+    /// Bounds of size centered on a display's visible area (GPUI: Bounds::centered): the display with displayId, else the primary
+    /// display; at the origin when the platform reports no displays. Use it for WindowOptions.Bounds.
+    /// </summary>
+    public Bounds CenteredBounds(Size size, uint? displayId = null)
+    {
+        var d = (displayId is { } id ? FindDisplay(id) : null) ?? PrimaryDisplay;
+        if (d is null) return new Bounds(Point.Zero, size);
+        var v = d.VisibleBounds;
+        return new Bounds(new Point(v.Left + (v.Width - size.Width) / 2, v.Top + (v.Height - size.Height) / 2), size);
+    }
     /// <summary>Opens an absolute URL with the system handler (GPUI: open_url). Throws ArgumentException for a relative or malformed URL.</summary>
     public void OpenUrl(string url)
     {

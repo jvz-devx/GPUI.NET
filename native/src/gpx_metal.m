@@ -273,12 +273,16 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
             for (int32_t j = 0; j < b->count; j++) {
                 size_t off = layout->offsets[GPX_PRIM_SURFACE] + (size_t)(b->start + j) * GPX_SIZEOF_SURFACE;
                 uint64_t sid; memcpy(&sid, base + (size_t)(b->start + j) * GPX_SIZEOF_SURFACE + 64, 8);
-                GpxSurfaceEntry* e = [surfaces entry:sid];
-                if (!e.texture) { GPX_COUNT(surface_sprites_skipped, 1); continue; }
+                id<MTLTexture> stex = nil; BOOL premul = NO;
+                if (![surfaces content:sid texture:&stex rgba:NULL width:NULL height:NULL premultiplied:&premul] || !stex) {
+                    GPX_COUNT(surface_sprites_skipped, 1); continue;
+                }
+                uint32_t premulFlag = premul ? 1u : 0u;
                 if (lastKind != GPX_PRIM_SURFACE) { [enc setRenderPipelineState:gpu.pipelines[GPX_PRIM_SURFACE]]; lastKind = GPX_PRIM_SURFACE; }
                 [enc setVertexBuffer:buf offset:off atIndex:0];
                 [enc setFragmentBuffer:buf offset:off atIndex:0];
-                [enc setFragmentTexture:e.texture atIndex:0];
+                [enc setFragmentTexture:stex atIndex:0];
+                [enc setFragmentBytes:&premulFlag length:sizeof(premulFlag) atIndex:1];
                 [enc setVertexBytes:&u length:sizeof(u) atIndex:1];
                 [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:1];
                 GPX_COUNT(surface_sprites_drawn, 1);

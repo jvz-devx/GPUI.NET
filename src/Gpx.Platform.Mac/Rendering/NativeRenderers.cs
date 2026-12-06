@@ -7,7 +7,7 @@ namespace Gpx.Platform.Mac;
 /// Windows use these lanes directly (MacWindow); this adapter exists so renderer parity tests (e.g. Metal vs wgpu) can drive
 /// every renderer the same way. Draw renders into an offscreen target and keeps the pixels; Capture returns them.
 /// </summary>
-public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost
+public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost
 {
     readonly OffscreenRenderer _r;
     readonly bool _cg;
@@ -46,6 +46,9 @@ public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost
     public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba) => _r.Surfaces.UploadSurface(id, generation, size, rgba);
     /// <inheritdoc/>
     public void DestroySurface(SurfaceId id) => _r.Surfaces.DestroySurface(id);
+    /// <inheritdoc/>
+    /// <remarks>Metal lane: a <see cref="MetalSurfaceTarget"/>. CoreGraphics lane: null (it draws CPU uploads only).</remarks>
+    public INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size) => _cg ? null : _r.Surfaces.CreateNativeTarget(id, size);
     /// <inheritdoc/>
     public void Dispose() { _last = null; _r.Surfaces.Dispose(); }
 }

@@ -44,6 +44,7 @@ internal static unsafe class Callbacks
             cb.AxAction = &AxAction;
             cb.MenuValidate = &MenuValidate;
             cb.WinMoved = &WinMoved;
+            cb.AlertDone = &AlertDone;
             N.gpx_set_callbacks(&cb);   // copied by the shim
             s_installed = true;
         }
@@ -74,6 +75,7 @@ internal static unsafe class Callbacks
         try { return Win(ctx)?.HandleAxAction(new string((char*)id, 0, len), action) == true ? 1 : 0; }
         catch (Exception e) { MacDiagnostics.ReportException(e); return 0; }
     }
+    [UnmanagedCallersOnly] static void AlertDone(nint ctx, int index) { try { MacWindow.HandleAlertDone((int)ctx, index); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static void WinMoved(nint ctx) { try { Win(ctx)?.HandleMoved(); } catch (Exception e) { MacDiagnostics.ReportException(e); } }
     [UnmanagedCallersOnly] static int MenuValidate(int tag) { try { return MacPlatform.MenuOwner?.HandleMenuValidate(tag) == false ? 0 : 1; } catch (Exception e) { MacDiagnostics.ReportException(e); return 1; } }
     [UnmanagedCallersOnly] static void AppMenuAction(int tag) { try { MacPlatform.MenuOwner?.HandleMenuAction(tag); } catch (Exception e) { MacDiagnostics.ReportException(e); } }

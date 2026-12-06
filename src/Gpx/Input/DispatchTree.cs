@@ -72,6 +72,43 @@ internal sealed class DispatchTree
 
     public int RootId { get { EnsureRoot(); return 0; } }
 
+    // ---- cached-view replay (added by B, internal design notes; GPUI: DispatchTree::reuse_subtree) ----
+
+    /// <summary>Start of a node range (the root node always exists before it).</summary>
+    public int MarkRange() { EnsureRoot(); return _nodes.Count; }
+
+    /// <summary>Copies the nodes added since from. Parents inside the range become range-relative; -1 = the node the range hung under.</summary>
+    public DispatchNode[] CaptureRange(int from)
+    {
+        var list = new DispatchNode[_nodes.Count - from];
+        for (int i = 0; i < list.Length; i++)
+        {
+            var n = _nodes[from + i];
+            list[i] = new DispatchNode
+            {
+                Parent = n.Parent >= from ? n.Parent - from : -1, Context = n.Context, ElementId = n.ElementId, Focus = n.Focus,
+                KeyListeners = n.KeyListeners, ActionListeners = n.ActionListeners, ModifiersListeners = n.ModifiersListeners,
+            };
+        }
+        return list;
+    }
+
+    /// <summary>Appends captured nodes under the active node (listeners shared; focusable map updated).</summary>
+    public void ReplayRange(DispatchNode[] range)
+    {
+        EnsureRoot();
+        int start = _nodes.Count, attach = _stack[^1];
+        foreach (var n in range)
+        {
+            _nodes.Add(new DispatchNode
+            {
+                Parent = n.Parent < 0 ? attach : start + n.Parent, Context = n.Context, ElementId = n.ElementId, Focus = n.Focus,
+                KeyListeners = n.KeyListeners, ActionListeners = n.ActionListeners, ModifiersListeners = n.ModifiersListeners,
+            });
+            if (n.Focus is { } f) _focusable[f.Id] = _nodes.Count - 1;
+        }
+    }
+
     /// <summary>
     /// Dispatch target when nothing is focused: the root, descended while a node has exactly one child, so the root view's
     /// top element (where apps put window-wide .OnAction/.KeyContext) is on the path. Gpx deviation: GPUI uses the bare root

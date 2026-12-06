@@ -186,7 +186,7 @@ static class ShowcaseSelfTest
             await F(2);
             var dump = native.AccessibilityDump();
             File.WriteAllText(Path.Combine(t.OutDir, "a11y-dump.txt"), dump);
-            string[] expected = ["AXButton", "+1", "−1", "Reset", "AXCheckBox", "Zebra rows", "Show Unicode samples", "AXSwitch", "Dark theme", "AXTextField"];
+            string[] expected = ["AXButton", "+1", "−1", "Reset", "AXCheckBox", "Zebra rows", "Show Unicode samples", "AXSwitch", "Dark theme", "AXTextField label=Note"];
             var missing = expected.Where(s => !dump.Contains(s, StringComparison.Ordinal)).ToArray();
             t.Check("a11y:off-until-asked", offBefore && window.AccessibilityActive, $"before: requested={!offBefore}; after the first query: active={window.AccessibilityActive}");
             t.Check("a11y:tree-roles-and-labels", missing.Length == 0,

@@ -51,6 +51,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             _native = N.gpx_window_create(ctx?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
         if (_native == 0) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); throw new InvalidOperationException("NSWindow creation failed"); }
         RefreshInfo();
+        ApplyStartOptions(platform, o);
         if (opts.Renderer == 2 && factory is not null)
         {
             try
@@ -67,6 +68,30 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             }
         }
         if (_external is null) { _surfaces = new MetalSurfaceHost(_rendererName == "metal" ? ctx : null); MacDiagnostics.EmitDiagOnce(RendererInfo); }   // the wgpu renderer prints its own GPX_DIAG line
+    }
+
+    // PARITY 2.1.6 (A2; B's WindowOptions fields, internal design notes). Behavior mirrors gpui_macos window.rs
+    // (is_minimizable → style mask, tabbing_identifier → NSWindow tabbing, display_id → centered on that screen, WindowBounds::Maximized /
+    // Fullscreen → zoom / toggleFullScreen: after opening with Bounds as the restore frame). AppId and Decorations are Linux hints: ignored here.
+    void ApplyStartOptions(MacPlatform platform, WindowOptions o)
+    {
+        if (!o.Minimizable) N.gpx_window_set_minimizable(_native, 0);
+        if (o.TabbingIdentifier is { Length: > 0 } tab) fixed (char* t = tab) N.gpx_window_set_tabbing_identifier(_native, t, tab.Length);
+        if (o.Bounds is null && o.DisplayId is { } did)
+        {
+            foreach (var d in platform.Displays)
+            {
+                if (d.Id != did) continue;
+                var cb = ScreenBounds; var vb = d.VisibleBounds;
+                SetScreenPosition(new Point(MathF.Round(vb.Left + (vb.Width - cb.Width) / 2), MathF.Round(vb.Top + (vb.Height - cb.Height) / 2)));
+                break;
+            }
+        }
+        switch (o.StartState)
+        {
+            case WindowStartState.Maximized: if (!IsMaximized) Zoom(); break;
+            case WindowStartState.Fullscreen: if (o.Show) ToggleFullscreen(); break;   // needs an on-screen window; animates into its own Space
+        }
     }
 
     enum Lane { Metal, CoreGraphics, External }
@@ -179,6 +204,20 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     public Bounds ScreenBounds => B(State().Content);
     /// <summary>Whole window frame (titlebar included) in screen coordinates.</summary>
     public Bounds FrameBounds => B(State().Frame);
+    /// <summary>The content bounds the window returns to from zoom (maximized) or fullscreen, in ScreenBounds coordinates; the current
+    /// ScreenBounds otherwise (GPUI window_bounds restore size). Recorded when AppKit zooms (windowShouldZoom:toFrame:) or enters
+    /// fullscreen.</summary>
+    public Bounds RestoreBounds
+    {
+        get
+        {
+            if (_closed || _native == 0) return ScreenBounds;
+            GpxRect r;
+            return N.gpx_window_restore_content(_native, &r) != 0 ? B(r) : ScreenBounds;
+        }
+    }
+    /// <summary>Plays the system alert sound (NSBeep; GPUI play_system_bell). Never called by the tests (it would be audible).</summary>
+    public void PlaySystemBell() => N.gpx_system_bell();
     /// <inheritdoc/>
     public void SetScreenPosition(Point origin) { if (!_closed && _native != 0) N.gpx_window_set_content_origin(_native, origin.X, origin.Y); }
     /// <inheritdoc/>
@@ -284,6 +323,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     {
         if (_external is not null) { var e = _external; _external = null; e.Dispose(); }   // before the layer goes away
         _surfaces?.Dispose(); _surfaces = null;
+        CancelPrompt();   // before the window (the sheet's parent) goes
         if (_native != 0)
         {
             var n = _native;
@@ -313,6 +353,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     {
         if (_closed) return;
         _closed = true;
+        CancelPrompt();
         OnClose?.Invoke();
     }
 

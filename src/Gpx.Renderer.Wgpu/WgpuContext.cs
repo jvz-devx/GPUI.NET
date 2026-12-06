@@ -25,13 +25,20 @@ public sealed unsafe class WgpuContext
     static readonly ConcurrentQueue<string> s_errors = new();
     static bool s_logInstalled;
 
+    /// <summary>WGPUInstance handle (owned by the context; do not release).</summary>
     public nint Instance { get; private set; }
+    /// <summary>WGPUAdapter handle (owned by the context; do not release).</summary>
     public nint Adapter { get; private set; }
+    /// <summary>WGPUDevice handle shared by every renderer in the process (owned by the context; do not release).</summary>
     public nint Device { get; private set; }
+    /// <summary>The device's single WGPUQueue. Submissions from any thread are ordered on it.</summary>
     public nint Queue { get; private set; }
+    /// <summary>Renderer "wgpu", backend, adapter name, device type and whether the adapter is a software rasterizer.</summary>
     public RendererInfo Info { get; }
     /// <summary>Device limits actually granted.</summary>
-    public WGPULimits Limits { get; }
+    internal WGPULimits Limits { get; }
+    /// <summary>Largest 2D texture edge the device allows (px).</summary>
+    public uint MaxTextureDimension2D => Limits.MaxTextureDimension2D;
     /// <summary>Time to create instance + adapter + device + shader module (ms).</summary>
     public double StartupMs { get; }
     /// <summary>True when the device was created with TIMESTAMP_QUERY, so renderers measure GPU time per frame with pass timestamps.</summary>
@@ -554,7 +561,7 @@ public sealed unsafe class WgpuContext
     public void WaitIdle() { if (Device != 0) wgpuDevicePoll(Device, 1, null); }
 
     /// <summary>wgpu's internal object registry counts (wgpu.h wgpuGenerateReport), for leak tests.</summary>
-    public WGPUGlobalReport Report()
+    internal WGPUGlobalReport Report()
     {
         WGPUGlobalReport r = default;
         if (Instance != 0) wgpuGenerateReport(Instance, &r);

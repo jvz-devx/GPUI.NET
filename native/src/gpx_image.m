@@ -97,6 +97,62 @@ int32_t gpx_svg_rasterize(const uint8_t* data, int32_t len, int32_t w, int32_t h
     return 1;
 }}
 
+// SVG drawn through an affine transform (A2). The bitmap context is y-up and NSImage draws unflipped (image top at the rect's top),
+// so a point (p, q) of the drawing rect maps to unit (u, v) = (p / sx, 1 - q / sy). With the output y flipped (Y = H - y) the CTM is
+//   X = M11 u + M12 v + Dx,  Y = H - (M21 u + M22 v + Dy)
+// i.e. a = M11/sx, b = -M21/sx, c = -M12/sy, d = M22/sy, tx = M12 + Dx, ty = H - M22 - Dy. The rect is (0,0,sx,sy) with sx, sy the
+// lengths the unit axes map to, so the image is asked for its output-sized rendering (not a 1x1 one).
+// Drawn at ss x ss supersampling (4 when the buffer stays under 16 Mpx, else 2 or 1) and box-filtered down in premultiplied space:
+// coverage is then close to exact, and the seam CoreGraphics antialiasing leaves between abutting shapes (each edge antialiased on
+// its own) shrinks to a fraction of a pixel instead of a visible line in the alpha mask.
+static void draw_svg_transformed(NSImage* img, uint8_t* rgba, int32_t w, int32_t h, const double m[6]) {
+    double m11 = m[0], m12 = m[1], m21 = m[2], m22 = m[3], dx = m[4], dy = m[5];
+    double sx = fmax(1.0, sqrt(m11 * m11 + m21 * m21)), sy = fmax(1.0, sqrt(m12 * m12 + m22 * m22));
+    CGContextRef ctx = rgba_context(rgba, w, h);
+    if (!ctx) return;
+    CGContextConcatCTM(ctx, CGAffineTransformMake(m11 / sx, -m21 / sx, -m12 / sy, m22 / sy, m12 + dx, (double)h - m22 - dy));
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
+    NSGraphicsContext* g = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:NO];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = g;
+    [img drawInRect:NSMakeRect(0, 0, sx, sy) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRelease(ctx);
+}
+
+int32_t gpx_svg_rasterize_transformed(const uint8_t* data, int32_t len, int32_t w, int32_t h, const float* m, uint8_t* rgba) { @autoreleasepool {
+    NSImage* img = [[NSImage alloc] initWithData:[NSData dataWithBytes:data length:(NSUInteger)len]];
+    if (!img || img.representations.count == 0 || w <= 0 || h <= 0 || !m) return 0;
+    memset(rgba, 0, (size_t)w * h * 4);
+    if (fabs((double)m[0] * m[3] - (double)m[1] * m[2]) < 1e-12) return 1;   // degenerate: nothing visible
+    int32_t ss = (int64_t)w * h * 16 <= 16 * 1024 * 1024 ? 4 : (int64_t)w * h * 4 <= 16 * 1024 * 1024 ? 2 : 1;
+    if (ss == 1) {
+        double mm[6] = { m[0], m[1], m[2], m[3], m[4], m[5] };
+        draw_svg_transformed(img, rgba, w, h, mm);
+        unpremultiply(rgba, (size_t)w * h);
+        return 1;
+    }
+    int32_t W = w * ss, Hh = h * ss;
+    uint8_t* big = calloc((size_t)W * Hh * 4, 1);
+    if (!big) return 0;
+    double mm[6] = { m[0] * ss, m[1] * ss, m[2] * ss, m[3] * ss, m[4] * ss, m[5] * ss };   // the same transform, then scale by ss
+    draw_svg_transformed(img, big, W, Hh, mm);
+    int32_t n = ss * ss;
+    for (int32_t y = 0; y < h; y++)
+        for (int32_t x = 0; x < w; x++) {
+            uint32_t acc[4] = {0, 0, 0, 0};
+            for (int32_t j = 0; j < ss; j++) {
+                const uint8_t* row = big + ((size_t)(y * ss + j) * W + (size_t)x * ss) * 4;
+                for (int32_t i = 0; i < ss; i++) for (int c = 0; c < 4; c++) acc[c] += row[i * 4 + c];
+            }
+            uint8_t* o = rgba + ((size_t)y * w + x) * 4;
+            for (int c = 0; c < 4; c++) o[c] = (uint8_t)((acc[c] + (uint32_t)n / 2) / (uint32_t)n);
+        }
+    free(big);
+    unpremultiply(rgba, (size_t)w * h);
+    return 1;
+}}
+
 // Test/diagnostic encoder: frames of straight RGBA (count * w*h*4 bytes) → PNG (0), JPEG (1) or GIF (2) file; delay per frame (GIF).
 int32_t gpx_image_encode(const uint16_t* path, int32_t len, int32_t format, const uint8_t* rgba, int32_t count, int32_t w, int32_t h,
                          double delay) { @autoreleasepool {
