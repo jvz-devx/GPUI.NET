@@ -39,6 +39,7 @@ internal sealed unsafe class NativeSurfaceBackend(nint surface) : ISurfaceBacken
         if (wgpuSurfaceGetCapabilities(_surface, adapter, &caps) != WGPUStatus.Success) return null;
         try
         {
+            if (caps.AlphaModeCount > int.MaxValue || (caps.AlphaModeCount != 0 && caps.AlphaModes == null)) return null;
             return new SurfaceCaps(
                 new Span<WGPUTextureFormat>(caps.Formats, (int)caps.FormatCount).ToArray(),
                 new Span<WGPUCompositeAlphaMode>(caps.AlphaModes, (int)caps.AlphaModeCount).ToArray(),

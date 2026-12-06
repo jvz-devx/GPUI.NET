@@ -29,7 +29,9 @@ static class WindowApp
         IPlatform platform = new WindowsPlatform();
 #elif GPX_LINUX
         if (!OperatingSystem.IsLinux()) { r.Check("platform", false, "GPX_LINUX build running on another OS"); return r.Finish(); }
-        IPlatform platform = new LinuxPlatform();
+        using var linux = new LinuxPlatform();
+        IPlatform platform = linux;
+        r.Fact("linuxBackend", linux.Name);
 #else
         r.Check("platform", false, "built without GPX_MAC/GPX_WINDOWS/GPX_LINUX");
         return r.Finish();
@@ -68,6 +70,14 @@ static class WindowApp
                     string? want = Environment.GetEnvironmentVariable("GPX_RENDERER")?.Trim().ToLowerInvariant();
                     if (want == "wgpu") r.Check("renderer:wgpu", drawn == "wgpu", $"window renderer {drawn}");
                     else if (want == "software") r.Check("renderer:software", drawn.StartsWith("software", StringComparison.Ordinal), $"window renderer {drawn}");
+#if GPX_LINUX
+                    if (OperatingSystem.IsLinux() && linux.Name == "linux-wayland")
+                    {
+                        var frame = linux.LastOpenedPlatformWindow?.CaptureFrame();
+                        r.Check("capture:wayland-window", frame is { Width: > 0, Height: > 0 } && SelfTestResult.DistinctColors(frame) > 1,
+                            frame == null ? "no renderer frame" : $"{frame.Width}x{frame.Height}");
+                    }
+#endif
                     r.Check("window:opened", true, "interaction/pixel checks in window mode are macOS-only; headless mode covers them on every OS");
 #endif
                 }

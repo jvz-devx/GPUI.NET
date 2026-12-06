@@ -11,6 +11,30 @@ public static class LinuxEnvironment
     /// <summary>"native-aot" when dynamic code is unsupported (Native AOT), else "jit".</summary>
     public static string BuildKind => RuntimeFeature.IsDynamicCodeSupported ? "jit" : "native-aot";
 
+    static int s_wayland, s_x11;
+    static string? s_lastBackend;
+
+    internal static void Connected(string name, bool recordLast = true)
+    {
+        if (name == "linux-wayland") Interlocked.Increment(ref s_wayland);
+        else Interlocked.Increment(ref s_x11);
+        if (recordLast) Volatile.Write(ref s_lastBackend, name);
+    }
+
+    internal static void Disconnected(string name)
+    {
+        if (name == "linux-wayland") Interlocked.Decrement(ref s_wayland);
+        else Interlocked.Decrement(ref s_x11);
+    }
+
+    static string ActiveBackend => (Volatile.Read(ref s_wayland) > 0, Volatile.Read(ref s_x11) > 0) switch
+    {
+        (true, true) => "linux-wayland,linux-x11",
+        (true, false) => "linux-wayland",
+        (false, true) => "linux-x11",
+        _ => ""
+    };
+
     static string OsPrettyName()
     {
         try
@@ -34,6 +58,9 @@ public static class LinuxEnvironment
             new("rid", RuntimeInformation.RuntimeIdentifier),
             new("build_kind", BuildKind),
             new("processors", Environment.ProcessorCount.ToString()),
+            new("GPX_LINUX_BACKEND", Environment.GetEnvironmentVariable("GPX_LINUX_BACKEND") ?? "auto"),
+            new("active_backend", ActiveBackend),
+            new("last_connected_backend", Volatile.Read(ref s_lastBackend) ?? ""),
             new("DISPLAY", Environment.GetEnvironmentVariable("DISPLAY") ?? ""),
             new("WAYLAND_DISPLAY", Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") ?? ""),
             new("XDG_SESSION_TYPE", Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? ""),

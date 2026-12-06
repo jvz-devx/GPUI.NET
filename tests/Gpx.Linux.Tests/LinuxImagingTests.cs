@@ -124,7 +124,7 @@ static class LinuxImagingTests
         if (OperatingSystem.IsLinux())
         {
             t.Test(FontIdName, CheckFonts);
-            t.DisplayTest(PlatformId, CheckPlatform);
+            t.DesktopTest(PlatformId, CheckPlatform);
             t.DisplayTest(ImgId, CheckImageWindow);
             t.DisplayTest(SvgId, CheckSvgWindow);
         }

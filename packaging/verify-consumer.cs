@@ -497,7 +497,7 @@ static class Verifier
             if (noDesktop is not null) { run.Skip(name, noDesktop); continue; }
             var wenv = new Dictionary<string, string>(env, env.Comparer) { ["GPX_NO_ACTIVATE"] = "1", ["GPX_RENDERER"] = rr };
             if (os == "linux")
-                foreach (var k in new[] { "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS" })
+                foreach (var k in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GPX_LINUX_BACKEND", "GPX_WAYLAND_CLIENT_LIB", "GPX_WAYLAND_CURSOR_LIB", "XDG_RUNTIME_DIR", "XAUTHORITY", "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS" })
                     if (Environment.GetEnvironmentVariable(k) is { Length: > 0 } v) wenv[k] = v;
             if (os == "linux" && !wenv.ContainsKey("XAUTHORITY") && Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } h && File.Exists(Path.Combine(h, ".Xauthority")))
                 wenv["XAUTHORITY"] = Path.Combine(h, ".Xauthority");   // HOME is private in the child, so point X11 at the caller's cookie
@@ -512,8 +512,10 @@ static class Verifier
             return Process.GetCurrentProcess().SessionId == 0
                 ? "no interactive desktop: Windows session 0 (SSH/service); run from the logged-on console session for the window self-tests" : null;
         if (os == "linux")
-            return string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
-                ? "no desktop: DISPLAY is not set (Gpx.Platform.Linux is X11; Wayland sessions need XWayland's DISPLAY)" : null;
+            return string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_SOCKET"))
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
+                ? "no desktop: neither WAYLAND_DISPLAY nor DISPLAY is set" : null;
         return null;   // macOS: verify-consumer runs in the logged-on GUI session (background windows, GPX_NO_ACTIVATE=1)
     }
 

@@ -37,19 +37,19 @@ static class X2Tests
         {
             if (OperatingSystem.IsLinux()) DisposeCancels();
         });
-        t.DisplayTest("executor/background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () =>
+        t.DesktopTest("executor/background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () =>
         {
             if (OperatingSystem.IsLinux()) Concurrency();
         });
-        t.DisplayTest("executor/awaiting background work inside Spawn resumes on the main thread with the result", () =>
+        t.DesktopTest("executor/awaiting background work inside Spawn resumes on the main thread with the result", () =>
         {
             if (OperatingSystem.IsLinux()) Marshal();
         });
-        t.DisplayTest("executor/releasing the owning entity cancels the task; the continuation never runs; the token reaches running background work", () =>
+        t.DesktopTest("executor/releasing the owning entity cancels the task; the continuation never runs; the token reaches running background work", () =>
         {
             if (OperatingSystem.IsLinux()) ReleaseCancels();
         });
-        t.DisplayTest("executor/timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () =>
+        t.DesktopTest("executor/timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () =>
         {
             if (OperatingSystem.IsLinux()) ExecutorTimers();
         });

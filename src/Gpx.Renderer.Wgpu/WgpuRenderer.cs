@@ -204,6 +204,28 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         _ => f,
     };
 
+    bool _waylandAlpha, _alphaSelectionDirty;
+    internal bool LastDrawPresented { get; private set; }
+
+    internal void SetWaylandAlpha(bool required)
+    {
+        if (_platformSurface.Kind != SurfaceKind.WaylandSurface || _waylandAlpha == required) return;
+        _waylandAlpha = required;
+        _alphaSelectionDirty = true;
+        _needsConfigure = true;
+    }
+
+    internal static WGPUCompositeAlphaMode SelectAlpha(ReadOnlySpan<WGPUCompositeAlphaMode> modes, bool transparentWayland)
+    {
+        if (transparentWayland)
+        {
+            if (modes.Contains(WGPUCompositeAlphaMode.Premultiplied)) return WGPUCompositeAlphaMode.Premultiplied;
+            if (modes.Contains(WGPUCompositeAlphaMode.Unpremultiplied)) return WGPUCompositeAlphaMode.Unpremultiplied;
+        }
+        if (modes.Contains(WGPUCompositeAlphaMode.Opaque)) return WGPUCompositeAlphaMode.Opaque;
+        return modes.IsEmpty ? WGPUCompositeAlphaMode.Auto : modes[0];
+    }
+
     void ChooseSurfaceConfig()
     {
         var caps = _backend!.GetCapabilities(_ctx.Adapter);
@@ -227,7 +249,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         _surfaceFormat = chosen;
         _viewFormat = Unorm(chosen);
         var alphas = caps.AlphaModes;
-        _alphaMode = alphas.Contains(WGPUCompositeAlphaMode.Opaque) ? WGPUCompositeAlphaMode.Opaque : alphas.Length > 0 ? alphas[0] : WGPUCompositeAlphaMode.Auto;
+        _alphaMode = SelectAlpha(alphas, _waylandAlpha);
         var modes = caps.PresentModes;
         _presentMode = modes.Contains(WGPUPresentMode.Fifo) || modes.Length == 0 ? WGPUPresentMode.Fifo : modes[0];
         _surfaceCopySrc = (caps.Usages & Usage.TextureCopySrc) != 0;
@@ -276,6 +298,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// is occluded). Not thread-safe: call from one thread per renderer (the window's main thread).</summary>
     public void Draw(Scene scene)
     {
+        LastDrawPresented = false;
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_ctx.DeviceLost)
         {
@@ -346,7 +369,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         long submitted = Stopwatch.GetTimestamp();
         LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
-        if (_backend!.Present() != WGPUStatus.Success) PresentErrors++;
+        LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
+        if (!LastDrawPresented) PresentErrors++;
         long presentTs = Stopwatch.GetTimestamp();
         if (resized)
         {

@@ -129,7 +129,7 @@ static class DesktopTests
                     Report.Add("desktop.portal.color_scheme", "no portal: " + e.Message);
                 }
             });
-            t.DisplayTest("appearance/platform Appearance follows the portal (or Light with a reason)", () =>
+            t.DesktopTest("appearance/platform Appearance follows the portal (or Light with a reason)", () =>
             {
                 using var p = new LinuxPlatform();
                 var a = p.Appearance;

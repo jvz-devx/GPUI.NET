@@ -50,7 +50,7 @@ static partial class AtspiTests
     static AccessibilityTree Tree() => new(Nodes(), 1);
 
     // ---- fakes ---------------------------------------------------------------------------------------------------------------------
-    sealed class FakeSource : IPlatformAccessibility
+    internal sealed class FakeSource : IPlatformAccessibility
     {
         bool _active;
         public int ActiveSets;

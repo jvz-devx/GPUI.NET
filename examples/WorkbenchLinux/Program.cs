@@ -23,6 +23,7 @@ public static class Program
             LinuxPlatform platform;
             try { platform = new LinuxPlatform(); }
             catch (Exception e) { ev.Fatal("LinuxPlatform()", e); return ev.Finish("platform failed"); }
+            using var ownedPlatform = platform;
             ev.Platform(platform);
 
             Application.New(platform).Run(cx =>
@@ -30,7 +31,7 @@ public static class Program
                 cx.BindKeys(WorkbenchKeys.Bindings());
 
                 var state = cx.New<WorkbenchState>(() => new WorkbenchState());
-                X11Window? native = null;
+                IPlatformWindow? native = null;
                 string RendererLabel()
                 {
                     if (native is null) return "";
@@ -39,9 +40,9 @@ public static class Program
                 }
 
                 var handle = cx.OpenWindow(
-                    new WindowOptions { Title = "Gpx Workbench (Linux, X11)", Bounds = new Bounds(80, 60, 1280, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
+                    new WindowOptions { Title = $"Gpx Workbench ({platform.Name})", Bounds = new Bounds(80, 60, 1280, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
                     (window, cx) => cx.New<WorkbenchView>(c => new WorkbenchView(state, RendererLabel, window, c)));
-                native = platform.OpenX11Windows[^1];
+                native = platform.LastOpenedPlatformWindow!;
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (ev.Enabled) LinuxEvidence.Start(ev, cx, handle, state, native);
             });

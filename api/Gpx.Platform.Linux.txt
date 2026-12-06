@@ -371,6 +371,7 @@ Gpx.Platform.Linux.LinuxPlatform
   property public Gpx.CursorStyle CursorStyle { get; }
   property public Gpx.IPlatformDispatcher Dispatcher { get; }
   property public Gpx.IPlatformTextSystem TextSystem { get; }
+  property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
   property public Gpx.Platform.Linux.Input.Ime.LinuxImeMode InputMethodMode { get; }
   property public Gpx.Platform.Linux.X11Window LastOpenedWindow { get; }
   property public Gpx.Platform.Linux.XcursorSettings CursorSettings { get; }

@@ -58,7 +58,7 @@ static class SystemTests
             Assert.Equal(1, XdgOpen.Run(new ProcessStartInfo("false") { UseShellExecute = false }));
             Assert.Null(XdgOpen.Run(new ProcessStartInfo("gpx-no-such-program-" + Environment.ProcessId) { UseShellExecute = false }));
         });
-        t.DisplayTest("open/OpenWithSystem on a live platform: App.OpenWithSystem → xdg-open <path> with this DISPLAY, off the UI thread (fake launcher)", () =>
+        t.DesktopTest("open/OpenWithSystem on a live platform: App.OpenWithSystem → xdg-open <path> with this DISPLAY, off the UI thread (fake launcher)", () =>
         {
             if (OperatingSystem.IsLinux()) LiveOpen();
         });
@@ -186,7 +186,7 @@ static class SystemTests
             Report.Add("power.system_bus.source", monitor.LastSource);
             Assert.True(monitor.LastSource.Contains("ActiveProfile=") || monitor.LastSource.StartsWith("no power-profiles-daemon", StringComparison.Ordinal), monitor.LastSource);
         });
-        t.DisplayTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated", () =>
+        t.DesktopTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated", () =>
         {
             if (OperatingSystem.IsLinux()) LivePower();
         });
@@ -199,11 +199,12 @@ static class SystemTests
         using var p = new LinuxPlatform();
         var calls = new List<(string File, string[] Args, string? Display, bool Main)>();
         p.SystemBusFactory = () => throw new IOException("test: no system bus"); // the App's power watch stays off the host's bus
-        p.OpenLauncher = psi => { lock (calls) calls.Add((psi.FileName, psi.ArgumentList.ToArray(), psi.Environment["DISPLAY"], p.Dispatcher.IsMainThread)); return 0; };
+        p.OpenLauncher = psi => { lock (calls) calls.Add((psi.FileName, psi.ArgumentList.ToArray(), psi.Environment.TryGetValue(p.Name == "linux-wayland" ? "WAYLAND_DISPLAY" : "DISPLAY", out var d) ? d : null, p.Dispatcher.IsMainThread)); return 0; };
         var app = Gpx.Application.New(p).App;
         app.OpenWithSystem("/tmp/gpx l4/ünïcode.txt");
         Assert.NotNull(p.LastOpenWithSystem);
-        Assert.True(p.LastOpenWithSystem!.Wait(5000), "launch finished");
+        Assert.True(p.RunUntil(() => p.LastOpenWithSystem!.IsCompleted, TimeSpan.FromSeconds(5)), "launch finished");
+        Assert.Equal(0, p.LastOpenWithSystem!.GetAwaiter().GetResult());
         Assert.Equal(1, calls.Count);
         Assert.Equal("xdg-open", calls[0].File);
         Assert.SequenceEqual(new[] { "/tmp/gpx l4/ünïcode.txt" }, calls[0].Args);

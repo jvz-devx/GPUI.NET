@@ -19,7 +19,52 @@ public sealed unsafe partial class LinuxPlatform
 
     /// <summary>Opens path with the user's default application: `xdg-open path` with DISPLAY of this connection, on a thread-pool thread
     /// (upstream: background executor). Failures are logged, not reported.</summary>
-    void IPlatform.OpenWithSystem(string path) => LastOpenWithSystem = XdgOpen.Launch(path, DisplayName, OpenLauncher);
+    void IPlatform.OpenWithSystem(string path)
+    {
+        if (Wayland == null) { LastOpenWithSystem = XdgOpen.Launch(path, DisplayName, OpenLauncher); return; }
+        var pending = new TaskCompletionSource<Task<int?>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        LastOpenWithSystem = pending.Task.Unwrap();
+        Wayland.Activation.RequestTokenForExternalLaunch(token =>
+            pending.SetResult(XdgOpen.Launch(path, null, OpenLauncher, DisplayName, token)));
+    }
+
+    void IPlatform.OpenUrl(string url)
+    {
+        if (Wayland == null) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ArgumentException("Expected an absolute URL.", nameof(url));
+        ((IPlatform)this).OpenWithSystem(url);
+    }
+
+    void IPlatform.RevealPath(string path)
+    {
+        if (Wayland == null) return;
+        var full = Path.GetFullPath(path);
+        ((IPlatform)this).OpenWithSystem(Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full);
+    }
+
+    KeyboardLayout IPlatform.KeyboardLayout => Wayland?.Seat.KeyboardLayout is {} name ? new(name, name) : new("", "");
+    void IPlatform.OnKeyboardLayoutChange(Action callback) => _onLayoutChanged.Add(callback);
+
+    ClipboardItem? IPlatform.ReadFromClipboard() => Wayland != null ? Wayland.Seat.Clipboard?.Read()
+        : ReadClipboardText() is {} text ? ClipboardItem.FromString(text) : null;
+    Task<ClipboardItem?> IPlatform.ReadFromClipboardAsync()
+    {
+        try { return Wayland?.Seat.Clipboard?.ReadAsync() ?? Task.FromResult(((IPlatform)this).ReadFromClipboard()); }
+        catch (Exception ex) { return Task.FromException<ClipboardItem?>(ex); }
+    }
+    void IPlatform.WriteToClipboard(ClipboardItem item)
+    {
+        if (Wayland != null) Wayland.Seat.Clipboard?.Write(item);
+        else if (item.Entries.Count == 0) WriteClipboardText("");
+        else if (item.CombinedString() is {} text) WriteClipboardText(text.Text);
+    }
+    ClipboardItem? IPlatform.ReadFromPrimary() => Wayland != null ? Wayland.Seat.Primary?.Read()
+        : ReadPrimaryText() is {} text ? ClipboardItem.FromString(text) : null;
+    void IPlatform.WriteToPrimary(ClipboardItem item)
+    {
+        if (Wayland != null) Wayland.Seat.Primary?.Write(item);
+        else if (item.CombinedString() is {} text) WritePrimaryText(text.Text);
+    }
 
     // ---- display changes -------------------------------------------------------------------------------------------------------
     readonly List<Action> _onDisplaysChanged = [];
@@ -37,7 +82,7 @@ public sealed unsafe partial class LinuxPlatform
     void IPlatform.OnDisplaysChanged(Action callback)
     {
         _onDisplaysChanged.Add(callback);
-        if (_randrEventBase < 0) _randrEventBase = X11Displays.SelectChangeNotify(Display);
+        if (Wayland == null && _randrEventBase < 0) _randrEventBase = X11Displays.SelectChangeNotify(Display);
     }
 
     /// <summary>Consumes RandR change events: marks the displays dirty (reported once after the current batch of X events).</summary>

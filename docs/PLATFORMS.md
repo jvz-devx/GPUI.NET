@@ -1,49 +1,33 @@
 # Platform support and evidence
 
-The public source at `0b2f999` contains the shared core, headless test platform and macOS desktop backend. Its seven macOS suites passed on Apple silicon under JIT and Native AOT. The Windows and Linux backends exist in the private development checkout. Each result below belongs to the revision that ran it. [Public source and verification record](https://github.com/jvz-devx/GPUI.NET/tree/0b2f9993c5cd4da3a8c1f48104921344b62d93d4).
+The public source at `0b2f999` contains the shared core, headless test platform and macOS desktop backend. Windows and Linux results below come from the private checkout. Candidate C3c combines the latest targeted runs with earlier full suites. [Public source](https://github.com/jvz-devx/GPUI.NET/tree/0b2f9993c5cd4da3a8c1f48104921344b62d93d4), [candidate ledger](parity/BLOCKERS-C3c.md).
 
-| Platform | Public desktop backend | Private backend and renderer | Private test host and scope |
-|---|---|---|---|
-| Windows | None | Win32, DirectWrite and wgpu on Direct3D 12 | Windows 11 VM. Full Windows suite under JIT and Native AOT on GO-2, an older snapshot. |
-| Linux | None | X11, fontconfig/FreeType and wgpu on Vulkan | Bare-metal workstation with GNOME, XWayland and Intel UHD 630. Selected Linux tests, portable suites and Workbench under JIT on C1 and C2. |
-| macOS | AppKit, CoreText and Metal, with optional wgpu on Metal | AppKit and the same two renderers | Apple silicon Mac. Full JIT suite on C1 and C2. Native AOT suites and example smoke tests on earlier snapshots. |
-
-## Windows
-
-On GO-2, the Win32 backend used the VM's hardware Direct3D 12 adapter. The interactive console session had a single 640 × 480 display. The Windows results below predate C1 and C2. [Windows host report](evidence/WINDOWS-HOST-20261206T110440Z.md).
-
-| Check on GO-2 | JIT | Native AOT |
+| Platform | Public desktop backend at the pin | Private JIT and Native AOT evidence |
 |---|---|---|
-| `Gpx.Windows.Tests`, interactive console, default renderer | 132 passed | 132 passed |
-| Same suite, service session 0 | 124 passed, 1 failed, 7 skipped | 124 passed, 1 failed, 7 skipped |
-| Workbench self-test in the console | 24 passed, 1 informational | 24 passed, 1 informational |
-
-The session 0 failure concerned a window larger than the available work area. The Workbench self-test used synthetic messages and a private clipboard. The run did not exercise a second display, a different GPU or a person using Narrator. [Win32 backend](WINDOWS-BACKEND.md).
-
-## Linux
-
-Workbench ran as an X11 client under GNOME's XWayland on an Intel UHD 630 with the Mesa Vulkan driver. Both snapshots used self-contained JIT binaries published on macOS. [C1 host report](evidence/LINUX-HOST-20261206T114705Z.md) · [C2 host report](evidence/LINUX-HOST-20261206T125420Z.md).
-
-| Check | C1 | C2 |
-|---|---|---|
-| Linux suite, one process per selected test | 154 passed, 1 intermittent failure, 4 skipped | 155 passed, 4 skipped |
-| Eight portable suites without a display | 781 passed, 25 skipped | 782 passed, 26 skipped |
-| Workbench renderer and frame checks | 18 passed | 18 passed |
-
-The per-test runs omitted 17 tests. C1's intermittent failure simulated a window-manager state change. On C2 that test returned before opening a window because the real window manager owned the state. The passing result leaves that behavior unverified. Linux Native AOT, real clipboard ownership, drag and drop, real portal dialogs and Orca remain unvalidated. There is no native Wayland backend. [X11 backend](LINUX-BACKEND.md).
+| macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal. Seven suites passed under JIT and Native AOT. | C3c passed eleven JIT suites. PM1 on C3 passed eleven AOT suites and 24 example launches across both renderers and runtimes. |
+| Windows x64 | None | a Windows test VM ran Win32, DirectWrite and wgpu on hardware DX12. WV5 passed KitGalleryWin and native movability under JIT and AOT. WV6 passed the C3c developer commands in Debug JIT. |
+| Linux x64 | None | a Linux desktop host ran the X11 backend under XWayland on Intel UHD 630 Vulkan in JIT and AOT. a Linux headless host supplied the scratch SDK, headless AOT and package consumer checks. Native Wayland is unsupported. |
 
 ## macOS
 
-The Apple silicon Mac ran AppKit windows with CoreText and both the built-in Metal and wgpu-on-Metal renderers. The public verification record includes seven suites under JIT and Native AOT, Native AOT builds of 12 example apps, and example self-tests with synthetic AppKit input. [Public verification record](https://github.com/jvz-devx/GPUI.NET/blob/0b2f9993c5cd4da3a8c1f48104921344b62d93d4/README.md).
+C3c `./gx test` on Apple silicon recorded 1,167 passes, zero failures and 163 skips across eleven suites. The broader PM1 run on C3 passed 68 automated gates. Its eleven Native AOT suites recorded 1,166 passes, zero failures and 161 skips. Render passed 172/172 in three launches. Six desktop examples passed in both JIT and AOT on Metal and wgpu. Two builds produced the same ten packages and two fresh package consumers passed. Intel Macs, physical titlebar dragging, minimize, actual Space animation and Dock/menu-bar changes remain unverified. [PM1 report](evidence/MAC-HOST-20261206T143427Z.md), [EC3c raw evidence index](evidence/INDEX.md).
 
-| Private check | Revision | Result |
-|---|---|---|
-| Full JIT suite, `./gx test` | C1 and C2 | No suite failed. Windows and Linux suites ran their portable cases and skipped host-specific tests. |
-| Full Native AOT suites | Before C1 | Three runs passed, with 12 AOT publishes and zero IL warnings. |
-| Counter, Showcase, KitGallery, Workbench, Board and StyleGallery | Before C1 | All six passed JIT self-tests and packaged Native AOT smoke tests with both renderers. |
+## Windows
 
-The evidence index records the C1 JIT run (`EC1/gx-test`), repeated Native AOT suites (`EQ/aot-x3`) and smoke tests (`EK1/aot-smoke`). Native AOT and the full smoke sweep have no single run on C1 or C2 here. Intel Macs and VoiceOver remain unvalidated. [Evidence index](evidence/INDEX.md) · [C1 blocker analysis](parity/BLOCKERS-C1.md).
+On a Windows test VM, eight Windows configurations and sixteen portable suite runs finished without failures on C3. WorkbenchWin passed 26/26 under JIT and Native AOT and both clean package consumers passed 44/44. WV5 on C3b verified KitGalleryWin 25/25 in both modes on a 640×480 display with a 644×461 DX12 client. Its hidden-window test verified that Windows posts a caption drag only for a movable HWND, 1/1 in each mode. [C3 Windows report](evidence/WINDOWS-HOST-20261206T143425Z.md), [WV5 report](evidence/WINDOWS-HOST-20261206T153831Z.md).
 
-## Limits shared by all three platforms
+WV5 exposed a Windows CRLF mismatch in the Debug JIT hot-reload hints test. WV6 on C3c ran `gx.cmd` in session 0 under default Restricted PowerShell. Doctor, twelve clean builds with zero warnings and errors, and the exact Core actionable-errors and DevTools hot-reload tests passed. The staged offline build used `DisableTransitiveFrameworkReferenceDownloads=true`. [WV6 report](evidence/WINDOWS-HOST-20261206T161534Z.md).
 
-No run validated a screen reader, a real input method (IME), physical keyboard or mouse use, or a change in display scale or DPI. The project has made no release and implements only part of GPUI. [Feature coverage](parity/ACCEPTANCE.md) · [Quickstart](QUICKSTART.md).
+## Linux
+
+| Private host and runtime | Result |
+|---|---|
+| a Linux desktop host, XWayland JIT | LX4 on C3 reached 193 passes and two skips individually and grouped after six focus-fixture retries. Its eight portable suites recorded 786/0/26. WorkbenchLinux passed 18/18. KitGalleryLinux passed 23 steps with two omissions. LX5 on C3b added both X11 icon checks, including independent readback of `_NET_WM_ICON`. |
+| a Linux desktop host, XWayland Native AOT | LXAOT2 on C3b ran the Linux suite and all eight portable suites. Linux recorded 195/0/2 individually and grouped, with 17 IDs excluded. The portable suites recorded 786/0/26. WorkbenchLinux passed 18/18, KitGalleryLinux passed 23 steps with two omissions at 1120×820, and the packages-only consumer passed 7/7 headless and 3/3 window checks on Intel UHD 630 Vulkan. |
+| a Linux headless host, headless | LXAOT1 on C3b published eleven targets with scratch SDK 11.0.100 and zero IL/AOT warnings. With the display unset and the software renderer selected, seven headless AOT runs recorded 624/0/1. D7 passed doctor, twelve clean builds and both exact Debug JIT cases. The stock package verifier's clean PATH hid NixOS clang and gcc. With the installed tools exposed under its scratch SDK path, two fresh N3 consumers each passed 37 checks and skipped four desktop checks. |
+
+LX4 and LXAOT2 loaded existing Nix store versions of librsvg, libwebp, HarfBuzz, FriBidi and ICU 78 through process-local overrides. Neither run installed software on the workstation. The gallery omitted desktop clipboard and native accessibility export in both runtimes. The 17 excluded Linux IDs, private Xvfb, ABI probe with X11 headers, xdotool, real WM state changes, XDND, CLIPBOARD/PRIMARY ownership and live AT-SPI registry embedding remain unverified. [LX4 JIT](evidence/LINUX-HOST-20261206T143430Z.md), [LX5 icon](evidence/LINUX-HOST-20261206T153849Z.md), [VPS SDK and consumers](evidence/LINUX-VPS-AOT-20261206T154830Z.md), [workstation Native AOT](evidence/LINUX-HOST-AOT-20261206T160224Z.md).
+
+## Manual checks
+
+VoiceOver, Narrator and Orca sessions, live IME and candidate selection, real open/save panels, physical keyboard and mouse input, and alternate physical display scale or DPI remain unverified. [Feature acceptance](parity/ACCEPTANCE.md), [remaining blockers](parity/BLOCKERS-C3c.md).

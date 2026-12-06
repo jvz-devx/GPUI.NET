@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- WorkbenchLinux (owner: lane LX1): Linux launcher for the Workbench sample. Compiles Workbench's platform-neutral sources (state,
-       view, surface panel, WGSL GPU renderer, WebGPU binding, WorkbenchKeys) against Gpx.Platform.Linux (X11 only; under a Wayland
-       session it runs through XWayland, there is no Gpx Wayland backend) + Gpx.Renderer.Wgpu (Vulkan) with the labelled CPU fallback.
+       view, surface panel, WGSL GPU renderer, WebGPU binding, WorkbenchKeys) against Gpx.Platform.Linux (native Wayland or X11) + Gpx.Renderer.Wgpu (Vulkan) with the labelled CPU fallback.
        Provenance: started from the a Linux desktop host launcher of the settled Linux lanes (scratch 2dbc2d94 examples/WorkbenchLinux, as
        patched in edad3d75: LinuxEvidence.cs); LX1 switched the bindings to WorkbenchKeys (secondary-) and made it an in-tree example.
        Mac-only Workbench files are not compiled (Program.cs, WorkbenchSelfTest.cs, MetalShaderRenderer.cs, Shared/SelfTestRunner.cs).

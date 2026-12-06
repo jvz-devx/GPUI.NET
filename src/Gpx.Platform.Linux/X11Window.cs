@@ -171,11 +171,7 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void CreateRenderer()
     {
-        var choice = Renderers.EnvironmentOverride?.ToLowerInvariant() ?? _options.Renderer switch
-        {
-            RendererPreference.Wgpu => "wgpu", RendererPreference.Metal => "metal", RendererPreference.Direct3D11 => "d3d11",
-            RendererPreference.CoreGraphics => "software", _ => "auto",
-        };
+        var choice = LinuxPlatform.RendererChoice(_options);
         string? reason = null;
         if (choice is "auto" or "wgpu")
         {

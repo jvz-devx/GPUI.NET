@@ -99,6 +99,11 @@ public sealed unsafe partial class WgpuRenderer
             Block("surface capabilities unavailable (wgpuSurfaceGetCapabilities failed or listed no formats)");
             return false;
         }
+        if (_alphaSelectionDirty)
+        {
+            _alphaMode = SelectAlpha(caps.AlphaModes, _waylandAlpha);
+            _alphaSelectionDirty = false;
+        }
         if (ConfigProblem(caps) is not null)
         {
             ChooseFrom(caps);

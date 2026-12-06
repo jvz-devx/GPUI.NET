@@ -17,7 +17,7 @@ for (int i = 0; i < args.Length; i++)
 Renderers.Register(new WgpuRendererFactory());
 var env = Report.EnvironmentJson();
 Console.WriteLine("env: " + env);
-if (envJson is not null) File.WriteAllText(envJson, env);
+
 Console.WriteLine("renderer override (GPX_RENDERER): " + (Renderers.EnvironmentOverride ?? "-"));
 int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     LinuxImagingTests.Register, PortableTests.Register, AbiTests.Register, TextTests.Register, BidiTests.Register, X11Tests.Register, X11ExtTests.Register, AppTests.Register, WgpuTests.Register,
@@ -25,7 +25,11 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     ImeTests.Register, X11ComposeTests.Register, X11WindowKindTests.Register,
     AtspiTests.Register, // lane L2 (AT-SPI)
     PopupTests.Register, // lane C4 (G13)
-    SystemTests.Register, X2Tests.Register); // lane L4
+    SystemTests.Register, X2Tests.Register, // lane L4
+    WaylandCoreTests.Register, // lane WL1
+    WaylandWindowTests.Register, // lane WL2
+    WaylandInputTests.Register, // lane WL3
+    WaylandIntegrationTests.Register);
 if (OperatingSystem.IsLinux())
 {
     // Which shared objects this process actually mapped: proves no JIT runtime (libcoreclr/libclrjit) in Native AOT builds and
@@ -35,5 +39,6 @@ if (OperatingSystem.IsLinux())
     Report.Add("process.mapped_libs", string.Join(" ", libs));
     Report.Add("process.jit_runtime_mapped", libs.Any(l => l.StartsWith("libcoreclr") || l.StartsWith("libclrjit")));
 }
+if (envJson is not null) File.WriteAllText(envJson, Report.EnvironmentJson());
 Report.Flush();
 return code;

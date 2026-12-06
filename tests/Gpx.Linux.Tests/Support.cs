@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text;
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Wayland;
+using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
@@ -10,7 +12,8 @@ namespace Gpx.Linux.Tests;
 static class Env
 {
     public static bool IsLinux => OperatingSystem.IsLinux();
-    public static bool HasDisplay => IsLinux && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"));
+    public static bool HasDisplay => OperatingSystem.IsLinux() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))
+        && LinuxBackendSelection.Select(Environment.GetEnvironmentVariable, () => WaylandNative.IsAvailable) == LinuxBackend.X11;
     public static bool HasXdotool => IsLinux && Which("xdotool") is not null;
     /// <summary>The display is a known Xvfb with the configuration the exact display asserts expect (scripts/linux: 1280x1024 screen 0,
     /// GPX_TEST_X_SCREENS screens, no window manager). GPX_TEST_XVFB=1 / 0 says so explicitly; unset, a display started by xvfb-run
@@ -30,6 +33,15 @@ static class Env
     }
     public static void LinuxTest(this TestRegistry t, string name, Action body)
     { if (IsLinux) t.Test(name, body); else t.Skip(name, "Linux only"); }
+    public static void DesktopTest(this TestRegistry t, string name, Action body)
+    {
+        if (!OperatingSystem.IsLinux()) { t.Skip(name, "Linux only"); return; }
+        bool wayland = !string.Equals(Environment.GetEnvironmentVariable("GPX_LINUX_BACKEND"), "x11", StringComparison.OrdinalIgnoreCase)
+            && (LinuxBackendSelection.TrySocket(Environment.GetEnvironmentVariable("WAYLAND_SOCKET"), out _) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))) && WaylandNative.IsAvailable;
+        if (wayland || HasDisplay) t.Test(name, body);
+        else t.Skip(name, "requires Wayland or X11");
+    }
     public static void DisplayTest(this TestRegistry t, string name, Action body)
     {
         if (!IsLinux) t.Skip(name, "Linux only");

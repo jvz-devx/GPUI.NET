@@ -87,7 +87,7 @@ static class WgpuTests
         });
         t.Test("X11 window Vulkan surface presents through Xvfb", () =>
         {
-            if (!Env.HasDisplay) throw new AssertionException("no DISPLAY");
+            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
             if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → window uses it; skipping surface asserts)"); return; }
             using var p = new LinuxPlatform();
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -122,7 +122,7 @@ static class WgpuTests
         // The app test's GPU-target step only proves INativeSurfaceHost is reachable (TryCreateNativeTarget); it does not draw on the GPU.
         t.Test("X11 wgpu window forwards SurfaceHost (DX13): upload, new generation, resize", () =>
         {
-            if (!Env.HasDisplay) throw new AssertionException("no DISPLAY");
+            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
             if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → skipping)"); return; }
             using var p = new LinuxPlatform();
             var w = p.OpenX11Window(new WindowOptions { Title = "gpx-wgpu-surfacehost", Bounds = new Bounds(40, 40, 300, 180), Renderer = RendererPreference.Wgpu });
@@ -174,7 +174,7 @@ static class WgpuTests
         });
         t.Test("X11 software-fallback window has no SurfaceHost (core reports Unsupported)", () =>
         {
-            if (!Env.HasDisplay) throw new AssertionException("no DISPLAY");
+            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
             if (Renderers.EnvironmentOverride is { } o && o != "software") { Console.WriteLine("  (GPX_RENDERER=" + o + " → skipping)"); return; }
             using var p = new LinuxPlatform();
             using var w = p.OpenX11Window(new WindowOptions { Title = "gpx-sw-surfacehost", Bounds = new Bounds(40, 40, 120, 80), Renderer = RendererPreference.CoreGraphics });
@@ -183,7 +183,7 @@ static class WgpuTests
         });
         t.Test("X11 app: SurfaceSource CPU frame, native GPU target and resize through the wgpu SurfaceHost", () =>
         {
-            if (!Env.HasDisplay) throw new AssertionException("no DISPLAY");
+            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
             if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → skipping)"); return; }
             var failures = new List<string>();
             var platform = new LinuxPlatform();
@@ -249,7 +249,7 @@ static class WgpuTests
         });
         t.Test("X11 wgpu windows open/close cycles", () =>
         {
-            if (!Env.HasDisplay) throw new AssertionException("no DISPLAY");
+            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
             if (Renderers.EnvironmentOverride is { } o && o != "wgpu") return;
             using var p = new LinuxPlatform();
             for (int i = 0; i < 4; i++)

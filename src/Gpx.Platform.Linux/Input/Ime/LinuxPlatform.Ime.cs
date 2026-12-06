@@ -11,7 +11,7 @@ public sealed partial class LinuxPlatform
 
     /// <summary>The input-method path in use and its state, e.g. "xim @server=ibus: ready (style 0x402, COMPOUND_TEXT)",
     /// "ibus (private bus, …): ready", "off (GPX_LINUX_IME=off)" or "none: &lt;why&gt;" (then typed text comes from the keymap only).</summary>
-    public string InputMethod => Ime?.Description ?? "none: input method setup failed";
+    public string InputMethod => Wayland != null ? (Wayland.Connection.Globals.HasTextInputV3 ? "zwp_text_input_v3" : "keymap") : Ime?.Description ?? "none: input method setup failed";
     /// <summary>The GPX_LINUX_IME mode this platform was created with.</summary>
     public LinuxImeMode InputMethodMode => Ime?.Mode ?? LinuxImeMode.Off;
 

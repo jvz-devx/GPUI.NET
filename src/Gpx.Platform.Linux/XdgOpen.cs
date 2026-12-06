@@ -15,19 +15,26 @@ internal static class XdgOpen
 
     /// <summary>The process to start: xdg-open with the path as its only argument (no shell, no quoting), stdio inherited as upstream,
     /// and DISPLAY set to the X display this platform is connected to (upstream applies the connection's graphical environment).</summary>
-    public static ProcessStartInfo StartInfo(string path, string? x11Display)
+    public static ProcessStartInfo StartInfo(string path, string? x11Display, string? waylandDisplay = null, string? activationToken = null)
     {
         var psi = new ProcessStartInfo(Program) { UseShellExecute = false };
         psi.ArgumentList.Add(path);
         if (!string.IsNullOrEmpty(x11Display)) psi.Environment["DISPLAY"] = x11Display;
+        if (waylandDisplay != null)
+        {
+            psi.Environment.Remove("WAYLAND_SOCKET");
+            psi.Environment.Remove("XDG_ACTIVATION_TOKEN");
+            if (waylandDisplay.Length > 0) psi.Environment["WAYLAND_DISPLAY"] = waylandDisplay;
+            if (activationToken != null) psi.Environment["XDG_ACTIVATION_TOKEN"] = activationToken;
+        }
         return psi;
     }
 
     /// <summary>Runs launcher with StartInfo(path, x11Display) on a thread-pool thread (upstream: background executor; the UI thread never
     /// waits for xdg-open). The task gives the exit code, or null when the program could not run; exceptions are logged, never thrown.</summary>
-    public static Task<int?> Launch(string path, string? x11Display, Func<ProcessStartInfo, int?> launcher)
+    public static Task<int?> Launch(string path, string? x11Display, Func<ProcessStartInfo, int?> launcher, string? waylandDisplay = null, string? activationToken = null)
     {
-        var psi = StartInfo(path, x11Display);
+        var psi = StartInfo(path, x11Display, waylandDisplay, activationToken);
         return Task.Run(() =>
         {
             try { return launcher(psi); }
