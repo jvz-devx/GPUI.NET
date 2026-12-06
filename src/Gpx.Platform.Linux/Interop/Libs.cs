@@ -40,9 +40,9 @@ internal static unsafe partial class X
 {
     const string Lib = "libX11.so.6";
     // event types (X.h)
-    public const int KeyPress = 2, KeyRelease = 3, ButtonPress = 4, ButtonRelease = 5, MotionNotify = 6, EnterNotify = 7, LeaveNotify = 8,
+    public const int KeyPress = XEvent.KeyPress, KeyRelease = 3, ButtonPress = XEvent.ButtonPress, ButtonRelease = 5, MotionNotify = 6, EnterNotify = 7, LeaveNotify = 8,
         FocusIn = 9, FocusOut = 10, Expose = 12, DestroyNotify = 17, UnmapNotify = 18, MapNotify = 19, ConfigureNotify = 22,
-        PropertyNotify = 28, SelectionClear = 29, SelectionRequest = 30, SelectionNotify = 31, ClientMessage = 33, MappingNotify = 34;
+        PropertyNotify = 28, SelectionClear = 29, SelectionRequest = 30, SelectionNotify = 31, ClientMessage = XEvent.ClientMessageType, MappingNotify = 34;
     // event masks
     public const long KeyPressMask = 1L << 0, KeyReleaseMask = 1L << 1, ButtonPressMask = 1L << 2, ButtonReleaseMask = 1L << 3,
         EnterWindowMask = 1L << 4, LeaveWindowMask = 1L << 5, PointerMotionMask = 1L << 6, ExposureMask = 1L << 15,
@@ -238,7 +238,7 @@ internal static unsafe partial class XI
 {
     const string Lib = "libXi.so.6";
     public const int XIAllDevices = 0, XIAllMasterDevices = 1;
-    public const int XI_DeviceChanged = 1, XI_ButtonPress = 4, XI_ButtonRelease = 5, XI_Motion = 6, XI_Enter = 7, XI_Leave = 8, XI_HierarchyChanged = 11;
+    public const int XI_DeviceChanged = 1, XI_ButtonPress = XEvent.DeviceButtonPress, XI_ButtonRelease = 5, XI_Motion = 6, XI_Enter = 7, XI_Leave = 8, XI_HierarchyChanged = 11;
     public const int XIMasterPointer = 1, XIMasterKeyboard = 2, XISlavePointer = 3, XISlaveKeyboard = 4, XIFloatingSlave = 5;
     public const int XIValuatorClass = 2, XIScrollClass = 3;
     public const int XIScrollTypeVertical = 1, XIScrollTypeHorizontal = 2;

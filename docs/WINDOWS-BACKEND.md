@@ -81,7 +81,7 @@ records why in `RendererFallbackReason` and `RendererInfo.Driver`; `RendererInfo
 | display.rs, platform.rs (open_url, reveal_path, keyboard_layout, appearance), events.rs (WM_SETTINGCHANGE, WM_INPUTLANGCHANGE), window.rs (toggle_fullscreen, dark title bar) | WindowsPlatform.System.cs, WindowsWindow.System.cs | displays, appearance, keyboard layout, shell, screen position, fullscreen |
 
 ## 5. The test VM and what can be measured there
-The Windows test VM has Intel graphics and a 640×480 desktop. The interactive console and session 0 exercise different Win32 behavior.
+On C4d, `EnumDisplaySettingsW` exposed one console mode at 640×480, 32 bpp and 64 Hz. The desktop used 96 DPI and a 640×432 work area. Index 1 returned false in both readings. The run stopped before a mode switch. WorkbenchWin, KitGalleryWin and the focused Windows tests still need JIT and Native AOT runs on a GPU-backed desktop larger than 640×480. The interactive console and session 0 exercise different Win32 behavior.
 
 Test lanes (every result says which lane produced it):
 | Lane | How | Can show | Cannot show |

@@ -20,6 +20,7 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
     readonly List<Action> _onQuit = [], _onReopen = [];
     internal readonly Dictionary<nint, X11Window> Windows = new();
     internal X11Window? KeyboardFocusedWindow { get; set; }
+    internal uint LastX11PressTime { get; private set; }
     readonly X11CursorCache? _cursorCache;
     internal WaylandBackend? Wayland { get; }
     readonly List<Action> _onLayoutChanged = [];
@@ -271,7 +272,11 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
                 case XI.XI_HierarchyChanged: xi.RefreshDevices(); xi.Scroll.ResetAll(); break;
                 case XI.XI_DeviceChanged: xi.RefreshDevices(); xi.Scroll.Reset(*(int*)(data + XOff.XIDev_sourceid)); break;
                 case XI.XI_ButtonPress or XI.XI_ButtonRelease or XI.XI_Motion:
-                    if (Windows.TryGetValue(*(nint*)(data + XOff.XIDev_event), out var w)) w.HandleXI2(evtype, data);
+                    if (Windows.TryGetValue(*(nint*)(data + XOff.XIDev_event), out var w))
+                    {
+                        if (!ev->SendEvent) RecordX11Press(w, X11Activation.DevicePressTime(evtype, data));
+                        w.HandleXI2(evtype, data);
+                    }
                     break;
                 case XI.XI_Enter or XI.XI_Leave:
                     if (Windows.TryGetValue(*(nint*)(data + XOff.XIEnter_event), out var w2)) w2.HandleXI2(evtype, data);
@@ -287,8 +292,21 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
         if (HandleRandR(ref ev)) return; // lane L4: RandR change notifications (LinuxPlatform.System.cs)
         if (Ime is { } ime && ime.HandleXEvent(ref ev)) return; // lane L3 IME hook: XIM transport windows
         if (win == Clipboard.Window) { Clipboard.Handle(ref ev); return; }
-        if (Windows.TryGetValue(win, out var w)) w.Handle(ref ev);
+        if (Windows.TryGetValue(win, out var w))
+        {
+            RecordX11Press(w, X11Activation.CorePressTime(ref ev));
+            w.Handle(ref ev);
+        }
         else if (ev.Type == X.MappingNotify) { /* keymap changes: xkbcommon state is per event; nothing cached here */ }
+    }
+
+    void RecordX11Press(X11Window window, uint time)
+    {
+        if (time == 0 || window.IsBlocked) return;
+        LastX11PressTime = time;
+        nuint value = time;
+        X.XChangeProperty(Display, window.XWindow, Atoms.NET_WM_USER_TIME, X.XA_CARDINAL, 32,
+            X.PropModeReplace, (byte*)&value, 1);
     }
 
     void DeliverFrames()
@@ -312,7 +330,7 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
     }
 
     internal bool IsQuitting => _quitting;
-    /// <summary>Raises and focuses the first open window (X11 has no application-level activation; ignoringOtherApps has no effect).</summary>
+    /// <summary>Requests activation of an open window. The window manager or compositor decides whether to focus it.</summary>
     public void Activate(bool ignoringOtherApps) { if (Wayland is {} wl) { wl.LastOpened?.Activate(); return; } foreach (var w in Windows.Values) { w.Activate(); break; } }
     /// <summary>Minimizes (iconifies) every open window; X11 has no application-wide hide.</summary>
     public void Hide() { if (Wayland is {} wl) { wl.Hide(); return; } foreach (var w in Windows.Values) w.Minimize(); }
@@ -413,11 +431,13 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
 [SupportedOSPlatform("linux")]
 internal sealed class X11Atoms
 {
-    public readonly nint NET_WM_ICON;
+    public readonly nint NET_WM_ICON, NET_ACTIVE_WINDOW, NET_WM_USER_TIME;
     public readonly nint WM_PROTOCOLS, WM_DELETE_WINDOW, NET_WM_NAME, UTF8_STRING, CLIPBOARD, TARGETS, TEXT, GPX_SELECTION, NET_WM_STATE,
         NET_WM_STATE_FULLSCREEN, NET_WM_STATE_MAXIMIZED_VERT, NET_WM_STATE_MAXIMIZED_HORZ, NET_WM_PID, INCR, WM_STATE, WM_CHANGE_STATE, NET_WM_STATE_HIDDEN;
     public X11Atoms(nint d)
     {
+        NET_ACTIVE_WINDOW = X.Atom(d, "_NET_ACTIVE_WINDOW");
+        NET_WM_USER_TIME = X.Atom(d, "_NET_WM_USER_TIME");
         NET_WM_ICON = X.Atom(d, "_NET_WM_ICON");
         WM_PROTOCOLS = X.Atom(d, "WM_PROTOCOLS"); WM_DELETE_WINDOW = X.Atom(d, "WM_DELETE_WINDOW"); NET_WM_NAME = X.Atom(d, "_NET_WM_NAME");
         UTF8_STRING = X.Atom(d, "UTF8_STRING"); CLIPBOARD = X.Atom(d, "CLIPBOARD"); TARGETS = X.Atom(d, "TARGETS"); TEXT = X.Atom(d, "TEXT");

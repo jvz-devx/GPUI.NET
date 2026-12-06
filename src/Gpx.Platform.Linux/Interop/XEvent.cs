@@ -8,6 +8,23 @@ namespace Gpx.Platform.Linux.Interop;
 internal unsafe struct XEvent
 {
     fixed byte _data[192];
+    internal const int KeyPress = 2, ButtonPress = 4, ClientMessageType = 33;
+    internal const int DeviceButtonPress = 4; // XInput2
+
+    internal static XEvent ClientMessage(nint window, nint type, nint first, nint second, nint third, nint fourth)
+    {
+        XEvent ev = default;
+        ev.SetI32(XOff.Any_type, ClientMessageType);
+        ev.SetPtr(XOff.Any_window, window);
+        ev.SetPtr(XOff.Client_message_type, type);
+        ev.SetI32(XOff.Client_format, 32);
+        ev.SetPtr(XOff.Client_data, first);
+        ev.SetPtr(XOff.Client_data + 8, second);
+        ev.SetPtr(XOff.Client_data + 16, third);
+        ev.SetPtr(XOff.Client_data + 24, fourth);
+        return ev;
+    }
+
     public int Type { get { fixed (byte* p = _data) return *(int*)p; } }
     public bool SendEvent { get { fixed (byte* p = _data) return *(int*)(p + XOff.Any_send_event) != 0; } }
     public nint Window { get { fixed (byte* p = _data) return *(nint*)(p + XOff.Any_window); } }
@@ -53,7 +70,7 @@ internal static class XOff
     public const int OS2_version = 0, OS2_sxHeight = 120, OS2_sCapHeight = 122;
     // ---- agent L2: XInput2 (XInput2.h), generic event cookie (Xlib.h), RandR 1.5 (Xrandr.h)
     public const int Cookie_extension = 32, Cookie_evtype = 36, Cookie_data = 48, XGenericEventCookie_size = 56;
-    public const int XIDev_deviceid = 48, XIDev_sourceid = 52, XIDev_detail = 56, XIDev_event = 72, XIDev_root_x = 88, XIDev_root_y = 96,
+    public const int XIDev_time = 40, XIDev_deviceid = 48, XIDev_sourceid = 52, XIDev_detail = 56, XIDev_event = 72, XIDev_root_x = 88, XIDev_root_y = 96,
         XIDev_event_x = 104, XIDev_event_y = 112, XIDev_flags = 120, XIDev_buttons = 128, XIDev_valuators = 144, XIDev_mods = 168, XIDeviceEvent_size = 200;
     public const int XIButtonState_mask_len = 0, XIButtonState_mask = 8, XIValuatorState_mask_len = 0, XIValuatorState_mask = 8, XIValuatorState_values = 16;
     public const int XIModifierState_effective = 12;
@@ -105,7 +122,7 @@ internal static class XOff
         // agent L2
         ("size XGenericEventCookie", XGenericEventCookie_size), ("off XGenericEventCookie.extension", Cookie_extension), ("off XGenericEventCookie.evtype", Cookie_evtype),
         ("off XGenericEventCookie.data", Cookie_data),
-        ("size XIDeviceEvent", XIDeviceEvent_size), ("off XIDeviceEvent.deviceid", XIDev_deviceid), ("off XIDeviceEvent.sourceid", XIDev_sourceid),
+        ("size XIDeviceEvent", XIDeviceEvent_size), ("off XIDeviceEvent.time", XIDev_time), ("off XIDeviceEvent.deviceid", XIDev_deviceid), ("off XIDeviceEvent.sourceid", XIDev_sourceid),
         ("off XIDeviceEvent.detail", XIDev_detail), ("off XIDeviceEvent.event", XIDev_event), ("off XIDeviceEvent.root_x", XIDev_root_x), ("off XIDeviceEvent.root_y", XIDev_root_y),
         ("off XIDeviceEvent.event_x", XIDev_event_x), ("off XIDeviceEvent.event_y", XIDev_event_y), ("off XIDeviceEvent.flags", XIDev_flags),
         ("off XIDeviceEvent.buttons", XIDev_buttons), ("off XIDeviceEvent.valuators", XIDev_valuators), ("off XIDeviceEvent.mods", XIDev_mods),

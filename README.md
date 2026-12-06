@@ -12,18 +12,20 @@ upstream API or file they mirror.
 
 GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
 
-| Platform | Desktop backend in the public checkout at `fb127774` | Private validation of unreleased snapshots |
+| Platform | Desktop backend in the public checkout at `96bc9538` | Private validation of unreleased snapshots |
 |---|---|---|
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal | Apple silicon ran JIT and Native AOT suites. Six examples ran with both renderers in both modes. |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 | On a Windows 11 VM with Intel graphics, Workbench passed 26/26 and KitGallery passed 25/25 in both JIT and Native AOT. |
 | Linux x64, X11 | X11 with wgpu on Vulkan or CPU rendering | Workbench passed 18/18 in JIT and Native AOT under XWayland on Intel UHD 630 Vulkan. Separate Xvfb tests exercised software rendering. |
 | Linux x64, native Wayland | Wayland with wgpu on Vulkan or shared-memory CPU rendering | On bare-metal GNOME Shell 50.4 / Mutter 50.5 with Intel UHD 630 Vulkan and `DISPLAY` unset, both JIT and Native AOT presented frames. Native AOT Workbench passed 14/14 and the gallery passed all 23 executed steps. |
 
-The private C4d snapshot meets 84 of 95 required feature rows. On C4c, asynchronously decoded images and tinted SVGs produced the expected window pixels on native Wayland and X11 in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Eleven feature rows still need operator, permission or hardware checks, including a physical pointer-enter on Mutter.
+The private C4e snapshot meets 85 of 95 required feature rows. On C4c, asynchronously decoded images and tinted SVGs produced the expected window pixels on native Wayland and X11 in JIT and Native AOT. On Wayland, `DISPLAY` was unset and the window used no X11 connection. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry mapped `libX11.so.6`. The separate zero-libX11 check failed in all four Wayland processes rendering SVG. Ten feature rows still need operator, permission or hardware checks, including a physical pointer-enter on Mutter.
 
-Windows verified real Open and Save accept/cancel in JIT and Native AOT on C4c. UIA callbacks reached a named button while Narrator ran. Independent clients read live AT-SPI trees on X11 and native Wayland, and Orca inspected the X11 app, frame and button. X11 exercised live IBus and XIM. On C4d a second X11 client verified the application and decoration hints in both runtimes. Mutter still reported the window as iconified after unsolicited activation.
+Windows verified Open and Save acceptance and cancellation in JIT and Native AOT. The console exposed one 640×480 mode. A larger desktop and Windows CJK input remain untested. On macOS, eleven C4e JIT suites recorded 1,201 passes, no failures and 183 skips.
 
-Operator checks remain for physical Linux input, Wayland clipboard and PRIMARY exchange, file-manager drops, Linux portal and macOS file panels, live CJK candidate selection, screen-reader speech, mixed-DPI displays and macOS Space, Dock and titlebar interactions.
+In private headless sessions, X11/Anthy committed 日本 and native Wayland/Fcitx5 committed 你好. Both kept the committed text after a second composition was cancelled. On headless Sway, Orca inspected the application, frame, button and text entry. The X11 desktop had already passed its scoped Orca check. Sway also exchanged both clipboard selections with independent clients. On Xvfb, the C4e activation request carried the X server's press time. The earlier unsolicited restore on Mutter failed with exit 5.
+
+On bare-metal Mutter, physical input, gesture-based restore, desktop clipboard exchange, file-manager drops and portal dialogs still need an operator. Visible CJK candidate placement and screen-reader speech remain open. The five active-Mac checks cover window behavior, candidate placement, file panels, VoiceOver and mixed-DPI displays.
 
 ## Repository layout
 

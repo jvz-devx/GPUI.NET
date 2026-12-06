@@ -23,6 +23,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     IRenderer? _renderer;
     IPlatformInputHandler? _inputHandler;
     int _devW, _devH;
+    XEvent? _activationOnMap;
     bool _active, _mapped, _closed, _disposed, _wantFocus, _fullscreen;
     Point _mouse;
     Modifiers _mods;
@@ -371,19 +372,21 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>The title last set with <see cref="SetTitle"/>.</summary>
     public string Title { get; private set; } = "";
 
-    /// <summary>Asks the window manager to restore an iconified window. Otherwise raises and focuses the window once mapped.</summary>
+    /// <summary>Requests activation from the window manager and maps the window if iconified.</summary>
     public void Activate()
     {
-        if (_minimized)
+        if (_closed) return;
+        var request = X11Activation.Request(XWindow, _p.Atoms.NET_ACTIVE_WINDOW, _p.LastX11PressTime,
+            _p.KeyboardFocusedWindow?.XWindow ?? 0);
+        _wantFocus = false;
+        if (_minimized) X.XMapWindow(_p.Display, XWindow);
+        else if (!_mapped)
         {
-            X.XMapWindow(_p.Display, XWindow);
-            SendRootMessage(X.Atom(_p.Display, "_NET_ACTIVE_WINDOW"), 1, X.CurrentTime, 0, 0);
+            _activationOnMap = request;
             return;
         }
-        X.XRaiseWindow(_p.Display, XWindow);
-        if (_mapped) X.XSetInputFocus(_p.Display, XWindow, 2 /*RevertToParent*/, X.CurrentTime);
-        else _wantFocus = true;
-        X.XFlush(_p.Display);
+        _activationOnMap = null;
+        SendRootMessage(request);
     }
 
     /// <summary>XIconifyWindow = ICCCM WM_CHANGE_STATE(IconicState) to the root (needs a window manager to have an effect; Xvfb has none).</summary>
@@ -418,19 +421,11 @@ public sealed unsafe class X11Window : IPlatformWindow
         Count("wm-state");
     }
 
-    void SendWmState(int action, nint a1, nint a2) => SendRootMessage(_p.Atoms.NET_WM_STATE, action, a1, a2, 1);
+    void SendWmState(int action, nint a1, nint a2) =>
+        SendRootMessage(XEvent.ClientMessage(XWindow, _p.Atoms.NET_WM_STATE, action, a1, a2, 1));
 
-    void SendRootMessage(nint type, nint first, nint second, nint third, nint fourth)
+    void SendRootMessage(XEvent ev)
     {
-        XEvent ev = default;
-        ev.SetI32(XOff.Any_type, X.ClientMessage);
-        ev.SetPtr(XOff.Any_window, XWindow);
-        ev.SetPtr(XOff.Client_message_type, type);
-        ev.SetI32(XOff.Client_format, 32);
-        ev.SetPtr(XOff.Client_data, first);
-        ev.SetPtr(XOff.Client_data + 8, second);
-        ev.SetPtr(XOff.Client_data + 16, third);
-        ev.SetPtr(XOff.Client_data + 24, fourth);
         X.XSendEvent(_p.Display, _p.Root, 0, (nint)(X.SubstructureRedirectMask | X.SubstructureNotifyMask), &ev);
         X.XFlush(_p.Display);
     }
@@ -692,7 +687,12 @@ public sealed unsafe class X11Window : IPlatformWindow
                 break;
             case X.MapNotify:
                 _mapped = true; Count("map");
-                if (_wantFocus) { _wantFocus = false; X.XSetInputFocus(_p.Display, XWindow, 2, X.CurrentTime); }
+                if (_activationOnMap is {} activation)
+                {
+                    _activationOnMap = null;
+                    SendRootMessage(activation);
+                }
+                else if (_wantFocus) { _wantFocus = false; X.XSetInputFocus(_p.Display, XWindow, 2, X.CurrentTime); }
                 ForceFrame = true;
                 break;
             case X.UnmapNotify: _mapped = false; break;
