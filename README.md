@@ -30,6 +30,7 @@ missing APIs and breaking changes.
 | `examples/CounterTests` | Counter's view tested on the headless platform |
 | `tests/` | test suites (a small built-in runner, no test framework): core, input and focus (including record/replay fixtures in `tests/fixtures/input`), styling, the Kit, the inspector, and Mac rendering (Metal and CoreGraphics, CoreText, AppKit windows) |
 | `Gpx.slnx` | solution with every project above |
+| `scripts/dev.sh`, `QUICKSTART.md` | a small helper for checking prerequisites, building, testing, running, publishing and self-testing, and the guide that uses it |
 | `examples/Workbench` | a larger app built on the Kit: resizable split view, tabs, command palette, a 100,000-row data grid with range selection, inline edit and copy, a dialog, and a panel whose pixels the app draws itself (on the CPU, or with its own shader on the GPU) |
 
 ### Verified at this commit
@@ -48,8 +49,9 @@ by `native/wgpu/fetch.sh`:
 | ActionsTodo 18, Board 8, Canvas 14, CustomElementList 9, Lists 19, Motion 11, StyleGallery 17, Text 8 self-test steps | all pass on wgpu and on Metal |
 | Workbench self-test (100,000-row grid: scrolling, jump to last row, range selection, copy, inline edit commit and cancel; filter and name fields; dialog focus restore; split view resize; command palette; dark theme; app-drawn panel: pixels change, pointer input reaches the app, pause; GPU mode with a WGSL shader on wgpu or an MSL shader on Metal, checked by pixel probes, including after a resize) | 40/40 steps on wgpu, 40/40 on Metal |
 
-The self-tests drive the app with synthesized AppKit events inside the process. Only these checks were run on this commit;
-nothing else in this repository is claimed to work.
+The self-tests drive the app with synthesized AppKit events inside the process. Every command in QUICKSTART.md was also run
+from a fresh clone of this commit with an empty environment and empty NuGet cache (results in its last section). Only these
+checks were run on this commit; nothing else in this repository is claimed to work.
 
 ### Not verified or not included
 
@@ -60,9 +62,13 @@ nothing else in this repository is claimed to work.
 | App-drawn GPU panels | the app's shader renders into a texture the renderer owns, on the same device. Importing external textures, sharing across processes, zero-copy video and media decoding are not implemented |
 | Windows and Linux backends | in development, not included; nothing is claimed for them |
 | Accessibility | early; only the in-process checks above, not tested with a screen reader |
-| Example apps under JIT `dotnet run`, Intel Macs, other macOS versions | not verified at this commit |
+| Example apps under JIT `dotnet run` | Workbench and Counter self-tests only (QUICKSTART.md) |
+| Intel Macs, macOS versions other than 26 | not verified at this commit |
 
 ## Build
+
+**Start with [QUICKSTART.md](QUICKSTART.md)**: prerequisites, `scripts/dev.sh` (doctor, build, test, run, publish,
+self-test), the optional wgpu download, Workbench, record/replay fixtures and the dev inspector.
 
 Requires macOS on Apple silicon, the .NET SDK 11.0.100 (pinned in `global.json`) and Xcode with the Metal toolchain.
 

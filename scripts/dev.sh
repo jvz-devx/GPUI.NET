@@ -1,0 +1,133 @@
+#!/bin/bash
+# scripts/dev.sh: check prerequisites, build, test, run, publish and self-test the Gpx examples on macOS (Apple silicon).
+# It only calls dotnet, Xcode's command-line tools and native/wgpu/fetch.sh. It installs nothing and changes no global
+# settings; build output stays in this checkout (artifacts/, out/, .tools/).
+#
+# Usage: scripts/dev.sh <command> [args]   (scripts/dev.sh help lists the commands)
+# Env:   DOTNET  path to the dotnet executable (default: dotnet on PATH)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DOTNET="${DOTNET:-dotnet}"
+WGPU_TAG="v29.0.1.1"
+RID="osx-arm64"
+SUITES="tests/Gpx.Core.Tests tests/Gpx.Input.Tests tests/Gpx.Style.Tests tests/Gpx.Kit.Tests tests/Gpx.DevTools.Tests tests/Gpx.Render.Tests examples/CounterTests"
+
+usage() {
+  cat <<'EOF'
+usage: scripts/dev.sh <command> [args]
+
+  doctor                       check macOS, Xcode (clang + Metal toolchain), the pinned .NET SDK and wgpu-native; changes nothing
+  fetch-wgpu                   download the pinned wgpu-native release into .tools/ (native/wgpu/fetch.sh; SHA-256 checked)
+  build                        dotnet build Gpx.slnx (Debug)
+  test [Suite [runner args]]   run every test suite, or one suite with runner args (--list, --filter <text>)
+                               Suite is a folder name under tests/ (e.g. Gpx.Input.Tests) or CounterTests
+  run <Example> [-- args]      dotnet run an example (Debug, JIT), e.g. scripts/dev.sh run Workbench
+  publish <Example> [--no-wgpu]
+                               Native AOT Release build into out/<Example>/ (one executable)
+  selftest <Example> [--renderer wgpu|metal] [--background]
+                               run the published example's built-in self-test; evidence in out/selftest/<Example>-<renderer>/
+
+Renderer: with wgpu-native fetched, examples render with wgpu (on Metal) by default; GPX_RENDERER=metal selects the
+built-in Metal renderer. Without fetch-wgpu every build is Metal-only.
+EOF
+}
+
+die() { echo "dev.sh: $*" >&2; exit 1; }
+need_mac() {
+  [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || die "this snapshot supports macOS on Apple silicon (arm64) only"
+}
+example_dir() {
+  [ -n "${1:-}" ] || die "name an example (folders under examples/, e.g. Counter, Showcase, Workbench)"
+  [ -f "$ROOT/examples/$1/$1.csproj" ] || die "no example named '$1' (see examples/)"
+}
+suite_dir() {
+  if [ -f "$ROOT/tests/$1/$1.csproj" ]; then echo "tests/$1"
+  elif [ -f "$ROOT/examples/$1/$1.csproj" ] && [ "$1" = "CounterTests" ]; then echo "examples/$1"
+  else die "no test suite named '$1' (folders under tests/ ending in .Tests, or CounterTests)"; fi
+}
+
+doctor() {
+  local bad=0
+  ok()   { printf '  ok    %s\n' "$*"; }
+  warn() { printf '  note  %s\n' "$*"; }
+  fail() { printf '  FAIL  %s\n' "$*"; bad=1; }
+  echo "Gpx doctor (read-only checks)"
+  if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then ok "macOS $(sw_vers -productVersion) on arm64"
+  else fail "needs macOS on Apple silicon (found $(uname -s) $(uname -m))"; fi
+  local major; major="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+  if [ -n "$major" ] && [ "$major" -lt 14 ]; then fail "macOS 14 or newer is required (the native shim targets 14.0)"; fi
+  if xcode-select -p >/dev/null 2>&1 && xcrun clang --version >/dev/null 2>&1; then ok "Xcode command-line tools: $(xcode-select -p)"
+  else fail "Xcode not found: install Xcode, then run xcode-select --switch /Applications/Xcode.app"; fi
+  if xcrun -sdk macosx metal --version >/dev/null 2>&1; then ok "Metal shader compiler: $(xcrun -sdk macosx metal --version 2>&1 | head -n1)"
+  else fail "Metal shader compiler not available: install the Metal Toolchain component in Xcode (Settings > Components, or xcodebuild -downloadComponent MetalToolchain)"; fi
+  local want; want="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/global.json" | head -n1)"
+  if ! command -v "$DOTNET" >/dev/null 2>&1; then
+    fail ".NET SDK $want not found: install it from https://dotnet.microsoft.com/download/dotnet/11.0 or set DOTNET=/path/to/dotnet"
+  else
+    local got; got="$(cd "$ROOT" && "$DOTNET" --version 2>/dev/null || true)"
+    if [ "$got" = "$want" ]; then ok ".NET SDK $got ($(command -v "$DOTNET"))"
+    else fail ".NET SDK $want is pinned in global.json (rollForward disabled), but $(command -v "$DOTNET") resolved '${got:-none}': install SDK $want or set DOTNET"; fi
+  fi
+  local lib="$ROOT/.tools/wgpu-native/$WGPU_TAG/$RID"
+  if [ -f "$lib/.verified" ] && [ -f "$lib/lib/libwgpu_native.a" ]; then ok "wgpu-native $WGPU_TAG present (SHA-256 verified by fetch.sh)"
+  else warn "wgpu-native not fetched: builds are Metal-only (optional: scripts/dev.sh fetch-wgpu)"; fi
+  local free_gib; free_gib=$(( $(df -Pk "$ROOT" | awk 'NR==2 {print $4}') / 1024 / 1024 ))
+  if [ "$free_gib" -lt 30 ]; then warn "${free_gib} GiB free: native/wgpu/fetch.sh refuses to run below 30 GiB free"; else ok "${free_gib} GiB free"; fi
+  [ "$bad" -eq 0 ] && echo "doctor: ready" || { echo "doctor: fix the FAIL lines above" >&2; return 1; }
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  help|-h|--help) usage ;;
+  doctor) doctor ;;
+  fetch-wgpu) need_mac; exec "$ROOT/native/wgpu/fetch.sh" "$RID" ;;
+  build) need_mac; cd "$ROOT"; exec "$DOTNET" build Gpx.slnx -c Debug "$@" ;;
+  test)
+    need_mac; cd "$ROOT"
+    # Test windows open without taking focus; clipboard tests use a private named pasteboard, never the general one.
+    export GPX_NO_ACTIVATE="${GPX_NO_ACTIVATE:-1}" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-test-$$}"
+    if [ $# -gt 0 ]; then
+      dir="$(suite_dir "$1")"; shift
+      exec "$DOTNET" run --project "$dir" -c Debug -- "$@"
+    fi
+    failed=""
+    for dir in $SUITES; do
+      echo "== $dir"
+      if ! "$DOTNET" run --project "$dir" -c Debug; then failed="$failed $dir"; fi
+    done
+    if [ -n "$failed" ]; then echo "dev.sh test: FAILED:$failed" >&2; exit 1; fi
+    echo "dev.sh test: all suites passed" ;;
+  run)
+    need_mac; example_dir "${1:-}"; ex="$1"; shift
+    [ "${1:-}" = "--" ] && shift
+    cd "$ROOT"; exec "$DOTNET" run --project "examples/$ex" -c Debug -- "$@" ;;
+  publish)
+    need_mac; example_dir "${1:-}"; ex="$1"; shift
+    extra=""
+    for a in "$@"; do case "$a" in --no-wgpu) extra="-p:GpxWgpu=false" ;; *) die "unknown option '$a'" ;; esac; done
+    cd "$ROOT"
+    "$DOTNET" publish "examples/$ex/$ex.csproj" -c Release -r "$RID" -o "out/$ex" $extra
+    echo "dev.sh: published out/$ex/$ex" ;;
+  selftest)
+    need_mac; example_dir "${1:-}"; ex="$1"; shift
+    renderer=""; background=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --renderer) [ $# -ge 2 ] || die "--renderer needs wgpu or metal"; renderer="$2"; shift 2 ;;
+        --background) background=1; shift ;;
+        *) die "unknown option '$1'" ;;
+      esac
+    done
+    exe="$ROOT/out/$ex/$ex"
+    [ -x "$exe" ] || die "out/$ex/$ex not found: run scripts/dev.sh publish $ex first"
+    outdir="$ROOT/out/selftest/$ex-${renderer:-default}"
+    rm -rf "$outdir"; mkdir -p "$outdir"
+    [ -n "$renderer" ] && export GPX_RENDERER="$renderer"
+    [ "$background" -eq 1 ] && export GPX_NO_ACTIVATE=1
+    export GPX_SELFTEST=1 GPX_SELFTEST_OUT="$outdir" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-selftest-$$}"
+    set +e; "$exe"; rc=$?; set -e
+    echo "dev.sh selftest: exit $rc; evidence in out/selftest/$ex-${renderer:-default}/ (selftest.json, PNG captures)"
+    exit "$rc" ;;
+  *) usage >&2; exit 2 ;;
+esac
