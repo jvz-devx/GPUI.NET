@@ -1,23 +1,14 @@
-# Linux backend (Gpx.Platform.Linux) — design, status, evidence
+# Linux desktop backends
 
-Owner: agent L. Clean-room: behavior was read from upstream `crates/gpui_linux` (zed main @ 7c643f45, sparse checkout in
-`.reference/zed`); no upstream code, comments or tests were copied. Files that mirror a behavior name the upstream file in a comment.
+`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one. The default, `auto`, prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
 
-**Status in one paragraph.** An X11 backend runs a real Gpx app (entity state, Render, layout, text, click + keybinding →
-state change → redraw) in an X11 window on a Linux headless host's **Xvfb** display, rendered either by agent W's **wgpu** renderer on
-**Vulkan / Mesa lavapipe (a CPU rasterizer)** through an Xlib window surface, or by a labelled CPU fallback (SoftwareRaster +
-XPutImage). Both pass the same suite (44 passed + 1 HarfBuzz group skipped) as **JIT** and as **Native AOT** (built on the host
-with the RC SDK, test-only). There is **no hardware GPU** on the host, so nothing here says anything about GPU performance.
-**Wayland is not implemented** (no compositor on the host). **IME** (XIM and IBus, lane L3, 3.11) is implemented but **not yet run on
-Linux** (no input method on the test host; portable protocol tests only). Text
-shaping uses **HarfBuzz when libharfbuzz loads** (ligatures, Arabic joining, emoji ZWJ/flags verified, 47/47) and falls back to
-**simple** shaping otherwise; libharfbuzz is not in lab-run's library path, so the default suites run the simple engine and the
-`*-harfbuzz` suites point `GPX_HARFBUZZ_LIB` at an existing store copy. Bidi reordering is not done. Linux is not at parity with
-macOS; see "Gaps" below.
+Private snapshots ran both JIT and Native AOT on native Wayland with `DISPLAY` unset and on X11 through XWayland. Native Wayland used GNOME Shell 50.4, Mutter 50.5 and Intel UHD 630 Vulkan. X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6).
 
-## 1. Test environment (measured, not assumed)
-Full record: `results/linux/vm-environment.json` (machine-local; [evidence/INDEX.md](evidence/INDEX.md) `EL/vps01-env`).
-- a Linux headless host: NixOS 26.11, kernel 6.18.59, x86_64, 8 vCPU, 31 GiB. Display adapter QEMU/Bochs stdvga (PCI 1234:1111), `/dev/dri/card0`
+Sections 1 through 5 preserve the initial X11 design and Xvfb bring-up. The RC SDK and lavapipe measurements below belong to that VM. The implementation uses Zed's public behavior at `7c643f45` as its reference.
+
+## 1. Initial X11 test environment
+
+- Test VM: NixOS 26.11, kernel 6.18.59, x86_64, 8 vCPU, 31 GiB. Display adapter QEMU/Bochs stdvga (PCI 1234:1111), `/dev/dri/card0`
   only, no render node → no GPU acceleration of any kind.
 - X11: Xvfb via `xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten tcp"` (our own private server per run; no TCP listener).
   No window manager runs on it. Wayland: libraries present, compositor absent.
@@ -26,12 +17,12 @@ Full record: `results/linux/vm-environment.json` (machine-local; [evidence/INDEX
   xkbcommon(-x11), fontconfig 2.18.3, FreeType 2.14.3 (with libpng → CBDT color emoji), libvulkan. **No libharfbuzz in that path, no libXtst,
   no XIM/IBus/fcitx.** A libharfbuzz 14.5.1 exists in the Nix store (dependency of pango/gtk, rooted by the system profile); the
   HarfBuzz test lane loads it by absolute path (read-only use, nothing installed).
-- .NET: only SDK 11.0.100-rc.1.26425.128. The repo pins 11.0.100 GA; the workspace on a Linux headless host gets a local `global.json` override
+- .NET: only SDK 11.0.100-rc.1.26425.128. The repo pins 11.0.100 GA; the workspace on the test VM gets a local `global.json` override
   (`allowPrerelease: true`) and an offline `nuget.config` that reads the host's pre-populated NuGet cache as a local feed
   (it already holds the RC linux-x64 runtime + ILCompiler packages). **Everything the RC SDK builds is labelled "RC SDK, test-only,
-  not for distribution" and stays on a Linux headless host** (only text/JSON results come back).
+  not for distribution" and stays on the test VM** (only text/JSON results come back).
 
-## 2. Architecture
+## 2. Initial X11 architecture
 
 ```
 Gpx core (B/C)  ── IPlatform / IPlatformWindow / IPlatformTextSystem / IRendererFactory (src/Gpx/Platform/*.cs, unchanged)
@@ -65,10 +56,10 @@ src/Gpx.Renderer.Wgpu (W)  WgpuRendererFactory: CreateForSurface(XlibWindow) →
 | `linux/platform.rs` prompt_for_paths / prompt_for_new_path (ashpd FileChooser) | `LinuxPlatform.PromptForPaths/PromptForNewPath` → `DBus/XdgFileChooser` | own D-Bus client instead of ashpd/zbus; same options, titles, cancel → null, missing portal → error (3.10) |
 | `linux/xdg_desktop_portal.rs` (ashpd Settings color-scheme) | `LinuxPlatform.Appearance/OnAppearanceChange` → `DBus/XdgSettings` | color-scheme only (upstream also reads cursor theme/size, button layout, text scale there) |
 | `linux/platform.rs` cursor_style_to_icon_names, `x11/client.rs` get_cursor_icon | `X11Cursors` (`XcursorTheme`, `X11CursorCache`) | same names in the same order; fallback differs (3.10) |
-| `x11/xim_handler.rs` (XIM) | — | **not implemented** (no IM on the test host) |
-| `text_system.rs` → gpui_wgpu CosmicTextSystem (rustybuzz + swash) | `LinuxTextSystem` (fontconfig + FreeType) | HarfBuzz shaping when libharfbuzz loads, else **simple**; see 3.6 |
+| `x11/xim_handler.rs` | `X11ImeManager` | XIM or IBus over D-Bus. See section 3.11 for protocol coverage and live IME checks. |
+| `text_system.rs` → gpui_wgpu CosmicTextSystem (rustybuzz + swash) | `LinuxTextSystem` (fontconfig + FreeType) | HarfBuzz or simple shaping, with managed bidi reordering checked against FriBidi (section 3.6) |
 | gpui_wgpu WgpuRenderer on a raw X11 window | W's `WgpuRenderer` via `IRendererFactory` + `PlatformSurface(XlibWindow)` | |
-| `wayland/*` | — | **not implemented** (design notes in 3.9) |
+| `wayland/*` | `WaylandBackend`, `WaylandWindow` | Native compositor connection, input and rendering. See the [Wayland backend](WAYLAND-BACKEND.md). |
 | `headless.rs` | `Gpx.Platform.Headless` (B) | Gpx already has a headless platform; Linux does not duplicate it |
 
 All Linux code is `[SupportedOSPlatform("linux")]` and the project compiles on macOS (it is in `Gpx.slnx`; nothing runs there).
@@ -93,9 +84,7 @@ contract (src/Gpx/Platform/Input.cs) says punctuation keys use the *unshifted* c
 so Linux reports `shift-1` with KeyChar `!`. KeyChar is null for non-printing keys and while Ctrl (without Alt) or Super is held.
 
 ### 3.3 Text input / IME
-Without an input method (GPX_LINUX_IME=off, or none found), unhandled key presses with a KeyChar go to the focused
-`IPlatformInputHandler.ReplaceTextInRange(null, text)` (what GPUI's Linux clients do when no input method is active): no dead keys,
-compose sequences, marked text or candidate window. With an input method, keys go to it first; see 3.11 (lane L3).
+X11 sends keys to the active XIM or IBus input method first (section 3.11). Passed-through keys and keys typed without an input method use the xkbcommon compose state when a compose table is available. The focused text handler receives preedit and committed text.
 
 ### 3.4 Mouse
 Buttons 1/2/3/8/9 → Left/Middle/Right/Navigate; buttons 4–7 → line-based `ScrollWheelEvent` (4 = +y, 5 = −y, 6 = +x, 7 = −x, same
@@ -143,7 +132,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
 
 ### 3.6 Text (fontconfig + FreeType)
 - Resolve: family (`.SystemUIFont`/`system-ui` → fontconfig `sans-serif`), weight (FcWeightFromOpenType), slant → FcFontMatch →
-  FreeType face (one FontId per actual file + index). On a Linux headless host the UI font resolves to DejaVu Sans.
+  FreeType face (one FontId per actual file + index). On the test VM the UI font resolves to DejaVu Sans.
 - Fallback: per grapheme, if the font lacks the first code point, fontconfig's sorted list for that family is searched by charset;
   emoji presentation (emoji ranges or VS16) prefers the `emoji` family (Noto Color Emoji). CJK falls back to Noto Sans CJK.
 - Metrics from the face + OS/2 (cap/x height). Advances from hmtx (`FT_LOAD_NO_SCALE`), legacy `kern` table pairs.
@@ -155,7 +144,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
     `libharfbuzz.so.0`; function pointers via `GetExport` (AOT-safe; 0 IL warnings). Text is cut into segments by actual font
     (same fallback as above), each segment is shaped with `hb_shape` (`hb_buffer_add_utf16` with the full line as context,
     `guess_segment_properties` for script/direction), on an `hb_face` made from the font file at upem scale. Clusters come back as
-    UTF-16 indices. Verified on a Linux headless host with HarfBuzz 14.5.1: DejaVu Serif "ffi" → 2 glyphs (clusters 0, 2); Arabic "سلام" → 3
+    UTF-16 indices. Verified on the test VM with HarfBuzz 14.5.1: DejaVu Serif "ffi" → 2 glyphs (clusters 0, 2); Arabic "سلام" → 3
     glyphs in RTL visual order with the lam-alef ligature (clusters 3, 1, 0) and contextual forms; 👨‍👩‍👧 and 🇳🇱 → 1 glyph each
     in Noto Color Emoji; "é" as e + U+0301 composes to one glyph.
   - **Simple** (fallback; also `GPX_SHAPING=simple`): one glyph per code point from the cmap, legacy `kern` pairs, combining marks
@@ -172,13 +161,11 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   (`GPX_FRIBIDI_LIB` → the store copy; the backend never loads fribidi): 412/412 strings (12 fixed + 400 random with Arabic, Hebrew,
   digits, separators, brackets, spaces) give identical levels, visual order and paragraph level.
   Caret / hit test: `LinuxTextSystem.GetBidiLine(LineLayout)` returns a `BidiLine` with `XForIndex`, `IndexForX` and `ClosestIndexForX`
-  over grapheme clusters (RTL cluster: caret at its right edge; end of text: trailing edge of the last logical cluster). The core
-  `ShapedLine` (agent B) still assumes LTR glyph order for carets; coord/issues/L2-bidi-caret-for-B.md asks it to use direction-aware
-  mapping. Until then, editors on Linux get correct glyph order but LTR-style caret placement in mixed lines.
+  over grapheme clusters (RTL cluster: caret at its right edge; end of text: trailing edge of the last logical cluster).
 
 ### 3.7 Rendering
 - Default (`WindowOptions.Renderer = Auto` or `Wgpu`, or `GPX_RENDERER=wgpu`): `Renderers.Find("wgpu")` → `CreateForSurface(
-  new PlatformSurface(SurfaceKind.XlibWindow, Display*, Window))` → wgpu-native creates a Vulkan Xlib surface. On a Linux headless host the adapter
+  new PlatformSurface(SurfaceKind.XlibWindow, Display*, Window))` → wgpu-native creates a Vulkan Xlib surface. On the test VM the adapter
   is lavapipe; `RendererInfo` reports `wgpu (Vulkan, llvmpipe (LLVM 21.1.8, 256 bits), Cpu, software, wgpu-native 29.0.1.1 (Mesa
   26.2.5 …))`, i.e. **IsSoftware = true**. Presentation goes through lavapipe's X11 WSI into Xvfb.
 - Fallback (no factory registered, factory fails, or `GPX_RENDERER=software`): `X11SoftwareRenderer` = B's SoftwareRaster + XPutImage,
@@ -198,17 +185,15 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
 - Native AOT: wgpu-native is loaded as `libwgpu_native.so` next to the executable (dlopen); W's targets copy it. Static linking of
   `libwgpu_native.a` on Linux was not attempted.
 
-### 3.8 Not covered yet (also listed in coord/status/L.md)
-Wayland (incl. text-input-v3); IME on a real desktop (3.11 is implemented, not yet run on Linux); xkb compose/dead keys without an
-input method; XInput2 touch, tablet/pressure and pixel-precise touchpad deltas (smooth scroll is done, but only tested
-synthetically); INCR clipboard; real-WM behaviour of fullscreen/maximize/minimize (requests are sent and observed, not applied);
-per-monitor scale changes and refresh-rate pacing; bidi explicit embeddings/isolates and the core caret (issue for B); OS drag
-started from a Gpx view; accessibility (AT-SPI; the D-Bus client of 3.10 is its transport). Implemented by L1 but **not yet run on
-Linux**: portal file dialogs, portal appearance, PRIMARY selection, Xcursor themes (3.10).
+### 3.8 Limits of the initial Xvfb run
+
+The virtual display had no window manager, physical input devices or IME daemon. The tests could observe window-manager requests and inject pointer events. Actual window-manager transitions, physical touchpad scrolling and interactive IME sessions need a desktop. The [platform table](PLATFORMS.md) records later desktop runs.
+
+### 3.9 Native Wayland
+
+The Wayland backend connects directly to the compositor, handles `xdg_toplevel` windows and uses compositor frame callbacks. It accepts input from `wl_seat` and supports `zwp_text_input_v3`. See [Wayland backend and verification](WAYLAND-BACKEND.md).
 
 ### 3.10 Desktop services: D-Bus, portals, PRIMARY, cursor themes (lane L1, 2026-12-06)
-Status: **implemented; the OS-independent parts are verified on macOS; nothing here has run on Linux yet.** The host-run test ids
-and expected results are in coord/status/L1.md ("Linux run needed").
 
 - **D-Bus client** (`DBus/`, pure managed, AOT/trim-safe, no dependency): wire format for every type in both byte orders (values are
   plain CLR objects, see `DBusReader`), message framing with header validation, address parsing (`unix:path=`, `unix:abstract=`,
@@ -242,16 +227,14 @@ and expected results are in coord/status/L1.md ("Linux run needed").
   `XcursorLibraryLoadCursor(name)`; when no name resolves (or libXcursor.so.1 is missing) the X core font shape for the style is used
   (upstream falls back to the theme's left_ptr instead). `CursorSource(style)` reports which path was taken. Upstream's
   portal-provided cursor theme/size (GNOME settings) is Wayland-only there and not read here.
-- **Verified on macOS** (`Gpx.Linux.Tests` groups `dbus/*` and `cursor-theme/*`, see coord/status/L1.md for the run and result
-  path): byte vectors computed by hand from the specification (basic types, containers, a full signal message, big-endian decode),
+- **Verified on macOS** (`Gpx.Linux.Tests` groups `dbus/*` and `cursor-theme/*`): byte vectors computed by hand from the specification (basic types, containers, a full signal message, big-endian decode),
   malformed-input rejection, EXTERNAL auth lines, and the client + both portal clients end to end against an in-process fake bus over a
   socketpair (fast and slow backends, cancel, legacy handle, missing portal, portal exit, bus close, Close, color-scheme read/fallback/
-  change). **Not verified**: a real dbus-daemon/dbus-broker, a real xdg-desktop-portal (GNOME/KDE/GTK backends), PRIMARY between real
+  change). These macOS tests did not exercise a real dbus-daemon/dbus-broker, a real xdg-desktop-portal (GNOME/KDE/GTK backends), PRIMARY between real
   clients, real cursor themes; all are `desktop/*` tests in the same suite that skip off Linux.
 
 ### 3.11 Input methods: XIM and IBus (lane L3, IME5, 2026-12-06)
-Status: **implemented; the protocol and state-machine parts are verified on macOS against fake peers; nothing here has run on Linux
-or against a real input method yet.** Host-run test ids and expected results: coord/status/L3.md ("Linux run needed").
+Portable tests cover the protocol and state machines against fake peers. Live IME composition and candidate selection still need an operator.
 
 **Choice.** Upstream gpui_linux talks XIM on X11 (the xim crate, on-the-spot = PreeditCallbacks, spot location from the input
 handler, a new IC per focus-in) and text-input-v3 on Wayland. IBus (ibus-x11) and Fcitx5 both serve XIM, selected by
@@ -298,7 +281,7 @@ engine sends before a "not handled" reply lands before the passed-through key; n
 CommitText, UpdatePreeditText(+WithMode), Show/HidePreeditText, ForwardKeyEvent; DeleteSurroundingText is ignored (no surrounding-text
 capability). Contexts are destroyed (org.freedesktop.IBus.Service.Destroy) with their window.
 
-**Verified on macOS** (`Gpx.Linux.Tests` group `ime/*`, 20 portable tests plus 2 Linux-only live tests; run and result paths in coord/status/L3.md): controller mapping
+**Verified on macOS** (`Gpx.Linux.Tests` group `ime/*`, 20 portable tests plus 2 Linux-only live tests): controller mapping
 (marked text + caret incl. surrogate pairs, commit once, cancel, focus loss with delete vs commit mode, mouse press, caret rectangle in
 device px and root coordinates sent only on change, not-ready/unfocused keys local); XIM exact message bytes for the handshake,
 CREATE_IC, SET_IC_FOCUS, spotLocation, FORWARD_EVENT, PREEDIT_START_REPLY, PREEDIT_CARET_REPLY, SYNC_REPLY, RESET_IC, UNSET_IC_FOCUS;
@@ -312,14 +295,9 @@ fcitx5-mozc/anthy): romaji → kana preedit with the caret, space → conversion
 window and at scale 2), Enter commits once, Escape cancels, focus switch mid-composition, mouse click mid-composition; (3) the same for
 Chinese pinyin (ibus-libpinyin / fcitx5-chinese-addons) incl. punctuation that commits and passes through; (4) Korean (ibus-hangul):
 commit + passthrough ordering; (5) both paths (`GPX_LINUX_IME=xim` and `=ibus`) on GNOME (IBus) and KDE (Fcitx5); (6) Native AOT
-linux-x64 with the code-pages provider trimmed in; (7) latency of the extra round trip per key. Wayland text-input-v3 is not
-implemented (no Wayland backend).
+linux-x64 with the code-pages provider trimmed in; (7) latency of the extra round trip per key. For native Wayland preedit and commit handling, see [Wayland input](WAYLAND-BACKEND.md).
 
 ### 3.12 System services: open_with_system, display changes, power mode, X2 dispatcher (lane L4, 2026-12-06)
-Status: **implemented; the OS-independent parts are verified on macOS; the X11 and dispatcher tests have not run on Linux yet** (test ids
-and commands: coord/status/L4.md, "Host run needed"). All three platform members are explicit `IPlatform` implementations, so the public
-API of `LinuxPlatform` is unchanged (packaging/api-check.sh: Gpx.Platform.Linux matches the baseline).
-
 - **OpenWithSystem** (upstream platform.rs open_with_system @7c643f45): `xdg-open` with the path as its only argument (no shell), stdio
   inherited, `DISPLAY` = the X display this platform is connected to, run and waited for on a thread-pool thread; a missing program or a
   non-zero exit is logged to stderr, never thrown (upstream logs "invoking xdg-open"). Upstream does not use the OpenURI portal for this
@@ -350,26 +328,9 @@ API of `LinuxPlatform` is unchanged (packaging/api-check.sh: Gpx.Platform.Linux 
   releasing the owning entity cancels the task (token seen by running work, continuation never runs), executor timers use the real clock.
   Difference kept from before: background work runs on the .NET thread pool (`BackgroundExecutor`), not on dedicated worker threads.
 
-### 3.9 Wayland (design only — not implemented, nothing claims it)
-Same platform/dispatcher split, a `WaylandClient` over libwayland-client (wl_compositor, xdg_wm_base toplevels, wl_seat pointer/
-keyboard with the xkbcommon keymap fd, wl_data_device clipboard, wp_fractional_scale/wl_output scale, cursor-shape protocol),
-`SurfaceKind.WaylandSurface` (wl_display*, wl_surface*) for wgpu, frame callbacks instead of a timer. Blocker: the test host has
-no compositor (weston/sway/cage absent), and installing one is out of bounds; Xwayland is the path for Wayland desktops until then.
+## 4. Initial X11 test configuration
 
-## 4. How to run
-On the Mac (heavy local builds go through the lock):
-```
-GPX_AGENT=L scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Linux.Tests   # compiles on macOS; portable tests run there
-native/wgpu/fetch.sh linux-x64                                                                # W's pinned wgpu-native (SHA-256 checked)
-scripts/linux/run-remote.sh jit|aot|all     # GPX_LINUX_WS=<stamp> reuses one ~/gpx-scratch/<stamp> workspace on a Linux headless host
-```
-`run-remote.sh` copies only the needed projects to a Linux headless host, builds there, runs the suite under `lab-run xvfb-run` (once with the
-default renderer = wgpu, once with `GPX_RENDERER=software`, once with `GPX_HARFBUZZ_LIB` set when that file is readable), plus two
-lanes per build kind added by L2: `*-core-input` (`GPX_X11_XINPUT2=0 --filter x11/input`: the core pointer fallback) and `*-two-screens`
-(Xvfb `-screen 0 1280x1024x24 -screen 1 800x600x24`, `GPX_TEST_X_SCREENS=2 GPX_X11_SCALE_FACTOR=randr --filter displays/`). For AOT it
-also runs the app test alone 3× per renderer (launch timing) and once at `GPX_X11_SCALE_FACTOR=2`. `GPX_FRIBIDI_LIB` is exported when the
-fribidi store copy is readable (bidi test oracle only). Results: `results/linux/run-<stamp>-<mode>/` (logs, per-test JSON, measurement
-JSON, env JSON, ABI probe output). `results/linux/summary.json` (machine-local; [evidence/INDEX.md](evidence/INDEX.md) `EL/vps01-summary`) aggregates the latest runs.
+The initial tests used an isolated Xvfb display. They ran the wgpu/lavapipe and CPU renderers, enabled HarfBuzz for shaping tests, and compared bidi output with FriBidi. Separate runs exercised core pointer input with `GPX_X11_XINPUT2=0`, two X screens with RandR, and a forced scale factor of 2. Use the [Linux x64 launch instructions](../QUICKSTART.md#linux-x64-launch) to run the examples on a desktop.
 
 Suites (tests/Gpx.Linux.Tests, 75 tests in the HarfBuzz lane): `portable/*` (11, any OS: keys, modifiers, mouse, scale parsing, XI2
 valuator math, uri-list, RandR dpi rule), `abi/*` (1 test: C probe vs C# offsets, 201 fields incl. XI2 and RandR structs), `text/*`
@@ -382,13 +343,9 @@ atlas, Xlib Vulkan surface presented + resized, open/close cycles).
 Synthetic input uses xdotool (XTEST) aimed at our own window id on our own Xvfb display only; second X clients in the dnd/wm tests
 are extra connections of the test process to that same Xvfb.
 
-## 5. Measured results (a Linux headless host, Xvfb, no GPU)
-Bare-metal Linux (a Linux desktop host: Intel UHD 630, Vulkan/anv, X11 client on XWayland in a GNOME Wayland session, lane LX1):
-[evidence/LINUX-HOST-20261206T103439Z.md](evidence/LINUX-HOST-20261206T103439Z.md) — Gpx.Linux.Tests per test, the Workbench evidence run and a
-consumer app built only from the local NuGet packages; it also lists what that run does not prove.
+## 5. Initial Xvfb results (RC SDK, CPU rendering)
 
-**Latest (agent L2, 01:32 CET):** `GPX_LINUX_WS=20261206-l2 scripts/linux/run-remote.sh all` →
-a Linux headless host run `run-20261206-013204-all` (machine-local; [evidence/INDEX.md](evidence/INDEX.md) `EL/vps01-run`), all suites exit 0:
+The expanded X11 suite recorded these results with lavapipe and the software renderer.
 
 | Suite | JIT | Native AOT |
 |---|---|---|
@@ -407,11 +364,7 @@ frame (AOT): wgpu/lavapipe 96.1 / 88.3 / 99.3 ms, software 20.5 / 25.2 / 24.2 ms
 run-20261206-012138-all failed only `portable/displays/upstream dpi → scale rule` on a wrong test expectation (my 27"-4K numbers were
 really ≈230 dpi → 29/12); the test was fixed, the code was not changed.
 
-Agent L's run, kept for history —
-Run: `GPX_LINUX_WS=20261205-233508 scripts/linux/run-remote.sh all` (00:45 CET) → a Linux headless host run `run-20261206-004535-all` (machine-local; [evidence/INDEX.md](evidence/INDEX.md) `EL/vps01-run-0045`),
-aggregated in `results/linux/summary.json` (machine-local; [evidence/INDEX.md](evidence/INDEX.md) `EL/vps01-summary`). Earlier green runs: run-20261206-003239-all (before
-HarfBuzz), run-20261205-235323-jit, run-20261206-001844-aot. run-20261206-004140-all had one failing HarfBuzz test (my test expected
-4 Arabic glyphs; HarfBuzz correctly forms the lam-alef ligature → 3); the test was fixed, the code was not changed.
+The first Xvfb suite recorded the following measurements before the later XI2, RandR and bidi tests.
 
 | What | Value | File in the run dir |
 |---|---|---|
@@ -431,15 +384,6 @@ process; it excludes xvfb-run's server start (a fixed ~3 s sleep in xvfb-run). l
 are CPU numbers: **no GPU performance claim.** The software renderer's lower number reflects a much simpler rasterizer, not a
 faster pipeline.
 
-## 6. Gaps (Linux is NOT at macOS parity)
-Implemented and tested: X11 window lifecycle, frame pacing/idle, keyboard (xkbcommon), mouse/wheel/click count, focus, resize,
-close protocol, clipboard text, cursors, HiDPI via env, fontconfig/FreeType text (HarfBuzz shaping when the library loads, else simple), wgpu on a Vulkan Xlib surface,
-CPU fallback, Native AOT; since L2 also bidi line reordering (UAX #9 subset), XInput 2 pointer input with smooth-scroll valuators (synthetic
-test only), XDND file drops (target + test source), RandR displays and the RandR scale mode, WM requests/state tracking (no WM applies
-them on the host); since L1 (not yet run on Linux) portal file dialogs and appearance, PRIMARY selection and Xcursor themes over a
-dependency-free D-Bus client (3.10); since L3 (not yet run on Linux) XIM and IBus input methods (3.11); since L4 (portable parts verified
-on macOS, X11/dispatcher parts not yet run on Linux) OpenWithSystem via xdg-open, RandR display-change reports, power-profiles-daemon
-power mode and the X2 dispatcher tests (3.12). Everything in 3.8 is open; the
-biggest: **Wayland, IME on a real desktop, libharfbuzz not on the default library
-path, real-WM behaviour, bidi caret in the core, accessibility**. No GPU was available, so GPU-backed Vulkan on Linux
-(e.g. Mesa radv/anv or NVIDIA) is untested.
+## 6. Desktop verification
+
+On bare-metal Intel UHD 630 graphics, private XWayland runs passed 18 Workbench checks in JIT and Native AOT. On native Wayland, a private Native AOT run passed 14 Workbench checks. The two backends exercise different window-system assertions. Live IME, physical input and screen-reader checks remain open. See [platform evidence](PLATFORMS.md) and the [Wayland operator check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor-in10).

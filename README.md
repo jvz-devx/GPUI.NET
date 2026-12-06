@@ -12,37 +12,64 @@ upstream API or file they mirror.
 
 GPUI.NET is under development. The public source implements part of GPUI's API, and the project has made no release.
 
-| Platform | Desktop backend in public source | Private validation of unreleased source |
+| Platform | Desktop backend in the public checkout at `fc21994` | Private validation of unreleased snapshots |
 |---|---|---|
-| Windows | Win32 with wgpu on Direct3D 12. | Workbench passed 26/26 in both JIT and Native AOT on a Windows 11 VM with Intel graphics. |
-| Linux | X11 and native Wayland backends. | The C3b X11 Workbench passed 18/18 with wgpu/Vulkan in JIT and Native AOT through XWayland. Native Wayland is implemented in C4; verification on a live compositor is pending. |
-| macOS | AppKit with Metal or wgpu on Metal. Seven suites passed under JIT and Native AOT on Apple silicon. | The full JIT suite passed on Apple silicon. Earlier snapshots passed the Native AOT suites and smoke tests for six examples with both renderers. |
+| macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal | Apple silicon ran JIT and Native AOT suites. Six examples ran with both renderers in both modes. |
+| Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 | On a Windows 11 VM with Intel graphics, Workbench passed 26/26 and KitGallery passed 25/25 in both JIT and Native AOT. |
+| Linux x64, X11 | X11 with wgpu on Vulkan or CPU rendering | Workbench passed 18/18 in JIT and Native AOT under XWayland on Intel UHD 630 Vulkan. Separate Xvfb tests exercised software rendering. |
+| Linux x64, native Wayland | Wayland with wgpu on Vulkan or shared-memory CPU rendering | On bare-metal GNOME Shell 50.4 / Mutter 50.5 with Intel UHD 630 Vulkan and `DISPLAY` unset, both JIT and Native AOT presented frames. Native AOT Workbench passed 14/14 and the gallery passed all 23 executed steps. |
 
-Screen readers, real input methods (IMEs), physical keyboard and mouse input, and changes in display scale or DPI remain unvalidated on all three platforms.
+The desktop runs above used private development snapshots. Physical input, screen readers, live IME candidate selection and physical display-scale changes still need operator checks.
 
 ## Repository layout
 
-| Path | What it is |
+| Path | Contents |
 |---|---|
-| `src/Gpx` | core: app and entity model, views and elements, flexbox layout, styling, text, input dispatch, focus, actions, key bindings |
-| `src/Gpx.Platform.Mac` | macOS platform: AppKit windows and input, CoreText text, Metal renderer, via the Objective-C shim in `native/` |
-| `src/Gpx.Renderer.Wgpu` | optional renderer on [wgpu-native](https://github.com/gfx-rs/wgpu-native); on macOS it draws through Metal |
-| `src/Gpx.Components` | basic controls, a text input, keyboard grid navigation and selection |
-| `src/Gpx.Platform.Headless` | a headless platform for tests: deterministic text system, software rasterizer, simulated input, scene capture |
-| `src/Gpx.DevTools` | a dev-only inspector (element tree, bounds, styles, focus and input state); apps opt in for Debug builds through `src/Gpx.DevTools/build/Gpx.DevTools.targets`, and no example uses it |
-| `src/Gpx.Kit` | a starter component kit on top of the core: button, checkbox, switch, text field, tabs, menus, select, dialog, command palette, virtualized data grid, tree, light/dark theme |
-| `native/` | Objective-C shim and Metal shaders (built by the Mac project with Xcode's `clang` and `metal`); `native/wgpu/fetch.sh` downloads the pinned wgpu-native release |
-| `examples/Counter` | the smallest app: state in a view, buttons, key bindings in a key context |
-| `examples/Showcase` | a larger demo: controls and shortcuts driving shared state across views, a 10,000-row list, text input, focus, resize |
-| `examples/KitGallery` | every Kit component in light and dark |
-| `examples/ActionsTodo`, `Board`, `Canvas`, `CustomElementList`, `Lists`, `Motion`, `StyleGallery`, `Text` | smaller examples: shared state across several windows, drag and drop with a keyboard alternative, paths, images and SVG, a hand-written element, a variable-height list and a tree, animation, the style system, text wrapping, truncation and clickable ranges |
-| `examples/CounterTests` | Counter's view tested on the headless platform |
-| `tests/` | test suites (a small built-in runner, no test framework): core, input and focus (including record/replay fixtures in `tests/fixtures/input`), styling, the Kit, the inspector, and Mac rendering (Metal and CoreGraphics, CoreText, AppKit windows) |
-| `Gpx.slnx` | solution with every project above |
-| `scripts/dev.sh`, `QUICKSTART.md` | a small helper for checking prerequisites, building, testing, running, publishing and self-testing, and the guide that uses it |
-| `examples/Workbench` | a larger app built on the Kit: resizable split view, tabs, command palette, a 100,000-row data grid with range selection, inline edit and copy, a dialog, and a panel whose pixels the app draws itself (on the CPU, or with its own shader on the GPU) |
+| `src/Gpx`, `src/Gpx.Components`, `src/Gpx.Kit` | App state, layout, input and controls |
+| `src/Gpx.Platform.Mac`, `src/Gpx.Platform.Windows`, `src/Gpx.Platform.Linux` | AppKit, Win32, and Linux X11 and native Wayland backends |
+| `src/Gpx.Renderer.Wgpu`, `native/` | wgpu renderer, pinned download, macOS shim and Metal shaders |
+| `src/Gpx.Platform.Headless`, `src/Gpx.Testing`, `src/Gpx.DevTools` | Headless rendering, UI test drivers and the opt-in inspector |
+| `examples/Workbench`, `examples/WorkbenchWin`, `examples/WorkbenchLinux` | The same editable data grid, command palette and GPU panel on three desktops |
+| `examples/KitGallery`, `examples/KitGalleryWin`, `examples/KitGalleryLinux` | Component gallery for each desktop |
+| `examples/Counter`, `examples/CounterTests`, `tests/` | First example, headless example tests and test suites |
+| `gx`, `gx.cmd`, `scripts/gx.cs`, `scripts/dev.sh` | Developer commands and the macOS example helper |
+| `Gpx.slnx`, `packaging/`, `docs/` | Solution, local package scripts and developer guides |
 
-### Verification of the public macOS source
+## Run on Linux x64
+
+From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
+
+| For | Libraries and environment |
+|---|---|
+| Native Wayland | A compositor session with `WAYLAND_DISPLAY`, `libwayland-client.so.0` and `libwayland-cursor.so.0` |
+| X11 or XWayland | An X server with `DISPLAY`, `libX11.so.6`, `libXi.so.6` and `libXrandr.so.2` |
+| Keyboard and text | `libxkbcommon.so.0`, `libfontconfig.so.1`, `libfreetype.so.6` and fonts. `libharfbuzz.so.0` enables complex shaping. The bidirectional text comparison tests use `libfribidi.so.0`. |
+| Rendering | A Vulkan loader and driver for GPU rendering. Optional image support uses `librsvg-2` and `libcairo` for SVG, `libwebp` and `libwebpdemux` for WebP. |
+
+Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free required) and publish the self-contained JIT examples.
+
+```sh
+native/wgpu/fetch.sh linux-x64
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/WorkbenchLinux
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/KitGalleryLinux
+```
+
+For Native AOT, change `-p:PublishAot=false` to `-p:PublishAot=true`. From a Linux Wayland session, run the GPU check or open the gallery.
+
+```sh
+GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evidence out/wb
+./out/KitGalleryLinux/KitGalleryLinux
+```
+
+Workbench records the backend, adapter and frame checks in `out/wb/workbench-evidence.json` and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Set `GPX_LINUX_BACKEND=x11` to use X11. For an interactive run without Vulkan, use `GPX_RENDERER=software ./out/WorkbenchLinux/Workbench`. The evidence command checks for a hardware Vulkan adapter.
+
+## Run on macOS or Windows
+
+On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [macOS quickstart](QUICKSTART.md), [Windows developer commands](docs/DEV-LOOP-WINDOWS.md).
+
+## Public checkout verification
+
+The two JIT publish commands above built Linux x64 executables from a clean source export of public commit `fc21994` on Apple silicon with SDK 11.0.100. The build used cached NuGet packages and a cached wgpu archive verified by `native/wgpu/fetch.sh linux-x64`. Desktop execution and Linux Native AOT validation used private snapshots.
 
 On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of the public source at `0b2f999`, with wgpu-native fetched
 by `native/wgpu/fetch.sh`:
@@ -60,59 +87,12 @@ by `native/wgpu/fetch.sh`:
 | ActionsTodo 18, Board 8, Canvas 14, CustomElementList 9, Lists 19, Motion 11, StyleGallery 17, Text 8 self-test steps | all pass on wgpu and on Metal |
 | Workbench self-test (100,000-row grid: scrolling, jump to last row, range selection, copy, inline edit commit and cancel; filter and name fields; dialog focus restore; split view resize; command palette; dark theme; app-drawn panel: pixels change, pointer input reaches the app, pause; GPU mode with a WGSL shader on wgpu or an MSL shader on Metal, checked by pixel probes, including after a resize) | 40/40 steps on wgpu, 40/40 on Metal |
 
-The self-tests drive the app with synthesized AppKit events inside the process. Every command in QUICKSTART.md was also run
-from a fresh clone of that source revision with an empty environment and empty NuGet cache. The quickstart records those results in its last section. Only these
-checks were run on that revision; nothing else in this repository is claimed to work.
+These macOS self-tests sent synthetic AppKit events within the process. The macOS quickstart records the clean environment and command results for `0b2f999`.
 
-### Not verified or not included
+## Third-party components
 
-| Area | State |
-|---|---|
-| wgpu ABI and renderer test suite, packaging (`.app`/DMG), benchmarks, the `gx` tool | not included in this snapshot (the wgpu tests need the upstream C headers in the repository) |
-| App-drawn GPU panels | the app's shader renders into a texture the renderer owns, on the same device. Importing external textures, sharing across processes, zero-copy video and media decoding are not implemented |
-| Accessibility | early; only the in-process checks above, not tested with a screen reader |
-| Example apps under JIT `dotnet run` | Workbench and Counter self-tests only (QUICKSTART.md) |
-| Newer macOS window-chrome work (title, document path, titlebar actions, native tabs) | held back from this snapshot: one of its window tests did not pass reproducibly on the verification machine |
-| Intel Macs, macOS versions other than 26 | not verified at this commit |
-
-## Build
-
-**Start with [QUICKSTART.md](QUICKSTART.md)**: prerequisites, `scripts/dev.sh` (doctor, build, test, run, publish,
-self-test), the optional wgpu download, Workbench, record/replay fixtures and the dev inspector.
-
-Requires macOS on Apple silicon, the .NET SDK 11.0.100 (pinned in `global.json`) and Xcode with the Metal toolchain.
-
-```sh
-native/wgpu/fetch.sh osx-arm64     # optional: downloads wgpu-native (SHA-256 checked) into .tools/
-dotnet publish examples/Counter/Counter.csproj -c Release -r osx-arm64 -o out
-./out/Counter                                                # opens the Counter window
-GPX_SELFTEST=1 GPX_SELFTEST_OUT=out/selftest ./out/Counter   # self-test; exit code 0 = all steps passed
-```
-
-Without the fetch step the build is Metal-only. With wgpu available, windows use it by default; `GPX_RENDERER=metal` or
-`GPX_RENDERER=wgpu` picks one explicitly. Replace `Counter` with `Showcase`, `KitGallery` or `Workbench` for the larger demos
-(Workbench's GPU panel uses a WGSL shader on wgpu and an MSL shader on Metal).
-
-Tests run as plain executables; exit code 0 means every test passed:
-
-```sh
-dotnet run --project tests/Gpx.Core.Tests      # also Gpx.Input.Tests, Gpx.Style.Tests, Gpx.Kit.Tests, Gpx.DevTools.Tests
-dotnet run --project tests/Gpx.Render.Tests    # opens real AppKit windows and renders with Metal
-dotnet run --project tests/Gpx.Core.Tests -- --list   # list test names; --filter <text> runs a subset
-```
-
-## Upstream references
-
-- GPUI website: https://www.gpui.rs/
-- GPUI source (crates/gpui in the Zed repository): https://github.com/zed-industries/zed/tree/main/crates/gpui
-- .NET Native AOT deployment: https://learn.microsoft.com/dotnet/core/deploying/native-aot/
-
-## Third-party code
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No third-party binaries or headers are included in this repository.
-No binaries are published here.
+[Third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-No license has been published for this project's own files yet. Until one is added, no rights to reuse them are granted.
-Third-party material keeps its own license (see above).
+No license has been published for this project's own files yet. Until one is added, no rights to reuse them are granted. Third-party material keeps its own license.

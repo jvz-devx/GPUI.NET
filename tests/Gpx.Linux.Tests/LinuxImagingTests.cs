@@ -4,6 +4,8 @@ using Gpx.Headless;
 using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Imaging;
 using Gpx.Platform.Linux.Text;
+using Gpx.Platform.Linux.Wayland.Core;
+using Gpx.Platform.Linux.Wayland.Windowing;
 using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
@@ -125,13 +127,13 @@ static class LinuxImagingTests
         {
             t.Test(FontIdName, CheckFonts);
             t.DesktopTest(PlatformId, CheckPlatform);
-            t.DisplayTest(ImgId, CheckImageWindow);
-            t.DisplayTest(SvgId, CheckSvgWindow);
+            t.DesktopTest(ImgId, CheckImageWindow);
+            t.DesktopTest(SvgId, CheckSvgWindow);
         }
         else
         {
             t.Skip(FontIdName, "Linux fontconfig and FreeType");
-            foreach (string name in new[] { PlatformId, ImgId, SvgId }) t.Skip(name, "Linux X11 backend");
+            foreach (string name in new[] { PlatformId, ImgId, SvgId }) t.Skip(name, "requires a Linux desktop");
         }
     }
 
@@ -240,7 +242,8 @@ static class LinuxImagingTests
 
     static void CheckHeadless(bool svg)
     {
-        using var cx = TestAppContext.New(new Size(64, 64), 1);
+        // A compositor may give the 64 x 64 fixture a larger viewport.
+        using var cx = TestAppContext.New(new Size(128, 96), 1);
         cx.Platform.ImageDecoder = bytes => LinuxImages.Decode(bytes);
         cx.Platform.SvgRasterizer = (bytes, size) => LinuxSvg.Render(bytes, size, TransformationMatrix.Scaling(size.Width, size.Height));
         var window = cx.OpenWindow(() => new Sample(svg));
@@ -272,37 +275,51 @@ static class LinuxImagingTests
     [SupportedOSPlatform("linux")]
     static void CheckWindow(bool svg)
     {
-        // Capture the renderer's own buffer in an unmapped software window.
-        using var platform = new LinuxPlatform();
+        int handles = WaylandDispatch.ActiveHandleCount;
         var previousContext = SynchronizationContext.Current;
         bool passed = false;
         string? failure = null;
         try
         {
+            using var platform = new LinuxPlatform();
             Application.New(platform).Run(cx =>
             {
-                cx.OpenWindow(new WindowOptions { Focus = false, Show = false, Bounds = new Bounds(0, 0, 64, 64),
-                    Renderer = RendererPreference.CoreGraphics /* Linux maps this preference to software */ }, (w, c) => c.New<Sample>(_ => new Sample(svg)));
-                var window = platform.LastOpenedWindow!;
+                cx.OpenWindow(new WindowOptions
+                {
+                    Focus = false,
+                    Show = platform.Name == "linux-wayland", // The initial commit requests the Wayland configure.
+                    Bounds = new Bounds(0, 0, 64, 64),
+                    Renderer = RendererPreference.CoreGraphics, // Selects the Linux software renderer.
+                }, (w, c) => c.New<Sample>(_ => new Sample(svg)));
+                var window = platform.LastOpenedPlatformWindow ?? throw new InvalidOperationException("no Linux window opened");
                 var clock = Stopwatch.StartNew();
                 void Inspect()
                 {
                     try
                     {
-                        if (window.CaptureFrame() is { } img)
+                        var img = window switch
+                        {
+                            WaylandWindow wl => wl.CaptureFrame(),
+                            X11Window x11 => x11.CaptureFrame(),
+                            _ => throw new InvalidOperationException($"Unexpected Linux window type {window.GetType().Name}"),
+                        };
+                        if (img is not null)
                         {
                             CheckSamples(img, svg, window.ScaleFactor);
                             passed = true;
                         }
                     }
                     catch (AssertionException e) { failure = e.Message; }
+                    catch (Exception e) { failure = e.ToString(); cx.Quit(); return; }
                     if (passed || clock.Elapsed.TotalSeconds > 5) cx.Quit();
                     else platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(25), Inspect);
                 }
                 platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(25), Inspect);
             });
+            Assert.Equal(0, platform.OpenX11Windows.Count);
         }
         finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
+        Assert.Equal(handles, WaylandDispatch.ActiveHandleCount);
         Assert.True(passed, failure ?? "no rendered frame within 5 seconds");
     }
 }

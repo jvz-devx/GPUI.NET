@@ -5,7 +5,9 @@ This gets a clean checkout from nothing to a running example, the test suites an
 `native/wgpu/fetch.sh`, installs nothing and changes no global settings. Everything it builds stays inside the checkout
 (`artifacts/`, `out/`, `.tools/`).
 
-Only macOS on Apple silicon is supported by this snapshot. Windows and Linux backends are not part of it.
+Sections 1 through 8 use the Apple silicon helper `scripts/dev.sh`. For Windows, use `gx.cmd`, `examples/WorkbenchWin` and `examples/KitGalleryWin`. Linux has launchers in `examples/WorkbenchLinux` and `examples/KitGalleryLinux` for X11 and native Wayland. [Windows developer commands](docs/DEV-LOOP-WINDOWS.md), [Linux x64 launch](#linux-x64-launch), [X11](docs/LINUX-BACKEND.md), [Wayland](docs/WAYLAND-BACKEND.md).
+
+The checkout also includes the macOS `./gx` wrapper and the cross-platform developer commands in `dotnet run --file scripts/gx.cs -- <command>`. On Windows, `gx.cmd` runs the same C# entry point.
 
 ## 1. Prerequisites
 
@@ -46,7 +48,7 @@ notices listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ```sh
 scripts/dev.sh build             # dotnet build Gpx.slnx (Debug)
-scripts/dev.sh test              # every suite; exit code 0 = all passed
+scripts/dev.sh test              # the seven suites in this helper
 scripts/dev.sh test Gpx.Core.Tests --list              # one suite: list its tests
 scripts/dev.sh test Gpx.Core.Tests --filter layout     # run the tests whose names contain "layout"
 ```
@@ -80,7 +82,7 @@ scripts/dev.sh publish Counter --no-wgpu     # Metal-only build
 
 ## 5. Self-tests
 
-Every example has a built-in self-test that drives the app with synthesized AppKit events inside its own process, checks
+Each macOS example app has a built-in self-test that drives the app with synthesized AppKit events inside its own process, checks
 state and pixels, writes `selftest.json` and PNG captures, and exits 0 when every step passed:
 
 ```sh
@@ -169,10 +171,10 @@ none of this code.
 If `dotnet watch` fails with "is of an invalid length for use with domain sockets", your `TMPDIR` path is too long for a
 Unix socket; use the default macOS temporary folder.
 
-## What was checked
+## macOS clean-checkout verification
 
-Every command in this guide was run on an Apple silicon Mac (macOS 26, Xcode with the Metal Toolchain) from a fresh clone
-of exactly this tree, with `DOTNET` pointing at an official .NET SDK 11.0.100, an empty environment except a stock `PATH`
+The commands below ran on an Apple silicon Mac (macOS 26, Xcode with the Metal Toolchain) from a clean checkout
+of public revision `0b2f999`, with `DOTNET` pointing at an official .NET SDK 11.0.100, an empty environment except a stock `PATH`
 (`/usr/bin:/bin:/usr/sbin:/sbin`), empty NuGet and home folders, and the system `/bin/bash` (3.2):
 
 | Step | Result |
@@ -187,3 +189,33 @@ of exactly this tree, with `DOTNET` pointing at an official .NET SDK 11.0.100, a
 | `GPX_SELFTEST=1 scripts/dev.sh run Workbench` (JIT) | 40/40 |
 | `watch Counter`, then a string edit in `examples/Counter/Counter.cs`, then a new field in the view | the first edit was applied (`GPX_HOT_RELOAD` line naming the view type); the second printed `GPX_HOT_RELOAD_HINT ... gained field(s)` |
 | inspector opt-in above, applied to Counter | Debug: the build includes `Gpx.DevTools` and the self-test passes 7/7; Release Native AOT: no `Gpx.DevTools` code in the executable |
+
+## Linux x64 launch
+
+From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
+
+| For | Libraries and environment |
+|---|---|
+| Native Wayland | A compositor session with `WAYLAND_DISPLAY`, `libwayland-client.so.0` and `libwayland-cursor.so.0` |
+| X11 or XWayland | An X server with `DISPLAY`, `libX11.so.6`, `libXi.so.6` and `libXrandr.so.2` |
+| Keyboard and text | `libxkbcommon.so.0`, `libfontconfig.so.1`, `libfreetype.so.6` and fonts. `libharfbuzz.so.0` enables complex shaping. The bidirectional text comparison tests use `libfribidi.so.0`. |
+| Rendering | A Vulkan loader and driver for GPU rendering. Optional image support uses `librsvg-2` and `libcairo` for SVG, `libwebp` and `libwebpdemux` for WebP. |
+
+Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free required) and publish the self-contained JIT examples.
+
+```sh
+native/wgpu/fetch.sh linux-x64
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/WorkbenchLinux
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/KitGalleryLinux
+```
+
+For Native AOT, change `-p:PublishAot=false` to `-p:PublishAot=true`. From a Linux Wayland session, run the GPU check or open the gallery.
+
+```sh
+GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evidence out/wb
+./out/KitGalleryLinux/KitGalleryLinux
+```
+
+Workbench records the backend, adapter and frame checks in `out/wb/workbench-evidence.json` and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Set `GPX_LINUX_BACKEND=x11` to use X11. For an interactive run without Vulkan, use `GPX_RENDERER=software ./out/WorkbenchLinux/Workbench`. The evidence command checks for a hardware Vulkan adapter.
+
+The two JIT publish commands above built Linux x64 executables from a clean source export of public commit `fc21994` on Apple silicon with SDK 11.0.100. The build used cached NuGet packages and a cached wgpu archive verified by `native/wgpu/fetch.sh linux-x64`. Desktop execution and Linux Native AOT validation used private snapshots. Both JIT and Native AOT ran on XWayland and native Wayland. The Wayland runs used GNOME Mutter 50.5 on Intel UHD 630 Vulkan with `DISPLAY` unset.
