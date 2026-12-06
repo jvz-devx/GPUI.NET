@@ -18,13 +18,13 @@ Rules:
       nr    not run on that host, no portable proof either (not claimed)
       none  not implemented for that host
       n/a   does not apply to that host
-    LABEL is an evidence group of docs/evidence/INDEX.md whose entries all have that host. When the group has tests:<Suite> entries
+    LABEL names one or more same-host evidence groups in docs/evidence/INDEX.md. When the group has tests:<Suite> entries
     (any suite: Windows/Linux backend suites and, since lane P3, the portable suites run on that host), the cited ids of those suites
     are checked there: V/part need at least one that passed and none that failed; F needs one that failed or is missing from an entry
     (a crashed process). V is also refused (lane P3) when the row cites a portable suite (Core, DevTools, Input, Kit, Style, Testing,
     Wgpu) that the group does not cover: the row was then only partly proven on that host. Render ids (macOS AppKit/Metal) and the
-    other OS's backend suite are not checked on a host. Groups with only artifact entries need no id. Native Wayland has no backend:
-    wl is never V/part/F.
+    other OS's backend suite are not checked on a host. Other hosts accept artifact-only groups. Wayland claims require local, indexed test results. A host name before a test id
+    limits that id to the named host. A Wayland V needs a pass for each applicable ID, including prefix matches. Join groups with +.
 Usage: python3 -I tools/parity/check_acceptance.py [--repo DIR] [--acceptance FILE] [--results DIR]
 """
 import json
@@ -118,7 +118,7 @@ def parse_rows(md):
 
 HOSTS = ("mac", "win", "x11", "wl")
 STATES = ("V", "part", "F", "port", "nr", "none", "n/a")
-HOST_SUITE = {"win": "Windows", "x11": "Linux"}
+HOST_SUITE = {"win": "Windows", "x11": "Linux", "wl": "Linux"}
 PORTABLE = ("Core", "DevTools", "Input", "Kit", "Style", "Testing", "Wgpu")  # suites that run on every OS (headless or wgpu)
 TOKEN = re.compile(r"\b(mac|win|x11|wl)\s+(V|part|F|port|nr|none|n/a)(?:\(([^)]*)\))?")
 
@@ -197,7 +197,8 @@ def main(argv):
         block[(st, b)] = block.get((st, b), 0) + 1
         if st in ("Explicitly-excluded", "Different-by-design") and len(row.get("1.0 acceptance criterion", "")) < 10:
             errors.append("line %d (%s): %s needs a reason in the acceptance cell" % (n, rid, st))
-        ids = re.findall(r"\x60((?:%s)::[^\x60]+)\x60" % "|".join(SUITES), row.get("Proving tests", ""))
+        proofs = re.findall(r"(?:(mac|win|x11|wl) )?\x60((?:%s)::[^\x60]+)\x60" % "|".join(SUITES), row.get("Proving tests", ""))
+        ids = [tid for _, tid in proofs]
         # --- Hosts cell
         if "Hosts" not in row:
             errors.append("line %d (%s): no Hosts column" % (n, rid))
@@ -214,10 +215,8 @@ def main(argv):
             for h, (s, lab) in tok.items():
                 if s == "V":
                     iv_host[h] += 1
-        if b == "yes" and not (st in ("Implemented-verified", "Different-by-design") and all(tok[h][0] in ("V", "n/a") for h in ("mac", "win", "x11"))):
+        if b == "yes" and not (st in ("Implemented-verified", "Different-by-design") and all(tok[h][0] in ("V", "n/a") for h in HOSTS)):
             blocking_rows.append("%s [%s] %s" % (rid, st, " ".join("%s:%s" % (h, tok[h][0]) for h in HOSTS)))
-        if tok["wl"][0] in ("V", "part", "F"):
-            errors.append("line %d (%s): wl %s: GPUI.NET has no native Wayland backend; no host claim allowed" % (n, rid, tok["wl"][0]))
         cited_host_pass, cited_host_seen = set(), set()
         for h, (s, lab) in tok.items():
             if s in ("V", "F") and not lab:
@@ -228,29 +227,43 @@ def main(argv):
                 continue
             if s not in ("V", "part", "F") or not lab:
                 continue
-            if lab not in groups:
-                errors.append("line %d (%s): %s %s(%s): no evidence group %s in docs/evidence/INDEX.md" % (n, rid, h, s, lab, lab))
+            labels = lab.split("+")
+            unknown = [g for g in labels if g not in groups]
+            if unknown:
+                errors.append("line %d (%s): %s has unknown evidence groups %s" % (n, rid, h, unknown))
                 continue
-            wrong = [e["id"] for e in groups[lab] if e["host"] != h]
+            entries_for_host = [e for g in labels for e in groups[g]]
+            wrong = [e["id"] for e in entries_for_host if e["host"] != h]
             if wrong:
                 errors.append("line %d (%s): %s token cites %s, whose entries %s are not %s evidence" % (n, rid, h, lab, wrong, h))
                 continue
+            if h == "wl":
+                absent = [e["raw"] for e in entries_for_host if not e["path"] or not os.path.exists(e["path"])]
+                if absent:
+                    errors.append("line %d (%s): missing Wayland raw evidence: %s" % (n, rid, absent))
+                    continue
             if h == "mac" and lab == label:
                 if s == "F" and run and not any(t["status"] == "fail" for i in ids for t in run.get(i.split("::")[0], [])
                                                   if t["name"] == i.split("::", 1)[1].rstrip("*")):
                     errors.append("line %d (%s): mac F(%s) but no cited id fails there" % (n, rid, lab))
                 continue
             native = HOST_SUITE.get(h)
-            tests = host_tests.get(lab)
-            if not native or tests is None:
+            tests = [t for g in labels for t in host_tests.get(g, [])]
+            if h == "wl" and not tests:
+                errors.append("line %d (%s): Wayland claim needs primary test results" % (n, rid))
+                continue
+            if not native or not tests:
                 continue  # artifact-only group, or its files are absent here (warned above)
             covered = {sx for _, sx, _ in tests}
-            hids = [i for i in ids if i.split("::")[0] in covered]
+            applicable = [i for host, i in proofs if host in ("", h)]
+            hids = [i for i in applicable if i.split("::")[0] in covered]
             if not hids:
                 errors.append("line %d (%s): %s %s(%s) cites no test id of the group's suites (%s)" % (
                     n, rid, h, s, lab, ", ".join(sorted(covered))))
                 continue
-            uncovered = sorted({i.split("::")[0] for i in ids if i.split("::")[0] in PORTABLE and i.split("::")[0] not in covered})
+            uncovered = sorted({i.split("::")[0] for i in applicable if i.split("::")[0] in PORTABLE and i.split("::")[0] not in covered})
+            if s == "V" and h == "wl" and native not in covered and any(i.startswith(native + "::") for i in applicable):
+                uncovered.append(native)
             if s == "V" and uncovered:
                 errors.append("line %d (%s): %s V(%s) but the row cites %s, which %s does not cover on that host (use part)" % (
                     n, rid, h, lab, "/".join(uncovered), lab))
@@ -261,6 +274,7 @@ def main(argv):
                 prefix = name.endswith("*")
                 name = name.rstrip("*")
                 found_any = False
+                passed_names, seen_names = set(), set()
                 for eid, esuite, res in tests:
                     if esuite != suite:
                         continue
@@ -271,11 +285,21 @@ def main(argv):
                     found_any = True
                     cited_host_seen.add(i)
                     for t in hits:
+                        seen_names.add(t)
                         if res[t] == "pass":
+                            passed_names.add(t)
                             any_pass = True
                             cited_host_pass.add(i)
                         elif res[t] == "fail":
                             failed.append("%s fails in %s" % (t, eid))
+                if h == "wl" and s == "V":
+                    # Use the full candidate suite to expand prefixes even in filtered host runs.
+                    # Some non-Linux runs register a single skipped "group/*" placeholder.
+                    candidates = [t["name"] for t in run.get(suite, []) if not (prefix and t["name"] == name + "*" and t["status"] == "skip")]
+                    expected = match_names(candidates, name, prefix)
+                    unproven = (seen_names | set(expected)) - passed_names
+                    if not passed_names or unproven:
+                        errors.append("line %d (%s): %s V lacks a pass for %s: %s" % (n, rid, h, i, sorted(unproven)))
                 if not found_any and not (suite in run and match_names([t["name"] for t in run[suite]], name, prefix)):
                     errors.append("line %d (%s): %s matches no test in any %s entry nor in the Mac evidence run" % (n, rid, i, lab))
             if s in ("V", "part"):
@@ -283,8 +307,8 @@ def main(argv):
                     errors.append("line %d (%s): %s %s(%s) but: %s" % (n, rid, h, s, lab, "; ".join(failed[:4])))
                 if not any_pass:
                     errors.append("line %d (%s): %s %s(%s): no cited id of the group's suites passed there" % (n, rid, h, s, lab))
-            elif s == "F" and not failed and not missing:
-                errors.append("line %d (%s): %s F(%s) but every cited id of the group's suites passed there" % (n, rid, h, lab))
+            elif s == "F" and not failed and (h == "wl" or not missing):
+                errors.append("line %d (%s): %s F(%s) without a qualifying failure in the cited results" % (n, rid, h, lab))
         # --- test ids
         if st == "Implemented-verified":
             if not ids:
@@ -323,7 +347,7 @@ def main(argv):
     print("Implemented-verified rows that are V per host: " + ", ".join("%s=%d" % (h, iv_host[h]) for h in HOSTS))
     print("test ids checked: %d (evidence run: %s; host groups with results here: %s)" % (
         ids_checked, results if run else "absent", ", ".join(sorted(host_tests)) or "none"))
-    print("1.0-blocking rows not yet Implemented-verified with V (or n/a) on mac, win and x11: %d" % len(blocking_rows))
+    print("1.0-blocking rows not yet Implemented-verified with V (or n/a) on mac, win, x11 and wl: %d" % len(blocking_rows))
     for r in blocking_rows:
         print("  BLOCKING " + r)
     for w in warnings:
