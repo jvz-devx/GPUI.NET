@@ -55,6 +55,10 @@ public sealed unsafe class X11Window : IPlatformWindow
         int pid = Environment.ProcessId; nint pidL = pid;
         X.XChangeProperty(platform.Display, XWindow, platform.Atoms.NET_WM_PID, X.XA_CARDINAL, 32, X.PropModeReplace, (byte*)&pidL, 1);
         SetTitle(options.Title);
+        if (X11WindowHints.WmClass(options.AppId) is { } wmClass)
+            fixed (byte* data = wmClass)
+                X.XChangeProperty(platform.Display, XWindow, X11WindowHints.WM_CLASS, X.XA_STRING, 8, X.PropModeReplace, data, wmClass.Length);
+        if (options.Decorations == WindowDecorations.Client) SetDecorations(options.Decorations);
         if (X11WindowIcon.Encode(options.Icon) is { } icon) SetIcon(icon);
         ApplySizeHints();
         // agent L2: XDND target (version 5) and XInput 2 pointer events (core events remain the fallback).
@@ -79,6 +83,24 @@ public sealed unsafe class X11Window : IPlatformWindow
     public LinuxPlatform Platform => _p;
     /// <summary>True between the server's MapNotify and UnmapNotify (the window is viewable).</summary>
     public bool IsMapped => _mapped;
+
+    WindowDecorations _decorations = WindowDecorations.Server;
+    Decorations IPlatformWindow.Decorations => new(_decorations);
+
+    void IPlatformWindow.RequestDecorations(WindowDecorations decorations)
+    {
+        SetDecorations(decorations);
+        X.XFlush(_p.Display);
+    }
+
+    void SetDecorations(WindowDecorations decorations)
+    {
+        var hints = X11WindowHints.Motif(decorations);
+        nint atom = X.Atom(_p.Display, "_MOTIF_WM_HINTS");
+        fixed (nuint* data = hints)
+            X.XChangeProperty(_p.Display, XWindow, atom, atom, 32, X.PropModeReplace, (byte*)data, hints.Length);
+        _decorations = decorations;
+    }
 
     void SetIcon(nuint[] words)
     {
@@ -349,9 +371,15 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>The title last set with <see cref="SetTitle"/>.</summary>
     public string Title { get; private set; } = "";
 
-    /// <summary>Raises the window and gives it keyboard focus (XSetInputFocus); before the window is mapped, focus is applied on MapNotify.</summary>
+    /// <summary>Asks the window manager to restore an iconified window. Otherwise raises and focuses the window once mapped.</summary>
     public void Activate()
     {
+        if (_minimized)
+        {
+            X.XMapWindow(_p.Display, XWindow);
+            SendRootMessage(X.Atom(_p.Display, "_NET_ACTIVE_WINDOW"), 1, X.CurrentTime, 0, 0);
+            return;
+        }
         X.XRaiseWindow(_p.Display, XWindow);
         if (_mapped) X.XSetInputFocus(_p.Display, XWindow, 2 /*RevertToParent*/, X.CurrentTime);
         else _wantFocus = true;
@@ -390,15 +418,20 @@ public sealed unsafe class X11Window : IPlatformWindow
         Count("wm-state");
     }
 
-    void SendWmState(int action, nint a1, nint a2)
+    void SendWmState(int action, nint a1, nint a2) => SendRootMessage(_p.Atoms.NET_WM_STATE, action, a1, a2, 1);
+
+    void SendRootMessage(nint type, nint first, nint second, nint third, nint fourth)
     {
         XEvent ev = default;
         ev.SetI32(XOff.Any_type, X.ClientMessage);
         ev.SetPtr(XOff.Any_window, XWindow);
-        ev.SetPtr(XOff.Client_message_type, _p.Atoms.NET_WM_STATE);
+        ev.SetPtr(XOff.Client_message_type, type);
         ev.SetI32(XOff.Client_format, 32);
-        ev.SetPtr(XOff.Client_data, action); ev.SetPtr(XOff.Client_data + 8, a1); ev.SetPtr(XOff.Client_data + 16, a2); ev.SetPtr(XOff.Client_data + 24, 1);
-        X.XSendEvent(_p.Display, _p.Root, 0, (nint)((1L << 20) | (1L << 19)), &ev); // SubstructureRedirect | SubstructureNotify
+        ev.SetPtr(XOff.Client_data, first);
+        ev.SetPtr(XOff.Client_data + 8, second);
+        ev.SetPtr(XOff.Client_data + 16, third);
+        ev.SetPtr(XOff.Client_data + 24, fourth);
+        X.XSendEvent(_p.Display, _p.Root, 0, (nint)(X.SubstructureRedirectMask | X.SubstructureNotifyMask), &ev);
         X.XFlush(_p.Display);
     }
 

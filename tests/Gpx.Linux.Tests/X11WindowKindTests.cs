@@ -11,6 +11,18 @@ static unsafe partial class X11WindowKindTests
 {
     public static void Register(TestRegistry t)
     {
+        t.Test("window-options/x11/WM_CLASS and _MOTIF_WM_HINTS packing", () =>
+        {
+            Assert.SequenceEqual("dev.gpx.é\0dev.gpx.é\0"u8.ToArray(), X11WindowHints.WmClass("dev.gpx.é")!);
+            Assert.Null(X11WindowHints.WmClass(null));
+            Assert.Null(X11WindowHints.WmClass(""));
+            Assert.SequenceEqual<nuint>([2, 0, 0, 0, 0], X11WindowHints.Motif(WindowDecorations.Client));
+            Assert.SequenceEqual<nuint>([2, 0, 1, 0, 0], X11WindowHints.Motif(WindowDecorations.Server));
+        });
+        t.DisplayTest("window-options/x11/hidden window exposes WM_CLASS and _MOTIF_WM_HINTS to a second X11 client", () =>
+        {
+            if (OperatingSystem.IsLinux()) WithHiddenWindows(ReadWindowHints);
+        });
         t.Test("window-options/x11/icon packs straight RGBA into native CARDINAL slots", () =>
         {
             var image = new RgbaImage(3, 1, [0x12, 0x34, 0x56, 0xff, 0xef, 0xcd, 0xab, 0x81, 0x01, 0x20, 0x03, 0x00]);
@@ -72,6 +84,64 @@ static unsafe partial class X11WindowKindTests
         XEvent ev = default;
         ev.SetI32(XOff.Any_type, focus ? X.FocusIn : X.FocusOut);
         w.Handle(ref ev);
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void ReadWindowHints(LinuxPlatform p)
+    {
+        using var client = (X11Window)p.OpenWindow(new WindowOptions
+        {
+            Show = false, Focus = false, AppId = "dev.gpx.test", Decorations = WindowDecorations.Client,
+            Bounds = new Bounds(0, 0, 40, 30), Renderer = RendererPreference.CoreGraphics
+        });
+        using var server = Hidden(p, WindowKind.Normal);
+        IPlatformWindow window = client;
+        nint observer = X.XOpenDisplay(null);
+        Assert.NotEqual((nint)0, observer);
+        try
+        {
+            X.XSync(p.Display, 0);
+            nint wmClass = X.Atom(observer, "WM_CLASS"), motif = X.Atom(observer, "_MOTIF_WM_HINTS");
+            Assert.Equal(Decorations.Server, ((IPlatformWindow)server).Decorations);
+            Assert.Equal(Decorations.Client(), window.Decorations);
+            Check(client, wmClass, X.XA_STRING, 8, "dev.gpx.test\0dev.gpx.test\0"u8);
+            Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
+            Check(server, wmClass, 0, 0, []);
+            Check(server, motif, 0, 0, []);
+
+            window.RequestDecorations(WindowDecorations.Server);
+            X.XSync(p.Display, 0);
+            Assert.Equal(Decorations.Server, window.Decorations);
+            Check(client, motif, motif, 32, [2, 0, 1, 0, 0]);
+            window.RequestDecorations(WindowDecorations.Client);
+            X.XSync(p.Display, 0);
+            Assert.Equal(Decorations.Client(), window.Decorations);
+            Check(client, motif, motif, 32, [2, 0, 0, 0, 0]);
+
+            void Check(X11Window w, nint property, nint expectedType, int expectedFormat, ReadOnlySpan<byte> values)
+            {
+                nint type; int format; nuint count, rest; byte* data = null;
+                int result = X.XGetWindowProperty(observer, w.XWindow, property, 0, 64, 0, X.AnyPropertyType,
+                    &type, &format, &count, &rest, &data);
+                try
+                {
+                    Assert.Equal(0, result);
+                    Assert.Equal(expectedType, type);
+                    Assert.Equal(expectedFormat, format);
+                    Assert.Equal((nuint)values.Length, count);
+                    Assert.Equal((nuint)0, rest);
+                    if (values.IsEmpty) return;
+                    Assert.True(data != null);
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        uint value = format == 32 ? (uint)((nuint*)data)[i] : data[i];
+                        Assert.Equal((uint)values[i], value);
+                    }
+                }
+                finally { if (data != null) X.XFree(data); }
+            }
+        }
+        finally { X.XCloseDisplay(observer); }
     }
 
     [SupportedOSPlatform("linux")]
