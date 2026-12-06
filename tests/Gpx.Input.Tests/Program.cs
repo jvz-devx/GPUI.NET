@@ -1,0 +1,16 @@
+using Gpx.Input.Tests;
+using Gpx.Testing;
+
+return TestRunner.Run("Gpx.Input.Tests", args,
+    KeymapTests.Register,
+    TextEditModelTests.Register,
+    InteractionTests.Register,
+    FocusKeyboardTests.Register,
+    ComponentTests.Register,
+    MoreInteractionTests.Register,
+    ReplayTests.Register,
+    GridTests.Register,
+    SurfaceInputTests.Register,
+    AccessibilityTests.Register,
+    ExternalInputTests.Register,
+    KeyListenerTests.Register);

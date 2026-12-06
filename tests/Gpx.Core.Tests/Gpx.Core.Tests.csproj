@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Core tests: entities/contexts, layout, styling, elements, scene. Owner: agent B. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dependency-free test runner shared by all test projects (works under JIT and Native AOT). Owner: lead. -->
+  <PropertyGroup><IsAotCompatible>true</IsAotCompatible></PropertyGroup>
+</Project>

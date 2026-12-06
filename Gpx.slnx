@@ -1,0 +1,35 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gpx/Gpx.csproj" />
+    <Project Path="src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <Project Path="src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <Project Path="src/Gpx.Components/Gpx.Components.csproj" />
+    <Project Path="src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <Project Path="src/Gpx.Kit/Gpx.Kit.csproj" />
+    <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Project Path="tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj" />
+    <Project Path="tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj" />
+    <Project Path="tests/Gpx.Render.Tests/Gpx.Render.Tests.csproj" />
+    <Project Path="tests/Gpx.Style.Tests/Gpx.Style.Tests.csproj" />
+    <Project Path="tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj" />
+    <Project Path="tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/Counter/Counter.csproj" />
+    <Project Path="examples/CounterTests/CounterTests.csproj" />
+    <Project Path="examples/ActionsTodo/ActionsTodo.csproj" />
+    <Project Path="examples/CustomElementList/CustomElementList.csproj" />
+    <Project Path="examples/Showcase/Showcase.csproj" />
+    <Project Path="examples/Workbench/Workbench.csproj" />
+    <Project Path="examples/Lists/Lists.csproj" />
+    <Project Path="examples/Motion/Motion.csproj" />
+    <Project Path="examples/Board/Board.csproj" />
+    <Project Path="examples/Text/Text.csproj" />
+    <Project Path="examples/Canvas/Canvas.csproj" />
+    <Project Path="examples/StyleGallery/StyleGallery.csproj" />
+    <Project Path="examples/KitGallery/KitGallery.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Canvas (owner: agent D, sample for PARITY 2.13 and DX3, agents B + A + W): drawing with Ui.Canvas and paths (fills with a
+       winding hole, curves, strokes with round joins, gradient fills), a chart that reacts to the mouse, an app-generated image with
+       a grayscale toggle, and SVG icons tinted with the text colour and rotated. GPX_SELFTEST=1 checks the pixels through readback.
+       Shared settings come from examples/Directory.Build.*. -->
+  <PropertyGroup>
+    <RootNamespace>CanvasExample</RootNamespace>
+    <AssemblyName>Canvas</AssemblyName>
+  </PropertyGroup>
+</Project>

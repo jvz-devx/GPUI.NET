@@ -1,0 +1,149 @@
+{
+  "format": "gpx-input-recording",
+  "version": 1,
+  "window": {
+    "width": 400,
+    "height": 300
+  },
+  "includeText": true,
+  "finalFocus": "view-1/app/opener",
+  "finalDispatchPath": "App",
+  "events": [
+    {
+      "t": 0,
+      "type": "mouse_move",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15
+    },
+    {
+      "t": 0,
+      "type": "mouse_down",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 0,
+      "type": "mouse_up",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 120,
+      "type": "key_down",
+      "keystroke": "tab"
+    },
+    {
+      "t": 120,
+      "type": "key_up",
+      "keystroke": "tab"
+    },
+    {
+      "t": 120,
+      "type": "action",
+      "action": "Tests::Save"
+    },
+    {
+      "t": 120,
+      "type": "resize",
+      "width": 420,
+      "height": 320
+    },
+    {
+      "t": 200,
+      "type": "key_down",
+      "keystroke": "escape"
+    },
+    {
+      "t": 200,
+      "type": "key_up",
+      "keystroke": "escape"
+    },
+    {
+      "t": 800,
+      "type": "mouse_move",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15
+    },
+    {
+      "t": 800,
+      "type": "mouse_down",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 800,
+      "type": "mouse_up",
+      "x": 20,
+      "y": 45,
+      "target": "view-1/app/opener",
+      "tx": 20,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 800,
+      "type": "scroll",
+      "x": 20,
+      "y": 10,
+      "target": "view-1/app/other",
+      "tx": 20,
+      "ty": 10,
+      "dx": 0,
+      "dy": -12,
+      "precise": true
+    },
+    {
+      "t": 800,
+      "type": "mouse_move",
+      "x": 250,
+      "y": 115,
+      "target": "view-1/app/dialog/cancel",
+      "tx": 30,
+      "ty": 15
+    },
+    {
+      "t": 800,
+      "type": "mouse_down",
+      "x": 250,
+      "y": 115,
+      "target": "view-1/app/dialog/cancel",
+      "tx": 30,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 800,
+      "type": "mouse_up",
+      "x": 250,
+      "y": 115,
+      "target": "view-1/app/dialog/cancel",
+      "tx": 30,
+      "ty": 15,
+      "button": "left",
+      "clicks": 1
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Copyable example of testing Gpx UI code headlessly: TestAppContext (deterministic headless platform) + the repo's
+       tiny test runner (tests/Gpx.TestKit). Tests the real Counter view and the ActionsTodo model. Owner: agent D.
+       Run: ./gx dotnet run with project examples/CounterTests (see docs/QUICKSTART.md step 4). -->
+  <PropertyGroup>
+    <GpxMacApp>false</GpxMacApp>
+    <RootNamespace>CounterTests</RootNamespace>
+    <AssemblyName>CounterTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <!-- The code under test, compiled in directly (an app project would normally reference a library project instead). -->
+    <Compile Include="../Counter/Counter.cs" Link="UnderTest/Counter.cs" />
+    <Compile Include="../ActionsTodo/TodoStore.cs" Link="UnderTest/TodoStore.cs" />
+    <Compile Include="../Shared/Probe.cs" Link="UnderTest/Probe.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,550 @@
+// Deterministic platform for tests (GPUI: TestPlatform / TestWindow). No OS windows; frames are pumped explicitly.
+namespace Gpx.Headless;
+
+/// <summary>A platform with no OS: virtual clock, deterministic text metrics, in-memory windows and clipboard.</summary>
+public sealed class HeadlessPlatform : IPlatform
+{
+    readonly HeadlessDispatcher _dispatcher;
+    readonly HeadlessTextSystem _textSystem = new();
+    readonly List<Action> _onQuit = new(), _onReopen = new();
+    readonly List<HeadlessWindow> _windows = new();
+    bool _quit;
+    string? _clipboard;
+
+    /// <summary>Creates the platform; new windows get the default size and scale unless WindowOptions says otherwise.
+    /// A seed makes background-executor work run on the test thread in a seeded order (see HeadlessDispatcher).</summary>
+    public HeadlessPlatform(Size? defaultWindowSize = null, float scaleFactor = 1, int? seed = null)
+    {
+        _dispatcher = new HeadlessDispatcher(seed);
+        DefaultWindowSize = defaultWindowSize ?? new Size(800, 600);
+        DefaultScaleFactor = scaleFactor;
+        SimulatedDisplays = [new PlatformDisplay(1, true, new Bounds(Point.Zero, new Size(1920, 1080)),
+            new Bounds(new Point(0, 25), new Size(1920, 1055)), scaleFactor, 60)];
+    }
+
+    // ---- system services (PARITY 3.3), simulated for tests
+    readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new();
+    /// <summary>Displays reported to the app, primary first. Default: one 1920x1080 display (25 px menu bar) at the platform scale, 60 Hz.</summary>
+    public List<PlatformDisplay> SimulatedDisplays { get; }
+    /// <inheritdoc/>
+    public IReadOnlyList<PlatformDisplay> Displays => SimulatedDisplays;
+    /// <inheritdoc/>
+    public WindowAppearance Appearance { get; private set; } = WindowAppearance.Light;
+    /// <inheritdoc/>
+    public void OnAppearanceChange(Action callback) => _appearanceCallbacks.Add(callback);
+    /// <summary>Simulates the system switching light/dark (call on the test thread).</summary>
+    public void SimulateAppearanceChange(WindowAppearance appearance)
+    {
+        Appearance = appearance;
+        foreach (var cb in _appearanceCallbacks.ToArray()) cb();
+    }
+    /// <summary>URLs passed to OpenUrl (nothing is opened).</summary>
+    public List<string> OpenedUrls { get; } = new();
+    /// <summary>Paths passed to RevealPath.</summary>
+    public List<string> RevealedPaths { get; } = new();
+    /// <inheritdoc/>
+    public void OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ArgumentException($"'{url}' is not an absolute URL", nameof(url));
+        OpenedUrls.Add(url);
+    }
+    /// <inheritdoc/>
+    public void RevealPath(string path) => RevealedPaths.Add(path);
+    /// <summary>Options of every open-panel request.</summary>
+    public List<PathPromptOptions> PathPrompts { get; } = new();
+    /// <summary>Answers open-panel requests; null (or no responder) means the user cancelled.</summary>
+    public Func<PathPromptOptions, IReadOnlyList<string>?>? PathPromptResponder { get; set; }
+    /// <summary>Answers save-panel requests (directory, suggested name); null means cancelled.</summary>
+    public Func<string, string?, string?>? NewPathPromptResponder { get; set; }
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    {
+        PathPrompts.Add(options);
+        return Task.FromResult(PathPromptResponder?.Invoke(options));
+    }
+    /// <inheritdoc/>
+    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null) => Task.FromResult(NewPathPromptResponder?.Invoke(directory, suggestedName));
+    /// <inheritdoc/>
+    public KeyboardLayout KeyboardLayout { get; private set; } = new("com.gpx.headless.us", "U.S.");
+    /// <inheritdoc/>
+    public void OnKeyboardLayoutChange(Action callback) => _layoutCallbacks.Add(callback);
+    /// <summary>Simulates the user switching keyboard layouts.</summary>
+    public void SimulateKeyboardLayoutChange(KeyboardLayout layout)
+    {
+        KeyboardLayout = layout;
+        foreach (var cb in _layoutCallbacks.ToArray()) cb();
+    }
+    /// <inheritdoc/>
+    public bool ShouldAutoHideScrollbars { get; set; }
+    /// <summary>Decodes PNG (8-bit gray/RGB/gray-alpha/RGBA, non-interlaced) with a small built-in decoder; other formats return null.
+    /// Tests can replace it with <see cref="ImageDecoder"/>.</summary>
+    public DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => ImageDecoder is { } d ? d(data.ToArray()) : HeadlessPng.Decode(data);
+    /// <summary>Overrides DecodeImage (e.g. to return animated frames). Called on background threads.</summary>
+    public Func<byte[], DecodedImage?>? ImageDecoder { get; set; }
+    /// <summary>Headless has no SVG renderer: RasterizeSvg calls this (tests supply a fake), or returns null.</summary>
+    public Func<byte[], IntSize, RgbaImage?>? SvgRasterizer { get; set; }
+    /// <summary>SVG rasterizations requested (tests: one per distinct size).</summary>
+    public int SvgRasterizations { get; private set; }
+    /// <inheritdoc/>
+    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
+    {
+        SvgRasterizations++;
+        return SvgRasterizer?.Invoke(svg.ToArray(), size);
+    }
+    /// <summary>Dock menu last set by the app.</summary>
+    public IReadOnlyList<PlatformMenuItem> DockMenu { get; private set; } = [];
+    /// <inheritdoc/>
+    public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items) => DockMenu = items;
+    /// <inheritdoc/>
+    public Func<IAction, bool>? OnValidateMenuAction { get; set; }
+    /// <summary>Asks the app whether a menu item for action is enabled, as a native menu does before it opens (true when nobody answers).</summary>
+    public bool SimulateValidateMenuAction(IAction action) => OnValidateMenuAction?.Invoke(action) ?? true;
+
+    /// <summary>Size of new windows without explicit bounds.</summary>
+    public Size DefaultWindowSize { get; set; }
+    /// <summary>Scale factor of new windows.</summary>
+    public float DefaultScaleFactor { get; set; }
+    /// <summary>The virtual-clock dispatcher.</summary>
+    public HeadlessDispatcher HeadlessDispatcher => _dispatcher;
+    /// <inheritdoc/>
+    public IPlatformDispatcher Dispatcher => _dispatcher;
+    /// <inheritdoc/>
+    public IPlatformTextSystem TextSystem => _textSystem;
+    /// <inheritdoc/>
+    public string Name => "headless";
+    /// <summary>Windows that are open.</summary>
+    public IReadOnlyList<HeadlessWindow> OpenWindows => _windows;
+    /// <summary>Menus last set by the app.</summary>
+    public IReadOnlyList<PlatformMenu> Menus { get; private set; } = [];
+    /// <summary>Cursor style last set by the app.</summary>
+    public CursorStyle CursorStyle { get; private set; }
+    /// <summary>True after Quit.</summary>
+    public bool IsQuit => _quit;
+    /// <summary>Number of Activate calls.</summary>
+    public int ActivateCount { get; private set; }
+
+    /// <summary>Runs onFinishLaunching, then processes queued work and frame requests until Quit. When idle, the virtual
+    /// clock jumps to the next timer; with nothing left to do it blocks until work is dispatched from another thread.</summary>
+    public void Run(Action onFinishLaunching)
+    {
+        onFinishLaunching();
+        while (!_quit)
+        {
+            if (RunUntilParked() > 0) continue;
+            if (_quit) break;
+            if (_dispatcher.AdvanceToNextTimer()) continue;
+            _dispatcher.Wait(TimeSpan.FromMilliseconds(50));
+        }
+    }
+
+    /// <summary>Runs queued main-thread work and pending frames until nothing is left (background work is awaited, up to
+    /// 5 s). Returns the number of work items/frames processed.</summary>
+    public int RunUntilParked(BackgroundExecutor? background = null)
+    {
+        int total = 0;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (true)
+        {
+            int n = _dispatcher.RunQueued();
+            foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
+            total += n;
+            if (n > 0) continue;
+            if (background is { PendingCount: > 0 } && DateTime.UtcNow < deadline) { _dispatcher.Wait(TimeSpan.FromMilliseconds(5)); continue; }
+            if (_dispatcher.QueuedCount > 0) continue;
+            break;
+        }
+        return total;
+    }
+
+    /// <inheritdoc/>
+    public void Quit()
+    {
+        if (_quit) return;
+        _quit = true;
+        foreach (var cb in _onQuit.ToArray()) cb();
+        _dispatcher.DispatchOnMainThread(() => { });
+    }
+    /// <inheritdoc/>
+    public void Activate(bool ignoringOtherApps) => ActivateCount++;
+    /// <inheritdoc/>
+    public void Hide() { }
+
+    /// <inheritdoc/>
+    public IPlatformWindow OpenWindow(WindowOptions options)
+    {
+        var size = options.Bounds?.Size ?? DefaultWindowSize;
+        if (options.MinSize is { } min) size = new Size(Math.Max(size.Width, min.Width), Math.Max(size.Height, min.Height));
+        var display = options.DisplayId is { } did ? SimulatedDisplays.Find(d => d.Id == did) : null;
+        var origin = options.Bounds?.Origin
+            ?? (display is { } dd ? new Point(dd.VisibleBounds.Left + (dd.VisibleBounds.Width - size.Width) / 2, dd.VisibleBounds.Top + (dd.VisibleBounds.Height - size.Height) / 2) : Point.Zero);
+        var w = new HeadlessWindow(this, options, size, DefaultScaleFactor);
+        w.ApplyStartState(origin, display ?? FindDisplayAt(new Bounds(origin, size).Center));
+        if (options.Focus) foreach (var o in _windows.ToArray()) o.SimulateActivation(false);
+        _windows.Add(w);
+        return w;
+    }
+    internal void RemoveWindow(HeadlessWindow w) => _windows.Remove(w);
+    PlatformDisplay? FindDisplayAt(Point p)
+    {
+        foreach (var d in SimulatedDisplays) if (d.Bounds.Contains(p)) return d;
+        return SimulatedDisplays.Count > 0 ? SimulatedDisplays[0] : null;
+    }
+
+    /// <inheritdoc/>
+    public void OnQuit(Action callback) => _onQuit.Add(callback);
+    /// <inheritdoc/>
+    public void OnReopen(Action callback) => _onReopen.Add(callback);
+    /// <summary>Simulates a Dock click with no windows open.</summary>
+    public void SimulateReopen() { foreach (var cb in _onReopen.ToArray()) cb(); }
+    /// <inheritdoc/>
+    public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Menus = menus;
+    /// <inheritdoc/>
+    public Action<IAction>? OnMenuAction { get; set; }
+    /// <summary>Simulates choosing a menu item.</summary>
+    public void SimulateMenuAction(IAction action) => OnMenuAction?.Invoke(action);
+    /// <inheritdoc/>
+    public string? ReadClipboardText() => _clipboard;
+    /// <inheritdoc/>
+    public void WriteClipboardText(string text) => _clipboard = text;
+    /// <inheritdoc/>
+    public void SetCursorStyle(CursorStyle style) => CursorStyle = style;
+}
+
+/// <summary>Headless window: records requested frames and the scenes drawn.</summary>
+public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfaceHost
+{
+    readonly HeadlessPlatform _platform;
+    bool _frameRequested, _closed;
+
+    internal HeadlessWindow(HeadlessPlatform platform, WindowOptions options, Size size, float scale)
+    {
+        _platform = platform; Options = options; ContentSize = size; ScaleFactor = scale; Title = options.Title;
+        IsActive = options.Focus;
+        _origin = options.Bounds?.Origin ?? Point.Zero;
+        BackgroundAppearance = options.WindowBackground;
+    }
+
+    Point _origin;
+    /// <inheritdoc/>
+    public Bounds ScreenBounds => new(_origin, ContentSize);
+    /// <inheritdoc/>
+    public void SetScreenPosition(Point origin) => SimulateMove(origin);
+    /// <summary>Simulates the user (or the OS) moving the window: updates ScreenBounds and fires OnMoved when the origin changed.</summary>
+    public void SimulateMove(Point origin)
+    {
+        if (origin == _origin) return;
+        _origin = origin;
+        OnMoved?.Invoke();
+    }
+    /// <inheritdoc/>
+    public bool IsMaximized => IsZoomed;
+    /// <inheritdoc/>
+    public uint DisplayId
+    {
+        get
+        {
+            var c = ScreenBounds.Center;
+            foreach (var d in _platform.SimulatedDisplays) if (d.Bounds.Contains(c)) return d.Id;
+            return _platform.SimulatedDisplays.Count > 0 ? _platform.SimulatedDisplays[0].Id : 0;
+        }
+    }
+    /// <inheritdoc/>
+    public WindowAppearance Appearance => _platform.Appearance;
+    /// <summary>Background appearance: WindowOptions.WindowBackground, then the last SetBackgroundAppearance.</summary>
+    public WindowBackgroundAppearance BackgroundAppearance { get; private set; }
+    /// <inheritdoc/>
+    public void SetBackgroundAppearance(WindowBackgroundAppearance appearance) => BackgroundAppearance = appearance;
+    /// <summary>Number of StartWindowMove calls.</summary>
+    public int WindowMoveRequests { get; private set; }
+    /// <inheritdoc/>
+    public void StartWindowMove() => WindowMoveRequests++;
+    /// <inheritdoc/>
+    public bool IsEdited { get; private set; }
+    /// <inheritdoc/>
+    public void SetEdited(bool edited) => IsEdited = edited;
+
+    /// <summary>Options the window was opened with.</summary>
+    public WindowOptions Options { get; }
+    Bounds _restore;
+    /// <summary>Bounds to return to from maximized/fullscreen: the bounds before Zoom/ToggleFullscreen (or WindowOptions.Bounds when it
+    /// opened that way); the current screen bounds while windowed.</summary>
+    public Bounds RestoreBounds => IsZoomed || IsFullscreen ? _restore : ScreenBounds;
+    /// <summary>Number of PlaySystemBell calls.</summary>
+    public int SystemBells { get; private set; }
+    /// <inheritdoc/>
+    public void PlaySystemBell() => SystemBells++;
+    /// <summary>Answers native prompts (level, message, detail, answers → Task with the picked index). Null (the default) means
+    /// the platform has no native prompt, so Window.Prompt draws its in-window prompt.</summary>
+    public Func<PromptLevel, string, string?, IReadOnlyList<PromptButton>, Task<int>?>? PromptResponder { get; set; }
+    /// <summary>Native prompts shown so far (only recorded while PromptResponder is set).</summary>
+    public List<(PromptLevel Level, string Message, string? Detail, PromptButton[] Answers)> NativePrompts { get; } = new();
+    /// <inheritdoc/>
+    public Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
+    {
+        if (PromptResponder is not { } respond) return null;
+        NativePrompts.Add((level, message, detail, answers.ToArray()));
+        return respond(level, message, detail, answers);
+    }
+
+    // WindowOptions.StartState / DisplayId: windowed at origin, or maximized to the display's visible area, or fullscreen on it.
+    internal void ApplyStartState(Point origin, PlatformDisplay? display)
+    {
+        _origin = origin;
+        _restore = new Bounds(origin, ContentSize);
+        if (display is null || Options.StartState == WindowStartState.Windowed) return;
+        var target = Options.StartState == WindowStartState.Fullscreen ? display.Bounds : display.VisibleBounds;
+        _origin = target.Origin; ContentSize = target.Size;
+        if (Options.StartState == WindowStartState.Fullscreen) IsFullscreen = true; else IsZoomed = true;
+    }
+    /// <inheritdoc/>
+    public string Title { get; private set; }
+    /// <inheritdoc/>
+    public Size ContentSize { get; private set; }
+    /// <inheritdoc/>
+    public float ScaleFactor { get; private set; }
+    /// <inheritdoc/>
+    public Point MousePosition { get; private set; }
+    /// <inheritdoc/>
+    public Modifiers Modifiers { get; private set; }
+    /// <inheritdoc/>
+    public bool IsActive { get; private set; }
+    /// <inheritdoc/>
+    public string RendererName => "headless";
+    /// <summary>True after Close.</summary>
+    public bool IsClosed => _closed;
+    /// <summary>True after Dispose.</summary>
+    public bool IsDisposed { get; private set; }
+    /// <summary>Copy of the last scene handed to Draw (device px).</summary>
+    public Scene? LastScene { get; private set; }
+    /// <summary>Number of Draw calls (frames presented).</summary>
+    public int DrawCount { get; private set; }
+    /// <summary>Number of RequestFrame calls.</summary>
+    public int RequestFrameCount { get; private set; }
+    /// <summary>True while a frame request is pending.</summary>
+    public bool FrameRequested => _frameRequested;
+    /// <inheritdoc/>
+    public IPlatformInputHandler? InputHandler { get; private set; }
+    /// <summary>The window atlas.</summary>
+    public HeadlessAtlas Atlas { get; } = new();
+    /// <inheritdoc/>
+    public IPlatformAtlas SpriteAtlas => Atlas;
+
+    /// <inheritdoc/>
+    public void SetTitle(string title) => Title = title;
+    /// <summary>Activates this window and deactivates the others (like the OS key-window change).</summary>
+    public void Activate()
+    {
+        IsMinimized = false;
+        foreach (var o in _platform.OpenWindows.ToArray()) if (o != this) o.SimulateActivation(false);
+        SimulateActivation(true);
+    }
+    /// <summary>True after Minimize until the window is activated again.</summary>
+    public bool IsMinimized { get; private set; }
+    /// <summary>Toggled by Zoom.</summary>
+    public bool IsZoomed { get; private set; }
+    /// <inheritdoc/>
+    public bool IsFullscreen { get; private set; }
+    /// <inheritdoc/>
+    public void Minimize() { IsMinimized = true; SimulateActivation(false); }
+    /// <inheritdoc/>
+    public void Zoom() { if (!IsZoomed && !IsFullscreen) _restore = ScreenBounds; IsZoomed = !IsZoomed; }
+    /// <inheritdoc/>
+    public void ToggleFullscreen() { if (!IsZoomed && !IsFullscreen) _restore = ScreenBounds; IsFullscreen = !IsFullscreen; }
+    /// <summary>Resizes, clamped to WindowOptions.MinSize like the OS does.</summary>
+    public void Resize(Size contentSize)
+    {
+        if (Options.MinSize is { } min) contentSize = new Size(Math.Max(contentSize.Width, min.Width), Math.Max(contentSize.Height, min.Height));
+        SimulateResize(contentSize, ScaleFactor);
+    }
+    /// <inheritdoc/>
+    public void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        _platform.RemoveWindow(this);
+        OnClose?.Invoke();
+    }
+    /// <inheritdoc/>
+    public void RequestFrame() { _frameRequested = true; RequestFrameCount++; }
+    /// <summary>Virtual display refresh interval for animation frames (default 1/60 s).</summary>
+    public TimeSpan FrameInterval { get; set; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+    /// <summary>Number of RequestAnimationFrame calls.</summary>
+    public int AnimationFrameRequests { get; private set; }
+    bool _animationTimerArmed;
+    /// <summary>Like a display link: the frame comes one <see cref="FrameInterval"/> of virtual time later, so a running
+    /// animation advances only when the test advances the clock (RunUntilParked never spins on it).</summary>
+    public void RequestAnimationFrame()
+    {
+        AnimationFrameRequests++;
+        if (_animationTimerArmed) return;
+        _animationTimerArmed = true;
+        _platform.HeadlessDispatcher.DispatchAfter(FrameInterval, () => { _animationTimerArmed = false; if (!_closed) RequestFrame(); });
+    }
+    /// <inheritdoc/>
+    public void Draw(Scene scene) { LastScene = scene.Clone(); DrawCount++; }
+    /// <inheritdoc/>
+    public void SetInputHandler(IPlatformInputHandler? handler) => InputHandler = handler;
+    /// <summary>Rasterizes the last drawn scene, or null before the first frame.</summary>
+    public RgbaImage? CaptureFrame() { lock (_surfaceGate) return LastScene is null ? null : SoftwareRaster.Render(LastScene, Atlas, _surfaces); }
+
+    // ---- ISurfaceHost (DX13): keeps a copy of the latest upload per surface for the software raster ----
+    readonly Dictionary<SurfaceId, SoftwareRaster.SurfaceImage> _surfaces = new();
+    readonly Dictionary<SurfaceId, HeadlessNativeTarget> _targets = new();
+    internal readonly object _surfaceGate = new(); // native presents arrive from producer threads
+    /// <summary>Set false to simulate a renderer without surface support.</summary>
+    public bool SupportsSurfaces { get; set; } = true;
+    /// <inheritdoc/>
+    public ISurfaceHost? SurfaceHost => SupportsSurfaces ? this : null;
+    /// <summary>Uploads received (tests: count frames handed to the "renderer").</summary>
+    public int SurfaceUploads { get; private set; }
+    /// <summary>Surfaces currently held.</summary>
+    public IReadOnlyDictionary<SurfaceId, SoftwareRaster.SurfaceImage> Surfaces => _surfaces;
+    /// <inheritdoc/>
+    public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
+    {
+        lock (_surfaceGate)
+        {
+            if (_surfaces.TryGetValue(id, out var old) && old.Generation >= generation)
+                throw new InvalidOperationException($"surface {id.Value}: generation {generation} uploaded after {old.Generation} (generations must increase)");
+            _surfaces[id] = new SoftwareRaster.SurfaceImage(generation, size, rgba.ToArray());
+            SurfaceUploads++;
+        }
+    }
+    /// <inheritdoc/>
+    public void DestroySurface(SurfaceId id)
+    {
+        lock (_surfaceGate)
+        {
+            _surfaces.Remove(id);
+            if (_targets.Remove(id, out var t)) t.Invalidate();
+        }
+    }
+
+    /// <summary>Set false to simulate a renderer that has CPU surfaces but no GPU targets (DX13 phase 2).</summary>
+    public bool SupportsNativeSurfaces { get; set; } = true;
+    /// <summary>GPU-target presents received (tests).</summary>
+    public int NativePresents { get; private set; }
+    /// <summary>Native targets currently valid, by surface.</summary>
+    public int NativeTargetCount { get { lock (_surfaceGate) return _targets.Count; } }
+    /// <inheritdoc/>
+    public INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
+    {
+        if (!SupportsNativeSurfaces || IsDisposed || size.Width <= 0 || size.Height <= 0) return null;
+        lock (_surfaceGate)
+        {
+            if (_targets.Remove(id, out var old)) old.Invalidate();
+            var t = new HeadlessNativeTarget(this, id, size);
+            _targets[id] = t;
+            return t;
+        }
+    }
+
+    internal bool PresentNative(HeadlessNativeTarget t, ulong generation)
+    {
+        lock (_surfaceGate)
+        {
+            if (!t.IsValid || !_targets.TryGetValue(t.Id, out var cur) || cur != t) return false;
+            if (_surfaces.TryGetValue(t.Id, out var old) && old.Generation >= generation) return false;
+            _surfaces[t.Id] = new SoftwareRaster.SurfaceImage(generation, t.Size, t.PixelsArray.ToArray());
+            NativePresents++;
+            return true;
+        }
+    }
+
+    internal void ReleaseTarget(HeadlessNativeTarget t)
+    {
+        lock (_surfaceGate) { if (_targets.TryGetValue(t.Id, out var cur) && cur == t) _targets.Remove(t.Id); }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        IsDisposed = true;
+        lock (_surfaceGate) { foreach (var t in _targets.Values) t.Invalidate(); _targets.Clear(); }
+    }
+
+    /// <inheritdoc/>
+    public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
+    /// <inheritdoc/>
+    public Func<PlatformInput, DispatchEventResult>? OnInput { get; set; }
+    /// <inheritdoc/>
+    public Action<bool>? OnActiveStatusChange { get; set; }
+    /// <inheritdoc/>
+    public Action<Size, float>? OnResize { get; set; }
+    /// <inheritdoc/>
+    public Func<bool>? OnShouldClose { get; set; }
+    /// <inheritdoc/>
+    public Action? OnClose { get; set; }
+    /// <inheritdoc/>
+    public Action? OnMoved { get; set; }
+
+    /// <summary>Delivers a requested frame (like a display-link tick). Returns 1 if a frame callback ran.</summary>
+    public int ProcessFrameRequest(bool force = false)
+    {
+        if (_closed || (!_frameRequested && !force)) return 0;
+        _frameRequested = false;
+        OnRequestFrame?.Invoke(new RequestFrameOptions(false, force));
+        return 1;
+    }
+
+    /// <summary>Feeds a platform input event to the window (updates mouse position / modifiers first).</summary>
+    public DispatchEventResult SimulateInput(PlatformInput e)
+    {
+        switch (e)
+        {
+            case MouseMoveEvent m: MousePosition = m.Position; Modifiers = m.Modifiers; break;
+            case MouseDownEvent d: MousePosition = d.Position; Modifiers = d.Modifiers; break;
+            case MouseUpEvent u: MousePosition = u.Position; Modifiers = u.Modifiers; break;
+            case ScrollWheelEvent s: MousePosition = s.Position; Modifiers = s.Modifiers; break;
+            case MouseExitEvent x: MousePosition = x.Position; break;
+            case ModifiersChangedEvent mc: Modifiers = mc.Modifiers; break;
+            case KeyDownEvent k: Modifiers = k.Keystroke.Modifiers; break;
+        }
+        return OnInput?.Invoke(e) ?? DispatchEventResult.Unhandled;
+    }
+    /// <summary>Simulates a resize by the OS (content size in logical px and scale factor).</summary>
+    public void SimulateResize(Size size, float scale) { ContentSize = size; ScaleFactor = scale; OnResize?.Invoke(size, scale); }
+    /// <summary>Simulates the window becoming active or inactive.</summary>
+    public void SimulateActivation(bool active) { if (IsActive == active) return; IsActive = active; OnActiveStatusChange?.Invoke(active); }
+    /// <summary>Simulates the user clicking the close button: OnShouldClose may veto.</summary>
+    public bool SimulateUserClose()
+    {
+        if (OnShouldClose is { } f && !f()) return false;
+        Close();
+        return true;
+    }
+}
+
+/// <summary>
+/// Headless stand-in for a renderer-owned GPU texture (DX13 phase 2): Pixels plays the texture (straight RGBA8, rows top to
+/// bottom). Present copies it into the window's surface store, which the software raster samples. It exists to test core's
+/// native-target plumbing (generations, repaint, lifetime); it is CPU memory, not a GPU resource.
+/// </summary>
+public sealed class HeadlessNativeTarget : INativeSurfaceTarget
+{
+    readonly HeadlessWindow _window;
+    volatile bool _valid = true;
+    internal readonly byte[] PixelsArray;
+    internal HeadlessNativeTarget(HeadlessWindow window, SurfaceId id, IntSize size)
+    { _window = window; Id = id; Size = size; PixelsArray = new byte[size.Width * size.Height * 4]; }
+    /// <inheritdoc/>
+    public SurfaceId Id { get; }
+    /// <inheritdoc/>
+    public IntSize Size { get; }
+    /// <inheritdoc/>
+    public string Backend => "headless";
+    /// <inheritdoc/>
+    public bool IsValid => _valid;
+    /// <summary>The "texture": Size.Width * Size.Height * 4 bytes, RGBA straight alpha. Write it before Present.</summary>
+    public Span<byte> Pixels => PixelsArray;
+    /// <inheritdoc/>
+    public bool Present(ulong generation) => _valid && _window.PresentNative(this, generation);
+    internal void Invalidate() => _valid = false;
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_valid) return;
+        _valid = false;
+        _window.ReleaseTarget(this);
+    }
+}

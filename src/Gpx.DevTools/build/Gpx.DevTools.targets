@@ -1,0 +1,16 @@
+<Project>
+  <!-- Import from an app csproj (after its PropertyGroups):
+         <Import Project="$(GpxRoot)src/Gpx.DevTools/build/Gpx.DevTools.targets" />
+       Debug builds get a ProjectReference to Gpx.DevTools and the GPX_DEVTOOLS define; Release builds (and so every Native AOT
+       publish made by ./gx publish/package) get neither, so no DevTools type can reach a shipped binary.
+       Opt out in Debug with -p:GpxDevTools=false; opt in elsewhere with -p:GpxDevTools=true (not recommended for release). -->
+  <PropertyGroup>
+    <GpxDevTools Condition="'$(GpxDevTools)' == '' and '$(Configuration)' == 'Debug'">true</GpxDevTools>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GpxDevTools)' == 'true'">
+    <DefineConstants>$(DefineConstants);GPX_DEVTOOLS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GpxDevTools)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Gpx.DevTools.csproj" />
+  </ItemGroup>
+</Project>

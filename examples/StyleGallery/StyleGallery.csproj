@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Style gallery (owner: agent S): layout playground, typography, borders/radii/shadows/gradients, state styles and a
+       runtime light/dark theme switch (cmd-t). GPX_SELFTEST=1 drives it through real AppKit events and checks pixels.
+       Shared settings (Exe, osx-arm64, PublishAot, references, examples/Shared) come from examples/Directory.Build.*. -->
+  <PropertyGroup>
+    <RootNamespace>StyleGalleryExample</RootNamespace>
+    <AssemblyName>StyleGallery</AssemblyName>
+  </PropertyGroup>
+  <!-- DX10 token provenance is dev-only: Release builds turn the feature switch off so AOT trims the recording code.
+       -p:GpxStyleProvenance=true keeps it in a Release build. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(GpxStyleProvenance)' != 'true'">
+    <RuntimeHostConfigurationOption Include="Gpx.Styling.StyleProvenance.IsSupported" Value="false" Trim="true" />
+  </ItemGroup>
+</Project>

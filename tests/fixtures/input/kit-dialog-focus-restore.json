@@ -1,0 +1,136 @@
+{
+  "format": "gpx-input-recording",
+  "version": 1,
+  "window": {
+    "width": 480,
+    "height": 360
+  },
+  "includeText": true,
+  "finalFocus": "view-1/opener",
+  "finalDispatchPath": "",
+  "events": [
+    {
+      "t": 0,
+      "type": "mouse_move",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18
+    },
+    {
+      "t": 0,
+      "type": "mouse_down",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 0,
+      "type": "mouse_up",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 100,
+      "type": "key_down",
+      "keystroke": "tab"
+    },
+    {
+      "t": 100,
+      "type": "key_up",
+      "keystroke": "tab"
+    },
+    {
+      "t": 100,
+      "type": "key_down",
+      "keystroke": "tab"
+    },
+    {
+      "t": 100,
+      "type": "key_up",
+      "keystroke": "tab"
+    },
+    {
+      "t": 100,
+      "type": "key_down",
+      "keystroke": "escape"
+    },
+    {
+      "t": 100,
+      "type": "key_up",
+      "keystroke": "escape"
+    },
+    {
+      "t": 200,
+      "type": "mouse_move",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18
+    },
+    {
+      "t": 200,
+      "type": "mouse_down",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18,
+      "button": "left",
+      "clicks": 2
+    },
+    {
+      "t": 200,
+      "type": "mouse_up",
+      "x": 240,
+      "y": 38,
+      "target": "view-1/opener",
+      "tx": 220,
+      "ty": 18,
+      "button": "left",
+      "clicks": 2
+    },
+    {
+      "t": 300,
+      "type": "mouse_move",
+      "x": 310,
+      "y": 217,
+      "target": "view-1/confirm:scrim/confirm:panel/cancel",
+      "tx": 38,
+      "ty": 18
+    },
+    {
+      "t": 300,
+      "type": "mouse_down",
+      "x": 310,
+      "y": 217,
+      "target": "view-1/confirm:scrim/confirm:panel/cancel",
+      "tx": 38,
+      "ty": 18,
+      "button": "left",
+      "clicks": 1
+    },
+    {
+      "t": 300,
+      "type": "mouse_up",
+      "x": 310,
+      "y": 217,
+      "target": "view-1/confirm:scrim/confirm:panel/cancel",
+      "tx": 38,
+      "ty": 18,
+      "button": "left",
+      "clicks": 1
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Board (owner: agent D): drag and drop inside a window (OnDrag / DragOver / OnDrop, agent C) on a three-column board, with a
+       keyboard alternative (cmd-left / cmd-right) for people who cannot drag. GPX_SELFTEST=1 drags cards with real AppKit mouse events.
+       Shared settings come from examples/Directory.Build.*. -->
+  <PropertyGroup>
+    <RootNamespace>BoardExample</RootNamespace>
+    <AssemblyName>Board</AssemblyName>
+  </PropertyGroup>
+</Project>

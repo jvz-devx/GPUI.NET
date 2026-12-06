@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DX10 inspector (dev-only). Owner: agent E. Apps reference it only in Debug builds via build/Gpx.DevTools.targets;
+       Release / Native AOT builds never reference this assembly. No network, no files written unless a self-test asks. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Gpx.DevTools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+  </ItemGroup>
+</Project>

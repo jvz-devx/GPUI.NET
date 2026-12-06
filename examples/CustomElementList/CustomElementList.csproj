@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Advanced example: a hand-written Element<TLayout,TPrepaint> (imperative prepaint/paint, hitbox, hover)
+       next to a 10,000-row uniform_list. Owner: agent D. Shared settings: examples/Directory.Build.props/.targets. -->
+  <PropertyGroup>
+    <RootNamespace>CustomElementListExample</RootNamespace>
+    <AssemblyName>CustomElementList</AssemblyName>
+  </PropertyGroup>
+</Project>
