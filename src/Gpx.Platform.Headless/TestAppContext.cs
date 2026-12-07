@@ -13,6 +13,12 @@ public sealed partial class TestAppContext : IDisposable
         Platform = platform;
         Application = Application.New(platform);
         App = Application.App;
+        if (Platform.OnMenuAction is { } menuAction)
+            Platform.OnMenuAction = action =>
+            {
+                using var scope = EnterUiContext();
+                menuAction(action);
+            };
     }
 
     /// <summary>Creates a test app. windowSize is the default content size of opened windows (default 800×600). A seed runs
@@ -55,8 +61,22 @@ public sealed partial class TestAppContext : IDisposable
     /// <summary>Opens a window and draws its first frame.</summary>
     public WindowHandle<V> OpenWindow<V>(Func<Window, App, Entity<V>> build, WindowOptions? options = null) where V : class, IRender<V>
     {
+        using var scope = EnterUiContext();
         var handle = App.OpenWindow(options ?? new WindowOptions(), build);
         Window = handle.Window;
+        var platformWindow = PlatformWindow(handle.Window);
+        if (platformWindow.OnInput is { } input)
+            platformWindow.OnInput = inputEvent =>
+            {
+                using var inputScope = EnterUiContext();
+                return input(inputEvent);
+            };
+        if (platformWindow.OnActiveStatusChange is { } activation)
+            platformWindow.OnActiveStatusChange = active =>
+            {
+                using var activationScope = EnterUiContext();
+                activation(active);
+            };
         RunUntilParked();
         return handle;
     }
@@ -70,16 +90,28 @@ public sealed partial class TestAppContext : IDisposable
     /// <summary>Creates an entity.</summary>
     public Entity<T> New<T>(Func<T> build) where T : class => App.New(build);
     /// <summary>Runs f in an app update (effects flush afterwards) and returns its result.</summary>
-    public R Update<R>(Func<App, R> f) => App.Core.Batch(() => f(App));
+    public R Update<R>(Func<App, R> f)
+    {
+        using var scope = EnterUiContext();
+        return App.Core.Batch(() => f(App));
+    }
     /// <summary>Runs f in an app update (effects flush afterwards).</summary>
-    public void Update(Action<App> f) => App.Core.Batch(() => f(App));
+    public void Update(Action<App> f)
+    {
+        using var scope = EnterUiContext();
+        App.Core.Batch(() => f(App));
+    }
     /// <summary>Reads an entity.</summary>
     public R Read<T, R>(Entity<T> entity, Func<T, App, R> f) where T : class => entity.Read(App, f);
     /// <summary>The entity value.</summary>
     public T Read<T>(Entity<T> entity) where T : class => entity.Read(App);
 
     /// <summary>Runs queued main-thread work, spawned-task continuations and requested frames until idle.</summary>
-    public void RunUntilParked() => Platform.RunUntilParked(App.BackgroundExecutor);
+    public void RunUntilParked()
+    {
+        using var scope = EnterUiContext();
+        Platform.RunUntilParked(App.BackgroundExecutor);
+    }
 
     /// <summary>Advances the virtual clock (fires due timers) and runs until parked.</summary>
     public void AdvanceClock(TimeSpan by) { Dispatcher.AdvanceClock(by); RunUntilParked(); }
@@ -88,7 +120,11 @@ public sealed partial class TestAppContext : IDisposable
     public HeadlessWindow PlatformWindow(Window? window = null) => (HeadlessWindow)(window ?? Window ?? throw new InvalidOperationException("no window")).PlatformWindow;
 
     /// <summary>Forces a full draw of the window now (even if not dirty).</summary>
-    public void Draw(Window? window = null) => (window ?? Window ?? throw new InvalidOperationException("no window")).Draw();
+    public void Draw(Window? window = null)
+    {
+        using var scope = EnterUiContext();
+        (window ?? Window ?? throw new InvalidOperationException("no window")).Draw();
+    }
 
     /// <summary>Copy of the last scene presented by the window (device px).</summary>
     public Scene? Scene(Window? window = null) => PlatformWindow(window).LastScene;
@@ -100,6 +136,25 @@ public sealed partial class TestAppContext : IDisposable
     public void Quit() { if (!Platform.IsQuit) App.Quit(); }
     /// <summary>Quits the application.</summary>
     public void Dispose() => Quit();
+
+    UiContextScope EnterUiContext()
+    {
+        App.Core.CheckThread(nameof(TestAppContext));
+        return new UiContextScope(App.Core.SyncContext);
+    }
+
+    readonly struct UiContextScope : IDisposable
+    {
+        readonly SynchronizationContext? _previous;
+
+        public UiContextScope(SynchronizationContext context)
+        {
+            _previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+
+        public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
+    }
 }
 
 /// <summary>A seeded test iteration failed; <see cref="Exception.InnerException"/> is the original failure.</summary>

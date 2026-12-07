@@ -93,6 +93,10 @@ public sealed class Context<T> : App where T : class
         return (e, window, app) => { window.CheckApp(app); weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c)); };
     }
 
+    /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Action<E, Window, App> Listener<E>(Func<T, E, Window, Context<T>, Task> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     SpawnScope Scope
     {
         get

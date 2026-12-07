@@ -238,6 +238,14 @@ public sealed partial class Window
     }
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
     public void OnShouldClose(Func<Window, App, bool> f) { _core.CheckThread("Window.OnShouldClose"); _shouldClose = f; }
+    /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Action<E, Window, App> ListenerFor<T, E>(Entity<T> entity, Func<T, E, Window, Context<T>, Task> f) where T : class
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+    /// <summary>Rejects async handlers. Start async work with <c>cx.Spawn</c> inside a synchronous handler.</summary>
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Action<Window, App> HandlerFor<T>(Entity<T> entity, Func<T, Window, Context<T>, Task> f) where T : class
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
     public void Close()
     {
