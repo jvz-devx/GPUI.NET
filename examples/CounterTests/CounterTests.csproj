@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Copyable example of testing Gpx UI code headlessly: TestAppContext (deterministic headless platform) + the repo's
        tiny test runner (tests/Gpx.TestKit). Tests the real Counter view and the ActionsTodo model. Owner: agent D.
-       Run: ./gx dotnet run --project examples/CounterTests (see docs/GETTING-STARTED.md, Repo-internal Counter probes). -->
+       Run the examples/CounterTests project as described in docs/GETTING-STARTED.md, Repo-internal Counter probes. -->
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
     <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
