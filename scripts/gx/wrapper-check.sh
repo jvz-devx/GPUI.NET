@@ -31,8 +31,13 @@ jq -e '(.ok | not) and (.suites[0] | .status == "timeout" and .exit_code == 124)
 fake="$out/fake-dotnet"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "activate=$GPX_NO_ACTIVATE board=$GPX_PASTEBOARD_NAME args=$*"' > "$fake"
 chmod +x "$fake"
-GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/gx/test.sh --list > "$out/gx.env"
-grep -q '^activate=1 board=dev\.scratch\.gpx\.test\.[0-9]* ' "$out/gx.env"
+for run in first second; do
+  GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/gx/test.sh --list > "$out/gx-$run.env"
+  grep -Eq '^activate=1 board=dev\.scratch\.gpx\.test\.[0-9]+ ' "$out/gx-$run.env"
+done
+if [ "$(cut -d ' ' -f 2 "$out/gx-first.env")" = "$(cut -d ' ' -f 2 "$out/gx-second.env")" ]; then
+  echo 'Separate gx test runs must use different private pasteboards' >&2; exit 1
+fi
 GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/dev.sh test --list > "$out/dev.env"
 grep -q '^activate=0 board=shared-board ' "$out/dev.env"
 
