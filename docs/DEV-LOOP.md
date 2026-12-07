@@ -1,9 +1,19 @@
 # Dev loop, tests, packaging (`./gx`)
 
-One entry point, `./gx`, for everything from a clean checkout to a packaged, ad-hoc signed `.app` and DMG.
-macOS arm64 only (the lane this project supports). Owner: agent E. Raw measurements of this loop: [BENCHMARKS.md](BENCHMARKS.md).
+## Before a pull request (Linux, macOS, Windows)
 
-## From a clean checkout
+From the checkout root with the pinned SDK:
+
+```sh
+dotnet run --file scripts/gx.cs -- pr-check
+dotnet run --file scripts/gx.cs -- test --group portable
+```
+
+`pr-check` rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers enabled. It then runs `GpxApiTool` on the ten public assemblies against `api/*.txt`. A warning, a missing baseline or an API difference fails the check. Read `artifacts/pr-check/report.txt` for API differences (`GPX_ARTIFACTS_PATH` overrides `artifacts`). It does not update baselines, build native shims or need a display. Packaging still checks the assemblies inside the finished NuGet packages.
+
+## From a clean checkout on macOS arm64
+
+`./gx` builds, signs and packages the macOS app and DMG. For measurements see [BENCHMARKS.md](BENCHMARKS.md).
 
 ```sh
 ./gx bootstrap          # pinned .NET SDK -> .tools/, restore, build examples/Counter, open its window

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/Public API/">
+    <Project Path="../../src/Gpx/Gpx.csproj" />
+    <Project Path="../../src/Gpx.Components/Gpx.Components.csproj" />
+    <Project Path="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
+    <Project Path="../../src/Gpx.Kit/Gpx.Kit.csproj" />
+    <Project Path="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <Project Path="../../src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <Project Path="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <Project Path="../../src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
+    <Project Path="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
+    <Project Path="../../src/Gpx.Testing/Gpx.Testing.csproj" />
+  </Folder>
+  <Project Path="../../src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
+  <Project Path="../../packaging/api-tool/GpxApiTool.csproj" />
+</Solution>

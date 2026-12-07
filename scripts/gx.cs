@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml.Linq;
 
 return await DevLoop.Run(args);
 
@@ -29,10 +30,10 @@ internal static class DevLoop
             string command = args.FirstOrDefault() ?? "help";
             if (command is "help" or "--help" or "-h")
             {
-                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
+                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
                 return 0;
             }
-            if (command is not ("doctor" or "bootstrap" or "build" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
+            if (command is not ("doctor" or "bootstrap" or "build" or "pr-check" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
             string? suite = null, group = null, host = null, only = null, filter = null, results = null;
             bool list = false, listSuites = false, skipWgpu = false, rebuild = false;
             var seen = new HashSet<string>();
@@ -109,6 +110,7 @@ internal static class DevLoop
             if ((free >> 30) < diskGateGiB) throw new IOException($"The checkout volume needs at least {diskGateGiB} GiB free.");
             if (command == "doctor") return 0;
             using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
+            if (command == "pr-check") return await CheckPullRequest();
             if (command == "bootstrap")
             {
                 if (!skipWgpu)
@@ -170,6 +172,20 @@ internal static class DevLoop
             return ok ? 0 : 1;
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
+    }
+
+    static async Task<int> CheckPullRequest()
+    {
+        const string solution = "scripts/gx/managed.slnx";
+        var build = await Execute(["build", solution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", .. BuildFlags]);
+        if (build.Code != 0) return build.Code;
+
+        static string AssemblyPath(string name) => Path.Combine(Artifacts, "bin", name, "release", name + ".dll");
+        var publicProjects = XDocument.Load(solution).Root!.Elements("Folder").Single(folder => (string?)folder.Attribute("Name") == "/Public API/");
+        var names = publicProjects.Elements("Project").Select(project => Path.GetFileNameWithoutExtension((string)project.Attribute("Path")!)).ToArray();
+        var orphans = Directory.GetFiles("api", "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray();
+        if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
+        return (await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)])).Code;
     }
 
     static async Task<(int Code, string Output)> Execute(IEnumerable<string> args, string? program = null,
