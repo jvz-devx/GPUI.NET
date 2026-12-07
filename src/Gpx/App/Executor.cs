@@ -11,7 +11,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     public override void Send(SendOrPostCallback d, object? state)
     {
         var appShutdown = core.ShutdownToken;
-        var dispatcherShutdown = (dispatcher as IDispatcherLifecycle)?.ShutdownToken ?? default;
+        var dispatcherShutdown = DispatcherLifecycle.ShutdownToken(dispatcher);
         bool Stopping() => appShutdown.IsCancellationRequested || dispatcherShutdown.IsCancellationRequested;
 
         if (Stopping()) return;

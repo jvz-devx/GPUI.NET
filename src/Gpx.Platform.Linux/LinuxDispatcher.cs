@@ -8,13 +8,11 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>Main-thread work queue for the Linux platform. Thread-safe enqueue; the UI thread drains it.</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDispatcherLifecycle, IDisposable
+public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
 {
     readonly Queue<Action> _queue = new();
     readonly DispatcherTimers _timers;
     readonly IDispatcherWakeFd _wake;
-    readonly CancellationTokenSource _shutdown = new();
-    CancellationToken IDispatcherLifecycle.ShutdownToken => _shutdown.Token;
     bool _signaled;
 
     internal LinuxDispatcher(TimeProvider? clock = null, IDispatcherWakeFd? wake = null)
@@ -97,7 +95,7 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDispatcherLif
                 _wake.Close(fd);
             }
         }
-        finally { if (closed) _shutdown.Cancel(); }
+        finally { if (closed) DispatcherLifecycle.Stop(this); }
     }
 
     sealed class EventFd : IDispatcherWakeFd

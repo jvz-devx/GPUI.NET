@@ -160,9 +160,12 @@ public interface IPlatformDispatcher
     TimeSpan Now => System.Diagnostics.Stopwatch.GetElapsedTime(0);
 }
 
-internal interface IDispatcherLifecycle
+internal static class DispatcherLifecycle
 {
-    CancellationToken ShutdownToken { get; }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IPlatformDispatcher, CancellationTokenSource> Lifetimes = new();
+
+    internal static CancellationToken ShutdownToken(IPlatformDispatcher dispatcher) => Lifetimes.GetOrCreateValue(dispatcher).Token;
+    internal static void Stop(IPlatformDispatcher dispatcher) => Lifetimes.GetOrCreateValue(dispatcher).Cancel();
 }
 
 /// <summary>Kind of window.</summary>
