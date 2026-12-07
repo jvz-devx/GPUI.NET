@@ -146,7 +146,15 @@ internal static class DevLoop
             string gallery = OperatingSystem.IsWindows() ? "KitGalleryWin" : OperatingSystem.IsLinux() ? "KitGalleryLinux" : "KitGallery";
             Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), checkout {Root}");
             if (version.Code != 0 || version.Output.Trim() != pin)
-                throw new InvalidOperationException($"SDK {pin} required. Run gx.cmd bootstrap on Windows.");
+            {
+                string hint = Host switch
+                {
+                    "windows" => "Run gx.cmd bootstrap.",
+                    "macos" => "Run ./gx bootstrap.",
+                    _ => $"Enter nix develop or install SDK {pin} and put it on PATH."
+                };
+                throw new InvalidOperationException($"SDK {pin} required. {hint}");
+            }
             if (command == "doctor")
             {
                 CheckSpace("checkout", Root, TestSetting("GPX_MIN_FREE_GIB", 30, 10));
