@@ -113,7 +113,8 @@ def gpu_cases():
 
     def aggregate():
         directory = scratch / 'gx-results'
-        result = run(['dotnet', 'run', 'scripts/gx.cs', '--', 'wrapper-test', Path.cwd(), '--suite', 'Gpx.Wgpu.Tests',
+        result = run(['dotnet', 'run', '--artifacts-path', artifacts, '--file', 'scripts/gx.cs', '--',
+                      'wrapper-test', Path.cwd(), '--suite', 'Gpx.Wgpu.Tests',
                       '--results-dir', directory, '--filter', 'parity/shadows'],
                      GPX_ARTIFACTS_PATH=str(artifacts), ArtifactsPath=str(artifacts), GPX_MAXCPU='2')
         assert (directory / 'summary.json').exists(), (result.stdout, result.stderr)
@@ -130,5 +131,9 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
     scratch = Path(directory)
     results = scratch / 'results.json'
     allowlist = scratch / 'only.txt'
-    gpu_cases()
+    if sys.argv[2:] == ['rid']:
+        expect('Linux wgpu fetch hint',
+               lambda: selected('Wgpu', 'abi/loaded wgpu-native', 'skip', 'native/wgpu/fetch.sh linux-x64'))
+    else:
+        gpu_cases()
 sys.exit(bool(failures))

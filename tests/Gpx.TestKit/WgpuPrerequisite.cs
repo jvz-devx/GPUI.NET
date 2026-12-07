@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Gpx.Testing;
 
 public sealed class WgpuPrerequisite(Func<string> readVersion, string pinnedVersion)
@@ -8,7 +10,7 @@ public sealed class WgpuPrerequisite(Func<string> readVersion, string pinnedVers
     {
         try { Assert.Equal(pinnedVersion, readVersion(), "incompatible wgpu-native version"); }
         catch (DllNotFoundException error) when (LibraryIsMissing(error))
-        { return "wgpu-native library not found: run native/wgpu/fetch.sh osx-arm64 and rebuild"; }
+        { return $"wgpu-native library not found: run native/wgpu/fetch.sh {RuntimeInformation.RuntimeIdentifier} and rebuild"; }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         { throw new InvalidOperationException("incompatible wgpu-native library: " + error.Message, error); }
         return null;
