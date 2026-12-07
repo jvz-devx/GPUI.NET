@@ -6,6 +6,11 @@ namespace Gpx;
 public interface IIntoElement
 {
     /// <summary>Converts this value into a type-erased element for one frame.</summary>
+    /// <remarks>
+    /// An <see cref="Entity{T}"/> whose state does not implement <see cref="IRender{T}"/> for its own type can be converted,
+    /// but its first layout pass throws <see cref="InvalidOperationException"/>. Pass the model entity to a view and use
+    /// that view as the child element instead.
+    /// </remarks>
     AnyElement IntoElement();
 }
 

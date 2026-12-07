@@ -88,7 +88,12 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// <summary>Marks the entity changed: observers run and windows that rendered it redraw (deferred to end of update).</summary>
     public void Notify(App cx) => cx.Core.Notify(Slot.Id);
 
-    /// <summary>Wraps a view entity as an element. Throws if T does not implement IRender&lt;T&gt;.</summary>
+    /// <summary>Wraps the entity as an element without rendering it.</summary>
+    /// <remarks>
+    /// If <typeparamref name="T"/> does not implement <see cref="IRender{T}"/>, conversion succeeds but the first layout pass
+    /// throws <see cref="InvalidOperationException"/>. Pass the model entity to a view that implements <see cref="IRender{T}"/>
+    /// for its own type, and use that view as the child element instead.
+    /// </remarks>
     public AnyElement IntoElement() => new AnyElement(new ViewElement<T>(this));
 
     /// <summary>Type-erased view handle.</summary>
