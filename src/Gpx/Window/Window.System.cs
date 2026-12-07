@@ -123,10 +123,14 @@ public sealed partial class Window
         if (!_visibilityWired)
         {
             _visibilityWired = true;
-            PlatformWindow.OnVisibilityChange = _ => _core.Batch(() => { if (!IsClosed) RunObservers(_visibilityObservers); });
+            PlatformWindow.OnVisibilityChange = OnPlatformVisibilityChanged;
         }
         return AddObs(_visibilityObservers, (w, app) => f(w.Visibility, w, app));
     }
+
+    void OnPlatformVisibilityChanged(WindowVisibility visibility)
+        => _core.Batch(() => { if (!IsClosed) RunObservers(_visibilityObservers); });
+
     /// <summary>The windows in this window's native tab group with their titles, in tab order (GPUI: tabbed_windows); null when the
     /// platform has no native tabs. Platform windows Gpx did not open are skipped.</summary>
     public IReadOnlyList<SystemWindowTab>? TabbedWindows()
@@ -162,10 +166,18 @@ public sealed partial class Window
         if (!_tabActionWired)
         {
             _tabActionWired = true;
-            PlatformWindow.OnSystemWindowTabAction = a => _core.Batch(() => { if (!IsClosed) { _lastTabAction = a; RunObservers(_tabActionObservers); } });
+            PlatformWindow.OnSystemWindowTabAction = OnPlatformSystemWindowTabAction;
         }
         return AddObs(_tabActionObservers, (w, app) => f(w._lastTabAction, w, app));
     }
+
+    void OnPlatformSystemWindowTabAction(SystemWindowTabAction action)
+        => _core.Batch(() =>
+        {
+            if (IsClosed) return;
+            _lastTabAction = action;
+            RunObservers(_tabActionObservers);
+        });
 }
 
 /// <summary>One native tab (GPUI: SystemWindowTab): its title and the Gpx window.</summary>

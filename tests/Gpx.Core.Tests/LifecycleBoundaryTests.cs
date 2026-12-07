@@ -32,6 +32,7 @@ static class LifecycleBoundaryTests
         group.Test("closing inside a replacement builder does not publish its view", CloseDuringReplacement);
         group.Test("a released context cannot lazily start a new scope", LateScope);
         group.Test("observer disposal, endpoint release and window close unlink captures", ObserverLifetimes);
+        group.Test("disposed first visibility and tab observers collect before window close", FirstWindowObserverLifetimes);
         group.Test("failed observers do not strand queued notifications or retry forever", FailedNotify);
         group.Test("headless Send stops waiting at quit without running the delegate", HeadlessSend);
         group.Test("paint redraw is pending without layout and PaintQuad requires paint", FrameDemand);
@@ -342,6 +343,40 @@ static class LifecycleBoundaryTests
         else if (unsubscribe == "subscriber") subscriber.Release(app);
         else { subscription.Dispose(); subscription.Dispose(); }
         return (reference, null, [subscription]);
+    }
+
+    static void FirstWindowObserverLifetimes()
+    {
+        using var harness = TestAppContext.New();
+        var visibility = new WeakReference(null);
+        var tabAction = new WeakReference(null);
+        var visibilityToken = Subscription.Inactive;
+        var tabActionToken = Subscription.Inactive;
+        var window = harness.App.OpenWindow(new(), (opened, app) =>
+        {
+            visibilityToken = RegisterFirstWindowObserver<WindowVisibility>(opened.ObserveWindowVisibility, visibility);
+            tabActionToken = RegisterFirstWindowObserver<SystemWindowTabAction>(opened.ObserveSystemWindowTabActions, tabAction);
+            return app.New(View.Empty);
+        }).Window;
+        Assert.True(visibilityToken.IsActive && tabActionToken.IsActive);
+        visibilityToken.Dispose();
+        tabActionToken.Dispose();
+        Assert.False(visibilityToken.IsActive || tabActionToken.IsActive);
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        bool visibilityAlive = visibility.IsAlive, tabActionAlive = tabAction.IsAlive;
+        GC.KeepAlive(visibilityToken);
+        GC.KeepAlive(tabActionToken);
+        Assert.False(window.IsClosed);
+        Assert.True(!visibilityAlive && !tabActionAlive,
+            $"Disposed captures still alive: visibility={visibilityAlive}, tab action={tabActionAlive}");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Subscription RegisterFirstWindowObserver<T>(Func<Action<T, Window, App>, Subscription> observe, WeakReference reference)
+    {
+        var payload = new object();
+        reference.Target = payload;
+        return observe((_, _, _) => GC.KeepAlive(payload));
     }
 
     static void FailedNotify()
