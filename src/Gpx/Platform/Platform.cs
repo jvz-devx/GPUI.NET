@@ -146,11 +146,12 @@ public interface IPlatformDispatcher
 {
     /// <summary>True on the main (UI) thread.</summary>
     bool IsMainThread { get; }
-    /// <summary>Thread-safe. Queues action to run on the main thread (next run-loop turn).</summary>
+    /// <summary>Thread-safe. Queues action to run on the main thread (next run-loop turn).
+    /// A closed dispatcher silently drops submissions. Headless remains open for manual pumping after Quit.</summary>
     void DispatchOnMainThread(Action action);
     /// <summary>Thread-safe. Runs action on the main thread no earlier than the requested delay.
     /// Due timers run in deadline order, with registration order breaking ties. Nonpositive delays count as zero.
-    /// Headless runs timers when its virtual clock is advanced.</summary>
+    /// Headless runs timers when its virtual clock is advanced. A closed dispatcher silently drops submissions.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The delay exceeds 4,294,967,294 milliseconds, or the Headless deadline
     /// would exceed the virtual clock's <see cref="TimeSpan.MaxValue"/>.</exception>
     void DispatchAfter(TimeSpan delay, Action action);

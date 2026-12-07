@@ -29,6 +29,7 @@ public sealed class ManualDispatcherClock(long timestamp = 0) : TimeProvider
 
     public void FireEarly() => _alarms.First(alarm => alarm.Due is not null).Fire();
     public Action CaptureWake() => _alarms.First(alarm => alarm.Due is not null).Callback;
+    public Action CaptureCreatedWake() => _alarms.Single().Callback;
 
     sealed class Alarm(ManualDispatcherClock clock, Action callback) : ITimer
     {

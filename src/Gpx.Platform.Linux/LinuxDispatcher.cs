@@ -1,7 +1,6 @@
 // Main-thread dispatcher (GPUI: PlatformDispatcher; mirrors gpui_linux/src/linux/dispatcher.rs in spirit: work queued from any
 // thread wakes the single UI thread, which runs it between X event batches). The wakeup is an eventfd that the platform's poll()
 // loop watches next to the X connection fd. Timers use System.Threading.Timer and then queue onto the main thread.
-using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Interop;
 
@@ -11,15 +10,17 @@ namespace Gpx.Platform.Linux;
 [SupportedOSPlatform("linux")]
 public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
 {
-    readonly ConcurrentQueue<Action> _queue = new();
+    readonly Queue<Action> _queue = new();
     readonly DispatcherTimers _timers;
-    int _signaled;
+    readonly IDispatcherWakeFd _wake;
+    bool _signaled;
 
-    internal LinuxDispatcher(TimeProvider? clock = null)
+    internal LinuxDispatcher(TimeProvider? clock = null, IDispatcherWakeFd? wake = null)
     {
         _timers = new DispatcherTimers(clock ?? TimeProvider.System, DispatchOnMainThread);
+        _wake = wake ?? EventFd.Instance;
         MainThreadId = Environment.CurrentManagedThreadId;
-        WakeFd = LibC.eventfd(0, LibC.EFD_NONBLOCK | LibC.EFD_CLOEXEC);
+        WakeFd = _wake.Open();
         if (WakeFd < 0) throw new InvalidOperationException("eventfd failed (errno " + System.Runtime.InteropServices.Marshal.GetLastPInvokeError() + ")");
     }
 
@@ -29,14 +30,14 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
     /// <summary>Whether the caller runs on the UI thread.</summary>
     public bool IsMainThread => Environment.CurrentManagedThreadId == MainThreadId;
 
-    /// <summary>Queues work for the UI thread and wakes its poll loop.</summary>
+    /// <inheritdoc/>
     public void DispatchOnMainThread(Action action)
     {
-        _queue.Enqueue(action);
-        if (Interlocked.Exchange(ref _signaled, 1) == 0 && WakeFd >= 0)
+        lock (_timers.Gate)
         {
-            ulong one = 1;
-            LibC.write(WakeFd, &one, 8);
+            if (_timers.IsClosed) return;
+            _queue.Enqueue(action);
+            Signal();
         }
     }
 
@@ -46,28 +47,65 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
     /// <summary>Clears the eventfd and runs the work queued before this turn (new work re-signals, so input is not starved).</summary>
     internal void Drain()
     {
-        ulong v;
-        LibC.read(WakeFd, &v, 8);
-        Volatile.Write(ref _signaled, 0);
-        int budget = _queue.Count;
-        while (budget-- > 0 && _queue.TryDequeue(out var a))
+        int budget;
+        lock (_timers.Gate)
         {
-            try { a(); }
+            if (_timers.IsClosed) return;
+            _wake.Clear(WakeFd);
+            _signaled = false;
+            budget = _queue.Count;
+        }
+        while (budget-- > 0)
+        {
+            Action? action;
+            lock (_timers.Gate)
+                if (!_queue.TryDequeue(out action)) return;
+            try { action(); }
             catch (Exception e) { LinuxPlatform.ReportException("dispatch", e); }
         }
-        if (!_queue.IsEmpty && Interlocked.Exchange(ref _signaled, 1) == 0)
+        lock (_timers.Gate)
+            if (_queue.Count != 0) Signal();
+    }
+
+    void Signal()
+    {
+        if (!_signaled)
         {
-            ulong one = 1;
-            LibC.write(WakeFd, &one, 8);
+            _signaled = true;
+            _wake.Signal(WakeFd);
         }
     }
 
-    internal int Pending => _queue.Count;
+    internal int Pending { get { lock (_timers.Gate) return _queue.Count; } }
 
-    /// <summary>Closes the eventfd and cancels pending timers.</summary>
+    /// <summary>Closes the eventfd and drops timers and queued work not yet claimed by the UI thread.</summary>
     public void Dispose()
     {
-        _timers.Close();
-        if (WakeFd >= 0) { LibC.close(WakeFd); WakeFd = -1; }
+        lock (_timers.Gate)
+        {
+            if (_timers.IsClosed) return;
+            _timers.Close();
+            _queue.Clear();
+            int fd = WakeFd;
+            WakeFd = -1;
+            _wake.Close(fd);
+        }
     }
+
+    sealed class EventFd : IDispatcherWakeFd
+    {
+        internal static readonly EventFd Instance = new();
+        public int Open() => LibC.eventfd(0, LibC.EFD_NONBLOCK | LibC.EFD_CLOEXEC);
+        public void Signal(int fd) { ulong one = 1; LibC.write(fd, &one, sizeof(ulong)); }
+        public void Clear(int fd) { ulong value; LibC.read(fd, &value, sizeof(ulong)); }
+        public void Close(int fd) => LibC.close(fd);
+    }
+}
+
+internal interface IDispatcherWakeFd
+{
+    int Open();
+    void Signal(int fd);
+    void Clear(int fd);
+    void Close(int fd);
 }
