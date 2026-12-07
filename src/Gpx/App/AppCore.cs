@@ -90,7 +90,7 @@ internal sealed class AppCore
     readonly Queue<Action> _effects = new();
     readonly HashSet<EntityId> _pendingNotify = new();
     bool _flushing;
-    HashSet<SubEntry>? _failedObservers;
+    HashSet<SubEntry>? _failedEffectCallbacks;
     CallbackErrors _effectErrors;
     readonly Dictionary<EntityId, List<SubEntry>> _observers = new();
     readonly Dictionary<EntityId, List<SubEntry>> _eventHandlers = new();
@@ -503,22 +503,22 @@ internal sealed class AppCore
         _pendingNotify.Remove(id);
         if (!IsAlive(id)) return;
         if (_observers.TryGetValue(id, out var list))
-        {
-            foreach (var entry in list.ToArray())
-            {
-                if (!entry.Active || _failedObservers?.Contains(entry) == true) continue;
-                try { entry.Fn(null, Root); }
-                catch (Exception error)
-                {
-                    (_failedObservers ??= []).Add(entry);
-                    _effectErrors.Add(error);
-                }
-            }
-        }
+            foreach (var entry in list.ToArray()) DeliverEffectCallback(entry, null);
         foreach (var window in Windows.ToArray())
         {
             try { window.OnEntityNotified(id); }
             catch (Exception error) { _effectErrors.Add(error); }
+        }
+    }
+
+    void DeliverEffectCallback(SubEntry entry, object? payload)
+    {
+        if (!entry.Active || _failedEffectCallbacks?.Contains(entry) == true) return;
+        try { entry.Fn(payload, Root); }
+        catch (Exception error)
+        {
+            (_failedEffectCallbacks ??= []).Add(entry);
+            _effectErrors.Add(error);
         }
     }
 
@@ -528,7 +528,8 @@ internal sealed class AppCore
         _effects.Enqueue(() =>
         {
             if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;
-            foreach (var e in list.ToArray()) if (e.Active && e.Subscriber is not { Released: true }) e.Fn(ev, Root);
+            foreach (var entry in list.ToArray())
+                if (entry.Subscriber is not { Released: true }) DeliverEffectCallback(entry, ev);
         });
         if (UpdateDepth == 0) FlushEffects();
     }
@@ -557,7 +558,7 @@ internal sealed class AppCore
                 finally { UpdateDepth--; }
             }
         }
-        finally { _flushing = false; _failedObservers?.Clear(); }
+        finally { _flushing = false; _failedEffectCallbacks?.Clear(); }
         var errors = _effectErrors;
         _effectErrors = default;
         errors.Throw();
@@ -589,7 +590,7 @@ internal sealed class AppCore
     public void NotifyGlobal(Type t)
     {
         if (!_globalObservers.TryGetValue(t, out var list)) return;
-        _effects.Enqueue(() => { foreach (var e in list.ToArray()) if (e.Active) e.Fn(null, Root); list.RemoveAll(e => !e.Active); });
+        _effects.Enqueue(() => { foreach (var entry in list.ToArray()) DeliverEffectCallback(entry, null); });
         if (UpdateDepth == 0) FlushEffects();
     }
 

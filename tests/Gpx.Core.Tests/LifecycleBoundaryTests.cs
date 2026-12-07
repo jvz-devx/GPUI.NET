@@ -34,6 +34,8 @@ static class LifecycleBoundaryTests
         group.Test("observer disposal, endpoint release and window close unlink captures", ObserverLifetimes);
         group.Test("disposed first visibility and tab observers collect before window close", FirstWindowObserverLifetimes);
         group.Test("failed observers do not strand queued notifications or retry forever", FailedNotify);
+        group.Test("failed global observer does not repeat on its own update", FailedGlobalObserver);
+        group.Test("failed event subscriber does not repeat on its own emission", FailedEventSubscriber);
         group.Test("headless Send stops waiting at quit without running the delegate", HeadlessSend);
         group.Test("paint redraw is pending without layout and PaintQuad requires paint", FrameDemand);
         group.Test("off-thread guidance uses the public background executor", ThreadGuidance);
@@ -405,6 +407,50 @@ static class LifecycleBoundaryTests
         secondFailure.Dispose();
         Assert.True(ReferenceEquals(first, Assert.Throws<FormatException>(() => source.Notify(harness.App))));
         Assert.Equal(2, failures);
+    }
+
+    static void FailedGlobalObserver()
+    {
+        using var harness = TestAppContext.New();
+        var app = harness.App;
+        app.SetGlobal(new Model());
+        var failure = new FormatException("global observer failed");
+        int calls = 0;
+        var delivered = new List<int>();
+        using var failing = app.ObserveGlobal<Model>(cx =>
+        {
+            if (++calls < 8) cx.UpdateGlobal<Model>((model, _) => model.Value++);
+            throw failure;
+        });
+        using var healthy = app.ObserveGlobal<Model>(cx => delivered.Add(cx.Global<Model>().Value));
+
+        var error = Assert.Throws<FormatException>(() => app.UpdateGlobal<Model>((model, _) => model.Value++));
+        Assert.True(ReferenceEquals(failure, error));
+        Assert.Equal(1, calls);
+        Assert.SequenceEqual([2, 2], delivered);
+        Assert.Equal(0, app.Diagnostics.PendingEffects);
+    }
+
+    static void FailedEventSubscriber()
+    {
+        using var harness = TestAppContext.New();
+        var app = harness.App;
+        var source = harness.New(() => new Model());
+        var failure = new FormatException("event subscriber failed");
+        int calls = 0;
+        var delivered = new List<int>();
+        using var failing = app.Subscribe<Model, int>(source, (entity, value, cx) =>
+        {
+            if (++calls < 8) entity.Update(cx, (_, context) => context.Emit(value + 1));
+            throw failure;
+        });
+        using var healthy = app.Subscribe<Model, int>(source, (_, value, _) => delivered.Add(value));
+
+        var error = Assert.Throws<FormatException>(() => source.Update(app, (_, cx) => cx.Emit(1)));
+        Assert.True(ReferenceEquals(failure, error));
+        Assert.Equal(1, calls);
+        Assert.SequenceEqual([1, 2], delivered);
+        Assert.Equal(0, app.Diagnostics.PendingEffects);
     }
 
     static void HeadlessSend()
