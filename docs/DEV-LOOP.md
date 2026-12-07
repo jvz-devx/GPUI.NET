@@ -15,6 +15,9 @@ Test builds also fail on warnings. GitHub Actions runs both commands on Ubuntu f
 
 ## Linux commands
 
+The developer commands require 30 GiB free by default. For Linux CI or a smaller test VM, set `GPX_MIN_FREE_GIB=10`.
+The headless workflow uses this 10 GiB minimum.
+
 Run these from the checkout root with the SDK pinned in `global.json` on `PATH`. No `.tools` bootstrap, display or wgpu download is needed. The `./gx` shell wrapper is macOS-only; on Linux, call `dotnet` directly.
 
 | Command | What it does |
