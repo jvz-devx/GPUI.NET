@@ -223,7 +223,11 @@ public sealed partial class Window
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
     public void OnShouldClose(Func<Window, App, bool> f) => _shouldClose = f;
     /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
-    public void Close() => _core.Batch(() => CloseInternal(fromPlatform: false));
+    public void Close()
+    {
+        _core.CheckThread("Window.Close");
+        _core.Batch(() => CloseInternal(fromPlatform: false));
+    }
     /// <summary>Schedules a full redraw: render, layout, prepaint, paint (GPUI: window.refresh).</summary>
     public void Refresh() => MarkDirty();
 
@@ -277,6 +281,7 @@ public sealed partial class Window
 
     internal void CloseInternal(bool fromPlatform)
     {
+        _core.CheckThread("Window.Close");
         if (IsClosed) return;
         IsClosed = true;
         var errors = new CallbackErrors();
