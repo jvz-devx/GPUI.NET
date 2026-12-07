@@ -41,7 +41,7 @@ public sealed class LocatorAssertions
     /// <summary>Exactly one match that owns keyboard focus or is the accessibility-focused node (active descendant).</summary>
     public void ToBeFocused() => One("ToBeFocused()", "focused", e => (e.IsFocused, e.IsFocused ? "focused" : $"not focused (keyboard focus: {e.Frame.FocusedElementId ?? "nothing"})"));
     /// <summary>Exactly one match.</summary>
-    public void ToBeAttached() => Check("ToBeAttached()", "exactly one match", (f, m) => (m.Count == 1, $"{m.Count} matches"), strict: false);
+    public void ToBeAttached() => Check("ToBeAttached()", "exactly one match", (f, m) => (m.Count == 1, $"{m.Count} matches"));
     /// <summary>Exactly one match with Selected = true.</summary>
     public void ToBeSelected() => One("ToBeSelected()", "selected", e => (e.Node.Selected == true, "selected=" + (e.Node.Selected?.ToString() ?? "unset")));
     /// <summary>Exactly one match toggled on (checkbox, switch).</summary>
