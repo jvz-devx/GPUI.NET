@@ -517,6 +517,7 @@ internal sealed class AppCore
     }
     public Subscription AddGlobalObserver(Type t, Action<App> fn)
     {
+        CheckThread(nameof(App.ObserveGlobal));
         var e = new SubEntry { Fn = (_, app) => fn(app) };
         Link(_globalObservers, t, e);
         return new Subscription(e);
@@ -623,10 +624,22 @@ internal sealed class AppCore
     }
 
     // ---------------- globals ----------------
-    public void SetGlobal(Type t, object value) { _globals[t] = value; NotifyGlobal(t); }
+    public void SetGlobal(Type t, object value) { CheckThread(nameof(SetGlobal)); _globals[t] = value; NotifyGlobal(t); }
     public bool TryGetGlobal(Type t, out object? value) => _globals.TryGetValue(t, out value);
-    public void ClearGlobals() { var keys = _globals.Keys.ToList(); _globals.Clear(); foreach (var k in keys) NotifyGlobal(k); }
-    public bool RemoveGlobal(Type t) { var r = _globals.Remove(t); if (r) NotifyGlobal(t); return r; }
+    public void ClearGlobals()
+    {
+        CheckThread(nameof(ClearGlobals));
+        var keys = _globals.Keys.ToList();
+        _globals.Clear();
+        foreach (var key in keys) NotifyGlobal(key);
+    }
+    public bool RemoveGlobal(Type t)
+    {
+        CheckThread(nameof(RemoveGlobal));
+        var removed = _globals.Remove(t);
+        if (removed) NotifyGlobal(t);
+        return removed;
+    }
     public void NotifyGlobal(Type t)
     {
         if (!_globalObservers.TryGetValue(t, out var list)) return;

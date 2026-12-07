@@ -52,7 +52,13 @@ public partial class App
     public bool ReduceMotion
     {
         get => Core.ReduceMotion;
-        set { if (Core.ReduceMotion == value) return; Core.ReduceMotion = value; RefreshWindows(); }
+        set
+        {
+            Core.CheckThread(nameof(ReduceMotion));
+            if (Core.ReduceMotion == value) return;
+            Core.ReduceMotion = value;
+            RefreshWindows();
+        }
     }
     /// <summary>Shared text system (font cache, line layout cache, wrapping).</summary>
     public TextSystem TextSystem => Core.TextSystem;
@@ -115,9 +121,9 @@ public partial class App
             ((Entity<T>)entity).Update(app, (state, context) => f(state, window, context)));
 
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
-    public void SetQuitMode(QuitMode mode) => Core.QuitMode = mode;
+    public void SetQuitMode(QuitMode mode) { Core.CheckThread(nameof(SetQuitMode)); Core.QuitMode = mode; }
     /// <summary>Calls f after a window closed (GPUI: on_window_closed).</summary>
-    public void OnWindowClosed(Action<App, WindowId> f) => Core.WindowClosedCallbacks.Add(f);
+    public void OnWindowClosed(Action<App, WindowId> f) { Core.CheckThread(nameof(OnWindowClosed)); Core.WindowClosedCallbacks.Add(f); }
     /// <summary>Handles of the open windows (GPUI: cx.windows()).</summary>
     public IReadOnlyList<AnyWindowHandle> WindowHandles => Core.Windows.Select(w => w.Handle).ToList();
     /// <summary>Removes every global (GPUI: clear_globals).</summary>
@@ -136,12 +142,14 @@ public partial class App
     /// <summary>The global of type G, created with the factory when missing.</summary>
     public G GlobalOrDefault<G>(Func<G> create) where G : class
     {
+        Core.CheckThread(nameof(GlobalOrDefault));
         if (Core.TryGetGlobal(typeof(G), out var v)) return (G)v!;
         var g = create(); Core.SetGlobal(typeof(G), g); return g;
     }
     /// <summary>Updates the global of type G and notifies its observers; returns the callback result.</summary>
     public R UpdateGlobal<G, R>(Func<G, App, R> f) where G : class
     {
+        Core.CheckThread(nameof(UpdateGlobal));
         var g = Global<G>();
         var r = Core.Batch(() => f(g, this));
         Core.NotifyGlobal(typeof(G));
@@ -170,7 +178,11 @@ public partial class App
     /// matches the platform z-order unless windows were reordered without activating them.</summary>
     public IReadOnlyList<AnyWindowHandle> WindowStack => Core.Windows.OrderByDescending(w => w.StackSeq).Select(w => w.Handle).ToList();
     /// <summary>Marks every window dirty so it redraws on the next frame (GPUI: refresh_windows).</summary>
-    public void RefreshWindows() { foreach (var w in Core.Windows) w.Refresh(); }
+    public void RefreshWindows()
+    {
+        Core.CheckThread(nameof(RefreshWindows));
+        foreach (var window in Core.Windows) window.Refresh();
+    }
     /// <summary>.NET convenience alias of <see cref="RefreshWindows"/>.</summary>
     public void Refresh() => RefreshWindows();
 
@@ -179,7 +191,7 @@ public partial class App
     /// platform run loop stops.</summary>
     public void Quit() => Core.Quit();
     /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
-    public void OnQuit(Action<App> f) => Core.QuitCallbacks.Add(f);
+    public void OnQuit(Action<App> f) { Core.CheckThread(nameof(OnQuit)); Core.QuitCallbacks.Add(f); }
     /// <summary>Brings the application to the front.</summary>
     public void Activate(bool ignoringOtherApps) => Core.Platform.Activate(ignoringOtherApps);
     /// <summary>Hides the application.</summary>

@@ -185,7 +185,12 @@ public sealed partial class Window
     public EntityId? CurrentView => _viewStack.Count > 0 ? _viewStack[^1] : null;
 
     /// <summary>Sets the title bar text (GPUI: set_window_title).</summary>
-    public void SetTitle(string title) { PlatformWindow.SetTitle(title); _core.WindowTabs.UpdateTabTitle(Id, title); }
+    public void SetTitle(string title)
+    {
+        _core.CheckThread("Window.SetTitle");
+        PlatformWindow.SetTitle(title);
+        _core.WindowTabs.UpdateTabTitle(Id, title);
+    }
     /// <summary>Brings the window to front and makes it key (GPUI: activate_window).</summary>
     public void Activate() => PlatformWindow.Activate();
     /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
@@ -204,9 +209,17 @@ public sealed partial class Window
     internal Subscription AddBoundsObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_boundsObservers, f, subscriber);
     internal Subscription AddActivationObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_activationObservers, f, subscriber);
     /// <summary>Calls f after the window's content size or scale factor changed (GPUI: observe_window_bounds).</summary>
-    public Subscription ObserveBounds(Action<Window, App> f) => AddObs(_boundsObservers, f);
+    public Subscription ObserveBounds(Action<Window, App> f)
+    {
+        _core.CheckThread("Window.ObserveBounds");
+        return AddObs(_boundsObservers, f);
+    }
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
-    public Subscription ObserveActivation(Action<Window, App> f) => AddObs(_activationObservers, f);
+    public Subscription ObserveActivation(Action<Window, App> f)
+    {
+        _core.CheckThread("Window.ObserveActivation");
+        return AddObs(_activationObservers, f);
+    }
     Subscription AddObs(List<SubEntry> list, Action<Window, App> f, EntitySlot? subscriber = null)
         => _core.AddListObserver(list, (_, app) => f(this, app), subscriber, this);
 
@@ -221,7 +234,7 @@ public sealed partial class Window
         foreach (var e in list.ToArray()) if (e.Active && !IsClosed) e.Fn(null, _core.Root);
     }
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
-    public void OnShouldClose(Func<Window, App, bool> f) => _shouldClose = f;
+    public void OnShouldClose(Func<Window, App, bool> f) { _core.CheckThread("Window.OnShouldClose"); _shouldClose = f; }
     /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
     public void Close()
     {
@@ -229,7 +242,7 @@ public sealed partial class Window
         _core.Batch(() => CloseInternal(fromPlatform: false));
     }
     /// <summary>Schedules a full redraw: render, layout, prepaint, paint (GPUI: window.refresh).</summary>
-    public void Refresh() => MarkDirty();
+    public void Refresh() { _core.CheckThread("Window.Refresh"); MarkDirty(); }
 
     /// <summary>
     /// Schedules a paint-only frame (.NET extension; GPUI always re-renders): the last frame's element tree and layout are
@@ -238,6 +251,7 @@ public sealed partial class Window
     /// </summary>
     public void RefreshPaint()
     {
+        _core.CheckThread("Window.RefreshPaint");
         if (!IsClosed) { _paintRequested = true; NoteInvalidation(); } // a full frame that absorbs this request must not replay cached views
         if (_reasons is not null && !IsClosed) Invalidated(InvalidationKind.RefreshPaint);
         if (IsClosed || _dirty || _paintDirty) return;
@@ -247,6 +261,7 @@ public sealed partial class Window
     /// <summary>Runs f before the next frame is drawn and schedules that frame (GPUI: on_next_frame / request_animation_frame).</summary>
     public void OnNextFrame(Action<Window, App> f)
     {
+        _core.CheckThread("Window.OnNextFrame");
         if (IsClosed) return;
         _nextFrameCallbacks.Add(f);
         MarkDirty(InvalidationKind.NextFrame);
@@ -254,6 +269,7 @@ public sealed partial class Window
     /// <summary>Schedules another frame (for animations).</summary>
     public void RequestAnimationFrame()
     {
+        _core.CheckThread("Window.RequestAnimationFrame");
         if (IsClosed) return;
         NoteInvalidation();
         if (_reasons is not null) Invalidated(InvalidationKind.AnimationFrame, null, null);

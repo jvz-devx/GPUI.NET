@@ -29,6 +29,7 @@ public sealed partial class Window
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
     public void Focus(FocusHandle handle)
     {
+        _core.CheckThread("Window.Focus");
         CheckFocusOwner(handle);
         if (!_focusEnabled || _focus?.Id == handle.Id) return;
         _focus = handle;
@@ -41,6 +42,7 @@ public sealed partial class Window
     /// <summary>Removes focus from every element in the window.</summary>
     public void Blur()
     {
+        _core.CheckThread("Window.Blur");
         ClearPendingKeystrokes();
         if (!_focusEnabled) return;
         if (_focus is not null) { _focusGeneration++; RecordFocusChange(null); }
@@ -54,6 +56,7 @@ public sealed partial class Window
     /// <summary>Moves focus to the next tab stop of the last rendered frame (tab-index order, then tree order; wraps).</summary>
     public void FocusNext()
     {
+        _core.CheckThread("Window.FocusNext");
         if (!_focusEnabled) return;
         if (_renderedInput.TabStops.Next(_focus?.Id) is { } h) Focus(h);
     }
@@ -61,6 +64,7 @@ public sealed partial class Window
     /// <summary>Moves focus to the previous tab stop (wraps).</summary>
     public void FocusPrev()
     {
+        _core.CheckThread("Window.FocusPrev");
         if (!_focusEnabled) return;
         if (_renderedInput.TabStops.Prev(_focus?.Id) is { } h) Focus(h);
     }

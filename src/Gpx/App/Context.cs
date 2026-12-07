@@ -63,7 +63,11 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Calls f with this entity's final state when it is released.</summary>
-    public void OnRelease(Action<T, App> f) => (_entity.Slot.ReleaseCallbacks ??= new()).Add((v, app) => f((T)v, app));
+    public void OnRelease(Action<T, App> f)
+    {
+        Core.CheckThread(nameof(OnRelease));
+        (_entity.Slot.ReleaseCallbacks ??= new()).Add((v, app) => f((T)v, app));
+    }
 
     /// <summary>Calls f(this, releasedState, cx) when other is released (unless this entity was released first).</summary>
     public Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f) where U : class => ObserveRelease(other, f, null);
@@ -155,6 +159,7 @@ public sealed class Context<T> : App where T : class
     /// <summary>Calls f with the window when this entity is released, if the window is still open (GPUI: on_release_in).</summary>
     public void OnReleaseIn(Window window, Action<T, Window, App> f)
     {
+        Core.CheckThread(nameof(OnReleaseIn));
         window.CheckApp(this);
         if (window.IsClosed || _entity.IsReleased) return;
         var entry = new SubEntry { Fn = (value, app) => f((T)value!, window, app) };
