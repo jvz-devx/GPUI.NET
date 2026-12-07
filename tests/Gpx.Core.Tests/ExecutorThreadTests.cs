@@ -1,21 +1,21 @@
+using System.Diagnostics;
 using Gpx.Headless;
 using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-// Lane C1 (X2, core part): executor semantics with real threads. TestAppContext.New() without a seed runs background-executor work on
-// the .NET thread pool (real threads); only main-thread work and timers go through the headless dispatcher. Complements lane M2's macOS
-// test (Render group "dispatcher": the real AppKit main queue). Waits are bounded (10 s) and sleep between checks; nothing spins.
 static class ExecutorThreadTests
 {
+    static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
+
     static void RunUntil(TestAppContext cx, Func<bool> done, string what)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        var elapsed = Stopwatch.StartNew();
         while (true)
         {
-            cx.RunUntilParked();
+            cx.Platform.RunUntilParked();
             if (done()) return;
-            if (DateTime.UtcNow > deadline) Assert.Fail($"timed out waiting for {what}");
+            if (elapsed.Elapsed >= WaitLimit) Assert.Fail($"timed out waiting for {what}");
             Thread.Sleep(1);
         }
     }
@@ -42,15 +42,26 @@ static class ExecutorThreadTests
             Assert.True(resumedOnMain);
         });
 
-        t.Test("background items run in parallel (two items meet at a barrier)", () =>
+        t.Test("a second background worker runs while the first is held", () =>
         {
             using var cx = TestAppContext.New();
-            using var barrier = new Barrier(2);
-            var a = cx.App.BackgroundExecutor.Run(() => barrier.SignalAndWait(TimeSpan.FromSeconds(10)));
-            var b = cx.App.BackgroundExecutor.Run(() => barrier.SignalAndWait(TimeSpan.FromSeconds(10)));
-            Assert.True(Task.WaitAll([a, b], TimeSpan.FromSeconds(15)), "both finished");
-            Assert.True(a.Result && b.Result, "both reached the barrier together: real concurrency");
-            RunUntil(cx, () => cx.App.BackgroundExecutor.PendingCount == 0, "pending count back to 0");
+            var firstStarted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var first = cx.App.BackgroundExecutor.Run(() =>
+            {
+                firstStarted.SetResult(Environment.CurrentManagedThreadId);
+                releaseFirst.Task.GetAwaiter().GetResult();
+            });
+            try
+            {
+                Assert.True(firstStarted.Task.Wait(WaitLimit), "first worker started");
+                var second = cx.App.BackgroundExecutor.Run(() => Environment.CurrentManagedThreadId);
+                Assert.True(second.Wait(WaitLimit), "second worker finished while the first was held");
+                Assert.NotEqual(firstStarted.Task.Result, second.Result, "different worker threads");
+            }
+            finally { releaseFirst.SetResult(); }
+            Assert.True(first.Wait(WaitLimit), "first worker finished after release");
+            Assert.Equal(0, cx.App.BackgroundExecutor.PendingCount);
         });
 
         t.Test("entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender", () =>
@@ -58,7 +69,8 @@ static class ExecutorThreadTests
             using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
             Exception? offThread = null;
-            cx.App.BackgroundExecutor.Run(() => { try { e.Update(cx.App, (c, _) => c.Count++); } catch (Exception x) { offThread = x; } }).Wait(TimeSpan.FromSeconds(10));
+            var update = cx.App.BackgroundExecutor.Run(() => { try { e.Update(cx.App, (c, _) => c.Count++); } catch (Exception x) { offThread = x; } });
+            Assert.True(update.Wait(WaitLimit), "off-thread update finished");
             Assert.True(offThread is InvalidOperationException ioe && ioe.Message.Contains("not the main (UI) thread"), offThread?.ToString() ?? "nothing thrown");
             Assert.Equal(0, cx.Read(e).Count);
 
@@ -68,7 +80,7 @@ static class ExecutorThreadTests
             {
                 for (int i = 0; i < Each; i++) { int seq = i; cx.Dispatcher.DispatchOnMainThread(() => seen.Add((s, seq, cx.Dispatcher.IsMainThread))); }
             })).ToArray();
-            Assert.True(Task.WaitAll(senders, TimeSpan.FromSeconds(10)));
+            Assert.True(Task.WaitAll(senders, WaitLimit), "all senders posted to the dispatcher");
             RunUntil(cx, () => seen.Count == Senders * Each, "all posts");
             Assert.True(seen.TrueForAll(x => x.Main), "every post ran on the main thread");
             for (int s = 0; s < Senders; s++)
@@ -92,11 +104,15 @@ static class ExecutorThreadTests
             }));
             RunUntil(cx, () => cx.Read(e).Count != 0, "background sums applied");
             Assert.Equal(8 * 499500 + 28, cx.Read(e).Count);
-            Thread.Sleep(50);
-            cx.RunUntilParked();
-            Assert.False(task!.IsCompleted, "the 5 s timer waits for virtual time, not wall time");
-            cx.AdvanceClock(TimeSpan.FromSeconds(5));
-            Assert.True(task.IsCompletedSuccessfully);
+            Assert.Equal(1, cx.Dispatcher.PendingTimers, "the executor armed a virtual timer");
+            var tick = TimeSpan.FromTicks(1);
+            cx.AdvanceClock(TimeSpan.FromSeconds(5) - tick);
+            Assert.False(task!.IsCompleted, "the task is still suspended before the timer is due");
+            Assert.Equal(1, cx.Dispatcher.PendingTimers);
+            cx.AdvanceClock(tick);
+            Assert.Equal(0, cx.Dispatcher.PendingTimers);
+            RunUntil(cx, () => task.IsCompleted, "the timer continuation");
+            Assert.True(task.IsCompletedSuccessfully, task.Exception?.ToString());
             Assert.Equal(-1, cx.Read(e).Count);
         });
 

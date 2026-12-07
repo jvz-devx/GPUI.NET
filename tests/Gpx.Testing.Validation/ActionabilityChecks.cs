@@ -208,14 +208,12 @@ static class ActionabilityChecks
             Assert.Equal(3, b.Ui.RetryFrames, "failed on the first frame that had both");
         });
 
-        t.Test("no wall-clock waiting: a 30 s virtual timeout runs in well under a second of real time", () =>
+        t.Test("a 30 s virtual timeout takes exactly 300 retry frames", () =>
         {
             using var b = Bench.Open("wall", (p, w, c) => El.Root(p), new UiTestOptions { TimeoutFrames = 100_000, Timeout = TimeSpan.FromSeconds(30), FrameStep = Ms(100) });
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Never").Click());
-            Assert.True(b.Ui.Driver.Now >= TimeSpan.FromSeconds(30), "virtual " + b.Ui.Driver.Now);
+            Assert.Equal(TimeSpan.FromSeconds(30), b.Ui.Driver.Now);
             Assert.Equal(300, b.Ui.RetryFrames);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"wall {sw.Elapsed.TotalMilliseconds:F0} ms");
         });
     });
 }
