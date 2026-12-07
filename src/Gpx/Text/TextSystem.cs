@@ -1,7 +1,6 @@
 // Core text system over IPlatformTextSystem (GPUI: TextSystem / WindowTextSystem / LineLayoutCache / LineWrapper;
 // gpui/src/text_system.rs, text_system/line_layout.rs, text_system/line_wrapper.rs). Behavior mirrored, code our own.
 using System.Globalization;
-using System.Text;
 
 namespace Gpx;
 
@@ -11,7 +10,7 @@ public sealed class TextSystem
     readonly IPlatformTextSystem _platform;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
-    readonly Dictionary<RenderGlyphParams, IntBounds> _rasterBounds = new();
+    readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
     Dictionary<LineKey, LineLayout> _current = new(), _previous = new();
 
     /// <summary>Creates a text system over the platform shaper.</summary>
@@ -45,13 +44,33 @@ public sealed class TextSystem
     /// <summary>Descent in pixels at the given font size.</summary>
     public float Descent(FontId font, float fontSize) => Metrics(font).DescentPx(fontSize);
 
-    internal IntBounds RasterBounds(in RenderGlyphParams p)
+    internal readonly record struct GlyphRaster(IntBounds Bounds, Func<(IntSize Size, byte[] Pixels)?> Build);
+
+    internal GlyphRaster Raster(in RenderGlyphParams glyph)
     {
-        if (_rasterBounds.TryGetValue(p, out var b)) return b;
-        return _rasterBounds[p] = _platform.GlyphRasterBounds(p);
+        if (_rasters.TryGetValue(glyph, out var raster)) return raster;
+        return _rasters[glyph] = CreateRaster(glyph);
     }
 
-    internal readonly record struct LineKey(string Text, float FontSize, string Runs);
+    GlyphRaster CreateRaster(RenderGlyphParams glyph)
+    {
+        var bounds = _platform.GlyphRasterBounds(glyph);
+        return new(bounds, () => _platform.RasterizeGlyph(glyph, bounds) is { } pixels ? (bounds.Size, pixels) : null);
+    }
+
+    internal readonly record struct LineKey(string Text, float FontSize, FontRun? First, FontRun[]? Rest)
+    {
+        public bool Equals(LineKey other) => Text == other.Text && FontSize.Equals(other.FontSize) &&
+            First == other.First && Rest.AsSpan().SequenceEqual(other.Rest);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(Text); hash.Add(FontSize); hash.Add(First);
+            if (Rest is not null) foreach (var run in Rest) hash.Add(run);
+            return hash.ToHashCode();
+        }
+    }
     List<LineKey>? _lineCapture;
 
     // Cached-view replay (GPUI: LineLayoutCache reuse_layouts): a replayed subtree does not lay out its text, so the lines it used
@@ -73,18 +92,11 @@ public sealed class TextSystem
         }
     }
 
-    static string RunsKey(ReadOnlySpan<FontRun> runs)
-    {
-        var sb = new StringBuilder(runs.Length * 6);
-        foreach (var r in runs) sb.Append(r.Length).Append(':').Append(r.FontId.Value).Append(';');
-        return sb.ToString();
-    }
-
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
     /// survive into the next frame (GPUI: LineLayoutCache current/previous frame).</summary>
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
-        var key = new LineKey(text, fontSize, RunsKey(runs));
+        var key = new LineKey(text, fontSize, runs.IsEmpty ? null : runs[0], runs.Length > 1 ? runs[1..].ToArray() : null);
         _lineCapture?.Add(key);
         if (_current.TryGetValue(key, out var l)) { CacheHits++; return l; }
         if (_previous.Remove(key, out l)) { CacheHits++; _current[key] = l; return l; }

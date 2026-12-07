@@ -648,13 +648,9 @@ public sealed partial class Window
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
         var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, _scale, false);
-        var rb = _core.TextSystem.RasterBounds(p);
+        var (rb, build) = _core.TextSystem.Raster(p);
         if (rb.Width <= 0 || rb.Height <= 0) return;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), () =>
-        {
-            var px = _core.TextSystem.Platform.RasterizeGlyph(p, rb);
-            return px is null ? null : (rb.Size, px);
-        });
+        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
         {
@@ -671,13 +667,9 @@ public sealed partial class Window
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
-        var rb = _core.TextSystem.RasterBounds(p);
+        var (rb, build) = _core.TextSystem.Raster(p);
         if (rb.Width <= 0 || rb.Height <= 0) return;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), () =>
-        {
-            var px = _core.TextSystem.Platform.RasterizeGlyph(p, rb);
-            return px is null ? null : (rb.Size, px);
-        });
+        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
         {
