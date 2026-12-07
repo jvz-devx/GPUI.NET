@@ -20,7 +20,8 @@ internal static class DevLoop
     static string Host => OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsWindows() ? "windows" : "linux";
     static readonly string Dotnet = Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
         OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-    static readonly string[] BuildFlags = ["-m:4", "-nodeReuse:false", "-p:UseSharedCompilation=false", "--nologo"];
+    static readonly string[] SharedBuildFlags = ["-nodeReuse:false", "-p:UseSharedCompilation=false", "--nologo"];
+    static readonly string[] BuildFlags = ["-m:4", .. SharedBuildFlags];
 
     public static async Task<int> Run(string[] args)
     {
@@ -28,6 +29,16 @@ internal static class DevLoop
         {
             if (!File.Exists("Gpx.slnx")) throw new ArgumentException("Run the command from the GPUI.NET checkout root.");
             string command = args.FirstOrDefault() ?? "help";
+            if (command == "run-suite" && args.Length >= 2)
+            {
+                var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
+                    ?? throw new ArgumentException($"Suite '{args[1]}' is not available on {Host}. Use --list-suites to see each group.");
+                var build = await Execute(TestBuild(entry.Project), capture: true, captureErrors: true);
+                Console.Error.Write(build.Output);
+                return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, args[2..]), timeout: TestTimeout())).Code;
+            }
+            bool wrapper = command == "wrapper-test";
+            if (wrapper) command = "test";
             if (command is "help" or "--help" or "-h")
             {
                 Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
@@ -35,10 +46,28 @@ internal static class DevLoop
             }
             if (command is not ("doctor" or "bootstrap" or "build" or "pr-check" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
             string? suite = null, group = null, host = null, only = null, filter = null, results = null;
+            string? runnerResults = null;
+            var runnerArgs = new List<string>();
             bool list = false, listSuites = false, skipWgpu = false, rebuild = false;
             var seen = new HashSet<string>();
+            bool runnerOnly = false;
             for (int i = 1; i < args.Length; i++)
             {
+                if (wrapper && !runnerOnly && args[i] == "--") { runnerOnly = true; continue; }
+                if (wrapper && (runnerOnly || args[i] is not ("--suite" or "--group" or "--list-suites" or "--host" or "--results-dir")))
+                {
+                    string option = args[i];
+                    runnerArgs.Add(option);
+                    if (option == "--list") list = true;
+                    if (option is ("--results" or "--filter" or "--only") && i + 1 < args.Length)
+                    {
+                        string value = args[++i];
+                        runnerArgs.Add(value);
+                        if (option == "--results") runnerResults = Path.GetFullPath(value);
+                        if (option == "--filter") filter = value;
+                    }
+                    continue;
+                }
                 if (!seen.Add(args[i])) throw new ArgumentException($"Repeated option {args[i]}.");
                 string Value() => ++i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal)
                     ? args[i] : throw new ArgumentException($"Missing value for {args[i - 1]}.");
@@ -49,6 +78,7 @@ internal static class DevLoop
                     case ("test", "--list-suites"): listSuites = true; break;
                     case ("test", "--host"): host = Value(); break;
                     case ("test", "--results"): results = Value(); break;
+                    case ("test", "--results-dir") when wrapper: results = Value(); break;
                     case ("test", "--only"): only = Path.GetFullPath(Value()); break;
                     case ("test", "--filter"): filter = Value(); break;
                     case ("test", "--list"): list = true; break;
@@ -63,7 +93,7 @@ internal static class DevLoop
                 throw new PlatformNotSupportedException($"Unsupported development host: {Rid}");
             if (host != null && !listSuites) throw new ArgumentException("--host is only for --list-suites.");
             if (suite != null && group != null) throw new ArgumentException("Choose either --suite or --group.");
-            if (listSuites && (suite != null || only != null || filter != null || list || results != null))
+            if (listSuites && (suite != null || only != null || filter != null || list || results != null || runnerArgs.Count > 0))
                 throw new ArgumentException("--list-suites takes only --group and --host.");
             var suites = Suite.ForHost(host ?? Host);
             if (command == "test")
@@ -134,42 +164,59 @@ internal static class DevLoop
                 return 0;
             }
 
-            string dir = Path.GetFullPath(results ?? Path.Combine("results", "tests", DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ")));
+            string stamp = DateTime.UtcNow.ToString(wrapper ? "yyyyMMddTHHmmssZ" : "yyyyMMddTHHmmssfffffffZ");
+            string dir = Path.GetFullPath(results ?? Path.Combine("results", "tests", stamp));
             Directory.CreateDirectory(dir);
             if (Directory.EnumerateFileSystemEntries(dir).Any())
                 throw new IOException($"Choose an empty --results directory: {dir}");
             var summaries = new List<SuiteResult>();
-            Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
-            Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
-            Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
+            if (!wrapper)
+            {
+                Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
+                Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
+                Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
+            }
+            TimeSpan timeout = TestTimeout();
             foreach (var entry in suites)
             {
+                var elapsed = Stopwatch.StartNew();
                 string name = entry.Name, project = entry.Project;
                 string json = Path.Combine(dir, name + ".json");
-                var build = await Execute(["build", project, "-r", Rid, .. BuildFlags]);
-                int rc = build.Code;
+                var build = await Execute(TestBuild(project), capture: true, captureErrors: true);
+                await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
+                if (build.Code != 0) Console.Error.Write(build.Output);
+                int rc = wrapper && build.Code != 0 ? -1 : build.Code;
+                string summary = "";
                 if (rc == 0)
                 {
-                    List<string> run = ["run", "--project", project, "-r", Rid, "--no-build", "--"];
-                    if (list) run.Add("--list");
-                    else run.AddRange(["--results", json]);
-                    if (filter != null) run.AddRange(["--filter", filter]);
-                    if (only != null) run.AddRange(["--only", only]);
-                    var outcome = await Execute(run, capture: true, timeout: TimeSpan.FromMinutes(10));
+                    List<string> run = [];
+                    if (runnerResults == null && (wrapper || !list)) run.AddRange(["--results", json]);
+                    if (wrapper) run.AddRange(runnerArgs);
+                    else
+                    {
+                        if (list) run.Add("--list");
+                        if (filter != null) run.AddRange(["--filter", filter]);
+                        if (only != null) run.AddRange(["--only", only]);
+                    }
+                    var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper);
                     rc = outcome.Code;
                     string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
                     await File.WriteAllTextAsync(log, outcome.Output);
+                    if (wrapper && list) await File.WriteAllTextAsync(Path.Combine(dir, name + ".log"), outcome.Output);
+                    if (rc is 0 or 1 or 3 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
+                    summary = outcome.Output.Split('\n').LastOrDefault(line => line.StartsWith("== "))?.TrimEnd() ?? "";
                     if (list) Console.Write(outcome.Output);
                     else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                     Console.WriteLine($"{name}: exit {rc}, {log}");
                     if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 }
-                string status = build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : rc == 3 && filter != null ? "no_matches" : "fail";
-                summaries.Add(new SuiteResult(name, status, rc));
+                string status = build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : rc == 124 ? "timeout" : rc == 3 && filter != null ? "no_matches" : "fail";
+                summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
             }
             bool ok = summaries.All(result => result.Status is "pass" or "no_matches") && summaries.Any(result => result.Status == "pass");
             if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
-            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(ok, list, summaries), SummaryJson.Default.TestSummary));
+            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, ok, list, summaries), SummaryJson.Default.TestSummary));
+            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : "FAIL")})");
             return ok ? 0 : 1;
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
@@ -189,10 +236,21 @@ internal static class DevLoop
         return (await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)])).Code;
     }
 
-    static async Task<(int Code, string Output)> Execute(IEnumerable<string> args, string? program = null,
-        bool capture = false, TimeSpan? timeout = null)
+    static int TestSetting(string key, int fallback, int minimum) => Environment.GetEnvironmentVariable(key) switch
     {
-        var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture };
+        null or "" => fallback,
+        var text when int.TryParse(text, out int value) && value >= minimum => value,
+        _ => throw new ArgumentException($"{key} must be an integer of at least {minimum}.")
+    };
+
+    static string[] TestBuild(string project) => ["build", project, "-r", Rid, $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}", .. SharedBuildFlags];
+    static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
+    static TimeSpan TestTimeout() => TimeSpan.FromSeconds(TestSetting("GPX_TEST_TIMEOUT", 600, 0));
+
+    static async Task<(int Code, string Output)> Execute(IEnumerable<string> args, string? program = null,
+        bool capture = false, TimeSpan? timeout = null, bool captureErrors = false)
+    {
+        var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture, RedirectStandardError = captureErrors };
         foreach (var arg in args) info.ArgumentList.Add(arg);
         if (program == null && info.ArgumentList[0] is "build" or "run" or "restore")
             info.ArgumentList.Insert(1, $"-p:ArtifactsPath={Artifacts}");
@@ -200,15 +258,16 @@ internal static class DevLoop
         if (capture) info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         using var proc = Process.Start(info) ?? throw new IOException($"Could not start {info.FileName}.");
         var output = capture ? proc.StandardOutput.ReadToEndAsync() : Task.FromResult("");
+        var errors = captureErrors ? proc.StandardError.ReadToEndAsync() : Task.FromResult("");
         using var timer = new CancellationTokenSource(timeout ?? Timeout.InfiniteTimeSpan);
         try { await proc.WaitForExitAsync(timer.Token); }
         catch (OperationCanceledException) when (timer.IsCancellationRequested)
         {
             proc.Kill(entireProcessTree: true);
             await proc.WaitForExitAsync();
-            return (124, await output);
+            return (124, await output + await errors);
         }
-        return (proc.ExitCode, await output);
+        return (proc.ExitCode, await output + await errors);
     }
 
     static FileStream LockWindowsCheckout()
@@ -265,8 +324,8 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         : throw new ArgumentException($"Unknown host '{host}'. Choose linux, windows or macos.");
 }
 
-internal record SuiteResult(string Suite, string Status, int ExitCode);
-internal record TestSummary(bool Ok, bool List, List<SuiteResult> Suites);
+internal record SuiteResult(string Suite, string Status, int ExitCode, long Seconds, string Summary, string Results);
+internal record TestSummary(string Stamp, bool Ok, bool List, List<SuiteResult> Suites);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(TestSummary))]

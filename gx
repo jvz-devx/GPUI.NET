@@ -28,8 +28,8 @@ usage: ./gx <command> [args]
                               verify = rebuild the snapshot in the same path, compare hashes and test/smoke outcomes
 
   build [msbuild args]        dotnet build Gpx.slnx (Debug, -m:$GPX_MAXCPU)
-  test [--filter s] [--list]  build, then run every tests/*.Tests executable; JSON per suite + summary in
-                              results/tests/<stamp>/; exit 1 if any suite fails or does not build
+  test [--group GROUP | --suite NAME] [runner args]
+                              run catalog suites; pass --results FILE to the runner or --results-dir DIR for all logs and JSON
   run [Example] [-- args]     dotnet run examples/<Example> (JIT, Debug; default Showcase)
   dev [--no-hot-reload] [Ex]  dotnet watch hot-reload loop for examples/<Ex> (holds the lock until you quit it);
                               --no-hot-reload: rebuild + restart on every change (use for native/ work)
@@ -53,7 +53,7 @@ usage: ./gx <command> [args]
                               (never results/, .tools/, .cache/; add --nuget-cache to also clear .cache/nuget*)
   disk [name]                 record disk usage of the project (results/disk-<name>.txt, default a timestamp)
   dotnet <args>               the project-local dotnet (not locked)
-Env: GPX_AGENT (your agent letter, shown in lock logs), GPX_MAXCPU (default 4).
+Env: GPX_AGENT (your agent letter, shown in lock logs), GPX_MAXCPU (default 4), GPX_TEST_TIMEOUT (seconds per suite, default 600).
 EOF
 }
 

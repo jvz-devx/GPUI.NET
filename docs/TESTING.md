@@ -361,7 +361,9 @@ dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
 
 `portable` runs Core, Input, Kit, Testing, Testing.Validation and CounterTests without a GPU or display. `desktop` adds coverage of the renderer suites and the current host's backend. Run it on a configured desktop with the platform libraries and pinned wgpu-native present. Without a group or suite, `test` runs both groups. `--group soak` runs the longer reliability suite separately; `QA_SCALE` controls its cycle counts. To preview another host without building or running tests, use `test --list-suites --group desktop --host windows` or `--host macos`.
 
-The driver writes a log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. Pass `--results DIR` to use an empty directory of your choice. `GPX_ARTIFACTS_PATH` redirects MSBuild output. On Windows, `gx.cmd test` uses the same catalog; the macOS `./gx test` and `scripts/dev.sh test` wrappers also use it.
+The driver writes a build log, runner log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. For `gx.cs` and Windows `gx.cmd test`, `--results DIR` selects an empty evidence directory. `GPX_ARTIFACTS_PATH` redirects MSBuild output.
+
+On macOS, `scripts/dev.sh test CounterTests --results counter.json` writes the runner's JSON file and returns its exit code. All arguments after the suite name belong to that runner, so `scripts/dev.sh test Gpx.Testing.Validation --real-window --list` lists the real-window checks without opening a window. `./gx test` uses the same catalog. In the shell wrappers, use `--results-dir DIR` for aggregate evidence; `--results FILE` goes to each selected runner. Choose one suite to keep that file from being overwritten by the next. `GPX_MAXCPU` limits build workers (default 4). `GPX_TEST_TIMEOUT` limits each suite's run in seconds (default 600), not its build.
 
 A `--filter` may match tests in just one suite. The summary marks the other suites `no_matches`. The command fails if the filter matches nothing across all selected suites (including with `--list`), or if any build or test fails.
 

@@ -19,8 +19,8 @@ usage: scripts/dev.sh <command> [args]
   doctor                       check macOS, Xcode (clang + Metal toolchain), the pinned .NET SDK and wgpu-native; changes nothing
   fetch-wgpu                   download the pinned wgpu-native release into .tools/ (native/wgpu/fetch.sh; SHA-256 checked)
   build                        dotnet build Gpx.slnx (Debug)
-  test [Suite | --group GROUP] run the host suites; choose portable, desktop or soak to run one group
-                               accepts the gx.cs test options (e.g. --list, --filter <text>, --list-suites)
+  test [Suite [runner args]]   run a catalog suite, passing through e.g. --real-window --list or --results FILE
+                               without a suite: --group portable|desktop|soak, --list-suites, --results-dir DIR
   run <Example> [-- args]      dotnet run an example (Debug, JIT), e.g. scripts/dev.sh run Workbench
   watch <Example> [watch options]
                                dotnet watch an example (Debug, JIT): saved C# edits are applied to the running app (Hot Reload)
@@ -79,7 +79,10 @@ case "$cmd" in
   fetch-wgpu) need_mac; exec "$ROOT/native/wgpu/fetch.sh" "$RID" ;;
   build) need_mac; cd "$ROOT"; exec "$DOTNET" build Gpx.slnx -c Debug "$@" ;;
   test)
-    if [[ $# -gt 0 && "$1" != -* ]]; then set -- --suite "$@"; fi
+    export GPX_NO_ACTIVATE="${GPX_NO_ACTIVATE:-1}" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-test-$$}"
+    if [[ $# -gt 0 && "$1" != -* ]]; then
+      cd "$ROOT"; exec "$DOTNET" run --file scripts/gx.cs -- run-suite "$@"
+    fi
     DOTNET="$DOTNET" exec "$ROOT/scripts/gx/test.sh" "$@" ;;
   run)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
