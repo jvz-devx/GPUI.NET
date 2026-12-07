@@ -6,6 +6,20 @@ static class ExpectTests
 {
     public static void Register(TestRegistry t) => t.Group("expect", t =>
     {
+        t.Test("rejects a foreign locator before either session retries", () =>
+        {
+            using var first = Rig.Open((host, win, cx) => V.Root(host).Child(V.Button(host, "first", "First", 10, 10)));
+            using var second = Rig.Open((host, win, cx) => V.Root(host).Child(V.Button(host, "second", "Second", 10, 10)));
+            var foreign = first.Ui.GetByRole(AccessibilityRole.Button, "First");
+            int firstFrames = first.Ui.RetryFrames, secondFrames = second.Ui.RetryFrames;
+            var error = Assert.Throws<ArgumentException>(() => second.Ui.Expect(foreign));
+            Assert.Equal("locator", error.ParamName);
+            Assert.True(error.Message.Contains("First") && error.Message.Contains("different UiSession"), error.Message);
+            Assert.Equal(firstFrames, first.Ui.RetryFrames);
+            Assert.Equal(secondFrames, second.Ui.RetryFrames);
+            second.Ui.Expect(second.Ui.GetByRole(AccessibilityRole.Button, "Second")).ToBeVisible();
+        });
+
         foreach (bool negate in new[] { false, true })
         {
             t.Test($"{(negate ? "Not." : "")}ToBeAttached rejects duplicate matches without retrying", () =>

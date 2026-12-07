@@ -131,7 +131,14 @@ public sealed partial class UiSession : IDisposable
     public Locator Focused() => Locator.Query(null, this, ("Focused()", (f, n) => f.IsFocused(n), false)).Last();
 
     /// <summary>Assertions on a locator, retried on the virtual clock until they hold or the timeout passes.</summary>
-    public LocatorAssertions Expect(Locator locator) => new(locator, negate: false);
+    /// <exception cref="ArgumentException">The locator belongs to a different <see cref="UiSession"/>.</exception>
+    public LocatorAssertions Expect(Locator locator)
+    {
+        ArgumentNullException.ThrowIfNull(locator);
+        if (!ReferenceEquals(locator.Session, this))
+            throw new ArgumentException($"Locator '{locator.Description}' belongs to a different UiSession than the one calling Expect. Create the locator on this session, or call Expect on the session that created it.", nameof(locator));
+        return new(locator, negate: false);
+    }
 
     // ------------------------------------------------------------------------------------------------ frames and waiting
 
