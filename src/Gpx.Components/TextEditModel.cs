@@ -187,11 +187,21 @@ public sealed class TextEditModel
         _lastEdit = kind;
     }
 
-    void Replace(Utf16Range range, string text)
+    static bool SplitsSurrogatePair(string text, int offset) =>
+        offset > 0 && offset < text.Length && char.IsSurrogatePair(text[offset - 1], text[offset]);
+
+    static int ScalarStart(string text, int offset) => SplitsSurrogatePair(text, offset) ? offset - 1 : offset;
+
+    Utf16Range NormalizeEditRange(Utf16Range range)
     {
-        int s = Math.Clamp(range.Start, 0, _text.Length), e = Math.Clamp(range.End, s, _text.Length);
-        _text = string.Concat(_text.AsSpan(0, s), text, _text.AsSpan(e));
+        int start = Math.Clamp(range.Start, 0, _text.Length);
+        int end = Math.Clamp(range.End, start, _text.Length);
+        int scalarStart = ScalarStart(_text, start);
+        return new(scalarStart, start == end ? scalarStart : SplitsSurrogatePair(_text, end) ? end + 1 : end);
     }
+
+    void Replace(Utf16Range range, string text) =>
+        _text = string.Concat(_text.AsSpan(0, range.Start), text, _text.AsSpan(range.End));
 
     /// <summary>Inserts text at the caret replacing the selection (or marked text). Returns true if the text changed.</summary>
     public bool Insert(string text) => ReplaceTextInRange(null, text);
@@ -204,7 +214,7 @@ public sealed class TextEditModel
         if (r.IsEmpty && text.Length == 0) return false;
         PushUndo(EditKind.Other);
         Replace(r, text);
-        _anchor = _head = Math.Min(r.Start + text.Length, _text.Length);
+        _anchor = _head = r.Start + text.Length;
         MarkedRange = null;
         return true;
     }
@@ -213,13 +223,13 @@ public sealed class TextEditModel
     public bool ReplaceTextInRange(Utf16Range? range, string text)
     {
         text = Sanitize(text);
-        var r = range ?? MarkedRange ?? Selection;
+        var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
         if (r.IsEmpty && text.Length == 0 && MarkedRange is null) return false;
         // Committing a composition belongs to the undo step pushed when the composition started.
         if (MarkedRange is null) PushUndo(text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
         else _lastEdit = EditKind.Other;
         Replace(r, text);
-        _anchor = _head = Math.Min(r.Start + text.Length, _text.Length);
+        _anchor = _head = r.Start + text.Length;
         MarkedRange = null;
         return true;
     }
@@ -229,14 +239,14 @@ public sealed class TextEditModel
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string text, Utf16Range? newSelectedRange)
     {
         text = Sanitize(text);
-        var r = range ?? MarkedRange ?? Selection;
+        var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
         if (MarkedRange is null) PushUndo(EditKind.Other);
         Replace(r, text);
         MarkedRange = text.Length > 0 ? new Utf16Range(r.Start, r.Start + text.Length) : null;
         if (newSelectedRange is { } sel)
         {
-            _anchor = Math.Clamp(r.Start + sel.Start, 0, _text.Length);
-            _head = Math.Clamp(r.Start + sel.End, 0, _text.Length);
+            _anchor = r.Start + ScalarStart(text, Math.Clamp(sel.Start, 0, text.Length));
+            _head = r.Start + ScalarStart(text, Math.Clamp(sel.End, 0, text.Length));
         }
         else _anchor = _head = r.Start + text.Length;
         _lastEdit = EditKind.Other;
