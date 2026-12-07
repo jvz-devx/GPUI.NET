@@ -37,7 +37,10 @@ EOF
 
 die() { echo "dev.sh: $*" >&2; exit 1; }
 need_mac() {
-  [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || die "this snapshot supports macOS on Apple silicon (arm64) only"
+  if [ "$(uname -s)" = "Linux" ]; then
+    die "this command is macOS-only. On Linux, see docs/DEV-LOOP.md#linux-commands"
+  fi
+  [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || die "this command needs macOS on Apple silicon (arm64)"
 }
 example_dir() {
   [ -n "${1:-}" ] || die "name an example (folders under examples/, e.g. Counter, Showcase, Workbench)"
@@ -49,10 +52,18 @@ doctor() {
   warn() { printf '  note  %s\n' "$*"; }
   fail() { printf '  FAIL  %s\n' "$*"; bad=1; }
   echo "Gpx doctor (read-only checks)"
-  if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then ok "macOS $(sw_vers -productVersion) on arm64"
-  else fail "needs macOS on Apple silicon (found $(uname -s) $(uname -m))"; fi
-  local major; major="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
-  if [ -n "$major" ] && [ "$major" -lt 14 ]; then fail "macOS 14 or newer is required (the native shim targets 14.0)"; fi
+  if [ "$(uname -s)" != "Darwin" ] || [ "$(uname -m)" != "arm64" ]; then
+    fail "needs macOS on Apple silicon (found $(uname -s) $(uname -m))"
+    if [ "$(uname -s)" = "Linux" ]; then
+      warn 'On Linux, run from the checkout root: dotnet run --file scripts/gx.cs -- doctor'
+    fi
+    echo "doctor: fix the FAIL lines above" >&2
+    return 1
+  fi
+  local version; version="$(sw_vers -productVersion 2>/dev/null)" || version=""
+  if [ -z "$version" ]; then fail "could not determine the macOS version with sw_vers"
+  elif [ "${version%%.*}" -lt 14 ]; then fail "macOS 14 or newer is required (the native shim targets 14.0)"
+  else ok "macOS $version on arm64"; fi
   if xcode-select -p >/dev/null 2>&1 && xcrun clang --version >/dev/null 2>&1; then ok "Xcode command-line tools: $(xcode-select -p)"
   else fail "Xcode not found: install Xcode, then run xcode-select --switch /Applications/Xcode.app"; fi
   if xcrun -sdk macosx metal --version >/dev/null 2>&1; then ok "Metal shader compiler: $(xcrun -sdk macosx metal --version 2>&1 | head -n1)"
