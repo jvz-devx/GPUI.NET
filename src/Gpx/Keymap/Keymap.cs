@@ -36,11 +36,11 @@ public sealed class Keymap
         for (int i = _bindings.Count - 1; i >= 0; i--)
         {
             var b = _bindings[i];
-            var m = b.Match(input);
-            if (m is null) continue;
+            var match = b.Classify(input);
+            if (match == KeySequenceMatch.None) continue;
             int? depth = b.Predicate is null ? contexts.Count : b.Predicate.DepthOf(contexts);
             if (depth is null) continue;
-            if (m == false) matched.Add((depth.Value, i, b));
+            if (match == KeySequenceMatch.Complete) matched.Add((depth.Value, i, b));
             else pending.Add((i, b));
         }
         matched.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : b.Index.CompareTo(a.Index));

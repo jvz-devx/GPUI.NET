@@ -3,6 +3,7 @@ using Gpx.Testing;
 
 return TestRunner.Run("Gpx.Input.Tests", args,
     KeymapTests.Register,
+    KeySequenceMatchTests.Register,
     TextEditModelTests.Register,
     InteractionTests.Register,
     StyleIdentityTests.Register,

@@ -1,6 +1,17 @@
 // Owner: agent C. Key bindings (GPUI: KeyBinding, gpui/src/keymap/binding.rs). Clean-room implementation.
 namespace Gpx;
 
+/// <summary>How the typed keystrokes compare to a binding's sequence.</summary>
+public enum KeySequenceMatch
+{
+    /// <summary>The typed sequence is neither a prefix nor a complete match.</summary>
+    None,
+    /// <summary>The typed sequence is a strict prefix of the binding.</summary>
+    Partial,
+    /// <summary>All strokes match and no further input is needed.</summary>
+    Complete
+}
+
 /// <summary>
 /// Binds a keystroke sequence to an action, optionally only inside a key context.
 /// <code>new KeyBinding("cmd-shift-z", new Redo(), "Editor")</code>, multi-stroke: <c>new KeyBinding("g g", new Top())</c>.
@@ -36,14 +47,23 @@ public sealed class KeyBinding
         Predicate = Context is null ? null : KeyBindingContextPredicate.Parse(Context);
     }
 
-    /// <summary>null = no match; false = complete match; true = typed is a strict prefix (more keystrokes needed).</summary>
-    public bool? Match(IReadOnlyList<Keystroke> typed)
+    /// <summary>Classifies the typed sequence without considering the binding's key context.</summary>
+    public KeySequenceMatch Classify(IReadOnlyList<Keystroke> typed)
     {
-        if (typed.Count > Keystrokes.Count) return null;
+        if (typed.Count > Keystrokes.Count) return KeySequenceMatch.None;
         for (int i = 0; i < typed.Count; i++)
-            if (!KeystrokeMatching.Matches(typed[i], Keystrokes[i])) return null;
-        return Keystrokes.Count > typed.Count;
+            if (!KeystrokeMatching.Matches(typed[i], Keystrokes[i])) return KeySequenceMatch.None;
+        return Keystrokes.Count > typed.Count ? KeySequenceMatch.Partial : KeySequenceMatch.Complete;
     }
+
+    /// <summary>Compatibility adapter for <see cref="Classify"/>: null means no match, true means more input
+    /// is needed, and false means a complete match. Prefer <see cref="Classify"/> in new code.</summary>
+    public bool? Match(IReadOnlyList<Keystroke> typed) => Classify(typed) switch
+    {
+        KeySequenceMatch.Partial => true,
+        KeySequenceMatch.Complete => false,
+        _ => null
+    };
 
     /// <summary>Debug text.</summary>
     public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";

@@ -679,7 +679,7 @@ public sealed partial class Window
     void ReportUnmatchedKeystroke(Keystroke k, List<KeyContext> contexts)
     {
         if (!DebugInput) return;
-        var candidates = _core.Root.Keymap.Bindings.Where(b => b.Match([k]) is not null && b.Action is not (NoAction or Unbind)).Take(4).ToList();
+        var candidates = _core.Root.Keymap.Bindings.Where(b => b.Classify([k]) != KeySequenceMatch.None && b.Action is not (NoAction or Unbind)).Take(4).ToList();
         if (candidates.Count == 0) return;
         var wants = string.Join("; ", candidates.Select(b => $"{b.Action.Name} in \"{b.Context}\""));
         string hint = _focus is null
