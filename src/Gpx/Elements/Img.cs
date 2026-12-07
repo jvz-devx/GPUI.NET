@@ -110,9 +110,12 @@ internal sealed class ImageCache
         public readonly HashSet<Window> Waiters = new();
         public LinkedListNode<string>? Recency;
         public long Bytes;
+        public bool UsedByWindow;
     }
     readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    readonly Dictionary<string, WeakReference<Entry>> _evictedConsumers = new(StringComparer.Ordinal);
     readonly LinkedList<string> _completed = new();
+    int _nextConsumerSweep = 128;
     long? _byteBudget = 8 * 1024 * 1024;
     const int CompletedEntryLimit = 4096;
     static long s_nextId;
@@ -130,18 +133,41 @@ internal sealed class ImageCache
         }
     }
 
-    public Entry? Peek(string key) => _entries.TryGetValue(key, out var e) ? e : null;
+    public Entry? Peek(string key) => _entries.GetValueOrDefault(key) ?? FindConsumer(key);
+
+    Entry? FindConsumer(string key)
+    {
+        if (!_evictedConsumers.TryGetValue(key, out var reference)) return null;
+        if (reference.TryGetTarget(out var entry)) return entry;
+        _evictedConsumers.Remove(key);
+        return null;
+    }
+
+    void RememberConsumer(string key, Entry entry)
+    {
+        if (!entry.UsedByWindow) return;
+        _evictedConsumers[key] = new(entry);
+        if (_evictedConsumers.Count < _nextConsumerSweep) return;
+        foreach (var (candidate, reference) in _evictedConsumers)
+            if (!reference.TryGetTarget(out _)) _evictedConsumers.Remove(candidate);
+        _nextConsumerSweep = Math.Max(128, 2 * _evictedConsumers.Count);
+    }
 
     public Entry Get(ImageSource src, Window? window, AppCore core)
     {
         if (_entries.TryGetValue(src.Key, out var e))
         {
-            if (e.State == ImageLoadState.Loading && window is not null) e.Waiters.Add(window);
+            if (window is not null)
+            {
+                e.UsedByWindow = true;
+                if (e.State == ImageLoadState.Loading) e.Waiters.Add(window);
+            }
             if (e.Recency is { } node) { _completed.Remove(node); _completed.AddLast(node); }
             return e;
         }
         if (window?.CompletedImage(this, src.Key) is { } delivered) return delivered;
-        e = new Entry { Id = (ulong)Interlocked.Increment(ref s_nextId) };
+        if (FindConsumer(src.Key) is { } live) return live;
+        e = new Entry { Id = (ulong)Interlocked.Increment(ref s_nextId), UsedByWindow = window is not null };
         _entries[src.Key] = e;
         if (src.Decoded is { Frames.Count: > 0 } d)
         {
@@ -190,7 +216,7 @@ internal sealed class ImageCache
             foreach (var frame in image.Frames) entry.Bytes += frame.Image.Pixels.LongLength;
         if (entry.Bytes > _byteBudget)
         {
-            _entries.Remove(key);
+            Remove(key, dropped: false);
             return;
         }
         DecodedBytes += entry.Bytes;
@@ -209,8 +235,11 @@ internal sealed class ImageCache
 
     bool Remove(string key, bool dropped)
     {
-        if (!_entries.Remove(key, out var entry)) return false;
+        bool removedConsumer = dropped && FindConsumer(key) is not null;
+        if (dropped) _evictedConsumers.Remove(key);
+        if (!_entries.Remove(key, out var entry)) return removedConsumer;
         if (dropped) entry.Waiters.Clear();
+        else RememberConsumer(key, entry);
         if (entry.Recency is { } node)
         {
             _completed.Remove(node);
@@ -224,6 +253,8 @@ internal sealed class ImageCache
     {
         foreach (var entry in _entries.Values) { entry.Waiters.Clear(); entry.Recency = null; }
         _entries.Clear();
+        _evictedConsumers.Clear();
+        _nextConsumerSweep = 128;
         _completed.Clear();
         DecodedBytes = 0;
     }
@@ -241,12 +272,13 @@ public partial class App
     public bool DropImage(ImageSource source)
     {
         bool removed = Core.Images.Remove(source.Key);
-        foreach (var window in Core.Windows) window.DiscardCompletedImage(Core.Images, source.Key);
+        foreach (var window in Core.Windows) removed |= window.DiscardCompletedImage(Core.Images, source.Key);
         return removed;
     }
-    /// <summary>Number of distinct images in the cache.</summary>
+    /// <summary>Number of entries kept by the default cache, including in-progress loads.</summary>
     public int CachedImageCount => Core.Images.Count;
-    /// <summary>Maximum decoded bytes kept in the app image cache (default 8 MiB). Set to null to retain all entries until dropped.</summary>
+    /// <summary>Maximum decoded bytes kept for reuse by the default cache (8 MiB, up to 4,096 completed entries).
+    /// Live image consumers can hold decoded results outside this budget. Set to null to retain all cached entries until dropped.</summary>
     public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set => Core.Images.ByteBudget = value; }
 }
 
@@ -256,7 +288,7 @@ public sealed partial class Window
 
     internal void DeliverImage(ImageCache cache, string key, ImageCache.Entry entry) => (_completedImages ??= new())[(cache, key)] = entry;
     internal ImageCache.Entry? CompletedImage(ImageCache cache, string key) => _completedImages?.GetValueOrDefault((cache, key));
-    internal void DiscardCompletedImage(ImageCache cache, string key) => _completedImages?.Remove((cache, key));
+    internal bool DiscardCompletedImage(ImageCache cache, string key) => _completedImages?.Remove((cache, key)) ?? false;
     void ClearCompletedImages() => _completedImages?.Clear();
 }
 

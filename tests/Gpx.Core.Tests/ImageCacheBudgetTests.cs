@@ -57,6 +57,37 @@ static class ImageCacheBudgetTests
             Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
         });
 
+        group.Test("visible images over budget settle across refresh and can be dropped", () =>
+        {
+            using var cx = TestAppContext.New(seed: 2);
+            int decodes = 0;
+            cx.Platform.ImageDecoder = bytes =>
+            {
+                decodes++;
+                int side = decodes < 12 ? 1152 : 1;
+                byte[] pixels = new byte[side * side * 4];
+                pixels[0] = bytes[0];
+                return new DecodedImage([new ImageFrame(new RgbaImage(side, side, pixels), TimeSpan.Zero)]);
+            };
+            var first = ImageSource.Bytes("visible-first", [1]);
+            var second = ImageSource.Bytes("visible-second", [2]);
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div()
+                .Child(Ui.Img(first).W(24).H(24)).Child(Ui.Img(second).W(24).H(24))));
+            long frames = handle.Window.FrameCount;
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
+            Assert.Equal(2, decodes);
+            Assert.Equal(frames + 1, handle.Window.FrameCount);
+
+            Assert.True(cx.App.DropImage(first));
+            Assert.True(cx.App.DropImage(second));
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(2, cx.Scene()!.PolychromeSprites.Count);
+            Assert.Equal(4, decodes);
+        });
+
         group.Test("explicit retain-all survives pressure until the caller drops it", () =>
         {
             using var cx = TestAppContext.New();
