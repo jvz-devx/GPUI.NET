@@ -15,7 +15,7 @@ public sealed partial class Window
         /// <summary>Paint priority (higher paints later).</summary>
         public int Priority;
         /// <summary>Element id stack at the point of deferral.</summary>
-        public required ElementId[] Ids;
+        public ElementPath? IdPath;
         /// <summary>Text style stack at the point of deferral.</summary>
         public required TextStyleRefinement[] TextStyles;
         /// <summary>View stack at the point of deferral.</summary>
@@ -26,6 +26,7 @@ public sealed partial class Window
         public Bounds? Mask;
         /// <summary>Hitbox dispatch parent at the point of deferral.</summary>
         public int DispatchParent;
+        public AccessScope Access;
     }
 
     enum FramePhase { Idle, Layout, Prepaint, Paint }
@@ -49,12 +50,13 @@ public sealed partial class Window
             Element = element,
             Offset = absoluteOffset,
             Priority = priority,
-            Ids = _idStack.ToArray(),
+            IdPath = _elementPath,
             TextStyles = _textStyleStack.ToArray(),
             Views = _viewStack.ToArray(),
             Rem = RemSize,
             Mask = contentMask,
             DispatchParent = CurrentDispatchNodeForDefer(),
+            Access = _accessScope,
         });
         return _deferred[^1];
     }
@@ -80,13 +82,13 @@ public sealed partial class Window
 
     void RestoreStacks(DeferredDraw d)
     {
-        _idStack.Clear(); _idStack.AddRange(d.Ids);
+        _elementPath = d.IdPath;
         _textStyleStack.Clear(); _textStyleStack.AddRange(d.TextStyles);
         _viewStack.Clear(); _viewStack.AddRange(d.Views);
         _maskStack.Clear(); _offsetStack.Clear(); _opacityStack.Clear();
     }
 
-    void ClearStacks() { _idStack.Clear(); _textStyleStack.Clear(); _viewStack.Clear(); _maskStack.Clear(); _offsetStack.Clear(); _opacityStack.Clear(); }
+    void ClearStacks() { _elementPath = null; _textStyleStack.Clear(); _viewStack.Clear(); _maskStack.Clear(); _offsetStack.Clear(); _opacityStack.Clear(); }
 
     void PrepaintDeferredDraws(App cx)
     {
@@ -100,9 +102,10 @@ public sealed partial class Window
             {
                 var d = _deferred[i];
                 RestoreStacks(d);
+                var previous = SetAccessScope(d.Access);
                 float rem = RemSize; RemSize = d.Rem;
                 try { WithContentMask(d.Mask, () => WithAbsoluteElementOffset(d.Offset, () => d.Element.Prepaint(this, cx))); }
-                finally { RemSize = rem; }
+                finally { SetAccessScope(previous); RemSize = rem; }
             }
             start = end;
         }
@@ -116,10 +119,11 @@ public sealed partial class Window
         {
             var d = _deferred[i];
             RestoreStacks(d);
+            var previous = SetAccessScope(new(d.Access.DeferredPaint, null));
             float rem = RemSize; RemSize = d.Rem;
             EnterDeferredDispatchParent(d.DispatchParent);
             try { WithContentMask(d.Mask, () => d.Element.Paint(this, cx)); }
-            finally { ExitDeferredDispatchParent(); RemSize = rem; }
+            finally { ExitDeferredDispatchParent(); SetAccessScope(previous); RemSize = rem; }
         }
         ClearStacks();
     }

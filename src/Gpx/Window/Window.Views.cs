@@ -4,56 +4,190 @@ namespace Gpx;
 
 public sealed partial class Window
 {
-    // View tree of the last frames (child view → parent view), used to mark ancestors dirty.
-    readonly Dictionary<EntityId, EntityId> _viewParents = new();
-    // Views notified since the current frame began (applies to the next frame) / snapshot used by the current frame.
-    HashSet<EntityId> _dirtyViews = new(), _frameDirtyViews = new();
+    readonly HashSet<EntityId> _pendingAnimations = new();
+    readonly Dictionary<EntityId, ulong> _animatedViews = new();
+    ulong _viewFrame;
     bool _refreshAll = true, _frameRefreshing = true;
-    List<EntityId>? _accessCapture;
+    bool _trackingFrame, _retirementWake, _measuredEntity, _nextMeasuredEntity;
+    ulong _trackedReads;
+    HashSet<EntityId> _rootLayoutEntities = new(), _nextRootLayoutEntities = new();
+    AccessScope _accessScope;
+
+    internal interface IViewCacheState;
+
+    internal readonly record struct AccessScope(AccessCapture? Capture, AccessCapture? DeferredPaint);
+
+    internal sealed class AccessCapture
+    {
+        public readonly List<(GlobalElementId, Type)> States = new();
+        public Dictionary<EntityId, (ulong Notify, ulong Animation)>? Reads;
+        public List<AccessCapture>? Children;
+        ulong _checkedFrame, _checkedRevision;
+        bool _valid;
+
+        public bool IsValid(Window window)
+        {
+            var revision = window._core.DependencyRevision;
+            if (_checkedFrame == window._viewFrame && _checkedRevision == revision) return _valid;
+            _checkedFrame = window._viewFrame;
+            _checkedRevision = revision;
+            _valid = false;
+            if (Reads is { } reads)
+                foreach (var (id, stamp) in reads)
+                    if (!window._core.IsCurrentDependency(id, stamp.Notify) || window.AnimationStamp(id) != stamp.Animation)
+                        return false;
+            if (Children is { } children)
+                foreach (var child in children)
+                    if (!child.IsValid(window)) return false;
+            return _valid = true;
+        }
+
+        public void Retain(Window window)
+        {
+            if (Reads is { } reads)
+                foreach (var id in reads.Keys)
+                {
+                    window._nextRenderedEntities.Add(id);
+                    if (!window._core.IsAlive(id)) window.OnEntityRetired(id);
+                }
+            window.RetainElementStates(States);
+            if (Children is { } children)
+                foreach (var child in children) child.Retain(window);
+        }
+    }
 
     /// <summary>Statistics for cached views (<see cref="AnyView.Cached(StyleRefinement)"/>).</summary>
     public int CachedViewHits { get; private set; }
     /// <summary>Cached views that had to render (dirty, refreshed, or bounds/mask/text style/opacity changed).</summary>
     public int CachedViewMisses { get; private set; }
 
-    /// <summary>Marks view and its ancestor views dirty: cached views among them render again in the next frame.</summary>
-    internal void MarkViewDirty(EntityId view)
+    internal void MarkViewDirty(EntityId view) => _pendingAnimations.Add(view);
+
+    ulong AnimationStamp(EntityId view) => _animatedViews.GetValueOrDefault(view);
+
+    void ViewsBeginFrame(bool paintOnly)
     {
-        var id = view;
-        for (int guard = 0; guard < 4096 && _dirtyViews.Add(id); guard++)
-            if (!_viewParents.TryGetValue(id, out id)) break;
+        _viewFrame++;
+        _frameRefreshing = !paintOnly && _refreshAll;
+        _trackingFrame = true;
+        _retirementWake = false;
+        _nextRenderedEntities.Clear();
+        if (paintOnly) _nextRenderedEntities.UnionWith(_rootLayoutEntities);
+        else
+        {
+            foreach (var id in _pendingAnimations) _animatedViews[id] = _viewFrame;
+            _pendingAnimations.Clear();
+            _refreshAll = false;
+            _layout.BlockTopReuse = _measuredEntity;
+            _nextMeasuredEntity = false;
+            _nextRootLayoutEntities.Clear();
+        }
     }
 
-    void ViewsBeginFrame()
+    void CommitViewDependencies(bool paintOnly)
     {
-        (_frameDirtyViews, _dirtyViews) = (_dirtyViews, _frameDirtyViews);
-        _dirtyViews.Clear();
-        _frameRefreshing = _refreshAll;
-        _refreshAll = false;
-        FullFrameIndex++;
-        if (_viewParents.Count > 4096) _viewParents.Clear(); // rebuilt by this frame's PushView calls
+        _nextRenderedEntities.RemoveWhere(id => !_core.IsAlive(id));
+        (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
+        if (!paintOnly)
+        {
+            _nextRootLayoutEntities.RemoveWhere(id => !_core.IsAlive(id));
+            (_rootLayoutEntities, _nextRootLayoutEntities) = (_nextRootLayoutEntities, _rootLayoutEntities);
+            _measuredEntity = _nextMeasuredEntity;
+        }
+        foreach (var (id, _) in _animatedViews)
+            if (!_renderedEntities.Contains(id)) _animatedViews.Remove(id);
     }
 
-    internal long FullFrameIndex;
-    /// <summary>Tests: drops the view-parent map, as the 4096-entry bound does in long sessions.</summary>
-    internal void ResetViewParentsForTest() => _viewParents.Clear();
-    internal bool IsViewCacheValid(EntityId view) => !_frameRefreshing && !_frameDirtyViews.Contains(view);
+    void EndViewFrame(bool committed)
+    {
+        _trackingFrame = false;
+        _nextRenderedEntities.Clear();
+        _accessScope = default;
+        _stateCapture = null;
+        _elementPath = null;
+        ClearReplayCaptures();
+        TrimElementPaths();
+        if (committed && !IsClosed)
+        {
+            foreach (var draw in _deferred) draw.Access = default;
+            return;
+        }
+        _deferred.Clear();
+        _lastRoot = null;
+        _refreshAll = true;
+        _measuredEntity = true;
+        foreach (var (key, state) in _nextState)
+            if (state is not IViewCacheState) _renderedState.TryAdd(key, state);
+        _nextState.Clear();
+    }
+
+    internal void RecordEntityAccess(EntityId id, ulong revision)
+    {
+        if (!_trackingFrame || IsClosed) return;
+        _trackedReads++;
+        _nextRenderedEntities.Add(id);
+        if (_accessScope.Capture is { } capture)
+            (capture.Reads ??= new()).TryAdd(id, (revision, AnimationStamp(id)));
+    }
+
+    internal void OnEntityNotified(EntityId id)
+    {
+        if (_renderedEntities.Contains(id) || (_trackingFrame && _nextRenderedEntities.Contains(id)))
+            MarkDirty(InvalidationKind.EntityNotified, id, _reasons is null ? null : _core.EntityTypeOf(id)?.Name);
+    }
+
+    internal void OnEntitiesRetired(List<EntitySlot> retired)
+    {
+        EntityId? consumed = null;
+        var readers = _trackingFrame ? _nextRenderedEntities : _renderedEntities;
+        foreach (var slot in retired)
+        {
+            _animatedViews.Remove(slot.Id);
+            _pendingAnimations.Remove(slot.Id);
+            if (consumed is null && readers.Contains(slot.Id)) consumed = slot.Id;
+        }
+        if (consumed is { } id) OnEntityRetired(id);
+    }
+
+    void OnEntityRetired(EntityId id)
+    {
+        if (_trackingFrame)
+        {
+            if (_retirementWake) return;
+            _retirementWake = true;
+        }
+        MarkDirty(InvalidationKind.EntityNotified, id);
+    }
+
+    internal bool IsViewCacheValid => !_frameRefreshing;
     internal void CountCachedView(bool hit) { if (hit) CachedViewHits++; else CachedViewMisses++; }
 
-    internal List<EntityId>? BeginAccessCapture() { var prev = _accessCapture; _accessCapture = new(); return prev; }
-    internal List<EntityId> EndAccessCapture(List<EntityId>? prev)
+    internal AccessScope SetAccessScope(AccessScope scope)
     {
-        var mine = _accessCapture!;
-        _accessCapture = prev;
-        prev?.AddRange(mine);
-        return mine;
+        var old = _accessScope;
+        _accessScope = scope;
+        _stateCapture = scope.Capture?.States;
+        return old;
     }
-    internal void ReplayEntityAccess(List<EntityId> ids) { foreach (var id in ids) RecordEntityAccess(id); }
+
+    internal void AttachAccess(AccessCapture capture)
+    {
+        if (_accessScope.Capture is { } parent) (parent.Children ??= new()).Add(capture);
+    }
+
+    internal void RetainAccess(AccessCapture capture)
+    {
+        AttachAccess(capture);
+        var states = _stateCapture;
+        _stateCapture = null;
+        try { capture.Retain(this); }
+        finally { _stateCapture = states; }
+    }
 }
 
 /// <summary>
 /// A view drawn with a fixed outer style whose Render runs only when needed (GPUI: AnyView::cached). It renders again when the
-/// view or a view inside it was notified, when its bounds, content mask, text style or opacity change, or after
+/// view or an entity it depends on was notified, when its bounds, content mask, text style or opacity change, or after
 /// Window.Refresh(). Otherwise, on a cache hit, the subtree is replayed (Window.CachedViewReplay): the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
 /// its layout, prepaint and paint do not run. Where replay is not possible (paint-only frames, after RefreshPaint, inspector
@@ -61,7 +195,7 @@ public sealed partial class Window
 /// </summary>
 internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement style) : Element<bool, AnyElement?> where T : class
 {
-    sealed class CacheState
+    sealed class CacheState : Window.IViewCacheState
     {
         /// <summary>Bounds and content mask the cached subtree was prepainted with.</summary>
         public Bounds Bounds, Mask;
@@ -71,16 +205,9 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public float Opacity, Scale;
         /// <summary>The kept element tree.</summary>
         public AnyElement? Element;
-        /// <summary>Entities read while rendering the subtree.</summary>
-        public List<EntityId> Accessed = new();
-        /// <summary>Entities read while painting the subtree (replayed with the paint record).</summary>
-        public List<EntityId> PaintAccessed = new();
-        /// <summary>Full frame in which the subtree was rendered.</summary>
-        public long RenderedInFullFrame = -1;
-        /// <summary>Element states touched by Render (use_state); kept alive while Render is skipped.</summary>
-        public List<(GlobalElementId, Type)> RenderStates = new();
-        /// <summary>Element states touched by layout, prepaint and paint of the subtree; kept alive while replaying.</summary>
-        public List<(GlobalElementId, Type)> FrameStates = new();
+        public required Window.AccessCapture RenderAccess;
+        public Window.AccessCapture PrepaintAccess = new();
+        public Window.AccessCapture PaintAccess = new();
         /// <summary>Shaped text lines the subtree used (kept in the line cache while replaying).</summary>
         public List<TextSystem.LineKey> TextLines = new();
         /// <summary>What the subtree registered the last time it was prepainted / painted.</summary>
@@ -97,6 +224,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
+        window.CheckApp(cx);
+        cx.Core.CheckOwner(entity.Slot);
         window.PushView(entity.Id);
         try
         {
@@ -110,6 +239,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     /// <inheritdoc/>
     public override AnyElement? Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
     {
+        window.CheckApp(cx);
+        cx.Core.CheckOwner(entity.Slot);
         window.PushView(entity.Id);
         try
         {
@@ -118,47 +249,49 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 var mask = w.ContentMask; var ts = w.TextStyle(); float op = w.ElementOpacity;
                 _replaying = false;
                 AnyElement element;
-                if (st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
+                if (w.IsViewCacheValid && st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
                     && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
-                    && (w.IsViewCacheValid(entity.Id) || st.RenderedInFullFrame == w.FullFrameIndex)) // paint-only frames after a render reuse it
+                    && st.RenderAccess.IsValid(w) && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
                 {
                     w.CountCachedView(hit: true);
-                    w.ReplayEntityAccess(st.Accessed);
-                    w.RetainElementStates(st.RenderStates);
+                    w.RetainAccess(st.RenderAccess);
                     _state = st;
                     if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec && w.CanReplayRecord(paintRec))
                     {
                         // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint).
-                        w.RetainElementStates(st.FrameStates);
+                        w.RetainAccess(st.PrepaintAccess);
                         cx.Core.TextSystem.RetainLines(st.TextLines);
-                        w.ReplayEntityAccess(st.PaintAccessed);
                         w.ReplayPrepaint(pre);
                         _replaying = true;
                         return (kept, st);
                     }
-                    element = kept;
-                    var prev = w.BeginAccessCapture();
-                    PrepaintSubtree(st, element, bounds, w, cx, keepLines: true);
-                    w.EndAccessCapture(prev);
-                    return (element, st);
+                    var fresh = NewState(st.RenderAccess);
+                    fresh.TextLines = st.TextLines;
+                    PrepaintSubtree(fresh, kept, bounds, w, cx, keepLines: true);
+                    _state = fresh;
+                    return (kept, fresh);
                 }
                 w.CountCachedView(hit: false);
-                st ??= new CacheState();
+                st = NewState(new Window.AccessCapture());
                 _state = st;
-                var outer = w.BeginAccessCapture();
-                var outerStates = w.BeginStateCapture();
+                w.AttachAccess(st.RenderAccess);
+                var outer = w.SetAccessScope(new(st.RenderAccess, null));
                 try
                 {
-                element = entity.Update(cx, (v, c) => v is IRender<T> r
-                    ? r.Render(w, c).IntoElement()
-                    : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as a cached view. Fix: implement IRender<{typeof(T).Name}> on it."));
+                    element = entity.Update(cx, (v, c) => v is IRender<T> r
+                        ? r.Render(w, c).IntoElement()
+                        : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as a cached view. Fix: implement IRender<{typeof(T).Name}> on it."));
                 }
-                finally { st.RenderStates = w.EndStateCapture(outerStates); }
+                finally { w.SetAccessScope(outer); }
                 PrepaintSubtree(st, element, bounds, w, cx);
-                st.Accessed = w.EndAccessCapture(outer);
-                st.Bounds = bounds; st.Mask = mask; st.TextStyle = ts; st.Opacity = op; st.Element = element;
-                st.RenderedInFullFrame = w.FullFrameIndex;
+                st.Element = element;
                 return (element, st);
+
+                CacheState NewState(Window.AccessCapture render) => new()
+                {
+                    RenderAccess = render, Bounds = bounds, Mask = mask, TextStyle = ts, Opacity = op, Scale = w.ScaleFactor,
+                    Element = st?.Element,
+                };
             });
         }
         finally { window.PopView(); }
@@ -167,7 +300,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     // Lays out and prepaints the kept subtree, recording what it registers (for replay on later hits).
     static void PrepaintSubtree(CacheState st, AnyElement element, Bounds bounds, Window w, App cx, bool keepLines = false)
     {
-        var states = w.BeginStateCapture();
+        w.AttachAccess(st.PrepaintAccess);
+        var access = w.SetAccessScope(new(st.PrepaintAccess, st.PaintAccess));
         var lines = cx.Core.TextSystem.BeginLineCapture();
         // A kept tree reuses its shaped lines without asking the line cache; keep the ones it was built with.
         if (keepLines) cx.Core.TextSystem.RetainLines(st.TextLines);
@@ -176,43 +310,50 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         {
             element.LayoutAsRoot(AvailableSize.Definite(bounds.Size), w, cx);
             element.PrepaintAt(bounds.Origin, w, cx);
+            st.Prepaint = w.CapturePrepaint(mark);
         }
         finally
         {
-            st.Prepaint = w.CapturePrepaint(mark);
+            w.EndPrepaintCapture(mark);
             st.TextLines = cx.Core.TextSystem.EndLineCapture(lines);
-            st.FrameStates = w.EndStateCapture(states);
-            st.Paint = null; // recorded again by this frame's paint
-            st.Scale = w.ScaleFactor;
+            w.SetAccessScope(access);
         }
     }
 
     /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref AnyElement? element, Window window, App cx)
     {
+        window.CheckApp(cx);
+        cx.Core.CheckOwner(entity.Slot);
         if (element is null) return;
         window.PushView(entity.Id);
         try
         {
-            if (_replaying) { if (_state?.Paint is { } record) window.ReplayPaint(record); return; } // GPUI reuse_paint
-            var st = _state;
+            var st = _state!;
+            if (_replaying)
+            {
+                window.RetainAccess(st.PaintAccess);
+                window.ReplayPaint(st.Paint!);
+                return;
+            }
             var mark = window.MarkPaint();
-            var states = window.BeginStateCapture();
-            var access = window.BeginAccessCapture();
+            window.AttachAccess(st.PaintAccess);
+            var access = window.SetAccessScope(new(st.PaintAccess, null));
             var lines = cx.Core.TextSystem.BeginLineCapture();
-            try { element.Paint(window, cx); }
+            try
+            {
+                element.Paint(window, cx);
+                st.Paint = window.CapturePaint(mark);
+            }
             finally
             {
+                window.EndPaintCapture(mark);
                 var shaped = cx.Core.TextSystem.EndLineCapture(lines);
-                var touched = window.EndStateCapture(states);
-                var read = window.EndAccessCapture(access);
-                if (st is not null)
+                window.SetAccessScope(access);
+                if (shaped.Count != 0)
                 {
-                    st.Paint = window.CapturePaint(mark);
-                    st.FrameStates.AddRange(touched);
                     st.TextLines.AddRange(shaped);
                     st.TextLines = st.TextLines.Distinct().ToList();
-                    st.PaintAccessed = read;
                 }
             }
         }

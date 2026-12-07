@@ -23,7 +23,17 @@ public sealed partial class Window
     HashSet<EntityId> _renderedEntities = new(), _nextRenderedEntities = new();
     readonly Scene _scene = new();
     readonly LayoutEngine _layout = new();
-    readonly List<ElementId> _idStack = new();
+    sealed class ElementPath(ElementPath? parent, ElementId id)
+    {
+        public readonly ElementPath? Parent = parent;
+        public readonly ElementId Id = id;
+        public readonly int Depth = (parent?.Depth ?? 0) + 1;
+        public GlobalElementId? GlobalId;
+        public ulong LastUsed;
+    }
+    readonly Dictionary<(ElementPath?, ElementId), ElementPath> _elementPaths = new();
+    readonly List<(ElementPath?, ElementId)> _unusedElementPaths = new();
+    ElementPath? _elementPath;
     readonly List<Point> _offsetStack = new();
     readonly List<Bounds> _maskStack = new();
     readonly List<TextStyleRefinement> _textStyleStack = new();
@@ -259,17 +269,7 @@ public sealed partial class Window
         PlatformWindow.RequestFrame();
     }
 
-    internal void RecordEntityAccess(EntityId id) { _nextRenderedEntities.Add(id); _accessCapture?.Add(id); }
-    internal void OnEntityNotified(EntityId id)
-    {
-        MarkViewDirty(id);
-        if (_renderedEntities.Contains(id)) MarkDirty(InvalidationKind.EntityNotified, id, _reasons is null ? null : _core.EntityTypeOf(id)?.Name);
-    }
-    internal void PushView(EntityId id)
-    {
-        if (_viewStack.Count > 0) { _viewParents[id] = _viewStack[^1]; _viewLinkCapture?.Add((id, _viewStack[^1])); }
-        _viewStack.Add(id);
-    }
+    internal void PushView(EntityId id) => _viewStack.Add(id);
     internal void PopView() => _viewStack.RemoveAt(_viewStack.Count - 1);
 
     internal void CloseInternal(bool fromPlatform)
@@ -285,6 +285,10 @@ public sealed partial class Window
         _core.Windows.Remove(this);
         if (_core.Windows.Count == 0) { errors.Run(_core.TextSystem.ClearRasterCache); errors.Run(() => SvgSourceCache.Clear(_core)); }
         _scene.Clear(); _lastRoot = null;
+        _renderedEntities.Clear(); _rootLayoutEntities.Clear();
+        _animatedViews.Clear(); _pendingAnimations.Clear();
+        _elementPaths.Clear(); _unusedElementPaths.Clear();
+        if (!_trackingFrame) _deferred.Clear();
         errors.Run(() => _core.WindowTabs.RemoveTab(Id));
         errors.Run(ClosePrompt);
         var owned = OwnedEntities.ToArray();
@@ -351,6 +355,7 @@ public sealed partial class Window
             if (callbackStart is { } start) _t0 = start;
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
+            bool committed = false;
             try
             {
                 _dirty = false;
@@ -360,7 +365,7 @@ public sealed partial class Window
                 _scale = PlatformWindow.ScaleFactor;
                 InputBeginFrame();
                 ReplayBeginFullFrame();
-                _nextRenderedEntities.Clear();
+                ViewsBeginFrame(paintOnly: false);
                 _scene.Clear();
                 _scene.ScaleFactor = _scale;
                 _scene.ViewportSize = new IntSize((int)MathF.Ceiling(_viewport.Width * _scale), (int)MathF.Ceiling(_viewport.Height * _scale));
@@ -368,29 +373,38 @@ public sealed partial class Window
                 ResetFrameStacks();
                 _baseTextStyle = null;
 
+                _phase = FramePhase.Layout;
                 var testRoot = _testRoot; _testRoot = null;
                 var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : _root.IntoElement();
                 Diagnostics.RenderPasses++;
                 _deferred.Clear();
                 _layoutPhaseStateKeys.Clear();
-                ViewsBeginFrame();
-                _phase = FramePhase.Layout;
                 root.LayoutAsRoot(testRoot?.Space ?? AvailableSize.Definite(_viewport), this, app);
+                _nextRootLayoutEntities.UnionWith(_nextRenderedEntities);
                 if (_layout.LastComputeReused) Diagnostics.LayoutReuses++; else Diagnostics.LayoutPasses++;
                 InspectorLayoutDone();
                 _layoutNodeMark = _layout.NodeCount;
                 _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
                 PrepaintAndPaint(root, testRoot?.Origin ?? Point.Zero, app);
+                if (IsClosed) return;
                 // A test-drawn element is a one-off: the next frame renders the root view again (full frame).
                 _lastRoot = testRoot is null ? root : null;
                 if (testRoot is not null) LastTestDrawBounds = root.Bounds;
 
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
                 CommitElementStates();
-                (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
                 FinishFrame();
+                if (IsClosed) return;
+                CommitViewDependencies(paintOnly: false);
+                committed = true;
             }
-            finally { ClearCompletedImages(); _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
+            finally
+            {
+                EndViewFrame(committed);
+                _core.DrawingWindow = prevDrawing;
+                _phase = FramePhase.Idle;
+                ClearCompletedImages();
+            }
             PresentFrame(paintOnly: false);
         });
     }
@@ -405,16 +419,19 @@ public sealed partial class Window
         {
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
+            bool committed = false;
             try
             {
                 _paintDirty = false;
                 InputBeginFrame();
                 ReplayBeginPaintOnlyFrame();
+                ViewsBeginFrame(paintOnly: true);
                 _scene.Clear();
                 _layout.Truncate(_layoutNodeMark);
                 ResetFrameStacks();
                 _deferred.Clear();
                 PrepaintAndPaint(root, Point.Zero, app);
+                if (IsClosed) return;
                 Diagnostics.PaintOnlyFrames++;
                 // Render/layout did not run: keep state and entity dependencies that only those phases touch.
                 // Only states touched during the last full frame's layout phase are carried over; states of elements created
@@ -422,18 +439,24 @@ public sealed partial class Window
                 foreach (var key in _layoutPhaseStateKeys)
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
                 CommitElementStates();
-                _renderedEntities.UnionWith(_nextRenderedEntities);
-                _nextRenderedEntities.Clear();
                 FinishFrame();
+                if (IsClosed) return;
+                CommitViewDependencies(paintOnly: true);
+                committed = true;
             }
-            finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
+            finally
+            {
+                EndViewFrame(committed);
+                _core.DrawingWindow = prevDrawing;
+                _phase = FramePhase.Idle;
+            }
             PresentFrame(paintOnly: true);
         });
     }
 
     void ResetFrameStacks()
     {
-        _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+        _elementPath = null; _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
     }
 
     void PrepaintAndPaint(AnyElement root, Point origin, App app)
@@ -506,16 +529,42 @@ public sealed partial class Window
     {
         CheckApp(cx);
         if (_rootSpaces is not null) InspectorRootSpace(id, availableSpace);
+        bool top = _phase == FramePhase.Layout && _layout.IsFirstCompute;
+        var before = _trackedReads;
         _layout.ComputeLayout(id, availableSpace, _scale);
+        if (top) _nextMeasuredEntity = before != _trackedReads;
     }
     /// <summary>Bounds of a laid-out node in window coordinates: position within its layout root plus the current element offset.</summary>
     public Bounds LayoutBounds(LayoutId id) { var b = _layout.LayoutBounds(id); return b.Offset(ElementOffset); }
     internal Size LayoutSize(LayoutId id) => _layout.LayoutBounds(id).Size;
 
     // ---------------- element ids & state ----------------
-    internal void PushElementId(ElementId id) => _idStack.Add(id);
-    internal void PopElementId() => _idStack.RemoveAt(_idStack.Count - 1);
-    internal GlobalElementId CurrentGlobalElementId() => new(_idStack.ToArray());
+    internal void PushElementId(ElementId id)
+    {
+        var key = (_elementPath, id);
+        if (!_elementPaths.TryGetValue(key, out var path)) _elementPaths[key] = path = new(_elementPath, id);
+        path.LastUsed = _viewFrame;
+        _elementPath = path;
+    }
+
+    internal void PopElementId() => _elementPath = _elementPath!.Parent;
+
+    internal GlobalElementId CurrentGlobalElementId()
+    {
+        if (_elementPath is not { } path) return new GlobalElementId();
+        if (path.GlobalId is { } existing) return existing;
+        var ids = new ElementId[path.Depth];
+        for (var segment = path; segment is not null; segment = segment.Parent) ids[segment.Depth - 1] = segment.Id;
+        return path.GlobalId = new GlobalElementId(ids);
+    }
+
+    void TrimElementPaths()
+    {
+        foreach (var (key, path) in _elementPaths)
+            if (path.LastUsed != _viewFrame) _unusedElementPaths.Add(key);
+        foreach (var key in _unusedElementPaths) _elementPaths.Remove(key);
+        _unusedElementPaths.Clear();
+    }
 
     /// <summary>Runs f with id pushed on the element id stack; f receives the resulting global id (null if id is null).</summary>
     public R WithElementId<R>(ElementId? id, Func<GlobalElementId?, R> f)

@@ -95,7 +95,6 @@ public sealed class Scene
         static T[] From<T>(PrimitiveList<T> l, int start) where T : struct => l.AsSpan()[start..].ToArray();
         var r = new SceneRange
         {
-            OrderCount = _nextOrder - m.Order,
             Shadows = From(Shadows, m.Shadows), Quads = From(Quads, m.Quads), Underlines = From(Underlines, m.Underlines),
             MonochromeSprites = From(MonochromeSprites, m.MonochromeSprites), PolychromeSprites = From(PolychromeSprites, m.PolychromeSprites),
             Surfaces = From(Surfaces, m.Surfaces), Paths = From(Paths, m.Paths), PathVertices = From(PathVertices, m.PathVertices),
@@ -113,19 +112,22 @@ public sealed class Scene
     }
 
     /// <summary>Appends a captured range at the current paint position (orders rebased, path vertices moved along).</summary>
-    internal void Replay(SceneRange r)
+    internal void Replay(SceneRange range, SceneMark source, SceneMark start, SceneMark end)
     {
-        uint o = _nextOrder; int v = PathVertices.Count;
-        foreach (var p in r.Shadows) { var q = p; q.Order += o; Shadows.Add(q); }
-        foreach (var p in r.Quads) { var q = p; q.Order += o; Quads.Add(q); }
-        foreach (var p in r.Underlines) { var q = p; q.Order += o; Underlines.Add(q); }
-        foreach (var p in r.MonochromeSprites) { var q = p; q.Order += o; MonochromeSprites.Add(q); }
-        foreach (var p in r.PolychromeSprites) { var q = p; q.Order += o; PolychromeSprites.Add(q); }
-        foreach (var p in r.Surfaces) { var q = p; q.Order += o; Surfaces.Add(q); }
-        foreach (var p in r.Paths) { var q = p; q.Order += o; q.VertexStart += v; Paths.Add(q); }
-        foreach (var p in r.PathVertices) PathVertices.Add(p);
-        foreach (var p in r.InsetShadows) { var q = p; q.Order += o; InsetShadows.Add(q); }
-        _nextOrder += r.OrderCount;
+        uint order = unchecked(_nextOrder - (start.Order - source.Order));
+        int vertices = PathVertices.Count - (start.PathVertices - source.PathVertices);
+        foreach (var p in Slice(range.Shadows, source.Shadows, start.Shadows, end.Shadows)) { var q = p; q.Order += order; Shadows.Add(q); }
+        foreach (var p in Slice(range.Quads, source.Quads, start.Quads, end.Quads)) { var q = p; q.Order += order; Quads.Add(q); }
+        foreach (var p in Slice(range.Underlines, source.Underlines, start.Underlines, end.Underlines)) { var q = p; q.Order += order; Underlines.Add(q); }
+        foreach (var p in Slice(range.MonochromeSprites, source.MonochromeSprites, start.MonochromeSprites, end.MonochromeSprites)) { var q = p; q.Order += order; MonochromeSprites.Add(q); }
+        foreach (var p in Slice(range.PolychromeSprites, source.PolychromeSprites, start.PolychromeSprites, end.PolychromeSprites)) { var q = p; q.Order += order; PolychromeSprites.Add(q); }
+        foreach (var p in Slice(range.Surfaces, source.Surfaces, start.Surfaces, end.Surfaces)) { var q = p; q.Order += order; Surfaces.Add(q); }
+        foreach (var p in Slice(range.Paths, source.Paths, start.Paths, end.Paths)) { var q = p; q.Order += order; q.VertexStart += vertices; Paths.Add(q); }
+        foreach (var p in Slice(range.PathVertices, source.PathVertices, start.PathVertices, end.PathVertices)) PathVertices.Add(p);
+        foreach (var p in Slice(range.InsetShadows, source.InsetShadows, start.InsetShadows, end.InsetShadows)) { var q = p; q.Order += order; InsetShadows.Add(q); }
+        _nextOrder += end.Order - start.Order;
+
+        static ReadOnlySpan<T> Slice<T>(T[] items, int source, int start, int end) => items.AsSpan(start - source, end - start);
     }
 
     static bool Visible(in Bounds b, in Bounds mask) => !b.IsEmpty && b.Intersects(mask);
@@ -217,12 +219,18 @@ public sealed class Scene
 
 /// <summary>Start of a primitive range in a Scene (cached-view replay).</summary>
 internal readonly record struct SceneMark(uint Order, int Shadows, int Quads, int Underlines, int MonochromeSprites, int PolychromeSprites,
-    int Surfaces, int Paths, int PathVertices, int InsetShadows);
+    int Surfaces, int Paths, int PathVertices, int InsetShadows)
+{
+    public SceneMark Translate(SceneMark from, SceneMark to) => new(
+        unchecked(Order - from.Order + to.Order), Shadows - from.Shadows + to.Shadows, Quads - from.Quads + to.Quads,
+        Underlines - from.Underlines + to.Underlines, MonochromeSprites - from.MonochromeSprites + to.MonochromeSprites,
+        PolychromeSprites - from.PolychromeSprites + to.PolychromeSprites, Surfaces - from.Surfaces + to.Surfaces,
+        Paths - from.Paths + to.Paths, PathVertices - from.PathVertices + to.PathVertices, InsetShadows - from.InsetShadows + to.InsetShadows);
+}
 
 /// <summary>Primitives a cached view painted, with Order relative to the range start (cached-view replay).</summary>
 internal sealed class SceneRange
 {
-    public uint OrderCount;
     public Shadow[] Shadows = [];
     public Quad[] Quads = [];
     public Underline[] Underlines = [];

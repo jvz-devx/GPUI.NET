@@ -1,54 +1,72 @@
-// Cached-view replay (GPUI: Window::reuse_prepaint / reuse_paint in gpui/src/window.rs; PrepaintStateIndex / PaintIndex ranges).
-// On a cache hit, a cached view copies what its subtree registered in the frame it was last painted (hitboxes, mouse
-// listeners, cursors, dispatch nodes, tab stops, focus owners, IME handler, scene primitives) instead of laying out,
-// prepainting and painting the subtree again. Behavior mirrored, code written fresh. Owner: agent B.
 namespace Gpx;
 
-/// <summary>What a cached view's subtree registered during prepaint.</summary>
-internal sealed class PrepaintRecord
+internal sealed class PrepaintBuffer(int start)
 {
+    public readonly int Start = start;
     public Hitbox[] Hitboxes = [];
-    public (HitboxId Id, GlobalElementId Owner)[] HitboxOwners = [];
-    /// <summary>Child view → parent view links inside the subtree (so a nested view's notify still dirties the cached view).</summary>
-    public (EntityId Child, EntityId Parent)[] ViewLinks = [];
-    /// <summary>False when the subtree deferred draws (they prepaint/paint after the root, outside the range).</summary>
-    public bool Replayable;
+    public GlobalElementId?[] Owners = [];
 }
 
-/// <summary>What a cached view's subtree registered during paint.</summary>
-internal sealed class PaintRecord
+internal readonly record struct PrepaintMark(PrepaintBuffer Buffer, int Hitboxes, int Deferred, bool Outermost);
+internal readonly record struct PrepaintRecord(PrepaintBuffer Buffer, int Start, int Count, bool Replayable);
+
+internal readonly record struct PaintPosition(SceneMark Scene, int MouseListeners, int Cursors, int DispatchNodes, int TabStops,
+    int Surfaces, int A11yNodes, int A11yActiveDescendantFor)
 {
-    public SceneRange Scene = new();
+    public PaintPosition Translate(PaintPosition from, PaintPosition to) => new(Scene.Translate(from.Scene, to.Scene),
+        MouseListeners - from.MouseListeners + to.MouseListeners, Cursors - from.Cursors + to.Cursors,
+        DispatchNodes - from.DispatchNodes + to.DispatchNodes, TabStops - from.TabStops + to.TabStops,
+        Surfaces - from.Surfaces + to.Surfaces, A11yNodes - from.A11yNodes + to.A11yNodes,
+        A11yActiveDescendantFor - from.A11yActiveDescendantFor + to.A11yActiveDescendantFor);
+}
+
+internal readonly record struct PaintMark(PaintRecord Record, PaintRecord? Parent, PlatformInputHandler? InputHandler, int A11yFocus, int A11yActiveDescendant);
+
+internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool accessibility)
+{
+    public PaintBuffer Buffer = buffer;
+    public PaintPosition Start = start, End;
     public IPlatformAtlas? Atlas;
+    public PlatformInputHandler? InputHandler;
+    public int A11yFocus = -1, A11yActiveDescendant = -1;
+    public readonly bool Accessibility = accessibility;
+    public List<PaintRecord>? Children;
+    public bool Replayable => Start.Surfaces == End.Surfaces && Buffer.Scene is not null;
+
+    public void AddChild(PaintRecord child) => (Children ??= new()).Add(child);
+
+    public void Rebase(PaintBuffer buffer, PaintPosition from, PaintPosition to)
+    {
+        Buffer = buffer;
+        Start = Start.Translate(from, to);
+        End = End.Translate(from, to);
+        if (Children is { } children)
+            foreach (var child in children) child.Rebase(buffer, from, to);
+    }
+}
+
+internal sealed class PaintBuffer(PaintPosition start)
+{
+    public readonly PaintPosition Start = start;
+    public SceneRange Scene = null!;
     public Action<PlatformInput, DispatchPhase, Window, App>[] MouseListeners = [];
     public (HitboxId? Hitbox, CursorStyle Style)[] Cursors = [];
     public DispatchNode[] DispatchNodes = [];
     public (int[] Path, FocusHandle Handle)[] TabStops = [];
-    public (FocusId Id, GlobalElementId Owner)[] FocusOwners = [];
-    public FocusId[] SecureFocus = [];
-    public PlatformInputHandler? InputHandler;
-    /// <summary>Whether accessibility collection was on when this was recorded (replayed only in a frame with the same setting).</summary>
-    public bool Accessibility;
-    /// <summary>Accessibility nodes (Parent range-relative, -1 = the node the range hung under), their action handlers, and
-    /// range-relative focus / active-descendant indices (-1 = none in the range).</summary>
+    public Dictionary<FocusId, GlobalElementId> FocusOwners = new();
+    public HashSet<FocusId> SecureFocus = new();
     public AccessibilityNode[] A11yNodes = [];
-    public ((string Id, AccessibilityAction Action) Key, Action<Window, App> Handler)[] A11yActions = [];
-    public int A11yFocus = -1, A11yActiveDescendant = -1;
+    public Dictionary<(string, AccessibilityAction), Action<Window, App>> A11yActions = new();
     public (int Index, FocusHandle Owner)[] A11yActiveDescendantFor = [];
-    /// <summary>False when the subtree painted surfaces (their per-frame registration is not replayed).</summary>
-    public bool Replayable;
-    internal PaintRecord WithAccessibility(Window w, PaintMark m) => w.CaptureAccessibility(this, m);
 }
-
-internal readonly record struct PrepaintMark(int Hitboxes, int Deferred, List<(EntityId, EntityId)>? OuterViewLinks);
-internal readonly record struct PaintMark(SceneMark Scene, int MouseListeners, int Cursors, int DispatchNodes, int TabStops,
-    PlatformInputHandler? InputHandler, int Surfaces, int A11yNodes, int A11yFocus, int A11yActiveDescendant, int A11yActiveDescendantFor);
 
 public sealed partial class Window
 {
+    static readonly AccessibilityAction[] ReplayActions = Enum.GetValues<AccessibilityAction>();
     bool _paintRequested, _replayAllowed;
     int _surfacePaints;
-    List<(EntityId, EntityId)>? _viewLinkCapture;
+    PrepaintBuffer? _prepaintBuffer;
+    PaintRecord? _activePaintRecord;
 
     /// <summary>
     /// Cached-view replay (default on): on a cache hit, a cached view copies the scene primitives, hitboxes, mouse listeners,
@@ -62,120 +80,183 @@ public sealed partial class Window
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
     public int CachedViewReplays { get; private set; }
 
-    /// <summary>True when this frame may replay cached subtrees.</summary>
     internal bool CanReplayCachedViews => CachedViewReplay && _replayAllowed && Inspector is null && !_collectInputNodes;
 
     void ReplayBeginFullFrame() { _replayAllowed = !_paintRequested; _paintRequested = false; }
     void ReplayBeginPaintOnlyFrame() { _replayAllowed = false; _paintRequested = false; }
+    void ClearReplayCaptures() { _prepaintBuffer = null; _activePaintRecord = null; }
 
     internal PrepaintMark MarkPrepaint()
     {
-        var outer = _viewLinkCapture;
-        _viewLinkCapture = [];
-        return new(_nextInput.Hitboxes.Count, _deferred.Count, outer);
+        int start = _nextInput.Hitboxes.Count;
+        bool outermost = _prepaintBuffer is null;
+        return new(_prepaintBuffer ??= new(start), start, _deferred.Count, outermost);
     }
 
-    internal PrepaintRecord CapturePrepaint(PrepaintMark m)
+    internal PrepaintRecord CapturePrepaint(PrepaintMark mark)
     {
-        var hitboxes = _nextInput.Hitboxes.GetRange(m.Hitboxes, _nextInput.Hitboxes.Count - m.Hitboxes).ToArray();
-        var owners = new List<(HitboxId, GlobalElementId)>();
-        foreach (var h in hitboxes) if (_nextInput.HitboxOwners.TryGetValue(h.Id, out var o)) owners.Add((h.Id, o));
-        var links = _viewLinkCapture!.ToArray();
-        _viewLinkCapture = m.OuterViewLinks;
-        _viewLinkCapture?.AddRange(links);
-        return new PrepaintRecord { Hitboxes = hitboxes, HitboxOwners = owners.ToArray(), ViewLinks = links, Replayable = _deferred.Count == m.Deferred };
+        var buffer = mark.Buffer;
+        int count = _nextInput.Hitboxes.Count - mark.Hitboxes;
+        if (mark.Outermost)
+        {
+            _prepaintBuffer = null;
+            buffer.Hitboxes = Slice(_nextInput.Hitboxes, mark.Hitboxes);
+            buffer.Owners = new GlobalElementId?[count];
+            for (int index = 0; index < count; index++)
+                if (_nextInput.HitboxOwners.TryGetValue(buffer.Hitboxes[index].Id, out var owner)) buffer.Owners[index] = owner;
+        }
+        return new(buffer, mark.Hitboxes - buffer.Start, count, _deferred.Count == mark.Deferred);
     }
 
-    internal void ReplayPrepaint(PrepaintRecord r)
+    internal void EndPrepaintCapture(PrepaintMark mark)
     {
-        _nextInput.Hitboxes.AddRange(r.Hitboxes);
-        foreach (var (id, owner) in r.HitboxOwners) _nextInput.HitboxOwners[id] = owner;
-        foreach (var (child, parent) in r.ViewLinks) { _viewParents[child] = parent; _viewLinkCapture?.Add((child, parent)); }
+        if (mark.Outermost) _prepaintBuffer = null;
+    }
+
+    internal void ReplayPrepaint(PrepaintRecord record)
+    {
+        for (int index = record.Start; index < record.Start + record.Count; index++)
+        {
+            var hitbox = record.Buffer.Hitboxes[index];
+            _nextInput.Hitboxes.Add(hitbox);
+            if (record.Buffer.Owners[index] is { } owner) _nextInput.HitboxOwners[hitbox.Id] = owner;
+        }
         _hitTestStale = true;
         CachedViewReplays++;
     }
 
-    internal PaintMark MarkPaint() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count,
-        _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _nextInput.InputHandler, _surfacePaints,
-        _a11yNext.Count, _a11yFocusNext, _a11yActiveDescNext, _a11yActiveDescForNext.Count);
+    PaintPosition PaintPositionNow() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count,
+        _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _surfacePaints, _a11yNext.Count, _a11yActiveDescForNext.Count);
 
-    internal PaintRecord CapturePaint(PaintMark m)
+    internal PaintMark MarkPaint()
     {
-        var nodes = _nextInput.Dispatch.CaptureRange(m.DispatchNodes);
-        var owners = new List<(FocusId, GlobalElementId)>();
-        var secure = new List<FocusId>();
-        foreach (var n in nodes)
+        var start = PaintPositionNow();
+        var parent = _activePaintRecord;
+        var record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive);
+        _activePaintRecord = record;
+        return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext);
+    }
+
+    internal PaintRecord CapturePaint(PaintMark mark)
+    {
+        var record = mark.Record;
+        var start = record.Start;
+        var end = record.End = PaintPositionNow();
+        record.Atlas = start.Scene.MonochromeSprites != end.Scene.MonochromeSprites ||
+            start.Scene.PolychromeSprites != end.Scene.PolychromeSprites ? PlatformWindow.SpriteAtlas : null;
+        if (!ReferenceEquals(mark.InputHandler, _nextInput.InputHandler)) record.InputHandler = _nextInput.InputHandler;
+        if (_a11yFocusNext >= start.A11yNodes && _a11yFocusNext != mark.A11yFocus)
+            record.A11yFocus = _a11yFocusNext - start.A11yNodes;
+        if (_a11yActiveDescNext >= start.A11yNodes && _a11yActiveDescNext != mark.A11yActiveDescendant)
+            record.A11yActiveDescendant = _a11yActiveDescNext - start.A11yNodes;
+        var buffer = record.Buffer;
+        if (mark.Parent is { } parent) parent.AddChild(record);
+        else
         {
-            if (n.Focus is { } f && _nextInput.FocusOwners.TryGetValue(f.Id, out var o)) owners.Add((f.Id, o));
-            if (n.Focus is { } sf && _nextInput.SecureFocus.Contains(sf.Id)) secure.Add(sf.Id);
+            buffer.Scene = _scene.Capture(start.Scene);
+            buffer.MouseListeners = Slice(_nextInput.MouseListeners, start.MouseListeners);
+            buffer.Cursors = Slice(_nextInput.Cursors, start.Cursors);
+            buffer.DispatchNodes = _nextInput.Dispatch.CaptureRange(start.DispatchNodes);
+            buffer.TabStops = _nextInput.TabStops.CaptureLog(start.TabStops);
+            foreach (var node in buffer.DispatchNodes)
+            {
+                if (node.Focus is not { } focus) continue;
+                if (_nextInput.FocusOwners.TryGetValue(focus.Id, out var owner)) buffer.FocusOwners[focus.Id] = owner;
+                if (_nextInput.SecureFocus.Contains(focus.Id)) buffer.SecureFocus.Add(focus.Id);
+            }
+            if (_accessibilityActive)
+            {
+                buffer.A11yNodes = Slice(_a11yNext, start.A11yNodes);
+                buffer.A11yActiveDescendantFor = Slice(_a11yActiveDescForNext, start.A11yActiveDescendantFor);
+                foreach (var node in buffer.A11yNodes)
+                    foreach (var action in ReplayActions)
+                        if (_a11yActionsNext.TryGetValue((node.Id, action), out var handler)) buffer.A11yActions[(node.Id, action)] = handler;
+            }
         }
-        var scene = _scene.Capture(m.Scene);
-        return new PaintRecord
-        {
-            Scene = scene,
-            Atlas = scene.MonochromeSprites.Length != 0 || scene.PolychromeSprites.Length != 0 ? PlatformWindow.SpriteAtlas : null,
-            MouseListeners = _nextInput.MouseListeners.GetRange(m.MouseListeners, _nextInput.MouseListeners.Count - m.MouseListeners).ToArray(),
-            Cursors = _nextInput.Cursors.GetRange(m.Cursors, _nextInput.Cursors.Count - m.Cursors).ToArray(),
-            DispatchNodes = nodes,
-            TabStops = _nextInput.TabStops.CaptureLog(m.TabStops),
-            FocusOwners = owners.ToArray(),
-            SecureFocus = secure.ToArray(),
-            InputHandler = ReferenceEquals(_nextInput.InputHandler, m.InputHandler) ? null : _nextInput.InputHandler,
-            Replayable = _surfacePaints == m.Surfaces,
-        }.WithAccessibility(this, m);
+        return record;
     }
 
-    // Accessibility part of a paint record (the frame lists live in Interactivity/Accessibility.cs; read here, not changed there).
-    internal PaintRecord CaptureAccessibility(PaintRecord r, PaintMark m)
+    internal void EndPaintCapture(PaintMark mark) => _activePaintRecord = mark.Parent;
+
+    static T[] Slice<T>(List<T> list, int from) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[from..].ToArray();
+
+    void ReplayAccessibility(PaintRecord record)
     {
-        r.Accessibility = _accessibilityActive;
-        if (!_accessibilityActive) return r;
-        int n0 = m.A11yNodes, count = _a11yNext.Count - n0;
-        var nodes = new AccessibilityNode[count];
-        var actions = new List<((string, AccessibilityAction), Action<Window, App>)>();
-        for (int i = 0; i < count; i++)
+        var buffer = record.Buffer;
+        int from = record.Start.A11yNodes, end = record.End.A11yNodes;
+        if (!_accessibilityActive || from == end) return;
+        int offset = _a11yNext.Count - from, attach = _a11yStack.Count > 0 ? _a11yStack[^1] : -1;
+        for (int index = from; index < end; index++)
         {
-            var n = _a11yNext[n0 + i];
-            nodes[i] = n with { Index = i, Parent = n.Parent >= n0 ? n.Parent - n0 : -1 };
-            foreach (var a in Enum.GetValues<AccessibilityAction>())
-                if (_a11yActionsNext.TryGetValue((n.Id, a), out var h)) actions.Add(((n.Id, a), h));
+            var node = buffer.A11yNodes[index - buffer.Start.A11yNodes];
+            _a11yNext.Add(node with { Index = index + offset, Parent = node.Parent < from ? attach : node.Parent + offset });
+            foreach (var action in ReplayActions)
+                if (buffer.A11yActions.TryGetValue((node.Id, action), out var handler)) _a11yActionsNext[(node.Id, action)] = handler;
         }
-        r.A11yNodes = nodes;
-        r.A11yActions = actions.ToArray();
-        r.A11yFocus = _a11yFocusNext >= n0 && _a11yFocusNext != m.A11yFocus ? _a11yFocusNext - n0 : -1;
-        r.A11yActiveDescendant = _a11yActiveDescNext >= n0 && _a11yActiveDescNext != m.A11yActiveDescendant ? _a11yActiveDescNext - n0 : -1;
-        var adf = new List<(int, FocusHandle)>();
-        for (int i = m.A11yActiveDescendantFor; i < _a11yActiveDescForNext.Count; i++)
-            if (_a11yActiveDescForNext[i].Index >= n0) adf.Add((_a11yActiveDescForNext[i].Index - n0, _a11yActiveDescForNext[i].Owner));
-        r.A11yActiveDescendantFor = adf.ToArray();
-        return r;
+        if (record.A11yFocus >= 0) _a11yFocusNext = from + offset + record.A11yFocus;
+        if (record.A11yActiveDescendant >= 0) _a11yActiveDescNext = from + offset + record.A11yActiveDescendant;
+        for (int index = record.Start.A11yActiveDescendantFor; index < record.End.A11yActiveDescendantFor; index++)
+        {
+            var entry = buffer.A11yActiveDescendantFor[index - buffer.Start.A11yActiveDescendantFor];
+            if (entry.Index >= from) _a11yActiveDescForNext.Add((entry.Index + offset, entry.Owner));
+        }
     }
 
-    void ReplayAccessibility(PaintRecord r)
+    internal void ReplayPaint(PaintRecord record)
     {
-        if (!_accessibilityActive || r.A11yNodes.Length == 0) return;
-        int start = _a11yNext.Count, attach = _a11yStack.Count > 0 ? _a11yStack[^1] : -1;
-        foreach (var n in r.A11yNodes) _a11yNext.Add(n with { Index = start + n.Index, Parent = n.Parent < 0 ? attach : start + n.Parent });
-        foreach (var (key, h) in r.A11yActions) _a11yActionsNext[key] = h;
-        if (r.A11yFocus >= 0) _a11yFocusNext = start + r.A11yFocus;
-        if (r.A11yActiveDescendant >= 0) _a11yActiveDescNext = start + r.A11yActiveDescendant;
-        foreach (var (i, owner) in r.A11yActiveDescendantFor) _a11yActiveDescForNext.Add((start + i, owner));
+        var buffer = record.Buffer;
+        var start = record.Start;
+        var end = record.End;
+        var target = _activePaintRecord is null ? default : PaintPositionNow();
+        _scene.Replay(buffer.Scene, buffer.Start.Scene, start.Scene, end.Scene);
+        for (int index = start.MouseListeners; index < end.MouseListeners; index++)
+            _nextInput.MouseListeners.Add(buffer.MouseListeners[index - buffer.Start.MouseListeners]);
+        for (int index = start.Cursors; index < end.Cursors; index++)
+            _nextInput.Cursors.Add(buffer.Cursors[index - buffer.Start.Cursors]);
+        ReplayDispatch(record);
+        for (int index = start.TabStops; index < end.TabStops; index++)
+        {
+            var (path, handle) = buffer.TabStops[index - buffer.Start.TabStops];
+            _nextInput.TabStops.InsertPath(path, handle);
+        }
+        if (record.InputHandler is { } handler) _nextInput.InputHandler = handler;
+        ReplayAccessibility(record);
+        if (_activePaintRecord is { } parent)
+        {
+            record.Rebase(parent.Buffer, start, target);
+            parent.AddChild(record);
+        }
     }
 
-    internal void ReplayPaint(PaintRecord r)
+    void ReplayDispatch(PaintRecord record)
     {
-        _scene.Replay(r.Scene);
-        _nextInput.MouseListeners.AddRange(r.MouseListeners);
-        _nextInput.Cursors.AddRange(r.Cursors);
-        _nextInput.Dispatch.ReplayRange(r.DispatchNodes);
-        foreach (var (path, handle) in r.TabStops) _nextInput.TabStops.InsertPath(path, handle);
-        foreach (var (id, owner) in r.FocusOwners) _nextInput.FocusOwners[id] = owner;
-        foreach (var id in r.SecureFocus) _nextInput.SecureFocus.Add(id);
-        if (r.InputHandler is { } h) _nextInput.InputHandler = h;
-        ReplayAccessibility(r);
+        var dispatch = _nextInput.Dispatch;
+        var buffer = record.Buffer;
+        int start = record.Start.DispatchNodes - buffer.Start.DispatchNodes;
+        int end = record.End.DispatchNodes - buffer.Start.DispatchNodes;
+        int attach = dispatch.ActiveId, offset = dispatch.Count - start;
+        for (int index = start; index < end; index++)
+        {
+            var source = buffer.DispatchNodes[index];
+            dispatch.PushActive(source.Parent < start ? attach : source.Parent + offset);
+            dispatch.PushNode();
+            var node = dispatch.Active;
+            node.Context = source.Context;
+            node.ElementId = source.ElementId;
+            node.KeyListeners = source.KeyListeners;
+            node.ActionListeners = source.ActionListeners;
+            node.ModifiersListeners = source.ModifiersListeners;
+            if (source.Focus is { } focus)
+            {
+                dispatch.SetFocus(focus);
+                if (buffer.FocusOwners.TryGetValue(focus.Id, out var owner)) _nextInput.FocusOwners[focus.Id] = owner;
+                if (buffer.SecureFocus.Contains(focus.Id)) _nextInput.SecureFocus.Add(focus.Id);
+            }
+            dispatch.PopNode();
+            dispatch.PopActive();
+        }
     }
 
-    /// <summary>True when a record can be replayed in this frame (same accessibility setting as when it was recorded).</summary>
-    internal bool CanReplayRecord(PaintRecord r) => r.Replayable && r.Accessibility == _accessibilityActive &&
-        (r.Atlas is null || ReferenceEquals(r.Atlas, PlatformWindow.SpriteAtlas));
+    internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == _accessibilityActive &&
+        (record.Atlas is null || ReferenceEquals(record.Atlas, PlatformWindow.SpriteAtlas));
 }

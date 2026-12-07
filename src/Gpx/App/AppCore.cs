@@ -335,7 +335,11 @@ internal sealed class AppCore
     public static EntityReleasedException ReleasedError(Type? type, EntityId id) => new(
         $"{type?.Name}#{id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: keep a WeakEntity and check Upgrade() != null before using it, or keep the owner alive.");
 
-    public void RecordAccess(EntityId id) => DrawingWindow?.RecordEntityAccess(id);
+    public void RecordAccess(EntitySlot slot) => DrawingWindow?.RecordEntityAccess(slot.Id, slot.NotifyRevision);
+
+    internal ulong DependencyRevision { get; private set; }
+    internal bool IsCurrentDependency(EntityId id, ulong revision) =>
+        _slots.TryGetValue(id, out var slot) && slot.NotifyRevision == revision;
 
     internal void CheckOwner(EntitySlot slot) => CheckEntityIdentity(slot.Core.Identity);
 
@@ -404,6 +408,12 @@ internal sealed class AppCore
             });
         }
         var errors = new CallbackErrors();
+        DependencyRevision++;
+        if (Windows.Count != 0)
+        {
+            foreach (var window in Windows.ToArray())
+                errors.Run(() => window.OnEntitiesRetired(order));
+        }
         foreach (var s in order)
             if (s.Scope is { } scope) errors.Run(scope.Cancel);
         errors.Throw();
@@ -501,9 +511,10 @@ internal sealed class AppCore
     void ProcessNotify(EntityId id)
     {
         _pendingNotify.Remove(id);
-        if (!IsAlive(id)) return;
+        if (!_slots.TryGetValue(id, out var slot)) return;
         if (_observers.TryGetValue(id, out var list))
             foreach (var entry in list.ToArray()) DeliverEffectCallback(entry, null);
+        if (!slot.Released) slot.NotifyRevision = ++DependencyRevision;
         foreach (var window in Windows.ToArray())
         {
             try { window.OnEntityNotified(id); }

@@ -51,7 +51,7 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     {
         var core = cx.Core;
         core.CheckReadable(Slot);
-        core.RecordAccess(Slot.Id);
+        core.RecordAccess(Slot);
         return (T)Slot.Value!;
     }
 
@@ -71,7 +71,7 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     {
         var core = cx.Core;
         core.Lease(Slot);
-        core.RecordAccess(Slot.Id);
+        core.RecordAccess(Slot);
         core.UpdateDepth++;
         Exception? primary = null;
         try
@@ -146,6 +146,7 @@ internal sealed class EntitySlot(AppCore core)
     public Type? Type;
     public bool Leased;
     public bool Released;
+    public ulong NotifyRevision;
     public long Seq;
     public EntitySlot? Owner;
     public Window? OwnerWindow;

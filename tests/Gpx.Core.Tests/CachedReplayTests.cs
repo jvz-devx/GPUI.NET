@@ -166,7 +166,7 @@ static class CachedReplayTests
             Assert.Equal(1, pressed, "click through the replayed accessibility action");
         });
 
-        t.Test("a view nested in a replayed subtree still re-renders the cached view when notified, also after the view-parent map was reset", () =>
+        t.Test("a view nested in a replayed subtree still re-renders the cached view when notified", () =>
         {
             using var cx = TestAppContext.New(new Size(300, 100));
             Entity<FnView> inner = null!, outer = null!;
@@ -180,8 +180,7 @@ static class CachedReplayTests
             var w = h.Window;
             Tick(cx, h.RootView); Tick(cx, h.RootView);
             Assert.True(w.CachedViewReplays >= 2, "replayed");
-            w.ResetViewParentsForTest();
-            Tick(cx, h.RootView); // replay restores the inner → outer link
+            Tick(cx, h.RootView);
             int before = cx.Read(outer).Renders;
             text = "two";
             cx.Update(app => inner.Update(app, (v, c) => c.Notify()));

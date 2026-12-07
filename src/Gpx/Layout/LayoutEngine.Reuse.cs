@@ -64,6 +64,8 @@ internal sealed partial class LayoutEngine
 
     /// <summary>True when the last top-level ComputeLayout of this frame reused the previous frame's bounds.</summary>
     public bool LastComputeReused { get; private set; }
+    internal bool IsFirstCompute => _computes == 0;
+    internal bool BlockTopReuse { get; set; }
 
     Node Next(out int id)
     {
@@ -92,7 +94,7 @@ internal sealed partial class LayoutEngine
         isTop = first && root.Value == _count - 1;
         if (!first) return false;
         LastComputeReused = false;
-        if (!isTop || _changed || _count != _lastCount || root.Value != _lastRoot || available != _lastAvail || scale != _lastScale) return false;
+        if (!isTop || BlockTopReuse || _changed || _count != _lastCount || root.Value != _lastRoot || available != _lastAvail || scale != _lastScale) return false;
         for (int i = 0; i < _count; i++) { var n = _nodes[i]; n.Rel = n.PrevRel; n.Abs = n.PrevAbs; }
         LastComputeReused = true;
         return true;
