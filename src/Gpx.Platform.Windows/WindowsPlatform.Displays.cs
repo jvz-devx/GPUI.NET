@@ -5,9 +5,6 @@
 // callbacks run from the dispatcher queue on the UI thread after it returned (upstream posts WM_GPUI_DISPLAYS_CHANGED to itself for the
 // same reason: broadcasts can arrive while the app is inside a nested call). The core then re-reads Displays and diffs them (bounds,
 // refresh rate). Work-area changes (WM_SETTINGCHANGE SPI_SETWORKAREA) are not reported, as upstream; the core diff ignores them too.
-using System.Runtime.InteropServices;
-using Gpx.Platform.Windows.Interop;
-
 namespace Gpx.Platform.Windows;
 
 public sealed unsafe partial class WindowsPlatform
@@ -23,14 +20,6 @@ public sealed unsafe partial class WindowsPlatform
     internal int DisplayChangeDispatches { get; private set; }
     /// <summary>Test hook: rewrites the list Displays returns (simulates a changed monitor without touching any display setting).</summary>
     internal Func<IReadOnlyList<PlatformDisplay>, IReadOnlyList<PlatformDisplay>>? DisplaysForTest { get; set; }
-
-    void CreateBroadcastWindow()
-    {
-        fixed (char* cls = WindowClassName)
-            _broadcastWindow = User32.CreateWindowExW(User32.WS_EX_TOOLWINDOW, cls, null, 0, 0, 0, 0, 0, 0, 0, Instance, null);
-        if (_broadcastWindow == 0)
-            ReportWarning("no broadcast window (CreateWindowExW failed with " + Marshal.GetLastPInvokeError() + "): display changes are not reported");
-    }
 
     /// <summary>Calls <paramref name="callback"/> on the UI thread after a WM_DISPLAYCHANGE broadcast (a monitor was connected,
     /// disconnected, or changed resolution, arrangement or refresh rate). Every registration runs.</summary>

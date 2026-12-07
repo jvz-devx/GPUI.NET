@@ -1,0 +1,303 @@
+using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Interop;
+using Gpx.Testing;
+
+namespace Gpx.Windows.Tests;
+
+#pragma warning disable CA1416
+static class PlatformShutdownTests
+{
+    public static void Register(TestRegistry suite) => suite.Group("portable/platform/shutdown", tests =>
+    {
+        tests.Test("normal loop exit destroys both HWNDs, balances S_OK and leaves no dispatcher wakes", () => NormalExit(0, 1));
+        tests.Test("normal loop exit balances S_FALSE once even after repeated Quit", () => NormalExit(1, 1));
+        tests.Test("failed OLE initialization is not uninitialized", () => NormalExit(Ole.RPC_E_CHANGED_MODE, 0));
+        tests.Test("a launch exception unwinds both HWNDs and S_FALSE and is rethrown", LaunchFailure);
+        tests.Test("late constructor failure unwinds both HWNDs and S_FALSE", ConstructorFailure);
+        tests.Test("failure creating the second HWND unwinds the first HWND and OLE", PartialWindows);
+        tests.Test("explicit Quit while launching leaves no quit message for the next platform", QuitDuringLaunch);
+        tests.Test("Quit from message dispatch removes its quit message before returning", QuitDuringDispatch);
+        tests.Test("standalone pump releases both HWNDs, OLE and dispatch on WM_QUIT", StandalonePumpQuit);
+        tests.Test("pump inside Run defers WM_QUIT cleanup to Run", PumpQuitDuringRun);
+        tests.Test("sent-message callback leaves the outer receive a quit signal", NestedPumpDuringReceive);
+        tests.Test("outer pump stops dispatching after a nested pump sees quit", NestedNonblockingPump);
+        tests.Test("throwing timer disposal still clears work and releases both HWNDs and OLE", ThrowingTimerShutdown);
+    });
+
+    static void NormalExit(int oleResult, int expectedUninitializes)
+    {
+        var clock = new ManualDispatcherClock();
+        var native = new FakeNative(oleResult);
+        var platform = new WindowsPlatform(native, clock);
+        native.BeforeDestroy = () =>
+        {
+            Assert.Equal((nint)0, platform.BroadcastWindow);
+            Assert.Equal((nint)0, platform.WinDispatcher.MessageWindow);
+        };
+        int quitCalls = 0;
+        platform.OnQuit(() => { quitCalls++; platform.Quit(); });
+        platform.Run(() => platform.Dispatcher.DispatchAfter(TimeSpan.FromSeconds(1), () => Assert.Fail("timer survived shutdown")));
+        AssertReleased(native, [11, 12], expectedUninitializes);
+        platform.Quit();
+        platform.Quit();
+        Assert.Equal(1, quitCalls);
+        AssertReleased(native, [11, 12], expectedUninitializes);
+        Assert.False(ReferenceEquals(platform, WindowsPlatform.Current));
+        Assert.Equal(0, clock.ActiveCount);
+        int wakes = native.DispatcherWakes;
+        platform.Dispatcher.DispatchOnMainThread(() => { });
+        platform.Dispatcher.DispatchAfter(TimeSpan.Zero, () => { });
+        Assert.Equal(wakes, native.DispatcherWakes);
+        Assert.Equal(0, platform.WinDispatcher.Pending);
+    }
+
+    static void LaunchFailure()
+    {
+        var clock = new ManualDispatcherClock();
+        var native = new FakeNative(1);
+        var platform = new WindowsPlatform(native, clock);
+        var failure = new InvalidOperationException("launch failed");
+        int quitCalls = 0;
+        platform.OnQuit(() => quitCalls++);
+        var result = Assert.Throws<InvalidOperationException>(() => platform.Run(() =>
+        {
+            platform.Dispatcher.DispatchOnMainThread(() => Assert.Fail("launch work survived shutdown"));
+            platform.Dispatcher.DispatchAfter(TimeSpan.FromHours(1), () => Assert.Fail("launch timer survived shutdown"));
+            throw failure;
+        }));
+        Assert.True(ReferenceEquals(failure, result));
+        AssertReleased(native, [11, 12], 1);
+        Assert.Equal(1, quitCalls);
+        Assert.Equal(0, clock.ActiveCount);
+        Assert.Equal(0, platform.WinDispatcher.Pending);
+        Assert.False(ReferenceEquals(platform, WindowsPlatform.Current));
+    }
+
+    static void ConstructorFailure()
+    {
+        var native = new FakeNative(1) { FailPowerRead = true };
+        var prior = WindowsPlatform.Current;
+        var failure = Assert.Throws<InvalidOperationException>(() => new WindowsPlatform(native));
+        Assert.Equal("power read failed", failure.Message);
+        AssertReleased(native, [11, 12], 1);
+        Assert.True(ReferenceEquals(prior, WindowsPlatform.Current));
+    }
+
+    static void PartialWindows()
+    {
+        var native = new FakeNative(0) { FailBroadcastCreate = true };
+        var failure = Assert.Throws<InvalidOperationException>(() => new WindowsPlatform(native));
+        Assert.Equal("broadcast creation failed", failure.Message);
+        AssertReleased(native, [11], 1);
+    }
+
+    static void QuitDuringLaunch()
+    {
+        var native = new FakeNative(0);
+        var platform = new WindowsPlatform(native);
+        platform.Run(platform.Quit);
+        Assert.Equal(0, native.QuitMessages);
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    static void QuitDuringDispatch()
+    {
+        var native = new FakeNative(0);
+        var platform = new WindowsPlatform(native);
+        native.NextMessage = platform.Quit;
+        platform.Run(() => { });
+        Assert.Equal(1, native.QuitMessages);
+        Assert.False(native.PendingQuit);
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    static void StandalonePumpQuit()
+    {
+        var clock = new ManualDispatcherClock();
+        var native = new FakeNative(1) { PendingQuit = true };
+        var platform = new WindowsPlatform(native, clock);
+        platform.Dispatcher.DispatchAfter(TimeSpan.FromHours(1), () => Assert.Fail("timer survived shutdown"));
+
+        Assert.Equal(0, platform.PumpMessages());
+        Assert.False(native.PendingQuit);
+        int liveAfterPump = native.Live.Count;
+        int uninitializesAfterPump = native.OleUninitializes;
+        platform.Quit();
+        AssertReleased(native, [11, 12], 1);
+        Assert.Equal(0, liveAfterPump);
+        Assert.Equal(1, uninitializesAfterPump);
+        Assert.Equal(0, clock.ActiveCount);
+
+        int wakes = native.DispatcherWakes;
+        platform.Dispatcher.DispatchOnMainThread(() => { });
+        platform.Dispatcher.DispatchAfter(TimeSpan.FromHours(1), () => { });
+        Assert.Equal(wakes, native.DispatcherWakes);
+        Assert.Equal(0, platform.WinDispatcher.Pending);
+        Assert.Equal(0, clock.ActiveCount);
+    }
+
+    static void PumpQuitDuringRun()
+    {
+        var native = new FakeNative(1) { PendingQuit = true };
+        var platform = new WindowsPlatform(native);
+        platform.Run(() =>
+        {
+            Assert.Equal(0, platform.PumpMessages());
+            Assert.False(native.PendingQuit);
+            platform.Quit();
+            Assert.Equal(2, native.Live.Count);
+            Assert.Equal(0, native.OleUninitializes);
+        });
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    static void AssertReleased(FakeNative native, nint[] expectedWindows, int expectedUninitializes)
+    {
+        Assert.SequenceEqual(expectedWindows, native.Created.Order());
+        Assert.SequenceEqual(expectedWindows, native.Destroyed.Order());
+        Assert.Equal(1, native.OleInitializes);
+        Assert.Equal(expectedUninitializes, native.OleUninitializes);
+        Assert.Equal(0, native.Live.Count);
+    }
+
+    static void NestedPumpDuringReceive()
+    {
+        var native = new FakeNative(0);
+        var platform = new WindowsPlatform(native);
+        native.BeforeBlockingReceive = () =>
+        {
+            native.PendingQuit = true;
+            Assert.Equal(0, platform.PumpMessages());
+            Assert.Equal(2, native.Live.Count);
+        };
+        platform.Run(() => { });
+        Assert.Equal(1, native.QuitMessages);
+        Assert.False(native.PendingQuit);
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    static void NestedNonblockingPump()
+    {
+        var native = new FakeNative(0);
+        var platform = new WindowsPlatform(native);
+        int dispatchedAfterQuit = 0;
+        native.NextPendingMessage = () =>
+        {
+            native.PendingQuit = true;
+            Assert.Equal(0, platform.PumpMessages());
+            native.NextPendingMessage = () => dispatchedAfterQuit++;
+        };
+        platform.Run(() => Assert.Equal(1, platform.PumpMessages()));
+        Assert.Equal(0, dispatchedAfterQuit);
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    static void ThrowingTimerShutdown()
+    {
+        var native = new FakeNative(1) { PendingQuit = true };
+        var clock = new ThrowingClock();
+        var platform = new WindowsPlatform(native, clock);
+        platform.Dispatcher.DispatchAfter(TimeSpan.FromHours(1), () => Assert.Fail("timer survived shutdown"));
+        platform.Dispatcher.DispatchOnMainThread(() => Assert.Fail("queued work survived shutdown"));
+        int quitCalls = 0;
+        platform.OnQuit(() => quitCalls++);
+        Assert.Equal(0, platform.PumpMessages());
+        platform.Quit();
+        Assert.Equal(1, clock.DisposeAttempts);
+        Assert.Equal(1, quitCalls);
+        Assert.Equal(0, platform.WinDispatcher.Pending);
+        AssertReleased(native, [11, 12], 1);
+    }
+
+    sealed class ThrowingClock : TimeProvider
+    {
+        public int DisposeAttempts { get; private set; }
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new ThrowingTimer(this);
+
+        sealed class ThrowingTimer(ThrowingClock clock) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose()
+            {
+                clock.DisposeAttempts++;
+                throw new InvalidOperationException("timer disposal injection");
+            }
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
+    }
+
+    sealed class FakeNative(int oleResult) : IWindowsPlatformNative
+    {
+        readonly int _owner = Environment.CurrentManagedThreadId;
+        public readonly List<nint> Created = [], Destroyed = [];
+        public readonly HashSet<nint> Live = [];
+        public int OleInitializes, OleUninitializes, QuitMessages, DispatcherWakes;
+        public bool FailPowerRead, FailBroadcastCreate;
+        public bool PendingQuit;
+        public Action? BeforeDestroy;
+        public Action? NextMessage;
+        public Action? BeforeBlockingReceive, NextPendingMessage;
+
+        public nint GetModuleHandle() => 10;
+        public bool TrySetDpiAwareness() => true;
+        public int InitializeOle() { Assert.Equal(_owner, Environment.CurrentManagedThreadId); OleInitializes++; return oleResult; }
+        public void UninitializeOle()
+        {
+            Assert.Equal(_owner, Environment.CurrentManagedThreadId);
+            Assert.Equal(0, Live.Count, "OLE must outlive the windows");
+            OleUninitializes++;
+        }
+        public void RegisterWindowClass(nint instance) { }
+        public nint CreateHelperWindow(nint instance, bool broadcast)
+        {
+            if (broadcast && FailBroadcastCreate) throw new InvalidOperationException("broadcast creation failed");
+            nint window = broadcast ? 12 : 11;
+            Created.Add(window);
+            Live.Add(window);
+            return window;
+        }
+        public void DestroyWindow(nint window)
+        {
+            Assert.Equal(_owner, Environment.CurrentManagedThreadId);
+            BeforeDestroy?.Invoke();
+            Assert.True(Live.Remove(window), "HWND was released twice or not acquired");
+            Destroyed.Add(window);
+        }
+        public bool ReadLowPowerMode() => FailPowerRead ? throw new InvalidOperationException("power read failed") : false;
+        public bool DispatchNextMessage()
+        {
+            if (BeforeBlockingReceive is { } sentMessage)
+            {
+                BeforeBlockingReceive = null;
+                sentMessage();
+                Assert.True(PendingQuit, "nested pump removed the quit signal needed by the blocking receive");
+                PendingQuit = false;
+                return false;
+            }
+            if (NextMessage is not { } dispatch) return false;
+            NextMessage = null;
+            dispatch();
+            return true;
+        }
+        public WindowsPumpResult DispatchPendingMessage()
+        {
+            if (PendingQuit)
+            {
+                PendingQuit = false;
+                return WindowsPumpResult.Quit;
+            }
+            if (NextPendingMessage is not { } dispatch) return WindowsPumpResult.Empty;
+            NextPendingMessage = null;
+            dispatch();
+            return WindowsPumpResult.Dispatched;
+        }
+        public void PostQuitMessage() { QuitMessages++; PendingQuit = true; }
+        public void DiscardQuitMessage() => PendingQuit = false;
+        public void PostDispatcherWake(nint window)
+        {
+            Assert.True(Live.Contains(window), "dispatcher tried to post to a destroyed HWND");
+            DispatcherWakes++;
+        }
+    }
+}
+#pragma warning restore CA1416

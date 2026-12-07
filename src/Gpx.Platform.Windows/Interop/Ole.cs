@@ -27,6 +27,7 @@ internal static unsafe partial class Ole
     public static readonly Guid BHID_DataObject = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
 
     [LibraryImport("ole32.dll")] public static partial int OleInitialize(void* reserved);
+    [LibraryImport("ole32.dll")] public static partial void OleUninitialize();
     [LibraryImport("ole32.dll")] public static partial int RegisterDragDrop(nint hwnd, Unk* target);
     [LibraryImport("ole32.dll")] public static partial int RevokeDragDrop(nint hwnd);
     [LibraryImport("ole32.dll")] public static partial void ReleaseStgMedium(STGMEDIUM* medium);

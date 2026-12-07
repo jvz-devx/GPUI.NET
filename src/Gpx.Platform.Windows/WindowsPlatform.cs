@@ -17,6 +17,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     internal const string WindowClassName = "GpxWindow";
     static WindowsPlatform? s_current;
     readonly WindowsDispatcher _dispatcher;
+    readonly IWindowsPlatformNative _native;
     readonly Lazy<DirectWriteTextSystem> _textSystem = new(() => new DirectWriteTextSystem());
     readonly List<Action> _onQuit = [], _onReopen = [];
     internal readonly Dictionary<nint, WindowsWindow> Windows = new();
@@ -25,31 +26,47 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     IReadOnlyList<PlatformMenu> _menus = [];
     readonly Dictionary<uint, PlatformMenuItem> _menuItems = new();
     CursorStyle _cursor = CursorStyle.Arrow;
-    bool _running, _quitting;
+    bool _running, _quitting, _shutdown;
+    bool _oleInitialized, _processingMessages, _postedQuit;
 
     /// <summary>Creates the platform on the calling thread, which becomes the UI thread.</summary>
-    public WindowsPlatform()
+    public WindowsPlatform() : this(GetNative()) { }
+
+    static IWindowsPlatformNative GetNative()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Gpx.Platform.Windows runs only on Windows");
-        _dispatcher = new WindowsDispatcher();
-        Instance = Kernel32.GetModuleHandleW(null);
+        return Win32PlatformNative.Instance;
+    }
+
+    internal WindowsPlatform(IWindowsPlatformNative native, TimeProvider? clock = null)
+    {
+        _native = native;
+        _dispatcher = new WindowsDispatcher(clock, native.PostDispatcherWake);
+        Instance = native.GetModuleHandle();
         // Per-monitor v2: we get WM_DPICHANGED and real device pixels (no bitmap stretching by DWM).
-        DpiAwareness = User32.SetProcessDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0 ? "per-monitor-v2" : "unchanged (already set)";
+        DpiAwareness = native.TrySetDpiAwareness() ? "per-monitor-v2" : "unchanged (already set)";
         // OLE drag & drop needs an STA UI thread (upstream calls OleInitialize too). If the host already made this thread MTA
         // (RPC_E_CHANGED_MODE: a .NET Main without [STAThread]) windows fall back to WM_DROPFILES and we say how to fix it, once.
-        int ole = Ole.OleInitialize(null);
-        OleInitializeResult = ole;
-        OleDragDrop = ole >= 0;
-        DragDropMode = OleStartup.DragDropMode(ole);
-        if (!OleDragDrop) ReportWarning("OLE drag and drop is off, drops use WM_DROPFILES (no hover feedback): " + DragDropMode);
-        RegisterClass();
-        fixed (char* cls = WindowClassName)
-            _dispatcher.MessageWindow = User32.CreateWindowExW(0, cls, null, 0, 0, 0, 0, 0, User32.HWND_MESSAGE, 0, Instance, null);
-        if (_dispatcher.MessageWindow == 0) throw new WindowsApiException("CreateWindowExW(message window)", Marshal.GetLastPInvokeError());
-        CreateBroadcastWindow();
-        Vsync = new VsyncThread(this);
-        InitPowerMode();
-        s_current = this;
+        try
+        {
+            int ole = native.InitializeOle();
+            _oleInitialized = ole >= 0;
+            OleInitializeResult = ole;
+            OleDragDrop = _oleInitialized;
+            DragDropMode = OleStartup.DragDropMode(ole);
+            if (!OleDragDrop) ReportWarning("OLE drag and drop is off, drops use WM_DROPFILES (no hover feedback): " + DragDropMode);
+            native.RegisterWindowClass(Instance);
+            _dispatcher.MessageWindow = native.CreateHelperWindow(Instance, broadcast: false);
+            _broadcastWindow = native.CreateHelperWindow(Instance, broadcast: true);
+            Vsync = new VsyncThread(this);
+            _lowPowerMode = native.ReadLowPowerMode();
+            s_current = this;
+        }
+        catch
+        {
+            Shutdown(notifyQuit: false);
+            throw;
+        }
     }
 
     /// <summary>GPUI-style entry point: <c>WindowsPlatform.Application().Run(cx => ...)</c>.</summary>
@@ -74,71 +91,97 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     /// <summary>Called on the UI thread with the action of a clicked menu bar item (WM_COMMAND).</summary>
     public Action<IAction>? OnMenuAction { get; set; }
 
-    void RegisterClass()
-    {
-        fixed (char* cls = WindowClassName)
-        {
-            var wc = new WNDCLASSEXW
-            {
-                cbSize = (uint)sizeof(WNDCLASSEXW), style = User32.CS_HREDRAW | User32.CS_VREDRAW,
-                lpfnWndProc = &WindowProc, hInstance = Instance, hCursor = User32.LoadCursorW(0, User32.IDC_ARROW), lpszClassName = cls,
-            };
-            if (User32.RegisterClassExW(&wc) == 0)
-            {
-                int err = Marshal.GetLastPInvokeError();
-                if (err != 1410) throw new WindowsApiException("RegisterClassExW", err); // 1410 = class already exists (second platform instance)
-            }
-        }
-    }
-
     /// <summary>Calls <paramref name="onFinishLaunching"/>, then runs the Win32 message loop until <see cref="Quit"/>. Blocks; must be called on
     /// the thread that created the platform. On exit runs OnQuit callbacks and disposes the remaining windows.</summary>
     public void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run must be called on the thread that created the platform");
+        if (_running || _shutdown) throw new InvalidOperationException("The platform is already running or shut down");
         _running = true;
-        try { onFinishLaunching(); } catch (Exception e) { ReportException("onFinishLaunching", e); throw; }
-        _dispatcher.Drain();
-        MSG msg;
-        while (!_quitting && User32.GetMessageW(&msg, 0, 0, 0) > 0)
+        try
         {
-            User32.TranslateMessage(&msg);
-            User32.DispatchMessageW(&msg);
+            try { onFinishLaunching(); } catch (Exception e) { ReportException("onFinishLaunching", e); throw; }
+            if (_quitting) return;
+            _dispatcher.Drain();
+            _processingMessages = true;
+            while (!_quitting && _native.DispatchNextMessage()) { }
         }
-        Shutdown();
+        finally
+        {
+            _processingMessages = false;
+            Shutdown();
+        }
     }
 
-    /// <summary>Processes pending messages without blocking (tests drive the loop with this instead of Run).</summary>
+    /// <summary>Processes pending messages without blocking on the platform's UI thread. If used outside <see cref="Run"/>,
+    /// consuming WM_QUIT shuts down the platform.</summary>
     public int PumpMessages(int max = 1000)
     {
-        MSG msg; int n = 0;
-        while (n < max && User32.PeekMessageW(&msg, 0, 0, 0, User32.PM_REMOVE) != 0)
+        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("PumpMessages must be called on the thread that created the platform");
+        int dispatched = 0;
+        while (!_quitting && dispatched < max)
         {
-            if (msg.message == WM.QUIT) { _quitting = true; break; }
-            User32.TranslateMessage(&msg);
-            User32.DispatchMessageW(&msg);
-            n++;
+            var result = _native.DispatchPendingMessage();
+            if (result == WindowsPumpResult.Empty) break;
+            if (result == WindowsPumpResult.Quit)
+            {
+                _quitting = true;
+                if (!_running) Shutdown();
+                else if (_processingMessages) PostQuitWake();
+                break;
+            }
+            dispatched++;
         }
-        return n;
+        return dispatched;
     }
 
-    void Shutdown()
+    void Shutdown(bool notifyQuit = true)
     {
-        _dispatcher.Shutdown();
-        foreach (var cb in _onQuit.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnQuit", e); } }
-        foreach (var w in Windows.Values.ToArray()) w.Dispose();
-        UnregisterPowerNotification();
-        Vsync.Dispose();
+        if (_shutdown) return;
+        _shutdown = true;
+        _quitting = true;
         _running = false;
+        Release(_dispatcher.Shutdown, "stop dispatcher");
+        if (notifyQuit)
+            foreach (var callback in _onQuit.ToArray()) Release(callback, "OnQuit");
+        foreach (var window in Windows.Values.ToArray()) Release(window.Dispose, "close window");
+        Release(UnregisterPowerNotification, "unregister power notifications");
+        if (Vsync is not null) Release(Vsync.Dispose, "stop vsync");
+
+        nint broadcast = _broadcastWindow, message = _dispatcher.MessageWindow;
+        _broadcastWindow = 0;
+        _dispatcher.MessageWindow = 0;
+        if (broadcast != 0) Release(() => _native.DestroyWindow(broadcast), "destroy broadcast window");
+        if (message != 0) Release(() => _native.DestroyWindow(message), "destroy dispatcher window");
+        if (ReferenceEquals(s_current, this)) s_current = null;
+        if (_oleInitialized)
+        {
+            _oleInitialized = false;
+            Release(_native.UninitializeOle, "uninitialize OLE");
+        }
+        if (_postedQuit) Release(_native.DiscardQuitMessage, "remove quit message");
     }
 
-    /// <summary>Ends the message loop (PostQuitMessage). Safe from any thread: off the UI thread it is dispatched there.</summary>
+    static void Release(Action release, string operation)
+    {
+        try { release(); } catch (Exception e) { ReportException(operation, e); }
+    }
+
+    /// <summary>Ends the message loop or shuts down a manually pumped platform. Safe from any thread: off the UI thread it is dispatched there.</summary>
     public void Quit()
     {
         if (!_dispatcher.IsMainThread) { _dispatcher.DispatchOnMainThread(Quit); return; }
+        if (_shutdown) return;
+        if (!_running) { Shutdown(); return; }
+        if (_quitting) return;
         _quitting = true;
-        User32.PostQuitMessage(0);
-        if (!_running) Shutdown();
+        if (_processingMessages) PostQuitWake();
+    }
+
+    void PostQuitWake()
+    {
+        _native.PostQuitMessage();
+        _postedQuit = true;
     }
 
     /// <summary>Shows and foregrounds the first open window. Windows may refuse to move a background process to the foreground, in which case

@@ -29,12 +29,6 @@ public sealed unsafe partial class WindowsPlatform
     /// <summary>True once the power-saving notification is registered.</summary>
     internal bool PowerNotificationRegistered => _powerNotification != 0;
 
-    void InitPowerMode()
-    {
-        SYSTEM_POWER_STATUS status;
-        if (Kernel32.GetSystemPowerStatus(&status) != 0) _lowPowerMode = status.SystemStatusFlag == 1;
-    }
-
     /// <summary>LowPower while Windows Battery Saver is on, else HighPower (upstream gpui_windows: power_mode). UI thread.</summary>
     /// (Explicit interface members: no new public API on WindowsPlatform; callers use IPlatform or App.PowerMode.)
     PowerMode IPlatform.PowerMode => CurrentPowerMode;
