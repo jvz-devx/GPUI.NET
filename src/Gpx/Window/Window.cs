@@ -79,9 +79,11 @@ public sealed partial class Window
             }
             OnWindowActivationChanged(active, core.Root);
             MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
-            RunObservers(_activationObservers);
-            if (active) core.WindowTabs.UpdateLastActive(Id);
-            RetryDeferredFrameNow();   // the inactive-window limit may no longer apply
+            var errors = new CallbackErrors();
+            core.RunListObservers(_activationObservers, null, ref errors, this);
+            if (active) errors.Run(() => core.WindowTabs.UpdateLastActive(Id));
+            errors.Run(RetryDeferredFrameNow);
+            errors.ThrowPrimary();
         });
         platformWindow.OnMoved = () => core.Batch(() => { if (!IsClosed) RunObservers(_boundsObservers); });
         platformWindow.OnResize = (size, scale) => core.Batch(() => { if (IsClosed) return; _viewport = size; _scale = scale; MarkDirty(InvalidationKind.Resize, null, $"{size.Width}x{size.Height}@{scale}"); RunObservers(_boundsObservers); });
@@ -230,8 +232,9 @@ public sealed partial class Window
     }
     void RunObservers(List<SubEntry> list)
     {
-        list.RemoveAll(e => !e.Active);
-        foreach (var e in list.ToArray()) if (e.Active && !IsClosed) e.Fn(null, _core.Root);
+        var errors = new CallbackErrors();
+        _core.RunListObservers(list, null, ref errors, this);
+        errors.ThrowPrimary();
     }
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
     public void OnShouldClose(Func<Window, App, bool> f) { _core.CheckThread("Window.OnShouldClose"); _shouldClose = f; }

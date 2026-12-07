@@ -192,8 +192,10 @@ internal sealed class AppCore
     /// then the app's observers run.</summary>
     void PowerStateChanged(List<SubEntry> observers)
     {
-        foreach (var w in Windows.ToArray()) w.RetryDeferredFrameNow();
-        RunListObservers(observers);
+        var errors = new CallbackErrors();
+        foreach (var window in Windows.ToArray()) errors.Run(window.RetryDeferredFrameNow);
+        RunListObservers(observers, null, ref errors);
+        errors.ThrowPrimary();
     }
 
     // ---- assets and images (Assets.cs, Elements/Img.cs)
@@ -232,12 +234,9 @@ internal sealed class AppCore
             if (previous[i].RefreshHz != c.RefreshHz) changes |= DisplayChanges.RefreshRate;
             if (changes != DisplayChanges.None) events.Add(new DisplayEvent(DisplayEventKind.Changed, c.Id, changes));
         }
-        if (ShutDown) return;
-        foreach (var e in events)
-        {
-            DisplayObservers.RemoveAll(o => !o.Active);
-            foreach (var o in DisplayObservers.ToArray()) if (o.Active) o.Fn(e, Root);
-        }
+        var errors = new CallbackErrors();
+        foreach (var change in events) RunListObservers(DisplayObservers, change, ref errors);
+        errors.ThrowPrimary();
     }
     public Subscription AddListObserver(List<SubEntry> list, Action<App> f)
     {
@@ -247,6 +246,7 @@ internal sealed class AppCore
 
     internal Subscription AddListObserver(List<SubEntry> list, Action<object?, App> callback, EntitySlot? subscriber = null, Window? window = null)
     {
+        CheckThread("Observe");
         if (subscriber is { Released: true } || window is { IsClosed: true }) return Subscription.Inactive;
         var entry = new SubEntry { Fn = callback, Unlink = item => list.Remove(item) };
         list.Add(entry);
@@ -256,14 +256,28 @@ internal sealed class AppCore
     }
     internal void RunListObservers(List<SubEntry> list)
     {
+        var errors = new CallbackErrors();
+        RunListObservers(list, null, ref errors);
+        errors.ThrowPrimary();
+    }
+    internal void RunListObservers(List<SubEntry> list, object? payload, ref CallbackErrors errors, Window? window = null)
+    {
         if (ShutDown) return;
-        list.RemoveAll(e => !e.Active);
-        foreach (var e in list.ToArray()) if (e.Active) e.Fn(null, Root);
+        list.RemoveAll(entry => !entry.Active);
+        foreach (var entry in list.ToArray())
+        {
+            if (window is { IsClosed: true }) break;
+            if (!entry.Active) continue;
+            try { entry.Fn(payload, Root); }
+            catch (Exception error) { errors.Add(error); }
+        }
     }
     void AppearanceChanged()
     {
-        foreach (var w in Windows.ToArray()) w.PlatformAppearanceChanged();
-        RunListObservers(AppearanceObservers);
+        var errors = new CallbackErrors();
+        foreach (var window in Windows.ToArray()) errors.Run(window.PlatformAppearanceChanged);
+        RunListObservers(AppearanceObservers, null, ref errors);
+        errors.ThrowPrimary();
     }
 
     public ulong NextWindowId() => _nextWindowId++;
