@@ -5,7 +5,20 @@ namespace Gpx;
 
 /// <summary>Which renderer a window should use. Auto = the platform default (macOS: Wgpu when the Gpx.Renderer.Wgpu package is
 /// registered and an adapter is found, else Metal). Override at runtime with GPX_RENDERER=wgpu|metal|cg.</summary>
-public enum RendererPreference { /** <summary>Platform default.</summary> */ Auto, /** <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary> */ Wgpu, /** <summary>Native Metal renderer (macOS).</summary> */ Metal, /** <summary>CPU CoreGraphics fallback (macOS).</summary> */ CoreGraphics, /** <summary>Direct3D 11 (Windows).</summary> */ Direct3D11 }
+public enum RendererPreference
+{
+    /// <summary>Platform default.</summary>
+    Auto,
+    /// <summary>wgpu renderer (Gpx.Renderer.Wgpu).</summary>
+    Wgpu,
+    /// <summary>Native Metal renderer (macOS).</summary>
+    Metal,
+    /// <summary>CPU CoreGraphics fallback (macOS).</summary>
+    CoreGraphics,
+    /// <summary>Reserved. No Direct3D 11 renderer is implemented. Selecting it on Windows throws
+    /// <see cref="PlatformNotSupportedException"/>; use <see cref="Wgpu"/> for Direct3D 12.</summary>
+    Direct3D11
+}
 
 /// <summary>Native drawable surface a renderer can attach to (GPUI: raw window handle).</summary>
 public enum SurfaceKind { /** <summary>No native surface.</summary> */ None, /** <summary>A CAMetalLayer.</summary> */ MetalLayer, /** <summary>A Win32 window handle.</summary> */ Win32Hwnd, /** <summary>A Wayland surface.</summary> */ WaylandSurface, /** <summary>An Xlib window.</summary> */ XlibWindow }

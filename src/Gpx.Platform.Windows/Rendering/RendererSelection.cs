@@ -44,6 +44,7 @@ internal static class RendererSelection
         Func<IRendererFactory, IRenderer> create, out string? reason, Action<Exception>? report = null)
     {
         reason = null;
+        if (choice == "d3d11") throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 or Auto for the platform default.");
         if (choice is "software" or "cpu") { reason = $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{choice}')"; return null; }
         if (choice is not ("auto" or "wgpu")) { reason = $"renderer '{choice}' is not available on Windows (wgpu or software only)"; return null; }
         if (factory is null) { reason = "no \"wgpu\" IRendererFactory registered (Renderers.Register)"; return null; }
