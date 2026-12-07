@@ -59,7 +59,11 @@ public sealed partial class Window
         platformWindow.OnActiveStatusChange = active => core.Batch(() =>
         {
             if (IsClosed) return;
-            if (active) { StackSeq = ++core.StackCounter; core.WindowTabs.WindowActivated(this); }
+            if (active)
+            {
+                StackSeq = ++core.StackCounter;
+                if (_openAccepted) core.WindowTabs.WindowActivated(this);
+            }
             OnWindowActivationChanged(active, core.Root);
             MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
             RunObservers(_activationObservers);
@@ -86,7 +90,6 @@ public sealed partial class Window
         window._scene.ClearColor = options.BackgroundColor;
         window.InitFrameThrottle(options);
         core.Windows.Add(window);
-        core.WindowTabs.WindowOpened(window);
         var prev = core.BuildingWindow;
         core.BuildingWindow = window;
         Entity<V> root;
@@ -105,10 +108,16 @@ public sealed partial class Window
         }
         finally { core.BuildingWindow = prev; }
         window._root = root.ToAnyView();
-        window.MarkDirty(InvalidationKind.Initial);
         var handle = new WindowHandle<V>(window, root);
         window.Handle = handle;
         window._openAccepted = true;
+        if (window.IsClosed) core.OnWindowClosed(window);
+        else
+        {
+            core.WindowTabs.WindowOpened(window);
+            if (window.IsActive) core.WindowTabs.UpdateLastActive(window.Id);
+            window.MarkDirty(InvalidationKind.Initial);
+        }
         return handle;
     }
 
@@ -377,6 +386,7 @@ public sealed partial class Window
                 if (testRoot is not null) LastTestDrawBounds = root.Bounds;
 
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
+                CommitElementStates();
                 (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
                 FinishFrame();
             }
@@ -411,6 +421,7 @@ public sealed partial class Window
                 // in prepaint/paint (list rows scrolled out of view) are dropped, so long paint-only scrolls stay bounded.
                 foreach (var key in _layoutPhaseStateKeys)
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
+                CommitElementStates();
                 _renderedEntities.UnionWith(_nextRenderedEntities);
                 _nextRenderedEntities.Clear();
                 FinishFrame();
@@ -442,11 +453,15 @@ public sealed partial class Window
         Diagnostics.LayoutNodes = _layout.NodeCount;
     }
 
-    void FinishFrame()
+    void CommitElementStates()
     {
         (_renderedState, _nextState) = (_nextState, _renderedState);
         DropElementStates(_nextState);
         Diagnostics.ElementStates = _renderedState.Count;
+    }
+
+    void FinishFrame()
+    {
         _core.TextSystem.FinishFrame();
         InputEndFrame();
     }

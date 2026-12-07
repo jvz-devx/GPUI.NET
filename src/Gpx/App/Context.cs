@@ -89,7 +89,17 @@ public sealed class Context<T> : App where T : class
         return (e, window, app) => { window.CheckApp(app); weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c)); };
     }
 
-    SpawnScope Scope => _entity.Slot.Scope ??= new SpawnScope(Core.SyncContext);
+    SpawnScope Scope
+    {
+        get
+        {
+            var slot = _entity.Slot;
+            if (slot.Scope is { } existing) return existing;
+            var scope = slot.Scope = new SpawnScope(Core.SyncContext);
+            if (slot.Released) scope.Cancel();
+            return scope;
+        }
+    }
 
     /// <summary>
     /// Spawns async work on the main thread with a weak handle to this entity (GPUI: cx.spawn). The task is tied to the
@@ -146,7 +156,10 @@ public sealed class Context<T> : App where T : class
     public void OnReleaseIn(Window window, Action<T, Window, App> f)
     {
         window.CheckApp(this);
-        Core.AddReleaseObserver(_entity.Slot, null, (value, app) => { if (!window.IsClosed) f((T)value!, window, app); }, window);
+        if (window.IsClosed || _entity.IsReleased) return;
+        var entry = new SubEntry { Fn = (value, app) => f((T)value!, window, app) };
+        window.TrackSubscription(entry);
+        OnRelease((value, app) => entry.Detach()?.Invoke(value, app));
     }
 
     /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
