@@ -147,7 +147,8 @@ public sealed partial class Window
     /// <summary>True after the window was closed.</summary>
     public bool IsClosed { get; private set; }
     /// <summary>Whether a redraw is pending.</summary>
-    public bool IsDirty => _dirty;
+    public bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending);
+    bool HasFullFrameDemand => _dirty || _nextFrameCallbacks.Count != 0;
     /// <summary>Number of frames drawn (painted and handed to the platform).</summary>
     public long FrameCount { get; private set; }
     /// <summary>Renderer name reported by the platform window ("metal", "headless", ...).</summary>
@@ -295,11 +296,11 @@ public sealed partial class Window
         if (IsClosed) return;
         if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
         // Idle ticks neither take a frame slot nor arm a retry: only frames with work are limited (GPUI: has_frame_demand).
-        if (!_dirty && !_paintDirty && !options.ForceRender && _nextFrameCallbacks.Count == 0) return;
+        if (!IsDirty && !options.ForceRender) return;
         // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
         if (DeferFrameForThrottle(mandatory: options.ForceRender)) return;
         if (options.ForceRender && _reasons is not null) Invalidated(InvalidationKind.Forced);
-        Draw(paintOnly: !_dirty && !options.ForceRender && _nextFrameCallbacks.Count == 0);
+        Draw(paintOnly: !HasFullFrameDemand && !options.ForceRender);
     }
 
     // ---------------- frame ----------------
@@ -355,7 +356,7 @@ public sealed partial class Window
                 _scene.ScaleFactor = _scale;
                 _scene.ViewportSize = new IntSize((int)MathF.Ceiling(_viewport.Width * _scale), (int)MathF.Ceiling(_viewport.Height * _scale));
                 _layout.Clear();
-                _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+                ResetFrameStacks();
                 _baseTextStyle = null;
 
                 var testRoot = _testRoot; _testRoot = null;
@@ -370,38 +371,17 @@ public sealed partial class Window
                 InspectorLayoutDone();
                 _layoutNodeMark = _layout.NodeCount;
                 _layoutViewport = _viewport; _layoutScale = _scale; _layoutRem = RemSize;
-                _phase = FramePhase.Prepaint;
-                root.PrepaintAt(testRoot?.Origin ?? Point.Zero, this, app);
-                PrepaintDeferredDraws(app);
-                PrepaintPrompt(app);
-                _phase = FramePhase.Paint;
-                SurfacesBeginPaint();
-                root.Paint(this, app);
-                PaintDeferredDraws(app);
-                PaintPrompt(app);
-                SurfacesEndPaint();
-                InspectorPaintOverlay(app);
-                Diagnostics.PaintPasses++;
-                Diagnostics.LayoutNodes = _layout.NodeCount;
+                PrepaintAndPaint(root, testRoot?.Origin ?? Point.Zero, app);
                 // A test-drawn element is a one-off: the next frame renders the root view again (full frame).
                 _lastRoot = testRoot is null ? root : null;
                 if (testRoot is not null) LastTestDrawBounds = root.Bounds;
 
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
-                (_renderedState, _nextState) = (_nextState, _renderedState);
-                DropElementStates(_nextState);
-                Diagnostics.ElementStates = _renderedState.Count;
                 (_renderedEntities, _nextRenderedEntities) = (_nextRenderedEntities, _renderedEntities);
-                _core.TextSystem.FinishFrame();
-                InputEndFrame();
+                FinishFrame();
             }
             finally { ClearCompletedImages(); _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
-            FrameCount++;
-            Diagnostics.Frames++;
-            InspectorBeforePlatformDraw();
-            PlatformWindow.Draw(_scene);
-            AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
-            InspectorEndFrame(paintOnly: false);
+            PresentFrame(paintOnly: false);
         });
     }
 
@@ -422,50 +402,78 @@ public sealed partial class Window
                 ReplayBeginPaintOnlyFrame();
                 _scene.Clear();
                 _layout.Truncate(_layoutNodeMark);
-                _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+                ResetFrameStacks();
                 _deferred.Clear();
-                _phase = FramePhase.Prepaint;
-                root.PrepaintAt(Point.Zero, this, app);
-                PrepaintDeferredDraws(app);
-                PrepaintPrompt(app);
-                _phase = FramePhase.Paint;
-                SurfacesBeginPaint();
-                root.Paint(this, app);
-                PaintDeferredDraws(app);
-                PaintPrompt(app);
-                SurfacesEndPaint();
-                InspectorPaintOverlay(app);
-                Diagnostics.PaintPasses++;
+                PrepaintAndPaint(root, Point.Zero, app);
                 Diagnostics.PaintOnlyFrames++;
-                Diagnostics.LayoutNodes = _layout.NodeCount;
                 // Render/layout did not run: keep state and entity dependencies that only those phases touch.
                 // Only states touched during the last full frame's layout phase are carried over; states of elements created
                 // in prepaint/paint (list rows scrolled out of view) are dropped, so long paint-only scrolls stay bounded.
                 foreach (var key in _layoutPhaseStateKeys)
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
-                (_renderedState, _nextState) = (_nextState, _renderedState);
-                DropElementStates(_nextState);
-                Diagnostics.ElementStates = _renderedState.Count;
                 _renderedEntities.UnionWith(_nextRenderedEntities);
                 _nextRenderedEntities.Clear();
-                _core.TextSystem.FinishFrame();
-                InputEndFrame();
+                FinishFrame();
             }
             finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
-            FrameCount++;
-            Diagnostics.Frames++;
-            InspectorBeforePlatformDraw();
-            PlatformWindow.Draw(_scene);
-            AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
-            InspectorEndFrame(paintOnly: true);
+            PresentFrame(paintOnly: true);
         });
+    }
+
+    void ResetFrameStacks()
+    {
+        _idStack.Clear(); _offsetStack.Clear(); _maskStack.Clear(); _textStyleStack.Clear(); _opacityStack.Clear(); _viewStack.Clear();
+    }
+
+    void PrepaintAndPaint(AnyElement root, Point origin, App app)
+    {
+        _phase = FramePhase.Prepaint;
+        root.PrepaintAt(origin, this, app);
+        PrepaintDeferredDraws(app);
+        PrepaintPrompt(app);
+        _phase = FramePhase.Paint;
+        SurfacesBeginPaint();
+        root.Paint(this, app);
+        PaintDeferredDraws(app);
+        PaintPrompt(app);
+        SurfacesEndPaint();
+        InspectorPaintOverlay(app);
+        Diagnostics.PaintPasses++;
+        Diagnostics.LayoutNodes = _layout.NodeCount;
+    }
+
+    void FinishFrame()
+    {
+        (_renderedState, _nextState) = (_nextState, _renderedState);
+        DropElementStates(_nextState);
+        Diagnostics.ElementStates = _renderedState.Count;
+        _core.TextSystem.FinishFrame();
+        InputEndFrame();
+    }
+
+    void PresentFrame(bool paintOnly)
+    {
+        FrameCount++;
+        Diagnostics.Frames++;
+        InspectorBeforePlatformDraw();
+        PlatformWindow.Draw(_scene);
+        AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
+        InspectorEndFrame(paintOnly);
     }
 
     // ---------------- layout ----------------
     /// <summary>Requests a layout node with children (GPUI: window.request_layout).</summary>
-    public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx) => _layout.RequestLayout(style, RemSize, children);
+    public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx)
+    {
+        CheckApp(cx);
+        return _layout.RequestLayout(style, RemSize, children);
+    }
     /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
-    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure) => _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
+    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure)
+    {
+        CheckApp(cx);
+        return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
+    }
     /// <summary>
     /// Like RequestMeasuredLayout, with a reuse key (Gpx extension). Equal keys (Equals) in consecutive frames promise equal measure
     /// results for equal constraints; when the whole layout tree of a full frame matches the previous frame (styles, children,
@@ -473,10 +481,15 @@ public sealed partial class Window
     /// must then get what measure would have computed some other way (Text reshapes in prepaint). Without a key the frame
     /// always runs layout.
     /// </summary>
-    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure, object reuseKey) => _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
+    public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure, object reuseKey)
+    {
+        CheckApp(cx);
+        return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
+    }
     /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
     public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
     {
+        CheckApp(cx);
         if (_rootSpaces is not null) InspectorRootSpace(id, availableSpace);
         _layout.ComputeLayout(id, availableSpace, _scale);
     }
@@ -591,6 +604,7 @@ public sealed partial class Window
     /// <summary>Paints a rounded rectangle with optional border.</summary>
     public void PaintQuad(PaintQuad q)
     {
+        RequirePaintPhase(nameof(PaintQuad));
         _scene.Insert(new Quad
         {
             Bounds = q.Bounds.Scale(_scale),
@@ -609,13 +623,18 @@ public sealed partial class Window
     /// </summary>
     public void PaintPath(PathBuilder path, Background color)
     {
-        if (_phase != FramePhase.Paint)
-            throw new InvalidOperationException($"Window.PaintPath was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
+        RequirePaintPhase(nameof(PaintPath));
         var src = path.Vertices;
         if (src.Count < 3) return;
         Span<PathVertex> buf = src.Count <= 1024 ? stackalloc PathVertex[src.Count] : new PathVertex[src.Count];
         for (int i = 0; i < src.Count; i++) buf[i] = new PathVertex(new Point(src[i].Xy.X * _scale, src[i].Xy.Y * _scale), src[i].St);
         _scene.Insert(new PathPrimitive { ContentMask = DeviceMask, Color = Fade(color) }, buf);
+    }
+
+    void RequirePaintPhase(string operation)
+    {
+        if (_phase != FramePhase.Paint)
+            throw new InvalidOperationException($"Window.{operation} was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
     }
 
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>

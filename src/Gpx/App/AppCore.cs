@@ -130,7 +130,7 @@ internal sealed class AppCore
     public void CheckThread(string what)
     {
         if (_mainThreadId >= 0 && (Environment.CurrentManagedThreadId != _mainThreadId || _detScheduler is { InBackground: true }))
-            throw new InvalidOperationException($"{what} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.Background.Run(...)) and apply its result on the main thread, e.g. await it inside cx.Spawn(async (weak, cx) => ...), whose continuations run on the main thread.");
+            throw new InvalidOperationException($"{what} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.BackgroundExecutor.Run(...)). Await it inside cx.Spawn, then apply the result in a synchronous Update on the main thread.");
     }
 
     public AppCore(IPlatform platform)

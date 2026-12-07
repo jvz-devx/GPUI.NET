@@ -60,9 +60,13 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 
     /// <summary>Mutates the entity. Notifications and events emitted inside are delivered after the outermost update completes.
     /// Updating an entity that is already being updated throws <see cref="EntityAlreadyBorrowedException"/>.</summary>
+    /// <remarks>The callback must be synchronous. The state and context must not escape the callback into an async continuation.
+    /// Await work in <c>Spawn</c>, then call <c>Update</c> again to apply the result.</remarks>
     public void Update(App cx, Action<T, Context<T>> f) => Update<bool>(cx, (t, c) => { f(t, c); return true; });
 
     /// <summary>Mutates the entity and returns a value.</summary>
+    /// <remarks>Do not pass an async callback. The entity lease ends when the callback returns, not when a returned task finishes.
+    /// Await work in <c>Spawn</c> instead, then use a synchronous <c>Update</c> to apply the result.</remarks>
     public R Update<R>(App cx, Func<T, Context<T>, R> f)
     {
         var core = cx.Core;

@@ -81,6 +81,8 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Wraps a callback so it updates this entity when invoked (GPUI: cx.listener). Ignored once released.</summary>
+    /// <remarks>The listener must be synchronous. For async work, start it with <c>Spawn</c> and apply the result in a separate
+    /// synchronous <c>Update</c>; do not retain the state or context across an await.</remarks>
     public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
     {
         var weak = _entity.Downgrade();
