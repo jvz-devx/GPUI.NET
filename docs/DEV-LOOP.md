@@ -184,7 +184,13 @@ lists the components and `--dry-run` shows what it would write.
 
 ## Element inspector (DX10, dev builds only)
 
-`src/Gpx.DevTools` is a dev-only package. An app opts in by importing its targets file after its own PropertyGroups:
+`src/Gpx.DevTools` is a dev-only package. Add the import after your app's `<PropertyGroup>` elements. For a project outside the repository, use the path to the checkout relative to the `.csproj` file. For example, if the project directory and the `GPUI.NET` checkout are siblings:
+
+```xml
+<Import Project="../GPUI.NET/src/Gpx.DevTools/build/Gpx.DevTools.targets" />
+```
+
+Inside the GPUI.NET repository only, `Directory.Build.props` sets `GpxRoot` with a trailing slash, so you can use the short form:
 
 ```xml
 <Import Project="$(GpxRoot)src/Gpx.DevTools/build/Gpx.DevTools.targets" />
