@@ -18,6 +18,7 @@ return TestRunner.Run("Gpx.Input.Tests", args,
     AccessibilityTests.Register,
     ExternalInputTests.Register,
     KeyListenerTests.Register,
+    UnfocusedKeyDispatchTests.Register,
     SecureTextTests.Register,
     RecorderSecureFocusTests.Register,
     C4ParityTests.Register); // lane C4

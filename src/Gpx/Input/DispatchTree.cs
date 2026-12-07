@@ -4,7 +4,9 @@ namespace Gpx;
 
 internal sealed class DispatchNode
 {
+    public const int NoChild = -1, MultipleChildren = -2;
     public int Parent = -1;
+    public int OnlyChild = NoChild;
     public KeyContext? Context;
     public GlobalElementId? ElementId;
     public FocusHandle? Focus;
@@ -18,11 +20,12 @@ internal sealed class DispatchTree
     readonly List<DispatchNode> _nodes = [];
     readonly List<int> _stack = [];
     readonly Dictionary<FocusId, int> _focusable = [];
+    int _unfocusedTarget = -1;
 
     public int Count => _nodes.Count;
     public DispatchNode Node(int id) => _nodes[id];
 
-    public void Clear() { _nodes.Clear(); _stack.Clear(); _focusable.Clear(); }
+    public void Clear() { _nodes.Clear(); _stack.Clear(); _focusable.Clear(); _unfocusedTarget = -1; }
 
     /// <summary>The root node exists implicitly so window-level listeners have a home.</summary>
     void EnsureRoot()
@@ -33,10 +36,18 @@ internal sealed class DispatchTree
     public int PushNode()
     {
         EnsureRoot();
-        int parent = _stack[^1];
-        _nodes.Add(new DispatchNode { Parent = parent });
-        int id = _nodes.Count - 1;
+        int id = AddNode(new DispatchNode { Parent = _stack[^1] });
         _stack.Add(id);
+        return id;
+    }
+
+    int AddNode(DispatchNode node)
+    {
+        int id = _nodes.Count;
+        var parent = _nodes[node.Parent];
+        parent.OnlyChild = parent.OnlyChild == DispatchNode.NoChild ? id : DispatchNode.MultipleChildren;
+        _nodes.Add(node);
+        _unfocusedTarget = -1;
         return id;
     }
 
@@ -100,12 +111,12 @@ internal sealed class DispatchTree
         int start = _nodes.Count, attach = _stack[^1];
         foreach (var n in range)
         {
-            _nodes.Add(new DispatchNode
+            int id = AddNode(new DispatchNode
             {
                 Parent = n.Parent < 0 ? attach : start + n.Parent, Context = n.Context, ElementId = n.ElementId, Focus = n.Focus,
                 KeyListeners = n.KeyListeners, ActionListeners = n.ActionListeners, ModifiersListeners = n.ModifiersListeners,
             });
-            if (n.Focus is { } f) _focusable[f.Id] = _nodes.Count - 1;
+            if (n.Focus is { } f) _focusable[f.Id] = id;
         }
     }
 
@@ -116,12 +127,11 @@ internal sealed class DispatchTree
     /// </summary>
     public int UnfocusedTarget()
     {
+        if (_unfocusedTarget >= 0) return _unfocusedTarget;
         EnsureRoot();
-        var count = new int[_nodes.Count]; var only = new int[_nodes.Count];
-        for (int i = 1; i < _nodes.Count; i++) { int p = _nodes[i].Parent; if (p < 0) continue; count[p]++; only[p] = i; }
-        int n = 0;
-        while (count[n] == 1) n = only[n];
-        return n;
+        int target = 0;
+        while (_nodes[target].OnlyChild >= 0) target = _nodes[target].OnlyChild;
+        return _unfocusedTarget = target;
     }
 
     public int? FocusableNode(FocusId id) => _focusable.TryGetValue(id, out var n) ? n : null;
