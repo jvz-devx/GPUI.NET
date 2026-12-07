@@ -22,5 +22,24 @@ static class ListMeasurementTests
             Assert.Equal(0, state.MeasuredCount);
             Assert.Near(24, state.Estimate());
         });
+        group.Test("remeasure items preserves unrelated heights", () =>
+        {
+            var state = new ListState(10);
+            float changedHeight = 20;
+            var (cx, _) = H.Window((view, window, app) => Ui.List(state, (index, w, c) =>
+                Ui.Div().H(Units.Px(index == 1 ? changedHeight : 20))).SizeFull(), 200, 80);
+            using (cx)
+            {
+                Assert.Near(40, state.BoundsForItem(2)!.Value.Top);
+                changedHeight = 32;
+                state.RemeasureItems(new ItemRange(1, 2));
+                Assert.Null(state.HeightOf(1));
+                Assert.Near(20, state.HeightOf(0)!.Value);
+                Assert.Near(20, state.HeightOf(2)!.Value);
+                cx.RunUntilParked();
+                Assert.Near(32, state.BoundsForItem(1)!.Value.Height);
+                Assert.Near(52, state.BoundsForItem(2)!.Value.Top);
+            }
+        });
     });
 }
