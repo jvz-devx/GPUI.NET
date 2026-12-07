@@ -1,0 +1,20 @@
+{
+  "solution": {
+    "path": "../../Gpx.slnx",
+    "projects": [
+      "examples/CounterTests/CounterTests.csproj",
+      "examples/KitGalleryLinux/KitGalleryLinux.csproj",
+      "examples/WorkbenchLinux/WorkbenchLinux.csproj",
+      "tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj",
+      "tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj",
+      "tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj",
+      "tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj",
+      "tests/Gpx.Linux.Tests/Gpx.Linux.Tests.csproj",
+      "tests/Gpx.Style.Tests/Gpx.Style.Tests.csproj",
+      "tests/Gpx.Testing.Tests/Gpx.Testing.Tests.csproj",
+      "tests/Gpx.Testing.Validation/Gpx.Testing.Validation.csproj",
+      "tests/Gpx.Wgpu.Tests/Gpx.Wgpu.Tests.csproj",
+      "tests/Gpx.Windows.Tests/Gpx.Windows.Tests.csproj"
+    ]
+  }
+}

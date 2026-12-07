@@ -47,6 +47,8 @@ Windows passed native Open and Save acceptance and cancellation in JIT and Nativ
 
 From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
 
+Build the Linux launchers, test projects and their libraries with `dotnet build scripts/gx/linux.slnf`. Run `dotnet run --project examples/CounterTests` for a headless check. The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
+
 | For | Libraries and environment |
 |---|---|
 | Native Wayland | A compositor session with `WAYLAND_DISPLAY`, `libwayland-client.so.0` and `libwayland-cursor.so.0` |

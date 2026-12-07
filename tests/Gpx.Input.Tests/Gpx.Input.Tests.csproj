@@ -2,7 +2,7 @@
   <!-- Input tests: hit testing, focus/tab, actions/keymap, text input editing. Owner: agent C. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
   </PropertyGroup>

@@ -22,7 +22,7 @@
   </ItemDefinitionGroup>
   <Target Name="GpxMacNativeHostCheck" BeforeTargets="PrepareForBuild" Condition="'$(_GpxMacTargetIsOsx)' == 'true' and !$([MSBuild]::IsOSPlatform('OSX'))">
     <Error Condition="!Exists('$(GpxNativeDir)libgpx_native.dylib') or ('$(PublishAot)' == 'true' and !Exists('$(GpxNativeDir)libgpx_native.a'))"
-           Text="$(MSBuildProjectName) targets macOS ('$(RuntimeIdentifier)') on a non-macOS host: the gpx_native shim can only be built on a Mac and no prebuilt copy is in $(GpxNativeDir). Build for this OS instead (-r win-x64 / -r linux-x64)." />
+           Text="$(MSBuildProjectName) targets macOS ('$(RuntimeIdentifier)') on a non-macOS host. Build the shim on a Mac or supply it in $(GpxNativeDir). For portable projects, pass -r linux-x64 or -r win-x64 to the individual .csproj, not the solution. On Linux, build scripts/gx/linux.slnf instead." />
     <Message Importance="high" Text="$(MSBuildProjectName): targets macOS from a non-macOS host; using the prebuilt gpx_native shim in $(GpxNativeDir)." />
   </Target>
   <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(_GpxMacTargetIsOsx)' == 'true'">

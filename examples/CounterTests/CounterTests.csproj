@@ -4,6 +4,7 @@
        Run: ./gx dotnet run with project examples/CounterTests (see docs/QUICKSTART.md step 4). -->
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <RootNamespace>CounterTests</RootNamespace>
     <AssemblyName>CounterTests</AssemblyName>
   </PropertyGroup>
