@@ -1,7 +1,39 @@
 // Shared application state behind every App / Context<T> facade (GPUI: App's fields; gpui/src/app.rs).
 // Effect queue semantics mirror GPUI's flush_effects: notifications, events and release callbacks queued during an
 // update are delivered after the outermost update completes, in FIFO order (callbacks may enqueue more).
+using System.Runtime.ExceptionServices;
+
 namespace Gpx;
+
+internal struct CallbackErrors
+{
+    List<Exception>? _errors;
+
+    public void Add(Exception error) => (_errors ??= []).Add(error);
+
+    public void Run(Action callback)
+    {
+        try { callback(); }
+        catch (Exception error) { Add(error); }
+    }
+
+    public void Throw()
+    {
+        if (_errors is not { } errors) return;
+        if (errors.Count == 1) ExceptionDispatchInfo.Throw(errors[0]);
+        throw new AggregateException(errors);
+    }
+
+    public static void PreservePrimary(Exception primary, Exception cleanup)
+    {
+        if (!ReferenceEquals(primary, cleanup))
+        {
+            const string key = "Gpx.CleanupErrors";
+            if (primary.Data[key] is not List<Exception> errors) primary.Data[key] = errors = [];
+            errors.Add(cleanup);
+        }
+    }
+}
 
 internal sealed class SubEntry
 {
@@ -188,42 +220,53 @@ internal sealed class AppCore
     public int PendingEffectCount => _effects.Count;
 
     // ---------------- entities ----------------
-    public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build) where T : class
+    internal void CheckCanCreate()
     {
-        if (ShutDown) throw new InvalidOperationException("the application has quit");
+        if (Quitting) throw new InvalidOperationException("the application is quitting or has quit");
+    }
+
+    public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build, Window? ownerWindow = null) where T : class
+    {
+        CheckCanCreate();
         CheckThread($"New<{typeof(T).Name}>");
-        if (owner is not null) CheckOwner(owner);
+        if (owner is not null)
+        {
+            CheckOwner(owner);
+            if (owner.Released) throw ReleasedError(owner);
+        }
+        var window = ownerWindow ?? BuildingWindow;
+        if (owner is null && window is { IsClosed: true }) throw new InvalidOperationException("Cannot create an entity for a closed window.");
+        return Batch(() => BuildEntity(owner, window, build));
+    }
+
+    Entity<T> BuildEntity<T>(EntitySlot? owner, Window? window, Func<Context<T>, T> build) where T : class
+    {
         var slot = new EntitySlot(this) { Id = new EntityId(_nextEntityId++), Seq = _seq++, Type = typeof(T) };
         var entity = new Entity<T>(slot);
         slot.Handle = entity;
-        if (owner is not null && !owner.Released) { slot.Owner = owner; (owner.Children ??= new()).Add(slot); }
-        else if (BuildingWindow is { } w) { slot.OwnerWindow = w; w.OwnedEntities.Add(slot); }
+        if (owner is not null) { slot.Owner = owner; (owner.Children ??= new()).Add(slot); }
+        else if (window is not null) { slot.OwnerWindow = window; window.OwnedEntities.Add(slot); }
         _slots[slot.Id] = slot;
         slot.Leased = true;
-        UpdateDepth++;
         try
         {
             var value = build(new Context<T>(this, entity));
+            if (slot.Released) throw ReleasedError(slot);
             slot.Value = value ?? throw new InvalidOperationException($"entity builder for {typeof(T).Name} returned null");
         }
-        catch
+        catch (Exception error)
         {
             slot.Leased = false;
-            ReleaseEntity(slot, runCallbacks: false);
+            try { ReleaseEntity(slot); }
+            catch (Exception cleanup) { CallbackErrors.PreservePrimary(error, cleanup); }
             throw;
         }
-        finally
-        {
-            slot.Leased = false;
-            UpdateDepth--;
-            if (UpdateDepth == 0) FlushEffects();
-        }
+        finally { slot.Leased = false; }
         if (_newObservers.TryGetValue(typeof(T), out var obs) && obs.Count > 0)
         {
-            var window = BuildingWindow ?? DrawingWindow;
+            var observerWindow = window ?? DrawingWindow;
             var value = slot.Value;
-            foreach (var o in obs.ToArray()) _effects.Enqueue(() => { if (!slot.Released) o(value, entity, window, Root); });
-            if (UpdateDepth == 0) FlushEffects();
+            foreach (var o in obs.ToArray()) _effects.Enqueue(() => { if (!slot.Released) o(value, entity, observerWindow, Root); });
         }
         return entity;
     }
@@ -266,11 +309,16 @@ internal sealed class AppCore
 
     /// <summary>Releases slot and everything it owns (reverse creation order). Released immediately (Upgrade → null);
     /// OnRelease/ObserveRelease callbacks run as an effect.</summary>
-    public void ReleaseEntity(EntitySlot slot, bool runCallbacks = true)
+    public void ReleaseEntity(EntitySlot slot)
     {
         CheckOwner(slot);
         CheckThread("Release");
         if (slot.Released) return;
+        Batch(() => ReleaseEntityTree(slot));
+    }
+
+    void ReleaseEntityTree(EntitySlot slot)
+    {
         var order = new List<EntitySlot>();
         Collect(slot, order);
         if (slot.Owner is { } o) o.Children?.Remove(slot);
@@ -278,28 +326,39 @@ internal sealed class AppCore
         foreach (var s in order)
         {
             s.Released = true;
-            s.Scope?.Cancel();
             _slots.Remove(s.Id);
             _observers.Remove(s.Id);
             _eventHandlers.Remove(s.Id);
             _pendingNotify.Remove(s.Id);
             if (_bySubscriber.Remove(s, out var subs)) foreach (var e in subs) e.Active = false;
+            s.Owner = null;
+            s.OwnerWindow = null;
+            s.Children = null;
         }
-        if (!runCallbacks) return;
         foreach (var s in order)
         {
             var callbacks = s.ReleaseCallbacks;
             _releaseObservers.Remove(s.Id, out var observers);
-            if (callbacks is null && observers is null) continue;
             var value = s.Value;
-            if (value is null) continue;
+            s.Value = null;
+            s.ReleaseCallbacks = null;
+            if (value is null || (callbacks is null && observers is null)) continue;
             _effects.Enqueue(() =>
             {
-                if (callbacks is not null) foreach (var cb in callbacks) cb(value, Root);
-                if (observers is not null) foreach (var ob in observers) if (ob.Active) ob.Fn(value, Root);
+                var errors = new CallbackErrors();
+                if (callbacks is not null) foreach (var cb in callbacks) errors.Run(() => cb(value, Root));
+                if (observers is not null) foreach (var ob in observers)
+                {
+                    if (ob.Active) errors.Run(() => ob.Fn(value, Root));
+                    ob.Active = false;
+                }
+                errors.Throw();
             });
         }
-        if (UpdateDepth == 0) FlushEffects();
+        var errors = new CallbackErrors();
+        foreach (var s in order)
+            if (s.Scope is { } scope) errors.Run(scope.Cancel);
+        errors.Throw();
     }
 
     static void Collect(EntitySlot slot, List<EntitySlot> order)
@@ -313,7 +372,9 @@ internal sealed class AppCore
     public void ReleaseAll()
     {
         var all = _slots.Values.Where(s => s.Owner is null || s.Owner.Released).OrderByDescending(s => s.Seq).ToList();
-        foreach (var s in all) ReleaseEntity(s);
+        var errors = new CallbackErrors();
+        foreach (var slot in all) errors.Run(() => ReleaseEntity(slot));
+        errors.Throw();
     }
 
     // ---------------- subscriptions ----------------
@@ -416,26 +477,38 @@ internal sealed class AppCore
     {
         if (_flushing) return;
         _flushing = true;
+        var errors = new CallbackErrors();
         try
         {
             while (_effects.TryDequeue(out var effect))
             {
                 UpdateDepth++;
                 try { effect(); }
+                catch (Exception error) { errors.Add(error); }
                 finally { UpdateDepth--; }
             }
         }
         finally { _flushing = false; }
+        errors.Throw();
     }
 
     /// <summary>Runs f as an outermost operation: effects are flushed afterwards.</summary>
     public R Batch<R>(Func<R> f)
     {
         UpdateDepth++;
+        Exception? primary = null;
         try { return f(); }
-        finally { UpdateDepth--; if (UpdateDepth == 0) FlushEffects(); }
+        catch (Exception error) { primary = error; throw; }
+        finally { FinishUpdate(primary); }
     }
     public void Batch(Action f) => Batch(() => { f(); return 0; });
+
+    internal void FinishUpdate(Exception? primary)
+    {
+        if (--UpdateDepth != 0) return;
+        try { FlushEffects(); }
+        catch (Exception cleanup) when (primary is not null) { CallbackErrors.PreservePrimary(primary, cleanup); }
+    }
 
     // ---------------- globals ----------------
     public void SetGlobal(Type t, object value) { _globals[t] = value; NotifyGlobal(t); }
@@ -465,17 +538,30 @@ internal sealed class AppCore
 
     public void Shutdown()
     {
-        if (ShutDown) return;
+        if (Quitting) return;
         Quitting = true;
-        Batch(() =>
+        var errors = new CallbackErrors();
+        errors.Run(() => Batch(() =>
         {
-            foreach (var cb in QuitCallbacks.ToArray()) cb(Root);
-            foreach (var w in Windows.ToArray()) w.CloseInternal(fromPlatform: false);
-            ReleaseAll();
-        });
+            foreach (var cb in QuitCallbacks.ToArray()) errors.Run(() => cb(Root));
+            QuitCallbacks.Clear();
+            foreach (var w in Windows.ToArray()) errors.Run(() => w.CloseInternal(fromPlatform: false));
+            errors.Run(ReleaseAll);
+        }));
         ShutDown = true;
-        AppScope.Cancel();
+        errors.Run(AppScope.Cancel);
         HotReload.Unregister(this);
+        errors.Throw();
+    }
+
+    public void Quit()
+    {
+        CheckThread("Quit");
+        if (Quitting) return;
+        var errors = new CallbackErrors();
+        errors.Run(Shutdown);
+        errors.Run(Platform.Quit);
+        errors.Throw();
     }
 }
 

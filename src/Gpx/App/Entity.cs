@@ -69,16 +69,17 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
         core.Lease(Slot);
         core.RecordAccess(Slot.Id);
         core.UpdateDepth++;
+        Exception? primary = null;
         try
         {
             var ctx = new Context<T>(core, this);
             return f((T)Slot.Value!, ctx);
         }
+        catch (Exception error) { primary = error; throw; }
         finally
         {
             Slot.Leased = false;
-            core.UpdateDepth--;
-            if (core.UpdateDepth == 0) core.FlushEffects();
+            core.FinishUpdate(primary);
         }
     }
 

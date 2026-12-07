@@ -180,11 +180,7 @@ public partial class App
     // ---------------- platform passthrough ----------------
     /// <summary>Quits: OnQuit callbacks run, windows close, all entities are released (reverse creation order), then the
     /// platform run loop stops.</summary>
-    public void Quit()
-    {
-        Core.Shutdown();
-        Core.Platform.Quit();
-    }
+    public void Quit() => Core.Quit();
     /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
     public void OnQuit(Action<App> f) => Core.QuitCallbacks.Add(f);
     /// <summary>Brings the application to the front.</summary>

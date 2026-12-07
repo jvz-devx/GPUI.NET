@@ -75,6 +75,7 @@ public sealed partial class Window
     internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
     {
         core.CheckThread("OpenWindow");
+        core.CheckCanCreate();
         return core.Batch(() => OpenCore(core, options, build));
     }
 
@@ -95,7 +96,13 @@ public sealed partial class Window
             core.CheckOwner(root.Slot);
             if (!window.IsClosed && root.IsReleased) throw AppCore.ReleasedError(root.Slot);
         }
-        catch { core.BuildingWindow = prev; window.CloseInternal(fromPlatform: false); throw; }
+        catch (Exception error)
+        {
+            core.BuildingWindow = prev;
+            try { window.CloseInternal(fromPlatform: false); }
+            catch (Exception cleanup) { CallbackErrors.PreservePrimary(error, cleanup); }
+            throw;
+        }
         finally { core.BuildingWindow = prev; }
         window._root = root.ToAnyView();
         window.MarkDirty(InvalidationKind.Initial);
@@ -256,22 +263,26 @@ public sealed partial class Window
     {
         if (IsClosed) return;
         IsClosed = true;
+        var errors = new CallbackErrors();
         _nextFrameCallbacks.Clear();
-        ClearCompletedImages();
+        errors.Run(ClearCompletedImages);
         _core.Windows.Remove(this);
-        if (_core.Windows.Count == 0) { _core.TextSystem.ClearRasterCache(); SvgSourceCache.Clear(_core); }
+        if (_core.Windows.Count == 0) { errors.Run(_core.TextSystem.ClearRasterCache); errors.Run(() => SvgSourceCache.Clear(_core)); }
         _scene.Clear(); _lastRoot = null;
-        _core.WindowTabs.RemoveTab(Id);
-        ClosePrompt();
-        for (int i = OwnedEntities.Count - 1; i >= 0; i--)
-            if (i < OwnedEntities.Count) _core.ReleaseEntity(OwnedEntities[i]);
+        errors.Run(() => _core.WindowTabs.RemoveTab(Id));
+        errors.Run(ClosePrompt);
+        var owned = OwnedEntities.ToArray();
+        for (int index = owned.Length - 1; index >= 0; index--)
+            errors.Run(() => _core.ReleaseEntity(owned[index]));
         OwnedEntities.Clear();
-        DropElementStates(_renderedState); DropElementStates(_nextState);
+        errors.Run(() => DropElementStates(_renderedState));
+        errors.Run(() => DropElementStates(_nextState));
         _boundsObservers.Clear(); _activationObservers.Clear(); _appearanceObservers.Clear();
-        SurfacesClose();
-        if (!fromPlatform) PlatformWindow.Close();
-        PlatformWindow.Dispose();
-        if (_openAccepted) _core.OnWindowClosed(this);
+        errors.Run(SurfacesClose);
+        if (!fromPlatform) errors.Run(PlatformWindow.Close);
+        errors.Run(PlatformWindow.Dispose);
+        if (_openAccepted) errors.Run(() => _core.OnWindowClosed(this));
+        errors.Throw();
     }
 
     void OnPlatformRequestFrame(RequestFrameOptions options)

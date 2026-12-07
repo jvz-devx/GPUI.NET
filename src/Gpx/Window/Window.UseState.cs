@@ -21,6 +21,7 @@ public sealed partial class Window
     /// </summary>
     public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<Window, Context<T>, T> init) where T : class
     {
+        CheckApp(cx);
         if (_phase is not (FramePhase.Layout or FramePhase.Prepaint))
             throw new InvalidOperationException($"UseKeyedState<{typeof(T).Name}>(\"{key}\") was called outside rendering. Fix: call it from Render (or an IRenderOnce component's Render), not from an event handler or after the frame.");
         var entity = WithElementId(key, gid => WithElementState<UseStateSlot<T>, Entity<T>>(gid!, (slot, w) =>
@@ -59,7 +60,10 @@ public sealed partial class Window
         List<IDisposable>? disposables = null;
         foreach (var v in dropped.Values) if (v is IDisposable d) (disposables ??= new()).Add(d);
         dropped.Clear();
-        if (disposables is not null) foreach (var d in disposables) d.Dispose();
+        if (disposables is null) return;
+        var errors = new CallbackErrors();
+        foreach (var disposable in disposables) errors.Run(disposable.Dispose);
+        errors.Throw();
     }
 
     internal List<(GlobalElementId, Type)>? BeginStateCapture() { var prev = _stateCapture; _stateCapture = new(); return prev; }
