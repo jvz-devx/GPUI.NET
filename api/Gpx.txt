@@ -403,6 +403,7 @@ Gpx.App
   property public bool ShouldAutoHideScrollbars { get; }
   property public int CachedImageCount { get; }
   property public int EntityCount { get; }
+  property public long? DecodedImageCacheBudget { get; set; }
 Gpx.AppDiagnostics
   decl public readonly struct : System.IEquatable<Gpx.AppDiagnostics>
   ctor public AppDiagnostics(int LiveEntities, int OpenWindows, int ActiveSubscriptions, int PendingEffects, int PendingBackgroundWork)
