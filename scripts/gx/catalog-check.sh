@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 catalog() { "${DOTNET:-dotnet}" run --file scripts/gx.cs -- test --list-suites --host "$1" --group "$2"; }
-portable=$(printf '%s\n' Gpx.Core.Tests Gpx.Input.Tests Gpx.Kit.Tests Gpx.Testing.Tests Gpx.Testing.Validation CounterTests)
+portable=$(printf '%s\n' Gpx.Core.Tests Gpx.Input.Tests Gpx.Kit.Tests Gpx.Testing.Tests Gpx.Testing.Validation Gpx.Style.Managed.Tests Gpx.DevTools.Managed.Tests CounterTests)
 for host in linux windows macos; do
   diff -u <(echo "$portable") <(catalog "$host" portable)
   case "$host" in

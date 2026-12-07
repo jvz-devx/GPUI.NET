@@ -28,6 +28,12 @@ jobs:
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
+      - name: Check suite catalog and shell wrappers
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          mkdir -p test-evidence
+          scripts/gx/catalog-check.sh 2>&1 | tee test-evidence/catalog-check.log
+          TMPDIR="$PWD/test-evidence" scripts/gx/wrapper-check.sh 2>&1 | tee test-evidence/wrapper-check.log
       - name: Upload check logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
