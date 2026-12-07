@@ -139,7 +139,6 @@ internal static class DevLoop
             if (Directory.EnumerateFileSystemEntries(dir).Any())
                 throw new IOException($"Choose an empty --results directory: {dir}");
             var summaries = new List<SuiteResult>();
-            bool ok = true;
             Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
             Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
             Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
@@ -165,9 +164,11 @@ internal static class DevLoop
                     Console.WriteLine($"{name}: exit {rc}, {log}");
                     if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 }
-                summaries.Add(new SuiteResult(name, build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : "fail", rc));
-                ok &= rc == 0;
+                string status = build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : rc == 3 && filter != null ? "no_matches" : "fail";
+                summaries.Add(new SuiteResult(name, status, rc));
             }
+            bool ok = summaries.All(result => result.Status is "pass" or "no_matches") && summaries.Any(result => result.Status == "pass");
+            if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
             await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(ok, list, summaries), SummaryJson.Default.TestSummary));
             return ok ? 0 : 1;
         }

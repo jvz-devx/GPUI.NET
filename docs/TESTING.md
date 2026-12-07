@@ -363,4 +363,6 @@ dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
 
 The driver writes a log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. Pass `--results DIR` to use an empty directory of your choice. `GPX_ARTIFACTS_PATH` redirects MSBuild output. On Windows, `gx.cmd test` uses the same catalog; the macOS `./gx test` and `scripts/dev.sh test` wrappers also use it.
 
+A `--filter` may match tests in just one suite. The summary marks the other suites `no_matches`. The command fails if the filter matches nothing across all selected suites (including with `--list`), or if any build or test fails.
+
 For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.
