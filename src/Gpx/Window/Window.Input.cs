@@ -3,11 +3,17 @@
 // set_cursor_style, handle_input) and gpui/src/key_dispatch.rs. Clean-room implementation.
 namespace Gpx;
 
+internal sealed class MouseListenerList : List<Action<PlatformInput, DispatchPhase, Window, App>>
+{
+    public int Dispatches;
+    public bool Detached;
+}
+
 /// <summary>Per-frame input registrations (GPUI: the input-related parts of Frame).</summary>
 internal sealed class InputFrame
 {
     public readonly List<Hitbox> Hitboxes = [];
-    public readonly List<Action<PlatformInput, DispatchPhase, Window, App>> MouseListeners = [];
+    public MouseListenerList MouseListeners = new();
     public readonly DispatchTree Dispatch = new();
     public readonly TabStopMap TabStops = new();
     public readonly List<InputNodeInfo> Nodes = [];
@@ -32,6 +38,8 @@ public sealed partial class Window
     InputFrame _renderedInput = new();
     InputFrame _nextInput = new();
     HitTest _mouseHitTest = new();
+    HitTest _mouseHitTestScratch = new();
+    readonly Stack<MouseListenerList> _recycledMouseListeners = new();
     bool _hitTestStale;
     bool _inFrame;
     ulong _nextHitboxId = 1;
@@ -125,9 +133,14 @@ public sealed partial class Window
         _nextInput.WindowActive = _windowActive;
         if (_focus is { } f && _nextInput.Dispatch.FocusableNode(f.Id) is not null) _nextInput.Focus = f;
         (_renderedInput, _nextInput) = (_nextInput, _renderedInput);
+        if (_nextInput.MouseListeners.Dispatches > 0)
+        {
+            _nextInput.MouseListeners.Detached = true;
+            _nextInput.MouseListeners = _recycledMouseListeners.TryPop(out var replacement) ? replacement : new();
+        }
         _nextInput.Clear();
         _inFrame = false;
-        _mouseHitTest = HitTest.Compute(_renderedInput.Hitboxes, _mousePosition);
+        _mouseHitTest.Update(_renderedInput.Hitboxes, _mousePosition);
         _hitTestStale = false;
         PlatformWindow.SetInputHandler(_renderedInput.InputHandler);
         ResetCursorStyle(cx);
@@ -144,7 +157,7 @@ public sealed partial class Window
 
     HitTest CurrentHitTest()
     {
-        if (_inFrame && _hitTestStale) { _mouseHitTest = HitTest.Compute(_nextInput.Hitboxes, _mousePosition); _hitTestStale = false; }
+        if (_inFrame && _hitTestStale) { _mouseHitTest.Update(_nextInput.Hitboxes, _mousePosition); _hitTestStale = false; }
         return _mouseHitTest;
     }
 
@@ -425,25 +438,39 @@ public sealed partial class Window
 
     void DispatchMouse(PlatformInput e, App cx)
     {
-        var before = _mouseHitTest;
-        _mouseHitTest = HitTest.Compute(_renderedInput.Hitboxes, _mousePosition);
+        _mouseHitTestScratch.Update(_renderedInput.Hitboxes, _mousePosition);
+        bool hoverChanged = !SameHover(_mouseHitTest, _mouseHitTestScratch);
+        (_mouseHitTest, _mouseHitTestScratch) = (_mouseHitTestScratch, _mouseHitTest);
         _hitTestStale = false;
-        if (!SameHover(before, _mouseHitTest)) Refresh(); // hover styles depend on the hovered set
+        if (hoverChanged) Refresh(); // hover styles depend on the hovered set
 
-        var listeners = _renderedInput.MouseListeners.ToArray();
-        // Capture: back to front (paint order).
-        foreach (var l in listeners)
+        var listeners = _renderedInput.MouseListeners;
+        listeners.Dispatches++;
+        try
         {
-            l(e, DispatchPhase.Capture, this, cx);
-            if (!cx.PropagateEvent) break;
-        }
-        // Bubble: front to back.
-        if (cx.PropagateEvent)
-            for (int i = listeners.Length - 1; i >= 0; i--)
+            // Capture: back to front (paint order).
+            for (int index = 0; index < listeners.Count; index++)
             {
-                listeners[i](e, DispatchPhase.Bubble, this, cx);
+                listeners[index](e, DispatchPhase.Capture, this, cx);
                 if (!cx.PropagateEvent) break;
             }
+            // Bubble: front to back.
+            if (cx.PropagateEvent)
+                for (int index = listeners.Count - 1; index >= 0; index--)
+                {
+                    listeners[index](e, DispatchPhase.Bubble, this, cx);
+                    if (!cx.PropagateEvent) break;
+                }
+        }
+        finally
+        {
+            if (--listeners.Dispatches == 0 && listeners.Detached)
+            {
+                listeners.Clear();
+                listeners.Detached = false;
+                _recycledMouseListeners.Push(listeners);
+            }
+        }
         if (ActiveDrag is not null)
         {
             if (e is MouseMoveEvent) Refresh();                       // preview follows the mouse

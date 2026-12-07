@@ -42,17 +42,23 @@ internal sealed class HitTest
 
     public static HitTest Compute(List<Hitbox> hitboxes, Point position)
     {
-        var t = new HitTest();
+        var result = new HitTest();
+        result.Update(hitboxes, position);
+        return result;
+    }
+
+    public void Update(List<Hitbox> hitboxes, Point position)
+    {
+        Ids.Clear();
         bool hoverSet = false;
         for (int i = hitboxes.Count - 1; i >= 0; i--)
         {
             var h = hitboxes[i];
             if (!h.Bounds.Intersect(h.ContentMask).Contains(position)) continue;
-            t.Ids.Add(h.Id);
-            if (!hoverSet && h.Behavior == HitboxBehavior.BlockMouseExceptScroll) { t.HoverCount = t.Ids.Count; hoverSet = true; }
+            Ids.Add(h.Id);
+            if (!hoverSet && h.Behavior == HitboxBehavior.BlockMouseExceptScroll) { HoverCount = Ids.Count; hoverSet = true; }
             if (h.Behavior == HitboxBehavior.BlockMouse) break;
         }
-        if (!hoverSet) t.HoverCount = t.Ids.Count;
-        return t;
+        if (!hoverSet) HoverCount = Ids.Count;
     }
 }
