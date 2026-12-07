@@ -318,7 +318,8 @@ public sealed partial class UiSession : IDisposable
 
     // ------------------------------------------------------------------------------------------------ run / dispose
 
-    /// <summary>Runs body synchronously on the caller's UI thread. Async-void callbacks are rejected without running.
+    /// <summary>Runs body synchronously on the session's owning UI thread. Await asynchronous setup before calling this method.
+    /// The guard rejects callbacks whose target methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.
     /// On any exception writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
     /// <see cref="UiTestFailedException"/> with the original message, the mode and the artifacts path.</summary>
     public void Run(Action body)
@@ -327,7 +328,7 @@ public sealed partial class UiSession : IDisposable
         {
             foreach (var callback in body.GetInvocationList())
                 if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
-                    throw new ArgumentException("UiSession.Run requires a synchronous UI-thread callback; async void is not supported.", nameof(body));
+                    throw new ArgumentException("UiSession.Run requires a synchronous callback; async void is not supported. Complete async setup before the callback; keep UI work and assertions synchronous on the owning UI thread.", nameof(body));
             body(); _passed = true;
         }
         catch (Exception e)

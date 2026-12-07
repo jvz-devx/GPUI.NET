@@ -39,6 +39,7 @@ public static class TestKitSelfTests
             finally { Console.SetOut(previous); }
             Assert.Equal(1, exit);
             Assert.True(output.ToString().Contains("async void is not supported", StringComparison.Ordinal), output.ToString());
+            Assert.True(output.ToString().Contains("Complete async setup before the callback", StringComparison.Ordinal), output.ToString());
             Assert.False(entered);
         });
         t.Test("Near rejects nonfinite operands and invalid tolerances", () =>

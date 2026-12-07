@@ -11,7 +11,8 @@ public sealed class TestRegistry
     internal readonly List<(string Name, Action Body, string? Skip)> Tests = [];
     string _prefix = "";
     public void Group(string prefix, Action<TestRegistry> body) { var old = _prefix; _prefix = old + prefix + "/"; body(this); _prefix = old; }
-    /// <summary>Registers a synchronous callback that runs on the runner thread. Async-void callbacks fail without running.</summary>
+    /// <summary>Registers a synchronous callback that runs on the runner thread. The runner rejects callbacks whose target
+    /// methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.</summary>
     public void Test(string name, Action body) => Tests.Add((_prefix + name, body, null));
     public void Skip(string name, string reason) => Tests.Add((_prefix + name, () => { }, reason));
 }
@@ -102,7 +103,7 @@ public static class TestRunner
                 {
                     foreach (var callback in body.GetInvocationList())
                         if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
-                            throw new AssertionException("Test callbacks must run synchronously; async void is not supported.");
+                            throw new AssertionException("Test callbacks must run synchronously; async void is not supported. Complete async setup before the callback; keep test work and assertions synchronous on the runner thread.");
                     body(); status = "pass"; pass++;
                 }
                 catch (TestSkippedException e) { status = "skip"; skip++; error = e.Message; }

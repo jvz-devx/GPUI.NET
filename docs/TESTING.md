@@ -172,8 +172,11 @@ a directory (`"login: ok"` → `login-ok-<hash>`; `"login-ok"` stays `login-ok`)
 failure writes them and is rethrown as `UiTestFailedException` with the directory and mode in the message; `ui.WriteArtifacts()` writes
 them on demand.
 
-Call `ui.Run` on the UI thread that owns the session. The callback runs synchronously on that thread.
-Do not pass an `async` lambda or start work that outlives the callback. `Run` rejects async-void callbacks and records that rejection as a failure.
+Await asynchronous setup before entering the callback. Call `ui.Run` on the session's owning UI thread, and keep UI work and
+assertions synchronous on that thread. Do not start work that outlives the callback or block the UI thread waiting for it.
+`Run` checks the target method's metadata for an async state-machine marker and records a failure if it finds one.
+It does not detect async work hidden behind a synchronous callback, including an `asyncAction.Invoke` method group or a lambda
+that calls an `async void` method.
 
 The outcome is only known inside `ui.Run`: `metadata.json` says `"outcome": "passed"` or `"failed"` there. Artifacts written outside
 `Run` (`WriteArtifacts()` or the `Always` policy at dispose) say `"no-failure-observed"` with an `outcomeNote`, even when the test

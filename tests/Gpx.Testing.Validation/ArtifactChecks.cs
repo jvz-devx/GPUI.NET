@@ -32,6 +32,8 @@ static class ArtifactChecks
         var failure = Assert.Throws<UiTestFailedException>(() => bench.Ui.Run(body));
         Assert.False(entered);
         Assert.True(failure.InnerException is ArgumentException && failure.Message.Contains("async void", StringComparison.Ordinal), failure.Message);
+        Assert.True(failure.Message.Contains("Complete async setup before the callback", StringComparison.Ordinal), failure.Message);
+        Assert.True(failure.Message.Contains("owning UI thread", StringComparison.Ordinal), failure.Message);
         var directory = Assert.NotNull(failure.ArtifactsDirectory);
         Assert.Equal(directory, bench.Ui.LastArtifactsDirectory);
         using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "metadata.json")));
