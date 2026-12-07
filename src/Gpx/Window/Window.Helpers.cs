@@ -68,9 +68,14 @@ public sealed partial class Window
     public Entity<V> ReplaceRoot<V>(App cx, Func<Window, Context<V>, V> build) where V : class, IRender<V>
     {
         CheckApp(cx);
-        var view = cx.New<V>(c => build(this, c));
-        _root = view.ToAnyView();
-        Refresh();
-        return view;
+        _core.CheckThread("ReplaceRoot");
+        if (IsClosed) throw new InvalidOperationException("Cannot replace the root of a closed window. Check its handle's IsOpen first.");
+        return _core.Batch(() =>
+        {
+            var view = _core.NewEntity<V>(null, context => build(this, context), ownerWindow: this);
+            _root = view.ToAnyView();
+            Refresh();
+            return view;
+        });
     }
 }
