@@ -24,7 +24,7 @@ public sealed class Context<T> : App where T : class
     public WeakEntity<T> WeakEntity => _entity.Downgrade();
 
     /// <summary>Marks this entity changed: observers run and windows that rendered it redraw.</summary>
-    public void Notify() => Core.Notify(_entity.Id);
+    public void Notify() => Core.Notify(_entity.Slot);
 
     /// <summary>Calls f(this, entity, cx) when entity notifies. Cancelled when either entity is released.</summary>
     public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
@@ -36,6 +36,7 @@ public sealed class Context<T> : App where T : class
     /// <summary>Like Observe, but also passes the window (skipped once the window has closed).</summary>
     public Subscription ObserveIn<U>(Entity<U> entity, Window window, Action<T, Entity<U>, Window, Context<T>> f) where U : class
     {
+        window.CheckApp(this);
         var self = _entity;
         return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased && !window.IsClosed) self.Update(app, (t, c) => f(t, entity, window, c)); });
     }
@@ -53,6 +54,7 @@ public sealed class Context<T> : App where T : class
     /// <summary>Like Subscribe, but also passes the window (skipped once the window has closed).</summary>
     public Subscription SubscribeIn<U, E>(Entity<U> emitter, Window window, Action<T, Entity<U>, E, Window, Context<T>> f) where U : class, IEventEmitter<E>
     {
+        window.CheckApp(this);
         var self = _entity;
         return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
@@ -80,7 +82,7 @@ public sealed class Context<T> : App where T : class
     public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
     {
         var weak = _entity.Downgrade();
-        return (e, window, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c));
+        return (e, window, app) => { window.CheckApp(app); weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c)); };
     }
 
     SpawnScope Scope => _entity.Slot.Scope ??= new SpawnScope(Core.SyncContext);
@@ -123,6 +125,7 @@ public sealed class Context<T> : App where T : class
     /// <summary>Runs f with this entity and the window after the current update (GPUI: defer_in).</summary>
     public void DeferIn(Window window, Action<T, Window, Context<T>> f)
     {
+        window.CheckApp(this);
         var weak = _entity.Downgrade();
         Core.Defer(app => { if (!window.IsClosed) weak.Upgrade()?.Update(app, (t, c) => f(t, window, c)); });
     }
@@ -130,26 +133,35 @@ public sealed class Context<T> : App where T : class
     /// <summary>Runs f before the window's next frame (GPUI: on_next_frame).</summary>
     public void OnNextFrame(Window window, Action<T, Window, Context<T>> f)
     {
+        window.CheckApp(this);
         var weak = _entity.Downgrade();
         window.OnNextFrame((w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c)));
     }
 
     /// <summary>Calls f with the window when this entity is released, if the window is still open (GPUI: on_release_in).</summary>
-    public void OnReleaseIn(Window window, Action<T, Window, App> f) => OnRelease((t, app) => { if (!window.IsClosed) f(t, window, app); });
+    public void OnReleaseIn(Window window, Action<T, Window, App> f)
+    {
+        window.CheckApp(this);
+        OnRelease((t, app) => { if (!window.IsClosed) f(t, window, app); });
+    }
 
     /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
     public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Action<T, U, Window, App> f) where U : class
-        => ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); });
+    {
+        window.CheckApp(this);
+        return ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); });
+    }
 
     /// <summary>Calls f after the window's size or scale factor changed (GPUI: observe_window_bounds).</summary>
-    public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(f));
+    public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(window, f));
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
-    public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(f));
+    public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(window, f));
     /// <summary>Calls f after the window's light/dark appearance changed (GPUI: observe_window_appearance).</summary>
-    public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(f));
+    public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(window, f));
 
-    Action<Window, App> Wrap(Action<T, Window, Context<T>> f)
+    Action<Window, App> Wrap(Window window, Action<T, Window, Context<T>> f)
     {
+        window.CheckApp(this);
         var weak = _entity.Downgrade();
         return (w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c));
     }

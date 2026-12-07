@@ -29,6 +29,7 @@ public sealed partial class Window
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
     public void Focus(FocusHandle handle)
     {
+        CheckFocusOwner(handle);
         if (!_focusEnabled || _focus?.Id == handle.Id) return;
         _focus = handle;
         _focusGeneration++;
@@ -67,15 +68,26 @@ public sealed partial class Window
     /// <summary>Tab stops of the last rendered frame in traversal order.</summary>
     public IReadOnlyList<FocusHandle> TabOrder => _renderedInput.TabStops.Ordered();
 
-    internal bool FocusContains(FocusHandle parent, FocusHandle? child)
-        => child is not null && _renderedInput.Dispatch.FocusContains(parent.Id, child.Id);
+    internal void CheckFocusOwner(FocusHandle handle)
+    {
+        if (handle.AppIdentity is { } identity && !ReferenceEquals(identity, _core.Identity))
+            throw new InvalidOperationException("This focus handle belongs to a different application. Create it from the window's owning app.");
+    }
 
-    internal bool IsFocusRendered(FocusHandle h) => _renderedInput.Dispatch.FocusableNode(h.Id) is not null;
+    internal bool FocusContains(FocusHandle parent, FocusHandle? child)
+    {
+        CheckFocusOwner(parent);
+        return child is not null && _renderedInput.Dispatch.FocusContains(parent.Id, child.Id);
+    }
+
+    internal bool IsFocusRendered(FocusHandle h) { CheckFocusOwner(h); return _renderedInput.Dispatch.FocusableNode(h.Id) is not null; }
 
     /// <summary>Calls listener when the handle or a descendant gains focus (it was not focused before).
     /// Dispose the returned subscription to stop.</summary>
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
     {
+        CheckApp(cx);
+        CheckFocusOwner(handle);
         var l = new FocusListener { Handle = handle, In = true, OnIn = listener };
         _focusListeners.Add(l);
         return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });
@@ -84,6 +96,8 @@ public sealed partial class Window
     /// <summary>Calls listener when the handle or a descendant loses focus (including when the window deactivates).</summary>
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
     {
+        CheckApp(cx);
+        CheckFocusOwner(handle);
         var l = new FocusListener { Handle = handle, In = false, OnOut = listener };
         _focusListeners.Add(l);
         return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });

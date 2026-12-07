@@ -86,7 +86,7 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     public WeakEntity<T> Downgrade() => new(this);
 
     /// <summary>Marks the entity changed: observers run and windows that rendered it redraw (deferred to end of update).</summary>
-    public void Notify(App cx) => cx.Core.Notify(Slot.Id);
+    public void Notify(App cx) => cx.Core.Notify(Slot);
 
     /// <summary>Wraps the entity as an element without rendering it.</summary>
     /// <remarks>
@@ -104,29 +104,37 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 public sealed class WeakEntity<T> where T : class
 {
     readonly WeakReference<Entity<T>> _entity;
-    internal WeakEntity(Entity<T> entity) { Id = entity.Id; _entity = new(entity); }
+    readonly object _identity;
+    internal WeakEntity(Entity<T> entity) { Id = entity.Id; _entity = new(entity); _identity = entity.Slot.Core.Identity; }
     /// <summary>Id of the entity.</summary>
     public EntityId Id { get; }
     /// <summary>The strong handle, or null when the entity was released.</summary>
     public Entity<T>? Upgrade() => _entity.TryGetTarget(out var entity) && !entity.IsReleased ? entity : null;
     /// <summary>Updates the entity; throws <see cref="EntityReleasedException"/> if it was released.</summary>
-    public R Update<R>(App cx, Func<T, Context<T>, R> f) => (Upgrade() ?? throw Released()).Update(cx, f);
+    public R Update<R>(App cx, Func<T, Context<T>, R> f) => RequireLive(cx).Update(cx, f);
     /// <summary>Updates the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
-    public void Update(App cx, Action<T, Context<T>> f) => (Upgrade() ?? throw Released()).Update(cx, f);
+    public void Update(App cx, Action<T, Context<T>> f) => RequireLive(cx).Update(cx, f);
     /// <summary>Updates the entity if it is still alive. Returns false if it was released.</summary>
     public bool TryUpdate(App cx, Action<T, Context<T>> f)
     {
+        cx.Core.CheckEntityIdentity(_identity);
         var e = Upgrade(); if (e is null) return false;
         e.Update(cx, f); return true;
     }
     /// <summary>Reads the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
-    public R Read<R>(App cx, Func<T, App, R> f) => (Upgrade() ?? throw Released()).Read(cx, f);
-    EntityReleasedException Released() => AppCore.ReleasedError(typeof(T), Id);
+    public R Read<R>(App cx, Func<T, App, R> f) => RequireLive(cx).Read(cx, f);
+
+    Entity<T> RequireLive(App cx)
+    {
+        cx.Core.CheckEntityIdentity(_identity);
+        return Upgrade() ?? throw AppCore.ReleasedError(typeof(T), Id);
+    }
 }
 
 /// <summary>Bookkeeping for one entity (owner tree, release callbacks).</summary>
-internal sealed class EntitySlot
+internal sealed class EntitySlot(AppCore core)
 {
+    public readonly AppCore Core = core;
     public EntityId Id;
     public object? Value;
     public AnyEntity? Handle;

@@ -43,7 +43,7 @@ public partial class App
     public void Propagate() => PropagateEvent = true;
 
     /// <summary>Creates a new focus handle (GPUI: cx.focus_handle()).</summary>
-    public FocusHandle FocusHandle() => new Gpx.FocusHandle();
+    public FocusHandle FocusHandle() => new Gpx.FocusHandle(Core.Identity);
 
     /// <summary>Registers an app-level action handler that runs when no element on the focused path handled the action
     /// (and for menu actions with no window). The listener runs in the bubble phase.</summary>

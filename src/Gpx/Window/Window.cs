@@ -36,6 +36,7 @@ public sealed partial class Window
     Size _viewport;
     float _scale;
     bool _paintDirty;
+    bool _openAccepted;
     AnyElement? _lastRoot;
     int _layoutNodeMark;
     Size _layoutViewport;
@@ -74,6 +75,11 @@ public sealed partial class Window
     internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
     {
         core.CheckThread("OpenWindow");
+        return core.Batch(() => OpenCore(core, options, build));
+    }
+
+    static WindowHandle<V> OpenCore<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
+    {
         var pw = core.Platform.OpenWindow(options);
         var window = new Window(core, pw, new WindowId(core.NextWindowId()));
         window._scene.ClearColor = options.BackgroundColor;
@@ -83,14 +89,26 @@ public sealed partial class Window
         var prev = core.BuildingWindow;
         core.BuildingWindow = window;
         Entity<V> root;
-        try { root = core.Batch(() => build(window, core.Root)); }
+        try
+        {
+            root = build(window, core.Root);
+            core.CheckOwner(root.Slot);
+            if (!window.IsClosed && root.IsReleased) throw AppCore.ReleasedError(root.Slot);
+        }
         catch { core.BuildingWindow = prev; window.CloseInternal(fromPlatform: false); throw; }
         finally { core.BuildingWindow = prev; }
         window._root = root.ToAnyView();
         window.MarkDirty(InvalidationKind.Initial);
         var handle = new WindowHandle<V>(window, root);
         window.Handle = handle;
+        window._openAccepted = true;
         return handle;
+    }
+
+    internal void CheckApp(App cx)
+    {
+        if (!ReferenceEquals(_core, cx.Core))
+            throw new InvalidOperationException("This window belongs to a different application. Use the App or Context from the window's owner.");
     }
 
     // ---------------- properties ----------------
@@ -253,7 +271,7 @@ public sealed partial class Window
         SurfacesClose();
         if (!fromPlatform) PlatformWindow.Close();
         PlatformWindow.Dispose();
-        _core.OnWindowClosed(this);
+        if (_openAccepted) _core.OnWindowClosed(this);
     }
 
     void OnPlatformRequestFrame(RequestFrameOptions options)
@@ -749,6 +767,8 @@ public class AnyWindowHandle
     /// <summary>Runs f with the window (GPUI: AnyWindowHandle::update). Throws with a fix if the window closed.</summary>
     public R Update<R>(App cx, Func<Window, App, R> f)
     {
+        Window.CheckApp(cx);
+        cx.Core.CheckThread("Window.Update");
         if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen (or keep the handle only while the window lives, e.g. via cx.OnWindowClosed).");
         return cx.Core.Batch(() => f(Window, cx));
     }
@@ -769,11 +789,16 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
     /// <summary>Updates the root view with access to the window.</summary>
     public R Update<R>(App cx, Func<V, Window, Context<V>, R> f)
     {
+        Window.CheckApp(cx);
         if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen before updating it.");
         return RootView.Update(cx, (v, c) => f(v, Window, c));
     }
     /// <summary>Updates the root view with the window and a context for it.</summary>
     public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });
     /// <summary>Reads the root view.</summary>
-    public V Read(App cx) => RootView.Read(cx);
+    public V Read(App cx)
+    {
+        Window.CheckApp(cx);
+        return RootView.Read(cx);
+    }
 }

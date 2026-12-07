@@ -17,6 +17,8 @@ public sealed partial class Window
     /// Runs after the current event/update completes (like GPUI's deferred dispatch).</summary>
     public void DispatchAction(IAction action, App cx)
     {
+        CheckApp(cx);
+        if (IsClosed) return;
         var focus = _focus;
         bool caused = _inputDepth > 0; // dispatched by an input listener: a replay reproduces it from the input itself
         cx.Defer(app =>
@@ -32,6 +34,9 @@ public sealed partial class Window
 
     internal bool DispatchActionFrom(FocusHandle? from, IAction action, App cx)
     {
+        CheckApp(cx);
+        if (from is not null) CheckFocusOwner(from);
+        if (IsClosed) return false;
         var tree = _renderedInput.Dispatch;
         int node = from is not null && tree.FocusableNode(from.Id) is { } n ? n : tree.UnfocusedTarget();
         RecordAction(action);
@@ -93,6 +98,7 @@ public sealed partial class Window
     /// <summary>True when an action listener for this action type exists on the focused path or at App level.</summary>
     public bool IsActionAvailable(IAction action, App cx)
     {
+        CheckApp(cx);
         var tree = _renderedInput.Dispatch;
         var type = action.GetType();
         return tree.AvailableActionTypes(FocusNode()).Contains(type) || cx.GlobalActionListeners(type).Length > 0
@@ -109,6 +115,7 @@ public sealed partial class Window
     /// <summary>Bindings for the action that are active for the focused element (last = highest precedence).</summary>
     public List<KeyBinding> BindingsForAction(IAction action, App cx)
     {
+        CheckApp(cx);
         var ctx = ContextStack();
         var list = new List<KeyBinding>();
         foreach (var b in cx.Keymap.BindingsForAction(action))

@@ -8,7 +8,11 @@ public sealed partial class Window
     public KeyBinding? HighestPrecedenceBindingForAction(IAction action, App cx) => LastOrNull(BindingsForAction(action, cx));
 
     /// <summary>Bindings for the action whose predicate matches the single key context (GPUI: bindings_for_action_in_context).</summary>
-    public List<KeyBinding> BindingsForActionInContext(IAction action, KeyContext context, App cx) => BindingsMatching(action, [context], cx);
+    public List<KeyBinding> BindingsForActionInContext(IAction action, KeyContext context, App cx)
+    {
+        CheckApp(cx);
+        return BindingsMatching(action, [context], cx);
+    }
 
     /// <summary>The winning binding for the action in the key context, or null (GPUI: highest_precedence_binding_for_action_in_context).</summary>
     public KeyBinding? HighestPrecedenceBindingForActionInContext(IAction action, KeyContext context, App cx) => LastOrNull(BindingsForActionInContext(action, context, cx));
@@ -19,6 +23,8 @@ public sealed partial class Window
     /// </summary>
     public List<KeyBinding> BindingsForActionIn(IAction action, FocusHandle focus, App cx)
     {
+        CheckApp(cx);
+        CheckFocusOwner(focus);
         var tree = _renderedInput.Dispatch;
         if (tree.FocusableNode(focus.Id) is not { } node) return [];
         return BindingsMatching(action, tree.ContextStack(tree.DispatchPath(node)), cx);
@@ -42,15 +48,17 @@ public sealed partial class Window
     /// </summary>
     public Action<E, Window, App> ListenerFor<T, E>(Entity<T> entity, Action<T, E, Window, Context<T>> f) where T : class
     {
+        _core.CheckOwner(entity.Slot);
         var weak = entity.Downgrade();
-        return (e, w, app) => { if (weak.Upgrade() is { } live) live.Update(app, (v, c) => f(v, e, w, c)); };
+        return (e, w, app) => { w.CheckApp(app); if (weak.Upgrade() is { } live) live.Update(app, (v, c) => f(v, e, w, c)); };
     }
 
     /// <summary>A callback that updates entity (GPUI: handler_for). Holds the entity weakly; does nothing once it is released.</summary>
     public Action<Window, App> HandlerFor<T>(Entity<T> entity, Action<T, Window, Context<T>> f) where T : class
     {
+        _core.CheckOwner(entity.Slot);
         var weak = entity.Downgrade();
-        return (w, app) => { if (weak.Upgrade() is { } live) live.Update(app, (v, c) => f(v, w, c)); };
+        return (w, app) => { w.CheckApp(app); if (weak.Upgrade() is { } live) live.Update(app, (v, c) => f(v, w, c)); };
     }
 
     /// <summary>
@@ -59,6 +67,7 @@ public sealed partial class Window
     /// </summary>
     public Entity<V> ReplaceRoot<V>(App cx, Func<Window, Context<V>, V> build) where V : class, IRender<V>
     {
+        CheckApp(cx);
         var view = cx.New<V>(c => build(this, c));
         _root = view.ToAnyView();
         Refresh();

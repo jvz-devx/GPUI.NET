@@ -14,7 +14,7 @@ namespace Gpx.Headless;
 /// </summary>
 public sealed class VisualTestContext
 {
-    internal VisualTestContext(TestAppContext cx, Window window) { Cx = cx; Window = window; }
+    internal VisualTestContext(TestAppContext cx, Window window) { window.CheckApp(cx.App); Cx = cx; Window = window; }
 
     /// <summary>The app-level test context.</summary>
     public TestAppContext Cx { get; }

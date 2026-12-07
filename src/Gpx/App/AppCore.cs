@@ -23,6 +23,7 @@ internal sealed class AppCore
 
     ulong _nextEntityId = 1;
     long _seq;
+    internal readonly object Identity = new();
     readonly Dictionary<EntityId, EntitySlot> _slots = new();
     readonly Queue<Action> _effects = new();
     readonly HashSet<EntityId> _pendingNotify = new();
@@ -191,7 +192,8 @@ internal sealed class AppCore
     {
         if (ShutDown) throw new InvalidOperationException("the application has quit");
         CheckThread($"New<{typeof(T).Name}>");
-        var slot = new EntitySlot { Id = new EntityId(_nextEntityId++), Seq = _seq++, Type = typeof(T) };
+        if (owner is not null) CheckOwner(owner);
+        var slot = new EntitySlot(this) { Id = new EntityId(_nextEntityId++), Seq = _seq++, Type = typeof(T) };
         var entity = new Entity<T>(slot);
         slot.Handle = entity;
         if (owner is not null && !owner.Released) { slot.Owner = owner; (owner.Children ??= new()).Add(slot); }
@@ -228,6 +230,7 @@ internal sealed class AppCore
 
     public void CheckReadable(EntitySlot slot)
     {
+        CheckOwner(slot);
         CheckThread($"Read of {slot.Type?.Name}");
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
@@ -236,6 +239,7 @@ internal sealed class AppCore
 
     public void Lease(EntitySlot slot)
     {
+        CheckOwner(slot);
         CheckThread($"Update of {slot.Type?.Name}");
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
@@ -250,12 +254,22 @@ internal sealed class AppCore
 
     public void RecordAccess(EntityId id) => DrawingWindow?.RecordEntityAccess(id);
 
+    internal void CheckOwner(EntitySlot slot) => CheckEntityIdentity(slot.Core.Identity);
+
+    internal void CheckEntityIdentity(object identity)
+    {
+        if (!ReferenceEquals(identity, Identity))
+            throw new InvalidOperationException("This entity belongs to a different application. Use the App or Context from the entity's owner.");
+    }
+
     public bool IsAlive(EntityId id) => _slots.TryGetValue(id, out var s) && !s.Released;
 
     /// <summary>Releases slot and everything it owns (reverse creation order). Released immediately (Upgrade → null);
     /// OnRelease/ObserveRelease callbacks run as an effect.</summary>
     public void ReleaseEntity(EntitySlot slot, bool runCallbacks = true)
     {
+        CheckOwner(slot);
+        CheckThread("Release");
         if (slot.Released) return;
         var order = new List<EntitySlot>();
         Collect(slot, order);
@@ -318,18 +332,34 @@ internal sealed class AppCore
 
     public Subscription AddObserver(EntitySlot target, EntitySlot? subscriber, Action<App> fn)
     {
+        CheckSubscriptionOwners(target, subscriber);
         if (target.Released) return Subscription.Inactive;
         return new Subscription(Add(_observers, target.Id, subscriber, (_, app) => fn(app)));
     }
     public Subscription AddEventHandler(EntitySlot emitter, EntitySlot? subscriber, Action<object?, App> fn)
     {
+        CheckSubscriptionOwners(emitter, subscriber);
         if (emitter.Released) return Subscription.Inactive;
         return new Subscription(Add(_eventHandlers, emitter.Id, subscriber, fn));
     }
     public Subscription AddReleaseObserver(EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn)
     {
+        CheckSubscriptionOwners(target, subscriber);
         if (target.Released) return Subscription.Inactive;
         return new Subscription(Add(_releaseObservers, target.Id, subscriber, fn));
+    }
+
+    void CheckSubscriptionOwners(EntitySlot target, EntitySlot? subscriber)
+    {
+        CheckOwner(target);
+        if (subscriber is not null) CheckOwner(subscriber);
+        CheckThread("Subscribe");
+    }
+
+    public void Notify(EntitySlot slot)
+    {
+        CheckOwner(slot);
+        Notify(slot.Id);
     }
     public Subscription AddGlobalObserver(Type t, Action<App> fn)
     {

@@ -84,6 +84,7 @@ public sealed class AnyElement : IIntoElement
     /// <summary>Phase 1: request layout for this element and its children.</summary>
     public LayoutId RequestLayout(Window window, App cx)
     {
+        window.CheckApp(cx);
         var id = _element.ElementId;
         if (id is { } eid) window.PushElementId(eid);
         try
@@ -99,6 +100,7 @@ public sealed class AnyElement : IIntoElement
     /// <summary>Phase 2: bounds come from the computed layout plus the window's current element offset.</summary>
     public void Prepaint(Window window, App cx)
     {
+        window.CheckApp(cx);
         if (_phase == Phase.Start)
             throw new InvalidOperationException("AnyElement.Prepaint was called before RequestLayout. Fix: call RequestLayout (or LayoutAsRoot) on this element in the same frame first; custom elements must forward each phase to every child they requested layout for.");
         _bounds = window.LayoutBounds(_layoutId);
@@ -113,6 +115,7 @@ public sealed class AnyElement : IIntoElement
     /// <summary>Phase 3: paint. Each element paint is wrapped in a dispatch node (input/focus tree).</summary>
     public void Paint(Window window, App cx)
     {
+        window.CheckApp(cx);
         if (_phase != Phase.Prepainted)
             throw new InvalidOperationException($"AnyElement.Paint was called in phase {_phase}. Fix: call Prepaint on this element (from your element's Prepaint) before painting it; elements created during paint must be laid out with LayoutAsRoot and prepainted with PrepaintAt first.");
         window.PushDispatchNode();
@@ -138,7 +141,11 @@ public sealed class AnyElement : IIntoElement
     }
 
     /// <summary>Prepaints with the element's layout origin placed at origin (window coordinates).</summary>
-    public void PrepaintAt(Point origin, Window window, App cx) => window.WithAbsoluteElementOffset(origin, () => Prepaint(window, cx));
+    public void PrepaintAt(Point origin, Window window, App cx)
+    {
+        window.CheckApp(cx);
+        window.WithAbsoluteElementOffset(origin, () => Prepaint(window, cx));
+    }
 
     /// <summary>LayoutAsRoot + PrepaintAt.</summary>
     public void PrepaintAsRoot(Point origin, AvailableSize availableSpace, Window window, App cx)
