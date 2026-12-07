@@ -1,23 +1,6 @@
-# Run Workbench
+# Getting started with GPUI.NET
 
-Workbench uses the same C# view and state on Windows, Linux and macOS. The public checkpoint at `010391f` contains all three launchers. The [macOS quickstart](../QUICKSTART.md) includes the earlier clean-checkout verification. [Platform evidence](PLATFORMS.md) records which revisions and build modes ran on each host.
-
-## Windows x64
-
-Install the .NET SDK pinned in `global.json`. Native AOT also needs MSVC build tools. For wgpu on Direct3D 12, fetch the pinned library with `bash native/wgpu/fetch.sh win-x64` from the checkout root. The host needs the Visual C++ 2015–2022 runtime. The validation run fetched the library on the build Mac before copying the checkout to Windows.
-
-From PowerShell on Windows, publish and launch Workbench. Use a separate output directory for each build mode.
-
-```powershell
-dotnet publish examples/WorkbenchWin -c Release -r win-x64 --self-contained -p:PublishAot=false -o out/win-jit
-.\out\win-jit\Workbench.exe
-```
-
-For Native AOT, publish with `-p:PublishAot=true -o out/win-aot`. Run `run.cmd` from either publish directory for the unattended self-test. It writes `workbench-diag.json` there and returns a nonzero exit code if a check fails. The Windows suite passed under JIT and Native AOT on the older GO-2 snapshot. [Windows launcher](../examples/WorkbenchWin) · [Win32 backend](WINDOWS-BACKEND.md).
-
-## Linux x64
-
-### Your first counter
+## Your first counter
 
 Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH`. These commands create two sibling console projects in an empty directory outside the checkout. The test references the app project to use the same `Counter` view without running its launcher. You do not need a display, Vulkan or a wgpu download.
 
@@ -104,7 +87,7 @@ dotnet build CounterApp
 dotnet run --project CounterCheck
 ```
 
-### Workbench on a desktop
+## Workbench on Linux x64
 
 For a larger example, the following commands cross-publish Workbench from an Apple silicon Mac. For a build on Linux itself, see the [Linux launch instructions](../README.md#run-on-linux-x64).
 
@@ -123,7 +106,20 @@ Copy the contents of `out/linux-jit` to the Linux machine. Run the following in 
 
 The evidence command checks the hardware Vulkan adapter and records frames without sending input. Set `GPX_LINUX_BACKEND=wayland` or `x11` to select the backend explicitly. Private snapshots ran Workbench in JIT and Native AOT on native Wayland and XWayland with Intel UHD 630 Vulkan. A clean public checkout at `fc21994` cross-published both Linux JIT examples on macOS. [Linux launcher](../examples/WorkbenchLinux), [Wayland backend](WAYLAND-BACKEND.md), [X11 backend](LINUX-BACKEND.md).
 
-## macOS on Apple silicon
+## Workbench on Windows x64
+
+Install the SDK pinned in `global.json` and the Visual C++ 2015–2022 runtime. Native AOT also needs MSVC build tools. For wgpu on Direct3D 12, fetch the pinned library with `bash native/wgpu/fetch.sh win-x64` from the checkout root.
+
+From PowerShell on Windows, publish and launch Workbench:
+
+```powershell
+dotnet publish examples/WorkbenchWin -c Release -r win-x64 --self-contained -p:PublishAot=false -o out/win-jit
+.\out\win-jit\Workbench.exe
+```
+
+For Native AOT, publish with `-p:PublishAot=true -o out/win-aot`. Run `run.cmd` from either publish directory for the unattended self-test. It writes `workbench-diag.json` there and returns a nonzero exit code if a check fails. [Windows launcher](../examples/WorkbenchWin) · [Win32 backend](WINDOWS-BACKEND.md).
+
+## Workbench on macOS
 
 Install Xcode with the Metal Toolchain component and keep at least 30 GiB free for bootstrap. From the checkout root, build and launch Workbench with AppKit and wgpu on Metal.
 

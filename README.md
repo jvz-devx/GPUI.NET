@@ -45,7 +45,7 @@ Windows passed native Open and Save acceptance and cancellation in JIT and Nativ
 
 ## Run on Linux x64
 
-Start with [Your first counter](docs/QUICKSTART.md#your-first-counter) to create a Linux app in an empty directory and test mouse and keyboard input without opening a window or fetching a GPU library.
+Start with [Your first counter](docs/GETTING-STARTED.md#your-first-counter) to create a Linux app in an empty directory and test mouse and keyboard input without opening a window or fetching a GPU library.
 
 On Linux x64 with Nix flakes enabled, run `nix develop` at the checkout root.
 It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, without downloading a GPU renderer.
