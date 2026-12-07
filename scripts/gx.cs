@@ -12,6 +12,7 @@ return await DevLoop.Run(args);
 
 internal static class DevLoop
 {
+    const string ManagedSolution = "scripts/gx/managed.slnx";
     const string WgpuTag = "v29.0.1.1";
     const string WindowsWgpuHash = "7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132";
     static readonly string Root = Directory.GetCurrentDirectory();
@@ -29,6 +30,11 @@ internal static class DevLoop
         {
             if (!File.Exists("Gpx.slnx")) throw new ArgumentException("Run the command from the GPUI.NET checkout root.");
             string command = args.FirstOrDefault() ?? "help";
+            if (command == "api-projects" && args.Length == 1)
+            {
+                foreach (string project in PublicApiProjects()) Console.WriteLine(project);
+                return 0;
+            }
             if (command == "run-suite" && args.Length >= 2)
             {
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
@@ -180,15 +186,17 @@ internal static class DevLoop
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
     }
 
+    static IEnumerable<string> PublicApiProjects() =>
+        XDocument.Load(ManagedSolution).Root!.Elements("Folder").Single(folder => (string?)folder.Attribute("Name") == "/Public API/")
+            .Elements("Project").Select(project => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ManagedSolution)!, (string)project.Attribute("Path")!)));
+
     static async Task<int> CheckPullRequest()
     {
-        const string solution = "scripts/gx/managed.slnx";
-        var build = await Execute(["build", solution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", CheckBuildWorkers, .. SharedBuildFlags]);
+        var build = await Execute(["build", ManagedSolution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", CheckBuildWorkers, .. SharedBuildFlags]);
         if (build.Code != 0) return build.Code;
 
         static string AssemblyPath(string name) => Path.Combine(Artifacts, "bin", name, "release", name + ".dll");
-        var publicProjects = XDocument.Load(solution).Root!.Elements("Folder").Single(folder => (string?)folder.Attribute("Name") == "/Public API/");
-        var names = publicProjects.Elements("Project").Select(project => Path.GetFileNameWithoutExtension((string)project.Attribute("Path")!)).ToArray();
+        var names = PublicApiProjects().Select(project => Path.GetFileNameWithoutExtension(project)).ToArray();
         var orphans = Directory.GetFiles("api", "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray();
         if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
         var api = await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)]);

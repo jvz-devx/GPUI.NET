@@ -10,7 +10,7 @@
 #
 # Sources (Release builds only; Debug assemblies differ: #if DEBUG members):
 #   --feed DIR  (default artifacts/packages) lib/net11.0/<Id>.dll of every Gpx*.nupkg in the feed: exactly what pack.sh shipped.
-#   --build     Release build of src/<Name>/<Name>.csproj for every api/<Name>.txt, into artifacts/apicheck/ (no pack needed).
+#   --build     Release build of src/<Name>/<Name>.csproj listed under /Public API/ in scripts/gx/managed.slnx, into artifacts/apicheck/ (no pack needed).
 # --baselines   baseline folder (default api/; another folder is for testing the check itself)
 # --update      write the current surface to api/*.txt instead of failing. The api/*.txt diff IS the review: accept it only after
 #               reading it (git diff -- api/).
@@ -38,7 +38,7 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 LANE="${GPX_AGENT:-N2}"
 REPORT="${REPORT:-$ROOT/results/$LANE/api-check-$STAMP}"
 mkdir -p "$REPORT" "$BASE"
-WORK="$ROOT/artifacts/apicheck"
+WORK="${GPX_ARTIFACTS_PATH:-$ROOT/artifacts}/apicheck"
 LOG="$REPORT/api-check.log"; : > "$LOG"
 note() { echo "[api-check] $*" | tee -a "$LOG" >&2; }
 
@@ -63,8 +63,11 @@ if [ "$MODE" = feed ]; then
   done
   note "source: feed $FEED (${#DLLS[@]} packages)"
 else
+  projects="$(cd "$ROOT" && "$DOTNET_ROOT/dotnet" run --file scripts/gx.cs -- api-projects 2>> "$LOG")" \
+    || { note "public project inventory FAILED (see $LOG)"; exit 2; }
+  [ -n "$projects" ] || { note "public project inventory is empty"; exit 2; }
   projs=()
-  for b in "$BASE"/*.txt; do n="$(basename "$b" .txt)"; projs+=("$ROOT/src/$n/$n.csproj"); done
+  while IFS= read -r project; do projs+=("$project"); done <<< "$projects"
   mkdir -p "$WORK"
   SLNX="$WORK/Gpx.ApiCheck.slnx"
   { echo "<Solution>"; for p in "${projs[@]}"; do echo "  <Project Path=\"$p\" />"; done; echo "</Solution>"; } > "$SLNX"
