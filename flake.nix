@@ -28,10 +28,19 @@
         libx11 libxi libxrandr libxcursor wayland vulkan-loader librsvg cairo libwebp
         stdenv.cc.cc.lib
       ];
+      fontsConf = pkgs.makeFontsConf {
+        fontDirectories = with pkgs; [
+          dejavu_fonts
+          noto-fonts-cjk-sans
+          noto-fonts-cjk-serif
+          noto-fonts-color-emoji
+        ];
+      };
     in {
       devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [ sdk pkgs.clang pkgs.lld ];
+        packages = [ sdk pkgs.clang pkgs.lld pkgs.dbus pkgs.python3 ];
         DOTNET_ROOT = "${sdk}/share/dotnet";
+        FONTCONFIG_FILE = "${fontsConf}";
         shellHook = ''
           export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath libs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         '';
