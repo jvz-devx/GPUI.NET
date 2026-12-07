@@ -51,7 +51,13 @@ public sealed class ListState
     /// <summary>True while a Bottom-aligned list is scrolled to its end and follows appended items.</summary>
     public bool IsFollowingTail => _followTail;
 
-    void Changed() => Window?.RefreshPaint();
+    internal readonly PaintInput PaintInput = new();
+
+    void Changed()
+    {
+        PaintInput.Invalidate();
+        Window?.RefreshTrackedPaint(scroll: true);
+    }
 
     /// <summary>Replaces all items with count unmeasured ones and scrolls to the start (or end for Bottom) (GPUI: reset).</summary>
     public void Reset(int count)
@@ -191,6 +197,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         st.Items.Clear();
         var list = _list;
         list.Window = window;
+        window.TrackPaintInput(list.PaintInput);
         list.ItemBounds.Clear();
         var style0 = st.Style ?? new Style();
         float rem = window.RemSize;

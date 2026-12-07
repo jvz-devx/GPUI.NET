@@ -23,10 +23,24 @@ public sealed partial class Window
         public Dictionary<EntityId, (ulong Notify, ulong Animation)>? Reads;
         public List<AccessCapture>? Children;
         List<ElementPath>? _paths;
+        Dictionary<PaintInput, ulong>? _paintInputs;
         ulong _checkedFrame, _checkedRevision;
         bool _valid;
 
         public void AddPath(ElementPath path) => (_paths ??= new()).Add(path);
+
+        public void TrackPaintInput(PaintInput input) => (_paintInputs ??= new()).TryAdd(input, input.Version);
+
+        public bool PaintInputsAreCurrent()
+        {
+            if (_paintInputs is { } inputs)
+                foreach (var (input, version) in inputs)
+                    if (input.Version != version) return false;
+            if (Children is { } children)
+                foreach (var child in children)
+                    if (!child.PaintInputsAreCurrent()) return false;
+            return true;
+        }
 
         public bool IsValid(Window window)
         {
@@ -188,6 +202,8 @@ public sealed partial class Window
         if (_accessScope.Capture is { } parent) (parent.Children ??= new()).Add(capture);
     }
 
+    internal void TrackPaintInput(PaintInput input) => _accessScope.Capture?.TrackPaintInput(input);
+
     internal void RetainAccess(AccessCapture capture)
     {
         AttachAccess(capture);
@@ -203,7 +219,7 @@ public sealed partial class Window
 /// view or an entity it depends on was notified, when its bounds, content mask, text style or opacity change, or after
 /// Window.Refresh(). Otherwise, on a cache hit, the subtree is replayed (Window.CachedViewReplay): the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
-/// its layout, prepaint and paint do not run. Where replay is not possible (paint-only frames, after RefreshPaint, inspector
+/// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint, inspector
 /// on, deferred draws or surfaces in the subtree) the kept element tree is laid out and painted again instead.
 /// </summary>
 internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement style) : Element<bool, AnyElement?> where T : class
@@ -264,13 +280,16 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 AnyElement element;
                 if (w.IsViewCacheValid && st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
                     && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
-                    && st.RenderAccess.IsValid(w) && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
+                    && st.RenderAccess.IsValid(w) && st.RenderAccess.PaintInputsAreCurrent()
+                    && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
                 {
                     w.CountCachedView(hit: true);
                     w.RetainAccess(st.RenderAccess);
                     cx.Core.TextSystem.RetainLines(st.RenderLines);
                     _state = st;
-                    if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec && w.CanReplayRecord(paintRec))
+                    if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
+                        && w.CanReplayPrepaint(pre) && w.CanReplayRecord(paintRec)
+                        && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
                     {
                         // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint).
                         w.RetainAccess(st.PrepaintAccess);

@@ -179,7 +179,7 @@ public sealed class SurfaceSource : IDisposable
         bool changed = Promote();
         lock (_gate) { if (_nativeGen > _nativeNotified) { _nativeNotified = _nativeGen; changed = true; } }
         if (!changed) return;
-        foreach (var window in _windows.Keys.ToArray()) window.RefreshPaint();
+        foreach (var window in _windows.Keys.ToArray()) window.RefreshTrackedPaint();
     }
 
     /// <summary>The GPU target created by <see cref="TryCreateNativeTarget"/> (null when none or after it was released).</summary>

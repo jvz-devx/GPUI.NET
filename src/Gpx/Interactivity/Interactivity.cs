@@ -182,6 +182,7 @@ public sealed partial class Interactivity
                          Action<Style, Point, Hitbox?, Window, App> f)
     {
         _contentSize = contentSize;
+        if (GroupHoverStyle is not null || GroupDragOverStyles.Count != 0) window.TrackGroupHover();
         WithState(id, window, state =>
         {
             var style = ComputeStyleInternal(null, state, window, cx);

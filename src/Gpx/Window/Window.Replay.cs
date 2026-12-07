@@ -9,14 +9,25 @@ internal sealed class PrepaintBuffer(int start)
 
 internal readonly record struct PrepaintMark(PrepaintRecord Record, PrepaintRecord? Parent, int Deferred);
 
+internal sealed class PaintInput
+{
+    public ulong Version { get; private set; }
+    public void Invalidate() => Version++;
+}
+
 internal sealed class PrepaintRecord(PrepaintBuffer buffer, int start)
 {
     public PrepaintBuffer Buffer = buffer;
     public int Start = start, Count;
     public bool Replayable;
+    public bool UsesGroupHover;
     List<PrepaintRecord>? _children;
 
-    public void AddChild(PrepaintRecord child) => (_children ??= new()).Add(child);
+    public void AddChild(PrepaintRecord child)
+    {
+        (_children ??= new()).Add(child);
+        UsesGroupHover |= child.UsesGroupHover;
+    }
 
     public void Rebase(PrepaintBuffer buffer, int offset)
     {
@@ -82,6 +93,7 @@ public sealed partial class Window
 {
     static readonly AccessibilityAction[] ReplayActions = Enum.GetValues<AccessibilityAction>();
     bool _paintRequested, _replayAllowed;
+    bool _scrollPaintRequested, _scrollPaint;
     int _surfacePaints;
     PrepaintRecord? _activePrepaintRecord;
     PaintRecord? _activePaintRecord;
@@ -90,7 +102,7 @@ public sealed partial class Window
     /// Cached-view replay (default on): on a cache hit, a cached view copies the scene primitives, hitboxes, mouse listeners,
     /// cursors, dispatch nodes and tab stops its subtree registered when it was last painted, without layout, prepaint or paint
     /// of the subtree (GPUI: reuse_prepaint/reuse_paint). Off: a cache hit still skips Render but lays out and paints the kept
-    /// element tree. Replay is skipped automatically in paint-only frames, after RefreshPaint, while an inspector or input-node
+    /// element tree. Replay is skipped automatically after an explicit RefreshPaint, while an inspector or input-node
     /// collection is on, and for subtrees that defer draws or paint surfaces. With accessibility on, the subtree's accessibility
     /// nodes, actions and focus are replayed too.
     /// </summary>
@@ -100,8 +112,39 @@ public sealed partial class Window
 
     internal bool CanReplayCachedViews => CachedViewReplay && _replayAllowed && Inspector is null && !_collectInputNodes;
 
-    void ReplayBeginFullFrame() { _replayAllowed = !_paintRequested; _paintRequested = false; }
-    void ReplayBeginPaintOnlyFrame() { _replayAllowed = false; _paintRequested = false; }
+    void ReplayBeginFrame()
+    {
+        _replayAllowed = !_paintRequested;
+        _scrollPaint = _scrollPaintRequested;
+        _paintRequested = _scrollPaintRequested = false;
+    }
+
+    internal void RefreshTrackedPaint(bool scroll = false)
+    {
+        if (IsClosed) return;
+        _scrollPaintRequested |= scroll;
+        NoteInvalidation();
+        if (_reasons is not null) Invalidated(InvalidationKind.RefreshPaint);
+        if (_dirty || _paintDirty) return;
+        _paintDirty = true;
+        PlatformWindow.RequestFrame();
+    }
+
+    internal void TrackGroupHover()
+    {
+        if (_activePrepaintRecord is { } record) record.UsesGroupHover = true;
+    }
+
+    internal bool CanReplayPrepaint(PrepaintRecord record)
+    {
+        if (!_scrollPaint) return true;
+        if (record.UsesGroupHover) return false;
+        var buffer = record.Buffer;
+        int start = record.Start - buffer.Start, end = start + record.Count;
+        for (int index = start; index < end; index++)
+            if (buffer.Hitboxes[index].VisibleBounds.Contains(_mousePosition)) return false;
+        return true;
+    }
     void ClearReplayCaptures() { _activePrepaintRecord = null; _activePaintRecord = null; }
 
     internal PrepaintMark MarkPrepaint()

@@ -433,7 +433,7 @@ public sealed partial class Window
                 _scale = PlatformWindow.ScaleFactor;
                 InputBeginFrame();
                 if (IsClosed || _root is not { } rootView) return;
-                ReplayBeginFullFrame();
+                ReplayBeginFrame();
                 ViewsBeginFrame(paintOnly: false);
                 _scene.Clear();
                 _scene.ScaleFactor = _scale;
@@ -497,7 +497,7 @@ public sealed partial class Window
                 _paintDirty = false;
                 InputBeginFrame();
                 if (IsClosed) return;
-                ReplayBeginPaintOnlyFrame();
+                ReplayBeginFrame();
                 ViewsBeginFrame(paintOnly: true);
                 _scene.Clear();
                 _layout.Truncate(_layoutNodeMark);

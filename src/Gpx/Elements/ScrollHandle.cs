@@ -6,20 +6,33 @@ namespace Gpx;
 public sealed partial class ScrollHandle
 {
     Point _offset;
+    readonly PaintInput _paintInput = new();
     /// <summary>Current scroll offset (≤ 0 on each axis when scrolled).</summary>
     public Point Offset
     {
-        get => _offset;
+        get { Window?.TrackPaintInput(_paintInput); return _offset; }
         set
         {
             var v = ClampOffset(value);
             if (v == _offset) return;
             _offset = v;
-            Window?.RefreshPaint();
+            RefreshScroll();
         }
     }
     /// <summary>Sets the offset without scheduling a frame (used by elements during prepaint).</summary>
-    public void SetOffsetDuringPrepaint(Point offset) => _offset = ClampOffset(offset);
+    public void SetOffsetDuringPrepaint(Point offset)
+    {
+        var clamped = ClampOffset(offset);
+        if (_offset == clamped) return;
+        _offset = clamped;
+        _paintInput.Invalidate();
+    }
+
+    internal void RefreshScroll()
+    {
+        _paintInput.Invalidate();
+        Window?.RefreshTrackedPaint(scroll: true);
+    }
 
     /// <summary>Window that last laid out the scroll container; offset changes schedule a paint-only frame there.</summary>
     public Window? Window { get; set; }
@@ -38,7 +51,7 @@ public sealed partial class ScrollHandle
     }
 
     /// <summary>Records layout results (called by elements during prepaint) and re-clamps the offset.</summary>
-    public void SetLayout(Bounds bounds, Size contentSize) { Bounds = bounds; ContentSize = contentSize; _offset = ClampOffset(_offset); }
+    public void SetLayout(Bounds bounds, Size contentSize) { Bounds = bounds; ContentSize = contentSize; SetOffsetDuringPrepaint(_offset); }
 
     /// <summary>Scrolls by a pixel delta (positive Y delta moves content down, like a wheel delta), clamped.</summary>
     public void ScrollBy(Point delta) => Offset = _offset + delta;

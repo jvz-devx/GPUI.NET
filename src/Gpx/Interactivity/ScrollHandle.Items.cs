@@ -35,7 +35,7 @@ public sealed partial class ScrollHandle
     }
 
     /// <summary>At the next frame, scrolls the minimum distance that makes child ix fully visible (no-op if it already is).</summary>
-    public void ScrollToItem(int ix) { _scrollToItem = ix; Window?.RefreshPaint(); }
+    public void ScrollToItem(int ix) { _scrollToItem = ix; RefreshScroll(); }
 
     /// <summary>At the next frame, scrolls to the end after layout (use after appending content, e.g. a chat log).</summary>
     public void ScrollToBottomAfterLayout() { _scrollToBottomPending = true; Window?.Refresh(); }
