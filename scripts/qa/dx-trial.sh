@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # scripts/qa/dx-trial.sh <dest-dir>
-# DX reproducibility: ./gx export of this checkout to <dest-dir>, then the documented quickstart (docs/QUICKSTART.md, macOS arm64)
+# DX reproducibility: ./gx export of this checkout to <dest-dir>, then the macOS steps in docs/GETTING-STARTED.md
 # run from it with a minimal environment (env -i: HOME, USER, TMPDIR, PATH=/usr/bin:/bin:/usr/sbin:/sbin, LANG), timing every step:
 #   1 bootstrap (pinned SDK download + SHA-512, wgpu-native fetch, restore, build Counter; --no-run)
 #   2 doctor --no-probe
 #   3 first window: Counter exe, background window (GPX_BACKGROUND=1, not activated), Metal renderer, until GPX_FIRST_PRESENT
 #   4 same with the app's default renderer (wgpu), 30 s limit (wgpu may get no drawable for a covered window: recorded, not hidden)
-#   5 "make your own app": examples/Hello/{Hello.csproj,Program.cs} extracted verbatim from QUICKSTART.md §3, ./gx run Hello
+#   5 "make your own app": examples/Hello/{Hello.csproj,Program.cs} extracted verbatim from "Write a macOS app", ./gx run Hello
 #     (background window, metal) until first frame
 #   6 headless test: ./gx dotnet run --project examples/CounterTests (through the lock)
 #   7 ./gx publish Hello (Native AOT, fails on IL/AOT warnings)   8 ./gx package Hello (.app + DMG)
@@ -61,8 +61,8 @@ if [ -n "$cexe" ]; then
   first_frame 4-counter-first-frame-default 30 default "$dst/scripts/locked.sh" "$cexe"
 fi
 mkdir -p "$dst/examples/Hello"
-awk '/^`examples\/Hello\/Hello.csproj`:/{f=1;next} f&&/^```xml/{p=1;next} p&&/^```/{exit} p' "$dst/docs/QUICKSTART.md" > "$dst/examples/Hello/Hello.csproj"
-awk '/^`examples\/Hello\/Program.cs`:/{f=1;next} f&&/^```csharp/{p=1;next} p&&/^```/{exit} p' "$dst/docs/QUICKSTART.md" > "$dst/examples/Hello/Program.cs"
+awk '/^`examples\/Hello\/Hello.csproj`:/{f=1;next} f&&/^```xml/{p=1;next} p&&/^```/{exit} p' "$dst/docs/GETTING-STARTED.md" > "$dst/examples/Hello/Hello.csproj"
+awk '/^`examples\/Hello\/Program.cs`:/{f=1;next} f&&/^```csharp/{p=1;next} p&&/^```/{exit} p' "$dst/docs/GETTING-STARTED.md" > "$dst/examples/Hello/Program.cs"
 cp "$dst/examples/Hello/Hello.csproj" "$dst/examples/Hello/Program.cs" "$OUT/" 2>/dev/null
 first_frame 5-hello-run-first-frame-metal 600 metal ./gx run Hello
 run_step 6-countertests 900 ./scripts/locked.sh ./gx dotnet run --project examples/CounterTests || true
