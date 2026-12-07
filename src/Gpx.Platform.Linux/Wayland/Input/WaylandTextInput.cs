@@ -19,9 +19,12 @@ internal interface ITextInputWire
 
 internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTracker serials, ITextInputWire wire, Action? resetCompose = null)
 {
+    const int MaxSurroundingBytes = 4000;
+
     nint _surface;
-    bool _enabled, _secure;
-    uint _serial;
+    bool _secure;
+    uint _serial, _enableSerial;
+    IPlatformInputHandler? _handler;
     string? _preedit, _commit;
     int _begin, _end;
     uint _before, _after;
@@ -30,6 +33,23 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
     internal bool IsComposing { get; private set; }
 
     IWaylandInputTarget? Target => _surface != 0 ? host.TryFindTarget(_surface) : null;
+
+    static IPlatformInputHandler? FindHandler(IWaylandInputTarget? target) =>
+        target is { IsBlockedByModal: false, InputHandler: { AcceptsTextInput: true } handler }
+        && handler is not PlatformInputHandler { IsCurrentFocus: false } ? handler : null;
+
+    static bool SameField(IPlatformInputHandler? first, IPlatformInputHandler? second) =>
+        ReferenceEquals(first, second) || (first is PlatformInputHandler left && second is PlatformInputHandler right
+            && left.FocusIdentity == right.FocusIdentity);
+
+    IPlatformInputHandler? CurrentHandler(uint enableSerial)
+    {
+        if (_handler is null || _enableSerial != enableSerial) return null;
+        var target = Target;
+        var handler = FindHandler(target);
+        return handler is not null && SameField(_handler, handler)
+            && _secure == (target!.IsFocusedInputSecure || handler.IsSecure) ? handler : null;
+    }
 
     internal void Enter(nint surface)
     {
@@ -41,21 +61,26 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
     internal void Refresh()
     {
         var target = Target;
-        if (target is not { IsBlockedByModal: false, InputHandler: { AcceptsTextInput: true } handler })
+        var handler = FindHandler(target);
+        bool secure = handler is not null && (target!.IsFocusedInputSecure || handler.IsSecure);
+        if (_handler is not null && (!SameField(_handler, handler) || _secure != secure))
         {
-            if (_enabled) Disable();
-            return;
+            Disable();
+            if (_handler is not null) return;
+            target = Target;
+            handler = FindHandler(target);
+            secure = handler is not null && (target!.IsFocusedInputSecure || handler.IsSecure);
         }
-        bool secure = target.IsFocusedInputSecure || handler.IsSecure;
-        bool enable = !_enabled || _secure != secure;
+        if (handler is null) return;
+        bool enable = _handler is null;
+        _handler = handler;
         if (enable)
         {
-            if (_enabled) Disable();
+            _enableSerial = unchecked(_serial + 1);
             wire.Enable();
             // text-input-v3: hidden_text = 0x40, sensitive_data = 0x80, password = 8.
             wire.ContentType(secure ? 0xc0u : 0, secure ? 8u : 0);
             _secure = secure;
-            _enabled = true;
         }
         var selection = handler.SelectedTextRange(false);
         bool changed = false;
@@ -77,21 +102,50 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
     {
         var range = selection.Range;
         // Limit the UTF-16 window before encoding. The protocol allows at most 4000 UTF-8 bytes.
-        if (range.Start < 0 || range.Length is < 0 or > 4000) return false;
-        int pad = (4000 - range.Length) / 2;
+        if (range.Start < 0 || range.Length is < 0 or > MaxSurroundingBytes) return false;
+        int pad = (MaxSurroundingBytes - range.Length) / 2;
         var request = new Utf16Range(Math.Max(0, range.Start - pad), (int)Math.Min(int.MaxValue, (long)range.End + pad));
         string? text = handler.TextForRange(request, out var actual);
-        if (text == null || text.Contains('\0') || actual.Start > range.Start || (long)range.End - actual.Start > text.Length) return false;
+        if (text == null || actual.Start > range.Start || (long)range.End - actual.Start > text.Length) return false;
         int start = range.Start - actual.Start, end = range.End - actual.Start;
+        if (text.Contains('\0')) return false;
         int selectedBytes = Encoding.UTF8.GetByteCount(text.AsSpan(start, end - start));
-        if (selectedBytes > 4000) return false;
-        int sideBudget = (4000 - selectedBytes) / 2;
+        if (selectedBytes > MaxSurroundingBytes) return false;
+        int sideBudget = (MaxSurroundingBytes - selectedBytes) / 2;
         int left = start - UnitsWithinBytes(text.AsSpan(0, start), (uint)sideBudget, true);
         int right = end + UnitsWithinBytes(text.AsSpan(end), (uint)sideBudget, false);
         var slice = text[left..right];
         int a = Encoding.UTF8.GetByteCount(text.AsSpan(left, start - left));
         int b = a + selectedBytes;
-        var next = (Text: slice, Cursor: selection.Reversed ? a : b, Anchor: selection.Reversed ? b : a);
+        return SendSurrounding(slice, selection.Reversed ? a : b, selection.Reversed ? b : a);
+    }
+
+    bool SetSurroundingWithoutRange(IPlatformInputHandler handler, Utf16Range omitted)
+    {
+        if (omitted.Start < 0 || omitted.End < omitted.Start) return false;
+        const int SideBudget = MaxSurroundingBytes / 2;
+        var leftRequest = new Utf16Range(Math.Max(0, omitted.Start - SideBudget), omitted.Start);
+        var rightRequest = new Utf16Range(omitted.End, (int)Math.Min(int.MaxValue, (long)omitted.End + SideBudget));
+        var leftRange = leftRequest;
+        string? prefix = leftRequest.Length == 0 ? "" : handler.TextForRange(leftRequest, out leftRange);
+        string? suffix = handler.TextForRange(rightRequest, out var rightRange);
+        if (suffix is null && rightRange == new Utf16Range(omitted.End, omitted.End)) suffix = "";
+        if (prefix is null || suffix is null || leftRange.Start < 0 || rightRange.Start < 0) return false;
+        int leftEnd = omitted.Start - leftRange.Start, rightStart = omitted.End - rightRange.Start;
+        if ((uint)leftEnd > (uint)prefix.Length || (uint)rightStart > (uint)suffix.Length) return false;
+
+        var left = prefix.AsSpan(0, leftEnd);
+        var right = suffix.AsSpan(rightStart);
+        left = left[^UnitsWithinBytes(left, SideBudget, true)..];
+        right = right[..UnitsWithinBytes(right, SideBudget, false)];
+        if (left.Contains('\0') || right.Contains('\0')) return false;
+        int offset = Encoding.UTF8.GetByteCount(left);
+        return SendSurrounding(string.Concat(left, right), offset, offset);
+    }
+
+    bool SendSurrounding(string text, int cursor, int anchor)
+    {
+        var next = (Text: text, Cursor: cursor, Anchor: anchor);
         if (_surrounding == next) return false;
         wire.SurroundingText(next.Text, next.Cursor, next.Anchor);
         _surrounding = next;
@@ -101,40 +155,40 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
     internal void Leave(nint surface)
     {
         if (_surface != surface) return;
-        if (_enabled) Disable();
-        else ResetPending();
         _surface = 0;
+        if (_handler is not null) Disable();
     }
 
     internal void Close() => Leave(_surface);
 
-    void Disable()
+    void Disable(bool keepPreedit = false)
     {
-        wire.Disable();
-        CommitState();
-        Clear();
-    }
-
-    void Clear()
-    {
-        _enabled = false;
+        var handler = _handler!;
+        bool hadPreedit = IsComposing;
+        _handler = null;
         _rectangle = null;
         _surrounding = null;
         IsComposing = false;
         ResetPending();
-        Target?.InputHandler?.UnmarkText();
+        wire.Disable();
+        CommitState();
+        if (hadPreedit && handler.MarkedTextRange() is { } mark)
+        {
+            if (keepPreedit) handler.UnmarkText();
+            else handler.ReplaceTextInRange(mark, "");
+        }
     }
 
     internal void ResetOnPointerPress()
     {
         if (!IsComposing) return;
-        Disable();
+        Disable(keepPreedit: true);
         Refresh();
     }
 
     internal void UpdateCursorRectangle(Bounds bounds)
     {
-        if (_enabled && SetRectangle(bounds)) CommitState();
+        if (_handler is not null && SetRectangle(bounds)) CommitState();
     }
 
     bool SetRectangle(Bounds bounds)
@@ -147,74 +201,112 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
         return true;
     }
 
-    internal void Preedit(string? text, int begin, int end) { if (!_enabled) return; _preedit = text; _begin = begin; _end = end; }
-    internal void CommitString(string? text) { if (_enabled) _commit = text; }
-    internal void DeleteSurrounding(uint before, uint after) { if (!_enabled) return; _before = before; _after = after; }
+    internal void Preedit(string? text, int begin, int end) { if (_handler is null) return; _preedit = text; _begin = begin; _end = end; }
+    internal void CommitString(string? text) { if (_handler is not null) _commit = text; }
+    internal void DeleteSurrounding(uint before, uint after) { if (_handler is null) return; _before = before; _after = after; }
 
     internal void Done(uint serial)
     {
         serials.Update(WaylandSerialKind.InputMethod, serial, _surface);
-        var target = Target;
         var commit = _commit;
         var preedit = _preedit;
         var (begin, end, before, after) = (_begin, _end, _before, _after);
         ResetPending();
-        if (!_enabled || target is not { IsBlockedByModal: false, InputHandler: { AcceptsTextInput: true } h }) return;
+        uint enableSerial = _enableSerial;
+        if (_handler is null || unchecked((int)(serial - enableSerial)) < 0) return;
+        if (CurrentHandler(enableSerial) is not { } handler) { Refresh(); return; }
 
-        if (!string.IsNullOrEmpty(preedit) || commit != null) resetCompose?.Invoke();
-        if (IsComposing && h.MarkedTextRange() is {} oldMark) h.ReplaceTextInRange(oldMark, "");
-        IsComposing = false;
-        Utf16Range? remainingSelection = null;
-        if ((before != 0 || after != 0) && h.SelectedTextRange(false) is {} selection)
-            remainingSelection = Delete(h, selection.Range, before, after);
+        bool hasPreedit = !string.IsNullOrEmpty(preedit);
+        if (hasPreedit || commit != null) resetCompose?.Invoke();
+        var mark = IsComposing ? handler.MarkedTextRange() : null;
+        if (mark is null) IsComposing = false;
+        var replacement = mark;
+        if (before != 0 || after != 0)
+        {
+            if (mark is { } marked) replacement = IncludeSurrounding(handler, marked, before, after);
+            else if (handler.SelectedTextRange(false) is { } selection)
+                replacement = Delete(handler, selection.Range, before, after, enableSerial);
+        }
+        if (CurrentHandler(enableSerial) is not { } currentHandler) return;
+        handler = currentHandler;
         if (commit is not null)
         {
-            bool insert = true;
+            IsComposing = false;
             if (commit.Length == 1 && char.IsAscii(commit[0]) && !char.IsControl(commit[0]))
-            {
-                string key = commit == " " ? "space" : commit.ToLowerInvariant();
-                var result = target.DispatchInput(new KeyDownEvent(new Keystroke(default, key, commit)));
-                insert = result.Propagate && !result.DefaultPrevented;
-            }
-            if (insert && Target?.InputHandler == h) h.ReplaceTextInRange(remainingSelection, commit);
-            remainingSelection = null;
+                CommitAscii(handler, commit, replacement, mark.HasValue, enableSerial);
+            else handler.ReplaceTextInRange(replacement, commit);
+            replacement = null;
         }
-        if (Target?.InputHandler != h) return;
+        else if (!hasPreedit)
+        {
+            IsComposing = false;
+            if (mark is not null) handler.ReplaceTextInRange(replacement, "");
+        }
+        if (CurrentHandler(enableSerial) is not { } afterEdit) return;
         // Surrounding text excludes the preedit. A stale done still applies editor edits but cannot update compositor state.
-        if (serial == _serial && !_secure && !target.IsFocusedInputSecure && !h.IsSecure && h.SelectedTextRange(false) is {} current
-            && SetSurrounding(h, current)) CommitState();
-        if (!string.IsNullOrEmpty(preedit))
+        if (serial == _serial && !_secure)
+        {
+            bool changed = IsComposing && replacement is { } omit
+                ? SetSurroundingWithoutRange(afterEdit, omit)
+                : afterEdit.SelectedTextRange(false) is { } current && SetSurrounding(afterEdit, current);
+            if (changed) CommitState();
+        }
+        if (preedit is { Length: > 0 } && CurrentHandler(enableSerial) is { } afterSurrounding)
         {
             Utf16Range? range = null;
             if (begin >= 0 && end >= 0)
                 range = new(UnitsWithinBytes(preedit, (uint)Math.Min(begin, end), false),
                     UnitsWithinBytes(preedit, (uint)Math.Max(begin, end), false));
-            h.ReplaceAndMarkTextInRange(remainingSelection, preedit, range);
             IsComposing = true;
+            afterSurrounding.ReplaceAndMarkTextInRange(replacement, preedit, range);
         }
+    }
+
+    void CommitAscii(IPlatformInputHandler handler, string text, Utf16Range? replacement, bool hadMark, uint enableSerial)
+    {
+        CompositionCommit? composition = hadMark ? new() : null;
+        if (composition is not null)
+        {
+            composition.Replace(handler, replacement, "", removing: true);
+            replacement = null;
+        }
+        var selection = replacement.HasValue ? handler.SelectedTextRange(false) : null;
+        if (Target is not { } target || CurrentHandler(enableSerial) is null) return;
+        string key = text == " " ? "space" : text.ToLowerInvariant();
+        var result = target.DispatchInput(new KeyDownEvent(new Keystroke(default, key, text)));
+        if (!result.Propagate || result.DefaultPrevented || CurrentHandler(enableSerial) is not { } current) return;
+        if (composition is not null) composition.Replace(current, null, text, removing: false);
+        else current.ReplaceTextInRange(replacement.HasValue && selection == current.SelectedTextRange(false) ? replacement : null, text);
     }
 
     void ResetPending() { _preedit = _commit = null; _before = _after = 0; }
 
-    static Utf16Range? Delete(IPlatformInputHandler h, Utf16Range selected, uint before, uint after)
+    static Utf16Range IncludeSurrounding(IPlatformInputHandler handler, Utf16Range selected, uint before, uint after)
     {
         // The compositor only has the bounded UTF-8 window published by set_surrounding_text.
-        before = Math.Min(before, 4000);
-        after = Math.Min(after, 4000);
-        // Delete outside the selection, right first so left-hand indices remain valid.
+        before = Math.Min(before, MaxSurroundingBytes);
+        after = Math.Min(after, MaxSurroundingBytes);
         var left = new Utf16Range((int)Math.Max(0, (long)selected.Start - before), selected.Start);
         var right = new Utf16Range(selected.End, (int)Math.Min(int.MaxValue, (long)selected.End + after));
-        int l = h.TextForRange(left, out var a) is {} prefix && a.End == selected.Start
+        int leftUnits = handler.TextForRange(left, out var leftRange) is {} prefix && leftRange.End == selected.Start
             ? UnitsWithinBytes(prefix, before, true) : 0;
-        int r = h.TextForRange(right, out var b) is {} suffix && b.Start == selected.End
+        int rightUnits = handler.TextForRange(right, out var rightRange) is {} suffix && rightRange.Start == selected.End
             ? UnitsWithinBytes(suffix, after, false) : 0;
-        if (selected.IsEmpty && (l != 0 || r != 0))
-            h.ReplaceTextInRange(new(selected.Start - l, selected.End + r), "");
+        return new(selected.Start - leftUnits, selected.End + rightUnits);
+    }
+
+    Utf16Range? Delete(IPlatformInputHandler handler, Utf16Range selected, uint before, uint after, uint enableSerial)
+    {
+        var expanded = IncludeSurrounding(handler, selected, before, after);
+        if (expanded == selected || CurrentHandler(enableSerial) is not { } current) return null;
+        if (selected.IsEmpty)
+            current.ReplaceTextInRange(expanded, "");
         else
         {
-            if (r != 0) h.ReplaceTextInRange(new(selected.End, selected.End + r), "");
-            if (l != 0) h.ReplaceTextInRange(new(selected.Start - l, selected.Start), "");
-            if (l != 0 || r != 0) return new(selected.Start - l, selected.End - l);
+            if (expanded.End != selected.End) current.ReplaceTextInRange(new(selected.End, expanded.End), "");
+            if (expanded.Start != selected.Start && CurrentHandler(enableSerial) is { } afterRight)
+                afterRight.ReplaceTextInRange(new(expanded.Start, selected.Start), "");
+            return new(expanded.Start, selected.End - (selected.Start - expanded.Start));
         }
         return null;
     }

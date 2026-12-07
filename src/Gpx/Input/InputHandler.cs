@@ -105,7 +105,11 @@ public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds)
 /// window and app (GPUI: PlatformInputHandler). Exceptions are caught so they never cross into native code.</summary>
 internal sealed class PlatformInputHandler(Window window, IElementInputHandler handler, App cx, FocusHandle focus) : IPlatformInputHandler
 {
+    readonly long _focusGeneration = window.FocusGeneration;
+
     public IElementInputHandler Handler => handler;
+    internal bool IsCurrentFocus => window.FocusGeneration == _focusGeneration;
+    internal (Window Window, FocusId Focus, long Generation) FocusIdentity => (window, focus.Id, _focusGeneration);
 
     /// <summary>The element handler's own answer (no window lookup).</summary>
     internal bool HandlerIsSecure => Guard(() => handler.IsSecure(window, cx), false);

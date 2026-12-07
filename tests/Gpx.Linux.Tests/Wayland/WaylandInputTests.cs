@@ -194,6 +194,7 @@ internal static unsafe partial class WaylandInputTests
     sealed class Wire : ITextInputWire
     {
         public List<string> Calls = [];
+        public uint Serial => (uint)Calls.Count(call => call == "commit");
         public void Enable() => Calls.Add("enable");
         public void Disable() => Calls.Add("disable");
         public void ContentType(uint hints, uint purpose) => Calls.Add($"content {hints} {purpose}");
@@ -264,17 +265,19 @@ internal static unsafe partial class WaylandInputTests
         ime.Done(2);
         Assert.Equal("az",host.Text);
         ime.Enter(1);
-        ime.Done(3);
+        uint enableSerial = wire.Serial;
+        ime.Done(enableSerial);
         Assert.Equal("az", host.Text);
         Assert.Equal(0, WaylandTextInput.UnitsWithinBytes("😀", 3, false));
 
         host.Text = "x😀選漢y";
         host.Selection = new(3,4);
         ime.Refresh();
+        Assert.True(wire.Serial > enableSerial);
         var before = wire.Calls.Count;
         ime.DeleteSurrounding(4,3);
         ime.CommitString("新");
-        ime.Done(uint.MaxValue);
+        ime.Done(enableSerial);
         Assert.Equal("x新y", host.Text);
         Assert.Equal(before, wire.Calls.Count, "stale done applies edits but sends no new context");
     }
