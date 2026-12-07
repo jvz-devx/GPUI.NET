@@ -1619,7 +1619,10 @@ Gpx.IPlatform
   property public virtual Gpx.WindowAppearance Appearance { get; }
   property public virtual System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public virtual System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
+  property public virtual bool RequiresRecordingConsent { get; }
   property public virtual bool ShouldAutoHideScrollbars { get; }
+  property public virtual bool ThrottlesFramesByDefault { get; }
+  property public virtual bool UsesDesktopQuitPolicy { get; }
 Gpx.IPlatformAccessibility
   decl public interface
   event public abstract System.Action<Gpx.AccessibilityTree> TreeChanged
@@ -1736,6 +1739,9 @@ Gpx.IPresentGatedRenderer
   event public abstract System.Action<string> FallbackRequested
   property public abstract System.Func<string> PresentPrecondition { get; set; }
   property public abstract string PresentBlockedReason { get; }
+Gpx.IPresentationResult
+  decl public interface
+  property public abstract bool LastDrawPresented { get; }
 Gpx.IRender<T>
   decl public interface where T : class
   method public abstract Gpx.IIntoElement Render(Gpx.Window window, Gpx.Context<T> cx)
@@ -1764,6 +1770,9 @@ Gpx.ISurfaceHost
   decl public interface
   method public abstract void DestroySurface(Gpx.SurfaceId id)
   method public abstract void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
+Gpx.ISurfaceTransparency
+  decl public interface
+  method public abstract void RequestTransparency(bool transparent)
 Gpx.IWindowInspector
   decl public interface
   method public abstract void OnFrame(Gpx.Window window, Gpx.FrameReport report)
@@ -2124,6 +2133,7 @@ Gpx.KeyBinding
   decl public sealed class
   ctor public KeyBinding(string keystrokes, Gpx.IAction action, string context = null)
   ctor public KeyBinding(string keystrokes, Gpx.IAction action, string context, bool secondaryIsPlatform)
+  method public Gpx.KeySequenceMatch Classify(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> typed)
   method public bool? Match(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> typed)
   method public override string ToString()
   property public Gpx.IAction Action { get; }
@@ -2266,6 +2276,11 @@ Gpx.KeyDownEvent
   method public void Deconstruct(out Gpx.Keystroke Keystroke, out bool IsHeld)
   property public Gpx.Keystroke Keystroke { get; init; }
   property public bool IsHeld { get; init; }
+Gpx.KeySequenceMatch
+  decl public enum : int
+  value Complete = 2
+  value None = 0
+  value Partial = 1
 Gpx.KeyUpEvent
   decl public sealed class : Gpx.PlatformInput, System.IEquatable<Gpx.KeyUpEvent>
   ctor public KeyUpEvent(Gpx.Keystroke Keystroke)

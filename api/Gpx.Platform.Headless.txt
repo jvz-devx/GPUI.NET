@@ -109,7 +109,10 @@ Gpx.Headless.HeadlessPlatform
   property public System.Func<byte[], Gpx.IntSize, Gpx.RgbaImage> SvgRasterizer { get; set; }
   property public System.Func<string, string, string> NewPathPromptResponder { get; set; }
   property public bool IsQuit { get; }
+  property public bool RequiresRecordingConsent { get; }
   property public bool ShouldAutoHideScrollbars { get; set; }
+  property public bool ThrottlesFramesByDefault { get; }
+  property public bool UsesDesktopQuitPolicy { get; }
   property public float DefaultScaleFactor { get; set; }
   property public int ActivateCount { get; }
   property public int SvgRasterizations { get; }

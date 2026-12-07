@@ -54,7 +54,7 @@ Gpx.Renderer.Wgpu.WgpuFrameTiming
   property public ulong? GpuDoneUptimeNs { get; init; }
   property public ulong? PresentCallUptimeNs { get; init; }
 Gpx.Renderer.Wgpu.WgpuRenderer
-  decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPresentGatedRenderer, Gpx.IRenderer, Gpx.ISurfaceHost, System.IDisposable
+  decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPresentGatedRenderer, Gpx.IPresentationResult, Gpx.IRenderer, Gpx.ISurfaceHost, Gpx.ISurfaceTransparency, System.IDisposable
   event public System.Action<string> FallbackRequested
   method public Gpx.Renderer.Wgpu.WgpuSurfaceTarget CreateSurfaceTarget(Gpx.SurfaceId id, Gpx.IntSize devicePixels)
   method public Gpx.RgbaImage Capture()
@@ -66,6 +66,7 @@ Gpx.Renderer.Wgpu.WgpuRenderer
   method public void DestroySurface(Gpx.SurfaceId id)
   method public void Dispose()
   method public void Draw(Gpx.Scene scene)
+  method public void RequestTransparency(bool transparent)
   method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
   method public void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
   property public Gpx.IPlatformAtlas Atlas { get; }
@@ -82,6 +83,7 @@ Gpx.Renderer.Wgpu.WgpuRenderer
   property public bool GpuTimingSupported { get; }
   property public bool HasPendingPresent { get; }
   property public bool IsOffscreen { get; }
+  property public bool LastDrawPresented { get; }
   property public bool ReadBackPresentedFrames { get; set; }
   property public double LastCpuMs { get; }
   property public double LastSyncPresentWaitMs { get; }
