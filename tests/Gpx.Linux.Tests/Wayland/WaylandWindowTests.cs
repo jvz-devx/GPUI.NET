@@ -179,7 +179,7 @@ internal static class WaylandWindowTests
     });
 
     [SupportedOSPlatform("linux")]
-    static void WithServer(Action<MockWaylandServer, WaylandConnection, LinuxDispatcher> test)
+    internal static void WithServer(Action<MockWaylandServer, WaylandConnection, LinuxDispatcher> test, string renderer = "software")
     {
         int baseline = WaylandDispatch.ActiveHandleCount;
         var dispatchErrors = new List<Exception>();
@@ -198,7 +198,7 @@ internal static class WaylandWindowTests
         server.Start();
         try
         {
-            Environment.SetEnvironmentVariable("GPX_RENDERER", "software");
+            Environment.SetEnvironmentVariable("GPX_RENDERER", renderer);
             WaylandDispatch.OnException = (_, e) => dispatchErrors.Add(e);
             using var connection = WaylandConnection.ConnectToFd(server.TakeClientFd());
             using var dispatcher = new LinuxDispatcher();
@@ -227,7 +227,7 @@ internal static class WaylandWindowTests
     [SupportedOSPlatform("linux")]
     static void Sync(WaylandConnection connection) => Assert.True(connection.Roundtrip() >= 0);
     [SupportedOSPlatform("linux")]
-    static void Configure(MockWaylandServer server, WaylandWindow window, int w, int h, params uint[] states)
+    internal static void Configure(MockWaylandServer server, WaylandWindow window, int w, int h, params uint[] states)
     {
         if (window.XdgToplevelProxy is {} top)
             server.SendEvent(top.ObjectId, (ushort)XdgToplevelEvt.Configure, args =>

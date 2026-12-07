@@ -1,6 +1,5 @@
 using System.Runtime.Versioning;
 using Gpx.Headless;
-using Gpx.Renderer.Wgpu;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.Wayland.Input;
 using Gpx.Platform.Linux.Wayland.Core;
@@ -284,8 +283,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
             _renderer!.Draw(scene);
             success = _renderer switch
             {
-                WaylandSoftwareRenderer sw => sw.DidPresent,
-                WgpuRenderer wgpu => wgpu.LastDrawPresented,
+                IPresentationResult result => result.LastDrawPresented,
                 IPresentGatedRenderer gpu => gpu.PresentBlockedReason == null,
                 _ => true
             };

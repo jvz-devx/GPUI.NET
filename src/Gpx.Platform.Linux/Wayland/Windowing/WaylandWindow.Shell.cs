@@ -1,4 +1,3 @@
-using Gpx.Renderer.Wgpu;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
 using static Gpx.Platform.Linux.Wayland.Interop.WlArgument;
@@ -208,8 +207,7 @@ internal sealed unsafe partial class WaylandWindow
                 region.MarshalVoid(WlRegionOp.Add, [FromInt(0), FromInt(0), FromInt(LogicalWidth), FromInt(LogicalHeight)]);
             }
             _surface.MarshalVoid(WlSurfaceOp.SetOpaqueRegion, [FromObject(region?.Handle ?? 0)]);
-            if (_renderer is WgpuRenderer gpu) gpu.SetWaylandAlpha(!IsOpaque);
-            if (_renderer is WaylandSoftwareRenderer sw) sw.Opaque = IsOpaque;
+            if (_renderer is ISurfaceTransparency surface) surface.RequestTransparency(!IsOpaque);
         }
         finally { region?.MarshalDestroy(WlRegionOp.Destroy); }
     }

@@ -15,7 +15,7 @@ namespace Gpx.Renderer.Wgpu;
 /// a 256-byte-row-aligned buffer (wgpuCommandEncoderCopyTextureToBuffer) and converts to straight-alpha RGBA8.
 /// Frame structure mirrors gpui's renderers (gpui_macos metal_renderer.rs draw → batches → per-kind draw calls); code is original.
 /// </summary>
-public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer
+public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer, IPresentationResult, ISurfaceTransparency
 {
     readonly WgpuContext _ctx;
     readonly WgpuAtlas _atlas;
@@ -205,12 +205,14 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     };
 
     bool _waylandAlpha, _alphaSelectionDirty;
-    internal bool LastDrawPresented { get; private set; }
+    /// <inheritdoc/>
+    public bool LastDrawPresented { get; private set; }
 
-    internal void SetWaylandAlpha(bool required)
+    /// <inheritdoc/>
+    public void RequestTransparency(bool transparent)
     {
-        if (_platformSurface.Kind != SurfaceKind.WaylandSurface || _waylandAlpha == required) return;
-        _waylandAlpha = required;
+        if (_platformSurface.Kind != SurfaceKind.WaylandSurface || _waylandAlpha == transparent) return;
+        _waylandAlpha = transparent;
         _alphaSelectionDirty = true;
         _needsConfigure = true;
     }

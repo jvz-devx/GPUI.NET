@@ -28,6 +28,7 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     SystemTests.Register, X2Tests.Register, // lane L4
     WaylandCoreTests.Register, // lane WL1
     WaylandWindowTests.Register, // lane WL2
+    WaylandRendererContractTests.Register,
     WaylandInputTests.Register, // lane WL3
     WaylandIntegrationTests.Register);
 if (OperatingSystem.IsLinux())

@@ -46,6 +46,20 @@ public interface IRenderer : IDisposable
     RgbaImage? Capture();
 }
 
+/// <summary>Reports the outcome of a draw to a native surface.</summary>
+public interface IPresentationResult
+{
+    /// <summary>Read immediately after Draw. False if no frame was presented, including a skipped or deferred draw.</summary>
+    bool LastDrawPresented { get; }
+}
+
+/// <summary>Accepts changes to how the compositor should treat the surface's alpha channel.</summary>
+public interface ISurfaceTransparency
+{
+    /// <summary>Requests per-pixel alpha when true, or opaque presentation when false, if the surface supports it.</summary>
+    void RequestTransparency(bool transparent);
+}
+
 /// <summary>Creates renderers. Registered by renderer packages (e.g. Gpx.Renderer.Wgpu) and consulted by platforms when opening windows.</summary>
 public interface IRendererFactory
 {

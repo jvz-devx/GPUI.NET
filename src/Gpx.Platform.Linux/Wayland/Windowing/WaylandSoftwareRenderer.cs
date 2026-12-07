@@ -42,7 +42,7 @@ internal sealed class WaylandBufferSlots
 }
 
 [SupportedOSPlatform("linux")]
-internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm, string? reason) : IRenderer
+internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm, string? reason) : IRenderer, IPresentationResult, ISurfaceTransparency
 {
     readonly HeadlessAtlas _atlas = new();
     Buffers? _buffers;
@@ -50,7 +50,8 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
     IntSize _size;
     bool _disposed;
     internal bool Opaque { get; set; }
-    internal bool DidPresent { get; private set; }
+    public void RequestTransparency(bool transparent) => Opaque = !transparent;
+    public bool LastDrawPresented { get; private set; }
     public RendererInfo Info { get; } = new("software-wayland", "None", "CPU: Gpx SoftwareRaster", "Cpu", true,
         reason is null ? "wl_shm" : $"wl_shm ({reason})");
     public IPlatformAtlas Atlas => _atlas;
@@ -60,7 +61,7 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
     public void Draw(Scene scene)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        DidPresent = false;
+        LastDrawPresented = false;
         if (_buffers == null || _buffers.Size != _size || _buffers.Opaque != Opaque)
         {
             var replacement = new Buffers(shm, _size, Opaque);
@@ -82,12 +83,12 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
                 surface.MarshalVoid(WlSurfaceOp.Damage, [FromInt(0), FromInt(0), FromInt(int.MaxValue), FromInt(int.MaxValue)]);
             surface.MarshalVoid(WlSurfaceOp.Commit);
             _last = image;
-            DidPresent = true;
+            LastDrawPresented = true;
         }
         finally
         {
             scene.ViewportSize = viewport;
-            if (!DidPresent) _buffers.Slots.Release(slot);
+            if (!LastDrawPresented) _buffers.Slots.Release(slot);
         }
     }
 

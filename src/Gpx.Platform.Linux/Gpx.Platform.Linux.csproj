@@ -13,7 +13,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
-    <ProjectReference Include="../Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <!-- SoftwareRaster/HeadlessAtlas power the labelled CPU fallback renderer (Rendering/X11SoftwareRenderer.cs). -->
     <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
   </ItemGroup>

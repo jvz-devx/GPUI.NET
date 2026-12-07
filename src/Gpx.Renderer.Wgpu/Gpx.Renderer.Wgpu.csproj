@@ -13,7 +13,6 @@
     <ProjectReference Include="../Gpx/Gpx.csproj" />
     <EmbeddedResource Include="Shaders/gpx.wgsl" LogicalName="Gpx.Renderer.Wgpu.gpx.wgsl" />
     <None Include="build/Gpx.Renderer.Wgpu.targets" />
-    <InternalsVisibleTo Include="Gpx.Platform.Linux" />
     <InternalsVisibleTo Include="Gpx.Linux.Tests" />
     <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
   </ItemGroup>
