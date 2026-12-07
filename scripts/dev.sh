@@ -94,8 +94,20 @@ case "$cmd" in
     export GPX_NO_ACTIVATE="${GPX_NO_ACTIVATE:-1}" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-test-$$}"
     caller="$(pwd -P)"; cd "$ROOT"
     if [[ $# -gt 0 && "$1" != -* ]]; then
-      suite="$1"; shift
-      exec "$DOTNET" run --file scripts/gx.cs -- wrapper-test "$caller" --suite "$suite" -- "$@"
+      suite_args=("$1"); shift
+      while [ $# -gt 0 ]; do
+        option="$1"; shift
+        suite_args+=("$option")
+        case "$option" in
+          --filter|--only|--results|--env-json|--evidence)
+            if [[ $# -gt 0 && "$1" != --* && "$1" =~ [^[:space:]] ]]; then
+              value="$1"; shift
+              if [[ "$option" != --filter && "$value" != /* ]]; then value="$caller/$value"; fi
+              suite_args+=("$value")
+            fi ;;
+        esac
+      done
+      exec "$DOTNET" run --file scripts/gx.cs -- run-suite "${suite_args[@]}"
     fi
     # Same driver as ./gx test, but keeping the overridable defaults above; relative paths resolve from the caller.
     GPX_BACKGROUND=1 exec "$DOTNET" run --file scripts/gx.cs -- wrapper-test "$caller" "$@" ;;
