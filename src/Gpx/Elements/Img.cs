@@ -97,7 +97,7 @@ public enum ImageLoadState
     Failed,
 }
 
-/// <summary>Per-app image cache (GPUI: the app's image cache): one entry per ImageSource key, loaded once.</summary>
+/// <summary>Deduplicates pending image loads and bounds completed entries unless configured to retain all.</summary>
 internal sealed class ImageCache
 {
     internal sealed class Entry
@@ -108,11 +108,27 @@ internal sealed class ImageCache
         public ulong Id;
         public TimeSpan LoadedAt;
         public readonly HashSet<Window> Waiters = new();
+        public LinkedListNode<string>? Recency;
+        public long Bytes;
     }
     readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+    readonly LinkedList<string> _completed = new();
+    long? _byteBudget = 8 * 1024 * 1024;
+    const int CompletedEntryLimit = 4096;
     static long s_nextId;
     public int Count => _entries.Count;
     public int Loads;
+    internal long DecodedBytes { get; private set; }
+    internal long? ByteBudget
+    {
+        get => _byteBudget;
+        set
+        {
+            if (value is < 0) throw new ArgumentOutOfRangeException(nameof(value));
+            _byteBudget = value;
+            Trim();
+        }
+    }
 
     public Entry? Peek(string key) => _entries.TryGetValue(key, out var e) ? e : null;
 
@@ -121,11 +137,17 @@ internal sealed class ImageCache
         if (_entries.TryGetValue(src.Key, out var e))
         {
             if (e.State == ImageLoadState.Loading && window is not null) e.Waiters.Add(window);
+            if (e.Recency is { } node) { _completed.Remove(node); _completed.AddLast(node); }
             return e;
         }
+        if (window?.CompletedImage(this, src.Key) is { } delivered) return delivered;
         e = new Entry { Id = (ulong)Interlocked.Increment(ref s_nextId) };
         _entries[src.Key] = e;
-        if (src.Decoded is { Frames.Count: > 0 } d) { e.State = ImageLoadState.Loaded; e.Image = d; e.LoadedAt = core.Platform.Dispatcher.Now; return e; }
+        if (src.Decoded is { Frames.Count: > 0 } d)
+        {
+            Complete(src.Key, e, d, null, core.Platform.Dispatcher.Now);
+            return e;
+        }
         e.State = ImageLoadState.Loading;
         if (window is not null) e.Waiters.Add(window);
         Loads++;
@@ -143,11 +165,14 @@ internal sealed class ImageCache
             platform.Dispatcher.DispatchOnMainThread(() => core.Batch(() =>
             {
                 if (!ReferenceEquals(Peek(src.Key), e)) return; // removed meanwhile
-                e.Image = img; e.Error = error;
-                e.State = img is null ? ImageLoadState.Failed : ImageLoadState.Loaded;
-                e.LoadedAt = platform.Dispatcher.Now;
+                Complete(src.Key, e, img, error, platform.Dispatcher.Now);
                 if (error is not null) Console.Error.WriteLine("[gpx] " + error);
-                foreach (var w in e.Waiters) if (!w.IsClosed) w.Refresh();
+                foreach (var w in e.Waiters)
+                {
+                    if (w.IsClosed) continue;
+                    if (_byteBudget is not null) w.DeliverImage(this, src.Key, e);
+                    w.Refresh();
+                }
                 e.Waiters.Clear();
             }));
             return 0; // Run<T>(Func<Task<T>>): the async overload (deterministic under the headless scheduler)
@@ -155,8 +180,53 @@ internal sealed class ImageCache
         return e;
     }
 
-    public bool Remove(string key) => _entries.Remove(key);
-    public void Clear() => _entries.Clear();
+    void Complete(string key, Entry entry, DecodedImage? image, string? error, TimeSpan now)
+    {
+        entry.Image = image;
+        entry.Error = error;
+        entry.State = image is null ? ImageLoadState.Failed : ImageLoadState.Loaded;
+        entry.LoadedAt = now;
+        if (image is not null)
+            foreach (var frame in image.Frames) entry.Bytes += frame.Image.Pixels.LongLength;
+        if (entry.Bytes > _byteBudget)
+        {
+            _entries.Remove(key);
+            return;
+        }
+        DecodedBytes += entry.Bytes;
+        entry.Recency = _completed.AddLast(key);
+        Trim();
+    }
+
+    void Trim()
+    {
+        if (_byteBudget is not { } budget) return;
+        while (_completed.First is { } oldest && (DecodedBytes > budget || _completed.Count > CompletedEntryLimit))
+            Remove(oldest.Value, dropped: false);
+    }
+
+    public bool Remove(string key) => Remove(key, dropped: true);
+
+    bool Remove(string key, bool dropped)
+    {
+        if (!_entries.Remove(key, out var entry)) return false;
+        if (dropped) entry.Waiters.Clear();
+        if (entry.Recency is { } node)
+        {
+            _completed.Remove(node);
+            entry.Recency = null;
+            DecodedBytes -= entry.Bytes;
+        }
+        return true;
+    }
+
+    public void Clear()
+    {
+        foreach (var entry in _entries.Values) { entry.Waiters.Clear(); entry.Recency = null; }
+        _entries.Clear();
+        _completed.Clear();
+        DecodedBytes = 0;
+    }
 }
 
 public partial class App
@@ -168,9 +238,26 @@ public partial class App
     /// <summary>Starts loading source without showing it (GPUI: preloading through the image cache).</summary>
     public void PreloadImage(ImageSource source) => Core.Images.Get(source, null, Core);
     /// <summary>Drops an image from the cache; the next Img showing it loads it again (GPUI: drop_image).</summary>
-    public bool DropImage(ImageSource source) => Core.Images.Remove(source.Key);
+    public bool DropImage(ImageSource source)
+    {
+        bool removed = Core.Images.Remove(source.Key);
+        foreach (var window in Core.Windows) window.DiscardCompletedImage(Core.Images, source.Key);
+        return removed;
+    }
     /// <summary>Number of distinct images in the cache.</summary>
     public int CachedImageCount => Core.Images.Count;
+    /// <summary>Maximum decoded bytes kept in the app image cache (default 8 MiB). Set to null to retain all entries until dropped.</summary>
+    public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set => Core.Images.ByteBudget = value; }
+}
+
+public sealed partial class Window
+{
+    Dictionary<(ImageCache Cache, string Key), ImageCache.Entry>? _completedImages;
+
+    internal void DeliverImage(ImageCache cache, string key, ImageCache.Entry entry) => (_completedImages ??= new())[(cache, key)] = entry;
+    internal ImageCache.Entry? CompletedImage(ImageCache cache, string key) => _completedImages?.GetValueOrDefault((cache, key));
+    internal void DiscardCompletedImage(ImageCache cache, string key) => _completedImages?.Remove((cache, key));
+    void ClearCompletedImages() => _completedImages?.Clear();
 }
 
 /// <summary>

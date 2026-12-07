@@ -11,7 +11,7 @@ namespace Gpx;
 /// </summary>
 public sealed class RetainAllImageCache
 {
-    internal readonly ImageCache Cache = new();
+    internal readonly ImageCache Cache = new() { ByteBudget = null };
     /// <summary>Number of images in the cache (loading, loaded or failed).</summary>
     public int Count => Cache.Count;
     /// <summary>Number of loads this cache started.</summary>

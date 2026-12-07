@@ -239,6 +239,7 @@ public sealed partial class Window
         if (IsClosed) return;
         IsClosed = true;
         _nextFrameCallbacks.Clear();
+        ClearCompletedImages();
         _core.Windows.Remove(this);
         _core.WindowTabs.RemoveTab(Id);
         ClosePrompt();
@@ -358,7 +359,7 @@ public sealed partial class Window
                 _core.TextSystem.FinishFrame();
                 InputEndFrame();
             }
-            finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
+            finally { ClearCompletedImages(); _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
             FrameCount++;
             Diagnostics.Frames++;
             InspectorBeforePlatformDraw();
