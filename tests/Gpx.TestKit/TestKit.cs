@@ -45,21 +45,27 @@ public static class Assert
 }
 
 /// <summary>Runs registered suites. Args: --filter &lt;substring&gt;, --only &lt;allowlist file&gt;, --results &lt;file.json&gt;, --list.
-/// Exit code 0 when all pass, 1 when a test fails, 2 when the --only allowlist cannot be resolved (nothing is run then).</summary>
+/// Exit code 0 on success, 1 for failed tests, 2 for invalid arguments or an unresolved allowlist, 3 for an empty selection.</summary>
 public static class TestRunner
 {
     public static int Run(string suiteName, string[] args, params Action<TestRegistry>[] suites)
     {
-        var reg = new TestRegistry();
-        foreach (var s in suites) s(reg);
         string? filter = null, results = null, only = null; bool list = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--filter" && i + 1 < args.Length) filter = args[++i];
-            else if (args[i] == "--only" && i + 1 < args.Length) only = args[++i];
-            else if (args[i] == "--results" && i + 1 < args.Length) results = args[++i];
-            else if (args[i] == "--list") list = true;
+            var option = args[i];
+            if (!seen.Add(option)) { Console.Error.WriteLine($"duplicate option {option}; nothing was run"); return 2; }
+            if (option == "--list") { list = true; continue; }
+            if (option is not ("--filter" or "--only" or "--results")) { Console.Error.WriteLine($"unknown argument '{option}'; nothing was run"); return 2; }
+            if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
+            { Console.Error.WriteLine($"{option} requires a value; nothing was run"); return 2; }
+            if (option == "--filter") filter = args[i];
+            else if (option == "--only") only = args[i];
+            else results = args[i];
         }
+        var reg = new TestRegistry();
+        foreach (var s in suites) s(reg);
         HashSet<string>? allow = null;
         if (only is not null)
         {
@@ -71,7 +77,7 @@ public static class TestRunner
             if (allow is null) { foreach (var p in problems) Console.Error.WriteLine(p); Console.Error.WriteLine("allowlist not resolved; nothing was run"); return 2; }
             Console.WriteLine($"allowlist {only}: {allow.Count} exact test id(s)");
         }
-        int pass = 0, fail = 0, skip = 0;
+        int selected = 0, pass = 0, fail = 0, skip = 0;
         var json = new StringBuilder("[");
         var total = Stopwatch.StartNew();
         // --list writes UTF-8 whatever the console code page is (a Windows OEM code page turned "→" into 0x1A, so allowlists built from
@@ -81,6 +87,7 @@ public static class TestRunner
         {
             if (filter is not null && !name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
             if (allow is not null && !allow.Contains(name)) continue;
+            selected++;
             if (list) { listOut!.WriteLine(name); continue; }
             string status; string? error = null; var sw = Stopwatch.StartNew();
             if (skipReason is not null) { status = "skip"; skip++; error = skipReason; }
@@ -99,6 +106,11 @@ public static class TestRunner
         json.Append(']');
         Console.WriteLine($"== {suiteName}: {pass} passed, {fail} failed, {skip} skipped in {total.Elapsed.TotalSeconds:F2} s");
         if (results is not null) File.WriteAllText(results, json.ToString());
+        if (selected == 0)
+        {
+            Console.Error.WriteLine(filter is null ? $"{suiteName}: no tests registered" : $"{suiteName}: no tests match --filter '{filter}'");
+            return 3;
+        }
         return fail == 0 ? 0 : 1;
     }
     /// <summary>Resolves an --only allowlist (one exact test id per line; blank lines and lines starting with '#' are ignored; ids are

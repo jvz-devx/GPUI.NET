@@ -17,6 +17,45 @@ public static class TestKitSelfTests
 
     public static void Register(TestRegistry t) => t.Group("testkit", t =>
     {
+        foreach (string[] invalid in new string[][] { ["--filter", "missing"], ["--only"], ["--bogus"], ["--results", "--list"], ["--filter", ""], ["--filter", "missing", "--list"] })
+        {
+            t.Test("invalid selection runs nothing: " + string.Join(" ", invalid), () =>
+            {
+                int executed = 0;
+                using var diagnostic = new StringWriter();
+                var previous = Console.Error;
+                int code;
+                try
+                {
+                    Console.SetError(diagnostic);
+                    code = TestRunner.Run("fixture", invalid, fixture =>
+                    {
+                        fixture.Test("one", () => executed++);
+                        fixture.Test("two", () => executed++);
+                    });
+                }
+                finally { Console.SetError(previous); }
+                Assert.NotEqual(0, code);
+                Assert.Equal(0, executed);
+                Assert.True(diagnostic.ToString().Contains(invalid[0]), diagnostic.ToString());
+            });
+        }
+        t.Test("valid selection runs only the exact allowlisted id", () =>
+        {
+            var file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, "one\n");
+                var ran = new List<string>();
+                Assert.Equal(0, TestRunner.Run("fixture", ["--only", file], fixture =>
+                {
+                    fixture.Test("one", () => ran.Add("one"));
+                    fixture.Test("one-more", () => ran.Add("one-more"));
+                }));
+                Assert.SequenceEqual(new[] { "one" }, ran);
+            }
+            finally { File.Delete(file); }
+        });
         t.Test("--only allowlist: exact ids resolve; comments and blank lines are ignored", () =>
         {
             var set = TestRunner.ResolveAllowlist(["a/x", "a/xy", "b/z"], ["# approved for host run", "", "a/x", "b/z"], out var problems);
