@@ -83,7 +83,9 @@ case "$cmd" in
     if [[ $# -gt 0 && "$1" != -* ]]; then
       cd "$ROOT"; exec "$DOTNET" run --file scripts/gx.cs -- run-suite "$@"
     fi
-    GPX_TEST_ENV_FROM_DEV_SH=1 DOTNET="$DOTNET" exec "$ROOT/scripts/gx/test.sh" "$@" ;;
+    # Same driver as ./gx test, but keeping the overridable defaults above; relative paths resolve from the caller.
+    caller="$(pwd -P)"; cd "$ROOT"
+    GPX_BACKGROUND=1 exec "$DOTNET" run --file scripts/gx.cs -- wrapper-test "$caller" "$@" ;;
   run)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
     [ "${1:-}" = "--" ] && shift

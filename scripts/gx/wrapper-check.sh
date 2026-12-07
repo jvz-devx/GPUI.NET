@@ -29,12 +29,12 @@ jq -e '(.ok | not) and (.suites[0] | .status == "timeout" and .exit_code == 124)
 
 # ./gx test forces no-activation and a private pasteboard; scripts/dev.sh test keeps inherited values.
 fake="$out/fake-dotnet"
-printf '%s\n' '#!/usr/bin/env bash' 'echo "activate=$GPX_NO_ACTIVATE board=$GPX_PASTEBOARD_NAME marker=${GPX_TEST_ENV_FROM_DEV_SH-unset} args=$*"' > "$fake"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "activate=$GPX_NO_ACTIVATE board=$GPX_PASTEBOARD_NAME args=$*"' > "$fake"
 chmod +x "$fake"
 GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/gx/test.sh --list > "$out/gx.env"
-grep -q '^activate=1 board=dev\.scratch\.gpx\.test\.[0-9]* marker=unset ' "$out/gx.env"
+grep -q '^activate=1 board=dev\.scratch\.gpx\.test\.[0-9]* ' "$out/gx.env"
 GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/dev.sh test --list > "$out/dev.env"
-grep -q '^activate=0 board=shared-board marker=unset ' "$out/dev.env"
+grep -q '^activate=0 board=shared-board ' "$out/dev.env"
 
 # Relative runner files and --results-dir resolve from the caller's directory, not the checkout.
 root=$(pwd -P)
