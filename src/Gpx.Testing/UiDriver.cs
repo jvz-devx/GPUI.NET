@@ -99,6 +99,8 @@ public sealed class HeadlessDriver : UiDriver
     {
         _cx = cx ?? throw new ArgumentNullException(nameof(cx));
         _window = window ?? cx.Window ?? throw new InvalidOperationException("the TestAppContext has no window: open one first (cx.OpenWindow / cx.AddWindowView)");
+        if (!cx.App.Windows.Contains(_window))
+            throw new ArgumentException("The window must be open in the supplied TestAppContext. Use the context that owns the window.", nameof(window));
     }
 
     /// <summary>The headless app context.</summary>

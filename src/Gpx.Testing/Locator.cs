@@ -119,8 +119,16 @@ public sealed class Locator
     {
         var parts = new List<string>();
         if (hasText is { } ht) parts.Add("hasText: " + ht);
-        if (has is not null) parts.Add("has: " + has.Description);
-        if (hasNot is not null) parts.Add("hasNot: " + hasNot.Description);
+        if (has is not null)
+        {
+            Session.CheckLocator(has, nameof(has), nameof(Filter));
+            parts.Add("has: " + has.Description);
+        }
+        if (hasNot is not null)
+        {
+            Session.CheckLocator(hasNot, nameof(hasNot), nameof(Filter));
+            parts.Add("hasNot: " + hasNot.Description);
+        }
         if (visible is { } v) parts.Add("visible: " + (v ? "true" : "false"));
         if (predicate is not null) parts.Add(predicateDescription ?? "predicate");
         return new(Session, this, "Filter(" + string.Join(", ", parts) + ")", (f, s) =>

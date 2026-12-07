@@ -37,7 +37,7 @@ def selected(suite, selector, status, reason='', *, exact=False, **settings):
     result = run([exe(suite), '--only' if exact else '--filter', allowlist if exact else selector,
                   '--results', results], **settings)
     evidence = f'exit={result.returncode} {result.stdout.splitlines()[:2]} {result.stderr}'
-    assert result.returncode == (1 if status == 'fail' else 0), evidence
+    assert result.returncode == {'pass': 0, 'fail': 1, 'skip': 4}[status], evidence
     rows = json.loads(results.read_text())
     assert len(rows) == 1 and rows[0]['status'] == status, evidence
     assert reason in rows[0].get('error', '') and ('KNOWN GAP' not in rows[0].get('error', '')), evidence
@@ -135,6 +135,39 @@ def gpu_cases():
     expect('gx discovery succeeds without running tests', lambda: aggregate('parity/shadows', 'listed', 0, 'pass', 'PASS', '--list', **required))
 
 
+def suite_option_cases():
+    validation = artifacts / 'bin/Gpx.Testing.Validation/debug_linux-x64/Gpx.Testing.Validation'
+
+    def rejected(binary, name, args, message):
+        directory = scratch / name
+        directory.mkdir()
+        command = [binary, *(arg.replace('@', str(directory) + '/') for arg in args), '--results', directory / 'results.json']
+        result = run(command, GPX_TESTING_ARTIFACTS=str(directory / 'ui-artifacts'))
+        assert result.returncode == 2 and message in result.stderr, (result.returncode, result.stdout, result.stderr)
+        assert not list(directory.iterdir()), list(directory.iterdir())
+
+    for suite in ('Linux', 'Windows'):
+        binary = exe(suite)
+        expect(f'{suite} rejects duplicate environment output', lambda: rejected(binary, f'{suite}-duplicate-env',
+               ['--env-json', '@first.json', '--env-json', '@second.json', '--list'], 'duplicate option --env-json'))
+        expect(f'{suite} rejects a flag as the environment path', lambda: rejected(binary, f'{suite}-missing-env',
+               ['--env-json', '--list'], '--env-json requires a value'))
+        expect(f'{suite} does not write environment output when runner args are invalid', lambda: rejected(binary, f'{suite}-invalid-runner',
+               ['--env-json', '@environment.json', '--bogus'], "unknown argument '--bogus'"))
+
+    windows = exe('Windows')
+    expect('Windows rejects duplicate evidence before writing environment output', lambda: rejected(windows, 'duplicate-evidence',
+           ['--env-json', '@environment.json', '--evidence', '@first.json', '--evidence', '@second.json'], 'duplicate option --evidence'))
+    expect('Windows rejects a flag as the evidence path', lambda: rejected(windows, 'missing-evidence',
+           ['--env-json', '@environment.json', '--evidence', '--list'], '--evidence requires a value'))
+    expect('Windows rejects malformed child invocation', lambda: rejected(windows, 'malformed-child',
+           ['--gpx-child', '--list'], '--gpx-child requires exactly one scenario'))
+    expect('Validation rejects duplicate real-window mode', lambda: rejected(validation, 'duplicate-real-window',
+           ['--real-window', '--real-window', '--list'], 'duplicate option --real-window'))
+    expect('Validation rejects real-window as a filter value', lambda: rejected(validation, 'malformed-real-window',
+           ['--filter', '--real-window', 'unmatched', '--list'], '--filter requires a value'))
+
+
 artifacts = Path(sys.argv[1]).resolve()
 failures = []
 with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
@@ -144,6 +177,8 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
     if sys.argv[2:] == ['rid']:
         expect('Linux wgpu fetch hint',
                lambda: selected('Wgpu', 'abi/loaded wgpu-native', 'skip', 'native/wgpu/fetch.sh linux-x64'))
+    elif sys.argv[2:] == ['suite-options']:
+        suite_option_cases()
     else:
         gpu_cases()
 sys.exit(bool(failures))

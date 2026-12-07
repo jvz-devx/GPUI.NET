@@ -9,6 +9,8 @@
 # Real-window recording (MacPlatform) needs RecordingOptions.AllowRealInput in the app; no app wires that to an env var yet.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
+D="${DOTNET:-$D}"
+cd "$ROOT" || exit 1
 mode="$1"; shift
 [ $# -ge 1 ] || die "usage: ./gx $mode <fixture name or path> (fixtures: $(ls "$ROOT/tests/fixtures/input" 2>/dev/null | tr '\n' ' '))"
 arg="$1"
@@ -33,11 +35,12 @@ record_args=()
 [ "$mode" = record ] && record_args+=(--record-fixture)
 status=0; json="["
 for s in "${suites[@]}"; do
-  "$D" build "$ROOT/tests/$s/$s.csproj" -m:"$GPX_MAXCPU" -nodeReuse:false -nologo -v:q -clp:NoSummary > "$out/$s.build.log" 2>&1 \
+  project="$ROOT/tests/$s/$s.csproj"
+  build_args=(-c Debug "-p:ArtifactsPath=${GPX_ARTIFACTS_PATH:-$ROOT/artifacts}")
+  "$D" build "$project" "${build_args[@]}" -m:"$GPX_MAXCPU" -nodeReuse:false -nologo -v:q -clp:NoSummary > "$out/$s.build.log" 2>&1 \
     || { note "$s: build failed ($out/$s.build.log)"; status=1; json="$json{\"suite\":\"$s\",\"status\":\"build_failed\"},"; continue; }
-  exe="$(ls -d "$ROOT/artifacts/bin/$s"/debug*/"$s" 2>/dev/null | head -n1)"
   GPX_NO_ACTIVATE=1 GPX_BACKGROUND=1 GPX_PASTEBOARD_NAME="dev.scratch.gpx.replay.$$" \
-    run_timeout 300 "$exe" --filter "$name" "${record_args[@]}" --results "$out/$s.json" > "$out/$s.log" 2>&1
+    run_timeout 300 "$D" run --project "$project" "${build_args[@]}" --no-build -- --filter "$name" "${record_args[@]}" --results "$out/$s.json" > "$out/$s.log" 2>&1
   rc=$?
   n=$(grep -cE '^(PASS|FAIL) ' "$out/$s.log")
   grep -E '^(PASS|FAIL|SKIP) |^== ' "$out/$s.log"

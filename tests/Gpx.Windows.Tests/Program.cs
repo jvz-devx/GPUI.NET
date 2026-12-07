@@ -12,7 +12,13 @@ static class Program
     static int Main(string[] args)
     {
         // Child-process scenarios (LifecycleTests/RendererFallbackTests start this exe again): --gpx-child <scenario>
-        if (args.Length >= 2 && args[0] == ChildProcess.Flag) return ChildProcess.Run(args[1]);
+        if (args.Length > 0 && args[0] == ChildProcess.Flag)
+        {
+            if (args.Length == 2 && !string.IsNullOrWhiteSpace(args[1]) && !args[1].StartsWith("--", StringComparison.Ordinal))
+                return ChildProcess.Run(args[1]);
+            Console.Error.WriteLine($"{ChildProcess.Flag} requires exactly one scenario; nothing was run");
+            return 2;
+        }
 
         // Extra args (stripped before the TestKit runner):
         //   --env-json <file>   writes the environment facts (OS build, arch, runtime, aot/jit mode, session kind)
@@ -20,12 +26,17 @@ static class Program
         //                       build provenance, wgpu adapter, utc, exact command line, exit code, counts, per-test results, full log.
         //                       The file is produced on the machine that ran the tests, by the tests themselves.
         var rest = new List<string>();
-        string? evidence = null;
-        for (int i = 0; i < args.Length; i++)
+        string? evidence = null, envJson = null;
+        for (int index = 0; index < args.Length; index++)
         {
-            if (args[i] == "--env-json" && i + 1 < args.Length) File.WriteAllText(args[++i], Gpx.Platform.Windows.WindowsEnvironment.Json());
-            else if (args[i] == "--evidence" && i + 1 < args.Length) evidence = args[++i];
-            else rest.Add(args[i]);
+            string option = args[index];
+            if (option is not ("--env-json" or "--evidence" or "--filter" or "--only" or "--results")) { rest.Add(option); continue; }
+            if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
+            { Console.Error.WriteLine($"{option} requires a value; nothing was run"); return 2; }
+            if (option is not ("--env-json" or "--evidence")) { rest.Add(option); rest.Add(args[index]); continue; }
+            ref string? path = ref (option == "--env-json" ? ref envJson : ref evidence);
+            if (path is not null) { Console.Error.WriteLine($"duplicate option {option}; nothing was run"); return 2; }
+            path = args[index];
         }
         // Every test uses the process-private clipboard: nothing here may write the real Windows clipboard.
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"))) Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", "gpx-windows-tests");
@@ -53,9 +64,11 @@ static class Program
             DispatcherStopTokenTests.Register,
             ServicesPortableTests.Register, ServicesTests.Register, DispatcherTests.Register, DispatcherDeadlineTests.Register, PlatformShutdownTests.Register, WindowKindTests.Register);
 
+        if (evidence is not null) Console.SetOut(original);
+        if (code == 2) return code;
+        if (envJson is not null) File.WriteAllText(envJson, Gpx.Platform.Windows.WindowsEnvironment.Json());
         if (evidence is not null)
         {
-            Console.SetOut(original);
             File.WriteAllText(evidence, Evidence.Build(startUtc, code, resultsFile!, log.ToString()));
             Console.WriteLine("evidence: " + evidence);
         }

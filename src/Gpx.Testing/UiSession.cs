@@ -135,9 +135,14 @@ public sealed partial class UiSession : IDisposable
     public LocatorAssertions Expect(Locator locator)
     {
         ArgumentNullException.ThrowIfNull(locator);
-        if (!ReferenceEquals(locator.Session, this))
-            throw new ArgumentException($"Locator '{locator.Description}' belongs to a different UiSession than the one calling Expect. Create the locator on this session, or call Expect on the session that created it.", nameof(locator));
+        CheckLocator(locator, nameof(locator), nameof(Expect));
         return new(locator, negate: false);
+    }
+
+    internal void CheckLocator(Locator locator, string parameter, string operation)
+    {
+        if (!ReferenceEquals(locator.Session, this))
+            throw new ArgumentException($"Locator '{locator.Description}' belongs to a different UiSession than the one calling {operation}. Create the locator on this session, or use the session that created it.", parameter);
     }
 
     // ------------------------------------------------------------------------------------------------ frames and waiting
@@ -219,7 +224,12 @@ public sealed partial class UiSession : IDisposable
 
     /// <summary>Marks the element the locator resolves to as a secure field: text typed or filled into it is redacted in recordings,
     /// its value is redacted in tree snapshots, and no render capture is written once it holds text.</summary>
-    public void MarkSecure(Locator locator) => _secureIds.Add(locator.Element().Id);
+    public void MarkSecure(Locator locator)
+    {
+        ArgumentNullException.ThrowIfNull(locator);
+        CheckLocator(locator, nameof(locator), nameof(MarkSecure));
+        _secureIds.Add(locator.Element().Id);
+    }
 
     /// <summary>True when the node counts as a secure (password-like) field: primarily the core flag
     /// (<see cref="AccessibilityNode.IsSecure"/>, set by <c>.AriaSecure()</c> / <c>TextInput.Secure</c>, whose value core never exports);
@@ -327,10 +337,13 @@ public sealed partial class UiSession : IDisposable
 
     /// <summary>Call this on the session's owning UI thread. The body runs synchronously on the calling thread; await asynchronous setup before calling this method.
     /// The guard rejects callbacks whose target methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.
-    /// On any exception writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
+    /// On a callback failure writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
     /// <see cref="UiTestFailedException"/> with the original message, the mode and the artifacts path.</summary>
+    /// <exception cref="InvalidOperationException">Called off the owning UI thread. The callback and artifact writer do not run.</exception>
     public void Run(Action body)
     {
+        if (!App.Platform.Dispatcher.IsMainThread)
+            throw new InvalidOperationException("UiSession.Run must be called on the session's owning UI thread.");
         try
         {
             foreach (var callback in body.GetInvocationList())

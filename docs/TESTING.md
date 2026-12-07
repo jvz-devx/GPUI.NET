@@ -342,10 +342,17 @@ public sealed class SignUpTests
     [TestMethod]
     public void CreatesAccount()
     {
-        using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out _,
+        using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out var view,
             new() { TestName = TestContext.TestName!, ArtifactsDirectory = TestContext.TestResultsDirectory + "/ui-artifacts" },
             new Size(400, 240), TextInput.EnsureDefaultBindings);
-        ui.Run(() => ui.GetByTestId("create-account").Click(new ClickOptions { Force = true }));
+        ui.Run(() =>
+        {
+            ui.GetByLabel("Email").Fill("ada@example.com");
+            ui.GetByLabel("Password").Fill("correct horse");
+            ui.GetByTestId("create-account").Click();
+            ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, "Welcome, ada@example.com")).ToBeVisible();
+            Assert.AreEqual(1, view.Read(ui.App).Accounts);
+        });
     }
 }
 ```

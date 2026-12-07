@@ -9,6 +9,7 @@ using GpxTestingSample;
 var tests = new (string Name, Action Body)[]
 {
     ("sign up enables the button and greets the user", SignUpFlow),
+    ("Tab reaches the Create account button and Space signs up", SignUpKeyboard),
     ("strict mode reports duplicates and missing elements with suggestions", StrictDiagnostics),
     ("a failing expectation writes artifacts and the password stays redacted", FailureArtifacts),
 };
@@ -41,6 +42,19 @@ static void SignUpFlow()
     ui.Expect(create).ToBeEnabled();
     ui.GetByTestId("create-account").Click();                  // the same element, found by test id
     ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, new Regex("^Welcome"))).ToHaveText("Welcome, ada@example.com");
+    if (view.Read(ui.App).Accounts != 1) throw new Exception($"accounts: {view.Read(ui.App).Accounts}");
+}
+
+static void SignUpKeyboard()
+{
+    using var ui = Open("sign-up-keyboard", out var view);
+    ui.GetByLabel("Email").Fill("ada@example.com");
+    ui.GetByLabel("Password").Fill("correct horse");
+    ui.Keyboard.Press("tab");
+    ui.Expect(ui.GetByTestId("create-account")).ToBeFocused();
+    ui.Keyboard.Press("space");
+    var status = ui.GetByRole(AccessibilityRole.StaticText, "Welcome, ada@example.com");
+    ui.Expect(status).ToBeVisible();
     if (view.Read(ui.App).Accounts != 1) throw new Exception($"accounts: {view.Read(ui.App).Accounts}");
 }
 

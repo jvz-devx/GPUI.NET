@@ -34,6 +34,18 @@ jobs:
           mkdir -p test-evidence
           scripts/gx/catalog-check.sh 2>&1 | tee test-evidence/catalog-check.log
           TMPDIR="$PWD/test-evidence" scripts/gx/wrapper-check.sh 2>&1 | tee test-evidence/wrapper-check.log
+          TMPDIR="$PWD/test-evidence" scripts/gx/filter-check.sh 2>&1 | tee test-evidence/filter-check.log
+      - name: Check missing wgpu prerequisites and suite options
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          mkdir -p test-evidence
+          export GPX_ARTIFACTS_PATH="$PWD/artifacts"
+          for suite in Gpx.Linux.Tests Gpx.Wgpu.Tests Gpx.Style.Tests Gpx.Windows.Tests Gpx.Testing.Validation; do
+            dotnet build "tests/$suite/$suite.csproj" -r linux-x64 -m:2 -warnaserror -p:GpxMacNative=false -p:GpxWgpu=false \
+              "-p:ArtifactsPath=$GPX_ARTIFACTS_PATH" 2>&1 | tee "test-evidence/$suite.prerequisites-build.log"
+          done
+          python3 tests/Gpx.Wgpu.Tests/check-prerequisites.py "$GPX_ARTIFACTS_PATH" 2>&1 | tee test-evidence/check-prerequisites.log
+          python3 tests/Gpx.Wgpu.Tests/check-prerequisites.py "$GPX_ARTIFACTS_PATH" suite-options 2>&1 | tee test-evidence/check-suite-options.log
       - name: Upload check logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

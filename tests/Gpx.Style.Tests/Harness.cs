@@ -150,25 +150,20 @@ static class Gaps
 
     public static void Gap(this TestRegistry tests, string name, string issue, Action body, string? expectedFailure = null)
     {
-        if (_strict || expectedFailure is null)
-        {
-            tests.Test(name, body);
-            return;
-        }
-
-        tests.Test(name, () =>
-        {
-            try { body(); }
-            catch (AssertionException error) when (error.Message == expectedFailure)
-            { throw new TestSkippedException($"KNOWN GAP ({issue}): {error.Message.Replace('\n', ' ')}"); }
-        });
+        tests.Test(name, () => Check(issue, body, expectedFailure, _strict));
     }
 
-    public static void CheckPixels(string issue, Func<RgbaImage> capture, Action<RgbaImage> check)
+    public static void CheckPixels(string issue, Func<RgbaImage?> capture, Action<RgbaImage> check,
+        string? expectedFailure = null, bool? strict = null)
     {
-        var image = capture();
-        try { check(image); }
-        catch (AssertionException error) when (!_strict)
+        var image = capture() ?? throw new AssertionException("no frame presented");
+        Check(issue, () => check(image), expectedFailure, strict ?? _strict);
+    }
+
+    static void Check(string issue, Action check, string? expectedFailure, bool strict)
+    {
+        try { check(); }
+        catch (AssertionException error) when (!strict && error.Message == expectedFailure)
         { throw new TestSkippedException($"KNOWN GAP ({issue}): {error.Message.Replace('\n', ' ')}"); }
     }
 }

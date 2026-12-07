@@ -7,10 +7,15 @@ using Gpx.Testing;
 // GPX_LINUX_REPORT=<file> makes the app/wgpu suites write their measurements (first frame, renderer info, pixel probes) there.
 var rest = new List<string>();
 string? envJson = null;
-for (int i = 0; i < args.Length; i++)
+for (int index = 0; index < args.Length; index++)
 {
-    if (args[i] == "--env-json" && i + 1 < args.Length) envJson = args[++i];
-    else rest.Add(args[i]);
+    string option = args[index];
+    if (option is not ("--env-json" or "--filter" or "--only" or "--results")) { rest.Add(option); continue; }
+    if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
+    { Console.Error.WriteLine($"{option} requires a value; nothing was run"); return 2; }
+    if (option != "--env-json") { rest.Add(option); rest.Add(args[index]); continue; }
+    if (envJson is not null) { Console.Error.WriteLine($"duplicate option {option}; nothing was run"); return 2; }
+    envJson = args[index];
 }
 // agent W's wgpu renderer is the GPU-API path on Linux (Vulkan; on a Linux headless host the adapter is Mesa lavapipe = CPU). GPX_RENDERER=software
 // keeps every window on the labelled CPU fallback, so the same suite runs once per renderer.
@@ -45,6 +50,6 @@ if (OperatingSystem.IsLinux())
     Report.Add("process.mapped_libs", string.Join(" ", libs));
     Report.Add("process.jit_runtime_mapped", libs.Any(l => l.StartsWith("libcoreclr") || l.StartsWith("libclrjit")));
 }
-if (envJson is not null) File.WriteAllText(envJson, Report.EnvironmentJson());
+if (code != 2 && envJson is not null) File.WriteAllText(envJson, Report.EnvironmentJson());
 Report.Flush();
 return code;

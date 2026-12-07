@@ -167,8 +167,8 @@ passes only if both pass. Benchmarks (`./gx bench`), `./gx doctor`'s renderer pr
 Fixtures in `tests/fixtures/input/<name>.json` are recordings made with C's recorder (`Window.StartRecording`, format
 `gpx-input-recording`). Each one belongs to a test that sets up its scene. `./gx replay <name>` finds the test suites whose
 sources name the fixture, builds them and runs only those tests; they replay it headless and compare the final focus and the
-re-recorded JSON. `./gx record <name>` runs the same tests with `GPX_UPDATE_FIXTURES=1`, which re-records the fixture, and
-prints the diff against the previous file (kept in `results/replay/<stamp>-record-<name>/`). Recording a real window needs
+re-recorded JSON. `./gx record <name>` passes `--record-fixture` to the owning test. It validates the new replay before
+replacing the fixture, then prints the diff against the backup in `results/replay/<stamp>-record-<name>/`. Recording a real window needs
 `RecordingOptions.AllowRealInput` in the app; no app wires that to a command yet. Without it `StartRecording` throws
 `InvalidOperationException` ("Recording a real window's input needs explicit dev-only consent: StartRecording(new RecordingOptions
 { AllowRealInput = true }) …"); with it, events delivered to that window are recorded (checked on a background Mac window with
@@ -196,8 +196,8 @@ Inside the GPUI.NET repository only, `Directory.Build.props` sets `GpxRoot` with
 <Import Project="$(GpxRoot)src/Gpx.DevTools/build/Gpx.DevTools.targets" />
 ```
 
-Debug builds then reference Gpx.DevTools and define `GPX_DEVTOOLS`; Release builds (and so every `./gx publish` / `./gx package`
-Native AOT binary) reference neither. Install it per window inside `#if GPX_DEVTOOLS`:
+Non-AOT Debug builds reference Gpx.DevTools and define `GPX_DEVTOOLS` by default. Release and Native AOT builds exclude
+both unless you explicitly set `-p:GpxDevTools=true`. Install it per window inside `#if GPX_DEVTOOLS`:
 
 ```csharp
 #if GPX_DEVTOOLS

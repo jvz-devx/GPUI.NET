@@ -3,6 +3,7 @@ using Gpx.ComponentKit;
 using Gpx.ComponentKit.Base;
 using Gpx.Headless;
 using Gpx.Testing;
+using System.Security.Cryptography;
 using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
@@ -30,6 +31,30 @@ static class ReplayTests
     // source checkout. Regenerating (--record-fixture) writes the checkout's file.
     static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
 
+    static void ValidateReplay(string text, Scene recorded)
+    {
+        var rec = InputRecording.Parse(text);
+        var scene = new Scene();
+        using var cx = scene.Start();
+        var focus = cx.Replay(rec);
+        Assert.Equal(rec.FinalFocus, focus, "replay ends on the recorded focus");
+        Assert.SequenceEqual(recorded.Log, scene.Log, "same handler sequence on replay");
+        Assert.False(scene.Open);
+    }
+
+    static void RecordFixture(string path, string text, Scene recorded)
+    {
+        ValidateReplay(text, recorded);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, text);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
     static (InputRecording Rec, Scene Scene, TestAppContext Cx) Record()
     {
         var scene = new Scene();
@@ -53,29 +78,40 @@ static class ReplayTests
             t.Test("kit-dialog-focus-restore fixture (Escape and Cancel return focus to the opener; ./gx record kit-dialog-focus-restore regenerates)", () =>
             {
                 var (rec, scene, cx) = Record();
+                using var recordedContext = cx;
                 Assert.SequenceEqual(new[] { "open", "dismiss", "open", "cancel" }, scene.Log, "recorded session");
                 Assert.False(scene.Open);
                 Assert.True(rec.FinalFocus is not null && rec.FinalFocus.EndsWith("opener", StringComparison.Ordinal), "final focus is the opener: " + rec.FinalFocus);
 
                 const string Name = "kit-dialog-focus-restore.json";
                 var fresh = rec.ToJson().Replace("\r\n", "\n");
-                string path;
-                if (t.RecordFixture)
+                if (t.RecordFixture) RecordFixture(TestFiles.InSourceTree("tests/fixtures/input/" + Name), fresh + "\n", scene);
+                else
                 {
-                    path = TestFiles.InSourceTree("tests/fixtures/input/" + Name);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.WriteAllText(path, fresh + "\n");
+                    var text = File.ReadAllText(FixturePath(Name)).Replace("\r\n", "\n");
+                    Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; run ./gx record kit-dialog-focus-restore if intended");
+                    ValidateReplay(text, scene);
                 }
-                else path = FixturePath(Name);
-                var text = File.ReadAllText(path).Replace("\r\n", "\n");
-                Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; run ./gx record kit-dialog-focus-restore if intended");
+            });
 
-                var scene2 = new Scene();
-                var cx2 = scene2.Start();
-                var focus = cx2.Replay(InputRecording.Parse(text));
-                Assert.Equal(rec.FinalFocus, focus, "replay ends on the recorded focus");
-                Assert.SequenceEqual(scene.Log, scene2.Log, "same handler sequence on replay");
-                Assert.False(scene2.Open);
+            t.Test("invalid replay candidate leaves the existing fixture untouched", () =>
+            {
+                var scratch = Directory.CreateTempSubdirectory("gpx-kit-replay-");
+                try
+                {
+                    var original = FixturePath("kit-dialog-focus-restore.json");
+                    var path = Path.Combine(scratch.FullName, Path.GetFileName(original));
+                    File.Copy(original, path);
+                    var hash = SHA256.HashData(File.ReadAllBytes(path));
+                    var (candidate, scene, cx) = Record();
+                    using var recordedContext = cx;
+                    candidate.FinalFocus = "wrong-focus";
+                    var failure = Assert.Throws<AssertionException>(() => RecordFixture(path, candidate.ToJson() + "\n", scene));
+                    Assert.True(failure.Message.Contains("replay ends on the recorded focus", StringComparison.Ordinal));
+                    Assert.SequenceEqual(hash, SHA256.HashData(File.ReadAllBytes(path)));
+                    Assert.Equal(1, scratch.GetFiles().Length);
+                }
+                finally { scratch.Delete(recursive: true); }
             });
         });
     }

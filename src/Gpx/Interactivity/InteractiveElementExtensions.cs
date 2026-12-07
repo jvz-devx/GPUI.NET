@@ -97,7 +97,7 @@ public static class InteractiveElementExtensions
     /// <summary>Mouse button released outside the element (for example to close a popover).</summary>
     public static T OnMouseUpOut<T>(this T e, Action<MouseUpEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseUpListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && !h.Bounds.Contains(ev.Position)) l(ev, w, cx); }); return e; }
-    /// <summary>Mouse moves anywhere in the window while this element is painted (check hitbox via the window yourself if needed).</summary>
+    /// <summary>Mouse moves while this element is hovered. See <see cref="OnAnyMouseMove{T}"/> for window-wide moves.</summary>
     public static T OnMouseMove<T>(this T e, Action<MouseMoveEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MouseMoveListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
     /// <summary>Mouse moves anywhere in the window (bubble), e.g. to track drags that leave the element.</summary>

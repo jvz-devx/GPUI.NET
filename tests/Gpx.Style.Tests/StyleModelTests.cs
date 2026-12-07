@@ -11,8 +11,7 @@ namespace Gpx.StyleTests;
 /// <summary>
 /// S-B-style-model #7 (inset shadows) and #8 (pattern fills, gradient color space), added by B 2026-12-06 after the lead's
 /// pre-approval. Model and snapshot tests run on the headless platform; the CPU SoftwareRaster checks the pixel semantics.
-/// The Metal (A) and wgpu (W2) pixel checks are known gaps until their renderers draw the new primitive / background kinds
-/// (coord/issues/B-style-7-8-12.md); they turn into PASS once implemented.
+/// Metal and wgpu also check the supported primitives and background kinds without quarantining pixel mismatches.
 /// </summary>
 static class StyleModelTests
 {
@@ -231,7 +230,7 @@ static class StyleModelTests
             void Register(string description, Func<IIntoElement> root, Action<RgbaImage> check)
             {
                 string name = $"{gpu}: {description}";
-                void Body() => Gaps.CheckPixels("B-style-7-8-12", () => Gpu(gpu, root), check);
+                void Body() => check(Gpu(gpu, root));
                 if (gpu == "metal" && !OperatingSystem.IsMacOS())
                     t.Skip(name, "macOS only: the metal lane is A's Metal OffscreenRenderer (gpx_native); the wgpu lane runs the same check here");
                 else if (gpu == "wgpu") WgpuChecks.Native.Test(t, name, Body);

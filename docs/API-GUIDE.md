@@ -25,7 +25,7 @@ For the status of each feature on each backend, see the [parity table](parity/AC
 | send typed events from a model | `class TodoStore : IEventEmitter<TodoEvent>` + `cx.Emit<TodoStore, TodoEvent>(new ItemAdded(...))` | TodoStore.cs |
 | listen for events | `cx.Subscribe<TodoStore, TodoEvent>(store, (self, s, e, cx) => ...)` | SummaryView |
 | listen and get the window too | `cx.SubscribeIn<TextInput, TextInputSubmitted>(input, window, (self, input, e, w, cx) => ...)` | TodoListView |
-| keep a subscription alive | store the `Subscription` in a field, or call `.Detach()`; `Dispose()` ends it | TodoListView, RowsPanel |
+| control a subscription's lifetime | the app retains the registration; keep the `Subscription` handle only if you need to call `Dispose()` early. `.Detach()` is a no-op | TodoListView, RowsPanel |
 | run code when an entity is released | `cx.OnRelease(...)` | SummaryView |
 | a click handler that changes the view | `.Id("save").OnClick(cx.Listener<ClickEvent>((self, e, w, cx) => ...))` | Counter |
 | hover / pressed styles | `.Hover(s => s.Bg(c)).Active(s => s.Bg(c2)).CursorPointer()` | Counter.Button |
@@ -50,7 +50,7 @@ For the status of each feature on each backend, see the [parity table](parity/AC
 | draw lines, shapes, a chart | `Ui.Canvas((bounds, w, app) => state, (bounds, state, w, app) => w.PaintPath(new PathBuilder(p0).LineTo(p1).CurveTo(p2, ctrl).Close(), color))`; strokes: `PathBuilder.Stroke(points, new StrokeOptions { Width = 4, Join = LineJoin.Round })`; fills take a `Background` (solid or `Background.LinearGradient`) | Canvas/CanvasView.cs |
 | show an image or icon | `Ui.Img(ImageSource.Path(..) / .Uri(..) / .Image(rgbaImage, key)).ObjectFit(..).Grayscale()`; `Ui.Svg().Source(key, bytes).Size(24).TextColor(..)` (tinted), `.WithTransformation(Transformation.Rotated(rad))` | Canvas/CanvasView.cs |
 | draw a surface with your own shader | after the first paint (main thread): `var t = src.TryCreateNativeTarget(out var why);` cast to `WgpuSurfaceTarget` or `MetalSurfaceTarget`, render into its texture on its queue, then `src.PresentNative(t)`; take a new target from `src.Resized`. You bring the wgpu or Metal declarations yourself | Workbench/GpuSurfaceRenderer.cs, MetalShaderRenderer.cs |
-| make an element visible to VoiceOver | `.Role(AccessibilityRole.ListItem).AriaLabel("Item 3").AriaSelected(sel)` (see ACCESSIBILITY.md) | Showcase/RowsPanel.cs |
+| make an element visible to VoiceOver | `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3").AriaSelected(sel)` (see ACCESSIBILITY.md) | Showcase/RowsPanel.cs |
 | scroll a list to an item | `var scroll = new UniformListScrollHandle();` + `.TrackScroll(scroll)` + `scroll.ScrollToItem(ix, ScrollStrategy.Nearest)` | RowsPanel |
 | a scrollable div | `.Id("panel").OverflowYScroll()` | InspectorPanel |
 | styled text runs | `new StyledText(text).WithHighlights([(start, end, new HighlightStyle(FontWeight: FontWeight.Bold))])` | InspectorPanel |
@@ -306,7 +306,7 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
    Before hiding a panel that may hold focus, check `panelFocus.ContainsFocused(window)` and focus the view instead (Workbench does this for cmd-b).
 10. **Your own key handlers can run several times before the next render.** A handler that uses rows or a selection captured at render
    time acts on stale data (Kit.Tree had this bug until 01:48). Look the data up inside the handler (pitfall 2).
-11. **Accessibility roles need an element id.** Use `.Id("messages").Role(AccessibilityRole.List).AriaLabel("Messages")` so the node appears in the accessibility tree.
+11. **Accessibility roles need an element id.** Use `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3")` so the node appears in the accessibility tree.
 12. **`OnMouseMove` fires while the mouse is over the element.** Use `OnAnyMouseMove` to clear a hover marker after the pointer leaves. See the Canvas example's `chart:hover-leaves` step.
 
 ## Renderers

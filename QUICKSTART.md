@@ -121,10 +121,10 @@ scripts/dev.sh test Gpx.DevTools.Tests --filter replay
 scripts/dev.sh test Gpx.DevTools.Tests --filter mac-recording   # opens one background window
 ```
 
-`GPX_UPDATE_FIXTURES=1` makes these tests rewrite the fixture files; use it only when a behavior change is intended, and
-review the diff.
+Use `./gx record <fixture>` only when a behavior change is intended. It passes `--record-fixture` to the owning test,
+which validates the replay before replacing the fixture. Review the diff.
 
-## 7. Dev inspector (opt-in, Debug builds only)
+## 7. Dev inspector (opt-in, Debug by default)
 
 `src/Gpx.DevTools` is an element inspector: it highlights the element under the pointer, selects one on click and shows
 its bounds, styles, focus and input state in a panel. No example enables it. To try it in an example, add the import to its
@@ -146,8 +146,9 @@ and install it on the window when it opens, e.g. in `examples/Counter/Program.cs
 }
 ```
 
-The import adds the reference and the `GPX_DEVTOOLS` symbol only to Debug builds, so Release and Native AOT builds contain
-no inspector code. `cmd-alt-i` turns the inspector on in pick mode, then stops picking, then turns it off. `Escape`
+By default the import adds the reference and `GPX_DEVTOOLS` symbol only to non-AOT Debug builds. Release and Native AOT
+builds exclude the inspector unless you explicitly set `-p:GpxDevTools=true`. `cmd-alt-i` turns the inspector on in pick mode,
+then stops picking, then turns it off. `Escape`
 leaves pick mode, then, while an element is selected, turns the inspector off; with nothing picked or selected, `Escape`
 goes to the app. Every key or click the inspector handles is consumed whole (down and up), so the app never sees half of it.
 In pick mode the pointer highlights elements and a click selects one instead of reaching
