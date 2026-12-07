@@ -63,12 +63,40 @@ internal sealed partial class LayoutEngine
     int _count;
     public int NodeCount => _count;
 
-    public void Clear() { _count = 0; _changed = false; _computes = 0; LastComputeReused = false; }
+    public void Clear()
+    {
+        if (_computes == 0 && _count != 0)
+        {
+            DiscardNodes(0, Math.Max(_count, _lastCount));
+            _lastCount = -1;
+        }
+        else DiscardNodes(Math.Max(0, _lastCount), _count);
+        _count = 0; _changed = false; _computes = 0; LastComputeReused = false;
+    }
+
     /// <summary>The style a node was requested with (inspector), or null for an out-of-range id.</summary>
     public Style? StyleOf(LayoutId id) => id.Value >= 0 && id.Value < _count ? _nodes[id.Value].Style : null;
-    /// <summary>Drops nodes allocated after count (nested roots created during a previous prepaint).</summary>
     /// <summary>Paint-only frames: drops nodes allocated after the layout phase; computes in this frame never reuse or record.</summary>
-    public void Truncate(int count) { _count = Math.Min(_count, count); _computes = 1; }
+    public void Truncate(int count)
+    {
+        DiscardNodes(count, _count);
+        _count = Math.Min(_count, count);
+        if (_lastCount > _count) _lastCount = -1;
+        _computes = 1;
+    }
+
+    void DiscardNodes(int start, int end)
+    {
+        for (int index = start; index < end; index++)
+        {
+            var node = _nodes[index];
+            node.Style = null!;
+            node.Children = [];
+            node.Measure = null;
+            node.MeasureKey = null;
+            node.Sig = default;
+        }
+    }
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
@@ -95,8 +123,13 @@ internal sealed partial class LayoutEngine
     {
         bool first = _computes == 0;
         if (TryReuse(root, available, scale, out bool isTop)) return;
+        if (first)
+        {
+            DiscardNodes(_count, _lastCount);
+            _lastCount = -1;
+        }
         ComputeLayoutCore(root, available, scale);
-        RecordTop(isTop, first, root, available, scale);
+        if (isTop) RecordTop(root, available, scale);
     }
 
     void ComputeLayoutCore(LayoutId root, AvailableSize available, float scale)

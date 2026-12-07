@@ -98,9 +98,8 @@ internal sealed partial class LayoutEngine
         return true;
     }
 
-    void RecordTop(bool isTop, bool first, LayoutId root, AvailableSize available, float scale)
+    void RecordTop(LayoutId root, AvailableSize available, float scale)
     {
-        if (isTop) { _lastCount = _count; _lastRoot = root.Value; _lastAvail = available; _lastScale = scale; }
-        else if (first) _lastCount = -1;
+        _lastCount = _count; _lastRoot = root.Value; _lastAvail = available; _lastScale = scale;
     }
 }
