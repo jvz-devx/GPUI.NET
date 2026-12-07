@@ -166,7 +166,6 @@ x2/dispatcher/send/returns after app quit drops a queued send
 x2/dispatcher/send/returns for queued and future sends when the dispatcher closes
 x2/dispatcher/send/executes once and propagates the original callback exception
 r4-plat: X11 device loss defers one switch and requests a full frame
-r4-plat: X11 ignores fallback after disposal and reports replacement failure
 wayland-core/abi/wl_argument size is 8 and WlFixed 24.8 round-trip
 wayland-core/interfaces/table integrity across all descriptors
 wayland-core/interfaces/opcodes and signatures for core, xdg, seat, pointer, keyboard and text-input
@@ -235,3 +234,6 @@ wayland-integration/xdg-open-environment
 wayland-integration/wgpu-alpha
 wayland-integration/socketpair-inherited-fd
 wayland-integration/socketpair-counter
+r5-arch-3: X11 ignores stale fallback and closes once on replacement failure
+wayland-renderer-startup/r5-arch-3: missing SHM during deferred fallback closes once
+linux-backend-dispatch/Wayland opens and minimizes through the compositor without X11 state

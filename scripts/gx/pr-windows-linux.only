@@ -40,7 +40,6 @@ r4-plat: Mac without Metal rejects built-in window construction
 r4-plat: Direct3D11 rejects selection before any fallback on every desktop
 r4-plat: Mac renderer precedence is environment then explicit window then platform default
 r4-plat: every desktop honors a registered explicit renderer and rejects an unknown name
-r4-plat: Mac device loss defers one Metal switch or reports terminal failure
 r4-plat: Mac ignores queued device loss from a renderer no longer current
 portable/renderer/choice: GPX_RENDERER wins over the window option; Auto is auto
 portable/renderer/a failed preflight (DXGI 0x887A0022) falls back before the wgpu factory is called
@@ -98,3 +97,8 @@ portable/window-kind/style: Dialog = WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAM
 portable/window-kind/style: Dialog not resizable drops WS_THICKFRAME|WS_MAXIMIZEBOX, not minimizable drops WS_MINIMIZEBOX
 portable/window-kind/style: Floating = Normal (WS_OVERLAPPEDWINDOW + WS_EX_APPWINDOW, no owner, no WS_EX_TOPMOST), as upstream at the pin
 portable/window-kind/style: PopUp unchanged by lane W5 (WS_POPUP + WS_EX_APPWINDOW, not owned)
+portable/keyname/unmapped recording keys round-trip
+portable/keyname/secondary never combines with explicit control or platform
+portable/menu display/unrecognized shortcut text is shown as written
+r5-arch-3: Mac device loss defers one Metal switch or closes once
+portable/switch-back/r5-arch-3: throwing software fallback closes once without switch-back

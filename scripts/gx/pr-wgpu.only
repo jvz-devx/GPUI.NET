@@ -14,3 +14,6 @@ abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
 style/InsetShadow layout is the 104-byte GInsetShadow stride of gpx.wgsl
 gate/Windows present gate decision table
+context-lifetime/device loss replaces a shared context with live holders
+context-lifetime/replacement can be released before the lost context
+context-lifetime/concurrent acquisition and release tear down each context once
