@@ -64,14 +64,11 @@ static void Counter(TestRegistry t) => t.Group("counter", t =>
 
     t.Test("the label re-renders after a state change", () =>
     {
-        var (cx, window) = Open();
-        using var _ = cx;
-        long before = window.Window.FrameCount;
-        cx.SimulateKeystrokes("up");
-        cx.Draw();
-        Assert.True(window.Window.FrameCount > before, "a new frame was drawn");
-        var scene = Assert.NotNull(cx.Scene());
-        Assert.True(scene.Quads.Count > 0, "the frame painted quads");
+        using var ui = UiSession.OpenHeadless<Counter>((window, cx) => new Counter(window, cx), out _);
+        var count = ui.GetByRole(AccessibilityRole.StaticText);
+        ui.Expect(count).ToHaveText("0");
+        ui.GetByRole(AccessibilityRole.Button, "+").Click();
+        ui.Expect(count).ToHaveText("1");
     });
 });
 

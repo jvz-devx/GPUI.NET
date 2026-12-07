@@ -33,6 +33,7 @@ public sealed class Counter : IRender<Counter>
 
     public IIntoElement Render(Window window, Context<Counter> cx)
     {
+        string count = Count.ToString();
         return Ui.Div()
             .Id("counter")
             .KeyContext("Counter")
@@ -45,7 +46,7 @@ public sealed class Counter : IRender<Counter>
             .JustifyCenter().ItemsCenter()
             .Bg(Theme.Background)
             .TextColor(Theme.Text)
-            .Child(Ui.Div().Text3xl().Child(Count.ToString()))
+            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(count).Text3xl().Child(count))
             .Child(Ui.Div().Flex().Gap2()
                 // Probe.Wrap only records the button's bounds so the self-test/unit test can click it; it draws nothing.
                 .Child(Probe.Wrap("decrement", Button("decrement", "−", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(-1, cx)))))
@@ -56,7 +57,7 @@ public sealed class Counter : IRender<Counter>
     // A tiny reusable piece of UI is just a method that returns an element (GPUI: a fn returning Stateful<Div>).
     static Div Button(string id, string label, Action<ClickEvent, Window, App> onClick) =>
         Ui.Div()
-            .Id(id)
+            .Id(id).Role(AccessibilityRole.Button).AriaLabel(label)
             .Px4().Py2()
             .RoundedMd()
             .Bg(Theme.Button)

@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Testing/Gpx.Testing.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
     <ProjectReference Include="$(GpxRoot)tests/Gpx.TestKit/Gpx.TestKit.csproj" />
     <!-- The code under test, compiled in directly (an app project would normally reference a library project instead). -->

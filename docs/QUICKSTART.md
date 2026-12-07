@@ -17,7 +17,81 @@ For Native AOT, publish with `-p:PublishAot=true -o out/win-aot`. Run `run.cmd` 
 
 ## Linux x64
 
-The validated build path uses the pinned SDK on an Apple silicon Mac. From the checkout root on the Mac, fetch the Linux wgpu library and publish the self-contained JIT app.
+### Your first counter
+
+Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH`. These commands create two sibling console projects in an empty directory outside the checkout. The test references the app project to use the same `Counter` view without running its launcher. You do not need a display, Vulkan or a wgpu download.
+
+```sh
+GPX_SOURCE=$(pwd -P)
+cd "$(mktemp -d)"
+cp "$GPX_SOURCE/global.json" .
+dotnet new console -n CounterApp --no-restore
+dotnet new console -n CounterCheck --no-restore
+dotnet add CounterApp reference "$GPX_SOURCE/src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj"
+dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/Gpx.Testing/Gpx.Testing.csproj"
+```
+
+Give the button and label stable element IDs. The button's accessible name stays `+`. The label's accessible name and its visible text both use the current count.
+
+```sh
+cat > CounterApp/Counter.cs <<'CS'
+using Gpx;
+
+public sealed class Counter : IRender<Counter>
+{
+    int count;
+
+    public IIntoElement Render(Window window, Context<Counter> cx)
+    {
+        string text = count.ToString();
+        return Ui.Div().SizeFull().Flex().FlexCol().ItemsCenter().JustifyCenter()
+            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(text).Child(text))
+            .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("+")
+                .Px4().Py2().Child("+")
+                .OnClick(cx.Listener<ClickEvent>((view, _, _, context) =>
+                {
+                    view.count++;
+                    context.Notify();
+                })));
+    }
+}
+CS
+cat > CounterApp/Program.cs <<'CS'
+using Gpx;
+using Gpx.Platform.Linux;
+
+if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Run CounterApp on Linux.");
+using var platform = new LinuxPlatform();
+Application.New(platform).Run(app =>
+{
+    app.OpenWindow(new WindowOptions { Title = "Counter", Bounds = new Bounds(100, 100, 360, 240) },
+        (_, app) => app.New(() => new Counter()));
+    app.Activate(true);
+});
+CS
+```
+
+Compile the launcher, then run only the headless check. It clicks the rendered button and checks the label before and after the click. A failed assertion exits nonzero.
+
+```sh
+cat > CounterCheck/Program.cs <<'CS'
+using Gpx;
+using Gpx.Testing;
+
+using var ui = UiSession.OpenHeadless<Counter>((_, _) => new Counter(), out _);
+var label = ui.GetByRole(AccessibilityRole.StaticText);
+ui.Expect(label).ToHaveText("0");
+ui.GetByRole(AccessibilityRole.Button, "+").Click();
+ui.Expect(label).ToHaveText("1");
+Console.WriteLine("PASS: clicking + changed the label from 0 to 1");
+CS
+dotnet build CounterApp
+dotnet run --project CounterCheck
+```
+
+### Workbench on a desktop
+
+For a larger example, the following commands cross-publish Workbench from an Apple silicon Mac. For a build on Linux itself, see the [Linux launch instructions](../README.md#run-on-linux-x64).
 
 ```sh
 ./gx bootstrap --no-run
@@ -110,7 +184,7 @@ t.Test("clicking + twice counts 2", () =>
 ```
 
 ```sh
-./gx dotnet run --project examples/CounterTests
+dotnet run --project examples/CounterTests
 ```
 
 <details>
