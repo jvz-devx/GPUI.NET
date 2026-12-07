@@ -17,6 +17,21 @@ public static class TestKitSelfTests
 
     public static void Register(TestRegistry t) => t.Group("testkit", t =>
     {
+        t.Test("async-void test cannot pass before a delayed assertion", () =>
+        {
+            var gate = new TaskCompletionSource();
+            bool entered = false;
+            Action callback = async () =>
+            {
+                entered = true;
+                await gate.Task;
+                Assert.Fail("delayed assertion");
+            };
+            Action body = callback + (() => { });
+            int exit = TestRunner.Run("async-void probe", [], registry => registry.Test("delayed assertion", body));
+            Assert.Equal(1, exit);
+            Assert.False(entered);
+        });
         t.Test("Near rejects nonfinite operands and invalid tolerances", () =>
         {
             foreach (float invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })

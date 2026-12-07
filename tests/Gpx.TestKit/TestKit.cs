@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Gpx.Testing;
@@ -10,6 +11,7 @@ public sealed class TestRegistry
     internal readonly List<(string Name, Action Body, string? Skip)> Tests = [];
     string _prefix = "";
     public void Group(string prefix, Action<TestRegistry> body) { var old = _prefix; _prefix = old + prefix + "/"; body(this); _prefix = old; }
+    /// <summary>Registers a synchronous callback that runs on the runner thread. Async-void callbacks fail without running.</summary>
     public void Test(string name, Action body) => Tests.Add((_prefix + name, body, null));
     public void Skip(string name, string reason) => Tests.Add((_prefix + name, () => { }, reason));
 }
@@ -96,7 +98,13 @@ public static class TestRunner
             if (skipReason is not null) { status = "skip"; skip++; error = skipReason; }
             else
             {
-                try { body(); status = "pass"; pass++; }
+                try
+                {
+                    foreach (var callback in body.GetInvocationList())
+                        if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
+                            throw new AssertionException("Test callbacks must run synchronously; async void is not supported.");
+                    body(); status = "pass"; pass++;
+                }
                 catch (TestSkippedException e) { status = "skip"; skip++; error = e.Message; }
                 catch (Exception e) { status = "fail"; fail++; error = e is AssertionException ? e.Message : e.ToString(); }
             }

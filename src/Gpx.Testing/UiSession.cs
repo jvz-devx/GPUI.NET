@@ -1,4 +1,5 @@
 // Owner: lane T (Gpx.Testing). The session: frames, waits on the virtual clock, locators, keyboard/clipboard, mode boundaries.
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Gpx.Headless;
 
@@ -317,11 +318,18 @@ public sealed partial class UiSession : IDisposable
 
     // ------------------------------------------------------------------------------------------------ run / dispose
 
-    /// <summary>Runs body; on any exception writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
+    /// <summary>Runs body synchronously on the caller's UI thread. Async-void callbacks are rejected without running.
+    /// On any exception writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
     /// <see cref="UiTestFailedException"/> with the original message, the mode and the artifacts path.</summary>
     public void Run(Action body)
     {
-        try { body(); _passed = true; }
+        try
+        {
+            foreach (var callback in body.GetInvocationList())
+                if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
+                    throw new ArgumentException("UiSession.Run requires a synchronous UI-thread callback; async void is not supported.", nameof(body));
+            body(); _passed = true;
+        }
         catch (Exception e)
         {
             _failed = true;

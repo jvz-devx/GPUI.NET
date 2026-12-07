@@ -18,6 +18,26 @@ static class ArtifactChecks
         Bench.Open(test, (p, w, c) => El.Root(p).Child(El.Button(p, "go", "Go", 10, 10)).Child(El.Field(p, "n", 10, 60)), o,
             init: (p, w, c) => El.Input(p, c, "n", "Name"));
 
+    static void CheckAsyncVoid()
+    {
+        var gate = new TaskCompletionSource();
+        bool entered = false;
+        using var bench = Scene("async-void", new UiTestOptions { ArtifactsDirectory = Dir("async-void") });
+        Action body = async () =>
+        {
+            entered = true;
+            await gate.Task;
+            Assert.Fail("delayed assertion");
+        };
+        var failure = Assert.Throws<UiTestFailedException>(() => bench.Ui.Run(body));
+        Assert.False(entered);
+        Assert.True(failure.InnerException is ArgumentException && failure.Message.Contains("async void", StringComparison.Ordinal), failure.Message);
+        var directory = Assert.NotNull(failure.ArtifactsDirectory);
+        Assert.Equal(directory, bench.Ui.LastArtifactsDirectory);
+        using var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "metadata.json")));
+        Assert.Equal("failed", metadata.RootElement.GetProperty("outcome").GetString());
+    }
+
     /// <summary>A session with exactly this TestName (no "tv-" prefix); writes artifacts once and returns the directory.</summary>
     static string Raw(string testName, string dir)
     {
@@ -33,6 +53,7 @@ static class ArtifactChecks
 
     public static void Register(TestRegistry t) => t.Group("artifacts", t =>
     {
+        t.Test("async-void body writes a failed outcome without running", CheckAsyncVoid);
         t.Test("Run failure: every file, valid JSON, mode/outcome/doesNotProve, the recording replays to the same state", () =>
         {
             var dir = Dir("run-fail");
