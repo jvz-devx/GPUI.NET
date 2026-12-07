@@ -82,6 +82,8 @@ internal sealed class AppCore
     readonly Queue<Action> _effects = new();
     readonly HashSet<EntityId> _pendingNotify = new();
     bool _flushing;
+    HashSet<SubEntry>? _failedObservers;
+    CallbackErrors _effectErrors;
     readonly Dictionary<EntityId, List<SubEntry>> _observers = new();
     readonly Dictionary<EntityId, List<SubEntry>> _eventHandlers = new();
     readonly Dictionary<EntityId, List<SubEntry>> _releaseObservers = new();
@@ -494,10 +496,22 @@ internal sealed class AppCore
         if (!IsAlive(id)) return;
         if (_observers.TryGetValue(id, out var list))
         {
-            foreach (var e in list.ToArray()) if (e.Active && e.Subscriber is not { Released: true }) e.Fn(null, Root);
-            list.RemoveAll(e => !e.Active);
+            foreach (var entry in list.ToArray())
+            {
+                if (!entry.Active || _failedObservers?.Contains(entry) == true) continue;
+                try { entry.Fn(null, Root); }
+                catch (Exception error)
+                {
+                    (_failedObservers ??= []).Add(entry);
+                    _effectErrors.Add(error);
+                }
+            }
         }
-        foreach (var w in Windows.ToArray()) w.OnEntityNotified(id);
+        foreach (var window in Windows.ToArray())
+        {
+            try { window.OnEntityNotified(id); }
+            catch (Exception error) { _effectErrors.Add(error); }
+        }
     }
 
     public void Emit(EntityId emitter, object ev)
@@ -507,7 +521,6 @@ internal sealed class AppCore
         {
             if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;
             foreach (var e in list.ToArray()) if (e.Active && e.Subscriber is not { Released: true }) e.Fn(ev, Root);
-            list.RemoveAll(e => !e.Active);
         });
         if (UpdateDepth == 0) FlushEffects();
     }
@@ -526,18 +539,19 @@ internal sealed class AppCore
     {
         if (_flushing) return;
         _flushing = true;
-        var errors = new CallbackErrors();
         try
         {
             while (_effects.TryDequeue(out var effect))
             {
                 UpdateDepth++;
                 try { effect(); }
-                catch (Exception error) { errors.Add(error); }
+                catch (Exception error) { _effectErrors.Add(error); }
                 finally { UpdateDepth--; }
             }
         }
-        finally { _flushing = false; }
+        finally { _flushing = false; _failedObservers?.Clear(); }
+        var errors = _effectErrors;
+        _effectErrors = default;
         errors.Throw();
     }
 
