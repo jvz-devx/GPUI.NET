@@ -321,7 +321,7 @@ public sealed class SignUpTests
         new Size(400, 240), TextInput.EnsureDefaultBindings);
     [TearDown] public void Close() => _ui.Dispose();
 
-    [Test] public void CreateIsDisabledAtFirst() => _ui.Expect(_ui.GetByRole(AccessibilityRole.Button, "Create account")).ToBeDisabled();
+    [Test] public void CreateIsDisabledAtFirst() => _ui.Run(() => _ui.Expect(_ui.GetByRole(AccessibilityRole.Button, "Create account")).ToBeDisabled());
 }
 ```
 
