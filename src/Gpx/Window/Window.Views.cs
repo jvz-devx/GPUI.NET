@@ -12,10 +12,12 @@ public sealed partial class Window
     ulong _trackedReads;
     HashSet<EntityId> _rootLayoutEntities = new(), _nextRootLayoutEntities = new();
     AccessScope _accessScope;
+    [ThreadStatic] static AccessCapture? t_paintInputCapture;
 
     internal interface IViewCacheState;
 
-    internal readonly record struct AccessScope(AccessCapture? Capture, AccessCapture? DeferredPaint);
+    internal readonly record struct AccessScope(AccessCapture? Capture, AccessCapture? DeferredPaint,
+        bool IsRestore = false, AccessCapture? PreviousPaintInputCapture = null);
 
     internal sealed class AccessCapture
     {
@@ -191,8 +193,9 @@ public sealed partial class Window
 
     internal AccessScope SetAccessScope(AccessScope scope)
     {
-        var old = _accessScope;
-        _accessScope = scope;
+        var old = _accessScope with { IsRestore = true, PreviousPaintInputCapture = t_paintInputCapture };
+        t_paintInputCapture = scope.IsRestore ? scope.PreviousPaintInputCapture : scope.Capture;
+        _accessScope = new(scope.Capture, scope.DeferredPaint);
         _stateCapture = scope.Capture?.States;
         return old;
     }
@@ -202,7 +205,7 @@ public sealed partial class Window
         if (_accessScope.Capture is { } parent) (parent.Children ??= new()).Add(capture);
     }
 
-    internal void TrackPaintInput(PaintInput input) => _accessScope.Capture?.TrackPaintInput(input);
+    internal static void TrackPaintInput(PaintInput input) => t_paintInputCapture?.TrackPaintInput(input);
 
     internal void RetainAccess(AccessCapture capture)
     {

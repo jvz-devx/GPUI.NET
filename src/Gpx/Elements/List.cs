@@ -197,7 +197,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         st.Items.Clear();
         var list = _list;
         list.Window = window;
-        window.TrackPaintInput(list.PaintInput);
+        Window.TrackPaintInput(list.PaintInput);
         list.ItemBounds.Clear();
         var style0 = st.Style ?? new Style();
         float rem = window.RemSize;

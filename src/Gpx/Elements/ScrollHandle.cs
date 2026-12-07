@@ -10,7 +10,7 @@ public sealed partial class ScrollHandle
     /// <summary>Current scroll offset (≤ 0 on each axis when scrolled).</summary>
     public Point Offset
     {
-        get { Window?.TrackPaintInput(_paintInput); return _offset; }
+        get { Gpx.Window.TrackPaintInput(_paintInput); return _offset; }
         set
         {
             var v = ClampOffset(value);
