@@ -59,11 +59,13 @@ internal static class DevLoop
             }
             if (command is "help" or "--help" or "-h")
             {
-                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
+                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | api-check [--update] [--baselines DIR] [--report DIR]\ngx test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
                 return 0;
             }
-            if (command is not ("doctor" or "bootstrap" or "build" or "pr-check" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
+            if (command is not ("doctor" or "bootstrap" or "build" or "pr-check" or "api-check" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
             string? suite = null, group = null, host = null, only = null, filter = null, results = null;
+            string baselines = "api", apiReport = Path.Combine(Artifacts, "apicheck");
+            bool updateApi = false;
             string? runnerResults = null;
             var runnerArgs = new List<string>();
             bool list = false, listSuites = false, skipWgpu = false, rebuild = false;
@@ -100,6 +102,9 @@ internal static class DevLoop
                     case ("test", "--list"): list = true; break;
                     case ("build", "--no-incremental"): rebuild = true; break;
                     case ("bootstrap", "--no-wgpu"): skipWgpu = true; break;
+                    case ("api-check", "--update"): updateApi = true; break;
+                    case ("api-check", "--baselines"): baselines = Value(); break;
+                    case ("api-check", "--report"): apiReport = Value(); break;
                     default: throw new ArgumentException($"Unknown {command} option '{args[i]}'.");
                 }
             }
@@ -160,6 +165,7 @@ internal static class DevLoop
             if (command == "doctor") return 0;
             using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
             if (command == "pr-check") return await CheckPullRequest();
+            if (command == "api-check") return await CheckPublicApi(baselines, apiReport, updateApi);
             if (command == "bootstrap")
             {
                 if (!skipWgpu)
@@ -194,20 +200,26 @@ internal static class DevLoop
 
     static async Task<int> CheckPullRequest()
     {
-        var build = await Execute(["build", ManagedSolution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", CheckBuildWorkers, .. SharedBuildFlags]);
-        if (build.Code != 0) return build.Code;
-
-        static string AssemblyPath(string name) => Path.Combine(Artifacts, "bin", name, "release", name + ".dll");
-        var names = PublicApiProjects().Select(project => Path.GetFileNameWithoutExtension(project)).ToArray();
-        var orphans = Directory.GetFiles("api", "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray();
-        if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
-        var api = await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)]);
-        if (api.Code != 0) return api.Code;
+        int apiExit = await CheckPublicApi("api", Path.Combine(Artifacts, "pr-check"));
+        if (apiExit != 0) return apiExit;
 
         foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS" })
             Environment.SetEnvironmentVariable(key, null);
         var required = Suite.ForPullRequest(Host);
         return await RunTests(required, null, false, [], null, false, null, null, required: true);
+    }
+
+    static async Task<int> CheckPublicApi(string baselines, string report, bool update = false)
+    {
+        var build = await Execute(["build", ManagedSolution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", CheckBuildWorkers, .. SharedBuildFlags]);
+        if (build.Code != 0) return build.Code;
+
+        static string AssemblyPath(string name) => Path.Combine(Artifacts, "bin", name, "release", name + ".dll");
+        var names = PublicApiProjects().Select(project => Path.GetFileNameWithoutExtension(project)).ToArray();
+        var orphans = Directory.Exists(baselines) ? Directory.GetFiles(baselines, "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray() : [];
+        if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
+        string[] updateArgs = update ? ["--update"] : [];
+        return (await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", baselines, "--report", report, .. updateArgs, .. names.Select(AssemblyPath)])).Code;
     }
 
     static async Task<int> RunTests(Suite[] suites, string? results, bool wrapper, IReadOnlyList<string> runnerArgs,

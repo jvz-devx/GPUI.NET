@@ -87,8 +87,9 @@ static int Check(string[] a)
         if (update) File.WriteAllText(basePath, current, new UTF8Encoding(false)); else failing++;
         summary.Add(new() { ["assembly"] = dump.AssemblyName, ["status"] = update ? "updated" : "differs", ["types"] = types, ["members"] = members, ["breaking"] = diff.Breaking.Count, ["additions"] = diff.Additions.Count });
     }
+    string updateCommand = OperatingSystem.IsWindows() ? "dotnet run --file scripts/gx.cs -- api-check --update" : "packaging/api-check.sh --update";
     sb.Append(failing == 0 ? (update ? "api-check: baselines written; review the api/*.txt diff before accepting\n" : "api-check: OK\n")
-                           : $"api-check: {failing} assembly(ies) differ from the reviewed baseline. Review, then accept with packaging/api-check.sh --update\n");
+                           : $"api-check: {failing} assembly(ies) differ from the reviewed baseline. Review, then accept with {updateCommand}\n");
     File.WriteAllText(Path.Combine(report, "report.txt"), sb.ToString(), new UTF8Encoding(false));
     File.WriteAllText(Path.Combine(report, "summary.json"), JsonSerializer.Serialize(summary, SummaryJson.Default.ListDictionaryStringObject), new UTF8Encoding(false));
     Console.Write(sb.ToString());

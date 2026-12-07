@@ -81,8 +81,12 @@ Gpx.Platform.Mac and its bundled native shim (always shipped together at the sam
 ```sh
 packaging/api-check.sh                 # compare the packages in artifacts/packages with api/*.txt (exit 1 on any difference)
 packaging/api-check.sh --build         # same, from a fresh Release build of src/ (no pack needed)
-packaging/api-check.sh --update        # accept: rewrite api/*.txt from the current surface; then review: git diff -- api/
+packaging/api-check.sh --update        # rebuild in Release, then rewrite api/*.txt; review with git diff -- api/
 ```
+
+On Linux, use the SDK pinned in `global.json` or enter `nix develop` first. The update does not require the macOS SDK layout or a
+package feed. On Windows, run `dotnet run --file scripts/gx.cs -- api-check --update` with the pinned SDK, or `gx.cmd api-check --update`
+after bootstrap. To update from existing packages, pass `--feed DIR --update` explicitly.
 
 The report (`results/<lane>/api-check-<stamp>/report.txt`) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
 members, changed declarations, a changed signature shown as the old line and its replacement, new abstract members) apart from
