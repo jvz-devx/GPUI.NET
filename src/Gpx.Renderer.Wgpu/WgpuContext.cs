@@ -492,50 +492,68 @@ public sealed unsafe class WgpuContext
     internal nint KindLayout(PrimitiveKind kind) => _kindLayouts[(int)kind];
 
     /// <summary>The render pipelines (indexed by PrimitiveKind) for a color target format, created on first use.</summary>
-    internal nint[] Pipelines(WGPUTextureFormat format)
+    internal nint[] Pipelines(WGPUTextureFormat format) => Pipelines(format, wgpuDeviceCreateRenderPipeline, wgpuRenderPipelineRelease);
+
+    internal delegate nint CreatePipeline(nint device, WGPURenderPipelineDescriptor* descriptor);
+
+    internal nint[] Pipelines(WGPUTextureFormat format, CreatePipeline create, Action<nint> release)
     {
         lock (_pipelines)
         {
             if (_pipelines.TryGetValue(format, out var p)) return p;
             p = new nint[KindCount];
-            ReadOnlySpan<string> names = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
-            for (int k = 0; k < KindCount; k++)
+            try
             {
-                if (!Draws(k)) continue;   // no pipeline (Path): Encode skips those batches and logs once
-                var vs = Encoding.UTF8.GetBytes("vs_" + names[k]);
-                var fs = Encoding.UTF8.GetBytes("fs_" + names[k]);
-                fixed (byte* v = vs) fixed (byte* f = fs)
-                {
-                    // Premultiplied-alpha "over": src * 1 + dst * (1 - src.a), for color and alpha.
-                    var blend = new WGPUBlendState
-                    {
-                        Color = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
-                        Alpha = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
-                    };
-                    var target = new WGPUColorTargetState { Format = format, Blend = &blend, WriteMask = Usage.ColorWriteAll };
-                    var frag = new WGPUFragmentState
-                    {
-                        Module = ShaderModule, EntryPoint = WGPUStringView.From(f, fs.Length), TargetCount = 1, Targets = &target,
-                    };
-                    var d = new WGPURenderPipelineDescriptor
-                    {
-                        Label = WGPUStringView.Null,
-                        Layout = _pipelineLayouts[k],
-                        Vertex = new WGPUVertexState { Module = ShaderModule, EntryPoint = WGPUStringView.From(v, vs.Length) },
-                        Primitive = new WGPUPrimitiveState
-                        {
-                            Topology = WGPUPrimitiveTopology.TriangleStrip, StripIndexFormat = WGPUIndexFormat.Undefined,
-                            FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
-                        },
-                        Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
-                        Fragment = &frag,
-                    };
-                    p[k] = wgpuDeviceCreateRenderPipeline(Device, &d);
-                    if (p[k] == 0) throw new InvalidOperationException($"wgpu render pipeline '{names[k]}' creation failed");
-                }
+                FillPipelines(p, format, create);
+                _pipelines.Add(format, p);
+                return p;
             }
-            _pipelines[format] = p;
-            return p;
+            catch
+            {
+                foreach (var pipeline in p)
+                    if (pipeline != 0) release(pipeline);
+                throw;
+            }
+        }
+    }
+
+    void FillPipelines(nint[] pipelines, WGPUTextureFormat format, CreatePipeline create)
+    {
+        ReadOnlySpan<string> names = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
+        for (int kind = 0; kind < KindCount; kind++)
+        {
+            if (!Draws(kind)) continue;
+            var vs = Encoding.UTF8.GetBytes("vs_" + names[kind]);
+            var fs = Encoding.UTF8.GetBytes("fs_" + names[kind]);
+            fixed (byte* vertex = vs) fixed (byte* fragment = fs)
+            {
+                // Premultiplied-alpha "over": src * 1 + dst * (1 - src.a), for color and alpha.
+                var blend = new WGPUBlendState
+                {
+                    Color = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
+                    Alpha = new WGPUBlendComponent { Operation = WGPUBlendOperation.Add, SrcFactor = WGPUBlendFactor.One, DstFactor = WGPUBlendFactor.OneMinusSrcAlpha },
+                };
+                var target = new WGPUColorTargetState { Format = format, Blend = &blend, WriteMask = Usage.ColorWriteAll };
+                var frag = new WGPUFragmentState
+                {
+                    Module = ShaderModule, EntryPoint = WGPUStringView.From(fragment, fs.Length), TargetCount = 1, Targets = &target,
+                };
+                var descriptor = new WGPURenderPipelineDescriptor
+                {
+                    Label = WGPUStringView.Null,
+                    Layout = _pipelineLayouts[kind],
+                    Vertex = new WGPUVertexState { Module = ShaderModule, EntryPoint = WGPUStringView.From(vertex, vs.Length) },
+                    Primitive = new WGPUPrimitiveState
+                    {
+                        Topology = WGPUPrimitiveTopology.TriangleStrip, StripIndexFormat = WGPUIndexFormat.Undefined,
+                        FrontFace = WGPUFrontFace.CCW, CullMode = WGPUCullMode.None,
+                    },
+                    Multisample = new WGPUMultisampleState { Count = 1, Mask = uint.MaxValue },
+                    Fragment = &frag,
+                };
+                pipelines[kind] = create(Device, &descriptor);
+                if (pipelines[kind] == 0) throw new InvalidOperationException($"wgpu render pipeline '{names[kind]}' creation failed");
+            }
         }
     }
 

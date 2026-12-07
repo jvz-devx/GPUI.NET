@@ -15,6 +15,7 @@ static unsafe class NativeLifetimeTests
         group.Test("renderer closes targets before deferred GPU cleanup", TargetShutdown);
         group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
         group.Test("readback timeout leaves no stack userdata for a late callback", LateReadback);
+        group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
         if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
             group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
     });
@@ -165,6 +166,25 @@ static unsafe class NativeLifetimeTests
     {
         var callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)registration.Callback;
         callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
+    }
+
+    static void PartialPipelines()
+    {
+        var context = new WgpuContext(() => { }, () => { });
+        var released = new List<nint>();
+        const WGPUTextureFormat format = WGPUTextureFormat.RGBA8Unorm;
+        int created = 0;
+        nint Create(nint device, WGPURenderPipelineDescriptor* descriptor) => ++created == 3 ? 0 : created;
+
+        var failure = Assert.Throws<InvalidOperationException>(() => context.Pipelines(format, Create, released.Add));
+        Assert.Equal("wgpu render pipeline 'underline' creation failed", failure.Message);
+        Assert.SequenceEqual<nint>([1, 2], released, "partial pipeline releases");
+
+        var pipelines = context.Pipelines(format, Create, released.Add);
+        Assert.SequenceEqual(Enumerable.Range(4, WgpuContext.KindCount).Select(handle => (nint)handle), pipelines);
+        Assert.True(ReferenceEquals(pipelines, context.Pipelines(format, Create, released.Add)), "completed pipeline set was not cached");
+        Assert.Equal(WgpuContext.KindCount + 3, created, "cache hit created more pipelines");
+        Assert.SequenceEqual<nint>([1, 2], released, "successful pipelines should remain owned by the cache");
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_surfaces")]
