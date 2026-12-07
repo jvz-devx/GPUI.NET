@@ -82,6 +82,7 @@ internal sealed class AppCore
     public int UpdateDepth;
     public Window? DrawingWindow;
     public bool Quitting, ShutDown;
+    bool _quitRequested;
 
     ulong _nextEntityId = 1;
     long _seq;
@@ -595,6 +596,11 @@ internal sealed class AppCore
         finally { _flushing = false; _failedEffectCallbacks?.Clear(); }
         var errors = _effectErrors;
         _effectErrors = default;
+        if (_quitRequested)
+        {
+            _quitRequested = false;
+            errors.Run(Quit);
+        }
         errors.Throw();
     }
 
@@ -667,6 +673,11 @@ internal sealed class AppCore
     {
         CheckThread("Quit");
         if (Quitting) return;
+        if (UpdateDepth != 0)
+        {
+            _quitRequested = true;
+            return;
+        }
         var errors = new CallbackErrors();
         errors.Run(Shutdown);
         errors.Run(Platform.Quit);
