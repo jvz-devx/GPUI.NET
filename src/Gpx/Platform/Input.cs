@@ -1,5 +1,7 @@
 // PHASE-1 CONTRACT (lead). Platform input events (GPUI: PlatformInput). Producer: platform (agent A / headless B).
 // Consumer: Window input dispatch (agent C). Positions are logical pixels in window content coordinates (top-left origin).
+using System.Text;
+
 namespace Gpx;
 
 /// <summary>Modifier key state. Platform = Cmd on macOS.</summary>
@@ -17,41 +19,67 @@ public readonly record struct Modifiers(bool Control = false, bool Alt = false, 
 public enum MouseButton { /** <summary>Primary button.</summary> */ Left, /** <summary>Secondary button.</summary> */ Right, /** <summary>Middle button / wheel press.</summary> */ Middle, /** <summary>Back/forward side button.</summary> */ Navigate }
 
 /// <summary>
-/// A key press. Key names are lowercase: "a".."z", "0".."9", punctuation as the unshifted character,
-/// and named keys: enter, tab, escape, backspace, delete, space, left, right, up, down, home, end, pageup, pagedown, f1..f12.
+/// A key press. Key names are single characters or named keys such as enter, tab, escape, backspace, delete, space,
+/// left, right, up, down, home, end, pageup, pagedown, insert, menu and f1..f35. Platform letter and named keys are lowercase.
 /// KeyChar is the text the press would type (with shift/alt applied), or null for non-printing keys.
 /// Text form (Parse/ToString) mirrors GPUI: "cmd-shift-z", "ctrl-a", "alt-left", "enter".
 /// </summary>
 public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar = null)
 {
-    /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter". "secondary-" means cmd on macOS and ctrl elsewhere (GPUI).</summary>
+    /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter". "secondary-" means cmd on macOS and ctrl elsewhere (GPUI).
+    /// Modifier and named-key spellings ignore case. Write Shift explicitly for modified shortcuts, e.g. "ctrl-shift-s".</summary>
+    /// <exception cref="FormatException">The keystroke has an invalid modifier or key.</exception>
     public static Keystroke Parse(string source) => Parse(source, secondaryIsPlatform: OperatingSystem.IsMacOS());
     /// <summary>Parses the text form with an explicit meaning for "secondary-": the platform key (macOS) or control (Windows, Linux).</summary>
+    /// <exception cref="FormatException">The keystroke has an invalid modifier or key.</exception>
     public static Keystroke Parse(string source, bool secondaryIsPlatform)
     {
-        var parts = source.Split('-');
+        ArgumentNullException.ThrowIfNull(source);
+        int keyStart = source == "-" || source.EndsWith("--", StringComparison.Ordinal)
+            ? source.Length - 1
+            : source.LastIndexOf('-') + 1;
         bool ctrl = false, alt = false, shift = false, cmd = false, fn = false;
-        string key = "";
-        for (int i = 0; i < parts.Length; i++)
+        for (int start = 0; start < keyStart;)
         {
-            var p = parts[i];
-            if (p.Length == 0 && i == parts.Length - 1) { key = "-"; break; }
-            if (i < parts.Length - 1)
+            int end = source.IndexOf('-', start);
+            string token = source[start..end];
+            switch (token.ToLowerInvariant())
             {
-                switch (p)
-                {
-                    case "ctrl": case "control": ctrl = true; continue;
-                    case "alt": case "option": alt = true; continue;
-                    case "shift": shift = true; continue;
-                    case "cmd": case "super": case "win": case "platform": cmd = true; continue;
-                    case "fn": fn = true; continue;
-                    case "secondary": if (secondaryIsPlatform) cmd = true; else ctrl = true; continue;
-                }
+                case "ctrl" or "control" when !ctrl: ctrl = true; break;
+                case "alt" or "option" when !alt: alt = true; break;
+                case "shift" when !shift: shift = true; break;
+                case "cmd" or "super" or "win" or "platform" when !cmd: cmd = true; break;
+                case "fn" when !fn: fn = true; break;
+                case "secondary" when secondaryIsPlatform && !cmd: cmd = true; break;
+                case "secondary" when !secondaryIsPlatform && !ctrl: ctrl = true; break;
+                default: throw InvalidSyntax(source, $"unknown or repeated modifier '{token}'");
             }
-            key = p;
+            start = end + 1;
         }
-        return new Keystroke(new Modifiers(ctrl, alt, shift, cmd, fn), key);
+
+        var modifiers = new Modifiers(ctrl, alt, shift, cmd, fn);
+        string key = source[keyStart..];
+        if (key.Length == 0) throw InvalidSyntax(source, "missing key");
+        if (Rune.TryGetRuneAt(key, 0, out var character) && character.Utf16SequenceLength == key.Length &&
+            !Rune.IsWhiteSpace(character) && !Rune.IsControl(character))
+            return new Keystroke(modifiers, modifiers.Any && key.Length == 1 && char.IsAsciiLetterUpper(key[0]) ? key.ToLowerInvariant() : key);
+
+        string name = key.ToLowerInvariant();
+        if (name is "enter" or "tab" or "escape" or "backspace" or "delete" or "space" or "left" or "right" or
+            "up" or "down" or "home" or "end" or "pageup" or "pagedown" or "insert" or "menu" or
+            "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn" or "secondary" ||
+            IsFunctionKey(name))
+            return new Keystroke(modifiers, name);
+
+        throw InvalidSyntax(source, $"unknown key '{key}'");
     }
+
+    static bool IsFunctionKey(string name) => name is ['f', >= '1' and <= '9'] or
+        ['f', '1' or '2', >= '0' and <= '9'] or ['f', '3', >= '0' and <= '5'];
+
+    internal static FormatException InvalidSyntax(string source, string reason) =>
+        new($"Invalid keystroke '{source}': {reason}. Use '-' between modifiers and the key, e.g. 'ctrl-s' or 'cmd-shift-k'.");
+
     /// <inheritdoc/>
     public override string ToString()
     {
