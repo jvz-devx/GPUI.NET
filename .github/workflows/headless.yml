@@ -26,8 +26,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwayland-client0 libwayland-server0 libxkbcommon0 \
-            libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 \
-            fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji
+            libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
+            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji
       - name: Check public API and run required headless tests
         run: |
           mkdir -p test-evidence
