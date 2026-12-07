@@ -22,17 +22,12 @@ jobs:
         id: sdk
         with:
           global-json-file: global.json
-      - name: Check managed build and public API
+      - name: Install Linux contract dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwayland-client0 libwayland-server0 libxkbcommon0
+      - name: Check public API and run required headless tests
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
-      - name: Run portable tests
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          mkdir -p test-evidence
-          env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS \
-            dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable \
-            2>&1 | tee test-evidence/portable.log
       - name: Upload check logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

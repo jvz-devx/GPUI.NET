@@ -175,67 +175,7 @@ internal static class DevLoop
                 return 0;
             }
 
-            string stamp = DateTime.UtcNow.ToString(wrapper ? "yyyyMMddTHHmmssZ" : "yyyyMMddTHHmmssfffffffZ");
-            string dir = Path.GetFullPath(results ?? Path.Combine("results", "tests", stamp));
-            Directory.CreateDirectory(dir);
-            if (Directory.EnumerateFileSystemEntries(dir).Any())
-                throw new IOException($"Choose an empty --results directory: {dir}");
-            var summaries = new List<SuiteResult>();
-            if (!wrapper)
-            {
-                Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
-                Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
-                Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
-            }
-            TimeSpan timeout = TestTimeout();
-            foreach (var entry in suites)
-            {
-                var elapsed = Stopwatch.StartNew();
-                string name = entry.Name, project = entry.Project;
-                string json = Path.Combine(dir, name + ".json");
-                var build = await Execute(TestBuild(project, entry.BuildProperties(runnerArgs)), capture: true, captureErrors: true);
-                await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
-                if (build.Code != 0) Console.Error.Write(build.Output);
-                int rc = wrapper && build.Code != 0 ? -1 : build.Code;
-                string summary = "";
-                if (rc == 0)
-                {
-                    List<string> run = [];
-                    if (runnerResults == null && (wrapper || !list)) run.AddRange(["--results", json]);
-                    if (wrapper) run.AddRange(runnerArgs);
-                    else
-                    {
-                        if (list) run.Add("--list");
-                        if (filter != null) run.AddRange(["--filter", filter]);
-                        if (only != null) run.AddRange(["--only", only]);
-                    }
-                    var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper);
-                    rc = outcome.Code;
-                    string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
-                    await File.WriteAllTextAsync(log, outcome.Output);
-                    if (wrapper && list) await File.WriteAllTextAsync(Path.Combine(dir, name + ".log"), outcome.Output);
-                    if (rc is 0 or 1 or 3 or 4 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
-                    summary = outcome.Output.Split('\n').LastOrDefault(line => line.StartsWith("== "))?.TrimEnd() ?? "";
-                    if (list) Console.Write(outcome.Output);
-                    else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
-                    Console.WriteLine($"{name}: exit {rc}, {log}");
-                    if (rc == 0 && !list && !File.Exists(json)) rc = 1;
-                }
-                string status = build.Code != 0 ? "build_failed" : rc switch
-                {
-                    0 => "pass", 2 => "invalid", 3 when filter != null => "no_matches", 4 => "skipped", 124 => "timeout", _ => "fail"
-                };
-                summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
-            }
-            string overall = summaries.Any(result => result.Status is not ("pass" or "skipped" or "no_matches")) ? "fail"
-                : summaries.Any(result => result.Status == "pass") ? (list ? "listed" : "pass")
-                : summaries.Any(result => result.Status == "skipped") ? "skipped"
-                : "fail";
-            bool ok = overall is "pass" or "listed";
-            if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
-            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, overall, ok, list, summaries), SummaryJson.Default.TestSummary));
-            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : overall.ToUpperInvariant())})");
-            return ok ? 0 : overall == "skipped" ? 4 : summaries.Any(result => result.Status == "invalid") ? 2 : 1;
+            return await RunTests(suites, results, wrapper, runnerArgs, runnerResults, list, filter, only);
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
     }
@@ -251,7 +191,93 @@ internal static class DevLoop
         var names = publicProjects.Elements("Project").Select(project => Path.GetFileNameWithoutExtension((string)project.Attribute("Path")!)).ToArray();
         var orphans = Directory.GetFiles("api", "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray();
         if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
-        return (await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)])).Code;
+        var api = await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)]);
+        if (api.Code != 0) return api.Code;
+
+        foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS" })
+            Environment.SetEnvironmentVariable(key, null);
+        var required = Suite.ForHost(Host).Where(entry => entry.Group == "portable" || entry.PrContract != null).ToArray();
+        return await RunTests(required, null, false, [], null, false, null, null, required: true);
+    }
+
+    static async Task<int> RunTests(Suite[] suites, string? results, bool wrapper, IReadOnlyList<string> runnerArgs,
+        string? runnerResults, bool list, string? filter, string? only, bool required = false)
+    {
+        string stamp = DateTime.UtcNow.ToString(wrapper ? "yyyyMMddTHHmmssZ" : "yyyyMMddTHHmmssfffffffZ");
+        string dir = Path.GetFullPath(results ?? Path.Combine(required ? Path.Combine(Artifacts, "pr-check", "tests") : "results/tests", stamp));
+        Directory.CreateDirectory(dir);
+        if (Directory.EnumerateFileSystemEntries(dir).Any())
+            throw new IOException($"Choose an empty --results directory: {dir}");
+        var summaries = new List<SuiteResult>();
+        if (!wrapper)
+        {
+            Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
+            Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
+            Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
+        }
+        TimeSpan timeout = TestTimeout();
+        foreach (var entry in suites)
+        {
+            var elapsed = Stopwatch.StartNew();
+            string name = entry.Name, project = entry.Project;
+            string json = Path.Combine(dir, name + ".json");
+            string? contract = required ? entry.PrContract : null;
+            string[] properties = required ? ["-p:GpxMacNative=false", "-p:GpxWgpu=false"] : entry.BuildProperties(runnerArgs);
+            var build = await Execute(TestBuild(project, properties), capture: true, captureErrors: true);
+            await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
+            if (build.Code != 0) Console.Error.Write(build.Output);
+            int rc = wrapper && build.Code != 0 ? -1 : build.Code;
+            string summary = "";
+            if (rc == 0)
+            {
+                List<string> run = [];
+                if (runnerResults == null && (wrapper || !list)) run.AddRange(["--results", json]);
+                if (wrapper) run.AddRange(runnerArgs);
+                else
+                {
+                    if (list) run.Add("--list");
+                    if (filter != null) run.AddRange(["--filter", filter]);
+                    if ((contract ?? only) is { } allowlist) run.AddRange(["--only", allowlist]);
+                }
+                var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper || required);
+                rc = outcome.Code;
+                string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
+                await File.WriteAllTextAsync(log, outcome.Output);
+                if (wrapper && list) await File.WriteAllTextAsync(Path.Combine(dir, name + ".log"), outcome.Output);
+                if (rc is 0 or 1 or 3 or 4 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
+                summary = outcome.Output.Split('\n').LastOrDefault(line => line.StartsWith("== "))?.TrimEnd() ?? "";
+                if (list) Console.Write(outcome.Output);
+                else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
+                Console.WriteLine($"{name}: exit {rc}, {log}");
+                if (rc == 0 && !list && !File.Exists(json)) rc = 1;
+                if (rc == 0 && required)
+                {
+                    using var report = JsonDocument.Parse(File.ReadAllText(json));
+                    if (report.RootElement.GetArrayLength() == 0) rc = 1;
+                    else if (report.RootElement.EnumerateArray().Any(test => test.GetProperty("status").GetString() != "pass"))
+                    {
+                        Console.Error.WriteLine($"{name}: all required tests must pass (see {log}).");
+                        rc = 4;
+                    }
+                }
+            }
+            string status = build.Code != 0 ? "build_failed" : rc switch
+            {
+                0 => "pass", 2 => "invalid", 3 when filter != null => "no_matches", 4 => "skipped", 124 => "timeout", _ => "fail"
+            };
+            summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
+        }
+        string overall = required && summaries.All(result => result.Status == "skipped") ? "skipped"
+            : summaries.Any(result => required ? result.Status != "pass" : result.Status is not ("pass" or "skipped" or "no_matches")) ? "fail"
+            : summaries.Any(result => result.Status == "pass") ? (list ? "listed" : "pass")
+            : summaries.Any(result => result.Status == "skipped") ? "skipped"
+            : "fail";
+        bool ok = overall is "pass" or "listed";
+        if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
+        await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, overall, ok, list, summaries), SummaryJson.Default.TestSummary));
+        Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : overall.ToUpperInvariant())})");
+        if (required) return summaries.FirstOrDefault(result => result.ExitCode != 0)?.ExitCode ?? (ok ? 0 : 1);
+        return ok ? 0 : overall == "skipped" ? 4 : summaries.Any(result => result.Status == "invalid") ? 2 : 1;
     }
 
     static string OptionValue(IReadOnlyList<string> args, ref int index)
@@ -363,7 +389,7 @@ internal static class DevLoop
     }
 }
 
-internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests", bool MacShimForRealWindowOnly = false)
+internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests", bool MacShimForRealWindowOnly = false, string? PrContract = null)
 {
     public string Project => $"{Folder}/{Name}/{Name}.csproj";
     public string[] BuildProperties(IEnumerable<string> args) =>
@@ -375,8 +401,8 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         new("Gpx.Testing.Validation", "portable", MacShimForRealWindowOnly: true),
         new("Gpx.Style.Managed.Tests", "portable"), new("Gpx.DevTools.Managed.Tests", "portable"),
         new("CounterTests", "portable", Folder: "examples"),
-        new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop"),
-        new("Gpx.Linux.Tests", "desktop", "linux"), new("Gpx.Windows.Tests", "desktop", "windows"), new("Gpx.Render.Tests", "desktop", "macos"),
+        new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop", PrContract: "scripts/gx/pr-wgpu.only"),
+        new("Gpx.Linux.Tests", "desktop", "linux", PrContract: "scripts/gx/pr-linux.only"), new("Gpx.Windows.Tests", "desktop", "windows"), new("Gpx.Render.Tests", "desktop", "macos"),
         new("Gpx.Reliability", "soak")
     ];
 

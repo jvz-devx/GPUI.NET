@@ -1,0 +1,12 @@
+# Required display-free tests. Test ids are exact.
+native-lifetime/timing shutdown retains slots until worker and callback finish
+native-lifetime/renderer closes targets before deferred GPU cleanup
+native-lifetime/borrowed atlas rejects writes during deferred GPU cleanup
+native-lifetime/cleanup waits for an admitted atlas mutation
+native-lifetime/reentrant disposal retains an admitted frame
+native-lifetime/readback timeout leaves no stack userdata for a late callback
+native-lifetime/pipeline creation releases partial handles before retrying
+abi/scene primitive sizes match the WGSL storage layouts
+atlas/skyline packing: tiles never overlap
+style/InsetShadow layout is the 104-byte GInsetShadow stride of gpx.wgsl
+gate/Windows present gate decision table

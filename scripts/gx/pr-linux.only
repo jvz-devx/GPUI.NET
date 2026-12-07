@@ -1,0 +1,54 @@
+# Required display-free tests. Test ids are exact.
+dbus/wire/basic types match the spec byte layout
+dbus/wire/containers: array length excludes element padding, struct and dict entries align to 8
+dbus/wire/decode basic types little- and big-endian
+dbus/wire/nested values round-trip
+dbus/wire/signature parsing and validation
+dbus/wire/malformed input is rejected
+dbus/message/encode a signal byte-for-byte as computed from the spec
+dbus/message/decode the vector little- and big-endian
+dbus/message/method call, reply and error round-trip with every header field
+dbus/address/parse entries, escapes, abstract sockets and the session fallback
+dbus/match/rule strings quote values and local matching follows the rule
+dbus/auth/EXTERNAL sends the hex uid and BEGIN; REJECTED fails
+dbus/connection/Hello, calls, error replies and timeouts against a fake bus
+dbus/connection/signals reach matching subscriptions only; AddMatch/RemoveMatch reach the bus
+dbus/connection/exported object answers calls; unknown paths get UnknownObject; Ping works
+dbus/connection/peer closing fails pending calls instead of hanging
+dbus/portal/helpers: request path, x11 parent, NUL-terminated paths, uris, color scheme
+dbus/portal/OpenFile: options on the wire, Response before the reply (fast backend) gives the paths
+dbus/portal/OpenFile for folders uses directory mode and 'Open Folder'; cancel gives null
+dbus/portal/SaveFile sends current_folder and current_name, returns the first uri
+dbus/portal/old portal picks its own request path: the client follows it
+dbus/portal/no portal on the bus: fails fast with upstream's message (no hang)
+dbus/portal/portal leaving the bus or the connection closing fails an open dialog
+dbus/portal/CloseAll sends Request.Close and completes the prompt with null
+dbus/settings/ReadOne color-scheme, Read fallback, SettingChanged watch
+atspi/dbus/RegisterObjectTree serves a whole subtree; exact registrations win; disposal unregisters
+atspi/activation/off until org.a11y.Status enables it; then GetAddress, connect, Embed, collection on; disabled again: Unembed, collection off
+x2/dispatcher/8 threads enqueue at once: every item runs exactly once on the main thread, FIFO per thread; the eventfd wakes poll and Drain clears it
+x2/dispatcher/work queued while draining runs on the next turn and re-arms the wakeup (input is not starved)
+x2/dispatcher/DispatchAfter: real clock, not early, in order, on the main thread
+x2/dispatcher/Dispose cancels pending timers and closes the eventfd
+x2/dispatcher/DispatchAfter/orders overdue deadlines, ties and zero delay despite delayed alarm delivery
+x2/dispatcher/DispatchAfter/an early alarm does not deliver a callback
+x2/dispatcher/DispatchAfter/delivers an outstanding deadline across signed timestamp wrap
+x2/dispatcher/DispatchAfter/shared real alarm does not retain a completed caller's execution context
+x2/dispatcher/DispatchAfter/can create the first real alarm when context flow is already suppressed
+x2/dispatcher/DispatchAfter/dispose drops future and already posted timer callbacks
+x2/dispatcher/DispatchAfter/rejects over-range delays and delivers the maximum without shortening it
+x2/dispatcher/close/drops direct and delayed submissions after close
+x2/dispatcher/close/waits for an in-flight eventfd write before close
+x2/dispatcher/close/waits for an in-flight timer arm and ignores its stale callback
+wayland-core/socketpair/live libwayland-client globals, ping-pong, displays and zero leaks
+wayland-window/socketpair/toplevel configure, SHM presentation, resize, close veto and teardown
+wayland-window/socketpair/anchored popup grab, constrained resize and compositor dismissal
+wayland-window/socketpair/modal dialog, fractional scale and ordered parent close
+wayland-input/socketpair/pointer capabilities clicks scrolling shapes and release
+wayland-input/socketpair/SHM cursor scale hotspot and hide
+wayland-input/socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat
+wayland-input/socketpair/clipboard and PRIMARY read write and self offers
+wayland-input/socketpair/URI drop receive finish and UI dispatch
+wayland-input/socketpair/text input and activation request token lifecycle
+wayland-integration/socketpair-inherited-fd
+wayland-integration/socketpair-counter
