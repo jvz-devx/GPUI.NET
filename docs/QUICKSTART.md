@@ -137,6 +137,8 @@ The smoke test checks the app's self-test report and frames. Native AOT and both
 [`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The parts you will use in every app:
 
 ```csharp
+using Gpx;
+
 public sealed record Increment : IAction;                       // an action (GPUI: actions!(counter, [Increment]))
 
 public sealed class Counter : IRender<Counter>                  // a view: state + Render
@@ -172,11 +174,14 @@ The repository's [`CounterTests`](../examples/CounterTests) uses `TestAppContext
 and the shared `Probe.cs` and `KeyHints.cs` example files. You do not need those files for a consumer test.
 
 `Probe` is example code, not part of Gpx: it records an element's bounds while it paints, so a test can click it by name.
-The view under test has to wrap the element with it. In the Counter that is (examples/Counter/Counter.cs):
+Wrap each button in the button row of [`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs):
 ```csharp
-.Child(Probe.Wrap("increment", Button("increment", "+", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(+1, cx)))))
+.Child(Ui.Div().Flex().Gap2()
+    .Child(Probe.Wrap("decrement", Button("decrement", "−", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(-1, cx)))))
+    .Child(Probe.Wrap("increment", Button("increment", "+", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(+1, cx))))))
 ```
-Without the wrapper, `Probe.CenterOf("increment")` throws "probe 'increment' was not painted". Then tests look like:
+Without the wrapper, `Probe.CenterOf("increment")` throws "probe 'increment' was not painted". This test belongs in the `counter`
+group in [`examples/CounterTests/Program.cs`](../examples/CounterTests/Program.cs), which already imports the test helpers:
 
 ```csharp
 t.Test("clicking + twice counts 2", () =>

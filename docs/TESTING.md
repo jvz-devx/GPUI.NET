@@ -18,10 +18,14 @@ costs nothing extra.
 
 ## Quick start (headless)
 
+Copy [SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) from the sample into a console project. Add project references to
+`src/Gpx.Components/Gpx.Components.csproj` and `src/Gpx.Testing/Gpx.Testing.csproj`, then use this as `Program.cs`:
+
 ```csharp
 using Gpx;
 using Gpx.Components;
 using Gpx.Testing;
+using GpxTestingSample;
 
 using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out var view,
     new UiTestOptions { TestName = "sign up" }, new Size(400, 240), TextInput.EnsureDefaultBindings);
@@ -32,7 +36,8 @@ ui.GetByLabel("Email").Fill("ada@example.com");
 ui.GetByLabel("Password").Fill("correct horse");
 ui.Expect(create).ToBeEnabled();
 create.Click();
-ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, new Regex("^Welcome"))).ToHaveText("Welcome, ada@example.com");
+const string welcome = "Welcome, ada@example.com";
+ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, welcome)).ToHaveText(welcome);
 ```
 
 `OpenHeadless` creates a fresh `TestAppContext` (headless platform, virtual clock, private clipboard), runs the setup (key bindings,
@@ -233,16 +238,24 @@ a test that only makes sense in a real window.
 
 ### Real window
 
+Use the same `SignUp.cs` and project references as the headless example, plus `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj`.
+Import `src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets` in your executable project, using a path relative to its `.csproj`,
+so the build copies the native shim. On macOS, set `GPX_NO_ACTIVATE=1` before running this `Program.cs`:
+
 ```csharp
-// GPX_NO_ACTIVATE=1 (GPX_PASTEBOARD_NAME=dev.myapp.tests optional)
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
 using Gpx.Testing.Mac;
-using var driver = MacRealWindowDriver.Open<MyView>(null, (w, c) => new MyView(w, c), out var view, new Size(900, 600), setup: Bind);
-using var ui = new UiSession(driver, new UiTestOptions { TestName = "real: save" });
+using GpxTestingSample;
+
+using var driver = MacRealWindowDriver.Open<SignUp>(null, (w, c) => new SignUp(w, c), out _,
+    new Size(400, 240), setup: TextInput.EnsureDefaultBindings);
+using var ui = new UiSession(driver, new UiTestOptions { TestName = "real: sign up" });
 ```
 
-Reference `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj` (it needs Gpx.Platform.Mac). The driver refuses to start without
-GPX_NO_ACTIVATE=1, so the app runs as a background accessory app: it is never activated, never takes keyboard focus from you, gets no
-Dock icon and no menus. It posts no CGEvents and no global input, captures nothing and needs no TCC permission.
+The driver refuses to start without `GPX_NO_ACTIVATE=1`. The app runs in the background without activating, taking keyboard focus,
+or showing a Dock icon or menus. It posts no CGEvents and no global input, captures nothing and needs no TCC permission.
 
 The app under test can never reach your general pasteboard. `MacRealWindowDriver.SharedPlatform` (what `Open(null, …)` uses) creates
 its platform with a private named pasteboard before the app starts: GPX_PASTEBOARD_NAME when set, otherwise a unique name
@@ -255,11 +268,19 @@ only what the tests copied. `AdvanceClock` throws in this mode (no virtual clock
 ## Runner adapters
 
 Gpx.Testing has no runner dependency. A test is a method that throws on failure, so every runner works. One session per test; dispose
-it at the end.
+it at the end. In each runner's test project, add the same `SignUp.cs` and project references as the headless example.
 
 xUnit:
 
 ```csharp
+using System;
+using System.IO;
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
+using Xunit;
+
 public sealed class SignUpTests
 {
     [Fact]
@@ -274,7 +295,7 @@ public sealed class SignUpTests
             ui.GetByLabel("Email").Fill("ada@example.com");
             ui.GetByLabel("Password").Fill("correct horse");
             ui.GetByRole(AccessibilityRole.Button, "Create account").Click();
-            ui.Expect(ui.GetByText("Welcome")).ToBeVisible();
+            ui.Expect(ui.GetByText("Welcome, ada@example.com", exact: true)).ToBeVisible();
         });
     }
 }
@@ -283,6 +304,12 @@ public sealed class SignUpTests
 NUnit (one session per test through SetUp/TearDown):
 
 ```csharp
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
+using NUnit.Framework;
+
 public sealed class SignUpTests
 {
     UiSession _ui = null!;
@@ -298,6 +325,12 @@ public sealed class SignUpTests
 MSTest:
 
 ```csharp
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
 [TestClass]
 public sealed class SignUpTests
 {
