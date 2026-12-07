@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -380,29 +381,37 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     {
         bool resized = _lastPresentedSize != default && _lastPresentedSize != _size;
         int slot = BeginTiming();
-        var view = CreateSurfaceView(tex);
-        if (ReadBackPresentedFrames) LastPresentedImage = ReadBack(tex, _viewFormat, view, slot);
-        else
+        nint view = 0;
+        long submitted, presentTs;
+        try
         {
-            var encoder = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
-            Encode(encoder, view, _viewFormat, slot);
-            EncodeTimingResolve(encoder, slot);
-            Submit(encoder);
+            view = CreateSurfaceView(tex);
+            if (ReadBackPresentedFrames) LastPresentedImage = ReadBack(tex, _viewFormat, view, slot);
+            else
+            {
+                var encoder = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
+                Encode(encoder, view, _viewFormat, slot);
+                EncodeTimingResolve(encoder, slot);
+                Submit(encoder);
+            }
+            submitted = Stopwatch.GetTimestamp();
+            LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
+            LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
+            if (!LastDrawPresented) PresentErrors++;
+            presentTs = Stopwatch.GetTimestamp();
+            if (resized)
+            {
+                _ctx.PollWait();
+                LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs).TotalMilliseconds;
+                SyncResizePresents++;
+            }
+            _lastPresentedSize = _size;
         }
-        long submitted = Stopwatch.GetTimestamp();
-        LastCpuMs = Stopwatch.GetElapsedTime(t0, submitted).TotalMilliseconds;
-        LastDrawPresented = _backend!.Present() == WGPUStatus.Success;
-        if (!LastDrawPresented) PresentErrors++;
-        long presentTs = Stopwatch.GetTimestamp();
-        if (resized)
+        finally
         {
-            _ctx.PollWait();
-            LastSyncPresentWaitMs = Stopwatch.GetElapsedTime(presentTs).TotalMilliseconds;
-            SyncResizePresents++;
+            if (view != 0) wgpuTextureViewRelease(view);
+            wgpuTextureRelease(tex);
         }
-        _lastPresentedSize = _size;
-        wgpuTextureViewRelease(view);
-        wgpuTextureRelease(tex);
         _frames++;
         PresentedFrames++;
         EndTiming(slot, LastCpuMs, submitted, presentTs, presented: true);
@@ -503,14 +512,21 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         // COPY_SRC, render the same frame into a temporary texture of the same format instead.
         if (_surfaceCopySrc && AcquireSurfaceTexture(out var tex))
         {
-            var view = CreateSurfaceView(tex);
-            var img = ReadBack(tex, _viewFormat, view);
-            LastCaptureSource = "swapchain";
-            _pendingPresent = false;   // the re-encoded frame is presented below
-            if (_backend!.Present() != WGPUStatus.Success) PresentErrors++;
-            wgpuTextureViewRelease(view);
-            wgpuTextureRelease(tex);
-            return img;
+            nint view = 0;
+            try
+            {
+                view = CreateSurfaceView(tex);
+                var img = ReadBack(tex, _viewFormat, view);
+                LastCaptureSource = "swapchain";
+                _pendingPresent = false;   // the re-encoded frame is presented below
+                if (_backend!.Present() != WGPUStatus.Success) PresentErrors++;
+                return img;
+            }
+            finally
+            {
+                if (view != 0) wgpuTextureViewRelease(view);
+                wgpuTextureRelease(tex);
+            }
         }
         if (IsDisposed) return null;
         var d = new WGPUTextureDescriptor
@@ -759,15 +775,42 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     // --------------------------------------------------------------------------------------------- readback
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    struct MapResult { public uint Status; public int Done; }
+    sealed class MapResult { public int Status; }
+    static readonly ConcurrentDictionary<nint, MapResult> s_readbackMaps = new();
+    static long s_nextReadbackMap;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void OnMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* ud1, void* ud2)
     {
-        var r = (MapResult*)ud1;
-        r->Status = (uint)status;
-        r->Done = 1;
+        if (s_readbackMaps.TryRemove((nint)ud1, out var result))
+            Volatile.Write(ref result.Status, (int)status);
+    }
+
+    internal void MapReadback(nint buffer, nuint size, int timeoutMilliseconds)
+    {
+        nint token = checked((nint)Interlocked.Increment(ref s_nextReadbackMap));
+        var result = new MapResult();
+        var callback = new WGPUCallbackInfo
+        {
+            Mode = WGPUCallbackMode.AllowProcessEvents,
+            Callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)&OnMapped,
+            Userdata1 = (void*)token,
+        };
+        s_readbackMaps[token] = result;
+        try
+        {
+            _ctx.MapRead(buffer, size, callback);
+            var elapsed = Stopwatch.StartNew();
+            int status;
+            while ((status = Volatile.Read(ref result.Status)) == 0 && elapsed.ElapsedMilliseconds < timeoutMilliseconds)
+            {
+                _ctx.ProcessPendingEvents();
+                if (Volatile.Read(ref result.Status) == 0) Thread.Sleep(1);
+            }
+            if (status != (int)WGPUMapAsyncStatus.Success)
+                throw new InvalidOperationException($"readback map failed ({(status == 0 ? "timeout" : ((WGPUMapAsyncStatus)status).ToString())})");
+        }
+        finally { s_readbackMaps.TryRemove(token, out _); }
     }
 
     /// <summary>Optionally renders the last frame into <paramref name="renderView"/> first, then copies <paramref name="texture"/>
@@ -789,17 +832,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             wgpuCommandEncoderCopyTextureToBuffer(enc, &src, &dst, &extent);
             Submit(enc);
 
-            MapResult r = default;
-            var cb = new WGPUCallbackInfo
-            {
-                Mode = WGPUCallbackMode.AllowProcessEvents,
-                Callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)&OnMapped,
-                Userdata1 = &r,
-            };
-            wgpuBufferMapAsync(buffer, Usage.MapRead, 0, (nuint)total, cb);
-            WgpuContext.Pump(_ctx.Instance, _ctx.Device, &r.Done);
-            if (r.Done == 0 || r.Status != (uint)WGPUMapAsyncStatus.Success)
-                throw new InvalidOperationException($"readback map failed ({(r.Done == 0 ? "timeout" : ((WGPUMapAsyncStatus)r.Status).ToString())})");
+            MapReadback(buffer, (nuint)total, 5000);
             var mapped = (byte*)wgpuBufferGetConstMappedRange(buffer, 0, (nuint)total);
             if (mapped == null) throw new InvalidOperationException("readback mapping returned null");
             var pixels = new byte[w * h * 4];
