@@ -124,9 +124,19 @@ public sealed partial class Window
             if (!_renderedEntities.Contains(id)) _animatedViews.Remove(id);
     }
 
+    Style? _lastDivBaseStyle;
+
+    internal Style ResolveDivBaseStyle(StyleRefinement refinement)
+    {
+        if (InspectorActive || !refinement.Text.IsEmpty) return new Style().Refine(refinement);
+        if (_lastDivBaseStyle is { } style && style.MatchesBase(refinement)) return style;
+        return _lastDivBaseStyle = new Style().Refine(refinement);
+    }
+
     void EndViewFrame(bool committed)
     {
         _trackingFrame = false;
+        _lastDivBaseStyle = null;
         _nextRenderedEntities.Clear();
         _nextRootLayoutPaths.Clear();
         _accessScope = default;

@@ -81,26 +81,47 @@ public sealed partial class Interactivity
     /// <summary>Hit-test behavior: Normal, BlockMouse (.Occlude) or BlockMouseExceptScroll.</summary>
     public HitboxBehavior HitboxBehavior = HitboxBehavior.Normal;
 
+    static List<T> OrEmpty<T>(List<T>? list) => list ?? EmptyListeners<T>.Value;
+
+    static class EmptyListeners<T>
+    {
+        public static readonly List<T> Value = [];
+    }
+
     // listeners
-    internal readonly List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>> MouseDownListeners = [];
-    internal readonly List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>> MouseUpListeners = [];
-    internal readonly List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>> MouseMoveListeners = [];
-    internal readonly List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>> MouseExitListeners = [];
-    internal readonly List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>> ScrollWheelListeners = [];
-    internal readonly List<Action<ClickEvent, Window, App>> ClickListeners = [];
-    internal readonly List<Action<ClickEvent, Window, App>> AuxClickListeners = [];
-    internal readonly List<Action<KeyDownEvent, DispatchPhase, Window, App>> KeyDownListeners = [];
-    internal readonly List<Action<KeyUpEvent, DispatchPhase, Window, App>> KeyUpListeners = [];
-    internal readonly List<Action<ModifiersChangedEvent, Window, App>> ModifiersChangedListeners = [];
-    internal readonly List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)> ActionListeners = [];
+    List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>>? _mouseDownListeners;
+    internal List<Action<MouseDownEvent, DispatchPhase, Hitbox, Window, App>> MouseDownListeners => _mouseDownListeners ??= [];
+    List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>>? _mouseUpListeners;
+    internal List<Action<MouseUpEvent, DispatchPhase, Hitbox, Window, App>> MouseUpListeners => _mouseUpListeners ??= [];
+    List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>>? _mouseMoveListeners;
+    internal List<Action<MouseMoveEvent, DispatchPhase, Hitbox, Window, App>> MouseMoveListeners => _mouseMoveListeners ??= [];
+    List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>>? _mouseExitListeners;
+    internal List<Action<MouseExitEvent, DispatchPhase, Hitbox, Window, App>> MouseExitListeners => _mouseExitListeners ??= [];
+    List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>>? _scrollWheelListeners;
+    internal List<Action<ScrollWheelEvent, DispatchPhase, Hitbox, Window, App>> ScrollWheelListeners => _scrollWheelListeners ??= [];
+    List<Action<ClickEvent, Window, App>>? _clickListeners;
+    internal List<Action<ClickEvent, Window, App>> ClickListeners => _clickListeners ??= [];
+    List<Action<ClickEvent, Window, App>>? _auxClickListeners;
+    internal List<Action<ClickEvent, Window, App>> AuxClickListeners => _auxClickListeners ??= [];
+    List<Action<KeyDownEvent, DispatchPhase, Window, App>>? _keyDownListeners;
+    internal List<Action<KeyDownEvent, DispatchPhase, Window, App>> KeyDownListeners => _keyDownListeners ??= [];
+    List<Action<KeyUpEvent, DispatchPhase, Window, App>>? _keyUpListeners;
+    internal List<Action<KeyUpEvent, DispatchPhase, Window, App>> KeyUpListeners => _keyUpListeners ??= [];
+    List<Action<ModifiersChangedEvent, Window, App>>? _modifiersChangedListeners;
+    internal List<Action<ModifiersChangedEvent, Window, App>> ModifiersChangedListeners => _modifiersChangedListeners ??= [];
+    List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)>? _actionListeners;
+    internal List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)> ActionListeners => _actionListeners ??= [];
     internal Action<bool, Window, App>? HoverListener;
     internal DragSource? DragListener;
     internal Func<Window, App, AnyView>? TooltipBuilder;
     internal bool TooltipHoverable;        // .HoverableTooltip (lane C4)
     internal TimeSpan? TooltipShowDelay;   // .TooltipShowDelay (lane C4)
-    internal readonly List<(Type Type, Action<object, Window, App> Listener)> DropListeners = [];
-    internal readonly List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles = [];
-    internal readonly List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles = [];
+    List<(Type Type, Action<object, Window, App> Listener)>? _dropListeners;
+    internal List<(Type Type, Action<object, Window, App> Listener)> DropListeners => _dropListeners ??= [];
+    List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)>? _dragOverStyles;
+    internal List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)> DragOverStyles => _dragOverStyles ??= [];
+    List<(Type Type, string Group, StyleRefinement Style)>? _groupDragOverStyles;
+    internal List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles => _groupDragOverStyles ??= [];
     internal Func<object, Window, App, bool>? CanDrop;
 
     /// <summary>Set after paint: whether the element's hitbox was hovered (GPUI: Interactivity.hovered).</summary>
@@ -121,33 +142,29 @@ public sealed partial class Interactivity
 
     bool IsScrollable => BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll || TrackedScrollHandle is not null;
 
-    bool NeedsState => ClickListeners.Count > 0 || AuxClickListeners.Count > 0 || ActiveStyle is not null || GroupActiveStyle is not null
-        || (Focusable && TrackedFocusHandle is null) || IsScrollable || HoverListener is not null || DragListener is not null
-        || HoverStyle is not null || TooltipBuilder is not null || SurfacePointerListeners.Count > 0;
-
-    T WithState<T>(GlobalElementId? id, Window window, Func<InteractiveElementState?, T> f)
+    R WithState<T, R>(GlobalElementId? id, Window window, T args, Func<InteractiveElementState?, Window, T, R> f)
     {
         if (id is null)
         {
-            var needs = new List<string>();
-            if (ActiveStyle is not null) needs.Add(".Active");
-            if (ClickListeners.Count > 0) needs.Add(".OnClick");
-            if (AuxClickListeners.Count > 0) needs.Add(".OnAuxClick");
-            if (DragListener is not null) needs.Add(".OnDrag");
-            if (TooltipBuilder is not null) needs.Add(".Tooltip");
-            if (SurfacePointerListeners.Count > 0) needs.Add(".OnSurfacePointer");
-            if (Focusable && TrackedFocusHandle is null) needs.Add(".Focusable/.TabIndex");
-            if ((BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll) && TrackedScrollHandle is null) needs.Add(".OverflowScroll");
-            if (needs.Count > 0)
+            List<string>? needs = null;
+            if (ActiveStyle is not null) (needs ??= []).Add(".Active");
+            if ((_clickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnClick");
+            if ((_auxClickListeners?.Count ?? 0) > 0) (needs ??= []).Add(".OnAuxClick");
+            if (DragListener is not null) (needs ??= []).Add(".OnDrag");
+            if (TooltipBuilder is not null) (needs ??= []).Add(".Tooltip");
+            if (SurfacePointerListeners.Count > 0) (needs ??= []).Add(".OnSurfacePointer");
+            if (Focusable && TrackedFocusHandle is null) (needs ??= []).Add(".Focusable/.TabIndex");
+            if ((BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll) && TrackedScrollHandle is null) (needs ??= []).Add(".OverflowScroll");
+            if (needs is not null)
                 throw new InvalidOperationException(
                     $"{string.Join(", ", needs)} keeps state between frames, so the element needs an id. Add .Id(\"some-name\") to it " +
                     "(unique among its siblings), or for scrolling pass your own handle with .TrackScroll(handle) and for focus .TrackFocus(handle).");
-            return f(null);
+            return f(null, window, args);
         }
-        return window.WithElementState<InteractiveElementState, T>(id, (s, _) =>
+        return window.WithElementState<InteractiveElementState, (T Args, Func<InteractiveElementState?, Window, T, R> Callback), R>(id, (args, f), static (state, w, call) =>
         {
-            s ??= new InteractiveElementState();
-            return (f(s), s);
+            state ??= new InteractiveElementState();
+            return (call.Callback(state, w, call.Args), state);
         });
     }
 
@@ -155,23 +172,27 @@ public sealed partial class Interactivity
 
     /// <summary>Layout phase: resolves state (focus/scroll handles) and the style for layout, then calls f to request the layout node.</summary>
     public LayoutId RequestLayout(GlobalElementId? id, Window window, App cx, Func<Style, Window, App, LayoutId> f)
+        => RequestLayout(id, window, cx, f, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
+
+    internal LayoutId RequestLayout<T>(GlobalElementId? id, Window window, App cx, T args, Func<Style, Window, App, T, LayoutId> f, bool shareStyle = true)
     {
-        return WithState(id, window, state =>
+        return WithState(id, window, (Owner: this, App: cx, args, f, shareStyle), static (state, w, call) =>
         {
+            var (owner, app, args, callback, shareStyle) = call;
             if (state is not null)
             {
-                if (Focusable && TrackedFocusHandle is null)
-                    TrackedFocusHandle = state.FocusHandle ??= cx.FocusHandle();
-                if (TrackedScrollHandle is null && (BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll))
+                if (owner.Focusable && owner.TrackedFocusHandle is null)
+                    owner.TrackedFocusHandle = state.FocusHandle ??= app.FocusHandle();
+                if (owner.TrackedScrollHandle is null && (owner.BaseStyle.OverflowX == Overflow.Scroll || owner.BaseStyle.OverflowY == Overflow.Scroll))
                     state.Scroll ??= new ScrollHandle();
             }
-            if (TrackedFocusHandle is { } h)
+            if (owner.TrackedFocusHandle is { } h)
             {
-                if (TabIndex is { } ti) h.TabIndex(ti).TabStop(TabStop ?? true);
-                else if (TabStop is { } ts) h.TabStop(ts);
+                if (owner.TabIndex is { } ti) h.TabIndex(ti).TabStop(owner.TabStop ?? true);
+                else if (owner.TabStop is { } ts) h.TabStop(ts);
             }
-            var style = ComputeStyleInternal(null, state, window, cx);
-            return f(style, window, cx);
+            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle);
+            return callback(style, w, app, args);
         });
     }
 
@@ -180,22 +201,25 @@ public sealed partial class Interactivity
     /// <summary>Prepaint phase: inserts the hitbox, applies scroll requests and clamps the offset, then calls f with the style, scroll offset and hitbox.</summary>
     public void Prepaint(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx,
                          Action<Style, Point, Hitbox?, Window, App> f)
+        => Prepaint(id, bounds, contentSize, window, cx, f, static (style, offset, hitbox, w, app, callback) => callback(style, offset, hitbox, w, app), shareStyle: false);
+
+    internal void Prepaint<T>(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx, T args,
+        Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true)
     {
         _contentSize = contentSize;
-        if (GroupHoverStyle is not null || GroupDragOverStyles.Count != 0) window.TrackGroupHover();
-        WithState(id, window, state =>
+        if (GroupHoverStyle is not null || (_groupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
+        WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle), static (state, w, call) =>
         {
-            var style = ComputeStyleInternal(null, state, window, cx);
-            if (state is not null) Active = state.ClickedElement;
-            window.WithTextStyle(style.Text, () =>
-            window.WithContentMask(OverflowMask(style, bounds), () =>
-            {
-                Hitbox? hitbox = ShouldInsertHitbox(style) ? window.InsertHitbox(bounds, HitboxBehavior) : null;
-                if (hitbox is not null && id is not null) window.SetHitboxOwner(hitbox.Id, id);
-                var offset = ClampScroll(ScrollFor(state), bounds, style, window);
-                _scrollOffset = offset;
-                f(style, offset, hitbox, window, cx); // opacity is applied by the element around Paint (Div)
-            }));
+            var (owner, elementId, bounds, app, args, callback, shareStyle) = call;
+            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle);
+            if (state is not null) owner.Active = state.ClickedElement;
+            using var text = w.PushTextStyleScope(style.Text);
+            using var mask = w.PushContentMaskScope(OverflowMask(style, bounds));
+            Hitbox? hitbox = owner.ShouldInsertHitbox(style) ? w.InsertHitbox(bounds, owner.HitboxBehavior) : null;
+            if (hitbox is not null && elementId is not null) w.SetHitboxOwner(hitbox.Id, elementId);
+            var offset = owner.ClampScroll(owner.ScrollFor(state), bounds, style, w);
+            owner._scrollOffset = offset;
+            callback(style, offset, hitbox, w, app, args);
             return true;
         });
     }
@@ -213,10 +237,10 @@ public sealed partial class Interactivity
     bool ShouldInsertHitbox(Style style) =>
         HitboxBehavior != HitboxBehavior.Normal || style.Cursor is not null || Group is not null || IsScrollable
         || TrackedFocusHandle is not null || HoverStyle is not null || GroupHoverStyle is not null || HoverListener is not null || TooltipBuilder is not null
-        || SurfacePointerListeners.Count > 0 || MouseDownListeners.Count > 0 || MouseUpListeners.Count > 0 || MouseMoveListeners.Count > 0 || MouseExitListeners.Count > 0
-        || ScrollWheelListeners.Count > 0 || ClickListeners.Count > 0 || AuxClickListeners.Count > 0 || DragListener is not null
+        || SurfacePointerListeners.Count > 0 || (_mouseDownListeners?.Count ?? 0) > 0 || (_mouseUpListeners?.Count ?? 0) > 0 || (_mouseMoveListeners?.Count ?? 0) > 0 || (_mouseExitListeners?.Count ?? 0) > 0
+        || (_scrollWheelListeners?.Count ?? 0) > 0 || (_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null
         || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
-        || DropListeners.Count > 0 || DragOverStyles.Count > 0 || GroupDragOverStyles.Count > 0 || ActiveStyle is not null;
+        || (_dropListeners?.Count ?? 0) > 0 || (_dragOverStyles?.Count ?? 0) > 0 || (_groupDragOverStyles?.Count ?? 0) > 0 || ActiveStyle is not null;
 
     // The element passes a content size that already includes its trailing padding (Div/UniformList), so the scroll range
     // is content - bounds (GPUI: div.rs clamp_scroll_position). Axes that don't scroll keep a zero offset.
@@ -236,10 +260,16 @@ public sealed partial class Interactivity
     /// <summary>The style after state refinements (hover, active, focus, group, drag-over), in upstream precedence order.</summary>
     public Style ComputeStyle(GlobalElementId? id, Hitbox? hitbox, Window window, App cx)
         => id is null ? ComputeStyleInternal(hitbox, null, window, cx)
-                      : WithState(id, window, s => ComputeStyleInternal(hitbox, s, window, cx));
+                      : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
+                          call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
 
-    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx)
+    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false)
     {
+        if (shareStyle && HoverStyle is null && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
+            && (TrackedFocusHandle is null || (FocusStyle is null && InFocusStyle is null && FocusVisibleStyle is null))
+            && (hitbox is null || window.ActiveDrag is null))
+            return window.ResolveDivBaseStyle(BaseStyle);
+
         var style = new Style().Refine(BaseStyle);
         if (TrackedFocusHandle is { } fh)
         {
@@ -268,10 +298,10 @@ public sealed partial class Interactivity
             bool can = CanDrop?.Invoke(drag.Value, window, cx) ?? true;
             if (can)
             {
-                foreach (var (t, group, s) in GroupDragOverStyles)
+                foreach (var (t, group, s) in OrEmpty(_groupDragOverStyles))
                     if (t.IsInstanceOfType(drag.Value) && window.GroupHitbox(group) is { } gid && window.IsHitboxHovered(gid, false)) style.Refine(s);
                 if (hitbox.IsHovered(window))
-                    foreach (var (t, f) in DragOverStyles)
+                    foreach (var (t, f) in OrEmpty(_dragOverStyles))
                         if (t.IsInstanceOfType(drag.Value)) style.Refine(f(new StyleRefinement()));
             }
         }
@@ -287,46 +317,52 @@ public sealed partial class Interactivity
 
     /// <summary>Paint phase: registers listeners, focus, cursor, tooltips and accessibility, then calls paintChildren inside the style's paint.</summary>
     public void Paint(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, Action<Style, Window, App> paintChildren)
+        => Paint(id, bounds, hitbox, window, cx, paintChildren, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
+
+    internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,
+        Action<Style, Window, App, T> paintChildren, bool shareStyle = true)
     {
         Hovered = hitbox?.IsHovered(window);
-        WithState(id, window, state =>
+        WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle), static (state, w, call) =>
         {
-            var style = ComputeStyleInternal(hitbox, state, window, cx);
+            var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle) = call;
+            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle);
             // Hover state for layout/prepaint is written only by the mouse-move listener (GPUI parity: div.rs compares the live
             // hitbox with hover_state on mouse move). Writing it here would hide a change that layout has not seen yet.
-            PaintHoverStateListener(hitbox, state, window);
-            PaintSurfacePointerListeners(hitbox, state, window);
-            if (window.CollectInputNodes) window.RecordInputNode(DescribeNode(id, bounds, hitbox, state, style, window));
-            if (id is not null) window.SetDispatchNodeElementId(id);
+            owner.PaintHoverStateListener(hitbox, state, w);
+            owner.PaintSurfacePointerListeners(hitbox, state, w);
+            if (w.CollectInputNodes) w.RecordInputNode(owner.DescribeNode(elementId, bounds, hitbox, state, style, w));
+            if (elementId is not null) w.SetDispatchNodeElementId(elementId);
             if (style.Visibility == Visibility.Hidden) return true;
-            int a11y = RecordAccessibility(id, bounds, state, window, cx);
-            style.Paint(bounds, window, cx, () =>
-            window.WithTextStyle(style.Text, () =>
-            window.WithContentMask(OverflowMask(style, bounds), () =>
+            int a11y = owner.RecordAccessibility(elementId, bounds, state, w, app);
+            style.Paint(bounds, w, app, (owner, elementId, hitbox, state, a11y, args, callback), static (style, bounds, window, cx, call) =>
             {
-                if (TabGroup) window.BeginTabGroup(TabIndex ?? 0);
-                if (TrackedFocusHandle is { } fh)
+                var (owner, elementId, hitbox, state, a11y, args, callback) = call;
+                using var text = window.PushTextStyleScope(style.Text);
+                using var mask = window.PushContentMaskScope(OverflowMask(style, bounds));
+                if (owner.TabGroup) window.BeginTabGroup(owner.TabIndex ?? 0);
+                if (owner.TrackedFocusHandle is { } fh)
                 {
                     window.SetFocusHandle(fh, cx);
-                    if (id is not null) window.SetFocusOwner(fh.Id, id);
-                    if (Aria is { Secure: true }) window.MarkSecureFocus(fh.Id);   // recorder redaction + IPlatformInputHandler.IsSecure
+                    if (elementId is not null) window.SetFocusOwner(fh.Id, elementId);
+                    if (owner.Aria is { Secure: true }) window.MarkSecureFocus(fh.Id);   // recorder redaction + IPlatformInputHandler.IsSecure
                 }
                 if (hitbox is not null)
                 {
                     if (window.ActiveDrag is { CursorStyle: { } dc }) window.SetWindowCursorStyle(dc);
                     else if (style.Cursor is { } cur) window.SetCursorStyle(cur, hitbox);
-                    if (Group is not null) window.PushGroupHitbox(Group, hitbox.Id);
-                    PaintMouseListeners(hitbox, state, bounds, window, cx);
-                    PaintScrollListener(hitbox, state, style, window);
+                    if (owner.Group is not null) window.PushGroupHitbox(owner.Group, hitbox.Id);
+                    owner.PaintMouseListeners(hitbox, state, bounds, window, cx);
+                    owner.PaintScrollListener(hitbox, state, style, window);
                 }
-                PaintKeyboardListeners(hitbox, state, window);
+                owner.PaintKeyboardListeners(hitbox, state, window);
                 if (a11y >= 0) window.PushAccessibilityParent(a11y);
-                paintChildren(style, window, cx);
+                callback(style, window, cx, args);
                 if (a11y >= 0) window.PopAccessibilityParent();
-                if (hitbox is not null && ScrollFor(state) is { } sh && !style.ScrollbarHidden) PaintScrollbars(sh, bounds, style, window);
-                if (hitbox is not null && Group is not null) window.PopGroupHitbox(Group);
-                if (TabGroup) window.EndTabGroup();
-            })));
+                if (hitbox is not null && owner.ScrollFor(state) is { } sh && !style.ScrollbarHidden) owner.PaintScrollbars(sh, bounds, style, window);
+                if (hitbox is not null && owner.Group is not null) window.PopGroupHitbox(owner.Group);
+                if (owner.TabGroup) window.EndTabGroup();
+            });
             return true;
         });
     }
@@ -336,10 +372,10 @@ public sealed partial class Interactivity
         var fh = TrackedFocusHandle;
         var listeners = new List<string>();
         void Add(string name, int count) { if (count > 0) listeners.Add(count == 1 ? name : $"{name}×{count}"); }
-        Add("MouseDown", MouseDownListeners.Count); Add("MouseUp", MouseUpListeners.Count); Add("MouseMove", MouseMoveListeners.Count);
-        Add("MouseExit", MouseExitListeners.Count); Add("ScrollWheel", ScrollWheelListeners.Count); Add("Click", ClickListeners.Count);
-        Add("AuxClick", AuxClickListeners.Count); Add("KeyDown", KeyDownListeners.Count); Add("KeyUp", KeyUpListeners.Count);
-        Add("ModifiersChanged", ModifiersChangedListeners.Count); Add("Drop", DropListeners.Count);
+        Add("MouseDown", (_mouseDownListeners?.Count ?? 0)); Add("MouseUp", (_mouseUpListeners?.Count ?? 0)); Add("MouseMove", (_mouseMoveListeners?.Count ?? 0));
+        Add("MouseExit", (_mouseExitListeners?.Count ?? 0)); Add("ScrollWheel", (_scrollWheelListeners?.Count ?? 0)); Add("Click", (_clickListeners?.Count ?? 0));
+        Add("AuxClick", (_auxClickListeners?.Count ?? 0)); Add("KeyDown", (_keyDownListeners?.Count ?? 0)); Add("KeyUp", (_keyUpListeners?.Count ?? 0));
+        Add("ModifiersChanged", (_modifiersChangedListeners?.Count ?? 0)); Add("Drop", (_dropListeners?.Count ?? 0));
         Add("MousePressure", MousePressureListeners.Count); Add("Pinch", PinchListeners.Count);
         if (HoverListener is not null) listeners.Add("Hover");
         if (DragListener is not null) listeners.Add("Drag");
@@ -351,7 +387,7 @@ public sealed partial class Interactivity
             Focus: fh?.Id, Focused: fh?.IsFocused(window) ?? false, FocusVisible: (fh?.IsFocused(window) ?? false) && window.LastInputWasKeyboard,
             ContainsFocus: fh?.WithinFocused(window) ?? false, TabStop: fh?.IsTabStop ?? false, TabIndex: fh?.TabIndexValue ?? 0,
             KeyContext: KeyContext?.ToString(), Group: Group, Cursor: style.Cursor,
-            Listeners: listeners, Actions: ActionListeners.Select(a => a.Type.Name).Distinct().ToList(),
+            Listeners: listeners, Actions: OrEmpty(_actionListeners).Select(a => a.Type.Name).Distinct().ToList(),
             ScrollOffset: scroll?.Offset, ScrollMax: scroll?.MaxOffset);
     }
 
@@ -368,17 +404,17 @@ public sealed partial class Interactivity
                 }
             });
         }
-        foreach (var l in MouseDownListeners) window.OnMouseEvent<MouseDownEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in MouseUpListeners) window.OnMouseEvent<MouseUpEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in MouseMoveListeners) window.OnMouseEvent<MouseMoveEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in MouseExitListeners) window.OnMouseEvent<MouseExitEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in ScrollWheelListeners) window.OnMouseEvent<ScrollWheelEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in OrEmpty(_mouseDownListeners)) window.OnMouseEvent<MouseDownEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in OrEmpty(_mouseUpListeners)) window.OnMouseEvent<MouseUpEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in OrEmpty(_mouseMoveListeners)) window.OnMouseEvent<MouseMoveEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in OrEmpty(_mouseExitListeners)) window.OnMouseEvent<MouseExitEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        foreach (var l in OrEmpty(_scrollWheelListeners)) window.OnMouseEvent<ScrollWheelEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
         foreach (var l in MousePressureListeners) window.OnMouseEvent<MousePressureEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
         foreach (var l in PinchListeners) window.OnMouseEvent<PinchEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
 
-        if (DropListeners.Count > 0)
+        if (_dropListeners is { Count: > 0 } dropListeners)
         {
-            var drops = DropListeners.ToArray(); var canDrop = CanDrop;
+            var drops = dropListeners.ToArray(); var canDrop = CanDrop;
             window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
             {
                 if (phase != DispatchPhase.Bubble || w.ActiveDrag is not { } drag || !hitbox.IsHovered(w)) return;
@@ -397,9 +433,9 @@ public sealed partial class Interactivity
 
         if (state is null) return;
 
-        if (ClickListeners.Count > 0 || AuxClickListeners.Count > 0 || DragListener is not null)
+        if ((_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null)
         {
-            var clicks = ClickListeners.ToArray(); var aux = AuxClickListeners.ToArray(); var drag = DragListener;
+            var clicks = _clickListeners?.ToArray() ?? []; var aux = _auxClickListeners?.ToArray() ?? []; var drag = DragListener;
             window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) =>
             {
                 if (phase == DispatchPhase.Bubble && (e.Button == MouseButton.Left || aux.Length > 0) && hitbox.IsHovered(w))
@@ -550,16 +586,16 @@ public sealed partial class Interactivity
     void PaintKeyboardListeners(Hitbox? hitbox, InteractiveElementState? state, Window window)
     {
         if (KeyContext is not null) window.SetKeyContext(KeyContext);
-        foreach (var l in KeyDownListeners) window.OnKeyEvent<KeyDownEvent>(l);
-        foreach (var l in KeyUpListeners) window.OnKeyEvent<KeyUpEvent>(l);
-        foreach (var l in ModifiersChangedListeners) window.OnModifiersChanged(l);
-        foreach (var (t, l) in ActionListeners) window.OnActionListener(t, l);
+        foreach (var l in OrEmpty(_keyDownListeners)) window.OnKeyEvent<KeyDownEvent>(l);
+        foreach (var l in OrEmpty(_keyUpListeners)) window.OnKeyEvent<KeyUpEvent>(l);
+        foreach (var l in OrEmpty(_modifiersChangedListeners)) window.OnModifiersChanged(l);
+        foreach (var (t, l) in OrEmpty(_actionListeners)) window.OnActionListener(t, l);
 
         // Keyboard activation: Enter/Space down then up on the focused element fires click listeners, unless focus moved
         // or another key was released in between (behavior mirrors div.rs keyboard click handling).
-        if (state is not null && ClickListeners.Count > 0 && TrackedFocusHandle is { } fh && fh.IsFocused(window))
+        if (state is not null && _clickListeners is { Count: > 0 } clickListeners && TrackedFocusHandle is { } fh && fh.IsFocused(window))
         {
-            var clicks = ClickListeners.ToArray();
+            var clicks = clickListeners.ToArray();
             var bounds = hitbox?.Bounds ?? default;
             window.OnKeyEvent<KeyDownEvent>((e, phase, w, app) =>
             {

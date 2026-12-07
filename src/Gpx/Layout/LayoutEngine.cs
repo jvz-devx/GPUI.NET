@@ -63,9 +63,44 @@ internal sealed partial class LayoutEngine
     readonly long _origin = Interlocked.Increment(ref s_nextOrigin);
     readonly List<Node> _nodes = new();
     readonly Func<LayoutId, int> _activeIndex;
+    readonly Stack<FlexScratch> _flexScratch = new();
     int _count;
 
     public LayoutEngine() => _activeIndex = ActiveIndex;
+
+    sealed class FlexScratch
+    {
+        public readonly List<Item> Items = [];
+        public readonly List<Node> Absolutes = [];
+        public readonly List<List<Item>> Lines = [];
+        readonly Stack<List<Item>> _wrapLines = new();
+
+        public List<Item> RentLine() => _wrapLines.TryPop(out var line) ? line : [];
+
+        public bool Clear()
+        {
+            foreach (var line in Lines)
+            {
+                if (ReferenceEquals(line, Items)) continue;
+                line.Clear();
+                if (line.Capacity <= 128 && _wrapLines.Count < 8) _wrapLines.Push(line);
+            }
+            Items.Clear();
+            Absolutes.Clear();
+            Lines.Clear();
+            return Items.Capacity <= 512 && Absolutes.Capacity <= 128 && Lines.Capacity <= 128;
+        }
+    }
+
+    readonly ref struct FlexScratchLease(Stack<FlexScratch> pool)
+    {
+        public readonly FlexScratch Scratch = pool.TryPop(out var scratch) ? scratch : new();
+
+        public void Dispose()
+        {
+            if (Scratch.Clear() && pool.Count < 8) pool.Push(Scratch);
+        }
+    }
 
     public int NodeCount => _count;
     internal (int Nodes, int Capacity, int Caches) PoolStats =>
@@ -110,7 +145,7 @@ internal sealed partial class LayoutEngine
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
-        var kids = children.Select(_activeIndex).ToArray();
+        var kids = children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray();
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, kids, null, measured: false)) _changed = true;
@@ -296,8 +331,10 @@ internal sealed partial class LayoutEngine
         float? cph = innerH;
         if (block && cpw is null && iaw.IsDefinite) cpw = iaw.Value; // block children stretch to the available width
 
-        var items = new List<Item>();
-        var absolutes = new List<Node>();
+        using var lease = new FlexScratchLease(_flexScratch);
+        var scratch = lease.Scratch;
+        var items = scratch.Items;
+        var absolutes = scratch.Absolutes;
         foreach (var ci in n.Children)
         {
             var c = _nodes[ci];
@@ -374,15 +411,15 @@ internal sealed partial class LayoutEngine
 
         // Collect lines.
         float? lineLimit = innerMainDef ?? (mainAvail.IsDefinite ? mainAvail.Value : mainAvail.Kind == AvailableSpaceKind.MinContent ? 0 : null);
-        var lines = new List<List<Item>>();
+        var lines = scratch.Lines;
         if (wrap == FlexWrap.NoWrap || lineLimit is null) lines.Add(items);
         else
         {
-            var cur = new List<Item>(); float acc = 0;
+            var cur = scratch.RentLine(); float acc = 0;
             foreach (var it in items)
             {
                 float add = it.OuterHypo + (cur.Count > 0 ? gapMain : 0);
-                if (cur.Count > 0 && acc + add > lineLimit.Value + 0.001f) { lines.Add(cur); cur = new(); acc = 0; add = it.OuterHypo; }
+                if (cur.Count > 0 && acc + add > lineLimit.Value + 0.001f) { lines.Add(cur); cur = scratch.RentLine(); acc = 0; add = it.OuterHypo; }
                 cur.Add(it); acc += add;
             }
             if (cur.Count > 0 || lines.Count == 0) lines.Add(cur);

@@ -256,6 +256,67 @@ public sealed class Style
         return this;
     }
 
+    static readonly Style BaseDefaults = new();
+
+    internal bool MatchesBase(StyleRefinement refinement) =>
+        Display == (refinement.Display ?? BaseDefaults.Display) &&
+        Visibility == (refinement.Visibility ?? BaseDefaults.Visibility) &&
+        OverflowX == (refinement.OverflowX ?? BaseDefaults.OverflowX) &&
+        OverflowY == (refinement.OverflowY ?? BaseDefaults.OverflowY) &&
+        Position == (refinement.Position ?? BaseDefaults.Position) &&
+        InsetTop == (refinement.InsetTop ?? BaseDefaults.InsetTop) &&
+        InsetRight == (refinement.InsetRight ?? BaseDefaults.InsetRight) &&
+        InsetBottom == (refinement.InsetBottom ?? BaseDefaults.InsetBottom) &&
+        InsetLeft == (refinement.InsetLeft ?? BaseDefaults.InsetLeft) &&
+        Width == (refinement.Width ?? BaseDefaults.Width) &&
+        Height == (refinement.Height ?? BaseDefaults.Height) &&
+        MinWidth == (refinement.MinWidth ?? BaseDefaults.MinWidth) &&
+        MinHeight == (refinement.MinHeight ?? BaseDefaults.MinHeight) &&
+        MaxWidth == (refinement.MaxWidth ?? BaseDefaults.MaxWidth) &&
+        MaxHeight == (refinement.MaxHeight ?? BaseDefaults.MaxHeight) &&
+        AspectRatio == (refinement.AspectRatio ?? BaseDefaults.AspectRatio) &&
+        Debug == (refinement.Debug ?? BaseDefaults.Debug) &&
+        DebugBelow == (refinement.DebugBelow ?? BaseDefaults.DebugBelow) &&
+        MarginTop == (refinement.MarginTop ?? BaseDefaults.MarginTop) &&
+        MarginRight == (refinement.MarginRight ?? BaseDefaults.MarginRight) &&
+        MarginBottom == (refinement.MarginBottom ?? BaseDefaults.MarginBottom) &&
+        MarginLeft == (refinement.MarginLeft ?? BaseDefaults.MarginLeft) &&
+        PaddingTop == (refinement.PaddingTop ?? BaseDefaults.PaddingTop) &&
+        PaddingRight == (refinement.PaddingRight ?? BaseDefaults.PaddingRight) &&
+        PaddingBottom == (refinement.PaddingBottom ?? BaseDefaults.PaddingBottom) &&
+        PaddingLeft == (refinement.PaddingLeft ?? BaseDefaults.PaddingLeft) &&
+        BorderTop == (refinement.BorderTop ?? BaseDefaults.BorderTop) &&
+        BorderRight == (refinement.BorderRight ?? BaseDefaults.BorderRight) &&
+        BorderBottom == (refinement.BorderBottom ?? BaseDefaults.BorderBottom) &&
+        BorderLeft == (refinement.BorderLeft ?? BaseDefaults.BorderLeft) &&
+        AlignItems == (refinement.AlignItems ?? BaseDefaults.AlignItems) &&
+        AlignSelf == (refinement.AlignSelf ?? BaseDefaults.AlignSelf) &&
+        JustifyContent == (refinement.JustifyContent ?? BaseDefaults.JustifyContent) &&
+        AlignContent == (refinement.AlignContent ?? BaseDefaults.AlignContent) &&
+        GapX == (refinement.GapX ?? BaseDefaults.GapX) &&
+        GapY == (refinement.GapY ?? BaseDefaults.GapY) &&
+        FlexDirection == (refinement.FlexDirection ?? BaseDefaults.FlexDirection) &&
+        FlexWrap == (refinement.FlexWrap ?? BaseDefaults.FlexWrap) &&
+        FlexBasis == (refinement.FlexBasis ?? BaseDefaults.FlexBasis) &&
+        FlexGrow == (refinement.FlexGrow ?? BaseDefaults.FlexGrow) &&
+        FlexShrink == (refinement.FlexShrink ?? BaseDefaults.FlexShrink) &&
+        Background == (refinement.Background ?? BaseDefaults.Background) &&
+        BorderColor == (refinement.BorderColor ?? BaseDefaults.BorderColor) &&
+        BorderStyle == (refinement.BorderStyle ?? BaseDefaults.BorderStyle) &&
+        RadiusTopLeft == (refinement.RadiusTopLeft ?? BaseDefaults.RadiusTopLeft) &&
+        RadiusTopRight == (refinement.RadiusTopRight ?? BaseDefaults.RadiusTopRight) &&
+        RadiusBottomRight == (refinement.RadiusBottomRight ?? BaseDefaults.RadiusBottomRight) &&
+        RadiusBottomLeft == (refinement.RadiusBottomLeft ?? BaseDefaults.RadiusBottomLeft) &&
+        ReferenceEquals(BoxShadows, refinement.BoxShadows) &&
+        Cursor == (refinement.Cursor ?? BaseDefaults.Cursor) &&
+        Opacity == (refinement.Opacity ?? BaseDefaults.Opacity) &&
+        ScrollbarHidden == (refinement.ScrollbarHidden ?? BaseDefaults.ScrollbarHidden) &&
+        RestrictScrollToAxis == (refinement.RestrictScrollToAxis ?? BaseDefaults.RestrictScrollToAxis) &&
+        ScrollbarWidth == (refinement.ScrollbarWidth ?? BaseDefaults.ScrollbarWidth) &&
+        GridCols == (refinement.GridCols ?? BaseDefaults.GridCols) &&
+        GridRows == (refinement.GridRows ?? BaseDefaults.GridRows) &&
+        GridLocation == (refinement.GridLocation ?? BaseDefaults.GridLocation);
+
     /// <summary>A deep copy (shadows list and text style copied).</summary>
     public Style Clone()
     {
@@ -357,6 +418,9 @@ public sealed class Style
     /// (order mirrors gpui/src/style.rs Style::paint). Nothing is painted when Visibility is Hidden.
     /// </summary>
     public void Paint(Bounds bounds, Window window, App cx, Action continuation)
+        => Paint(bounds, window, cx, continuation, static (_, _, _, _, callback) => callback());
+
+    internal void Paint<T>(Bounds bounds, Window window, App cx, T args, Action<Style, Bounds, Window, App, T> continuation)
     {
         if (Visibility == Visibility.Hidden) return;
 #if DEBUG
@@ -365,15 +429,15 @@ public sealed class Style
         try
         {
             if (Debug || window.DebugBelowDepth > 0) window.PaintQuad(Ui.Outline(bounds, Rgba.FromRgb(0xFF0000)));
-            PaintCore(bounds, window, continuation);
+            PaintCore(bounds, window, cx, args, continuation);
         }
         finally { if (DebugBelow) window.DebugBelowDepth--; }
 #else
-        PaintCore(bounds, window, continuation);
+        PaintCore(bounds, window, cx, args, continuation);
 #endif
     }
 
-    void PaintCore(Bounds bounds, Window window, Action continuation)
+    void PaintCore<T>(Bounds bounds, Window window, App cx, T args, Action<Style, Bounds, Window, App, T> continuation)
     {
         float rem = window.RemSize;
         var radii = ResolvedCornerRadii(bounds.Size, rem);
@@ -381,7 +445,7 @@ public sealed class Style
         if (Background is { } bg && !bg.IsTransparent)
             window.PaintQuad(new PaintQuad(bounds, radii, bg, Edges.Zero, Rgba.Transparent, BorderStyle));
         if (BoxShadows is { Count: > 0 } inset) window.PaintInsetShadows(bounds, radii, inset);
-        continuation();
+        continuation(this, bounds, window, cx, args);
         var borders = ResolvedBorderWidths(rem);
         if (!borders.IsZero && BorderColor is { } bc && !bc.IsTransparent)
             window.PaintQuad(new PaintQuad(bounds, radii, Gpx.Background.Solid(Rgba.Transparent), borders, bc, BorderStyle));

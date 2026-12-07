@@ -63,14 +63,12 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         var state = _state;
         state.Children.Clear();
         state.Children.AddRange(_children);
-        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>
+        var layoutId = Interactivity.RequestLayout(id, window, cx, state, static (style, w, c, frame) =>
         {
-            state.Style = style;
-            var ids = new LayoutId[state.Children.Count];
-            w.WithTextStyle(style.Text, () =>
-            {
-                for (int i = 0; i < ids.Length; i++) ids[i] = state.Children[i].RequestLayout(w, c);
-            });
+            frame.Style = style;
+            var ids = frame.Children.Count == 0 ? [] : new LayoutId[frame.Children.Count];
+            using (w.PushTextStyleScope(style.Text))
+                for (int i = 0; i < ids.Length; i++) ids[i] = frame.Children[i].RequestLayout(w, c);
             return w.RequestLayout(style, ids, c);
         });
         return (layoutId, state);
@@ -93,23 +91,22 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             bottom += s0.PaddingBottom.ResolveAbsolute(window.RemSize, bounds.Width) + s0.BorderBottom.ResolveAbsolute(window.RemSize);
         }
         var contentSize = new Size(MathF.Max(bounds.Width, right - bounds.Left), MathF.Max(bounds.Height, bottom - bounds.Top));
-        Interactivity.Prepaint(id, bounds, contentSize, window, cx, (style, scrollOffset, hitbox, w, c) =>
+        Interactivity.Prepaint(id, bounds, contentSize, window, cx, (st, bounds, Interactivity), static (style, scrollOffset, hitbox, w, c, args) =>
         {
-            st.Hitbox = hitbox;
-            st.Style = style;
+            var (frame, bounds, interactivity) = args;
+            frame.Hitbox = hitbox;
+            frame.Style = style;
             if (style.Display == Display.None) return;
-            w.WithTextStyle(style.Text, () =>
-                w.WithContentMask(ClipMask(style, bounds, w.RemSize), () =>
-                    w.WithElementOffset(scrollOffset, () =>
-                    {
-                        foreach (var child in st.Children) child.Prepaint(w, c);
-                    })));
+            using (w.PushTextStyleScope(style.Text))
+            using (w.PushContentMaskScope(ClipMask(style, bounds, w.RemSize)))
+            using (w.PushElementOffsetScope(scrollOffset))
+                foreach (var child in frame.Children) child.Prepaint(w, c);
             // Scroll containers report child bounds for ScrollHandle item queries / ScrollToItem (C: coord/issues/C-scrollhandle-for-B.md).
-            if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || Interactivity.TrackedScrollHandle is not null)
+            if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || interactivity.TrackedScrollHandle is not null)
             {
-                var childBounds = new Bounds[st.Children.Count];
-                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = st.Children[i].Bounds;
-                Interactivity.RecordChildBounds(childBounds);
+                var childBounds = new Bounds[frame.Children.Count];
+                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = frame.Children[i].Bounds;
+                interactivity.RecordChildBounds(childBounds);
             }
         });
         return st;
@@ -120,18 +117,16 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     {
         var st = state;
         if (st.Style is { Display: Display.None }) return;
-        window.WithElementOpacity(st.Style?.Opacity, () =>
-            Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
-            {
-                w.WithTextStyle(style.Text, () =>
-                    w.WithContentMask(ClipMask(style, bounds, w.RemSize), () =>
-                    {
+        using var opacity = window.PushElementOpacityScope(st.Style?.Opacity);
+        Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (st, bounds, id), static (style, w, c, args) =>
+        {
+            using var text = w.PushTextStyleScope(style.Text);
+            using var mask = w.PushContentMaskScope(ClipMask(style, args.bounds, w.RemSize));
 #if DEBUG
-                        PaintDebugLabel(id, st.Hitbox, style, w, c);
+            PaintDebugLabel(args.id, args.st.Hitbox, style, w, c);
 #endif
-                        foreach (var child in st.Children) child.Paint(w, c);
-                    }));
-            }));
+            foreach (var child in args.st.Children) child.Paint(w, c);
+        });
     }
 
 #if DEBUG

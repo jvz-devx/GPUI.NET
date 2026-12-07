@@ -683,6 +683,9 @@ public sealed partial class Window
     /// element calls this every frame; it is dropped after a frame in which it was not accessed.
     /// </summary>
     public R WithElementState<S, R>(GlobalElementId id, Func<S?, Window, (R Result, S State)> f)
+        => WithElementState<S, Func<S?, Window, (R Result, S State)>, R>(id, f, static (state, window, callback) => callback(state, window));
+
+    internal R WithElementState<S, T, R>(GlobalElementId id, T args, Func<S?, Window, T, (R Result, S State)> f)
     {
         var key = (id, typeof(S));
         if (!_borrowedState.Add(key)) throw new InvalidOperationException($"Element state {id} ({typeof(S).Name}) is already borrowed.");
@@ -692,7 +695,7 @@ public sealed partial class Window
                 _renderedState.Remove(key, out prior) ? _renderedState : null;
             R result;
             S state;
-            try { (result, state) = f(prior is null ? default : (S)prior, this); }
+            try { (result, state) = f(prior is null ? default : (S)prior, this, args); }
             catch (Exception primary)
             {
                 if (!IsClosed && owner is not null) owner[key] = prior;
@@ -727,10 +730,36 @@ public sealed partial class Window
     public R WithOptionalElementState<S, R>(GlobalElementId? id, Func<S?, Window, (R Result, S? State)> f)
     {
         if (id is null) return f(default, this).Result;
-        return WithElementState<S?, R>(id, (s, w) => f(s, w));
+        return WithElementState<S?, Func<S?, Window, (R Result, S? State)>, R>(id, f, static (state, window, callback) => callback(state, window));
     }
 
     // ---------------- offsets, masks, styles ----------------
+    internal readonly ref struct FrameStackScope<T>(List<T>? stack)
+    {
+        public void Dispose()
+        {
+            if (stack is not null) stack.RemoveAt(stack.Count - 1);
+        }
+    }
+
+    static FrameStackScope<T> PushFrameStack<T>(List<T> stack, T value)
+    {
+        stack.Add(value);
+        return new(stack);
+    }
+
+    internal FrameStackScope<Point> PushElementOffsetScope(Point offset) =>
+        PushFrameStack(_offsetStack, ElementOffset + offset);
+
+    internal FrameStackScope<Bounds> PushContentMaskScope(Bounds? mask) =>
+        mask is { } clip ? PushFrameStack(_maskStack, ContentMask.Intersect(clip)) : default;
+
+    internal FrameStackScope<TextStyleRefinement> PushTextStyleScope(TextStyleRefinement? style) =>
+        style is not null && !style.IsEmpty ? PushFrameStack(_textStyleStack, style) : default;
+
+    internal FrameStackScope<float> PushElementOpacityScope(float? opacity) =>
+        opacity is { } alpha ? PushFrameStack(_opacityStack, ElementOpacity * Math.Clamp(alpha, 0, 1)) : default;
+
     /// <summary>Offset added to layout bounds during prepaint (scrolling, absolute placement).</summary>
     public Point ElementOffset => _offsetStack.Count > 0 ? _offsetStack[^1] : Point.Zero;
     /// <summary>Runs f with the element offset moved by offset (relative to the current one).</summary>
@@ -738,8 +767,8 @@ public sealed partial class Window
     /// <summary>Runs f with the element offset set to offset.</summary>
     public void WithAbsoluteElementOffset(Point offset, Action f)
     {
-        _offsetStack.Add(offset);
-        try { f(); } finally { _offsetStack.RemoveAt(_offsetStack.Count - 1); }
+        using var scope = PushFrameStack(_offsetStack, offset);
+        f();
     }
 
     /// <summary>The current clip rectangle (logical px, window coordinates).</summary>
@@ -747,9 +776,8 @@ public sealed partial class Window
     /// <summary>Intersects the content mask with mask while f runs (null = unchanged).</summary>
     public void WithContentMask(Bounds? mask, Action f)
     {
-        if (mask is not { } m) { f(); return; }
-        _maskStack.Add(ContentMask.Intersect(m));
-        try { f(); } finally { _maskStack.RemoveAt(_maskStack.Count - 1); }
+        using var scope = PushContentMaskScope(mask);
+        f();
     }
 
     /// <summary>The inherited text style at this point of the tree.</summary>
@@ -762,14 +790,14 @@ public sealed partial class Window
     /// <summary>Pushes a text style refinement for descendants while f runs.</summary>
     public void WithTextStyle(TextStyleRefinement? style, Action f)
     {
-        if (style is null || style.IsEmpty) { f(); return; }
-        _textStyleStack.Add(style);
-        try { f(); } finally { _textStyleStack.RemoveAt(_textStyleStack.Count - 1); }
+        using var scope = PushTextStyleScope(style);
+        f();
     }
     /// <summary>Runs f with the text style refined by style for the elements inside.</summary>
     public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
     {
-        R r = default!; WithTextStyle(style, () => { r = f(); }); return r;
+        using var scope = PushTextStyleScope(style);
+        return f();
     }
 
     /// <summary>Line height (logical px) of the current text style; used e.g. to convert line-based wheel deltas.</summary>
@@ -780,9 +808,8 @@ public sealed partial class Window
     /// <summary>Runs f with the paint opacity multiplied by opacity (null leaves it unchanged).</summary>
     public void WithElementOpacity(float? opacity, Action f)
     {
-        if (opacity is not { } o) { f(); return; }
-        _opacityStack.Add(ElementOpacity * Math.Clamp(o, 0, 1));
-        try { f(); } finally { _opacityStack.RemoveAt(_opacityStack.Count - 1); }
+        using var scope = PushElementOpacityScope(opacity);
+        f();
     }
 
     // ---------------- paint APIs (emit device-pixel primitives) ----------------
