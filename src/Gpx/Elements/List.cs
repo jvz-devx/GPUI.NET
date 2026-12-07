@@ -20,6 +20,7 @@ public readonly record struct ListOffset(int ItemIndex, float OffsetInItem);
 public sealed class ListState
 {
     readonly List<float?> _heights = new();
+    double _measuredSum;
     ListOffset _top;
     bool _followTail;
     float _width = -1;
@@ -44,7 +45,7 @@ public sealed class ListState
     /// <summary>Items rendered in the last frame.</summary>
     public ItemRange VisibleRange { get; internal set; }
     /// <summary>Items whose height is currently known.</summary>
-    public int MeasuredCount { get { int n = 0; foreach (var h in _heights) if (h is not null) n++; return n; } }
+    public int MeasuredCount { get; private set; }
     /// <summary>The current logical scroll position (GPUI: logical_scroll_top).</summary>
     public ListOffset LogicalScrollTop => _top;
     /// <summary>True while a Bottom-aligned list is scrolled to its end and follows appended items.</summary>
@@ -56,6 +57,7 @@ public sealed class ListState
     public void Reset(int count)
     {
         _heights.Clear();
+        _measuredSum = 0; MeasuredCount = 0;
         for (int i = 0; i < count; i++) _heights.Add(null);
         _top = default; _followTail = Alignment == ListAlignment.Bottom; _reveal = null;
         Changed();
@@ -67,6 +69,7 @@ public sealed class ListState
     {
         if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
             throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
+        ForgetHeights(start, start + removed);
         _heights.RemoveRange(start, removed);
         _heights.InsertRange(start, Enumerable.Repeat<float?>(null, inserted));
         if (_top.ItemIndex >= start + removed) _top = _top with { ItemIndex = _top.ItemIndex + inserted - removed };
@@ -75,9 +78,21 @@ public sealed class ListState
     }
 
     /// <summary>Forgets all measured heights (e.g. after a font change).</summary>
-    public void Remeasure() { for (int i = 0; i < _heights.Count; i++) _heights[i] = null; Changed(); }
+    public void Remeasure() { ForgetHeights(0, ItemCount); Changed(); }
     /// <summary>Forgets the heights of items in range (their content changed).</summary>
-    public void RemeasureItems(ItemRange range) { for (int i = Math.Max(0, range.Start); i < Math.Min(range.End, _heights.Count); i++) _heights[i] = null; Changed(); }
+    public void RemeasureItems(ItemRange range) { ForgetHeights(Math.Max(0, range.Start), Math.Min(range.End, ItemCount)); Changed(); }
+
+    void ForgetHeights(int start, int end)
+    {
+        for (int index = start; index < end; index++)
+            if (_heights[index] is { } height)
+            {
+                _heights[index] = null;
+                _measuredSum -= height;
+                MeasuredCount--;
+            }
+        if (MeasuredCount == 0) _measuredSum = 0;
+    }
 
     /// <summary>Sets the logical scroll position (GPUI: scroll_to).</summary>
     public void ScrollTo(ListOffset offset)
@@ -96,9 +111,14 @@ public sealed class ListState
         if (ItemCount == 0 || dy == 0) return;
         float est = Estimate();
         int ix = _top.ItemIndex; float off = _top.OffsetInItem + dy;
-        while (off < 0 && ix > 0) { ix--; off += _heights[ix] ?? est; }
+        while (off < 0 && ix > 0) { ix--; off += ScrollHeight(ix, est); }
         if (off < 0) off = 0;
-        while (ix < ItemCount - 1 && off >= (_heights[ix] ?? est)) { off -= _heights[ix] ?? est; ix++; }
+        while (ix < ItemCount - 1)
+        {
+            float height = ScrollHeight(ix, est);
+            if (off < height) break;
+            off -= height; ix++;
+        }
         _top = new ListOffset(ix, off);
         if (dy < 0) _followTail = false;
         _reveal = null;
@@ -108,15 +128,17 @@ public sealed class ListState
     /// <summary>Bounds (window coordinates) of item ix in the last frame, if it was rendered (GPUI: bounds_for_item).</summary>
     public Bounds? BoundsForItem(int ix) => ItemBounds.TryGetValue(ix, out var b) ? b : null;
 
-    internal float Estimate()
-    {
-        float sum = 0; int n = 0;
-        foreach (var h in _heights) if (h is { } v) { sum += v; n++; }
-        return n > 0 ? sum / n : 24;
-    }
+    internal float Estimate() => MeasuredCount == 0 ? 24 : (float)(_measuredSum / MeasuredCount);
     internal float? HeightOf(int ix) => _heights[ix];
-    internal void SetHeight(int ix, float h) => _heights[ix] = h;
-    internal void SetWidth(float w) { if (w != _width) { _width = w; for (int i = 0; i < _heights.Count; i++) _heights[i] = null; } }
+    internal long ScrollRowVisits { get; private set; }
+    float ScrollHeight(int index, float estimate) { ScrollRowVisits++; return _heights[index] ?? estimate; }
+    internal void SetHeight(int ix, float h)
+    {
+        if (_heights[ix] is { } previous) _measuredSum -= previous; else MeasuredCount++;
+        _heights[ix] = h;
+        _measuredSum += h;
+    }
+    internal void SetWidth(float w) { if (w != _width) { _width = w; ForgetHeights(0, ItemCount); } }
     internal ListOffset Top { get => _top; set => _top = value; }
     internal bool FollowTail { get => _followTail; set => _followTail = value; }
     internal int? TakeReveal() { var r = _reveal; _reveal = null; return r; }
