@@ -27,6 +27,32 @@ static class DiskAssetTests
             finally { root.Delete(recursive: true); }
         });
 
+        group.Test("FileAssetSource rejects sibling prefixes and parent traversal for Load and List", () =>
+        {
+            var parent = Directory.CreateTempSubdirectory("gpx-assets-boundary-");
+            try
+            {
+                var root = parent.CreateSubdirectory("root");
+                var sibling = parent.CreateSubdirectory("root2");
+                root.CreateSubdirectory("nested");
+                string outside = Path.Combine(sibling.FullName, "secret.bin");
+                File.WriteAllBytes(outside, [0x01]);
+                File.WriteAllBytes(Path.Combine(parent.FullName, "parent.bin"), [0x02]);
+                File.WriteAllBytes(Path.Combine(root.FullName, "inside.bin"), [0x03]);
+
+                var source = new FileAssetSource(root.FullName);
+                Assert.Null(source.Load("../root2/secret.bin"));
+                Assert.Null(source.Load("../parent.bin"));
+                Assert.Null(source.Load(outside));
+                Assert.Equal(0, source.List("../root2").Count);
+                Assert.Equal(0, source.List("../").Count);
+                Assert.Equal(0, source.List(sibling.FullName).Count);
+                Assert.SequenceEqual(new byte[] { 0x03 }, Assert.NotNull(source.Load("nested/../inside.bin")));
+                Assert.SequenceEqual(new[] { "inside.bin" }, source.List("nested/../"));
+            }
+            finally { parent.Delete(recursive: true); }
+        });
+
         group.Test("App.LoadAsset prefers its provider and falls back to disk on a miss", () =>
         {
             var root = Directory.CreateTempSubdirectory("gpx-assets-");

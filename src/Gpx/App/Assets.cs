@@ -10,7 +10,9 @@ public interface IAssetSource
     IReadOnlyList<string> List(string path);
 }
 
-/// <summary>Assets from a directory on disk (paths are relative to Root, '/' separated).</summary>
+/// <summary>Assets from a directory on disk. Use '/'-separated paths relative to <see cref="Root"/>.</summary>
+/// <remarks>Containment is lexical. Symlinks and junctions are followed by the file system and can point outside
+/// <see cref="Root"/>. Use a trusted asset tree; this is not a file-system sandbox.</remarks>
 public sealed class FileAssetSource(string root) : IAssetSource
 {
     /// <summary>The directory assets are read from.</summary>
@@ -18,17 +20,25 @@ public sealed class FileAssetSource(string root) : IAssetSource
     /// <inheritdoc/>
     public byte[]? Load(string path)
     {
-        var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(Root, path));
-        if (!full.StartsWith(Root, StringComparison.Ordinal)) return null; // no escaping the root with ../
-        return File.Exists(full) ? File.ReadAllBytes(full) : null;
+        var full = Resolve(path);
+        return full is not null && File.Exists(full) ? File.ReadAllBytes(full) : null;
     }
     /// <inheritdoc/>
     public IReadOnlyList<string> List(string path)
     {
-        var dir = System.IO.Path.Combine(Root, path);
-        if (!Directory.Exists(dir)) return [];
+        var dir = Resolve(path);
+        if (dir is null || !Directory.Exists(dir)) return [];
         return Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
             .Select(f => System.IO.Path.GetRelativePath(Root, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    string? Resolve(string path)
+    {
+        if (System.IO.Path.IsPathRooted(path)) return null;
+        var full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path, Root));
+        var directory = System.IO.Path.TrimEndingDirectorySeparator(Root);
+        var prefix = System.IO.Path.EndsInDirectorySeparator(directory) ? directory : directory + System.IO.Path.DirectorySeparatorChar;
+        return full.Equals(directory, StringComparison.Ordinal) || full.StartsWith(prefix, StringComparison.Ordinal) ? full : null;
     }
 }
 
