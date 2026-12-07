@@ -190,7 +190,12 @@ public sealed partial class Window
         PlatformWindow.RequestFrame();
     }
     /// <summary>Runs f before the next frame is drawn and schedules that frame (GPUI: on_next_frame / request_animation_frame).</summary>
-    public void OnNextFrame(Action<Window, App> f) { _nextFrameCallbacks.Add(f); MarkDirty(InvalidationKind.NextFrame); }
+    public void OnNextFrame(Action<Window, App> f)
+    {
+        if (IsClosed) return;
+        _nextFrameCallbacks.Add(f);
+        MarkDirty(InvalidationKind.NextFrame);
+    }
     /// <summary>Schedules another frame (for animations).</summary>
     public void RequestAnimationFrame()
     {
@@ -233,6 +238,7 @@ public sealed partial class Window
     {
         if (IsClosed) return;
         IsClosed = true;
+        _nextFrameCallbacks.Clear();
         _core.Windows.Remove(this);
         _core.WindowTabs.RemoveTab(Id);
         ClosePrompt();
@@ -281,14 +287,18 @@ public sealed partial class Window
             paintOnly = false;
         if (paintOnly) { DrawPaintOnly(); return; }
         var app = _core.Root;
-        InspectorBeginFrame();
         _core.Batch(() =>
         {
             if (_nextFrameCallbacks.Count > 0)
             {
                 var cbs = _nextFrameCallbacks.ToArray(); _nextFrameCallbacks.Clear();
-                foreach (var cb in cbs) cb(this, app);
+                foreach (var cb in cbs)
+                {
+                    cb(this, app);
+                    if (IsClosed) return;
+                }
             }
+            InspectorBeginFrame();
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             try
