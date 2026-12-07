@@ -57,15 +57,8 @@ public sealed partial class LinuxPlatform
         lock (_busLock) return _chooser ??= new XdgFileChooser(bus);
     }
 
-    /// <summary>Parent window for portal dialogs: "x11:&lt;xid&gt;" of the focused window (as upstream: keyboard-focused only), else "".</summary>
-    public string PortalParentWindow
-    {
-        get
-        {
-            foreach (var w in Windows.Values) if (w.IsActive) return Portal.X11Parent(w.XWindow);
-            return "";
-        }
-    }
+    /// <summary>Parent for portal dialogs: "x11:&lt;xid&gt;" of the keyboard-focused X11 window. Empty on Wayland or if no X11 window is focused.</summary>
+    public string PortalParentWindow => _backend.PortalParentWindow;
 
     /// <summary>Open dialog through org.freedesktop.portal.FileChooser.OpenFile (modal to the focused window). Completes on the UI thread
     /// with the chosen paths, null when the user cancelled, or fails with <see cref="PortalNotFoundException"/> when there is no session bus

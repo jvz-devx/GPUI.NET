@@ -1,109 +1,57 @@
-// System services of the Linux platform added by lane L4: IPlatform.OpenWithSystem (xdg-open, XdgOpen.cs), IPlatform.OnDisplaysChanged
-// (RandR change notifications) and IPlatform.PowerMode / OnPowerModeChange (power-profiles-daemon on the system bus, DBus/PowerProfiles.cs).
-// Upstream gpui_linux @7c643f45: platform.rs open_with_system, on_displays_changed, power_mode / on_power_mode_change, power.rs. All
-// three are explicit interface members, so LinuxPlatform's public surface does not change; callers use IPlatform or App.
 using System.Diagnostics;
 using System.Net.Sockets;
 using Gpx.Platform.Linux.DBus;
-using Gpx.Platform.Linux.Interop;
 
 namespace Gpx.Platform.Linux;
 
-public sealed unsafe partial class LinuxPlatform
+public sealed partial class LinuxPlatform
 {
-    // ---- open_with_system ------------------------------------------------------------------------------------------------------
     /// <summary>Starts the xdg-open process (tests replace it so nothing is opened on the host).</summary>
     internal Func<ProcessStartInfo, int?> OpenLauncher { get; set; } = XdgOpen.Run;
     /// <summary>The last OpenWithSystem launch (exit code, or null when xdg-open could not run).</summary>
-    internal Task<int?>? LastOpenWithSystem { get; private set; }
+    internal Task<int?>? LastOpenWithSystem { get; set; }
 
-    /// <summary>Opens path with the user's default application: `xdg-open path` with DISPLAY of this connection, on a thread-pool thread
-    /// (upstream: background executor). Failures are logged, not reported.</summary>
-    void IPlatform.OpenWithSystem(string path)
-    {
-        if (Wayland == null) { LastOpenWithSystem = XdgOpen.Launch(path, DisplayName, OpenLauncher); return; }
-        var pending = new TaskCompletionSource<Task<int?>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        LastOpenWithSystem = pending.Task.Unwrap();
-        Wayland.Activation.RequestTokenForExternalLaunch(token =>
-            pending.SetResult(XdgOpen.Launch(path, null, OpenLauncher, DisplayName, token)));
-    }
+    void IPlatform.OpenWithSystem(string path) => _backend.OpenWithSystem(path);
+    void IPlatform.OpenUrl(string url) => _backend.OpenUrl(url);
+    void IPlatform.RevealPath(string path) => _backend.RevealPath(path);
 
-    void IPlatform.OpenUrl(string url)
-    {
-        if (Wayland == null) return;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ArgumentException("Expected an absolute URL.", nameof(url));
-        ((IPlatform)this).OpenWithSystem(url);
-    }
-
-    void IPlatform.RevealPath(string path)
-    {
-        if (Wayland == null) return;
-        var full = Path.GetFullPath(path);
-        ((IPlatform)this).OpenWithSystem(Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full);
-    }
-
-    KeyboardLayout IPlatform.KeyboardLayout => Wayland?.Seat.KeyboardLayout is {} name ? new(name, name) : new("", "");
+    KeyboardLayout IPlatform.KeyboardLayout => _backend.KeyboardLayout;
     void IPlatform.OnKeyboardLayoutChange(Action callback) => _onLayoutChanged.Add(callback);
 
-    ClipboardItem? IPlatform.ReadFromClipboard() => Wayland != null ? Wayland.Seat.Clipboard?.Read()
-        : ReadClipboardText() is {} text ? ClipboardItem.FromString(text) : null;
+    internal void ReportKeyboardLayoutChange()
+    {
+        foreach (var callback in _onLayoutChanged.ToArray()) callback();
+    }
+
+    ClipboardItem? IPlatform.ReadFromClipboard() => _backend.ReadFromClipboard();
     Task<ClipboardItem?> IPlatform.ReadFromClipboardAsync()
     {
-        try { return Wayland?.Seat.Clipboard?.ReadAsync() ?? Task.FromResult(((IPlatform)this).ReadFromClipboard()); }
-        catch (Exception ex) { return Task.FromException<ClipboardItem?>(ex); }
+        try { return _backend.ReadFromClipboardAsync(); }
+        catch (Exception error) { return Task.FromException<ClipboardItem?>(error); }
     }
-    void IPlatform.WriteToClipboard(ClipboardItem item)
-    {
-        if (Wayland != null) Wayland.Seat.Clipboard?.Write(item);
-        else if (item.Entries.Count == 0) WriteClipboardText("");
-        else if (item.CombinedString() is {} text) WriteClipboardText(text.Text);
-    }
-    ClipboardItem? IPlatform.ReadFromPrimary() => Wayland != null ? Wayland.Seat.Primary?.Read()
-        : ReadPrimaryText() is {} text ? ClipboardItem.FromString(text) : null;
-    void IPlatform.WriteToPrimary(ClipboardItem item)
-    {
-        if (Wayland != null) Wayland.Seat.Primary?.Write(item);
-        else if (item.CombinedString() is {} text) WritePrimaryText(text.Text);
-    }
+    void IPlatform.WriteToClipboard(ClipboardItem item) => _backend.WriteToClipboard(item);
+    ClipboardItem? IPlatform.ReadFromPrimary() => _backend.ReadFromPrimary();
+    void IPlatform.WriteToPrimary(ClipboardItem item) => _backend.WriteToPrimary(item);
 
-    // ---- display changes -------------------------------------------------------------------------------------------------------
     readonly List<Action> _onDisplaysChanged = [];
-    int _randrEventBase = -1; // -1: not selected yet; 0: the server has no RandR
-    bool _displaysDirty;
-    /// <summary>RandR event base after the first OnDisplaysChanged registration (0 = no RandR, -1 = not registered yet).</summary>
-    internal int RandREventBase => _randrEventBase;
+    /// <summary>RandR event base after the first OnDisplaysChanged registration (0 = no RandR, -1 = not registered or Wayland).</summary>
+    internal int RandREventBase => _x11?.RandREventBase ?? -1;
     /// <summary>RandR change events seen (screen change + notify).</summary>
-    internal int RandREventsSeen { get; private set; }
-    /// <summary>OnDisplaysChanged reports made (one per batch of RandR events).</summary>
+    internal int RandREventsSeen => _x11?.RandREventsSeen ?? 0;
+    /// <summary>OnDisplaysChanged reports made (one per batch of RandR events on X11).</summary>
     internal int DisplayChangeReports { get; private set; }
 
-    /// <summary>Registers callback (UI thread) for RandR screen/CRTC/output changes, and selects those events on every screen's root
-    /// window on first use. The core then re-reads <see cref="Displays"/> (always queried live from RandR) and diffs it.</summary>
     void IPlatform.OnDisplaysChanged(Action callback)
     {
         _onDisplaysChanged.Add(callback);
-        if (Wayland == null && _randrEventBase < 0) _randrEventBase = X11Displays.SelectChangeNotify(Display);
+        _backend.WatchDisplays();
     }
 
-    /// <summary>Consumes RandR change events: marks the displays dirty (reported once after the current batch of X events).</summary>
-    bool HandleRandR(ref XEvent ev)
+    internal void ReportDisplayChanges()
     {
-        if (!X11RandREvents.IsChangeEvent(ev.Type, _randrEventBase)) return false;
-        // A real screen change also updates Xlib's cached screen size; an event another client sent (send_event) is not trusted for that.
-        if (ev.Type == _randrEventBase + X11RandREvents.RRScreenChangeNotify && !ev.SendEvent)
-            fixed (XEvent* p = &ev) XRandR.XRRUpdateConfiguration(p);
-        RandREventsSeen++;
-        _displaysDirty = true;
-        return true;
-    }
-
-    void ReportDisplayChanges()
-    {
-        if (!_displaysDirty) return;
-        _displaysDirty = false;
         DisplayChangeReports++;
-        foreach (var cb in _onDisplaysChanged.ToArray())
-            try { cb(); } catch (Exception e) { ReportException("OnDisplaysChanged", e); }
+        foreach (var callback in _onDisplaysChanged.ToArray())
+            try { callback(); } catch (Exception error) { ReportException("OnDisplaysChanged", error); }
     }
 
     // ---- power mode ------------------------------------------------------------------------------------------------------------
