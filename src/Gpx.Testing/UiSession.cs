@@ -318,7 +318,7 @@ public sealed partial class UiSession : IDisposable
 
     // ------------------------------------------------------------------------------------------------ run / dispose
 
-    /// <summary>Runs body synchronously on the session's owning UI thread. Await asynchronous setup before calling this method.
+    /// <summary>Call this on the session's owning UI thread. The body runs synchronously on the calling thread; await asynchronous setup before calling this method.
     /// The guard rejects callbacks whose target methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.
     /// On any exception writes artifacts (policy OnFailure/Always, when an artifacts directory is set) and throws
     /// <see cref="UiTestFailedException"/> with the original message, the mode and the artifacts path.</summary>
