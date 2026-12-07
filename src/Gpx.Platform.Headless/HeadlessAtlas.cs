@@ -6,7 +6,6 @@ namespace Gpx.Headless;
 public sealed class HeadlessAtlas : IPlatformAtlas
 {
     readonly object _lock = new();
-
     /// <summary>Creates an empty atlas.</summary>
     public HeadlessAtlas() => Software = new(_lock, this);
 

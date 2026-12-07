@@ -22,21 +22,20 @@ static class AtlasResidencyTests
             var atlas = cx.PlatformWindow().Atlas;
             atlas.Residency.EntryBudget = 64;
             atlas.Residency.ByteBudget = 8 * 1024;
-            var gate = typeof(HeadlessAtlas).GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(atlas)!;
-            int attempts = 0;
-            atlas.Residency.PressureCollection = () =>
-            {
-                Assert.False(Monitor.IsEntered(gate), "glyph pressure ran while holding the headless atlas lock");
-                attempts++;
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
-            };
             int peak = 0;
             for (int index = 1; index <= 1000; index++)
             {
+                long blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
                 fontSize = 12f + index * 0.001f;
                 handle.Window.RefreshPaint();
                 cx.RunUntilParked();
+                Assert.Equal(blocking, GC.GetGCMemoryInfo(GCKind.FullBlocking).Index);
                 peak = Math.Max(peak, atlas.TileCount);
+                if (index % 64 == 0)
+                {
+                    Collect();
+                    AtlasMaintenance.Collect(atlas);
+                }
             }
             Collect();
             AtlasMaintenance.Collect(atlas);
@@ -45,8 +44,8 @@ static class AtlasResidencyTests
             Assert.Equal(1000u, (uint)handle.Window.Diagnostics.PaintOnlyFrames);
             handle.Window.Close();
             cx.RunUntilParked();
-            Console.WriteLine($"atlas residency: peak {peak} tiles, {tileCount} after GC, {rasterCount} recipes, {RasterCount(text)} recipes after close, {attempts} unlocked pressure sweeps");
-            Assert.True(peak <= 128, $"atlas residency: peak {peak} tiles without explicit GC during the sweep");
+            Console.WriteLine($"atlas residency: peak {peak} tiles, {tileCount} after GC, {rasterCount} recipes, {RasterCount(text)} recipes after close");
+            Assert.True(peak <= 128, $"atlas residency: peak {peak} tiles between explicit drains");
             Assert.True(tileCount <= 128 && rasterCount <= 128 && RasterCount(text) == 0,
                 $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {RasterCount(text)} recipes after close");
         });
@@ -58,6 +57,27 @@ static class AtlasResidencyTests
             Collect();
             Assert.True(SpinWait.SpinUntil(() => atlas.TileCount == 0, TimeSpan.FromSeconds(5)),
                 "the retired tile was not drained while idle");
+        });
+
+        t.Test("atlas admission/6200 live tiles do not force blocking collections", () =>
+        {
+            var atlas = new HeadlessAtlas();
+            var held = new AtlasTile[6200];
+            var pixels = new byte[64];
+            Func<(IntSize Size, byte[] Pixels)?> build = () => (new IntSize(4, 4), pixels);
+            Collect();
+            long blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+            for (int index = 0; index < held.Length; index++)
+                held[index] = atlas.GetOrInsertWith(AtlasKey.ForImage((uint)index + 1), build)!.Value;
+            Assert.Equal(blocking, GC.GetGCMemoryInfo(GCKind.FullBlocking).Index);
+            Assert.Equal(held.Length, atlas.TileCount);
+            GC.KeepAlive(held);
+        });
+
+        t.Test("atlas admission/zoom and slide keep glyph residency bounded", () =>
+        {
+            CheckGlyphChurn(3000, zoom: true);
+            CheckGlyphChurn(1500, zoom: false);
         });
 
         t.Test("atlas residency budgets backing pages, not tile rectangles", () =>
@@ -72,10 +92,13 @@ static class AtlasResidencyTests
             {
                 AllocateDisposablePage(sync, pages, residency, index);
                 peak = Math.Max(peak, pages.Bytes);
+                if (index % 16 == 0) DrainDroppedPages(residency);
             }
-            Assert.Equal(5 * pageBytes, peak);
-            Assert.Equal(2, pages.Count);
+            Assert.True(peak <= 65 * pageBytes, $"{peak} backing bytes between drains");
             Assert.False(pages.Fits(AtlasTextureKind.Polychrome, 1024));
+            DrainDroppedPages(residency);
+            Assert.Equal(pageBytes, pages.Bytes);
+            Assert.Equal(1, pages.Count);
             var large = AllocatePage(sync, pages, residency, 301, AtlasTextureKind.Polychrome, 2048);
             Assert.Equal(17 * pageBytes, pages.Bytes, "dedicated live page may exceed the budget");
             Assert.Equal(2, pages.Count);
@@ -239,6 +262,39 @@ static class AtlasResidencyTests
         });
     }
 
+    static void CheckGlyphChurn(int glyphs, bool zoom)
+    {
+        using var cx = TestAppContext.New(new Size(800, 600));
+        var font = cx.App.TextSystem.ResolveFont(new Font(Font.SystemUi));
+        int frame = 0;
+        var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
+        {
+            for (int index = 0; index < glyphs; index++)
+            {
+                int key = index + (zoom ? 0 : frame * 8);
+                float size = 8f + key * 0.01f + (zoom ? frame * 0.0001f : 0);
+                window.PaintGlyph(new Point(10 + index % 700, 10 + index / 700 * 20), font, new GlyphId((uint)(65 + key % 26)), size, Rgba.Black);
+            }
+        }).SizeFull()));
+        var atlas = cx.PlatformWindow().Atlas;
+        int builds = atlas.BuildCount, peak = atlas.TileCount;
+        long blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+        for (frame = 1; frame <= 300; frame++)
+        {
+            handle.Window.RefreshPaint();
+            cx.RunUntilParked();
+            peak = Math.Max(peak, atlas.TileCount);
+        }
+        Assert.Equal(300 * (zoom ? glyphs : 8), atlas.BuildCount - builds);
+        long lastBlocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+        int tail = atlas.TileCount;
+        Collect();
+        AtlasMaintenance.Collect(atlas);
+        Console.WriteLine($"atlas glyph churn (zoom={zoom}): peak {peak}, tail {tail}, drained {atlas.TileCount}; FullBlocking index {blocking} to {lastBlocking}");
+        Assert.True(peak <= (zoom ? 65_536 : glyphs + 300 * 8), $"{peak} tiles during glyph churn");
+        Assert.True(atlas.TileCount <= glyphs * 2, $"{atlas.TileCount} tiles after draining glyph churn");
+    }
+
     static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)
         .GetField("_rasters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
@@ -261,10 +317,17 @@ static class AtlasResidencyTests
     {
         lock (sync)
         {
-            pages.TryMakeRoom(kind, side, residency, sync, allowPressure: true);
+            pages.MakeRoom(kind, side, residency);
             pages.Add(kind, side);
             return residency.Track(new(new AtlasTextureId(id, kind), id, side, new IntBounds(0, 0, 1, 1)));
         }
+    }
+
+    static void DrainDroppedPages(AtlasResidency residency)
+    {
+        residency.ShedWarm();
+        Collect();
+        residency.Collect();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
