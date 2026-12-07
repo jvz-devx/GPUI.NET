@@ -3,17 +3,20 @@ namespace Gpx.Rendering;
 internal sealed class SoftwareAtlas : IPlatformAtlas
 {
     const int PageSize = 1024;
-    readonly object _lock = new();
+    readonly object _lock;
     readonly AtlasResidency _residency;
     readonly Dictionary<uint, WeakReference<AtlasTileLease>> _pixels = new();
     readonly int[] _shelfX = new int[2], _shelfY = new int[2], _shelfH = new int[2];
     readonly uint[] _page = new uint[2];
     uint _nextTile;
 
-    internal SoftwareAtlas()
+    internal SoftwareAtlas() : this(new()) { }
+
+    internal SoftwareAtlas(object gate, IPlatformAtlas? owner = null)
     {
+        _lock = gate;
         _residency = new(tile => _pixels.Remove(tile.TileId), Collect);
-        AtlasMaintenance.Register(this, Collect);
+        AtlasMaintenance.Register(owner ?? this, Collect);
     }
 
     internal AtlasResidency Residency => _residency;

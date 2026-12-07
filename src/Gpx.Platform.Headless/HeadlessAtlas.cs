@@ -5,10 +5,12 @@ namespace Gpx.Headless;
 /// <summary>In-memory sprite atlas for tests: counts builds and retains pixels for live tiles.</summary>
 public sealed class HeadlessAtlas : IPlatformAtlas
 {
-    /// <summary>Creates an empty atlas.</summary>
-    public HeadlessAtlas() { }
+    readonly object _lock = new();
 
-    internal SoftwareAtlas Software { get; } = new();
+    /// <summary>Creates an empty atlas.</summary>
+    public HeadlessAtlas() => Software = new(_lock, this);
+
+    internal SoftwareAtlas Software { get; }
     internal AtlasResidency Residency => Software.Residency;
 
     /// <summary>Number of tiles stored.</summary>
