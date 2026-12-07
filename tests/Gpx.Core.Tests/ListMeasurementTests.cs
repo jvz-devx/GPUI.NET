@@ -22,6 +22,16 @@ static class ListMeasurementTests
             Assert.Equal(0, state.MeasuredCount);
             Assert.Near(24, state.Estimate());
         });
+        group.Test("non-finite wheel deltas leave the scroll position unchanged", () =>
+        {
+            var state = new ListState(100_000);
+            state.ScrollBy(17 * 24);
+            var before = state.LogicalScrollTop;
+            state.ScrollBy(float.NaN);
+            state.ScrollBy(float.PositiveInfinity);
+            state.ScrollBy(float.NegativeInfinity);
+            Assert.Equal(before, state.LogicalScrollTop);
+        });
         group.Test("remeasure items preserves unrelated heights", () =>
         {
             var state = new ListState(10);

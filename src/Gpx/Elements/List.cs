@@ -105,10 +105,10 @@ public sealed class ListState
     /// <summary>Scrolls the minimum amount so item ix is fully visible on the next frame (GPUI: scroll_to_reveal_item).</summary>
     public void ScrollToRevealItem(int ix) { _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1)); Changed(); }
 
-    /// <summary>Scrolls by dy pixels (positive = towards the end).</summary>
+    /// <summary>Scrolls by dy pixels (positive = towards the end). Non-finite deltas are ignored.</summary>
     public void ScrollBy(float dy)
     {
-        if (ItemCount == 0 || dy == 0) return;
+        if (ItemCount == 0 || dy == 0 || !float.IsFinite(dy)) return;
         float est = Estimate();
         int ix = _top.ItemIndex; float off = _top.OffsetInItem + dy;
         while (off < 0 && ix > 0) { ix--; off += ScrollHeight(ix, est); }
