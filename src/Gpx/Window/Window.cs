@@ -297,7 +297,7 @@ public sealed partial class Window
         if (!fromPlatform) errors.Run(PlatformWindow.Close);
         errors.Run(PlatformWindow.Dispose);
         if (_openAccepted) errors.Run(() => _core.OnWindowClosed(this));
-        errors.Throw();
+        errors.ThrowPrimary();
     }
 
     void OnPlatformRequestFrame(RequestFrameOptions options)

@@ -154,7 +154,10 @@ static class LifecycleBoundaryTests
     static void ThrowingQuit()
     {
         using var harness = TestAppContext.New();
-        var handle = harness.OpenWindow(View.Empty);
+        var disposalFailure = new InvalidOperationException("element disposer failed during quit");
+        var handle = harness.OpenWindow(() => new View((_, _) => Ui.Canvas(
+            (_, _, _) => 0,
+            (_, _, window, _) => SetState(window, "quit", () => throw disposalFailure))));
         var failure = new FormatException("OnQuit failed");
         int callbacks = 0, platformQuits = 0, released = 0;
         harness.Platform.OnQuit(() => platformQuits++);
@@ -172,6 +175,7 @@ static class LifecycleBoundaryTests
         });
         var error = Assert.Throws<FormatException>(harness.Quit);
         Assert.True(ReferenceEquals(failure, error));
+        Assert.True(error.Data["Gpx.CleanupErrors"] is List<Exception> cleanup && cleanup.Contains(disposalFailure));
         harness.App.Quit();
         Assert.Equal(2, callbacks);
         Assert.Equal(1, platformQuits);

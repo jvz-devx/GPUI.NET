@@ -24,6 +24,14 @@ internal struct CallbackErrors
         throw new AggregateException(errors);
     }
 
+    public void ThrowPrimary()
+    {
+        if (_errors is not { } errors) return;
+        var primary = errors[0];
+        for (int index = 1; index < errors.Count; index++) PreservePrimary(primary, errors[index]);
+        ExceptionDispatchInfo.Throw(primary);
+    }
+
     public static void PreservePrimary(Exception primary, Exception cleanup)
     {
         if (!ReferenceEquals(primary, cleanup))
@@ -615,7 +623,7 @@ internal sealed class AppCore
         ShutDown = true;
         errors.Run(AppScope.Cancel);
         HotReload.Unregister(this);
-        errors.Throw();
+        errors.ThrowPrimary();
     }
 
     public void Quit()
@@ -625,7 +633,7 @@ internal sealed class AppCore
         var errors = new CallbackErrors();
         errors.Run(Shutdown);
         errors.Run(Platform.Quit);
-        errors.Throw();
+        errors.ThrowPrimary();
     }
 }
 

@@ -63,7 +63,7 @@ public sealed partial class Window
         if (disposables is null) return;
         var errors = new CallbackErrors();
         foreach (var disposable in disposables) errors.Run(disposable.Dispose);
-        errors.Throw();
+        errors.ThrowPrimary();
     }
 
     internal List<(GlobalElementId, Type)>? BeginStateCapture() { var prev = _stateCapture; _stateCapture = new(); return prev; }
