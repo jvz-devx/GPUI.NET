@@ -31,7 +31,7 @@ dotnet add CounterApp reference "$GPX_SOURCE/src/Gpx.Platform.Linux/Gpx.Platform
 dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/Gpx.Testing/Gpx.Testing.csproj"
 ```
 
-Give the button and label stable element IDs. The button's accessible name stays `+`. Use the count label itself for its accessible name. The test reads `Layout.Text` to check what the view laid out for display. `ToHaveText` checks the accessible name or value and could pass even if the label still laid out the old number.
+Give the button and label stable element IDs. `.TabIndex(0)` adds the button to the tab order and lets Space activate it. `.FocusVisible(...)` draws a border when it has keyboard focus. The test reads `Layout.Text` to check what the view laid out for display. `ToHaveText` checks the accessible name or value and could pass even if the label still laid out the old number.
 
 ```sh
 cat > CounterApp/Counter.cs <<'CS'
@@ -49,6 +49,7 @@ public sealed class Counter : IRender<Counter>
         return Ui.Div().SizeFull().Flex().FlexCol().ItemsCenter().JustifyCenter()
             .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(label.Text).Child(label))
             .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("+")
+                .TabIndex(0).FocusVisible(style => style.Border(2).BorderColor(Colors.Rgb(0x2563eb)))
                 .Px4().Py2().Child("+")
                 .OnClick(cx.Listener<ClickEvent>((view, _, _, context) =>
                 {
@@ -73,24 +74,31 @@ Application.New(platform).Run(app =>
 CS
 ```
 
-Compile the launcher, then run only the headless check. It clicks the rendered button and checks the label before and after the click. A failed assertion exits nonzero.
+Compile the launcher, then run only the headless check. It starts at zero in a fresh session for each input path: mouse click, then Tab to focus the button and Space to activate it. Both must change the laid-out label to `1`.
 
 ```sh
 cat > CounterCheck/Program.cs <<'CS'
 using Gpx;
 using Gpx.Testing;
 
-using var ui = UiSession.OpenHeadless<Counter>((_, _) => new Counter(), out var view);
-string before = view.Read(ui.App).DisplayedCount;
-ui.GetByRole(AccessibilityRole.Button, "+").Click();
-string after = view.Read(ui.App).DisplayedCount;
-if (before != "0" || after != "1")
+CheckIncrement("clicking +", (_, button) => button.Click());
+CheckIncrement("pressing Tab then Space", (ui, button) =>
 {
-    Console.Error.WriteLine($"Expected 0 then 1; the label displayed '{before}' then '{after}'.");
-    return 1;
+    ui.Keyboard.Press("tab");
+    ui.Expect(button).ToBeFocused();
+    ui.Keyboard.Press("space");
+});
+
+static void CheckIncrement(string input, Action<UiSession, Locator> activate)
+{
+    using var ui = UiSession.OpenHeadless<Counter>((_, _) => new Counter(), out var view);
+    string before = view.Read(ui.App).DisplayedCount;
+    activate(ui, ui.GetByRole(AccessibilityRole.Button, "+"));
+    string after = view.Read(ui.App).DisplayedCount;
+    if (before != "0" || after != "1")
+        throw new InvalidOperationException($"After {input}, expected 0 then 1; got '{before}' then '{after}'.");
+    Console.WriteLine($"PASS: {input} changed the label from 0 to 1");
 }
-Console.WriteLine("PASS: clicking + changed the label from 0 to 1");
-return 0;
 CS
 dotnet build CounterApp
 dotnet run --project CounterCheck
