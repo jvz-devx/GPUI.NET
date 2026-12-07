@@ -1,6 +1,8 @@
 // Window: frame loop, layout/prepaint/paint driving, element state, stacks, paint APIs (agent B).
 // Input/focus/actions live in Window.Input.cs / Window.Focus.cs / Window.Actions.cs (agent C).
 // Frame pipeline mirrors gpui/src/window.rs Window::draw: render root → request layout → compute layout → prepaint → paint.
+using System.ComponentModel;
+
 namespace Gpx;
 
 /// <summary>Identifies a window within an app.</summary>
@@ -239,12 +241,14 @@ public sealed partial class Window
     /// <summary>Called before a user-initiated close; return false to keep the window open.</summary>
     public void OnShouldClose(Func<Window, App, bool> f) { _core.CheckThread("Window.OnShouldClose"); _shouldClose = f; }
     /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
-    public Action<E, Window, App> ListenerFor<T, E>(Entity<T> entity, Func<T, E, Window, Context<T>, Task> f) where T : class
+    public Action<E, Window, App> ListenerFor<T, E>(Entity<T> entity, Func<T, E, Window, Context<T>, ValueTask> f) where T : class
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Rejects async handlers. Start async work with <c>cx.Spawn</c> inside a synchronous handler.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
-    public Action<Window, App> HandlerFor<T>(Entity<T> entity, Func<T, Window, Context<T>, Task> f) where T : class
+    public Action<Window, App> HandlerFor<T>(Entity<T> entity, Func<T, Window, Context<T>, ValueTask> f) where T : class
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Closes the window: entities it owns (the root view tree) are released.</summary>
     public void Close()

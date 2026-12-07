@@ -43,7 +43,7 @@ public sealed partial class Window
     static KeyBinding? LastOrNull(List<KeyBinding> l) => l.Count > 0 ? l[^1] : null;
 
     /// <summary>
-    /// An element listener that updates entity (GPUI: listener_for): <c>.OnClick(window.ListenerFor(editor, (e, ev, w, cx) =&gt; ..))</c>.
+    /// An element listener that updates entity (GPUI: listener_for): <c>.OnClick(window.ListenerFor&lt;Editor, ClickEvent&gt;(editor, OnEditorClick))</c>.
     /// Holds the entity weakly; does nothing once it is released.
     /// </summary>
     public Action<E, Window, App> ListenerFor<T, E>(Entity<T> entity, Action<T, E, Window, Context<T>> f) where T : class

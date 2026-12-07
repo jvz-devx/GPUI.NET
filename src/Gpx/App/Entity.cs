@@ -1,6 +1,8 @@
 // Entities: app-owned state with handles (GPUI: Entity<T>, WeakEntity<T>, EntityId; gpui/src/app/entity_map.rs).
 // Deliberate .NET mapping (docs/PHASE1.md §2): entities are released deterministically (owner release, window close,
 // app quit or explicit Release), never by the garbage collector.
+using System.ComponentModel;
+
 namespace Gpx;
 
 /// <summary>Unique id of an entity within an application.</summary>
@@ -18,7 +20,8 @@ public sealed class EntityAlreadyBorrowedException(string message) : InvalidOper
 
 internal static class SynchronousCallback
 {
-    internal const string UseSpawn = "This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update.";
+    internal const string UseSpawn = "This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. "
+        + "If this lambda always throws, cast it to the matching Action<...> delegate.";
 }
 
 /// <summary>Type-erased entity handle (GPUI: AnyEntity).</summary>
@@ -70,10 +73,12 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     public void Update(App cx, Action<T, Context<T>> f) => Update<bool>(cx, (t, c) => { f(t, c); return true; });
 
     /// <summary>Rejects async callbacks. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public ValueTask Update(App cx, Func<T, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Rejects async callbacks that return a result. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public ValueTask<R> Update<R>(App cx, Func<T, Context<T>, ValueTask<R>> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
@@ -133,14 +138,17 @@ public sealed class WeakEntity<T> where T : class
     /// <summary>Updates the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
     public void Update(App cx, Action<T, Context<T>> f) => RequireLive(cx).Update(cx, f);
     /// <summary>Rejects async callbacks. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public ValueTask Update(App cx, Func<T, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Rejects async callbacks that return a result. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public ValueTask<R> Update<R>(App cx, Func<T, Context<T>, ValueTask<R>> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Rejects async callbacks. Use <c>cx.Spawn</c> inside a synchronous <c>TryUpdate</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
-    public bool TryUpdate(App cx, Func<T, Context<T>, Task> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+    public bool TryUpdate(App cx, Func<T, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Updates the entity if it is still alive. Returns false if it was released.</summary>
     public bool TryUpdate(App cx, Action<T, Context<T>> f)
     {

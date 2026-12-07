@@ -28,7 +28,7 @@ For backend coverage and limitations, see [platform status](PLATFORMS.md).
 | control a subscription's lifetime | the app retains the registration; keep the `Subscription` handle only if you need to call `Dispose()` early. `.Detach()` is a no-op | TodoListView, RowsPanel |
 | run code when an entity is released | `cx.OnRelease(...)` | SummaryView |
 | a click handler that changes the view | `.Id("save").OnClick(cx.Listener<ClickEvent>((self, e, w, cx) => ...))` | Counter |
-| do async work from a handler | Keep the handler synchronous and call `cx.Spawn(async (weak, app) => { var result = await LoadAsync(); weak.TryUpdate(app, (self, cx) => { self.Result = result; cx.Notify(); }); })` inside it. `TryUpdate` skips the result if the entity was released. | `Context<T>.Spawn` |
+| do async work from a handler | Keep the handler synchronous and call `cx.Spawn(async (weak, app) => { var result = await LoadAsync(); weak.TryUpdate(app, (self, cx) => { self.Result = result; cx.Notify(); }); })` inside it. `TryUpdate` skips the result if the entity was released. If a synchronous lambda always throws, cast it to the matching `Action<...>` delegate. | `Context<T>.Spawn` |
 | hover / pressed styles | `.Hover(s => s.Bg(c)).Active(s => s.Bg(c2)).CursorPointer()` | Counter.Button |
 | define actions | `public sealed record Increment : IAction;` | Counter.cs |
 | bind keys | `cx.BindKeys(new KeyBinding("up", new Increment(), "Counter"))` | Counter/Program.cs |

@@ -1,4 +1,6 @@
 // Entity-scoped context (GPUI: Context<T> in gpui/src/app/context.rs).
+using System.ComponentModel;
+
 namespace Gpx;
 
 /// <summary>Marker for entities that emit events of type E (GPUI: EventEmitter&lt;E&gt;).</summary>
@@ -94,8 +96,9 @@ public sealed class Context<T> : App where T : class
     }
 
     /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
-    public Action<E, Window, App> Listener<E>(Func<T, E, Window, Context<T>, Task> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+    public Action<E, Window, App> Listener<E>(Func<T, E, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     SpawnScope Scope
     {
