@@ -60,10 +60,11 @@ public sealed class SurfaceSource : IDisposable
     bool _disposed, _readyPosted;
     IntSize _size;
     readonly HashSet<Window> _windows = new();        // main thread only
-    readonly Dictionary<Window, ulong> _uploaded = new();
+    readonly Dictionary<Window, (ISurfaceHost Host, ulong Generation)> _uploaded = new();
     INativeSurfaceTarget? _native;   // phase 2: GPU target in _nativeWindow's renderer
     Window? _nativeWindow;
-    ulong _nativeGen, _nativeNotified;
+    ISurfaceHost? _nativeHost;
+    ulong _nativeGen, _nativeTargetGeneration, _nativeNotified;
 
     SurfaceSource(AppCore core, int maxFramesInFlight)
     {
@@ -198,11 +199,20 @@ public sealed class SurfaceSource : IDisposable
         foreach (var w in _windows)
         {
             if (w.IsClosed) continue;
-            if (w.PlatformWindow.SurfaceHost is not INativeSurfaceHost nh) { why ??= $"renderer '{w.RendererName}' has no INativeSurfaceHost (GPU targets); use TryBeginFrame/Submit there"; continue; }
+            var host = w.PlatformWindow.SurfaceHost;
+            if (host is not INativeSurfaceHost nh) { why ??= $"renderer '{w.RendererName}' has no INativeSurfaceHost (GPU targets); use TryBeginFrame/Submit there"; continue; }
             var t = nh.CreateNativeTarget(Id, size);
             if (t is null) { why = $"renderer '{w.RendererName}' could not create a GPU target of {size.Width}x{size.Height}"; continue; }
+            _uploaded.Remove(w);
             INativeSurfaceTarget? old;
-            lock (_gate) { old = _native; _native = t; _nativeWindow = w; }
+            lock (_gate)
+            {
+                old = _native;
+                if (!ReferenceEquals(old, t)) _nativeTargetGeneration = 0;
+                _native = t;
+                _nativeWindow = w;
+                _nativeHost = host;
+            }
             if (old is not null && !ReferenceEquals(old, t)) old.Dispose();
             reason = null;
             return t;
@@ -224,7 +234,7 @@ public sealed class SurfaceSource : IDisposable
             if (_disposed || !ReferenceEquals(target, _native) || !target.IsValid) return false;
             var gen = ++_nextGeneration;
             if (!target.Present(gen)) return false;
-            _nativeGen = gen;
+            _nativeGen = _nativeTargetGeneration = gen;
             post = !_readyPosted;
             _readyPosted = true;
         }
@@ -240,7 +250,7 @@ public sealed class SurfaceSource : IDisposable
         lock (_gate)
         {
             if (_native is null || (onlyFor is not null && _nativeWindow != onlyFor)) return null;
-            var t = _native; _native = null; _nativeWindow = null;
+            var t = _native; _native = null; _nativeWindow = null; _nativeHost = null; _nativeTargetGeneration = 0;
             return t;
         }
     }
@@ -251,11 +261,16 @@ public sealed class SurfaceSource : IDisposable
     {
         if (_disposed) return null;
         if (_windows.Add(window)) _uploaded.Remove(window);
+        var host = window.PlatformWindow.SurfaceHost;
+        if (_uploaded.TryGetValue(window, out var previous) && !ReferenceEquals(previous.Host, host))
+            _uploaded.Remove(window);
+        bool lostTarget;
+        lock (_gate) lostTarget = _nativeWindow == window && !ReferenceEquals(_nativeHost, host);
+        if (lostTarget) TakeNative(window)?.Dispose();
         bool resized;
         lock (_gate) { resized = _size != deviceSize; if (resized) _size = deviceSize; }
         if (resized) Resized?.Invoke(this, deviceSize);
         Promote();
-        var host = window.PlatformWindow.SurfaceHost;
         if (host is null)
         {
             if (Status != SurfaceStatus.Unsupported)
@@ -272,23 +287,23 @@ public sealed class SurfaceSource : IDisposable
             cur = _current;
             bool mine = _nativeWindow == window;
             nt = mine ? _native : null;
-            ng = mine ? _nativeGen : 0;
+            ng = nt is { IsValid: true } ? _nativeTargetGeneration : 0;
         }
         ulong gen = 0;
         // A CPU frame older than the newest GPU present in this window is never uploaded (generations increase per id).
         if (cur is not null && cur.Generation > ng)
         {
-            if (!_uploaded.TryGetValue(window, out var seen) || seen < cur.Generation)
+            if (!_uploaded.TryGetValue(window, out var seen) || seen.Generation < cur.Generation)
             {
                 host.UploadSurface(Id, cur.Generation, cur.Size, cur.Buffer.AsSpan(0, cur.Size.Width * cur.Size.Height * 4));
-                _uploaded[window] = cur.Generation;
+                _uploaded[window] = (host, cur.Generation);
             }
             gen = cur.Generation;
         }
         else if (nt is { IsValid: true } && ng > 0) gen = ng;
-        if (gen == 0) return null;
-        if (Status == SurfaceStatus.Pending) Status = SurfaceStatus.Active;
-        return gen;
+        LastError = null;
+        Status = gen == 0 ? SurfaceStatus.Pending : SurfaceStatus.Active;
+        return gen == 0 ? null : gen;
     }
 
     /// <summary>Main thread: the window closed or stopped painting this surface.</summary>

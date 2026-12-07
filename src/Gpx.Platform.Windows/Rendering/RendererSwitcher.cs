@@ -231,12 +231,13 @@ internal sealed class RendererSwitcher
         if (why is null || current is null || !ReferenceEquals(current, from) || _host.Disposed) return;
         if (_host.InDraw) { _pendingFallback = why; _pendingFrom = from; _host.PostFallbackRequest(); return; }
         var reason = "wgpu presenting stayed blocked: " + why;
-        _host.Renderer = _host.CreateSoftware(reason);
+        var software = _host.CreateSoftware(reason);
+        _host.Renderer = software;
         _host.FallbackReason = reason;
         Switches++;
         _fellBackAtMs = _clockMs();
         _host.Log("renderer switched to software-gdi: " + reason);
-        DisposeQuietly(current, "wgpu renderer dispose after fallback");
+        if (!ReferenceEquals(current, software)) DisposeQuietly(current, "wgpu renderer dispose after fallback");
         _host.AfterSwitch();
         Policy.OnFallback(_fellBackAtMs);
         if (Policy.State == SwitchBackState.Waiting)
@@ -275,13 +276,13 @@ internal sealed class RendererSwitcher
             return;
         }
         var old = _host.Renderer;
-        Attach(gpu);
+        if (!ReferenceEquals(old, gpu)) Attach(gpu);
         _host.Renderer = gpu;
         _host.FallbackReason = null;
         Switches++;
         Policy.OnSwitchedBack(now);
         _host.Log($"renderer switched back to wgpu: the present gate stayed open for {openFor} ms ({now - _fellBackAtMs} ms on software-gdi)");
-        if (old is not null) DisposeQuietly(old, "software-gdi renderer dispose after switch-back");
+        if (old is not null && !ReferenceEquals(old, gpu)) DisposeQuietly(old, "software-gdi renderer dispose after switch-back");
         _host.AfterSwitch();
     }
 
