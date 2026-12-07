@@ -162,7 +162,8 @@ public sealed class Counter : IRender<Counter>                  // a view: state
             .OnAction(cx.Listener<Increment>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
             .Flex().FlexCol().Gap4().SizeFull().JustifyCenter().ItemsCenter()
             .Child(Count.ToString())
-            .Child(Ui.Div().Id("increment").Px4().Py2().RoundedMd().Bg(Colors.Rgb(0x313244))
+            .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("+").TabIndex(0)
+                .Px4().Py2().RoundedMd().Bg(Colors.Rgb(0x313244))
                 .Hover(s => s.Bg(Colors.Rgb(0x45475a)))
                 .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
                 .Child("+"));

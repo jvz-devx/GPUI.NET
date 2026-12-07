@@ -100,7 +100,7 @@ public sealed class Counter : IRender<Counter>
             .Id("counter").TabIndex(0).KeyContext("Counter")
             .OnAction(cx.Listener<Increment>((self, _, _, context) => self.Add(context)))
             .Child(Count.ToString())
-            .Child(Ui.Div().Id("inc").Child("+")
+            .Child(Ui.Div().Id("inc").Role(AccessibilityRole.Button).AriaLabel("+").TabIndex(0).Child("+")
                 .OnClick(cx.Listener<ClickEvent>((self, _, _, context) => self.Add(context))));
 
     void Add(Context<Counter> cx)
