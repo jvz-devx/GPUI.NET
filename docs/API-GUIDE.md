@@ -247,8 +247,9 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
 
 ## Pitfalls (each one cost us a failing test)
 
-1. **Elements that keep state need an id.** `.OnClick`, `.Hover`, `.OverflowYScroll()` and similar throw
-   "...needs an id. Add .Id(...)" without one. Add `.Id("name")` (tuples work: `.Id(("row", ix))`).
+1. **Give pressed and clickable elements a stable id.** `.Active(...)` remembers a press until release, so use
+   `.Id("save").Active(...)`. `.OnClick` and `.OverflowYScroll()` without a tracked scroll handle also need an id.
+   For repeated rows, use `.Id(("row", ix))`. Paint-only `.Hover(...)` works without an id.
 2. **Read state inside the handler, not from the render closure.** Several keystrokes can arrive before the next render. A
    handler that captured `int sel = state.SelectedRow` at render time moves from a stale value. Write
    `state.Read(cx).SelectedRow` inside the handler.

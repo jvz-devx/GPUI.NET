@@ -130,6 +130,7 @@ public sealed partial class Interactivity
         if (id is null)
         {
             var needs = new List<string>();
+            if (ActiveStyle is not null) needs.Add(".Active");
             if (ClickListeners.Count > 0) needs.Add(".OnClick");
             if (AuxClickListeners.Count > 0) needs.Add(".OnAuxClick");
             if (DragListener is not null) needs.Add(".OnDrag");
