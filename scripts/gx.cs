@@ -249,7 +249,7 @@ internal static class DevLoop
     static async Task<int> CheckPullRequest()
     {
         const string solution = "scripts/gx/managed.slnx";
-        var build = await Execute(["build", solution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", .. BuildFlags]);
+        var build = await Execute(["build", solution, "-c", "Release", "--no-incremental", "-warnaserror", "-p:GpxMacNative=false", CheckBuildWorkers, .. SharedBuildFlags]);
         if (build.Code != 0) return build.Code;
 
         static string AssemblyPath(string name) => Path.Combine(Artifacts, "bin", name, "release", name + ".dll");
@@ -267,7 +267,8 @@ internal static class DevLoop
         _ => throw new ArgumentException($"{key} must be an integer of at least {minimum}.")
     };
 
-    static string[] TestBuild(string project, string[] properties) => ["build", project, "-r", Rid, $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}", .. properties, .. SharedBuildFlags];
+    static string CheckBuildWorkers => $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}";
+    static string[] TestBuild(string project, string[] properties) => ["build", project, "-r", Rid, "-warnaserror", CheckBuildWorkers, .. properties, .. SharedBuildFlags];
     static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
     static TimeSpan TestTimeout() => TimeSpan.FromSeconds(TestSetting("GPX_TEST_TIMEOUT", 600, 0));
 

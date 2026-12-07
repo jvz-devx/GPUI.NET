@@ -28,8 +28,17 @@ public static class TestKitSelfTests
                 Assert.Fail("delayed assertion");
             };
             Action body = callback + (() => { });
-            int exit = TestRunner.Run("async-void probe", [], registry => registry.Test("delayed assertion", body));
+            using var output = new StringWriter();
+            var previous = Console.Out;
+            int exit;
+            try
+            {
+                Console.SetOut(output);
+                exit = TestRunner.Run("async-void probe", [], registry => registry.Test("delayed assertion", body));
+            }
+            finally { Console.SetOut(previous); }
             Assert.Equal(1, exit);
+            Assert.True(output.ToString().Contains("async void is not supported", StringComparison.Ordinal), output.ToString());
             Assert.False(entered);
         });
         t.Test("Near rejects nonfinite operands and invalid tolerances", () =>

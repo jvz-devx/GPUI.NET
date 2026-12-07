@@ -1,0 +1,43 @@
+name: Headless checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GPX_MAXCPU: '2'
+      GPX_MIN_FREE_GIB: '10'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        id: sdk
+        with:
+          global-json-file: global.json
+      - name: Check managed build and public API
+        run: |
+          mkdir -p test-evidence
+          dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
+      - name: Run portable tests
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          mkdir -p test-evidence
+          env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u AT_SPI_BUS_ADDRESS \
+            dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable \
+            2>&1 | tee test-evidence/portable.log
+      - name: Upload check logs and test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: headless-checks
+          path: |
+            test-evidence/
+            artifacts/pr-check/

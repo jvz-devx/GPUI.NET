@@ -11,6 +11,8 @@ dotnet run --file scripts/gx.cs -- test --group portable
 
 `pr-check` rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers enabled. It then runs `GpxApiTool` on the ten public assemblies against `api/*.txt`. A warning, a missing baseline or an API difference fails the check. Read `artifacts/pr-check/report.txt` for API differences (`GPX_ARTIFACTS_PATH` overrides `artifacts`). It does not update baselines, build native shims or need a display. Packaging still checks the assemblies inside the finished NuGet packages.
 
+Test builds also fail on warnings. GitHub Actions runs both commands on Ubuntu for pull requests and uploads the check logs and test JSON as `headless-checks`.
+
 ## From a clean checkout on macOS arm64
 
 `./gx` builds, signs and packages the macOS app and DMG. For measurements see [BENCHMARKS.md](BENCHMARKS.md).
