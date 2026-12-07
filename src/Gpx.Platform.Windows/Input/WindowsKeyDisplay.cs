@@ -6,14 +6,16 @@ namespace Gpx.Platform.Windows.Input;
 /// (crates/gpui/src/platform/keystroke.rs shows it as "win-"/"⊞" there). Words use the Win32 menu convention ("Ctrl+S").</summary>
 internal static class WindowsKeyDisplay
 {
-    /// <summary>The menu/accelerator text for <paramref name="keystrokes"/> (strokes separated by spaces); empty for null or blank.</summary>
+    /// <summary>Formats binding syntax for menus. Other text is shown as written; null or blank yields an empty string.</summary>
     public static string Format(string? keystrokes)
     {
         if (string.IsNullOrWhiteSpace(keystrokes)) return "";
         var strokes = new List<string>();
         foreach (var stroke in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            var k = Keystroke.Parse(stroke);
+            Keystroke k;
+            try { k = Keystroke.Parse(stroke); }
+            catch (FormatException) { return keystrokes; }
             var parts = new List<string>(5);
             if (k.Modifiers.Control) parts.Add("Ctrl");
             if (k.Modifiers.Alt) parts.Add("Alt");

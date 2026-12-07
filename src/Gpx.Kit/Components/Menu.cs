@@ -88,14 +88,16 @@ public static class KeyDisplay
     /// "secondary-s" → "⌘S" on macOS, "Ctrl+S" on Windows, "ctrl-S" on Linux.</summary>
     public static string Format(string keystrokes) => Format(keystrokes, Os);
 
-    /// <summary>Formats binding syntax (strokes separated by spaces) in the conventions of os; empty for null or blank.</summary>
+    /// <summary>Formats binding syntax in the conventions of <paramref name="os"/>. Other text is shown as written; null or blank yields an empty string.</summary>
     public static string Format(string? keystrokes, KeyDisplayOs os)
     {
         if (string.IsNullOrWhiteSpace(keystrokes)) return "";
         var parts = new List<string>();
         foreach (var stroke in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            var k = Keystroke.Parse(stroke, secondaryIsPlatform: os == KeyDisplayOs.MacOS);   // "secondary-" as that OS binds it
+            Keystroke k;
+            try { k = Keystroke.Parse(stroke, secondaryIsPlatform: os == KeyDisplayOs.MacOS); }
+            catch (FormatException) { return keystrokes; }
             parts.Add(os switch
             {
                 KeyDisplayOs.MacOS => MacStroke(k),

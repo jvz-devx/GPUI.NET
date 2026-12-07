@@ -626,6 +626,11 @@ public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
 /// <summary>Application menu (GPUI: Menu / MenuItem).</summary>
 public sealed record PlatformMenu(string Name, IReadOnlyList<PlatformMenuItem> Items);
 /// <summary>Separator when Action is null and Title is "-". OsAction maps to native items (e.g. "quit", "hide", "copy").</summary>
+/// <param name="Title">The menu item label.</param>
+/// <param name="Action">The action dispatched when the item is selected.</param>
+/// <param name="KeyEquivalent">The shortcut for this item. Prefer binding syntax such as <c>ctrl-d</c>.
+/// Other text is shown as written in Windows menus, not registered as a shortcut.</param>
+/// <param name="OsAction">The native action for a system menu item.</param>
 public sealed record PlatformMenuItem(string Title, IAction? Action = null, string? KeyEquivalent = null, string? OsAction = null)
 {
     /// <summary>A separator item.</summary>

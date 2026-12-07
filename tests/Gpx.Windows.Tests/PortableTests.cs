@@ -48,6 +48,33 @@ static class PortableTests
                 Assert.Equal(name, Keystroke.Parse("ctrl-" + name).Key);
             }
         });
+        t.Test("keyname/unmapped recording keys round-trip", () =>
+        {
+            foreach (var modifiers in new[] { Modifiers.None, new Modifiers(Control: true, Platform: true) })
+            {
+                var keystroke = new Keystroke(modifiers, "unknown-50");
+                Assert.Equal(keystroke, Keystroke.Parse(keystroke.ToString()));
+            }
+            Assert.Equal("unknown-65535", Keystroke.Parse("CTRL-UNKNOWN-65535").Key);
+            foreach (var text in new[] { "unknown-", "unknown-x", "unknown-１２", "ctrl-unknown-1x" })
+                Assert.Throws<FormatException>(() => Keystroke.Parse(text));
+        });
+        t.Test("keyname/secondary never combines with explicit control or platform", () =>
+        {
+            foreach (var secondaryIsPlatform in new[] { false, true })
+            {
+                foreach (var text in new[] { "secondary-ctrl", "secondary-cmd", "secondary-ctrl-s", "secondary-cmd-s",
+                             "control-secondary-s", "super-secondary-s", "ctrl-secondary", "cmd-secondary" })
+                    Assert.Throws<FormatException>(() => Keystroke.Parse(text, secondaryIsPlatform));
+                Assert.Equal(new Modifiers(Control: !secondaryIsPlatform, Platform: secondaryIsPlatform),
+                    Keystroke.Parse("secondary-s", secondaryIsPlatform).Modifiers);
+            }
+        });
+        t.Test("menu display/unrecognized shortcut text is shown as written", () =>
+        {
+            Assert.Equal("Ctrl+D", WindowsKeyDisplay.Format("Ctrl+D"));
+            Assert.Equal(" ctrl-k then F4 ", WindowsKeyDisplay.Format(" ctrl-k then F4 "));
+        });
         t.Test("keychar/ctrl suppresses, altgr types, platform suppresses", () =>
         {
             Assert.Equal("a", Win32InputMapping.KeyChar("a", Modifiers.None));

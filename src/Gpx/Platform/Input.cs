@@ -27,10 +27,13 @@ public enum MouseButton { /** <summary>Primary button.</summary> */ Left, /** <s
 public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar = null)
 {
     /// <summary>Parses the text form, e.g. "cmd-shift-z" or "enter". "secondary-" means cmd on macOS and ctrl elsewhere (GPUI).
-    /// Modifier and named-key spellings ignore case. Write Shift explicitly for modified shortcuts, e.g. "ctrl-shift-s".</summary>
+    /// Do not combine <c>secondary</c> with <c>ctrl</c> or <c>cmd</c> (including their aliases).
+    /// Modifier and named-key spellings ignore case. Write Shift explicitly for modified shortcuts, e.g. "ctrl-shift-s".
+    /// The parser also accepts <c>unknown-</c> followed by digits for unmapped keys in recordings.</summary>
     /// <exception cref="FormatException">The keystroke has an invalid modifier or key.</exception>
     public static Keystroke Parse(string source) => Parse(source, secondaryIsPlatform: OperatingSystem.IsMacOS());
-    /// <summary>Parses the text form with an explicit meaning for "secondary-": the platform key (macOS) or control (Windows, Linux).</summary>
+    /// <summary>Parses the text form with an explicit meaning for "secondary-": the platform key (macOS) or control (Windows, Linux).
+    /// Do not combine <c>secondary</c> with <c>ctrl</c> or <c>cmd</c> (including their aliases).</summary>
     /// <exception cref="FormatException">The keystroke has an invalid modifier or key.</exception>
     public static Keystroke Parse(string source, bool secondaryIsPlatform)
     {
@@ -38,7 +41,15 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
         int keyStart = source == "-" || source.EndsWith("--", StringComparison.Ordinal)
             ? source.Length - 1
             : source.LastIndexOf('-') + 1;
-        bool ctrl = false, alt = false, shift = false, cmd = false, fn = false;
+        const string unknownPrefix = "unknown-";
+        int unknownStart = keyStart - unknownPrefix.Length;
+        bool unknownKey = unknownStart >= 0 && keyStart < source.Length &&
+            (unknownStart == 0 || source[unknownStart - 1] == '-') &&
+            source.AsSpan(unknownStart, unknownPrefix.Length).Equals(unknownPrefix, StringComparison.OrdinalIgnoreCase) &&
+            source.AsSpan(keyStart).IndexOfAnyExceptInRange('0', '9') < 0;
+        if (unknownKey) keyStart = unknownStart;
+
+        bool ctrl = false, alt = false, shift = false, cmd = false, fn = false, secondary = false;
         for (int start = 0; start < keyStart;)
         {
             int end = source.IndexOf('-', start);
@@ -50,22 +61,27 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
                 case "shift" when !shift: shift = true; break;
                 case "cmd" or "super" or "win" or "platform" when !cmd: cmd = true; break;
                 case "fn" when !fn: fn = true; break;
-                case "secondary" when secondaryIsPlatform && !cmd: cmd = true; break;
-                case "secondary" when !secondaryIsPlatform && !ctrl: ctrl = true; break;
+                case "secondary" when !secondary: secondary = true; break;
                 default: throw InvalidSyntax(source, $"unknown or repeated modifier '{token}'");
             }
             start = end + 1;
         }
 
-        var modifiers = new Modifiers(ctrl, alt, shift, cmd, fn);
         string key = source[keyStart..];
         if (key.Length == 0) throw InvalidSyntax(source, "missing key");
+        var modifiers = new Modifiers(ctrl || (secondary && !secondaryIsPlatform), alt, shift,
+            cmd || (secondary && secondaryIsPlatform), fn);
+        if (secondary && (ctrl || cmd))
+            throw InvalidSyntax(source, "'secondary' cannot be combined with 'ctrl' or 'cmd'");
         if (Rune.TryGetRuneAt(key, 0, out var character) && character.Utf16SequenceLength == key.Length &&
             !Rune.IsWhiteSpace(character) && !Rune.IsControl(character))
             return new Keystroke(modifiers, modifiers.Any && key.Length == 1 && char.IsAsciiLetterUpper(key[0]) ? key.ToLowerInvariant() : key);
 
         string name = key.ToLowerInvariant();
-        if (name is "enter" or "tab" or "escape" or "backspace" or "delete" or "space" or "left" or "right" or
+        if ((secondary && name is "ctrl" or "control" or "cmd" or "super" or "win" or "platform") ||
+            ((ctrl || cmd) && name == "secondary"))
+            throw InvalidSyntax(source, "'secondary' cannot be combined with 'ctrl' or 'cmd'");
+        if (unknownKey || name is "enter" or "tab" or "escape" or "backspace" or "delete" or "space" or "left" or "right" or
             "up" or "down" or "home" or "end" or "pageup" or "pagedown" or "insert" or "menu" or
             "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn" or "secondary" ||
             IsFunctionKey(name))

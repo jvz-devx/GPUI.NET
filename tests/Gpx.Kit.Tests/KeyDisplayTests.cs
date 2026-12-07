@@ -58,6 +58,12 @@ static class KeyDisplayTests
                 ("ctrl-shift-p", "ctrl-shift-P"), ("cmd-k", "❖K"), ("ctrl-k ctrl-s", "ctrl-K ctrl-S"), ("alt-enter", "alt-enter"),
                 ("ctrl-alt-shift-cmd-x", "ctrl-alt-❖shift-X"), ("f5", "f5"), ("escape", "escape"), ("ctrl--", "ctrl--")));
 
+        t.Test("unrecognized shortcut text is shown as written", () =>
+        {
+            foreach (var os in Enum.GetValues<KeyDisplayOs>())
+                Table(os, ("Ctrl+D", "Ctrl+D"), (" ctrl-k then F4 ", " ctrl-k then F4 "));
+        });
+
         t.Test("no macOS glyph is shown on Windows or Linux", () =>
         {
             string[] bindings = ["cmd-k", "ctrl-shift-p", "ctrl-alt-delete", "cmd-enter", "ctrl-backspace", "tab", "ctrl-left", "ctrl-right",
