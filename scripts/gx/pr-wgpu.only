@@ -6,6 +6,10 @@ native-lifetime/cleanup waits for an admitted atlas mutation
 native-lifetime/reentrant disposal retains an admitted frame
 native-lifetime/readback timeout leaves no stack userdata for a late callback
 native-lifetime/pipeline creation releases partial handles before retrying
+native-lifetime/atlas backing texture admissions bound the sweep peak
+native-lifetime/atlas pressure leaves the lock and backs off with pinned pages
+native-lifetime/atlas pressure rechecks the key before uploading
+native-lifetime/closed atlas diagnostics and maintenance do not drain pending retirements
 abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
 style/InsetShadow layout is the 104-byte GInsetShadow stride of gpx.wgsl

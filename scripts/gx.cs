@@ -206,7 +206,7 @@ internal static class DevLoop
 
         foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS" })
             Environment.SetEnvironmentVariable(key, null);
-        var required = Suite.ForHost(Host).Where(entry => entry.Group == "portable" || entry.PrContract != null).ToArray();
+        var required = Suite.ForPullRequest(Host);
         return await RunTests(required, null, false, [], null, false, null, null, required: true);
     }
 
@@ -247,7 +247,7 @@ internal static class DevLoop
                 {
                     if (list) run.Add("--list");
                     if (filter != null) run.AddRange(["--filter", filter]);
-                    if ((contract ?? only) is { } allowlist) run.AddRange(["--only", allowlist]);
+                    if ((OperatingSystem.IsLinux() ? only : contract ?? only) is { } allowlist) run.AddRange(["--only", allowlist]);
                 }
                 var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper || required);
                 rc = outcome.Code;
@@ -263,7 +263,8 @@ internal static class DevLoop
                 if (rc == 0 && required)
                 {
                     using var report = JsonDocument.Parse(File.ReadAllText(json));
-                    if (report.RootElement.GetArrayLength() == 0) rc = 1;
+                    if (OperatingSystem.IsLinux() && contract != null) rc = CheckHeadlessContract(name, contract, report.RootElement);
+                    else if (report.RootElement.GetArrayLength() == 0) rc = 1;
                     else if (report.RootElement.EnumerateArray().Any(test => test.GetProperty("status").GetString() != "pass"))
                     {
                         Console.Error.WriteLine($"{name}: all required tests must pass (see {log}).");
@@ -288,6 +289,24 @@ internal static class DevLoop
         Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : overall.ToUpperInvariant())})");
         if (required) return summaries.FirstOrDefault(result => result.ExitCode != 0)?.ExitCode ?? (ok ? 0 : 1);
         return ok ? 0 : overall == "skipped" ? 4 : summaries.Any(result => result.Status == "invalid") ? 2 : 1;
+    }
+
+    static int CheckHeadlessContract(string suite, string contract, JsonElement report)
+    {
+        var required = File.ReadLines(contract).Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).ToArray();
+        var requiredIds = required.ToHashSet(StringComparer.Ordinal);
+        if (required.Length == 0 || requiredIds.Count != required.Length)
+            throw new InvalidDataException($"{contract} must list distinct required test ids and cannot be empty.");
+        var tests = report.EnumerateArray().ToDictionary(test => test.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        var unlisted = tests.Where(test => test.Value.GetProperty("status").GetString() == "pass" && !requiredIds.Contains(test.Key)).ToArray();
+        var nonPassing = required.Where(id => !tests.TryGetValue(id, out var test) || test.GetProperty("status").GetString() != "pass").ToArray();
+        foreach (string id in nonPassing)
+        {
+            string detail = tests.TryGetValue(id, out var test) && test.TryGetProperty("error", out var error) ? $" ({error.GetString()})" : "";
+            Console.Error.WriteLine($"{suite}: required test did not pass: {id}{detail}");
+        }
+        foreach (var test in unlisted) Console.Error.WriteLine($"{suite}: headless PASS id missing from {contract}: {test.Key}");
+        return nonPassing.Length != 0 ? 4 : unlisted.Length != 0 ? 1 : 0;
     }
 
     static string OptionValue(IReadOnlyList<string> args, ref int index)
@@ -448,13 +467,17 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         new("Gpx.Style.Managed.Tests", "portable"), new("Gpx.DevTools.Managed.Tests", "portable"),
         new("CounterTests", "portable", Folder: "examples"),
         new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop", PrContract: "scripts/gx/pr-wgpu.only"),
-        new("Gpx.Linux.Tests", "desktop", "linux", PrContract: "scripts/gx/pr-linux.only"), new("Gpx.Windows.Tests", "desktop", "windows"), new("Gpx.Render.Tests", "desktop", "macos"),
+        new("Gpx.Linux.Tests", "desktop", "linux", PrContract: "scripts/gx/pr-linux.only"),
+        new("Gpx.Windows.Tests", "desktop", "windows", PrContract: "scripts/gx/pr-windows-linux.only"), new("Gpx.Render.Tests", "desktop", "macos"),
         new("Gpx.Reliability", "soak")
     ];
 
     public static Suite[] ForHost(string host) => host is "linux" or "windows" or "macos"
         ? Catalog.Where(entry => entry.Host == null || entry.Host == host).ToArray()
         : throw new ArgumentException($"Unknown host '{host}'. Choose linux, windows or macos.");
+
+    public static Suite[] ForPullRequest(string host) => Catalog.Where(entry => entry.Group == "portable" ||
+        entry.PrContract != null && (host == "linux" || entry.Host == null)).ToArray();
 }
 
 internal record SuiteResult(string Suite, string Status, int ExitCode, long Seconds, string Summary, string Results);

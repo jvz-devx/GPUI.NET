@@ -1,4 +1,58 @@
-# Required display-free tests. Test ids are exact.
+# Required PASS ids for the full suite on headless Linux. Every id is exact.
+imaging/headless/img paints the Linux decoder output
+imaging/decode/indexed Adam7 PNG with transparency
+imaging/decode/baseline and progressive JPEG preserve the colour detail
+imaging/decode/JPEG applies EXIF orientation
+imaging/decode/GIF composites partial frames and keeps delays
+imaging/decode/GIF restores the previous canvas and clears only the disposed rectangle
+imaging/decode/empty malformed and oversized inputs return null
+text/fallback/primary ordered and continuing grapheme spans
+imaging/native/WebP static and animated canvases and timestamps
+imaging/native/SVG viewBox and affine transform preserve straight RGBA
+imaging/headless/svg paints the librsvg mask with the element tint
+text/fallback/app list wins over fontconfig
+portable/keys/letters use the unshifted key name
+portable/keys/named keys
+portable/keys/modifier keysyms have no key name
+portable/modifiers/state bits and press-release updates
+portable/keychar/contract rules
+portable/mouse/buttons wheel and pressed state
+portable/mouse/click counting interval and slop
+portable/scale/Xft.dpi and GPX_X11_SCALE_FACTOR parsing
+text/versions
+text/resolve/system ui font + metrics
+text/resolve/bold and italic pick other faces
+text/resolve/unknown family falls back without throwing
+text/fonts/all font names
+text/glyphs/advances monospace and proportional
+text/layout/latin line width and indices
+text/layout/kerning pairs (legacy kern table)
+text/layout/CJK falls back to a CJK font
+text/layout/emoji uses the color font and UTF-16 indices
+text/layout/combining mark stays in its cluster
+text/raster/monochrome glyph bounds and coverage
+text/raster/color emoji BGRA resampled to size
+text/shaping/engine
+text/shaping/harfbuzz/ligature (fi or ffi in a host font)
+text/shaping/harfbuzz/arabic joining + RTL order
+text/shaping/harfbuzz/emoji ZWJ sequence and flag are one glyph
+text/fonts/AddFonts registers a font file's family
+bidi/classes
+bidi/paragraph level from first strong (P2/P3)
+bidi/arabic + latin + digits: levels and visual order
+bidi/hebrew paragraph: N0 brackets, W7 digits, mirroring (L4)
+bidi/numbers: separators W4, terminators W5, arabic-indic AN
+bidi/L1: trailing whitespace and tabs take the paragraph level
+bidi/pure LTR skips bidi
+bidi/L2 reorder by levels
+bidi/shaped/visual order of clusters matches the algorithm
+bidi/shaped/caret x for index: RTL decreases, LTR and digits increase
+bidi/shaped/hit test: closest index round-trips and halves pick the nearer edge
+bidi/shaped/mirrored brackets in an RTL run
+bidi/oracle/fribidi agrees
+portable/xi2/scroll valuators → fractional line deltas
+portable/dnd/text-uri-list round trip
+portable/displays/upstream dpi → scale rule
 dbus/wire/basic types match the spec byte layout
 dbus/wire/containers: array length excludes element padding, struct and dict entries align to 8
 dbus/wire/decode basic types little- and big-endian
@@ -24,8 +78,76 @@ dbus/portal/no portal on the bus: fails fast with upstream's message (no hang)
 dbus/portal/portal leaving the bus or the connection closing fails an open dialog
 dbus/portal/CloseAll sends Request.Close and completes the prompt with null
 dbus/settings/ReadOne color-scheme, Read fallback, SettingChanged watch
+cursor-theme/resolve: env beats resources beats Xft.dpi beats screen size
+cursor-theme/search path: XCURSOR_PATH with ~, else XDG data home, ~/.icons, /usr/share/icons, /usr/share/pixmaps
+cursor-theme/theme lookup: earlier directories win, Inherits is followed, cycles end
+cursor-theme/names per style follow upstream; every style has a core fallback shape
+ime/mode/GPX_LINUX_IME: xim, ibus, off, auto; unknown values fall back to auto with a warning
+ime/controller/preedit becomes marked text with the caret (code points → UTF-16), commit replaces it once
+ime/controller/cancel: an empty preedit removes the marked text and ends the composition
+ime/controller/focus loss mid-composition resets the IM, removes the marked text, then focus-out; commit mode commits
+ime/controller/mouse press mid-composition resets the IM and keeps the text unmarked
+ime/controller/caret rectangle: device px + root offset, start of the marked text, sent only when it changed
+ime/controller/keys: handled locally while the context is not ready; offered when ready; passthrough reaches the window
+ime/compound-text/Latin-1, UTF-8 segments, GB 2312, JIS X 0208, KS C 5601, JIS X 0201 kana and extended segments
+ime/xim/handshake on the wire: CONNECT, OPEN, ENCODING_NEGOTIATION, GET_IM_VALUES, CREATE_IC, SET_IC_FOCUS, spot location
+ime/xim/compose: FORWARD_EVENT → PREEDIT_START/DRAW (incremental) → COMMIT(sync) gives marked text, then the committed text once
+ime/xim/passthrough: a key the server forwards back reaches the window unchanged; SYNC is answered
+ime/xim/cancel and focus loss mid-composition: RESET_IC then UNSET_IC_FOCUS, marked text removed; PREEDIT_CARET answered
+ime/xim/errors: XIM_ERROR during the handshake fails the engine; a lost server makes contexts not ready (keys go local)
+ime/xim/framing: up to 20 bytes in one ClientMessage, longer messages via a property; MOREDATA chunks reassemble
+ime/ibus/context setup on the wire: CreateInputContext, AddMatch for its signals, SetCapabilities(PREEDIT|FOCUS), FocusIn, SetCursorLocation
+ime/ibus/compose: ProcessKeyEvent(keyval, keycode-8, state|RELEASE); UpdatePreeditText → marked; CommitText → committed
+ime/ibus/ordering: a CommitText sent before a 'not handled' reply is applied before the passed-through key
+ime/ibus/cancel, focus loss (Reset + FocusOut, marked removed; preedit mode COMMIT commits), caret rectangle in root coordinates
+ime/ibus/ForwardKeyEvent and a ProcessKeyEvent without reply (timeout) both pass the key on
+ime/ibus/address discovery: IBUS_ADDRESS, the address file from machine-id + DISPLAY, stale daemon pid, missing file
+ime/compose/dead key marks once and composed key replaces the mark
+ime/compose/cancel replays the cancelling key and commits the previous accent
+ime/compose/focus loss deletes the preedit and mouse press commits it once
+ime/compose/IM preedit or commit takes over a pending local accent
+ime/compose/missing table leaves ordinary keys and an unrelated mark alone
+ime/compose/xkbcommon reads a private table and returns the full multibyte result
+activation/x11/application request carries the last press and active toplevel
+activation/x11/only server press events supply user time
+window-options/x11/WM_CLASS and _MOTIF_WM_HINTS packing
+window-options/x11/icon packs straight RGBA into native CARDINAL slots
+window-kinds/x11/property choices for all five kinds
+atspi/cache/snapshot agrees with the accessible tree and registry parent
+atspi/cache/window and subtree changes send typed add and remove signals
+atspi/editable/UTF-8 insertion length and consecutive edits use live scalar positions
+atspi/editable/unfocused read-only disabled and secure targets reject edits and copies
+atspi/text/Unicode graphemes words sentences and hard lines return scalar ranges
+atspi/metadata/hyperlink anchors and lifetime
+atspi/metadata/controller targets follow the current tree
+atspi/metadata/live announcements on addition and rename
+atspi/map/every Gpx role has the AT-SPI role number and name at-spi2-core defines
+atspi/text/offsets count code points; word, line and sentence boundaries; edit diff
 atspi/dbus/RegisterObjectTree serves a whole subtree; exact registrations win; disposal unregisters
 atspi/activation/off until org.a11y.Status enables it; then GetAddress, connect, Embed, collection on; disabled again: Unembed, collection off
+atspi/activation/ScreenReaderEnabled alone enables; GPX_LINUX_A11Y=0, NO_AT_BRIDGE=1, no session bus and no org.a11y.Bus keep it off
+atspi/tree/application root, frame and a button answer the Accessible interface exactly
+atspi/component/extents in screen, window and parent coordinates (scale 2, origin 100,50); hit testing
+atspi/action/names and DoAction route click, focus, increment, decrement, expand, collapse to Window.PerformAccessibilityAction
+atspi/text/the focused entry exposes its value, caret and selection (code points) from the input handler
+atspi/secure/a secure text input is password text: ValueLength bullets; the input handler's text is never read; events carry bullets
+atspi/selection/a list reports its selected items and SelectChild activates an item; tree-like items carry level and expanded state
+atspi/table/100,000-row virtualized grid: NRows from the model, only materialized rows are children, cells know their position
+atspi/events/name, state, value, children and focus changes become AT-SPI signals with exact bodies
+atspi/removal/switching collection off makes every object defunct; stale references answer GetState with defunct
+atspi/window/activation and title events; closing the last window removes its frame and unembeds
+atspi/robustness/unknown members, wrong argument types, wrong interfaces and unknown windows get D-Bus errors
+popup/x11/AnchoredPopup is rejected before any X11 call (portable: a LinuxPlatform with no X connection)
+system/open/xdg-open start info: program, the path as the only argument (no shell), DISPLAY of the connection
+system/open/Launch runs the launcher once, off the calling thread, with the exact call; a throwing launcher is logged, not thrown
+system/open/the real launcher on an inert program returns its exit code; a missing program returns null (nothing is opened)
+system/displays/RandR change events: base+0 screen change and base+1 notify count, nothing else; no RandR (base 0) never counts
+system/power/profile names map as upstream without guessing
+system/power/system bus address: DBUS_SYSTEM_BUS_ADDRESS, else the specification default
+system/power/fake daemon: modes, service loss and restart, both names, modern name preferred (upstream monitors_profiles_and_service_restarts)
+system/power/an unchanged mode reports nothing; a signal for another path or property interface is ignored
+system/power/the bus connection closing reports Unknown; Dispose stops reports and removes the matches
+system/power/real system bus (read-only: AddMatch + Properties.Get): the first report arrives and names its source
 x2/dispatcher/8 threads enqueue at once: every item runs exactly once on the main thread, FIFO per thread; the eventfd wakes poll and Drain clears it
 x2/dispatcher/work queued while draining runs on the next turn and re-arms the wakeup (input is not starved)
 x2/dispatcher/DispatchAfter: real clock, not early, in order, on the main thread
@@ -40,15 +162,76 @@ x2/dispatcher/DispatchAfter/rejects over-range delays and delivers the maximum w
 x2/dispatcher/close/drops direct and delayed submissions after close
 x2/dispatcher/close/waits for an in-flight eventfd write before close
 x2/dispatcher/close/waits for an in-flight timer arm and ignores its stale callback
+x2/dispatcher/send/returns after app quit drops a queued send
+x2/dispatcher/send/returns for queued and future sends when the dispatcher closes
+x2/dispatcher/send/executes once and propagates the original callback exception
+r4-plat: X11 device loss defers one switch and requests a full frame
+r4-plat: X11 ignores fallback after disposal and reports replacement failure
+wayland-core/abi/wl_argument size is 8 and WlFixed 24.8 round-trip
+wayland-core/interfaces/table integrity across all descriptors
+wayland-core/interfaces/opcodes and signatures for core, xdg, seat, pointer, keyboard and text-input
+wayland-core/serials/per-kind tracking, input ordering, rollover and activation context
+wayland-core/displays/multi-output atomic done commit, primary ordering and global_remove
+wayland-core/displays/zxdg_output_v1 logical override, fractional scale and rotation
+wayland-core/wire/frame encoding and decoding with string, array and fixed padding
+wayland-core/native/availability probe is safe on any OS
 wayland-core/socketpair/live libwayland-client globals, ping-pong, displays and zero leaks
+wayland-window/configure states are versioned and replace the previous tiling
+wayland-window/wm capabilities map each control independently
+wayland-window/decoration manager negotiates server or client tiling
+wayland-window/scale priority and rounded device pixel dimensions
+wayland-window/popup coordinates translate to parent geometry and clip on each edge
+wayland-window/frame loop parks, coalesces, waits for done and backs off on failure
+wayland-window/SHM pixels premultiply ARGB and preserve opaque RGB
+wayland-window/two busy buffers wait for the corresponding release
+wayland-window/multiple dialogs block the parent and children close topmost first
 wayland-window/socketpair/toplevel configure, SHM presentation, resize, close veto and teardown
 wayland-window/socketpair/anchored popup grab, constrained resize and compositor dismissal
 wayland-window/socketpair/modal dialog, fractional scale and ordered parent close
+wayland-renderer/skipped draw schedules a retry without a compositor callback
+wayland-renderer/forwards opaque and transparent surface requests
+wayland-renderer-startup/rejects d3d11 before creating a surface
+wayland-renderer-startup/rejects unregistered factory before creating a surface
+wayland-renderer-startup/rejects incompatible factory before creating a surface
+wayland-renderer-startup/first configure closes and notifies when explicit factory throws
+Linux examples have no friend access
+Linux window diagnostics route input and report framebuffer metrics on a mock Wayland connection
+wayland-input/cursor styles match shape protocol and Xcursor names
+wayland-input/button codes and click boundaries including timestamp wrap
+wayland-input/scroll frame priority sign shift and axis stop
+wayland-input/pinch phases absolute scale deltas and modal suppression
+wayland-input/repeat interval delay zero and disabled
+wayland-input/clipboard MIME order typed entries normalization and serial gating
+wayland-input/drop cancels stale reads and delivers accepted paths before submit
+wayland-input/IME batches byte ranges commits cursor and secure transitions
+wayland-input/IME deletes UTF-8 around caret and ignores events after leave
 wayland-input/socketpair/pointer capabilities clicks scrolling shapes and release
 wayland-input/socketpair/SHM cursor scale hotspot and hide
 wayland-input/socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat
 wayland-input/socketpair/clipboard and PRIMARY read write and self offers
 wayland-input/socketpair/URI drop receive finish and UI dispatch
 wayland-input/socketpair/text input and activation request token lifecycle
+wayland-composition/日 replaces a reversed selection in one undo
+wayland-composition/a replaces a reversed selection in one undo
+wayland-composition/surrounding deletion and commit precede new preedit
+wayland-composition/deletion and new preedit publish context around a long old preedit
+wayland-composition/context around omitted preedit fits the UTF-8 budget without splitting scalars
+wayland-composition/omitted preedit context can use all 4000 UTF-8 bytes
+wayland-composition/null empty context at document start, long preedit=False
+wayland-composition/null empty context at document start, long preedit=True
+wayland-composition/null empty context at document end, long preedit=False
+wayland-composition/null empty context at document end, long preedit=True
+wayland-composition/binding observes deletion and edits independently, consume=True
+wayland-composition/binding observes deletion and edits independently, consume=False
+wayland-composition/changing fields cancels only the old mark and drops its pending batch
+wayland-composition/leaving cancels marked text but a pointer reset keeps it
+wayland-composition/empty preedit cancels and undo restores a reversed selection
+wayland-composition/leaving and re-entering during a binding drops the rest of the batch
+wayland-composition/rerendered platform wrappers keep the same composition session
+wayland-composition/a window focus round trip invalidates the batch before repaint
+wayland-integration/backend-selection
+wayland-integration/atspi-local-coordinates
+wayland-integration/xdg-open-environment
+wayland-integration/wgpu-alpha
 wayland-integration/socketpair-inherited-fd
 wayland-integration/socketpair-counter
