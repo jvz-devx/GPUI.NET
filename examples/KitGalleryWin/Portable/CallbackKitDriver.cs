@@ -3,7 +3,7 @@ using Gpx;
 namespace KitGalleryExample;
 
 sealed class CallbackKitDriver(IPlatformWindow native, Func<PlatformInput, DispatchEventResult> dispatch,
-    Func<IPlatformInputHandler?> input, string name, bool privateClipboard) : IKitDriver
+    Action<string> insertText, string name, bool privateClipboard) : IKitDriver
 {
     public string Name => name;
     public string Injection => "Synthetic Gpx events sent to this window's input callback. Text uses its focused input handler.";
@@ -35,7 +35,7 @@ sealed class CallbackKitDriver(IPlatformWindow native, Func<PlatformInput, Dispa
         };
         k = k with { KeyChar = ch };
         var r = dispatch(new KeyDownEvent(k));
-        if (r.Propagate && ch is { Length: > 0 } && !k.Modifiers.Control && !k.Modifiers.Platform) input()?.ReplaceTextInRange(null, ch);
+        if (r.Propagate && ch is { Length: > 0 } && !k.Modifiers.Control && !k.Modifiers.Platform) insertText(ch);
         dispatch(new KeyUpEvent(k));
     }
 

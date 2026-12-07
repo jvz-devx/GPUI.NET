@@ -15,7 +15,6 @@ using System.Text.Json;
 using Gpx;
 using Gpx.Examples;
 using Gpx.Platform.Linux;
-using Gpx.Platform.Linux.Wayland.Windowing;
 
 namespace WorkbenchExample;
 
@@ -141,8 +140,8 @@ sealed class LinuxEvidence
     static async Task Run(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
     {
         var w = handle.Window;
-        long DrawCount() => native is X11Window x11 ? x11.DrawCount : ((WaylandWindow)native).DrawCount;
-        IntSize DevicePixels() => native is X11Window x11 ? x11.DevicePixelSize : ((WaylandWindow)native).DevicePixelSize;
+        long DrawCount() => LinuxWindowDiagnostics.GetFrameMetrics(native).DrawCount;
+        IntSize DevicePixels() => LinuxWindowDiagnostics.GetFrameMetrics(native).DevicePixelSize;
         for (int i = 0; i < 40 && DrawCount() == 0; i++) await Frames(w, 1);
         await Frames(w, 3);
 

@@ -17,8 +17,6 @@
     <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Workbench" />
-    <InternalsVisibleTo Include="KitGalleryLinux" />
     <InternalsVisibleTo Include="Gpx.Linux.Tests" />
   </ItemGroup>
 </Project>
