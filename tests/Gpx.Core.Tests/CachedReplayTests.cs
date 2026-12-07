@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Gpx.Headless;
 using Gpx.Testing;
 
@@ -77,8 +80,120 @@ static class CachedReplayTests
         cx.RunUntilParked();
     }
 
+    static Entity<FnView> View(TestAppContext cx, Func<IIntoElement> build) => cx.New(() => new FnView((_, _, _) => build()));
+    static AnyView Cache(Entity<FnView> view) => view.ToAnyView().Cached(style => style.Size(40));
+    static void Tick(TestAppContext cx, WindowHandle<FnView> handle) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+
+    static IIntoElement Hitboxes(int count) => Ui.Canvas((bounds, window, _) =>
+    {
+        for (int index = 0; index < count; index++) window.InsertHitbox(bounds);
+        return true;
+    }, (bounds, _, window, _) =>
+    {
+        for (int index = 0; index < count; index++) window.PaintQuad(new PaintQuad { Bounds = bounds });
+    }).Size(1);
+
+    static void CollectReplayGarbage()
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The cached view reads and writes both fields during replay.")]
+    static (WeakReference Hitboxes, WeakReference Owners, WeakReference Paint, int Count) LargestReplayBuffers(Window window)
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var states = (Dictionary<(GlobalElementId, Type), object?>)typeof(Window).GetField("_renderedState", fields)!.GetValue(window)!;
+        var state = states.Values.OfType<Window.IViewCacheState>()
+            .Select(state => (State: state, Prepaint: (PrepaintRecord)state.GetType().GetField("Prepaint")!.GetValue(state)!))
+            .MaxBy(candidate => candidate.Prepaint.Buffer.Hitboxes.Length);
+        var prepaint = state.Prepaint.Buffer;
+        var paint = (PaintRecord)state.State.GetType().GetField("Paint")!.GetValue(state.State)!;
+        return (new(prepaint.Hitboxes), new(prepaint.Owners), new(paint.Buffer), prepaint.Hitboxes.Length);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool IsSamePath(WeakReference<GlobalElementId> previous, GlobalElementId current) =>
+        previous.TryGetTarget(out var original) && ReferenceEquals(original, current);
+
     public static void Register(TestRegistry t) => t.Group("cached-replay", t =>
     {
+        t.Test("rework: replayed children don't retain the buffers from 24 bulky sibling generations", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            const int generations = 24, bulk = 4096;
+            var children = new List<IIntoElement>();
+            bool bulky = true;
+            var parent = View(cx, () => Ui.Div().Size(40).Children(children).Child(Hitboxes(bulky ? bulk : 0)));
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Cache(parent)));
+            var retired = new List<(WeakReference Hitboxes, WeakReference Owners, WeakReference Paint, int Count)>();
+            for (int generation = 1; generation <= generations; generation++)
+            {
+                children.Add(Cache(View(cx, () => Hitboxes(1))));
+                parent.Notify(cx.App);
+                cx.RunUntilParked();
+                var previous = LargestReplayBuffers(handle.Window);
+                Assert.Equal(bulk + generation, previous.Count);
+                retired.Add(previous);
+            }
+            bulky = false;
+            parent.Notify(cx.App);
+            cx.RunUntilParked();
+            Tick(cx, handle);
+            Assert.Equal(generations, LargestReplayBuffers(handle.Window).Count);
+            CollectReplayGarbage();
+            int alive = retired.Count(old => old.Hitboxes.IsAlive);
+            Assert.Equal(0, alive, $"{retired.Where(old => old.Hitboxes.IsAlive).Sum(old => old.Count)} obsolete hitboxes remain live");
+            Assert.True(retired.All(old => !old.Owners.IsAlive && !old.Paint.IsAlive), "obsolete owner and paint buffers collect too");
+        });
+
+        t.Test("rework: replaying a child outside its old capture group releases the old group", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var child = View(cx, () => Hitboxes(1));
+            bool withBulk = true;
+            var parent = View(cx, () => Ui.Div().Size(40).Children(Cache(child), Hitboxes(withBulk ? 4096 : 0)));
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => withBulk ? Cache(parent) : parent));
+            var obsolete = LargestReplayBuffers(handle.Window);
+            withBulk = false;
+            int replays = handle.Window.CachedViewReplays;
+            Tick(cx, handle);
+            Tick(cx, handle);
+            Assert.Equal(replays + 2, handle.Window.CachedViewReplays, "the child still replays at the same path");
+            CollectReplayGarbage();
+            Assert.Equal(1, LargestReplayBuffers(handle.Window).Count);
+            Assert.True(!obsolete.Hitboxes.IsAlive && !obsolete.Owners.IsAlive && !obsolete.Paint.IsAlive);
+        });
+
+        t.Test("rework: warm replay preserves live path identity and evicts an unmounted path", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            WeakReference<GlobalElementId>? first = null;
+            bool sawOriginal = false, mounted = true;
+            var leaf = View(cx, () => mounted ? Ui.Canvas((_, window, _) => window.WithElementId("leaf-path", id =>
+            {
+                if (first is null) first = new(id!);
+                else sawOriginal = IsSamePath(first, id!);
+                return true;
+            }), (_, _, _, _) => { }).Size(1) : Ui.Empty());
+            var outer = View(cx, () => Ui.Div().Size(40).Child(Cache(leaf)));
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Cache(outer)));
+            int before = handle.Window.CachedViewReplays;
+            Tick(cx, handle);
+            Assert.Equal(before + 1, handle.Window.CachedViewReplays);
+            leaf.Notify(cx.App);
+            cx.RunUntilParked();
+            Assert.True(sawOriginal, "invalidation after replay must reuse the live path");
+            mounted = false;
+            leaf.Notify(cx.App);
+            cx.RunUntilParked();
+            Tick(cx, handle);
+            CollectReplayGarbage();
+            Assert.False(first!.TryGetTarget(out _), "the genuinely unmounted path must collect while the enclosing cache still replays");
+        });
+
         t.Test("cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree", () =>
         {
             using var cx = TestAppContext.New(new Size(300, 100));

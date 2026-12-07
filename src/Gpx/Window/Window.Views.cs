@@ -22,8 +22,11 @@ public sealed partial class Window
         public readonly List<(GlobalElementId, Type)> States = new();
         public Dictionary<EntityId, (ulong Notify, ulong Animation)>? Reads;
         public List<AccessCapture>? Children;
+        List<ElementPath>? _paths;
         ulong _checkedFrame, _checkedRevision;
         bool _valid;
+
+        public void AddPath(ElementPath path) => (_paths ??= new()).Add(path);
 
         public bool IsValid(Window window)
         {
@@ -44,6 +47,8 @@ public sealed partial class Window
 
         public void Retain(Window window)
         {
+            if (_paths is { } paths)
+                foreach (var path in paths) window.RetainElementPath(path);
             if (Reads is { } reads)
                 foreach (var id in reads.Keys)
                 {
@@ -72,7 +77,11 @@ public sealed partial class Window
         _trackingFrame = true;
         _retirementWake = false;
         _nextRenderedEntities.Clear();
-        if (paintOnly) _nextRenderedEntities.UnionWith(_rootLayoutEntities);
+        if (paintOnly)
+        {
+            _nextRenderedEntities.UnionWith(_rootLayoutEntities);
+            foreach (var path in _rootLayoutPaths) RetainElementPath(path);
+        }
         else
         {
             foreach (var id in _pendingAnimations) _animatedViews[id] = _viewFrame;
@@ -92,6 +101,7 @@ public sealed partial class Window
         {
             _nextRootLayoutEntities.RemoveWhere(id => !_core.IsAlive(id));
             (_rootLayoutEntities, _nextRootLayoutEntities) = (_nextRootLayoutEntities, _rootLayoutEntities);
+            (_rootLayoutPaths, _nextRootLayoutPaths) = (_nextRootLayoutPaths, _rootLayoutPaths);
             _measuredEntity = _nextMeasuredEntity;
         }
         foreach (var (id, _) in _animatedViews)
@@ -102,6 +112,7 @@ public sealed partial class Window
     {
         _trackingFrame = false;
         _nextRenderedEntities.Clear();
+        _nextRootLayoutPaths.Clear();
         _accessScope = default;
         _stateCapture = null;
         _elementPath = null;
@@ -113,6 +124,7 @@ public sealed partial class Window
             return;
         }
         _deferred.Clear();
+        _rootLayoutPaths.Clear();
         _lastRoot = null;
         _refreshAll = true;
         _measuredEntity = true;

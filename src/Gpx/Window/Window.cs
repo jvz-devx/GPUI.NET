@@ -23,7 +23,7 @@ public sealed partial class Window
     HashSet<EntityId> _renderedEntities = new(), _nextRenderedEntities = new();
     readonly Scene _scene = new();
     readonly LayoutEngine _layout = new();
-    sealed class ElementPath(ElementPath? parent, ElementId id)
+    internal sealed class ElementPath(ElementPath? parent, ElementId id)
     {
         public readonly ElementPath? Parent = parent;
         public readonly ElementId Id = id;
@@ -33,6 +33,7 @@ public sealed partial class Window
     }
     readonly Dictionary<(ElementPath?, ElementId), ElementPath> _elementPaths = new();
     readonly List<(ElementPath?, ElementId)> _unusedElementPaths = new();
+    List<ElementPath> _rootLayoutPaths = new(), _nextRootLayoutPaths = new();
     ElementPath? _elementPath;
     readonly List<Point> _offsetStack = new();
     readonly List<Bounds> _maskStack = new();
@@ -288,6 +289,7 @@ public sealed partial class Window
         _renderedEntities.Clear(); _rootLayoutEntities.Clear();
         _animatedViews.Clear(); _pendingAnimations.Clear();
         _elementPaths.Clear(); _unusedElementPaths.Clear();
+        _rootLayoutPaths.Clear(); _nextRootLayoutPaths.Clear();
         if (!_trackingFrame) _deferred.Clear();
         errors.Run(() => _core.WindowTabs.RemoveTab(Id));
         errors.Run(ClosePrompt);
@@ -543,8 +545,16 @@ public sealed partial class Window
     {
         var key = (_elementPath, id);
         if (!_elementPaths.TryGetValue(key, out var path)) _elementPaths[key] = path = new(_elementPath, id);
-        path.LastUsed = _viewFrame;
+        RetainElementPath(path);
+        _accessScope.Capture?.AddPath(path);
+        if (_phase == FramePhase.Layout) _nextRootLayoutPaths.Add(path);
         _elementPath = path;
+    }
+
+    void RetainElementPath(ElementPath path)
+    {
+        for (var segment = path; segment is not null && segment.LastUsed != _viewFrame; segment = segment.Parent)
+            segment.LastUsed = _viewFrame;
     }
 
     internal void PopElementId() => _elementPath = _elementPath!.Parent;
