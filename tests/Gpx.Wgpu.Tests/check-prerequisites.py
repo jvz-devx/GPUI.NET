@@ -142,7 +142,8 @@ def suite_option_cases():
         directory = scratch / name
         directory.mkdir()
         command = [binary, *(arg.replace('@', str(directory) + '/') for arg in args), '--results', directory / 'results.json']
-        result = run(command, GPX_TESTING_ARTIFACTS=str(directory / 'ui-artifacts'))
+        result = run(command, GPX_TESTING_ARTIFACTS=str(directory / 'ui-artifacts'),
+                     GPX_LINUX_REPORT=str(directory / 'linux-report.json'))
         assert result.returncode == 2 and message in result.stderr, (result.returncode, result.stdout, result.stderr)
         assert not list(directory.iterdir()), list(directory.iterdir())
 
@@ -152,7 +153,7 @@ def suite_option_cases():
                ['--env-json', '@first.json', '--env-json', '@second.json', '--list'], 'duplicate option --env-json'))
         expect(f'{suite} rejects a flag as the environment path', lambda: rejected(binary, f'{suite}-missing-env',
                ['--env-json', '--list'], '--env-json requires a value'))
-        expect(f'{suite} does not write environment output when runner args are invalid', lambda: rejected(binary, f'{suite}-invalid-runner',
+        expect(f'{suite} does not write evidence when runner args are invalid', lambda: rejected(binary, f'{suite}-invalid-runner',
                ['--env-json', '@environment.json', '--bogus'], "unknown argument '--bogus'"))
 
     windows = exe('Windows')

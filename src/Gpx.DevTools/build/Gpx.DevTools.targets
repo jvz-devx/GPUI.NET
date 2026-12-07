@@ -1,11 +1,11 @@
 <Project>
   <!-- Import from an app csproj (after its PropertyGroups):
          <Import Project="$(GpxRoot)src/Gpx.DevTools/build/Gpx.DevTools.targets" />
-       By default, non-AOT Debug builds get a ProjectReference to Gpx.DevTools and the GPX_DEVTOOLS define.
-       Release and Native AOT builds get neither unless explicitly opted in.
+       By default, Debug builds get a ProjectReference to Gpx.DevTools and the GPX_DEVTOOLS define.
+       Release builds and Native AOT publishes get neither unless explicitly opted in.
        Opt out in Debug with -p:GpxDevTools=false; opt in elsewhere with -p:GpxDevTools=true (not recommended for release). -->
   <PropertyGroup>
-    <GpxDevTools Condition="'$(GpxDevTools)' == '' and '$(Configuration)' == 'Debug' and '$(PublishAot)' != 'true'">true</GpxDevTools>
+    <GpxDevTools Condition="'$(GpxDevTools)' == '' and '$(Configuration)' == 'Debug' and !('$(PublishAot)' == 'true' and '$(_IsPublishing)' == 'true')">true</GpxDevTools>
   </PropertyGroup>
   <PropertyGroup Condition="'$(GpxDevTools)' == 'true'">
     <DefineConstants>$(DefineConstants);GPX_DEVTOOLS</DefineConstants>

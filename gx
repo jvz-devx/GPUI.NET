@@ -51,7 +51,7 @@ usage: ./gx <command> [args]
                               pasteboard, wait for exit (kill on timeout), check exit code + selftest JSON + PNG
                               -> results/smoke/<stamp>/
   replay <fixture>            DX11: run the tests that replay tests/fixtures/input/<fixture>.json (C's recorder, headless)
-  record <fixture>            DX11: re-record that fixture through its owning test (GPX_UPDATE_FIXTURES=1) and print the diff
+  record <fixture>            DX11: re-record that fixture through its owning test (--record-fixture) and print the diff
                               -> results/replay/<stamp>-<mode>-<fixture>/
   bench [suite] [opts]        benchmarks (suites: size startup idle scroll datagrid surface devloop baseline all; opts --app X --runs N
                               --variant wgpu|nowgpu --renderer metal|wgpu --variants; see docs/BENCHMARKS.md)

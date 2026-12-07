@@ -41,6 +41,7 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     WaylandInputTests.Register, // lane WL3
     WaylandTextInputTests.Register,
     WaylandIntegrationTests.Register);
+if (code == 2) return code;
 if (OperatingSystem.IsLinux())
 {
     // Which shared objects this process actually mapped: proves no JIT runtime (libcoreclr/libclrjit) in Native AOT builds and
@@ -50,6 +51,6 @@ if (OperatingSystem.IsLinux())
     Report.Add("process.mapped_libs", string.Join(" ", libs));
     Report.Add("process.jit_runtime_mapped", libs.Any(l => l.StartsWith("libcoreclr") || l.StartsWith("libclrjit")));
 }
-if (code != 2 && envJson is not null) File.WriteAllText(envJson, Report.EnvironmentJson());
+if (envJson is not null) File.WriteAllText(envJson, Report.EnvironmentJson());
 Report.Flush();
 return code;

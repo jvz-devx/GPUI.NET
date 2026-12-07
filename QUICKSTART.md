@@ -146,9 +146,9 @@ and install it on the window when it opens, e.g. in `examples/Counter/Program.cs
 }
 ```
 
-By default the import adds the reference and `GPX_DEVTOOLS` symbol only to non-AOT Debug builds. Release and Native AOT
-builds exclude the inspector unless you explicitly set `-p:GpxDevTools=true`. `cmd-alt-i` turns the inspector on in pick mode,
-then stops picking, then turns it off. `Escape`
+The import adds the reference and `GPX_DEVTOOLS` symbol to ordinary Debug builds and `dotnet run`, even if the project
+sets `PublishAot=true`. Release builds and `dotnet publish` with Native AOT exclude the inspector unless you pass
+`-p:GpxDevTools=true`. `cmd-alt-i` turns the inspector on in pick mode, then stops picking, then turns it off. `Escape`
 leaves pick mode, then, while an element is selected, turns the inspector off; with nothing picked or selected, `Escape`
 goes to the app. Every key or click the inspector handles is consumed whole (down and up), so the app never sees half of it.
 In pick mode the pointer highlights elements and a click selects one instead of reaching

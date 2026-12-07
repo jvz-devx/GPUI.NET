@@ -196,8 +196,9 @@ Inside the GPUI.NET repository only, `Directory.Build.props` sets `GpxRoot` with
 <Import Project="$(GpxRoot)src/Gpx.DevTools/build/Gpx.DevTools.targets" />
 ```
 
-Non-AOT Debug builds reference Gpx.DevTools and define `GPX_DEVTOOLS` by default. Release and Native AOT builds exclude
-both unless you explicitly set `-p:GpxDevTools=true`. Install it per window inside `#if GPX_DEVTOOLS`:
+Ordinary Debug builds and `dotnet run` reference Gpx.DevTools and define `GPX_DEVTOOLS`, even with `PublishAot=true` in
+the project. Release builds and `dotnet publish` with Native AOT exclude both unless you pass `-p:GpxDevTools=true`.
+Install it per window inside `#if GPX_DEVTOOLS`:
 
 ```csharp
 #if GPX_DEVTOOLS
