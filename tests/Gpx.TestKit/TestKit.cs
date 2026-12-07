@@ -28,7 +28,10 @@ public static class Assert
     public static void NotEqual<T>(T notExpected, T actual, string? msg = null)
     { if (EqualityComparer<T>.Default.Equals(notExpected, actual)) throw new AssertionException($"{msg}{(msg is null ? "" : ": ")}did not expect <{actual}>"); }
     public static void Near(float expected, float actual, float eps = 0.01f, string? msg = null)
-    { if (MathF.Abs(expected - actual) > eps) throw new AssertionException($"{msg}{(msg is null ? "" : ": ")}expected {expected} ± {eps} but got {actual}"); }
+    {
+        if (!float.IsFinite(eps) || eps < 0) throw new AssertionException($"{msg}{(msg is null ? "" : ": ")}tolerance must be finite and nonnegative, got {eps}");
+        if (!(MathF.Abs(expected - actual) <= eps)) throw new AssertionException($"{msg}{(msg is null ? "" : ": ")}expected {expected} ± {eps} but got {actual}");
+    }
     public static T NotNull<T>(T? value, string? msg = null) where T : class => value ?? throw new AssertionException(msg ?? "expected non-null");
     public static void Null(object? value, string? msg = null) { if (value is not null) throw new AssertionException(msg ?? $"expected null but got <{value}>"); }
     public static TEx Throws<TEx>(Action a) where TEx : Exception

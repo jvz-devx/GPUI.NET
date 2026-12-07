@@ -17,6 +17,20 @@ public static class TestKitSelfTests
 
     public static void Register(TestRegistry t) => t.Group("testkit", t =>
     {
+        t.Test("Near rejects nonfinite operands and invalid tolerances", () =>
+        {
+            foreach (float invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
+            {
+                Assert.Throws<AssertionException>(() => Assert.Near(42, invalid));
+                Assert.Throws<AssertionException>(() => Assert.Near(invalid, 42));
+                Assert.Throws<AssertionException>(() => Assert.Near(invalid, invalid));
+                Assert.Throws<AssertionException>(() => Assert.Near(42, 42, invalid));
+            }
+            Assert.Throws<AssertionException>(() => Assert.Near(42, 42, -1));
+            Assert.Throws<AssertionException>(() => Assert.Near(42, 43, 0.5f));
+            Assert.Near(42, 42, 0);
+            Assert.Near(42, 42.5f, 0.5f);
+        });
         foreach (string[] invalid in new string[][] { ["--filter", "missing"], ["--only"], ["--bogus"], ["--results", "--list"], ["--filter", ""], ["--filter", "missing", "--list"] })
         {
             t.Test("invalid selection runs nothing: " + string.Join(" ", invalid), () =>
