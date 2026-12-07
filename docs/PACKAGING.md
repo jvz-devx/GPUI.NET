@@ -98,6 +98,8 @@ so a later pack of a changed tree gives different packages.
 packaging/verify-packages.sh [FEED]    # report: results/N/verify-packages-<stamp>/report.txt + summary.json
 ```
 
+Use `--managed-desktop` to check a feed containing only `Gpx`, `Gpx.Platform.Linux`, and `Gpx.Platform.Windows` without building native packages. Both modes reject a Headless dependency or bundled assembly in the Linux and Windows packages.
+
 For each package: file name = id + version, `0.x-…-local` version, **no** licence element, `<readme>`, description, no repository
 url/commit, a `net11.0` dependency group, `lib/net11.0/<Id>.dll` + `.xml`, `README.md`, the native assets / `buildTransitive` targets /
 notices that package must carry, and a binary-safe leak scan of every file for this machine's checkout path, home directory, temp roots
