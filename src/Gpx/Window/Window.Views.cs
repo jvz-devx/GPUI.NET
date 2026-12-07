@@ -243,8 +243,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public Bounds Bounds, Mask;
         /// <summary>Text style the subtree was rendered with.</summary>
         public TextStyle? TextStyle;
-        /// <summary>Opacity and scale factor the subtree was painted with.</summary>
-        public float Opacity, Scale;
+        /// <summary>Opacity, scale factor and rem size the subtree was painted with.</summary>
+        public float Opacity, Scale, Rem;
         /// <summary>The kept element tree.</summary>
         public AnyElement? Element;
         public required Window.AccessCapture RenderAccess;
@@ -300,7 +300,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     w.RetainAccess(st.RenderAccess);
                     cx.Core.TextSystem.RetainLines(st.RenderLines);
                     _state = st;
-                    if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
+                    if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Rem == w.RemSize
+                        && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
                         && w.CanReplayPrepaint(pre) && w.CanReplayRecord(paintRec)
                         && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
                     {
@@ -342,7 +343,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
 
                 CacheState NewState(Window.AccessCapture render) => new()
                 {
-                    RenderAccess = render, Bounds = bounds, Mask = mask, TextStyle = ts, Opacity = op, Scale = w.ScaleFactor,
+                    RenderAccess = render, Bounds = bounds, Mask = mask, TextStyle = ts, Opacity = op, Scale = w.ScaleFactor, Rem = w.RemSize,
                     Element = st?.Element,
                 };
             });

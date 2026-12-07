@@ -47,9 +47,15 @@ public sealed class ListState
     /// <summary>Items whose height is currently known.</summary>
     public int MeasuredCount { get; private set; }
     /// <summary>The current logical scroll position (GPUI: logical_scroll_top).</summary>
-    public ListOffset LogicalScrollTop => _top;
+    public ListOffset LogicalScrollTop
+    {
+        get { Gpx.Window.TrackPaintInput(PaintInput); return _top; }
+    }
     /// <summary>True while a Bottom-aligned list is scrolled to its end and follows appended items.</summary>
-    public bool IsFollowingTail => _followTail;
+    public bool IsFollowingTail
+    {
+        get { Gpx.Window.TrackPaintInput(PaintInput); return _followTail; }
+    }
 
     internal readonly PaintInput PaintInput = new();
 

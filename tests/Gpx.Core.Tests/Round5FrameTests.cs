@@ -12,6 +12,10 @@ static class Round5FrameTests
     {
         tests.Test("tracked scroll replays a stable sibling and updates scrolled and notified content", CachedScroll);
         tests.Test("cached render tracks a scroll offset before its container attaches", ReadScrollOffset);
+        tests.Test("rem changes before tracked scrolling match a redraw without replay", () => RemChange(scrollFrame: true));
+        tests.Test("rem changes before root notify match a redraw without replay", () => RemChange(scrollFrame: false));
+        tests.Test("list scroll invalidates a cached render that reads logical scroll top", () => ReadListScrollState(followingTail: false));
+        tests.Test("list scroll invalidates a cached render that reads tail following", () => ReadListScrollState(followingTail: true));
         tests.Test("surface submission uploads the new pixels and replays a stable cached sibling", SurfacePresent);
         tests.Test("mutable div refinement is applied on subsequent paint-only frames", MutableStyle);
         tests.Test("nested stack scopes unwind on throw and restore borrowed element state", ScopeUnwind);
@@ -80,6 +84,54 @@ static class Round5FrameTests
         scroll.Offset = new Point(0, -20);
         cx.RunUntilParked();
         Assert.Equal(Blue, cx.Capture(window)!.GetPixel(10, 10));
+    }
+
+    static void RemChange(bool scrollFrame)
+    {
+        RgbaImage Capture(bool replay)
+        {
+            using var cx = TestAppContext.New(new Size(120, 80));
+            var scroll = new ScrollHandle();
+            var pane = cx.New(() => new FnView((_, _, _) => Div().SizeFull().Bg(Red)
+                .Child(Div().W(40).H(Length.Rems(1)).Bg(Green))));
+            var root = cx.OpenWindow(() => new FnView((_, _, _) => Div().SizeFull().Flex().FlexRow()
+                .Child(Div().W(60).H(40).OverflowYScroll().TrackScroll(scroll)
+                    .Child(Div().H(30).Bg(Red)).Child(Div().H(30).Bg(Blue)).Child(Div().H(30).Bg(Green)))
+                .Child(pane.ToAnyView().Cached(s => s.Size(40)))));
+            var window = root.Window;
+            window.CachedViewReplay = replay;
+            Assert.Equal(Red, cx.Capture(window)!.GetPixel(70, 20));
+
+            window.RemSize = 24;
+            if (scrollFrame) scroll.Offset = new Point(0, -30);
+            else cx.Update(app => root.RootView.Update(app, (_, context) => context.Notify()));
+            cx.RunUntilParked();
+
+            var image = cx.Capture(window)!;
+            Assert.Equal(scrollFrame ? Blue : Red, image.GetPixel(10, 10));
+            return image;
+        }
+
+        var redraw = Capture(replay: false);
+        var cached = Capture(replay: true);
+        Assert.Equal(Green, redraw.GetPixel(70, 20));
+        Assert.True(redraw.Pixels.AsSpan().SequenceEqual(cached.Pixels), "cached pixels must match the redraw at the new rem size");
+    }
+
+    static void ReadListScrollState(bool followingTail)
+    {
+        using var cx = TestAppContext.New(new Size(120, 80));
+        var state = new ListState(20, followingTail ? ListAlignment.Bottom : ListAlignment.Top);
+        bool HasScrolled() => followingTail ? !state.IsFollowingTail : state.LogicalScrollTop.ItemIndex != 0;
+        var readout = cx.New(() => new FnView((_, _, _) => Div().SizeFull().Bg(HasScrolled() ? Blue : Red)));
+        var window = cx.OpenWindow(() => new FnView((_, _, _) => Div().SizeFull().Flex().FlexRow()
+            .Child(List(state, (_, _, _) => Div().H(20)).W(60).H(40))
+            .Child(readout.ToAnyView().Cached(s => s.Size(40))))).Window;
+
+        Assert.Equal(Red, cx.Capture(window)!.GetPixel(70, 10));
+        state.ScrollTo(new ListOffset(4, 0));
+        cx.RunUntilParked();
+        Assert.Equal(Blue, cx.Capture(window)!.GetPixel(70, 10));
     }
 
     static void SurfacePresent()
