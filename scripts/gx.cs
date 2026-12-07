@@ -255,10 +255,16 @@ internal static class DevLoop
                 await File.WriteAllTextAsync(log, outcome.Output);
                 if (wrapper && list) await File.WriteAllTextAsync(Path.Combine(dir, name + ".log"), outcome.Output);
                 if (rc is 0 or 1 or 3 or 4 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
-                summary = outcome.Output.Split('\n').LastOrDefault(line => line.StartsWith("== "))?.TrimEnd() ?? "";
+                string[] lines = outcome.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                summary = lines.LastOrDefault(line => line.StartsWith("== ", StringComparison.Ordinal))?.TrimEnd() ?? "";
+                if (required && rc != 0)
+                {
+                    var failures = lines.Where(line => line.StartsWith("FAIL ", StringComparison.Ordinal)).Take(21).ToArray();
+                    foreach (string failure in failures.Take(20)) Console.Error.WriteLine(failure.TrimEnd());
+                    if (failures.Length > 20) Console.Error.WriteLine($"More failures in {log}.");
+                }
                 if (list) Console.Write(outcome.Output);
-                else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
-                Console.WriteLine($"{name}: exit {rc}, {log}");
+                else Console.WriteLine(summary.Length > 0 ? summary : outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                 if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 if (rc == 0 && required)
                 {
@@ -271,6 +277,7 @@ internal static class DevLoop
                         rc = 4;
                     }
                 }
+                Console.WriteLine($"{name}: exit {rc}, {log}");
             }
             string status = build.Code != 0 ? "build_failed" : rc switch
             {
@@ -393,7 +400,12 @@ internal static class DevLoop
     static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
     static TimeSpan TestTimeout() => TimeSpan.FromSeconds(TestSetting("GPX_TEST_TIMEOUT", 600, 0));
 
-    static async Task<(int Code, string Output)> Execute(IEnumerable<string> args, string? program = null,
+    sealed record ProcessResult(int Code, string Stdout, string Stderr)
+    {
+        public string Output => Stdout + Stderr;
+    }
+
+    static async Task<ProcessResult> Execute(IEnumerable<string> args, string? program = null,
         bool capture = false, TimeSpan? timeout = null, bool captureErrors = false)
     {
         var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture, RedirectStandardError = captureErrors };
@@ -412,9 +424,9 @@ internal static class DevLoop
         {
             proc.Kill(entireProcessTree: true);
             await proc.WaitForExitAsync();
-            return (124, await output + await errors);
+            return new(124, await output, await errors);
         }
-        return (proc.ExitCode, await output + await errors);
+        return new(proc.ExitCode, await output, await errors);
     }
 
     static FileStream LockWindowsCheckout()
