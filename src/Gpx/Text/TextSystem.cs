@@ -12,7 +12,10 @@ public sealed class TextSystem
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
     readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
     internal int RasterCacheLimit { get; set; } = 2048;
-    Dictionary<LineKey, LineLayout> _current = new(), _previous = new();
+    readonly Dictionary<LineKey, LineEntry> _current = new(), _previous = new();
+    readonly LineFrame _standaloneLines = new();
+    LineFrame? _activeLines;
+    LineFrame ActiveLines => _activeLines ?? _standaloneLines;
 
     /// <summary>Creates a text system over the platform shaper.</summary>
     public TextSystem(IPlatformTextSystem platform) { _platform = platform; }
@@ -75,25 +78,96 @@ public sealed class TextSystem
             return hash.ToHashCode();
         }
     }
-    List<LineKey>? _lineCapture;
+    readonly record struct LineEntry(LineLayout Layout, int Owners);
 
-    // Cached-view replay (GPUI: LineLayoutCache reuse_layouts): a replayed subtree does not lay out its text, so the lines it used
-    // are carried into the current frame explicitly; otherwise they would be evicted and reshaped when the view renders again.
-    internal List<LineKey>? BeginLineCapture() { var prev = _lineCapture; _lineCapture = []; return prev; }
-    internal List<LineKey> EndLineCapture(List<LineKey>? prev)
+    internal sealed class LineFrame
     {
-        var mine = _lineCapture!;
-        _lineCapture = prev;
-        prev?.AddRange(mine);
+        internal HashSet<LineKey> Current = [], Previous = [];
+        internal readonly HashSet<LineCapture> Replayed = [];
+        internal LineCapture? Capture;
+        internal bool Released;
+    }
+
+    internal sealed class LineCapture
+    {
+        internal HashSet<LineKey>? Keys;
+        internal List<LineCapture>? Children;
+
+        internal void Attach(LineCapture? child)
+        {
+            if (child is { Keys: not null } or { Children: not null }) (Children ??= []).Add(child);
+        }
+    }
+
+    internal LineFrame? SetLineFrame(LineFrame? frame)
+    {
+        var previous = _activeLines;
+        _activeLines = frame;
+        return previous;
+    }
+
+    internal LineCapture? BeginLineCapture()
+    {
+        var frame = ActiveLines;
+        var outer = frame.Capture;
+        frame.Capture = new();
+        return outer;
+    }
+
+    internal LineCapture EndLineCapture(LineCapture? outer, LineCapture? kept = null)
+    {
+        var frame = ActiveLines;
+        var mine = frame.Capture!;
+        if (mine.Keys is null && kept?.Keys is { } keys)
+            foreach (var key in keys)
+                if (RetainLine(frame, key)) (mine.Keys ??= []).Add(key);
+        frame.Capture = outer;
+        outer?.Attach(mine);
         return mine;
     }
-    internal void RetainLines(List<LineKey> keys)
+
+    internal void RetainLines(LineCapture? capture)
     {
-        foreach (var k in keys)
-        {
-            if (!_current.ContainsKey(k) && _previous.Remove(k, out var l)) _current[k] = l;
-            _lineCapture?.Add(k);
-        }
+        var frame = ActiveLines;
+        if (capture is null || frame.Released) return;
+        frame.Capture?.Attach(capture);
+        RetainCapture(capture, frame);
+    }
+
+    void RetainCapture(LineCapture capture, LineFrame frame)
+    {
+        if (!frame.Replayed.Add(capture)) return;
+        if (capture.Keys is { } keys)
+            foreach (var key in keys) RetainLine(frame, key);
+        if (capture.Children is { } children)
+            foreach (var child in children) RetainCapture(child, frame);
+    }
+
+    bool RetainLine(LineFrame frame, LineKey key)
+    {
+        if (frame.Released) return false;
+        if (frame.Current.Contains(key)) return true;
+        if (!_current.TryGetValue(key, out var entry) && !_previous.TryGetValue(key, out entry)) return false;
+        OwnCurrent(frame, key, entry.Layout);
+        return true;
+    }
+
+    static void AddOwner(Dictionary<LineKey, LineEntry> lines, LineKey key, LineLayout layout)
+    {
+        ref var entry = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(lines, key, out bool exists);
+        entry = new(layout, exists ? entry.Owners + 1 : 1);
+    }
+
+    static void DropOwner(Dictionary<LineKey, LineEntry> lines, LineKey key)
+    {
+        var entry = lines[key];
+        if (entry.Owners == 1) lines.Remove(key);
+        else lines[key] = entry with { Owners = entry.Owners - 1 };
+    }
+
+    void OwnCurrent(LineFrame frame, LineKey key, LineLayout layout)
+    {
+        if (!frame.Released && frame.Current.Add(key)) AddOwner(_current, key, layout);
     }
 
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
@@ -101,22 +175,63 @@ public sealed class TextSystem
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
         var key = new LineKey(text, fontSize, runs.IsEmpty ? null : runs[0], runs.Length > 1 ? runs[1..].ToArray() : null);
-        _lineCapture?.Add(key);
-        if (_current.TryGetValue(key, out var l)) { CacheHits++; return l; }
-        if (_previous.Remove(key, out l)) { CacheHits++; _current[key] = l; return l; }
+        var frame = ActiveLines;
+        if (!frame.Released && frame.Capture is { } capture) (capture.Keys ??= []).Add(key);
+        if (_current.TryGetValue(key, out var entry) || _previous.TryGetValue(key, out entry))
+        {
+            CacheHits++;
+            OwnCurrent(frame, key, entry.Layout);
+            return entry.Layout;
+        }
         CacheMisses++;
-        l = text.Length == 0 && runs.Length > 0
+        var layout = text.Length == 0 && runs.Length > 0
             ? LineLayout.Empty(fontSize, Ascent(runs[0].FontId, fontSize), Descent(runs[0].FontId, fontSize))
             : _platform.LayoutLine(text, fontSize, runs);
-        _current[key] = l;
-        return l;
+        OwnCurrent(frame, key, layout);
+        return layout;
     }
 
     /// <summary>Called once per drawn frame: layouts not used in the last two frames are evicted.</summary>
     public void FinishFrame()
     {
-        (_previous, _current) = (_current, _previous);
-        _current.Clear();
+        var frame = ActiveLines;
+        FinishLineFrame(frame);
+        if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines);
+    }
+
+    void FinishLineFrame(LineFrame frame)
+    {
+        foreach (var key in frame.Previous) DropOwner(_previous, key);
+        foreach (var key in frame.Current)
+        {
+            AddOwner(_previous, key, _current[key].Layout);
+            DropOwner(_current, key);
+        }
+        (frame.Previous, frame.Current) = (frame.Current, frame.Previous);
+        frame.Current.Clear();
+        frame.Replayed.Clear();
+    }
+
+    internal void DiscardCurrentLines(LineFrame frame)
+    {
+        foreach (var key in frame.Current) DropOwner(_current, key);
+        frame.Current.Clear();
+        frame.Replayed.Clear();
+    }
+
+    internal void ReleaseLineFrame(LineFrame frame)
+    {
+        frame.Released = true;
+        DiscardCurrentLines(frame);
+        foreach (var key in frame.Previous) DropOwner(_previous, key);
+        frame.Previous.Clear();
+    }
+
+    internal void ClearStandaloneLines()
+    {
+        DiscardCurrentLines(_standaloneLines);
+        foreach (var key in _standaloneLines.Previous) DropOwner(_previous, key);
+        _standaloneLines.Previous.Clear();
     }
 
     FontRun[] ToFontRuns(string text, IReadOnlyList<TextRun> runs)

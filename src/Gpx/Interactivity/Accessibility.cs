@@ -365,7 +365,17 @@ public sealed partial class Window
     /// Turns accessibility tree collection on (the platform layer sets it when an assistive technology asks, tests set it
     /// directly). Off by default: no cost. The tree of each frame is in <see cref="AccessibilityTree"/>.
     /// </summary>
-    public bool AccessibilityActive { get => _accessibilityActive; set { if (_accessibilityActive != value) { _accessibilityActive = value; Refresh(); } } }
+    public bool AccessibilityActive
+    {
+        get => _accessibilityActive;
+        set
+        {
+            if (IsClosed || _accessibilityActive == value) return;
+            _accessibilityActive = value;
+            if (!value) ClearAccessibilityActions();
+            Refresh();
+        }
+    }
 
     readonly HashSet<string> _a11yWarned = [];
     readonly List<string> _a11yWarnings = [];
@@ -402,7 +412,26 @@ public sealed partial class Window
 
     internal void PushAccessibilityParent(int index) => _a11yStack.Add(index);
     internal void PopAccessibilityParent() { if (_a11yStack.Count > 0) _a11yStack.RemoveAt(_a11yStack.Count - 1); }
-    internal void OnAccessibilityAction(string id, AccessibilityAction action, Action<Window, App> handler) => _a11yActionsNext[(id, action)] = handler;
+    internal void OnAccessibilityAction(string id, AccessibilityAction action, Action<Window, App> handler)
+    {
+        if (_accessibilityActive && !IsClosed) _a11yActionsNext[(id, action)] = handler;
+    }
+
+    void ClearAccessibilityActions()
+    {
+        _a11yActions.Clear();
+        _a11yActionsNext.Clear();
+    }
+
+    void AccessibilityClose()
+    {
+        _accessibilityActive = false;
+        ClearAccessibilityActions();
+        _a11yNext.Clear();
+        _a11yActiveDescForNext.Clear();
+        _a11yTree = new([], -1);
+        AccessibilityTreeChanged = null;
+    }
 
     void AccessibilityBeginFrame()
     {
@@ -415,6 +444,7 @@ public sealed partial class Window
     {
         if (!_accessibilityActive)
         {
+            ClearAccessibilityActions();
             // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
             // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
             if (_a11yTree.Nodes.Count > 0) { _a11yTree = new([], -1); AccessibilityTreeChanged?.Invoke(this, _a11yTree); }
@@ -445,7 +475,8 @@ public sealed partial class Window
     /// </summary>
     public bool PerformAccessibilityAction(string id, AccessibilityAction action, App cx)
     {
-        if (!_a11yActions.TryGetValue((id, action), out var h)) return false;
+        CheckApp(cx);
+        if (IsClosed || !_accessibilityActive || !_a11yActions.TryGetValue((id, action), out var h)) return false;
         h(this, cx);
         Refresh();
         return true;

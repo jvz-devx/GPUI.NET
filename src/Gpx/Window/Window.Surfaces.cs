@@ -13,6 +13,7 @@ public sealed partial class Window
     {
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintSurface was called during {_phase}. Fix: call it from an element's Paint (Ui.Surface(source) does this for you).");
+        if (IsClosed || source.IsDisposed) return;
         var device = bounds.Scale(_scale);
         var size = new IntSize(Math.Max(0, (int)MathF.Round(device.Width)), Math.Max(0, (int)MathF.Round(device.Height)));
         _nextPaintedSurfaces.Add(source);
@@ -32,19 +33,35 @@ public sealed partial class Window
     /// <summary>Surfaces painted in the last frame (tests, inspector).</summary>
     public IReadOnlyCollection<SurfaceSource> PaintedSurfaces => _paintedSurfaces;
 
-    void SurfacesBeginPaint() => _nextPaintedSurfaces.Clear();
-
     void SurfacesEndPaint()
     {
-        foreach (var s in _paintedSurfaces) if (!_nextPaintedSurfaces.Contains(s)) s.Detach(this, destroyInHost: true);
+        DetachSurfaces(_paintedSurfaces, _nextPaintedSurfaces);
         (_paintedSurfaces, _nextPaintedSurfaces) = (_nextPaintedSurfaces, _paintedSurfaces);
         _nextPaintedSurfaces.Clear();
     }
 
+    void SurfacesAbortPaint()
+    {
+        try { DetachSurfaces(_nextPaintedSurfaces, _paintedSurfaces); }
+        finally { _nextPaintedSurfaces.Clear(); }
+    }
+
     void SurfacesClose()
     {
-        foreach (var s in _paintedSurfaces) s.Detach(this, destroyInHost: false);
-        _paintedSurfaces.Clear();
+        var errors = new CallbackErrors();
+        errors.Run(() => DetachSurfaces(_nextPaintedSurfaces, _paintedSurfaces));
+        _nextPaintedSurfaces.Clear();
+        errors.Run(() => DetachSurfaces(_paintedSurfaces, except: null));
+        errors.ThrowPrimary();
+    }
+
+    void DetachSurfaces(HashSet<SurfaceSource> sources, HashSet<SurfaceSource>? except)
+    {
+        var errors = new CallbackErrors();
+        foreach (var source in sources.ToArray())
+            if (except?.Contains(source) != true && sources.Remove(source))
+                errors.Run(() => source.Detach(this));
+        errors.ThrowPrimary();
     }
 
     internal void ForgetSurface(SurfaceSource s) { _paintedSurfaces.Remove(s); _nextPaintedSurfaces.Remove(s); }

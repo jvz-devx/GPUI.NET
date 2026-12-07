@@ -41,9 +41,10 @@ public sealed partial class Window
         int node = from is not null && tree.FocusableNode(from.Id) is { } n ? n : tree.UnfocusedTarget();
         RecordAction(action);
         bool handled;
+        _inputWalks++;
         _inputDepth++;
         try { handled = DispatchActionOnNode(node, action, cx); }
-        finally { _inputDepth--; }
+        finally { _inputDepth--; EndInputWalk(); }
         if (!handled) ReportUnhandledAction(action);
         return handled;
     }
@@ -60,13 +61,13 @@ public sealed partial class Window
         foreach (var l in cx.GlobalActionListeners(type))
         {
             l(action, DispatchPhase.Capture, cx);
-            if (!cx.PropagateEvent) return true;
+            if (IsClosed || !cx.PropagateEvent) return true;
         }
         // Window capture: root → target.
         foreach (var id in path)
             if (tree.Node(id).ActionListeners is { } ls)
                 foreach (var (t, l) in ls.ToArray())
-                    if (t == type) { l(action, DispatchPhase.Capture, this, cx); if (!cx.PropagateEvent) return true; }
+                    if (t == type) { l(action, DispatchPhase.Capture, this, cx); if (IsClosed || !cx.PropagateEvent) return true; }
         // Window bubble: target → root. Handling stops propagation by default.
         for (int i = path.Count - 1; i >= 0; i--)
             if (tree.Node(path[i]).ActionListeners is { } ls)
@@ -75,7 +76,7 @@ public sealed partial class Window
                     {
                         cx.PropagateEvent = false;
                         l(action, DispatchPhase.Bubble, this, cx);
-                        if (!cx.PropagateEvent) return true;
+                        if (IsClosed || !cx.PropagateEvent) return true;
                     }
         // Global bubble (most recently registered first).
         var globals = cx.GlobalActionListeners(type);
@@ -83,7 +84,7 @@ public sealed partial class Window
         {
             cx.PropagateEvent = false;
             globals[i](action, DispatchPhase.Bubble, cx);
-            if (!cx.PropagateEvent) return true;
+            if (IsClosed || !cx.PropagateEvent) return true;
         }
         // Built-in window actions.
         switch (action)

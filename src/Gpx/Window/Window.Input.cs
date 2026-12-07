@@ -42,6 +42,7 @@ public sealed partial class Window
     readonly Stack<MouseListenerList> _recycledMouseListeners = new();
     bool _hitTestStale;
     bool _inFrame;
+    int _inputWalks;
     ulong _nextHitboxId = 1;
     Point _mousePosition;
     Modifiers _modifiers;
@@ -127,7 +128,9 @@ public sealed partial class Window
     {
         var cx = _core.Root;
         PaintActiveDrag(cx);
+        if (IsClosed) return;
         PaintTooltip(cx);
+        if (IsClosed) return;
         _groupHitboxes.Clear();
         var prevPath = FocusPathOf(_renderedInput);
         _nextInput.WindowActive = _windowActive;
@@ -145,8 +148,40 @@ public sealed partial class Window
         PlatformWindow.SetInputHandler(_renderedInput.InputHandler);
         ResetCursorStyle(cx);
         AccessibilityEndFrame();
+        if (IsClosed) return;
         var curPath = FocusPathOf(_renderedInput);
         FireFocusEvents(prevPath, curPath, cx);
+    }
+
+    void CloseInput()
+    {
+        ClearPendingKeystrokes();
+        ClearClosedInput();
+        var errors = new CallbackErrors();
+        errors.Run(() => PlatformWindow.OnInput = null);
+        errors.Run(() => PlatformWindow.SetInputHandler(null));
+        errors.ThrowPrimary();
+    }
+
+    void ClearClosedInput()
+    {
+        if (!IsClosed || _inputWalks != 0 || _phase != FramePhase.Idle || _inFrame) return;
+        _renderedInput.Clear();
+        _nextInput.Clear();
+        _recycledMouseListeners.Clear();
+        _groupHitboxes.Clear();
+        _focusListeners.Clear();
+        _focus = null;
+        _capturedHitbox = null;
+        ActiveDrag = null;
+        ActiveTooltip = null;
+        InputInterceptor = null;
+    }
+
+    void EndInputWalk()
+    {
+        _inputWalks--;
+        ClearClosedInput();
     }
 
     List<FocusHandle> FocusPathOf(InputFrame frame)
@@ -390,11 +425,18 @@ public sealed partial class Window
 
     internal DispatchEventResult DispatchPlatformInput(PlatformInput e, App cx)
     {
-        if (InputInterceptor is { } intercept && intercept(e, this, cx)) return new DispatchEventResult(Propagate: false, DefaultPrevented: true);
-        RecordInput(e);
-        _inputDepth++;
-        try { return DispatchPlatformInputCore(e, cx); }
-        finally { _inputDepth--; }
+        if (IsClosed) return new(Propagate: false, DefaultPrevented: true);
+        _inputWalks++;
+        try
+        {
+            if (InputInterceptor?.Invoke(e, this, cx) == true || IsClosed)
+                return new(Propagate: false, DefaultPrevented: true);
+            RecordInput(e);
+            _inputDepth++;
+            try { return DispatchPlatformInputCore(e, cx); }
+            finally { _inputDepth--; }
+        }
+        finally { EndInputWalk(); }
     }
 
     DispatchEventResult DispatchPlatformInputCore(PlatformInput e, App cx)
@@ -424,7 +466,7 @@ public sealed partial class Window
             case KeyDownEvent kd: _modifiers = kd.Keystroke.Modifiers; DispatchKey(e, cx); break;
             case KeyUpEvent: DispatchKey(e, cx); break;
         }
-        return new DispatchEventResult(cx.PropagateEvent, _defaultPrevented);
+        return new DispatchEventResult(!IsClosed && cx.PropagateEvent, IsClosed || _defaultPrevented);
     }
 
     void DispatchMouse(PlatformInput e, App cx)
@@ -443,14 +485,14 @@ public sealed partial class Window
             for (int index = 0; index < listeners.Count; index++)
             {
                 listeners[index](e, DispatchPhase.Capture, this, cx);
-                if (!cx.PropagateEvent) break;
+                if (IsClosed || !cx.PropagateEvent) break;
             }
             // Bubble: front to back.
-            if (cx.PropagateEvent)
+            if (!IsClosed && cx.PropagateEvent)
                 for (int index = listeners.Count - 1; index >= 0; index--)
                 {
                     listeners[index](e, DispatchPhase.Bubble, this, cx);
-                    if (!cx.PropagateEvent) break;
+                    if (IsClosed || !cx.PropagateEvent) break;
                 }
         }
         finally
@@ -462,6 +504,7 @@ public sealed partial class Window
                 _recycledMouseListeners.Push(listeners);
             }
         }
+        if (IsClosed) return;
         if (ActiveDrag is not null)
         {
             if (e is MouseMoveEvent) Refresh();                       // preview follows the mouse
@@ -507,6 +550,7 @@ public sealed partial class Window
         if (result.Replay.Count > 0)
         {
             ReplayKeys(result.Replay, cx);
+            if (IsClosed) return;
             cx.PropagateEvent = true;
         }
 
@@ -529,7 +573,7 @@ public sealed partial class Window
         if (result.Bindings.Count == 0 && result.Replay.Count == 0 && input.Count == 0)
             ReportUnmatchedKeystroke(keystroke, tree.ContextStack(path));
         FinishKeyDispatch(e, path, cx);
-        if (cx.PropagateEvent && e is KeyDownEvent kdown) TabFallback(kdown.Keystroke, cx);
+        if (!IsClosed && cx.PropagateEvent && e is KeyDownEvent kdown) TabFallback(kdown.Keystroke, cx);
     }
 
     // Gpx convenience (GPUI leaves Tab to app bindings): an unhandled tab / shift-tab moves focus between tab stops.
@@ -596,7 +640,9 @@ public sealed partial class Window
             replay.AddRange(r);
             rest = suffix;
         }
-        ReplayKeys(replay, cx);
+        _inputWalks++;
+        try { ReplayKeys(replay, cx); }
+        finally { EndInputWalk(); }
         Refresh();
     }
 
@@ -611,11 +657,13 @@ public sealed partial class Window
             foreach (var b in bindings)
             {
                 DispatchActionOnNode(node, b.Action, cx);
+                if (IsClosed) return;
                 if (!cx.PropagateEvent) { handled = true; break; }
             }
             if (handled) continue;
             var ev = new KeyDownEvent(ks);
             DispatchKeyDownUp(ev, path, cx);
+            if (IsClosed) return;
             if (!cx.PropagateEvent) continue;
             if (ks.KeyChar is { Length: > 0 } text && !ks.Modifiers.Control && !ks.Modifiers.Platform && _renderedInput.InputHandler is { } h)
                 h.ReplaceTextInRange(null, text);
@@ -625,13 +673,13 @@ public sealed partial class Window
     void FinishKeyDispatch(PlatformInput e, List<int> path, App cx)
     {
         DispatchKeyDownUp(e, path, cx);
-        if (!cx.PropagateEvent) return;
+        if (IsClosed || !cx.PropagateEvent) return;
         if (e is ModifiersChangedEvent mc)
         {
             var tree = _renderedInput.Dispatch;
             for (int i = path.Count - 1; i >= 0; i--)
                 if (tree.Node(path[i]).ModifiersListeners is { } ls)
-                    foreach (var l in ls.ToArray()) { l(mc, this, cx); if (!cx.PropagateEvent) return; }
+                    foreach (var l in ls.ToArray()) { l(mc, this, cx); if (IsClosed || !cx.PropagateEvent) return; }
         }
     }
 
@@ -640,10 +688,10 @@ public sealed partial class Window
         var tree = _renderedInput.Dispatch;
         foreach (var n in path)
             if (tree.Node(n).KeyListeners is { } ls)
-                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Capture, this, cx); if (!cx.PropagateEvent) return; }
+                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Capture, this, cx); if (IsClosed || !cx.PropagateEvent) return; }
         for (int i = path.Count - 1; i >= 0; i--)
             if (tree.Node(path[i]).KeyListeners is { } ls)
-                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Bubble, this, cx); if (!cx.PropagateEvent) return; }
+                foreach (var l in ls.ToArray()) { l(e, DispatchPhase.Bubble, this, cx); if (IsClosed || !cx.PropagateEvent) return; }
     }
 
     /// <summary>Dispatches a keystroke as if typed (GPUI: dispatch_keystroke). If nothing handles it and it produces a character,

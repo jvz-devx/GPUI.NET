@@ -59,8 +59,12 @@ public sealed class SurfaceSource : IDisposable
     int _inFlight;
     bool _disposed, _readyPosted;
     IntSize _size;
-    readonly HashSet<Window> _windows = new();        // main thread only
-    readonly Dictionary<Window, (ISurfaceHost Host, ulong Generation)> _uploaded = new();
+    sealed class Attachment(ISurfaceHost? host)
+    {
+        internal readonly ISurfaceHost? Host = host;
+        internal ulong Uploaded;
+    }
+    readonly Dictionary<Window, Attachment> _windows = new();
     INativeSurfaceTarget? _native;   // phase 2: GPU target in _nativeWindow's renderer
     Window? _nativeWindow;
     ISurfaceHost? _nativeHost;
@@ -103,6 +107,10 @@ public sealed class SurfaceSource : IDisposable
     public string? LastError { get; private set; }
     /// <summary>Raised on the main thread when <see cref="Size"/> changes (layout, DPI change, window resize).</summary>
     public event Action<SurfaceSource, IntSize>? Resized;
+
+    /// <summary>Raised on the main thread after native host availability changes, including recovery at the same size.
+    /// Try <see cref="TryCreateNativeTarget"/> again here; it returns null if the current renderer cannot create a target.</summary>
+    public event Action<SurfaceSource>? NativeHostChanged;
 
     /// <summary>
     /// Starts a frame at the current <see cref="Size"/> (any thread). Returns null when disposed, not laid out yet (size 0),
@@ -171,7 +179,7 @@ public sealed class SurfaceSource : IDisposable
         bool changed = Promote();
         lock (_gate) { if (_nativeGen > _nativeNotified) { _nativeNotified = _nativeGen; changed = true; } }
         if (!changed) return;
-        foreach (var w in _windows) w.RefreshPaint();
+        foreach (var window in _windows.Keys.ToArray()) window.RefreshPaint();
     }
 
     /// <summary>The GPU target created by <see cref="TryCreateNativeTarget"/> (null when none or after it was released).</summary>
@@ -183,7 +191,7 @@ public sealed class SurfaceSource : IDisposable
     /// (the old one is disposed). The producer renders into it on any thread and calls <see cref="PresentNative"/>.
     /// Returns null with a reason when the surface has not been painted yet, every renderer showing it lacks the capability,
     /// or the source is disposed; CPU frames (TryBeginFrame/Submit) keep working in every case. Other windows showing the same
-    /// source only show CPU frames. Recreate the target from <see cref="Resized"/> to follow size changes.
+    /// source only show CPU frames. Recreate the target from <see cref="Resized"/> or <see cref="NativeHostChanged"/>.
     /// </summary>
     public INativeSurfaceTarget? TryCreateNativeTarget(out string? reason)
     {
@@ -196,24 +204,37 @@ public sealed class SurfaceSource : IDisposable
         }
         if (size.Width <= 0 || size.Height <= 0) { reason = "the surface has not been painted yet (size 0). Fix: create the target after the first frame, e.g. from Resized"; return null; }
         string? why = null;
-        foreach (var w in _windows)
+        foreach (var (w, attachment) in _windows.ToArray())
         {
-            if (w.IsClosed) continue;
-            var host = w.PlatformWindow.SurfaceHost;
+            if (!IsAttached(w, attachment)) continue;
+            var host = attachment.Host;
             if (host is not INativeSurfaceHost nh) { why ??= $"renderer '{w.RendererName}' has no INativeSurfaceHost (GPU targets); use TryBeginFrame/Submit there"; continue; }
             var t = nh.CreateNativeTarget(Id, size);
             if (t is null) { why = $"renderer '{w.RendererName}' could not create a GPU target of {size.Width}x{size.Height}"; continue; }
-            _uploaded.Remove(w);
-            INativeSurfaceTarget? old;
+            if (!IsAttached(w, attachment))
+            {
+                t.Dispose();
+                reason = "the surface lost its renderer while the native target was being created";
+                return null;
+            }
+            attachment.Uploaded = 0;
+            INativeSurfaceTarget? old = null;
+            bool installed;
             lock (_gate)
             {
-                old = _native;
-                if (!ReferenceEquals(old, t)) _nativeTargetGeneration = 0;
-                _native = t;
-                _nativeWindow = w;
-                _nativeHost = host;
+                installed = !_disposed;
+                if (installed)
+                {
+                    old = _native;
+                    if (!ReferenceEquals(old, t)) _nativeTargetGeneration = 0;
+                    _native = t;
+                    _nativeWindow = w;
+                    _nativeHost = host;
+                }
             }
+            if (!installed) { t.Dispose(); reason = "the source is disposed"; return null; }
             if (old is not null && !ReferenceEquals(old, t)) old.Dispose();
+            if (IsDisposed) { reason = "the source is disposed"; return null; }
             reason = null;
             return t;
         }
@@ -259,17 +280,31 @@ public sealed class SurfaceSource : IDisposable
     /// renderer if it has not seen it. Returns the generation to reference, or null when nothing can be drawn.</summary>
     internal ulong? PrepareForPaint(Window window, IntSize deviceSize)
     {
-        if (_disposed) return null;
-        if (_windows.Add(window)) _uploaded.Remove(window);
+        if (IsDisposed || window.IsClosed) return null;
         var host = window.PlatformWindow.SurfaceHost;
-        if (_uploaded.TryGetValue(window, out var previous) && !ReferenceEquals(previous.Host, host))
-            _uploaded.Remove(window);
-        bool lostTarget;
-        lock (_gate) lostTarget = _nativeWindow == window && !ReferenceEquals(_nativeHost, host);
-        if (lostTarget) TakeNative(window)?.Dispose();
+        _windows.TryGetValue(window, out var previous);
+        bool targetLost;
         bool resized;
-        lock (_gate) { resized = _size != deviceSize; if (resized) _size = deviceSize; }
+        lock (_gate)
+        {
+            targetLost = _nativeWindow == window && (!ReferenceEquals(_nativeHost, host) || _native is { IsValid: false });
+            resized = _size != deviceSize;
+            _size = deviceSize;
+        }
+        bool hostChanged = !ReferenceEquals(previous?.Host, host);
+        var attachment = previous;
+        if (attachment is null || hostChanged || targetLost)
+            _windows[window] = attachment = new(host);
+        if (previous is not null && (hostChanged || targetLost)) DestroyAttachment(window, previous);
+        if (!IsAttached(window, attachment)) return null;
         if (resized) Resized?.Invoke(this, deviceSize);
+        if (!IsAttached(window, attachment)) return null;
+        if (targetLost || (!resized || previous is not null) &&
+            !ReferenceEquals(previous?.Host as INativeSurfaceHost, host as INativeSurfaceHost))
+        {
+            NativeHostChanged?.Invoke(this);
+            if (!IsAttached(window, attachment)) return null;
+        }
         Promote();
         if (host is null)
         {
@@ -293,10 +328,11 @@ public sealed class SurfaceSource : IDisposable
         // A CPU frame older than the newest GPU present in this window is never uploaded (generations increase per id).
         if (cur is not null && cur.Generation > ng)
         {
-            if (!_uploaded.TryGetValue(window, out var seen) || seen.Generation < cur.Generation)
+            if (attachment.Uploaded < cur.Generation)
             {
                 host.UploadSurface(Id, cur.Generation, cur.Size, cur.Buffer.AsSpan(0, cur.Size.Width * cur.Size.Height * 4));
-                _uploaded[window] = (host, cur.Generation);
+                if (!IsAttached(window, attachment)) return null;
+                attachment.Uploaded = cur.Generation;
             }
             gen = cur.Generation;
         }
@@ -306,13 +342,22 @@ public sealed class SurfaceSource : IDisposable
         return gen == 0 ? null : gen;
     }
 
-    /// <summary>Main thread: the window closed or stopped painting this surface.</summary>
-    internal void Detach(Window window, bool destroyInHost)
+    bool IsAttached(Window window, Attachment attachment) => !window.IsClosed && !IsDisposed &&
+        ReferenceEquals(_windows.GetValueOrDefault(window), attachment) &&
+        ReferenceEquals(window.PlatformWindow.SurfaceHost, attachment.Host);
+
+    void DestroyAttachment(Window window, Attachment attachment)
     {
-        if (!_windows.Remove(window)) return;
-        _uploaded.Remove(window);
-        TakeNative(window)?.Dispose();
-        if (destroyInHost && !window.IsClosed) window.PlatformWindow.SurfaceHost?.DestroySurface(Id);
+        var errors = new CallbackErrors();
+        if (TakeNative(window) is { } target) errors.Run(target.Dispose);
+        if (attachment.Host is { } host) errors.Run(() => host.DestroySurface(Id));
+        errors.ThrowPrimary();
+    }
+
+    /// <summary>Main thread: the window closed or stopped painting this surface.</summary>
+    internal void Detach(Window window)
+    {
+        if (_windows.Remove(window, out var attachment)) DestroyAttachment(window, attachment);
     }
 
     /// <summary>
@@ -329,19 +374,23 @@ public sealed class SurfaceSource : IDisposable
             _current = null;
             _pool.Clear();
         }
-        TakeNative(null)?.Dispose();
+        var errors = new CallbackErrors();
+        if (TakeNative(null) is { } target) errors.Run(target.Dispose);
         void OnMain()
         {
             Status = SurfaceStatus.Disposed;
-            foreach (var w in _windows.ToArray())
+            var cleanup = new CallbackErrors();
+            foreach (var window in _windows.Keys.ToArray())
             {
-                if (!w.IsClosed) { w.PlatformWindow.SurfaceHost?.DestroySurface(Id); w.RefreshPaint(); }
-                w.ForgetSurface(this);
+                window.ForgetSurface(this);
+                cleanup.Run(() => Detach(window));
+                if (!window.IsClosed) cleanup.Run(window.RefreshPaint);
             }
-            _windows.Clear(); _uploaded.Clear();
+            cleanup.ThrowPrimary();
         }
-        if (_core.Platform.Dispatcher.IsMainThread) OnMain();
-        else _core.Platform.Dispatcher.DispatchOnMainThread(() => _core.Batch(OnMain));
+        if (_core.Platform.Dispatcher.IsMainThread) errors.Run(OnMain);
+        else errors.Run(() => _core.Platform.Dispatcher.DispatchOnMainThread(() => _core.Batch(OnMain)));
+        errors.ThrowPrimary();
     }
 
     /// <summary>True after Dispose (any thread).</summary>

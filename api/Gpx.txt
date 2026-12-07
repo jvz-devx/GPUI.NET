@@ -6168,6 +6168,7 @@ Gpx.SurfacePointerKind
 Gpx.SurfaceSource
   decl public sealed class : System.IDisposable
   event public System.Action<Gpx.SurfaceSource, Gpx.IntSize> Resized
+  event public System.Action<Gpx.SurfaceSource> NativeHostChanged
   method public Gpx.INativeSurfaceTarget TryCreateNativeTarget(out string reason)
   method public Gpx.SurfaceFrame TryBeginFrame()
   method public bool PresentNative(Gpx.INativeSurfaceTarget target)

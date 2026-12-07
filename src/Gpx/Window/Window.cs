@@ -22,7 +22,8 @@ public sealed partial class Window
     bool _dirty = true;
     HashSet<EntityId> _renderedEntities = new(), _nextRenderedEntities = new();
     readonly Scene _scene = new();
-    readonly LayoutEngine _layout = new();
+    LayoutEngine _layout = new();
+    readonly TextSystem.LineFrame _textLines = new();
     internal sealed class ElementPath(ElementPath? parent, ElementId id)
     {
         public readonly ElementPath? Parent = parent;
@@ -41,6 +42,7 @@ public sealed partial class Window
     readonly List<float> _opacityStack = new();
     readonly List<EntityId> _viewStack = new();
     Dictionary<(GlobalElementId, Type), object?> _renderedState = new(), _nextState = new();
+    readonly HashSet<(GlobalElementId, Type)> _borrowedState = new();
     readonly HashSet<(GlobalElementId, Type)> _layoutPhaseStateKeys = new();
     Func<Window, App, bool>? _shouldClose;
     readonly List<Action<Window, App>> _nextFrameCallbacks = new();
@@ -279,18 +281,31 @@ public sealed partial class Window
         IsClosed = true;
         var errors = new CallbackErrors();
         _nextFrameCallbacks.Clear();
+        _testRoot = null;
         foreach (var subscription in _scopedSubscriptions.ToArray()) subscription.Cancel();
         errors.Run(() => PlatformWindow.OnVisibilityChange = null);
         errors.Run(() => PlatformWindow.OnSystemWindowTabAction = null);
+        errors.Run(CloseInput);
+        AccessibilityClose();
         errors.Run(ClearCompletedImages);
+        TextSystem.ReleaseLineFrame(_textLines);
         _core.Windows.Remove(this);
-        if (_core.Windows.Count == 0) { errors.Run(_core.TextSystem.ClearRasterCache); errors.Run(() => SvgSourceCache.Clear(_core)); }
+        if (_core.Windows.Count == 0)
+        {
+            TextSystem.ClearStandaloneLines();
+            TextSystem.ClearRasterCache();
+            errors.Run(() => SvgSourceCache.Clear(_core));
+        }
         _scene.Clear(); _lastRoot = null;
         _renderedEntities.Clear(); _rootLayoutEntities.Clear();
         _animatedViews.Clear(); _pendingAnimations.Clear();
         _elementPaths.Clear(); _unusedElementPaths.Clear();
         _rootLayoutPaths.Clear(); _nextRootLayoutPaths.Clear();
-        if (!_trackingFrame) _deferred.Clear();
+        if (!_trackingFrame)
+        {
+            _deferred.Clear();
+            _layout = new();
+        }
         errors.Run(() => _core.WindowTabs.RemoveTab(Id));
         errors.Run(ClosePrompt);
         var owned = OwnedEntities.ToArray();
@@ -338,7 +353,21 @@ public sealed partial class Window
         if (IsClosed || _root is null) return;
         if (paintOnly && (_lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
             paintOnly = false;
-        if (paintOnly) { DrawPaintOnly(); return; }
+        var previous = TextSystem.SetLineFrame(_textLines);
+        try
+        {
+            if (paintOnly) DrawPaintOnly();
+            else DrawFull();
+        }
+        finally
+        {
+            TextSystem.DiscardCurrentLines(_textLines);
+            TextSystem.SetLineFrame(previous);
+        }
+    }
+
+    void DrawFull()
+    {
         var app = _core.Root;
         _core.Batch(() =>
         {
@@ -358,6 +387,7 @@ public sealed partial class Window
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             bool committed = false;
+            Exception? primary = null;
             try
             {
                 _dirty = false;
@@ -366,6 +396,7 @@ public sealed partial class Window
                 _viewport = PlatformWindow.ContentSize;
                 _scale = PlatformWindow.ScaleFactor;
                 InputBeginFrame();
+                if (IsClosed || _root is not { } rootView) return;
                 ReplayBeginFullFrame();
                 ViewsBeginFrame(paintOnly: false);
                 _scene.Clear();
@@ -377,7 +408,8 @@ public sealed partial class Window
 
                 _phase = FramePhase.Layout;
                 var testRoot = _testRoot; _testRoot = null;
-                var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : _root.IntoElement();
+                var root = testRoot is { } tr ? tr.Build(this, app).IntoElement() : rootView.IntoElement();
+                if (IsClosed) return;
                 Diagnostics.RenderPasses++;
                 _deferred.Clear();
                 _layoutPhaseStateKeys.Clear();
@@ -398,13 +430,14 @@ public sealed partial class Window
                 FinishFrame();
                 if (IsClosed) return;
                 CommitViewDependencies(paintOnly: false);
+                SurfacesEndPaint();
+                if (IsClosed) return;
                 committed = true;
             }
+            catch (Exception error) { primary = error; throw; }
             finally
             {
-                EndViewFrame(committed);
-                _core.DrawingWindow = prevDrawing;
-                _phase = FramePhase.Idle;
+                EndDrawingFrame(prevDrawing, committed, primary);
                 ClearCompletedImages();
             }
             PresentFrame(paintOnly: false);
@@ -422,10 +455,12 @@ public sealed partial class Window
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             bool committed = false;
+            Exception? primary = null;
             try
             {
                 _paintDirty = false;
                 InputBeginFrame();
+                if (IsClosed) return;
                 ReplayBeginPaintOnlyFrame();
                 ViewsBeginFrame(paintOnly: true);
                 _scene.Clear();
@@ -444,16 +479,32 @@ public sealed partial class Window
                 FinishFrame();
                 if (IsClosed) return;
                 CommitViewDependencies(paintOnly: true);
+                SurfacesEndPaint();
+                if (IsClosed) return;
                 committed = true;
             }
-            finally
-            {
-                EndViewFrame(committed);
-                _core.DrawingWindow = prevDrawing;
-                _phase = FramePhase.Idle;
-            }
+            catch (Exception error) { primary = error; throw; }
+            finally { EndDrawingFrame(prevDrawing, committed, primary); }
             PresentFrame(paintOnly: true);
         });
+    }
+
+    void EndDrawingFrame(Window? previous, bool committed, Exception? primary)
+    {
+        var errors = new CallbackErrors();
+        if (!committed) errors.Run(SurfacesAbortPaint);
+        errors.Run(() => EndViewFrame(committed));
+        _core.DrawingWindow = previous;
+        _phase = FramePhase.Idle;
+        _inFrame = false;
+        if (IsClosed)
+        {
+            ClearClosedInput();
+            _layout = new();
+            _scene.Clear();
+        }
+        try { errors.ThrowPrimary(); }
+        catch (Exception cleanup) when (primary is not null) { CallbackErrors.PreservePrimary(primary, cleanup); }
     }
 
     void ResetFrameStacks()
@@ -463,16 +514,21 @@ public sealed partial class Window
 
     void PrepaintAndPaint(AnyElement root, Point origin, App app)
     {
+        if (IsClosed) return;
         _phase = FramePhase.Prepaint;
         root.PrepaintAt(origin, this, app);
+        if (IsClosed) return;
         PrepaintDeferredDraws(app);
+        if (IsClosed) return;
         PrepaintPrompt(app);
+        if (IsClosed) return;
         _phase = FramePhase.Paint;
-        SurfacesBeginPaint();
         root.Paint(this, app);
+        if (IsClosed) return;
         PaintDeferredDraws(app);
+        if (IsClosed) return;
         PaintPrompt(app);
-        SurfacesEndPaint();
+        if (IsClosed) return;
         InspectorPaintOverlay(app);
         Diagnostics.PaintPasses++;
         Diagnostics.LayoutNodes = _layout.NodeCount;
@@ -487,6 +543,7 @@ public sealed partial class Window
 
     void FinishFrame()
     {
+        if (IsClosed) return;
         _core.TextSystem.FinishFrame();
         InputEndFrame();
     }
@@ -592,14 +649,42 @@ public sealed partial class Window
     public R WithElementState<S, R>(GlobalElementId id, Func<S?, Window, (R Result, S State)> f)
     {
         var key = (id, typeof(S));
-        S? current = default;
-        if (_nextState.Remove(key, out var n)) current = (S?)n;
-        else if (_renderedState.Remove(key, out var r)) current = (S?)r;
-        var (result, state) = f(current, this);
-        _nextState[key] = state;
-        if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
-        _stateCapture?.Add(key);
-        return result;
+        if (!_borrowedState.Add(key)) throw new InvalidOperationException($"Element state {id} ({typeof(S).Name}) is already borrowed.");
+        try
+        {
+            var owner = _nextState.Remove(key, out var prior) ? _nextState :
+                _renderedState.Remove(key, out prior) ? _renderedState : null;
+            R result;
+            S state;
+            try { (result, state) = f(prior is null ? default : (S)prior, this); }
+            catch (Exception primary)
+            {
+                if (!IsClosed && owner is not null) owner[key] = prior;
+                else if (prior is IDisposable disposable)
+                {
+                    try { disposable.Dispose(); }
+                    catch (Exception cleanup) { CallbackErrors.PreservePrimary(primary, cleanup); }
+                }
+                throw;
+            }
+
+            object? returned = state;
+            bool closed = IsClosed;
+            if (!closed)
+            {
+                _nextState[key] = returned;
+                if (_phase == FramePhase.Layout) _layoutPhaseStateKeys.Add(key);
+                _stateCapture?.Add(key);
+            }
+            var errors = new CallbackErrors();
+            if (prior is IDisposable oldState && !typeof(S).IsValueType && !ReferenceEquals(prior, returned))
+                errors.Run(oldState.Dispose);
+            if (closed && returned is IDisposable newState)
+                errors.Run(newState.Dispose);
+            errors.ThrowPrimary();
+            return result;
+        }
+        finally { _borrowedState.Remove(key); }
     }
 
     /// <summary>Like WithElementState, but a null id runs f without state.</summary>

@@ -128,9 +128,10 @@ public sealed partial class Window
         _lastRoot = null;
         _refreshAll = true;
         _measuredEntity = true;
-        foreach (var (key, state) in _nextState)
-            if (state is not IViewCacheState) _renderedState.TryAdd(key, state);
-        _nextState.Clear();
+        if (!IsClosed)
+            foreach (var (key, state) in _nextState.ToArray())
+                if (state is not IViewCacheState && _renderedState.TryAdd(key, state)) _nextState.Remove(key);
+        DropElementStates(_nextState);
     }
 
     internal void RecordEntityAccess(EntityId id, ulong revision)
@@ -221,7 +222,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public Window.AccessCapture PrepaintAccess = new();
         public Window.AccessCapture PaintAccess = new();
         /// <summary>Shaped text lines the subtree used (kept in the line cache while replaying).</summary>
-        public List<TextSystem.LineKey> TextLines = new();
+        public TextSystem.LineCapture? RenderLines, TextLines, PaintLines;
         /// <summary>What the subtree registered the last time it was prepainted / painted.</summary>
         public PrepaintRecord? Prepaint;
         public PaintRecord? Paint;
@@ -267,6 +268,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 {
                     w.CountCachedView(hit: true);
                     w.RetainAccess(st.RenderAccess);
+                    cx.Core.TextSystem.RetainLines(st.RenderLines);
                     _state = st;
                     if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec && w.CanReplayRecord(paintRec))
                     {
@@ -278,8 +280,10 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                         return (kept, st);
                     }
                     var fresh = NewState(st.RenderAccess);
+                    fresh.RenderLines = st.RenderLines;
                     fresh.TextLines = st.TextLines;
-                    PrepaintSubtree(fresh, kept, bounds, w, cx, keepLines: true);
+                    fresh.PaintLines = st.PaintLines;
+                    PrepaintSubtree(fresh, kept, bounds, w, cx);
                     _state = fresh;
                     return (kept, fresh);
                 }
@@ -288,13 +292,18 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 _state = st;
                 w.AttachAccess(st.RenderAccess);
                 var outer = w.SetAccessScope(new(st.RenderAccess, null));
+                var renderLines = cx.Core.TextSystem.BeginLineCapture();
                 try
                 {
                     element = entity.Update(cx, (v, c) => v is IRender<T> r
                         ? r.Render(w, c).IntoElement()
                         : throw new InvalidOperationException($"{typeof(T).Name} does not implement IRender<{typeof(T).Name}> and cannot be used as a cached view. Fix: implement IRender<{typeof(T).Name}> on it."));
                 }
-                finally { w.SetAccessScope(outer); }
+                finally
+                {
+                    st.RenderLines = cx.Core.TextSystem.EndLineCapture(renderLines);
+                    w.SetAccessScope(outer);
+                }
                 PrepaintSubtree(st, element, bounds, w, cx);
                 st.Element = element;
                 return (element, st);
@@ -310,13 +319,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     }
 
     // Lays out and prepaints the kept subtree, recording what it registers (for replay on later hits).
-    static void PrepaintSubtree(CacheState st, AnyElement element, Bounds bounds, Window w, App cx, bool keepLines = false)
+    static void PrepaintSubtree(CacheState st, AnyElement element, Bounds bounds, Window w, App cx)
     {
         w.AttachAccess(st.PrepaintAccess);
         var access = w.SetAccessScope(new(st.PrepaintAccess, st.PaintAccess));
         var lines = cx.Core.TextSystem.BeginLineCapture();
-        // A kept tree reuses its shaped lines without asking the line cache; keep the ones it was built with.
-        if (keepLines) cx.Core.TextSystem.RetainLines(st.TextLines);
         var mark = w.MarkPrepaint();
         try
         {
@@ -327,7 +334,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         finally
         {
             w.EndPrepaintCapture(mark);
-            st.TextLines = cx.Core.TextSystem.EndLineCapture(lines);
+            st.TextLines = cx.Core.TextSystem.EndLineCapture(lines, st.TextLines);
             w.SetAccessScope(access);
         }
     }
@@ -345,6 +352,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             if (_replaying)
             {
                 window.RetainAccess(st.PaintAccess);
+                cx.Core.TextSystem.RetainLines(st.PaintLines);
                 window.ReplayPaint(st.Paint!);
                 return;
             }
@@ -360,13 +368,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             finally
             {
                 window.EndPaintCapture(mark);
-                var shaped = cx.Core.TextSystem.EndLineCapture(lines);
+                st.PaintLines = cx.Core.TextSystem.EndLineCapture(lines, st.PaintLines);
                 window.SetAccessScope(access);
-                if (shaped.Count != 0)
-                {
-                    st.TextLines.AddRange(shaped);
-                    st.TextLines = st.TextLines.Distinct().ToList();
-                }
             }
         }
         finally { window.PopView(); }
