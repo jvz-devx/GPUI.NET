@@ -126,9 +126,11 @@ internal sealed unsafe partial class WaylandWindow
         proxy.MarshalVoid(XdgSurfaceOp.AckConfigure, [FromUInt(args.UInt(0))]);
         // A factory may configure its Vulkan swapchain in its constructor.
         SetGeometry();
-        IsConfigured = true;
-        if (first) CreateRenderer();
-        _renderer?.Resize(BufferGeometry.Pixels, ScaleFactor);
+        if (first)
+        {
+            if (!StartRenderer()) return;
+        }
+        else _renderer?.Resize(BufferGeometry.Pixels, ScaleFactor);
         if (first || previous != ContentSize || previousChrome != Decorations) SetOpaqueRegion();
         if (first) _frames.Configure();
         if (_top != null && (first || previousActive != _state.Activated)) SetActiveState(_state.Activated);

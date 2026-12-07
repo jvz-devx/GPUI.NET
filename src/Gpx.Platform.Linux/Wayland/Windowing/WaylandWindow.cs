@@ -47,13 +47,15 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     uint _fractionalScale, _repositionToken;
     int _preferredScale;
     bool _closed, _published, _forceFrame = true, _parentRegistered;
+    readonly LinuxRendererSelection.Selection _rendererSelection;
     IRenderer? _renderer;
     WindowBackgroundAppearance _background;
     Size _restoreSize;
 
     internal WaylandWindow(WaylandConnection connection, WindowOptions options, IPlatformDispatcher dispatcher,
-        WaylandWindow? parent = null, WaylandWindowHostCallbacks? host = null)
+        WaylandWindow? parent = null, WaylandWindowHostCallbacks? host = null, LinuxRendererSelection.Selection? rendererSelection = null)
     {
+        _rendererSelection = rendererSelection ?? SelectRenderer(options.Renderer);
         _connection = connection;
         _options = options;
         _dispatcher = dispatcher;
@@ -313,15 +315,30 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     string? PresentPrecondition() => !_closed && IsConfigured && LogicalWidth > 0 && LogicalHeight > 0
         ? null : "Wayland surface is closed, unconfigured or empty";
 
-    void CreateRenderer()
+    internal static LinuxRendererSelection.Selection SelectRenderer(RendererPreference preference) =>
+        LinuxRendererSelection.Resolve(Renderers.EnvironmentOverride, preference, SurfaceKind.WaylandSurface, Renderers.Find("wgpu"));
+
+    bool StartRenderer()
     {
-        _renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
-            SurfaceKind.WaylandSurface, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
-            CreateSoftware, out _);
-        if (_renderer is IPresentGatedRenderer gated)
+        try
         {
-            gated.PresentPrecondition = PresentPrecondition;
-            gated.FallbackRequested += DeferFallback;
+            _renderer = _rendererSelection.Create(factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
+                CreateSoftware, out _);
+            if (_renderer is IPresentGatedRenderer gated)
+            {
+                gated.PresentPrecondition = PresentPrecondition;
+                gated.FallbackRequested += DeferFallback;
+            }
+            IsConfigured = true;
+            _renderer.Resize(BufferGeometry.Pixels, ScaleFactor);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            IsConfigured = false;
+            LinuxPlatform.ReportException("Wayland renderer startup", exception);
+            Close();
+            return false;
         }
     }
     IRenderer CreateSoftware(string? reason) => new WaylandSoftwareRenderer(_surface,

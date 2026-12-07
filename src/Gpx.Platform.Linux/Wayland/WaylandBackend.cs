@@ -145,7 +145,8 @@ internal sealed partial class WaylandBackend : IWaylandInputHost, IDisposable
             parent = _windows.Values.LastOrDefault(w => w.IsActive && w.XdgToplevelProxy != null)
                 ?? _windows.Values.LastOrDefault(w => w.XdgToplevelProxy != null);
         }
-        var window = new WaylandWindow(Connection, options, _platform.Dispatcher, parent, _callbacks);
+        var renderer = WaylandWindow.SelectRenderer(options.Renderer);
+        var window = new WaylandWindow(Connection, options, _platform.Dispatcher, parent, _callbacks, renderer);
         _windows.Add(window.WlSurfaceHandle, window);
         LastOpened = window;
         if (window.XdgToplevelProxy != null && Activation.ConsumeStartupToken() is {} token)

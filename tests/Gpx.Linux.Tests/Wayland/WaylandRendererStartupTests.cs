@@ -1,0 +1,126 @@
+using System.Runtime.Versioning;
+using Gpx.Linux.Tests.Wayland;
+using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Wayland.Core;
+using Gpx.Platform.Linux.Wayland.Interop;
+using Gpx.Platform.Linux.Wayland.Windowing;
+using Gpx.Testing;
+
+namespace Gpx.Linux.Tests;
+
+static class WaylandRendererStartupTests
+{
+    sealed class Factory(string name, bool compatible) : IRendererFactory
+    {
+        public string Name => name;
+        public int Attempts { get; private set; }
+        public bool Supports(SurfaceKind kind) => compatible && kind == SurfaceKind.WaylandSurface;
+        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
+        {
+            Attempts++;
+            throw new InvalidOperationException("Test Wayland renderer startup failure");
+        }
+        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
+    }
+
+    public static void Register(TestRegistry tests) => tests.Group("wayland-renderer-startup", group =>
+    {
+        group.Test("rejects d3d11 before creating a surface", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            Reject<PlatformNotSupportedException>("d3d11", "Direct3D11");
+        });
+        group.Test("rejects unregistered factory before creating a surface", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            Reject<InvalidOperationException>("wayland-test-unregistered", "IRendererFactory registered");
+        });
+        group.Test("rejects incompatible factory before creating a surface", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            var factory = new Factory("wayland-test-incompatible", compatible: false);
+            Renderers.Register(factory);
+            Reject<InvalidOperationException>(factory.Name, "does not support WaylandSurface");
+            Assert.Equal(0, factory.Attempts);
+        });
+        group.Test("first configure closes and notifies when explicit factory throws", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            CheckFailingFactory();
+        });
+    });
+
+    [SupportedOSPlatform("linux")]
+    static void Reject<TException>(string renderer, string message) where TException : Exception
+    {
+        WithPlatform(renderer, (server, connection, platform) =>
+        {
+            var error = Assert.Throws<TException>(() => platform.OpenWindow(new()));
+            Assert.True(error.Message.Contains(message, StringComparison.Ordinal), error.Message);
+            Assert.True(platform.LastOpenedPlatformWindow is null);
+            Assert.True(connection.Roundtrip() >= 0);
+            Assert.False(server.ReceivedRequests.Any(request => request.Interface == "wl_compositor"
+                && request.Opcode == WlCompositorOp.CreateSurface));
+        });
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void CheckFailingFactory()
+    {
+        var factory = new Factory("wayland-test-throwing", compatible: true);
+        Renderers.Register(factory);
+        WithPlatform(factory.Name, (server, connection, platform) =>
+        {
+            var window = (WaylandWindow)platform.OpenWindow(new());
+            var surface = window.WlSurfaceHandle;
+            int closes = 0, frames = 0;
+            window.OnClose = () => closes++;
+            window.OnRequestFrame = _ => frames++;
+            Assert.Equal(0, factory.Attempts);
+            Assert.False(window.IsConfigured);
+            Assert.True(ReferenceEquals(window, platform.LastOpenedPlatformWindow));
+            Assert.True(connection.Roundtrip() >= 0);
+            WaylandWindowTests.Configure(server, window, 8, 8);
+            WaylandWindowTests.Configure(server, window, 8, 8);
+            Assert.True(connection.Roundtrip() >= 0);
+            ((LinuxDispatcher)platform.Dispatcher).Drain();
+            Assert.Equal(1, factory.Attempts);
+            Assert.Equal(1, closes, $"configured={window.IsConfigured}, renderer={window.RendererName}, frames={frames}");
+            Assert.Equal(0, frames);
+            Assert.False(window.IsConfigured);
+            Assert.True(window.Disposed);
+            Assert.False(Assert.NotNull(platform.Wayland).IsSurfaceAlive(surface));
+            Assert.True(platform.LastOpenedPlatformWindow is null);
+        });
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void WithPlatform(string renderer, Action<MockWaylandServer, WaylandConnection, LinuxPlatform> test)
+    {
+        string? previous = Environment.GetEnvironmentVariable("GPX_RENDERER");
+        var previousSink = WaylandDispatch.OnException;
+        var dispatchErrors = new List<Exception>();
+        int handles = WaylandDispatch.ActiveHandleCount;
+        using var server = new MockWaylandServer();
+        server.AddGlobal("wl_compositor", 6);
+        server.AddGlobal("wl_shm", 1);
+        server.AddGlobal("xdg_wm_base", 6);
+        server.Start();
+        try
+        {
+            Environment.SetEnvironmentVariable("GPX_RENDERER", renderer);
+            WaylandDispatch.OnException = (_, error) => dispatchErrors.Add(error);
+            using var connection = WaylandConnection.ConnectToFd(server.TakeClientFd());
+            using var platform = LinuxPlatform.CreateWaylandForTesting(connection);
+            test(server, connection, platform);
+            Assert.Equal(0, connection.GetError());
+            Assert.Equal(0, dispatchErrors.Count, string.Join("\n", dispatchErrors));
+        }
+        finally
+        {
+            WaylandDispatch.OnException = previousSink;
+            Environment.SetEnvironmentVariable("GPX_RENDERER", previous);
+        }
+        Assert.Equal(handles, WaylandDispatch.ActiveHandleCount);
+    }
+}
