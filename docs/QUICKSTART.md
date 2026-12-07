@@ -31,7 +31,7 @@ dotnet add CounterApp reference "$GPX_SOURCE/src/Gpx.Platform.Linux/Gpx.Platform
 dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/Gpx.Testing/Gpx.Testing.csproj"
 ```
 
-Give the button and label stable element IDs. The button's accessible name stays `+`. The label's accessible name and its visible text both use the current count.
+Give the button and label stable element IDs. The button's accessible name stays `+`. Use the count label itself for its accessible name. Its `Layout.Text` tells the test which text was laid out for display.
 
 ```sh
 cat > CounterApp/Counter.cs <<'CS'
@@ -40,12 +40,14 @@ using Gpx;
 public sealed class Counter : IRender<Counter>
 {
     int count;
+    StyledText label = new("");
+    public string DisplayedCount => label.Layout.Text;
 
     public IIntoElement Render(Window window, Context<Counter> cx)
     {
-        string text = count.ToString();
+        label = new StyledText(count.ToString());
         return Ui.Div().SizeFull().Flex().FlexCol().ItemsCenter().JustifyCenter()
-            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(text).Child(text))
+            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(label.Text).Child(label))
             .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("+")
                 .Px4().Py2().Child("+")
                 .OnClick(cx.Listener<ClickEvent>((view, _, _, context) =>
@@ -78,12 +80,17 @@ cat > CounterCheck/Program.cs <<'CS'
 using Gpx;
 using Gpx.Testing;
 
-using var ui = UiSession.OpenHeadless<Counter>((_, _) => new Counter(), out _);
-var label = ui.GetByRole(AccessibilityRole.StaticText);
-ui.Expect(label).ToHaveText("0");
+using var ui = UiSession.OpenHeadless<Counter>((_, _) => new Counter(), out var view);
+string before = view.Read(ui.App).DisplayedCount;
 ui.GetByRole(AccessibilityRole.Button, "+").Click();
-ui.Expect(label).ToHaveText("1");
+string after = view.Read(ui.App).DisplayedCount;
+if (before != "0" || after != "1")
+{
+    Console.Error.WriteLine($"Expected 0 then 1; the label displayed '{before}' then '{after}'.");
+    return 1;
+}
 Console.WriteLine("PASS: clicking + changed the label from 0 to 1");
+return 0;
 CS
 dotnet build CounterApp
 dotnet run --project CounterCheck

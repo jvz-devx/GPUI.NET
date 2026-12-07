@@ -16,6 +16,7 @@ public sealed record Reset : IAction;
 public sealed class Counter : IRender<Counter>
 {
     readonly FocusHandle _focus;
+    StyledText _countLabel = new("");
 
     public Counter(Window window, Context<Counter> cx)
     {
@@ -24,6 +25,7 @@ public sealed class Counter : IRender<Counter>
     }
 
     public int Count { get; private set; }
+    public string DisplayedCount => _countLabel.Layout.Text;
 
     public void Add(int delta, Context<Counter> cx)
     {
@@ -33,7 +35,7 @@ public sealed class Counter : IRender<Counter>
 
     public IIntoElement Render(Window window, Context<Counter> cx)
     {
-        string count = Count.ToString();
+        _countLabel = new StyledText(Count.ToString());
         return Ui.Div()
             .Id("counter")
             .KeyContext("Counter")
@@ -46,7 +48,7 @@ public sealed class Counter : IRender<Counter>
             .JustifyCenter().ItemsCenter()
             .Bg(Theme.Background)
             .TextColor(Theme.Text)
-            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(count).Text3xl().Child(count))
+            .Child(Ui.Div().Id("count").Role(AccessibilityRole.StaticText).AriaLabel(_countLabel.Text).Text3xl().Child(_countLabel))
             .Child(Ui.Div().Flex().Gap2()
                 // Probe.Wrap only records the button's bounds so the self-test/unit test can click it; it draws nothing.
                 .Child(Probe.Wrap("decrement", Button("decrement", "−", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(-1, cx)))))

@@ -64,10 +64,12 @@ static void Counter(TestRegistry t) => t.Group("counter", t =>
 
     t.Test("the label re-renders after a state change", () =>
     {
-        using var ui = UiSession.OpenHeadless<Counter>((window, cx) => new Counter(window, cx), out _);
+        using var ui = UiSession.OpenHeadless<Counter>((window, cx) => new Counter(window, cx), out var view);
         var count = ui.GetByRole(AccessibilityRole.StaticText);
+        Assert.Equal("0", view.Read(ui.App).DisplayedCount);
         ui.Expect(count).ToHaveText("0");
         ui.GetByRole(AccessibilityRole.Button, "+").Click();
+        Assert.Equal("1", view.Read(ui.App).DisplayedCount);
         ui.Expect(count).ToHaveText("1");
     });
 });
