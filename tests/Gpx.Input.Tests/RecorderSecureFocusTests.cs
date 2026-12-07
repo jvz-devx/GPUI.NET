@@ -137,6 +137,43 @@ static class RecorderSecureFocusTests
             Assert.True(json.Contains("\"secure\": true", StringComparison.Ordinal), json);
         });
 
+        t.Test("cross-app SetFocusHandle rejects a foreign handle during paint", () =>
+        {
+            using var foreign = TestAppContext.New();
+            var handle = foreign.New<FocusHandle>(ctx => ctx.FocusHandle().TabStop(true)).Read(foreign.App);
+            bool register = false;
+            var (owner, _) = Harness.Open((_, _) => Canvas((_, _, _) => false, (_, _, window, app) =>
+            {
+                if (register) window.SetFocusHandle(handle, app);
+            }).SizeFull());
+            using var lifetime = owner;
+            register = true;
+            Assert.Throws<InvalidOperationException>(() => owner.Draw());
+            Assert.False(owner.Window!.TabOrder.Contains(handle));
+        });
+
+        t.Test("cross-app HandleInput rejects its foreign explicit App", () =>
+        {
+            using var foreign = TestAppContext.New();
+            var pin = new PinHandler();
+            FocusHandle? handle = null;
+            var (owner, _) = Harness.Open((_, ctx) => Div().TrackFocus(handle ??= ctx.FocusHandle()).SizeFull());
+            using var lifetime = owner;
+            var window = owner.Window!;
+            handle!.Focus(window);
+            owner.RunUntilParked();
+            Assert.True(handle.IsFocused(window));
+            Assert.Throws<InvalidOperationException>(() => window.HandleInput(handle, pin, foreign.App));
+        });
+
+        t.Test("cross-app DispatchKeystroke rejects foreign App before dispatch", () =>
+        {
+            using var foreign = TestAppContext.New();
+            var (owner, _) = Harness.Open((_, _) => Div());
+            using var lifetime = owner;
+            Assert.Throws<InvalidOperationException>(() => owner.Window!.DispatchKeystroke(Keystroke.Parse("x"), foreign.App));
+        });
+
         t.Test("secure/a plain field reports IsSecure = false and records verbatim with IncludeText", () =>
         {
             var f = Form.Open(secure: false);

@@ -346,6 +346,8 @@ public sealed partial class Window
     /// <summary>Associates the focus handle with the current dispatch node and inserts it into the tab order.</summary>
     public void SetFocusHandle(FocusHandle handle, App cx)
     {
+        CheckApp(cx);
+        CheckFocusOwner(handle);
         _nextInput.Dispatch.SetFocus(handle);
         _nextInput.TabStops.Insert(handle);
     }
@@ -357,6 +359,7 @@ public sealed partial class Window
     /// Ignored unless the handle is focused. The last registration in a frame wins.</summary>
     public void HandleInput(FocusHandle focusHandle, IElementInputHandler handler, App cx)
     {
+        CheckApp(cx);
         if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root, focusHandle);
     }
 
@@ -647,6 +650,7 @@ public sealed partial class Window
     /// the character goes to the focused text input handler. Returns true if something consumed it.</summary>
     public bool DispatchKeystroke(Keystroke keystroke, App cx)
     {
+        CheckApp(cx);
         var r = DispatchPlatformInput(new KeyDownEvent(keystroke), cx);
         if (!r.Propagate) return true;
         if (keystroke.KeyChar is { Length: > 0 } text && !keystroke.Modifiers.Control && !keystroke.Modifiers.Platform
