@@ -1,0 +1,157 @@
+using System.Runtime.CompilerServices;
+using Gpx.Renderer.Wgpu;
+using Gpx.Renderer.Wgpu.Native;
+using Gpx.Testing;
+
+namespace Gpx.Wgpu.Tests;
+
+static unsafe class NativeLifetimeTests
+{
+    static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
+
+    public static void Register(TestRegistry tests) => tests.Group("native-lifetime", group =>
+    {
+        group.Test("timing shutdown retains slots until worker and callback finish", TimingShutdown);
+        group.Test("renderer closes targets before deferred GPU cleanup", TargetShutdown);
+        group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
+        if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
+            group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
+    });
+
+    static void TimingShutdown()
+    {
+        using var leaveWorker = new ManualResetEventSlim();
+        using var enteredPoll = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        WGPUCallbackInfo registration = default;
+        int releases = 0;
+        var context = new WgpuContext(enteredPoll.Set, () => { Interlocked.Increment(ref releases); released.Set(); }, callback => registration = callback);
+        var renderer = new WgpuRenderer(context, null);
+        renderer.StartTimingWorker(() => leaveWorker.Wait());
+        renderer.MapSlot(0);
+        try
+        {
+            renderer.Dispose();
+            Assert.True(renderer.OwnsTimingSlots, "timing slots freed while worker was still alive");
+            Assert.Equal(0, Volatile.Read(ref releases));
+            var duplicate = new Thread(renderer.Dispose) { IsBackground = true };
+            duplicate.Start();
+            Assert.True(duplicate.Join(Limit), "second disposer waited on the first cleanup");
+            leaveWorker.Set();
+            Assert.True(enteredPoll.Wait(Limit), "cleanup did not get past the worker join");
+            Assert.True(renderer.OwnsTimingSlots, "timing slots freed while callback was still outstanding");
+            Assert.Equal(0, Volatile.Read(ref releases));
+            CompleteMap(registration, WGPUMapAsyncStatus.Aborted);
+            Assert.True(released.Wait(Limit), "cleanup did not release context after callback completion");
+            Assert.False(renderer.OwnsTimingSlots);
+            Assert.Equal(1, Volatile.Read(ref releases));
+        }
+        finally { leaveWorker.Set(); }
+    }
+
+    static void TargetShutdown()
+    {
+        using var enteredPoll = new ManualResetEventSlim();
+        using var finishPoll = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { enteredPoll.Set(); finishPoll.Wait(); }, released.Set);
+        var renderer = new WgpuRenderer(context, new BlockingBackend(() => { }));
+        var store = SurfaceStore(renderer);
+        var entry = new WgpuSurfaceStore.Entry { Size = new IntSize(4, 4) };
+        var id = new SurfaceId(71);
+        using var target = new WgpuSurfaceTarget(renderer, store, id, entry, contextReference: null);
+        entry.Target = target;
+        SurfaceEntries(store).Add(id.Value, entry);
+        using var disposed = new ManualResetEventSlim();
+        var disposer = new Thread(() =>
+        {
+            renderer.Dispose();
+            disposed.Set();
+        }) { IsBackground = true };
+        disposer.Start();
+        try
+        {
+            Assert.True(enteredPoll.Wait(Limit));
+            Assert.True(disposed.Wait(Limit), "Dispose waited for a stalled GPU poll after worker shutdown");
+            Assert.Equal(0, renderer.SurfaceCount, "idle renderer did not dispose its surface store synchronously");
+            Assert.False(target.IsValid);
+            Assert.False(((INativeSurfaceTarget)target).Present(1));
+            Assert.Throws<ObjectDisposedException>(() => _ = target.Texture);
+            Assert.False(released.IsSet, "context released during GPU poll");
+        }
+        finally
+        {
+            finishPoll.Set();
+            disposer.Join(Limit);
+            released.Wait(Limit);
+        }
+    }
+
+    static void ActiveFrameShutdown()
+    {
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { }, released.Set);
+        var renderer = new WgpuRenderer(context, new BlockingBackend(() => { }));
+        context.SimulateDeviceLost();
+        bool releasedInsideFrame = false;
+        bool rejectedNewFrame = false;
+        renderer.FallbackRequested += _ =>
+        {
+            renderer.Dispose();
+            releasedInsideFrame = released.IsSet;
+            try { renderer.Draw(new Scene()); }
+            catch (ObjectDisposedException) { rejectedNewFrame = true; }
+        };
+        renderer.Draw(new Scene());
+        Assert.False(releasedInsideFrame, "reentrant Dispose released GPU resources inside the admitted frame");
+        Assert.True(rejectedNewFrame);
+        Assert.True(released.Wait(Limit));
+    }
+
+    static void BlockingSurfaceShutdown()
+    {
+        using var enteredRelease = new ManualResetEventSlim();
+        using var leaveRelease = new ManualResetEventSlim();
+        using var disposed = new ManualResetEventSlim();
+        var disposer = new Thread(() =>
+        {
+            var renderer = new WgpuRenderer(new WgpuContext(() => { }, () => { }), new BlockingBackend(() =>
+            {
+                enteredRelease.Set();
+                leaveRelease.Wait();
+            }));
+            renderer.Dispose();
+            disposed.Set();
+        }) { IsBackground = true };
+        disposer.Start();
+        try
+        {
+            Assert.True(enteredRelease.Wait(Limit));
+            Assert.False(disposed.Wait(TimeSpan.FromMilliseconds(500)), "Dispose returned during the gated swapchain release");
+        }
+        finally { leaveRelease.Set(); disposer.Join(Limit); }
+        Assert.True(disposed.IsSet, "Dispose did not return after swapchain release completed");
+        Console.WriteLine("    Dispose stayed blocked until the fake swapchain release was unblocked");
+    }
+
+    static void CompleteMap(WGPUCallbackInfo registration, WGPUMapAsyncStatus status)
+    {
+        var callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)registration.Callback;
+        callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_surfaces")]
+    static extern ref WgpuSurfaceStore SurfaceStore(WgpuRenderer renderer);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_entries")]
+    static extern ref Dictionary<ulong, WgpuSurfaceStore.Entry> SurfaceEntries(WgpuSurfaceStore store);
+
+    sealed class BlockingBackend(Action dispose) : ISurfaceBackend
+    {
+        public SurfaceCaps? GetCapabilities(nint adapter) => null;
+        public void Configure(WGPUSurfaceConfiguration* config) => throw new NotSupportedException();
+        public WGPUSurfaceGetCurrentTextureStatus GetCurrentTexture(out nint texture) => throw new NotSupportedException();
+        public WGPUStatus Present() => throw new NotSupportedException();
+        public void Dispose() => dispose();
+    }
+}

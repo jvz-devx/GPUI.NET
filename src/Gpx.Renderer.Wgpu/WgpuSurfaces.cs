@@ -172,7 +172,8 @@ internal sealed unsafe class WgpuSurfaceStore : IDisposable
 
     internal bool Owns(Entry e) { lock (_gate) return OwnsLocked(e); }
 
-    bool OwnsLocked(Entry e) => !_disposed && e.Target is not null && _entries.TryGetValue(e.Target.Id.Value, out var cur) && ReferenceEquals(cur, e);
+    bool OwnsLocked(Entry e) => !_disposed && e.Target is { OwnerDisposed: false } target &&
+        _entries.TryGetValue(target.Id.Value, out var cur) && ReferenceEquals(cur, e);
 
     public void Destroy(SurfaceId id)
     {
@@ -273,11 +274,19 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     volatile bool _valid = true;
 
     internal WgpuSurfaceTarget(WgpuRenderer owner, WgpuSurfaceStore store, SurfaceId id, WgpuSurfaceStore.Entry entry)
+        : this(owner, store, id, entry, AcquireContext(owner)) { }
+
+    internal WgpuSurfaceTarget(WgpuRenderer owner, WgpuSurfaceStore store, SurfaceId id, WgpuSurfaceStore.Entry entry, WgpuContext? contextReference)
     {
         _owner = owner; _store = store; Id = id; _entry = entry; Size = entry.Size;
+        _ctxRef = contextReference;
+    }
+
+    static WgpuContext AcquireContext(WgpuRenderer owner)
+    {
         var ctx = WgpuContext.Acquire();
         if (!ReferenceEquals(ctx, owner.Context)) { ctx.Release(); throw new InvalidOperationException("renderer context is not the shared wgpu context"); }
-        _ctxRef = ctx;
+        return ctx;
     }
 
     /// <summary>The surface id this target renders for (the id SurfaceSprite primitives reference).</summary>
@@ -294,7 +303,8 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     /// <summary>The texture format name ("RGBA8Unorm"); content is premultiplied alpha.</summary>
     public string FormatName => "RGBA8Unorm";
     /// <summary>False once disposed, destroyed through ISurfaceHost.DestroySurface, the renderer was disposed or the device was lost.</summary>
-    public bool IsValid => _valid && !_owner.Context.DeviceLost;
+    public bool IsValid => _valid && !OwnerDisposed && !_owner.Context.DeviceLost;
+    internal bool OwnerDisposed => _owner.IsDisposed;
     /// <summary>The last generation passed to <see cref="Present"/> (0 = none yet).</summary>
     public ulong PresentedGeneration { get { lock (_entry) return _entry.HasContent ? _entry.Generation : 0; } }
     /// <summary>WGPUDevice to render with (the renderer's; do not release). Throws once the target is invalid.</summary>

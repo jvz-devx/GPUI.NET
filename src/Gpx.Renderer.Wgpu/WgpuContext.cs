@@ -24,6 +24,23 @@ public sealed unsafe class WgpuContext
     static readonly object s_lock = new();
     static readonly ConcurrentQueue<string> s_errors = new();
     static bool s_logInstalled;
+    readonly Action? _pollOverride;
+    readonly Action? _releaseOverride;
+    readonly Action<WGPUCallbackInfo>? _mapOverride;
+
+    internal WgpuContext(Action poll, Action release, Action<WGPUCallbackInfo>? map = null)
+    {
+        Info = new RendererInfo("wgpu", "None", "", "Unknown", true, "");
+        _pollOverride = poll;
+        _releaseOverride = release;
+        _mapOverride = map;
+    }
+
+    internal void MapRead(nint buffer, nuint size, WGPUCallbackInfo callback)
+    {
+        if (_mapOverride is { } map) map(callback);
+        else wgpuBufferMapAsync(buffer, Usage.MapRead, 0, size, callback);
+    }
 
     /// <summary>WGPUInstance handle (owned by the context; do not release).</summary>
     public nint Instance { get; private set; }
@@ -107,6 +124,7 @@ public sealed unsafe class WgpuContext
     /// <summary>Drops a reference; the last one destroys every wgpu object of the context.</summary>
     public void Release()
     {
+        if (_releaseOverride is { } release) { release(); return; }
         lock (s_lock)
         {
             if (s_refs <= 0 || s_shared != this) return;
@@ -562,7 +580,17 @@ public sealed unsafe class WgpuContext
 
     /// <summary>wgpuDevicePoll(wait) unless the device was reported lost: wgpu-native panics (aborts the process) when the poll returns
     /// an error, which a lost device can produce (lane WG1). Waiting for a lost device is pointless anyway.</summary>
-    internal void PollWait() { if (Device != 0 && !DeviceLost) wgpuDevicePoll(Device, 1, null); }
+    internal void PollWait()
+    {
+        if (_pollOverride is { } poll) poll();
+        else if (Device != 0 && !DeviceLost) wgpuDevicePoll(Device, 1, null);
+    }
+
+    internal void ProcessPendingEvents()
+    {
+        if (Device != 0 && !DeviceLost) wgpuDevicePoll(Device, 0, null);
+        if (Instance != 0) wgpuInstanceProcessEvents(Instance);
+    }
 
     /// <summary>wgpu's internal object registry counts (wgpu.h wgpuGenerateReport), for leak tests.</summary>
     internal WGPUGlobalReport Report()

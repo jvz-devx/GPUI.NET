@@ -59,6 +59,7 @@ public sealed unsafe partial class WgpuRenderer
         public int Presented;
         public int WorkDone;       // written by the queue work-done callback
         public uint WorkStatus;
+        public int PendingCallbacks;
         public long Frame;
         public double CpuMs;
         public ulong SubmitNs, PresentNs;
@@ -129,11 +130,19 @@ public sealed unsafe partial class WgpuRenderer
             var bd = new WGPUBufferDescriptor { Label = WGPUStringView.Null, Usage = Usage.BufferMapRead | Usage.BufferCopyDst, Size = 16 };
             _readBuffers[i] = wgpuDeviceCreateBuffer(_ctx.Device, &bd);
         }
+        StartTimingWorker(TimingLoop);
+    }
+
+    internal void StartTimingWorker(ThreadStart run)
+    {
         _slots = (TimingSlot*)NativeMemory.AllocZeroed((nuint)(sizeof(TimingSlot) * TimingSlots));
         _timingSignal = new SemaphoreSlim(0);
-        _timingThread = new Thread(TimingLoop) { IsBackground = true, Name = "gpx-wgpu-timing" };
-        _timingThread.Start();
+        var worker = new Thread(run) { IsBackground = true, Name = "gpx-wgpu-timing" };
+        worker.Start();
+        _timingThread = worker;
     }
+
+    internal bool OwnsTimingSlots => _slots != null;
 
     /// <summary>Reserves a timing slot for the next frame; -1 without timestamps, or if all slots stay busy for 100 ms.</summary>
     int BeginTiming()
@@ -160,15 +169,17 @@ public sealed unsafe partial class WgpuRenderer
     /// <summary>Appends the resolve + copy of the slot's two timestamps to the frame's encoder (after the render pass).</summary>
     static readonly bool s_lateResolve = Environment.GetEnvironmentVariable("GPX_WGPU_TS_RESOLVE") != "inline";
 
-    void MapSlot(int slot)
+    internal void MapSlot(int slot)
     {
+        var state = &_slots[slot];
         var cb = new WGPUCallbackInfo
         {
             Mode = WGPUCallbackMode.AllowSpontaneous,
             Callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)&OnTimingMapped,
-            Userdata1 = &_slots[slot],
+            Userdata1 = state,
         };
-        wgpuBufferMapAsync(_readBuffers[slot], Usage.MapRead, 0, 16, cb);
+        Interlocked.Increment(ref state->PendingCallbacks);
+        _ctx.MapRead(_readBuffers[slot], 16, cb);
     }
 
     /// <summary>Timing thread, after the frame's GPU work completed: resolve the slot's two timestamps in their own submission.
@@ -198,6 +209,7 @@ public sealed unsafe partial class WgpuRenderer
         var s = (TimingSlot*)ud1;
         s->WorkStatus = (uint)status;
         Volatile.Write(ref s->WorkDone, 1);
+        Interlocked.Decrement(ref s->PendingCallbacks);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -206,6 +218,7 @@ public sealed unsafe partial class WgpuRenderer
         var s = (TimingSlot*)ud1;
         s->MapStatus = (uint)status;
         Volatile.Write(ref s->MapDone, 1);
+        Interlocked.Decrement(ref s->PendingCallbacks);
     }
 
     /// <summary>After submit (and present): records the frame. Timed frames map their slot and wake the timing thread;
@@ -232,6 +245,7 @@ public sealed unsafe partial class WgpuRenderer
                 Callback = (delegate* unmanaged[Cdecl]<WGPUQueueWorkDoneStatus, WGPUStringView, void*, void*, void>)&OnTimingWorkDone,
                 Userdata1 = s,
             };
+            Interlocked.Increment(ref s->PendingCallbacks);
             wgpuQueueOnSubmittedWorkDone(_ctx.Queue, wcb);
         }
         else MapSlot(slot);
@@ -319,15 +333,27 @@ public sealed unsafe partial class WgpuRenderer
 
     static ulong ToNs(long timestamp) => Stopwatch.Frequency == 1_000_000_000 ? (ulong)timestamp : (ulong)(timestamp * (1e9 / Stopwatch.Frequency));
 
-    void DisposeTiming()
+    void StopTimingWorker()
     {
         if (_timingThread is { } th)
         {
             _timingStop = true;
             _timingSignal!.Release();
-            if (!th.Join(6000)) Console.Error.WriteLine("[gpx] wgpu timing thread did not stop");
+            th.Join();
             _timingThread = null;
         }
+    }
+
+    bool TimingCallbacksDrained()
+    {
+        if (_slots != null)
+            for (int i = 0; i < TimingSlots; i++)
+                if (Volatile.Read(ref _slots[i].PendingCallbacks) != 0) return false;
+        return true;
+    }
+
+    void ReleaseTimingResources()
+    {
         for (int i = 0; i < TimingSlots; i++)
             if (_readBuffers[i] != 0) { wgpuBufferDestroy(_readBuffers[i]); wgpuBufferRelease(_readBuffers[i]); _readBuffers[i] = 0; }
         if (_resolveBuffer != 0) { wgpuBufferDestroy(_resolveBuffer); wgpuBufferRelease(_resolveBuffer); _resolveBuffer = 0; }
@@ -336,8 +362,6 @@ public sealed unsafe partial class WgpuRenderer
         if (_querySet != 0) { wgpuQuerySetRelease(_querySet); _querySet = 0; }
         if (_slots != null)
         {
-            // Any map callback still pending fires (aborted) during this poll, before the slot memory goes away.
-            if (_ctx.Device != 0) { _ctx.PollWait(); wgpuInstanceProcessEvents(_ctx.Instance); }
             NativeMemory.Free(_slots);
             _slots = null;
         }

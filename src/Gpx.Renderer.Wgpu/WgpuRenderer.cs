@@ -21,6 +21,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     readonly WgpuAtlas _atlas;
     readonly bool _offscreen;
     readonly PlatformSurface _platformSurface;
+    readonly Thread? _windowThread;
     ISurfaceBackend? _backend;                // native surface (or a test fake); null offscreen
     WGPUTextureFormat _surfaceFormat, _viewFormat;
     WGPUCompositeAlphaMode _alphaMode;
@@ -37,7 +38,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     PrimitiveBatch[] _batches = new PrimitiveBatch[64];
     int _batchCount;
     Rgba _clear = Rgba.White;
-    bool _hasFrame, _disposed, _capturing;
+    bool _hasFrame, _capturing;
     long _frames;
     static int s_firstPresentLogged;
     static long s_frameCounter;
@@ -85,12 +86,16 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// <inheritdoc/>
     public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var operation = EnterOperation();
         _surfaces.Upload(id, generation, size, rgba);
     }
 
     /// <inheritdoc/>
-    public void DestroySurface(SurfaceId id) { if (!_disposed) _surfaces.Destroy(id); }
+    public void DestroySurface(SurfaceId id)
+    {
+        using var operation = TryEnterOperation();
+        if (operation.Acquired) _surfaces.Destroy(id);
+    }
 
     /// <summary>
     /// Creates a host-owned texture for <paramref name="id"/> that the app renders into with wgpu on this renderer's device
@@ -99,7 +104,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// </summary>
     public WgpuSurfaceTarget CreateSurfaceTarget(SurfaceId id, IntSize devicePixels)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var operation = EnterOperation();
         return _surfaces.CreateTarget(this, id, devicePixels, replace: false);
     }
 
@@ -107,7 +112,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// target for the same id. Null when the renderer is disposed, the device was lost or the size is empty.</summary>
     INativeSurfaceTarget? INativeSurfaceHost.CreateNativeTarget(SurfaceId id, IntSize size)
     {
-        if (_disposed || _ctx.DeviceLost || size.Width <= 0 || size.Height <= 0) return null;
+        using var operation = TryEnterOperation();
+        if (!operation.Acquired || _ctx.DeviceLost || size.Width <= 0 || size.Height <= 0) return null;
         try { return _surfaces.CreateTarget(this, id, size, replace: true); }
         catch (InvalidOperationException) { return null; }
     }
@@ -116,6 +122,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     {
         _offscreen = offscreen;
         _platformSurface = surface;
+        _windowThread = surface.Kind == SurfaceKind.None ? null : Thread.CurrentThread;
         _scale = scale <= 0 ? 1 : scale;
         _ctx = WgpuContext.Acquire();
         try
@@ -155,6 +162,15 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// native window and without ever reaching wgpu-native's aborting configure.</summary>
     internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
         => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
+
+    internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend)
+    {
+        _ctx = context;
+        _backend = backend;
+        _offscreen = backend is null;
+        _atlas = new WgpuAtlas(context);
+        _surfaces = new WgpuSurfaceStore(context);
+    }
 
     // --------------------------------------------------------------------------------------------- surface setup
     nint CreateSurface(PlatformSurface s)
@@ -211,6 +227,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// <inheritdoc/>
     public void RequestTransparency(bool transparent)
     {
+        using var operation = TryEnterOperation(windowOperation: true);
+        if (!operation.Acquired) return;
         if (_platformSurface.Kind != SurfaceKind.WaylandSurface || _waylandAlpha == transparent) return;
         _waylandAlpha = transparent;
         _alphaSelectionDirty = true;
@@ -262,7 +280,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// The next present after a size change waits for the GPU so a live resize shows the new size (docs/WGPU.md section 5).</summary>
     public void Resize(IntSize devicePixels, float scaleFactor)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var operation = EnterOperation(windowOperation: true);
         if (scaleFactor > 0) _scale = scaleFactor;
         var size = new IntSize(Math.Max(1, devicePixels.Width), Math.Max(1, devicePixels.Height));
         int max = (int)_ctx.Limits.MaxTextureDimension2D;
@@ -300,8 +318,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// is occluded). Not thread-safe: call from one thread per renderer (the window's main thread).</summary>
     public void Draw(Scene scene)
     {
+        using var operation = EnterOperation(windowOperation: true);
         LastDrawPresented = false;
-        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_ctx.DeviceLost)
         {
             // A lost device never presents again in this renderer (docs/WGPU.md section 10): ask the window to fall back now.
@@ -328,7 +346,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         if (!AcquireSurfaceTexture(out var tex))
         {
+            if (IsDisposed) return;
             RequestFallbackIfBlocked(immediately: false);
+            if (IsDisposed) return;
             // No surface texture (wgpu reports Occluded until the window server says the window is visible, ~100 ms after it
             // opens, or while it is covered). Keep the frame and present it later from a main-run-loop timer, so a window whose app
             // requests no further frames does not stay blank.
@@ -422,7 +442,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
 
     void RetryPresent()
     {
-        if (_disposed || !_pendingPresent || _ctx.DeviceLost || _backend is null) { StopRetry(); return; }
+        using var operation = TryEnterOperation(windowOperation: true);
+        if (!operation.Acquired) return;
+        if (!_pendingPresent || _ctx.DeviceLost || _backend is null) { StopRetry(); return; }
         _retryTicks++;
         bool ok;
         nint tex;
@@ -431,6 +453,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         finally { _retrying = false; }
         if (!ok)
         {
+            if (IsDisposed) return;
             // Still occluded: after ~1 s of 60 Hz attempts, poll every 250 ms (each attempt returns immediately).
             if (_retryTicks >= 60) CF.CFRunLoopTimerSetNextFireDate(_retryTimer, CF.CFAbsoluteTimeGetCurrent() + RetrySlowInterval);
             if ((s_diag || s_traceStartup) && (_retryTicks == 1 || _retryTicks == 60 || _retryTicks % 240 == 0))
@@ -459,7 +482,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// (<see cref="CapturesSwapchainTexture"/>), otherwise re-rendered offscreen. Null before the first Draw. Blocks on the GPU.</summary>
     public RgbaImage? Capture()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var operation = EnterOperation(windowOperation: true);
         if (!_hasFrame) return null;
         _capturing = true;
         try
@@ -489,6 +512,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             wgpuTextureRelease(tex);
             return img;
         }
+        if (IsDisposed) return null;
         var d = new WGPUTextureDescriptor
         {
             Label = WGPUStringView.Null, Usage = Usage.TextureRenderAttachment | Usage.TextureCopySrc, Dimension = WGPUTextureDimension.D2,
@@ -831,15 +855,8 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         if (_target != 0) { wgpuTextureDestroy(_target); wgpuTextureRelease(_target); _target = 0; }
     }
 
-    /// <summary>Releases GPU objects in dependency order: wait for the GPU, bind groups, buffers, targets, surface, atlas, then
-    /// the shared context reference (the last reference destroys pipelines, layouts, device, adapter and instance).</summary>
-    public void Dispose()
+    void ReleaseFrameResources()
     {
-        if (_disposed) return;
-        _disposed = true;
-        if (_ctx is null) return;
-        _ctx.WaitIdle();
-        DisposeTiming();
         DisposePaths();
         for (int k = 0; k < _kinds.Length; k++)
         {
@@ -849,13 +866,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             kb.Capacity = 0;
         }
         if (_uniform != 0) { wgpuBufferDestroy(_uniform); wgpuBufferRelease(_uniform); _uniform = 0; }
-        _surfaces?.Dispose();
         ReleaseTarget();
-        _backend?.Dispose();
-        _backend = null; _configured = false;
-        StopRetry();
         _atlas?.Dispose();
-        _ctx.WaitIdle();
-        _ctx.Release();
     }
 }

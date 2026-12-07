@@ -61,12 +61,14 @@ public sealed unsafe partial class WgpuRenderer
     /// <summary>Gate steps 1 and 2: device and platform precondition. False (and blocked) when presenting is not allowed now.</summary>
     bool CheckPresentAllowed()
     {
+        if (IsDisposed) return false;
         if (_ctx.DeviceLost) { Block(DeviceLostReason); return false; }
         if (PresentPrecondition is { } check)
         {
             string? why;
             try { why = check(); }
             catch (Exception e) { why = $"present precondition threw {e.GetType().Name}: {e.Message}"; }
+            if (IsDisposed) return false;
             if (why is not null) { Block(why); return false; }
         }
         return true;
