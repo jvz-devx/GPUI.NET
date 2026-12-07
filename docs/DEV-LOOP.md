@@ -88,7 +88,7 @@ time, `-m:4`), because this Mac is shared. `GPX_AGENT=<name>` labels your lock r
 `--wgpu on|off` on publish/package builds with or without the wgpu-native static library (MSBuild property `GpxWgpu`, name
 overridable with `GPX_WGPU_MSBUILD_PROP`; output dirs `-wgpu` / `-nowgpu`). At run time `GPX_RENDERER=metal|wgpu` (and `cg`
 for the CoreGraphics fallback) picks the renderer; `./gx doctor` and every benchmark record what actually ran (`GPX_DIAG` line).
-wgpu (agent W) is the default renderer when wgpu-native is present (`native/wgpu/fetch.sh`); without it the build is Metal-only.
+wgpu is the default renderer when wgpu-native is present (`native/wgpu/fetch.sh`); without it the build is Metal-only.
 
 ## Hot reload (`./gx dev`)
 
@@ -239,7 +239,7 @@ byte for byte the committed fixture `dialog-focus-restore.json`, and that fixtur
 final focus and the same inspector model. One thing the inspector cannot hide: the OS counts a pick click like any click, so an app
 click on the same spot right after a pick click arrives (and is recorded) as a double click.
 
-Verification (agent E, all under the lock):
+Inspector verification:
 - `tests/Gpx.DevTools.Tests`: headless; checks model rows, pick and selection, the hotkey, the overlay pixels and panel placement.
 - `bench/devtools/selftest-mac.sh`: runs the Debug DevLoopApp with input injected as real NSEvents. It checks the highlight pixels on all
   four edges and writes `results/dx/devtools-selftest-<stamp>/`.
