@@ -92,11 +92,12 @@ case "$cmd" in
   build) need_mac; cd "$ROOT"; exec "$DOTNET" build Gpx.slnx -c Debug "$@" ;;
   test)
     export GPX_NO_ACTIVATE="${GPX_NO_ACTIVATE:-1}" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-test-$$}"
+    caller="$(pwd -P)"; cd "$ROOT"
     if [[ $# -gt 0 && "$1" != -* ]]; then
-      cd "$ROOT"; exec "$DOTNET" run --file scripts/gx.cs -- run-suite "$@"
+      suite="$1"; shift
+      exec "$DOTNET" run --file scripts/gx.cs -- wrapper-test "$caller" --suite "$suite" -- "$@"
     fi
     # Same driver as ./gx test, but keeping the overridable defaults above; relative paths resolve from the caller.
-    caller="$(pwd -P)"; cd "$ROOT"
     GPX_BACKGROUND=1 exec "$DOTNET" run --file scripts/gx.cs -- wrapper-test "$caller" "$@" ;;
   run)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
