@@ -47,6 +47,9 @@ Windows passed native Open and Save acceptance and cancellation in JIT and Nativ
 
 Start with [Your first counter](docs/QUICKSTART.md#your-first-counter): create a Linux app in an empty directory and test a click without opening a window or fetching a GPU library.
 
+On Linux x64 with Nix flakes enabled, run `nix develop` at the checkout root.
+It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, without downloading a GPU renderer.
+
 From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
 
 Build the Linux launchers, test projects and their libraries with `dotnet build scripts/gx/linux.slnf`. Run `dotnet run --project examples/CounterTests` for a headless check. The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
