@@ -139,36 +139,29 @@ static class Snapshot
 }
 
 /// <summary>
-/// Known gaps: tests for upstream behavior Gpx does not have yet. Each names the issue file that requests it. They run
-/// at registration; a passing gap test is a normal PASS (the gap closed), a failing one is SKIP "KNOWN GAP". With
-/// GPX_STYLE_STRICT=1 they are plain tests (fail when the gap is open).
+/// Style cases tagged with an issue run as ordinary tests unless they name an exact expected assertion failure.
+/// GPX_STYLE_STRICT=1 also reports explicitly quarantined assertions as failures.
 /// </summary>
 static class Gaps
 {
-    static bool _strict, _list;
-    static string? _filter;
-    public static readonly List<(string Name, string Issue, string Error)> Open = new();
+    static bool _strict;
 
-    public static void Configure(string[] args)
+    public static void Configure(string[] _) => _strict = Environment.GetEnvironmentVariable("GPX_STYLE_STRICT") == "1";
+
+    public static void Gap(this TestRegistry tests, string name, string issue, Action body, string? expectedFailure = null)
     {
-        _strict = Environment.GetEnvironmentVariable("GPX_STYLE_STRICT") == "1";
-        for (int i = 0; i < args.Length; i++)
+        if (_strict || expectedFailure is null)
         {
-            if (args[i] == "--list") _list = true;
-            else if (args[i] == "--filter" && i + 1 < args.Length) _filter = args[i + 1];
+            tests.Test(name, body);
+            return;
         }
-    }
 
-    public static void Gap(this TestRegistry t, string name, string issue, Action body)
-    {
-        if (_strict || _list) { t.Test(name, body); return; }
-        // Evaluate now; the registry decides pass/skip from the outcome. Respect --filter by name suffix match.
-        if (_filter is not null && !name.Contains(_filter, StringComparison.OrdinalIgnoreCase) && !issue.Contains(_filter, StringComparison.OrdinalIgnoreCase))
-        { t.Test(name, body); return; }
-        string? error = null;
-        try { body(); } catch (Exception e) { error = e is AssertionException ? e.Message : e.GetType().Name + ": " + e.Message; }
-        if (error is null) t.Test(name, () => { });
-        else { Open.Add((name, issue, error)); t.Skip(name, $"KNOWN GAP ({issue}): {error.Replace('\n', ' ')}"); }
+        tests.Test(name, () =>
+        {
+            try { body(); }
+            catch (AssertionException error) when (error.Message == expectedFailure)
+            { throw new TestSkippedException($"KNOWN GAP ({issue}): {error.Message.Replace('\n', ' ')}"); }
+        });
     }
 
     public static void CheckPixels(string issue, Func<RgbaImage> capture, Action<RgbaImage> check)
