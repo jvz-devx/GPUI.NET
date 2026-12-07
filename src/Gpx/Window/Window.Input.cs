@@ -126,8 +126,8 @@ public sealed partial class Window
     internal void InputEndFrame()
     {
         var cx = _core.Root;
-        if (!_overlaysPainted) { PaintActiveDrag(cx); PaintTooltip(cx); }
-        _overlaysPainted = false;
+        PaintActiveDrag(cx);
+        PaintTooltip(cx);
         _groupHitboxes.Clear();
         var prevPath = FocusPathOf(_renderedInput);
         _nextInput.WindowActive = _windowActive;
@@ -184,18 +184,6 @@ public sealed partial class Window
         var el = drag.View.IntoElement();
         el.PrepaintAsRoot(_mousePosition - drag.CursorOffset, AvailableSize.Definite(ViewportSize), this, cx);
         el.Paint(this, cx);
-    }
-
-    bool _overlaysPainted;
-
-    /// <summary>Paints input overlays (drag preview, tooltip) above the root. B's Draw calls this right after the root's Paint,
-    /// so overlay element state lands in the same frame; if it is not called, InputEndFrame paints them as a fallback.</summary>
-    internal void InputPaintOverlays()
-    {
-        var cx = _core.Root;
-        PaintActiveDrag(cx);
-        PaintTooltip(cx);
-        _overlaysPainted = true;
     }
 
     // ---------------------------------------------------------------- inspector data (DX10)

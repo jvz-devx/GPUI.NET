@@ -1,5 +1,6 @@
 using Gpx.Headless;
 using Gpx.Testing;
+using System.Reflection;
 
 namespace Gpx.Core.Tests;
 
@@ -13,6 +14,13 @@ static class OverlayTests
 
     public static void Register(TestRegistry t) => t.Group("overlays", t =>
     {
+        t.Test("input overlays have no alternate frame hook", () =>
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+            Assert.True(typeof(Window).GetMethod("InputPaintOverlays", members) is null, "obsolete overlay hook still exists");
+            Assert.True(typeof(Window).GetField("_overlaysPainted", members) is null, "obsolete overlay flag still exists");
+        });
+
         t.Test("deferred child keeps its layout position but paints after later siblings", () =>
         {
             var (cx, h) = H.Window((v, w, c) => Ui.Div().Size(400).FlexCol().Children(
