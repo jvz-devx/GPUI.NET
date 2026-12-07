@@ -79,6 +79,20 @@ public static class TestKitSelfTests
                 Assert.True(diagnostic.ToString().Contains(invalid[0]), diagnostic.ToString());
             });
         }
+        t.Test("all selected tests skipped returns exit 4", () =>
+        {
+            using var output = new StringWriter();
+            var previous = Console.Out;
+            try
+            {
+                Assert.Equal(4, TestRunner.Run("skip probe", [], registry =>
+                {
+                    registry.Skip("registered skip", "unavailable");
+                    registry.Test("runtime skip", () => throw new TestSkippedException("unavailable"));
+                }));
+            }
+            finally { Console.SetOut(previous); }
+        });
         t.Test("valid selection runs only the exact allowlisted id", () =>
         {
             var file = Path.GetTempFileName();

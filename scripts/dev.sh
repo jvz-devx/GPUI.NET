@@ -21,6 +21,7 @@ usage: scripts/dev.sh <command> [args]
   build                        dotnet build Gpx.slnx (Debug)
   test [Suite [runner args]]   run a catalog suite, passing through e.g. --real-window --list or --results FILE
                                without a suite: --group portable|desktop|soak, --list-suites, --results-dir DIR
+                               invalid arguments exit 2; an all-skipped run exits 4
   run <Example> [-- args]      dotnet run an example (Debug, JIT), e.g. scripts/dev.sh run Workbench
   watch <Example> [watch options]
                                dotnet watch an example (Debug, JIT): saved C# edits are applied to the running app (Hot Reload)

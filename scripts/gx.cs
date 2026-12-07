@@ -33,9 +33,11 @@ internal static class DevLoop
             {
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
                     ?? throw new ArgumentException($"Suite '{args[1]}' is not available on {Host}. Use --list-suites to see each group.");
-                var build = await Execute(TestBuild(entry.Project, entry.BuildProperties(args[2..])), capture: true, captureErrors: true);
+                string[] runner = args[2..];
+                ValidateRunnerArguments(runner, [entry]);
+                var build = await Execute(TestBuild(entry.Project, entry.BuildProperties(runner)), capture: true, captureErrors: true);
                 Console.Error.Write(build.Output);
-                return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, args[2..]), timeout: TestTimeout())).Code;
+                return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, runner), timeout: TestTimeout())).Code;
             }
             bool wrapper = command == "wrapper-test";
             // scripts/gx/test.sh passes the caller's directory first, so runner file arguments resolve from there.
@@ -67,21 +69,17 @@ internal static class DevLoop
                 {
                     string option = args[i];
                     runnerArgs.Add(option);
-                    if (option == "--list") list = true;
-                    if (option is ("--results" or "--filter" or "--only") && i + 1 < args.Length)
+                    if (RunnerOptionTakesValue(option))
                     {
-                        string value = args[++i];
-                        if (option != "--filter" && !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal))
-                            value = Path.GetFullPath(value, caller);
+                        string value = OptionValue(args, ref i);
+                        if (option != "--filter") value = Path.GetFullPath(value, caller);
                         runnerArgs.Add(value);
                         if (option == "--results") runnerResults = value;
-                        if (option == "--filter") filter = value;
                     }
                     continue;
                 }
                 if (!seen.Add(args[i])) throw new ArgumentException($"Repeated option {args[i]}.");
-                string Value() => ++i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal)
-                    ? args[i] : throw new ArgumentException($"Missing value for {args[i - 1]}.");
+                string Value() => OptionValue(args, ref i);
                 switch (command, args[i])
                 {
                     case ("test", "--suite"): suite = Value(); break;
@@ -119,6 +117,7 @@ internal static class DevLoop
                     foreach (var entry in suites) Console.WriteLine(entry.Name);
                     return 0;
                 }
+                if (wrapper) (list, filter) = ValidateRunnerArguments(runnerArgs, suites);
             }
             // The disk preflight guards the direct driver. The ./gx test wrapper never had it, so it skips the check.
             int diskGateGiB = 30;
@@ -215,22 +214,17 @@ internal static class DevLoop
                     string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
                     await File.WriteAllTextAsync(log, outcome.Output);
                     if (wrapper && list) await File.WriteAllTextAsync(Path.Combine(dir, name + ".log"), outcome.Output);
-                    if (rc is 0 or 1 or 3 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
+                    if (rc is 0 or 1 or 3 or 4 && runnerResults != null && runnerResults != json && File.Exists(runnerResults)) File.Copy(runnerResults, json);
                     summary = outcome.Output.Split('\n').LastOrDefault(line => line.StartsWith("== "))?.TrimEnd() ?? "";
                     if (list) Console.Write(outcome.Output);
                     else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                     Console.WriteLine($"{name}: exit {rc}, {log}");
                     if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 }
-                string status = build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : rc == 124 ? "timeout" : rc == 3 && filter != null ? "no_matches" : "fail";
-                if (status == "pass" && !list)
+                string status = build.Code != 0 ? "build_failed" : rc switch
                 {
-                    using var report = JsonDocument.Parse(File.ReadAllText(json));
-                    var entries = report.RootElement;
-                    status = entries.EnumerateArray().Any(entry => entry.GetProperty("status").GetString() == "pass") ? "pass"
-                        : entries.GetArrayLength() > 0 && entries.EnumerateArray().All(entry => entry.GetProperty("status").GetString() == "skip") ? "skipped"
-                        : "fail";
-                }
+                    0 => "pass", 2 => "invalid", 3 when filter != null => "no_matches", 4 => "skipped", 124 => "timeout", _ => "fail"
+                };
                 summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
             }
             string overall = summaries.Any(result => result.Status is not ("pass" or "skipped" or "no_matches")) ? "fail"
@@ -241,7 +235,7 @@ internal static class DevLoop
             if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
             await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, overall, ok, list, summaries), SummaryJson.Default.TestSummary));
             Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : overall.ToUpperInvariant())})");
-            return ok ? 0 : overall == "skipped" ? 4 : 1;
+            return ok ? 0 : overall == "skipped" ? 4 : summaries.Any(result => result.Status == "invalid") ? 2 : 1;
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
     }
@@ -258,6 +252,42 @@ internal static class DevLoop
         var orphans = Directory.GetFiles("api", "*.txt").Select(Path.GetFileNameWithoutExtension).Except(names).ToArray();
         if (orphans.Length != 0) throw new InvalidDataException($"API baselines without a project: {string.Join(", ", orphans)}.");
         return (await Execute([AssemblyPath("GpxApiTool"), "check", "--baselines", "api", "--report", Path.Combine(Artifacts, "pr-check"), .. names.Select(AssemblyPath)])).Code;
+    }
+
+    static string OptionValue(IReadOnlyList<string> args, ref int index)
+    {
+        string option = args[index++];
+        if (index >= args.Count || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
+            throw new ArgumentException($"Missing value for {option}.");
+        return args[index];
+    }
+
+    static bool RunnerOptionTakesValue(string option) => option is "--filter" or "--only" or "--results" or "--env-json" or "--evidence";
+
+    static (bool List, string? Filter) ValidateRunnerArguments(IReadOnlyList<string> args, Suite[] suites)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? only = null, filter = null;
+        for (int index = 0; index < args.Count; index++)
+        {
+            string option = args[index];
+            if (!seen.Add(option)) throw new ArgumentException($"Repeated option {option}.");
+            switch (option)
+            {
+                case "--list": break;
+                case "--filter": filter = OptionValue(args, ref index); break;
+                case "--only": only = OptionValue(args, ref index); break;
+                case "--results": _ = OptionValue(args, ref index); break;
+                case "--real-window" when suites.All(entry => entry.Name == "Gpx.Testing.Validation"): break;
+                case "--env-json" when suites.All(entry => entry.Name is "Gpx.Linux.Tests" or "Gpx.Windows.Tests"):
+                case "--evidence" when suites.All(entry => entry.Name == "Gpx.Windows.Tests"):
+                    _ = OptionValue(args, ref index); break;
+                default: throw new ArgumentException($"Unknown runner option '{option}' for the selected suites.");
+            }
+        }
+        if (only != null && (suites.Length != 1 || filter != null || !File.Exists(only)))
+            throw new ArgumentException("--only needs one suite and an existing allowlist. It cannot be combined with --filter.");
+        return (seen.Contains("--list"), filter);
     }
 
     static int TestSetting(string key, int fallback, int minimum) => Environment.GetEnvironmentVariable(key) switch

@@ -128,7 +128,7 @@ public static class TestRunner
             Console.Error.WriteLine(filter is null ? $"{suiteName}: no tests registered" : $"{suiteName}: no tests match --filter '{filter}'");
             return 3;
         }
-        return fail == 0 ? 0 : 1;
+        return fail != 0 ? 1 : !list && pass == 0 ? 4 : 0;
     }
     /// <summary>Resolves an --only allowlist (one exact test id per line; blank lines and lines starting with '#' are ignored; ids are
     /// compared ordinally, whole line, after trimming the line end only). Fails closed: returns null and lists every problem when an id is
