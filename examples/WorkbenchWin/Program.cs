@@ -1,6 +1,5 @@
 // Windows entry point of the Workbench sample (lane W3; launcher from the settled Windows lead "lane2" plus WV1's [STAThread] and
-// WorkbenchKeys, provenance in coord/status/W3.md). Mirrors examples/Workbench/Program.cs with WindowsPlatform instead of MacPlatform:
-// the same shared view/state sources and key bindings (WorkbenchKeys: "secondary-" = ctrl on Windows).
+// WorkbenchKeys, provenance in coord/status/W3.md). Uses the shared Workbench composition ("secondary-" = ctrl on Windows).
 // Self-test like the Mac app: GPX_SELFTEST=1 or --self-test (also --diag-smoke / GPX_DIAG_SMOKE=1) runs WorkbenchAutomation unattended,
 // writes workbench-diag.json and exits with 0 only when every non-informational check passed (hard watchdog: WorkbenchDiagnostics).
 // [STAThread]: OLE drag and drop needs an STA UI thread (lane W2); Native AOT honours it on Main.
@@ -33,20 +32,8 @@ public static class Program
 
             Application.New(platform).Run(cx =>
             {
-                cx.BindKeys(WorkbenchKeys.Bindings());
-
-                var state = cx.New<WorkbenchState>(() => new WorkbenchState());
                 WindowsWindow? native = null;
-                string RendererLabel()
-                {
-                    if (native is null) return "";
-                    var ri = native.RendererInfo;
-                    return $"{ri.Renderer} · {ri.Backend} · {ri.Adapter}";
-                }
-
-                var handle = cx.OpenWindow(
-                    new WindowOptions { Title = "Gpx Workbench", Bounds = new Bounds(80, 60, 1280, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
-                    (window, cx) => cx.New<WorkbenchView>(c => new WorkbenchView(state, RendererLabel, window, c)));
+                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
                 native = platform.LastOpenedWindow!;
                 diag.Attach(cx, handle.Window, native);
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);

@@ -12,4 +12,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     PaletteRegressionTests.Register,
     RegistryTests.Register,
     KeyDisplayTests.Register,
-    SecureTextFieldTests.Register);
+    SecureTextFieldTests.Register,
+    WorkbenchLauncherTests.Register);

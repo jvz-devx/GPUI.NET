@@ -31,7 +31,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Platform-neutral Workbench sources, shared with the Mac app (linked, not copied). -->
-    <Compile Include="../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs" LinkBase="Workbench" />
+    <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs" LinkBase="Workbench" />
     <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>

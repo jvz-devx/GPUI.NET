@@ -18,6 +18,9 @@
          (build and publish output), so a published test binary on another host runs these tests without the source checkout
          (TestFiles.Find in tests/Gpx.TestKit). -->
     <None Include="../fixtures/input/*.json" Link="testdata/tests/fixtures/input/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../examples/Workbench/Program.cs" Link="testdata/examples/Workbench/Program.cs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../examples/WorkbenchWin/Program.cs" Link="testdata/examples/WorkbenchWin/Program.cs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../examples/WorkbenchLinux/Program.cs" Link="testdata/examples/WorkbenchLinux/Program.cs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../src/Gpx.Kit/registry.json" Link="testdata/src/Gpx.Kit/registry.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../src/Gpx.Kit/Components/*.cs" Link="testdata/src/Gpx.Kit/Components/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

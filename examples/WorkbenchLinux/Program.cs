@@ -1,6 +1,6 @@
 // WorkbenchLinux (lane LX1): Linux entry point for the Workbench sample (see WorkbenchLinux.csproj for provenance).
-// Mirrors examples/Workbench/Program.cs with LinuxPlatform instead of MacPlatform. Key bindings come from WorkbenchKeys ("secondary-":
-// ctrl on Linux), labels from the keymap. --evidence <dir> (or GPX_EVIDENCE=1 + GPX_EVIDENCE_DIR) records what this run actually got
+// Uses the shared Workbench composition ("secondary-" = ctrl on Linux).
+// --evidence <dir> (or GPX_EVIDENCE=1 + GPX_EVIDENCE_DIR) records what this run actually got
 // (LinuxEvidence.cs) and exits by itself; it sends no synthetic input. GPX_NO_ACTIVATE=1 opens the window without asking for focus.
 using System.Runtime.Versioning;
 using Gpx;
@@ -28,20 +28,8 @@ public static class Program
 
             Application.New(platform).Run(cx =>
             {
-                cx.BindKeys(WorkbenchKeys.Bindings());
-
-                var state = cx.New<WorkbenchState>(() => new WorkbenchState());
                 IPlatformWindow? native = null;
-                string RendererLabel()
-                {
-                    if (native is null) return "";
-                    var ri = native.RendererInfo;
-                    return $"{ri.Renderer} · {ri.Backend} · {ri.Adapter}";
-                }
-
-                var handle = cx.OpenWindow(
-                    new WindowOptions { Title = $"Gpx Workbench ({platform.Name})", Bounds = new Bounds(80, 60, 1280, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
-                    (window, cx) => cx.New<WorkbenchView>(c => new WorkbenchView(state, RendererLabel, window, c)));
+                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, $"Gpx Workbench ({platform.Name})", () => native?.RendererInfo);
                 native = platform.LastOpenedPlatformWindow!;
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (ev.Enabled) LinuxEvidence.Start(ev, cx, handle, state, native);

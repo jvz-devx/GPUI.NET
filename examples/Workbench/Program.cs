@@ -16,21 +16,8 @@ public static class Program
 
         Application.New(platform).Run(cx =>
         {
-            cx.BindKeys(WorkbenchKeys.Bindings());
-
-            // The app state lives at app level, outside any window (GPUI: cx.new(|_| State::default())).
-            var state = cx.New<WorkbenchState>(() => new WorkbenchState());
             MacWindow? native = null;
-            string RendererLabel()
-            {
-                if (native is null) return "";
-                var ri = ((IPlatformWindow)native).RendererInfo;
-                return ri is null ? "" : $"{ri.Renderer} · {ri.Backend} · {ri.Adapter}";
-            }
-
-            var handle = cx.OpenWindow(
-                new WindowOptions { Title = "Gpx Workbench", Bounds = new Bounds(80, 60, 1280, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
-                (window, cx) => cx.New<WorkbenchView>(c => new WorkbenchView(state, RendererLabel, window, c)));
+            var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
             native = platform.Windows[^1];
 
             if (selfTest is not null) WorkbenchSelfTest.Run(selfTest, cx, state, handle, native);
