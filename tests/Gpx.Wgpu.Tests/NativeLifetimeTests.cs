@@ -13,6 +13,8 @@ static unsafe class NativeLifetimeTests
     {
         group.Test("timing shutdown retains slots until worker and callback finish", TimingShutdown);
         group.Test("renderer closes targets before deferred GPU cleanup", TargetShutdown);
+        group.Test("borrowed atlas rejects writes during deferred GPU cleanup", AtlasShutdown);
+        group.Test("cleanup waits for an admitted atlas mutation", ActiveAtlasShutdown);
         group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
         group.Test("readback timeout leaves no stack userdata for a late callback", LateReadback);
         group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
@@ -87,6 +89,81 @@ static unsafe class NativeLifetimeTests
             disposer.Join(Limit);
             released.Wait(Limit);
         }
+    }
+
+    static void AtlasShutdown()
+    {
+        using var enteredPoll = new ManualResetEventSlim();
+        using var finishPoll = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        int creates = 0;
+        var context = new WgpuContext(() => { enteredPoll.Set(); finishPoll.Wait(); }, released.Set);
+        var renderer = new WgpuRenderer(context, null, (device, descriptor) => { creates++; return 0; });
+        var atlas = renderer.WgpuAtlas;
+        IPlatformAtlas borrowed = renderer.Atlas;
+        var cachedKey = AtlasKey.ForImage(1);
+        Assert.Null(borrowed.GetOrInsertWith(cachedKey, () => null));
+
+        var dispose = Task.Run(renderer.Dispose);
+        try
+        {
+            Assert.True(enteredPoll.Wait(Limit), "cleanup did not enter the gated poll");
+            Assert.True(dispose.Wait(Limit), "Dispose waited for the GPU poll");
+            Assert.Throws<ObjectDisposedException>(() => atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]));
+            bool built = false;
+            Assert.Throws<ObjectDisposedException>(() => borrowed.GetOrInsertWith(AtlasKey.ForImage(2), () => { built = true; return null; }));
+            Assert.Throws<ObjectDisposedException>(() => borrowed.GetOrInsertWith(cachedKey, () => null));
+            Assert.False(built, "a closed atlas invoked the tile factory");
+            Assert.Equal(0, creates, "a closed atlas called the native allocator");
+            atlas.Dispose();
+            Assert.Equal(1, atlas.Count, "atlas resources were cleared before the GPU poll finished");
+            Assert.False(released.IsSet, "context released during GPU poll");
+        }
+        finally
+        {
+            finishPoll.Set();
+            dispose.Wait(Limit);
+            released.Wait(Limit);
+        }
+        Assert.True(released.IsSet, "cleanup did not finish after the GPU poll");
+        Assert.Equal(0, atlas.Count);
+    }
+
+    static void ActiveAtlasShutdown()
+    {
+        using var enteredCreate = new ManualResetEventSlim();
+        using var finishCreate = new ManualResetEventSlim();
+        using var enteredPoll = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(enteredPoll.Set, released.Set);
+        var renderer = new WgpuRenderer(context, null, (device, descriptor) =>
+        {
+            enteredCreate.Set();
+            finishCreate.Wait();
+            return 0;
+        });
+        var atlas = renderer.WgpuAtlas;
+        var insert = Task.Run(() => Assert.Throws<InvalidOperationException>(() => atlas.GetOrInsertWith(
+            new AtlasKey(AtlasTextureKind.Monochrome, default), () => (new IntSize(4, 4), new byte[16]))));
+        Task? dispose = null;
+        try
+        {
+            Assert.True(enteredCreate.Wait(Limit), "atlas did not reach the native allocator");
+            dispose = Task.Run(renderer.Dispose);
+            Assert.True(dispose.Wait(Limit), "Dispose waited for an admitted atlas mutation");
+            Assert.False(enteredPoll.Wait(TimeSpan.FromMilliseconds(500)), "cleanup polled before the admitted atlas mutation returned from native code");
+        }
+        finally
+        {
+            finishCreate.Set();
+            insert.Wait(Limit);
+            dispose?.Wait(Limit);
+            released.Wait(Limit);
+        }
+        Assert.True(insert.IsCompleted, "atlas mutation did not complete when the native allocator returned");
+        Assert.Equal("atlas texture 512x512 allocation failed", insert.Result.Message);
+        Assert.True(enteredPoll.IsSet, "cleanup did not poll after the admitted mutation");
+        Assert.True(released.IsSet, "cleanup did not release context after the admitted mutation");
     }
 
     static void ActiveFrameShutdown()

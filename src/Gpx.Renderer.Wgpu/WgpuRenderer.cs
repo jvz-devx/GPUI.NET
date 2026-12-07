@@ -128,7 +128,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         _ctx = WgpuContext.Acquire();
         try
         {
-            _atlas = new WgpuAtlas(_ctx);
+            _atlas = new WgpuAtlas(this, _ctx);
             _surfaces = new WgpuSurfaceStore(_ctx);
             var ud = new WGPUBufferDescriptor { Label = WGPUStringView.Null, Usage = Usage.BufferUniform | Usage.BufferCopyDst, Size = 16 };
             _uniform = wgpuDeviceCreateBuffer(_ctx.Device, &ud);
@@ -164,12 +164,12 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
         => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
 
-    internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend)
+    internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend, WgpuAtlas.CreateTexture? createAtlasTexture = null)
     {
         _ctx = context;
         _backend = backend;
         _offscreen = backend is null;
-        _atlas = new WgpuAtlas(context);
+        _atlas = new WgpuAtlas(this, context, createAtlasTexture);
         _surfaces = new WgpuSurfaceStore(context);
     }
 
@@ -900,6 +900,6 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         if (_uniform != 0) { wgpuBufferDestroy(_uniform); wgpuBufferRelease(_uniform); _uniform = 0; }
         ReleaseTarget();
-        _atlas?.Dispose();
+        _atlas?.ReleaseResources();
     }
 }

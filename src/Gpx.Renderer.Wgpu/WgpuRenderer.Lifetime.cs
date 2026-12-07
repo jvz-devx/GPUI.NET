@@ -6,13 +6,14 @@ public sealed unsafe partial class WgpuRenderer
     volatile bool _disposed;
     bool _callerCleanupFinished;
     int _activeOperations;
+    int _activeAtlasMutations;
 
     internal bool IsDisposed => _disposed;
 
-    readonly ref struct OperationLease(WgpuRenderer? owner)
+    internal readonly ref struct OperationLease(WgpuRenderer? owner, bool atlasMutation)
     {
         public bool Acquired => owner is not null;
-        public void Dispose() => owner?.LeaveOperation();
+        public void Dispose() => owner?.LeaveOperation(atlasMutation);
     }
 
     OperationLease EnterOperation(bool windowOperation = false)
@@ -22,14 +23,17 @@ public sealed unsafe partial class WgpuRenderer
         return operation;
     }
 
-    OperationLease TryEnterOperation(bool windowOperation = false)
+    internal OperationLease TryEnterAtlasMutation() => TryEnterOperation(atlasMutation: true);
+
+    OperationLease TryEnterOperation(bool windowOperation = false, bool atlasMutation = false)
     {
         lock (_operationGate)
         {
             if (_disposed) return default;
             if (windowOperation) CheckWindowThread();
-            _activeOperations++;
-            return new(this);
+            if (atlasMutation) _activeAtlasMutations++;
+            else _activeOperations++;
+            return new(this, atlasMutation);
         }
     }
 
@@ -39,16 +43,18 @@ public sealed unsafe partial class WgpuRenderer
             throw new InvalidOperationException("Use and dispose a window renderer on its window thread.");
     }
 
-    void LeaveOperation()
+    void LeaveOperation(bool atlasMutation)
     {
         lock (_operationGate)
         {
-            if (--_activeOperations != 0 || !_callerCleanupFinished) return;
+            if (atlasMutation) _activeAtlasMutations--;
+            else _activeOperations--;
+            if (_activeOperations != 0 || _activeAtlasMutations != 0 || !_callerCleanupFinished) return;
         }
         StartCleanup(waitForCleanup: false);
     }
 
-    /// <summary>Closes renderer and target access. A window renderer must be disposed on its window thread so the borrowed
+    /// <summary>Closes renderer, atlas and target access. A window renderer must be disposed on its window thread so the borrowed
     /// platform handles outlive the swapchain. GPU cleanup can continue after this method returns.</summary>
     public void Dispose()
     {
@@ -77,7 +83,7 @@ public sealed unsafe partial class WgpuRenderer
             lock (_operationGate)
             {
                 _callerCleanupFinished = true;
-                ready = _activeOperations == 0;
+                ready = _activeOperations == 0 && _activeAtlasMutations == 0;
             }
             if (ready) StartCleanup(waitForCleanup: true, disposeSurfaces: !disposeSurfaces);
         }
