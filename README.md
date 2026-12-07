@@ -45,7 +45,7 @@ Windows passed native Open and Save acceptance and cancellation in JIT and Nativ
 
 ## Run on Linux x64
 
-Start with [Your first counter](docs/QUICKSTART.md#your-first-counter): create a Linux app in an empty directory and test a click without opening a window or fetching a GPU library.
+Start with [Your first counter](docs/QUICKSTART.md#your-first-counter) to create a Linux app in an empty directory and test mouse and keyboard input without opening a window or fetching a GPU library.
 
 On Linux x64 with Nix flakes enabled, run `nix develop` at the checkout root.
 It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, without downloading a GPU renderer.
@@ -59,24 +59,34 @@ Build the Linux launchers, test projects and their libraries with `dotnet build 
 | Native Wayland | A compositor session with `WAYLAND_DISPLAY`, `libwayland-client.so.0` and `libwayland-cursor.so.0` |
 | X11 or XWayland | An X server with `DISPLAY`, `libX11.so.6`, `libXi.so.6` and `libXrandr.so.2` |
 | Keyboard and text | `libxkbcommon.so.0`, `libfontconfig.so.1`, `libfreetype.so.6` and fonts. `libharfbuzz.so.0` enables complex shaping. The bidirectional text comparison tests use `libfribidi.so.0`. |
-| Rendering | A Vulkan loader and driver for GPU rendering. Optional image support uses `librsvg-2` and `libcairo` for SVG, `libwebp` and `libwebpdemux` for WebP. |
+| Optional graphics libraries | A Vulkan loader and driver for wgpu rendering, `librsvg-2` and `libcairo` for SVG, and `libwebp` and `libwebpdemux` for WebP. |
 
-Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free required) and publish the self-contained JIT examples.
+### CPU rendering without wgpu
+
+Publish these self-contained JIT examples without wgpu-native. The builds do not need a display. Run the last two commands from a Linux desktop session.
+
+```sh
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=false -o out/WorkbenchLinux-cpu
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=false -o out/KitGalleryLinux-cpu
+GPX_RENDERER=software ./out/WorkbenchLinux-cpu/Workbench
+GPX_RENDERER=software ./out/KitGalleryLinux-cpu/KitGalleryLinux
+```
+
+### Optional Vulkan rendering with wgpu
+
+Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free required) before publishing these variants. Run the last two commands from a Linux Wayland session with a Vulkan-capable GPU and driver.
 
 ```sh
 native/wgpu/fetch.sh linux-x64
-dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/WorkbenchLinux
-dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -o out/KitGalleryLinux
+dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=true -o out/WorkbenchLinux
+dotnet publish examples/KitGalleryLinux/KitGalleryLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=true -o out/KitGalleryLinux
+GPX_RENDERER=wgpu GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evidence out/wb
+GPX_RENDERER=wgpu ./out/KitGalleryLinux/KitGalleryLinux
 ```
 
-For Native AOT, change `-p:PublishAot=false` to `-p:PublishAot=true`. From a Linux Wayland session, run the GPU check or open the gallery.
+For Native AOT in either path, change `-p:PublishAot=false` to `-p:PublishAot=true` and use a separate output directory.
 
-```sh
-GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evidence out/wb
-./out/KitGalleryLinux/KitGalleryLinux
-```
-
-Workbench records the backend, adapter and frame checks in `out/wb/workbench-evidence.json` and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Set `GPX_LINUX_BACKEND=x11` to use X11. For an interactive run without Vulkan, use `GPX_RENDERER=software ./out/WorkbenchLinux/Workbench`. The evidence command checks for a hardware Vulkan adapter.
+Workbench's evidence command checks for a hardware Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Set `GPX_LINUX_BACKEND=x11` to use X11.
 
 ## Run on macOS or Windows
 
@@ -84,7 +94,7 @@ On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doc
 
 ## Public checkout verification
 
-The two JIT publish commands above built Linux x64 executables from a clean source export of public commit `fc21994` on Apple silicon with SDK 11.0.100. The build used cached NuGet packages and a cached wgpu archive verified by `native/wgpu/fetch.sh linux-x64`. Desktop execution and Linux Native AOT validation used private snapshots.
+The Vulkan JIT examples previously built Linux x64 executables from a clean source export of public commit `fc21994` on Apple silicon with SDK 11.0.100. The build used cached NuGet packages and a cached wgpu archive verified by `native/wgpu/fetch.sh linux-x64`. Desktop execution and Linux Native AOT validation used private snapshots.
 
 On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of the public source at `0b2f999`, with wgpu-native fetched
 by `native/wgpu/fetch.sh`:
