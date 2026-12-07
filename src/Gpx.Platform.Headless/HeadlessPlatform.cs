@@ -1,9 +1,13 @@
 // Deterministic platform for tests (GPUI: TestPlatform / TestWindow). No OS windows; frames are pumped explicitly.
+using System.Diagnostics;
+
 namespace Gpx.Headless;
 
 /// <summary>A platform with no OS: virtual clock, deterministic text metrics, in-memory windows and clipboard.</summary>
 public sealed class HeadlessPlatform : IPlatform
 {
+    static readonly TimeSpan BackgroundQuietPeriod = TimeSpan.FromMilliseconds(25);
+
     internal readonly Dictionary<List<HeadlessWindow>, HeadlessWindow> TabSelection = new(ReferenceEqualityComparer.Instance);   // lane M
     readonly HeadlessDispatcher _dispatcher;
     readonly HeadlessTextSystem _textSystem = new();
@@ -168,31 +172,66 @@ public sealed class HeadlessPlatform : IPlatform
     /// clock jumps to the next timer; with nothing left to do it blocks until work is dispatched from another thread.</summary>
     public void Run(Action onFinishLaunching)
     {
-        onFinishLaunching();
-        while (!_quit)
+        try
         {
-            if (RunUntilParked() > 0) continue;
-            if (_quit) break;
-            if (_dispatcher.AdvanceToNextTimer()) continue;
-            _dispatcher.Wait(TimeSpan.FromMilliseconds(50));
+            onFinishLaunching();
+            while (!_quit)
+            {
+                if (RunUntilParked() > 0) continue;
+                if (_quit) break;
+                if (_dispatcher.AdvanceToNextTimer()) continue;
+                _dispatcher.Wait(TimeSpan.FromMilliseconds(50));
+            }
+        }
+        catch
+        {
+            try { Quit(); } catch { }
+            throw;
         }
     }
 
-    /// <summary>Runs queued main-thread work and pending frames until nothing is left (background work is awaited, up to
-    /// 5 s). Returns the number of work items/frames processed.</summary>
+    /// <summary>Runs queued work and pending frames until idle. With this app's background executor, waits up to 5 s for
+    /// runnable background work and its dispatcher handoff. Pending work may resume outside the executor's synchronization
+    /// context, so the pump waits for a short quiet period before treating the remaining tasks as suspended.
+    /// Returns the number of work items/frames processed.</summary>
     public int RunUntilParked(BackgroundExecutor? background = null)
     {
         int total = 0;
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var started = Stopwatch.GetTimestamp();
+        long lastActivity = -1;
+        long quietStart = started;
         while (true)
         {
             int n = _dispatcher.RunQueued();
             foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
             total += n;
             if (n > 0) continue;
-            if (background is { PendingCount: > 0 } && DateTime.UtcNow < deadline) { _dispatcher.Wait(TimeSpan.FromMilliseconds(5)); continue; }
-            if (_dispatcher.QueuedCount > 0) continue;
-            break;
+            bool hasRunnableWork = background is { HasRunnableWork: true };
+            long activity = background?.Activity ?? 0;
+            if (_dispatcher.QueuedCount > 0 || _dispatcher.BackgroundQueuedCount > 0) continue;
+            var remaining = TimeSpan.FromSeconds(5) - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero) break;
+            if (!hasRunnableWork)
+            {
+                if (background is not { PendingCount: > 0 })
+                {
+                    if (background is not null && (background.HasRunnableWork || activity != background.Activity)) continue;
+                    break;
+                }
+                if (activity != lastActivity)
+                {
+                    lastActivity = activity;
+                    quietStart = Stopwatch.GetTimestamp();
+                }
+                var untilQuiet = BackgroundQuietPeriod - Stopwatch.GetElapsedTime(quietStart);
+                if (untilQuiet <= TimeSpan.Zero)
+                {
+                    if (background.HasRunnableWork || activity != background.Activity) continue;
+                    break;
+                }
+                if (untilQuiet < remaining) remaining = untilQuiet;
+            }
+            _dispatcher.Wait(remaining);
         }
         return total;
     }
@@ -202,8 +241,10 @@ public sealed class HeadlessPlatform : IPlatform
     {
         if (_quit) return;
         _quit = true;
-        foreach (var cb in _onQuit.ToArray()) cb();
+        var errors = new CallbackErrors();
+        foreach (var cb in _onQuit.ToArray()) errors.Run(cb);
         _dispatcher.DispatchOnMainThread(() => { });
+        errors.ThrowPrimary();
     }
     /// <inheritdoc/>
     public void Activate(bool ignoringOtherApps) => ActivateCount++;

@@ -212,7 +212,7 @@ public sealed class Subscription : IDisposable
     /// <summary>A subscription that runs onDispose when disposed.</summary>
     public Subscription(Action onDispose) { _onDispose = onDispose; }
     /// <summary>True until disposed or until the subscriber or target is released.</summary>
-    public bool IsActive => _entry?.Active ?? false;
+    public bool IsActive => _entry?.Active ?? (Volatile.Read(ref _onDispose) is not null);
     /// <summary>Stops the subscription.</summary>
     public void Dispose()
     {

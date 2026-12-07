@@ -18,7 +18,8 @@ static class AsyncTests
                 task = ecx.Spawn(async (weak, acx) =>
                 {
                     log.Add("start main=" + cx.Dispatcher.IsMainThread);
-                    var v = await acx.BackgroundExecutor.Run(() => Environment.CurrentManagedThreadId);
+                    var worker = await acx.BackgroundExecutor.Run(() => Environment.CurrentManagedThreadId);
+                    Assert.NotEqual(Environment.CurrentManagedThreadId, worker);
                     log.Add("resumed main=" + cx.Dispatcher.IsMainThread);
                     weak.Update(acx, (cc, ccx) => { cc.Count = 9; ccx.Notify(); });
                 });

@@ -108,12 +108,31 @@ internal sealed class AppCore
     public SpawnScope AppScope = null!;
     /// <summary>Custom in-window prompt renderer (App.SetPromptBuilder); null = native prompt, else the built-in fallback.</summary>
     public PromptBuilder? PromptBuilder;
-    readonly Dictionary<Type, List<Action<object, AnyEntity, Window?, App>>> _newObservers = new();
-
-    public void AddNewObserver(Type t, Action<object, AnyEntity, Window?, App> f)
+    sealed class NewObserver(Action<AnyEntity, Window?, App> callback)
     {
-        if (!_newObservers.TryGetValue(t, out var l)) _newObservers[t] = l = new();
-        l.Add(f);
+        public Action<AnyEntity, Window?, App>? Callback = callback;
+    }
+
+    readonly Lock _newObserversLock = new();
+    readonly Dictionary<Type, List<NewObserver>> _newObservers = new();
+
+    public Subscription AddNewObserver(Type type, Action<AnyEntity, Window?, App> callback)
+    {
+        var observer = new NewObserver(callback);
+        lock (_newObserversLock)
+        {
+            if (!_newObservers.TryGetValue(type, out var observers)) _newObservers[type] = observers = new();
+            observers.Add(observer);
+        }
+        return new Subscription(() =>
+        {
+            Interlocked.Exchange(ref observer.Callback, null);
+            lock (_newObserversLock)
+            {
+                if (_newObservers.TryGetValue(type, out var observers) && observers.Remove(observer) && observers.Count == 0)
+                    _newObservers.Remove(type);
+            }
+        });
     }
     ulong _nextWindowId = 1;
     /// <summary>Set while an OpenWindow builder runs: unowned entities created then belong to that window.</summary>
@@ -302,11 +321,14 @@ internal sealed class AppCore
             throw;
         }
         finally { slot.Leased = false; }
-        if (_newObservers.TryGetValue(typeof(T), out var obs) && obs.Count > 0)
+        NewObserver[] newObservers;
+        lock (_newObserversLock)
+            newObservers = _newObservers.TryGetValue(typeof(T), out var observers) ? observers.ToArray() : [];
+        if (newObservers.Length > 0)
         {
             var observerWindow = window ?? DrawingWindow;
-            var value = slot.Value;
-            foreach (var o in obs.ToArray()) _effects.Enqueue(() => { if (!slot.Released) o(value, entity, observerWindow, Root); });
+            foreach (var observer in newObservers)
+                _effects.Enqueue(() => { if (!slot.Released) Volatile.Read(ref observer.Callback)?.Invoke(entity, observerWindow, Root); });
         }
         return entity;
     }
@@ -547,6 +569,7 @@ internal sealed class AppCore
 
     public void Defer(Action<App> f)
     {
+        CheckThread("Defer");
         _effects.Enqueue(() => f(Root));
         if (UpdateDepth == 0) FlushEffects();
     }
@@ -614,8 +637,10 @@ internal sealed class AppCore
         var id = w.Id;
         Defer(app =>
         {
-            foreach (var cb in WindowClosedCallbacks.ToArray()) cb(app, id);
-            if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) app.Quit();
+            var errors = new CallbackErrors();
+            foreach (var cb in WindowClosedCallbacks.ToArray()) errors.Run(() => cb(app, id));
+            if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) errors.Run(app.Quit);
+            errors.ThrowPrimary();
         });
     }
 

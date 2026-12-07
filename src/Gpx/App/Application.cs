@@ -28,14 +28,24 @@ public sealed class Application
     /// Installs the main-thread SynchronizationContext so awaits in UI code resume on the main thread.</summary>
     public void Run(Action<App> onFinishLaunching)
     {
-        _core.Platform.OnQuit(() => _core.Shutdown());
-        _core.Platform.Run(() =>
+        var callerContext = SynchronizationContext.Current;
+        try
         {
-            SynchronizationContext.SetSynchronizationContext(_core.SyncContext);
-            // Some platforms report displays only once their run loop started (GPUI: Application::run calls displays_changed first).
-            _core.Batch(_core.DisplaysChanged);
-            _core.Batch(() => onFinishLaunching(_core.Root));
-        });
-        _core.Shutdown();
+            _core.Platform.OnQuit(_core.Shutdown);
+            _core.Platform.Run(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(_core.SyncContext);
+                // Some platforms report displays only once their run loop started (GPUI: Application::run calls displays_changed first).
+                _core.Batch(_core.DisplaysChanged);
+                _core.Batch(() => onFinishLaunching(_core.Root));
+            });
+            _core.Shutdown();
+        }
+        catch
+        {
+            try { _core.Shutdown(); } catch { }
+            throw;
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(callerContext); }
     }
 }

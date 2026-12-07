@@ -4,6 +4,7 @@ using Gpx.Testing;
 return TestRunner.Run("Gpx.Core.Tests", args,
     EntityTests.Register,
     AsyncTests.Register,
+    CoreBoundaryTests.Register,
     SpawnLifetimeTests.Register,
     WeakEntityTests.Register,
     LayoutTests.Register,

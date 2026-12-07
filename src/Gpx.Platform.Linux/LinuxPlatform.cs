@@ -27,6 +27,7 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
     readonly Stopwatch _clock = Stopwatch.StartNew();
     double _nextFrameAtMs;
     volatile bool _quitting;
+    bool _quitCallbacksRun;
     bool _disposed;
     CursorStyle _cursor = CursorStyle.Arrow;
 
@@ -184,9 +185,30 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
     public void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run must be called on the thread that created the LinuxPlatform.");
-        try { onFinishLaunching(); } catch (Exception e) { ReportException("onFinishLaunching", e); throw; }
-        while (!_quitting) RunOnce(-1);
-        foreach (var cb in _onQuit.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnQuit", e); } }
+        try
+        {
+            try { onFinishLaunching(); }
+            catch (Exception error) { ReportRunException("onFinishLaunching", error); throw; }
+            while (!_quitting) RunOnce(-1);
+        }
+        finally { FinishRun(); }
+    }
+
+    void FinishRun()
+    {
+        _quitting = true;
+        if (_quitCallbacksRun) return;
+        _quitCallbacksRun = true;
+        foreach (var callback in _onQuit.ToArray())
+        {
+            try { callback(); }
+            catch (Exception error) { ReportRunException("OnQuit", error); }
+        }
+    }
+
+    static void ReportRunException(string where, Exception error)
+    {
+        try { ReportException(where, error); } catch { }
     }
 
     /// <summary>Test/driver helper: runs the loop until done() is true or the timeout passes. Returns done().</summary>

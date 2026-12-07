@@ -111,11 +111,8 @@ public partial class App
     /// <summary>Calls f(newState, window, cx) after every entity of type T is created (GPUI: observe_new). window is the
     /// window being built or drawn when the entity was created, or null.</summary>
     public Subscription ObserveNew<T>(Action<T, Window?, Context<T>> f) where T : class
-    {
-        bool active = true;
-        Core.AddNewObserver(typeof(T), (v, e, w, app) => { if (active) ((Entity<T>)e).Update(app, (t, c) => f(t, w, c)); });
-        return new Subscription(() => active = false);
-    }
+        => Core.AddNewObserver(typeof(T), (entity, window, app) =>
+            ((Entity<T>)entity).Update(app, (state, context) => f(state, window, context)));
 
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
     public void SetQuitMode(QuitMode mode) => Core.QuitMode = mode;

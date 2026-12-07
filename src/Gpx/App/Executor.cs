@@ -176,27 +176,21 @@ public sealed class BackgroundExecutor
     readonly IPlatformDispatcher _dispatcher;
     readonly IDeterministicScheduler? _det;
     int _pending;
+    int _runnable;
+    long _activity;
     internal BackgroundExecutor(IPlatformDispatcher dispatcher) { _dispatcher = dispatcher; _det = dispatcher as IDeterministicScheduler; }
-    bool Deterministic => _det is { RunsBackgroundDeterministically: true };
 
     /// <summary>Number of background work items not yet finished (tests use this to run until parked).</summary>
     public int PendingCount => Volatile.Read(ref _pending);
 
+    internal bool HasRunnableWork => Volatile.Read(ref _runnable) != 0;
+    internal long Activity => Interlocked.Read(ref _activity);
+
     /// <summary>Runs work on a background thread.</summary>
     public Task<T> Run<T>(Func<T> work)
     {
+        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: false);
         Interlocked.Increment(ref _pending);
-        if (Deterministic)
-        {
-            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _det!.DispatchBackground(() =>
-            {
-                try { tcs.SetResult(work()); }
-                catch (Exception e) { tcs.SetException(e); }
-                finally { Interlocked.Decrement(ref _pending); }
-            });
-            return tcs.Task;
-        }
         return Task.Run(() => { try { return work(); } finally { Interlocked.Decrement(ref _pending); } });
     }
     /// <summary>Runs work on a background thread.</summary>
@@ -204,30 +198,71 @@ public sealed class BackgroundExecutor
     /// <summary>Runs async work on a background thread.</summary>
     public Task<T> Run<T>(Func<Task<T>> work)
     {
+        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: true);
         Interlocked.Increment(ref _pending);
-        if (Deterministic)
-        {
-            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var ctx = new DeterministicBackgroundContext(_det!);
-            _det!.DispatchBackground(() =>
-            {
-                var prev = SynchronizationContext.Current;
-                SynchronizationContext.SetSynchronizationContext(ctx); // awaits inside work resume as background items
-                Task<T> t;
-                try { t = work(); }
-                catch (Exception e) { Interlocked.Decrement(ref _pending); tcs.SetException(e); return; }
-                finally { SynchronizationContext.SetSynchronizationContext(prev); }
-                t.ContinueWith(c =>
-                {
-                    Interlocked.Decrement(ref _pending);
-                    if (c.IsFaulted) tcs.SetException(c.Exception!.InnerExceptions);
-                    else if (c.IsCanceled) tcs.SetCanceled();
-                    else tcs.SetResult(c.Result);
-                }, TaskContinuationOptions.ExecuteSynchronously);
-            });
-            return tcs.Task;
-        }
         return Task.Run(async () => { try { return await work().ConfigureAwait(false); } finally { Interlocked.Decrement(ref _pending); } });
+    }
+
+    Task<T> RunPumpable<T>(Func<ValueTask<T>> work, bool cancelOnOperationCanceled)
+    {
+        var completion = new TaskCompletionSource<T>();
+        Interlocked.Increment(ref _pending);
+        new PumpableBackgroundContext(this).Schedule(() => { _ = Complete(); });
+        return completion.Task;
+
+        async Task Complete()
+        {
+            T result;
+            try { result = await work(); }
+            catch (OperationCanceledException error) when (cancelOnOperationCanceled)
+            {
+                Interlocked.Decrement(ref _pending);
+                completion.SetCanceled(error.CancellationToken);
+                return;
+            }
+            catch (Exception error)
+            {
+                Interlocked.Decrement(ref _pending);
+                completion.SetException(error);
+                return;
+            }
+            Interlocked.Decrement(ref _pending);
+            completion.SetResult(result);
+        }
+    }
+
+    sealed class PumpableBackgroundContext(BackgroundExecutor executor) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback callback, object? state)
+            => Schedule(() => callback(state));
+
+        public void Schedule(Action work)
+        {
+            bool seeded = executor._det is { RunsBackgroundDeterministically: true };
+            Interlocked.Increment(ref executor._runnable);
+            Interlocked.Increment(ref executor._activity);
+            if (seeded) executor._det!.DispatchBackground(Run);
+            else ThreadPool.QueueUserWorkItem(_ => Run());
+
+            void Run()
+            {
+                var previous = Current;
+                SetSynchronizationContext(this);
+                try { work(); }
+                finally
+                {
+                    SetSynchronizationContext(previous);
+                    Interlocked.Increment(ref executor._activity);
+                    if (seeded) Retire();
+                    else executor._dispatcher.DispatchOnMainThread(Retire);
+                }
+            }
+
+            void Retire() => Interlocked.Decrement(ref executor._runnable);
+        }
+
+        public override void Send(SendOrPostCallback callback, object? state) => callback(state);
+        public override SynchronizationContext CreateCopy() => this;
     }
 
     /// <summary>Completes after delay, scheduled through the platform dispatcher (virtual time on the headless platform).</summary>
@@ -252,17 +287,4 @@ public interface IDeterministicScheduler
     bool InBackground { get; }
     /// <summary>Queues a background work item; the scheduler interleaves it with main-thread work.</summary>
     void DispatchBackground(Action work);
-}
-
-/// <summary>Resumes awaits inside deterministic background work as further background items.</summary>
-sealed class DeterministicBackgroundContext(IDeterministicScheduler scheduler) : SynchronizationContext
-{
-    public override void Post(SendOrPostCallback d, object? state) => scheduler.DispatchBackground(() =>
-    {
-        var prev = Current;
-        SetSynchronizationContext(this);
-        try { d(state); } finally { SetSynchronizationContext(prev); }
-    });
-    public override void Send(SendOrPostCallback d, object? state) => d(state);
-    public override SynchronizationContext CreateCopy() => this;
 }
