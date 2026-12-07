@@ -40,7 +40,13 @@ globals), opens the window and returns a session that owns the app. The quick st
 `UiTestOptions.ArtifactsDirectory` to keep them on failure ([Artifacts](#artifacts)). To test a context you already have, use
 `UiSession.Headless(testAppContext, window)` or `UiSession.Headless(visualTestContext)`.
 
-Full example: [examples/Gpx.Testing.Sample](../examples/Gpx.Testing.Sample/Program.cs). Larger example: [examples/WorkbenchUiTests](../examples/WorkbenchUiTests/Scenarios.cs).
+Run the full headless [sample](../examples/Gpx.Testing.Sample/Program.cs) from the checkout root on Linux, macOS or Windows:
+
+```sh
+dotnet run --project examples/Gpx.Testing.Sample
+```
+
+For a larger example, see [Workbench UI tests](../examples/WorkbenchUiTests/Scenarios.cs).
 
 ## Locators
 

@@ -165,11 +165,11 @@ public sealed class Counter : IRender<Counter>                  // a view: state
 
 The launcher creates the platform, registers key bindings and opens a window. The view and its `cx.Notify()` calls are shared. [Windows launcher](../examples/WorkbenchWin/Program.cs) · [Linux launcher](../examples/WorkbenchLinux/Program.cs) · [macOS launcher](../examples/Counter/Program.cs).
 
-## Test the view without a window
+## Repo-internal Counter probes
 
-Tests run on a deterministic headless platform (no window, no GPU) through `TestAppContext`. Copy the pattern from
-[`examples/CounterTests`](../examples/CounterTests): a console project with `GpxMacApp=false`, references to
-`Gpx.Platform.Headless` and `tests/Gpx.TestKit`, and the shared `Probe.cs` and `KeyHints.cs` example files.
+For your own app, use the [first counter test above](#your-first-counter) or the [standalone testing sample](TESTING.md#quick-start-headless).
+The repository's [`CounterTests`](../examples/CounterTests) uses `TestAppContext`, the internal `tests/Gpx.TestKit` runner,
+and the shared `Probe.cs` and `KeyHints.cs` example files. You do not need those files for a consumer test.
 
 `Probe` is example code, not part of Gpx: it records an element's bounds while it paints, so a test can click it by name.
 The view under test has to wrap the element with it. In the Counter that is (examples/Counter/Counter.cs):

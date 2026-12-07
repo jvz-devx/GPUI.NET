@@ -42,7 +42,7 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 
 | Command | What it does | Output |
 |---|---|---|
-| `./gx build` | `dotnet build Gpx.slnx` (Debug, JIT) | `artifacts/bin/<Project>/` |
+| `./gx build` (Mac), `dotnet build scripts/gx/linux.slnf` (Linux) | build the host's solution or solution filter (Debug, JIT) | `artifacts/bin/<Project>/` |
 | `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Showcase) | a window |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | watch without hot reload: rebuild + restart on every change, including `native/` | a restarted window after each save |

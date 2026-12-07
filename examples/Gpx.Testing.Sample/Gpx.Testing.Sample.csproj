@@ -5,6 +5,7 @@
        to show Gpx.Testing is trim/AOT clean. -->
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <RootNamespace>GpxTestingSample</RootNamespace>
     <AssemblyName>Gpx.Testing.Sample</AssemblyName>
   </PropertyGroup>
