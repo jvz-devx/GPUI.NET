@@ -276,6 +276,7 @@ internal static class DevLoop
         bool capture = false, TimeSpan? timeout = null, bool captureErrors = false)
     {
         var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture, RedirectStandardError = captureErrors };
+        info.Environment.Remove("GPX_UPDATE_FIXTURES");
         foreach (var arg in args) info.ArgumentList.Add(arg);
         if (program == null && info.ArgumentList[0] is "build" or "run" or "restore")
             info.ArgumentList.Insert(1, $"-p:ArtifactsPath={Artifacts}");

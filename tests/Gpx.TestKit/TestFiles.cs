@@ -31,7 +31,7 @@ public static class TestFiles
             (root is null ? "no source checkout (Gpx.slnx) above " + AppContext.BaseDirectory : "not in the source checkout " + root), repoRelativePath);
     }
 
-    /// <summary>The path inside the source checkout, for a test that regenerates a committed file (GPX_UPDATE_FIXTURES=1).
+    /// <summary>The path inside the source checkout, for a test that regenerates a committed file (--record-fixture).
     /// Throws when the binary runs outside the tree.</summary>
     public static string InSourceTree(string repoRelativePath) =>
         Path.Combine(SourceRoot() ?? throw new InvalidOperationException(

@@ -71,7 +71,7 @@ sealed class DialogScene
 static class ReplayTests
 {
     // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
-    // source checkout. Regenerating (GPX_UPDATE_FIXTURES=1) writes the checkout's file.
+    // source checkout. Regenerating (--record-fixture) writes the checkout's file.
     static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
     static string FixtureSourcePath(string name) => TestFiles.InSourceTree("tests/fixtures/input/" + name);
 
@@ -126,12 +126,12 @@ static class ReplayTests
             Assert.Equal(rec.FinalDispatchPath, cx2.Window!.KeyContextPath());
         });
 
-        t.Test("fixture/dialog-focus-restore.json replays to the recorded final focus (set GPX_UPDATE_FIXTURES=1 to regenerate)", () =>
+        t.Test("fixture/dialog-focus-restore.json replays to the recorded final focus (./gx record dialog-focus-restore regenerates)", () =>
         {
             const string Name = "dialog-focus-restore.json";
             var fresh = RecordDialogSession(out _, out _).ToJson().Replace("\r\n", "\n");
             string path;
-            if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1")
+            if (t.RecordFixture)
             {
                 path = FixtureSourcePath(Name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -139,7 +139,7 @@ static class ReplayTests
             }
             else path = FixturePath(Name);
             var text = File.ReadAllText(path).Replace("\r\n", "\n");
-            Assert.Equal(fresh, text.TrimEnd('\n'), "recording format or behavior drifted from the committed fixture; rerun with GPX_UPDATE_FIXTURES=1 if intended");
+            Assert.Equal(fresh, text.TrimEnd('\n'), "recording format or behavior drifted from the committed fixture; run ./gx record dialog-focus-restore if intended");
             var rec = InputRecording.Parse(text);
             var (cx, scene) = DialogScene.Start();
             Assert.Equal(rec.FinalFocus, cx.Replay(rec));

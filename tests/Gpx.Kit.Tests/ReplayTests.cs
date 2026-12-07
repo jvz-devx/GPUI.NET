@@ -27,7 +27,7 @@ static class ReplayTests
     }
 
     // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
-    // source checkout. Regenerating (GPX_UPDATE_FIXTURES=1) writes the checkout's file.
+    // source checkout. Regenerating (--record-fixture) writes the checkout's file.
     static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
 
     static (InputRecording Rec, Scene Scene, TestAppContext Cx) Record()
@@ -50,7 +50,7 @@ static class ReplayTests
     {
         t.Group("replay", t =>
         {
-            t.Test("kit-dialog-focus-restore fixture (Escape and Cancel return focus to the opener; GPX_UPDATE_FIXTURES=1 regenerates)", () =>
+            t.Test("kit-dialog-focus-restore fixture (Escape and Cancel return focus to the opener; ./gx record kit-dialog-focus-restore regenerates)", () =>
             {
                 var (rec, scene, cx) = Record();
                 Assert.SequenceEqual(new[] { "open", "dismiss", "open", "cancel" }, scene.Log, "recorded session");
@@ -60,7 +60,7 @@ static class ReplayTests
                 const string Name = "kit-dialog-focus-restore.json";
                 var fresh = rec.ToJson().Replace("\r\n", "\n");
                 string path;
-                if (Environment.GetEnvironmentVariable("GPX_UPDATE_FIXTURES") == "1")
+                if (t.RecordFixture)
                 {
                     path = TestFiles.InSourceTree("tests/fixtures/input/" + Name);
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -68,7 +68,7 @@ static class ReplayTests
                 }
                 else path = FixturePath(Name);
                 var text = File.ReadAllText(path).Replace("\r\n", "\n");
-                Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; rerun with GPX_UPDATE_FIXTURES=1 if intended");
+                Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; run ./gx record kit-dialog-focus-restore if intended");
 
                 var scene2 = new Scene();
                 var cx2 = scene2.Start();

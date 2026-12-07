@@ -10,6 +10,7 @@ public sealed class TestRegistry
 {
     internal readonly List<(string Name, Action Body, string? Skip)> Tests = [];
     string _prefix = "";
+    public bool RecordFixture { get; internal init; }
     public void Group(string prefix, Action<TestRegistry> body) { var old = _prefix; _prefix = old + prefix + "/"; body(this); _prefix = old; }
     /// <summary>Registers a synchronous callback that runs on the runner thread. The runner rejects callbacks whose target
     /// methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.</summary>
@@ -56,13 +57,15 @@ public static class TestRunner
 {
     public static int Run(string suiteName, string[] args, params Action<TestRegistry>[] suites)
     {
-        string? filter = null, results = null, only = null; bool list = false;
+        string? filter = null, results = null, only = null; bool list = false, recordFixture = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
         {
             var option = args[i];
             if (!seen.Add(option)) { Console.Error.WriteLine($"duplicate option {option}; nothing was run"); return 2; }
             if (option == "--list") { list = true; continue; }
+            if (option == "--record-fixture" && suiteName is ("Gpx.Input.Tests" or "Gpx.Kit.Tests"))
+            { recordFixture = true; continue; }
             if (option is not ("--filter" or "--only" or "--results")) { Console.Error.WriteLine($"unknown argument '{option}'; nothing was run"); return 2; }
             if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith("--", StringComparison.Ordinal))
             { Console.Error.WriteLine($"{option} requires a value; nothing was run"); return 2; }
@@ -70,7 +73,9 @@ public static class TestRunner
             else if (option == "--only") only = args[i];
             else results = args[i];
         }
-        var reg = new TestRegistry();
+        if (recordFixture && (filter is null || list || only is not null))
+        { Console.Error.WriteLine("--record-fixture requires --filter and cannot be combined with --list or --only"); return 2; }
+        var reg = new TestRegistry { RecordFixture = recordFixture };
         foreach (var s in suites) s(reg);
         HashSet<string>? allow = null;
         if (only is not null)
