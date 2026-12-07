@@ -188,7 +188,7 @@ public partial class App
 
     // ---------------- platform passthrough ----------------
     /// <summary>Quits: OnQuit callbacks run, windows close, all entities are released (reverse creation order), then the
-    /// platform run loop stops.</summary>
+    /// platform run loop stops. A call inside an update queues quit until the update releases its entity leases.</summary>
     public void Quit() => Core.Quit();
     /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
     public void OnQuit(Action<App> f) { Core.CheckThread(nameof(OnQuit)); Core.QuitCallbacks.Add(f); }

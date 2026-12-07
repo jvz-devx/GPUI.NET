@@ -611,11 +611,6 @@ internal sealed class AppCore
         finally { _flushing = false; _failedEffectCallbacks?.Clear(); }
         var errors = _effectErrors;
         _effectErrors = default;
-        if (_quitRequested)
-        {
-            _quitRequested = false;
-            errors.Run(Quit);
-        }
         errors.Throw();
     }
 
@@ -699,12 +694,20 @@ internal sealed class AppCore
     public void Quit()
     {
         CheckThread("Quit");
-        if (Quitting) return;
+        if (Quitting || _quitRequested) return;
         if (UpdateDepth != 0)
         {
             _quitRequested = true;
+            _effects.Enqueue(QuitNow);
             return;
         }
+        QuitNow();
+    }
+
+    void QuitNow()
+    {
+        _quitRequested = false;
+        if (Quitting) return;
         var errors = new CallbackErrors();
         errors.Run(Shutdown);
         errors.Run(Platform.Quit);
