@@ -54,11 +54,11 @@ static class RendererFallbackTests
         {
             t.Test("renderer/choice: GPX_RENDERER wins over the window option; Auto is auto", () =>
             {
-                Assert.Equal("auto", RendererSelection.Choice(null, RendererPreference.Auto));
-                Assert.Equal("wgpu", RendererSelection.Choice(null, RendererPreference.Wgpu));
-                Assert.Equal("software", RendererSelection.Choice(null, RendererPreference.CoreGraphics));
-                Assert.Equal("d3d11", RendererSelection.Choice(null, RendererPreference.Direct3D11));
-                Assert.Equal("software", RendererSelection.Choice("SOFTWARE", RendererPreference.Wgpu));
+                Assert.Equal("auto", RendererSelection.Choice(null, RendererPreference.Auto).Choice);
+                Assert.Equal("wgpu", RendererSelection.Choice(null, RendererPreference.Wgpu).Choice);
+                Assert.True(RendererSelection.Choice(null, RendererPreference.CoreGraphics).UsesCpu);
+                Assert.Equal("d3d11", RendererSelection.Choice(null, RendererPreference.Direct3D11).Choice);
+                Assert.Equal("software", RendererSelection.Choice("SOFTWARE", RendererPreference.Wgpu).Choice);
             });
 
             t.Test("renderer/a failed preflight (DXGI 0x887A0022) falls back before the wgpu factory is called", () =>
@@ -66,31 +66,28 @@ static class RendererFallbackTests
                 foreach (var choice in new[] { "auto", "wgpu" })
                 {
                     var f = new CountingFactory();
-                    int preflights = 0, reports = 0;
-                    var r = RendererSelection.TryCreateWgpu(choice, f,
+                    int preflights = 0;
+                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(choice), f,
                         () => { preflights++; return SurfacePreflight.Fail("no interactive desktop", NotAvailable); },
-                        x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason, _ => reports++);
+                        x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
                     Assert.Null(r);
                     Assert.Equal(1, preflights);
                     Assert.Equal(0, f.Created, "wgpu-native never sees the surface");
-                    Assert.Equal(0, reports);
                     Assert.True(reason!.Contains("swap-chain preflight failed: no interactive desktop") && reason.Contains("0x887A0022"), reason);
                 }
             });
 
-            t.Test("renderer/preflight passes: wgpu is created; a throwing factory becomes the reason and is reported only for an explicit wgpu", () =>
+            t.Test("renderer/preflight passes: wgpu is created; a throwing factory becomes the reason", () =>
             {
-                var ok = RendererSelection.TryCreateWgpu("auto", new CountingFactory(), () => SurfacePreflight.Passed(), _ => new FakeRenderer(), out var none);
+                var ok = RendererSelection.TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new FakeRenderer(), out var none);
                 Assert.True(ok is FakeRenderer); Assert.Null(none);
-                foreach (var (choice, expectReport) in new[] { ("auto", 0), ("wgpu", 1) })
+                foreach (var choice in new[] { "auto", "wgpu" })
                 {
-                    int reports = 0;
                     var f = new CountingFactory(fail: new InvalidOperationException("adapter lost"));
-                    var r = RendererSelection.TryCreateWgpu(choice, f, () => SurfacePreflight.Passed(), x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason, _ => reports++);
+                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(choice), f, () => SurfacePreflight.Passed(), x => x.CreateForSurface(default, new IntSize(8, 8), 1), out var reason);
                     Assert.Null(r);
                     Assert.Equal(1, f.Created);
                     Assert.Equal("wgpu CreateForSurface failed: adapter lost", reason);
-                    Assert.Equal(expectReport, reports, choice);
                 }
             });
 
@@ -108,7 +105,7 @@ static class RendererFallbackTests
                 };
                 foreach (var c in cases)
                 {
-                    var r = RendererSelection.TryCreateWgpu(c.Choice, c.Factory, Pf, _ => new FakeRenderer(), out var reason);
+                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(c.Choice), c.Factory, Pf, _ => new FakeRenderer(), out var reason);
                     Assert.Null(r);
                     Assert.True(reason!.Contains(c.Expect, StringComparison.Ordinal), c.Choice + ": " + reason);
                 }

@@ -49,7 +49,7 @@ static class Program
         }
         int code = TestRunner.Run("Gpx.Windows.Tests", rest.ToArray(),
             PortableTests.Register, TextTests.Register, WindowTests.Register, AppTests.Register, AccessibilityTests.Register, SystemTests.Register, ImagingTests.Register, WgpuTests.Register,
-            RendererFallbackTests.Register, UnsupportedRendererTests.Register, LifecycleTests.Register, PresentGateTests.Register, SwitchBackTests.Register,
+            DesktopRendererMatrixTests.Register, RendererFallbackTests.Register, UnsupportedRendererTests.Register, LifecycleTests.Register, PresentGateTests.Register, SwitchBackTests.Register,
             ServicesPortableTests.Register, ServicesTests.Register, DispatcherTests.Register, DispatcherDeadlineTests.Register, WindowKindTests.Register);
 
         if (evidence is not null)

@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Gpx.Headless;
 using Gpx.Platform.Linux.Accessibility;
+using Gpx.Platform.Linux.Rendering;
 using Gpx.Platform.Linux.Wayland.Input;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
@@ -314,29 +315,14 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
 
     void CreateRenderer()
     {
-        string? reason = null;
-        var choice = LinuxPlatform.RendererChoice(_options);
-        if (choice is "auto" or "wgpu")
+        _renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
+            SurfaceKind.WaylandSurface, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
+            CreateSoftware, out _);
+        if (_renderer is IPresentGatedRenderer gated)
         {
-            try
-            {
-                var factory = Renderers.Find("wgpu");
-                if (factory?.Supports(SurfaceKind.WaylandSurface) == true)
-                {
-                    _renderer = factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor);
-                    if (_renderer is IPresentGatedRenderer gated)
-                    {
-                        gated.PresentPrecondition = PresentPrecondition;
-                        gated.FallbackRequested += DeferFallback;
-                    }
-                    return;
-                }
-                reason = "wgpu factory unavailable";
-            }
-            catch (Exception ex) { reason = ex.Message; }
+            gated.PresentPrecondition = PresentPrecondition;
+            gated.FallbackRequested += DeferFallback;
         }
-        else if (choice != "software") reason = $"Renderer '{choice}' is unavailable on Wayland.";
-        _renderer = CreateSoftware(reason);
     }
     IRenderer CreateSoftware(string? reason) => new WaylandSoftwareRenderer(_surface,
         _connection.Globals.Shm ?? throw new InvalidOperationException("The software renderer requires wl_shm."), reason)

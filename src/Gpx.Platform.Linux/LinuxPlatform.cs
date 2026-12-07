@@ -94,12 +94,6 @@ public sealed unsafe partial class LinuxPlatform : IPlatform, IDisposable
         return (display, screen, X.XRootWindow(display, screen), supported != 0);
     }
 
-    internal static string RendererChoice(WindowOptions options) => Renderers.EnvironmentOverride?.ToLowerInvariant() ?? options.Renderer switch
-    {
-        RendererPreference.Wgpu => "wgpu", RendererPreference.Metal => "metal", RendererPreference.Direct3D11 => "d3d11",
-        RendererPreference.CoreGraphics => "software", _ => "auto",
-    };
-
     /// <summary>GPUI-style entry point: <c>LinuxPlatform.Application().Run(cx =&gt; ...)</c>.</summary>
     public static Gpx.Application Application() => Gpx.Application.New(new LinuxPlatform());
 

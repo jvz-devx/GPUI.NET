@@ -9,13 +9,17 @@ Clean-room: behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/pla
 | Lane | Selected by | Status | Used for |
 |---|---|---|---|
 | **wgpu** (agent W, `src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when a `"wgpu"` factory is registered | intended cross-platform renderer | the same scene on Metal/Vulkan/DX12 |
-| **metal** (built in, this doc) | `GPX_RENDERER=metal`, Auto without wgpu | baseline + diagnostic lane, always kept working | reference pixels, parity tests, fallback when wgpu fails in Auto |
-| **coregraphics** (built in) | `GPX_RENDERER=cg`, or automatically when no Metal device exists | CPU fallback | machines/VMs without Metal, CPU reference pixels |
+| **metal** (built in, this doc) | `GPX_RENDERER=metal`, or when Auto or Wgpu cannot start wgpu | baseline + diagnostic lane, always kept working | reference pixels, parity tests, fallback when wgpu cannot start |
+| **coregraphics** (built in) | `GPX_RENDERER=cg`, or when the built-in Metal context is unavailable | CPU fallback | machines/VMs without Metal, CPU reference pixels |
 
-Order of precedence: `GPX_RENDERER` > `WindowOptions.Renderer` > Auto. With Auto, if the wgpu factory throws while creating the window's
-renderer, the window switches to built-in Metal and prints
-`[gpx] renderer 'wgpu' failed to start (…); falling back to the built-in Metal renderer. Set GPX_RENDERER=wgpu to fail instead.`
-Without a Metal device: `Metal device unavailable: falling back to CoreGraphics; set GPX_RENDERER=metal to fail instead.`
+Order of precedence: `GPX_RENDERER` > `WindowOptions.Renderer` > Auto. Setting `GPX_RENDERER=auto` selects Auto even if the window asks
+for Wgpu. With Auto or Wgpu, the window uses the built-in renderer if wgpu is missing, incompatible, rejected by platform preflight,
+or throws during startup, provided the window can safely use that renderer. Every explicit request that falls back prints the request,
+reason, and actual renderer to stderr. CPU aliases select a CPU renderer directly and do not count as fallbacks. For example, a per-window
+Metal request falls back to software on Windows and Linux, or to CoreGraphics if macOS cannot select built-in Metal.
+On macOS, explicit wgpu does not require the built-in Metal context. A window created for an external renderer
+can switch to built-in Metal, but not to CoreGraphics. If it cannot switch to the chosen fallback, opening the window fails with the original
+startup error. A different registered factory name in `GPX_RENDERER` is strict and does not fall back.
 `MacWindow.RendererInfo` / `IPlatformWindow.RendererInfo` says which lane draws a window; `GPX_DIAG=1` prints it once as JSON.
 
 Text shaping, glyph rasterization (CoreText) and IME always stay in the macOS platform, whatever the lane.

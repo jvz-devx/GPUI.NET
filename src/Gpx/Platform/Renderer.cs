@@ -3,8 +3,8 @@
 // | shared Scene/style/display list (B). Additive only; existing implementers keep compiling via default interface members.
 namespace Gpx;
 
-/// <summary>Which renderer a window should use. Auto = the platform default (macOS: Wgpu when the Gpx.Renderer.Wgpu package is
-/// registered and an adapter is found, else Metal). Override at runtime with GPX_RENDERER=wgpu|metal|cg.</summary>
+/// <summary>Which renderer a window should use. Auto and Wgpu allow a built-in fallback when wgpu cannot start.
+/// A nonblank GPX_RENDERER overrides this preference, including GPX_RENDERER=auto.</summary>
 public enum RendererPreference
 {
     /// <summary>Platform default.</summary>

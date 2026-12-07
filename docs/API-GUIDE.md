@@ -311,7 +311,11 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
 
 ## Renderers
 
-`GPX_RENDERER=metal` selects the built-in Metal renderer, `GPX_RENDERER=cg` the CoreGraphics CPU fallback, and
-`GPX_RENDERER=wgpu` the wgpu renderer. The examples call `Renderers.Register(new WgpuRendererFactory())` at
-startup. With wgpu registered and unset `GPX_RENDERER`, windows use wgpu. Read the actual renderer from
-`((IPlatformWindow)nativeWindow).RendererInfo` (the Showcase header shows it). See [RENDERING.md](RENDERING.md) and [WGPU.md](WGPU.md).
+`GPX_RENDERER` overrides `WindowOptions.Renderer`. Set it to `auto` to restore the platform default, or to `wgpu` to
+explicitly request wgpu. The examples register a `WgpuRendererFactory` at startup. Auto may try that factory; an explicit
+wgpu request tries it when it supports the surface and platform preflight passes. If wgpu cannot start, the window uses
+the built-in renderer if it can do so safely. An explicit request that falls back writes the request, reason, and actual renderer
+to stderr. CPU aliases select a CPU renderer directly, without a fallback message.
+If a window cannot safely switch to its built-in renderer after failed startup, opening it fails with the startup error.
+On macOS, `metal` requests built-in Metal and `cg` requests CoreGraphics. Read the actual renderer from
+`((IPlatformWindow)nativeWindow).RendererInfo`. See [RENDERING.md](RENDERING.md) and [WGPU.md](WGPU.md).

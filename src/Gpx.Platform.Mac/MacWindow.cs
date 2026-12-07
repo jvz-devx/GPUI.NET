@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Gpx.Platform.Mac.Native;
 
@@ -30,8 +31,10 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         _platform = platform;
         _stateOps = platform.WindowStateOps;
         _options = o;
-        var lane = ChooseLane(platform, o.Renderer, out var factory);
+        var request = DesktopRendererRequest.Parse(Renderers.EnvironmentOverride, o.Renderer);
         var ctx = MetalContext.Shared;
+        var lane = ChooseLane(platform.UseCoreGraphics, ctx is not null, request, Renderers.Find, out var factory, out var reason);
+        var fallback = lane == Lane.External ? BuiltInLane(platform.UseCoreGraphics, ctx is not null) : lane;
         var opts = new GpxWindowOptions
         {
             HasBounds = o.Bounds is null ? 0 : 1,
@@ -45,42 +48,69 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             HasTraffic = o.Titlebar?.TrafficLightPosition is null ? 0 : 1,
             TrafficX = o.Titlebar?.TrafficLightPosition?.X ?? 0, TrafficY = o.Titlebar?.TrafficLightPosition?.Y ?? 0,
             BgR = o.BackgroundColor.R, BgG = o.BackgroundColor.G, BgB = o.BackgroundColor.B, BgA = o.BackgroundColor.A,
-            Renderer = lane switch { Lane.External => 2, Lane.Metal when ctx is not null => 0, _ => 1 },
+            Renderer = lane switch { Lane.External => 2, Lane.Metal => 0, _ => 1 },
             Background = platform.Background ? 1 : 0,
             AppOwnsTitlebarDrag = o.AppOwnsTitlebarDrag ? 1 : 0,
             SheetParent = o.Kind == WindowKind.Dialog && platform.MainWindowForSheets is { _closed: false, _native: not 0 } main ? main._native : 0,
         };
-        _rendererName = opts.Renderer == 0 ? "metal" : "coregraphics";
+        _rendererName = BuiltInRendererName(fallback);
         _self = GCHandle.Alloc(this);
         Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
-        try { CreateWindow(o, ctx, opts, factory); }
-        catch { ReleaseWindowResources(); throw; }
+        try { CreateWindow(o, ctx, opts, request, factory, fallback, reason); }
+        catch
+        {
+            try { ReleaseWindowResources(); }
+            catch (Exception cleanup) { MacDiagnostics.ReportException(cleanup); }
+            throw;
+        }
     }
 
-    void CreateWindow(WindowOptions o, MetalContext? ctx, GpxWindowOptions opts, IRendererFactory? factory)
+    void CreateWindow(WindowOptions o, MetalContext? ctx, GpxWindowOptions opts, DesktopRendererRequest request,
+        IRendererFactory? factory, Lane fallback, string? selectionReason)
     {
         fixed (char* t = o.Title)
             _native = N.gpx_window_create(ctx?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
         if (_native == 0) throw new InvalidOperationException("NSWindow creation failed");
         RefreshInfo();
         ApplyStartOptions(_platform, o);
-        if (opts.Renderer == 2 && factory is not null)
+        _external = StartRenderer(request, factory, fallback, selectionReason, StartExternal, SwitchToMetal, out var reason);
+        if (_external is null)
         {
-            try
-            {
-                _external = factory.CreateForSurface(Surface, DevicePixels, _scale);
-                _rendererName = _external.Info.Renderer;
-            }
-            catch (Exception e) when (o.Renderer == RendererPreference.Auto && Renderers.EnvironmentOverride is null && ctx is not null)
-            {
-                ReleaseExternalRenderer();
-                Console.Error.WriteLine($"[gpx] renderer '{factory.Name}' failed to start ({e.Message}); falling back to the built-in Metal renderer. Set GPX_RENDERER={factory.Name} to fail instead.");
-                N.gpx_window_use_builtin_metal(_native);
-                _rendererName = "metal";
-                MacDiagnostics.FallbackReason ??= $"renderer '{factory.Name}' failed to start: {e.Message}";
-            }
+            _surfaces = new MetalSurfaceHost(fallback == Lane.Metal ? ctx : null);
+            MacDiagnostics.EmitDiagOnce(RendererInfo, reason ?? (ctx is null && !request.UsesCpu ? "Metal device unavailable" : null));
         }
-        if (_external is null) { _surfaces = new MetalSurfaceHost(_rendererName == "metal" ? ctx : null); MacDiagnostics.EmitDiagOnce(RendererInfo); }   // the wgpu renderer prints its own GPX_DIAG line
+    }
+
+    IRenderer StartExternal(IRendererFactory selected)
+    {
+        _external = selected.CreateForSurface(Surface, DevicePixels, _scale);
+        _rendererName = _external.Info.Renderer;
+        return _external;
+    }
+
+    bool SwitchToMetal()
+    {
+        ReleaseExternalRenderer();
+        if (N.gpx_window_use_builtin_metal(_native) == 0) return false;
+        _rendererName = BuiltInRendererName(Lane.Metal);
+        return true;
+    }
+
+    internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactory? factory, Lane fallback,
+        string? selectionReason, Func<IRendererFactory, IRenderer> create, Func<bool> switchToMetal, out string? reason)
+    {
+        reason = selectionReason;
+        if (factory is not null)
+        {
+            var renderer = request.TryCreate(factory, create, out reason, out var failure);
+            if (renderer is not null) return renderer;
+            bool switched;
+            try { switched = fallback == Lane.Metal && switchToMetal(); }
+            catch { switched = false; }
+            if (!switched) ExceptionDispatchInfo.Capture(failure!).Throw();
+        }
+        request.ReportFallback(reason, BuiltInRendererName(fallback));
+        return null;
     }
 
     // PARITY 2.1.6 (A2; B's WindowOptions fields, coord/issues/B-window-options-2-1-6.md). Behavior mirrors gpui_macos window.rs
@@ -103,37 +133,31 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         if (o.StartState == WindowStartState.Maximized && !IsMaximized) Zoom();
     }
 
-    enum Lane { Metal, CoreGraphics, External }
+    internal enum Lane { Metal, CoreGraphics, External }
 
-    // Renderer choice: GPX_RENDERER (wgpu|metal|cg) > WindowOptions.Renderer > Auto (registered "wgpu" factory if it supports
-    // CAMetalLayer, else built-in Metal, else CoreGraphics).
-    static Lane ChooseLane(MacPlatform platform, RendererPreference pref, out IRendererFactory? factory)
+    internal static Lane BuiltInLane(bool useCoreGraphics, bool metalAvailable) =>
+        useCoreGraphics || !metalAvailable ? Lane.CoreGraphics : Lane.Metal;
+
+    static string BuiltInRendererName(Lane lane) => lane == Lane.Metal ? "metal" : "coregraphics";
+
+    internal static Lane ChooseLane(bool useCoreGraphics, bool metalAvailable, DesktopRendererRequest request,
+        Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
     {
         factory = null;
-        var env = Renderers.EnvironmentOverride?.Trim().ToLowerInvariant();
-        if (env is "metal") return platform.UseCoreGraphics ? Lane.CoreGraphics : Lane.Metal;
-        if (env is "cg" or "coregraphics") return Lane.CoreGraphics;
-        if (env is not null && env is not "metal" && env is not "cg" && env is not "coregraphics" && env is not "auto")
+        reason = null;
+        var builtIn = BuiltInLane(useCoreGraphics, metalAvailable);
+        if (request.UsesCpu) return Lane.CoreGraphics;
+        if (request.Choice == "metal")
         {
-            factory = Renderers.Find(env) ?? throw new InvalidOperationException(
-                $"GPX_RENDERER={env} but no '{env}' renderer factory is registered. Call Renderers.Register(...) for it before opening windows (e.g. Renderers.Register(new WgpuRendererFactory())), or use GPX_RENDERER=metal|cg.");
-            if (!factory.Supports(SurfaceKind.MetalLayer)) throw new InvalidOperationException($"renderer '{env}' cannot draw to a CAMetalLayer on this machine");
-            return Lane.External;
+            if (builtIn == Lane.CoreGraphics)
+                reason = metalAvailable ? "CoreGraphics is configured for this platform" : "Metal device unavailable";
+            return builtIn;
         }
-        switch (pref)
-        {
-            case RendererPreference.Metal: return platform.UseCoreGraphics ? Lane.CoreGraphics : Lane.Metal;
-            case RendererPreference.CoreGraphics: return Lane.CoreGraphics;
-            case RendererPreference.Direct3D11: throw new PlatformNotSupportedException("Direct3D11 is a Windows renderer; on macOS use Auto, Wgpu, Metal or CoreGraphics");
-            case RendererPreference.Wgpu:
-                factory = Renderers.Find("wgpu") ?? throw new InvalidOperationException(
-                    "WindowOptions.Renderer = Wgpu but no 'wgpu' renderer factory is registered. Reference Gpx.Renderer.Wgpu and call Renderers.Register(new WgpuRendererFactory()) before opening windows.");
-                return Lane.External;
-            default:
-                if (platform.UseCoreGraphics) return Lane.CoreGraphics;   // GPX_RENDERER=cg on the platform or no Metal device
-                if (Renderers.Find("wgpu") is { } f && f.Supports(SurfaceKind.MetalLayer)) { factory = f; return Lane.External; }
-                return Lane.Metal;
-        }
+        if (request.Choice == "d3d11")
+            throw new PlatformNotSupportedException("Direct3D11 is not implemented. On macOS use Auto, Wgpu, Metal or CoreGraphics.");
+        if (request.IsAutomatic && builtIn == Lane.CoreGraphics) return builtIn;
+        factory = request.ResolveFactory(find(request.FactoryName), SurfaceKind.MetalLayer, out reason);
+        return factory is null ? builtIn : Lane.External;
     }
 
     IRenderer? _external;

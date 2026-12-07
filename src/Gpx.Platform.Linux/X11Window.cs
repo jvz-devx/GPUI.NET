@@ -194,26 +194,10 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void CreateRenderer()
     {
-        var choice = LinuxPlatform.RendererChoice(_options);
-        string? reason = null;
-        if (choice is "auto" or "wgpu")
-        {
-            var factory = Renderers.Find("wgpu");
-            if (factory is null) reason = "no \"wgpu\" IRendererFactory registered (Renderers.Register)";
-            else if (!factory.Supports(SurfaceKind.XlibWindow)) reason = "wgpu factory does not support XlibWindow surfaces";
-            else
-            {
-                try { _renderer = factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor); }
-                catch (Exception e) { reason = "wgpu CreateForSurface failed: " + e.Message; if (choice == "wgpu") LinuxPlatform.ReportException("wgpu renderer", e); }
-            }
-        }
-        else if (choice != "software") reason = $"renderer '{choice}' is not available on Linux (wgpu or software only)";
-        else reason = "software renderer requested";
-        if (_renderer is null)
-        {
-            RendererFallbackReason = reason;
-            _renderer = new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason);
-        }
+        _renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
+            SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
+            reason => new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason), out var fallbackReason);
+        RendererFallbackReason = fallbackReason;
     }
 
     /// <summary>Short renderer name from <see cref="RendererInfo"/> ("wgpu", "software"), or "none" after Dispose.</summary>

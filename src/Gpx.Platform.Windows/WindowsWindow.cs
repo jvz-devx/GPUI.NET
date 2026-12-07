@@ -95,16 +95,12 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         // Lane W2: the preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
         // (Rendering/RendererSelection.cs). A predicted failure falls back to software-gdi with the reason.
         var choice = RendererSelection.Choice(Renderers.EnvironmentOverride, _options.Renderer);
-        _renderer = RendererSelection.TryCreateWgpu(choice, Renderers.Find("wgpu"),
+        _renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
             () => (Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(Surface, DevicePixelSize, ScaleFactor),
-            out var reason, e => WindowsPlatform.ReportException("wgpu renderer", e));
-        if (_renderer is null)
-        {
-            RendererFallbackReason = reason;
-            _renderer = new SoftwareGdiRenderer(_hwnd, reason);
-        }
-        else if (_renderer is IPresentGatedRenderer)
+            reason => new SoftwareGdiRenderer(_hwnd, reason), out var fallbackReason);
+        RendererFallbackReason = fallbackReason;
+        if (_renderer is IPresentGatedRenderer)
         {
             // Lane WG1: every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
             // this window to software-gdi (posted, so the renderer is never disposed inside its own Draw). Lane C2: once the gate stays
@@ -118,7 +114,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
 
     /// <summary>The present gate handed to the wgpu renderer (null on software-gdi from the start).</summary>
     public WindowsPresentGate? PresentGate { get; private set; }
-    string _rendererChoice = "auto";
+    DesktopRendererRequest _rendererChoice = new("auto");
     bool _inDraw;
 
     /// <summary>Lane WG1 + C2: switches between the gated wgpu renderer and software-gdi in both directions (null when the window started
@@ -140,7 +136,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.Find("wgpu"),
             () => (w.Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(w.Surface, w.DevicePixelSize, w.ScaleFactor),
-            out reason, e => WindowsPlatform.ReportException("wgpu renderer (switch back)", e));
+            out reason);
         public void PostFallbackRequest() => User32.PostMessageW(w._hwnd, WindowsPresentGate.WM_GPX_RENDERER_FALLBACK, 0, 0);
         public void SetPollTimer(TimeSpan interval) => SwitchBackTimer.Set(w._hwnd, interval);
         public void AfterSwitch()

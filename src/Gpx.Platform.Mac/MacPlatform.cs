@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Gpx.Platform.Mac.Native;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Gpx.Windows.Tests")]
+
 namespace Gpx.Platform.Mac;
 
 /// <summary>Options for <see cref="MacPlatform"/>.</summary>
@@ -89,6 +91,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <summary>Last IAction delivered from a menu item (diagnostics).</summary>
     public IAction? LastMenuAction { get; private set; }
     internal bool UseCoreGraphics { get; }
+    internal string? BuiltInFallbackReason { get; }
     internal bool Background { get; }
     internal IMacWindowStateOps WindowStateOps { get; set; } = NativeWindowStateOps.Instance;
     // A background app has no main window. Tests can supply their own sheet host.
@@ -100,16 +103,16 @@ public sealed unsafe partial class MacPlatform : IPlatform
         _dispatcher = new MacDispatcher();
         Options = options ?? new MacPlatformOptions();
         Callbacks.EnsureInstalled();
-        var renderer = (Options.Renderer ?? Environment.GetEnvironmentVariable("GPX_RENDERER"))?.Trim().ToLowerInvariant();
+        var renderer = DesktopRendererRequest.Normalize(Options.Renderer ?? Renderers.EnvironmentOverride);
         // Other values (e.g. "wgpu") name a registered IRendererFactory; MacWindow resolves them per window.
-        if (renderer is "cg" or "coregraphics") UseCoreGraphics = true;
+        if (renderer is "cg" or "software" or "cpu") UseCoreGraphics = true;
         else if (MetalContext.Shared is null)
         {
             if (renderer == "metal")
                 throw new PlatformNotSupportedException("GPX_RENDERER=metal but no Metal device is available (MTLCreateSystemDefaultDevice returned nil, or the shader library failed to load; see stderr). Unset GPX_RENDERER to fall back to CoreGraphics.");
             UseCoreGraphics = true;
-            MacDiagnostics.FallbackReason = "Metal device unavailable";
-            Console.Error.WriteLine("[gpx] Metal device unavailable: falling back to the CoreGraphics CPU renderer; set GPX_RENDERER=metal to fail instead.");
+            BuiltInFallbackReason = "Metal device unavailable";
+            Console.Error.WriteLine("[gpx] Built-in Metal context unavailable; CoreGraphics is the built-in default. Set GPX_RENDERER=metal to require built-in Metal.");
         }
         NoActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
         Background = ResolveBackground(Options.Background, Environment.GetEnvironmentVariable("GPX_BACKGROUND"), NoActivate);

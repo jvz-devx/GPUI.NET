@@ -104,14 +104,13 @@ public static unsafe class MacDiagnostics
     public const string InjectionMethod =
         "keys, mouse down/up/drag: [NSWindow sendEvent:] with NSEvents; mouse moved/exited and scroll wheel: NSEvent (scroll built from a CGEvent, never posted to the system) delivered to the NSView handler; text/IME: NSTextInputClient insertText:/setMarkedText:/unmarkText on the view";
 
-    internal static string? FallbackReason;
     static int s_diagEmitted;
 
     /// <summary>With <c>GPX_DIAG=1</c>: one <c>GPX_DIAG {json}</c> line on stderr when the first window on a built-in lane (metal, coregraphics, or the
     /// fallback after an external renderer failed) starts; external renderers (wgpu) print their own line
     /// (E's format, coord/issues/E-trace-format.md). Fields: renderer, backend, adapter, device_type, software, driver,
     /// shader_library, native_lib, os, headless, fallback_reason.</summary>
-    internal static void EmitDiagOnce(RendererInfo info)
+    internal static void EmitDiagOnce(RendererInfo info, string? fallbackReason)
     {
         static string Snake(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
         if (Environment.GetEnvironmentVariable("GPX_DIAG") != "1" || Interlocked.Exchange(ref s_diagEmitted, 1) != 0) return;
@@ -121,7 +120,7 @@ public static unsafe class MacDiagnostics
             $"\"renderer\":{Q(info.Renderer)},\"backend\":{Q(info.Backend.ToLowerInvariant())},\"adapter\":{Q(info.Adapter)},\"device\":{Q(info.Adapter)}," +
             $"\"device_type\":{Q(Snake(info.DeviceType))},\"software\":{(info.IsSoftware ? "true" : "false")},\"driver\":{Q(info.Driver)}," +
             $"\"shader_library\":{Q(d.ShaderLibrary)},\"native_lib\":{Q("libgpx_native ABI " + d.NativeAbiVersion)},\"os\":{Q("macOS " + d.OsVersion)}," +
-            $"\"headless\":false,\"fallback_reason\":{Q(FallbackReason)}}}");
+            $"\"headless\":false,\"fallback_reason\":{Q(fallbackReason)}}}");
         Console.Error.Flush();
     }
 
@@ -140,7 +139,7 @@ public static unsafe class MacDiagnostics
         string renderer = rendererInUse ?? MacPlatform.Current?.RendererName ?? (ctx is null ? "coregraphics" : "metal");
         return new PlatformDiagnostics("macos-appkit-metal", renderer, si.HasMetal != 0, device, si.GpuFamilyApple, si.GpuFamilyMac == 2,
             si.UnifiedMemory != 0, si.RecommendedMaxWorkingSet, shaders, si.AbiVersion, $"{si.OsMajor}.{si.OsMinor}.{si.OsPatch}",
-            displays, FallbackReason);
+            displays, MacPlatform.Current?.BuiltInFallbackReason);
     }
 
     // ------------------------------------------------------------------ synthetic input helpers (D's proposal; forward to MacWindow)

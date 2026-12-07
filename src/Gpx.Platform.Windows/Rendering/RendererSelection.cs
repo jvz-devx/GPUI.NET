@@ -28,27 +28,25 @@ internal static class RendererSelection
     /// DXGI_ERROR_NOT_CURRENTLY_AVAILABLE; "0x887A0022" (any hex HRESULT) names the code. Empty or "0" means no forced failure.</summary>
     public const string ForceFailureVariable = "GPX_WINDOWS_FORCE_SURFACE_FAILURE";
 
-    /// <summary>The renderer asked for: GPX_RENDERER (lower-cased) when set, else the window option ("auto", "wgpu", "d3d11", "metal", "software").</summary>
-    public static string Choice(string? environmentOverride, RendererPreference preference) =>
-        environmentOverride?.ToLowerInvariant() ?? preference switch
-        {
-            RendererPreference.Wgpu => "wgpu", RendererPreference.Direct3D11 => "d3d11", RendererPreference.Metal => "metal",
-            RendererPreference.CoreGraphics => "software", _ => "auto",
-        };
+    public static DesktopRendererRequest Choice(string? environmentOverride, RendererPreference preference) =>
+        DesktopRendererRequest.Parse(environmentOverride, preference);
+
+    public static IRenderer Create(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
+        Func<IRendererFactory, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
+        TryCreateWgpu(request, factory, preflight, create, out reason) ?? request.CreateFallback(reason, createFallback);
 
     /// <summary>Creates the wgpu renderer, or returns null with the fallback reason. <paramref name="preflight"/> runs only when wgpu is
     /// asked for and the factory supports HWND surfaces; <paramref name="create"/> runs only after the preflight passed, so a predicted
-    /// swap-chain failure never reaches wgpu-native. Exceptions from <paramref name="create"/> become the reason (and go to
-    /// <paramref name="report"/> when wgpu was asked for explicitly).</summary>
-    public static IRenderer? TryCreateWgpu(string choice, IRendererFactory? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactory, IRenderer> create, out string? reason, Action<Exception>? report = null)
+    /// swap-chain failure never reaches wgpu-native. Exceptions from <paramref name="create"/> become the fallback reason.</summary>
+    public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
+        Func<IRendererFactory, IRenderer> create, out string? reason)
     {
-        reason = null;
+        var choice = request.Choice;
         if (choice == "d3d11") throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 or Auto for the platform default.");
-        if (choice is "software" or "cpu") { reason = $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{choice}')"; return null; }
-        if (choice is not ("auto" or "wgpu")) { reason = $"renderer '{choice}' is not available on Windows (wgpu or software only)"; return null; }
-        if (factory is null) { reason = "no \"wgpu\" IRendererFactory registered (Renderers.Register)"; return null; }
-        if (!factory.Supports(SurfaceKind.Win32Hwnd)) { reason = "wgpu factory does not support Win32Hwnd surfaces"; return null; }
+        if (request.UsesCpu) { reason = $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{choice}')"; return null; }
+        if (!request.UsesWgpu) { reason = $"renderer '{choice}' is not available on Windows (wgpu or software only)"; return null; }
+        factory = request.ResolveFactory(factory, SurfaceKind.Win32Hwnd, out reason);
+        if (factory is null) return null;
         var pf = preflight();
         if (!pf.Ok)
         {
@@ -57,13 +55,7 @@ internal static class RendererSelection
                 + "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process";
             return null;
         }
-        try { return create(factory); }
-        catch (Exception e)
-        {
-            reason = "wgpu CreateForSurface failed: " + e.Message;
-            if (choice == "wgpu") report?.Invoke(e);
-            return null;
-        }
+        return request.TryCreate(factory, create, out reason, out _);
     }
 
     /// <summary>Parses <see cref="ForceFailureVariable"/>: null when unset, empty or "0"; "1"/"true" map to
