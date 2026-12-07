@@ -177,17 +177,20 @@ public sealed partial class Window
     public Bounds Bounds => new(new Point(0, 0), _viewport);
 
     readonly List<SubEntry> _boundsObservers = new(), _activationObservers = new();
-    internal Subscription AddBoundsObserver(Action<Window, App> f) => AddObs(_boundsObservers, f);
-    internal Subscription AddActivationObserver(Action<Window, App> f) => AddObs(_activationObservers, f);
+    readonly HashSet<SubEntry> _scopedSubscriptions = [];
+    internal Subscription AddBoundsObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_boundsObservers, f, subscriber);
+    internal Subscription AddActivationObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_activationObservers, f, subscriber);
     /// <summary>Calls f after the window's content size or scale factor changed (GPUI: observe_window_bounds).</summary>
     public Subscription ObserveBounds(Action<Window, App> f) => AddObs(_boundsObservers, f);
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
     public Subscription ObserveActivation(Action<Window, App> f) => AddObs(_activationObservers, f);
-    Subscription AddObs(List<SubEntry> list, Action<Window, App> f)
+    Subscription AddObs(List<SubEntry> list, Action<Window, App> f, EntitySlot? subscriber = null)
+        => _core.AddListObserver(list, (_, app) => f(this, app), subscriber, this);
+
+    internal void TrackSubscription(SubEntry entry)
     {
-        var e = new SubEntry { Fn = (_, app) => f(this, app) };
-        list.Add(e);
-        return new Subscription(e);
+        _scopedSubscriptions.Add(entry);
+        entry.Unlink += item => _scopedSubscriptions.Remove(item);
     }
     void RunObservers(List<SubEntry> list)
     {
@@ -265,6 +268,9 @@ public sealed partial class Window
         IsClosed = true;
         var errors = new CallbackErrors();
         _nextFrameCallbacks.Clear();
+        foreach (var subscription in _scopedSubscriptions.ToArray()) subscription.Cancel();
+        errors.Run(() => PlatformWindow.OnVisibilityChange = null);
+        errors.Run(() => PlatformWindow.OnSystemWindowTabAction = null);
         errors.Run(ClearCompletedImages);
         _core.Windows.Remove(this);
         if (_core.Windows.Count == 0) { errors.Run(_core.TextSystem.ClearRasterCache); errors.Run(() => SvgSourceCache.Clear(_core)); }
@@ -277,7 +283,6 @@ public sealed partial class Window
         OwnedEntities.Clear();
         errors.Run(() => DropElementStates(_renderedState));
         errors.Run(() => DropElementStates(_nextState));
-        _boundsObservers.Clear(); _activationObservers.Clear(); _appearanceObservers.Clear();
         errors.Run(SurfacesClose);
         if (!fromPlatform) errors.Run(PlatformWindow.Close);
         errors.Run(PlatformWindow.Dispose);

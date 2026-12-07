@@ -38,7 +38,7 @@ public sealed class Context<T> : App where T : class
     {
         window.CheckApp(this);
         var self = _entity;
-        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased && !window.IsClosed) self.Update(app, (t, c) => f(t, entity, window, c)); });
+        return Core.AddObserver(entity.Slot, self.Slot, app => self.Update(app, (t, c) => f(t, entity, window, c)), window);
     }
 
     /// <summary>Calls f(this, emitter, event, cx) for every event E the emitter emits.</summary>
@@ -58,15 +58,17 @@ public sealed class Context<T> : App where T : class
         var self = _entity;
         return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
-            if (ev is E e && !self.IsReleased && !window.IsClosed) self.Update(app, (t, c) => f(t, emitter, e, window, c));
-        });
+            if (ev is E e) self.Update(app, (t, c) => f(t, emitter, e, window, c));
+        }, window);
     }
 
     /// <summary>Calls f with this entity's final state when it is released.</summary>
     public void OnRelease(Action<T, App> f) => (_entity.Slot.ReleaseCallbacks ??= new()).Add((v, app) => f((T)v, app));
 
     /// <summary>Calls f(this, releasedState, cx) when other is released (unless this entity was released first).</summary>
-    public Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f) where U : class
+    public Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f) where U : class => ObserveRelease(other, f, null);
+
+    Subscription ObserveRelease<U>(Entity<U> other, Action<T, U, App> f, Window? window) where U : class
     {
         var self = _entity;
         return Core.AddReleaseObserver(other.Slot, self.Slot, (v, app) =>
@@ -75,7 +77,7 @@ public sealed class Context<T> : App where T : class
             // The observer must not be leased here: release callbacks run as effects outside any update.
             Core.CheckReadable(self.Slot);
             f((T)self.Slot.Value!, (U)v!, app);
-        });
+        }, window);
     }
 
     /// <summary>Wraps a callback so it updates this entity when invoked (GPUI: cx.listener). Ignored once released.</summary>
@@ -142,22 +144,22 @@ public sealed class Context<T> : App where T : class
     public void OnReleaseIn(Window window, Action<T, Window, App> f)
     {
         window.CheckApp(this);
-        OnRelease((t, app) => { if (!window.IsClosed) f(t, window, app); });
+        Core.AddReleaseObserver(_entity.Slot, null, (value, app) => { if (!window.IsClosed) f((T)value!, window, app); }, window);
     }
 
     /// <summary>Calls f when other is released while the window is open (GPUI: observe_release_in).</summary>
     public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Action<T, U, Window, App> f) where U : class
     {
         window.CheckApp(this);
-        return ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); });
+        return ObserveRelease(other, (t, u, app) => { if (!window.IsClosed) f(t, u, window, app); }, window);
     }
 
     /// <summary>Calls f after the window's size or scale factor changed (GPUI: observe_window_bounds).</summary>
-    public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(window, f));
+    public Subscription ObserveWindowBounds(Window window, Action<T, Window, Context<T>> f) => window.AddBoundsObserver(Wrap(window, f), OwnerSlot!);
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
-    public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(window, f));
+    public Subscription ObserveWindowActivation(Window window, Action<T, Window, Context<T>> f) => window.AddActivationObserver(Wrap(window, f), OwnerSlot!);
     /// <summary>Calls f after the window's light/dark appearance changed (GPUI: observe_window_appearance).</summary>
-    public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(window, f));
+    public Subscription ObserveWindowAppearance(Window window, Action<T, Window, Context<T>> f) => window.AddAppearanceObserver(Wrap(window, f), OwnerSlot!);
 
     Action<Window, App> Wrap(Window window, Action<T, Window, Context<T>> f)
     {
@@ -189,7 +191,7 @@ public static class ContextExtensions
 public sealed class Subscription : IDisposable
 {
     readonly SubEntry? _entry;
-    readonly Action? _onDispose;
+    Action? _onDispose;
     internal static Subscription Inactive => new((SubEntry?)null);
     internal Subscription(SubEntry? entry) { _entry = entry; }
     /// <summary>A subscription that runs onDispose when disposed.</summary>
@@ -199,8 +201,8 @@ public sealed class Subscription : IDisposable
     /// <summary>Stops the subscription.</summary>
     public void Dispose()
     {
-        if (_entry is not null) _entry.Active = false;
-        _onDispose?.Invoke();
+        _entry?.Cancel();
+        Interlocked.Exchange(ref _onDispose, null)?.Invoke();
     }
     /// <summary>Keeps the subscription active until one side is released (GPUI: detach). No-op in .NET (no drop).</summary>
     public void Detach() { }

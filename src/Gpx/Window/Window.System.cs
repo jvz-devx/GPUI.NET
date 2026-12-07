@@ -64,7 +64,7 @@ public sealed partial class Window
 
     /// <summary>Calls f after the window's appearance changed (GPUI: observe_window_appearance). The window also re-renders.</summary>
     public Subscription ObserveAppearance(Action<Window, App> f) => AddObs(_appearanceObservers, f);
-    internal Subscription AddAppearanceObserver(Action<Window, App> f) => AddObs(_appearanceObservers, f);
+    internal Subscription AddAppearanceObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_appearanceObservers, f, subscriber);
 
     /// <summary>App appearance changed: re-reads the window's appearance; on change re-renders and notifies observers.</summary>
     internal void PlatformAppearanceChanged()
@@ -119,6 +119,7 @@ public sealed partial class Window
     /// <summary>Calls f with the new visibility after it changed (GPUI: observe_window_visibility).</summary>
     public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
     {
+        if (IsClosed) return Subscription.Inactive;
         if (!_visibilityWired)
         {
             _visibilityWired = true;
@@ -157,6 +158,7 @@ public sealed partial class Window
     /// Gpx reports them to the app (no tab controller yet). Lane M.</summary>
     public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
     {
+        if (IsClosed) return Subscription.Inactive;
         if (!_tabActionWired)
         {
             _tabActionWired = true;

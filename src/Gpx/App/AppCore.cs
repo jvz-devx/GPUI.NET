@@ -37,9 +37,29 @@ internal struct CallbackErrors
 
 internal sealed class SubEntry
 {
-    public bool Active = true;
+    Action<object?, App>? _callback;
+    public bool Active => _callback is not null;
+    public bool Cancelled { get; private set; }
     public EntitySlot? Subscriber;
-    public required Action<object?, App> Fn;
+    public required Action<object?, App> Fn { get => _callback!; init => _callback = value; }
+    public Action<SubEntry>? Unlink;
+
+    public Action<object?, App>? Detach()
+    {
+        var callback = _callback;
+        _callback = null;
+        Subscriber = null;
+        var unlink = Unlink;
+        Unlink = null;
+        unlink?.Invoke(this);
+        return callback;
+    }
+
+    public void Cancel()
+    {
+        Cancelled = true;
+        Detach();
+    }
 }
 
 internal sealed class AppCore
@@ -192,9 +212,17 @@ internal sealed class AppCore
     public Subscription AddListObserver(List<SubEntry> list, Action<App> f)
     {
         CheckThread("Observe");
-        var e = new SubEntry { Fn = (_, app) => f(app) };
-        list.Add(e);
-        return new Subscription(e);
+        return AddListObserver(list, (_, app) => f(app));
+    }
+
+    internal Subscription AddListObserver(List<SubEntry> list, Action<object?, App> callback, EntitySlot? subscriber = null, Window? window = null)
+    {
+        if (subscriber is { Released: true } || window is { IsClosed: true }) return Subscription.Inactive;
+        var entry = new SubEntry { Fn = callback, Unlink = item => list.Remove(item) };
+        list.Add(entry);
+        TrackSubscriber(entry, subscriber);
+        window?.TrackSubscription(entry);
+        return new Subscription(entry);
     }
     internal void RunListObservers(List<SubEntry> list)
     {
@@ -329,10 +357,10 @@ internal sealed class AppCore
         {
             s.Released = true;
             _slots.Remove(s.Id);
-            _observers.Remove(s.Id);
-            _eventHandlers.Remove(s.Id);
+            CancelEntries(_observers, s.Id);
+            CancelEntries(_eventHandlers, s.Id);
             _pendingNotify.Remove(s.Id);
-            if (_bySubscriber.Remove(s, out var subs)) foreach (var e in subs) e.Active = false;
+            CancelEntries(_bySubscriber, s);
             s.Owner = null;
             s.OwnerWindow = null;
             s.Children = null;
@@ -344,16 +372,24 @@ internal sealed class AppCore
             var value = s.Value;
             s.Value = null;
             s.ReleaseCallbacks = null;
-            if (value is null || (callbacks is null && observers is null)) continue;
+            if (value is null)
+            {
+                if (observers is not null) foreach (var observer in observers) observer.Cancel();
+                continue;
+            }
+            if (callbacks is null && observers is null) continue;
+            List<(SubEntry Entry, EntitySlot? Subscriber, Action<object?, App> Callback)>? release = null;
+            if (observers is not null) foreach (var observer in observers)
+            {
+                var subscriber = observer.Subscriber;
+                if (observer.Detach() is { } callback) (release ??= []).Add((observer, subscriber, callback));
+            }
             _effects.Enqueue(() =>
             {
                 var errors = new CallbackErrors();
                 if (callbacks is not null) foreach (var cb in callbacks) errors.Run(() => cb(value, Root));
-                if (observers is not null) foreach (var ob in observers)
-                {
-                    if (ob.Active) errors.Run(() => ob.Fn(value, Root));
-                    ob.Active = false;
-                }
+                if (release is not null) foreach (var (entry, subscriber, callback) in release)
+                    if (!entry.Cancelled && subscriber is not { Released: true }) errors.Run(() => callback(value, Root));
                 errors.Throw();
             });
         }
@@ -380,37 +416,49 @@ internal sealed class AppCore
     }
 
     // ---------------- subscriptions ----------------
-    SubEntry Add(Dictionary<EntityId, List<SubEntry>> map, EntityId key, EntitySlot? subscriber, Action<object?, App> fn)
+    static void Link<TKey>(Dictionary<TKey, List<SubEntry>> map, TKey key, SubEntry entry) where TKey : notnull
     {
-        var e = new SubEntry { Subscriber = subscriber, Fn = fn };
         if (!map.TryGetValue(key, out var list)) map[key] = list = new();
-        list.Add(e);
-        if (subscriber is not null)
+        list.Add(entry);
+        entry.Unlink += item =>
         {
-            if (!_bySubscriber.TryGetValue(subscriber, out var l2)) _bySubscriber[subscriber] = l2 = new();
-            l2.Add(e);
-        }
-        return e;
+            if (!map.TryGetValue(key, out var current) || !ReferenceEquals(current, list)) return;
+            list.Remove(item);
+            if (list.Count == 0) map.Remove(key);
+        };
     }
 
-    public Subscription AddObserver(EntitySlot target, EntitySlot? subscriber, Action<App> fn)
+    static void CancelEntries<TKey>(Dictionary<TKey, List<SubEntry>> map, TKey key) where TKey : notnull
+    {
+        if (map.Remove(key, out var list)) foreach (var entry in list) entry.Cancel();
+    }
+
+    void TrackSubscriber(SubEntry entry, EntitySlot? subscriber)
+    {
+        if (subscriber is null) return;
+        entry.Subscriber = subscriber;
+        Link(_bySubscriber, subscriber, entry);
+    }
+
+    Subscription Add(Dictionary<EntityId, List<SubEntry>> map, EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn, Window? window)
     {
         CheckSubscriptionOwners(target, subscriber);
-        if (target.Released) return Subscription.Inactive;
-        return new Subscription(Add(_observers, target.Id, subscriber, (_, app) => fn(app)));
+        if (target.Released || subscriber is { Released: true } || window is { IsClosed: true }) return Subscription.Inactive;
+        var entry = new SubEntry { Fn = fn };
+        Link(map, target.Id, entry);
+        TrackSubscriber(entry, subscriber);
+        window?.TrackSubscription(entry);
+        return new Subscription(entry);
     }
-    public Subscription AddEventHandler(EntitySlot emitter, EntitySlot? subscriber, Action<object?, App> fn)
-    {
-        CheckSubscriptionOwners(emitter, subscriber);
-        if (emitter.Released) return Subscription.Inactive;
-        return new Subscription(Add(_eventHandlers, emitter.Id, subscriber, fn));
-    }
-    public Subscription AddReleaseObserver(EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn)
-    {
-        CheckSubscriptionOwners(target, subscriber);
-        if (target.Released) return Subscription.Inactive;
-        return new Subscription(Add(_releaseObservers, target.Id, subscriber, fn));
-    }
+
+    public Subscription AddObserver(EntitySlot target, EntitySlot? subscriber, Action<App> fn, Window? window = null)
+        => Add(_observers, target, subscriber, (_, app) => fn(app), window);
+
+    public Subscription AddEventHandler(EntitySlot emitter, EntitySlot? subscriber, Action<object?, App> fn, Window? window = null)
+        => Add(_eventHandlers, emitter, subscriber, fn, window);
+
+    public Subscription AddReleaseObserver(EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn, Window? window = null)
+        => Add(_releaseObservers, target, subscriber, fn, window);
 
     void CheckSubscriptionOwners(EntitySlot target, EntitySlot? subscriber)
     {
@@ -427,8 +475,7 @@ internal sealed class AppCore
     public Subscription AddGlobalObserver(Type t, Action<App> fn)
     {
         var e = new SubEntry { Fn = (_, app) => fn(app) };
-        if (!_globalObservers.TryGetValue(t, out var l)) _globalObservers[t] = l = new();
-        l.Add(e);
+        Link(_globalObservers, t, e);
         return new Subscription(e);
     }
 
