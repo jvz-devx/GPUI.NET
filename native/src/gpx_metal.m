@@ -23,8 +23,11 @@ typedef struct { float viewport[2]; float atlas_size[2]; } GpxUniforms;
 
 @implementation GpxGpu
 - (id<MTLTexture>)atlasTexture:(uint32_t)kind index:(uint32_t)index {
-    NSMutableArray* arr = kind == 0 ? self.monoTextures : self.polyTextures;
-    return index < arr.count ? arr[index] : nil;
+    @synchronized (self) {
+        NSMutableArray* arr = kind == 0 ? self.monoTextures : self.polyTextures;
+        id texture = index < arr.count ? arr[index] : nil;
+        return texture == NSNull.null ? nil : texture;
+    }
 }
 @end
 
@@ -107,7 +110,8 @@ void* gpx_gpu_create(void) {
 void gpx_gpu_destroy(void* gpu) { @autoreleasepool {
     if (!gpu) return;
     GpxGpu* g = (__bridge_transfer GpxGpu*)gpu;
-    GPX_COUNT(atlas_textures_live, -(int64_t)(g.monoTextures.count + g.polyTextures.count));
+    void* handle = (__bridge void*)g;
+    GPX_COUNT(atlas_textures_live, -(int64_t)(gpx_gpu_atlas_texture_count(handle, 0) + gpx_gpu_atlas_texture_count(handle, 1)));
     GPX_COUNT(gpu_contexts_live, -1);
 }}
 
@@ -119,7 +123,7 @@ int32_t gpx_gpu_device_name(void* gpu, uint16_t* buf, int32_t cap) { @autoreleas
     return n;
 }}
 
-int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t w, int32_t h) {
+int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t index, int32_t w, int32_t h) {
     @autoreleasepool {
         GpxGpu* g = (__bridge GpxGpu*)gpu;
         MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:
@@ -133,12 +137,28 @@ int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t w, int32_t h)
         void* zeros = calloc((size_t)w * (size_t)h, bpp);
         [t replaceRegion:MTLRegionMake2D(0, 0, (NSUInteger)w, (NSUInteger)h) mipmapLevel:0 withBytes:zeros bytesPerRow:(NSUInteger)w * bpp];
         free(zeros);
-        NSMutableArray* arr = kind == 0 ? g.monoTextures : g.polyTextures;
-        [arr addObject:t];
-        GPX_COUNT(atlas_textures_live, 1);
-        return (int32_t)arr.count - 1;
+        @synchronized (g) {
+            NSMutableArray* arr = kind == 0 ? g.monoTextures : g.polyTextures;
+            if (index < 0 || (NSUInteger)index > arr.count) return -1;
+            if ((NSUInteger)index == arr.count) [arr addObject:t];
+            else if (arr[index] == NSNull.null) arr[index] = t;
+            else return -1;
+            GPX_COUNT(atlas_textures_live, 1);
+            return index;
+        }
     }
 }
+
+void gpx_gpu_atlas_remove_texture(void* gpu, int32_t kind, int32_t index) { @autoreleasepool {
+    GpxGpu* g = (__bridge GpxGpu*)gpu;
+    @synchronized (g) {
+        NSMutableArray* arr = kind == 0 ? g.monoTextures : g.polyTextures;
+        if (index < 0 || (NSUInteger)index >= arr.count || arr[index] == NSNull.null) return;
+        arr[index] = NSNull.null;
+        while (arr.lastObject == NSNull.null) [arr removeLastObject];
+        GPX_COUNT(atlas_textures_live, -1);
+    }
+}}
 
 void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int32_t y, int32_t w, int32_t h,
                           const uint8_t* pixels, int32_t bytes_per_row) { @autoreleasepool {
@@ -151,7 +171,11 @@ void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int
 
 int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind) {
     GpxGpu* g = (__bridge GpxGpu*)gpu;
-    return (int32_t)(kind == 0 ? g.monoTextures.count : g.polyTextures.count);
+    @synchronized (g) {
+        int32_t count = 0;
+        for (id texture in (kind == 0 ? g.monoTextures : g.polyTextures)) if (texture != NSNull.null) count++;
+        return count;
+    }
 }
 
 GpxFrameLayout gpx_frame_layout(const GpxFrame* f) {

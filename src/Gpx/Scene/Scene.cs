@@ -14,7 +14,11 @@ public sealed class PrimitiveList<T> where T : struct
         _items[Count++] = item;
     }
     /// <summary>Removes all items (keeps capacity).</summary>
-    public void Clear() => Count = 0;
+    public void Clear()
+    {
+        if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) AsSpan().Clear();
+        Count = 0;
+    }
     /// <summary>The items as a span.</summary>
     public Span<T> AsSpan() => _items.AsSpan(0, Count);
     /// <summary>Item at the index, by reference.</summary>

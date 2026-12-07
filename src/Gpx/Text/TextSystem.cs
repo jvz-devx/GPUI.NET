@@ -11,6 +11,7 @@ public sealed class TextSystem
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
     readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
+    internal int RasterCacheLimit { get; set; } = 2048;
     Dictionary<LineKey, LineLayout> _current = new(), _previous = new();
 
     /// <summary>Creates a text system over the platform shaper.</summary>
@@ -49,8 +50,11 @@ public sealed class TextSystem
     internal GlyphRaster Raster(in RenderGlyphParams glyph)
     {
         if (_rasters.TryGetValue(glyph, out var raster)) return raster;
+        if (_rasters.Count >= RasterCacheLimit) _rasters.Clear();
         return _rasters[glyph] = CreateRaster(glyph);
     }
+
+    internal void ClearRasterCache() => _rasters.Clear();
 
     GlyphRaster CreateRaster(RenderGlyphParams glyph)
     {

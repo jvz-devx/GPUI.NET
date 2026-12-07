@@ -241,6 +241,8 @@ public sealed partial class Window
         _nextFrameCallbacks.Clear();
         ClearCompletedImages();
         _core.Windows.Remove(this);
+        if (_core.Windows.Count == 0) { _core.TextSystem.ClearRasterCache(); SvgSourceCache.Clear(_core); }
+        _scene.Clear(); _lastRoot = null;
         _core.WindowTabs.RemoveTab(Id);
         ClosePrompt();
         for (int i = OwnedEntities.Count - 1; i >= 0; i--)
@@ -364,6 +366,7 @@ public sealed partial class Window
             Diagnostics.Frames++;
             InspectorBeforePlatformDraw();
             PlatformWindow.Draw(_scene);
+            AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
             InspectorEndFrame(paintOnly: false);
         });
     }
@@ -419,6 +422,7 @@ public sealed partial class Window
             Diagnostics.Frames++;
             InspectorBeforePlatformDraw();
             PlatformWindow.Draw(_scene);
+            AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
             InspectorEndFrame(paintOnly: true);
         });
     }

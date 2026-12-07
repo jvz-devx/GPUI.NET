@@ -164,12 +164,13 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
         => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
 
-    internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend, WgpuAtlas.CreateTexture? createAtlasTexture = null)
+    internal WgpuRenderer(WgpuContext context, ISurfaceBackend? backend, WgpuAtlas.CreateTexture? createAtlasTexture = null,
+        WgpuAtlas.TextureOperations? atlasTextureOperations = null)
     {
         _ctx = context;
         _backend = backend;
         _offscreen = backend is null;
-        _atlas = new WgpuAtlas(this, context, createAtlasTexture);
+        _atlas = new WgpuAtlas(this, context, createAtlasTexture, atlasTextureOperations);
         _surfaces = new WgpuSurfaceStore(context);
     }
 
@@ -419,6 +420,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     // --------------------------------------------------------------------------------------------- deferred present (macOS)
+    readonly AtlasFrame _atlasFrame = new();
     bool _pendingPresent, _retrying;
     nint _retryTimer;
     GCHandle _retryHandle;
@@ -615,8 +617,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
         UploadKind(PrimitiveKind.Quad, scene.Quads.AsSpan());
         UploadKind(PrimitiveKind.Underline, scene.Underlines.AsSpan());
-        UploadKind(PrimitiveKind.MonochromeSprite, scene.MonochromeSprites.AsSpan());
-        UploadKind(PrimitiveKind.PolychromeSprite, scene.PolychromeSprites.AsSpan());
+        _atlasFrame.Update(scene);
+        UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
+        UploadKind(PrimitiveKind.PolychromeSprite, _atlasFrame.Polys);
         UploadKind(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
         PreparePaths(scene);
         CheckBackgroundKinds(scene);
@@ -900,6 +903,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         if (_uniform != 0) { wgpuBufferDestroy(_uniform); wgpuBufferRelease(_uniform); _uniform = 0; }
         ReleaseTarget();
+        _atlasFrame.Clear();
         _atlas?.ReleaseResources();
     }
 }

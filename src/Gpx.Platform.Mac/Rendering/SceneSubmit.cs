@@ -8,6 +8,9 @@ namespace Gpx.Platform.Mac;
 /// </summary>
 internal sealed unsafe class SceneSubmit
 {
+    AtlasFrame _atlasFrame = new(), _lastFrame = new();
+
+    internal void Clear() { _atlasFrame.Clear(); _lastFrame.Clear(); }
     GpxBatch[] _batches = new GpxBatch[64];
     int _count;
 
@@ -75,16 +78,17 @@ internal sealed unsafe class SceneSubmit
         }
     }
 
-    /// <summary>Builds batches and hands the frame to the native side. Returns the native result (1 = ok).</summary>
+    /// <summary>Builds batches and submits the native frame. A window result of 2 also records a frame for later use.</summary>
     public int Submit(Scene scene, Target target, nint handle, IntSize size, byte* outRgba, FrameStats* stats, MetalSurfaceHost? surfaces = null)
     {
         BuildBatches(scene);
+        _atlasFrame.Update(scene);
         var clear = scene.ClearColor;
         fixed (Shadow* sh = scene.Shadows.AsSpan())
         fixed (Quad* qu = scene.Quads.AsSpan())
         fixed (Underline* un = scene.Underlines.AsSpan())
-        fixed (MonochromeSprite* mo = scene.MonochromeSprites.AsSpan())
-        fixed (PolychromeSprite* po = scene.PolychromeSprites.AsSpan())
+        fixed (MonochromeSpriteData* mo = _atlasFrame.Monos)
+        fixed (PolychromeSpriteData* po = _atlasFrame.Polys)
         fixed (SurfaceSprite* sf = scene.Surfaces.AsSpan())
         fixed (PathPrimitive* pa = scene.Paths.AsSpan())
         fixed (PathVertex* pv = scene.PathVertices.AsSpan())
@@ -106,12 +110,15 @@ internal sealed unsafe class SceneSubmit
                 PathVertices = pv, PathVertexCount = scene.PathVertices.Count,
                 InsetShadows = ish, InsetShadowCount = scene.InsetShadows.Count,
             };
-            return target switch
+            var result = target switch
             {
                 Target.Window => N.gpx_window_draw(handle, &f),
                 Target.Offscreen => N.gpx_gpu_render_offscreen(handle, &f, outRgba, stats),
                 _ => N.gpx_cg_render(handle, &f, outRgba),
             };
+            if (target == Target.Window && result != 0) (_atlasFrame, _lastFrame) = (_lastFrame, _atlasFrame);
+            _atlasFrame.Clear();
+            return result;
         }
     }
 }

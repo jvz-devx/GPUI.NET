@@ -464,17 +464,55 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
             {
                 var data = _data;
                 if (data is null && _path is { } p)
-                {
-                    var cache = c.Core.SvgData;
-                    if (!cache.TryGetValue(p, out data))
-                    {
-                        cache[p] = data = c.Core.LoadAsset(p);
-                        if (data is null) Console.Error.WriteLine($"[gpx] svg '{p}' not found in App.AssetSource or on disk");
-                    }
-                }
+                    data = SvgSourceCache.Load(c.Core, p);
                 if (data is null) return;
                 w.WithTextStyle(style.Text, () => w.PaintSvg(bounds, _key, data, w.TextStyle().Color, Pose(w, c)));
             }));
+    }
+}
+
+internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
+{
+    const int EntryLimit = 256;
+    const int ByteLimit = 4 * 1024 * 1024;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppCore, SvgSourceCache> s_caches = new();
+    readonly LinkedList<string> _recency = new();
+    readonly Dictionary<string, LinkedListNode<string>> _nodes = new(StringComparer.Ordinal);
+    long _bytes;
+
+    internal static byte[]? Load(AppCore core, string path) =>
+        s_caches.GetValue(core, static app => new(app.SvgData)).GetOrLoad(core, path);
+
+    internal static void Clear(AppCore core)
+    {
+        if (s_caches.Remove(core)) core.SvgData.Clear();
+    }
+
+    byte[]? GetOrLoad(AppCore core, string path)
+    {
+        if (_nodes.TryGetValue(path, out var existing))
+        {
+            _recency.Remove(existing);
+            _recency.AddLast(existing);
+            return sources[path];
+        }
+
+        var data = core.LoadAsset(path);
+        if (data is null) Console.Error.WriteLine($"[gpx] svg '{path}' not found in App.AssetSource or on disk");
+        var bytes = data?.LongLength ?? 0;
+        if (bytes > ByteLimit) return data;
+
+        while (_recency.First is { } oldest && (sources.Count >= EntryLimit || _bytes + bytes > ByteLimit))
+        {
+            _recency.RemoveFirst();
+            _nodes.Remove(oldest.Value);
+            sources.Remove(oldest.Value, out var evicted);
+            _bytes -= evicted?.LongLength ?? 0;
+        }
+        _bytes += bytes;
+        sources[path] = data;
+        _nodes[path] = _recency.AddLast(path);
+        return data;
     }
 }
 

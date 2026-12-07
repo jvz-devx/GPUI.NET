@@ -7,6 +7,7 @@
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Gpx.Core.Tests" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
   </ItemGroup>
 </Project>

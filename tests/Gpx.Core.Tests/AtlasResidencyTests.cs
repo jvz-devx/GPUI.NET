@@ -1,0 +1,355 @@
+using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+static class AtlasResidencyTests
+{
+    public static void Register(TestRegistry t)
+    {
+        t.Test("atlas residency bounds a thousand paint-only glyph sizes", () =>
+        {
+            using var cx = TestAppContext.New(new Size(80, 80));
+            var text = cx.App.TextSystem;
+            text.RasterCacheLimit = 64;
+            var font = text.ResolveFont(new Font(Font.SystemUi));
+            var fontSize = 12f;
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false,
+                (_, _, window, _) => window.PaintGlyph(new Point(40, 40), font, new GlyphId(65), fontSize, Rgba.Black)).SizeFull()));
+            var atlas = cx.PlatformWindow().Atlas;
+            atlas.Residency.EntryBudget = 64;
+            atlas.Residency.ByteBudget = 8 * 1024;
+            var gate = typeof(HeadlessAtlas).GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(atlas)!;
+            int attempts = 0;
+            atlas.Residency.PressureCollection = () =>
+            {
+                Assert.False(Monitor.IsEntered(gate), "glyph pressure ran while holding the headless atlas lock");
+                attempts++;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+            };
+            int peak = 0;
+            for (int index = 1; index <= 1000; index++)
+            {
+                fontSize = 12f + index * 0.001f;
+                handle.Window.RefreshPaint();
+                cx.RunUntilParked();
+                peak = Math.Max(peak, atlas.TileCount);
+            }
+            Collect();
+            AtlasMaintenance.Collect(atlas);
+            var tileCount = atlas.TileCount;
+            var rasterCount = RasterCount(text);
+            Assert.Equal(1000u, (uint)handle.Window.Diagnostics.PaintOnlyFrames);
+            handle.Window.Close();
+            cx.RunUntilParked();
+            Console.WriteLine($"atlas residency: peak {peak} tiles, {tileCount} after GC, {rasterCount} recipes, {RasterCount(text)} recipes after close, {attempts} unlocked pressure sweeps");
+            Assert.True(peak <= 128, $"atlas residency: peak {peak} tiles without explicit GC during the sweep");
+            Assert.True(tileCount <= 128 && rasterCount <= 128 && RasterCount(text) == 0,
+                $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {RasterCount(text)} recipes after close");
+        });
+
+        t.Test("atlas residency releases the last tile while idle without a draw or lookup", () =>
+        {
+            using var cx = TestAppContext.New(new Size(64, 64));
+            var atlas = CloseWithRetainedScene(cx);
+            Collect();
+            Assert.True(SpinWait.SpinUntil(() => atlas.TileCount == 0, TimeSpan.FromSeconds(5)),
+                "the retired tile was not drained while idle");
+        });
+
+        t.Test("atlas residency budgets backing pages, not tile rectangles", () =>
+        {
+            const long pageBytes = 1024 * 1024;
+            var sync = new object();
+            var pages = new AtlasPageBudget(5 * pageBytes);
+            var residency = new AtlasResidency(tile => pages.Remove(tile.TextureId.Kind, tile.Padding));
+            var held = AllocatePage(sync, pages, residency, 0, AtlasTextureKind.Monochrome, 1024);
+            long peak = pages.Bytes;
+            for (uint index = 1; index <= 300; index++)
+            {
+                AllocateDisposablePage(sync, pages, residency, index);
+                peak = Math.Max(peak, pages.Bytes);
+            }
+            Assert.Equal(5 * pageBytes, peak);
+            Assert.Equal(2, pages.Count);
+            Assert.False(pages.Fits(AtlasTextureKind.Polychrome, 1024));
+            var large = AllocatePage(sync, pages, residency, 301, AtlasTextureKind.Polychrome, 2048);
+            Assert.Equal(17 * pageBytes, pages.Bytes, "dedicated live page may exceed the budget");
+            Assert.Equal(2, pages.Count);
+            GC.KeepAlive(large.Lease);
+            GC.KeepAlive(held.Lease);
+            Console.WriteLine($"atlas pages: {peak} peak backing bytes over 300 admissions, {pages.Bytes} with a live oversized page");
+        });
+
+        t.Test("atlas residency idle callback releases backing bytes off the finalizer thread", () =>
+        {
+            var pages = new AtlasPageBudget();
+            var released = new TaskCompletionSource<(long Bytes, int Count, bool ThreadPool)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sync = new object();
+            AtlasResidency? residency = null;
+            residency = new(tile =>
+            {
+                pages.Remove(tile.TextureId.Kind, tile.Padding);
+                released.TrySetResult((pages.Bytes, pages.Count, Thread.CurrentThread.IsThreadPoolThread));
+            }, () => { lock (sync) residency!.Collect(); }) { EntryBudget = 0 };
+            AllocateDisposablePage(sync, pages, residency, 1);
+            Collect();
+            Assert.True(released.Task.Wait(TimeSpan.FromSeconds(5)), "the release callback was not invoked while idle");
+            Assert.Equal((0L, 0, true), released.Task.Result);
+            GC.KeepAlive(residency);
+        });
+
+        t.Test("atlas residency preserves public scene copies through image replacement", () =>
+        {
+            using var cx = TestAppContext.New(new Size(64, 64));
+            var window = RunImageReplacement(cx);
+            Collect();
+            window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(0, cx.PlatformWindow().Atlas.TileCount, "a dead public scene releases its tile on an empty frame");
+        });
+
+        t.Test("atlas residency releases unmounted scoped images without DropImage", () =>
+        {
+            using var cx = TestAppContext.New(new Size(64, 64));
+            bool mounted = true;
+            int color = 0;
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => mounted
+                ? Ui.ImageCache(Ui.RetainAll("scoped")).Child(Ui.Img(Solid(++color)).SizeFull()) : Ui.Empty()));
+            var atlas = cx.PlatformWindow().Atlas;
+            for (int index = 0; index < 32; index++)
+            {
+                mounted = false;
+                handle.Window.Refresh();
+                cx.RunUntilParked();
+                mounted = true;
+                handle.Window.Refresh();
+                cx.RunUntilParked();
+            }
+            mounted = false;
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Collect();
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(0, atlas.TileCount, "atlas residency after unmount");
+        });
+
+        t.Test("atlas residency keeps a cached-view image after its decoded entry is dropped", () =>
+        {
+            using var cx = TestAppContext.New(new Size(64, 64));
+            var source = Solid(43);
+            var handle = cx.OpenWindow((_, app) =>
+            {
+                var pane = app.New(() => new FnView((_, _, _) => Ui.Img(source).SizeFull()));
+                var cached = pane.ToAnyView().Cached(style => style.SizeFull());
+                return app.New(() => new FnView((_, _, _) => cached));
+            });
+            var atlas = cx.PlatformWindow().Atlas;
+            int builds = atlas.BuildCount;
+            Assert.True(cx.App.DropImage(source), "initial decoded cache entry exists");
+            for (int index = 0; index < 3; index++)
+            {
+                Collect();
+                cx.Update(app => handle.RootView.Update(app, (_, context) => context.Notify()));
+                cx.RunUntilParked();
+                Assert.Equal((byte)43, cx.Capture()!.Pixels[0]);
+            }
+            Assert.True(handle.Window.CachedViewReplays > 0, "the image subtree was replayed");
+            Assert.Equal(builds, atlas.BuildCount);
+        });
+
+        t.Test("atlas residency leases packed renderer frames until replaced", () =>
+        {
+            var released = new List<uint>();
+            var atlas = new AtlasResidency(tile => released.Add(tile.TileId)) { EntryBudget = 2, ByteBudget = 4, PageBudget = 1 };
+            var frame = new AtlasFrame();
+            BuildPackedFrame(frame, atlas);
+            Collect();
+            atlas.Collect();
+            Assert.Equal(2, atlas.KeyCount, "one warm glyph page and one frame tile");
+            Assert.Equal(2, atlas.LiveCount, "one warm tile and one frame tile");
+            Assert.Equal(88, Unsafe.SizeOf<MonochromeSpriteData>());
+            Assert.Equal(96, Unsafe.SizeOf<PolychromeSpriteData>());
+            Assert.Equal(1u, frame.Monos[0].Tile.TileId);
+            Assert.False(released.Contains(1));
+            frame.Update(new Scene());
+            Collect();
+            atlas.Collect();
+            Assert.True(released.Contains(1));
+        });
+
+        t.Test("SVG sources and glyph recipes stay bounded until the last window closes", () =>
+        {
+            using var cx = TestAppContext.New(new Size(80, 80));
+            var assets = new SvgAssets();
+            cx.App.AssetSource = assets;
+            cx.Platform.SvgRasterizer = (_, size) => new RgbaImage(size.Width, size.Height, new byte[size.Width * size.Height * 4]);
+            string path = "large/0.svg";
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Svg().Path(path).Size(16)));
+            var sourceCache = cx.App.Core.SvgData;
+            long peakBytes = 0;
+            for (int index = 1; index < 257; index++)
+            {
+                path = $"large/{index}.svg";
+                cx.Update(app => handle.RootView.Update(app, (_, context) => context.Notify()));
+                cx.RunUntilParked();
+                peakBytes = Math.Max(peakBytes, sourceCache.Values.Sum(static data => data?.LongLength ?? 0));
+            }
+            Assert.Equal(257, assets.Loads);
+            Assert.Equal(4L * 1024 * 1024, peakBytes);
+            Assert.Equal(64, sourceCache.Count);
+            var rasterizations = cx.Platform.SvgRasterizations;
+            for (int index = 0; index < 30; index++)
+            {
+                handle.Window.RefreshPaint();
+                cx.RunUntilParked();
+            }
+            Assert.Equal(257, assets.Loads);
+            Assert.Equal(rasterizations, cx.Platform.SvgRasterizations);
+            Assert.Equal(1, handle.Window.Scene.MonochromeSprites.Count);
+
+            for (int index = 0; index < 257; index++) SvgSourceCache.Load(cx.App.Core, $"small/{index}.svg");
+            Assert.Equal(256, sourceCache.Count);
+            Assert.False(sourceCache.ContainsKey("small/0.svg"));
+            Assert.True(sourceCache.ContainsKey("small/256.svg"));
+            SvgSourceCache.Load(cx.App.Core, "oversize/icon.svg");
+            Assert.False(sourceCache.ContainsKey("oversize/icon.svg"));
+
+            var text = cx.App.TextSystem;
+            var font = text.ResolveFont(new Font(Font.SystemUi));
+            int peakRecipes = 0;
+            for (int index = 0; index < 4096; index++)
+            {
+                text.Raster(new RenderGlyphParams(font, new GlyphId(65), 12f + index * 0.001f, 0, 0, 1, false));
+                peakRecipes = Math.Max(peakRecipes, RasterCount(text));
+            }
+            Assert.Equal(2048, peakRecipes);
+            var second = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Empty()));
+            handle.Window.Close();
+            Assert.Equal(256, sourceCache.Count);
+            Assert.True(RasterCount(text) > 0);
+            second.Window.Close();
+            Assert.Equal(0, sourceCache.Count);
+            Assert.Equal(0, RasterCount(text));
+            Console.WriteLine($"SVG: {peakBytes:N0} peak source bytes, 256-entry cap; glyph recipes: {peakRecipes:N0} peak; both empty after last close");
+        });
+    }
+
+    static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)
+        .GetField("_rasters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
+
+    sealed class SvgAssets : IAssetSource
+    {
+        public int Loads { get; private set; }
+
+        public byte[]? Load(string path)
+        {
+            Loads++;
+            if (path.StartsWith("large/", StringComparison.Ordinal)) return new byte[65536];
+            if (path.StartsWith("oversize/", StringComparison.Ordinal)) return new byte[4 * 1024 * 1024 + 1];
+            return [0];
+        }
+
+        public IReadOnlyList<string> List(string path) => [];
+    }
+
+    static AtlasTile AllocatePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id, AtlasTextureKind kind, int side)
+    {
+        lock (sync)
+        {
+            pages.TryMakeRoom(kind, side, residency, sync, allowPressure: true);
+            pages.Add(kind, side);
+            return residency.Track(new(new AtlasTextureId(id, kind), id, side, new IntBounds(0, 0, 1, 1)));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void AllocateDisposablePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id)
+    {
+        var tile = AllocatePage(sync, pages, residency, id, AtlasTextureKind.Polychrome, 1024);
+        lock (sync)
+            residency.Remember(new AtlasKey(AtlasTextureKind.Polychrome,
+                new RenderGlyphParams(new FontId(1), new GlyphId(id), 12, 0, 0, 1, true)), tile, 4);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static HeadlessAtlas CloseWithRetainedScene(TestAppContext cx)
+    {
+        var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Img(Solid(51)).SizeFull()));
+        var platform = cx.PlatformWindow();
+        var held = new Scene { ViewportSize = new IntSize(64, 64) };
+        held.Insert(platform.LastScene!.PolychromeSprites[0]);
+        handle.Window.Close();
+        cx.RunUntilParked();
+        Collect();
+        Assert.Equal(1, platform.Atlas.Residency.LiveCount);
+        Assert.Equal((byte)51, SoftwareRaster.Render(held, platform.Atlas).Pixels[0]);
+        return platform.Atlas;
+    }
+
+    static ImageSource Solid(int color)
+    {
+        var pixels = new byte[64 * 64 * 4];
+        pixels[0] = (byte)color;
+        pixels[3] = 255;
+        return ImageSource.Image(new RgbaImage(64, 64, pixels), "replaced");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Window RunImageReplacement(TestAppContext cx)
+    {
+        ImageSource? source = Solid(1);
+        var handle = cx.OpenWindow(() => new FnView((_, _, _) => source is { } current ? Ui.Img(current).SizeFull() : Ui.Empty()));
+        var platform = cx.PlatformWindow();
+        var atlas = platform.Atlas;
+        var held = new Scene { ViewportSize = new IntSize(64, 64) };
+        held.Insert(platform.LastScene!.PolychromeSprites[0]);
+        for (int index = 2; index <= 301; index++)
+        {
+            cx.App.DropImage(source!);
+            source = Solid(index);
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal((byte)index, cx.Capture()!.Pixels[0]);
+            if (index % 32 == 0) Collect();
+        }
+        cx.App.DropImage(source!);
+        source = null;
+        handle.Window.Refresh();
+        cx.RunUntilParked();
+        Collect();
+        Assert.Equal((byte)1, SoftwareRaster.Render(held, atlas).Pixels[0]);
+        Console.WriteLine($"atlas residency: {atlas.TileCount} tiles with one public scene held after 300 replacements");
+        Assert.True(atlas.TileCount <= 2, $"atlas residency: {atlas.TileCount} tiles with one public scene held");
+        return handle.Window;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void BuildPackedFrame(AtlasFrame frame, AtlasResidency atlas)
+    {
+        var scene = new Scene();
+        for (uint index = 1; index <= 3; index++)
+        {
+            var key = new AtlasKey(AtlasTextureKind.Monochrome,
+                new RenderGlyphParams(new FontId(1), new GlyphId(index), 12, 0, 0, 1, false));
+            var tile = atlas.Track(new(new AtlasTextureId(index, key.Kind), index, 0, new IntBounds(0, 0, 1, 1)));
+            atlas.Remember(key, tile, 1);
+            if (index == 1) scene.MonochromeSprites.Add(new() { Tile = tile });
+        }
+        frame.Update(scene);
+        scene.Clear();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Collect()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+}

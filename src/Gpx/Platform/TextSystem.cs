@@ -187,9 +187,16 @@ public enum AtlasTextureKind : uint { /** <summary>A8 coverage (glyphs).</summar
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct AtlasTextureId(uint Index, AtlasTextureKind Kind);
 
-/// <summary>A rectangle inside an atlas texture (device px). Renderers sample Bounds from texture TextureId.</summary>
+/// <summary>A rectangle inside an atlas texture (device px). A copy retains the tile; marshal its fields individually for native use.</summary>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, int Padding, IntBounds Bounds);
+public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, int Padding, IntBounds Bounds)
+{
+    internal AtlasTileLease? Lease { get; init; }
+    /// <inheritdoc/>
+    public bool Equals(AtlasTile other) => TextureId == other.TextureId && TileId == other.TileId && Padding == other.Padding && Bounds == other.Bounds;
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(TextureId, TileId, Padding, Bounds);
+}
 
 /// <summary>Key for cached atlas content: a glyph, or an image/SVG tile (<see cref="ImageId"/> non-zero).</summary>
 public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams Glyph)

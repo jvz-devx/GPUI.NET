@@ -977,7 +977,7 @@ int32_t gpx_window_draw(void* p, const GpxFrame* f) {
         w->lastSurfaces = (__bridge GpxSurfaceHost*)f->surface_host;
         memcpy(w->lastClear, f->clear, sizeof(w->lastClear));
         w->slot = s; w->lastSlot = s; w->hasLastFrame = YES;
-        if (!present_slot(w, s, NULL, NULL, NULL)) { dispatch_semaphore_signal(w->inflight); return 0; }
+        if (!present_slot(w, s, NULL, NULL, NULL)) { dispatch_semaphore_signal(w->inflight); return 2; }
         return 1;
     }
 }

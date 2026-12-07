@@ -220,7 +220,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_window_drain_timings(nint w, GpxFrameTiming* outT, int cap);
 
     const string Lib = "gpx_native";
-    public const int AbiVersion = 1;
+    public const int AbiVersion = 2;
 
     [LibraryImport(Lib)] public static partial int gpx_abi_version();
     // M2 window chrome (lead)
@@ -288,7 +288,8 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial nint gpx_gpu_create();
     [LibraryImport(Lib)] public static partial void gpx_gpu_destroy(nint gpu);
     [LibraryImport(Lib)] public static partial int gpx_gpu_device_name(nint gpu, char* buf, int cap);
-    [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_add_texture(nint gpu, int kind, int w, int h);
+    [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_add_texture(nint gpu, int kind, int index, int w, int h);
+    [LibraryImport(Lib)] public static partial void gpx_gpu_atlas_remove_texture(nint gpu, int kind, int index);
     [LibraryImport(Lib)] public static partial void gpx_gpu_atlas_upload(nint gpu, int kind, int index, int x, int y, int w, int h, byte* pixels, int bytesPerRow);
     [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_texture_count(nint gpu, int kind);
     [LibraryImport(Lib)] public static partial int gpx_gpu_render_offscreen(nint gpu, GpxFrame* frame, byte* outRgba, FrameStats* stats);
@@ -425,8 +426,8 @@ internal static unsafe partial class N
         Eq(72, Unsafe.SizeOf<Shadow>(), nameof(Shadow));
         Eq(136, Unsafe.SizeOf<Quad>(), nameof(Quad));
         Eq(64, Unsafe.SizeOf<Underline>(), nameof(Underline));
-        Eq(88, Unsafe.SizeOf<MonochromeSprite>(), nameof(MonochromeSprite));
-        Eq(96, Unsafe.SizeOf<PolychromeSprite>(), nameof(PolychromeSprite));
+        Eq(88, Unsafe.SizeOf<MonochromeSpriteData>(), nameof(MonochromeSpriteData));
+        Eq(96, Unsafe.SizeOf<PolychromeSpriteData>(), nameof(PolychromeSpriteData));
         Eq(8, Unsafe.SizeOf<FontRun>(), nameof(FontRun));
         Eq(120, sizeof(GpxEvent), nameof(GpxEvent));
         Eq(56, sizeof(GpxWindowState), nameof(GpxWindowState));

@@ -368,6 +368,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
                 _native = 0;
                 N.gpx_window_destroy(native);
             }
+            _submit.Clear();
             if (_self.IsAllocated) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); }
         }
     }

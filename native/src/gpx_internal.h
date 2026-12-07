@@ -87,8 +87,8 @@ _Static_assert(sizeof(GInsetShadow) == GPX_SIZEOF_INSET_SHADOW, "inset shadow si
 @property(nonatomic, strong) id<MTLCommandQueue> queue;
 @property(nonatomic, strong) NSArray<id<MTLRenderPipelineState>>* pipelines;   // indexed by GPX_PRIM_*
 @property(nonatomic, strong) id<MTLRenderPipelineState> pathRaster;             // R16Float 4x MSAA winding accumulation
-@property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* monoTextures;
-@property(nonatomic, strong) NSMutableArray<id<MTLTexture>>* polyTextures;
+@property(nonatomic, strong) NSMutableArray* monoTextures;
+@property(nonatomic, strong) NSMutableArray* polyTextures;
 @property(nonatomic, assign) BOOL libraryFromSource;
 - (id<MTLTexture>)atlasTexture:(uint32_t)kind index:(uint32_t)index;
 @end

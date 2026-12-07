@@ -702,6 +702,8 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     public void Dispose()
     {
         IsDisposed = true;
+        LastScene = null;
+        Atlas.ClearCache();
         lock (_surfaceGate) { foreach (var t in _targets.Values) t.Invalidate(); _targets.Clear(); }
     }
 

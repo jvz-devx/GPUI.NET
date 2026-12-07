@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define GPX_ABI_VERSION 1
+#define GPX_ABI_VERSION 2
 
 typedef struct { float x, y, w, h; } GpxRect;
 typedef struct { int32_t x, y, w, h; } GpxIntRect;
@@ -237,7 +237,8 @@ void* gpx_gpu_create(void);                  // NULL if Metal is unavailable
 void gpx_gpu_destroy(void* gpu);
 int32_t gpx_gpu_device_name(void* gpu, uint16_t* buf, int32_t cap);
 // atlas textures: kind 0 = R8 (monochrome), 1 = BGRA8 premultiplied (polychrome). Returns index within kind.
-int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t w, int32_t h);
+int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t index, int32_t w, int32_t h);
+void gpx_gpu_atlas_remove_texture(void* gpu, int32_t kind, int32_t index);
 void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int32_t y, int32_t w, int32_t h,
                           const uint8_t* pixels, int32_t bytes_per_row);
 int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind);
@@ -342,6 +343,7 @@ void gpx_window_set_tabbing_identifier(void* window, const uint16_t* id, int32_t
 void gpx_window_resize(void* window, float w, float h);
 void gpx_window_close(void* window);
 void gpx_window_request_frame(void* window);
+// 0: rejected; 1: presented; 2: recorded for deferred presentation/capture.
 int32_t gpx_window_draw(void* window, const GpxFrame* frame);
 void gpx_window_set_ime_enabled(void* window, int32_t enabled);
 void gpx_window_frame_stats(void* window, GpxFrameStats* out);

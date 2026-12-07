@@ -19,6 +19,7 @@ internal sealed class PrepaintRecord
 internal sealed class PaintRecord
 {
     public SceneRange Scene = new();
+    public IPlatformAtlas? Atlas;
     public Action<PlatformInput, DispatchPhase, Window, App>[] MouseListeners = [];
     public (HitboxId? Hitbox, CursorStyle Style)[] Cursors = [];
     public DispatchNode[] DispatchNodes = [];
@@ -108,9 +109,11 @@ public sealed partial class Window
             if (n.Focus is { } f && _nextInput.FocusOwners.TryGetValue(f.Id, out var o)) owners.Add((f.Id, o));
             if (n.Focus is { } sf && _nextInput.SecureFocus.Contains(sf.Id)) secure.Add(sf.Id);
         }
+        var scene = _scene.Capture(m.Scene);
         return new PaintRecord
         {
-            Scene = _scene.Capture(m.Scene),
+            Scene = scene,
+            Atlas = scene.MonochromeSprites.Length != 0 || scene.PolychromeSprites.Length != 0 ? PlatformWindow.SpriteAtlas : null,
             MouseListeners = _nextInput.MouseListeners.GetRange(m.MouseListeners, _nextInput.MouseListeners.Count - m.MouseListeners).ToArray(),
             Cursors = _nextInput.Cursors.GetRange(m.Cursors, _nextInput.Cursors.Count - m.Cursors).ToArray(),
             DispatchNodes = nodes,
@@ -173,5 +176,6 @@ public sealed partial class Window
     }
 
     /// <summary>True when a record can be replayed in this frame (same accessibility setting as when it was recorded).</summary>
-    internal bool CanReplayRecord(PaintRecord r) => r.Replayable && r.Accessibility == _accessibilityActive;
+    internal bool CanReplayRecord(PaintRecord r) => r.Replayable && r.Accessibility == _accessibilityActive &&
+        (r.Atlas is null || ReferenceEquals(r.Atlas, PlatformWindow.SpriteAtlas));
 }

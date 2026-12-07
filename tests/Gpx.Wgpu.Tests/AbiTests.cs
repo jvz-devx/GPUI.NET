@@ -45,8 +45,8 @@ static class AbiTests
             Assert.Equal(72, System.Runtime.CompilerServices.Unsafe.SizeOf<Shadow>());
             Assert.Equal(136, System.Runtime.CompilerServices.Unsafe.SizeOf<Quad>());
             Assert.Equal(64, System.Runtime.CompilerServices.Unsafe.SizeOf<Underline>());
-            Assert.Equal(88, System.Runtime.CompilerServices.Unsafe.SizeOf<MonochromeSprite>());
-            Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<PolychromeSprite>());
+            Assert.Equal(88, System.Runtime.CompilerServices.Unsafe.SizeOf<MonochromeSpriteData>());
+            Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<PolychromeSpriteData>());
             Assert.Equal(80, System.Runtime.CompilerServices.Unsafe.SizeOf<SurfaceSprite>());   // GSurface in gpx.wgsl: 20 scalars
         });
     });

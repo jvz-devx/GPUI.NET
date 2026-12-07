@@ -78,8 +78,12 @@ static class AtlasTests
             var c = atlas.Insert(AtlasTextureKind.Polychrome, new IntSize(big, big), new byte[big * big * 4]);
             Assert.Equal(0u, a.TextureId.Index);
             Assert.Equal(1u, b.TextureId.Index);   // texture 0 is full and already at MaxSize → a second texture
-            Assert.Equal(2u, c.TextureId.Index);   // texture 1 (grown to MaxSize) still holds b, so the big tile needs a third
+            Assert.Equal(2u, c.TextureId.Index);
+            Assert.Equal(WgpuAtlas.InitialSize, atlas.TextureSize(b.TextureId).Width);
             Assert.Equal(3, atlas.TextureCount(AtlasTextureKind.Polychrome));
+            GC.KeepAlive(a);
+            GC.KeepAlive(b);
+            GC.KeepAlive(c);
         });
     });
 }
