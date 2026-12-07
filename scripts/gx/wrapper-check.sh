@@ -50,10 +50,31 @@ jq -e --arg id "$id" 'length == 1 and .[0].name == $id' "$out/caller/relative.js
 cmp "$out/caller/relative.json" "$out/caller/evidence/CounterTests.json"
 if [ -e relative.json ] || [ -e evidence ]; then echo 'Relative paths resolved from the checkout' >&2; exit 1; fi
 
-# The direct driver keeps its disk preflight; the test wrapper never had one.
-GPX_MIN_FREE_GIB=999999999 scripts/gx/test.sh --suite CounterTests --list --results-dir "$out/disk"
-if GPX_MIN_FREE_GIB=999999999 "${DOTNET:-${DOTNET_ROOT:+$DOTNET_ROOT/}dotnet}" run --file scripts/gx.cs -- test --suite CounterTests --list --results "$out/disk-direct" 2> "$out/disk-direct.err"; then
-  echo 'Expected the direct driver to refuse an unattainable disk minimum' >&2; exit 1
-fi
-grep -q 'needs at least 999999999 GiB free' "$out/disk-direct.err"
+driver=("${DOTNET:-${DOTNET_ROOT:+$DOTNET_ROOT/}dotnet}" run --file scripts/gx.cs --)
+expect_exit() {
+  local expected=$1 log=$2 code=0; shift 2
+  "$@" > "$log" 2>&1 || code=$?
+  if [ "$code" -ne "$expected" ]; then cat "$log" >&2; echo "Expected exit $expected, got $code" >&2; exit 1; fi
+}
+
+expect_exit 2 "$out/invalid-named.log" scripts/dev.sh test CounterTests --filter
+expect_exit 2 "$out/invalid-wrapper.log" scripts/gx/test.sh --suite CounterTests --filter --list
+expect_exit 2 "$out/invalid-direct.log" "${driver[@]}" test --suite CounterTests --filter
+for log in "$out"/invalid-*.log; do
+  grep -q 'Missing value for --filter' "$log"
+  if grep -q '^> .* build ' "$log"; then echo 'Built with invalid arguments' >&2; exit 1; fi
+done
+
+export GPX_MIN_FREE_GIB=999999999
+scripts/gx/test.sh --list-suites --group portable > "$out/disk-catalog.log"
+scripts/gx/test.sh --suite CounterTests --list --results-dir "$out/disk-list"
+"${driver[@]}" test --suite CounterTests --list --results "$out/disk-direct-list"
+expect_exit 1 "$out/disk-named.log" scripts/dev.sh test CounterTests
+expect_exit 1 "$out/disk-wrapper.log" scripts/gx/test.sh --suite CounterTests --results-dir "$out/disk"
+expect_exit 1 "$out/disk-direct.log" "${driver[@]}" test --suite CounterTests --results "$out/disk-direct"
+for log in "$out"/disk-{named,wrapper,direct}.log; do
+  grep -q 'artifacts volume .*needs at least 999999999 GiB free' "$log"
+  if grep -q '^> .* build ' "$log"; then echo 'Built despite insufficient disk space' >&2; exit 1; fi
+done
+
 echo 'Wrapper arguments, CPU limit, timeout, environment, caller paths, disk policy and evidence OK'

@@ -40,7 +40,8 @@ internal static class DevLoop
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
                     ?? throw new ArgumentException($"Suite '{args[1]}' is not available on {Host}. Use --list-suites to see each group.");
                 string[] runner = args[2..];
-                ValidateRunnerArguments(runner, [entry]);
+                var (listOnly, _) = ValidateRunnerArguments(runner, [entry]);
+                if (!listOnly) CheckTestSpace(null, runner);
                 var build = await Execute(TestBuild(entry.Project, entry.BuildProperties(runner)), capture: true, captureErrors: true);
                 Console.Error.Write(build.Output);
                 return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, runner), timeout: TestTimeout())).Code;
@@ -125,23 +126,25 @@ internal static class DevLoop
                 }
                 if (wrapper) (list, filter) = ValidateRunnerArguments(runnerArgs, suites);
             }
-            // The disk preflight guards the direct driver. The ./gx test wrapper never had it, so it skips the check.
-            int diskGateGiB = 30;
-            if (!wrapper && Environment.GetEnvironmentVariable("GPX_MIN_FREE_GIB") is { } configured &&
-                (!int.TryParse(configured, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out diskGateGiB) || diskGateGiB < 10))
-                throw new ArgumentException("GPX_MIN_FREE_GIB must be an integer of at least 10 GiB.");
+            if (command == "test" && !list) CheckTestSpace(results ?? "results/tests", runnerArgs);
+            else if (command is "build" or "pr-check" or "bootstrap")
+            {
+                int minimum = TestSetting("GPX_MIN_FREE_GIB", 30, 10);
+                CheckSpace("artifacts", Artifacts, minimum);
+                if (command == "bootstrap" && !skipWgpu) CheckSpace("native tools", ".tools", minimum);
+            }
             using var pins = JsonDocument.Parse(File.ReadAllText("global.json"));
             string pin = pins.RootElement.GetProperty("sdk").GetProperty("version").GetString()!;
             var version = await Execute(["--version"], capture: true);
-            long free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(Root)! : Root).AvailableFreeSpace;
             string nativeLib = Path.Combine(".tools", "wgpu-native", WgpuTag, Rid, "lib", OperatingSystem.IsWindows() ?
                 "wgpu_native.dll" : OperatingSystem.IsLinux() ? "libwgpu_native.so" : "libwgpu_native.dylib");
             string gallery = OperatingSystem.IsWindows() ? "KitGalleryWin" : OperatingSystem.IsLinux() ? "KitGalleryLinux" : "KitGallery";
-            Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), {free >> 30} GiB free{(wrapper ? "" : $" (minimum {diskGateGiB} GiB)")}, checkout {Root}");
+            Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), checkout {Root}");
             if (version.Code != 0 || version.Output.Trim() != pin)
                 throw new InvalidOperationException($"SDK {pin} required. Run gx.cmd bootstrap on Windows.");
             if (command == "doctor")
             {
+                CheckSpace("checkout", Root, TestSetting("GPX_MIN_FREE_GIB", 30, 10));
                 Console.WriteLine($"wgpu-native {WgpuTag}: {(File.Exists(nativeLib) ? "present" : "missing")} at {nativeLib}. Native AOT requires the host linker.");
                 Console.WriteLine($"Renderer request: {Environment.GetEnvironmentVariable("GPX_RENDERER") ?? "platform default"}");
                 Console.WriteLine($"NuGet cache: {Environment.GetEnvironmentVariable("NUGET_PACKAGES") ?? "SDK default"}");
@@ -154,7 +157,6 @@ internal static class DevLoop
                     Console.WriteLine($"MSVC developer shell: {Environment.GetEnvironmentVariable("VCToolsInstallDir") ?? "not selected"}");
                 }
             }
-            if (!wrapper && (free >> 30) < diskGateGiB) throw new IOException($"The checkout volume needs at least {diskGateGiB} GiB free.");
             if (command == "doctor") return 0;
             using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
             if (command == "pr-check") return await CheckPullRequest();
@@ -323,6 +325,42 @@ internal static class DevLoop
             throw new ArgumentException("--only needs one suite and an existing allowlist. It cannot be combined with --filter.");
         return (seen.Contains("--list"), filter);
     }
+
+    static void CheckTestSpace(string? resultsDirectory, IReadOnlyList<string> runner)
+    {
+        int minimum = TestSetting("GPX_MIN_FREE_GIB", 30, 10);
+        CheckSpace("artifacts", Artifacts, minimum);
+        if (resultsDirectory != null) CheckSpace("results", resultsDirectory, minimum);
+        for (int index = 0; index < runner.Count; index++)
+        {
+            string option = runner[index];
+            if (!RunnerOptionTakesValue(option)) continue;
+            string value = OptionValue(runner, ref index);
+            if (option is "--results" or "--env-json" or "--evidence")
+                CheckSpace("results", Path.GetDirectoryName(Path.GetFullPath(value))!, minimum);
+        }
+    }
+
+    static void CheckSpace(string output, string path, int minimum)
+    {
+        string existing = Path.GetFullPath(path);
+        while (!Directory.Exists(existing))
+            existing = Path.GetDirectoryName(existing) ?? throw new IOException($"Cannot find the {output} volume for '{path}'.");
+        ulong available;
+        if (OperatingSystem.IsWindows())
+        {
+            string directory = Path.EndsInDirectorySeparator(existing) ? existing : existing + Path.DirectorySeparatorChar;
+            if (!GetDiskFreeSpaceEx(directory, out available, out _, out _))
+                throw new IOException($"Cannot determine free space for {output} at '{existing}': {Marshal.GetLastPInvokeErrorMessage()}");
+        }
+        else available = (ulong)new DriveInfo(existing).AvailableFreeSpace;
+        if ((available >> 30) < (ulong)minimum)
+            throw new IOException($"The {output} volume for '{path}' needs at least {minimum} GiB free (has {available >> 30} GiB).");
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool GetDiskFreeSpaceEx(string path, out ulong available, out ulong total, out ulong free);
 
     static int TestSetting(string key, int fallback, int minimum) => Environment.GetEnvironmentVariable(key) switch
     {
