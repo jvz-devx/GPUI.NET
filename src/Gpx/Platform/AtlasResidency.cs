@@ -60,6 +60,7 @@ internal sealed class AtlasResidency
 {
     const int ManagedHighWaterTiles = 8192, ManagedGrowthTiles = 2048;
     static readonly Lazy<AtlasCollection> s_managedCollection = new(static () => new(1, 25, 25));
+    static readonly bool s_diag = Environment.GetEnvironmentVariable("GPX_DIAG") == "1";
     [ThreadStatic] static int s_buildDepth;
 
     internal delegate AtlasTile? CommitTile(AtlasKey key, (IntSize Size, byte[] Pixels)? built);
@@ -276,11 +277,12 @@ internal sealed class AtlasResidency
     {
         if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return false;
         ShedWarm();
-        Interlocked.Increment(ref _emergencyCollections);
+        int count = Interlocked.Increment(ref _emergencyCollections);
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
         Collect();
         foreach (var record in _live.Values)
             if (!record.Lease.TryGetTarget(out _)) Retire(record.Tile);
+        if (s_diag) Console.Error.WriteLine($"[gpx] atlas: emergency full GC #{count} ({_live.Count} live tiles remain)");
         return true;
     }
 

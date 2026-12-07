@@ -23,6 +23,8 @@ static unsafe class NativeLifetimeTests
         group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
         group.Test("readback timeout leaves no stack userdata for a late callback", LateReadback);
         group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
+        group.Test("atlas emergency bounds unpaced churn above the pinned ceiling", EmergencyAtlasPressure);
+        group.Test("atlas replaces a maximum-size page without an emergency collection", MaximumAtlasPage);
         if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
             group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
     });
@@ -293,6 +295,85 @@ static unsafe class NativeLifetimeTests
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
     }
+
+    static void EmergencyAtlasPressure()
+    {
+        const long pageBytes = 1024L * 1024 * 4;
+        long ceiling = new AtlasPageBudget().EmergencyCeiling;
+        var pins = new AtlasTile[checked((int)(ceiling / pageBytes) + 3)];
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { }, released.Set);
+        long resident = 0, peak = 0;
+        int nextTexture = 0, pinnedReleases = 0;
+        using var renderer = new WgpuRenderer(context, null, (_, descriptor) =>
+        {
+            Assert.Equal(1024u, descriptor->Size.Width);
+            Assert.Equal(1024u, descriptor->Size.Height);
+            peak = Math.Max(peak, Interlocked.Add(ref resident, pageBytes));
+            return ++nextTexture;
+        }, new(_ => 0, (_, _, _) => { }, texture =>
+        {
+            if (texture <= pins.Length) Interlocked.Increment(ref pinnedReleases);
+            Interlocked.Add(ref resident, -pageBytes);
+        }));
+        var atlas = renderer.WgpuAtlas;
+        var size = new IntSize(1023, 1023);
+        var pixels = new byte[size.Width * size.Height * 4];
+        for (int index = 0; index < pins.Length; index++)
+            pins[index] = atlas.GetOrInsertWith(AtlasKey.ForImage((ulong)index + 1), () => (size, pixels))!.Value;
+
+        int pinnedEmergencies = atlas.Residency.EmergencyCollections;
+        Assert.True(pinnedEmergencies is >= 1 and <= 2, $"pinned admission triggered {pinnedEmergencies} emergencies");
+        long pinnedBytes = pins.Length * pageBytes;
+        Assert.Equal(pinnedBytes, Volatile.Read(ref resident));
+        for (int index = 0; index < 600; index++) AdmitDroppedPage(atlas, size, pixels);
+        Assert.True(peak <= pinnedBytes + ceiling, $"{peak:N0} peak bytes with {pinnedBytes:N0} pinned and a {ceiling:N0}-byte ceiling");
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref resident) == pinnedBytes, TimeSpan.FromSeconds(5)),
+            $"native page worker left {Volatile.Read(ref resident):N0} bytes with {pinnedBytes:N0} pinned");
+        Assert.Equal(0, Volatile.Read(ref pinnedReleases));
+        for (int index = 0; index < pins.Length; index++)
+        {
+            var tile = atlas.GetOrInsertWith(AtlasKey.ForImage((ulong)index + 1),
+                () => throw new InvalidOperationException("a pinned atlas tile was rebuilt"));
+            Assert.Equal(pins[index].TileId, tile!.Value.TileId);
+            Assert.Equal(new IntSize(1024, 1024), atlas.TextureSize(tile.Value.TextureId));
+        }
+        GC.KeepAlive(pins);
+        renderer.Dispose();
+        Assert.True(released.Wait(Limit));
+        Assert.Equal(0L, Volatile.Read(ref resident));
+    }
+
+    static void MaximumAtlasPage()
+    {
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { }, released.Set);
+        DeviceLimits(context).MaxTextureDimension2D = 8192;
+        int nextTexture = 0, textureReleases = 0;
+        using var renderer = new WgpuRenderer(context, null, (_, _) => ++nextTexture,
+            new(_ => 0, (_, _, _) => { }, _ => Interlocked.Increment(ref textureReleases)));
+        var atlas = renderer.WgpuAtlas;
+        var heldGlyph = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]);
+        var size = new IntSize(2100, 100);
+        var pixels = new byte[size.Width * size.Height * 4];
+        var first = atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
+        Assert.Equal(0, atlas.Residency.EmergencyCollections);
+        var replacement = atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
+        Assert.Equal(0, atlas.Residency.EmergencyCollections);
+        Assert.Equal(new IntSize(4096, 4096), atlas.TextureSize(first.TextureId));
+        Assert.Equal(new IntSize(4096, 4096), atlas.TextureSize(replacement.TextureId));
+        Assert.Equal(3, nextTexture);
+        Assert.Equal(0, Volatile.Read(ref textureReleases));
+        GC.KeepAlive(first);
+        GC.KeepAlive(replacement);
+        GC.KeepAlive(heldGlyph);
+        renderer.Dispose();
+        Assert.True(released.Wait(Limit));
+        Assert.Equal(3, Volatile.Read(ref textureReleases));
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Limits>k__BackingField")]
+    static extern ref WGPULimits DeviceLimits(WgpuContext context);
 
     static void ColdBuilderShutdown()
     {

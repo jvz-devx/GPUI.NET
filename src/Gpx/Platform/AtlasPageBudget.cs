@@ -6,12 +6,15 @@ namespace Gpx;
 /// after the atlas releases them. A page needed by a live tile may exceed the budget.</summary>
 internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
 {
+    const long LargestWgpuPageBytes = 4096L * 4096 * 4;
+    const string NativeCeilingSetting = "Gpx.Atlas.NativeEmergencyBudgetBytes";
     static readonly Lazy<AtlasCollection> s_nativeCollection = new(static () => new(50, 50, 50));
-    readonly long _emergencyCeiling = EmergencyLimit("Gpx.Atlas.NativeEmergencyBudgetBytes", limit * 4, limit);
+    readonly long _emergencyCeiling = NativeCeiling(LargestWgpuPageBytes + limit);
     long _emergencyRetry;
 
     internal long Bytes { get; private set; }
     internal int Count { get; private set; }
+    internal long EmergencyCeiling => _emergencyCeiling;
 
     internal bool Fits(AtlasTextureKind kind, int side) => Bytes + Size(kind, side) <= limit;
 
@@ -21,15 +24,20 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         residency.ShedWarm();
         residency.Collect();
         if (!nativePage) return;
-        long extent = Bytes + Size(kind, side);
-        if (extent <= _emergencyCeiling)
+        // The ceiling leaves room for the soft budget and a maximum-sized Wgpu page. Only
+        // already-resident bytes trigger it; after reclaim, allow another soft budget of growth
+        // above pinned pages without carrying the preceding burst into the next retry threshold.
+        if (Bytes <= EmergencyCeiling)
         {
             _emergencyRetry = 0;
             return;
         }
-        if (extent < _emergencyRetry || !residency.EmergencyCollect()) return;
-        _emergencyRetry = Bytes + Size(kind, side) > _emergencyCeiling ? extent + limit : 0;
+        if (Bytes < _emergencyRetry || !residency.EmergencyCollect()) return;
+        _emergencyRetry = Bytes > EmergencyCeiling ? Bytes + limit : 0;
     }
+
+    static long NativeCeiling(long minimum) =>
+        long.TryParse(AppContext.GetData(NativeCeilingSetting)?.ToString(), out long ceiling) ? Math.Max(ceiling, minimum) : minimum;
 
     internal static long EmergencyLimit(string name, long fallback, long minimum) =>
         long.TryParse(AppContext.GetData(name)?.ToString(), out long ceiling) && ceiling >= minimum ? ceiling : fallback;

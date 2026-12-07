@@ -90,11 +90,11 @@ static class AtlasResidencyTests
             long peak = pages.Bytes;
             for (uint index = 1; index <= 300; index++)
             {
-                AllocateDisposablePage(sync, pages, residency, index);
+                AllocateDisposablePage(sync, pages, residency, index, nativePage: true);
                 peak = Math.Max(peak, pages.Bytes);
-                if (index % 16 == 0) DrainDroppedPages(residency);
             }
-            Assert.True(peak <= 65 * pageBytes, $"{peak} backing bytes between drains");
+            long bound = pages.EmergencyCeiling + 4 * pageBytes;
+            Assert.True(peak <= bound, $"{peak} backing bytes exceeded the ceiling plus one page ({bound})");
             Assert.False(pages.Fits(AtlasTextureKind.Polychrome, 1024));
             DrainDroppedPages(residency);
             Assert.Equal(pageBytes, pages.Bytes);
@@ -313,11 +313,12 @@ static class AtlasResidencyTests
         public IReadOnlyList<string> List(string path) => [];
     }
 
-    static AtlasTile AllocatePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id, AtlasTextureKind kind, int side)
+    static AtlasTile AllocatePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id, AtlasTextureKind kind, int side,
+        bool nativePage = false)
     {
         lock (sync)
         {
-            pages.MakeRoom(kind, side, residency);
+            pages.MakeRoom(kind, side, residency, nativePage);
             pages.Add(kind, side);
             return residency.Track(new(new AtlasTextureId(id, kind), id, side, new IntBounds(0, 0, 1, 1)));
         }
@@ -331,9 +332,9 @@ static class AtlasResidencyTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void AllocateDisposablePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id)
+    static void AllocateDisposablePage(object sync, AtlasPageBudget pages, AtlasResidency residency, uint id, bool nativePage = false)
     {
-        var tile = AllocatePage(sync, pages, residency, id, AtlasTextureKind.Polychrome, 1024);
+        var tile = AllocatePage(sync, pages, residency, id, AtlasTextureKind.Polychrome, 1024, nativePage);
         lock (sync)
             residency.Remember(new AtlasKey(AtlasTextureKind.Polychrome,
                 new RenderGlyphParams(new FontId(1), new GlyphId(id), 12, 0, 0, 1, true)), tile, 4);
