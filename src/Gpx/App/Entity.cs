@@ -41,7 +41,7 @@ public abstract class AnyEntity
 
 /// <summary>
 /// A strong handle to app-owned state of type T (GPUI: Entity&lt;T&gt;). Read it with <see cref="Read"/>, mutate it with
-/// <see cref="Update"/>. There is exactly one handle object per entity, so reference equality is entity equality.
+/// <see cref="Update(App, Action{T, Context{T}})"/>. There is exactly one handle object per entity, so reference equality is entity equality.
 /// When T implements <see cref="IRender{T}"/> the entity is also a view and can be used as a child element.
 /// </summary>
 public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
