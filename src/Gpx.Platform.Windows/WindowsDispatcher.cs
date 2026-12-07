@@ -79,10 +79,22 @@ public sealed class WindowsDispatcher : IPlatformDispatcher
 
     internal void Shutdown()
     {
-        lock (_timers.Gate)
+        try
         {
-            try { _timers.Close(); }
-            finally { _queue.Clear(); }
+            lock (_timers.Gate)
+            {
+                try { _timers.Close(); }
+                finally { _queue.Clear(); }
+            }
+        }
+        finally
+        {
+            if (!_timers.Gate.IsHeldByCurrentThread) DispatcherLifecycle.Stop(this);
+            else ThreadPool.UnsafeQueueUserWorkItem(static (WindowsDispatcher dispatcher) =>
+            {
+                lock (dispatcher._timers.Gate) { }
+                DispatcherLifecycle.Stop(dispatcher);
+            }, this, preferLocal: false);
         }
     }
 }

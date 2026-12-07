@@ -19,9 +19,8 @@ internal readonly record struct SurfacePreflight(bool Ok, string? Problem, int H
     public static SurfacePreflight Fail(string problem, int hresult = 0, string? note = null) => new(false, problem, hresult, note);
 }
 
-/// <summary>Picks the renderer of a Win32 window: the registered "wgpu" factory when it is asked for (Auto or Wgpu), supports HWND
-/// surfaces and the swap-chain preflight passes; otherwise the caller uses the software-gdi fallback with <c>reason</c> as its
-/// RendererFallbackReason.</summary>
+/// <summary>Picks the Win32 renderer. Auto and Wgpu require a supported factory and a successful swap-chain preflight;
+/// a named external factory is responsible for its own HWND presentation. Built-in software fallback records the reason.</summary>
 internal static class RendererSelection
 {
     /// <summary>The environment variable that forces a preflight failure (tests and evidence runs): "1" means
@@ -35,18 +34,20 @@ internal static class RendererSelection
         Func<IRendererFactory, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
         TryCreateWgpu(request, factory, preflight, create, out reason) ?? request.CreateFallback(reason, createFallback);
 
-    /// <summary>Creates the wgpu renderer, or returns null with the fallback reason. <paramref name="preflight"/> runs only when wgpu is
-    /// asked for and the factory supports HWND surfaces; <paramref name="create"/> runs only after the preflight passed, so a predicted
-    /// swap-chain failure never reaches wgpu-native. Exceptions from <paramref name="create"/> become the fallback reason.</summary>
+    /// <summary>Creates the requested external renderer, or returns null with the built-in fallback reason. For Auto and Wgpu,
+    /// <paramref name="preflight"/> must pass before creation and startup errors become fallback reasons.</summary>
     public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
         Func<IRendererFactory, IRenderer> create, out string? reason)
     {
         var choice = request.Choice;
         if (choice == "d3d11") throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 or Auto for the platform default.");
         if (request.UsesCpu) { reason = $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{choice}')"; return null; }
-        if (!request.UsesWgpu) { reason = $"renderer '{choice}' is not available on Windows (wgpu or software only)"; return null; }
+        if (choice == "metal") { reason = "renderer 'metal' is not available on Windows"; return null; }
+        if (!request.UsesWgpu && !string.Equals(factory?.Name, request.FactoryName, StringComparison.OrdinalIgnoreCase))
+            factory = Renderers.Find(request.FactoryName);
         factory = request.ResolveFactory(factory, SurfaceKind.Win32Hwnd, out reason);
         if (factory is null) return null;
+        if (!request.UsesWgpu) return request.TryCreate(factory, create, out reason, out _);
         var pf = preflight();
         if (!pf.Ok)
         {

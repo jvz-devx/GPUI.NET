@@ -12,7 +12,8 @@ public sealed record MacPlatformOptions
     public string? AppName { get; init; }
     /// <summary>Regular (Dock icon + menu bar), Accessory or Prohibited.</summary>
     public MacActivationPolicy ActivationPolicy { get; init; } = MacActivationPolicy.Regular;
-    /// <summary>"metal" (default) or "cg" (CoreGraphics CPU fallback). Default comes from GPX_RENDERER.</summary>
+    /// <summary>Default for windows that request Auto: "auto", "metal", "cg" (CPU drawing with a Metal atlas), or a registered
+    /// factory name. GPX_RENDERER overrides both window and platform options. Built-in renderers require Metal.</summary>
     public string? Renderer { get; init; }
     /// <summary>Open windows without activating/keying them, ordered behind other windows (tests/smoke runs).
     /// Default: GPX_BACKGROUND=1 (or GPX_NO_ACTIVATE=1 unless GPX_BACKGROUND=0).</summary>
@@ -45,11 +46,13 @@ public enum MacActivationPolicy
 /// </summary>
 public sealed unsafe partial class MacPlatform : IPlatform
 {
+    const string NoBuiltInMetal = "Built-in macOS rendering requires Metal; no built-in renderer is available";
     internal static MacPlatform? Current { get; private set; }
 
     readonly MacDispatcher _dispatcher;
     readonly Action _quitNative = N.gpx_app_quit;
     readonly Func<double, int> _pumpNative = N.gpx_app_pump;
+    readonly Func<MetalContext?> _getBuiltInMetal = static () => MetalContext.Shared;
     MacTextSystem? _text;
     readonly List<Action> _onQuit = [], _onReopen = [];
     readonly List<IAction?> _menuActions = [];
@@ -90,8 +93,9 @@ public sealed unsafe partial class MacPlatform : IPlatform
     }
     /// <summary>Last IAction delivered from a menu item (diagnostics).</summary>
     public IAction? LastMenuAction { get; private set; }
-    internal bool UseCoreGraphics { get; }
+    internal bool UseCoreGraphics => RendererRequest(Renderers.EnvironmentOverride, RendererPreference.Auto, Options.Renderer).UsesCpu;
     internal string? BuiltInFallbackReason { get; }
+    internal MetalContext? BuiltInMetal => _getBuiltInMetal();
     internal bool Background { get; }
     internal IMacWindowStateOps WindowStateOps { get; set; } = NativeWindowStateOps.Instance;
     // A background app has no main window. Tests can supply their own sheet host.
@@ -103,17 +107,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         _dispatcher = new MacDispatcher();
         Options = options ?? new MacPlatformOptions();
         Callbacks.EnsureInstalled();
-        var renderer = DesktopRendererRequest.Normalize(Options.Renderer ?? Renderers.EnvironmentOverride);
-        // Other values (e.g. "wgpu") name a registered IRendererFactory; MacWindow resolves them per window.
-        if (renderer is "cg" or "software" or "cpu") UseCoreGraphics = true;
-        else if (MetalContext.Shared is null)
-        {
-            if (renderer == "metal")
-                throw new PlatformNotSupportedException("GPX_RENDERER=metal but no Metal device is available (MTLCreateSystemDefaultDevice returned nil, or the shader library failed to load; see stderr). Unset GPX_RENDERER to fall back to CoreGraphics.");
-            UseCoreGraphics = true;
-            BuiltInFallbackReason = "Metal device unavailable";
-            Console.Error.WriteLine("[gpx] Built-in Metal context unavailable; CoreGraphics is the built-in default. Set GPX_RENDERER=metal to require built-in Metal.");
-        }
+        if (BuiltInMetal is null) BuiltInFallbackReason = NoBuiltInMetal;
         NoActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
         Background = ResolveBackground(Options.Background, Environment.GetEnvironmentVariable("GPX_BACKGROUND"), NoActivate);
         // Lane M2: a private clipboard also makes the Find pasteboard private unless a name is given for it.
@@ -133,17 +127,23 @@ public sealed unsafe partial class MacPlatform : IPlatform
             Console.Error.WriteLine("[gpx] diagnostics (GPX_DEBUG=1)\n" + Diagnostics);
     }
 
-    internal MacPlatform(MacDispatcher dispatcher, Action quitNative, Func<double, int> pumpNative)
+    internal MacPlatform(MacDispatcher dispatcher, Action quitNative, Func<double, int> pumpNative, MacPlatformOptions? options = null)
     {
-        Options = new MacPlatformOptions();
+        Options = options ?? new MacPlatformOptions();
         _dispatcher = dispatcher;
         _quitNative = quitNative;
         _pumpNative = pumpNative;
+        _getBuiltInMetal = static () => null;
+        BuiltInFallbackReason = NoBuiltInMetal;
     }
 
-    /// <summary>Built-in lane for new windows ("metal" or "coregraphics"); an external renderer (wgpu) may replace it per window
-    /// — see MacWindow.RendererInfo.</summary>
-    public string RendererName => UseCoreGraphics ? "coregraphics" : "metal";
+    internal static DesktopRendererRequest RendererRequest(string? environmentOverride, RendererPreference windowPreference,
+        string? platformDefault) => DesktopRendererRequest.Parse(DesktopRendererRequest.Normalize(environmentOverride)
+            ?? (windowPreference == RendererPreference.Auto ? platformDefault : null), windowPreference);
+
+    /// <summary>Default built-in lane ("metal" or "coregraphics"), or "none" when Metal is unavailable. An external renderer may
+    /// replace it per window; see <see cref="MacWindow.RendererInfo"/>.</summary>
+    public string RendererName => BuiltInFallbackReason is not null ? "none" : UseCoreGraphics ? "coregraphics" : "metal";
     /// <summary>Background mode: the option wins; else GPX_BACKGROUND=1 → on, GPX_BACKGROUND=0 → off (visible-but-not-activated:
     /// windows are ordered front without activating the app, so renderers that skip occluded windows, e.g. wgpu, present);
     /// else on when GPX_NO_ACTIVATE=1.</summary>
@@ -410,15 +410,33 @@ public sealed unsafe partial class MacPlatform : IPlatform
 internal sealed class MacDispatcher : IPlatformDispatcher
 {
     readonly DispatcherTimers _timers;
+    readonly Func<bool> _isMainThread;
 
-    internal MacDispatcher(TimeProvider? clock = null, Action<Action>? post = null)
-        => _timers = new DispatcherTimers(clock ?? TimeProvider.System, post ?? PostNative);
+    internal MacDispatcher(TimeProvider? clock = null, Action<Action>? post = null, Func<bool>? isMainThread = null)
+    {
+        _timers = new DispatcherTimers(clock ?? TimeProvider.System, post ?? PostNative);
+        _isMainThread = isMainThread ?? IsNativeMainThread;
+    }
 
-    public bool IsMainThread => N.gpx_is_main_thread() != 0;
+    static bool IsNativeMainThread() => N.gpx_is_main_thread() != 0;
+
+    public bool IsMainThread => _isMainThread();
     public void DispatchOnMainThread(Action action) => _timers.Post(action);
     public void DispatchAfter(TimeSpan delay, Action action) => _timers.Schedule(delay, action);
 
-    internal void Shutdown() => _timers.Close();
+    internal void Shutdown()
+    {
+        try { _timers.Close(); }
+        finally
+        {
+            if (!_timers.Gate.IsHeldByCurrentThread) DispatcherLifecycle.Stop(this);
+            else ThreadPool.UnsafeQueueUserWorkItem(static (MacDispatcher dispatcher) =>
+            {
+                lock (dispatcher._timers.Gate) { }
+                DispatcherLifecycle.Stop(dispatcher);
+            }, this, preferLocal: false);
+        }
+    }
 
     static void PostNative(Action action)
     {

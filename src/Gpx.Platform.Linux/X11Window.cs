@@ -20,7 +20,8 @@ public sealed unsafe class X11Window : IPlatformWindow
     readonly ClickCounter _clicks = new();
     readonly HashSet<uint> _downKeys = [];
     readonly Stopwatch _clock = Stopwatch.StartNew();
-    IRenderer? _renderer;
+    RendererLifetime? _rendering;
+    IRenderer? _renderer => _rendering?.Current;
     IPlatformInputHandler? _inputHandler;
     int _devW, _devH;
     XEvent? _activationOnMap;
@@ -68,7 +69,13 @@ public sealed unsafe class X11Window : IPlatformWindow
         X.XChangeProperty(platform.Display, XWindow, platform.Dnd.XdndAware, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&xdndVersion, 1);
         platform.XInput2?.SelectWindow(XWindow);
         X.XDefineCursor(platform.Display, XWindow, platform.CursorFor(platform.CursorStyle));
-        CreateRenderer();
+        try { CreateRenderer(); }
+        catch
+        {
+            try { Dispose(); }
+            catch (Exception error) { LinuxPlatform.ReportException("window cleanup", error); }
+            throw;
+        }
         ApplyKind(kind);
         if (options.Show)
         {
@@ -194,10 +201,69 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void CreateRenderer()
     {
-        _renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
+        var renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
             SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
-            reason => new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason), out var fallbackReason);
+            CreateSoftware, out var fallbackReason);
         RendererFallbackReason = fallbackReason;
+        _rendering = new RendererLifetime(renderer, _p.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
+        {
+            RendererFallbackReason = reason;
+            ForceFrame = true;
+            RequestFrame();
+        }, (reason, error) =>
+        {
+            RendererFallbackReason = reason;
+            LinuxPlatform.ReportException("renderer fallback; closing X11 window", error);
+            Close();
+        });
+    }
+
+    IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason);
+
+    internal sealed class RendererLifetime : IDisposable
+    {
+        Action? _unsubscribe;
+        internal IRenderer? Current { get; private set; }
+
+        internal RendererLifetime(IRenderer renderer, Action<Action> post, Func<string, IRenderer> createSoftware,
+            Action<string> redraw, Action<string, Exception> fail)
+        {
+            Current = renderer;
+            if (renderer is not IPresentGatedRenderer gated) return;
+            int requested = 0;
+            gated.FallbackRequested += DeferFallback;
+            _unsubscribe = () => gated.FallbackRequested -= DeferFallback;
+
+            void DeferFallback(string reason)
+            {
+                if (Interlocked.Exchange(ref requested, 1) != 0) return;
+                post(() =>
+                {
+                    if (!ReferenceEquals(Current, renderer)) return;
+                    try
+                    {
+                        Dispose();
+                        Current = createSoftware(reason);
+                    }
+                    catch (Exception error)
+                    {
+                        fail(reason, error);
+                        return;
+                    }
+                    redraw(reason);
+                });
+            }
+        }
+
+        public void Dispose()
+        {
+            var renderer = Current;
+            Current = null;
+            var unsubscribe = _unsubscribe;
+            _unsubscribe = null;
+            try { unsubscribe?.Invoke(); }
+            finally { renderer?.Dispose(); }
+        }
     }
 
     /// <summary>Short renderer name from <see cref="RendererInfo"/> ("wgpu", "software"), or "none" after Dispose.</summary>
@@ -792,8 +858,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         _disposed = true;
         try { _atspi?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI detach", e); } // L2 (AT-SPI)
         _atspi = null;
-        try { _renderer?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("renderer dispose", e); }
-        _renderer = null;
+        try { _rendering?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("renderer dispose", e); }
         if (_p.DragSources.TryGetValue(XWindow, out var src)) src.Dispose();
         foreach (var child in _modalChildren.ToArray()) child.Dispose();
         _modalParent?.RemoveModalChild(this);

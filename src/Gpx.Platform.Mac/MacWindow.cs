@@ -15,10 +15,12 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     readonly MacPlatform _platform;
     readonly WindowOptions _options;
     readonly SceneSubmit _submit = new();
+    readonly ExternalRendererLifetime _externalRenderer = new();
+    readonly MetalContext? _metal;
     MetalSurfaceHost? _surfaces;
     GCHandle _self;
     nint _native;
-    bool _closed;
+    bool _closed, _switchingRenderer, _forceRendererFrame;
     Size _size;
     float _scale = 1;
     Modifiers _mods;
@@ -31,10 +33,10 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         _platform = platform;
         _stateOps = platform.WindowStateOps;
         _options = o;
-        var request = DesktopRendererRequest.Parse(Renderers.EnvironmentOverride, o.Renderer);
-        var ctx = MetalContext.Shared;
-        var lane = ChooseLane(platform.UseCoreGraphics, ctx is not null, request, Renderers.Find, out var factory, out var reason);
-        var fallback = lane == Lane.External ? BuiltInLane(platform.UseCoreGraphics, ctx is not null) : lane;
+        _metal = platform.BuiltInMetal;
+        var request = MacPlatform.RendererRequest(Renderers.EnvironmentOverride, o.Renderer, platform.Options.Renderer);
+        var lane = SelectWindowRenderer(_metal is not null, request, Renderers.Find, out var factory, out var reason);
+        Lane? fallback = lane != Lane.External ? lane : _metal is not null ? Lane.Metal : null;
         var opts = new GpxWindowOptions
         {
             HasBounds = o.Bounds is null ? 0 : 1,
@@ -53,10 +55,10 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             AppOwnsTitlebarDrag = o.AppOwnsTitlebarDrag ? 1 : 0,
             SheetParent = o.Kind == WindowKind.Dialog && platform.MainWindowForSheets is { _closed: false, _native: not 0 } main ? main._native : 0,
         };
-        _rendererName = BuiltInRendererName(fallback);
+        _rendererName = fallback is { } builtIn ? BuiltInRendererName(builtIn) : "none";
         _self = GCHandle.Alloc(this);
         Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
-        try { CreateWindow(o, ctx, opts, request, factory, fallback, reason); }
+        try { CreateWindow(o, opts, request, factory, fallback, reason); }
         catch
         {
             try { ReleaseWindowResources(); }
@@ -65,38 +67,67 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    void CreateWindow(WindowOptions o, MetalContext? ctx, GpxWindowOptions opts, DesktopRendererRequest request,
-        IRendererFactory? factory, Lane fallback, string? selectionReason)
+    void CreateWindow(WindowOptions o, GpxWindowOptions opts, DesktopRendererRequest request,
+        IRendererFactory? factory, Lane? fallback, string? selectionReason)
     {
         fixed (char* t = o.Title)
-            _native = N.gpx_window_create(ctx?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
+            _native = N.gpx_window_create(_metal?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
         if (_native == 0) throw new InvalidOperationException("NSWindow creation failed");
         RefreshInfo();
         ApplyStartOptions(_platform, o);
-        _external = StartRenderer(request, factory, fallback, selectionReason, StartExternal, SwitchToMetal, out var reason);
-        if (_external is null)
+        var external = StartRenderer(request, factory, fallback, selectionReason, StartExternal, RestoreBuiltInMetal, out var reason);
+        if (external is null)
         {
-            _surfaces = new MetalSurfaceHost(fallback == Lane.Metal ? ctx : null);
-            MacDiagnostics.EmitDiagOnce(RendererInfo, reason ?? (ctx is null && !request.UsesCpu ? "Metal device unavailable" : null));
+            _surfaces ??= new MetalSurfaceHost(fallback == Lane.Metal ? _metal : null);
+            MacDiagnostics.EmitDiagOnce(RendererInfo, reason);
+        }
+        else
+        {
+            _externalRenderer.Watch(action => _platform.Dispatcher.DispatchOnMainThread(() =>
+            {
+                if (!_closed && _native != 0) action();
+            }), InstallBuiltInMetal, () =>
+            {
+                _forceRendererFrame = true;
+                RequestFrame();
+            }, error =>
+            {
+                _rendererName = "none";
+                MacDiagnostics.ReportException(error);
+                Close();
+            });
         }
     }
 
     IRenderer StartExternal(IRendererFactory selected)
     {
-        _external = selected.CreateForSurface(Surface, DevicePixels, _scale);
-        _rendererName = _external.Info.Renderer;
-        return _external;
+        var renderer = selected.CreateForSurface(Surface, DevicePixels, _scale);
+        _externalRenderer.Set(renderer);
+        _rendererName = renderer.Info.Renderer;
+        return renderer;
     }
 
-    bool SwitchToMetal()
+    bool RestoreBuiltInMetal()
     {
-        ReleaseExternalRenderer();
-        if (N.gpx_window_use_builtin_metal(_native) == 0) return false;
-        _rendererName = BuiltInRendererName(Lane.Metal);
-        return true;
+        _externalRenderer.Dispose();
+        return InstallBuiltInMetal();
     }
 
-    internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactory? factory, Lane fallback,
+    bool InstallBuiltInMetal()
+    {
+        if (_metal is null) return false;
+        _switchingRenderer = true;
+        try
+        {
+            if (N.gpx_window_use_builtin_metal(_native) == 0) return false;
+            _surfaces = new MetalSurfaceHost(_metal);
+            _rendererName = BuiltInRendererName(Lane.Metal);
+            return true;
+        }
+        finally { _switchingRenderer = false; }
+    }
+
+    internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactory? factory, Lane? fallback,
         string? selectionReason, Func<IRendererFactory, IRenderer> create, Func<bool> switchToMetal, out string? reason)
     {
         reason = selectionReason;
@@ -109,7 +140,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             catch { switched = false; }
             if (!switched) ExceptionDispatchInfo.Capture(failure!).Throw();
         }
-        request.ReportFallback(reason, BuiltInRendererName(fallback));
+        if (fallback is { } builtIn) request.ReportFallback(reason, BuiltInRendererName(builtIn));
         return null;
     }
 
@@ -140,6 +171,17 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
 
     static string BuiltInRendererName(Lane lane) => lane == Lane.Metal ? "metal" : "coregraphics";
 
+    internal static Lane SelectWindowRenderer(bool metalAvailable, DesktopRendererRequest request,
+        Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
+    {
+        var lane = ChooseLane(false, metalAvailable, request, find, out factory, out reason);
+        if (lane != Lane.External && !metalAvailable)
+            throw new PlatformNotSupportedException("Built-in macOS rendering requires Metal, including CoreGraphics sprite rendering. "
+                + "No built-in Metal context is available. Register and select an external renderer that supplies its own atlas and presentation."
+                + (reason is null ? "" : " " + reason));
+        return lane;
+    }
+
     internal static Lane ChooseLane(bool useCoreGraphics, bool metalAvailable, DesktopRendererRequest request,
         Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
     {
@@ -155,12 +197,12 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         }
         if (request.Choice == "d3d11")
             throw new PlatformNotSupportedException("Direct3D11 is not implemented. On macOS use Auto, Wgpu, Metal or CoreGraphics.");
-        if (request.IsAutomatic && builtIn == Lane.CoreGraphics) return builtIn;
+        if (request.IsAutomatic && useCoreGraphics) return builtIn;
         factory = request.ResolveFactory(find(request.FactoryName), SurfaceKind.MetalLayer, out reason);
         return factory is null ? builtIn : Lane.External;
     }
 
-    IRenderer? _external;
+    IRenderer? _external => _externalRenderer.Current;
     string _rendererName;
     IntSize DevicePixels => new((int)MathF.Round(_size.Width * _scale), (int)MathF.Round(_size.Height * _scale));
 
@@ -179,12 +221,15 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <summary>What renders this window.</summary>
-    public RendererInfo RendererInfo => _external?.Info ?? (_rendererName == "metal"
-        ? MetalContext.Require().Info
-        : CoreGraphicsInfo);
+    public RendererInfo RendererInfo => _external?.Info ?? (_rendererName switch
+    {
+        "metal" => _metal!.Info,
+        "coregraphics" => CoreGraphicsInfo,
+        _ => new RendererInfo("none", "None", "", "Unknown", false, ""),
+    });
 
     internal static readonly RendererInfo CoreGraphicsInfo =
-        new("coregraphics", "None", "CoreGraphics", "Cpu", true, "Gpx CoreGraphics CPU fallback (libgpx_native ABI " + N.AbiVersion + "; surfaces: ISurfaceHost, CPU upload drawn as CGImage)");
+        new("coregraphics", "None", "CoreGraphics", "Cpu", true, "Gpx CoreGraphics drawing with a Metal sprite atlas (libgpx_native ABI " + N.AbiVersion + "; surfaces: ISurfaceHost, CPU upload drawn as CGImage)");
 
     nint H => _native != 0 ? _native : throw new ObjectDisposedException(nameof(MacWindow));
 
@@ -296,7 +341,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <inheritdoc/>
-    public IPlatformAtlas SpriteAtlas => _external?.Atlas ?? MetalContext.Require().Atlas;
+    public IPlatformAtlas SpriteAtlas => _external?.Atlas ?? _metal?.Atlas ?? throw new InvalidOperationException("No active macOS renderer atlas.");
 
     /// <inheritdoc/>
     public void SetInputHandler(IPlatformInputHandler? handler)
@@ -368,18 +413,11 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         InputHandler = null;
     }
 
-    void ReleaseExternalRenderer()
-    {
-        var renderer = _external;
-        _external = null;
-        renderer?.Dispose();
-    }
-
     void ReleaseWindowResources()
     {
         try
         {
-            ReleaseExternalRenderer();   // before the layer goes away
+            _externalRenderer.Dispose();   // before the layer goes away
             _surfaces?.Dispose(); _surfaces = null;
             LeaveSimpleFullscreenOnClose();
             CancelPrompt();   // before the window (the sheet's parent) goes
@@ -398,7 +436,13 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     // ------------------------------------------------------------------ native → managed
-    internal void HandleFrame(bool force) => OnRequestFrame?.Invoke(new RequestFrameOptions(false, force));
+    internal void HandleFrame(bool force)
+    {
+        if (_closed || _switchingRenderer) return;
+        force |= _forceRendererFrame;
+        _forceRendererFrame = false;
+        OnRequestFrame?.Invoke(new RequestFrameOptions(false, force));
+    }
 
     internal void HandleResize(float w, float h, float scale)
     {
@@ -419,6 +463,52 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         CancelPrompt();
         LeaveSimpleFullscreenOnClose();       // M5: upstream close_window gives back the presentation options
         OnClose?.Invoke();
+    }
+
+    internal sealed class ExternalRendererLifetime : IDisposable
+    {
+        Action? _unsubscribe;
+        internal IRenderer? Current { get; private set; }
+        internal void Set(IRenderer renderer) => Current = renderer;
+
+        internal void Watch(Action<Action> post, Func<bool> installBuiltIn, Action redraw, Action<Exception> fail)
+        {
+            if (Current is not IPresentGatedRenderer gated) return;
+            var source = Current;
+            int requested = 0;
+            gated.FallbackRequested += DeferFallback;
+            _unsubscribe = () => gated.FallbackRequested -= DeferFallback;
+
+            void DeferFallback(string reason)
+            {
+                if (Interlocked.Exchange(ref requested, 1) != 0) return;
+                post(() =>
+                {
+                    if (!ReferenceEquals(Current, source)) return;
+                    try
+                    {
+                        Dispose();
+                        if (!installBuiltIn()) throw new InvalidOperationException("Built-in Metal renderer is unavailable.");
+                    }
+                    catch (Exception error)
+                    {
+                        fail(new InvalidOperationException($"macOS renderer stopped presenting ({reason}); closing the window.", error));
+                        return;
+                    }
+                    redraw();
+                });
+            }
+        }
+
+        public void Dispose()
+        {
+            var renderer = Current;
+            Current = null;
+            var unsubscribe = _unsubscribe;
+            _unsubscribe = null;
+            try { unsubscribe?.Invoke(); }
+            finally { renderer?.Dispose(); }
+        }
     }
 
     /// <summary>IME edits change the document; ask for a frame so the element repaints.</summary>
