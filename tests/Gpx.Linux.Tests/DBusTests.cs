@@ -334,10 +334,11 @@ static partial class DBusTests
             {
                 args = m.ReadBody();
                 var path = Portal.RequestPath(":1.42", (string)((DBusVariant)((Dictionary<object, object>)args[2])["handle_token"]).Value);
-                ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(30); bus.Emit(DBusMessage.Signal(path, Portal.Request, "Response", "ua{sv}", 1u, new Dictionary<string, DBusVariant>())); });
                 return m.CreateReply("o", new ObjectPath(path));
             };
             var chooser = new XdgFileChooser(c);
+            bus.OnReplyWritten = reply => bus.Emit(DBusMessage.Signal(((ObjectPath)reply.ReadBody()[0]).Value,
+                Portal.Request, "Response", "ua{sv}", 1u, new Dictionary<string, DBusVariant>()));
             var result = chooser.OpenFileAsync("", new PathPromptOptions(Files: false, Directories: true)).Wait5();
             Assert.Null(result, "cancelled");
             Assert.Equal("Open Folder", (string)args![1]);
@@ -352,10 +353,11 @@ static partial class DBusTests
             {
                 args = m.ReadBody(); opts = (Dictionary<object, object>)args[2];
                 var path = Portal.RequestPath(":1.42", (string)((DBusVariant)opts["handle_token"]).Value);
-                ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(30); bus.Emit(DBusMessage.Signal(path, Portal.Request, "Response", "ua{sv}", 0u,
-                    new Dictionary<string, DBusVariant> { ["uris"] = new DBusVariant("as", new[] { "file:///tmp/out%23.txt" }) })); });
                 return m.CreateReply("o", new ObjectPath(path));
             };
+            bus.OnReplyWritten = reply => bus.Emit(DBusMessage.Signal(((ObjectPath)reply.ReadBody()[0]).Value,
+                Portal.Request, "Response", "ua{sv}", 0u,
+                new Dictionary<string, DBusVariant> { ["uris"] = new DBusVariant("as", new[] { "file:///tmp/out%23.txt" }) }));
             var path = new XdgFileChooser(c).SaveFileAsync("x11:1", "/tmp/dir", "report.txt").Wait5();
             Assert.Equal("/tmp/out#.txt", path);
             Assert.Equal("SaveFile", bus.LastCall!.Member); Assert.Equal("Save File", (string)args![1]);
@@ -454,8 +456,7 @@ static partial class DBusTests
                 bus.Emit(DBusMessage.Signal(Portal.ObjectPath, Portal.Settings, "SettingChanged", "ssv", "org.gnome.desktop.interface", "cursor-size", DBusVariant.Of(24)));
                 bus.Emit(DBusMessage.Signal(Portal.ObjectPath, Portal.Settings, "SettingChanged", "ssv", "org.freedesktop.appearance", "color-scheme", DBusVariant.Of(1u)));
                 bus.Emit(DBusMessage.Signal(Portal.ObjectPath, Portal.Settings, "SettingChanged", "ssv", "org.freedesktop.appearance", "color-scheme", DBusVariant.Of(0u)));
-                Assert.True(SpinWait.SpinUntil(() => { lock (seen) return seen.Count >= 2; }, 3000));
-                Thread.Sleep(50);
+                bus.WaitForDispatch();
                 lock (seen) Assert.SequenceEqual(new uint[] { 1, 0 }, seen, "only color-scheme changes, in order");
             }
         });
@@ -506,6 +507,7 @@ sealed class FakeBus : IDisposable
     public readonly List<string> Matches = [], Removed = [];
     public Func<DBusMessage, DBusMessage?>? OnCall;
     public Action<string>? OnAddMatch;
+    public Action<DBusMessage>? OnReplyWritten;
     public DBusMessage? LastCall;
     public string? AuthLine;
 
@@ -531,12 +533,13 @@ sealed class FakeBus : IDisposable
     static string ReadLine(Stream s) { var sb = new StringBuilder(); int c; while ((c = s.ReadByte()) >= 0 && c != '\n') sb.Append((char)c); return sb.ToString().TrimEnd('\r'); }
     static void Send(Stream s, string line) { s.Write(Encoding.ASCII.GetBytes(line + "\r\n")); s.Flush(); }
 
-    void Write(DBusMessage m)
+    bool Write(DBusMessage m)
     {
         lock (_write)
         {
             if (m.Sender is null) m.Sender = m.Type == DBusMessageType.Signal && m.Interface == DBusNames.Bus ? DBusNames.Bus : ":1.7";
-            try { _s.Write(m.Encode(++_serial)); _s.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
+            try { _s.Write(m.Encode(++_serial)); _s.Flush(); return true; }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
         }
     }
 
@@ -556,6 +559,10 @@ sealed class FakeBus : IDisposable
         if (!tcs.Task.Wait(5000)) throw new AssertionException("client did not answer");
         return tcs.Task.Result;
     }
+
+    /// <summary>A Ping reply confirms earlier signals were dispatched on the reader thread (the fake client uses no post queue).</summary>
+    public void WaitForDispatch() => Assert.Equal(DBusMessageType.MethodReturn,
+        CallClient(DBusMessage.MethodCall(":1.42", "/", "org.freedesktop.DBus.Peer", "Ping")).Type);
 
     void Loop()
     {
@@ -585,7 +592,7 @@ sealed class FakeBus : IDisposable
                 }
                 LastCall = m;
                 var reply = OnCall?.Invoke(m);
-                if (reply is not null) Write(reply);
+                if (reply is not null && Write(reply)) OnReplyWritten?.Invoke(reply);
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or DBusProtocolException or InvalidOperationException) { }
