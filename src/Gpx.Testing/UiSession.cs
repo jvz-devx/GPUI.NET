@@ -10,7 +10,7 @@ namespace Gpx.Testing;
 /// scoped replay artifacts. A library object, not a runner: create it in any test framework or a console Program.
 /// <code>
 /// using var cx = TestAppContext.New();
-/// var (view, vcx) = cx.AddWindowView((w, c) =&gt; new MyView(w, c));
+/// var (view, vcx) = cx.AddWindowView&lt;MyView&gt;((w, c) =&gt; new MyView(w, c));
 /// using var ui = UiSession.Headless(cx, options: new UiTestOptions { TestName = "save flow", ArtifactsDirectory = "out/ui" });
 /// ui.Run(() =&gt;
 /// {
@@ -60,7 +60,7 @@ public sealed partial class UiSession : IDisposable
 
     /// <summary>Creates a fresh <see cref="TestAppContext"/>, runs setup (key bindings, globals), opens a window whose root view build
     /// creates, and returns a session that owns the context (disposing the session quits it).
-    /// <code>using var ui = UiSession.OpenHeadless((w, c) =&gt; new Counter(), out var view, new() { TestName = "counter" });</code></summary>
+    /// <code>using var ui = UiSession.OpenHeadless&lt;Counter&gt;((w, c) =&gt; new Counter(), out var view, new() { TestName = "counter" });</code></summary>
     public static UiSession OpenHeadless<V>(Func<Window, Context<V>, V> build, out Entity<V> view, UiTestOptions? options = null,
         Size? windowSize = null, Action<App>? setup = null, int? seed = null) where V : class, IRender<V>
     {

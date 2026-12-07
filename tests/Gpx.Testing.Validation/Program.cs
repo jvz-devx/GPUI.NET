@@ -9,4 +9,4 @@ if (real)
     return TestRunner.Run("Gpx.Testing.Validation (real window, background)", rest, RealWindowChecks.Register);
 return TestRunner.Run("Gpx.Testing.Validation (headless)", rest,
     LocatorChecks.Register, ActionabilityChecks.Register, ActionChecks.Register, AssertionChecks.Register,
-    SecretChecks.Register, ArtifactChecks.Register, BoundaryChecks.Register);
+    SecretChecks.Register, ArtifactChecks.Register, BoundaryChecks.Register, StarterChecks.Register);

@@ -17,7 +17,7 @@ namespace Gpx.Testing.Mac;
 /// <code>
 /// // GPX_NO_ACTIVATE=1 (GPX_PASTEBOARD_NAME=dev.myapp.tests is optional)
 /// var platform = MacRealWindowDriver.SharedPlatform;
-/// using var driver = MacRealWindowDriver.Open(platform, (w, c) =&gt; new MyView(w, c), out var view, new Size(900, 600));
+/// using var driver = MacRealWindowDriver.Open&lt;MyView&gt;(platform, (w, c) =&gt; new MyView(w, c), out var view, new Size(900, 600));
 /// using var ui = new UiSession(driver, new UiTestOptions { TestName = "real: save" });
 /// </code>
 /// </summary>

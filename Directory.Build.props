@@ -1,5 +1,4 @@
 <Project>
-  <!-- Shared settings for every Gpx project. Owner: lead (changes: note them in coord/CHANGELOG.md). -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
