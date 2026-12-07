@@ -410,6 +410,7 @@ public sealed partial class Window
                 Diagnostics.ElementStates = _renderedState.Count;
                 _renderedEntities.UnionWith(_nextRenderedEntities);
                 _nextRenderedEntities.Clear();
+                _core.TextSystem.FinishFrame();
                 InputEndFrame();
             }
             finally { _core.DrawingWindow = prevDrawing; _phase = FramePhase.Idle; }
