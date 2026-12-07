@@ -1,9 +1,9 @@
 // CPU fallback renderer for Windows windows when no GPU renderer factory (wgpu) is registered or it failed to start:
-// B's SoftwareRaster (src/Gpx.Platform.Headless) rasterizes the Scene on the CPU and GDI StretchDIBits copies it to the window.
+// SoftwareRaster rasterizes the Scene on the CPU and GDI StretchDIBits copies it to the window.
 // Always reported as software (RendererInfo.IsSoftware = true, Backend "None"); never presented as GPU rendering.
 using System.Runtime.Versioning;
-using Gpx.Headless;
 using Gpx.Platform.Windows.Interop;
+using Gpx.Rendering;
 
 namespace Gpx.Platform.Windows.Rendering;
 
@@ -14,7 +14,7 @@ namespace Gpx.Platform.Windows.Rendering;
 public sealed unsafe class SoftwareGdiRenderer : IRenderer
 {
     readonly nint _hwnd;
-    readonly HeadlessAtlas _atlas = new();
+    readonly SoftwareAtlas _atlas = new();
     RgbaImage? _last;
     byte[] _bgra = [];
     /// <summary>Creates the renderer for <paramref name="hwnd"/>. <paramref name="reason"/> says why the GPU renderer is not used; it is

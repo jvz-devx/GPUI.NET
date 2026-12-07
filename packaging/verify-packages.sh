@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # packaging/verify-packages.sh — check the local GPUI.NET packages (lane N; round 2: lane N2). Read-only on the feed; portable bash (macOS, Linux, Git Bash).
-#   packaging/verify-packages.sh [FEED] [--out DIR] [--forbid STRING]...
-# FEED defaults to artifacts/packages. Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json.
+#   packaging/verify-packages.sh [FEED] [--managed-desktop] [--out DIR] [--forbid STRING]...
+# FEED defaults to artifacts/packages. --managed-desktop verifies a feed with only Gpx and the Linux and Windows platforms.
+# Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json.
 # Checks per package: nuspec (id, -local version, no licence, readme, description, no repository url/commit, net11.0 dependency group),
 # lib/net11.0/<id>.dll + .xml, README.md, the native assets / buildTransitive targets / notices each package must carry, and a leak scan of
 # every file (binaries included) for absolute paths of this machine: the checkout, the user's home, temp dirs, the host name.
@@ -12,11 +13,12 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-FEED="$ROOT/artifacts/packages"; OUTDIR=""; EXTRA=()
+FEED="$ROOT/artifacts/packages"; OUTDIR=""; EXTRA=(); MANAGED_DESKTOP=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUTDIR="$2"; shift ;;
     --forbid) EXTRA+=("$2"); shift ;;
+    --managed-desktop) MANAGED_DESKTOP=1 ;;
     -*) echo "verify-packages: unknown option $1" >&2; exit 2 ;;
     *) FEED="$1" ;;
   esac; shift
@@ -51,6 +53,7 @@ expect_files() {  # id -> extra files beyond lib/README
 shopt -s nullglob
 seen=" "
 EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.DevTools Gpx.Testing)
+if [ "$MANAGED_DESKTOP" = 1 ]; then EXPECTED=(Gpx Gpx.Platform.Linux Gpx.Platform.Windows); fi
 pkgs=("$FEED"/Gpx*.nupkg)
 [ ${#pkgs[@]} -gt 0 ] || { echo "verify-packages: no Gpx*.nupkg in $FEED" >&2; exit 1; }
 echo "feed: $FEED  (${#pkgs[@]} packages)  forbidden strings: ${#FORBID[@]}" >> "$REPORT"
@@ -75,6 +78,12 @@ for nupkg in "${pkgs[@]}"; do
   deps="$( (grep -o '<dependency id="[^"]*" version="[^"]*"' "$nuspec" || true) | sed -E 's/<dependency id="([^"]*)" version="([^"]*)"/\1 \2/' | tr '\n' ',' | sed 's/,$//')"
   info "dependencies: ${deps:-none}"
   seen="$seen $id "
+  case "$id" in
+    Gpx.Platform.Linux|Gpx.Platform.Windows)
+      case ",$deps" in *",Gpx.Platform.Headless "*) bad "$id depends on Gpx.Platform.Headless" ;; *) ok "no dependency on Gpx.Platform.Headless" ;; esac
+      [ -z "$(find "$d" -name Gpx.Platform.Headless.dll -print -quit)" ] && ok "bundles no Gpx.Platform.Headless assembly" || bad "$id bundles Gpx.Platform.Headless.dll"
+      ;;
+  esac
   # Dev/test-only isolation (N2).
   if [ "$id" = Gpx.Testing ]; then
     want="Gpx,Gpx.Platform.Headless"

@@ -9,16 +9,18 @@ the packages live in a local folder feed, and no licence has been chosen (see [O
 
 | Package | Contents | Depends on | Use |
 |---|---|---|---|
-| `Gpx` | core: entities, views, elements, layout, styling, frame loop, input dispatch, scene | none | every app |
+| `Gpx` | core: entities, views, elements, layout, styling, frame loop, input dispatch, scene, shared CPU rasterizer | none | every app |
 | `Gpx.Components` | TextInput, buttons, checkbox/switch, grid primitives | Gpx | apps, Gpx.Kit |
 | `Gpx.Kit` | component kit (namespace `Gpx.ComponentKit`) | Gpx, Gpx.Components | apps |
 | `Gpx.Platform.Mac` | AppKit/CoreText/Metal platform + native shim for **osx-arm64** (dylib for JIT, static lib for Native AOT) + `buildTransitive` targets | Gpx | macOS apps |
 | `Gpx.Renderer.Wgpu` | wgpu renderer + official wgpu-native v29.0.1.1 libraries for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |
-| `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx, Gpx.Platform.Headless | Windows apps (**unverified from the package**) |
-| `Gpx.Platform.Linux` | X11/fontconfig/FreeType platform, managed only | Gpx, Gpx.Platform.Headless | Linux apps (**unverified from the package**) |
-| `Gpx.Platform.Headless` | headless platform: CPU raster, scene capture, input simulation | Gpx | tests, CI; CPU fallback of Windows/Linux |
+| `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx | Windows apps (**unverified from the package**) |
+| `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (**unverified from the package**) |
+| `Gpx.Platform.Headless` | headless platform: scene capture and input simulation | Gpx | tests and CI |
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
 | `Gpx.Testing` | lane T's UI testing library (locators, actions, assertions on the headless platform; docs/TESTING.md) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked, see below). `Gpx.Testing.Mac` (real-window driver) is not packed |
+
+Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. The Headless public API is unchanged, and there is no new package.
 
 Every package has `lib/net11.0/<Id>.dll` with its PDB embedded and paths mapped to `/_/`, the XML docs
 (`lib/net11.0/<Id>.xml`), a `README.md`, and dependencies on the other Gpx packages at the same version. Packages with native code also

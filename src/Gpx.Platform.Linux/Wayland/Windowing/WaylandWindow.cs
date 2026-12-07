@@ -1,10 +1,10 @@
 using System.Runtime.Versioning;
-using Gpx.Headless;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.Rendering;
 using Gpx.Platform.Linux.Wayland.Input;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
+using Gpx.Rendering;
 using static Gpx.Platform.Linux.Wayland.Interop.WlArgument;
 
 namespace Gpx.Platform.Linux.Wayland.Windowing;
@@ -37,7 +37,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     WaylandWindow? _popupOwner;
     bool _grabbed, _shown;
     readonly HashSet<nint> _outputs = [];
-    readonly HeadlessAtlas _initialAtlas = new();
+    readonly SoftwareAtlas _initialAtlas = new();
     WaylandProxy _surface = null!, _xdg = null!;
     WaylandProxy? _top, _popup, _dialog, _decoration, _viewport, _fractional, _callback;
     WaylandWindowState _state, _pendingState;

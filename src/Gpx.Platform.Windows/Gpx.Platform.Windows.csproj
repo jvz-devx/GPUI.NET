@@ -13,8 +13,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
-    <!-- SoftwareRaster/HeadlessAtlas power the labelled CPU fallback renderer (Rendering/SoftwareGdiRenderer.cs). -->
-    <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Windows.Tests" />

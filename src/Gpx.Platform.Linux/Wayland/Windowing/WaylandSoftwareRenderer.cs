@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Gpx.Headless;
+using Gpx.Rendering;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
@@ -44,7 +44,7 @@ internal sealed class WaylandBufferSlots
 [SupportedOSPlatform("linux")]
 internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm, string? reason) : IRenderer, IPresentationResult, ISurfaceTransparency
 {
-    readonly HeadlessAtlas _atlas = new();
+    readonly SoftwareAtlas _atlas = new();
     Buffers? _buffers;
     RgbaImage? _last;
     IntSize _size;

@@ -1,10 +1,10 @@
 // CPU fallback renderer for X11 windows when no GPU renderer factory (wgpu) is registered or it failed to start:
-// B's SoftwareRaster (src/Gpx.Platform.Headless) rasterizes the Scene on the CPU and XPutImage copies it into the window.
+// SoftwareRaster rasterizes the Scene on the CPU and XPutImage copies it into the window.
 // Always reported as software (RendererInfo.IsSoftware = true, Backend "None"); never presented as GPU rendering.
 // Visual fidelity is SoftwareRaster's (coarse: no blur, no anti-aliased corners) — the wgpu lane is the real Linux renderer.
 using System.Runtime.Versioning;
-using Gpx.Headless;
 using Gpx.Platform.Linux.Interop;
+using Gpx.Rendering;
 
 namespace Gpx.Platform.Linux.Rendering;
 
@@ -14,7 +14,7 @@ public sealed unsafe class X11SoftwareRenderer : IRenderer
 {
     readonly nint _display, _window, _gc, _visual;
     readonly int _depth;
-    readonly HeadlessAtlas _atlas = new();
+    readonly SoftwareAtlas _atlas = new();
     RgbaImage? _last;
     nint _image;
     byte* _pixels;
@@ -34,7 +34,7 @@ public sealed unsafe class X11SoftwareRenderer : IRenderer
 
     /// <summary>Always reported as software: renderer "software-x11", backend "None", IsSoftware = true, details include the fallback reason.</summary>
     public RendererInfo Info { get; }
-    /// <summary>In-memory sprite atlas (HeadlessAtlas) that SoftwareRaster samples glyphs and images from.</summary>
+    /// <summary>In-memory sprite atlas that SoftwareRaster samples glyphs and images from.</summary>
     public IPlatformAtlas Atlas => _atlas;
     /// <summary>No-op: every frame is rasterized at the scene's own device-pixel size, so nothing is sized in advance.</summary>
     public void Resize(IntSize devicePixels, float scaleFactor) { }
