@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <DefineConstants>$(DefineConstants);GPX_MANAGED_TESTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gpx.Style.Tests/*.cs" Exclude="../Gpx.Style.Tests/PixelTests.cs" />
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+  </ItemGroup>
+</Project>

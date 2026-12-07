@@ -1,6 +1,8 @@
 using Gpx.Headless;
+#if !GPX_MANAGED_TESTS
 using Gpx.Platform.Mac;
 using Gpx.Renderer.Wgpu;
+#endif
 using Gpx.Testing;
 using static Gpx.StyleTests.H;
 
@@ -220,6 +222,7 @@ static class StyleModelTests
         });
     });
 
+#if !GPX_MANAGED_TESTS
     /// <summary>GPU renderer checks of #7/#8, registered last (an unknown primitive kind can throw inside a renderer).</summary>
     public static void RegisterGpu(TestRegistry t) => t.Group("style-model-gpu", t =>
     {
@@ -267,4 +270,5 @@ static class StyleModelTests
         if (gpu == "metal") return (_metal ??= new OffscreenRenderer()).RenderMetal(scene);
         return (_wgpu ??= WgpuRenderer.CreateOffscreen(new IntSize(200, 120), 1)).Render(scene);
     }
+#endif
 }

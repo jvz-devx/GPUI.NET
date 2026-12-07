@@ -33,7 +33,7 @@ internal static class DevLoop
             {
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
                     ?? throw new ArgumentException($"Suite '{args[1]}' is not available on {Host}. Use --list-suites to see each group.");
-                var build = await Execute(TestBuild(entry.Project), capture: true, captureErrors: true);
+                var build = await Execute(TestBuild(entry.Project, entry.BuildProperties(args[2..])), capture: true, captureErrors: true);
                 Console.Error.Write(build.Output);
                 return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, args[2..]), timeout: TestTimeout())).Code;
             }
@@ -194,7 +194,7 @@ internal static class DevLoop
                 var elapsed = Stopwatch.StartNew();
                 string name = entry.Name, project = entry.Project;
                 string json = Path.Combine(dir, name + ".json");
-                var build = await Execute(TestBuild(project), capture: true, captureErrors: true);
+                var build = await Execute(TestBuild(project, entry.BuildProperties(runnerArgs)), capture: true, captureErrors: true);
                 await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
                 if (build.Code != 0) Console.Error.Write(build.Output);
                 int rc = wrapper && build.Code != 0 ? -1 : build.Code;
@@ -267,7 +267,7 @@ internal static class DevLoop
         _ => throw new ArgumentException($"{key} must be an integer of at least {minimum}.")
     };
 
-    static string[] TestBuild(string project) => ["build", project, "-r", Rid, $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}", .. SharedBuildFlags];
+    static string[] TestBuild(string project, string[] properties) => ["build", project, "-r", Rid, $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}", .. properties, .. SharedBuildFlags];
     static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
     static TimeSpan TestTimeout() => TimeSpan.FromSeconds(TestSetting("GPX_TEST_TIMEOUT", 600, 0));
 
@@ -331,13 +331,18 @@ internal static class DevLoop
     }
 }
 
-internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests")
+internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests", bool MacShimForRealWindowOnly = false)
 {
     public string Project => $"{Folder}/{Name}/{Name}.csproj";
+    public string[] BuildProperties(IEnumerable<string> args) =>
+        MacShimForRealWindowOnly && !args.Contains("--real-window") ? ["-p:GpxMacNative=false"] : [];
 
     static readonly Suite[] Catalog = [
         new("Gpx.Core.Tests", "portable"), new("Gpx.Input.Tests", "portable"), new("Gpx.Kit.Tests", "portable"),
-        new("Gpx.Testing.Tests", "portable"), new("Gpx.Testing.Validation", "portable"), new("CounterTests", "portable", Folder: "examples"),
+        new("Gpx.Testing.Tests", "portable", MacShimForRealWindowOnly: true),
+        new("Gpx.Testing.Validation", "portable", MacShimForRealWindowOnly: true),
+        new("Gpx.Style.Managed.Tests", "portable"), new("Gpx.DevTools.Managed.Tests", "portable"),
+        new("CounterTests", "portable", Folder: "examples"),
         new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop"),
         new("Gpx.Linux.Tests", "desktop", "linux"), new("Gpx.Windows.Tests", "desktop", "windows"), new("Gpx.Render.Tests", "desktop", "macos"),
         new("Gpx.Reliability", "soak")

@@ -18,10 +18,12 @@
     <Project Path="tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj" />
     <Project Path="tests/Gpx.Render.Tests/Gpx.Render.Tests.csproj" />
     <Project Path="tests/Gpx.Style.Tests/Gpx.Style.Tests.csproj" /> <!-- agent S -->
+    <Project Path="tests/Gpx.Style.Managed.Tests/Gpx.Style.Managed.Tests.csproj" />
     <Project Path="tests/Gpx.Windows.Tests/Gpx.Windows.Tests.csproj" /><!-- agent G -->
     <Project Path="tests/Gpx.Linux.Tests/Gpx.Linux.Tests.csproj" /><!-- agent L -->
     <Project Path="tests/Gpx.Kit.Tests/Gpx.Kit.Tests.csproj" /><!-- agent K -->
     <Project Path="tests/Gpx.DevTools.Tests/Gpx.DevTools.Tests.csproj" /><!-- agent E -->
+    <Project Path="tests/Gpx.DevTools.Managed.Tests/Gpx.DevTools.Managed.Tests.csproj" />
     <Project Path="tests/Gpx.Wgpu.Tests/Gpx.Wgpu.Tests.csproj" />
     <Project Path="tests/Gpx.Testing.Tests/Gpx.Testing.Tests.csproj" /><!-- lane T -->
     <Project Path="tests/Gpx.Testing.Validation/Gpx.Testing.Validation.csproj" /><!-- lane TV -->

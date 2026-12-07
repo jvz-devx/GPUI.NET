@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Lane TV: independent adversarial validation of Gpx.Testing. Not registered in Gpx.slnx and not run by ./gx test:
-       build and run it standalone through scripts/locked.sh (see coord/status/TV.md). Headless by default; the argument "real-window" (two leading dashes) runs the
-       background real-window group (needs GPX_NO_ACTIVATE=1 and GPX_PASTEBOARD_NAME). Also published with Native AOT as the
-       "small AOT test app using Gpx.Testing" check (0 IL/AOT warnings expected). -->
+  <!-- Headless by default in gx. The real-window runner option enables the background macOS checks. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
@@ -21,5 +18,5 @@
     <ProjectReference Include="../../src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
   </ItemGroup>
-  <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" />
+  <Import Project="$(GpxRoot)src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets" Condition="'$(GpxMacNative)' != 'false'" />
 </Project>

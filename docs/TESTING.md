@@ -368,7 +368,11 @@ dotnet run --file scripts/gx.cs -- test --group portable
 dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
 ```
 
-`portable` runs Core, Input, Kit, Testing, Testing.Validation and CounterTests without a GPU or display. `desktop` adds coverage of the renderer suites and the current host's backend. Run it on a configured desktop with the platform libraries and pinned wgpu-native present. Without a group or suite, `test` runs both groups. `--group soak` runs the longer reliability suite separately; `QA_SCALE` controls its cycle counts. To preview another host without building or running tests, use `test --list-suites --group desktop --host windows` or `--host macos`.
+Portable tests need the pinned SDK and NuGet packages, but no GPU, display server, session bus or Mac shim. On macOS use `./gx test --group portable`; on Windows use `gx.cmd test --group portable`; on Linux use the command above. The direct driver also requires 30 GiB of free space by default.
+
+`portable` runs Core, Input, Kit, Testing, Testing.Validation, CounterTests and the managed Style and DevTools suites. `desktop` runs the full Style and DevTools suites, renderer suites and the host's desktop backend. Use a configured desktop with the platform libraries and pinned wgpu-native. On macOS, desktop builds also need Xcode with the Metal Toolchain. With no group or suite, `test` runs both groups, so the managed Style and DevTools checks run twice.
+
+`--group soak` runs the reliability suite on the host RID. `QA_SCALE` controls its cycle counts. Preview a host without building or running tests with `test --list-suites --group desktop --host windows` or `--host macos`.
 
 The driver writes a build log, runner log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. For `gx.cs` and Windows `gx.cmd test`, `--results DIR` selects an empty evidence directory. `GPX_ARTIFACTS_PATH` redirects MSBuild output.
 

@@ -52,7 +52,7 @@ It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, 
 
 From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
 
-Build the Linux launchers, test projects and their libraries with `dotnet build scripts/gx/linux.slnf`. Run `dotnet run --project examples/CounterTests` for a headless check. The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
+Build the Linux launchers, test projects and their libraries with `dotnet build scripts/gx/linux.slnf`. Run `dotnet run --file scripts/gx.cs -- test --group portable` for headless tests with no GPU, compositor or session bus. The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
 
 | For | Libraries and environment |
 |---|---|
