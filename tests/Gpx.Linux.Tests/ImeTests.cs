@@ -368,7 +368,13 @@ static class ImeTests
             if (!OperatingSystem.IsLinux()) return;
             var addr = IBusDiscovery.PrivateAddress(Environment.GetEnvironmentVariable, p => File.Exists(p) ? File.ReadAllText(p) : null, pid => Directory.Exists("/proc/" + pid), out var src);
             Report.Add("ime.ibus.address_source", src);
-            if (addr is null) { Report.Add("ime.ibus.live", "skipped: " + src); Console.WriteLine("SKIP-LIKE: no IBus daemon: " + src); return; }
+            if (addr is null)
+            {
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IBUS_ADDRESS_FILE")) &&
+                    src.StartsWith("IBus address file without IBUS_ADDRESS:", StringComparison.Ordinal))
+                    Assert.Fail(src);
+                throw new TestSkippedException("no IBus daemon: " + src);
+            }
             var ui = new UiQueue();
             using var bus = DBusConnection.Connect(addr, ui.Post, TimeSpan.FromSeconds(3));
             using var engine = IBusEngine.Private(bus, src, ownsBus: false);

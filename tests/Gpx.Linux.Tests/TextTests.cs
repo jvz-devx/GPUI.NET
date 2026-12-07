@@ -166,54 +166,56 @@ static class TextTests
             if (Ts.HarfBuzzUnavailableReason is { } why) Report.Add("text.harfbuzz_unavailable", why);
             Assert.True(Ts.ShapingEngine == "simple" || Ts.ShapingEngine.StartsWith("harfbuzz "), Ts.ShapingEngine);
         });
-        if (!Ts.ShapingEngine.StartsWith("harfbuzz")) t.Skip("shaping/harfbuzz/*", "HarfBuzz not loaded: " + Ts.HarfBuzzUnavailableReason);
-        else
+        void HarfBuzzTest(string name, Action body) => t.Test("shaping/harfbuzz/" + name, () =>
         {
-            t.Test("shaping/harfbuzz/ligature (fi or ffi in a host font)", () =>
+            if (!Ts.ShapingEngine.StartsWith("harfbuzz", StringComparison.Ordinal))
+                throw new TestSkippedException("HarfBuzz not loaded: " + Ts.HarfBuzzUnavailableReason);
+            body();
+        });
+        HarfBuzzTest("ligature (fi or ffi in a host font)", () =>
+        {
+            string? hit = null;
+            foreach (var fam in new[] { "DejaVu Serif", "DejaVu Sans", "Noto Serif", "Noto Sans", "Liberation Serif", "Liberation Sans" })
             {
-                string? hit = null;
-                foreach (var fam in new[] { "DejaVu Serif", "DejaVu Sans", "Noto Serif", "Noto Sans", "Liberation Serif", "Liberation Sans" })
+                var f = Ts.ResolveFont(new Font(fam));
+                if (!Ts.Describe(f).Family.Equals(fam, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var word in new[] { "ffi", "fi", "fl" })
                 {
-                    var f = Ts.ResolveFont(new Font(fam));
-                    if (!Ts.Describe(f).Family.Equals(fam, StringComparison.OrdinalIgnoreCase)) continue;
-                    foreach (var word in new[] { "ffi", "fi", "fl" })
-                    {
-                        var l = Ts.LayoutLine(word, 20, [new FontRun(word.Length, f)]);
-                        var g = l.Runs.SelectMany(r => r.Glyphs).ToArray();
-                        if (g.Length < word.Length) { hit = $"{fam}: '{word}' → {g.Length} glyph(s), clusters [{string.Join(",", g.Select(x => x.Index))}]"; break; }
-                    }
-                    if (hit != null) break;
-                }
-                Report.Add("text.harfbuzz_ligature", hit ?? "none");
-                Assert.True(hit != null, "no host font formed an f-ligature");
-            });
-            t.Test("shaping/harfbuzz/arabic joining + RTL order", () =>
-            {
-                var f = Ts.ResolveFont(new Font("DejaVu Sans"));
-                const string text = "سلام";
-                var l = Ts.LayoutLine(text, 20, [new FontRun(text.Length, f)]);
-                var run = l.Runs.Single();
-                var g = run.Glyphs;
-                Report.Add("text.harfbuzz_arabic", $"{Ts.Describe(run.FontId).Family}: clusters [{string.Join(",", g.Select(x => x.Index))}]");
-                // س ل ا م: lam + alef form the mandatory lam-alef ligature, so 3 glyphs with clusters [3, 1, 0] (visual order).
-                Assert.SequenceEqual(new[] { 3, 1, 0 }, g.Select(x => x.Index), "RTL visual order with the lam-alef ligature in cluster 1");
-                int contextual = g.Count(x => Ts.GlyphForChar(run.FontId, text[x.Index]) is { } iso && iso.Value != x.Id.Value);
-                Assert.True(contextual >= 2, $"{contextual} glyphs differ from the isolated cmap form (joining applied)");
-                for (int i = 1; i < g.Length; i++) Assert.True(g[i].Position.X > g[i - 1].Position.X, "glyphs advance left to right in visual order");
-            });
-            t.Test("shaping/harfbuzz/emoji ZWJ sequence and flag are one glyph", () =>
-            {
-                var f = Ts.ResolveFont(new Font("DejaVu Sans"));
-                foreach (var (text, name) in new[] { ("👨\u200D👩\u200D👧", "family ZWJ"), ("🇳🇱", "flag NL") })
-                {
-                    var l = Ts.LayoutLine(text, 16, [new FontRun(text.Length, f)]);
+                    var l = Ts.LayoutLine(word, 20, [new FontRun(word.Length, f)]);
                     var g = l.Runs.SelectMany(r => r.Glyphs).ToArray();
-                    Report.Add("text.harfbuzz_" + name.Replace(' ', '_'), $"{g.Length} glyph(s) in {Ts.Describe(l.Runs[0].FontId).Family}");
-                    Assert.Equal(1, g.Length, name);
-                    Assert.True(g[0].IsEmoji && g[0].Index == 0 && g[0].Id.Value != 0, name);
+                    if (g.Length < word.Length) { hit = $"{fam}: '{word}' → {g.Length} glyph(s), clusters [{string.Join(",", g.Select(x => x.Index))}]"; break; }
                 }
-            });
-        }
+                if (hit != null) break;
+            }
+            Report.Add("text.harfbuzz_ligature", hit ?? "none");
+            Assert.True(hit != null, "no host font formed an f-ligature");
+        });
+        HarfBuzzTest("arabic joining + RTL order", () =>
+        {
+            var f = Ts.ResolveFont(new Font("DejaVu Sans"));
+            const string text = "سلام";
+            var l = Ts.LayoutLine(text, 20, [new FontRun(text.Length, f)]);
+            var run = l.Runs.Single();
+            var g = run.Glyphs;
+            Report.Add("text.harfbuzz_arabic", $"{Ts.Describe(run.FontId).Family}: clusters [{string.Join(",", g.Select(x => x.Index))}]");
+            // س ل ا م: lam + alef form the mandatory lam-alef ligature, so 3 glyphs with clusters [3, 1, 0] (visual order).
+            Assert.SequenceEqual(new[] { 3, 1, 0 }, g.Select(x => x.Index), "RTL visual order with the lam-alef ligature in cluster 1");
+            int contextual = g.Count(x => Ts.GlyphForChar(run.FontId, text[x.Index]) is { } iso && iso.Value != x.Id.Value);
+            Assert.True(contextual >= 2, $"{contextual} glyphs differ from the isolated cmap form (joining applied)");
+            for (int i = 1; i < g.Length; i++) Assert.True(g[i].Position.X > g[i - 1].Position.X, "glyphs advance left to right in visual order");
+        });
+        HarfBuzzTest("emoji ZWJ sequence and flag are one glyph", () =>
+        {
+            var f = Ts.ResolveFont(new Font("DejaVu Sans"));
+            foreach (var (text, name) in new[] { ("👨\u200D👩\u200D👧", "family ZWJ"), ("🇳🇱", "flag NL") })
+            {
+                var l = Ts.LayoutLine(text, 16, [new FontRun(text.Length, f)]);
+                var g = l.Runs.SelectMany(r => r.Glyphs).ToArray();
+                Report.Add("text.harfbuzz_" + name.Replace(' ', '_'), $"{g.Length} glyph(s) in {Ts.Describe(l.Runs[0].FontId).Family}");
+                Assert.Equal(1, g.Length, name);
+                Assert.True(g[0].IsEmoji && g[0].Index == 0 && g[0].Id.Value != 0, name);
+            }
+        });
         t.Test("fonts/AddFonts registers a font file's family", () =>
         {
             var mono = Ts.Describe(Ts.ResolveFont(new Font("DejaVu Sans Mono")));

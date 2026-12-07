@@ -101,6 +101,8 @@ def gpu_cases():
     expect('required X11 test via allowlist', lambda: selected('Linux', resize, 'fail', 'no DISPLAY', exact=True, **required))
     expect('optional X11 test via allowlist', lambda: selected('Linux', resize, 'skip', 'no DISPLAY', exact=True))
     expect('required Wayland GPU test', lambda: selected('Linux', 'wayland-live/wgpu-window', 'fail', 'WAYLAND', **required))
+    expect('required Wayland skipped-draw retry test',
+           lambda: selected('Linux', 'wayland-integration/wgpu-skipped-draw-retry', 'fail', 'not found', **required))
     expect('required Metal parity test', lambda: selected('Wgpu', 'parity/shadows', 'fail', 'macOS', **required))
     expect('required Mac window despite GPX_SKIP_WINDOW',
            lambda: selected('Wgpu', 'window/NSWindow renders', 'fail', 'GPX_SKIP_WINDOW=1', GPX_SKIP_WINDOW='1', **required))

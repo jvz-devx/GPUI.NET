@@ -6,8 +6,8 @@ using Gpx.Testing;
 namespace Gpx.Linux.Tests;
 
 /// <summary>Bidi (UAX #9 subset, agent L2): algorithm tests (any OS), shaped-line visual order + caret/hit-test mapping + mirroring
-/// on the host's fonts (Linux, both shaping engines when HarfBuzz is loaded), and a cross-check against fribidi when
-/// GPX_FRIBIDI_LIB points at an existing libfribidi (test oracle only; the backend never loads it).</summary>
+/// on the host's fonts (Linux, both shaping engines when HarfBuzz is loaded), and a cross-check against FriBidi when
+/// libfribidi.so.0 or the GPX_FRIBIDI_LIB override is loadable (test oracle only; the backend never loads it).</summary>
 static class BidiTests
 {
     // Logical: a b c ␠ س ل ا م ␠ 1 2 3 ␠ x y z  (LTR paragraph: Arabic word + a number that W2 turns into AN).
@@ -182,10 +182,10 @@ static class BidiTests
             var o2 = ltr.Runs.SelectMany(r => r.Glyphs).Single(g => g.Index == 4);
             Assert.Equal(Ts.GlyphForChar(f, '(')!.Value, o2.Id, "LTR-level bracket is not mirrored");
         }));
-        var lib = Environment.GetEnvironmentVariable("GPX_FRIBIDI_LIB");
-        if (string.IsNullOrEmpty(lib) || !FriBidi.TryLoad(lib)) t.Skip("oracle/fribidi agrees", "GPX_FRIBIDI_LIB not set or not loadable (" + (lib ?? "unset") + ")");
-        else t.Test("oracle/fribidi agrees", () =>
+        t.Test("oracle/fribidi agrees", () =>
         {
+            var lib = Environment.GetEnvironmentVariable("GPX_FRIBIDI_LIB") is { Length: > 0 } path ? path : "libfribidi.so.0";
+            if (!FriBidi.TryLoad(lib)) throw new TestSkippedException("FriBidi oracle library not loadable: " + lib);
             // Alphabet limited to characters whose Bidi_Class the subset table models exactly (no explicit marks, no NSM: fribidi's
             // log2vis also reorders NSMs, which this subset leaves to the shaper).
             string[] alphabet = ["a", "b", "Z", "ש", "ל", "ס", "ل", "م", "1", "2", "9", "٣", "٤", "۵", " ", " ", ",", ".", ":", "/", "+", "-", "$", "%", "#", "(", ")", "[", "]", "{", "}", "!", "?", "\"", "<", ">", "\t", "€"];
@@ -213,7 +213,7 @@ static class BidiTests
     }
 }
 
-/// <summary>Test oracle: fribidi's fribidi_log2vis, loaded by absolute path (GPX_FRIBIDI_LIB). Never used by the backend.</summary>
+/// <summary>Test oracle: FriBidi's fribidi_log2vis. Never used by the backend.</summary>
 static unsafe class FriBidi
 {
     static nint s_lib;
@@ -222,10 +222,15 @@ static unsafe class FriBidi
     public static bool TryLoad(string path)
     {
         if (s_lib != 0) return true;
-        if (!NativeLibrary.TryLoad(path, out s_lib)) return false;
-        if (!NativeLibrary.TryGetExport(s_lib, "fribidi_log2vis", out var f)) return false;
+        if (!NativeLibrary.TryLoad(path, out var library)) return false;
+        if (!NativeLibrary.TryGetExport(library, "fribidi_log2vis", out var f))
+        {
+            NativeLibrary.Free(library);
+            throw new AssertionException($"FriBidi oracle library {path} is missing fribidi_log2vis");
+        }
         s_log2vis = (delegate* unmanaged<uint*, int, uint*, uint*, int*, int*, sbyte*, sbyte>)f;
-        if (NativeLibrary.TryGetExport(s_lib, "fribidi_version_info", out var vi)) Version = (Marshal.PtrToStringUTF8(*(nint*)vi) ?? "?").Split('\n')[0];
+        if (NativeLibrary.TryGetExport(library, "fribidi_version_info", out var vi)) Version = (Marshal.PtrToStringUTF8(*(nint*)vi) ?? "?").Split('\n')[0];
+        s_lib = library;
         return true;
     }
     /// <summary>Levels per UTF-16 unit, visual order as UTF-16 start indices, resolved paragraph level.</summary>

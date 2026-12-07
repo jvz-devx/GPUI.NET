@@ -131,7 +131,7 @@ internal static class WaylandIntegrationTests
 
     static void SkippedDraw()
     {
-        if (!WgpuContext.IsLibraryAvailable) throw new TestSkippedException("requires the bundled wgpu-native runtime");
+        WgpuChecks.Native.Check();
         var surface = new FakeSurface();
         using var gpu = WgpuRenderer.CreateWithBackend(surface, new(8, 8), 1);
         var scene = new Scene { ViewportSize = new(8, 8), ClearColor = Colors.Rgb(0x20c060) };

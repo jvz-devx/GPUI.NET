@@ -745,18 +745,25 @@ static partial class AtspiTests
         const string status = "real-bus/org.a11y.Status and GetAddress answer on the session bus";
         const string registry = "real-bus/embedded in the AT-SPI registry: a second client finds the app, its frame and nodes, acts and receives events";
         if (!Env.IsLinux) { t.Skip(status, "Linux only"); t.Skip(registry, "Linux only"); return; }
-        if (DBusConnection.SessionBusAddress(out var why) is null) { t.Skip(status, why); t.Skip(registry, why); return; }
-        string? address = null, reason = null;
-        try
+        static DBusConnection ConnectSession()
         {
-            using var s = DBusConnection.ConnectSessionBus(timeout: TimeSpan.FromSeconds(3));
-            address = (string)s.Call(DBusMessage.MethodCall(Atspi.BusName, Atspi.BusPath, Atspi.BusInterface, "GetAddress"), TimeSpan.FromSeconds(5))[0];
+            var address = DBusConnection.SessionBusAddress(out var reason) ?? throw new TestSkippedException(reason);
+            return BusPrerequisites.Connect(address, "session");
         }
-        catch (Exception e) when (e is DBusErrorException or DBusAuthException or IOException or SocketException) { reason = "no org.a11y.Bus on the session bus (at-spi2-core not running/installed): " + e.Message; }
-        if (address is null) { t.Skip(status, reason!); t.Skip(registry, reason!); return; }
+        static string ReadAtspiAddress(DBusConnection session)
+        {
+            try
+            {
+                var reply = session.Call(DBusMessage.MethodCall(Atspi.BusName, Atspi.BusPath, Atspi.BusInterface, "GetAddress"), TimeSpan.FromSeconds(5));
+                return reply is [string { Length: > 0 } address] ? address : throw new AssertionException("org.a11y.Bus.GetAddress did not return an address");
+            }
+            catch (DBusErrorException error) when (error.ErrorName == DBusNames.ErrorServiceUnknown)
+            { throw new TestSkippedException("no org.a11y.Bus on the session bus: " + error.Message); }
+        }
         t.Test(status, () =>
         {
-            using var s = DBusConnection.ConnectSessionBus(timeout: TimeSpan.FromSeconds(3));
+            using var s = ConnectSession();
+            var address = ReadAtspiAddress(s);
             bool Get(string p) => (bool)((DBusVariant)s.Call(DBusMessage.MethodCall(Atspi.BusName, Atspi.BusPath, Atspi.Properties, "Get", "ss", Atspi.StatusInterface, p))[0]).Innermost();
             Report.Add("atspi.status.is_enabled", Get("IsEnabled"));
             Report.Add("atspi.status.screen_reader_enabled", Get("ScreenReaderEnabled"));
@@ -764,7 +771,8 @@ static partial class AtspiTests
         });
         t.Test(registry, () =>
         {
-            using var session = DBusConnection.ConnectSessionBus(timeout: TimeSpan.FromSeconds(3));
+            using var session = ConnectSession();
+            var address = ReadAtspiAddress(session);
             using var bridge = new AtspiBridge(new AtspiBridgeOptions { Mode = "1", SessionBus = () => session, Connect = a => DBusConnection.Connect(a), AppName = "gpx-atspi-test" });
             var src = new FakeSource();
             var win = new AtspiWindow(bridge, new FakeHost(), src);

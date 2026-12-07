@@ -174,17 +174,22 @@ static class SystemTests
         });
         t.LinuxTest("power/real system bus (read-only: AddMatch + Properties.Get): the first report arrives and names its source", () =>
         {
-            var address = PowerProfiles.SystemBusAddress();
-            var socket = address.StartsWith("unix:path=", StringComparison.Ordinal) ? address["unix:path=".Length..].Split(',')[0] : null;
-            if (socket is not null && !File.Exists(socket)) { Console.WriteLine("[l4] no system bus socket at " + socket + ": nothing to watch"); return; }
-            using var c = DBusConnection.Connect(address, post: null, timeout: TimeSpan.FromSeconds(3));
-            var seen = new Recorder();
-            using var monitor = new PowerProfilesMonitor(c, seen.Add);
+            using var c = BusPrerequisites.Connect(PowerProfiles.SystemBusAddress(), "system");
+            bool HasOwner(string service)
+            {
+                var reply = c.Call(DBusMessage.MethodCall(DBusNames.Bus, DBusNames.BusPath, DBusNames.Bus,
+                    "NameHasOwner", "s", service), TimeSpan.FromSeconds(3));
+                return reply is [bool owns] ? owns : throw new AssertionException("D-Bus NameHasOwner did not return a boolean");
+            }
+            if (!PowerProfiles.Services.Any(service => HasOwner(service.Service)))
+                throw new TestSkippedException("no power-profiles-daemon owns either service name");
+            using var firstReport = new ManualResetEventSlim();
+            using var monitor = new PowerProfilesMonitor(c, _ => firstReport.Set());
             monitor.Start();
-            Assert.True(SpinWait.SpinUntil(() => monitor.Reads >= 1, 5000), "first read within 5 s");
+            Assert.True(firstReport.Wait(TimeSpan.FromSeconds(5)), "first report within 5 s");
             Console.WriteLine("[l4] power-profiles on the system bus: " + monitor);
             Report.Add("power.system_bus.source", monitor.LastSource);
-            Assert.True(monitor.LastSource.Contains("ActiveProfile=") || monitor.LastSource.StartsWith("no power-profiles-daemon", StringComparison.Ordinal), monitor.LastSource);
+            Assert.True(monitor.LastSource.Contains(" ActiveProfile=", StringComparison.Ordinal), monitor.LastSource);
         });
         t.DesktopTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated", () =>
         {
