@@ -1,4 +1,4 @@
-# Dev loop, tests, packaging (`./gx`)
+# Dev loop, tests and packaging
 
 ## Before a pull request (Linux, macOS, Windows)
 
@@ -12,6 +12,22 @@ dotnet run --file scripts/gx.cs -- test --group portable
 `pr-check` rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers enabled. It then runs `GpxApiTool` on the ten public assemblies against `api/*.txt`. A warning, a missing baseline or an API difference fails the check. Read `artifacts/pr-check/report.txt` for API differences (`GPX_ARTIFACTS_PATH` overrides `artifacts`). It does not update baselines, build native shims or need a display. Packaging still checks the assemblies inside the finished NuGet packages.
 
 Test builds also fail on warnings. GitHub Actions runs both commands on Ubuntu for pull requests and uploads the check logs and test JSON as `headless-checks`.
+
+## Linux commands
+
+Run these from the checkout root with the SDK pinned in `global.json` on `PATH`. No `.tools` bootstrap, display or wgpu download is needed. The `./gx` shell wrapper is macOS-only; on Linux, call `dotnet` directly.
+
+| Command | What it does |
+|---|---|
+| `dotnet run --file scripts/gx.cs -- doctor` | Report the SDK and environment |
+| `dotnet build scripts/gx/linux.slnf` | Build the Linux solution filter (Debug, JIT) |
+| `dotnet run --file scripts/gx.cs -- pr-check` | Check the managed public API against its baselines |
+| `dotnet run --file scripts/gx.cs -- test --group portable --list-suites` | List the headless suites available on Linux |
+| `dotnet run --file scripts/gx.cs -- test --group portable` | Run all portable suites |
+| `dotnet run --file scripts/gx.cs -- test --suite CounterTests --list` | List cases in the CounterTests suite |
+| `dotnet run --project examples/CounterTests` | Build and run the in-repository headless counter tests |
+
+For Linux desktop launch commands, see [Run on Linux x64](../README.md#run-on-linux-x64).
 
 ## From a clean checkout on macOS arm64
 
@@ -40,11 +56,11 @@ To start from a copy without build output, tools or caches: `./gx export <dir>` 
 .reference/ .locks/ results/ .dx-trial/ milestones/` and `bin/ obj/`). In a copy on a machine where other work shares the lock,
 add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 
-## Commands
+## macOS-only wrapper commands
 
 | Command | What it does | Output |
 |---|---|---|
-| `./gx build` (Mac), `dotnet build scripts/gx/linux.slnf` (Linux) | build the host's solution or solution filter (Debug, JIT) | `artifacts/bin/<Project>/` |
+| `./gx build` | build the full solution (Debug, JIT) | `artifacts/bin/<Project>/` |
 | `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Showcase) | a window |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | watch without hot reload: rebuild + restart on every change, including `native/` | a restarted window after each save |

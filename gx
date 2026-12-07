@@ -3,6 +3,13 @@
 # Owner: agent E. Heavy subcommands run under the shared lock (scripts/locked.sh; re-entrant via GPX_IN_LOCK).
 # Run ./gx help for the list. Details: docs/DEV-LOOP.md, docs/BENCHMARKS.md.
 set -euo pipefail
+if [[ "$OSTYPE" != darwin* ]]; then
+  printf '%s\n' './gx is the macOS wrapper. On Linux, put the .NET SDK pinned in global.json on PATH and run from the checkout root:' \
+    '  dotnet run --file scripts/gx.cs -- <cmd> [args...]' \
+    'For example: dotnet run --file scripts/gx.cs -- doctor' \
+    'To run a project directly, use dotnet run --project <project> without ./gx. See docs/DEV-LOOP.md.' >&2
+  exit 1
+fi
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 source "$ROOT/scripts/env.sh"
 L="$ROOT/scripts/locked.sh"

@@ -241,7 +241,16 @@ cx.SimulateKeystrokes("up up");
 Assert.Equal(2, window.Read(cx.App).Count);
 ```
 
-Run it: `./gx dotnet run --project examples/CounterTests`. GPUI's `#[gpui::test] fn t(cx: &mut TestAppContext)` maps to this.
+GPUI's `#[gpui::test] fn t(cx: &mut TestAppContext)` maps to this.
+
+From the checkout root on Linux, use the SDK pinned in `global.json` on `PATH`. The `./gx` shell wrapper is macOS-only.
+
+| Command | What it does |
+|---|---|
+| `dotnet run --project examples/CounterTests` | Build and run the in-repository headless counter tests |
+| `dotnet run --file scripts/gx.cs -- test --group portable` | Run all portable suites |
+
+See the [Linux command table](DEV-LOOP.md#linux-commands) for build and diagnostics commands.
 
 For a real macOS window with synthetic NSEvents and frame readback, see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its [shared runner](../examples/Shared/SelfTestRunner.cs).
 
