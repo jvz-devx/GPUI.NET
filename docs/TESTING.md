@@ -367,4 +367,15 @@ On macOS, `scripts/dev.sh test CounterTests --results counter.json` writes the r
 
 A `--filter` may match tests in just one suite. The summary marks the other suites `no_matches`. The command fails if the filter matches nothing across all selected suites (including with `--list`), or if any build or test fails.
 
+When `./gx test` writes `summary.json`, its top-level `status` and `ok` describe the whole run:
+
+| Exit code | `status` | `ok` | Meaning |
+| --- | --- | --- | --- |
+| `0` | `pass` | `true` | At least one test passed and no suite failed. |
+| `0` | `listed` | `true` | `--list` succeeded; no tests ran. |
+| `1` | `fail` | `false` | A build or runner failed, a suite timed out, or nothing matched. |
+| `4` | `skipped` | `false` | Every selected test skipped; none passed or failed. |
+
+Invalid `gx` arguments exit `2` before a summary is written. These are wrapper exit codes, not the codes of the individual test executables.
+
 For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.

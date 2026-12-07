@@ -227,17 +227,21 @@ internal static class DevLoop
                 {
                     using var report = JsonDocument.Parse(File.ReadAllText(json));
                     var entries = report.RootElement;
-                    if (entries.GetArrayLength() > 0 && entries.EnumerateArray().All(entry => entry.GetProperty("status").GetString() == "skip"))
-                        status = "skipped";
+                    status = entries.EnumerateArray().Any(entry => entry.GetProperty("status").GetString() == "pass") ? "pass"
+                        : entries.GetArrayLength() > 0 && entries.EnumerateArray().All(entry => entry.GetProperty("status").GetString() == "skip") ? "skipped"
+                        : "fail";
                 }
                 summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
             }
-            bool ok = summaries.All(result => result.Status is "pass" or "skipped" or "no_matches") && summaries.Any(result => result.Status is "pass" or "skipped");
-            string overall = !ok ? "FAIL" : summaries.Any(result => result.Status == "pass") ? "PASS" : "SKIPPED";
+            string overall = summaries.Any(result => result.Status is not ("pass" or "skipped" or "no_matches")) ? "fail"
+                : summaries.Any(result => result.Status == "pass") ? (list ? "listed" : "pass")
+                : summaries.Any(result => result.Status == "skipped") ? "skipped"
+                : "fail";
+            bool ok = overall is "pass" or "listed";
             if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
-            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, ok, list, summaries), SummaryJson.Default.TestSummary));
-            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {overall})");
-            return ok ? 0 : 1;
+            await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, overall, ok, list, summaries), SummaryJson.Default.TestSummary));
+            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : overall.ToUpperInvariant())})");
+            return ok ? 0 : overall == "skipped" ? 4 : 1;
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }
     }
@@ -345,7 +349,7 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
 }
 
 internal record SuiteResult(string Suite, string Status, int ExitCode, long Seconds, string Summary, string Results);
-internal record TestSummary(string Stamp, bool Ok, bool List, List<SuiteResult> Suites);
+internal record TestSummary(string Stamp, string Status, bool Ok, bool List, List<SuiteResult> Suites);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(TestSummary))]

@@ -6,14 +6,14 @@ import sys
 import tempfile
 
 
-def run(command, **settings):
+def run(command, *, timeout=120, **settings):
     environment = os.environ.copy()
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET', 'DBUS_SESSION_BUS_ADDRESS',
                 'AT_SPI_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'GPX_REQUIRE_WGPU', 'GPX_SKIP_WINDOW',
-                'GPX_RENDERER', 'GPX_LINUX_BACKEND'):
+                'GPX_RENDERER', 'GPX_LINUX_BACKEND', 'WGPU_NATIVE_LIB'):
         environment.pop(key, None)
     environment.update(settings)
-    return subprocess.run(command, env=environment, text=True, capture_output=True, timeout=120)
+    return subprocess.run(command, env=environment, text=True, capture_output=True, timeout=timeout)
 
 
 def exe(suite):
@@ -113,18 +113,26 @@ def gpu_cases():
     expect('Style missing frame remains a failure',
            lambda: selected('Style', 'gpu gap boundary preserves setup failures', 'pass'))
 
-    def aggregate():
-        directory = scratch / 'gx-results'
+    def aggregate(selector, status, code, suite_status, console, *options, **settings):
+        directory = scratch / f'gx-{status}'
         result = run(['dotnet', 'run', '--artifacts-path', artifacts, '--file', 'scripts/gx.cs', '--',
                       'wrapper-test', Path.cwd(), '--suite', 'Gpx.Wgpu.Tests',
-                      '--results-dir', directory, '--filter', 'parity/shadows'],
-                     GPX_ARTIFACTS_PATH=str(artifacts), ArtifactsPath=str(artifacts), GPX_MAXCPU='2')
+                      '--results-dir', directory, '--filter', selector, *options],
+                     timeout=900, GPX_ARTIFACTS_PATH=str(artifacts), GPX_MAXCPU='2',
+                     MSBUILDDISABLENODEREUSE='1', DOTNET_CLI_USE_MSBUILD_SERVER='0', **settings)
         assert (directory / 'summary.json').exists(), (result.stdout, result.stderr)
         summary = json.loads((directory / 'summary.json').read_text())
-        assert result.returncode == 0 and summary['suites'][0]['status'] == 'skipped', (result.stderr, summary)
-        assert 'overall SKIPPED' in result.stderr, result.stderr
+        assert result.returncode == code and summary.get('status') == status and summary['ok'] is (code == 0), (result.returncode, summary)
+        assert summary['suites'][0]['status'] == suite_status, summary
+        assert f'overall {console}' in result.stderr, result.stderr
+        if status == 'pass':
+            rows = json.loads((directory / 'Gpx.Wgpu.Tests.json').read_text())
+            assert {row['status'] for row in rows} == {'pass', 'skip'}, rows
 
-    expect('all-skipped gx suite and aggregate', aggregate)
+    expect('all-skipped gx suite and aggregate', lambda: aggregate('parity/shadows', 'skipped', 4, 'skipped', 'SKIPPED'))
+    expect('gx aggregate with a pass and a skip', lambda: aggregate('abi/', 'pass', 0, 'pass', 'PASS'))
+    expect('gx aggregate fails for required GPU coverage', lambda: aggregate('parity/shadows', 'fail', 1, 'fail', 'FAIL', **required))
+    expect('gx discovery succeeds without running tests', lambda: aggregate('parity/shadows', 'listed', 0, 'pass', 'PASS', '--list', **required))
 
 
 artifacts = Path(sys.argv[1]).resolve()
