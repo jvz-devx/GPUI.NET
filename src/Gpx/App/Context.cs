@@ -93,13 +93,15 @@ public sealed class Context<T> : App where T : class
     public Task Spawn(Func<WeakEntity<T>, App, Task> f)
     {
         var weak = _entity.Downgrade();
-        return Core.SyncContext.Spawn(() => f(weak, Core.Root), Scope);
+        var app = Core.Root;
+        return Core.SyncContext.Spawn(() => f(weak, app), Scope);
     }
     /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{WeakEntity{T}, App, Task})"/>.</summary>
     public Task<R> Spawn<R>(Func<WeakEntity<T>, App, Task<R>> f)
     {
         var weak = _entity.Downgrade();
-        return Core.SyncContext.Spawn(() => f(weak, Core.Root), Scope);
+        var app = Core.Root;
+        return Core.SyncContext.Spawn(() => f(weak, app), Scope);
     }
     /// <summary>Cancelled when this entity is released (.NET convenience for passing to awaited APIs).</summary>
     public CancellationToken SpawnToken => Scope.Token;

@@ -243,8 +243,10 @@ internal sealed class AppCore
         slot.Leased = true;
     }
 
-    public static EntityReleasedException ReleasedError(EntitySlot slot) => new(
-        $"{slot.Type?.Name}#{slot.Id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: keep a WeakEntity and check Upgrade() != null before using it, or keep the owner alive.");
+    public static EntityReleasedException ReleasedError(EntitySlot slot) => ReleasedError(slot.Type, slot.Id);
+
+    public static EntityReleasedException ReleasedError(Type? type, EntityId id) => new(
+        $"{type?.Name}#{id.Value} was released (Release was called, or its owner entity/window was released, or the app quit). Fix: keep a WeakEntity and check Upgrade() != null before using it, or keep the owner alive.");
 
     public void RecordAccess(EntityId id) => DrawingWindow?.RecordEntityAccess(id);
 

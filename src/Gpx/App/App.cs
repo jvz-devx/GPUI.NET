@@ -96,9 +96,17 @@ public partial class App
     /// <summary>Spawns async work on the main thread. Awaits resume on the main thread (SynchronizationContext over
     /// the platform dispatcher). The body starts on the next dispatcher turn.</summary>
     /// <remarks>App-level tasks are cancelled when the app quits (pending continuations are dropped).</remarks>
-    public Task Spawn(Func<App, Task> f) => Core.SyncContext.Spawn(() => f(Core.Root), Core.AppScope);
+    public Task Spawn(Func<App, Task> f)
+    {
+        var app = Core.Root;
+        return Core.SyncContext.Spawn(() => f(app), Core.AppScope);
+    }
     /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{App, Task})"/>.</summary>
-    public Task<R> Spawn<R>(Func<App, Task<R>> f) => Core.SyncContext.Spawn(() => f(Core.Root), Core.AppScope);
+    public Task<R> Spawn<R>(Func<App, Task<R>> f)
+    {
+        var app = Core.Root;
+        return Core.SyncContext.Spawn(() => f(app), Core.AppScope);
+    }
 
     /// <summary>Calls f(newState, window, cx) after every entity of type T is created (GPUI: observe_new). window is the
     /// window being built or drawn when the entity was created, or null.</summary>

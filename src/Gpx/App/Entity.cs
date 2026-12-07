@@ -98,12 +98,12 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 /// <summary>A weak entity handle (GPUI: WeakEntity&lt;T&gt;): does not keep the entity alive. Upgrade returns null after release.</summary>
 public sealed class WeakEntity<T> where T : class
 {
-    readonly Entity<T> _entity;
-    internal WeakEntity(Entity<T> entity) { _entity = entity; }
+    readonly WeakReference<Entity<T>> _entity;
+    internal WeakEntity(Entity<T> entity) { Id = entity.Id; _entity = new(entity); }
     /// <summary>Id of the entity.</summary>
-    public EntityId Id => _entity.Id;
+    public EntityId Id { get; }
     /// <summary>The strong handle, or null when the entity was released.</summary>
-    public Entity<T>? Upgrade() => _entity.IsReleased ? null : _entity;
+    public Entity<T>? Upgrade() => _entity.TryGetTarget(out var entity) && !entity.IsReleased ? entity : null;
     /// <summary>Updates the entity; throws <see cref="EntityReleasedException"/> if it was released.</summary>
     public R Update<R>(App cx, Func<T, Context<T>, R> f) => (Upgrade() ?? throw Released()).Update(cx, f);
     /// <summary>Updates the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
@@ -116,7 +116,7 @@ public sealed class WeakEntity<T> where T : class
     }
     /// <summary>Reads the entity if it is still alive; throws EntityReleasedException otherwise.</summary>
     public R Read<R>(App cx, Func<T, App, R> f) => (Upgrade() ?? throw Released()).Read(cx, f);
-    EntityReleasedException Released() => AppCore.ReleasedError(_entity.Slot);
+    EntityReleasedException Released() => AppCore.ReleasedError(typeof(T), Id);
 }
 
 /// <summary>Bookkeeping for one entity (owner tree, release callbacks).</summary>

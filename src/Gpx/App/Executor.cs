@@ -31,15 +31,17 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     }
 
     /// <summary>Runs async work on the main thread; cancelled with the scope.</summary>
-    public Task Spawn(Func<Task> f, SpawnScope? scope = null) => Spawn<bool>(async () => { await f(); return true; }, scope);
+    public Task Spawn(Func<Task> f, SpawnScope? scope = null) => SpawnCore<Task, bool>(f, static _ => true, scope);
 
     /// <summary>Starts f on the next dispatcher turn inside scope (a cancellable SynchronizationContext). When the scope is
     /// cancelled (owner entity released, app quit) pending continuations are dropped and the returned task is cancelled
     /// (GPUI: dropping a Task cancels the future).</summary>
-    public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope? scope = null)
+    public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope? scope = null) => SpawnCore<Task<R>, R>(f, static task => task.Result, scope);
+
+    Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope? scope) where TTask : Task
     {
         scope ??= new SpawnScope(this);
-        var completion = new SpawnCompletion<R>(scope.Token);
+        var completion = new SpawnCompletion<TTask, R>(scope.Token, result);
         try
         {
             dispatcher.DispatchOnMainThread(() =>
@@ -49,10 +51,10 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                 {
                     try
                     {
-                        f().ContinueWith(static (done, state) => ((SpawnCompletion<R>)state!).Finish(done), completion,
+                        start().ContinueWith(static (done, state) => ((SpawnCompletion<TTask, R>)state!).Finish((TTask)done), completion,
                             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                     }
-                    catch (Exception error) { if (completion.TryComplete()) completion.TrySetException(error); }
+                    catch (Exception error) { completion.Fail(error); }
                 });
             });
         }
@@ -60,16 +62,20 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         return completion.Task;
     }
 
-    sealed class SpawnCompletion<R> : TaskCompletionSource<R>
+    sealed class SpawnCompletion<TTask, R> : TaskCompletionSource<R> where TTask : Task
     {
         readonly CancellationTokenRegistration _registration;
+        readonly Func<TTask, R> _result;
 
-        public SpawnCompletion(CancellationToken token) : base(TaskCreationOptions.RunContinuationsAsynchronously) =>
-            _registration = token.UnsafeRegister(static state => ((SpawnCompletion<R>)state!).TrySetCanceled(), this);
+        public SpawnCompletion(CancellationToken token, Func<TTask, R> result) : base(TaskCreationOptions.RunContinuationsAsynchronously)
+        {
+            _result = result;
+            _registration = token.UnsafeRegister(static state => ((SpawnCompletion<TTask, R>)state!).TrySetCanceled(), this);
+        }
 
         public bool Unregister() => _registration.Unregister();
 
-        public bool TryComplete()
+        bool TryComplete()
         {
             if (!Unregister()) return false;
             if (!_registration.Token.IsCancellationRequested) return true;
@@ -77,13 +83,28 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
             return false;
         }
 
-        public void Finish(Task<R> done)
+        public void Fail(Exception error)
+        {
+            if (TryComplete()) SetFailure(error);
+        }
+
+        void SetFailure(Exception error)
+        {
+            if (typeof(TTask) == typeof(Task) && error is OperationCanceledException) TrySetCanceled();
+            else TrySetException(error);
+        }
+
+        public void Finish(TTask done)
         {
             var failure = done.Exception;
             if (!TryComplete()) return;
-            if (failure is not null) TrySetException(failure.InnerExceptions);
+            if (failure is not null)
+            {
+                if (typeof(TTask) == typeof(Task)) SetFailure(failure.InnerExceptions[0]);
+                else TrySetException(failure.InnerExceptions);
+            }
             else if (done.IsCanceled) TrySetCanceled();
-            else TrySetResult(done.Result);
+            else TrySetResult(_result(done));
         }
     }
 
