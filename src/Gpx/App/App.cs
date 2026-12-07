@@ -82,6 +82,7 @@ public partial class App
     public Entity<T> New<T>(Func<T> build) where T : class => Core.NewEntity<T>(OwnerSlot, _ => build());
 
     /// <summary>Notifies observers of the entity with the given id (deferred to the end of the current update).</summary>
+    /// <remarks>Raw IDs are local to this application. Use <see cref="Entity{T}.Notify(App)"/> when you have an entity handle so the owning application is checked.</remarks>
     public void Notify(EntityId id) => Core.Notify(id);
 
     /// <summary>Calls f when entity notifies. The subscription ends when either is released or it is disposed.</summary>
