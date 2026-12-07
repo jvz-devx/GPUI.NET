@@ -45,7 +45,9 @@ public sealed unsafe partial class MacPlatform : IPlatform
 {
     internal static MacPlatform? Current { get; private set; }
 
-    readonly MacDispatcher _dispatcher = new();
+    readonly MacDispatcher _dispatcher;
+    readonly Action _quitNative = N.gpx_app_quit;
+    readonly Func<double, int> _pumpNative = N.gpx_app_pump;
     MacTextSystem? _text;
     readonly List<Action> _onQuit = [], _onReopen = [];
     readonly List<IAction?> _menuActions = [];
@@ -95,6 +97,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <summary>Creates the AppKit platform: NSApplication setup (activation policy, menus, background mode) per <paramref name="options"/> (defaults when null). One instance per process is typical; <c>new MacPlatform()</c> is all a Hello app needs. <see cref="Run"/> starts the event loop.</summary>
     public MacPlatform(MacPlatformOptions? options = null)
     {
+        _dispatcher = new MacDispatcher();
         Options = options ?? new MacPlatformOptions();
         Callbacks.EnsureInstalled();
         var renderer = (Options.Renderer ?? Environment.GetEnvironmentVariable("GPX_RENDERER"))?.Trim().ToLowerInvariant();
@@ -127,6 +130,14 @@ public sealed unsafe partial class MacPlatform : IPlatform
             Console.Error.WriteLine("[gpx] diagnostics (GPX_DEBUG=1)\n" + Diagnostics);
     }
 
+    internal MacPlatform(MacDispatcher dispatcher, Action quitNative, Func<double, int> pumpNative)
+    {
+        Options = new MacPlatformOptions();
+        _dispatcher = dispatcher;
+        _quitNative = quitNative;
+        _pumpNative = pumpNative;
+    }
+
     /// <summary>Built-in lane for new windows ("metal" or "coregraphics"); an external renderer (wgpu) may replace it per window
     /// — see MacWindow.RendererInfo.</summary>
     public string RendererName => UseCoreGraphics ? "coregraphics" : "metal";
@@ -152,7 +163,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         Current = this;
         _onFinishLaunching = onFinishLaunching;
         try { N.gpx_app_run(); }
-        finally { N.gpx_clipboard_release(); s_pasteboardName = null; s_findPasteboardName = null; }
+        finally { _dispatcher.Shutdown(); N.gpx_clipboard_release(); s_pasteboardName = null; s_findPasteboardName = null; }
     }
 
     internal void HandleFinishLaunching()
@@ -164,6 +175,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     internal void HandleWillTerminate()
     {
+        _dispatcher.Shutdown();
         foreach (var cb in _onQuit.ToArray())
             try { cb(); } catch (Exception e) { MacDiagnostics.ReportException(e); }
     }
@@ -238,7 +250,11 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
 
     /// <inheritdoc/>
-    public void Quit() => N.gpx_app_quit();
+    public void Quit()
+    {
+        _dispatcher.Shutdown();
+        _quitNative();
+    }
     /// <inheritdoc/>
     public void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
     /// <inheritdoc/>
@@ -264,7 +280,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     internal void UpdateSecureEventInput() => MacSecureEventInput.Update(_windows);
 
     /// <summary>Processes AppKit events for up to <paramref name="seconds"/> without entering Run (tests/tools).</summary>
-    public int PumpEvents(double seconds) => N.gpx_app_pump(seconds);
+    public int PumpEvents(double seconds) => _pumpNative(seconds);
 
     // ------------------------------------------------------------------ menus
     /// <summary>The menus installed when the app never calls SetMenus: App (About, Hide, Hide Others, Show All, Quit ⌘Q),
@@ -390,15 +406,20 @@ public sealed unsafe partial class MacPlatform : IPlatform
 /// <summary>Main-thread dispatcher over the GCD main queue (GPUI: MacDispatcher).</summary>
 internal sealed class MacDispatcher : IPlatformDispatcher
 {
+    readonly DispatcherTimers _timers;
+
+    internal MacDispatcher(TimeProvider? clock = null, Action<Action>? post = null)
+        => _timers = new DispatcherTimers(clock ?? TimeProvider.System, post ?? PostNative);
+
     public bool IsMainThread => N.gpx_is_main_thread() != 0;
-    public void DispatchOnMainThread(Action action)
+    public void DispatchOnMainThread(Action action) => _timers.Post(action);
+    public void DispatchAfter(TimeSpan delay, Action action) => _timers.Schedule(delay, action);
+
+    internal void Shutdown() => _timers.Close();
+
+    static void PostNative(Action action)
     {
         Interlocked.Increment(ref MacDiagnostics.s_pendingDispatch);
         N.gpx_dispatch_main(GCHandle.ToIntPtr(GCHandle.Alloc(action)));
-    }
-    public void DispatchAfter(TimeSpan delay, Action action)
-    {
-        Interlocked.Increment(ref MacDiagnostics.s_pendingDispatch);
-        N.gpx_dispatch_after(Math.Max(0, delay.TotalSeconds), GCHandle.ToIntPtr(GCHandle.Alloc(action)));
     }
 }

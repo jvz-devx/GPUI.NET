@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <InternalsVisibleTo Include="Gpx.Render.Tests" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
     <None Include="build/Gpx.Platform.Mac.targets" />
   </ItemGroup>
   <ItemGroup>

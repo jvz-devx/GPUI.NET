@@ -247,7 +247,6 @@ static class ServicesPortableTests
             foreach (var f in fired)
             {
                 Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms not early ({f.At:F1})");
-                Assert.True(f.At <= f.Ms + 500, $"{f.Ms} ms within 500 ms ({f.At:F1})");
             }
         });
     });

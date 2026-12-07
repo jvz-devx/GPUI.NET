@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="Gpx.Platform.Headless" />
     <InternalsVisibleTo Include="Gpx.Platform.Linux" />
     <InternalsVisibleTo Include="Gpx.Platform.Mac" />
+    <InternalsVisibleTo Include="Gpx.Platform.Windows" />
     <InternalsVisibleTo Include="Gpx.Render.Tests" />
     <InternalsVisibleTo Include="Gpx.Bench" />
   </ItemGroup>

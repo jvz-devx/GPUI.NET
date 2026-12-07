@@ -25,7 +25,7 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     ImeTests.Register, X11ComposeTests.Register, X11WindowKindTests.Register,
     AtspiTests.Register, // lane L2 (AT-SPI)
     PopupTests.Register, // lane C4 (G13)
-    SystemTests.Register, X2Tests.Register, // lane L4
+    SystemTests.Register, X2Tests.Register, DispatcherDeadlineTests.Register, // lane L4
     WaylandCoreTests.Register, // lane WL1
     WaylandWindowTests.Register, // lane WL2
     WaylandRendererContractTests.Register,

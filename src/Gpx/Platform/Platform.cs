@@ -148,7 +148,11 @@ public interface IPlatformDispatcher
     bool IsMainThread { get; }
     /// <summary>Thread-safe. Queues action to run on the main thread (next run-loop turn).</summary>
     void DispatchOnMainThread(Action action);
-    /// <summary>Thread-safe. Runs action on the main thread after the delay.</summary>
+    /// <summary>Thread-safe. Runs action on the main thread no earlier than the requested delay.
+    /// Due timers run in deadline order, with registration order breaking ties. Nonpositive delays count as zero.
+    /// Headless runs timers when its virtual clock is advanced.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The delay exceeds 4,294,967,294 milliseconds, or the Headless deadline
+    /// would exceed the virtual clock's <see cref="TimeSpan.MaxValue"/>.</exception>
     void DispatchAfter(TimeSpan delay, Action action);
     /// <summary>Monotonic time (animations, timers). Default: the process Stopwatch. Headless: virtual time advanced by
     /// AdvanceClock. Added 2026-12-06 (B, PARITY 2.12), additive.</summary>

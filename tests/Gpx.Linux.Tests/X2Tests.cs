@@ -29,7 +29,7 @@ static class X2Tests
         {
             if (OperatingSystem.IsLinux()) Reentrant();
         });
-        t.LinuxTest("dispatcher/DispatchAfter: real clock, not early, within bounds, in order, on the main thread", () =>
+        t.LinuxTest("dispatcher/DispatchAfter: real clock, not early, in order, on the main thread", () =>
         {
             if (OperatingSystem.IsLinux()) Timers();
         });
@@ -49,7 +49,7 @@ static class X2Tests
         {
             if (OperatingSystem.IsLinux()) ReleaseCancels();
         });
-        t.DesktopTest("executor/timers use the real clock: not early, within bounds, in order, on the main thread; Now advances", () =>
+        t.DesktopTest("executor/timers use the real clock: not early, in order, on the main thread; Now advances", () =>
         {
             if (OperatingSystem.IsLinux()) ExecutorTimers();
         });
@@ -146,7 +146,6 @@ static class X2Tests
         foreach (var f in fired)
         {
             Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms timer not early ({f.At:F1} ms)");
-            Assert.True(f.At <= f.Ms + 500, $"{f.Ms} ms timer within 500 ms ({f.At:F1} ms)");
             Assert.Equal(mainTid, f.Tid, "runs on the main thread");
         }
     }
@@ -290,10 +289,9 @@ static class X2Tests
         foreach (var f in fired)
         {
             Assert.True(f.Actual >= f.Ms - 1, $"{f.Ms} ms timer not early ({f.Actual:F1} ms)");
-            Assert.True(f.Actual <= f.Ms + 500, $"{f.Ms} ms timer within 500 ms ({f.Actual:F1} ms)");
             Assert.Equal(mainTid, f.Tid, "timer continuation on the main thread");
         }
-        Assert.True(afterTid == mainTid && afterMs >= 44 && afterMs <= 545, $"DispatchAfter on main, real clock ({afterMs:F1} ms)");
+        Assert.True(afterTid == mainTid && afterMs >= 44, $"DispatchAfter on main, real clock ({afterMs:F1} ms)");
         Assert.True(elapsedNow >= 89, $"Dispatcher.Now is the real monotonic clock (+{elapsedNow:F1} ms)");
     }
 }

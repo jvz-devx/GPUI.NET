@@ -59,7 +59,12 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
     /// <inheritdoc/>
     public void DispatchAfter(TimeSpan delay, Action action)
     {
-        lock (_timerLock) _timers.Add((Now + (delay < TimeSpan.Zero ? TimeSpan.Zero : delay), _seq++, action));
+        delay = DispatcherDelay.Validate(delay);
+        lock (_timerLock)
+        {
+            if (Now > TimeSpan.MaxValue - delay) throw new ArgumentOutOfRangeException(nameof(delay));
+            _timers.Add((Now + delay, _seq++, action));
+        }
         _signal.Release();
     }
 
@@ -95,14 +100,12 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
     /// <summary>Moves the virtual clock forward and queues timers that became due (in due order).</summary>
     public void AdvanceClock(TimeSpan by)
     {
-        Now += by;
-        List<Action> due = new();
         lock (_timerLock)
         {
+            Now += by;
             _timers.Sort((a, b) => a.Due != b.Due ? a.Due.CompareTo(b.Due) : a.Seq.CompareTo(b.Seq));
-            while (_timers.Count > 0 && _timers[0].Due <= Now) { due.Add(_timers[0].Action); _timers.RemoveAt(0); }
+            while (_timers.Count > 0 && _timers[0].Due <= Now) { _queue.Enqueue(_timers[0].Action); _timers.RemoveAt(0); }
         }
-        foreach (var a in due) _queue.Enqueue(a);
     }
 
     /// <summary>Advances the clock to the next timer, if any. Returns false when there is none.</summary>

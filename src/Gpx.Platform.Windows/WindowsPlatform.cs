@@ -124,6 +124,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
 
     void Shutdown()
     {
+        _dispatcher.Shutdown();
         foreach (var cb in _onQuit.ToArray()) { try { cb(); } catch (Exception e) { ReportException("OnQuit", e); } }
         foreach (var w in Windows.Values.ToArray()) w.Dispose();
         UnregisterPowerNotification();

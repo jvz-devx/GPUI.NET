@@ -12,11 +12,12 @@ namespace Gpx.Platform.Linux;
 public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
 {
     readonly ConcurrentQueue<Action> _queue = new();
-    readonly HashSet<Timer> _timers = [];
+    readonly DispatcherTimers _timers;
     int _signaled;
 
-    internal LinuxDispatcher()
+    internal LinuxDispatcher(TimeProvider? clock = null)
     {
+        _timers = new DispatcherTimers(clock ?? TimeProvider.System, DispatchOnMainThread);
         MainThreadId = Environment.CurrentManagedThreadId;
         WakeFd = LibC.eventfd(0, LibC.EFD_NONBLOCK | LibC.EFD_CLOEXEC);
         if (WakeFd < 0) throw new InvalidOperationException("eventfd failed (errno " + System.Runtime.InteropServices.Marshal.GetLastPInvokeError() + ")");
@@ -39,20 +40,8 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
         }
     }
 
-    /// <summary>Runs action on the UI thread after the delay.</summary>
-    public void DispatchAfter(TimeSpan delay, Action action)
-    {
-        if (delay <= TimeSpan.Zero) { DispatchOnMainThread(action); return; }
-        Timer? t = null;
-        t = new Timer(_ =>
-        {
-            lock (_timers) _timers.Remove(t!);
-            t!.Dispose();
-            DispatchOnMainThread(action);
-        });
-        lock (_timers) _timers.Add(t);
-        t.Change(delay, Timeout.InfiniteTimeSpan);
-    }
+    /// <inheritdoc/>
+    public void DispatchAfter(TimeSpan delay, Action action) => _timers.Schedule(delay, action);
 
     /// <summary>Clears the eventfd and runs the work queued before this turn (new work re-signals, so input is not starved).</summary>
     internal void Drain()
@@ -78,7 +67,7 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
     /// <summary>Closes the eventfd and cancels pending timers.</summary>
     public void Dispose()
     {
-        lock (_timers) { foreach (var t in _timers) t.Dispose(); _timers.Clear(); }
+        _timers.Close();
         if (WakeFd >= 0) { LibC.close(WakeFd); WakeFd = -1; }
     }
 }
