@@ -274,19 +274,12 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     volatile bool _valid = true;
 
     internal WgpuSurfaceTarget(WgpuRenderer owner, WgpuSurfaceStore store, SurfaceId id, WgpuSurfaceStore.Entry entry)
-        : this(owner, store, id, entry, AcquireContext(owner)) { }
+        : this(owner, store, id, entry, owner.Context.Retain()) { }
 
     internal WgpuSurfaceTarget(WgpuRenderer owner, WgpuSurfaceStore store, SurfaceId id, WgpuSurfaceStore.Entry entry, WgpuContext? contextReference)
     {
         _owner = owner; _store = store; Id = id; _entry = entry; Size = entry.Size;
         _ctxRef = contextReference;
-    }
-
-    static WgpuContext AcquireContext(WgpuRenderer owner)
-    {
-        var ctx = WgpuContext.Acquire();
-        if (!ReferenceEquals(ctx, owner.Context)) { ctx.Release(); throw new InvalidOperationException("renderer context is not the shared wgpu context"); }
-        return ctx;
     }
 
     /// <summary>The surface id this target renders for (the id SurfaceSprite primitives reference).</summary>

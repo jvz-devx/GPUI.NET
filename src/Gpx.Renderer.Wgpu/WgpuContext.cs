@@ -9,10 +9,8 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>
-/// Process-wide wgpu objects (agent W): instance, adapter, device, queue, the WGSL shader module, bind-group/pipeline layouts,
-/// the atlas sampler and the render pipelines per target format. Shared by every <see cref="WgpuRenderer"/> (windows and
-/// offscreen targets) through reference counting; the last <see cref="Release"/> tears everything down in dependency order.
-/// GPUI shares one GPU context per app the same way (gpui_macos MetalRenderer per window, one device) — implementation is original.
+/// Shared wgpu objects: instance, adapter, device, queue, shaders, layouts, sampler and pipelines.
+/// New renderers share a context until its device is lost. Each context is torn down on its last <see cref="Release"/>.
 /// </summary>
 public sealed unsafe class WgpuContext
 {
@@ -20,10 +18,14 @@ public sealed unsafe class WgpuContext
     public const string PinnedVersion = "29.0.1.1";
 
     static WgpuContext? s_shared;
-    static int s_refs;
     static readonly object s_lock = new();
+    static readonly ConcurrentDictionary<nint, WgpuContext> s_deviceLossContexts = new();
+    static nint s_nextDeviceLossToken;
     static readonly ConcurrentQueue<string> s_errors = new();
     static bool s_logInstalled;
+    int _refs = 1;
+    volatile bool _deviceLost;
+    readonly nint _deviceLossToken;
     readonly Action? _pollOverride;
     readonly Action? _releaseOverride;
     readonly Action<WGPUCallbackInfo>? _mapOverride;
@@ -46,7 +48,7 @@ public sealed unsafe class WgpuContext
     public nint Instance { get; private set; }
     /// <summary>WGPUAdapter handle (owned by the context; do not release).</summary>
     public nint Adapter { get; private set; }
-    /// <summary>WGPUDevice handle shared by every renderer in the process (owned by the context; do not release).</summary>
+    /// <summary>WGPUDevice handle shared by this context's renderers (owned by the context; do not release).</summary>
     public nint Device { get; private set; }
     /// <summary>The device's single WGPUQueue. Submissions from any thread are ordered on it.</summary>
     public nint Queue { get; private set; }
@@ -66,9 +68,9 @@ public sealed unsafe class WgpuContext
     /// <summary>Nanoseconds per timestamp tick (wgpuQueueGetTimestampPeriod); 0 when timestamps are unavailable.</summary>
     public double TimestampPeriodNs { get; private set; }
     /// <summary>Set when the device reported loss; renderers stop drawing.</summary>
-    public bool DeviceLost { get; private set; }
+    public bool DeviceLost => _deviceLost;
     /// <summary>Test hook: behave as if the device was lost (draws and uploads become no-ops) without destroying it.</summary>
-    internal void SimulateDeviceLost() => DeviceLost = true;
+    internal void SimulateDeviceLost() => _deviceLost = true;
 
     internal nint ShaderModule { get; private set; }
     internal nint Sampler { get; private set; }
@@ -105,31 +107,52 @@ public sealed unsafe class WgpuContext
         get { uint v = wgpuGetVersion(); return $"{v >> 24}.{(v >> 16) & 0xFF}.{(v >> 8) & 0xFF}.{v & 0xFF}"; }
     }
 
-    /// <summary>Number of live references (renderers) to the shared context; 0 when torn down.</summary>
-    public static int References { get { lock (s_lock) return s_refs; } }
-    /// <summary>The shared context if one is alive (no reference taken).</summary>
+    /// <summary>Number of live references to <see cref="Current"/>. Detached contexts are not counted.</summary>
+    public static int References { get { lock (s_lock) return s_shared?._refs ?? 0; } }
+    /// <summary>The current shared context, if any (no reference taken).</summary>
     public static WgpuContext? Current { get { lock (s_lock) return s_shared; } }
 
-    /// <summary>Takes a reference on the shared context, creating it on first use. Pair with <see cref="Release"/>.</summary>
-    public static WgpuContext Acquire()
+    /// <summary>Takes a reference on the shared context, replacing it after device loss. Pair with <see cref="Release"/>.</summary>
+    public static WgpuContext Acquire() => Acquire(static () => new WgpuContext());
+
+    internal static WgpuContext Acquire(Func<WgpuContext> create)
     {
         lock (s_lock)
         {
-            s_shared ??= new WgpuContext();
-            s_refs++;
-            return s_shared;
+            if (s_shared is { DeviceLost: false } shared)
+            {
+                shared._refs++;
+                return shared;
+            }
+            s_shared = null;
+            var context = create();
+            if (context.DeviceLost)
+            {
+                context.Release();
+                throw new InvalidOperationException("the wgpu device was lost during context creation");
+            }
+            return s_shared = context;
+        }
+    }
+
+    internal WgpuContext Retain()
+    {
+        lock (s_lock)
+        {
+            ObjectDisposedException.ThrowIf(_refs == 0, this);
+            if (DeviceLost) throw new InvalidOperationException("the wgpu device was lost");
+            _refs++;
+            return this;
         }
     }
 
     /// <summary>Drops a reference; the last one destroys every wgpu object of the context.</summary>
     public void Release()
     {
-        if (_releaseOverride is { } release) { release(); return; }
         lock (s_lock)
         {
-            if (s_refs <= 0 || s_shared != this) return;
-            if (--s_refs > 0) return;
-            s_shared = null;
+            if (_refs == 0 || --_refs > 0) return;
+            if (ReferenceEquals(s_shared, this)) s_shared = null;
             Teardown();
         }
     }
@@ -181,7 +204,9 @@ public sealed unsafe class WgpuContext
             // GPU frame timing: request TIMESTAMP_QUERY when the adapter offers it (pass begin/end timestamps per frame).
             bool adapterTs = wgpuAdapterHasFeature(Adapter, WGPUFeatureName.TimestampQuery) != 0;
             bool tsDisabled = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS") == "0";
-            Device = RequestDevice(Instance, Adapter, &limits, adapterTs && !tsDisabled);
+            _deviceLossToken = ++s_nextDeviceLossToken;
+            s_deviceLossContexts[_deviceLossToken] = this;
+            Device = RequestDevice(Instance, Adapter, &limits, adapterTs && !tsDisabled, _deviceLossToken);
             Queue = wgpuDeviceGetQueue(Device);
             if (tsDisabled) TimestampsUnavailableReason = "disabled by GPX_WGPU_TIMESTAMPS=0";
             else if (!adapterTs) TimestampsUnavailableReason = $"adapter '{(device.Length > 0 ? device : vendor)}' ({BackendName(backend)}) does not support TIMESTAMP_QUERY";
@@ -298,8 +323,7 @@ public sealed unsafe class WgpuContext
         {
             // reason 2 = Destroyed (our own teardown), 3 = CallbackCancelled: not an error.
             if (reason is 2 or 3) return;
-            var ctx = s_shared;
-            if (ctx is not null) ctx.DeviceLost = true;
+            if (s_deviceLossContexts.TryGetValue((nint)ud1, out var context)) context._deviceLost = true;
             Console.Error.WriteLine($"[gpx] wgpu device lost (reason {reason}): {message}");
         }
         catch { }
@@ -347,7 +371,7 @@ public sealed unsafe class WgpuContext
         return r.Handle;
     }
 
-    static nint RequestDevice(nint instance, nint adapter, WGPULimits* limits, bool timestamps)
+    static nint RequestDevice(nint instance, nint adapter, WGPULimits* limits, bool timestamps, nint deviceLossToken)
     {
         RequestResult r = default;
         var label = "gpx"u8;
@@ -365,6 +389,7 @@ public sealed unsafe class WgpuContext
                 {
                     Mode = WGPUCallbackMode.AllowSpontaneous,
                     Callback = (delegate* unmanaged[Cdecl]<nint*, uint, WGPUStringView, void*, void*, void>)&OnDeviceLost,
+                    Userdata1 = (void*)deviceLossToken,
                 },
                 UncapturedErrorCallbackInfo = new WGPUUncapturedErrorCallbackInfo
                 {
@@ -619,6 +644,16 @@ public sealed unsafe class WgpuContext
     }
 
     void Teardown()
+    {
+        if (_releaseOverride is { } release) { release(); return; }
+        try { ReleaseNativeObjects(); }
+        finally
+        {
+            if (_deviceLossToken != 0) s_deviceLossContexts.TryRemove(_deviceLossToken, out _);
+        }
+    }
+
+    void ReleaseNativeObjects()
     {
         PollWait();
         foreach (var p in _pipelines.Values) foreach (var h in p) if (h != 0) wgpuRenderPipelineRelease(h);
