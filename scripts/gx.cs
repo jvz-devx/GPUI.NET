@@ -38,7 +38,16 @@ internal static class DevLoop
                 return build.Code != 0 ? build.Code : (await Execute(TestRun(entry.Project, args[2..]), timeout: TestTimeout())).Code;
             }
             bool wrapper = command == "wrapper-test";
-            if (wrapper) command = "test";
+            // scripts/gx/test.sh passes the caller's directory first, so runner file arguments resolve from there.
+            string caller = Root;
+            int first = 1;
+            if (wrapper)
+            {
+                command = "test";
+                if (args.Length < 2) throw new ArgumentException("wrapper-test needs the caller's directory.");
+                caller = Path.GetFullPath(args[1]);
+                first = 2;
+            }
             if (command is "help" or "--help" or "-h")
             {
                 Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | pr-check | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
@@ -51,7 +60,7 @@ internal static class DevLoop
             bool list = false, listSuites = false, skipWgpu = false, rebuild = false;
             var seen = new HashSet<string>();
             bool runnerOnly = false;
-            for (int i = 1; i < args.Length; i++)
+            for (int i = first; i < args.Length; i++)
             {
                 if (wrapper && !runnerOnly && args[i] == "--") { runnerOnly = true; continue; }
                 if (wrapper && (runnerOnly || args[i] is not ("--suite" or "--group" or "--list-suites" or "--host" or "--results-dir")))
@@ -62,8 +71,10 @@ internal static class DevLoop
                     if (option is ("--results" or "--filter" or "--only") && i + 1 < args.Length)
                     {
                         string value = args[++i];
+                        if (option != "--filter" && !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal))
+                            value = Path.GetFullPath(value, caller);
                         runnerArgs.Add(value);
-                        if (option == "--results") runnerResults = Path.GetFullPath(value);
+                        if (option == "--results") runnerResults = value;
                         if (option == "--filter") filter = value;
                     }
                     continue;
@@ -78,7 +89,7 @@ internal static class DevLoop
                     case ("test", "--list-suites"): listSuites = true; break;
                     case ("test", "--host"): host = Value(); break;
                     case ("test", "--results"): results = Value(); break;
-                    case ("test", "--results-dir") when wrapper: results = Value(); break;
+                    case ("test", "--results-dir") when wrapper: results = Path.GetFullPath(Value(), caller); break;
                     case ("test", "--only"): only = Path.GetFullPath(Value()); break;
                     case ("test", "--filter"): filter = Value(); break;
                     case ("test", "--list"): list = true; break;
@@ -109,8 +120,9 @@ internal static class DevLoop
                     return 0;
                 }
             }
+            // The disk preflight guards the direct driver. The ./gx test wrapper never had it, so it skips the check.
             int diskGateGiB = 30;
-            if (Environment.GetEnvironmentVariable("GPX_MIN_FREE_GIB") is { } configured &&
+            if (!wrapper && Environment.GetEnvironmentVariable("GPX_MIN_FREE_GIB") is { } configured &&
                 (!int.TryParse(configured, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out diskGateGiB) || diskGateGiB < 10))
                 throw new ArgumentException("GPX_MIN_FREE_GIB must be an integer of at least 10 GiB.");
             using var pins = JsonDocument.Parse(File.ReadAllText("global.json"));
@@ -120,7 +132,7 @@ internal static class DevLoop
             string nativeLib = Path.Combine(".tools", "wgpu-native", WgpuTag, Rid, "lib", OperatingSystem.IsWindows() ?
                 "wgpu_native.dll" : OperatingSystem.IsLinux() ? "libwgpu_native.so" : "libwgpu_native.dylib");
             string gallery = OperatingSystem.IsWindows() ? "KitGalleryWin" : OperatingSystem.IsLinux() ? "KitGalleryLinux" : "KitGallery";
-            Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), {free >> 30} GiB free (minimum {diskGateGiB} GiB), checkout {Root}");
+            Console.WriteLine($"Host {Rid}, SDK {version.Output.Trim()} (pin {pin}), {free >> 30} GiB free{(wrapper ? "" : $" (minimum {diskGateGiB} GiB)")}, checkout {Root}");
             if (version.Code != 0 || version.Output.Trim() != pin)
                 throw new InvalidOperationException($"SDK {pin} required. Run gx.cmd bootstrap on Windows.");
             if (command == "doctor")
@@ -137,7 +149,7 @@ internal static class DevLoop
                     Console.WriteLine($"MSVC developer shell: {Environment.GetEnvironmentVariable("VCToolsInstallDir") ?? "not selected"}");
                 }
             }
-            if ((free >> 30) < diskGateGiB) throw new IOException($"The checkout volume needs at least {diskGateGiB} GiB free.");
+            if (!wrapper && (free >> 30) < diskGateGiB) throw new IOException($"The checkout volume needs at least {diskGateGiB} GiB free.");
             if (command == "doctor") return 0;
             using var windowsLock = OperatingSystem.IsWindows() ? LockWindowsCheckout() : null;
             if (command == "pr-check") return await CheckPullRequest();

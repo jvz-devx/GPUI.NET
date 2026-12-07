@@ -31,7 +31,7 @@ dotnet add CounterApp reference "$GPX_SOURCE/src/Gpx.Platform.Linux/Gpx.Platform
 dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/Gpx.Testing/Gpx.Testing.csproj"
 ```
 
-Give the button and label stable element IDs. The button's accessible name stays `+`. Use the count label itself for its accessible name. Its `Layout.Text` tells the test which text was laid out for display.
+Give the button and label stable element IDs. The button's accessible name stays `+`. Use the count label itself for its accessible name. Its `Layout.Text` tells the test which text was laid out for display. The test reads it instead of `ToHaveText`, which checks the accessible name or value, so it would still pass if the label kept drawing the old number.
 
 ```sh
 cat > CounterApp/Counter.cs <<'CS'

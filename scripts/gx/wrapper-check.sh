@@ -26,4 +26,29 @@ if GPX_TEST_TIMEOUT=0 scripts/gx/test.sh --suite CounterTests --list --results-d
   echo 'Expected the zero-second timeout to fail' >&2; exit 1
 fi
 jq -e '(.ok | not) and (.suites[0] | .status == "timeout" and .exit_code == 124)' "$out/timeout/summary.json" >/dev/null
-echo 'Wrapper arguments, CPU limit, timeout and evidence OK'
+
+# ./gx test forces no-activation and a private pasteboard; scripts/dev.sh test keeps inherited values.
+fake="$out/fake-dotnet"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "activate=$GPX_NO_ACTIVATE board=$GPX_PASTEBOARD_NAME marker=${GPX_TEST_ENV_FROM_DEV_SH-unset} args=$*"' > "$fake"
+chmod +x "$fake"
+GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/gx/test.sh --list > "$out/gx.env"
+grep -q '^activate=1 board=dev\.scratch\.gpx\.test\.[0-9]* marker=unset ' "$out/gx.env"
+GPX_NO_ACTIVATE=0 GPX_PASTEBOARD_NAME=shared-board DOTNET="$fake" scripts/dev.sh test --list > "$out/dev.env"
+grep -q '^activate=0 board=shared-board marker=unset ' "$out/dev.env"
+
+# Relative runner files and --results-dir resolve from the caller's directory, not the checkout.
+root=$(pwd -P)
+mkdir "$out/caller"
+printf '%s\n' "$id" > "$out/caller/relative.only"
+(cd "$out/caller" && "$root/scripts/gx/test.sh" --suite CounterTests --only relative.only --results relative.json --results-dir evidence)
+jq -e --arg id "$id" 'length == 1 and .[0].name == $id' "$out/caller/relative.json" >/dev/null
+cmp "$out/caller/relative.json" "$out/caller/evidence/CounterTests.json"
+if [ -e relative.json ] || [ -e evidence ]; then echo 'Relative paths resolved from the checkout' >&2; exit 1; fi
+
+# The direct driver keeps its disk preflight; the test wrapper never had one.
+GPX_MIN_FREE_GIB=999999999 scripts/gx/test.sh --suite CounterTests --list --results-dir "$out/disk"
+if GPX_MIN_FREE_GIB=999999999 "${DOTNET:-${DOTNET_ROOT:+$DOTNET_ROOT/}dotnet}" run --file scripts/gx.cs -- test --suite CounterTests --list --results "$out/disk-direct" 2> "$out/disk-direct.err"; then
+  echo 'Expected the direct driver to refuse an unattainable disk minimum' >&2; exit 1
+fi
+grep -q 'needs at least 999999999 GiB free' "$out/disk-direct.err"
+echo 'Wrapper arguments, CPU limit, timeout, environment, caller paths, disk policy and evidence OK'

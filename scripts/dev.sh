@@ -83,7 +83,7 @@ case "$cmd" in
     if [[ $# -gt 0 && "$1" != -* ]]; then
       cd "$ROOT"; exec "$DOTNET" run --file scripts/gx.cs -- run-suite "$@"
     fi
-    DOTNET="$DOTNET" exec "$ROOT/scripts/gx/test.sh" "$@" ;;
+    GPX_TEST_ENV_FROM_DEV_SH=1 DOTNET="$DOTNET" exec "$ROOT/scripts/gx/test.sh" "$@" ;;
   run)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
     [ "${1:-}" = "--" ] && shift
