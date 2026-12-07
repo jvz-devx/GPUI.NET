@@ -11,6 +11,7 @@
     <RootNamespace>Gpx.StyleTests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Gpx.Wgpu.Tests/WgpuChecks.cs" Link="WgpuChecks.cs" />
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />

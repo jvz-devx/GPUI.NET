@@ -27,7 +27,6 @@ static class WindowTests
 
     public static void Register(TestRegistry t) => t.Group("window", t =>
     {
-        if (Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1") { t.Skip("all", "GPX_SKIP_WINDOW=1"); return; }
         Renderers.Register(new WgpuRendererFactory());
 
         const string NeedsMacWindow = "macOS only: requires an NSWindow with a CAMetalLayer";

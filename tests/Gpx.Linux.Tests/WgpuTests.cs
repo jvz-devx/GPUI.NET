@@ -15,9 +15,6 @@ static class WgpuTests
     {
         const string resize = "wgpu/X11 resize presents matching swapchain pixels at three sizes";
         if (!OperatingSystem.IsLinux()) t.Skip(resize, "Linux only");
-        else if (!Env.HasDisplay) t.Skip(resize, "no DISPLAY");
-        else if (Renderers.EnvironmentOverride is { } choice && choice.ToLowerInvariant() is not ("wgpu" or "auto"))
-            t.Skip(resize, $"GPX_RENDERER={choice} overrides the wgpu window");
         else t.Test(resize, CheckPresentedResize);
 
         if (!OperatingSystem.IsLinux()) { t.Skip("wgpu/*", "Linux only"); return; }
@@ -27,6 +24,7 @@ static class WgpuTests
     [SupportedOSPlatform("linux")]
     static void CheckPresentedResize()
     {
+        RequireWindow();
         using var platform = new LinuxPlatform();
         using (var window = platform.OpenX11Window(new WindowOptions
         {
@@ -47,15 +45,23 @@ static class WgpuTests
         Assert.True(errors.Length == 0, string.Join(" | ", errors));
     }
 
+    static void RequireWindow()
+    {
+        if (!Env.HasDisplay) WgpuPrerequisite.Unavailable("no DISPLAY for the X11 wgpu window");
+        if (Renderers.EnvironmentOverride is { } choice && choice.ToLowerInvariant() is not ("wgpu" or "auto"))
+            WgpuPrerequisite.Unavailable($"GPX_RENDERER={choice} overrides the wgpu window");
+        WgpuChecks.Native.Check();
+    }
+
     [SupportedOSPlatform("linux")]
     static void Linux(TestRegistry t)
     {
-        t.Test("library loads (pinned wgpu-native)", () =>
+        WgpuChecks.Native.Test(t, "library loads (pinned wgpu-native)", () =>
         {
-            Assert.True(WgpuContext.IsLibraryAvailable, "libwgpu_native.so not loadable (next to the test exe or on LD_LIBRARY_PATH)");
+            WgpuChecks.Offscreen();
             Report.Add("wgpu.library_version", WgpuContext.LibraryVersion);
         });
-        t.Test("offscreen quad readback (adapter reported honestly)", () =>
+        WgpuChecks.Native.Test(t, "offscreen quad readback (adapter reported honestly)", () =>
         {
             using var r = new WgpuRendererFactory().CreateOffscreen(new IntSize(96, 64), 1);
             Report.Add("wgpu.offscreen_info", r.Info.ToString());
@@ -69,7 +75,7 @@ static class WgpuTests
             Assert.True(Pixels.Near(Pixels.At(img, 4, 4), Rgba.FromRgb(0)), "clear " + Pixels.Hex(Pixels.At(img, 4, 4)));
             Assert.Equal(0, WgpuContext.DrainErrors().Length);
         });
-        t.Test("offscreen FreeType glyph through the wgpu atlas", () =>
+        WgpuChecks.Native.Test(t, "offscreen FreeType glyph through the wgpu atlas", () =>
         {
             using var ts = new LinuxTextSystem();
             using var r = new WgpuRendererFactory().CreateOffscreen(new IntSize(64, 64), 2);
@@ -87,8 +93,7 @@ static class WgpuTests
         });
         t.Test("X11 window Vulkan surface presents through Xvfb", () =>
         {
-            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
-            if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → window uses it; skipping surface asserts)"); return; }
+            RequireWindow();
             using var p = new LinuxPlatform();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             using var w = p.OpenX11Window(new WindowOptions { Title = "gpx-wgpu", Bounds = new Bounds(30, 30, 300, 180), Renderer = RendererPreference.Wgpu });
@@ -122,8 +127,7 @@ static class WgpuTests
         // The app test's GPU-target step only proves INativeSurfaceHost is reachable (TryCreateNativeTarget); it does not draw on the GPU.
         t.Test("X11 wgpu window forwards SurfaceHost (DX13): upload, new generation, resize", () =>
         {
-            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
-            if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → skipping)"); return; }
+            RequireWindow();
             using var p = new LinuxPlatform();
             var w = p.OpenX11Window(new WindowOptions { Title = "gpx-wgpu-surfacehost", Bounds = new Bounds(40, 40, 300, 180), Renderer = RendererPreference.Wgpu });
             try
@@ -183,8 +187,7 @@ static class WgpuTests
         });
         t.Test("X11 app: SurfaceSource CPU frame, native GPU target and resize through the wgpu SurfaceHost", () =>
         {
-            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
-            if (Renderers.EnvironmentOverride is { } o && o != "wgpu") { Console.WriteLine("  (GPX_RENDERER=" + o + " → skipping)"); return; }
+            RequireWindow();
             var failures = new List<string>();
             var platform = new LinuxPlatform();
             Application.New(platform).Run(cx =>
@@ -249,8 +252,7 @@ static class WgpuTests
         });
         t.Test("X11 wgpu windows open/close cycles", () =>
         {
-            if (!Env.HasDisplay) throw new TestSkippedException("requires an active X11 backend and DISPLAY");
-            if (Renderers.EnvironmentOverride is { } o && o != "wgpu") return;
+            RequireWindow();
             using var p = new LinuxPlatform();
             for (int i = 0; i < 4; i++)
             {

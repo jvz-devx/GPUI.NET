@@ -261,6 +261,10 @@ static class SurfaceGateTests
             s.AssertClean("windows gate");
         });
 
+    });
+
+    public static void RegisterManaged(TestRegistry t) => t.Group("gate", t =>
+    {
         t.Test("Windows present gate decision table", () =>
         {
             var ok = new WindowsPresentFacts(true, true, 0, null);

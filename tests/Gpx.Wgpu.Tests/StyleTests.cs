@@ -22,7 +22,11 @@ static class StyleTests
         {
             Assert.Equal(104, Unsafe.SizeOf<InsetShadow>());
         });
+        WgpuChecks.Native.Register(t, false, null, Pixels);
+    });
 
+    static void Pixels(TestRegistry t)
+    {
         t.Test("inset shadow paints the band inside the element and leaves the hole (blur 0)", () =>
         {
             var s = NewScene(100, 80);
@@ -113,5 +117,5 @@ static class StyleTests
             var mid = Px(W(s2, "oklab-rb"), 100, 10);
             Assert.True(mid.R > 100 && mid.B > 150, $"Oklab red/blue mid {mid}");
         });
-    });
+    }
 }

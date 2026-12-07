@@ -9,7 +9,7 @@ static class AtlasTests
 {
     public static void Register(TestRegistry t) => t.Group("atlas", t =>
     {
-        t.Test("GetOrInsertWith caches by key and keeps null results", () =>
+        WgpuChecks.Native.Test(t, "GetOrInsertWith caches by key and keeps null results", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(8, 8), 1);
             var key = new AtlasKey(AtlasTextureKind.Monochrome, new RenderGlyphParams(new FontId(1), new GlyphId(7), 12, 0, 0, 1, false));
@@ -42,7 +42,7 @@ static class AtlasTests
             Assert.True(area > 256 * 256 * 6 / 10, "packing efficiency below 60%");
         });
 
-        t.Test("texture growth keeps earlier tiles intact (GPU copy)", () =>
+        WgpuChecks.Native.Test(t, "texture growth keeps earlier tiles intact (GPU copy)", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(64, 64), 1);
             var atlas = r.WgpuAtlas;
@@ -68,7 +68,7 @@ static class AtlasTests
             }
         });
 
-        t.Test("full atlas adds another texture", () =>
+        WgpuChecks.Native.Test(t, "full atlas adds another texture", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(8, 8), 1);
             var atlas = r.WgpuAtlas;

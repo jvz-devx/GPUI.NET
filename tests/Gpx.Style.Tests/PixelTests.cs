@@ -23,13 +23,9 @@ static class PixelTests
     }
 
     static WgpuRenderer? _wgpu;
-    static string? _wgpuError;
     static WgpuRenderer Wgpu()
     {
-        if (_wgpu is not null) return _wgpu;
-        if (_wgpuError is not null) throw new AssertionException("wgpu unavailable: " + _wgpuError);
-        try { return _wgpu = WgpuRenderer.CreateOffscreen(new IntSize(200, 120), 1); }
-        catch (Exception e) { _wgpuError = e.Message; throw new AssertionException("wgpu unavailable: " + e.Message); }
+        return _wgpu ??= WgpuRenderer.CreateOffscreen(new IntSize(200, 120), 1);
     }
 
     /// <summary>Renders root on a white full-size background with the given GPU backend (A's Metal or W's wgpu offscreen).</summary>
@@ -60,6 +56,7 @@ static class PixelTests
             void Gpu(string name, Action body)
             {
                 if (gpu == "metal" && !OperatingSystem.IsMacOS()) t.Skip(name, "macOS only: the metal lane is A's Metal OffscreenRenderer (gpx_native); the wgpu lane runs the same check here");
+                else if (gpu == "wgpu") WgpuChecks.Native.Test(t, name, body);
                 else t.Test(name, body);
             }
             Gpu($"{gpu}: solid fill, per-side border, rounded corner leaves the clear color", () =>

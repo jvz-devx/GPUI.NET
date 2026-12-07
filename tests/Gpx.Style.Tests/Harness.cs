@@ -170,4 +170,12 @@ static class Gaps
         if (error is null) t.Test(name, () => { });
         else { Open.Add((name, issue, error)); t.Skip(name, $"KNOWN GAP ({issue}): {error.Replace('\n', ' ')}"); }
     }
+
+    public static void CheckPixels(string issue, Func<RgbaImage> capture, Action<RgbaImage> check)
+    {
+        var image = capture();
+        try { check(image); }
+        catch (AssertionException error) when (!_strict)
+        { throw new TestSkippedException($"KNOWN GAP ({issue}): {error.Message.Replace('\n', ' ')}"); }
+    }
 }

@@ -223,12 +223,20 @@ internal static class DevLoop
                     if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 }
                 string status = build.Code != 0 ? "build_failed" : rc == 0 ? "pass" : rc == 124 ? "timeout" : rc == 3 && filter != null ? "no_matches" : "fail";
+                if (status == "pass" && !list)
+                {
+                    using var report = JsonDocument.Parse(File.ReadAllText(json));
+                    var entries = report.RootElement;
+                    if (entries.GetArrayLength() > 0 && entries.EnumerateArray().All(entry => entry.GetProperty("status").GetString() == "skip"))
+                        status = "skipped";
+                }
                 summaries.Add(new SuiteResult(name, status, rc, (long)elapsed.Elapsed.TotalSeconds, summary, Path.GetRelativePath(Root, json)));
             }
-            bool ok = summaries.All(result => result.Status is "pass" or "no_matches") && summaries.Any(result => result.Status == "pass");
+            bool ok = summaries.All(result => result.Status is "pass" or "skipped" or "no_matches") && summaries.Any(result => result.Status is "pass" or "skipped");
+            string overall = !ok ? "FAIL" : summaries.Any(result => result.Status == "pass") ? "PASS" : "SKIPPED";
             if (summaries.All(result => result.Status == "no_matches")) Console.Error.WriteLine($"No tests matched --filter '{filter}' in the selected suites.");
             await File.WriteAllTextAsync(Path.Combine(dir, "summary.json"), JsonSerializer.Serialize(new TestSummary(stamp, ok, list, summaries), SummaryJson.Default.TestSummary));
-            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {(ok ? "PASS" : "FAIL")})");
+            Console.Error.WriteLine($"summary: {Path.Combine(dir, "summary.json")} (overall {overall})");
             return ok ? 0 : 1;
         }
         catch (Exception ex) { Console.Error.WriteLine($"gx: {ex.Message}"); return ex is ArgumentException ? 2 : 1; }

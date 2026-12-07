@@ -11,4 +11,5 @@ return TestRunner.Run("Gpx.Style.Tests", args,
     TextStyleTests.Register,
     ThemeTests.Register,
     InvalidationTests.Register, StateTests.Register, GridTests.Register, ProvenanceTests.Register,
-    PixelTests.Register, StyleModelTests.Register, StyleModelTests.RegisterFonts, StyleModelTests.RegisterGpu);
+    PixelTests.Register, StyleModelTests.Register, StyleModelTests.RegisterFonts, StyleModelTests.RegisterGpu, GpuGapTests.Register,
+    t => WgpuChecks.Native.Test(t, "preflight/wgpu-native", WgpuChecks.Offscreen));

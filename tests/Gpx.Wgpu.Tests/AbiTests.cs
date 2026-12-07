@@ -49,12 +49,11 @@ static class AbiTests
             Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<PolychromeSprite>());
             Assert.Equal(80, System.Runtime.CompilerServices.Unsafe.SizeOf<SurfaceSprite>());   // GSurface in gpx.wgsl: 20 scalars
         });
+    });
 
-        t.Test("loaded wgpu-native is the pinned release", () =>
-        {
-            Assert.True(WgpuContext.IsLibraryAvailable, "wgpu-native not loadable");
-            Assert.Equal(WgpuContext.PinnedVersion, WgpuContext.LibraryVersion);
-        });
+    public static void RegisterNative(TestRegistry t) => t.Group("abi", t =>
+    {
+        t.Test("loaded wgpu-native is the pinned release", WgpuChecks.Offscreen);
 
         t.MacOnly("adapter is hardware Metal on this Mac", "macOS only: asserts the hardware Metal adapter of an Apple GPU; other hosts report Vulkan, Dx12 or GL", () =>
         {

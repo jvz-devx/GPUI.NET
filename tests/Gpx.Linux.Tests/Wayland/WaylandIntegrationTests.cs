@@ -43,10 +43,14 @@ internal static class WaylandIntegrationTests
         t.Group("wayland-live", g =>
         {
             string[] ids = ["zero-xwayland", "globals-and-displays", "wgpu-window", "software-window", "anchored-popup", "dialog-modal", "cursor-and-x2"];
-            if (!OperatingSystem.IsLinux() || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
+            if (!OperatingSystem.IsLinux() ||
+                (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_SOCKET"))) ||
                 string.Equals(Environment.GetEnvironmentVariable("GPX_LINUX_BACKEND"), "x11", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var id in ids) g.Skip(id, "requires a native Linux compositor and WAYLAND_DISPLAY");
+                const string reason = "requires a native Linux compositor and WAYLAND_DISPLAY or WAYLAND_SOCKET";
+                foreach (var id in ids)
+                    if (id == "wgpu-window") g.Test(id, () => WgpuPrerequisite.Unavailable(reason));
+                    else g.Skip(id, reason);
                 return;
             }
             Action[] tests = [ZeroX, Globals, GpuWindow, SoftwareWindow, Popup, Modal, CursorAndDispatcher];
@@ -337,21 +341,21 @@ internal static class WaylandIntegrationTests
     [SupportedOSPlatform("linux")]
     static void GpuWindow()
     {
+        if (Renderers.EnvironmentOverride is { } choice && choice.ToLowerInvariant() is not ("wgpu" or "auto"))
+            WgpuPrerequisite.Unavailable($"GPX_RENDERER={choice} overrides the wgpu window");
+        WgpuChecks.Native.Check();
         int initial = WaylandDispatch.ActiveHandleCount;
         using (var p = new LinuxPlatform())
         {
             int afterClose = -1;
             for (int i = 0; i < 5; i++)
             {
-                using (var w = Paint(p))
+                using (var w = Paint(p, new WindowOptions { Bounds = new(0, 0, 320, 240), Focus = false, Renderer = RendererPreference.Wgpu }))
                 {
-                    if (!string.Equals(Renderers.EnvironmentOverride, "software", StringComparison.OrdinalIgnoreCase))
-                    {
-                        Assert.Equal("wgpu", w.RendererName, w.RendererInfo.ToString());
-                        Assert.Equal("Vulkan", w.RendererInfo.Backend);
-                        if (i == 0) Report.Add("wayland.wgpu", w.RendererInfo.ToString());
-                        Assert.False(w.RendererInfo.IsSoftware);
-                    }
+                    Assert.Equal("wgpu", w.RendererName, w.RendererInfo.ToString());
+                    Assert.Equal("Vulkan", w.RendererInfo.Backend);
+                    if (i == 0) Report.Add("wayland.wgpu", w.RendererInfo.ToString());
+                    Assert.False(w.RendererInfo.IsSoftware);
                     foreach (var size in new Size[] { new(320, 240), new(480, 360), new(400, 300) })
                     {
                         long draws = w.DrawCount;

@@ -225,38 +225,35 @@ static class StyleModelTests
     {
         foreach (var gpu in new[] { "metal", "wgpu" })
         {
-            void Register(string description, Action body)
+            void Register(string description, Func<IIntoElement> root, Action<RgbaImage> check)
             {
                 string name = $"{gpu}: {description}";
+                void Body() => Gaps.CheckPixels("B-style-7-8-12", () => Gpu(gpu, root), check);
                 if (gpu == "metal" && !OperatingSystem.IsMacOS())
                     t.Skip(name, "macOS only: the metal lane is A's Metal OffscreenRenderer (gpx_native); the wgpu lane runs the same check here");
-                else
-                    t.Gap(name, "B-style-7-8-12", body);
+                else if (gpu == "wgpu") WgpuChecks.Native.Test(t, name, Body);
+                else t.Test(name, Body);
             }
-            Register("inset shadow paints the band and leaves the hole", () =>
+            Register("inset shadow paints the band and leaves the hole", () => InsetBox(new BoxShadow(Blue, default, 0, 10, Inset: true)), img =>
             {
-                var img = Gpu(gpu, () => InsetBox(new BoxShadow(Blue, default, 0, 10, Inset: true)));
                 ColorNear(Red, P(img, 60, 40), msg: "hole");
                 ColorNear(Blue, P(img, 14, 40), msg: "band");
                 ColorNear(White, P(img, 5, 40), msg: "outside");
             });
-            Register("checkerboard background", () =>
+            Register("checkerboard background", () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.Checkerboard(Blue, 10))), img =>
             {
-                var img = Gpu(gpu, () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.Checkerboard(Blue, 10))));
                 ColorNear(White, P(img, 15, 15), msg: "cell (0,0)");
                 ColorNear(Blue, P(img, 25, 15), msg: "cell (1,0)");
                 ColorNear(White, P(img, 25, 25), msg: "cell (1,1)");
             });
-            Register("slash pattern background", () =>
+            Register("slash pattern background", () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.PatternSlash(Blue, 4, 4))), img =>
             {
-                var img = Gpu(gpu, () => Ui.Div().P(10).Child(Ui.Div().W(40).H(40).Bg(Backgrounds.PatternSlash(Blue, 4, 4))));
                 ColorNear(Blue, P(img, 10, 10), 0.1f, "stripe");
                 ColorNear(White, P(img, 14, 10), 0.1f, "gap");
                 ColorNear(Blue, P(img, 10, 18), 0.1f, "stripe (x + y equal)");
             });
-            Register("Oklab gradient midpoint", () =>
+            Register("Oklab gradient midpoint", () => Ui.Div().W(200).H(20).Bg(Background.LinearGradient(90, Rgba.Black, Rgba.White).WithColorSpace(ColorSpace.Oklab)), img =>
             {
-                var img = Gpu(gpu, () => Ui.Div().W(200).H(20).Bg(Background.LinearGradient(90, Rgba.Black, Rgba.White).WithColorSpace(ColorSpace.Oklab)));
                 var mid = P(img, 100, 10);
                 Assert.True(MathF.Abs(mid.R - 0.39f) < 0.03f, $"Oklab mid {Snapshot.Hex(mid)} (expected about #636363; sRGB would be #808080)");
             });
