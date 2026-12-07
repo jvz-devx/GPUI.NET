@@ -770,6 +770,7 @@ Gpx.ContainerQuery
   property public Gpx.StyleRefinement Style { get; }
 Gpx.Context<T>
   decl public sealed class : Gpx.App where T : class
+  method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> Listener<E>(System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.Task> f)
   method public Gpx.Subscription Observe<U>(Gpx.Entity<U> entity, System.Action<T, Gpx.Entity<U>, Gpx.Context<T>> f) where U : class
   method public Gpx.Subscription ObserveIn<U>(Gpx.Entity<U> entity, Gpx.Window window, System.Action<T, Gpx.Entity<U>, Gpx.Window, Gpx.Context<T>> f) where U : class
   method public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> other, System.Action<T, U, Gpx.App> f) where U : class
@@ -1061,6 +1062,8 @@ Gpx.EmptyElement
   method public override void Paint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref bool layout, ref bool prepaint, Gpx.Window window, Gpx.App cx)
 Gpx.Entity<T>
   decl public sealed class : Gpx.AnyEntity, Gpx.IIntoElement where T : class
+  method [Obsolete] public System.Threading.Tasks.ValueTask Update(Gpx.App cx, System.Func<T, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public System.Threading.Tasks.ValueTask<R> Update<R>(Gpx.App cx, System.Func<T, Gpx.Context<T>, System.Threading.Tasks.ValueTask<R>> f)
   method public Gpx.AnyElement IntoElement()
   method public Gpx.AnyView ToAnyView()
   method public Gpx.WeakEntity<T> Downgrade()
@@ -6623,6 +6626,9 @@ Gpx.Visibility
   value Visible = 0
 Gpx.WeakEntity<T>
   decl public sealed class where T : class
+  method [Obsolete] public System.Threading.Tasks.ValueTask Update(Gpx.App cx, System.Func<T, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public System.Threading.Tasks.ValueTask<R> Update<R>(Gpx.App cx, System.Func<T, Gpx.Context<T>, System.Threading.Tasks.ValueTask<R>> f)
+  method [Obsolete] public bool TryUpdate(Gpx.App cx, System.Func<T, Gpx.Context<T>, System.Threading.Tasks.Task> f)
   method public Gpx.Entity<T> Upgrade()
   method public R Read<R>(Gpx.App cx, System.Func<T, Gpx.App, R> f)
   method public R Update<R>(Gpx.App cx, System.Func<T, Gpx.Context<T>, R> f)
@@ -6637,6 +6643,8 @@ Gpx.Window
   decl public sealed class
   event public System.Action<Gpx.Window, Gpx.AccessibilityTree> AccessibilityTreeChanged
   field public const int SubpixelVariants = 4
+  method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> ListenerFor<T, E>(Gpx.Entity<T> entity, System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.Task> f) where T : class
+  method [Obsolete] public System.Action<Gpx.Window, Gpx.App> HandlerFor<T>(Gpx.Entity<T> entity, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.Task> f) where T : class
   method public Gpx.Bounds LayoutBounds(Gpx.LayoutId id)
   method public Gpx.Bounds PixelSnap(Gpx.Bounds b)
   method public Gpx.Bounds? BoundsOfElement(string globalId)
