@@ -160,6 +160,11 @@ public interface IPlatformDispatcher
     TimeSpan Now => System.Diagnostics.Stopwatch.GetElapsedTime(0);
 }
 
+internal interface IDispatcherLifecycle
+{
+    CancellationToken ShutdownToken { get; }
+}
+
 /// <summary>Kind of window.</summary>
 public enum WindowKind { /** <summary>A regular titled window.</summary> */ Normal, /** <summary>A borderless pop-up above other windows.</summary> */ PopUp,
     /** <summary>A titled window that floats above normal windows (GPUI: WindowKind::Floating). Added by A (PARITY 3.2).</summary> */ Floating,

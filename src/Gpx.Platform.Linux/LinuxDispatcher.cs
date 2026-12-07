@@ -8,11 +8,13 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>Main-thread work queue for the Linux platform. Thread-safe enqueue; the UI thread drains it.</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
+public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDispatcherLifecycle, IDisposable
 {
     readonly Queue<Action> _queue = new();
     readonly DispatcherTimers _timers;
     readonly IDispatcherWakeFd _wake;
+    readonly CancellationTokenSource _shutdown = new();
+    CancellationToken IDispatcherLifecycle.ShutdownToken => _shutdown.Token;
     bool _signaled;
 
     internal LinuxDispatcher(TimeProvider? clock = null, IDispatcherWakeFd? wake = null)
@@ -81,15 +83,21 @@ public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
     /// <summary>Closes the eventfd and drops timers and queued work not yet claimed by the UI thread.</summary>
     public void Dispose()
     {
-        lock (_timers.Gate)
+        bool closed = false;
+        try
         {
-            if (_timers.IsClosed) return;
-            _timers.Close();
-            _queue.Clear();
-            int fd = WakeFd;
-            WakeFd = -1;
-            _wake.Close(fd);
+            lock (_timers.Gate)
+            {
+                if (_timers.IsClosed) return;
+                _timers.Close();
+                closed = true;
+                _queue.Clear();
+                int fd = WakeFd;
+                WakeFd = -1;
+                _wake.Close(fd);
+            }
         }
+        finally { if (closed) _shutdown.Cancel(); }
     }
 
     sealed class EventFd : IDispatcherWakeFd

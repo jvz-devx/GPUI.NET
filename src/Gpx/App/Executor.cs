@@ -10,12 +10,37 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state)
     {
+        var appShutdown = core.ShutdownToken;
+        var dispatcherShutdown = (dispatcher as IDispatcherLifecycle)?.ShutdownToken ?? default;
+        bool Stopping() => appShutdown.IsCancellationRequested || dispatcherShutdown.IsCancellationRequested;
+
+        if (Stopping()) return;
         if (dispatcher.IsMainThread) { RunInside(() => d(state)); return; }
-        using var done = new ManualResetEventSlim();
-        Exception? error = null;
-        dispatcher.DispatchOnMainThread(() => { try { RunInside(() => d(state)); } catch (Exception e) { error = e; } finally { done.Set(); } });
-        done.Wait();
-        if (error is not null) throw error;
+
+        var send = new PendingSend(() => { if (!Stopping()) RunInside(() => d(state)); });
+        using var appRegistration = appShutdown.UnsafeRegister(static value => ((PendingSend)value!).Cancel(), send);
+        using var dispatcherRegistration = dispatcherShutdown.UnsafeRegister(static value => ((PendingSend)value!).Cancel(), send);
+        if (!Stopping()) dispatcher.DispatchOnMainThread(send.Execute);
+        send.Completion.GetAwaiter().GetResult();
+    }
+
+    sealed class PendingSend(Action callback)
+    {
+        Action? _callback = callback;
+        readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task Completion => _completion.Task;
+
+        public void Cancel()
+        {
+            if (Interlocked.Exchange(ref _callback, null) is not null) _completion.SetResult();
+        }
+
+        public void Execute()
+        {
+            if (Interlocked.Exchange(ref _callback, null) is not { } work) return;
+            try { work(); _completion.SetResult(); }
+            catch (Exception error) { _completion.SetException(error); }
+        }
     }
 
     /// <inheritdoc/>

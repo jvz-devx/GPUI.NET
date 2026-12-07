@@ -49,6 +49,8 @@ internal sealed class AppCore
     public readonly TextSystem TextSystem;
     public readonly BackgroundExecutor Background;
     public readonly MainThreadSynchronizationContext SyncContext;
+    readonly CancellationTokenSource _shutdown = new();
+    internal CancellationToken ShutdownToken => _shutdown.Token;
     public int UpdateDepth;
     public Window? DrawingWindow;
     public bool Quitting, ShutDown;
@@ -541,6 +543,7 @@ internal sealed class AppCore
         if (Quitting) return;
         Quitting = true;
         var errors = new CallbackErrors();
+        errors.Run(_shutdown.Cancel);
         errors.Run(() => Batch(() =>
         {
             foreach (var cb in QuitCallbacks.ToArray()) errors.Run(() => cb(Root));
