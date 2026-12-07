@@ -92,31 +92,42 @@ static class SurfaceTests
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Surface(src).Size(32)));
             int maxSeen = 0;
             var timeout = TimeSpan.FromSeconds(5);
-            using var firstSubmission = new ManualResetEventSlim();
+            using var submitted = new AutoResetEvent(false);
+            using var resume = new ManualResetEventSlim();
             using var stop = new CancellationTokenSource();
             var producer = Task.Run(() =>
             {
+                int submissionsSignaled = 0;
                 while (!stop.IsCancellationRequested)
                 {
                     if (src.TryBeginFrame() is { } f)
                     {
                         maxSeen = Math.Max(maxSeen, src.InFlight);
                         FillFrame(f, (byte)(f.Generation % 255), 0, 0);
-                        if (f.Submit() && !firstSubmission.IsSet) firstSubmission.Set();
+                        if (f.Submit() && submissionsSignaled < 2)
+                        {
+                            submissionsSignaled++;
+                            submitted.Set();
+                            if (submissionsSignaled == 1) resume.Wait();
+                        }
                     }
                     else Thread.Yield();
                 }
             });
             try
             {
-                Assert.True(firstSubmission.Wait(timeout), "producer did not submit a frame within " + timeout);
-                Assert.True(SpinWait.SpinUntil(() => { cx.Draw(h.Window); return src.PresentedGeneration > 0; }, timeout),
-                    "no submitted frame was presented within " + timeout);
+                Assert.True(submitted.WaitOne(timeout), "producer did not submit a frame within " + timeout);
+                cx.RunUntilParked();
+                Assert.True(src.PresentedGeneration > 0, "worker notification did not present the submitted frame");
+                Assert.Equal(src.PresentedGeneration, cx.PlatformWindow(h.Window).Surfaces[src.Id].Generation);
+                resume.Set();
+                Assert.True(submitted.WaitOne(timeout), "producer did not resume before disposal");
                 src.Dispose();
             }
             finally
             {
                 stop.Cancel();
+                resume.Set();
                 Assert.True(producer.Wait(timeout), "producer did not stop after cancellation");
             }
             cx.RunUntilParked();
