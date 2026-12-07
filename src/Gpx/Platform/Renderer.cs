@@ -78,8 +78,8 @@ public interface IRendererFactory
 public static class Renderers
 {
     static readonly List<IRendererFactory> s_factories = [];
-    /// <summary>Registers a factory (replaces one with the same name).</summary>
-    public static void Register(IRendererFactory factory) { lock (s_factories) { s_factories.RemoveAll(f => f.Name == factory.Name); s_factories.Add(factory); } }
+    /// <summary>Registers a factory, replacing any factory with the same case-insensitive name.</summary>
+    public static void Register(IRendererFactory factory) { lock (s_factories) { s_factories.RemoveAll(f => string.Equals(f.Name, factory.Name, StringComparison.OrdinalIgnoreCase)); s_factories.Add(factory); } }
     /// <summary>The factory with the given name (case-insensitive), or null.</summary>
     public static IRendererFactory? Find(string name) { lock (s_factories) return s_factories.Find(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)); }
     /// <summary>All registered factories.</summary>
