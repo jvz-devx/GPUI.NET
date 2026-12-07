@@ -9,7 +9,7 @@ Reference docs, by topic:
 - Ready-made components (button, dialog, command palette, ...): [KIT.md](KIT.md)
 - What exists per GPUI API, with evidence: [API-MAPPING.md](API-MAPPING.md)
 
-For the status of each feature on each backend, see the [parity table](parity/ACCEPTANCE.md).
+For backend coverage and limitations, see [platform status](PLATFORMS.md).
 
 ## To do X, write Y
 
