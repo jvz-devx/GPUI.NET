@@ -107,7 +107,19 @@ internal sealed class ImageCache
         public string? Error;
         public ulong Id;
         public TimeSpan LoadedAt;
-        public readonly HashSet<Window> Waiters = new();
+        public readonly List<WeakReference<Window>> Waiters = [];
+
+        public void AddWaiter(Window window)
+        {
+            if (window.IsClosed) return;
+            bool registered = false;
+            for (int index = Waiters.Count - 1; index >= 0; index--)
+            {
+                if (!Waiters[index].TryGetTarget(out var existing) || existing.IsClosed) Waiters.RemoveAt(index);
+                else if (ReferenceEquals(existing, window)) registered = true;
+            }
+            if (!registered) Waiters.Add(new(window));
+        }
         public LinkedListNode<string>? Recency;
         public long Bytes;
         public bool UsedByWindow;
@@ -160,7 +172,7 @@ internal sealed class ImageCache
             if (window is not null)
             {
                 e.UsedByWindow = true;
-                if (e.State == ImageLoadState.Loading) e.Waiters.Add(window);
+                if (e.State == ImageLoadState.Loading) e.AddWaiter(window);
             }
             if (e.Recency is { } node) { _completed.Remove(node); _completed.AddLast(node); }
             return e;
@@ -175,7 +187,7 @@ internal sealed class ImageCache
             return e;
         }
         e.State = ImageLoadState.Loading;
-        if (window is not null) e.Waiters.Add(window);
+        if (window is not null) e.AddWaiter(window);
         Loads++;
         var platform = core.Platform;
         _ = core.Background.Run(async () =>
@@ -193,9 +205,9 @@ internal sealed class ImageCache
                 if (!ReferenceEquals(Peek(src.Key), e)) return; // removed meanwhile
                 Complete(src.Key, e, img, error, platform.Dispatcher.Now);
                 if (error is not null) Console.Error.WriteLine("[gpx] " + error);
-                foreach (var w in e.Waiters)
+                foreach (var waiter in e.Waiters)
                 {
-                    if (w.IsClosed) continue;
+                    if (!waiter.TryGetTarget(out var w) || w.IsClosed) continue;
                     if (_byteBudget is not null) w.DeliverImage(this, src.Key, e);
                     w.Refresh();
                 }
