@@ -12,5 +12,6 @@ return TestRunner.Run("Gpx.Render.Tests", args, MetalTests.Register, TextTests.R
             , MacSecureSignalTests.Register   // lane C3
             , MacOpenDisplaysTests.Register   // lane M4
             , MacWindowModesTests.Register   // lane M5
+            , MacWindowConstructionTests.Register
 #endif
             );

@@ -30,10 +30,8 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         _platform = platform;
         _stateOps = platform.WindowStateOps;
         _options = o;
-        _self = GCHandle.Alloc(this);
-        Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
-        var ctx = MetalContext.Shared;
         var lane = ChooseLane(platform, o.Renderer, out var factory);
+        var ctx = MetalContext.Shared;
         var opts = new GpxWindowOptions
         {
             HasBounds = o.Bounds is null ? 0 : 1,
@@ -53,11 +51,19 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             SheetParent = o.Kind == WindowKind.Dialog && platform.MainWindowForSheets is { _closed: false, _native: not 0 } main ? main._native : 0,
         };
         _rendererName = opts.Renderer == 0 ? "metal" : "coregraphics";
+        _self = GCHandle.Alloc(this);
+        Interlocked.Increment(ref MacDiagnostics.s_windowHandles);
+        try { CreateWindow(o, ctx, opts, factory); }
+        catch { ReleaseWindowResources(); throw; }
+    }
+
+    void CreateWindow(WindowOptions o, MetalContext? ctx, GpxWindowOptions opts, IRendererFactory? factory)
+    {
         fixed (char* t = o.Title)
             _native = N.gpx_window_create(ctx?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
-        if (_native == 0) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); throw new InvalidOperationException("NSWindow creation failed"); }
+        if (_native == 0) throw new InvalidOperationException("NSWindow creation failed");
         RefreshInfo();
-        ApplyStartOptions(platform, o);
+        ApplyStartOptions(_platform, o);
         if (opts.Renderer == 2 && factory is not null)
         {
             try
@@ -67,6 +73,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             }
             catch (Exception e) when (o.Renderer == RendererPreference.Auto && Renderers.EnvironmentOverride is null && ctx is not null)
             {
+                ReleaseExternalRenderer();
                 Console.Error.WriteLine($"[gpx] renderer '{factory.Name}' failed to start ({e.Message}); falling back to the built-in Metal renderer. Set GPX_RENDERER={factory.Name} to fail instead.");
                 N.gpx_window_use_builtin_metal(_native);
                 _rendererName = "metal";
@@ -332,19 +339,37 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_external is not null) { var e = _external; _external = null; e.Dispose(); }   // before the layer goes away
-        _surfaces?.Dispose(); _surfaces = null;
-        LeaveSimpleFullscreenOnClose();
-        CancelPrompt();   // before the window (the sheet's parent) goes
-        if (_native != 0)
-        {
-            var n = _native;
-            _native = 0;
-            N.gpx_window_destroy(n);
-        }
-        if (_self.IsAllocated) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); }
+        ReleaseWindowResources();
         _platform.WindowGone(this);
         InputHandler = null;
+    }
+
+    void ReleaseExternalRenderer()
+    {
+        var renderer = _external;
+        _external = null;
+        renderer?.Dispose();
+    }
+
+    void ReleaseWindowResources()
+    {
+        try
+        {
+            ReleaseExternalRenderer();   // before the layer goes away
+            _surfaces?.Dispose(); _surfaces = null;
+            LeaveSimpleFullscreenOnClose();
+            CancelPrompt();   // before the window (the sheet's parent) goes
+        }
+        finally
+        {
+            if (_native != 0)
+            {
+                var native = _native;
+                _native = 0;
+                N.gpx_window_destroy(native);
+            }
+            if (_self.IsAllocated) { _self.Free(); Interlocked.Decrement(ref MacDiagnostics.s_windowHandles); }
+        }
     }
 
     // ------------------------------------------------------------------ native → managed
