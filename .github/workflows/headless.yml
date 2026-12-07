@@ -32,6 +32,13 @@ jobs:
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
+      - name: Run headless UI examples
+        run: |
+          unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS AT_SPI_BUS_ADDRESS XDG_RUNTIME_DIR
+          mkdir -p test-evidence
+          export GPX_TESTING_ARTIFACTS="$PWD/test-evidence/ui-artifacts"
+          dotnet run --project examples/Gpx.Testing.Sample -p:GpxMacNative=false -p:GpxWgpu=false 2>&1 | tee test-evidence/Gpx.Testing.Sample.log
+          dotnet run --project examples/WorkbenchUiTests -p:GpxMacNative=false -p:GpxWgpu=false -- --results "$PWD/test-evidence/WorkbenchUiTests.json" 2>&1 | tee test-evidence/WorkbenchUiTests.log
       - name: Check suite catalog and shell wrappers
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
