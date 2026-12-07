@@ -90,34 +90,37 @@ static class SurfaceTests
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App, maxFramesInFlight: 3);
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Surface(src).Size(32)));
-            int maxSeen = 0, submitted = 0, rejected = 0;
-            Exception? error = null;
+            int maxSeen = 0;
+            var timeout = TimeSpan.FromSeconds(5);
+            using var firstSubmission = new ManualResetEventSlim();
             using var stop = new CancellationTokenSource();
             var producer = Task.Run(() =>
             {
-                try
+                while (!stop.IsCancellationRequested)
                 {
-                    while (!stop.IsCancellationRequested)
+                    if (src.TryBeginFrame() is { } f)
                     {
-                        if (src.TryBeginFrame() is { } f)
-                        {
-                            maxSeen = Math.Max(maxSeen, src.InFlight);
-                            FillFrame(f, (byte)(f.Generation % 255), 0, 0);
-                            if (f.Submit()) Interlocked.Increment(ref submitted); else Interlocked.Increment(ref rejected);
-                        }
-                        else Thread.Yield();
+                        maxSeen = Math.Max(maxSeen, src.InFlight);
+                        FillFrame(f, (byte)(f.Generation % 255), 0, 0);
+                        if (f.Submit() && !firstSubmission.IsSet) firstSubmission.Set();
                     }
+                    else Thread.Yield();
                 }
-                catch (Exception e) { error = e; }
             });
-            for (int i = 0; i < 50; i++) { cx.RunUntilParked(); Thread.Sleep(1); }
-            Assert.True(submitted > 0 && src.PresentedGeneration > 0, $"frames flowed: submitted {submitted}");
+            try
+            {
+                Assert.True(firstSubmission.Wait(timeout), "producer did not submit a frame within " + timeout);
+                Assert.True(SpinWait.SpinUntil(() => { cx.Draw(h.Window); return src.PresentedGeneration > 0; }, timeout),
+                    "no submitted frame was presented within " + timeout);
+                src.Dispose();
+            }
+            finally
+            {
+                stop.Cancel();
+                Assert.True(producer.Wait(timeout), "producer did not stop after cancellation");
+            }
+            cx.RunUntilParked();
             Assert.True(maxSeen <= 3, "never more than MaxFramesInFlight: " + maxSeen);
-            src.Dispose();
-            for (int i = 0; i < 5; i++) { cx.RunUntilParked(); Thread.Sleep(1); }
-            stop.Cancel();
-            producer.Wait(TimeSpan.FromSeconds(5));
-            Assert.True(error is null, error?.ToString() ?? "");
             Assert.Equal(SurfaceStatus.Disposed, src.Status);
             Assert.True(src.TryBeginFrame() is null);
             Assert.False(cx.PlatformWindow(h.Window).Surfaces.ContainsKey(src.Id), "renderer released the surface");
