@@ -147,6 +147,12 @@ public sealed class HeadlessPlatform : IPlatform
     public IPlatformTextSystem TextSystem => _textSystem;
     /// <inheritdoc/>
     public string Name => "headless";
+    /// <inheritdoc/>
+    public bool RequiresRecordingConsent => false;
+    /// <inheritdoc/>
+    public bool UsesDesktopQuitPolicy => false;
+    /// <inheritdoc/>
+    public bool ThrottlesFramesByDefault => false;
     /// <summary>Windows that are open.</summary>
     public IReadOnlyList<HeadlessWindow> OpenWindows => _windows;
     /// <summary>Menus last set by the app.</summary>

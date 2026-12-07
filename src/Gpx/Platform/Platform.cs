@@ -90,6 +90,12 @@ public interface IPlatform
     void SetCursorStyle(CursorStyle style);
     /// <summary>Short id for logs/benchmarks, e.g. "macos-appkit-metal" or "headless".</summary>
     string Name { get; }
+    /// <summary>Whether recording input requires explicit consent. Only synthetic-input platforms should opt out.</summary>
+    bool RequiresRecordingConsent => true;
+    /// <summary>Whether the default quit mode follows the host desktop. When false, closing the last window keeps the app running.</summary>
+    bool UsesDesktopQuitPolicy => true;
+    /// <summary>Whether windows apply frame-rate limits by default.</summary>
+    bool ThrottlesFramesByDefault => true;
     /// <summary>Connected displays, primary first (GPUI: displays/primary_display). Added for PARITY 2.1/3.3 (A); default empty.</summary>
     IReadOnlyList<PlatformDisplay> Displays => Array.Empty<PlatformDisplay>();
     /// <summary>Called on the main thread after a display was connected, disconnected or changed (GPUI: on_displays_changed). The app

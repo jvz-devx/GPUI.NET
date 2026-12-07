@@ -280,7 +280,7 @@ public sealed partial class Window
     public InputRecorder StartRecording(RecordingOptions? options = null)
     {
         options ??= new RecordingOptions();
-        if (_core.Platform.Name != "headless" && !options.AllowRealInput)
+        if (_core.Platform.RequiresRecordingConsent && !options.AllowRealInput)
             throw new InvalidOperationException("Recording a real window's input needs explicit dev-only consent: " +
                 "StartRecording(new RecordingOptions { AllowRealInput = true }). Text stays redacted unless IncludeText = true.");
         return _recorder = new InputRecorder(options, ViewportSize);
