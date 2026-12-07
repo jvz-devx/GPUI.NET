@@ -1,17 +1,18 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+from select import select
 import socket
 import subprocess
 import sys
 import tempfile
-from time import monotonic, sleep
 
 
 def run(command, **settings):
     environment = os.environ.copy()
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET', 'XDG_RUNTIME_DIR',
-                'DBUS_SESSION_BUS_ADDRESS', 'AT_SPI_BUS_ADDRESS', 'GPX_FRIBIDI_LIB',
+                'DBUS_SESSION_BUS_ADDRESS', 'DBUS_SYSTEM_BUS_ADDRESS', 'AT_SPI_BUS_ADDRESS', 'GPX_FRIBIDI_LIB',
                 'IBUS_ADDRESS', 'IBUS_ADDRESS_FILE'):
         environment.pop(key, None)
     environment.update(settings)
@@ -39,9 +40,10 @@ def selected(selector, status, reason='', **settings):
 
 
 def no_bus_probe(*options):
-    result = run(['strace', '-f', '-e', 'trace=connect', binary, *options], DBUS_SESSION_BUS_ADDRESS=missing)
+    with private_bus('org.a11y.Bus') as address:
+        result = run(['strace', '-f', '-s', '256', '-e', 'trace=connect', binary, *options], DBUS_SESSION_BUS_ADDRESS=address)
     assert result.returncode == 0, (result.stdout, result.stderr)
-    attempts = [line for line in result.stderr.splitlines() if str(bus_socket) in line]
+    attempts = [line for line in result.stderr.splitlines() if str(fixture_socket) in line]
     assert not attempts, attempts
 
 
@@ -58,41 +60,67 @@ def not_listening():
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(str(path))
         selected('power/real system bus', 'fail', 'Connection refused', DBUS_SYSTEM_BUS_ADDRESS=f'unix:path={path}')
+        selected('live/ibus', 'fail', 'Connection refused', IBUS_ADDRESS=f'unix:path={path}')
 
 
-def malformed_power():
-    with subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1'], stdout=subprocess.PIPE,
-                          text=True) as daemon:
+def ready_line(process):
+    assert select([process.stdout], [], [], 5)[0], 'fixture did not start within 5 seconds'
+    return process.stdout.readline().strip()
+
+
+@contextmanager
+def private_bus(*names, atspi_reply='garbage'):
+    config = scratch / 'bus.conf'
+    fixture_socket.unlink(missing_ok=True)
+    config.write_text(f'''<busconfig>
+  <type>session</type>
+  <listen>unix:path={fixture_socket}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>''')
+    with subprocess.Popen(['dbus-daemon', f'--config-file={config}', '--nofork', '--print-address=1'],
+                          stdout=subprocess.PIPE, text=True) as daemon:
         try:
-            address = daemon.stdout.readline().strip()
+            address = ready_line(daemon)
             assert address.startswith('unix:'), address
-            selected('power/real system bus', 'skip', 'no power-profiles-daemon', DBUS_SYSTEM_BUS_ADDRESS=address)
-            env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address)
-            with subprocess.Popen(['dbus-test-tool', 'echo', '--name=org.freedesktop.UPower.PowerProfiles'], env=env,
-                                  stdout=subprocess.PIPE, text=True) as service:
-                try:
-                    deadline = monotonic() + 5
-                    while True:
-                        owner = run(['dbus-send', f'--bus={address}', '--print-reply', '--dest=org.freedesktop.DBus',
-                                     '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner',
-                                     'string:org.freedesktop.UPower.PowerProfiles'])
-                        if 'boolean true' in owner.stdout:
-                            break
-                        assert service.poll() is None and monotonic() < deadline, owner.stderr
-                        sleep(0.02)
-                    selected('power/real system bus', 'fail', 'ActiveProfile is not a string', DBUS_SYSTEM_BUS_ADDRESS=address)
-                finally:
-                    service.terminate()
+            if names:
+                with subprocess.Popen([fixture, address, atspi_reply if atspi_reply is not None else address, *names],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      text=True) as service:
+                    try:
+                        assert ready_line(service) == 'READY', 'fixture exited before owning its names'
+                        yield address
+                    finally:
+                        service.terminate()
+            else:
+                yield address
         finally:
             daemon.terminate()
 
 
-binary = Path(sys.argv[1]).resolve()
+def power_case(status, reason, *names):
+    with private_bus(*names) as address:
+        selected('power/real system bus', status, reason, DBUS_SYSTEM_BUS_ADDRESS=address)
+
+
+def atspi_case(status, reason, *names, reply='garbage'):
+    with private_bus(*names, atspi_reply=reply) as address:
+        selected('real-bus/org.a11y.Status', status, reason, DBUS_SESSION_BUS_ADDRESS=address)
+
+
+binary, fixture = (Path(arg).resolve() for arg in sys.argv[1:])
+modern = 'org.freedesktop.UPower.PowerProfiles'
+legacy = 'net.hadess.PowerProfiles'
 failures = []
 with tempfile.TemporaryDirectory() as directory:
     scratch = Path(directory)
     results = scratch / 'results.json'
     bus_socket = scratch / 'absent.sock'
+    fixture_socket = scratch / 'fixture-private.sock'
     missing = f'unix:path={bus_socket}'
     invalid_ibus = scratch / 'invalid.ibus'
     invalid_ibus.write_text('IBUS_DAEMON_PID=1\n')
@@ -110,6 +138,14 @@ with tempfile.TemporaryDirectory() as directory:
     check('missing FriBidi override skips the oracle',
           lambda: selected('oracle/fribidi agrees', 'skip', 'not loadable', GPX_FRIBIDI_LIB=str(scratch / 'absent.so')))
     check('missing IBus address skips the live test', lambda: selected('live/ibus', 'skip', 'no IBus daemon', IBUS_ADDRESS_FILE=str(scratch / 'absent.ibus')))
+    check('IBus address with a missing socket skips', lambda: selected('live/ibus', 'skip', 'no IBus bus socket', IBUS_ADDRESS=missing))
+    check('malformed explicit IBus address fails', lambda: selected('live/ibus', 'fail', 'no transport', IBUS_ADDRESS='garbage'))
     check('malformed explicit IBus file fails', lambda: selected('live/ibus', 'fail', 'without IBUS_ADDRESS', IBUS_ADDRESS_FILE=str(invalid_ibus)))
-    check('malformed power service response fails', malformed_power)
+    check('power service absent on a live private bus skips', lambda: power_case('skip', 'no power-profiles-daemon'))
+    check('legacy-only power service passes', lambda: power_case('pass', '', legacy))
+    check('malformed power service response fails', lambda: power_case('fail', 'ActiveProfile is not a string', modern))
+    check('valid legacy reply cannot mask malformed preferred reply', lambda: power_case('fail', f'Expected {modern}', modern, legacy))
+    check('absent AT-SPI service on a live private bus skips', lambda: atspi_case('skip', 'no org.a11y.Bus'))
+    check('malformed AT-SPI GetAddress fails', lambda: atspi_case('fail', 'GetAddress returned an invalid D-Bus address', 'org.a11y.Bus'))
+    check('valid AT-SPI GetAddress passes', lambda: atspi_case('pass', '', 'org.a11y.Bus', reply=None))
 sys.exit(bool(failures))

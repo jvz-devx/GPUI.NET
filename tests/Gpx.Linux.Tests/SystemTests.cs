@@ -181,15 +181,18 @@ static class SystemTests
                     "NameHasOwner", "s", service), TimeSpan.FromSeconds(3));
                 return reply is [bool owns] ? owns : throw new AssertionException("D-Bus NameHasOwner did not return a boolean");
             }
-            if (!PowerProfiles.Services.Any(service => HasOwner(service.Service)))
+            var preferred = PowerProfiles.Services.FirstOrDefault(service => HasOwner(service.Service));
+            if (preferred.Service is null)
                 throw new TestSkippedException("no power-profiles-daemon owns either service name");
             using var firstReport = new ManualResetEventSlim();
             using var monitor = new PowerProfilesMonitor(c, _ => firstReport.Set());
             monitor.Start();
             Assert.True(firstReport.Wait(TimeSpan.FromSeconds(5)), "first report within 5 s");
             Console.WriteLine("[l4] power-profiles on the system bus: " + monitor);
-            Report.Add("power.system_bus.source", monitor.LastSource);
-            Assert.True(monitor.LastSource.Contains(" ActiveProfile=", StringComparison.Ordinal), monitor.LastSource);
+            string source = monitor.LastSource;
+            Report.Add("power.system_bus.source", source);
+            Assert.True(source.StartsWith($"{preferred.Service} {PowerProfiles.ActiveProfile}=", StringComparison.Ordinal),
+                $"Expected {preferred.Service} to return a string {PowerProfiles.ActiveProfile}; observed {source}");
         });
         t.DesktopTest("power/live platform: fake system bus → IPlatform.PowerMode and OnPowerModeChange on the UI thread, deduplicated", () =>
         {

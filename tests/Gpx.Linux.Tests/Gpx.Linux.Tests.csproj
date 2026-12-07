@@ -7,6 +7,7 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="BusFixture/**/*.cs" />
     <Compile Include="../Gpx.Wgpu.Tests/FakeSurface.cs" Link="Wayland/FakeSurface.cs" />
     <Compile Include="../Gpx.Wgpu.Tests/PresentedResize.cs" Link="PresentedResize.cs" />
     <Compile Include="../Gpx.Wgpu.Tests/WgpuChecks.cs" Link="WgpuChecks.cs" />

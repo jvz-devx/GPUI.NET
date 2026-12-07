@@ -376,7 +376,7 @@ static class ImeTests
                 throw new TestSkippedException("no IBus daemon: " + src);
             }
             var ui = new UiQueue();
-            using var bus = DBusConnection.Connect(addr, ui.Post, TimeSpan.FromSeconds(3));
+            using var bus = BusPrerequisites.Connect(addr, "IBus", ui.Post);
             using var engine = IBusEngine.Private(bus, src, ownsBus: false);
             var target = new FakeTarget(); var ctl = new ImeController(target);
             ctl.Attach(engine.CreateContext(0x1234, ctl));

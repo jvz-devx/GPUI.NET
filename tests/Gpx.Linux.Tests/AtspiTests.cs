@@ -755,7 +755,12 @@ static partial class AtspiTests
             try
             {
                 var reply = session.Call(DBusMessage.MethodCall(Atspi.BusName, Atspi.BusPath, Atspi.BusInterface, "GetAddress"), TimeSpan.FromSeconds(5));
-                return reply is [string { Length: > 0 } address] ? address : throw new AssertionException("org.a11y.Bus.GetAddress did not return an address");
+                if (reply is not [string { Length: > 0 } address])
+                    throw new AssertionException("org.a11y.Bus.GetAddress did not return an address");
+                try { BusPrerequisites.ReadUnixSockets(address); }
+                catch (FormatException error)
+                { throw new AssertionException($"org.a11y.Bus.GetAddress returned an invalid D-Bus address: {error.Message}"); }
+                return address;
             }
             catch (DBusErrorException error) when (error.ErrorName == DBusNames.ErrorServiceUnknown)
             { throw new TestSkippedException("no org.a11y.Bus on the session bus: " + error.Message); }
@@ -763,11 +768,11 @@ static partial class AtspiTests
         t.Test(status, () =>
         {
             using var s = ConnectSession();
-            var address = ReadAtspiAddress(s);
+            ReadAtspiAddress(s);
             bool Get(string p) => (bool)((DBusVariant)s.Call(DBusMessage.MethodCall(Atspi.BusName, Atspi.BusPath, Atspi.Properties, "Get", "ss", Atspi.StatusInterface, p))[0]).Innermost();
             Report.Add("atspi.status.is_enabled", Get("IsEnabled"));
             Report.Add("atspi.status.screen_reader_enabled", Get("ScreenReaderEnabled"));
-            Report.Add("atspi.bus_address_scheme", address.Split(':')[0]);
+            Report.Add("atspi.bus_address_scheme", "unix");
         });
         t.Test(registry, () =>
         {
