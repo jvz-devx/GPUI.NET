@@ -320,6 +320,8 @@ public sealed class ShapedLine
 
     readonly float[] _right;
     readonly Cluster[] _clusters;
+    internal long ClusterVisits { get; private set; }
+    internal long PaintGlyphVisits { get; private set; }
     // A cluster's caret edges: its logical start is the left edge in LTR text and the right edge in RTL text.
     readonly record struct Cluster(int Start, int End, float Left, float Right, bool Rtl)
     {
@@ -367,9 +369,35 @@ public sealed class ShapedLine
     /// </summary>
     public float XForIndex(int index)
     {
-        if (_clusters.Length == 0) return Width;
-        foreach (var c in _clusters) if (c.Start >= index) return c.StartX;
-        return _clusters[^1].EndX;
+        int low = 0, high = _clusters.Length;
+        while (low < high)
+        {
+            int mid = low + (high - low) / 2;
+            if (_clusters[mid].Start < index) low = mid + 1; else high = mid;
+        }
+        return CaretAtCluster(low);
+    }
+
+    float CaretAtCluster(int cluster) => cluster < _clusters.Length ? _clusters[cluster].StartX :
+        _clusters.Length == 0 ? Width : _clusters[^1].EndX;
+
+    internal float AdvanceToIndex(int index, ref int cluster)
+    {
+        int previous = cluster;
+        while (cluster < _clusters.Length && _clusters[cluster].Start < index) cluster++;
+        ClusterVisits += cluster - previous + 1;
+        return CaretAtCluster(cluster);
+    }
+
+    int FirstGlyph(int index)
+    {
+        int low = 0, high = Glyphs.Length;
+        while (low < high)
+        {
+            int mid = low + (high - low) / 2;
+            if (Glyphs[mid].Index < index) low = mid + 1; else high = mid;
+        }
+        return low;
     }
 
     /// <summary>UTF-16 index of the glyph cluster under x (visual position), or null when x is outside the line (GPUI: index_for_x).</summary>
@@ -435,9 +463,10 @@ public sealed class ShapedLine
             if (d.Strikethrough is { } st)
                 window.PaintStrikethrough(new Point(x0, baseline - Layout.Ascent * 0.35f), x1 - x0, st, d.Color);
         }
-        foreach (var g in Glyphs)
+        int first = start == 0 ? 0 : FirstGlyph(start), last = end == Length ? Glyphs.Length : FirstGlyph(end);
+        PaintGlyphVisits += last - first;
+        foreach (var g in Glyphs.AsSpan(first, last - first))
         {
-            if (g.Index < start || g.Index >= end) continue;
             var p = new Point(origin.X + g.X - startX, baseline + g.Y);
             if (g.IsEmoji) window.PaintEmoji(p, g.FontId, g.GlyphId, fontSize);
             else window.PaintGlyph(p, g.FontId, g.GlyphId, fontSize, DecorationAt(g.Index, out _, out _).Color);
@@ -585,8 +614,9 @@ public static class LineWrapper
     public static float MinContentWidth(string text, ShapedLine shaped)
     {
         if (text.Length == 0) return 0;
-        var starts = GraphemeStarts(text).ToArray();
-        float best = 0, segStartX = 0, lastNonSpaceRight = 0;
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        int cluster = 0;
+        float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0;
         for (int ci = 0; ci < starts.Length; ci++)
         {
             int idx = starts[ci];
@@ -601,11 +631,11 @@ public static class LineWrapper
                 if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp))
                 {
                     best = MathF.Max(best, lastNonSpaceRight - segStartX);
-                    segStartX = shaped.XForIndex(idx);
+                    segStartX = right;
                     lastNonSpaceRight = segStartX;
                 }
             }
-            float right = next >= text.Length ? shaped.Width : shaped.XForIndex(next);
+            right = next >= text.Length ? shaped.Width : shaped.AdvanceToIndex(next, ref cluster);
             if (!isSpace) lastNonSpaceRight = right;
         }
         return MathF.Max(best, lastNonSpaceRight - segStartX);
@@ -615,7 +645,11 @@ public static class LineWrapper
     public static int[] WrapBoundaries(string text, ShapedLine shaped, float wrapWidth)
     {
         if (text.Length == 0 || shaped.Width <= wrapWidth) return [];
-        var starts = GraphemeStarts(text).ToArray();
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        var positions = new float[starts.Length + 1];
+        int cluster = 0;
+        for (int i = 0; i < starts.Length; i++) positions[i] = shaped.AdvanceToIndex(starts[i], ref cluster);
+        positions[^1] = shaped.Width;
         var result = new List<int>();
         float lineStartX = 0;
         int lineStartCluster = 0;
@@ -623,7 +657,6 @@ public static class LineWrapper
         for (int ci = 0; ci < starts.Length; ci++)
         {
             int idx = starts[ci];
-            int next = ci + 1 < starts.Length ? starts[ci + 1] : text.Length;
             int cp = CodePointAt(text, idx);
             bool isSpace = char.IsWhiteSpace(text[idx]);
             if (ci > lineStartCluster)
@@ -633,13 +666,13 @@ public static class LineWrapper
                 bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
                 if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp)) lastCandidate = ci;
             }
-            float right = next >= text.Length ? shaped.Width : shaped.XForIndex(next);
+            float right = positions[ci + 1];
             if (!isSpace && right - lineStartX > wrapWidth + 0.01f && ci > lineStartCluster)
             {
                 int breakAt = lastCandidate > lineStartCluster ? lastCandidate : ci;
                 result.Add(starts[breakAt]);
                 lineStartCluster = breakAt;
-                lineStartX = shaped.XForIndex(starts[breakAt]);
+                lineStartX = positions[breakAt];
                 lastCandidate = -1;
                 ci = breakAt; // re-scan from the new line start
                 continue;
