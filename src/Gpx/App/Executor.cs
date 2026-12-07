@@ -39,26 +39,52 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope? scope = null)
     {
         scope ??= new SpawnScope(this);
-        var tcs = new TaskCompletionSource<R>(TaskCreationOptions.RunContinuationsAsynchronously);
-        scope.OnCancel(() => tcs.TrySetCanceled());
-        dispatcher.DispatchOnMainThread(() =>
+        var completion = new SpawnCompletion<R>(scope.Token);
+        try
         {
-            if (scope.IsCancelled) return;
-            scope.RunInside(() =>
+            dispatcher.DispatchOnMainThread(() =>
             {
-                Task<R> t;
-                try { t = f(); }
-                catch (Exception e) { tcs.TrySetException(e); return; }
-                t.ContinueWith(static (done, o) =>
+                if (scope.IsCancelled) return;
+                scope.RunInside(() =>
                 {
-                    var s = (TaskCompletionSource<R>)o!;
-                    if (done.IsFaulted) s.TrySetException(done.Exception!.InnerExceptions);
-                    else if (done.IsCanceled) s.TrySetCanceled();
-                    else s.TrySetResult(done.Result);
-                }, tcs, TaskContinuationOptions.ExecuteSynchronously);
+                    try
+                    {
+                        f().ContinueWith(static (done, state) => ((SpawnCompletion<R>)state!).Finish(done), completion,
+                            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    }
+                    catch (Exception error) { if (completion.TryComplete()) completion.TrySetException(error); }
+                });
             });
-        });
-        return tcs.Task;
+        }
+        catch { completion.Unregister(); throw; }
+        return completion.Task;
+    }
+
+    sealed class SpawnCompletion<R> : TaskCompletionSource<R>
+    {
+        readonly CancellationTokenRegistration _registration;
+
+        public SpawnCompletion(CancellationToken token) : base(TaskCreationOptions.RunContinuationsAsynchronously) =>
+            _registration = token.UnsafeRegister(static state => ((SpawnCompletion<R>)state!).TrySetCanceled(), this);
+
+        public bool Unregister() => _registration.Unregister();
+
+        public bool TryComplete()
+        {
+            if (!Unregister()) return false;
+            if (!_registration.Token.IsCancellationRequested) return true;
+            TrySetCanceled();
+            return false;
+        }
+
+        public void Finish(Task<R> done)
+        {
+            var failure = done.Exception;
+            if (!TryComplete()) return;
+            if (failure is not null) TrySetException(failure.InnerExceptions);
+            else if (done.IsCanceled) TrySetCanceled();
+            else TrySetResult(done.Result);
+        }
     }
 
     internal IPlatformDispatcher Dispatcher => dispatcher;
@@ -73,24 +99,14 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 public sealed class SpawnScope : SynchronizationContext
 {
     readonly MainThreadSynchronizationContext _main;
-    List<Action>? _onCancel;
+    readonly CancellationTokenSource _cts = new();
     internal SpawnScope(MainThreadSynchronizationContext main) { _main = main; }
     /// <summary>True once the scope was cancelled.</summary>
-    public bool IsCancelled { get; private set; }
+    public bool IsCancelled => _cts.IsCancellationRequested;
     /// <summary>A token cancelled together with the scope (pass it to awaited APIs to stop background work early).</summary>
-    public CancellationToken Token => (_cts ??= new()).Token;
-    CancellationTokenSource? _cts;
-
-    internal void OnCancel(Action a) { if (IsCancelled) a(); else (_onCancel ??= new()).Add(a); }
+    public CancellationToken Token => _cts.Token;
     /// <summary>Cancels the scope: pending continuations are dropped, spawned tasks complete as cancelled.</summary>
-    public void Cancel()
-    {
-        if (IsCancelled) return;
-        IsCancelled = true;
-        _cts?.Cancel();
-        if (_onCancel is { } l) foreach (var a in l) a();
-        _onCancel = null;
-    }
+    public void Cancel() => _cts.Cancel();
     /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state)
         => _main.Dispatcher.DispatchOnMainThread(() => { if (!IsCancelled) RunInside(() => d(state)); });
