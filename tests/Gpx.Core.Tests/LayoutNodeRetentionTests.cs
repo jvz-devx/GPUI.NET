@@ -46,7 +46,45 @@ static class LayoutNodeRetentionTests
             engine.ComputeLayout(root, AvailableSize.MaxContent, 1);
             Assert.True(engine.LastComputeReused);
         });
+
+        group.Test("oversized pool sheds backing storage after sustained shrink", () =>
+        {
+            var engine = new LayoutEngine();
+            var baseline = GC.GetTotalMemory(forceFullCollection: true);
+            BuildLargeLayout(engine);
+            var high = GC.GetTotalMemory(forceFullCollection: true) - baseline;
+            var peak = engine.PoolStats.Nodes;
+            for (int frame = 0; frame < 10; frame++)
+            {
+                engine.Clear();
+                var root = engine.RequestLayout(new Style(), 16, []);
+                engine.ComputeLayout(root, AvailableSize.MaxContent, 1);
+                if (frame == 0)
+                {
+                    Assert.Equal(peak, engine.PoolStats.Nodes, "a single small frame should not trim the pool");
+                    Assert.True(engine.PoolStats.Caches <= 1, "retired measurement caches should already be gone");
+                }
+                if (frame > 0) Assert.True(engine.LastComputeReused, "small frames should still reuse layout");
+            }
+            var retained = GC.GetTotalMemory(forceFullCollection: true) - baseline;
+            var (nodes, slots, caches) = engine.PoolStats;
+            Console.WriteLine($"layout pool: {peak:N0} peak nodes, {high:N0} B peak; {nodes:N0} nodes, {slots:N0} slots, {caches:N0} caches, {retained:N0} B after shrink");
+            Assert.Equal(20_001, peak);
+            Assert.True(nodes <= 256 && slots <= 256 && caches <= 1 && retained < 512 * 1024,
+                "one-node layouts should retain at most 256 pool slots, one active cache, and 512 KiB managed heap");
+        });
     });
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void BuildLargeLayout(LayoutEngine engine)
+    {
+        var children = new LayoutId[20_000];
+        var style = new Style();
+        for (int index = 0; index < children.Length; index++)
+            children[index] = engine.RequestMeasuredLayout(style, 16, static (_, _) => new Size(1, 1));
+        var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column }, 16, children);
+        engine.ComputeLayout(root, AvailableSize.MaxContent, 1);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference<object>[] AddMeasuredNode(LayoutEngine engine)

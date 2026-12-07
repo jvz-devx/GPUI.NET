@@ -59,9 +59,17 @@ internal sealed partial class LayoutEngine
     }
     readonly record struct CacheKey(float? Kw, float? Kh, AvailableSpace Aw, AvailableSpace Ah, float? Pw, float? Ph, int Ignore);
 
+    static long s_nextOrigin;
+    readonly long _origin = Interlocked.Increment(ref s_nextOrigin);
     readonly List<Node> _nodes = new();
+    readonly Func<LayoutId, int> _activeIndex;
     int _count;
+
+    public LayoutEngine() => _activeIndex = ActiveIndex;
+
     public int NodeCount => _count;
+    internal (int Nodes, int Capacity, int Caches) PoolStats =>
+        (_nodes.Count, _nodes.Capacity, _nodes.Count(static node => node.Cache is not null));
 
     public void Clear()
     {
@@ -71,11 +79,12 @@ internal sealed partial class LayoutEngine
             _lastCount = -1;
         }
         else DiscardNodes(Math.Max(0, _lastCount), _count);
+        ShrinkPool(Math.Max(_count, _lastCount));
         _count = 0; _changed = false; _computes = 0; LastComputeReused = false;
     }
 
-    /// <summary>The style a node was requested with (inspector), or null for an out-of-range id.</summary>
-    public Style? StyleOf(LayoutId id) => id.Value >= 0 && id.Value < _count ? _nodes[id.Value].Style : null;
+    /// <summary>The style a node was requested with (inspector), or null for a foreign or out-of-range ID.</summary>
+    public Style? StyleOf(LayoutId id) => HasLocalOrigin(id) && (uint)id.Value < (uint)_count ? _nodes[id.Value].Style : null;
     /// <summary>Paint-only frames: drops nodes allocated after the layout phase; computes in this frame never reuse or record.</summary>
     public void Truncate(int count)
     {
@@ -94,19 +103,20 @@ internal sealed partial class LayoutEngine
             node.Children = [];
             node.Measure = null;
             node.MeasureKey = null;
+            node.Cache = null;
             node.Sig = default;
         }
     }
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
+        var kids = children.Select(_activeIndex).ToArray();
         var n = Next(out var id);
-        var kids = children.Select(c => c.Value).ToArray();
         var sig = LayoutSig.Of(style);
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, kids, null, measured: false)) _changed = true;
         Reset(n);
         n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = null; n.MeasureKey = null; n.Sig = sig;
-        return new LayoutId(id);
+        return new LayoutId(id, _origin);
     }
 
     public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null)
@@ -116,7 +126,7 @@ internal sealed partial class LayoutEngine
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true)) _changed = true;
         Reset(n);
         n.Style = style; n.Rem = rem; n.Children = []; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
-        return new LayoutId(id);
+        return new LayoutId(id, _origin);
     }
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
@@ -144,13 +154,22 @@ internal sealed partial class LayoutEngine
 
     /// <summary>
     /// Reads bounds for an active node. A <see cref="LayoutId"/> is local to the window and layout pass that created it.
-    /// A valid index cannot distinguish two passes or windows that assigned the same value.
+    /// Origin checks cannot distinguish two passes of the same window that assigned the same index.
     /// </summary>
     public Bounds LayoutBounds(LayoutId id) => ActiveNode(id).Abs;
 
-    Node ActiveNode(LayoutId id) => (uint)id.Value < (uint)_count ? _nodes[id.Value]
-        : throw new ArgumentOutOfRangeException(nameof(id), id.Value,
-            $"LayoutId is outside the active range [0, {_count}) for the current layout pass. Use an ID from this window and layout pass.");
+    bool HasLocalOrigin(LayoutId id) => id.Origin == 0 || id.Origin == _origin;
+
+    int ActiveIndex(LayoutId id)
+    {
+        if (!HasLocalOrigin(id)) throw new ArgumentException("LayoutId belongs to a different window.", nameof(id));
+        if ((uint)id.Value >= (uint)_count)
+            throw new ArgumentOutOfRangeException(nameof(id), id.Value,
+                $"LayoutId is outside the active range [0, {_count}) for the current layout pass. Use an ID from this window and layout pass.");
+        return id.Value;
+    }
+
+    Node ActiveNode(LayoutId id) => _nodes[ActiveIndex(id)];
 
     void ClearCaches(Node n)
     {

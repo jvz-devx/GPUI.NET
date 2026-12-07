@@ -304,4 +304,15 @@ public sealed class GlobalElementId : IEquatable<GlobalElementId>
 }
 
 /// <summary>Handle of a node in the window's layout tree (GPUI: LayoutId).</summary>
-public readonly record struct LayoutId(int Value);
+/// <remarks>Constructing an ID from an integer creates an unbound local index. A window-issued ID retains its origin for
+/// layout lookups; equality still compares index values.</remarks>
+public readonly record struct LayoutId(int Value)
+{
+    internal LayoutId(int value, long origin) : this(value) => Origin = origin;
+    internal long Origin { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(LayoutId other) => Value == other.Value;
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value.GetHashCode();
+}

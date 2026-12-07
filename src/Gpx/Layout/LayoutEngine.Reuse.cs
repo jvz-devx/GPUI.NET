@@ -56,6 +56,9 @@ internal readonly record struct LayoutSig
 
 internal sealed partial class LayoutEngine
 {
+    const int PoolReserve = 256;
+    const int PoolShrinkFrames = 8;
+    int _underusedFrames;
     bool _changed;
     int _computes;
     int _lastCount = -1, _lastRoot = -1;
@@ -72,6 +75,20 @@ internal sealed partial class LayoutEngine
         id = _count++;
         if (id == _nodes.Count) _nodes.Add(new Node());
         return _nodes[id];
+    }
+
+    void ShrinkPool(int retained)
+    {
+        if (_nodes.Capacity <= PoolReserve || retained > _nodes.Capacity / 4)
+        {
+            _underusedFrames = 0;
+            return;
+        }
+        if (++_underusedFrames < PoolShrinkFrames) return;
+        _underusedFrames = 0;
+        int reserve = Math.Max(PoolReserve, retained * 2);
+        if (_nodes.Count > reserve) _nodes.RemoveRange(reserve, _nodes.Count - reserve);
+        _nodes.Capacity = reserve;
     }
 
     static void Reset(Node n)
