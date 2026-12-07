@@ -40,7 +40,7 @@
     <Message Importance="high" Text="wgpu-native $(GpxWgpuTag) for $(_GpxWgpuRid) not present: $(MSBuildProjectName) builds without it (GPX_RENDERER=wgpu unavailable). Run native/wgpu/fetch.sh $(_GpxWgpuRid) to enable." />
   </Target>
 
-  <Target Name="GpxWgpuCheckNative" BeforeTargets="Build;PrepareForPublish" Condition="'$(GpxWgpu)' == 'true'">
+  <Target Name="GpxWgpuCheckNative" BeforeTargets="BeforeBuild;AssignTargetPaths;ResolveAssemblyReferences;GetCopyToOutputDirectoryItems;PrepareForPublish" Condition="'$(GpxWgpu)' == 'true'">
     <Error Condition="!Exists('$(_GpxWgpuShared)')"
            Text="wgpu-native $(GpxWgpuTag) for $(_GpxWgpuRid) not found at $(GpxWgpuLibDir). Run: native/wgpu/fetch.sh $(_GpxWgpuRid)  (or build with -p:GpxWgpu=false)" />
   </Target>
