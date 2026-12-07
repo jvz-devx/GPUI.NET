@@ -289,8 +289,10 @@ public sealed partial class Window
         var app = _core.Root;
         _core.Batch(() =>
         {
+            long? callbackStart = null;
             if (_nextFrameCallbacks.Count > 0)
             {
+                if (InspectorActive) callbackStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 var cbs = _nextFrameCallbacks.ToArray(); _nextFrameCallbacks.Clear();
                 foreach (var cb in cbs)
                 {
@@ -299,6 +301,7 @@ public sealed partial class Window
                 }
             }
             InspectorBeginFrame();
+            if (callbackStart is { } start) _t0 = start;
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             try

@@ -10,6 +10,8 @@ static class NextFrameCloseTests
         using var cx = TestAppContext.New();
         var root = new FnView((_, _, _) => Ui.Div());
         var window = cx.OpenWindow(() => root).Window;
+        var inspector = new RecordingInspector(true);
+        window.Inspector = inspector;
         var platform = cx.PlatformWindow(window);
         var renders = root.Renders;
         var frames = window.FrameCount;
@@ -25,5 +27,6 @@ static class NextFrameCloseTests
         Assert.Equal(renders, root.Renders);
         Assert.Equal(frames, window.FrameCount);
         Assert.Equal(presents, platform.DrawCount);
+        Assert.Equal(0, inspector.Frames.Count);
     });
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Gpx.Headless;
 using Gpx.Testing;
 
@@ -37,6 +38,26 @@ static class InspectorTests
             cx.PlatformWindow(h.Window).SimulateResize(new Size(300, 200), 2);
             cx.RunUntilParked();
             Assert.Equal("Resize (300x200@2)", insp.Frames[^1].Reasons[0].ToString());
+        });
+
+        t.Test("total frame time includes next-frame callbacks", () =>
+        {
+            using var cx = TestAppContext.New();
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var inspector = new RecordingInspector(false);
+            window.Inspector = inspector;
+            cx.Draw(window);
+            var elapsed = TimeSpan.Zero;
+            window.OnNextFrame((_, _) =>
+            {
+                var start = Stopwatch.GetTimestamp();
+                Thread.Sleep(100);
+                elapsed = Stopwatch.GetElapsedTime(start);
+            });
+            cx.Draw(window);
+            Assert.Equal(2, inspector.Frames.Count);
+            var total = inspector.Frames[^1].TotalMs;
+            Assert.True(elapsed > TimeSpan.Zero && total >= elapsed.TotalMilliseconds, $"frame {total:F2} ms, callback {elapsed.TotalMilliseconds:F2} ms");
         });
 
         t.Test("refresh during input is reported as Input with the event type", () =>
