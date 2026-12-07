@@ -211,7 +211,7 @@ internal static class DevLoop
         int apiExit = await CheckPublicApi("api", Path.Combine(Artifacts, "pr-check"));
         if (apiExit != 0) return apiExit;
 
-        foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS" })
+        foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "IBUS_ADDRESS", "IBUS_ADDRESS_FILE" })
             Environment.SetEnvironmentVariable(key, null);
         var required = Suite.ForPullRequest(Host);
         return await RunTests(required, null, false, [], null, false, null, null, required: true);
