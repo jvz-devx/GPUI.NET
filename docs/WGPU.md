@@ -35,8 +35,8 @@ with a stderr line.
 ## 3. Licenses
 wgpu-native is MIT OR Apache-2.0 (texts in `native/wgpu/licenses/`). webgpu.h is BSD-3-Clause. The Rust crates linked into the
 static library are all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, CC0, Unlicense, Unicode-3.0). The per-crate inventory is
-`native/wgpu/LICENSES-inventory.md` (139 crates from the tag's Cargo.lock, a superset of what is linked). THIRD_PARTY_NOTICES.md
-has the section (agent E, from `coord/issues/W-notices-for-E.md`).
+`native/wgpu/LICENSES-inventory.md` (139 crates from the tag's Cargo.lock, a superset of what is linked). See also
+[Third-party notices](../THIRD_PARTY_NOTICES.md).
 
 ## 4. ABI validation
 `native/wgpu/abi_probe.c` prints the size and alignment of about 60 C structs used by the binding, every field offset, and the enum
@@ -70,7 +70,7 @@ so blending runs on sRGB-encoded values exactly like the Metal lane and GPUI. Sh
 borders, CSS-angle gradients, Gaussian shadow, wavy underline, grayscale, rounded sprite edges) is original WGSL with the same formulas
 as A's `native/shaders/gpx.metal`.
 
-Style primitives (coord/issues/B-style-7-8-12.md, W2): **InsetShadow** has its own pipeline (element rrect coverage × (1 − blurred
+**InsetShadow** has its own pipeline (element rrect coverage × (1 − blurred
 hole coverage), the hole uses the same blurred-rrect function as drop shadows). Quad backgrounds go through one WGSL `bg_fill`:
 solid, sRGB gradient, **slash pattern** (≈1 px AA edge), **checkerboard**, **Oklab gradient** (sRGB → linear → Oklab, mix, back; alpha
 linear). **Paths** (PARITY 2.13, same method as A's Metal lane): a pre-pass on the frame's encoder shelf-packs one region per path
@@ -96,9 +96,10 @@ sRGB gradient and logged once.
 (`LastCaptureSource = "swapchain"`). If no surface texture is available (occluded window), it re-renders into a temporary texture
 (`"rerender"`).
 
-**Cleanup:** `Dispose` waits for the GPU, then releases bind groups, buffers, targets, surfaces, the native surface and the atlas, then
-the context reference. The last reference destroys pipelines, layouts, device, adapter and instance. Tests compare wgpu's own registry
-counts (`wgpuGenerateReport`) before and after cycles.
+**Cleanup:** `Dispose` closes admission to new renderer operations. A window renderer releases its swapchain on the window thread.
+Once admitted operations finish, cleanup waits for GPU work and timing callbacks before releasing frame resources and the renderer's
+context reference. A native surface target holds its own reference until disposal. Each context's final release destroys its pipelines,
+layouts, device, adapter and instance. Tests compare wgpu's registry counts (`wgpuGenerateReport`) before and after cycles.
 
 ## 5a. Surface configuration safety (lane WG1, 2026-12-06)
 **Problem.** wgpu-native v29.0.1.1 (and its trunk at the time of writing) handles every surface configuration error with
@@ -115,7 +116,8 @@ outstanding, a GPU wait timeout, and any hal configure error (DXGI 0x887A0022 in
 2. The platform precondition (`IPresentGatedRenderer.PresentPrecondition`, core contract in src/Gpx/Platform/Renderer.cs) → blocked
    with its reason. Windows sets it (`Rendering/PresentGate.cs`: window handle alive, window station visible, Remote Desktop session
    connect state cached 100 ms, `GPX_WINDOWS_FORCE_PRESENT_BLOCK=1` for tests; after a block, one DXGI swap-chain probe at most once per
-   second must pass before the gate opens). macOS and Linux set none (always allowed), as before.
+   second must pass before the gate opens). Wayland requires an open, configured surface with positive logical dimensions.
+   macOS and X11 do not set a platform precondition.
 3. Configure is lazy: Resize only marks the surface for reconfiguration; the configure happens right before the next acquire, after
    `wgpuSurfaceGetCapabilities` (which never aborts) confirmed the chosen format, alpha mode, present mode and usage. If the
    capabilities changed, the configuration is chosen again (`CapsReselections`); if they cannot be met, the frame is blocked.
@@ -124,16 +126,17 @@ outstanding, a GPU wait timeout, and any hal configure error (DXGI 0x887A0022 in
 While blocked, `Draw` still uploads the scene (so `Capture` re-renders it offscreen, `LastCaptureSource = "rerender"`) but neither
 configures nor acquires; on macOS the deferred-present timer keeps retrying. The first acquire after the gate opens reconfigures from
 scratch. A block that lasts `FallbackAfter` (default 3 s, `GPX_WGPU_FALLBACK_AFTER_MS`, `off` disables) raises `FallbackRequested`
-once; WindowsWindow then posts itself a message and swaps in software-gdi outside Draw (`RendererSwitches`, `RendererFallbackReason`),
-followed by a full refresh because the atlas changed. Since lane C2 the window switches back to wgpu once its present gate has stayed
-open for 2 s (doubling after a quick re-fallback, bounded attempts; docs/WINDOWS-BACKEND.md section 6a, Rendering/RendererSwitcher.cs). Device polls (`WgpuContext.PollWait`) are skipped once the device is reported lost.
+once. Windows swaps to software-gdi, X11 and Wayland swap to their software renderers, and macOS installs built-in Metal. The windows
+defer the swap until outside `Draw` and request a full redraw because the atlas changed. Windows tries wgpu again once its present gate
+has stayed open for 2 s, with longer waits after a quick repeat fallback and a limit on attempts. See
+[Windows backend, section 6a](WINDOWS-BACKEND.md). `WgpuContext.PollWait` skips the native device poll after reported device loss.
 Diagnostics: `PresentBlockedReason`, `BlockedFrames`, `Recoveries`, `ConfigureCount`, `FallbackRequests`, `SurfaceLostRecoveries`,
 `SurfaceOutdatedRecoveries`, `PresentErrors`, stderr lines `[gpx] wgpu: presenting blocked (…)` / `presenting resumed after N ms …` /
 `presenting blocked too long (…); fallback requested` (`GPX_QUIET=1` hides them).
 
 **Residual risk (cannot be predicted from managed code):** a hal-level configure failure while the platform precondition says yes
-(a driver that refuses the swap chain without any visible session change), device loss that wgpu has not reported yet (the flag is set
-by the device-lost callback, which fires during a poll), and the `SURFACE_VIEW_FORMATS` downlevel flag when a surface offers only sRGB
+(a driver that refuses the swap chain without any visible session change), device loss that wgpu has not reported yet to the
+device-loss callback, and the `SURFACE_VIEW_FORMATS` downlevel flag when a surface offers only sRGB
 formats. Fixing these needs an error-returning configure in wgpu-native.
 
 **Tests.** `gate/*` (11, portable): a fake surface (tests/Gpx.Wgpu.Tests/FakeSurface.cs) applies wgpu-core's configure rules and records
@@ -165,7 +168,7 @@ reconfigure on recovery at the new size; a window covered by another and uncover
   (`wgpuDevicePoll(wait)`), submits resolve + copy into the slot's mappable buffer, maps it, and completes the frame (0/30 null).
   `GPX_WGPU_TS_RESOLVE=inline` restores the in-frame resolve for experiments. The ring has 8 slots; a frame that finds no free
   slot within 100 ms is reported with `gpu_ms: null`, `gpu_ms_reason: "all timing slots busy (GPU more than 8 frames behind)"`.
-- **GPX_FRAME** (`GPX_TRACE_FRAMES=1`, E's format, coord/issues/E-trace-format.md), printed in submission order once the frame's GPU
+- **GPX_FRAME** (`GPX_TRACE_FRAMES=1`), printed in submission order once the frame's GPU
   time is known: `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","renderer":"wgpu"}`.
   `uptime_ns` = after queue submit (Metal: after commit), `cpu_ms` = Draw start → submit (upload, acquire, encode, submit),
   `interval_ns` = the window screen's `maximumFramesPerSecond` (8,333,333 ns here; offscreen: omitted), `present_call_ns` = when
@@ -190,7 +193,7 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (all
   system-library list that has **not been verified**.
 
 ## 8. DX13 surfaces (app-produced images)
-`WgpuRenderer` implements core's `ISurfaceHost` (B's contract, `coord/issues/B-surface-contract.md`):
+`WgpuRenderer` implements core's [`ISurfaceHost`](../src/Gpx/Platform/Surface.cs):
 - `UploadSurface(id, generation, size, rgba)`: straight-alpha RGBA8 into a host-owned RGBA8Unorm texture (one per id, reused while the
   size is unchanged, recreated on resize). Stale or equal generations are ignored. `DestroySurface(id)` and `Dispose` release it.
 - `SurfaceSprite`: stretched to Bounds with linear filtering, clipped by ContentMask and the rounded-corner SDF, multiplied by Opacity,
@@ -264,11 +267,10 @@ those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --packa
    cycles through the same native resize callback; a real mouse drag-resize is not automated here (it would need TCC permissions).
 4. Paths: stroke joins are square and there is no dash support (B's PathBuilder; same on Metal). Path regions are packed per frame
    with no caching, so a frame with many large paths clears and fills a large MSAA texture (4 × 2 bytes per pixel of region area).
-5. Device loss: the renderer stops drawing, and uploads and draws become no-ops. Recovery needs all renderers on that context disposed
-   (the next renderer creates a fresh context). The window does not recreate it automatically. Since WG1 a window renderer raises
-   `FallbackRequested` on device loss; Windows switches to software-gdi (and, since C2, tries wgpu again once the gate stays open; that gets a
-   new device only when no other renderer still holds the lost context, otherwise the bounded retries end on software-gdi; not run on
-   Windows yet), macOS keeps the stopped renderer (section 5a).
+5. Device loss: the affected renderer stops uploading and drawing, and window renderers request fallback. New renderers acquire a
+   fresh context without waiting for existing renderers or native surface targets to let go. The lost context is torn down when its
+   last holder releases it. Windows can switch back to wgpu on the fresh context once the present gate stays open. See section 5a
+   for fallback behavior on each platform.
 6. Windows: static-link library list unverified. DX12/WARP adapters and Win32Hwnd surfaces are untested by W (agent G runs them).
    Linux: Vulkan (lavapipe) + Xlib/Wayland surfaces untested by W (agent L).
 7. GPU surface producers are wgpu-specific (`WgpuSurfaceTarget`). The portable core contract covers CPU uploads only.
