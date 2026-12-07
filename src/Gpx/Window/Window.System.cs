@@ -56,7 +56,7 @@ public sealed partial class Window
     /// from a mouse-down handler.</summary>
     public void StartWindowMove() => PlatformWindow.StartWindowMove();
     /// <summary>Marks the window's document as edited (macOS: dot in the close button; GPUI: set_window_edited).</summary>
-    public void SetWindowEdited(bool edited) => PlatformWindow.SetEdited(edited);
+    public void SetWindowEdited(bool edited) { _core.CheckThread("Window.SetWindowEdited"); PlatformWindow.SetEdited(edited); }
     /// <summary>Whether the window is marked edited.</summary>
     public bool IsWindowEdited => PlatformWindow.IsEdited;
     /// <summary>The window's light/dark appearance (GPUI: window.appearance()).</summary>

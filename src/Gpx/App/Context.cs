@@ -198,6 +198,7 @@ public sealed class Context<T> : App where T : class
     /// <summary>Calls f when the app quits, while this entity is alive (GPUI: on_app_quit; synchronous in Gpx).</summary>
     public void OnAppQuit(Action<T, App> f)
     {
+        Core.CheckThread(nameof(OnAppQuit));
         var weak = _entity.Downgrade();
         Core.QuitCallbacks.Add(app => { if (weak.Upgrade() is { } e) f(e.Read(app), app); });
     }

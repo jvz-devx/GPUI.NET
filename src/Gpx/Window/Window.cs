@@ -196,13 +196,13 @@ public sealed partial class Window
         _core.WindowTabs.UpdateTabTitle(Id, title);
     }
     /// <summary>Brings the window to front and makes it key (GPUI: activate_window).</summary>
-    public void Activate() => PlatformWindow.Activate();
+    public void Activate() { _core.CheckThread("Window.Activate"); PlatformWindow.Activate(); }
     /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
-    public void Minimize() => PlatformWindow.Minimize();
+    public void Minimize() { _core.CheckThread("Window.Minimize"); PlatformWindow.Minimize(); }
     /// <summary>Zooms (maximizes) the window (GPUI: zoom_window).</summary>
     public void Zoom() => PlatformWindow.Zoom();
     /// <summary>Resizes the content area to contentSize logical px (GPUI: resize).</summary>
-    public void Resize(Size contentSize) => PlatformWindow.Resize(contentSize);
+    public void Resize(Size contentSize) { _core.CheckThread("Window.Resize"); PlatformWindow.Resize(contentSize); }
     /// <summary>Whether the window is the active (key) window (GPUI: is_window_active).</summary>
     public bool IsWindowActive => IsActive;
     /// <summary>Content bounds in logical px, origin at the content top-left (layout space). For the position on screen use <see cref="ScreenBounds"/>.</summary>
