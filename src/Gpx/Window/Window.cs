@@ -736,9 +736,19 @@ public sealed partial class Window
     // ---------------- offsets, masks, styles ----------------
     internal readonly ref struct FrameStackScope<T>(List<T>? stack)
     {
+#if DEBUG
+        readonly int _pushedCount = stack?.Count ?? 0;
+#endif
+
         public void Dispose()
         {
-            if (stack is not null) stack.RemoveAt(stack.Count - 1);
+            if (stack is not null)
+            {
+#if DEBUG
+                System.Diagnostics.Debug.Assert(stack.Count == _pushedCount);
+#endif
+                stack.RemoveAt(stack.Count - 1);
+            }
         }
     }
 
