@@ -19,7 +19,7 @@ internal interface IWindowsPlatformNative
     bool DispatchNextMessage();
     WindowsPumpResult DispatchPendingMessage();
     void PostQuitMessage();
-    void DiscardQuitMessage();
+    bool TryDiscardQuitMessage();
     void PostDispatcherWake(nint window);
 }
 
@@ -97,10 +97,10 @@ public sealed unsafe partial class WindowsPlatform
         }
 
         public void PostQuitMessage() => User32.PostQuitMessage(0);
-        public void DiscardQuitMessage()
+        public bool TryDiscardQuitMessage()
         {
             MSG message;
-            User32.PeekMessageW(&message, 0, WM.QUIT, WM.QUIT, User32.PM_REMOVE);
+            return User32.PeekMessageW(&message, 0, WM.QUIT, WM.QUIT, User32.PM_REMOVE) != 0;
         }
         public void PostDispatcherWake(nint window) => User32.PostMessageW(window, WindowsDispatcher.WM_GPX_DISPATCH, 0, 0);
     }

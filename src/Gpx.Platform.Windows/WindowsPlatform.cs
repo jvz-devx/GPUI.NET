@@ -27,7 +27,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     readonly Dictionary<uint, PlatformMenuItem> _menuItems = new();
     CursorStyle _cursor = CursorStyle.Arrow;
     bool _running, _quitting, _shutdown;
-    bool _oleInitialized, _processingMessages, _postedQuit;
+    bool _oleInitialized, _processingMessages;
 
     /// <summary>Creates the platform on the calling thread, which becomes the UI thread.</summary>
     public WindowsPlatform() : this(GetNative()) { }
@@ -127,7 +127,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
             {
                 _quitting = true;
                 if (!_running) Shutdown();
-                else if (_processingMessages) PostQuitWake();
+                else if (_processingMessages) _native.PostQuitMessage();
                 break;
             }
             dispatched++;
@@ -159,7 +159,12 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
             _oleInitialized = false;
             Release(_native.UninitializeOle, "uninitialize OLE");
         }
-        if (_postedQuit) Release(_native.DiscardQuitMessage, "remove quit message");
+        if (notifyQuit) Release(DiscardQuitMessages, "remove quit messages");
+    }
+
+    void DiscardQuitMessages()
+    {
+        while (_native.TryDiscardQuitMessage()) { }
     }
 
     static void Release(Action release, string operation)
@@ -175,13 +180,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
         if (!_running) { Shutdown(); return; }
         if (_quitting) return;
         _quitting = true;
-        if (_processingMessages) PostQuitWake();
-    }
-
-    void PostQuitWake()
-    {
-        _native.PostQuitMessage();
-        _postedQuit = true;
+        if (_processingMessages) _native.PostQuitMessage();
     }
 
     /// <summary>Shows and foregrounds the first open window. Windows may refuse to move a background process to the foreground, in which case

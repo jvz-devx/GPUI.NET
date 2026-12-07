@@ -21,6 +21,8 @@ static class PlatformShutdownTests
         tests.Test("pump inside Run defers WM_QUIT cleanup to Run", PumpQuitDuringRun);
         tests.Test("sent-message callback leaves the outer receive a quit signal", NestedPumpDuringReceive);
         tests.Test("outer pump stops dispatching after a nested pump sees quit", NestedNonblockingPump);
+        tests.Test("two quits during dispatch do not shut down the next platform", () => DoubleQuitLeavesSuccessorAlive(duringDispatch: true));
+        tests.Test("two quits during launch do not shut down the next platform", () => DoubleQuitLeavesSuccessorAlive(duringDispatch: false));
         tests.Test("throwing timer disposal still clears work and releases both HWNDs and OLE", ThrowingTimerShutdown);
     });
 
@@ -75,12 +77,13 @@ static class PlatformShutdownTests
 
     static void ConstructorFailure()
     {
-        var native = new FakeNative(1) { FailPowerRead = true };
+        var native = new FakeNative(1) { FailPowerRead = true, PendingQuit = true };
         var prior = WindowsPlatform.Current;
         var failure = Assert.Throws<InvalidOperationException>(() => new WindowsPlatform(native));
         Assert.Equal("power read failed", failure.Message);
         AssertReleased(native, [11, 12], 1);
         Assert.True(ReferenceEquals(prior, WindowsPlatform.Current));
+        Assert.True(native.PendingQuit, "constructor failure must not clear a quit it does not own");
     }
 
     static void PartialWindows()
@@ -192,6 +195,50 @@ static class PlatformShutdownTests
         AssertReleased(native, [11, 12], 1);
     }
 
+    static void DoubleQuitLeavesSuccessorAlive(bool duringDispatch)
+    {
+        var native = new FakeNative(1);
+        var platform = new WindowsPlatform(native);
+        int quitCalls = 0, ordinaryMessages = 0;
+        platform.OnQuit(() => quitCalls++);
+
+        void PumpTwice()
+        {
+            native.PendingQuit = true;
+            Assert.Equal(0, platform.PumpMessages());
+            Assert.Equal(2, native.Live.Count);
+            if (duringDispatch) native.ThreadQuits++;
+            else native.PendingQuit = true;
+            native.NextPendingMessage = () => ordinaryMessages++;
+            Assert.Equal(0, platform.PumpMessages());
+        }
+
+        if (duringDispatch)
+        {
+            native.NextMessage = PumpTwice;
+            platform.Run(() => { });
+        }
+        else platform.Run(PumpTwice);
+
+        platform.Quit();
+        Assert.Equal(1, quitCalls);
+        AssertReleased(native, [11, 12], 1);
+        Assert.Equal(duringDispatch ? 1 : 0, native.QuitMessages);
+        Assert.Equal(0, ordinaryMessages, "shutdown must not dispatch ordinary messages");
+
+        var successor = new WindowsPlatform(native);
+        try
+        {
+            successor.PumpMessages();
+            Assert.Equal(2, native.Live.Count, "the next platform consumed a stale WM_QUIT");
+            Assert.Equal(1, native.OleUninitializes);
+            Assert.Equal(1, ordinaryMessages, "shutdown must not remove ordinary messages");
+        }
+        finally { successor.Quit(); }
+        Assert.Equal(2, native.OleUninitializes);
+        Assert.SequenceEqual(new nint[] { 11, 11, 12, 12 }, native.Destroyed.Order());
+    }
+
     static void ThrowingTimerShutdown()
     {
         var native = new FakeNative(1) { PendingQuit = true };
@@ -231,7 +278,7 @@ static class PlatformShutdownTests
         readonly int _owner = Environment.CurrentManagedThreadId;
         public readonly List<nint> Created = [], Destroyed = [];
         public readonly HashSet<nint> Live = [];
-        public int OleInitializes, OleUninitializes, QuitMessages, DispatcherWakes;
+        public int OleInitializes, OleUninitializes, QuitMessages, DispatcherWakes, ThreadQuits;
         public bool FailPowerRead, FailBroadcastCreate;
         public bool PendingQuit;
         public Action? BeforeDestroy;
@@ -281,18 +328,25 @@ static class PlatformShutdownTests
         }
         public WindowsPumpResult DispatchPendingMessage()
         {
-            if (PendingQuit)
+            if (ThreadQuits > 0) { ThreadQuits--; return WindowsPumpResult.Quit; }
+            if (NextPendingMessage is { } dispatch)
             {
-                PendingQuit = false;
-                return WindowsPumpResult.Quit;
+                NextPendingMessage = null;
+                dispatch();
+                return WindowsPumpResult.Dispatched;
             }
-            if (NextPendingMessage is not { } dispatch) return WindowsPumpResult.Empty;
-            NextPendingMessage = null;
-            dispatch();
-            return WindowsPumpResult.Dispatched;
+            if (!PendingQuit) return WindowsPumpResult.Empty;
+            PendingQuit = false;
+            return WindowsPumpResult.Quit;
         }
         public void PostQuitMessage() { QuitMessages++; PendingQuit = true; }
-        public void DiscardQuitMessage() => PendingQuit = false;
+        public bool TryDiscardQuitMessage()
+        {
+            if (ThreadQuits > 0) { ThreadQuits--; return true; }
+            if (!PendingQuit) return false;
+            PendingQuit = false;
+            return true;
+        }
         public void PostDispatcherWake(nint window)
         {
             Assert.True(Live.Contains(window), "dispatcher tried to post to a destroyed HWND");
