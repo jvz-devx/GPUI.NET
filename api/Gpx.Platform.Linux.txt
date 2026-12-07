@@ -403,6 +403,11 @@ Gpx.Platform.Linux.LinuxPlatform
   property public string SessionBusName { get; }
   property public string XInput2UnavailableReason { get; }
   property public uint? ColorScheme { get; }
+Gpx.Platform.Linux.LinuxWindowDiagnostics
+  decl public static class
+  method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.IPlatformWindow window, Gpx.PlatformInput input)
+  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
+  method public static void InsertSyntheticText(Gpx.IPlatformWindow window, string text)
 Gpx.Platform.Linux.Rendering.X11SoftwareRenderer
   decl public sealed class : Gpx.IRenderer, System.IDisposable
   ctor public X11SoftwareRenderer(nint display, nint window, int screen, string reason)
