@@ -85,25 +85,35 @@ impl Render for Counter {
 let counter = cx.new(|_| Counter { count: 0 });
 ```
 
-Gpx:
+Gpx (`Counter.cs` for the [standalone test](#testing)). This version also handles an `Increment` action when the view has focus:
 ```csharp
+using Gpx;
+
+public sealed record Increment : IAction;
+
 public sealed class Counter : IRender<Counter>
 {
     public int Count { get; private set; }
 
     public IIntoElement Render(Window window, Context<Counter> cx) =>
         Ui.Div()
+            .Id("counter").TabIndex(0).KeyContext("Counter")
+            .OnAction(cx.Listener<Increment>((self, _, _, context) => self.Add(context)))
             .Child(Count.ToString())
             .Child(Ui.Div().Id("inc").Child("+")
-                .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self.Count++; cx.Notify(); })));
-}
+                .OnClick(cx.Listener<ClickEvent>((self, _, _, context) => self.Add(context))));
 
-var counter = cx.New<Counter>(c => new Counter());
+    void Add(Context<Counter> cx)
+    {
+        Count++;
+        cx.Notify();
+    }
+}
 ```
 
 - `Context<T>` is an `App` plus the current entity: pass it wherever an `App` is wanted.
 - `cx.Listener<TEvent>(...)` gives the handler `self` (the view) and a `Context<T>`, like GPUI's `cx.listener`.
-- Write the type argument: `cx.New<Counter>(c => ...)`. C# cannot infer `T` from a lambda that takes the context.
+- For a parameterless constructor, use `cx.New(() => new Counter())`. If the lambda takes the context, write the type argument: `cx.New<Counter>(context => ...)`.
 
 ## Shared state and events (multi-window)
 
@@ -230,18 +240,41 @@ draws its own tabs reads `Tabs(window.Id)`, re-renders from `Observe`, and moves
 
 ## Testing
 
-Copy [examples/CounterTests/Program.cs](../examples/CounterTests/Program.cs). The pattern:
+Create a standalone console project to test the `Counter` view above. Start in the GPUI.NET checkout with the pinned SDK on `PATH`:
+
+```sh
+GPX_SOURCE=$(pwd -P)
+cd "$(mktemp -d)"
+cp "$GPX_SOURCE/global.json" .
+dotnet new console -n CounterActionCheck --no-restore
+dotnet add CounterActionCheck reference "$GPX_SOURCE/src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj"
+```
+
+Save the C# view from [Entities and views](#entities-and-views) as `CounterActionCheck/Counter.cs`. Replace `CounterActionCheck/Program.cs` with this headless test. Tab focuses the view so the `Counter` key context receives both Up presses.
 
 ```csharp
-var cx = TestAppContext.New(new Size(360, 240));       // headless app, no AppKit, no GPU
+using Gpx;
+using Gpx.Headless;
+
+using var cx = TestAppContext.New(new Size(360, 240));
 cx.Update(app => app.BindKeys(new KeyBinding("up", new Increment(), "Counter")));
-var window = cx.OpenWindow((w, app) => app.New<Counter>(c => new Counter(w, c)));
-cx.Draw();                                             // one frame, so hitboxes exist
-cx.SimulateKeystrokes("up up");
-Assert.Equal(2, window.Read(cx.App).Count);
+var window = cx.OpenWindow((_, app) => app.New(() => new Counter()));
+cx.Draw();
+cx.SimulateKeystrokes("tab up up");
+int count = window.Read(cx.App).Count;
+if (count != 2)
+    throw new InvalidOperationException($"Expected two increments, got {count}.");
+Console.WriteLine("PASS: pressing Up twice after Tab changed the count to 2");
+```
+
+```sh
+dotnet build CounterActionCheck -warnaserror
+dotnet run --project CounterActionCheck --no-build
 ```
 
 GPUI's `#[gpui::test] fn t(cx: &mut TestAppContext)` maps to this.
+
+Run [examples/CounterTests](../examples/CounterTests) in the repository instead of copying it. That project links example views and the repository's test runner.
 
 From the checkout root on Linux, use the SDK pinned in `global.json` on `PATH`. The `./gx` shell wrapper is macOS-only.
 
