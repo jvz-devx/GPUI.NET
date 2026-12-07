@@ -19,21 +19,6 @@ internal static class AtlasMaintenance
     }
 }
 
-internal sealed class AtlasPressure(long minimumBackoff)
-{
-    long _nextAttempt;
-    long _retiredAtFailure;
-
-    internal long Retired { get; set; }
-    internal bool IsDue(long extent) => extent >= _nextAttempt || Retired != _retiredAtFailure;
-
-    internal void Record(long extent, long retiredBefore)
-    {
-        _retiredAtFailure = Retired;
-        _nextAttempt = Retired != retiredBefore ? 0 : extent + Math.Max(minimumBackoff, extent);
-    }
-}
-
 internal sealed class AtlasTileLease(AtlasTile tile, AtlasRetirements retired, object? payload)
 {
     internal AtlasTile Tile => tile with { Lease = this };
@@ -73,7 +58,14 @@ internal sealed class AtlasRetirements(AtlasResidency? owner)
 
 internal sealed class AtlasResidency
 {
+    const int ManagedHighWaterTiles = 8192, ManagedGrowthTiles = 2048;
+    static readonly Lazy<AtlasCollection> s_managedCollection = new(static () => new(1, 25, 25));
     [ThreadStatic] static int s_buildDepth;
+
+    internal delegate AtlasTile? CommitTile(AtlasKey key, (IntSize Size, byte[] Pixels)? built);
+    internal delegate AtlasTile? CommitBuild(ulong ticket, AtlasKey key, (IntSize Size, byte[] Pixels)? built);
+
+    readonly record struct Reservation(ulong Ticket, TaskCompletionSource<(bool Completed, AtlasTile? Tile)>? Result = null);
 
     sealed class Entry
     {
@@ -84,25 +76,28 @@ internal sealed class AtlasResidency
         internal long Bytes;
     }
 
-    readonly Action<AtlasTile> _release;
+    readonly Action<AtlasTile>? _release;
     readonly Action? _collect;
     readonly AtlasRetirements _retired;
     readonly Dictionary<uint, (AtlasTile Tile, WeakReference<AtlasTileLease> Lease)> _live = new();
     readonly Dictionary<AtlasKey, Entry> _keys = new();
+    readonly Dictionary<AtlasKey, Reservation> _builds = new();
     readonly Dictionary<uint, AtlasKey> _trackedKeys = new();
     readonly LinkedList<AtlasKey> _warm = new();
     readonly Dictionary<AtlasTextureId, int> _warmPages = new();
-    readonly AtlasPressure _tilePressure = new(128);
+    ulong _nextTicket;
     long _warmBytes;
-    bool _reclaiming;
-    internal Action? PressureCollection { get; set; }
+    int _nextManagedExtent;
+    long _managedEmergencyRetry;
+    int _emergencyCollections;
     internal int EntryBudget { get; set; } = 1024;
     internal long ByteBudget { get; set; } = 8 * 1024 * 1024;
     internal int PageBudget { get; set; } = 8;
     internal int LiveCount => _live.Count;
     internal int KeyCount => _keys.Count;
+    internal int EmergencyCollections => Volatile.Read(ref _emergencyCollections);
 
-    internal AtlasResidency(Action<AtlasTile> release, Action? collect = null)
+    internal AtlasResidency(Action<AtlasTile>? release, Action? collect = null)
     {
         _release = release;
         _collect = collect;
@@ -111,11 +106,72 @@ internal sealed class AtlasResidency
 
     internal void CollectFromIdle() => _collect?.Invoke();
 
-    internal static (IntSize Size, byte[] Pixels)? Build(Func<(IntSize Size, byte[] Pixels)?> build)
+    internal AtlasTile? GetOrBuild(object gate, AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build,
+        CommitTile commit, Action? ensureAvailable = null, CommitBuild? commitOutsideGate = null)
     {
-        s_buildDepth++;
-        try { return build(); }
-        finally { s_buildDepth--; }
+        ulong ticket;
+        while (true)
+        {
+            bool canWait = s_buildDepth == 0 && !Monitor.IsEntered(gate);
+            Task<(bool Completed, AtlasTile? Tile)> wait;
+            lock (gate)
+            {
+                ensureAvailable?.Invoke();
+                if (TryGet(key, out var cached)) return cached;
+                if (!_builds.TryGetValue(key, out var pending))
+                {
+                    ticket = ++_nextTicket;
+                    _builds.Add(key, new(ticket));
+                    break;
+                }
+                if (!canWait) throw new InvalidOperationException("An atlas builder cannot wait for another in-flight tile.");
+                if (pending.Result is null)
+                {
+                    pending = pending with { Result = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+                    _builds[key] = pending;
+                }
+                wait = pending.Result.Task;
+            }
+            var result = wait.GetAwaiter().GetResult();
+            if (result.Completed) return result.Tile;
+        }
+
+        try
+        {
+            (IntSize Size, byte[] Pixels)? built;
+            s_buildDepth++;
+            try { built = build(); }
+            finally { s_buildDepth--; }
+            return commitOutsideGate is null
+                ? CompleteBuild(gate, ticket, key, built, commit, ensureAvailable)
+                : commitOutsideGate(ticket, key, built);
+        }
+        catch
+        {
+            lock (gate)
+            {
+                if (_builds.TryGetValue(key, out var pending) && pending.Ticket == ticket)
+                {
+                    _builds.Remove(key);
+                    pending.Result?.TrySetResult((false, null));
+                }
+            }
+            throw;
+        }
+    }
+
+    internal AtlasTile? CompleteBuild(object gate, ulong ticket, AtlasKey key, (IntSize Size, byte[] Pixels)? built,
+        CommitTile commit, Action? ensureAvailable)
+    {
+        lock (gate)
+        {
+            ensureAvailable?.Invoke();
+            if (!_builds.TryGetValue(key, out var pending) || pending.Ticket != ticket) return null;
+            var tile = commit(key, built);
+            _builds.Remove(key);
+            pending.Result?.TrySetResult((true, tile));
+            return tile;
+        }
     }
 
     internal AtlasTile Track(AtlasTile tile, object? payload = null)
@@ -124,6 +180,9 @@ internal sealed class AtlasResidency
         _live.Add(tile.TileId, (tile, new(lease)));
         return lease.Tile;
     }
+
+    internal object? TilePayload(uint id) => _live.TryGetValue(id, out var record) && record.Lease.TryGetTarget(out var lease)
+        ? lease.Payload : null;
 
     internal bool TryGet(in AtlasKey key, out AtlasTile? tile)
     {
@@ -174,7 +233,10 @@ internal sealed class AtlasResidency
     internal void Collect()
     {
         Trim();
+        int previous = LiveCount;
         while (_retired.TryDequeue(out var tile)) Retire(tile);
+        if (previous != LiveCount && _nextManagedExtent != 0)
+            _nextManagedExtent = Math.Min(_nextManagedExtent, NextManagedExtent(LiveCount));
     }
 
     internal void ShedWarm()
@@ -182,49 +244,61 @@ internal sealed class AtlasResidency
         while (_warm.First is { } first) Cool(first.Value, _keys[first.Value]);
     }
 
-    internal bool TrySweepTiles(object gate, bool allowPressure) =>
-        LiveCount >= Math.Max(128, 2L * EntryBudget) && TryReclaim(gate, _tilePressure, LiveCount, allowPressure);
-
-    /// <summary>Temporarily drops the caller's single lock acquisition. Call before reserving any tile or page slot,
-    /// and recheck cache and packing state when this returns true. Never waits for finalizers.</summary>
-    internal bool TryReclaim(object gate, AtlasPressure pressure, long extent, bool allowPressure)
+    // Headless pixels are already GC-accounted. Sustained tile churn can still promote old frame leases;
+    // use a separate high-water backstop with growth hysteresis, never the native page pressure path.
+    internal void RequestManagedCollection()
     {
-        if (!allowPressure || s_buildDepth != 0 || _reclaiming || !pressure.IsDue(extent) ||
-            GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return false;
+        int extent = LiveCount;
+        if (extent < Math.Max(ManagedHighWaterTiles, 2L * EntryBudget) || extent < _nextManagedExtent) return;
+        _nextManagedExtent = NextManagedExtent(extent);
+        s_managedCollection.Value.Notify(overBudget: true);
+    }
 
-        var retiredBefore = pressure.Retired;
-        _reclaiming = true;
-        Monitor.Exit(gate);
-        try
-        {
-            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return true;
-            if (PressureCollection is { } collect) collect();
-            else GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
-        }
-        finally
-        {
-            Monitor.Enter(gate);
-            _reclaiming = false;
-        }
+    static int NextManagedExtent(int extent) => (int)Math.Min(int.MaxValue, (long)extent + ManagedGrowthTiles);
 
+    internal static int ManagedCollectionRequests => s_managedCollection.IsValueCreated ? s_managedCollection.Value.Requests : 0;
+
+    internal void EnsureManagedRoom(long ceiling)
+    {
+        long extent = LiveCount + 1L;
+        if (extent <= ceiling)
+        {
+            _managedEmergencyRetry = 0;
+            return;
+        }
+        if (extent < _managedEmergencyRetry || !EmergencyCollect()) return;
+        _managedEmergencyRetry = LiveCount >= ceiling ? LiveCount + (long)ManagedHighWaterTiles : 0;
+    }
+
+    // At the emergency ceiling only, collect synchronously and reclaim cleared weak references without
+    // waiting for finalizers. A lease that is still live can override the ceiling; don't collect on every such admission.
+    internal bool EmergencyCollect()
+    {
+        if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return false;
+        ShedWarm();
+        Interlocked.Increment(ref _emergencyCollections);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
         Collect();
-        foreach (var (_, record) in _live)
+        foreach (var record in _live.Values)
             if (!record.Lease.TryGetTarget(out _)) Retire(record.Tile);
-        pressure.Record(extent, retiredBefore);
         return true;
     }
 
     void Retire(AtlasTile tile)
     {
         if (!_live.Remove(tile.TileId)) return;
-        _tilePressure.Retired++;
         if (_trackedKeys.Remove(tile.TileId, out var key) && _keys.TryGetValue(key, out var entry) && entry.TileId == tile.TileId)
             _keys.Remove(key);
-        _release(tile);
+        _release?.Invoke(tile);
     }
 
-    internal void Clear()
+
+    internal void Clear() => Clear(cancelBuilds: true);
+
+    void Clear(bool cancelBuilds)
     {
+        foreach (var reservation in _builds.Values) reservation.Result?.TrySetResult((cancelBuilds, null));
+        _builds.Clear();
         _keys.Clear();
         _trackedKeys.Clear();
         _warm.Clear();
@@ -235,7 +309,7 @@ internal sealed class AtlasResidency
     internal void Close()
     {
         _retired.Close();
-        Clear();
+        Clear(cancelBuilds: false);
         _live.Clear();
     }
 

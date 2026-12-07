@@ -22,6 +22,9 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     readonly CreateTexture? _createTexture;
     readonly TextureOperations? _textureOperations;
     readonly AtlasResidency _residency;
+    readonly AtlasResidency.CommitTile _commit;
+    readonly AtlasResidency.CommitBuild _commitOutsideGate;
+    readonly Action _ensureAvailable;
     readonly AtlasPageBudget _pageBudget = new();
     readonly List<Page?>[] _pages = [new(), new()];
     readonly object _lock = new();
@@ -33,7 +36,6 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     /// <summary>Number of GPU texture growths performed (for tests/diagnostics).</summary>
     public int GrowCount { get; private set; }
     internal AtlasResidency Residency => _residency;
-    internal bool IsLockedByCurrentThread => Monitor.IsEntered(_lock);
 
     sealed class Page
     {
@@ -53,6 +55,9 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         _createTexture = createTexture;
         _textureOperations = textureOperations;
         _residency = new(ReleaseTile, Collect);
+        _commit = CommitBuilt;
+        _commitOutsideGate = CommitOutsideGate;
+        _ensureAvailable = EnsureAvailable;
         AtlasMaintenance.Register(this, Collect);
         MaxSize = (int)Math.Min(4096u, Math.Max(1024u, ctx.Limits.MaxTextureDimension2D));
     }
@@ -73,41 +78,35 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     /// <summary>Returns the cached tile for the key, or calls <paramref name="build"/>, packs its pixels (R8 coverage or premultiplied
     /// BGRA8, rows tightly packed) and uploads them. Null when build returns null or an empty size (cached too). Thread-safe.</summary>
-    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build)
+    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
+        _residency.GetOrBuild(_lock, key, build, _commit, _ensureAvailable, _commitOutsideGate);
+
+    void EnsureAvailable() => ObjectDisposedException.ThrowIf(_disposed || _owner.IsDisposed, this);
+
+    AtlasTile? CommitOutsideGate(ulong ticket, AtlasKey key, (IntSize Size, byte[] Pixels)? built)
     {
         using var operation = EnterMutation();
-        bool allowPressure = !Monitor.IsEntered(_lock);
-        lock (_lock)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _residency.Collect();
-            if (_residency.TryGet(key, out var cached)) return cached;
-            if (_residency.TrySweepTiles(_lock, allowPressure))
-            {
-                allowPressure = false;
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_residency.TryGet(key, out cached)) return cached;
-            }
-            var built = AtlasResidency.Build(build);
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (built is { } b && b.Size.Width > 0 && b.Size.Height > 0)
-                return InsertLocked(key.Kind, b.Size, b.Pixels, allowPressure, key);
-            _residency.Remember(key, null, 0);
-            return null;
-        }
+        return _residency.CompleteBuild(_lock, ticket, key, built, _commit, _ensureAvailable);
+    }
+
+    AtlasTile? CommitBuilt(AtlasKey key, (IntSize Size, byte[] Pixels)? built)
+    {
+        _residency.Collect();
+        if (built is { } bitmap && bitmap.Size.Width > 0 && bitmap.Size.Height > 0)
+            return InsertLocked(key.Kind, bitmap.Size, bitmap.Pixels, key);
+        _residency.Remember(key, null, 0);
+        return null;
     }
 
     /// <summary>Uploads pixels as a new, uncached tile (images, tests). Monochrome: A8; Polychrome: premultiplied BGRA8.</summary>
     public AtlasTile Insert(AtlasTextureKind kind, IntSize size, byte[] pixels)
     {
         using var operation = EnterMutation();
-        bool allowPressure = !Monitor.IsEntered(_lock);
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _residency.Collect();
-            if (_residency.TrySweepTiles(_lock, allowPressure)) allowPressure = false;
-            return InsertLocked(kind, size, pixels, allowPressure)!.Value;
+            return InsertLocked(kind, size, pixels);
         }
     }
 
@@ -118,7 +117,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         return operation;
     }
 
-    AtlasTile? InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, bool allowPressure, AtlasKey? key = null)
+    AtlasTile InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, AtlasKey? key = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
@@ -142,12 +141,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         {
             int side = InitialSize;
             while (side < w || side < h) side *= 2;
-            if (_pageBudget.TryMakeRoom(kind, side, _residency, _lock, allowPressure))
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                if (key is { } retryKey && _residency.TryGet(retryKey, out var cached)) return cached;
-                return InsertLocked(kind, size, pixels, false, key);
-            }
+            _pageBudget.MakeRoom(kind, side, _residency, nativePage: true);
             var created = CreatePage(kind, side, new Skyline(side, side));
             index = pages.IndexOf(null);
             if (index < 0) { index = pages.Count; pages.Add(created); }
@@ -195,6 +189,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         if (tex == 0) throw new InvalidOperationException($"atlas texture {side}x{side} allocation failed");
         var view = _textureOperations is { } operations ? operations.CreateView(tex) : wgpuTextureCreateView(tex, null);
         _pageBudget.Add(kind, side);
+        _pageBudget.OnNativePageAdded();
         return new Page { Texture = tex, View = view, Size = side, Packer = packer };
     }
 

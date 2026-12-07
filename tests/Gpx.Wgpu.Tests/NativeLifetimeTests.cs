@@ -16,9 +16,10 @@ static unsafe class NativeLifetimeTests
         group.Test("borrowed atlas rejects writes during deferred GPU cleanup", AtlasShutdown);
         group.Test("closed atlas diagnostics and maintenance do not drain pending retirements", AtlasMaintenanceShutdown);
         group.Test("atlas backing texture admissions bound the sweep peak", AtlasPageAdmissions);
-        group.Test("atlas pressure leaves the lock and backs off with pinned pages", PinnedAtlasPressure);
-        group.Test("atlas pressure rechecks the key before uploading", AtlasPressureRetriesKey);
+        group.Test("atlas pressure backs off with pinned pages", PinnedAtlasPressure);
+        group.Test("atlas admits unrelated keys and shares one in-flight build per key", AtlasPressureRetriesKey);
         group.Test("cleanup waits for an admitted atlas mutation", ActiveAtlasShutdown);
+        group.Test("renderer closes atlas admission before a cold builder returns", ColdBuilderShutdown);
         group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
         group.Test("readback timeout leaves no stack userdata for a late callback", LateReadback);
         group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
@@ -190,51 +191,64 @@ static unsafe class NativeLifetimeTests
         {
             var bytesPerPixel = descriptor->Format == WGPUTextureFormat.R8Unorm ? 1 : 4;
             var bytes = (long)descriptor->Size.Width * descriptor->Size.Height * bytesPerPixel;
-            resident += bytes;
-            peak = Math.Max(peak, resident);
+            long current = Interlocked.Add(ref resident, bytes);
+            peak = Math.Max(peak, current);
             bytesByTexture.Add(++nextTexture, bytes);
             return nextTexture;
         }, new(_ => 0, (_, _, _) => { }, texture =>
         {
             Assert.True(bytesByTexture.Remove(texture, out var bytes));
-            resident -= bytes;
+            Interlocked.Add(ref resident, -bytes);
         }));
         var atlas = renderer.WgpuAtlas;
         var size = new IntSize(1023, 1023);
         var held = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]);
         var pixels = new byte[size.Width * size.Height * 4];
-        for (int index = 0; index < 1000; index++)
-            atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
-        Console.WriteLine($"atlas seam: peak {peak:N0} backing bytes across {nextTexture} texture admissions");
-        Assert.Equal(1001, nextTexture);
-        Assert.True(peak <= 12L * 1024 * 1024 + 512 * 512, $"backing texture peak was {peak:N0} bytes");
+        for (int index = 0; index < 200; index++)
+        {
+            AdmitDroppedPage(atlas, size, pixels);
+            Thread.Sleep(15);
+        }
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref resident) == 512 * 512, TimeSpan.FromSeconds(5)),
+            $"native page worker left {Volatile.Read(ref resident):N0} backing bytes resident");
+        Console.WriteLine($"atlas seam: peak {peak:N0}, tail {Volatile.Read(ref resident):N0} backing bytes across {nextTexture} texture admissions");
+        Assert.Equal(201, nextTexture);
+        Assert.True(peak <= 256L * 1024 * 1024, $"backing texture peak was {peak:N0} bytes");
+        Assert.Equal(0, atlas.Residency.EmergencyCollections);
+        Assert.Equal(1, atlas.TextureCount(AtlasTextureKind.Monochrome));
         GC.KeepAlive(held);
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
         Assert.Equal(0L, resident);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void AdmitDroppedPage(WgpuAtlas atlas, IntSize size, byte[] pixels) => atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
+
     static void PinnedAtlasPressure()
     {
         using var released = new ManualResetEventSlim();
         var context = new WgpuContext(() => { }, released.Set);
-        int nextTexture = 0, attempts = 0;
+        int nextTexture = 0;
         using var renderer = new WgpuRenderer(context, null, (device, descriptor) => ++nextTexture,
             new(_ => 0, (_, _, _) => { }, _ => { }));
         var atlas = renderer.WgpuAtlas;
-        atlas.Residency.PressureCollection = () =>
-        {
-            Assert.False(atlas.IsLockedByCurrentThread, "pressure sweep ran while holding the atlas lock");
-            attempts++;
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
-        };
         var size = new IntSize(1023, 1023);
-        var pixels = new byte[size.Width * size.Height * 4];
+        var pixels = new byte[size.Width * size.Height];
         var pinned = new AtlasTile[24];
+        int collections = GC.CollectionCount(GC.MaxGeneration);
+        long start = Environment.TickCount64;
         for (int index = 0; index < pinned.Length; index++)
-            pinned[index] = atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
-        Assert.Equal(24, atlas.TextureCount(AtlasTextureKind.Polychrome));
-        Assert.True(attempts is >= 1 and <= 2, $"{attempts} forced collections for 20 over-budget pages");
+            pinned[index] = atlas.Insert(AtlasTextureKind.Monochrome, size, pixels);
+        long admissionMilliseconds = Environment.TickCount64 - start;
+        Assert.True(SpinWait.SpinUntil(() => GC.CollectionCount(GC.MaxGeneration) > collections, TimeSpan.FromSeconds(5)),
+            "native page pressure did not request a full collection");
+        Thread.Sleep(350);
+        int sweeps = GC.CollectionCount(GC.MaxGeneration) - collections;
+        Assert.True(sweeps <= 3 + admissionMilliseconds / 50, $"{sweeps} full GC requests with no new pages after the burst");
+        Assert.Equal(0, atlas.Residency.EmergencyCollections);
+        Assert.Equal(24, atlas.TextureCount(AtlasTextureKind.Monochrome));
+        Assert.Equal(pinned.Length, nextTexture);
         GC.KeepAlive(pinned);
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
@@ -253,20 +267,57 @@ static unsafe class NativeLifetimeTests
         var pins = new AtlasTile[4];
         for (int index = 0; index < pins.Length; index++) pins[index] = atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
         var key = AtlasKey.ForImage(42);
-        AtlasTile? concurrent = null;
-        atlas.Residency.PressureCollection = () =>
+        using var entered = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var first = Task.Run(() => atlas.GetOrInsertWith(key, () =>
         {
-            var insert = Task.Run(() => atlas.GetOrInsertWith(key, () => (size, pixels)));
-            Assert.True(insert.Wait(Limit), "another writer could not enter while pressure was running");
-            concurrent = insert.Result;
-        };
-        var result = atlas.GetOrInsertWith(key, () => (size, pixels));
-        Assert.True(result.HasValue && concurrent.HasValue);
-        Assert.Equal(concurrent!.Value.TileId, result!.Value.TileId);
-        Assert.Equal(5, nextTexture);
+            entered.Set();
+            Assert.True(finish.Wait(TimeSpan.FromSeconds(10)));
+            return (size, pixels);
+        }));
+        Task<AtlasTile?>? same = null;
+        try
+        {
+            Assert.True(entered.Wait(Limit));
+            same = Task.Run(() => atlas.GetOrInsertWith(key, () => throw new InvalidOperationException("reserved key rebuilt")));
+            var unrelated = Task.Run(() => atlas.GetOrInsertWith(AtlasKey.ForImage(43), () => (size, pixels)));
+            Assert.True(unrelated.Wait(Limit), "an unrelated key waited for the cold builder");
+            Assert.True(unrelated.Result.HasValue);
+        }
+        finally { finish.Set(); }
+        Assert.True(first.Wait(Limit) && same!.Wait(Limit));
+        Assert.True(first.Result.HasValue && same!.Result.HasValue);
+        Assert.Equal(first.Result!.Value.TileId, same!.Result!.Value.TileId);
+        Assert.Equal(6, nextTexture);
         GC.KeepAlive(pins);
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
+    }
+
+    static void ColdBuilderShutdown()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        int creates = 0;
+        using var renderer = new WgpuRenderer(new WgpuContext(() => { }, released.Set), null,
+            (_, _) => ++creates, new(_ => 0, (_, _, _) => { }, _ => { }));
+        var atlas = renderer.WgpuAtlas;
+        var caller = Task.Run(() => Assert.Throws<ObjectDisposedException>(() => atlas.GetOrInsertWith(AtlasKey.ForImage(9), () =>
+        {
+            entered.Set();
+            Assert.True(finish.Wait(TimeSpan.FromSeconds(10)));
+            return (new IntSize(4, 4), new byte[64]);
+        })));
+        try
+        {
+            Assert.True(entered.Wait(Limit));
+            var close = Task.Run(renderer.Dispose);
+            Assert.True(close.Wait(Limit) && released.Wait(Limit), "cleanup waited for an unadmitted cold builder");
+        }
+        finally { finish.Set(); }
+        Assert.True(caller.Wait(Limit));
+        Assert.Equal(0, creates);
     }
 
     static void ActiveAtlasShutdown()

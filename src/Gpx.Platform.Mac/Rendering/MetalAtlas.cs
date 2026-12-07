@@ -15,6 +15,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
 
     readonly MetalContext _gpu;
     readonly AtlasResidency _residency;
+    readonly AtlasResidency.CommitTile _commit;
     readonly AtlasPageBudget _pageBudget = new();
     readonly List<Page?>[] _pages = [new(), new()];
     readonly object _lock = new();
@@ -31,6 +32,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     {
         _gpu = gpu;
         _residency = new(ReleaseTile, Collect);
+        _commit = CommitBuilt;
         AtlasMaintenance.Register(this, Collect);
     }
 
@@ -45,39 +47,29 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     internal void Collect() { lock (_lock) _residency.Collect(); }
 
     /// <inheritdoc/>
-    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build)
+    public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
+        _residency.GetOrBuild(_lock, key, build, _commit);
+
+    AtlasTile? CommitBuilt(AtlasKey key, (IntSize Size, byte[] Pixels)? built)
     {
-        bool allowPressure = !Monitor.IsEntered(_lock);
-        lock (_lock)
-        {
-            _residency.Collect();
-            if (_residency.TryGet(key, out var cached)) return cached;
-            if (_residency.TrySweepTiles(_lock, allowPressure))
-            {
-                allowPressure = false;
-                if (_residency.TryGet(key, out cached)) return cached;
-            }
-            var built = AtlasResidency.Build(build);
-            if (built is { } b && b.Size.Width > 0 && b.Size.Height > 0)
-                return InsertLocked(key.Kind, b.Size, b.Pixels, allowPressure, key);
-            _residency.Remember(key, null, 0);
-            return null;
-        }
+        _residency.Collect();
+        if (built is { } bitmap && bitmap.Size.Width > 0 && bitmap.Size.Height > 0)
+            return InsertLocked(key.Kind, bitmap.Size, bitmap.Pixels, key);
+        _residency.Remember(key, null, 0);
+        return null;
     }
 
     /// <summary>Uploads pixels as a new tile (not cached by key). For images and tests.</summary>
     public AtlasTile Insert(AtlasTextureKind kind, IntSize size, byte[] pixels)
     {
-        bool allowPressure = !Monitor.IsEntered(_lock);
         lock (_lock)
         {
             _residency.Collect();
-            if (_residency.TrySweepTiles(_lock, allowPressure)) allowPressure = false;
-            return InsertLocked(kind, size, pixels, allowPressure)!.Value;
+            return InsertLocked(kind, size, pixels);
         }
     }
 
-    AtlasTile? InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, bool allowPressure, AtlasKey? key = null)
+    AtlasTile InsertLocked(AtlasTextureKind kind, IntSize size, byte[] pixels, AtlasKey? key = null)
     {
         int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
         int width = size.Width, height = size.Height;
@@ -95,11 +87,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
         {
             int side = TextureSize;
             while (side < width + Gap || side < height + Gap) side *= 2;
-            if (_pageBudget.TryMakeRoom(kind, side, _residency, _lock, allowPressure))
-            {
-                if (key is { } retryKey && _residency.TryGet(retryKey, out var cached)) return cached;
-                return InsertLocked(kind, size, pixels, false, key);
-            }
+            _pageBudget.MakeRoom(kind, side, _residency, nativePage: true);
             var created = new Page(side);
             if (!created.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
             index = pages.IndexOf(null);
@@ -107,6 +95,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
             if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, side, side) < 0)
                 throw new InvalidOperationException("MTLTexture allocation failed");
             _pageBudget.Add(kind, side);
+            _pageBudget.OnNativePageAdded();
             if (index == pages.Count) pages.Add(created);
             else pages[index] = created;
         }
