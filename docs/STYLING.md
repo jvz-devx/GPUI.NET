@@ -85,10 +85,17 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | DX10 | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on B's InspectorNode.Interactivity) | PASS (used by E's DevTools inspector) |
 
 ### Generated surface
-`src/Gpx/Styling/StyledParity.g.cs` holds ~1150 helpers that B's `StyledExtensions` does not have, generated from the upstream
-macro tables (negative margins/insets, 112/128 steps, fractional padding/margin/inset/gap, min/max size, inset auto, extra width
-fractions, border widths). `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 2156 box/border/corner helpers (B's and S's) field
-by field against the upstream value table.
+From the repository root, run `python3 tools/stylegen/generate.py` to regenerate `src/Gpx/Style/Styled.cs` and
+`src/Gpx/Styling/StyledParity.g.cs`. It uses the Python standard library and needs no network or upstream checkout.
+The parity table follows `gpui/src/styled.rs` and `gpui_macros/src/styles.rs` at Zed commit `7c643f45`.
+
+Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
+`base-values.tsv` and `parity-values.tsv` list each scale's method suffixes, C# values and descriptions in emission order.
+In each `.tmpl`, `@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
+
+`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both files against the
+checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 2156 box, border and corner helpers
+field by field. The generator does not read or write those expectations.
 
 ## State precedence (C's Interactivity, mirrors div.rs compute_style)
 

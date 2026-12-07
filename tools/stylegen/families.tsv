@@ -1,0 +1,48 @@
+prefix	label	fields
+P	top padding, right padding, bottom padding, left padding	PaddingTop PaddingRight PaddingBottom PaddingLeft
+Px	left padding, right padding	PaddingLeft PaddingRight
+Py	top padding, bottom padding	PaddingTop PaddingBottom
+Pt	top padding	PaddingTop
+Pr	right padding	PaddingRight
+Pb	bottom padding	PaddingBottom
+Pl	left padding	PaddingLeft
+M	top margin, right margin, bottom margin, left margin	MarginTop MarginRight MarginBottom MarginLeft
+Mx	left margin, right margin	MarginLeft MarginRight
+My	top margin, bottom margin	MarginTop MarginBottom
+Mt	top margin	MarginTop
+Mr	right margin	MarginRight
+Mb	bottom margin	MarginBottom
+Ml	left margin	MarginLeft
+Gap	column gap, row gap	GapX GapY
+GapX	column gap	GapX
+GapY	row gap	GapY
+W	width	Width
+H	height	Height
+Size	width, height	Width Height
+MinW	minimum width	MinWidth
+MinH	minimum height	MinHeight
+MaxW	maximum width	MaxWidth
+MaxH	maximum height	MaxHeight
+Top	top inset	InsetTop
+Right	right inset	InsetRight
+Bottom	bottom inset	InsetBottom
+Left	left inset	InsetLeft
+Inset	top inset, right inset, bottom inset, left inset	InsetTop InsetRight InsetBottom InsetLeft
+Border	top border width, right border width, bottom border width, left border width	BorderTop BorderRight BorderBottom BorderLeft
+BorderT	top border width	BorderTop
+BorderR	right border width	BorderRight
+BorderB	bottom border width	BorderBottom
+BorderL	left border width	BorderLeft
+BorderX	left border width, right border width	BorderLeft BorderRight
+BorderY	top border width, bottom border width	BorderTop BorderBottom
+Rounded		RadiusTopLeft RadiusTopRight RadiusBottomRight RadiusBottomLeft
+RoundedT		RadiusTopLeft RadiusTopRight
+RoundedB		RadiusBottomLeft RadiusBottomRight
+RoundedL		RadiusTopLeft RadiusBottomLeft
+RoundedR		RadiusTopRight RadiusBottomRight
+RoundedTl		RadiusTopLeft
+RoundedTr		RadiusTopRight
+RoundedBl		RadiusBottomLeft
+RoundedBr		RadiusBottomRight
+MinSize	minimum width, minimum height	MinWidth MinHeight
+MaxSize	maximum width, maximum height	MaxWidth MaxHeight
