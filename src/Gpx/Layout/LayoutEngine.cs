@@ -121,6 +121,7 @@ internal sealed partial class LayoutEngine
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
     {
+        var node = ActiveNode(root);
         bool first = _computes == 0;
         if (TryReuse(root, available, scale, out bool isTop)) return;
         if (first)
@@ -128,13 +129,12 @@ internal sealed partial class LayoutEngine
             DiscardNodes(_count, _lastCount);
             _lastCount = -1;
         }
-        ComputeLayoutCore(root, available, scale);
+        ComputeLayoutCore(node, available, scale);
         if (isTop) RecordTop(root, available, scale);
     }
 
-    void ComputeLayoutCore(LayoutId root, AvailableSize available, float scale)
+    void ComputeLayoutCore(Node n, AvailableSize available, float scale)
     {
-        var n = _nodes[root.Value];
         ClearCaches(n);
         float? kw = null, kh = null;
         var size = Compute(n, kw, kh, available.Width, available.Height, available.Width.AsDefinite, available.Height.AsDefinite, perform: true);
@@ -142,7 +142,15 @@ internal sealed partial class LayoutEngine
         Round(n, 0, 0, scale <= 0 ? 1 : scale);
     }
 
-    public Bounds LayoutBounds(LayoutId id) => _nodes[id.Value].Abs;
+    /// <summary>
+    /// Reads bounds for an active node. A <see cref="LayoutId"/> is local to the window and layout pass that created it.
+    /// A valid index cannot distinguish two passes or windows that assigned the same value.
+    /// </summary>
+    public Bounds LayoutBounds(LayoutId id) => ActiveNode(id).Abs;
+
+    Node ActiveNode(LayoutId id) => (uint)id.Value < (uint)_count ? _nodes[id.Value]
+        : throw new ArgumentOutOfRangeException(nameof(id), id.Value,
+            $"LayoutId is outside the active range [0, {_count}) for the current layout pass. Use an ID from this window and layout pass.");
 
     void ClearCaches(Node n)
     {
