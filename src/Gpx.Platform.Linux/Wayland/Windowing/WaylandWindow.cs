@@ -48,7 +48,8 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     int _preferredScale;
     bool _closed, _published, _forceFrame = true, _parentRegistered;
     readonly LinuxRendererSelection.Selection _rendererSelection;
-    IRenderer? _renderer;
+    readonly GatedRendererLifetime _rendering = new();
+    IRenderer? _renderer => _rendering.Current;
     WindowBackgroundAppearance _background;
     Size _restoreSize;
 
@@ -322,15 +323,20 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     {
         try
         {
-            _renderer = _rendererSelection.Create(factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
+            var renderer = _rendererSelection.Create(factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
                 CreateSoftware, out _);
-            if (_renderer is IPresentGatedRenderer gated)
+            _rendering.Replace(renderer);
+            if (renderer is IPresentGatedRenderer gated)
             {
                 gated.PresentPrecondition = PresentPrecondition;
-                gated.FallbackRequested += DeferFallback;
+                _rendering.Watch(_dispatcher.DispatchOnMainThread, CreateSoftware, _ => ForceFrame(), (reason, error) =>
+                {
+                    IsConfigured = false;
+                    LinuxPlatform.ReportException($"Wayland renderer fallback ({reason}); closing window", error);
+                }, Close, fallback => fallback.Resize(BufferGeometry.Pixels, ScaleFactor));
             }
             IsConfigured = true;
-            _renderer.Resize(BufferGeometry.Pixels, ScaleFactor);
+            renderer.Resize(BufferGeometry.Pixels, ScaleFactor);
             return true;
         }
         catch (Exception exception)
@@ -344,23 +350,8 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     IRenderer CreateSoftware(string? reason) => new WaylandSoftwareRenderer(_surface,
         _connection.Globals.Shm ?? throw new InvalidOperationException("The software renderer requires wl_shm."), reason)
         { Opaque = IsOpaque };
-    void DeferFallback(string reason) => _dispatcher.DispatchOnMainThread(() =>
-    {
-        if (_closed || _renderer is not IPresentGatedRenderer) return;
-        var replacement = CreateSoftware(reason);
-        DisposeRenderer();
-        _renderer = replacement;
-        replacement.Resize(BufferGeometry.Pixels, ScaleFactor);
-        ForceFrame();
-    });
     public RgbaImage? CaptureFrame() => _renderer?.Capture();
 
-    void DisposeRenderer()
-    {
-        if (_renderer is IPresentGatedRenderer gated) gated.FallbackRequested -= DeferFallback;
-        _renderer?.Dispose();
-        _renderer = null;
-    }
     public void Close() => Shutdown(notify: true);
     public void Dispose() => Shutdown(notify: false);
     void Shutdown(bool notify)
@@ -386,7 +377,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         }
         _children.CloseAll(child => child.ReleaseTree(true, closed));
         _callback?.Dispose();
-        try { DisposeRenderer(); }
+        try { _rendering.Dispose(); }
         catch (Exception ex) { LinuxPlatform.ReportException("Wayland renderer disposal", ex); }
         _decoration?.MarshalDestroy(ZxdgToplevelDecorationV1Op.Destroy);
         _dialog?.MarshalDestroy(XdgDialogV1Op.Destroy);

@@ -4,6 +4,8 @@
 // polls the same present gate on a timer (outside Draw) and switches back to wgpu once the gate has stayed open for a while
 // (hysteresis), with exponential backoff after a switch-back that did not last and a bounded number of attempts, so a flapping
 // desktop cannot make the window flip between renderers.
+using System.Collections.Concurrent;
+
 namespace Gpx.Platform.Windows.Rendering;
 
 /// <summary>Timing and limits of the automatic switch back to the GPU renderer.</summary>
@@ -151,8 +153,6 @@ internal sealed class SwitchBackPolicy(SwitchBackOptions options)
 /// <summary>What <see cref="RendererSwitcher"/> needs from its window (WindowsWindow, or a fake in tests).</summary>
 internal interface IRendererSwitchHost
 {
-    /// <summary>The window's active renderer.</summary>
-    IRenderer? Renderer { get; set; }
     /// <summary>Why the window is not on the GPU renderer (null when it is).</summary>
     string? FallbackReason { get; set; }
     /// <summary>True while the window is inside its renderer's Draw (renderers are never replaced then).</summary>
@@ -161,6 +161,8 @@ internal interface IRendererSwitchHost
     bool Disposed { get; }
     /// <summary>The CPU renderer for this window.</summary>
     IRenderer CreateSoftware(string reason);
+    /// <summary>Closes the window and notifies its close observers.</summary>
+    void Close();
     /// <summary>The GPU renderer (preflight first), or null with the reason.</summary>
     IRenderer? TryCreateGpu(out string? reason);
     /// <summary>Asks for <see cref="RendererSwitcher.HandleFallbackRequest"/> later, from the message loop (never inside Draw).</summary>
@@ -183,15 +185,16 @@ internal interface IRendererSwitchHost
 internal sealed class RendererSwitcher
 {
     readonly IRendererSwitchHost _host;
+    readonly GatedRendererLifetime _rendering;
     readonly Func<long> _clockMs;
-    string? _pendingFallback;
-    IRenderer? _pendingFrom;
+    readonly ConcurrentQueue<Action> _fallbacks = new();
     long _fellBackAtMs;
 
     /// <summary>A switcher for host; <paramref name="gate"/> is the window's present gate check (null = open).</summary>
-    public RendererSwitcher(IRendererSwitchHost host, Func<string?> gate, SwitchBackOptions options, Func<long>? clockMs = null)
+    public RendererSwitcher(IRendererSwitchHost host, GatedRendererLifetime rendering, Func<string?> gate,
+        SwitchBackOptions options, Func<long>? clockMs = null)
     {
-        _host = host; Gate = gate;
+        _host = host; _rendering = rendering; Gate = gate;
         _clockMs = clockMs ?? (() => Environment.TickCount64);
         Policy = new SwitchBackPolicy(options);
     }
@@ -208,36 +211,41 @@ internal sealed class RendererSwitcher
     public int PollsDeferred { get; private set; }
 
     /// <summary>Wires a freshly created renderer: a gated one gets the present gate and posts its fallback requests.</summary>
-    public void Attach(IRenderer renderer)
+    public void Attach()
     {
-        if (renderer is not IPresentGatedRenderer gated) return;
+        if (_rendering.Current is not IPresentGatedRenderer gated) return;
         gated.PresentPrecondition = Gate;
-        gated.FallbackRequested += why =>
+        _rendering.Watch(PostFallback, why =>
         {
-            if (_pendingFallback is not null) return;
-            _pendingFallback = why;
-            _pendingFrom = renderer;
-            _host.PostFallbackRequest();
-        };
+            var reason = "wgpu presenting stayed blocked: " + why;
+            _host.FallbackReason = reason;
+            return _host.CreateSoftware(reason);
+        }, _ => AfterFallback(), (why, error) =>
+        {
+            _host.FallbackReason ??= "wgpu presenting stayed blocked: " + why;
+            _host.ReportException($"renderer fallback ({why}); closing window", error);
+        }, _host.Close);
     }
 
-    /// <summary>Message loop: replaces a GPU renderer whose presenting stayed blocked with software-gdi, then starts waiting for the
-    /// gate to stay open. Stale requests (from a renderer that is no longer active) are dropped.</summary>
+    void PostFallback(Action transition)
+    {
+        _fallbacks.Enqueue(transition);
+        _host.PostFallbackRequest();
+    }
+
+    /// <summary>Runs a queued fallback from the message loop, deferring it again if a native call reentered Draw.</summary>
     public void HandleFallbackRequest()
     {
-        var why = _pendingFallback; var from = _pendingFrom;
-        _pendingFallback = null; _pendingFrom = null;
-        var current = _host.Renderer;
-        if (why is null || current is null || !ReferenceEquals(current, from) || _host.Disposed) return;
-        if (_host.InDraw) { _pendingFallback = why; _pendingFrom = from; _host.PostFallbackRequest(); return; }
-        var reason = "wgpu presenting stayed blocked: " + why;
-        var software = _host.CreateSoftware(reason);
-        _host.Renderer = software;
-        _host.FallbackReason = reason;
+        if (!_fallbacks.TryDequeue(out var transition) || _host.Disposed) return;
+        if (_host.InDraw) PostFallback(transition);
+        else transition();
+    }
+
+    void AfterFallback()
+    {
         Switches++;
         _fellBackAtMs = _clockMs();
-        _host.Log("renderer switched to software-gdi: " + reason);
-        if (!ReferenceEquals(current, software)) DisposeQuietly(current, "wgpu renderer dispose after fallback");
+        _host.Log("renderer switched to software-gdi: " + _host.FallbackReason);
         _host.AfterSwitch();
         Policy.OnFallback(_fellBackAtMs);
         if (Policy.State == SwitchBackState.Waiting)
@@ -275,23 +283,18 @@ internal sealed class RendererSwitcher
             else _host.Log("staying on software-gdi: " + Policy.LastProblem);
             return;
         }
-        var old = _host.Renderer;
-        if (!ReferenceEquals(old, gpu)) Attach(gpu);
-        _host.Renderer = gpu;
+        var old = _rendering.Current;
+        try { _rendering.Replace(gpu); }
+        catch (Exception error) { _host.ReportException("software-gdi renderer dispose after switch-back", error); }
+        if (!ReferenceEquals(old, gpu)) Attach();
         _host.FallbackReason = null;
         Switches++;
         Policy.OnSwitchedBack(now);
         _host.Log($"renderer switched back to wgpu: the present gate stayed open for {openFor} ms ({now - _fellBackAtMs} ms on software-gdi)");
-        if (old is not null && !ReferenceEquals(old, gpu)) DisposeQuietly(old, "software-gdi renderer dispose after switch-back");
         _host.AfterSwitch();
     }
 
     void StartPolling() { Polling = true; _host.SetPollTimer(Policy.Options.PollInterval); }
     void StopPolling() { if (!Polling) return; Polling = false; _host.SetPollTimer(TimeSpan.Zero); }
 
-    void DisposeQuietly(IRenderer r, string what)
-    {
-        try { r.Dispose(); }
-        catch (Exception e) { _host.ReportException(what, e); }
-    }
 }

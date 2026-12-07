@@ -15,7 +15,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     readonly MacPlatform _platform;
     readonly WindowOptions _options;
     readonly SceneSubmit _submit = new();
-    readonly ExternalRendererLifetime _externalRenderer = new();
+    readonly GatedRendererLifetime _externalRenderer = new();
     readonly MetalContext? _metal;
     MetalSurfaceHost? _surfaces;
     GCHandle _self;
@@ -83,7 +83,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         }
         else
         {
-            _externalRenderer.Watch(action => _platform.Dispatcher.DispatchOnMainThread(() =>
+            WatchExternalFallback(_externalRenderer, action => _platform.Dispatcher.DispatchOnMainThread(() =>
             {
                 if (!_closed && _native != 0) action();
             }), InstallBuiltInMetal, () =>
@@ -94,15 +94,14 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             {
                 _rendererName = "none";
                 MacDiagnostics.ReportException(error);
-                Close();
-            });
+            }, Close);
         }
     }
 
     IRenderer StartExternal(IRendererFactory selected)
     {
         var renderer = selected.CreateForSurface(Surface, DevicePixels, _scale);
-        _externalRenderer.Set(renderer);
+        _externalRenderer.Replace(renderer);
         _rendererName = renderer.Info.Renderer;
         return renderer;
     }
@@ -465,51 +464,14 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         OnClose?.Invoke();
     }
 
-    internal sealed class ExternalRendererLifetime : IDisposable
-    {
-        Action? _unsubscribe;
-        internal IRenderer? Current { get; private set; }
-        internal void Set(IRenderer renderer) => Current = renderer;
-
-        internal void Watch(Action<Action> post, Func<bool> installBuiltIn, Action redraw, Action<Exception> fail)
+    internal static void WatchExternalFallback(GatedRendererLifetime lifetime, Action<Action> post, Func<bool> installBuiltIn,
+        Action redraw, Action<Exception> reportFailure, Action close) =>
+        lifetime.Watch(post, _ =>
         {
-            if (Current is not IPresentGatedRenderer gated) return;
-            var source = Current;
-            int requested = 0;
-            gated.FallbackRequested += DeferFallback;
-            _unsubscribe = () => gated.FallbackRequested -= DeferFallback;
-
-            void DeferFallback(string reason)
-            {
-                if (Interlocked.Exchange(ref requested, 1) != 0) return;
-                post(() =>
-                {
-                    if (!ReferenceEquals(Current, source)) return;
-                    try
-                    {
-                        Dispose();
-                        if (!installBuiltIn()) throw new InvalidOperationException("Built-in Metal renderer is unavailable.");
-                    }
-                    catch (Exception error)
-                    {
-                        fail(new InvalidOperationException($"macOS renderer stopped presenting ({reason}); closing the window.", error));
-                        return;
-                    }
-                    redraw();
-                });
-            }
-        }
-
-        public void Dispose()
-        {
-            var renderer = Current;
-            Current = null;
-            var unsubscribe = _unsubscribe;
-            _unsubscribe = null;
-            try { unsubscribe?.Invoke(); }
-            finally { renderer?.Dispose(); }
-        }
-    }
+            if (!installBuiltIn()) throw new InvalidOperationException("Built-in Metal renderer is unavailable.");
+            return null;
+        }, _ => redraw(), (reason, error) => reportFailure(
+            new InvalidOperationException($"macOS renderer stopped presenting ({reason}); closing the window.", error)), close);
 
     /// <summary>IME edits change the document; ask for a frame so the element repaints.</summary>
     internal void AfterImeEdit() => RequestFrame();

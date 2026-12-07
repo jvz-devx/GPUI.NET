@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Core.Tests" />
     <InternalsVisibleTo Include="Gpx.Input.Tests" />
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
     <InternalsVisibleTo Include="Gpx.Platform.Headless" />
     <InternalsVisibleTo Include="Gpx.Platform.Linux" />
     <InternalsVisibleTo Include="Gpx.Platform.Mac" />

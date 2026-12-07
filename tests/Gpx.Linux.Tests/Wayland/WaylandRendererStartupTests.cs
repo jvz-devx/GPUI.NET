@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Gpx.Headless;
 using Gpx.Linux.Tests.Wayland;
 using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.Wayland.Core;
@@ -10,7 +11,7 @@ namespace Gpx.Linux.Tests;
 
 static class WaylandRendererStartupTests
 {
-    sealed class Factory(string name, bool compatible) : IRendererFactory
+    sealed class Factory(string name, bool compatible, IRenderer? renderer = null) : IRendererFactory
     {
         public string Name => name;
         public int Attempts { get; private set; }
@@ -18,9 +19,24 @@ static class WaylandRendererStartupTests
         public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
         {
             Attempts++;
-            throw new InvalidOperationException("Test Wayland renderer startup failure");
+            return renderer ?? throw new InvalidOperationException("Test Wayland renderer startup failure");
         }
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
+    }
+
+    sealed class GatedRenderer : IRenderer, IPresentGatedRenderer
+    {
+        public int Disposals { get; private set; }
+        public RendererInfo Info => new("fake", "None", "", "Unknown", false, "");
+        public IPlatformAtlas Atlas { get; } = new HeadlessAtlas();
+        public Func<string?>? PresentPrecondition { get; set; }
+        public string? PresentBlockedReason => "test device loss";
+        public event Action<string>? FallbackRequested;
+        public void Resize(IntSize devicePixels, float scaleFactor) { }
+        public RgbaImage? Capture() => null;
+        public void Draw(Scene scene) => RequestFallback();
+        public void RequestFallback() => FallbackRequested?.Invoke(PresentBlockedReason!);
+        public void Dispose() => Disposals++;
     }
 
     public static void Register(TestRegistry tests) => tests.Group("wayland-renderer-startup", group =>
@@ -48,7 +64,57 @@ static class WaylandRendererStartupTests
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFactory();
         });
+        group.Test("r5-arch-3: missing SHM during deferred fallback closes once", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            CheckFailingFallback();
+        });
     });
+
+    [SupportedOSPlatform("linux")]
+    static void CheckFailingFallback()
+    {
+        var renderer = new GatedRenderer();
+        var factory = new Factory("wayland-test-gated", compatible: true, renderer);
+        Renderers.Register(factory);
+        WithPlatform(factory.Name, (server, connection, platform) =>
+        {
+            var window = (WaylandWindow)platform.OpenWindow(new());
+            var surface = window.WlSurfaceHandle;
+            int closes = 0;
+            window.OnClose = () => closes++;
+            Assert.True(connection.Roundtrip() >= 0);
+            WaylandWindowTests.Configure(server, window, 8, 8);
+            Assert.True(connection.Roundtrip() >= 0);
+            Assert.True(window.IsConfigured);
+
+            var previous = Console.Error;
+            using var errors = new StringWriter();
+            try
+            {
+                Console.SetError(errors);
+                renderer.RequestFallback();
+                renderer.RequestFallback();
+                Assert.Equal(0, renderer.Disposals);
+                Assert.Equal(0, closes);
+                var dispatcher = (LinuxDispatcher)platform.Dispatcher;
+                dispatcher.Drain();
+                renderer.RequestFallback();
+                dispatcher.Drain();
+            }
+            finally { Console.SetError(previous); }
+
+            Assert.Equal(1, closes, errors.ToString());
+            Assert.Equal(1, renderer.Disposals);
+            Assert.True(window.Disposed);
+            Assert.False(Assert.NotNull(platform.Wayland).IsSurfaceAlive(surface));
+            Assert.True(platform.LastOpenedPlatformWindow is null);
+            Assert.True(errors.ToString().Contains("test device loss", StringComparison.Ordinal), errors.ToString());
+            Assert.True(errors.ToString().Contains("requires wl_shm", StringComparison.Ordinal), errors.ToString());
+            window.Close();
+            Assert.Equal(1, closes);
+        }, advertiseShm: false);
+    }
 
     [SupportedOSPlatform("linux")]
     static void Reject<TException>(string renderer, string message) where TException : Exception
@@ -95,7 +161,7 @@ static class WaylandRendererStartupTests
     }
 
     [SupportedOSPlatform("linux")]
-    static void WithPlatform(string renderer, Action<MockWaylandServer, WaylandConnection, LinuxPlatform> test)
+    static void WithPlatform(string renderer, Action<MockWaylandServer, WaylandConnection, LinuxPlatform> test, bool advertiseShm = true)
     {
         string? previous = Environment.GetEnvironmentVariable("GPX_RENDERER");
         var previousSink = WaylandDispatch.OnException;
@@ -103,7 +169,7 @@ static class WaylandRendererStartupTests
         int handles = WaylandDispatch.ActiveHandleCount;
         using var server = new MockWaylandServer();
         server.AddGlobal("wl_compositor", 6);
-        server.AddGlobal("wl_shm", 1);
+        if (advertiseShm) server.AddGlobal("wl_shm", 1);
         server.AddGlobal("xdg_wm_base", 6);
         server.Start();
         try

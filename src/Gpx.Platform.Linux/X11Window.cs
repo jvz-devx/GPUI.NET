@@ -20,7 +20,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     readonly ClickCounter _clicks = new();
     readonly HashSet<uint> _downKeys = [];
     readonly Stopwatch _clock = Stopwatch.StartNew();
-    RendererLifetime? _rendering;
+    GatedRendererLifetime? _rendering;
     IRenderer? _renderer => _rendering?.Current;
     IPlatformInputHandler? _inputHandler;
     int _devW, _devH;
@@ -205,7 +205,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
             CreateSoftware, out var fallbackReason);
         RendererFallbackReason = fallbackReason;
-        _rendering = new RendererLifetime(renderer, _p.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
+        _rendering = StartRendererLifetime(renderer, _p.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
         {
             RendererFallbackReason = reason;
             ForceFrame = true;
@@ -214,56 +214,18 @@ public sealed unsafe class X11Window : IPlatformWindow
         {
             RendererFallbackReason = reason;
             LinuxPlatform.ReportException("renderer fallback; closing X11 window", error);
-            Close();
-        });
+        }, Close);
     }
 
     IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason);
 
-    internal sealed class RendererLifetime : IDisposable
+    internal static GatedRendererLifetime StartRendererLifetime(IRenderer renderer, Action<Action> post,
+        Func<string, IRenderer> createSoftware, Action<string> redraw, Action<string, Exception> reportFailure, Action close)
     {
-        Action? _unsubscribe;
-        internal IRenderer? Current { get; private set; }
-
-        internal RendererLifetime(IRenderer renderer, Action<Action> post, Func<string, IRenderer> createSoftware,
-            Action<string> redraw, Action<string, Exception> fail)
-        {
-            Current = renderer;
-            if (renderer is not IPresentGatedRenderer gated) return;
-            int requested = 0;
-            gated.FallbackRequested += DeferFallback;
-            _unsubscribe = () => gated.FallbackRequested -= DeferFallback;
-
-            void DeferFallback(string reason)
-            {
-                if (Interlocked.Exchange(ref requested, 1) != 0) return;
-                post(() =>
-                {
-                    if (!ReferenceEquals(Current, renderer)) return;
-                    try
-                    {
-                        Dispose();
-                        Current = createSoftware(reason);
-                    }
-                    catch (Exception error)
-                    {
-                        fail(reason, error);
-                        return;
-                    }
-                    redraw(reason);
-                });
-            }
-        }
-
-        public void Dispose()
-        {
-            var renderer = Current;
-            Current = null;
-            var unsubscribe = _unsubscribe;
-            _unsubscribe = null;
-            try { unsubscribe?.Invoke(); }
-            finally { renderer?.Dispose(); }
-        }
+        var lifetime = new GatedRendererLifetime();
+        lifetime.Replace(renderer);
+        lifetime.Watch(post, createSoftware, redraw, reportFailure, close);
+        return lifetime;
     }
 
     /// <summary>Short renderer name from <see cref="RendererInfo"/> ("wgpu", "software"), or "none" after Dispose.</summary>

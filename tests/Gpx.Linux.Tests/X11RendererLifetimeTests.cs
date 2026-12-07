@@ -15,13 +15,13 @@ static class X11RendererLifetimeTests
             var software = new FakeRenderer();
             var queued = new Queue<Action>();
             int creates = 0, redraws = 0;
-            using var lifetime = new X11Window.RendererLifetime(source, queued.Enqueue, reason =>
+            using var lifetime = X11Window.StartRendererLifetime(source, queued.Enqueue, reason =>
             {
                 Assert.Equal("device lost", reason);
                 Assert.Equal(1, source.Disposals);
                 creates++;
                 return software;
-            }, _ => redraws++, (_, error) => throw error);
+            }, _ => redraws++, (_, error) => throw error, () => throw new Exception("unexpected close"));
 
             lifetime.Current!.Draw(new Scene());
             Assert.Equal(0, source.Disposals);
@@ -38,25 +38,30 @@ static class X11RendererLifetimeTests
             Assert.Equal(software, lifetime.Current);
         });
 
-        tests.Test("r4-plat: X11 ignores fallback after disposal and reports replacement failure", () =>
+        tests.Test("r5-arch-3: X11 ignores stale fallback and closes once on replacement failure", () =>
         {
             foreach (bool disposedBeforeDispatch in new[] { true, false })
             {
                 var source = new FakeRenderer();
                 var queued = new Queue<Action>();
-                int failures = 0;
-                using var lifetime = new X11Window.RendererLifetime(source, queued.Enqueue,
+                int failures = 0, closes = 0;
+                using var lifetime = X11Window.StartRendererLifetime(source, queued.Enqueue,
                     _ => throw new InvalidOperationException("no X11 GC"), _ => throw new Exception("unexpected redraw"),
                     (reason, error) =>
                     {
                         Assert.Equal("device lost", reason);
                         Assert.Equal("no X11 GC", error.Message);
                         failures++;
-                    });
+                    }, () => closes++);
                 source.Draw(new Scene());
                 if (disposedBeforeDispatch) lifetime.Dispose();
-                queued.Dequeue()();
+                var transition = queued.Dequeue();
+                transition();
+                transition();
+                source.RaiseFallback();
+                Assert.Equal(0, queued.Count);
                 Assert.Equal(disposedBeforeDispatch ? 0 : 1, failures);
+                Assert.Equal(disposedBeforeDispatch ? 0 : 1, closes);
                 Assert.Equal(1, source.Disposals);
                 Assert.Null(lifetime.Current);
             }

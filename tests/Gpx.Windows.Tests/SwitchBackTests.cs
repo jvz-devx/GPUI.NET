@@ -43,17 +43,26 @@ static class SwitchBackTests
         public void Dispose() => Disposed = true;
     }
 
-    sealed class FakeHost : IRendererSwitchHost
+    sealed class FakeHost(GatedRendererLifetime rendering) : IRendererSwitchHost
     {
-        public IRenderer? Renderer { get; set; }
+        public IRenderer? Renderer => rendering.Current;
         public string? FallbackReason { get; set; }
         public bool InDraw { get; set; }
         public bool Disposed { get; set; }
         public int Posted, AfterSwitches, GpuCreates, FailGpuCreates;
+        public int Closes;
+        public bool FailSoftwareCreate;
         public TimeSpan Timer = TimeSpan.Zero;
         public readonly List<string> Log = [];
         public readonly List<FakeGpu> Gpus = [];
-        public IRenderer CreateSoftware(string reason) => new FakeSoftware(reason);
+        public IRenderer CreateSoftware(string reason) => FailSoftwareCreate
+            ? throw new InvalidOperationException("no GDI renderer") : new FakeSoftware(reason);
+        public void Close()
+        {
+            Closes++;
+            Disposed = true;
+            rendering.Dispose();
+        }
         public IRenderer? TryCreateGpu(out string? reason)
         {
             GpuCreates++;
@@ -76,17 +85,19 @@ static class SwitchBackTests
         public int? Session = 0;                 // WTS connect state: 0 active, 4 disconnected
         public string? ProbeProblem;             // non-null: the DXGI probe still fails
         public int Probes;
-        public readonly FakeHost Host = new();
+        public readonly FakeHost Host;
         public readonly WindowsPresentGate Gate;
         public readonly RendererSwitcher Switcher;
 
         public Sim(SwitchBackOptions? options = null)
         {
             Gate = new WindowsPresentGate(() => new WindowsPresentFacts(true, true, Session, null), () => { Probes++; return ProbeProblem; }, () => Now);
-            Switcher = new RendererSwitcher(Host, Gate.Check, options ?? new SwitchBackOptions(), () => Now);
+            var rendering = new GatedRendererLifetime();
+            Host = new FakeHost(rendering);
+            Switcher = new RendererSwitcher(Host, rendering, Gate.Check, options ?? new SwitchBackOptions(), () => Now);
             var gpu = new FakeGpu(); Host.Gpus.Add(gpu);
-            Host.Renderer = gpu;
-            Switcher.Attach(gpu);
+            rendering.Replace(gpu);
+            Switcher.Attach();
         }
 
         public FakeGpu Gpu => (FakeGpu)Host.Renderer!;
@@ -135,6 +146,28 @@ static class SwitchBackTests
     {
         t.Group("portable/switch-back", t =>
         {
+            t.Test("r5-arch-3: throwing software fallback closes once without switch-back", () =>
+            {
+                var sim = new Sim();
+                var renderer = sim.Gpu;
+                sim.Host.FailSoftwareCreate = true;
+                renderer.Raise("test device loss");
+                renderer.Raise("test device loss");
+                Assert.False(renderer.Disposed);
+                Assert.Equal(0, sim.Host.Closes);
+                sim.Switcher.HandleFallbackRequest();
+                renderer.Raise("test device loss");
+                sim.Switcher.HandleFallbackRequest();
+
+                Assert.Equal(1, sim.Host.Closes);
+                Assert.True(renderer.Disposed);
+                Assert.Null(sim.Host.Renderer);
+                Assert.Equal(0, sim.Switcher.Switches);
+                Assert.False(sim.Switcher.Polling);
+                Assert.True(sim.Host.FallbackReason?.Contains("test device loss", StringComparison.Ordinal) == true);
+                Assert.True(sim.Host.Log.Any(line => line.Contains("no GDI renderer", StringComparison.Ordinal)));
+            });
+
             t.Test("RDP disconnect then reconnect: fallback posted from Draw, waits while disconnected, switches back after 2 s of open gate; switches count both ways", () =>
             {
                 var s = new Sim();
@@ -277,11 +310,11 @@ static class SwitchBackTests
                 Assert.Equal(switches, s.Switcher.Switches);
                 var g = s.Gpu;
                 g.Raise("blocked"); g.Raise("blocked again");
-                Assert.Equal(3, s.Host.Posted, "fallback + stale request + one post for the two raises (one pending request at a time)");
+                Assert.Equal(2, s.Host.Posted, "one post per active renderer; none from the retired renderer");
                 s.Host.InDraw = true;
                 s.Switcher.HandleFallbackRequest();   // handled while drawing: re-posted
                 s.Host.InDraw = false;
-                Assert.Equal(4, s.Host.Posted);
+                Assert.Equal(3, s.Host.Posted);
                 Assert.Equal("wgpu", s.Name);
                 s.Switcher.HandleFallbackRequest();
                 Assert.Equal("software-gdi", s.Name);

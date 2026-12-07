@@ -58,28 +58,32 @@ static class PlatformRendererContractTests
             }
         });
 
-        tests.Test("r4-plat: Mac device loss defers one Metal switch or reports terminal failure", () =>
+        tests.Test("r5-arch-3: Mac device loss defers one Metal switch or closes once", () =>
         {
-            foreach (bool metalAvailable in new[] { true, false })
+            foreach (string outcome in new[] { "installed", "unavailable", "throws" })
             {
-                using var lifetime = new MacWindow.ExternalRendererLifetime();
+                bool metalAvailable = outcome == "installed";
+                using var lifetime = new GatedRendererLifetime();
                 var fake = new FakeRenderer("device-lost");
-                lifetime.Set(fake);
+                lifetime.Replace(fake);
                 var queued = new Queue<Action>();
-                int switches = 0, frames = 0, failures = 0;
-                lifetime.Watch(queued.Enqueue, () =>
+                int switches = 0, frames = 0, failures = 0, closes = 0;
+                MacWindow.WatchExternalFallback(lifetime, queued.Enqueue, () =>
                 {
                     Assert.Equal(1, fake.Disposals);
                     switches++;
+                    if (outcome == "throws") throw new InvalidOperationException("Metal failed to attach");
                     return metalAvailable;
                 }, () => frames++, error =>
                 {
                     Assert.True(error.Message.Contains("device lost", StringComparison.Ordinal));
                     Assert.True(error.Message.Contains("closing the window", StringComparison.Ordinal));
+                    if (outcome == "throws") Assert.Equal("Metal failed to attach", error.InnerException?.Message);
                     failures++;
-                });
+                }, () => closes++);
                 lifetime.Current!.Draw(new Scene());
                 Assert.Equal(0, fake.Disposals);
+                Assert.Equal(0, closes);
                 Assert.Equal(1, queued.Count);
                 var transition = queued.Dequeue();
                 transition();
@@ -89,22 +93,22 @@ static class PlatformRendererContractTests
                 Assert.Equal(1, switches);
                 Assert.Equal(metalAvailable ? 1 : 0, frames);
                 Assert.Equal(metalAvailable ? 0 : 1, failures);
+                Assert.Equal(metalAvailable ? 0 : 1, closes);
                 Assert.Null(lifetime.Current);
             }
         });
 
         tests.Test("r4-plat: Mac ignores queued device loss from a renderer no longer current", () =>
         {
-            using var lifetime = new MacWindow.ExternalRendererLifetime();
+            using var lifetime = new GatedRendererLifetime();
             var source = new FakeRenderer("old");
             var replacement = new FakeRenderer("new");
             var queued = new Queue<Action>();
-            lifetime.Set(source);
-            lifetime.Watch(queued.Enqueue, () => throw new Exception("stale renderer switched the window"),
-                () => throw new Exception("unexpected redraw"), error => throw error);
+            lifetime.Replace(source);
+            MacWindow.WatchExternalFallback(lifetime, queued.Enqueue, () => throw new Exception("stale renderer switched the window"),
+                () => throw new Exception("unexpected redraw"), error => throw error, () => throw new Exception("unexpected close"));
             source.Draw(new Scene());
-            lifetime.Dispose();
-            lifetime.Set(replacement);
+            lifetime.Replace(replacement);
             queued.Dequeue()();
             Assert.Equal(1, source.Disposals);
             Assert.Equal(0, replacement.Disposals);

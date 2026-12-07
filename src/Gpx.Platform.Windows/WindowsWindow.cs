@@ -20,7 +20,8 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     readonly WindowOptions _options;
     nint _hwnd;
     nint _menu;
-    IRenderer? _renderer;
+    readonly GatedRendererLifetime _rendering = new();
+    IRenderer? _renderer => _rendering.Current;
     uint _dpi = 96;
     bool _active, _disposed, _closed;
     Point _mouse;
@@ -95,20 +96,21 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         // Lane W2: the preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
         // (Rendering/RendererSelection.cs). A predicted failure falls back to software-gdi with the reason.
         var choice = RendererSelection.Choice(Renderers.EnvironmentOverride, _options.Renderer);
-        _renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
+        var renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
             () => (Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(Surface, DevicePixelSize, ScaleFactor),
             reason => new SoftwareGdiRenderer(_hwnd, reason), out var fallbackReason);
+        _rendering.Replace(renderer);
         RendererFallbackReason = fallbackReason;
-        if (_renderer is IPresentGatedRenderer)
+        if (renderer is IPresentGatedRenderer)
         {
             // Lane WG1: every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
             // this window to software-gdi (posted, so the renderer is never disposed inside its own Draw). Lane C2: once the gate stays
             // open again (RDP reconnect), the window switches back to wgpu (Rendering/RendererSwitcher.cs).
             _rendererChoice = choice;
             PresentGate = WindowsPresentGate.ForWindow(_hwnd);
-            Switcher = new RendererSwitcher(new SwitchHost(this), PresentGate.Check, SwitchBackOptions.FromEnvironment());
-            Switcher.Attach(_renderer);
+            Switcher = new RendererSwitcher(new SwitchHost(this), _rendering, PresentGate.Check, SwitchBackOptions.FromEnvironment());
+            Switcher.Attach();
         }
     }
 
@@ -128,11 +130,11 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     /// <summary>Lane C2: the window side of <see cref="RendererSwitcher"/>.</summary>
     sealed class SwitchHost(WindowsWindow w) : IRendererSwitchHost
     {
-        public IRenderer? Renderer { get => w._renderer; set => w._renderer = value; }
         public string? FallbackReason { get => w.RendererFallbackReason; set => w.RendererFallbackReason = value; }
         public bool InDraw => w._inDraw;
         public bool Disposed => w._disposed || w._closed;
         public IRenderer CreateSoftware(string reason) => new SoftwareGdiRenderer(w._hwnd, reason);
+        public void Close() => w.Close();
         public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.Find("wgpu"),
             () => (w.Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(w.Surface, w.DevicePixelSize, w.ScaleFactor),
@@ -403,12 +405,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         return HandleInputMessage(msg, wParam, lParam, out result);
     }
 
-    void ReleaseRenderer()
-    {
-        var r = _renderer;
-        _renderer = null;
-        r?.Dispose();
-    }
+    void ReleaseRenderer() => _rendering.Dispose();
 
     /// <summary>Destroys the HWND if it still exists and releases the renderer. Idempotent.</summary>
     public void Dispose()
