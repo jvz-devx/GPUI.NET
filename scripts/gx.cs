@@ -14,7 +14,9 @@ internal static class DevLoop
     const string WgpuTag = "v29.0.1.1";
     const string WindowsWgpuHash = "7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132";
     static readonly string Root = Directory.GetCurrentDirectory();
+    static readonly string Artifacts = Path.GetFullPath(Environment.GetEnvironmentVariable("GPX_ARTIFACTS_PATH") ?? "artifacts");
     static readonly string Rid = RuntimeInformation.RuntimeIdentifier;
+    static string Host => OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsWindows() ? "windows" : "linux";
     static readonly string Dotnet = Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
         OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
     static readonly string[] BuildFlags = ["-m:4", "-nodeReuse:false", "-p:UseSharedCompilation=false", "--nologo"];
@@ -27,12 +29,12 @@ internal static class DevLoop
             string command = args.FirstOrDefault() ?? "help";
             if (command is "help" or "--help" or "-h")
             {
-                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | test [--suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]");
+                Console.WriteLine("gx bootstrap [--no-wgpu] | doctor | build [--no-incremental] | test [--group portable|desktop|soak | --suite NAME] [--only FILE | --filter TEXT] [--list] [--results DIR]\ngx test --list-suites [--group GROUP] [--host linux|windows|macos]");
                 return 0;
             }
             if (command is not ("doctor" or "bootstrap" or "build" or "test")) throw new ArgumentException($"Unknown command '{command}'.");
-            string? suite = null, only = null, filter = null, results = null;
-            bool list = false, skipWgpu = false, rebuild = false;
+            string? suite = null, group = null, host = null, only = null, filter = null, results = null;
+            bool list = false, listSuites = false, skipWgpu = false, rebuild = false;
             var seen = new HashSet<string>();
             for (int i = 1; i < args.Length; i++)
             {
@@ -42,6 +44,9 @@ internal static class DevLoop
                 switch (command, args[i])
                 {
                     case ("test", "--suite"): suite = Value(); break;
+                    case ("test", "--group"): group = Value(); break;
+                    case ("test", "--list-suites"): listSuites = true; break;
+                    case ("test", "--host"): host = Value(); break;
                     case ("test", "--results"): results = Value(); break;
                     case ("test", "--only"): only = Path.GetFullPath(Value()); break;
                     case ("test", "--filter"): filter = Value(); break;
@@ -55,6 +60,24 @@ internal static class DevLoop
                 throw new ArgumentException("--only needs one --suite and an existing allowlist. It cannot be combined with --filter.");
             if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
                 throw new PlatformNotSupportedException($"Unsupported development host: {Rid}");
+            if (host != null && !listSuites) throw new ArgumentException("--host is only for --list-suites.");
+            if (suite != null && group != null) throw new ArgumentException("Choose either --suite or --group.");
+            if (listSuites && (suite != null || only != null || filter != null || list || results != null))
+                throw new ArgumentException("--list-suites takes only --group and --host.");
+            var suites = Suite.ForHost(host ?? Host);
+            if (command == "test")
+            {
+                if (group != null && group is not ("portable" or "desktop" or "soak"))
+                    throw new ArgumentException($"Unknown group '{group}'. Choose portable, desktop or soak.");
+                suites = suites.Where(entry => suite != null ? entry.Name == suite :
+                    group != null ? entry.Group == group : entry.Group != "soak").ToArray();
+                if (suites.Length == 0) throw new ArgumentException($"Suite '{suite}' is not available on {host ?? Host}. Use --list-suites to see each group.");
+                if (listSuites)
+                {
+                    foreach (var entry in suites) Console.WriteLine(entry.Name);
+                    return 0;
+                }
+            }
             int diskGateGiB = 30;
             if (Environment.GetEnvironmentVariable("GPX_MIN_FREE_GIB") is { } configured &&
                 (!int.TryParse(configured, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out diskGateGiB) || diskGateGiB < 10))
@@ -98,23 +121,17 @@ internal static class DevLoop
                 return (await Execute(["build", project, "-r", Rid, "--no-restore", .. BuildFlags])).Code;
             }
 
-            var suites = Directory.GetDirectories("tests").Select(Path.GetFileName).OfType<string>()
-                .Where(n => n.EndsWith(".Tests", StringComparison.Ordinal) || n == "Gpx.Testing.Validation")
-                .Where(n => OperatingSystem.IsMacOS() || n != "Gpx.Render.Tests")
-                .Order(StringComparer.Ordinal).ToArray();
             if (command == "build")
             {
                 string[] extra = rebuild ? ["--no-incremental"] : [];
                 if (OperatingSystem.IsMacOS()) return (await Execute(["build", "Gpx.slnx", .. BuildFlags, .. extra])).Code;
-                string workbench = OperatingSystem.IsWindows() ? "WorkbenchWin" : "WorkbenchLinux";
-                foreach (string project in suites.Select(n => $"tests/{n}/{n}.csproj")
-                             .Append($"examples/{workbench}/{workbench}.csproj").Append($"examples/{gallery}/{gallery}.csproj"))
+                if (OperatingSystem.IsLinux()) return (await Execute(["build", "scripts/gx/linux.slnf", .. BuildFlags, .. extra])).Code;
+                foreach (string project in suites.Where(entry => entry.Group != "soak").Select(entry => entry.Project)
+                             .Append("examples/WorkbenchWin/WorkbenchWin.csproj").Append($"examples/{gallery}/{gallery}.csproj"))
                     if ((await Execute(["build", project, "-r", Rid, .. BuildFlags, .. extra])).Code != 0) return 1;
                 return 0;
             }
 
-            if (suite != null && !suites.Contains(suite, StringComparer.Ordinal))
-                throw new ArgumentException($"Unknown suite '{suite}'. Available: {string.Join(", ", suites)}");
             string dir = Path.GetFullPath(results ?? Path.Combine("results", "tests", DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ")));
             Directory.CreateDirectory(dir);
             if (Directory.EnumerateFileSystemEntries(dir).Any())
@@ -124,9 +141,9 @@ internal static class DevLoop
             Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", "1");
             Environment.SetEnvironmentVariable("GPX_BACKGROUND", "1");
             Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", $"dev.gpx.test.{Environment.ProcessId}");
-            foreach (string name in suite == null ? suites : [suite])
+            foreach (var entry in suites)
             {
-                string project = $"tests/{name}/{name}.csproj";
+                string name = entry.Name, project = entry.Project;
                 string json = Path.Combine(dir, name + ".json");
                 var build = await Execute(["build", project, "-r", Rid, .. BuildFlags]);
                 int rc = build.Code;
@@ -141,6 +158,8 @@ internal static class DevLoop
                     rc = outcome.Code;
                     string log = Path.Combine(dir, name + (list ? ".list.txt" : ".log"));
                     await File.WriteAllTextAsync(log, outcome.Output);
+                    if (list) Console.Write(outcome.Output);
+                    else Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                     Console.WriteLine($"{name}: exit {rc}, {log}");
                     if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 }
@@ -158,6 +177,8 @@ internal static class DevLoop
     {
         var info = new ProcessStartInfo(program ?? Dotnet) { UseShellExecute = false, RedirectStandardOutput = capture };
         foreach (var arg in args) info.ArgumentList.Add(arg);
+        if (program == null && info.ArgumentList[0] is "build" or "run" or "restore")
+            info.ArgumentList.Insert(1, $"-p:ArtifactsPath={Artifacts}");
         Console.Error.WriteLine($"> {Path.GetFileName(info.FileName)} {string.Join(' ', info.ArgumentList)}");
         if (capture) info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         using var proc = Process.Start(info) ?? throw new IOException($"Could not start {info.FileName}.");
@@ -208,6 +229,23 @@ internal static class DevLoop
         }
         finally { Directory.Delete(stage, recursive: true); }
     }
+}
+
+internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests")
+{
+    public string Project => $"{Folder}/{Name}/{Name}.csproj";
+
+    static readonly Suite[] Catalog = [
+        new("Gpx.Core.Tests", "portable"), new("Gpx.Input.Tests", "portable"), new("Gpx.Kit.Tests", "portable"),
+        new("Gpx.Testing.Tests", "portable"), new("Gpx.Testing.Validation", "portable"), new("CounterTests", "portable", Folder: "examples"),
+        new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop"),
+        new("Gpx.Linux.Tests", "desktop", "linux"), new("Gpx.Windows.Tests", "desktop", "windows"), new("Gpx.Render.Tests", "desktop", "macos"),
+        new("Gpx.Reliability", "soak")
+    ];
+
+    public static Suite[] ForHost(string host) => host is "linux" or "windows" or "macos"
+        ? Catalog.Where(entry => entry.Host == null || entry.Host == host).ToArray()
+        : throw new ArgumentException($"Unknown host '{host}'. Choose linux, windows or macos.");
 }
 
 internal record SuiteResult(string Suite, string Status, int ExitCode);

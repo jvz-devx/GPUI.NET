@@ -17,9 +17,9 @@ The checkout volume needs 30 GiB free by default. On a smaller test VM, set `$en
 
 `doctor` reports the SDK, checkout disk space, renderer request, wgpu DLL and Windows SDK x64 import libraries. The MSVC line shows whether a Visual Studio developer shell is selected. A successful Native AOT publish on Windows checks that the compiler, linker and SDK work together.
 
-`build` builds the portable and Windows backend test projects, the Linux suite's portable tests, WorkbenchWin and KitGalleryWin for the host RID. The Render suite uses AppKit and runs on macOS. Add `--no-incremental` for a rebuild.
+`build` builds the portable and Windows desktop test projects, WorkbenchWin and KitGalleryWin for the host RID. The Render suite uses AppKit and runs on macOS. Add `--no-incremental` for a rebuild.
 
-`test` builds each suite before running it. It writes one JSON file per suite and a summary under `results/tests/<stamp>/`. The process exits nonzero on a build error, crash, timeout or failing assertion. Use an empty results directory to keep the reports for a particular run:
+`test` runs the portable and desktop groups. `test --list-suites` lists their suites. Use `--group portable` for headless checks or `--group soak` for the reliability suite. The driver builds each suite and writes one JSON file per suite and a summary under `results/tests/<stamp>/`. It exits nonzero on a build error, crash, timeout or failing assertion. Use an empty results directory to keep the reports for a particular run:
 
 ```powershell
 .\gx.cmd test --suite Gpx.Core.Tests --list --results results\core-list

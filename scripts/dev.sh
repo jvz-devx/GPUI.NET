@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # scripts/dev.sh: check prerequisites, build, test, run, publish and self-test the Gpx examples on macOS (Apple silicon).
 # It only calls dotnet, Xcode's command-line tools and native/wgpu/fetch.sh. It installs nothing and changes no global
 # settings; build output stays in this checkout (artifacts/, out/, .tools/).
@@ -11,7 +11,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOTNET="${DOTNET:-dotnet}"
 WGPU_TAG="v29.0.1.1"
 RID="osx-arm64"
-SUITES="tests/Gpx.Core.Tests tests/Gpx.Input.Tests tests/Gpx.Style.Tests tests/Gpx.Kit.Tests tests/Gpx.DevTools.Tests tests/Gpx.Render.Tests examples/CounterTests"
 
 usage() {
   cat <<'EOF'
@@ -20,8 +19,8 @@ usage: scripts/dev.sh <command> [args]
   doctor                       check macOS, Xcode (clang + Metal toolchain), the pinned .NET SDK and wgpu-native; changes nothing
   fetch-wgpu                   download the pinned wgpu-native release into .tools/ (native/wgpu/fetch.sh; SHA-256 checked)
   build                        dotnet build Gpx.slnx (Debug)
-  test [Suite [runner args]]   run every test suite, or one suite with runner args (--list, --filter <text>)
-                               Suite is a folder name under tests/ (e.g. Gpx.Input.Tests) or CounterTests
+  test [Suite | --group GROUP] run the host suites; choose portable, desktop or soak to run one group
+                               accepts the gx.cs test options (e.g. --list, --filter <text>, --list-suites)
   run <Example> [-- args]      dotnet run an example (Debug, JIT), e.g. scripts/dev.sh run Workbench
   watch <Example> [watch options]
                                dotnet watch an example (Debug, JIT): saved C# edits are applied to the running app (Hot Reload)
@@ -43,12 +42,6 @@ example_dir() {
   [ -n "${1:-}" ] || die "name an example (folders under examples/, e.g. Counter, Showcase, Workbench)"
   [ -f "$ROOT/examples/$1/$1.csproj" ] || die "no example named '$1' (see examples/)"
 }
-suite_dir() {
-  if [ -f "$ROOT/tests/$1/$1.csproj" ]; then echo "tests/$1"
-  elif [ -f "$ROOT/examples/$1/$1.csproj" ] && [ "$1" = "CounterTests" ]; then echo "examples/$1"
-  else die "no test suite named '$1' (folders under tests/ ending in .Tests, or CounterTests)"; fi
-}
-
 doctor() {
   local bad=0
   ok()   { printf '  ok    %s\n' "$*"; }
@@ -86,20 +79,8 @@ case "$cmd" in
   fetch-wgpu) need_mac; exec "$ROOT/native/wgpu/fetch.sh" "$RID" ;;
   build) need_mac; cd "$ROOT"; exec "$DOTNET" build Gpx.slnx -c Debug "$@" ;;
   test)
-    need_mac; cd "$ROOT"
-    # Test windows open without taking focus; clipboard tests use a private named pasteboard, never the general one.
-    export GPX_NO_ACTIVATE="${GPX_NO_ACTIVATE:-1}" GPX_PASTEBOARD_NAME="${GPX_PASTEBOARD_NAME:-gpx-dev-test-$$}"
-    if [ $# -gt 0 ]; then
-      dir="$(suite_dir "$1")"; shift
-      exec "$DOTNET" run --project "$dir" -c Debug -- "$@"
-    fi
-    failed=""
-    for dir in $SUITES; do
-      echo "== $dir"
-      if ! "$DOTNET" run --project "$dir" -c Debug; then failed="$failed $dir"; fi
-    done
-    if [ -n "$failed" ]; then echo "dev.sh test: FAILED:$failed" >&2; exit 1; fi
-    echo "dev.sh test: all suites passed" ;;
+    if [[ $# -gt 0 && "$1" != -* ]]; then set -- --suite "$@"; fi
+    DOTNET="$DOTNET" exec "$ROOT/scripts/gx/test.sh" "$@" ;;
   run)
     need_mac; example_dir "${1:-}"; ex="$1"; shift
     [ "${1:-}" = "--" ] && shift

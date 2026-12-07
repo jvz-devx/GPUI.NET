@@ -349,32 +349,18 @@ Text redacted only because `IncludeText` was off (not secure) replays as `x` pla
 
 ## Verification
 
-Run from `GPUI.NET` (lane T commands; raw results in `results/T/`):
+The test projects are console executables with their own runner. `dotnet test` does not discover or execute their assertions. A successful `dotnet test` is not a passing suite.
 
-```
-GPX_AGENT=T scripts/locked.sh ./gx dotnet build tests/Gpx.Testing.Tests/Gpx.Testing.Tests.csproj -m:4 -nologo -v:q -nodeReuse:false
-GPX_AGENT=T GPX_NO_ACTIVATE=1 scripts/locked.sh artifacts/bin/Gpx.Testing.Tests/debug_osx-arm64/Gpx.Testing.Tests      # library tests (also run by ./gx test)
+From the checkout root with the pinned SDK:
 
-GPX_AGENT=T scripts/locked.sh ./gx dotnet build examples/WorkbenchUiTests/WorkbenchUiTests.csproj -m:4 -nologo -v:q -nodeReuse:false
-GPX_AGENT=T GPX_NO_ACTIVATE=1 scripts/locked.sh artifacts/bin/WorkbenchUiTests/debug_osx-arm64/WorkbenchUiTests          # headless
-GPX_AGENT=T GPX_NO_ACTIVATE=1 GPX_BACKGROUND=1 GPX_PASTEBOARD_NAME=dev.scratch.gpx.test.wb \
-  scripts/locked.sh artifacts/bin/WorkbenchUiTests/debug_osx-arm64/WorkbenchUiTests --real-window                       # background window
-
-GPX_AGENT=T scripts/locked.sh ./gx publish Gpx.Testing.Sample     # Native AOT, fails on any IL/AOT warning
-GPX_AGENT=T scripts/locked.sh ./gx publish Workbench              # then: strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing  → 0
+```sh
+dotnet run --file scripts/gx.cs -- test --group portable --list-suites
+dotnet run --file scripts/gx.cs -- test --group portable
+dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
 ```
 
-Lane T2 (TV findings; raw results in `results/T2/`):
+`portable` runs Core, Input, Kit, Testing, Testing.Validation and CounterTests without a GPU or display. `desktop` adds coverage of the renderer suites and the current host's backend. Run it on a configured desktop with the platform libraries and pinned wgpu-native present. Without a group or suite, `test` runs both groups. `--group soak` runs the longer reliability suite separately; `QA_SCALE` controls its cycle counts. To preview another host without building or running tests, use `test --list-suites --group desktop --host windows` or `--host macos`.
 
-```
-# TV's adversarial suite (tests/Gpx.Testing.Validation): every FINDING test passes
-GPX_AGENT=T2 scripts/locked.sh ./gx dotnet build tests/Gpx.Testing.Validation/Gpx.Testing.Validation.csproj -m:4 -nologo -v:q -nodeReuse:false
-GPX_AGENT=T2 GPX_NO_ACTIVATE=1 scripts/locked.sh artifacts/bin/Gpx.Testing.Validation/debug_osx-arm64/Gpx.Testing.Validation
-# 10 headless runs of Gpx.Testing.Tests, the validation suite and WorkbenchUiTests, artifacts compared byte for byte
-GPX_AGENT=T2 GPX_NO_ACTIVATE=1 scripts/locked.sh results/T2/det.sh
-# real window without GPX_PASTEBOARD_NAME: general pasteboard changeCount (read-only) and frontmost app checked before and after
-env -u GPX_PASTEBOARD_NAME GPX_AGENT=T2 GPX_NO_ACTIVATE=1 GPX_BACKGROUND=1 \
-  scripts/locked.sh results/T2/real-run.sh wb artifacts/bin/WorkbenchUiTests/debug_osx-arm64/WorkbenchUiTests --real-window
-# Native AOT publish of the validation suite (fails on any IL/AOT warning)
-GPX_AGENT=T2 scripts/locked.sh results/T2/aot-publish.sh
-```
+The driver writes a log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. Pass `--results DIR` to use an empty directory of your choice. `GPX_ARTIFACTS_PATH` redirects MSBuild output. On Windows, `gx.cmd test` uses the same catalog; the macOS `./gx test` and `scripts/dev.sh test` wrappers also use it.
+
+For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.
