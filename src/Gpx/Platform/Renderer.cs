@@ -15,8 +15,8 @@ public enum RendererPreference
     Metal,
     /// <summary>CPU CoreGraphics fallback (macOS).</summary>
     CoreGraphics,
-    /// <summary>Reserved. No Direct3D 11 renderer is implemented. Selecting it on Windows throws
-    /// <see cref="PlatformNotSupportedException"/>; use <see cref="Wgpu"/> for Direct3D 12.</summary>
+    /// <summary>Reserved. Desktop backends throw <see cref="PlatformNotSupportedException"/> if Direct3D 11 is requested.
+    /// Use <see cref="Wgpu"/> for Direct3D 12 on Windows.</summary>
     Direct3D11
 }
 
