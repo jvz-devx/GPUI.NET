@@ -1,4 +1,4 @@
-# Gpx input, focus, actions and keymap (agent C)
+# Gpx input, focus, actions and keymap
 
 Reference for the interactivity layer: mouse and keyboard listeners, focus, actions and key bindings, text input, testing
 helpers, input record/replay, grid selection and surface input. Upstream behavior notes cite `.reference/zed/crates/gpui/src`.
@@ -89,14 +89,14 @@ Assert.Equal("hi", cx.Read(input).Text);
 Each helper runs the app until parked. The clipboard in tests is the headless platform's own (`cx.ClipboardText`), never the
 user's pasteboard.
 
-## Inspector data (DX10)
+## Inspector data
 
 `window.InputSnapshot()` returns focus, dispatch path, keyboard modality, pending keystrokes, hovered hitboxes, cursor, tab order,
 drag/tooltip state and, while `window.CollectInputNodes` is true, one `InputNodeInfo` per interactive element (hover, active,
 focus, focus-visible, contains-focus, tab stop, key context, listeners, scroll). `window.FocusPath` lists element ids and key
 contexts from the root to the focus. `window.InputInterceptor` sees (and may consume) every input event first, for pick modes.
 
-## Record and replay (DX11)
+## Record and replay
 
 ```csharp
 cx.StartRecording(includeText: true);            // virtual-clock timestamps; real windows need RecordingOptions.AllowRealInput
@@ -113,7 +113,7 @@ GlobalElementId path under the pointer and the offset inside it, so replays foll
 when dispatched from code (not when caused by recorded input). The JSON uses Utf8JsonWriter/JsonDocument (Native AOT safe).
 Example fixture: tests/fixtures/input/dialog-focus-restore.json (Gpx.Input.Tests replay/*).
 
-## Grid selection and keyboard (DX12, C part; Gpx.Kit DataGrid builds on it)
+## Grid selection and keyboard
 
 ```csharp
 var rows = GridRows.From(keys);                     // display order + key index; rebuild after each refresh
@@ -127,7 +127,7 @@ sel.Reconcile(GridRows.From(newKeys));                // after sort/filter/inser
 Copy writes TSV (`Tsv.Format`, Excel quoting for tabs, newlines and quotes; `Tsv.Parse` reads it back) through an
 `IClipboardAdapter`: `AppClipboard` uses the platform clipboard (headless in tests), `MemoryClipboard` keeps it in memory.
 
-## Surface input (DX13, C part)
+## Surface input
 
 ```csharp
 Ui.Surface(source).Id("chart").TrackFocus(focus)
@@ -149,11 +149,11 @@ Div().Id("map").OnPinch((e, w, cx) => zoom *= 1 + e.Delta)                 // De
 ```
 
 Platforms send `FileDropEvent` (Entered with paths, Pending, Submit, Exited); core turns it into mouse moves with the left button held and a
-mouse up, so drag-over styles and drop listeners behave as for in-app drags. Recordings (DX11) never contain file paths, pressure or pinch.
+mouse up, so drag-over styles and drop listeners behave as for in-app drags. Recordings never contain file paths, pressure or pinch.
 Tests: `cx.SimulateFileDrop(point, ["/tmp/a.txt"])` (returns true when a target took them), `SimulateFileDragOver`, `SimulateFileDragExit`,
 `SimulatePinch`, `SimulateMousePressure`.
 
-## Scrolling (2.8)
+## Scrolling
 
 ```csharp
 var scroll = new ScrollHandle();
@@ -167,12 +167,12 @@ Precise (trackpad) deltas are pixels, line deltas use the line height. Inner con
 limit, then the outer container scrolls. Started/Moved/Ended (momentum) phases all apply their deltas.
 Test helper: `cx.SimulateScroll(point, new Point(0, -120))`.
 
-## Character palette (2.11)
+## Character palette
 
 `window.ShowCharacterPalette()` opens the system emoji & symbols picker (macOS: NSApp orderFrontCharacterPalette). The chosen
 character arrives through the focused element's text input handler like typed text. Platforms without one ignore the call.
 
-## Accessibility (3.4, C part)
+## Accessibility
 
 ```csharp
 Div().Id("volume").Role(AccessibilityRole.Slider).AriaLabel("Volume").AriaNumericValue(v, 0, 100)
@@ -190,5 +190,4 @@ in a sibling list), use `.AriaActiveDescendantFor(queryFocusHandle, isHighlighte
 painted wins and it overrides the ancestor rule. Typing still goes to the focused field. Elements with a role but no id produce no node;
 each such case is listed once in `Window.AccessibilityWarnings` and printed once as `[gpx] a11y: ...` on stderr (only while
 collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed the tree. Built-in Button, Checkbox,
-Switch and TextInput carry their roles, labels and toggle state. The window hands an `IPlatformAccessibility` adapter to `IPlatformWindow.Accessibility`; the macOS NSAccessibility export is A's
-(src/Gpx.Platform.Mac).
+Switch and TextInput carry their roles, labels and toggle state. The window hands an `IPlatformAccessibility` adapter to `IPlatformWindow.Accessibility`; the macOS adapter exports the tree through NSAccessibility.

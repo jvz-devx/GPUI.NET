@@ -1,6 +1,6 @@
 # Packaging: local NuGet packages and the clean-consumer check
 
-Owner: lane N (round 1); round 2 (API baselines, Gpx.Testing package, release tracks): lane N2. This covers the local NuGet packages built from this source tree, how they are checked, and what each runtime
+This covers the local NuGet packages built from this source tree, how they are checked, and what each runtime
 identifier (RID) can and cannot claim today. **Nothing here is published.** Versions are `0.x` prereleases with a `-local` suffix,
 the packages live in a local folder feed, and no licence has been chosen (see [Open decisions](#open-decisions)). Versioning and API compatibility:
 [VERSIONING.md](VERSIONING.md). See the [support policy](SUPPORT-POLICY.md) for library and desktop distribution limits.
@@ -18,7 +18,7 @@ the packages live in a local folder feed, and no licence has been chosen (see [O
 | `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (**unverified from the package**) |
 | `Gpx.Platform.Headless` | headless platform: scene capture and input simulation | Gpx | tests and CI |
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
-| `Gpx.Testing` | lane T's UI testing library (locators, actions, assertions on the headless platform; docs/TESTING.md) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked, see below). `Gpx.Testing.Mac` (real-window driver) is not packed |
+| `Gpx.Testing` | UI testing library (locators, actions, assertions on the headless platform; docs/TESTING.md) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked, see below). `Gpx.Testing.Mac` (real-window driver) is not packed |
 
 Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. The Headless public API is unchanged, and there is no new package.
 
@@ -71,8 +71,7 @@ packaging/pack.sh --no-api-check       # experiments only; recorded as "api_chec
 2. Fetches the official wgpu-native release assets for osx-arm64, win-x64 and linux-x64 with `native/wgpu/fetch.sh` (SHA-256 pinned;
    `--no-fetch` skips this when they are already in `.tools/wgpu-native/`).
 3. Runs `dotnet pack` on the src/ libraries with `-p:GpxPack=true` and a separate MSBuild artifacts dir (`artifacts/packbuild/msbuild`).
-   `GpxPack=true` is what imports [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props) (via the marked
-   "lane N packaging" section of `Directory.Build.props`); normal `./gx` builds never import it, so their versions, PDBs and binaries
+   `GpxPack=true` is what imports [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props) through `Directory.Build.props`; normal `./gx` builds never import it, so their versions, PDBs and binaries
    are unchanged. The props set the version, package metadata, README, native items, no SourceLink/repository data, an embedded PDB
    and `PathMap`.
 4. Re-zips every `.nupkg` with sorted entries and a fixed timestamp. The pack task in SDK 11.0.100 writes file mtimes and the current time
@@ -87,10 +86,8 @@ warning.
 
 **Determinism (round 2, final tree, 10 packages incl. Gpx.Testing):** two packs gave byte-identical `.nupkg` files and the package
 inputs were unchanged during both (`packaging/source-hash.sh` before and after): `results/N2/determinism-final-20261206T095840Z/summary.txt`.
-An earlier attempt differed only in Gpx.Platform.Linux because another lane edited its sources between the two packs; that is why the
-source hashes are recorded now. Round 1: two independent packs 61 s apart gave byte-identical `.nupkg` files (all 9 SHA-256 equal), and the feed built after
-them has the same hashes: `results/N/determinism-*.txt`. This holds for identical sources; the working tree is shared with other lanes,
-so a later pack of a changed tree gives different packages.
+An earlier attempt differed only in Gpx.Platform.Linux because its source changed between the two packs. The check now records source hashes. Round 1: two independent packs 61 s apart gave byte-identical `.nupkg` files (all 9 SHA-256 equal), and the feed built after
+them has the same hashes: `results/N/determinism-*.txt`. This holds for identical sources. Packing after a source change can produce different packages.
 
 ## Check the packages
 
@@ -117,8 +114,8 @@ layout, so their results can be diffed:
 
 | Script | Needs | Hosts |
 |---|---|---|
-| [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (lane N3) | the .NET SDK only (a .NET 11 file-based app, `dotnet run --file`) | **macOS, Windows, Linux**. The one to use on Windows and Linux |
-| [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh) (lanes N, N2) | bash + perl + coreutils | macOS (its Linux/Windows branches were never run and are superseded by the .NET verifier) |
+| [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) | the .NET SDK only (a .NET 11 file-based app, `dotnet run --file`) | **macOS, Windows, Linux**. The one to use on Windows and Linux |
+| [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh) | bash + perl + coreutils | macOS (its Linux/Windows branches were never run and are superseded by the .NET verifier) |
 
 ```sh
 # in the checkout (both take the shared heavy-work lock; --net runs the .NET verifier through the same wrapper)
@@ -166,7 +163,7 @@ the app restore graph and AOT executable hash (info). Before the first run the .
 asset and `buildTransitive` file per package, package hashes) and stops with exit 2 when a package in the feed lacks the RID's native
 assets. Exit codes: 0 all passed, 1 a step or check failed, 2 usage/setup error, 3 disk gate (default 30 GiB free, `--min-free-gib`).
 
-**Equivalence and negative controls (lane N3, macOS arm64, feed = pack `results/N3/pack-20261206T103727Z`, snapshot hashes
+**Equivalence and negative controls (macOS arm64, feed = pack `results/N3/pack-20261206T103727Z`, snapshot hashes
 `results/N3/feed-snapshot-sha256.txt`):** `verify-consumer.sh --runs 2` and `verify-consumer.cs --runs 2` on the same feed: both OK,
 **89/89 verdict keys identical** (`results/N3/gate-compare.txt`; runs `results/N3/gate-bash`, `results/N3/gate-net`). A feed without
 Gpx.Testing fails in both (6 failures, 43/43 identical verdicts: `results/N3/neg-noTesting-compare.txt`). An app that references
@@ -255,7 +252,7 @@ NuGet author signing, Apple Developer ID / notarization and Windows Authenticode
 ## Files
 
 - [`packaging/pack.sh`](../packaging/pack.sh), [`packaging/verify-packages.sh`](../packaging/verify-packages.sh),
-  [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh), [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (.NET-only twin, lane N3)
+  [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh), [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (.NET-only verifier)
 - [`packaging/api-check.sh`](../packaging/api-check.sh), [`packaging/api-tool/`](../packaging/api-tool) (public API listing + compare),
   [`api/`](../api) (reviewed baselines), [`packaging/source-hash.sh`](../packaging/source-hash.sh) (package input hashes)
 - [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props): pack settings incl. package validation (imported only with `GpxPack=true`)

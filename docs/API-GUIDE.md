@@ -222,7 +222,7 @@ The working version, with text shaping (`window.TextSystem.ShapeLine`) and a cur
 
 ## Frame rate limits
 
-GPUI limits how often a window redraws when nobody is looking closely, and Gpx does the same (lane C1, GPUI window.rs):
+GPUI limits how often a window redraws when nobody is looking closely, and Gpx does the same (GPUI `window.rs`):
 
 - an **inactive** window redraws at most every `WindowOptions.InactiveFrameInterval` (default 33.333 ms, about 30 fps), unless input
   that changes it arrives at 60 events per second or more (then the limit is off until 1 s after that input stops);

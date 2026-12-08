@@ -1,6 +1,6 @@
 # Accessibility in Gpx
 
-> Status: agent D, updated 2026-12-06 02:21. Every statement about what works is checked against the code/tests listed in
+> Updated 2026-12-06 02:21. Every statement about what works is checked against the code/tests listed in
 > "How this was verified" at the end; anything not verified is marked as such.
 
 Gpx is an unofficial clean-room port of GPUI's programming model to .NET. Since 2026-12-06 Gpx exposes an accessibility tree
@@ -12,8 +12,8 @@ This page says what exists, what is missing, and how it compares with upstream G
 
 | Area | Gpx v0.1 (macOS arm64) | Upstream GPUI (zed main @ 7c643f45) |
 |---|---|---|
-| Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, in-process verified; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m, agent A); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes are built per frame from elements that have an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
-| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (agent C, src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components Button/Checkbox/Switch/TextInput set their roles. Gpx.Kit (agent K, since ~01:30) sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | Implemented on `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
+| Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, in-process verified; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes are built per frame from elements that have an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
+| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components Button/Checkbox/Switch/TextInput set their roles. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | Implemented on `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
 | Keyboard focus model (`FocusHandle`, `TrackFocus`, `Focus/Blur`) | See "Keyboard access" | Yes |
 | Tab / Shift-Tab traversal, `TabIndex`, `TabStop` | See "Keyboard access" | Yes (`gpui/src/tab_stop.rs`) |
 | Actions + key bindings (every pointer command reachable by keyboard if the app binds it) | See "Keyboard access" | Yes |
@@ -83,7 +83,7 @@ exist in the tree (17 of 10,000 in the self-test), like everything else in the f
 
 ## Testing it in-process (no permission prompt)
 `MacWindow` has test hooks that call the NSAccessibility protocol on your own view, as an assistive client would
-([src/Gpx.Platform.Mac/MacWindow.Accessibility.cs](../src/Gpx.Platform.Mac/MacWindow.Accessibility.cs), agent A):
+([src/Gpx.Platform.Mac/MacWindow.Accessibility.cs](../src/Gpx.Platform.Mac/MacWindow.Accessibility.cs)):
 `AccessibilityDump()` (the tree as text; the first call activates collection), `AccessibilityPerform(label, action)`
 (1 handled, 0 refused, -1 not allowed, -2 no such element), `AccessibilityHitTest(point)` and `AccessibilityNotifications`.
 See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../examples/Showcase/ShowcaseSelfTest.cs).
@@ -96,7 +96,7 @@ See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../
 ## How this was verified
 - Code read on 2026-12-06: `native/src/gpx_ax.m` and `gpx_ax.h` (NSAccessibility elements, notifications), `src/Gpx.Platform.Mac/MacWindow.Accessibility.cs`
   (role mapping, test hooks), `src/Gpx/Interactivity/Accessibility.cs` (builders), `src/Gpx.Components/Controls.cs` and `TextInput.cs`
-  (roles), `native/src/gpx_window.m` (NSTextInputClient). Gpx.Kit components (roles added by K around 01:30).
+  (roles), `native/src/gpx_window.m` (NSTextInputClient). Gpx.Kit components (component roles).
 - Showcase self-test, real AppKit event path plus the NSAccessibility protocol in-process (no Accessibility permission), 36/36 on
   `GPX_RENDERER=metal` and on `wgpu`, 2026-12-06 01:00. Accessibility steps: `a11y:off-until-asked`, `a11y:tree-roles-and-labels`
   (buttons −1/+1/Reset, checkboxes, the Dark theme switch as AXCheckBox/AXSwitch, the note AXTextField with label "Note"), `a11y:press-button`,
@@ -110,7 +110,7 @@ See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../
   `ime:commit replaces marked`) and ActionsTodo (`tab:focus-moves-to-list`), on both renderers.
 - Not verified: VoiceOver itself, the IME candidate window's placement on screen.
 
-## Secure (password) fields on macOS (lane M3)
+## Secure (password) fields on macOS
 A node marked secure (`.AriaSecure()`; Gpx.Components `TextInput.Secure` and Kit `TextField.Secure()` set it) reaches NSAccessibility the
 way NSSecureTextField reports itself. AccessKit 0.26.3, which upstream @7c643f45 locks, maps `Role::PasswordInput` to the same role and
 subrole; it passes the app's value through, so upstream apps supply masked text themselves.
@@ -121,13 +121,13 @@ subrole; it passes the app's value through, so upstream apps supply masked text 
   This holds for property reads, attribute-name reads and parameterized reads.
 - `AXValue` and `AXSelectedText` are not settable on a secure field.
 - A length change posts `AXValueChanged`. A node that stops being secure loses the subrole and the masking.
-- Secure event input (keyboard isolation while the field has focus) is described in [WINDOW-CHROME.md](WINDOW-CHROME.md#secure-text-fields-lane-m3-2026-12-06).
+- Secure event input (keyboard isolation while the field has focus) is described in [WINDOW-CHROME.md](WINDOW-CHROME.md#secure-text-fields).
   The core forwards secure focus through the input handler, including when assistive tree collection is off.
 - Verified in-process (no permission prompt, no VoiceOver): Render `secure-text-mac/` (a fake tree, plus the real core with
   `Div().Role(TextInput).AriaValue(secret).AriaSecure()`). The dump is checked for the absence of the secret. 10/10 locked runs:
   results/M3/render-x10.
 
-## Windows: UI Automation (lane W1, 2026-12-06; this section is owned by lane W1)
+## Windows: UI Automation
 
 On C2, every full Windows console run passed all 20 accessibility cases, and five dedicated console Native AOT runs passed 100/100. The wider Windows acceptance run had failures. Narrator, physical input and DPI changes were not verified in these runs. See the [platform report](PLATFORMS.md#windows) for later runs and their limits.
 
@@ -140,8 +140,7 @@ backed by a hand-built COM object (`UiaCom`, `UiaTextRange`; native vtables of `
 - **Now:** every entry point (121 vtable slots over 16 interfaces, 79 `[UnmanagedCallersOnly]` methods) runs inside one guard
   (`UiaCom.Call/Out`, `UiaTextRange.Call/Out`). Null out-pointers and null interface pointers are rejected before any provider code runs,
   with `E_INVALIDARG` (`E_POINTER` for `QueryInterface`'s `ppv`). Out-parameters are written only inside the `try` block and reset to empty
-  on failure, but never from a catch handler, and only when an earlier write through the same pointer succeeded (lane W3, see
-  "Lane W3 additions" below). A removed element answers `UIA_E_ELEMENTNOTAVAILABLE` from every method except `IUnknown` and `get_ProviderOptions`.
+  on failure, but never from a catch handler, and only when an earlier write through the same pointer succeeded. A removed element answers `UIA_E_ELEMENTNOTAVAILABLE` from every method except `IUnknown` and `get_ProviderOptions`.
   A managed exception becomes `UIA_E_ELEMENTNOTAVAILABLE` if the element went away during the call, `E_INVALIDARG` for an
   `ArgumentException`, `E_OUTOFMEMORY`, or else `E_FAIL`.
 - **Diagnostics:** `UiaBoundary.Faults`, `UiaBoundary.Rejected` and `UiaBoundary.Recent` (the last 64 entries, each naming the entry point
@@ -157,8 +156,7 @@ backed by a hand-built COM object (`UiaCom`, `UiaTextRange`; native vtables of `
 - **Second bug found:** when collection is switched off, core (`Window.AccessibilityEndFrame`) empties its tree without raising
   `TreeChanged`, so the Windows layer never saw the removal (the VM's "removed nodes are disconnected" FAIL). The Windows layer now
   reconciles with `IPlatformAccessibility.Tree` after every frame (`WindowsAccessibility.SyncTree`, called from `RefreshText` in
-  `WindowsWindow.Draw`). The core behaviour itself is reported to root (coord/issues/W1-root-a11y-tree-cleared-without-event.md); macOS
-  and Linux may have the same gap.
+  `WindowsWindow.Draw`). Whether macOS and Linux have the same gap was not verified.
 
 ### Compared with upstream (accesskit_windows 0.34.0, as locked by zed 7c643f45 Cargo.lock)
 Sources read: `accesskit_windows-0.34.0/src/node.rs` (`control_type`, `patterns!`, `properties!`, selection helpers) and `adapter.rs`,
@@ -201,7 +199,7 @@ Other differences:
   clients listen, `ApplyTree` created and registered an element for every unchanged node while raising events. Elements are now created
   only for nodes whose properties changed. The test no longer counts live elements; it checks that the removed node's element was
   registered before and is not after, and that no registered element lies outside the tree.
-- **Secure text (C2's `IsSecure` flag).** A secure node reports `UIA_IsPasswordPropertyId` = TRUE (as AccessKit 0.34 does for
+- **Secure text (`IsSecure` flag).** A secure node reports `UIA_IsPasswordPropertyId` = TRUE (as AccessKit 0.34 does for
   `Role::PasswordInput`). `ValuePattern.get_Value`, `UIA_ValueValuePropertyId`, value-change events and the TextPattern text are one
   U+2022 per grapheme (`ValueLength`), never the secret; the TextPattern snapshot stores only the bullets. `SetValue` on a secure field
   replaces its text without the old value passing through UIA. Upstream gpui at the pin has no secure node, so the masking choice is Gpx's (it matches
@@ -209,7 +207,7 @@ Other differences:
   (Windows).
 
 ### Verification
-Mac (portable, JIT): `Gpx.Windows.Tests --filter a11y/boundary/`, 8 tests (5 by lane W1, 3 by lane W3):
+Mac (portable, JIT): `Gpx.Windows.Tests --filter a11y/boundary/`, 8 tests:
 - `a11y/boundary/every [UnmanagedCallersOnly] method of the UIA bridge sits in a provider vtable slot, and every slot is a listed entry point`
 - `a11y/boundary/removed (disconnected) elements answer UIA_E_ELEMENTNOTAVAILABLE from every provider method and reset its out-parameter`
 - `a11y/boundary/null out-pointers and null interface pointers are rejected with E_INVALIDARG …`
@@ -269,7 +267,7 @@ the current state as text, for example `on (IsEnabled=True, ScreenReaderEnabled=
 | Selection | lists, tab lists, grids/tables | selected children; `SelectChild` clicks the item. Deselect and select-all answer false. |
 | Table / TableCell | grids and tables | `NRows`/`NColumns` from the model's row and column counts. A 100,000-row virtualized grid reports 100,000 rows, but only rendered rows are children; `GetAccessibleAt` for an unrendered row returns the null reference. Cells report their (row, column), table, column header cells and span 1×1. |
 
-Secure text inputs (`IsSecure`, lane C2) have role password text (40). Their Text interface returns `ValueLength` bullets (U+2022).
+Secure text inputs (`IsSecure`) have role password text (40). Their Text interface returns `ValueLength` bullets (U+2022).
 The bridge never asks the input handler for a secure field's text, and no event carries it.
 
 ### Events

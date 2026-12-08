@@ -1,8 +1,8 @@
 # Workbench: the flagship sample
 
 [examples/Workbench](../examples/Workbench) is a small data tool built the way a real Gpx app would be. It uses
-Gpx.Kit (agent K) for its components, Gpx.Components (agent C) for text input and grid selection, and the DX13 surface API
-(B core, A Metal lane, W wgpu lane) for a live animated view. Every feature listed below is exercised by its self-test through
+Gpx.Kit for its components, Gpx.Components for text input and grid selection, and the surface API with Metal or wgpu for a
+live animated view. Every feature listed below is exercised by its self-test through
 the real AppKit event path on **both** renderers (`GPX_RENDERER=metal` and `GPX_RENDERER=wgpu`).
 
 ```sh
@@ -48,20 +48,17 @@ new target at the new size (1192×1328 → 2004×1328 device px) that keeps rend
 
 See the [historical QA checklist](history/QA-CHECKLIST.md) and [reliability report](RELIABILITY.md) for the commands and results from those runs.
 
-## API gaps found while building it
+## API behavior and workarounds
 
-Each gap is filed with its owner. "Workaround" is what the sample does today.
-
-| # | Gap | Owner / issue | Workaround in the sample |
-|---|---|---|---|
-| 1 | (fixed 01:34 by K2) `Kit.Tabs` content could not fill the remaining height, and `DataGrid.Height` needed a definite length. Now `Kit.Tabs(..).Fill()` + `Kit.DataGrid(..).Fill()`. | K: coord/issues/D-K-workbench-gaps.md | the sample uses `.Fill()`; the self-test step `layout:grid-fills-tab` checks the grid ends just above the status bar and follows a window resize |
-| 2 | (fixed 01:34 by K2) `DataGridState` did not expose the grid's focus handle. Now `DataGridState.FocusHandle` and `.Focus(window)`. | K: same issue | the self-test compares `window.FocusedHandle` with `Grid.FocusHandle` |
-| 3 | (fixed 01:34 by K2) DataGrid rows ended at the sum of the column widths. They now span the grid. | K: same issue | none needed |
-| 4 | (fixed 02:15 by C2: controls follow `cx.SetTheme`, or `cx.SetControlTheme(..)`) Two theme systems: Gpx.Components controls read the global `ControlTheme.Current`, while Kit reads `KitTheme` and S's `Theme`. Switching the Kit appearance does not restyle C's Button/Checkbox/Switch (the Showcase had dark text on a dark background until it set `ControlTheme.Current` by hand). | C (with S/K): coord/issues/D-C-control-theme.md | Showcase now calls `cx.SetControlTheme(..)` from its state observer (verified 02:20) |
-| 5 | (resolved for the sample, 02:15) Both renderers now hand out GPU targets (`WgpuSurfaceTarget`, `MetalSurfaceTarget`), but neither ships a public binding to draw into them: the wgpu P/Invoke declarations and structs are internal (since 02:06), and Gpx has no public Objective-C/Metal helper. The target gives plain handles (device, queue, texture/view, format number), so an app brings its own declarations. There is no zero-copy path for external decoders on either lane. | W/A (FYI): coord/issues/D-W-A-gpu-producer-bindings.md | `WebGpuBinding.cs` declares 24 wgpu-native functions and the webgpu.h structs they take (same library name, so JIT and AOT bind to the renderer's library); `MetalShaderRenderer.cs` calls objc_msgSend directly |
-| 5c | GPU targets are released on the main thread (resize, window close) and expose no lease, so a producer thread cannot safely keep encoding into one while the main thread replaces it. | W/A (FYI): same issue | the sample encodes its GPU frames on the main thread |
-| 5b | (fixed 01:08 by K) The command palette's list did not match the typed query after its first use, so Enter could run the wrong command. | K: coord/issues/D-K-palette-stale-list.md (verified fixed) | none needed now; `palette:dark-theme` passes |
-| 6 | When the focused element disappears (for example the sidebar is hidden), focus stays on an unrendered handle and keys dispatch from the window root, outside the app's key context, so app shortcuts stop working. This matches GPUI, but there is no helper to fall back to a view's focus. | C (FYI, design question): coord/issues/D-C-control-theme.md, second section | before hiding the sidebar, if `_sidebarFocus.ContainsFocused(window)`, focus the root view |
+| Area | Behavior | What the sample does |
+|---|---|---|
+| Grid layout | Use `Kit.Tabs(..).Fill()` and `Kit.DataGrid(..).Fill()` to give the grid the remaining height. Rows span the grid, even when the columns do not. | `layout:grid-fills-tab` checks that the grid ends just above the status bar and follows a resize. |
+| Grid focus | `DataGridState.FocusHandle` exposes the handle; `.Focus(window)` focuses it. | The self-test compares `window.FocusedHandle` with `Grid.FocusHandle`. |
+| Theme | Gpx.Components controls follow `cx.SetTheme(..)` unless a control theme overrides it. Kit reads `KitTheme`, which derives from `Gpx.Styling.Theme`. | Showcase sets its control theme with `cx.SetControlTheme(..)` in its state observer. |
+| GPU bindings | `WgpuSurfaceTarget` and `MetalSurfaceTarget` expose handles, not drawing bindings. The wgpu P/Invoke declarations and structs are internal, and there is no public Objective-C/Metal helper or zero-copy path for external decoders. | `WebGpuBinding.cs` declares 24 wgpu-native functions and the `webgpu.h` structs they take. JIT and AOT bind to the same library as the renderer. `MetalShaderRenderer.cs` calls `objc_msgSend` directly. |
+| GPU target lifetime | Resize and window close release targets on the main thread. Targets expose no lease, so a producer thread cannot safely keep encoding while a target is replaced. | The sample encodes GPU frames on the main thread. |
+| Command palette | The command list follows the current query, including when the palette is reopened. Enter runs the selected result. | The `palette:dark-theme` step exercises the palette on reuse. |
+| Focus after hiding UI | Like GPUI, when the focused element disappears, focus stays on its unrendered handle. Keys dispatch from the window root, outside the app's key context. | Before hiding the sidebar, focus the root view if `_sidebarFocus.ContainsFocused(window)`. |
 
 Not gaps but worth knowing: `Window.OnNextFrame` runs before the next frame's tree is current, so focus checks inside it still
 see the old tree. Use the current tree before you change the UI, as the sample does.

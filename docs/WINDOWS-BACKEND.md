@@ -1,18 +1,18 @@
 # Windows backend (Gpx.Platform.Windows) — design, status, test lanes
 
-Owner: agent G. Unofficial clean-room port of GPUI's Windows platform behavior to C#; not affiliated with Zed Industries.
+Unofficial clean-room port of GPUI's Windows platform behavior to C#; not affiliated with Zed Industries.
 Upstream reference: `zed-industries/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
 No upstream code, shaders, comments or tests were copied; files cite the upstream file whose *behavior* they mirror.
 
 On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. The Windows console had ten disabled CJK profiles, no installed CJK typing packages, one 640×480 mode and no audio playback endpoints. Both runtimes passed the extracted operator kit checks. Live CJK editing, larger hardware-DX12 desktop runs, audible Narrator and caller-attributed UIA reads remain open. [Platform evidence](PLATFORMS.md).
 
 ## 1. Direction (2026-12-05)
-- Rendering on Windows is **wgpu (DX12 backend) via agent W's binding** (`src/Gpx.Renderer.Wgpu`), attached to the window through
-  `IPlatformWindow.Surface = (SurfaceKind.Win32Hwnd, HWND, HINSTANCE)` (src/Gpx/Platform/Renderer.cs). G does **not** ship a separate
-  D3D11 renderer (one was started before this direction and removed).
+- Rendering on Windows is **wgpu (DX12 backend)** (`src/Gpx.Renderer.Wgpu`), attached to the window through
+  `IPlatformWindow.Surface = (SurfaceKind.Win32Hwnd, HWND, HINSTANCE)` (src/Gpx/Platform/Renderer.cs). There is no separate
+  D3D11 renderer.
 - The app is a native Windows app, not a wrapper around OS widgets: custom-rendered UI (wgpu), idiomatic C#, but real OS behavior
   (per-monitor DPI, Win32 keyboard/IME, clipboard, menus, cursors, accessibility through UI Automation — see the parity plan, §7).
-- The Linux lane (agent L) consumes the same wgpu binding through `PlatformSurface`; G keeps the platform shape parallel
+- Linux consumes the same wgpu binding through `PlatformSurface`. The platform modules follow the same structure
   (Platform / Window / Dispatcher / TextSystem / input mapping).
 
 ## 2. Architecture
@@ -23,7 +23,7 @@ Gpx core (B/C): Window frame loop, layout, Scene, dispatch, focus, keymap
 ──── IPlatform / IPlatformWindow / IPlatformTextSystem / IRenderer seam ────
 Gpx.Platform.Windows (G)
   WindowsPlatform     UI thread: GetMessage/TranslateMessage/DispatchMessage; message-only window for cross-thread wakeups;
-                      hidden top-level broadcast window (WM_DISPLAYCHANGE; lane W4);
+                      hidden top-level broadcast window (WM_DISPLAYCHANGE);
                       VsyncThread (DwmFlush-paced, runs only while a frame is requested); menus (HMENU per window); clipboard
                       (typed: text + metadata, images, file paths; or the in-process private clipboard when GPX_PASTEBOARD_NAME is
                       set); cursors (LoadCursor/SetCursor)
@@ -99,7 +99,7 @@ Test lanes (every result says which lane produced it):
   (PE32+ x86-64 console exe, 206 files, 84 MB, verified 2026-12-05 23:31). Results from it carry `"mode": "jit"` (from
   `RuntimeFeature.IsDynamicCodeSupported`) and are never presented as Native AOT.
 
-### Portable suites that reference Gpx.Platform.Mac (lane B1, 2026-12-06)
+### Portable suites that reference Gpx.Platform.Mac
 Gpx.Style.Tests, Gpx.DevTools.Tests, Gpx.Testing.Tests, Gpx.Testing.Validation and Gpx.Wgpu.Tests reference Gpx.Platform.Mac (directly,
 or through Gpx.Testing.Mac). Until B1, Gpx.Platform.Mac's `GpxBuildNative` target ran `native/build.sh` on every host: on Windows, cmd.exe
 was handed the .sh file and the Native AOT publish hung for 50 minutes. Now:
@@ -150,7 +150,7 @@ These notes describe the initial backend. The platform guide records the later d
   Expand/Compare/FindText/GetText, caret and range bounds, RangeFromPoint, TextSelectionChanged/TextChanged events), all routed to `Window.PerformAccessibilityAction` on the UI thread,
   focus/property (incl. range value, expand state, selection)/structure/invoked/element-selected events while a client listens, disconnect of removed nodes. Hand-built COM objects (AOT-safe);
   every slot, IID, struct, P/Invoke and UIA constant is checked by abi-check. The first WM_GETOBJECT turns tree collection on.
-- System integration (agent A's PARITY 3.x members): `Displays` (EnumDisplayMonitors + GetMonitorInfoW + GetDpiForMonitor +
+- System integration services: `Displays` (EnumDisplayMonitors + GetMonitorInfoW + GetDpiForMonitor +
   EnumDisplaySettingsW refresh rate; logical bounds per monitor scale), `Appearance` + `OnAppearanceChange` (AppsUseLightTheme,
   WM_SETTINGCHANGE "ImmersiveColorSet"; the DWM title bar follows light/dark), `KeyboardLayout` (KLID + HKLM "Layout Text") +
   `OnKeyboardLayoutChange` (WM_INPUTLANGCHANGE), `ShouldAutoHideScrollbars` (DynamicScrollbars), `OpenUrl`/`RevealPath`
@@ -189,7 +189,7 @@ These notes describe the initial backend. The platform guide records the later d
   surface through the window's host and checks the SurfaceSprite's pixels.
 - Cursors: all CursorStyle values map to system cursors (CursorId; Crosshair → IDC_CROSS, edge/column/row resizes → SIZEWE/SIZENS,
   diagonals → SIZENWSE/SIZENESW, vertical IBeam → IBEAM, DragLink → HAND; DragCopy and ContextualMenu fall back to the arrow, as upstream).
-- Renderer seam: `Renderers.Find("wgpu")` + `Supports(Win32Hwnd)` → agent W's WgpuRenderer on the HWND surface; otherwise the labelled
+- Renderer seam: `Renderers.Find("wgpu")` + `Supports(Win32Hwnd)` → `WgpuRenderer` on the HWND surface; otherwise the labelled
   CPU fallback (`software-gdi`, RendererInfo.IsSoftware = true, reason in `RendererFallbackReason`). GPX_RENDERER=software forces it.
 
 Gaps (not implemented):
@@ -198,7 +198,7 @@ Gaps (not implemented):
 - UI Automation: TextPattern is read-only (Select/AddToSelection return UIA_E_NOTSUPPORTED: the input handler contract has no "set
   selection"); bounds of arbitrary ranges are measured only on the UI thread (from UIA worker threads only the selection/caret rectangle
   is known); text attributes: only IsReadOnly (others answer UIA's "not supported" value); no row headers, Scroll or MultipleView patterns, no LiveRegion/notification events. Wiring is automatic: core hands each window's tree to
-  `IPlatformWindow.Accessibility` (agent A's contract) on the first frame and `WindowsWindow` builds its provider from it.
+  `IPlatformWindow.Accessibility` on the first frame and `WindowsWindow` builds its provider from it.
 - Prompt: the shell32.dll resource-124 activation context is a widely used
   technique, not a documented contract; it is unverified here until the VM run (fallback: null → in-window prompt).
 - SVG: Direct2D draws the static SVG 1.1 subset only: no <text>, filters, masks or animation (resvg in upstream draws more); no
@@ -210,7 +210,7 @@ Gaps (not implemented):
   on Windows. Components.TextInput now picks Windows/Linux bindings off macOS; app
   keymaps still have to bind `ctrl-…` themselves (no `secondary-` modifier yet).
 
-## 6a. App lifecycle, swap-chain preflight, UI-thread apartment (lane W2, 2026-12-06)
+## 6a. App lifecycle, swap-chain preflight, UI-thread apartment
 Source of the bugs: the Windows VM run. Everything below is **fixed in code and
 checked on macOS only (portable tests, build); NOT yet verified on Windows.** The Windows test ids are listed at the end.
 
@@ -234,7 +234,7 @@ so `WindowsWindow` predicts it before wgpu sees the HWND (`Rendering/SwapChainPr
    DXGI_ERROR_NOT_CURRENTLY_AVAILABLE counts as a failure; any other result is inconclusive and wgpu is still tried.
    `GPX_WINDOWS_SURFACE_PROBE=0` skips the probe. The interactive console skips it by default (no start-up cost on the normal path).
 A failed preflight gives `software-gdi` with `RendererFallbackReason` = "swap-chain preflight failed: … (HRESULT 0x887A0022); wgpu was
-not started because a failing wgpuSurfaceConfigure aborts the process". **Later reconfigures (lane WG1).** After creation, every wgpu surface configure and acquire is gated: WindowsWindow hands the renderer
+not started because a failing wgpuSurfaceConfigure aborts the process". **Later reconfigures.** After creation, every wgpu surface configure and acquire is gated: WindowsWindow hands the renderer
 `WindowsPresentGate.Check` (Rendering/PresentGate.cs: window alive, window station visible, Remote Desktop session connect state,
 `GPX_WINDOWS_FORCE_PRESENT_BLOCK=1`; one DXGI probe before reopening). While it says no, frames are skipped and the surface is not
 configured; when it clears, the renderer reconfigures and presents. A block longer than 3 s (`GPX_WGPU_FALLBACK_AFTER_MS`) or a lost
@@ -242,7 +242,7 @@ device switches the window to software-gdi (`RendererSwitches`, `RendererFallbac
 Remaining risk: a driver that refuses the swap chain with no visible session change (wgpu-native v29 still aborts on any configure
 error). Details: docs/WGPU.md section 5a. Verified on macOS only (portable tests + fake surface); Windows run needed.
 
-**Switching back to wgpu (lane C2).** After such a fallback the window polls the same present gate every 250 ms on a Win32 timer
+**Switching back to wgpu.** After such a fallback the window polls the same present gate every 250 ms on a Win32 timer
 (WM_TIMER from the message loop, never inside Draw; Rendering/RendererSwitcher.cs). Once the gate has stayed open for 2 s without a
 single closed check (`GPX_WINDOWS_SWITCH_BACK_AFTER_MS`, `off` keeps the old one-way behaviour) it runs the swap-chain preflight and
 creates wgpu again, gated as before; `RendererSwitches` counts both directions and `RendererFallbackReason` is cleared. No flapping:
@@ -279,7 +279,7 @@ Windows test ids for the next authorized Windows run (JIT and Native AOT; intera
 `window/dragdrop/OLE IDropTarget…` (must run, not skip), `portable/renderer/…`, `portable/keys/…`, `portable/ole/…`, and the whole
 suite with the default renderer over OpenSSH (session 0), which must finish without a wgpu panic.
 
-## 6b. Fixes from the first Windows VM run (lane W3, 2026-12-06)
+## 6b. Fixes from the first Windows VM run
 The initial Windows run exposed problems with COM out-parameters and the forced-software tests. The changes below were first checked on macOS.
 
 **COM out-parameters under Native AOT (P1).** The AOT run died with 0xC0000409 in `a11y/regression`. Two things are involved, and they are
@@ -318,7 +318,7 @@ display (`default_bounds`), `Bounds::centered` clips to the visible bounds, and 
 Explicit `Bounds` stay as asked, even when the frame overhangs (test `system/window larger than the work area…`). Like upstream,
 Gpx leaves `ptMaxTrackSize` in WM_GETMINMAXINFO at the system default (SM_CXMAXTRACK/SM_CYMAXTRACK, a few px larger than the virtual
 screen), so Windows caps the frame there: on a display without a taskbar (the session-0 1024x768 virtual display) a frame taller than
-that cap loses a few px of client height (WV2: 758 asked, 749 got). The test expects exactly that cap (lane B1).
+that cap loses a few px of client height (WV2: 758 asked, 749 got). The test expects exactly that cap.
 
 **Fullscreen and the menu bar.** `system/fullscreen` failed only in a full JIT run: the `window/menus/*` tests left an HMENU on the shared
 platform, and a window with a menu bar has a client area 20 px shorter than the monitor. Two fixes: fullscreen now detaches the menu bar
@@ -341,12 +341,12 @@ pasteboard and temp folder), writes workbench-diag.json next to the exe and exit
 The resize check targets min(1000, 80 % of the work area) x min(700, 70 %) instead of a fixed size. On small work areas (the test VM
 640x480: client 512x302) the sidebar and the 230 px surface controls leave the Live surface no width, so it never laid out ("Pending");
 the surface step now hides the sidebar and, if the surface is still under 64 px, maximizes the window, then undoes both. Check
-`surface laid out at a non-zero size` (not informational) plus facts `surface_size_on_tab`, `surface_layout`, `surface_size` (lane B1). Its UIA summary uses its own small
+`surface laid out at a non-zero size` (not informational) plus facts `surface_size_on_tab`, `surface_layout`, `surface_size`. Its UIA summary uses its own small
 UIA client interop, so the product needs no InternalsVisibleTo.
 
-## 6c. open_with_system, display changes, clipboard images, dispatcher X2 (lane W4, 2026-12-06)
+## 6c. open_with_system, display changes, clipboard images, dispatcher X2
 
-Mac-side verification only; every Win32 test below still needs a Windows host run (the test VM was off-limits to this lane).
+This section records macOS-side verification only. The Win32 cases below still need a Windows host run.
 
 **open_with_system (upstream platform.rs `open_with_system` → `open_target`).** `IPlatform.OpenWithSystem(path)` (explicit member, no
 new public API) does nothing for an empty path, else runs `ShellExecuteW(0, "open", path, null, null, SW_SHOWDEFAULT)` on a short-lived
@@ -359,7 +359,7 @@ and apartment. **No test calls the real ShellExecuteW**: on a shared machine it 
 shell then opens the right application.
 
 **Display changes (upstream platform.rs: a hidden top-level window, because only top-level windows get `WM_DISPLAYCHANGE`).** Gpx's
-dispatcher window is message-only, so lane W4 added a second, hidden top-level window (`WS_EX_TOOLWINDOW`, style 0, never shown, no
+dispatcher window is message-only, so the platform creates a second, hidden top-level window (`WS_EX_TOOLWINDOW`, style 0, never shown, no
 taskbar button) of the same class, created with the platform on the UI thread. `WM_DISPLAYCHANGE` on it posts to the dispatcher queue and
 the `OnDisplaysChanged` callbacks run afterwards on the UI thread (upstream posts `WM_GPUI_DISPLAYS_CHANGED` to itself for the same
 reason). The core re-reads `Displays`, diffs by id (bounds, refresh rate) and raises `App.ObserveDisplays`. Work-area-only changes
@@ -401,7 +401,7 @@ Render `dispatcher` group.
 ## 7. Windows parity plan — acceptance cases
 The original plan below records the checks proposed before desktop qualification. Current results appear in the opening paragraph and the platform guide.
 
-| # | Case | Acceptance check | Lane | Status |
+| # | Case | Acceptance check | Test environment | Status |
 |---|---|---|---|---|
 | W1 | Per-monitor DPI change | WM_DPICHANGED → ScaleFactor = dpi/96, window takes the suggested rect, OnResize(new logical size, scale) fires, a click at device px (x,y) arrives at logical (x/s, y/s) | vm-ssh-synthetic (test `window/dpi/…`); real monitor move: vm-interactive-console | written; VM run PARKED (host key) |
 | W2 | Resize + hit correctness | Resize(logical) → ContentSize matches ±1 px, synchronous frame, captured frame = new device size, a click routes to the Div under the cursor at 1x, after resize and after WM_DPICHANGED | vm-ssh-synthetic (`window/resize/…`, `app/hit/…` — real Gpx App + Div hitboxes on WindowsPlatform) | written; VM run PARKED |
@@ -410,7 +410,7 @@ The original plan below records the checks proposed before desktop qualification
 | W5 | DirectWrite text | Segoe UI resolution, weights/italic, CJK fallback, emoji color glyph, RTL order, combining marks, A8 raster with sub-pixel variants; typed text in a TextInput adds glyph ink to the captured frame | vm-ssh-offscreen (`text/*`, `app/text/…`) | written; VM run PARKED |
 | W6 | IME composition + commit while editing | WM_IME_COMPOSITION(GCS_COMPSTR) → marked text with cursor, keys go to the IME while composing, GCS_RESULTSTR commits once (no duplicate WM_CHAR), candidate window under the caret | synthetic bridge tests: vm-ssh-synthetic (`window/ime/…` with a test document, `app/ime/…` inside a real TextInput); real IME (Japanese/Chinese): vm-interactive-console | Synthetic bridge tests passed. The live console exercised a US input context. CJK selection and placement remain open. |
 | W7 | UI Automation / Narrator | Custom controls (button, check box, TextInput) exposed as UIA elements with name/role/state/value, Invoke/Toggle/Value patterns working, focus events; Narrator reads them | provider vtables + the real UIA client (CUIAutomation from an MTA thread: ElementFromHandle → FindAll → Invoke/Toggle) in-process: vm-ssh-synthetic (`a11y/*`); Narrator speech: vm-interactive-console | UIA client tests passed. The live JIT probe observed callbacks with Narrator running. Speech remains open. |
-| W8 | wgpu DX12 rendering | Offscreen pixel checks + on-screen swap chain; report the adapter wgpu gets (Intel VF hardware vs WARP) from RendererInfo | offscreen + hidden HWND swap chain: vm-ssh-offscreen (`wgpu/*`: backend must be Dx12, adapter/device type/software printed, quad pixels, HWND surface draw + readback); visible on-screen present: vm-interactive-console | written against W's binding (offscreen pixel test passes on macOS/Metal); VM PARKED |
+| W8 | wgpu DX12 rendering | Offscreen pixel checks + on-screen swap chain; report the adapter wgpu gets (Intel VF hardware vs WARP) from RendererInfo | offscreen + hidden HWND swap chain: vm-ssh-offscreen (`wgpu/*`: backend must be Dx12, adapter/device type/software printed, quad pixels, HWND surface draw + readback); visible on-screen present: vm-interactive-console | written against the wgpu binding (offscreen pixel test passes on macOS/Metal); VM PARKED |
 | W9 | Native AOT exe | win-x64 PublishAot with 0 IL warnings, runs on the VM | VM with SDK + MSVC | PARKED (cross-OS unsupported; installs forbidden) |
 
 ## 8. Commands
@@ -423,6 +423,6 @@ GPX_AGENT=G scripts/windows/publish-tests.sh      # win-x64 self-contained JIT �
 #   Gpx.Windows.Tests.exe --env-json env.json --results tests-wgpu.json
 #   set GPX_RENDERER=software && Gpx.Windows.Tests.exe --results tests-software.json
 #   (wgpu window tests skip under GPX_RENDERER=software and say why; section 6b)
-# WorkbenchWin (lane W3): dotnet build examples/WorkbenchWin/WorkbenchWin.csproj -c Release -r win-x64 (Mac: compile + analyzers);
+# WorkbenchWin: dotnet build examples/WorkbenchWin/WorkbenchWin.csproj -c Release -r win-x64 (Mac: compile + analyzers);
 #   on Windows: dotnet publish … -r win-x64 (Native AOT), then run.cmd or Workbench.exe --self-test
 ```

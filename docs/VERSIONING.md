@@ -1,6 +1,6 @@
 # Versioning and API compatibility
 
-Owner: lane N2 (packaging). This covers how the GPUI.NET NuGet packages are versioned, what counts as a breaking change, and the
+This covers how the GPUI.NET NuGet packages are versioned, what counts as a breaking change, and the
 checks that guard the public API before and after the first stable release. **Nothing is released.** Every package built today is a
 `0.x` prerelease with a `-local` suffix (`0.1.0-local`), lives in a local folder feed, and makes no compatibility promise. No stable
 version exists, so there is nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
@@ -98,7 +98,7 @@ On Linux, use the SDK pinned in `global.json` or enter `nix develop` first. The 
 package feed. On Windows, run `dotnet run --file scripts/gx.cs -- api-check --update` with the pinned SDK, or `gx.cmd api-check --update`
 after bootstrap. To update from existing packages, pass `--feed DIR --update` explicitly.
 
-The report (`results/<lane>/api-check-<stamp>/report.txt`) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
+The report (`results/<GPX_AGENT>/api-check-<stamp>/report.txt`) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
 members, changed declarations, a changed signature shown as the old line and its replacement, new abstract members) apart from
 **ADDITIONS**. A baseline without a matching assembly (a package that disappeared) is reported as breaking too. `summary.json` has the
 counts; `<Assembly>.current.txt` the full current listing.
@@ -115,7 +115,7 @@ an unreviewed API change never reaches the feed as a good build (`--no-api-check
 3. `packaging/api-check.sh --update`, then read `git diff -- api/` and keep it in the same change as the code. That diff is the API
    review record.
 
-Verified behaviour of the check (lane N2, 2026-12-06): two runs on the same feed and a separate Release build gave byte-identical
+Verified behaviour of the check (2026-12-06): two runs on the same feed and a separate Release build gave byte-identical
 listings for all 10 assemblies; a mutated baseline produced the expected classes (removed member, removed type, changed `decl`, new
 abstract member flagged breaking, plain addition) and exit 1; an orphan baseline was reported as breaking:
 `results/N2/apicheck-selftest-20261206T094521Z/`.

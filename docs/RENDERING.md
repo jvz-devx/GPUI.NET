@@ -1,4 +1,4 @@
-# Rendering on macOS (agent A)
+# Rendering on macOS
 
 How a Gpx frame becomes pixels on macOS: what runs as our own GPU commands, what runs on the CPU, and what the system compositor does.
 Clean-room: behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/platform/mac/metal_renderer.rs`, `shaders.metal`,
@@ -8,7 +8,7 @@ Clean-room: behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/pla
 
 | Lane | Selected by | Status | Used for |
 |---|---|---|---|
-| **wgpu** (agent W, `src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when a `"wgpu"` factory is registered | intended cross-platform renderer | the same scene on Metal/Vulkan/DX12 |
+| **wgpu** (`src/Gpx.Renderer.Wgpu`) | `GPX_RENDERER=wgpu`, `WindowOptions.Renderer = Wgpu`, or Auto when a `"wgpu"` factory is registered | intended cross-platform renderer | the same scene on Metal/Vulkan/DX12 |
 | **metal** (built in, this doc) | `GPX_RENDERER=metal`, or when Auto or Wgpu cannot start wgpu | baseline + diagnostic lane, always kept working | reference pixels, parity tests, fallback when wgpu cannot start |
 | **coregraphics** (built in) | `GPX_RENDERER=cg`, or when the built-in Metal context is unavailable | CPU fallback | machines/VMs without Metal, CPU reference pixels |
 
@@ -28,7 +28,7 @@ Text shaping, glyph rasterization (CoreText) and IME always stay in the macOS pl
 
 1. **Request.** Something calls `IPlatformWindow.RequestFrame()`. The window's display link (`-[NSView displayLinkWithTarget:selector:]`,
    macOS 14+) is unpaused. It is paused again in its first callback, so an idle window costs no frames and no CPU.
-2. **Build (CPU, managed).** On the next vsync the display link calls `OnRequestFrame`; the core (agent B) runs render → layout → prepaint →
+2. **Build (CPU, managed).** On the next vsync the display link calls `OnRequestFrame`; the core runs render → layout → prepaint →
    paint and fills a `Scene`: quads, shadows, underlines, monochrome sprites (glyphs), polychrome sprites (emoji/images), each with a draw
    order and a content mask. New glyphs are rasterized by CoreText on the CPU (A8 for text, BGRA premultiplied for color emoji) and uploaded
    into the atlas (below).
@@ -93,7 +93,7 @@ exists), emoji as images. The bitmap becomes the contents of a plain `CALayer`. 
 | Window compositing, titlebar, window shadow | WindowServer / Core Animation |
 
 ## App surfaces (DX13: v1 CPU upload, phase 2 GPU producers)
-Contract: B's `ISurfaceHost` (src/Gpx/Platform/Surface.cs) and `SurfaceSprite` (coord/issues/B-surface-contract.md).
+The contract is `ISurfaceHost` in `src/Gpx/Platform/Surface.cs` and `SurfaceSprite`.
 - **Who implements it.** Built-in lanes: `MacWindow.SurfaceHost` is a `MetalSurfaceHost` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceHost.cs).
   On the external (wgpu) lane it is whatever the factory's IRenderer implements, or null; the core then reports `SurfaceStatus.Unsupported`.
   Offscreen: `NativeOffscreenRenderer` and `OffscreenRenderer.Surfaces` implement it too. `RendererInfo.Driver` names the surface path.
@@ -115,8 +115,8 @@ Contract: B's `ISurfaceHost` (src/Gpx/Platform/Surface.cs) and `SurfaceSprite` (
 - Tests: Render.Tests `surface/*` (7 tests: metal composite, CG agreement, generations/opacity, unknown id, resize + 200 create/destroy cycles,
   IRenderer adapter, window capture).
 
-### Phase 2: GPU producers on the Metal lane (A2)
-Contract: B's `INativeSurfaceHost` / `INativeSurfaceTarget` (src/Gpx/Platform/Surface.cs). `MetalSurfaceHost` implements it on the Metal lane
+### Phase 2: GPU producers on the Metal lane
+Contract: `INativeSurfaceHost` / `INativeSurfaceTarget` (src/Gpx/Platform/Surface.cs). `MetalSurfaceHost` implements it on the Metal lane
 (and `NativeOffscreenRenderer` on its Metal lane); `CreateNativeTarget` returns a `MetalSurfaceTarget` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceTarget.cs).
 Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast it.
 - **What the producer gets.** `Device` (id<MTLDevice>), `Queue` (the renderer's own id<MTLCommandQueue>), `Texture` (id<MTLTexture>,

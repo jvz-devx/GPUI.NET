@@ -1,18 +1,17 @@
-# Reliability results (lane Q)
+# Reliability results
 
-Repeated-run stability, stress, bounded memory and cleanup measurements for GPUI.NET on **macOS arm64 only** (Windows and Linux
-hosts were not touched by lane Q). The acceptance items at the time are in the [historical QA checklist](history/QA-CHECKLIST.md). Every number
+Repeated-run stability, stress, bounded memory and cleanup measurements for GPUI.NET on **macOS arm64 only**. The acceptance items at the time are in the [historical QA checklist](history/QA-CHECKLIST.md). Every number
 below names its raw result under `results/Q/` (machine-local, git-excluded).
 
-Machine: Mac17,8, Apple M5 Pro, 48 GiB, macOS 26.5.2, one built-in Retina display, .NET SDK 11.0.100. **Shared machine**: other
-lanes built and tested between lane Q's iterations; 1-minute load average 4.5–13.2 during the runs (each iteration's `host.json`).
+Machine: Mac17,8, Apple M5 Pro, 48 GiB, macOS 26.5.2, one built-in Retina display, .NET SDK 11.0.100. **Shared machine**: concurrent
+builds and tests ran between iterations. The one-minute load average was 4.5–13.2 (each iteration's `host.json`).
 
 ## How to repeat
 
 All scripts are in [scripts/qa/](../scripts/qa/); heavy steps take the shared lock (`GPX_AGENT`, default `Q`), one iteration at a time.
 
 ```sh
-# 1. freeze the tree and build every suite (JIT) + Native AOT; --extra adds lane T's UI tests, --examples packages apps
+# 1. freeze the tree and build every suite (JIT) + Native AOT; --extra adds Gpx.Testing UI tests, --examples packages apps
 GPX_AGENT=Q scripts/qa/snapshot.sh ../work/qa-src-X --aot --extra examples/WorkbenchUiTests --examples Workbench
 # 2. repeat every suite; summary.md has the flake table and the cleanup findings
 GPX_AGENT=Q QA_EXTRA_DIRS=examples/WorkbenchUiTests scripts/qa/run-repeat.sh --src ../work/qa-src-X --mode jit --n 10
@@ -36,10 +35,10 @@ standard library; on Windows they need Git Bash/WSL, and the snapshot/publish st
 
 | Id | Tree | Provenance | Notes |
 |---|---|---|---|
-| S1 | working tree at 2026-12-06T08:48Z | `results/Q/repeat-20261206T084835Z/jit/QA-SNAPSHOT.txt` | + lane Q's Gpx.Reliability (copied in after the export, criterion changed once, see below) |
-| S2 | working tree at 2026-12-06T09:33Z | `results/Q/repeat-20261206T093333Z/jit/QA-SNAPSHOT.txt` (diff_sha256 957544df…, tree_sha256 3185ee7d…) | includes lane M's native-tabs fix, lane T's Gpx.Testing.Tests and WorkbenchUiTests |
+| S1 | working tree at 2026-12-06T08:48Z | `results/Q/repeat-20261206T084835Z/jit/QA-SNAPSHOT.txt` | adds Gpx.Reliability (copied in after the export, criterion changed once, see below) |
+| S2 | working tree at 2026-12-06T09:33Z | `results/Q/repeat-20261206T093333Z/jit/QA-SNAPSHOT.txt` (diff_sha256 957544df…, tree_sha256 3185ee7d…) | includes the native-tabs fix, Gpx.Testing.Tests and WorkbenchUiTests |
 
-An export at 09:30Z did not compile (`src/Gpx/Platform/Clipboard.cs`: CS0101 duplicate `ClipboardItem`, another lane mid-edit;
+An export at 09:30Z did not compile (`src/Gpx/Platform/Clipboard.cs`: CS0101 duplicate `ClipboardItem`;
 `results/Q/snapshot2-failed-build-logs/`). It was discarded and re-exported three minutes later as S2. Release runs need a frozen tree.
 
 ## Suite repetition on S2 (current result)
@@ -56,11 +55,11 @@ warnings and ILC ran (`results/Q/snapshot-20261206T093333Z.log`).
 | Gpx.Linux.Tests | 18 + 11 skipped (Linux-only) | 10/10 | 3/3 | 0 | 0 / 0 |
 | Gpx.Render.Tests | 134 | 10/10 | 3/3 | 0 | 9 / 9 |
 | Gpx.Style.Tests | 149 | 10/10 | 3/3 | 0 | 1 / 1 |
-| Gpx.Testing.Tests (lane T) | 29 | 10/10 | 3/3 | 0 | 0 / 0 |
+| Gpx.Testing.Tests | 29 | 10/10 | 3/3 | 0 | 0 / 0 |
 | Gpx.Wgpu.Tests | 78 | 10/10 | 3/3 | 0 | 4 / 4 |
 | Gpx.Windows.Tests | 27 + 80 skipped (Windows-only) | 10/10 | 3/3 | 0 | 0 / 0 |
-| Gpx.Reliability (lane Q, scale 1) | 7 | 10/10 | 3/3 | 0 | 9 / 6 |
-| WorkbenchUiTests (lane T, headless) | 6 | 10/10 | 3/3 | 0 | 5.5 / 2 |
+| Gpx.Reliability (scale 1) | 7 | 10/10 | 3/3 | 0 | 9 / 6 |
+| WorkbenchUiTests (headless) | 6 | 10/10 | 3/3 | 0 | 5.5 / 2 |
 
 **Flake table S2: empty.** 932 distinct tests, none changed outcome across 10 JIT + 3 AOT runs. Cleanup: 13/13 iterations clean.
 
@@ -71,8 +70,8 @@ JIT ×10 (`results/Q/repeat-20261206T084835Z/jit/summary.md`), AOT ×3 (`results
 
 | Suite | Test | Failed / runs | Kind | Error | Owner / outcome |
 |---|---|---|---|---|---|
-| Gpx.Render.Tests | chrome/M2: native tabs — merge_all_windows groups the same tabbing identifier, tabbed_windows maps back, move_tab_to_new_window, identifier off | 10/10 JIT, 3/3 AOT | deterministic | "the moved tab did not take focus (background mode)" | lane M; root cause was the test process becoming the active app; fixed in native/src/gpx_app.m before S2 (coord/status/M.md); passes 13/13 on S2 |
-| Gpx.Reliability | metal/NSWindow cycles … | 1/8 JIT | test criterion | "footprint peak 65.50 MiB over base (> 64)" with tail 64 MiB *below* base | lane Q: footprint during NSWindow churn swings by tens of MiB (window-server/IOSurface buffers). The peak guard was too tight for this series; it now has its own peak limit (160 MiB) while the leak criterion (tail growth ≤ 32 MiB) is unchanged. 10/10 after the change (S1), 13/13 on S2 |
+| Gpx.Render.Tests | chrome/M2: native tabs — merge_all_windows groups the same tabbing identifier, tabbed_windows maps back, move_tab_to_new_window, identifier off | 10/10 JIT, 3/3 AOT | deterministic | "the moved tab did not take focus (background mode)" | The test process became the active app. The fix in `native/src/gpx_app.m` landed before S2, which passes 13/13. |
+| Gpx.Reliability | metal/NSWindow cycles … | 1/8 JIT | test criterion | "footprint peak 65.50 MiB over base (> 64)" with tail 64 MiB *below* base | Footprint during NSWindow churn swings by tens of MiB (window-server/IOSurface buffers). The peak guard was too tight for this series; it now has its own peak limit (160 MiB) while the leak criterion (tail growth ≤ 32 MiB) is unchanged. 10/10 after the change (S1), 13/13 on S2 |
 
 Gpx.Reliability was copied into S1 while the main repeat was already running, so it executed in 8 of those 10 iterations (one more
 iteration found it not yet built); the separate ×10 run above covers it.
@@ -86,8 +85,7 @@ iteration found it not yet built); the separate ×10 run above covers it.
 
 What these do not cover, and stays a manual checklist item (QA-CHECKLIST H2–H5, I2–I4): a real input method with its candidate
 window (Japanese, Chinese, Korean), dead keys from a real keyboard layout, non-US layouts with shortcuts, the emoji picker UI, and
-any screen reader (VoiceOver needs the Accessibility permission; Narrator/NVDA and Orca are on hosts lane Q did not use; Linux has no
-IME and no AT-SPI implementation).
+any screen reader. VoiceOver needs the Accessibility permission; Narrator/NVDA and Orca require Windows and Linux respectively.
 
 ## Mixed DPI
 
@@ -102,7 +100,7 @@ window. Recorded as not-run in QA-CHECKLIST G2/G3.
 
 ## Stress and bounded memory: tests/Gpx.Reliability
 
-Lane Q's suite ([tests/Gpx.Reliability](../tests/Gpx.Reliability), standalone, not in Gpx.slnx). Each test samples
+The reliability suite ([tests/Gpx.Reliability](../tests/Gpx.Reliability), standalone, not in Gpx.slnx). Each test samples
 `phys_footprint` (proc_pid_rusage on its own PID, the figure Activity Monitor and footprint(1) show) and the managed heap after a full
 GC about 32 times, prints `QA-SAMPLE` lines and one `QA-BOUND` verdict. **Bounded** means: median of the last quarter of samples
 ≤ median of the second quarter + limit (the first quarter is warm-up), managed heap ≤ +4 MiB, and no sample after warm-up above the
@@ -137,11 +135,10 @@ surfaces, multi-window), frontmost app unchanged, no leftover process or temp fi
 
 phys_footprint sampled every 0.5 s rises during each pass from ~200 MiB to **416–473 MiB at exit** (runs.tsv; spread 57 MiB, 13 % of
 the median). Per-run peaks show no trend across the 10 runs (462, 457, 439, 432, 416, 433, 424, 473, 424, 431). A 4 s pass cannot show
-a plateau inside one process; a loop mode is requested in coord/issues/Q-root-workbench-soak-mode.md. For scale: Showcase idles at
+a plateau inside one process. A longer soak would need a loop mode. For scale: Showcase idles at
 57 MiB in the same window mode (bench below).
 
-The wgpu lane was not soaked at app level: wgpu gets no drawable for a covered window on macOS, and lane Q only opens background
-windows. wgpu resource churn is covered offscreen by the two wgpu series above.
+Only background windows were used, so wgpu was not soaked at app level. On macOS, wgpu gets no drawable for a covered window. wgpu resource churn is covered offscreen by the two wgpu series above.
 
 Harness mistake, fixed: the first soak attempt (`results/Q/soak-Workbench-metal-20261206T091237Z/`) ran the bench driver with
 GPX_ROOT pointing at the main checkout, which had no packaged Workbench, so all 10 runs exited 2 after 12 ms ("exec … No such file").
@@ -154,7 +151,7 @@ Its smoke records were moved out of the shared results/smoke/ into that run dire
 | Leftover processes / temp files after each suite iteration | none in 10 + 3 (S2), 10 + 3 + 10 + 25 + 25 (S1) iterations | `cleanup` section of each summary.md |
 | Leftovers after each Workbench self-test | none in 10/10 | soak runs.tsv |
 | Native objects (windows, views, layers, GCHandles, surfaces, wgpu objects) | back to start in Render/Wgpu lifecycle tests and every Gpx.Reliability series | C1 + D1 logs |
-| Build servers after the documented quickstart | **MSBuild server (/nodemode:8) and VBCSCompiler stay running** after `./gx dotnet run --project examples/CounterTests`; stopped with `dotnet build-server shutdown` | coord/issues/Q-root-build-servers.md |
+| Build servers after the documented quickstart | **MSBuild server (/nodemode:8) and VBCSCompiler stay running** after `./gx dotnet run --project examples/CounterTests`; stopped with `dotnet build-server shutdown` | Quickstart run |
 
 ## DX: fresh export to first window (QUICKSTART, macOS)
 
@@ -175,16 +172,15 @@ Its smoke records were moved out of the shared results/smoke/ into that run dire
 | Total | | 214.7 |
 
 Docs link check (`results/Q/docs/doc-links-main.txt`): 4 broken links to tracked paths, 33 links into results/ that a clone does not
-contain (coord/issues/Q-root-doc-links.md).
+contain.
 
 ## Performance (one run, S1, Native AOT Showcase/KitGallery, metal, covered window)
 
 `./gx bench …` in the S1 snapshot, copied to `results/Q/bench-20261206T084835Z/`. Load average 5.7–8.3. docs/BENCHMARKS.md was measured
-**on screen, not activated** (`GPX_BACKGROUND=0`); lane Q measured **covered** (`--background`) because it only opens background
-windows. The two modes are not comparable for frame times: BENCHMARKS.md itself reports the 00:51 covered round at about twice the
+**on screen, not activated** (`GPX_BACKGROUND=0`); this run used **covered** windows (`--background`). The two modes are not comparable for frame times: BENCHMARKS.md itself reports the 00:51 covered round at about twice the
 on-screen frame times (scroll CPU p95 6.4–8.1 ms then).
 
-| Metric | Lane Q (covered, metal) | BENCHMARKS.md (on screen, metal, 05:30 round) | Reading |
+| Metric | S1 (covered, metal) | BENCHMARKS.md (on screen, metal, 05:30 round) | Reading |
 |---|---|---|---|
 | Startup warm, first present, median (min–max), n=10 | 159.9 ms (152.9–171.6) | 163.5 ms (p90 166.6) | same |
 | Startup cold-ish, median of 3 | 371.2 ms (354.9–497.8) | 366.6 ms | same |
@@ -193,14 +189,14 @@ on-screen frame times (scroll CPU p95 6.4–8.1 ms then).
 | Scroll 10k rows, CPU p50 / p95 per run | 4.72 / 5.25, 5.09 / 5.44, 7.15 / 7.60 ms | 3.11 / 3.74 ms | higher, inside the covered-mode range; run 3 slower than runs 1–2 |
 | Scroll GPU p50 / p95 | 0.61–0.64 / 1.00–1.10 ms | 0.48 / 0.57 ms | higher |
 | Scroll dropped frames | 0, 0, 0 | 0 | same |
-| DataGrid 100k, CPU p50 / p95 | 7.05–7.24 / 7.85–7.92 ms | 2.87–2.89 / 3.61–3.74 ms (01:22 round) | about 2×; layout nodes 323 per frame (F's 06:30 run: ≤ 323) |
+| DataGrid 100k, CPU p50 / p95 | 7.05–7.24 / 7.85–7.92 ms | 2.87–2.89 / 3.61–3.74 ms (01:22 round) | about 2×; layout nodes 323 per frame (06:30 run: ≤ 323) |
 | DataGrid dropped frames per run | 1, 1, 2 | 1, 0, 1 | similar |
 | Showcase exe / DMG | 9,767,264 B / 4,489,507 B | 9,767,184 B exe | +80 B |
 
-No regression can be claimed or excluded from these: window mode, load and the tree (S1 has other lanes' changes since 05:30) all
+No regression can be claimed or excluded from these: window mode, load and the tree (the source changed between runs) all
 differ. A comparable run needs the on-screen mode on an otherwise idle machine.
 
-## Gpx.Testing (lane T items, S2)
+## Gpx.Testing (S2)
 
 Checklist section R. All on S2, macOS arm64.
 
@@ -212,9 +208,9 @@ Checklist section R. All on S2, macOS arm64.
 | `--real-window` ×3 (GPX_NO_ACTIVATE=1, GPX_BACKGROUND=1, private pasteboard) | 6/6 each run; frontmost app unchanged; general pasteboard changeCount 1069 → 1069; metadata `active: false` ×18 | `results/Q/testing-realwindow-20261206T095120Z/` |
 | AOT publish Gpx.Testing.Sample / Workbench | 0 IL/AOT warnings each; Gpx.Testing names in the sample 2, in Workbench 0 | `results/Q/testing-aot-20261206T093333Z/` |
 
-## What lane Q did not run
+## Not covered by these runs
 
-- Anything on Windows or Linux hosts (frozen for lane Q; other threads own them).
-- wgpu at app level (needs an on-screen window), `--real-window` mode of lane T's WorkbenchUiTests.
+- Windows and Linux hosts.
+- wgpu at app level (needs an on-screen window), `--real-window` mode of WorkbenchUiTests.
 - Human-only checks: VoiceOver, real IMEs, dead keys, keyboard layouts, emoji picker, a second display.
 - `leaks`/Instruments (permission prompts on a shared Mac), a ≥ 1 h app soak (no loop mode yet).

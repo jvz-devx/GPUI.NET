@@ -2,19 +2,19 @@
 
 Numbers measured on one shared machine, with the raw JSON named next to every figure (`<suite>-<stamp>`). The JSON files are
 machine-local (git-excluded `results/bench/`). They describe this Gpx v0.1 build on macOS
-arm64 and are not estimates for GPUI or Zed. Owner: agent E. Driver: [`bench/Gpx.BenchRunner`](../bench/Gpx.BenchRunner),
+arm64 and are not estimates for GPUI or Zed. Driver: [`bench/Gpx.BenchRunner`](../bench/Gpx.BenchRunner),
 run with `./gx bench <suite>` (under the shared lock, at normal priority: `GPX_LOCK_NICE=0`).
 
 ## Machine and method
 
 - Mac17,8, Apple M5 Pro (18 CPUs, 20-core GPU, Metal 4), 48 GiB, macOS 26.5.2 (25F84); .NET SDK 11.0.100 / runtime 11.0.0.
-- **Shared machine**: other apps run (T3 Code, WindowServer, other agents' builds and Roslyn servers). Every result file records the
+- **Shared machine**: other apps run (T3 Code, WindowServer, concurrent builds and Roslyn servers). Every result file records the
   load average and the top-8 CPU processes before and after (`interference_before/after`); read numbers together with that.
 - Clock: `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)` in the driver and in the apps (`Stopwatch.GetTimestamp()` in .NET reads the same
   clock on macOS; the driver checks the skew at startup: ~1 µs).
 - Launches: the bundle executable is spawned directly (to get its exit code) with `GPX_NO_ACTIVATE=1` and, since 01:12,
   `GPX_BACKGROUND=0` (window on screen, app not activated, no focus steal; `--background` = covered window, Metal only), a private pasteboard, and trace flags. Each startup run is a fresh process, killed after its first frame.
-- Frame throttling: since lane C1 an inactive window is capped at 30 fps (upstream `inactive_frame_interval`). Benchmark windows are never active, so `./gx bench` exports `GPX_FRAME_THROTTLE=0` to measure the renderer; set `GPX_FRAME_THROTTLE=1` to measure the throttled case. Numbers recorded before 2026-12-06 10:00 were taken without any throttle.
+- Frame throttling: an inactive window is capped at 30 fps (upstream `inactive_frame_interval`). Benchmark windows are never active, so `./gx bench` exports `GPX_FRAME_THROTTLE=0` to measure the renderer; set `GPX_FRAME_THROTTLE=1` to measure the throttled case. Numbers recorded before 2026-12-06 10:00 were taken without any throttle.
 - Statistics: nearest-rank percentiles over the runs listed in each file; `n` is always stated.
 
 ## Endpoints and units
@@ -35,7 +35,7 @@ is not a cold start after reboot or `purge` (which needs root and was not done).
 ## Baselines (reference floors on the same machine)
 
 `./gx bench baseline --runs 5` -> `baseline-20261205T221653Z`
-(load average 4.40 before, 4.66 after; top CPU: VBCSCompiler of another agent's build at ~197 %, WindowServer ~45 %, T3 Code ~41 %).
+(load average 4.40 before, 4.66 after; top CPU: VBCSCompiler from a concurrent build at ~197 %, WindowServer ~45 %, T3 Code ~41 %).
 
 | Baseline | What | Executable | Startup to first frame/ready, median (min-max), n=5 | Idle footprint | Idle CPU |
 |---|---|---|---|---|---|
@@ -66,11 +66,11 @@ no late commit, not a measured display time.
 
 ## Gpx results, both renderers (2026-12-06 01:22–01:36 CET, Native AOT Release .app, window on screen, app not activated)
 
-Since A's change at 01:12, `./gx bench` launches with `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0`: the window is ordered front with
+`./gx bench` launches with `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0`: the window is ordered front with
 `orderFrontRegardless`, the app is not activated, and the frontmost app does not change (checked in every startup run). wgpu needs
 this mode, because wgpu-native gets no drawable for a covered window. The Metal rows below were measured the same way so the two lanes
 compare. Every result file records `window_mode` and RendererInfo (GPX_DIAG): Apple M5 Pro, integrated GPU, software false; wgpu =
-wgpu-native 29.0.1.1 on its Metal backend. Load average 5.2–9.3 during these runs (other agents' builds; see each file).
+wgpu-native 29.0.1.1 on its Metal backend. Load average 5.2–9.3 during these runs (concurrent builds; see each file).
 
 | Metric (Showcase unless noted) | wgpu (default) | metal (`--renderer metal`) | Files |
 |---|---|---|---|
@@ -96,8 +96,8 @@ How to read this:
 - The wgpu lane has no presentation-time callback (RendererInfo: `presented_ns: unavailable`), so its intervals are commit-side
   and include CPU scheduling jitter; the metal intervals come from `presentedTime` and are vsync-quantized. Dropped-frame counts
   are comparable; the interval percentiles are not.
-- The apps take GPU time from A's Metal command-buffer stats, so the app JSON has none for wgpu. The rerun below reads GPU time
-  from the `GPX_FRAME` trace lines, which both renderers print (W2's proposal, coord/issues/W2-E-bench-gpu-from-trace.md).
+- The apps take GPU time from Metal command-buffer stats, so the app JSON has none for wgpu. The rerun below reads GPU time
+  from the `GPX_FRAME` trace lines, which both renderers print.
 
 ### Rerun with GPU and renderer CPU time from the trace lines (01:43–01:45 CET)
 
@@ -126,10 +126,10 @@ they are still 14–20 per run against 0–2 for Metal in the same file, which I
 (2 renderers × 2 paths × 2 producer rates × 2 runs). A background producer thread feeds a 640×360 pt surface (1280×720 device px):
 - **cpu**: fills a `SurfaceFrame` and calls `Submit` (2 frames in flight);
 - **gpu**: clears the renderer-owned native target texture with one render pass on the renderer's queue (Metal: A's
-  `MetalSurfaceTarget.DebugClear`; wgpu: a clear pass through webgpu.h on W's `WgpuSurfaceTarget` device/queue/view), then calls
+  `MetalSurfaceTarget.DebugClear`; wgpu: a clear pass through webgpu.h on `WgpuSurfaceTarget` device/queue/view), then calls
   `SurfaceSource.PresentNative`.
 
-The producer runs at 60 Hz or as fast as it can ("max"). After every window frame (B's `IWindowInspector.OnFrame`, i.e. after the
+The producer runs at 60 Hz or as fast as it can ("max"). After every window frame (`IWindowInspector.OnFrame`, i.e. after the
 frame was handed to the platform), the app records which generation was shown. Display: 120 Hz. Load average 5.1–6.7.
 
 | Renderer / path / producer | Updates drawn (rate) | Update interval p50 / p99 | Latency p50 (run 1; run 2) | Generations never drawn | Window frames |
@@ -194,7 +194,7 @@ gave 0 IL/AOT warnings.
 ### DX12 DataGrid scroll (KitGallery, metal, covered window)
 
 `./gx bench datagrid --runs 3` → `datagrid-20261205T234735Z`. The Gpx.Kit
-DataGrid holds 100,000 rows and is scrolled 24 px per frame for 600 frames (K's `GPX_BENCH=datagrid-scroll`).
+DataGrid holds 100,000 rows and is scrolled 24 px per frame for 600 frames (`GPX_BENCH=datagrid-scroll`).
 
 | Metric | Result (3 runs) |
 |---|---|
@@ -228,5 +228,5 @@ The size table above was measured before the switch (linker-signed bundles).
 | Rude edit (`static class` → `sealed class`): automatic rebuild + restart → new label's first frame | 2.97 s (restart confirmed: "Restart is needed", app exited and relaunched) | `devloop-20261206T000257Z` |
 | Native AOT publish after an edit (ILC runs every time) | clean 4.52 s, warm 4.33 s; exe 2.49 MB starts in 0.42 s with the edit visible | `devloop-20261205T235723Z` |
 
-Interference: load average 5.1–7.4 during these runs, from other agents' builds (each result file lists the top processes). Repeat
+Interference: load average 5.1–7.4 during these runs, from concurrent builds (each result file lists the top processes). Repeat
 on a quiet machine before comparing small differences.

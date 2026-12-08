@@ -97,7 +97,7 @@ Buttons 1/2/3/8/9 → Left/Middle/Right/Navigate; buttons 4–7 → line-based `
 sign convention as macOS/Windows). Click count is computed (X has none): same button within 400 ms and 4 px. `FirstMouse` is set
 when the window was inactive. Leave → `MouseExitEvent`.
 
-**XInput 2 (agent L2, `X11XInput2.cs`, `Input/X11ScrollValuators.cs`).** When the server has XInputExtension ≥ 2.2 (libXi.so.6
+**XInput 2 (`X11XInput2.cs`, `Input/X11ScrollValuators.cs`).** When the server has XInputExtension ≥ 2.2 (libXi.so.6
 loads), each window selects XI_ButtonPress/Release, XI_Motion, XI_Enter/Leave for all master devices, and the root selects
 HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those windows. `LinuxPlatform.PointerBackend` reports
 `xinput2 2.2` or `core` (+ reason). `GPX_X11_XINPUT2=0` forces the core path (buttons 4–7 for wheels), which stays tested.
@@ -122,12 +122,12 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
 - Window: title (WM_NAME + _NET_WM_NAME UTF-8), _NET_WM_PID, min-size / non-resizable size hints, `Resize`, `Close` with
   `OnShouldClose` (WM_DELETE_WINDOW), focus at map (`XSetInputFocus`, since Xvfb has no WM), `ScreenBounds` (XTranslateCoordinates
   to the root), `SetScreenPosition` (XMoveWindow), `DisplayId` (display under the window's centre).
-- WM requests (agent L2): fullscreen and zoom send `_NET_WM_STATE` add/remove client messages (source indication 1) based on the
+- WM requests: fullscreen and zoom send `_NET_WM_STATE` add/remove client messages (source indication 1) based on the
   state the WM last wrote, minimize sends ICCCM `WM_CHANGE_STATE` IconicState; `IsFullscreen`/`IsMaximized`/`IsMinimized` follow
   `_NET_WM_STATE` and `WM_STATE` (PropertyNotify), never the request. Tested without a WM: a second X client listening on the root
   sees the three requests with the right atoms; a second client writing the properties (what a WM does) flips the state; size hints and
   the UTF-8 title are read back by another client. Nothing claims that a real WM honours them: that test is an explicit SKIP.
-- XDND (agent L2, `X11Dnd.cs`, protocol 5): every window is `XdndAware` and acts as drop target (behaviour as upstream): XdndEnter
+- XDND (`X11Dnd.cs`, protocol 5): every window is `XdndAware` and acts as drop target (behaviour as upstream): XdndEnter
   picks `text/uri-list`, the first XdndPosition converts `XdndSelection` once and answers XdndStatus (accept + copy), the paths arrive
   as the core's `FileDropEvent(Entered, pos, ExternalPaths)`, later positions are `Pending`, XdndDrop gives `Submit` + XdndFinished
   (after the data, if it is still in flight), XdndLeave gives `Exited`. The core turns these into an in-app drag of `ExternalPaths`.
@@ -156,7 +156,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   - **Simple** (fallback; also `GPX_SHAPING=simple`): one glyph per code point from the cmap, legacy `kern` pairs, combining marks
     at the pen. No GSUB/GPOS, no complex scripts, first emoji of a ZWJ cluster only.
   - Not done by either: font features, synthetic bold/italic. Upstream uses cosmic-text (rustybuzz).
-- **Bidi** (agent L2, `Text/Bidi.cs`, `Text/BidiLine.cs`): a clean-room subset of UAX #9 written from the algorithm text (no library
+- **Bidi** (`Text/Bidi.cs`, `Text/BidiLine.cs`): a clean-room subset of UAX #9 written from the algorithm text (no library
   code): bidi classes from a compact table (UnicodeCategory + explicit R/AL/AN/ET/… ranges), paragraph level P2/P3 (or forced), X9
   removal of BN, W1–W7, N0 bracket pairs (63-deep stack, canonical equivalents of U+2329/232A), N1/N2, I1/I2, L1 (trailing/segment
   whitespace), L2 reordering and L4 mirroring. **Not done**: explicit embeddings, overrides and isolates (LRE…PDI are treated as BN),
@@ -182,7 +182,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   monitor's dpi factor → 1 (upstream's order). The RandR factor is upstream's rule: ppmm = √(w·h / (w_mm·h_mm)),
   scale = max(1, round(ppmm·12·25.4/96)/12), and 1 when it exceeds 20 or the physical size is unknown. Xvfb has no Xft.dpi and its
   monitors are ~96 dpi, so the scale-2 runs use the env variable. One scale per process; per-monitor scale changes are not handled.
-- Displays (agent L2, `X11Displays.cs`): `IPlatform.Displays` = RandR ≥ 1.5 monitors (`XRRGetMonitors`) of every X screen, the default
+- Displays (`X11Displays.cs`): `IPlatform.Displays` = RandR ≥ 1.5 monitors (`XRRGetMonitors`) of every X screen, the default
   screen's first, the RandR primary (else the first monitor) as `IsPrimary`; id = screen·256 + index + 1; bounds in logical px; refresh
   from the CRTC mode (dot clock / (htotal·vtotal)), 0 when unknown; `DisplayInfos` adds name, mm size, device bounds, RandR scale and
   source. Without RandR: one display per core screen. On Xvfb: one monitor per `-screen`, `screen` 1280×1024 at 339×271 mm, refresh 0
@@ -199,7 +199,7 @@ The virtual display had no window manager, physical input devices or IME daemon.
 
 The Wayland backend connects directly to the compositor, handles `xdg_toplevel` windows and uses compositor frame callbacks. It accepts input from `wl_seat` and supports `zwp_text_input_v3`. See [Wayland backend and verification](WAYLAND-BACKEND.md).
 
-### 3.10 Desktop services: D-Bus, portals, PRIMARY, cursor themes (lane L1, 2026-12-06)
+### 3.10 Desktop services: D-Bus, portals, PRIMARY, cursor themes
 
 - **D-Bus client** (`DBus/`, pure managed, AOT/trim-safe, no dependency): wire format for every type in both byte orders (values are
   plain CLR objects, see `DBusReader`), message framing with header validation, address parsing (`unix:path=`, `unix:abstract=`,
@@ -224,7 +224,7 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
   the callbacks on the UI thread. The first read runs in the background; the getter waits at most 250 ms, then reports Light until the
   value arrives (a late Dark fires the change callback). Without a bus or portal it stays Light and `AppearanceSource` says why.
   XSETTINGS (Net/ThemeName) is not read; upstream's X11 client does not read it either.
-- **PRIMARY** (`ReadPrimaryText`/`WritePrimaryText`, the names lane M2 adds to IPlatform with `ReadFromPrimary`/`WriteToPrimary`
+- **PRIMARY** (`ReadPrimaryText`/`WritePrimaryText`, the names on `IPlatform`, alongside `ReadFromPrimary`/`WriteToPrimary`
   defaults): the CLIPBOARD owner window also owns/converts the PRIMARY atom; same targets, same 1 s read timeout, independent text.
 - **Cursor themes**: theme = `XCURSOR_THEME`, else resource `Xcursor.theme`, else "default"; size = `XCURSOR_SIZE`, else
   `Xcursor.size`, else Xft.dpi × 16 / 72, else min(screen w, h) / 48 (libXcursor's rules). Files are searched in `XCURSOR_PATH` or
@@ -239,7 +239,7 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
   change). These macOS tests did not exercise a real dbus-daemon/dbus-broker, a real xdg-desktop-portal (GNOME/KDE/GTK backends), PRIMARY between real
   clients, real cursor themes; all are `desktop/*` tests in the same suite that skip off Linux.
 
-### 3.11 Input methods: XIM and IBus (lane L3, IME5, 2026-12-06)
+### 3.11 Input methods: XIM and IBus
 Portable tests cover the protocol and state machines against fake peers. The XWayland desktop run below covers live Japanese composition and selection with IBus/Anthy.
 
 **Choice.** Upstream gpui_linux talks XIM on X11 (the xim crate, on-the-spot = PreeditCallbacks, spot location from the input
@@ -297,7 +297,7 @@ ordering, ForwardKeyEvent, reply timeout, focus loss, cursor location) and addre
 
 The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/Anthy on XWayland, Japanese composition and visible candidate placement passed at scale 1, including after a caret click and a window drag. Wider input-method coverage still includes scale 2, focus changes during composition, XIM property transfer and COMPOUND_TEXT across real servers, Chinese punctuation and Korean passthrough ordering, comparison with KDE/Fcitx5, the trimmed Native AOT code-pages path and round-trip latency. For native Wayland preedit and commit handling, see [Wayland input](WAYLAND-BACKEND.md).
 
-### 3.12 System services: open_with_system, display changes, power mode, X2 dispatcher (lane L4, 2026-12-06)
+### 3.12 System services: open_with_system, display changes, power mode, X2 dispatcher
 - **OpenWithSystem** (upstream platform.rs open_with_system @7c643f45): `xdg-open` with the path as its only argument (no shell), stdio
   inherited, `DISPLAY` = the X display this platform is connected to, run and waited for on a thread-pool thread; a missing program or a
   non-zero exit is logged to stderr, never thrown (upstream logs "invoking xdg-open"). Upstream does not use the OpenURI portal for this

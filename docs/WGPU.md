@@ -1,13 +1,13 @@
 # wgpu renderer (Gpx.Renderer.Wgpu)
 
-Owner: agent W2 (from 01:16; before that agent W). Status 2026-12-06 02:15: macOS arm64 verified (hardware Metal backend); Windows and Linux bindings and assets are pinned
-but untested here (agents G and L run them). Gpx is an unofficial clean-room port of GPUI. This renderer draws the same scene primitives
-as the Gpx Metal lane (agent A). It is not a port of GPUI's renderers and claims no parity with Zed beyond the tests below.
+The hardware Metal backend was verified on macOS arm64. See [platform verification](PLATFORMS.md) for Windows and Linux coverage.
+This renderer draws the same scene primitives as Gpx's Metal renderer. It is not a port of GPUI's renderers and claims no parity
+with Zed beyond the tests below.
 
 ## 1. What it is
 `src/Gpx.Renderer.Wgpu` renders a Gpx `Scene` with wgpu, through a hand-written C binding to the official **wgpu-native** release.
 It runs under Native AOT: no reflection, no runtime marshalling. With `Renderers.Register(new WgpuRendererFactory())` it is the
-**default** window renderer on macOS (A's MacWindow picks a registered, supported "wgpu" factory for `RendererPreference.Auto`).
+**default** window renderer on macOS (`MacWindow` picks a registered, supported "wgpu" factory for `RendererPreference.Auto`).
 `GPX_RENDERER=metal` (or `cg`) still selects the built-in lanes, and if wgpu fails to start under Auto, MacWindow falls back to Metal
 with a stderr line.
 
@@ -26,7 +26,7 @@ with a stderr line.
 
 - `native/wgpu/fetch.sh [rid…]` (default: host rid): disk guard (≥ 30 GiB free), `curl --proto =https --tlsv1.2`, SHA-256 check,
   unzip into `.tools/wgpu-native/v29.0.1.1/<rid>/`, a `.verified` marker, and a check that the release headers equal the pinned
-  copies in `native/wgpu/include/webgpu/{webgpu.h,wgpu.h}` (CRLF-insensitive). `./gx bootstrap` runs it (agent E) and `./gx doctor`
+  copies in `native/wgpu/include/webgpu/{webgpu.h,wgpu.h}` (CRLF-insensitive). `./gx bootstrap` runs it and `./gx doctor`
   reports it.
 - macOS arm64 files: `libwgpu_native.a` (34,356,312 B, sha256 7d8b688a…; statically linked into AOT apps) and
   `libwgpu_native.dylib` (6,933,424 B, sha256 e72e8f17…; JIT/dev runs only).
@@ -68,12 +68,12 @@ texture. Clipping is a fragment discard against ContentMask (half-open, like Met
 Shaders premultiply them and blend (One, OneMinusSrcAlpha) into a **non-sRGB** target (BGRA8Unorm surface view, RGBA8Unorm offscreen),
 so blending runs on sRGB-encoded values exactly like the Metal lane and GPUI. Shader math (rounded-rect SDF, per-side and dashed
 borders, CSS-angle gradients, Gaussian shadow, wavy underline, grayscale, rounded sprite edges) is original WGSL with the same formulas
-as A's `native/shaders/gpx.metal`.
+as `native/shaders/gpx.metal`.
 
 **InsetShadow** has its own pipeline (element rrect coverage × (1 − blurred
 hole coverage), the hole uses the same blurred-rrect function as drop shadows). Quad backgrounds go through one WGSL `bg_fill`:
 solid, sRGB gradient, **slash pattern** (≈1 px AA edge), **checkerboard**, **Oklab gradient** (sRGB → linear → Oklab, mix, back; alpha
-linear). **Paths** (PARITY 2.13, same method as A's Metal lane): a pre-pass on the frame's encoder shelf-packs one region per path
+linear). **Paths** (PARITY 2.13, same method as the Metal renderer): a pre-pass on the frame's encoder shelf-packs one region per path
 (Bounds ∩ ContentMask ∩ viewport, rounded out) into a 4x MSAA R16Float texture and draws its triangles there with additive ±1 winding
 (sign of (b−a)×(c−a), y-down) and the Loop-Blinn test s² − t ≤ 0 per sample (scissored to the region). In the main pass each path is one
 quad at its paint order: coverage = fraction of the 4 samples with non-zero winding × its Background (all kinds above). Separate regions
@@ -86,12 +86,12 @@ sRGB gradient and logged once.
 - CPU: scene build (core), a memcpy of the primitive lists, batch iteration, and command encoding (~0.5 ms for 10k quads).
 - GPU: all rasterization, SDFs, blur and blending.
 - Compositor: the frame is presented to the window's CAMetalLayer (`wgpuSurfacePresent`, Fifo). The macOS window server composites it.
-  wgpu-native has no `presentsWithTransaction`. Live resize instead: A's window calls Resize and then a synchronous Draw inside the
+  wgpu-native has no `presentsWithTransaction`. Live resize instead: `MacWindow` calls Resize and then a synchronous Draw inside the
   AppKit resize callback; when the presented size differs from the previous present, the renderer blocks after `wgpuSurfacePresent`
   until the GPU finished the frame (`wgpuDevicePoll(wait)`, ≈1.2 ms at 1024², `SyncResizePresents`, `LastSyncPresentWaitMs`), so the
   new-size frame is on the layer before AppKit continues the resize. Normal frames never wait.
 
-**Readback:** copy texture → buffer with 256-byte-aligned rows, map, swizzle BGRA→RGBA, then un-premultiply with A's rounding.
+**Readback:** copy texture → buffer with 256-byte-aligned rows, map, swizzle BGRA→RGBA, then un-premultiply using the same rounding as the Metal renderer.
 `Capture()` on a window re-encodes the last frame into a fresh swapchain texture and copies it before presenting
 (`LastCaptureSource = "swapchain"`). If no surface texture is available (occluded window), it re-renders into a temporary texture
 (`"rerender"`).
@@ -101,7 +101,7 @@ Once admitted operations finish, cleanup waits for GPU work and timing callbacks
 context reference. A native surface target holds its own reference until disposal. Each context's final release destroys its pipelines,
 layouts, device, adapter and instance. Tests compare wgpu's registry counts (`wgpuGenerateReport`) before and after cycles.
 
-## 5a. Surface configuration safety (lane WG1, 2026-12-06)
+## 5a. Surface configuration safety
 **Problem.** wgpu-native v29.0.1.1 (and its trunk at the time of writing) handles every surface configuration error with
 `handle_error_fatal` (src/lib.rs, `wgpuSurfaceConfigure`): a Rust panic inside an `extern "C"` function, which cannot unwind into .NET,
 so the process aborts. There is no error-returning configure, and the error never reaches the device's error sink, so error scopes
@@ -177,11 +177,11 @@ reconfigure on recovery at the new size; a window covered by another and uncover
   GPX_DIAG says so. E's bench therefore measures wgpu frame intervals from commit-side `uptime_ns`, Metal's from `GPX_PRESENTED`.
 - API: `DrainFrameTimings(List<WgpuFrameTiming>)`, `WaitForFrameTimings(timeout)`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`,
   `DisplayIntervalNs`. `MacWindow.FrameStats` / `DrainFrameTimings` (A) are Metal-only, so apps' `gpu_samples_ms` stay empty on
-  wgpu; E's driver reads GPX_FRAME `gpu_ms` for both lanes (`gpu_trace` in results/bench/*.json).
+  wgpu; the benchmark driver reads GPX_FRAME `gpu_ms` for both lanes (`gpu_trace` in results/bench/*.json).
 
 ## 7. Build integration
 Apps reference `src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj`, import `src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets`, and
-call `Renderers.Register(new WgpuRendererFactory())` before opening windows (all examples do this, via agent D).
+call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the examples do this).
 - `GpxWgpu` (MSBuild): defaults to true when the pinned library for the rid exists. Otherwise it is false and the build prints a message
   saying how to enable it. `-p:GpxWgpu=false` builds without wgpu-native: the managed renderer stays, `Supports()` returns false at
   runtime, and windows use Metal. An explicit `-p:GpxWgpu=true` with the library missing is a build error naming `native/wgpu/fetch.sh`.
@@ -204,7 +204,7 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (all
   reference, so a producer thread never uses a destroyed device. The accessors throw once the surface is destroyed, the renderer is
   disposed or the device is lost. Present works from any thread, and submission order on the single queue makes a fence unnecessary.
   The app must still ask the window to repaint after Present when it uses this wgpu-specific handle directly.
-- Portable GPU producers (B's DX13 phase 2): `WgpuRenderer` also implements core's `INativeSurfaceHost`. `CreateNativeTarget(id, size)`
+- GPU producers: `WgpuRenderer` also implements core's `INativeSurfaceHost`. `CreateNativeTarget(id, size)`
   returns the same `WgpuSurfaceTarget` (`Backend = "wgpu"`, replacing an existing target for the id) or null when the renderer is
   disposed, the device is lost or the size is empty. `INativeSurfaceTarget.Present(generation)` returns false instead of throwing for a
   stale generation, a lost device or a destroyed target. One generation counter per id covers CPU uploads and GPU presents; the newest
@@ -218,7 +218,7 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (all
 | Context startup (instance + adapter + device + shaders + layouts) | 21–65 ms for the first context in a process (38 ms in a freshly published AOT Showcase, 3.6–5.4 ms on later launches); 1.2–2.0 ms when recreated in the same process |
 | Context + 2 renderers + first offscreen frame | 4.1–4.6 ms (context already created once in the process) |
 | 10,000 quads, one frame | encode + submit 0.43–0.52 ms CPU; render + readback 3.2–3.5 ms |
-| Native AOT size, Counter | 8,939,048 B with wgpu vs 3,357,112 B without (**+5.58 MB**, +5.32 MiB), measured 00:42; later publishes grow with other agents' code (9,006,488 B at 00:57) |
+| Native AOT size, Counter | 8,939,048 B with wgpu vs 3,357,112 B without (**+5.58 MB**, +5.32 MiB), measured 00:42; a later build was larger (9,006,488 B at 00:57) |
 | Native AOT size, Showcase | 9,321,688 B vs 3,739,736 B (**+5.58 MB**) |
 | Metal-lane parity (offscreen, same scenes) | max channel diff **0** for quads/borders/radii, shadows, underlines, CoreText text + emoji, composite UI @1x and @2x, surfaces |
 | Cleanup | wgpu registry counts unchanged after 20 renderer cycles, 60 surface cycles and 5 renderers disposed with live surfaces |
@@ -246,7 +246,7 @@ those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --packa
 1. **Occluded windows get no frames.** wgpu-native checks the NSWindow's `occlusionState` and returns `Occluded` instead of a
    drawable, so frames drawn while a window is fully covered, on another Space, or ordered behind other apps' windows are not
    presented. The renderer keeps such a frame and presents it from a main-run-loop CFRunLoop timer (60 Hz for about 1 s, then every
-   250 ms) once wgpu hands out a texture. A's MacWindow also forces a redraw when the window becomes visible. This covers the window
+   250 ms) once wgpu hands out a texture. `MacWindow` also forces a redraw when the window becomes visible. This covers the window
    that has just opened: its first frame is presented 24–70 ms later, without another Draw. A window that stays covered stays blank
    to wgpu. That is invisible to the user, but background-mode runs (`GPX_NO_ACTIVATE` → `orderBack`) record no GPX_FIRST_PRESENT,
    and their captures come from the re-render path (`[gpx] wgpu capture: source=rerender` with GPX_DIAG=1). The Metal lane renders
@@ -265,17 +265,18 @@ those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --packa
    TIMESTAMP_QUERY report `gpu_ms: null` with a reason.
 3. No `presentsWithTransaction`. Live resize uses a GPU wait after present instead (section 5). Verified with programmatic resize
    cycles through the same native resize callback; a real mouse drag-resize is not automated here (it would need TCC permissions).
-4. Paths: stroke joins are square and there is no dash support (B's PathBuilder; same on Metal). Path regions are packed per frame
+4. Paths: stroke joins are square and there is no dash support (`PathBuilder` has the same limitation on Metal). Path regions are packed per frame
    with no caching, so a frame with many large paths clears and fills a large MSAA texture (4 × 2 bytes per pixel of region area).
 5. Device loss: the affected renderer stops uploading and drawing, and window renderers request fallback. New renderers acquire a
    fresh context without waiting for existing renderers or native surface targets to let go. The lost context is torn down when its
    last holder releases it. Windows can switch back to wgpu on the fresh context once the present gate stays open. See section 5a
    for fallback behavior on each platform.
-6. Windows: static-link library list unverified. DX12/WARP adapters and Win32Hwnd surfaces are untested by W (agent G runs them).
-   Linux: Vulkan (lavapipe) + Xlib/Wayland surfaces untested by W (agent L).
+6. The Windows static-link library list is unverified. On Linux, [platform verification](PLATFORMS.md#linux) records
+   72 passed, 0 failed and 22 skipped for wgpu Native AOT on native Wayland with Intel UHD 630 Vulkan.
+   Those results do not cover the Xlib surface or the lavapipe adapter.
 7. GPU surface producers are wgpu-specific (`WgpuSurfaceTarget`). The portable core contract covers CPU uploads only.
 
-## 11. Windows and Linux (agents G, L)
+## 11. Windows and Linux
 - Same binding and library name (`wgpu_native`). Fetch with `native/wgpu/fetch.sh win-x64` (or win-arm64, linux-x64). The targets copy
   `wgpu_native.dll` / `libwgpu_native.so` next to the app.
 - Surfaces: `PlatformSurface(SurfaceKind.Win32Hwnd, HWND, HINSTANCE)`, `(XlibWindow, Display*, Window)`, `(WaylandSurface, wl_display*, wl_surface*)`.
@@ -294,7 +295,7 @@ GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 GPX_DIAG=1 GPX_PASTEBOARD_NAME=<private> artifa
 Groups: abi (4), pixels (21), atlas (4), parity (6), style (7), path (6), surface (12), native-target (4), timing (4), lifecycle (3),
 gate (11, WG1), window (9), for **91** tests in total (78 before WG1). WG1, 2026-12-06: JIT 91/91 ×10 (results/WG1/wgpu-x10/), Native AOT
 91/91 with 0 IL/AOT warnings (results/WG1/wgpu-aot.json, results/WG1/publish-aot-wgpu-tests.log). 02:12: JIT 78/78 (results/wgpu/tests-jit-w2.json), AOT 78/78 with 0 IL2xxx/IL3xxx warnings
-(results/wgpu/tests-aot-w2.json). Path tests use A's shapes and probe points (triangle, ring hole, non-zero twice, curve with AA edge,
+(results/wgpu/tests-aot-w2.json). Path tests use the same shapes and probe points as the Metal tests (triangle, ring hole, non-zero twice, curve with AA edge,
 separate windings + paint order, mask + gradient + checkerboard, star, 256 shelf-packed paths, PathBuilder fill/quadratic/cubic/stroke)
 and diff each scene against the Metal lane (mean < 1, < 1% of pixels off by > 40). One JIT run at 02:00 failed `window/NSWindow renders
 through wgpu surface…: idle window renders no frames: expected 2 but got 3` (an extra redraw while idle); the next JIT and AOT runs passed. Timing: monotonic non-null gpu_ms over 30 frames, GPU time grows with work (clear-only 0.006 ms vs

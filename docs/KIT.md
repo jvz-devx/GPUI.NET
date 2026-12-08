@@ -1,6 +1,6 @@
 # Gpx.Kit: a starter component kit
 
-Owner: agent K. Project: `src/Gpx.Kit` (namespace `Gpx.ComponentKit`, base layer `Gpx.ComponentKit.Base`).
+Project: `src/Gpx.Kit` (namespace `Gpx.ComponentKit`, base layer `Gpx.ComponentKit.Base`).
 Tests: `tests/Gpx.Kit.Tests`. Gallery: `examples/KitGallery`.
 
 Gpx.Kit is a **starter kit**. It borrows two ideas from GPUI Kit (gpui-kit.com) and shadcn/ui: a split between unstyled
@@ -37,7 +37,7 @@ public IIntoElement Render(Window window, Context<MyView> cx) =>
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + C's TextInput/grid primitives: Button, Checkbox, Switch, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
 
 Use Base to build a component with your own look. Use Component when the default look fits.
 
@@ -45,7 +45,7 @@ Use Base to build a component with your own look. Use Component when the default
 
 `KitTheme` holds semantic tokens: `Background, Foreground, Card, Popover, Primary, Secondary, Muted, Accent, Destructive,
 Border, Input, Ring, Overlay, Success, Warning` (each with a `*Foreground` pair where text sits on it), `Radius` (Sm, Md,
-Lg, Xl, Full), `Typography` (font families, Xs to Xl, weights) and `Spacing`. They come from agent S's `Gpx.Styling.Theme`
+Lg, Xl, Full), `Typography` (font families, Xs to Xl, weights) and `Spacing`. They come from `Gpx.Styling.Theme`
 (`KitTheme.FromTheme`), so the app theme and the Kit theme stay in step.
 
 ```csharp
@@ -59,8 +59,7 @@ A theme switch repaints without new layout. The tests check that bounds stay the
 ## Source ownership
 
 Every file in `src/Gpx.Kit/Components` is plain C# built on the public Base API. To restyle a component past what the theme
-tokens allow, copy it into your app and change it. That is the shadcn model. `./gx add` does the copying (draft by K;
-E wires it into `./gx`). It copies from this repository only, never from the network:
+tokens allow, copy it into your app and change it. That is the shadcn model. `./gx add` copies from this repository only, never from the network:
 
 ```sh
 ./gx add --list                                   # what can be copied
@@ -86,8 +85,7 @@ request while it renders. The layer lays requests out last with `LayoutAsRoot`, 
 and shifting to stay in the window) and paints them on top. Kit needs this registry for stacking (Escape closes only the
 topmost layer), for detecting focus-scope unmount (focus restore) and for toasts.
 
-Agent B's `Deferred`/`Anchored` elements landed later. Kit does not use them, and K2 decided (2026-12-06) not to move onto
-them yet, because the move would change behavior:
+Kit uses its own overlay layer because switching to `Deferred` and `Anchored` would change the behavior:
 - Kit builds overlay content in the layer's prepaint, after the trigger's bounds are known in the same frame. `Deferred` lays its
   child out in the normal layout pass, so `Anchored.Attach(target)` would place a menu against the trigger's bounds from the
   previous frame (one frame late on open, resize and scroll).
@@ -99,9 +97,10 @@ them yet, because the move would change behavior:
 
 ## Component status
 
-DONE means: implemented and covered by a passing test. Last run (K2, 2026-12-06 01:47): `tests/Gpx.Kit.Tests` 51/51 and the
-KitGallery self-test 21/21 through real AppKit events, JIT and Native AOT builds, wgpu and Metal renderers. C2 (02:05, Kit a11y adoption of
-TextInput labels and AriaActiveDescendantFor): Kit.Tests 51/51, KitGallery 22/22 (new step a11y:palette-active-descendant); see coord/status/K.md.
+DONE means implemented and covered by a passing test. On December 6, 2026, `tests/Gpx.Kit.Tests` passed 51/51 and
+KitGallery passed 21/21 self-test steps with AppKit events in JIT and Native AOT builds on wgpu and Metal. After adding
+TextInput labels and an active descendant for the palette, the suites recorded 51/51 and 22/22 respectively, including
+`a11y:palette-active-descendant`.
 
 | Component | Status | Tests (group/name) |
 |---|---|---|
@@ -123,10 +122,8 @@ TextInput labels and AriaActiveDescendantFor): Kit.Tests 51/51, KitGallery 22/22
 | CommandPalette | DONE | palette/* |
 | DataGrid | DONE | datagrid/* (virtualization-bounded-node-count, selection-stable-on-refresh, edit-commit-cancel-focus-restore, copy-tsv, column resize) |
 | Tree | DONE | tree/* |
-| Accessibility semantics | DONE (K2) | a11y/* (one test per component), KitGallery a11y:* |
-| `./gx add` registry (K6) | DONE (script by K, wired into ./gx by E) | registry/*, scratch-app copies compile |
-
-The status column is filled in from verified runs. `coord/status/K.md` holds the commands and results.
+| Accessibility semantics | DONE | a11y/* (one test per component), KitGallery a11y:* |
+| `./gx add` registry | DONE | registry/*, scratch-app copies compile |
 
 ## Keyboard
 
@@ -138,7 +135,7 @@ The status column is filled in from verified runs. `coord/status/K.md` holds the
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
 | Tree | Up/Down, Right expands then enters, Left collapses then goes to the parent, Home/End, Enter activates, letters jump |
 | CommandPalette | Type to filter; Up/Down (Ctrl+P/N) move; Enter runs; Escape closes and focus returns |
-| DataGrid | C's `GridKeys`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
+| DataGrid | `GridKeys`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
 
 ### Shortcut labels per OS
 
@@ -164,7 +161,7 @@ use it, so no Kit UI hard-codes `⌘`.
 
 ### Password fields
 
-`Kit.TextField(input).Label("Password").Secure()` sets `TextInput.Secure` on the input (lane C2). A secure input:
+`Kit.TextField(input).Label("Password").Secure()` sets `TextInput.Secure` on the input. A secure input:
 - paints one `TextInput.MaskChar` (U+2022) per grapheme (`DisplayText`), caret, selection, clicks and IME geometry follow the bullets;
 - ignores copy and cut (paste works), moves/deletes by word to the start/end, and selects everything on double click, so word
   boundaries are not revealed;
@@ -172,20 +169,19 @@ use it, so no Kit UI hard-codes `⌘`.
   characters except for its own marked text);
 - marks its accessibility node `.AriaSecure()`: core exports `IsSecure = true` and `ValueLength` (graphemes), never the value; label and
   placeholder stay. Gpx.Testing redacts by this flag.
-- `TextInput.Text` still returns the real text to the app. Mapping the flag to NSSecureTextField / UIA IsPassword / AT-SPI password
-  text is platform work (coord/issues/C2-M2-secure-text-mac-exposure.md, C2-root-secure-text-windows-linux-exposure.md).
+- `TextInput.Text` still returns the real text to the app. See [platform accessibility](ACCESSIBILITY.md) for how each backend exports secure fields.
 
 ## Accessibility
 
-Kit components describe themselves on agent C's accessibility tree (PARITY 3.4; `.Role/.Aria*` builders). The platform layer
-(agent A) mirrors that tree to NSAccessibility on macOS. Collection is off until an assistive client asks, so it costs nothing
+Kit components describe themselves in the accessibility tree with `.Role()` and `.Aria*()` builders. The macOS platform
+mirrors that tree to NSAccessibility. Collection is off until an assistive client asks, so it costs nothing
 by default. Mapping:
 
 | Component | Nodes and properties | Actions |
 |---|---|---|
 | Button | Button: label (`.AriaLabel(..)` overrides it for icon buttons), disabled; menu/popover triggers report expanded | Click, Focus |
 | Checkbox, Switch | CheckBox / Switch: label, description, toggled, disabled | Click (toggles), Focus |
-| TextField | C's TextInput node itself: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
+| TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
 | Select | ComboBox (`.AriaLabel`, value = selected option, placeholder, expanded) + List > ListItem (selected, disabled); highlight is the focused node | Click opens / chooses |
@@ -197,10 +193,10 @@ by default. Mapping:
 | Tree | List (`.AriaLabel`) > ListItem (label, level, expanded on nodes with children, position among siblings, selected); the selected row is the focused node | Click selects, Expand, Collapse |
 
 An accessibility press on a Kit control focuses it first, like a mouse click, so dialogs and menus opened that way return focus
-to it. The two gaps K2 asked C about (coord/issues/C-a11y-for-K.md) are closed (C2, 2026-12-06 02:05): TextField puts its label,
+to it. TextField puts its label,
 help/error text and disabled state on the TextInput node (the labelled wrapper Group is gone), and the palette reports the highlighted
 command as the active descendant of the query field (core resolves it into `AccessibilityTree.Focused`, which the Mac export already
-reads as the focused element; KitGallery `a11y:palette-active-descendant` checks it). The macOS export (agent A, MacWindow.Accessibility.cs) carries
+reads as the focused element; KitGallery `a11y:palette-active-descendant` checks it). The macOS export (`MacWindow.Accessibility.cs`) carries
 roles, labels, descriptions, values, placeholders, enabled, selected, expanded, focus and the press/focus/increment/decrement
 actions. Level, position in set, grid size, key shortcuts and the Expand/Collapse/ShowMenu actions are in the core tree (tested
 headless) but are not exported to NSAccessibility yet.
@@ -213,8 +209,8 @@ TCC permission): `a11y:kit-roles-and-labels` (expects `AXTextField label=Name`),
 
 ## DataGrid
 
-`Kit.DataGrid(id, state, rows)` builds on agent C's `GridSelection<TKey>`, `GridKeys`, `Tsv` and `IClipboardAdapter`
-(`src/Gpx.Components/Grid.cs`) and on B's `UniformList`. Only visible rows become elements. Selection is keyed by row
+`Kit.DataGrid(id, state, rows)` builds on `GridSelection<TKey>`, `GridKeys`, `Tsv` and `IClipboardAdapter`
+(`src/Gpx.Components/Grid.cs`) and on `UniformList`. Only visible rows become elements. Selection is keyed by row
 identity. When you pass a new `IGridRows` after sorting, filtering or reloading, the grid calls `Reconcile`, and the
 same records stay selected. Copy goes through `DataGridState.Clipboard`: the app clipboard by default, or a
 `MemoryClipboard` in tests. Rows span the full grid width, so row separators reach the right edge even when the columns are

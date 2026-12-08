@@ -19,10 +19,10 @@ in the headless platform so app code is testable without a window server.
 | `Minimizable` | `is_minimizable` | drops NSWindowStyleMaskMiniaturizable | same |
 | `TabbingIdentifier` | `tabbing_identifier` | NSWindow.tabbingIdentifier, tabbing mode Preferred, app-wide automatic tabbing on | same + M2 tabs test |
 | `AppId`, `Decorations` | `app_id`, `window_decorations` | ignored on macOS (Linux/Wayland hints), as upstream | same |
-| `Kind = Dialog` (new) | `WindowKind::Dialog` | titled, closable, no minimize button, no fullscreen. Attached as a sheet to `NSApp.mainWindow` (or its current sheet) when there is one, else a free-standing window. An NSPanel subclass (GpxNSPanel), as upstream (lane M; was NSWindow) | Render window-modes/A3 tests cover a main window, its attached sheet, hidden opens, detach on close and the free-standing case |
-| `Kind = PopUp` | `WindowKind::PopUp` | lane M, as upstream: a non-activating NSPanel (`NSWindowStyleMaskNonactivatingPanel`: clicking it does not activate the app) at the pop-up level (101), `CanJoinAllSpaces \| FullScreenAuxiliary`, utility-window animation, can become key. Differences: Gpx keeps it borderless (upstream: a titled full-size-content panel) | Render window-kinds/PopUp, Floating and Dialog are panels… (class, style, level, collection behavior, animation, key/main eligibility, shown without activating) |
-| `Kind = Floating` | `WindowKind::Floating` | NSPanel at the floating level (lane M; was NSWindow). AppKit's NSPanel default `hidesOnDeactivate = YES` is kept, as upstream: floating panels and dialogs hide while the app is inactive (the non-activating pop-up does not) | same |
-| `Kind = AnchoredPopup` + `Popup` (`PopupOptions`: parent, anchor rect, anchor, gravity, constraint adjustment, offset, grab) | `WindowKind::AnchoredPopup(PopupOptions)` | **rejected** with `PopupNotSupportedException` ("popups are not supported on this platform"), exactly as upstream `MacPlatform::open_window` (upstream implements it on Wayland only). Use an in-window `Ui.Deferred(Ui.Anchored()…)` overlay instead | Render window-kinds/AnchoredPopup is rejected… (platform + core App path, no window created); Core system/lane M: WindowKind.AnchoredPopup is rejected… (headless rejects too; option defaults and flag values as upstream) |
+| `Kind = Dialog` (new) | `WindowKind::Dialog` | titled, closable, no minimize button, no fullscreen. Attached as a sheet to `NSApp.mainWindow` (or its current sheet) when there is one, else a free-standing window. An NSPanel subclass (GpxNSPanel), as upstream | Render window-modes/A3 tests cover a main window, its attached sheet, hidden opens, detach on close and the free-standing case |
+| `Kind = PopUp` | `WindowKind::PopUp` | As upstream: a non-activating NSPanel (`NSWindowStyleMaskNonactivatingPanel`: clicking it does not activate the app) at the pop-up level (101), `CanJoinAllSpaces \| FullScreenAuxiliary`, utility-window animation, can become key. Differences: Gpx keeps it borderless (upstream: a titled full-size-content panel) | Render window-kinds/PopUp, Floating and Dialog are panels… (class, style, level, collection behavior, animation, key/main eligibility, shown without activating) |
+| `Kind = Floating` | `WindowKind::Floating` | NSPanel at the floating level. AppKit's NSPanel default `hidesOnDeactivate = YES` is kept, as upstream: floating panels and dialogs hide while the app is inactive (the non-activating pop-up does not) | same |
+| `Kind = AnchoredPopup` + `Popup` (`PopupOptions`: parent, anchor rect, anchor, gravity, constraint adjustment, offset, grab) | `WindowKind::AnchoredPopup(PopupOptions)` | **rejected** with `PopupNotSupportedException` ("popups are not supported on this platform"), exactly as upstream `MacPlatform::open_window` (upstream implements it on Wayland only). Use an in-window `Ui.Deferred(Ui.Anchored()…)` overlay instead | Render window-kinds/AnchoredPopup is rejected… (platform + core App path, no window created); The Core suite also checks that WindowKind.AnchoredPopup is rejected… (headless rejects too; option defaults and flag values as upstream) |
 | `UseDisplayP3` (new) | `use_display_p3` | the window's CAMetalLayer colorspace is Display P3 (scene colors are read as P3). Applies to the Metal and wgpu lanes (both draw to that layer) | Render chrome/M2: … Display P3 layer… |
 
 ## Window members
@@ -43,7 +43,7 @@ in the headless platform so app code is testable without a window server.
 | `TabbedWindows()`, `TabBarVisible` | `tabbed_windows`, `tab_bar_visible` | NSWindow.tabbedWindows mapped back to Gpx window handles (null when not tabbed), tabGroup.isTabBarVisible | simulated groups | Render (2 windows merged, third with another id excluded) + Core |
 | `MergeAllWindows()` | `merge_all_windows` | `mergeAllWindows:` on the main queue (async, as upstream) | groups windows with the same identifier | Render + Core |
 | `MoveTabToNewWindow()` | `move_tab_to_new_window` | `moveTabToNewWindow:` (async). Upstream then calls `makeKeyAndOrderFront:` (focus for an active app); Gpx keeps background windows where they are and orders GPX_NO_ACTIVATE windows front without focus. AppKit itself makes the moved tab key only in an active app | leaves the group | Render (moved tab separate and visible; app inactive, no key window, front app unchanged, no activation) + Core |
-| `ObserveSystemWindowTabActions(f)` / `IPlatformWindow.OnSystemWindowTabAction` | platform `on_move_tab_to_new_window`, `on_merge_all_windows`, `on_select_next_tab`, `on_select_previous_tab`, `on_toggle_tab_bar` | lane M. Gpx windows are GpxNSWindow/GpxNSPanel subclasses overriding `moveTabToNewWindow:`, `mergeAllWindows:`, `selectNextTab:`, `selectPreviousTab:`, `toggleTabBar:`: AppKit's behavior runs (super), toggle re-places the traffic lights, then the action is reported as `SystemWindowTabAction`. Differences: upstream replaces AppKit's next/previous tab switch with its app-wide `SystemWindowTabController` and feeds all five into it; Gpx keeps AppKit's switch and reports it to its system tab controller. In an app that is not active AppKit does not switch the selected tab (observed: `tabGroup.selectedWindow` unchanged) | `SimulateSystemWindowTabAction` does what AppKit does (merge keeps the merging tab selected, next/previous wrap, toggle flips the bar, move) and reports | Render window-kinds/Window-menu tab actions… via `MacWindow.SendSystemWindowTabAction` = `[NSApp sendAction:to:from:]`, the call a menu item makes once AppKit picked its target (menu targeting itself needs a key window, so not driven); Core system/lane M: Window-menu tab actions… |
+| `ObserveSystemWindowTabActions(f)` / `IPlatformWindow.OnSystemWindowTabAction` | platform `on_move_tab_to_new_window`, `on_merge_all_windows`, `on_select_next_tab`, `on_select_previous_tab`, `on_toggle_tab_bar` | Gpx windows are GpxNSWindow/GpxNSPanel subclasses overriding `moveTabToNewWindow:`, `mergeAllWindows:`, `selectNextTab:`, `selectPreviousTab:`, `toggleTabBar:`: AppKit's behavior runs (super), toggle re-places the traffic lights, then the action is reported as `SystemWindowTabAction`. Differences: upstream replaces AppKit's next/previous tab switch with its app-wide `SystemWindowTabController` and feeds all five into it; Gpx keeps AppKit's switch and reports it to its system tab controller. In an app that is not active AppKit does not switch the selected tab (observed: `tabGroup.selectedWindow` unchanged) | `SimulateSystemWindowTabAction` does what AppKit does (merge keeps the merging tab selected, next/previous wrap, toggle flips the bar, move) and reports | Render window-kinds/Window-menu tab actions… via `MacWindow.SendSystemWindowTabAction` = `[NSApp sendAction:to:from:]`, the call a menu item makes once AppKit picked its target (menu targeting itself needs a key window, so not driven); Core system tests also cover the window-menu tab actions |
 | `ToggleWindowTabOverview()` | `toggle_window_tab_overview` | `toggleTabOverview:`. **Not driven** (full-window overview on the shared screen) | counted | — |
 | `SetTabbingIdentifier(id?)` | `set_tabbing_identifier` | sets the identifier; null turns automatic tabbing off (mode Automatic, app-wide flag off) | stored | Render + Core |
 | `NativeWindowState()`, `RestoreNativeWindowState()` | `native_window_state`, `restore_native_window_state` | keyed archive of `encodeRestorableStateWithCoder:` (secure coding; a public archiver delegate drops the window/view objects as upstream's does); null while fullscreen; restore via `restoreStateWithCoder:`, invalid data ignored. Upstream's macOS 15 Space-restoration workaround (private `_windowRestorationOptions` override) is not ported | text blob of origin/size/zoom | Render (move + resize, restore, frame back within 1 px; garbage ignored) + Core |
@@ -51,13 +51,13 @@ in the headless platform so app code is testable without a window server.
 All macOS tests open background windows of an Accessory-policy app (WindowTests.P: `Background = true`): nothing is activated, nothing goes
 fullscreen, the Dock is not bounced, no screen capture, no user defaults are written.
 
-## No-activation modes (GPX_NO_ACTIVATE, Background) — lane M, 2026-12-06
+## No-activation modes (GPX_NO_ACTIVATE, Background)
 
 The guarantee: a Gpx process in GPX_NO_ACTIVATE or Background mode never becomes the active app, never has a key window, and the user's
 frontmost app keeps focus. Checked by `MacPlatform.DescribeFocus()` (NSApp.isActive, keyWindow, mainWindow, frontmost app, activation
 count, dropped requests), `MacPlatform.ActivationCount` and a stderr warning `[gpx] warning: the app became active in no-activation mode`.
 
-Before lane M the test process did become the active app, which made "chrome/M2: native tabs … the moved tab did not take focus" fail
+Without the no-activation policy, the test process became the active app, which made "chrome/M2: native tabs … the moved tab did not take focus" fail
 (AppKit makes a moved tab key in an active app). Two causes, both measured (raw output under results/M/):
 
 1. A process launched by the frontmost app is still "launching" for the window server until it first asks AppKit for an event. A window
@@ -76,7 +76,7 @@ fix1-negative-control), focus/no-activation mode… (start of the window tests),
 chrome tests, the prompt test's no-activation assertion, and the native-tabs test. The launch check only proves something when the
 frontmost app launched the process tree (an agent or terminal in front), which is how tests normally run.
 
-## WindowOptions audit for macOS (A3, lane M2, 2026-12-06)
+## WindowOptions audit for macOS
 
 Every `WindowOptions` member, what macOS does with it, and the background-window test that reads it back from AppKit (Render suite; windows of
 the Accessory-policy, background-mode test app: nothing is activated). Upstream reference: `crates/gpui/src/platform.rs` WindowOptions and
@@ -104,11 +104,11 @@ the Accessory-policy, background-mode test app: nothing is activated). Upstream 
 | `AppId` | `app_id` | **ignored** (upstream: used by Linux desktop environments; gpui_macos does not read it) | window-options/A3: AppId, Decorations, Popup… (window unchanged) |
 | `Decorations` | `window_decorations` | **ignored**, always server-side (upstream: "X11 and Wayland") | same + chrome/M2 controls/decorations |
 | `Popup` | the PopupOptions inside `WindowKind::AnchoredPopup` | ignored for every other kind; with Kind = AnchoredPopup the window is rejected (PopupNotSupportedException), as upstream on macOS | window-kinds/AnchoredPopup is rejected… |
-| `InactiveFrameInterval`, `LowPowerFrameInterval`, `ThermalFrameInterval` (lane M2) | `inactive_frame_interval`, `low_power_frame_interval`, `thermal_frame_interval` | carried by the platform and **applied by the core frame loop** (lane C1, src/Gpx/Window/Window.FrameThrottle.cs, as upstream window.rs minimum_frame_interval); the NSWindow itself does not change. Measured on a real background window: "Frame throttle on macOS" below | window-options/A3: AppId, Decorations, Popup… (window unchanged); Core system/lane M2: … frame-interval policy …; Render throttle/M3/A9: … |
+| `InactiveFrameInterval`, `LowPowerFrameInterval`, `ThermalFrameInterval` | `inactive_frame_interval`, `low_power_frame_interval`, `thermal_frame_interval` | carried by the platform and **applied by the core frame loop** (src/Gpx/Window/Window.FrameThrottle.cs, as upstream window.rs minimum_frame_interval); the NSWindow itself does not change. Measured on a real background window: "Frame throttle on macOS" below | window-options/A3: AppId, Decorations, Popup… (window unchanged); Core tests cover the frame-interval policy; Render throttle/M3/A9: … |
 | `AppOwnsTitlebarDrag` | `app_owns_titlebar_drag` | The content view returns its bounds for the private AppKit titlebar-drag selector when enabled and an empty rectangle by default. `Movable` is independent. | window-modes/A3/app-owned titlebar drag follows view bounds independently of Movable |
 | — | `icon` | X11-only upstream option; inapplicable on macOS | — |
 
-## Clipboard, Find pasteboard and power state (lane M2, 2026-12-06)
+## Clipboard, Find pasteboard and power state
 
 Not window chrome, recorded here with the other macOS platform behavior. Types: src/Gpx/Platform/Clipboard.cs; macOS:
 src/Gpx.Platform.Mac/MacPasteboard.cs, MacPlatform.Clipboard.cs, MacPlatform.Power.cs, native/src/gpx_app.m.
@@ -126,15 +126,15 @@ src/Gpx.Platform.Mac/MacPasteboard.cs, MacPlatform.Clipboard.cs, MacPlatform.Pow
 - `ReadFromFindPasteboard` / `WriteToFindPasteboard` (NSPasteboardNameFind). Tests never touch the system pasteboards: GPX_PASTEBOARD_NAME (set
   by ./gx test) also makes the Find pasteboard private (`<name>.find`, or GPX_FIND_PASTEBOARD_NAME / MacPlatformOptions.FindPasteboardName);
   the clipboard tests switch to fresh private pasteboards and assert that before the first write.
-- `ThermalState` / `PowerMode` + change callbacks: NSProcessInfo, see coord/issues/M2-root-frame-throttle-contract.md. Tests post the real
+- `ThermalState` / `PowerMode` + change callbacks: `NSProcessInfo`. Tests post the real
   notification names on a private NSNotificationCenter; the system state is never changed.
 - Headless: items stored as written; `SimulatedClipboardReadDelayMs` / `SimulatedClipboardReadError` for the async read;
   `SimulateThermalStateChange` / `SimulatePowerModeChange`.
-- Tests: Render clipboard/*, power/*, dispatcher/* (X2 real threads), window-options/*; Core system/lane M2: ….
+- Tests: Render clipboard/*, power/*, dispatcher/* (X2 real threads), window-options/*.
 
-## Frame throttle on macOS (lane M3, 2026-12-06)
+## Frame throttle on macOS
 
-The core throttle (lane C1; upstream window.rs minimum_frame_interval, FramePacer, InputRateTracker) measured on real background NSWindows
+The core throttle (upstream window.rs minimum_frame_interval, FramePacer, InputRateTracker) measured on real background NSWindows
 driven by their CADisplayLink. Tests: tests/Gpx.Render.Tests/MacFrameThrottleTests.cs, group `throttle/`. Each test opens a window in the
 no-activation mode (never key, so always inactive), renders a view that calls `RequestAnimationFrame()` from every render (continuous
 demand, no input), and counts `Window.Diagnostics.Frames` plus render timestamps over a 1.0 s wall-clock window, pumping the run loop only.
@@ -175,10 +175,10 @@ all 50 resizes. Bounds for these runs: default 19–31 frames, 100 ms 7–11 fra
 frame-throttle/* tests cover them), and the high-rate-input exception (needs ≥ 60 real input events per second into a background window;
 Core tests cover the tracker).
 
-## Secure text fields (lane M3, 2026-12-06)
+## Secure text fields
 
 - Accessibility: a node with `AccessibilityNode.IsSecure` (`.AriaSecure()`, Gpx.Components `TextInput.Secure`, Kit `TextField.Secure()`)
-  is exposed like NSSecureTextField. Details in [ACCESSIBILITY.md](ACCESSIBILITY.md#secure-password-fields-on-macos-lane-m3).
+  is exposed like NSSecureTextField. Details in [ACCESSIBILITY.md](ACCESSIBILITY.md#secure-password-fields-on-macos).
 - Secure event input: NSSecureTextField turns on Carbon secure event input while it is edited in the key window, so other processes'
   event taps cannot read the keystrokes. Upstream GPUI @7c643f45 never does this (no call in gpui_macos; AccessKit only maps the role).
   Gpx follows the AppKit convention in src/Gpx.Platform.Mac/MacSecureEventInput.cs: the mode is held only while a key window's focused
@@ -190,7 +190,7 @@ Core tests cover the tracker).
   once; a second secure window shares it; blur, resign key, close and dispose each disable; enables = disables at the end), and one real
   Carbon enable/disable that checks `IsSecureEventInputEnabled` (10/10 runs: before false, during true, after false).
 
-## Open with system and display changes (lane M4, 2026-12-06)
+## Open with system and display changes
 
 `App.OpenWithSystem(path)` (GPUI `open_with_system`) runs `/usr/bin/open -- <path>` on a background thread and returns at once, as
 gpui_macos platform.rs does. The path is passed verbatim as one argv entry (no shell); `--` keeps a path that starts with `-` from being
