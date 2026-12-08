@@ -163,6 +163,7 @@ public sealed partial class Window
         ClearClosedInput();
         var errors = new CallbackErrors();
         errors.Run(EndActiveDrag);
+        errors.Run(CloseTooltip);
         errors.Run(() => PlatformWindow.OnInput = null);
         errors.Run(() => PlatformWindow.SetInputHandler(null));
         errors.ThrowPrimary();
@@ -178,7 +179,6 @@ public sealed partial class Window
         _focusListeners.Clear();
         _focus = null;
         _capturedHitbox = null;
-        ActiveTooltip = null;
         InputInterceptor = null;
     }
 
@@ -286,6 +286,8 @@ public sealed partial class Window
 
     /// <summary>The tooltip on screen, or null.</summary>
     public TooltipInfo? ActiveTooltip { get; private set; }
+    List<InteractiveElementState>? _pendingTooltips;
+    AnyEntity? _ownedTooltip;
 
     /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
     public static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
@@ -296,13 +298,47 @@ public sealed partial class Window
     internal Bounds? TooltipBounds { get; private set; }
     internal bool IsMouseOverTooltip => ActiveTooltip is not null && TooltipBounds is { } b && b.Contains(_mousePosition);
 
-    internal void ShowTooltip(Func<Window, App, AnyView> build, object owner)
+    internal int ScheduleTooltipShow(InteractiveElementState owner)
     {
+        (_pendingTooltips ??= []).Add(owner);
+        owner.TooltipScheduled = true;
+        return ++owner.TooltipGeneration;
+    }
+
+    internal void CancelTooltipShow(InteractiveElementState owner)
+    {
+        if (!owner.TooltipScheduled) return;
+        owner.TooltipScheduled = false;
+        _pendingTooltips?.Remove(owner);
+    }
+
+    static bool HasTooltipOwner(InputFrame frame, InteractiveElementState owner)
+    {
+        for (int index = frame.Hitboxes.Count - 1; index >= 0; index--)
+            if (frame.Hitboxes[index].Id == owner.TooltipHitbox) return true;
+        return false;
+    }
+
+    internal void ShowTooltip(Func<Window, App, AnyView> build, InteractiveElementState owner)
+    {
+        CancelTooltipShow(owner);
+        if (ActiveDrag is not null || !HasTooltipOwner(_renderedInput, owner)
+            || !IsHitboxHovered(owner.TooltipHitbox, ignoreKeyboardModality: false)) return;
         var cx = _core.Root;
         _core.Batch(() =>
         {
             HideTooltipNow(cx);
-            ActiveTooltip = new TooltipInfo(build(this, cx), _mousePosition, owner);
+            var firstNewEntity = _core.NextEntityId;
+            var view = build(this, cx);
+            var entity = view.Entity;
+            bool ownsView = ReferenceEquals(entity.Slot.Core, _core) && entity.Id.Value >= firstNewEntity;
+            if (IsClosed || ActiveTooltip is not null || entity.IsReleased)
+            {
+                if (ownsView && ActiveTooltip?.View.EntityId != entity.Id) entity.Release(cx);
+                return;
+            }
+            _ownedTooltip = ownsView ? entity : null;
+            ActiveTooltip = new TooltipInfo(view, _mousePosition, owner);
             Refresh();
         });
     }
@@ -316,16 +352,42 @@ public sealed partial class Window
 
     void HideTooltipNow(App cx)
     {
-        if (ActiveTooltip is not { } t) return;
+        if (ActiveTooltip?.Owner is InteractiveElementState owner) owner.TooltipHidePending = false;
+        var owned = _ownedTooltip;
+        _ownedTooltip = null;
         ActiveTooltip = null;
         TooltipBounds = null;
-        if (!t.View.Entity.IsReleased) t.View.Entity.Release(cx);
+        owned?.Release(cx);
+    }
+
+    void CloseTooltip()
+    {
+        if (_pendingTooltips is { } pending)
+        {
+            foreach (var owner in pending) owner.TooltipScheduled = false;
+            pending.Clear();
+        }
+        HideTooltipNow(_core.Root);
     }
 
     // Below-right of the anchor, flipped/clamped to stay inside the window.
     void PaintTooltip(App cx)
     {
-        if (ActiveTooltip is not { } t || ActiveDrag is not null) return;
+        if (_pendingTooltips is { } pending)
+            for (int index = pending.Count - 1; index >= 0; index--)
+            {
+                var owner = pending[index];
+                if (ActiveDrag is null && HasTooltipOwner(_nextInput, owner)) continue;
+                owner.TooltipScheduled = false;
+                pending.RemoveAt(index);
+            }
+        if (ActiveTooltip is not { } t) return;
+        if (ActiveDrag is not null || t.View.Entity.IsReleased
+            || (t.Owner is InteractiveElementState ownerState && !HasTooltipOwner(_nextInput, ownerState)))
+        {
+            HideTooltipNow(cx);
+            return;
+        }
         var el = t.View.IntoElement();
         var size = el.LayoutAsRoot(AvailableSize.MaxContent, this, cx);
         var vp = ViewportSize;

@@ -25,6 +25,7 @@ internal sealed class InteractiveElementState
     public long? PendingKeyboardDown;
     public ScrollHandle? Scroll;
     public DragState? Drag;
+    public HitboxId TooltipHitbox;
     public int TooltipGeneration;
     public bool TooltipScheduled;
     public int TooltipHideGeneration; // hoverable tooltips: pending delayed hide
@@ -523,8 +524,9 @@ public sealed partial class Interactivity
     // and hides Window.HoverableTooltipHideDelay after the mouse left both (GPUI: handle_tooltip_check_visible_and_update).
     static void PaintTooltipListeners(Func<Window, App, AnyView> build, bool hoverable, TimeSpan showDelay, Hitbox hitbox, InteractiveElementState state, Window window)
     {
+        state.TooltipHitbox = hitbox.Id;
         void CancelHide() { if (state.TooltipHidePending) { state.TooltipHidePending = false; state.TooltipHideGeneration++; } }
-        void Hide(Window w) { state.TooltipScheduled = false; state.TooltipGeneration++; CancelHide(); w.HideTooltip(state); }
+        void Hide(Window w) { w.CancelTooltipShow(state); CancelHide(); w.HideTooltip(state); }
         bool Shown(Window w) => w.ActiveTooltip?.Owner == state;
         void ScheduleHide(Window w, App app)
         {
@@ -549,12 +551,10 @@ public sealed partial class Interactivity
             }
             if (!hovered) { if (state.TooltipScheduled || Shown(w)) Hide(w); return; }
             if (state.TooltipScheduled || Shown(w)) return;
-            state.TooltipScheduled = true;
-            int gen = ++state.TooltipGeneration;
+            int gen = w.ScheduleTooltipShow(state);
             app.Platform.Dispatcher.DispatchAfter(showDelay, () =>
             {
                 if (state.TooltipGeneration != gen || !state.TooltipScheduled || w.IsClosed) return;
-                state.TooltipScheduled = false;
                 w.ShowTooltip(build, state);
             });
         });
