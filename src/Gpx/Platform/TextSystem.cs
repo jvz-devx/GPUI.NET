@@ -1,5 +1,4 @@
-// PHASE-1 CONTRACT (lead). Platform text seam (GPUI: PlatformTextSystem). Implementations: CoreText (agent A),
-// deterministic headless fake (agent B). The core TextSystem/LineWrapper/ShapedLine (agent B) builds on this.
+// Platform text services: font lookup, shaping and rasterization (GPUI: PlatformTextSystem).
 // All text indices are UTF-16 code-unit offsets into the shaped string.
 using System.Runtime.InteropServices;
 
@@ -202,7 +201,7 @@ public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, i
 public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams Glyph)
 {
     /// <summary>Non-zero for image and SVG tiles: a caller-chosen id (e.g. a hash of the source and the raster size); Glyph is
-    /// default then. Added by A (PARITY 2.13), additive.</summary>
+    /// default then., additive.</summary>
     public ulong ImageId { get; init; }
     /// <summary>Key of a full-color image tile (premultiplied BGRA8 pixels, see <see cref="RgbaImage.ToPremultipliedBgra"/>).</summary>
     public static AtlasKey ForImage(ulong imageId) => new(AtlasTextureKind.Polychrome, default) { ImageId = imageId };
