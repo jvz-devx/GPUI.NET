@@ -1,4 +1,4 @@
-// Owner: agent C. Input simulation for headless tests (GPUI: TestAppContext/VisualTestContext simulate_keystrokes,
+// Input simulation for headless tests (GPUI: TestAppContext/VisualTestContext simulate_keystrokes,
 // simulate_input, simulate_click, simulate_mouse_move, dispatch_action). Events go through the same platform callback path a
 // real window uses (HeadlessWindow.SimulateInput → Window.DispatchPlatformInput), then the test runs until parked.
 namespace Gpx.Headless;

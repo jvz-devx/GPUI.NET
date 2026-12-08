@@ -8,7 +8,7 @@ public sealed class HeadlessPlatform : IPlatform
 {
     static readonly TimeSpan BackgroundQuietPeriod = TimeSpan.FromMilliseconds(25);
 
-    internal readonly Dictionary<List<HeadlessWindow>, HeadlessWindow> TabSelection = new(ReferenceEqualityComparer.Instance);   // lane M
+    internal readonly Dictionary<List<HeadlessWindow>, HeadlessWindow> TabSelection = new(ReferenceEqualityComparer.Instance);
     readonly HeadlessDispatcher _dispatcher;
     readonly HeadlessTextSystem _textSystem = new();
     readonly List<Action> _onQuit = new(), _onReopen = new();
@@ -55,12 +55,12 @@ public sealed class HeadlessPlatform : IPlatform
     }
     /// <inheritdoc/>
     public void RevealPath(string path) => RevealedPaths.Add(path);
-    /// <summary>Paths passed to OpenWithSystem (nothing is opened). Lane C4.</summary>
+    /// <summary>Paths passed to OpenWithSystem (nothing is opened).</summary>
     public List<string> OpenedWithSystem { get; } = new();
     /// <inheritdoc/>
     public void OpenWithSystem(string path) => OpenedWithSystem.Add(path);
 
-    // ---- display hot-plug (lane C4, GPUI on_displays_changed). Callbacks run deferred on the main-thread queue, as the macOS screen
+    // ---- display hot-plug (GPUI on_displays_changed). Callbacks run deferred on the main-thread queue, as the macOS screen
     // parameters notification and the Win32/X11 display messages arrive from the run loop, not inside the call that changed displays.
     readonly List<Action> _displayCallbacks = new();
     /// <inheritdoc/>
@@ -254,7 +254,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public IPlatformWindow OpenWindow(WindowOptions options)
     {
-        // Lane M: as upstream on every platform without a native implementation (macOS included).
+        // As upstream on every platform without a native implementation (macOS included).
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var size = options.Bounds?.Size ?? DefaultWindowSize;
         if (options.MinSize is { } min) size = new Size(Math.Max(size.Width, min.Width), Math.Max(size.Height, min.Height));
@@ -291,7 +291,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public void WriteClipboardText(string text) => _clipboard = ClipboardItem.FromString(text);
 
-    // ---- SS6 clipboard parity (lane M2): items are stored as written, like upstream's TestPlatform (no conversion, nothing lost).
+    // ---- SS6 clipboard parity: items are stored as written, like upstream's TestPlatform (no conversion, nothing lost).
     // An item with no entries clears the slot, as the real platforms do.
     static string? TextOf(ClipboardItem? item) => item is null ? null : item.Entries is [ClipboardString s] ? s.Text : item.Text;
     static ClipboardItem? Stored(ClipboardItem item) { ArgumentNullException.ThrowIfNull(item); return item.Entries.Count == 0 ? null : item; }
@@ -329,7 +329,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public void WriteToPrimary(ClipboardItem item) => _primary = Stored(item);
 
-    // ---- power and thermal state (lane M2), simulated. Callbacks run deferred on the main-thread queue, as upstream defers the
+    // ---- power and thermal state, simulated. Callbacks run deferred on the main-thread queue, as upstream defers the
     // NSProcessInfo notification (it may arrive on any thread and must not re-enter the app synchronously).
     readonly List<Action> _thermalCallbacks = new(), _powerCallbacks = new();
     /// <inheritdoc/>
@@ -447,7 +447,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     /// <inheritdoc/>
     public string Title { get; private set; }
 
-    // ---- M2 window chrome (lead): simulated the way macOS behaves, so core code paths are testable headless.
+    // Window chrome simulates macOS behavior so core code paths are testable headless.
     /// <inheritdoc/>
     public bool IsResizable => Options.Resizable;
     /// <inheritdoc/>
@@ -512,7 +512,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     public IReadOnlyList<IPlatformWindow>? TabbedWindows => _tabGroup is { Count: > 1 } g ? g.ToArray() : null;   // AppKit: nil when not tabbed
     /// <inheritdoc/>
     public bool TabBarVisible => _tabBarShown ?? _tabGroup is { Count: > 1 };
-    bool? _tabBarShown;   // lane M: set by a ToggleTabBar action (AppKit: the tab bar stays as toggled)
+    bool? _tabBarShown;   // Set by a ToggleTabBar action; AppKit retains the toggled state.
     /// <inheritdoc/>
     public void MergeAllWindows()
     {
@@ -533,7 +533,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
         g.Remove(this);
         _tabGroup = null;
     }
-    // ---- lane M: native tab actions from the system Window menu (GPUI on_move_tab_to_new_window, on_merge_all_windows,
+    // Native tab actions from the system Window menu (GPUI on_move_tab_to_new_window, on_merge_all_windows,
     // on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).
     /// <inheritdoc/>
     public Action<SystemWindowTabAction>? OnSystemWindowTabAction { get; set; }

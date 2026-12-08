@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Headless platform for tests: deterministic text system, in-memory atlas, scene capture. Owner: agent B. -->
+  <!-- Headless platform for tests: deterministic text system, in-memory atlas, scene capture. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

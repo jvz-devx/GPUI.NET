@@ -1,5 +1,4 @@
-// Test harness over the headless platform (GPUI: TestAppContext / VisualTestContext). Agent C adds Simulate* input
-// helpers in TestAppContext.Input.cs (partial).
+// Test harness over the headless platform (GPUI: TestAppContext / VisualTestContext).
 namespace Gpx.Headless;
 
 /// <summary>
