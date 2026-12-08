@@ -95,6 +95,6 @@ static class MacWindowOptionsTests
         });
 
         t.Test("no-activation mode: still never activated after the clipboard, dispatcher, power and window-options tests", () =>
-            MacFocusTests.AssertNeverActivated("after the lane M2 tests"));
+            MacFocusTests.AssertNeverActivated("after the macOS window options tests"));
     });
 }

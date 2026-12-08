@@ -8,7 +8,7 @@
     <AssemblyName>KitGalleryHeadless</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="GpxLauncher" Value="examples/KitGalleryWin/Headless (lane X3)" />
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/KitGalleryWin/Headless" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />

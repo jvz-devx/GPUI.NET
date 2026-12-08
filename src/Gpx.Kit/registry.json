@@ -1,7 +1,7 @@
 {
   "format": "gpx-kit-registry",
   "version": 1,
-  "about": "Components ./gx add can copy into an app (owner: agent K). Paths are relative to src/Gpx.Kit. A copy keeps using Gpx.Kit for the Base layer (Gpx.ComponentKit.Base), the theme (KitTheme) and shared styles (KitStyle), so the app still references src/Gpx.Kit. requires: other entries copied along because they share internal types.",
+  "about": "Components ./gx add can copy into an app. Paths are relative to src/Gpx.Kit. A copy keeps using Gpx.Kit for the Base layer (Gpx.ComponentKit.Base), the theme (KitTheme) and shared styles (KitStyle), so the app still references src/Gpx.Kit. requires: other entries copied along because they share internal types.",
   "order": [
     "button",
     "toggles",

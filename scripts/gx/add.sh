@@ -127,7 +127,6 @@ copy_one() {
     echo "// You own this copy: edit it freely. It still uses Gpx.Kit's Base layer and theme, so keep the Gpx.Kit reference."
     echo "// Types here shadow Gpx.Kit's types of the same name inside namespace $ns; LocalKit.X builds them."
     sed -E -e "s/^namespace Gpx\.ComponentKit;\$/namespace $ns;/" \
-           -e 's#^// Owner: agent K\. #// #' \
            -e 's/(^|[^A-Za-z0-9_.])Ui\./\1global::Gpx.Ui./g' \
            -e 's/(^|[^A-Za-z0-9_.])Kit\./\1LocalKit./g' "$KIT/$f" |
       { if [ "$rename" = 1 ]; then sed -E 's/^public static class Kit$/public static class LocalKit/'; else cat; fi; } |

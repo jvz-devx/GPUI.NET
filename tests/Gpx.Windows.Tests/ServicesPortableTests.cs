@@ -219,7 +219,7 @@ static class ServicesPortableTests
             var d = new WindowsDispatcher();
             var log = new List<string>();
             d.DispatchOnMainThread(() => { log.Add("a"); d.DispatchOnMainThread(() => log.Add("c")); });
-            d.DispatchOnMainThread(() => throw new InvalidOperationException("expected test exception (lane W4 drain test)"));
+            d.DispatchOnMainThread(() => throw new InvalidOperationException("expected test exception (dispatcher drain test)"));
             d.DispatchOnMainThread(() => log.Add("b"));
             int wakes = d.WakeRequests;
             d.Drain();

@@ -18,7 +18,7 @@
     <DefineConstants>$(DefineConstants);GPX_WORKBENCH_LINUX;GPX_WORKBENCH_NOT_MACOS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="GpxLauncher" Value="examples/WorkbenchLinux (LX1)" />
+    <AssemblyMetadata Include="GpxLauncher" Value="examples/WorkbenchLinux" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
