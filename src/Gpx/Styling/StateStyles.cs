@@ -1,4 +1,4 @@
-// Owner: agent S. .NET convenience on top of C's state refinements (not upstream GPUI API).
+//.NET convenience on top of C's state refinements (not upstream GPUI API).
 namespace Gpx.Styling;
 
 /// <summary>

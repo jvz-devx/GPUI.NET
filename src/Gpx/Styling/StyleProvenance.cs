@@ -1,4 +1,4 @@
-// Owner: agent S. DX10 token provenance: which theme token / preset / state layer produced a resolved style value.
+// DX10 token provenance: which theme token / preset / state layer produced a resolved style value.
 // Dev-only: recording happens only while StyleProvenance.Enabled is true; otherwise presets are returned unwrapped (one static
 // bool check, no allocation). Release builds can trim it entirely with the feature switch below. Not upstream GPUI API.
 using System.Diagnostics.CodeAnalysis;

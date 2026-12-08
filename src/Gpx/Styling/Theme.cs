@@ -1,4 +1,4 @@
-// Typed theme tokens. .NET CONVENIENCE (owner: agent S): upstream GPUI has no built-in theme system (Zed's themes live
+// Typed theme tokens..NET CONVENIENCE: upstream GPUI has no built-in theme system (Zed's themes live
 // in Zed's own crates, not in gpui). Themes here are plain immutable records read during Render; switching the active
 // theme sets an App global and refreshes all windows, mirroring how a GPUI app would store a theme in a Global.
 namespace Gpx.Styling;

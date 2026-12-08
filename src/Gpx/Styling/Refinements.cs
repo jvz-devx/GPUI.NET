@@ -1,4 +1,4 @@
-// Reusable style refinements. .NET CONVENIENCE (owner: agent S). A preset is a Func<StyleRefinement, StyleRefinement>,
+// Reusable style refinements..NET CONVENIENCE. A preset is a Func<StyleRefinement, StyleRefinement>,
 // the same shape GPUI uses for state styles (.hover(|s| s.bg(..))), so one preset works as a base style (.Apply(p)),
 // as a hover/active/focus refinement (.Hover(p)) and composes with Compose/Then.
 namespace Gpx.Styling;

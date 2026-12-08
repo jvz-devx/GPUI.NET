@@ -1,6 +1,5 @@
 // Background constructors mirroring GPUI's free functions linear_gradient(), linear_color_stop(), solid_background()
-// (gpui/src/color.rs) and pattern_slash() / checkerboard() / Background::color_space (S #8, added by B 2026-12-06).
-// Owner: agent S (finished; B maintains).
+// (gpui/src/color.rs) and pattern_slash() / checkerboard() / Background::color_space.
 namespace Gpx;
 
 /// <summary>One stop of a two-stop linear gradient: a color at a position 0..1 along the gradient line (GPUI: LinearColorStop).</summary>
