@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Gpx.Renderer.Wgpu native assets (agent W). Import from any app/test project that references Gpx.Renderer.Wgpu:
+    Gpx.Renderer.Wgpu native assets. Import from any app/test project that references Gpx.Renderer.Wgpu:
       <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
     Native binaries come from the pinned official wgpu-native release (native/wgpu/fetch.sh, SHA-256 checked) in
     .tools/wgpu-native/$(GpxWgpuTag)/<rid>/lib. Run native/wgpu/fetch.sh [rid] first (the build fails with that hint otherwise).

@@ -1,4 +1,4 @@
-// Gpx wgpu shaders (agent W). Original WGSL. Primitive semantics match the Gpx Metal lane (native/shaders/gpx.metal, agent A)
+// Gpx wgpu shaders. Original WGSL. Primitive semantics match the Metal shaders (native/shaders/gpx.metal)
 // so both renderers produce the same pixels within a small tolerance; the primitive set mirrors gpui/src/scene.rs.
 // Coordinates: device pixels, top-left origin. Colors arrive straight-alpha sRGB-encoded and are premultiplied here; the
 // pipelines blend with (One, OneMinusSrcAlpha) into a non-sRGB (unorm) target, i.e. blending happens on sRGB-encoded values
