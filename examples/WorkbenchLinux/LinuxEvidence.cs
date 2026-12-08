@@ -1,4 +1,4 @@
-// WorkbenchLinux evidence mode (lane LX1; from the settled a Linux desktop host lanes 2dbc2d94/edad3d75). Records what one Linux run of the
+// WorkbenchLinux evidence mode. Records what one Linux run of the
 // Workbench actually got, as JSON + PNGs in one directory.
 //   --evidence <dir> (or GPX_EVIDENCE=1 + GPX_EVIDENCE_DIR) turns it on; nothing is written outside <dir>.
 //   Steps: (1) renderer/adapter as wgpu reports it + the Vulkan/GL driver libraries actually mapped into this process

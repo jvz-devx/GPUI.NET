@@ -1,4 +1,4 @@
-// KitGallery self-test on Windows, Linux and headless (lane X3, K2). The same checks as the macOS KitGallery self-test
+// KitGallery self-test on Windows, Linux and headless. The same checks as the macOS KitGallery self-test
 // (examples/KitGallery/KitGallerySelfTest.cs) where they are portable, driven through IKitDriver instead of AppKit events:
 //   layout probes · light capture + pixel probes · dialog (click opens, Tab stays inside, Escape closes, focus back on the opener:
 //   Space reopens) · dropdown keyboard select · command palette (secondary-k = ctrl-k, typing, Enter) · DataGrid keyboard range +

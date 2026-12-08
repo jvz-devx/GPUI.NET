@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gpx.Kit component gallery (owner: agent K): every Kit component in light/dark, with GPX_SELFTEST=1 driving it through real
+  <!-- Gpx.Kit component gallery: every Kit component in light/dark, with GPX_SELFTEST=1 driving it through real
        AppKit events (MacWindow.Simulate*) and checking pixels. Shared settings come from examples/Directory.Build.*. -->
   <PropertyGroup>
     <RootNamespace>KitGalleryExample</RootNamespace>

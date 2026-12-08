@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Style gallery (owner: agent S): layout playground, typography, borders/radii/shadows/gradients, state styles and a
+  <!-- Style gallery: layout playground, typography, borders/radii/shadows/gradients, state styles and a
        runtime light/dark theme switch (cmd-t). GPX_SELFTEST=1 drives it through real AppKit events and checks pixels.
        Shared settings (Exe, osx-arm64, PublishAot, references, examples/Shared) come from examples/Directory.Build.*. -->
   <PropertyGroup>
@@ -12,7 +12,7 @@
     <RuntimeHostConfigurationOption Include="Gpx.Styling.StyleProvenance.IsSupported" Value="false" Trim="true" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Gpx.Kit for KeyDisplay only: per-OS shortcut labels and cmd-/ctrl- bindings (lane K1). -->
+    <!-- Gpx.Kit for KeyDisplay only: per-OS shortcut labels and cmd-/ctrl- bindings. -->
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
   </ItemGroup>
 </Project>

@@ -27,7 +27,6 @@ public static class Program
             Case("palette-runs-command", Scenarios.PaletteRunsCommand);
             Case("grid-edit-commit", Scenarios.GridEditCommit);
             Case("grid-double-click-opens-editor", Scenarios.DoubleClickOpensEditor);
-            // Found by this suite, fixed by root (coord/issues/T-root-datagrid-dblclick-focus.md, root-T-datagrid-dblclick-fixed.md).
             Case("grid-double-click-focuses-editor", Scenarios.DoubleClickFocusesEditor);
             Case("focus-restore", Scenarios.FocusRestore);
             Case("tsv-copy-paste", Scenarios.TsvCopyPaste);

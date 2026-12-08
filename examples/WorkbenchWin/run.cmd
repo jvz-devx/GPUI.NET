@@ -1,5 +1,5 @@
 @echo off
-rem Workbench on Windows (lane W3, from the lane2 launcher): unattended self-test run (Native AOT or self-contained JIT win-x64 build).
+rem Workbench on Windows: unattended self-test run (Native AOT or self-contained JIT win-x64 build).
 rem Writes only into this folder: workbench-diag.json, workbench-diag.log, workbench-run.log, *.png, tmp\.
 rem Exits on its own: automation ~10-30 s; soft deadline 95 s; hard watchdog 110 s (Environment.Exit 4).
 rem Exit codes: 0 all non-informational checks passed, 1 a check failed, 3 fatal error, 4 hard watchdog.

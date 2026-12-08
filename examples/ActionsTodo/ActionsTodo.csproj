@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Multi-window + shared state: one TodoStore entity edited from a list window and any number of summary windows.
-       Shows observe/subscribe/EventEmitter, TextInput, actions + key contexts, focus/tab, opening/closing windows. Owner: agent D. -->
+       Shows observe/subscribe/EventEmitter, TextInput, actions + key contexts, focus/tab, opening/closing windows. -->
   <PropertyGroup>
     <RootNamespace>ActionsTodoExample</RootNamespace>
     <AssemblyName>ActionsTodo</AssemblyName>

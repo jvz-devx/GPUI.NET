@@ -1,4 +1,4 @@
-// KitGallery portable self-test on the headless platform (lane X3, K2): see KitGalleryHeadless.csproj. Without GPX_SELFTEST=1 /
+// KitGallery portable self-test on the headless platform: see KitGalleryHeadless.csproj. Without GPX_SELFTEST=1 /
 // --self-test it opens the gallery headless, draws one frame and exits 0 (there is nothing to look at).
 using Gpx;
 using Gpx.Headless;

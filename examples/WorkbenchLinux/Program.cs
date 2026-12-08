@@ -1,4 +1,4 @@
-// WorkbenchLinux (lane LX1): Linux entry point for the Workbench sample (see WorkbenchLinux.csproj for provenance).
+// Linux entry point for the Workbench sample.
 // Uses the shared Workbench composition ("secondary-" = ctrl on Linux).
 // --evidence <dir> (or GPX_EVIDENCE=1 + GPX_EVIDENCE_DIR) records what this run actually got
 // (LinuxEvidence.cs) and exits by itself; it sends no synthetic input. GPX_NO_ACTIVATE=1 opens the window without asking for focus.

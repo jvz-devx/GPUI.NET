@@ -1,8 +1,7 @@
-// Windows entry point of the Workbench sample (lane W3; launcher from the settled Windows lead "lane2" plus WV1's [STAThread] and
-// WorkbenchKeys, provenance in coord/status/W3.md). Uses the shared Workbench composition ("secondary-" = ctrl on Windows).
+// Windows entry point of the Workbench sample. Uses the shared Workbench composition ("secondary-" = ctrl on Windows).
 // Self-test like the Mac app: GPX_SELFTEST=1 or --self-test (also --diag-smoke / GPX_DIAG_SMOKE=1) runs WorkbenchAutomation unattended,
 // writes workbench-diag.json and exits with 0 only when every non-informational check passed (hard watchdog: WorkbenchDiagnostics).
-// [STAThread]: OLE drag and drop needs an STA UI thread (lane W2); Native AOT honours it on Main.
+// [STAThread]: OLE drag and drop needs an STA UI thread; Native AOT honours it on Main.
 using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Platform.Windows;

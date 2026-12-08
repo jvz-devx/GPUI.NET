@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Workbench (owner: agent D): the flagship sample on Gpx.Kit. A resizable split view, tabs, a cmd-k command palette, a
+  <!-- Workbench: the flagship sample on Gpx.Kit. A resizable split view, tabs, a cmd-k command palette, a
        100,000-row DataGrid with range selection, inline edit and TSV copy, editable fields bound to app state, a dialog that
        restores focus, and an animated app-produced surface (DX13) next to its controls. GPX_SELFTEST=1 drives all of it through
        real AppKit events. Shared settings come from examples/Directory.Build.*. -->

@@ -53,7 +53,7 @@ public sealed class SelfTestRunner
         _nativeStart = MacPlatform.DebugCounters();
     }
 
-    // Counters from the layers that did the work (for the verifier, coord/issues/F-selftest-evidence.md): the Objective-C shim's
+    // Counters from the layers that did the work: the Objective-C shim's
     // AppKit handler counters and live native objects (A, MacPlatform.DebugCounters) and the app core's diagnostics (B, App.Diagnostics).
     readonly NativeCounters _nativeStart;
     NativeCounters? _nativeEnd;

@@ -1,4 +1,4 @@
-// Workbench on Windows (lane W3, from the lane2 launcher). Unattended self-test of one Windows run (--self-test / GPX_SELFTEST=1,
+// Workbench on Windows. Unattended self-test of one Windows run (--self-test / GPX_SELFTEST=1,
 // or --diag-smoke / GPX_DIAG_SMOKE=1).
 // Steps (each recorded as checks in workbench-diag.json; a failing or throwing step does not stop the next one):
 //   1 renderer   : backend Dx12 or labelled fallback, adapter, device type, software/WARP (informational), frames drawn, frame capture
@@ -95,7 +95,7 @@ static class WorkbenchAutomation
         {
             d.Fact("size_initial", Sz());
             d.Snapshot("window:initial");
-            // Display-aware (lane W3): 1000x700, shrunk to leave room for the frame and a visible maximize on small work areas (a Windows test VM: 640x432);
+            // Display-aware: 1000x700, shrunk to leave room for the frame and a visible maximize on small work areas (a Windows test VM: 640x432);
             // GPX_DIAG_RESIZE=WxH overrides it.
             var target = ResizeTarget(native);
             d.Fact("resize_target", $"{target.Width}x{target.Height}");

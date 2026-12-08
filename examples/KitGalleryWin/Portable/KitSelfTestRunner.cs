@@ -1,4 +1,4 @@
-// KitGallery self-test on Windows, Linux and headless (lane X3, K2): evidence + exit codes. Platform-neutral counterpart of
+// KitGallery self-test on Windows, Linux and headless: evidence + exit codes. Platform-neutral counterpart of
 // examples/Shared/SelfTestRunner.cs (that one is macOS-only: AppKit injection, MacPlatform counters). Shared by KitGalleryWin,
 // KitGalleryLinux and the headless host (linked).
 // Exit codes: 0 every check passed; 1 a check failed or the soft deadline hit; 3 fatal error (platform or window could not start);

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gate 1 example: a GPUI-style counter (entity state, Render, on_click, actions + key context, focus). Owner: agent D.
+  <!-- Gate 1 example: a GPUI-style counter (entity state, Render, on_click, actions + key context, focus).
        Shared settings (Exe, osx-arm64, PublishAot, project references) come from examples/Directory.Build.props. -->
   <PropertyGroup>
     <RootNamespace>CounterExample</RootNamespace>

@@ -1,4 +1,4 @@
-// Workbench on Windows (lane W3, from the lane2 launcher; provenance in coord/status/W3.md). Records what a Windows run of the Workbench actually got, as JSON + a log next to the exe.
+// Workbench on Windows. Records what a Windows run of the Workbench actually got, as JSON + a log next to the exe.
 //   JSON : <exe dir>\workbench-diag.json  (override: --diag <path> or GPX_DIAG_OUT; off for normal runs: GPX_DIAG=0)
 //   log  : same name with .log (timestamped [diag] lines; run.cmd additionally captures stdout/stderr in workbench-run.log)
 //   Nothing is written outside the JSON's directory (no %TEMP% fallback).

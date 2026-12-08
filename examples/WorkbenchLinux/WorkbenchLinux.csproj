@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- WorkbenchLinux (owner: lane LX1): Linux launcher for the Workbench sample. Compiles Workbench's platform-neutral sources (state,
+  <!-- Linux launcher for the Workbench sample. Compiles Workbench's platform-neutral sources (state,
        view, surface panel, WGSL GPU renderer, WebGPU binding, WorkbenchKeys) against Gpx.Platform.Linux (native Wayland or X11) + Gpx.Renderer.Wgpu (Vulkan) with the labelled CPU fallback.
        Provenance: started from the a Linux desktop host launcher of the settled Linux lanes (scratch 2dbc2d94 examples/WorkbenchLinux, as
        patched in edad3d75: LinuxEvidence.cs); LX1 switched the bindings to WorkbenchKeys (secondary-) and made it an in-tree example.
        Mac-only Workbench files are not compiled (Program.cs, WorkbenchSelfTest.cs, MetalShaderRenderer.cs, Shared/SelfTestRunner.cs).
-       The Metal arm in Workbench/GpuSurfaceRenderer.cs needs the shared guard GPX_WORKBENCH_NOT_MACOS (requested from lane W3:
-       coord/issues/LX1-W3-workbench-shared-guards.md); this project defines it.
+       This project defines GPX_WORKBENCH_NOT_MACOS to exclude the Metal arm in Workbench/GpuSurfaceRenderer.cs.
        Build on the Mac: dotnet publish -c Release -r linux-x64 with self-contained=true and PublishAot=false (cross-OS Native AOT is
        unsupported; Linux Native AOT needs a Linux host with the SDK). -->
   <PropertyGroup>

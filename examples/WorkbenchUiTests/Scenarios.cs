@@ -100,7 +100,7 @@ static class Scenarios
     }
 
     /// <summary>After a double-click the editor, not the grid, has keyboard focus, so typing edits; Enter commits.
-    /// (This failed before root's DataGrid fix: coord/issues/T-root-datagrid-dblclick-focus.md.)</summary>
+    /// </summary>
     public static void DoubleClickFocusesEditor(Wb wb)
     {
         var ui = wb.Ui;

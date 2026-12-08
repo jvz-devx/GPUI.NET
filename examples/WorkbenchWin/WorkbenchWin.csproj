@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Workbench on Windows (lane W3; launcher from the settled Windows lead "lane2" + WV1's [STAThread]/WorkbenchKeys, provenance in
-       coord/status/W3.md). Compiles the platform-neutral Workbench sources from ../Workbench (linked, not copied) against
+  <!-- Workbench on Windows. Compiles the platform-neutral Workbench sources from ../Workbench (linked, not copied) against
        Gpx.Platform.Windows + Gpx.Renderer.Wgpu (DX12; GPX_RENDERER=software or a failed swap-chain preflight → labelled software-gdi).
        Not built here: ../Workbench/Program.cs (MacPlatform), MetalShaderRenderer.cs (Metal), WorkbenchSelfTest.cs and
        ../Shared/SelfTestRunner.cs (AppKit event injection). The Windows self-test is WorkbenchAutomation.cs (GPX_SELFTEST=1,

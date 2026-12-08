@@ -8,7 +8,7 @@ public static class Program
 {
     public static int Main(string[] args)
     {
-        // Register the wgpu renderer (agent W). With it registered, windows use wgpu; GPX_RENDERER=metal picks the built-in
+        // Register the wgpu renderer. With it registered, windows use wgpu; GPX_RENDERER=metal picks the built-in
         // Metal renderer instead. Without this line every window uses Metal.
         Renderers.Register(new WgpuRendererFactory());
         var platform = new MacPlatform();

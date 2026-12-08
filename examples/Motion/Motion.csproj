@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Motion (owner: agent D, sample for PARITY 2.12, B's animation API): a one-shot eased animation, a repeating one that runs only
+  <!-- Motion: a one-shot eased animation, a repeating one that runs only
        while "busy" is on, and a spring. GPX_SELFTEST=1 checks on a real window that frames are drawn only while something moves.
        Shared settings come from examples/Directory.Build.*. -->
   <PropertyGroup>

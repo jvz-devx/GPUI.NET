@@ -1,7 +1,7 @@
 <Project>
-  <!-- Example apps (owner: agent D). Projects opt in with GpxMacApp=true (default) / GpxExampleShared=true (default).
+  <!-- Example apps. Projects opt in with GpxMacApp=true (default) / GpxExampleShared=true (default).
        Test projects set GpxMacApp=false and reference Gpx.Platform.Headless instead.
-       wgpu (agent W): GPX_RENDERER=wgpu|metal picks the renderer at run time. Without .tools/wgpu-native the wgpu targets build
+       wgpu: GPX_RENDERER=wgpu|metal picks the renderer at run time. Without .tools/wgpu-native the wgpu targets build
        Metal-only and print how to enable wgpu; -p:GpxWgpu=true|false overrides. -->
   <ItemGroup Condition="'$(GpxMacApp)' != 'false'">
     <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />

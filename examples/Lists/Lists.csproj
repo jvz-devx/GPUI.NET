@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Lists (owner: agent D, PARITY 2.7): a variable-height, bottom-aligned 10,000-message log (Ui.List + ListState, agent B) next to a
-       Kit.Tree (agent K) of 200 folders. GPX_SELFTEST=1 scrolls both through real AppKit events. The data-table sample is
+  <!-- Lists: a variable-height, bottom-aligned 10,000-message log (Ui.List + ListState) next to a
+       Kit.Tree of 200 folders. GPX_SELFTEST=1 scrolls both through real AppKit events. The data-table sample is
        examples/Workbench (Kit.DataGrid, 100,000 rows). Shared settings come from examples/Directory.Build.*. -->
   <PropertyGroup>
     <RootNamespace>ListsExample</RootNamespace>

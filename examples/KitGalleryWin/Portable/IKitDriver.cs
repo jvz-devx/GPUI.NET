@@ -1,4 +1,4 @@
-// KitGallery self-test on Windows, Linux and headless (lane X3, K2). Shared by examples/KitGalleryWin, examples/KitGalleryLinux and
+// KitGallery self-test on Windows, Linux and headless. Shared by examples/KitGalleryWin, examples/KitGalleryLinux and
 // examples/KitGalleryWin/Headless (linked, not copied). The macOS KitGallery (examples/KitGallery) keeps its own AppKit self-test.
 using Gpx;
 

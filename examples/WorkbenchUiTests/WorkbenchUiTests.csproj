@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Workbench UI tests on Gpx.Testing (lane T). Compiles the real Workbench view and state in (like examples/CounterTests does
+  <!-- Workbench UI tests on Gpx.Testing. Compiles the real Workbench view and state in (like examples/CounterTests does
        for Counter) and drives them through the accessibility tree: command palette, the 100,000-row DataGrid (edit + commit), focus
        restore after the palette and the delete dialog close, and TSV copy/paste through the private clipboard.
        Headless (default): deterministic, virtual clock, private in-memory clipboard. Real-window subset (argument "real-window" with two leading dashes): a background
