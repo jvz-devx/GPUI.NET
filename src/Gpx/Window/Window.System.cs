@@ -165,7 +165,7 @@ public sealed partial class Window
     /// <summary>Calls f after the system performed a native tab action on this window: Window menu Move Tab to New Window, Merge All
     /// Windows, Show Next/Previous Tab, or Show/Hide Tab Bar (GPUI: the platform window's on_move_tab_to_new_window, on_merge_all_windows,
     /// on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar). Upstream feeds these into its app-wide SystemWindowTabController;
-    /// Gpx reports them to the app (no tab controller yet). Lane M.</summary>
+    /// Gpx reports them to the app (no tab controller yet).</summary>
     public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
     {
         _core.CheckThread("Window.ObserveSystemWindowTabActions");
