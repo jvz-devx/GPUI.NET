@@ -8,6 +8,7 @@ static partial class Round6CoreTests
 {
     public static void Register(TestRegistry tests) => tests.Group("round6-core", tests =>
     {
+        RegisterThreadTests(tests);
         tests.Test("next-frame failure runs other callbacks and leaves Refresh schedulable", () =>
         {
             using var test = TestAppContext.New();
