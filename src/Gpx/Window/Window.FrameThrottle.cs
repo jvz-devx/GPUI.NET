@@ -1,6 +1,6 @@
-// Frame-rate limits for inactive windows, Low Power Mode and thermal pressure (lane C1). Behaviour follows GPUI window.rs @7c643f45
+// Frame-rate limits for inactive windows, Low Power Mode and thermal pressure. Behaviour follows GPUI window.rs @7c643f45
 // (minimum_frame_interval, FramePacer, InputRateTracker and the on_request_frame throttle); the implementation is original.
-// The policy itself is FrameIntervalPolicy (Platform.cs, lane M2); this file is the scheduler side.
+// The policy itself is FrameIntervalPolicy (Platform.cs); this file is the scheduler side.
 namespace Gpx;
 
 public sealed partial class Window
