@@ -49,14 +49,14 @@ static class MacSecureSignalTests
                 mw.SecureInputKeyOverride = true;            // stands in for key status without activating anything
                 Assert.False(MacSecureEventInput.Held, "no secure field focused yet");
 
-                void FocusInput(Entity<TextInput> e) { handle.Update(app, (w, a) => { e.Read(a).FocusHandle.Focus(w); return true; }); }
+                void FocusInput(Entity<TextInput> e) { handle.Update(app, (_, w, a) => { e.Read(a).FocusHandle.Focus(w); return true; }); }
                 void Settle() { for (int i = 0; i < 10; i++) P.PumpEvents(0.01); }
 
                 FocusInput(form!.Pw); Settle();
                 onWhileFocused = mw.SecureTextFocused && MacSecureEventInput.Held && api.IsEnabled;
                 Assert.True(mw.InputHandler?.IsSecure == true, "the platform input handler reports IsSecure for the secure field");
 
-                handle.Update(app, (w, a) => { w.Blur(); return true; }); Settle();
+                handle.Update(app, (_, w, a) => { w.Blur(); return true; }); Settle();
                 offAfterBlur = !mw.SecureTextFocused && !MacSecureEventInput.Held && api.IsEnabled == before;
 
                 FocusInput(form.User); Settle();
