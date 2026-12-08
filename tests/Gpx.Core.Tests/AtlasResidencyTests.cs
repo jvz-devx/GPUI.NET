@@ -429,12 +429,12 @@ static class AtlasResidencyTests
             var text = cx.App.TextSystem;
             var font = text.ResolveFont(new Font(Font.SystemUi));
             int peakRecipes = 0;
-            for (int index = 0; index < 4096; index++)
+            for (int index = 0; index < 30_000; index++)
             {
                 text.Raster(new RenderGlyphParams(font, new GlyphId(65), 12f + index * 0.001f, 0, 0, 1, false));
                 peakRecipes = Math.Max(peakRecipes, RasterCount(text));
             }
-            Assert.Equal(2048, peakRecipes);
+            Assert.Equal(8192, peakRecipes);
             var second = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Empty()));
             handle.Window.Close();
             Assert.Equal(256, sourceCache.Count);

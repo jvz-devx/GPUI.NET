@@ -12,8 +12,9 @@ public sealed class TextSystem
     readonly ThreadAffinity _affinity;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
-    readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
-    internal int RasterCacheLimit { get; set; } = 2048;
+    readonly Dictionary<RenderGlyphParams, (GlyphRaster Raster, LinkedListNode<RenderGlyphParams> Recency)> _rasters = new();
+    readonly LinkedList<RenderGlyphParams> _rasterRecency = new();
+    internal int RasterCacheLimit { get; set; } = 8192;
     readonly Dictionary<LineKey, LineEntry> _current = new(), _previous = new();
     readonly LineFrame _standaloneLines = new(StandaloneShapeCacheCapacity);
     LineFrame? _activeLines;
@@ -58,12 +59,37 @@ public sealed class TextSystem
 
     internal GlyphRaster Raster(in RenderGlyphParams glyph)
     {
-        if (_rasters.TryGetValue(glyph, out var raster)) return raster;
-        if (_rasters.Count >= RasterCacheLimit) _rasters.Clear();
-        return _rasters[glyph] = CreateRaster(glyph);
+        if (_rasters.TryGetValue(glyph, out var entry))
+        {
+            if (entry.Recency != _rasterRecency.Last)
+            {
+                _rasterRecency.Remove(entry.Recency);
+                _rasterRecency.AddLast(entry.Recency);
+            }
+            return entry.Raster;
+        }
+
+        var raster = CreateRaster(glyph);
+        if (RasterCacheLimit <= 0) return raster;
+        LinkedListNode<RenderGlyphParams>? slot = null;
+        while (_rasters.Count >= RasterCacheLimit && _rasterRecency.First is { } oldest)
+        {
+            _rasters.Remove(oldest.Value);
+            _rasterRecency.RemoveFirst();
+            slot = oldest;
+        }
+        if (slot is null) slot = new(glyph);
+        else slot.Value = glyph;
+        _rasterRecency.AddLast(slot);
+        _rasters.Add(glyph, (raster, slot));
+        return raster;
     }
 
-    internal void ClearRasterCache() => _rasters.Clear();
+    internal void ClearRasterCache()
+    {
+        _rasters.Clear();
+        _rasterRecency.Clear();
+    }
 
     GlyphRaster CreateRaster(RenderGlyphParams glyph)
     {
