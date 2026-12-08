@@ -21,12 +21,14 @@ internal sealed class PrepaintRecord(PrepaintBuffer buffer, int start)
     public int Start = start, Count;
     public bool Replayable;
     public bool UsesGroupHover;
+    public bool UsesGroupInteraction;
     List<PrepaintRecord>? _children;
 
     public void AddChild(PrepaintRecord child)
     {
         (_children ??= new()).Add(child);
         UsesGroupHover |= child.UsesGroupHover;
+        UsesGroupInteraction |= child.UsesGroupInteraction;
     }
 
     public void Rebase(PrepaintBuffer buffer, int offset)
@@ -152,10 +154,16 @@ public sealed partial class Window
         if (_activePrepaintRecord is { } record) record.UsesGroupHover = true;
     }
 
+    internal void TrackGroupInteraction()
+    {
+        if (_activePrepaintRecord is { } record) record.UsesGroupInteraction = true;
+    }
+
     internal bool CanReplayPrepaint(PrepaintRecord record, PaintRecord paint)
     {
         bool watchesHover = paint.Start.HoverWatches != paint.End.HoverWatches;
         if (watchesHover && paint.LastPaintedFrame != _viewFrame - 1) return false;
+        if (record.UsesGroupInteraction) return false;
         if (!_scrollPaint) return true;
         if (record.UsesGroupHover) return false;
         if (!watchesHover) return true;

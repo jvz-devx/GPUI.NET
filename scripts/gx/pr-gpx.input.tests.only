@@ -14,6 +14,12 @@ actions/diagnostics/unhandled action names the dispatch path
 actions/dispatch/unhandled key returns Unhandled; handled returns Handled
 actions/keymap json/LoadKeymap binds registered actions by name
 actions/multi-stroke/pending state then completion, timeout replays the prefix
+cached group styles/active background responds to pressing an outer group sibling
+cached group styles/hover background responds to an outer group after root notify
+cached group styles/nested cached pane responds to an outer group after root notify
+cached group styles/outer group opacity fades a plain child of a cached view
+cached group styles/outer group opacity stays synced when hovering before root notify
+cached group styles/outer group opacity stays synced with a notified nested pane
 cached view interaction/a layout-changing hover updates cached geometry without rendering the cache
 cached view interaction/cached hover after entering a hidden pane agrees with fresh paint
 cached view interaction/cached hover after leaving a hidden pane agrees with fresh paint
