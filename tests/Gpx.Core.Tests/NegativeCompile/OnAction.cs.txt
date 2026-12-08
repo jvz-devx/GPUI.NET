@@ -1,0 +1,8 @@
+using Gpx;
+
+sealed record Increment : IAction;
+
+static class Probe
+{
+    public static void Check() => Ui.Div().OnAction<Div, Increment>(static async (_, _, _) => await Task.Yield());
+}

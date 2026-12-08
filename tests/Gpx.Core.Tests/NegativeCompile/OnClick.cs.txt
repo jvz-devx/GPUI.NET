@@ -1,0 +1,6 @@
+using Gpx;
+
+static class Probe
+{
+    public static void Check() => Ui.Div().OnClick(static async (_, _, _) => await Task.Yield());
+}

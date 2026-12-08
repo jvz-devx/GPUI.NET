@@ -1,0 +1,6 @@
+using Gpx;
+
+static class Probe
+{
+    public static void Check(App app) => app.Defer(static async _ => await Task.Yield());
+}

@@ -1,0 +1,17 @@
+# Async callback compile probes
+
+Build the project once per case. Each build must fail with **CS0619** on the
+named callback. The diagnostic must mention `cx.Spawn` and the cast to
+`Action<...>` for throw-only lambdas. A warning or an unrelated build error
+does not pass the check.
+
+```sh
+project=tests/Gpx.Core.Tests/NegativeCompile/NegativeCompile.csproj
+for case in Listener OnClick Observe Subscribe OnAction Defer; do
+    dotnet build "$project" -c Release -p:NegativeCompileCase="$case"
+done
+```
+
+`OnClick`, `Observe`, `Subscribe`, `OnAction` and `Defer` correspond to P5 E,
+F, G, H and N. `Listener` covers the existing guard. The `.cs.txt` files are
+not included in normal builds.

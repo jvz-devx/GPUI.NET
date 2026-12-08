@@ -1,0 +1,7 @@
+using Gpx;
+
+static class Probe
+{
+    public static void Check(Context<object> context, Entity<object> entity) =>
+        context.Observe(entity, static async (_, _, _) => await Task.Yield());
+}

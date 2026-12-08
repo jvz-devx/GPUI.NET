@@ -1,0 +1,9 @@
+using Gpx;
+
+sealed class Emitter : IEventEmitter<string>;
+
+static class Probe
+{
+    public static void Check(Context<object> context, Entity<Emitter> emitter) =>
+        context.Subscribe<Emitter, string>(emitter, static async (_, _, _, _) => await Task.Yield());
+}
