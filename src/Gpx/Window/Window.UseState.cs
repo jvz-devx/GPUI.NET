@@ -21,6 +21,7 @@ public sealed partial class Window
     /// </summary>
     public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<Window, Context<T>, T> init) where T : class
     {
+        _core.CheckThread("Window.UseKeyedState");
         CheckApp(cx);
         if (_phase is not (FramePhase.Layout or FramePhase.Prepaint))
             throw new InvalidOperationException($"UseKeyedState<{typeof(T).Name}>(\"{key}\") was called outside rendering. Fix: call it from Render (or an IRenderOnce component's Render), not from an event handler or after the frame.");
@@ -39,11 +40,18 @@ public sealed partial class Window
     }
 
     /// <summary>UseKeyedState with an init that needs no context (lets C# infer T: <c>window.UseKeyedState("n", cx, () => new Counter())</c>).</summary>
-    public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<T> init) where T : class => UseKeyedState<T>(key, cx, (_, _) => init());
+    public Entity<T> UseKeyedState<T>(ElementId key, App cx, Func<T> init) where T : class
+    {
+        _core.CheckThread("Window.UseKeyedState");
+        return UseKeyedState<T>(key, cx, (_, _) => init());
+    }
 
     /// <summary>UseState with an init that needs no context (lets C# infer T).</summary>
     public Entity<T> UseState<T>(App cx, Func<T> init, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
-        => UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, (_, _) => init());
+    {
+        _core.CheckThread("Window.UseState");
+        return UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, (_, _) => init());
+    }
 
     /// <summary>
     /// Like UseKeyedState, keyed by the calling source line (GPUI: window.use_state with #[track_caller]). Two calls on the same
@@ -51,7 +59,10 @@ public sealed partial class Window
     /// </summary>
     public Entity<T> UseState<T>(App cx, Func<Window, Context<T>, T> init,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : class
-        => UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, init);
+    {
+        _core.CheckThread("Window.UseState");
+        return UseKeyedState<T>(new ElementId($"use_state:{Path.GetFileName(file)}:{line}"), cx, init);
+    }
 
     /// <summary>Element states not carried into the new frame: disposable ones (use_state slots) are disposed.</summary>
     void DropElementStates(Dictionary<(GlobalElementId, Type), object?> dropped)

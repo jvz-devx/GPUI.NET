@@ -279,6 +279,7 @@ public sealed partial class Window
     /// </summary>
     public InputRecorder StartRecording(RecordingOptions? options = null)
     {
+        _core.CheckThread("Window.StartRecording");
         options ??= new RecordingOptions();
         if (_core.Platform.RequiresRecordingConsent && !options.AllowRealInput)
             throw new InvalidOperationException("Recording a real window's input needs explicit dev-only consent: " +
@@ -289,6 +290,7 @@ public sealed partial class Window
     /// <summary>Stops the recording and returns it with the final focus (element id path) and dispatch path filled in.</summary>
     public InputRecording? StopRecording()
     {
+        _core.CheckThread("Window.StopRecording");
         if (_recorder is not { } r) return null;
         _recorder = null;
         r.Recording.FinalFocus = FocusedElementId;

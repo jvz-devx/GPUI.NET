@@ -87,7 +87,7 @@ public sealed partial class Window
 
     /// <summary>Opens the system character palette (emoji and symbols); the chosen text arrives through the focused element's
     /// text input handler like an IME commit (GPUI: Window::show_character_palette).</summary>
-    public void ShowCharacterPalette() => PlatformWindow.ShowCharacterPalette();
+    public void ShowCharacterPalette() { _core.CheckThread("Window.ShowCharacterPalette"); PlatformWindow.ShowCharacterPalette(); }
 
     // B's deferred-draw seam (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
     // popover's key context chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node +
@@ -121,7 +121,11 @@ public sealed partial class Window
     /// Sees every platform input event for this window before dispatch (e.g. an inspector's pick mode). Return true to consume
     /// the event: no element listener, key binding or text input sees it. Null (the default) costs nothing.
     /// </summary>
-    public Func<PlatformInput, Window, App, bool>? InputInterceptor { get; set; }
+    public Func<PlatformInput, Window, App, bool>? InputInterceptor
+    {
+        get;
+        set { _core.CheckThread("Window.InputInterceptor"); field = value; }
+    }
     internal void PopDispatchNode() => _nextInput.Dispatch.PopNode();
 
     internal void InputEndFrame()
@@ -225,7 +229,7 @@ public sealed partial class Window
 
     /// <summary>Collect <see cref="InputNodeInfo"/> for every interactive element each frame (on while an inspector is attached,
     /// or when set explicitly). Read the result with <see cref="InputSnapshot"/>.</summary>
-    public bool CollectInputNodes { get => _collectInputNodes || Inspector is not null; set => _collectInputNodes = value; }
+    public bool CollectInputNodes { get => _collectInputNodes || Inspector is not null; set { _core.CheckThread("Window.CollectInputNodes"); _collectInputNodes = value; } }
     bool _collectInputNodes;
 
     internal void RecordInputNode(InputNodeInfo node) => _nextInput.Nodes.Add(node);
@@ -314,6 +318,7 @@ public sealed partial class Window
     /// <summary>Registers a hitbox for the frame being drawn (call during prepaint). The current content mask clips it.</summary>
     public Hitbox InsertHitbox(Bounds bounds, HitboxBehavior behavior = HitboxBehavior.Normal)
     {
+        _core.CheckThread("Window.InsertHitbox");
         var h = new Hitbox(new HitboxId(_nextHitboxId++), bounds, ContentMask, behavior);
         _nextInput.Hitboxes.Add(h);
         _hitTestStale = true;
@@ -330,9 +335,9 @@ public sealed partial class Window
     internal bool ShouldHitboxHandleScroll(HitboxId id) => CurrentHitTest().Contains(id);
 
     /// <summary>Sets the cursor shown while the mouse is over the hitbox (call during paint).</summary>
-    public void SetCursorStyle(CursorStyle style, Hitbox hitbox) => _nextInput.Cursors.Add((hitbox.Id, style));
+    public void SetCursorStyle(CursorStyle style, Hitbox hitbox) { _core.CheckThread("Window.SetCursorStyle"); _nextInput.Cursors.Add((hitbox.Id, style)); }
     /// <summary>Sets the cursor for the whole window for this frame, overriding hitbox cursors painted before it.</summary>
-    public void SetWindowCursorStyle(CursorStyle style) => _nextInput.Cursors.Add((null, style));
+    public void SetWindowCursorStyle(CursorStyle style) { _core.CheckThread("Window.SetWindowCursorStyle"); _nextInput.Cursors.Add((null, style)); }
 
     void ResetCursorStyle(App cx)
     {
@@ -355,9 +360,9 @@ public sealed partial class Window
     public CursorStyle CurrentCursorStyle => _lastCursor ?? CursorStyle.Arrow;
 
     /// <summary>Routes all mouse events to this hitbox (it counts as hovered) until the next mouse up or ReleasePointer.</summary>
-    public void CapturePointer(HitboxId id) => _capturedHitbox = id;
+    public void CapturePointer(HitboxId id) { _core.CheckThread("Window.CapturePointer"); _capturedHitbox = id; }
     /// <summary>Stops routing mouse events to the captured hitbox.</summary>
-    public void ReleasePointer() => _capturedHitbox = null;
+    public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _capturedHitbox = null; }
     /// <summary>Hitbox that receives mouse events until release, or null.</summary>
     public HitboxId? CapturedHitbox => _capturedHitbox;
 
@@ -366,21 +371,32 @@ public sealed partial class Window
     /// <summary>Registers a mouse listener for the next frame. TEvent: MouseDownEvent, MouseUpEvent, MouseMoveEvent,
     /// MouseExitEvent or ScrollWheelEvent. Listeners run in Capture phase back-to-front, then Bubble front-to-back.</summary>
     public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
-        => _nextInput.MouseListeners.Add((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+    {
+        _core.CheckThread("Window.OnMouseEvent");
+        _nextInput.MouseListeners.Add((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+    }
 
     /// <summary>Registers a key listener (KeyDownEvent / KeyUpEvent) on the current dispatch node.</summary>
     public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
-        => _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+    {
+        _core.CheckThread("Window.OnKeyEvent");
+        _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+    }
 
     /// <summary>Registers a modifiers-changed listener on the current dispatch node (call during paint).</summary>
-    public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener) => _nextInput.Dispatch.OnModifiersChanged(listener);
+    public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener)
+    {
+        _core.CheckThread("Window.OnModifiersChanged");
+        _nextInput.Dispatch.OnModifiersChanged(listener);
+    }
 
     /// <summary>Sets the key context of the current dispatch node (call during paint).</summary>
-    public void SetKeyContext(KeyContext context) => _nextInput.Dispatch.SetKeyContext(context);
+    public void SetKeyContext(KeyContext context) { _core.CheckThread("Window.SetKeyContext"); _nextInput.Dispatch.SetKeyContext(context); }
 
     /// <summary>Associates the focus handle with the current dispatch node and inserts it into the tab order.</summary>
     public void SetFocusHandle(FocusHandle handle, App cx)
     {
+        _core.CheckThread("Window.SetFocusHandle");
         CheckApp(cx);
         CheckFocusOwner(handle);
         _nextInput.Dispatch.SetFocus(handle);
@@ -394,6 +410,7 @@ public sealed partial class Window
     /// Ignored unless the handle is focused. The last registration in a frame wins.</summary>
     public void HandleInput(FocusHandle focusHandle, IElementInputHandler handler, App cx)
     {
+        _core.CheckThread("Window.HandleInput");
         CheckApp(cx);
         if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root, focusHandle);
     }
@@ -417,7 +434,7 @@ public sealed partial class Window
     // ---------------------------------------------------------------- propagation
 
     /// <summary>Marks the event's default action as handled (e.g. a focusable parent should not take focus).</summary>
-    public void PreventDefault() => _defaultPrevented = true;
+    public void PreventDefault() { _core.CheckThread("Window.PreventDefault"); _defaultPrevented = true; }
     /// <summary>True when a listener called PreventDefault for the current event.</summary>
     public bool DefaultPrevented => _defaultPrevented;
 
@@ -698,6 +715,7 @@ public sealed partial class Window
     /// the character goes to the focused text input handler. Returns true if something consumed it.</summary>
     public bool DispatchKeystroke(Keystroke keystroke, App cx)
     {
+        _core.CheckThread("Window.DispatchKeystroke");
         CheckApp(cx);
         var r = DispatchPlatformInput(new KeyDownEvent(keystroke), cx);
         if (!r.Propagate) return true;
@@ -711,7 +729,7 @@ public sealed partial class Window
     }
 
     /// <summary>Clears a partially typed multi-keystroke binding.</summary>
-    public void ClearPendingKeystrokes() { _pending = null; _pendingGeneration++; }
+    public void ClearPendingKeystrokes() { _core.CheckThread("Window.ClearPendingKeystrokes"); _pending = null; _pendingGeneration++; }
 
     // ---------------------------------------------------------------- diagnostics
 

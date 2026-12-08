@@ -10,6 +10,7 @@ public sealed partial class Window
     /// <summary>Bindings for the action whose predicate matches the single key context (GPUI: bindings_for_action_in_context).</summary>
     public List<KeyBinding> BindingsForActionInContext(IAction action, KeyContext context, App cx)
     {
+        _core.CheckThread("Window.BindingsForActionInContext");
         CheckApp(cx);
         return BindingsMatching(action, [context], cx);
     }
@@ -23,6 +24,7 @@ public sealed partial class Window
     /// </summary>
     public List<KeyBinding> BindingsForActionIn(IAction action, FocusHandle focus, App cx)
     {
+        _core.CheckThread("Window.BindingsForActionIn");
         CheckApp(cx);
         CheckFocusOwner(focus);
         var tree = _renderedInput.Dispatch;
@@ -67,8 +69,8 @@ public sealed partial class Window
     /// </summary>
     public Entity<V> ReplaceRoot<V>(App cx, Func<Window, Context<V>, V> build) where V : class, IRender<V>
     {
-        CheckApp(cx);
         _core.CheckThread("ReplaceRoot");
+        CheckApp(cx);
         if (IsClosed) throw new InvalidOperationException("Cannot replace the root of a closed window. Check its handle's IsOpen first.");
         return _core.Batch(() =>
         {

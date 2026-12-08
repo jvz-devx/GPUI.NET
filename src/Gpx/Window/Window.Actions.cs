@@ -7,16 +7,23 @@ public sealed partial class Window
 {
     /// <summary>Registers an action listener on the current dispatch node (call during paint).</summary>
     public void OnActionListener(Type actionType, Action<IAction, DispatchPhase, Window, App> listener)
-        => _nextInput.Dispatch.OnAction(actionType, listener);
+    {
+        _core.CheckThread("Window.OnActionListener");
+        _nextInput.Dispatch.OnAction(actionType, listener);
+    }
 
     /// <summary>Typed convenience over OnActionListener.</summary>
     public void OnAction<A>(Action<A, DispatchPhase, Window, App> listener) where A : IAction
-        => _nextInput.Dispatch.OnAction(typeof(A), (a, p, w, cx) => listener((A)a, p, w, cx));
+    {
+        _core.CheckThread("Window.OnAction");
+        _nextInput.Dispatch.OnAction(typeof(A), (a, p, w, cx) => listener((A)a, p, w, cx));
+    }
 
     /// <summary>Dispatches an action from the focused element up to the root, then to App-level listeners.
     /// Runs after the current event/update completes (like GPUI's deferred dispatch).</summary>
     public void DispatchAction(IAction action, App cx)
     {
+        _core.CheckThread("Window.DispatchAction");
         CheckApp(cx);
         if (IsClosed) return;
         var focus = _focus;
@@ -30,7 +37,7 @@ public sealed partial class Window
     }
 
     /// <summary>Dispatches immediately from the given focus handle (or the root). Returns true if a listener handled it.</summary>
-    public bool DispatchActionNow(IAction action, App cx) => DispatchActionFrom(_focus, action, cx);
+    public bool DispatchActionNow(IAction action, App cx) { _core.CheckThread("Window.DispatchActionNow"); return DispatchActionFrom(_focus, action, cx); }
 
     internal bool DispatchActionFrom(FocusHandle? from, IAction action, App cx)
     {
@@ -99,6 +106,7 @@ public sealed partial class Window
     /// <summary>True when an action listener for this action type exists on the focused path or at App level.</summary>
     public bool IsActionAvailable(IAction action, App cx)
     {
+        _core.CheckThread("Window.IsActionAvailable");
         CheckApp(cx);
         var tree = _renderedInput.Dispatch;
         var type = action.GetType();
@@ -116,6 +124,7 @@ public sealed partial class Window
     /// <summary>Bindings for the action that are active for the focused element (last = highest precedence).</summary>
     public List<KeyBinding> BindingsForAction(IAction action, App cx)
     {
+        _core.CheckThread("Window.BindingsForAction");
         CheckApp(cx);
         var ctx = ContextStack();
         var list = new List<KeyBinding>();
@@ -127,6 +136,7 @@ public sealed partial class Window
     /// <summary>Display text of the highest-precedence binding for the action, e.g. "cmd-shift-z", or the action name.</summary>
     public string KeystrokeTextFor(IAction action, App cx)
     {
+        _core.CheckThread("Window.KeystrokeTextFor");
         var b = BindingsForAction(action, cx);
         return b.Count > 0 ? string.Join(" ", b[^1].Keystrokes) : action.Name;
     }

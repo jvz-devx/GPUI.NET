@@ -11,6 +11,7 @@ public sealed partial class Window
     /// </summary>
     public void PaintSurface(Bounds bounds, Corners cornerRadii, SurfaceSource source)
     {
+        _core.CheckThread("Window.PaintSurface");
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintSurface was called during {_phase}. Fix: call it from an element's Paint (Ui.Surface(source) does this for you).");
         if (IsClosed || source.IsDisposed) return;

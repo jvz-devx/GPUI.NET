@@ -370,6 +370,7 @@ public sealed partial class Window
         get => _accessibilityActive;
         set
         {
+            _core.CheckThread("Window.AccessibilityActive");
             if (IsClosed || _accessibilityActive == value) return;
             _accessibilityActive = value;
             if (!value) ClearAccessibilityActions();
@@ -397,7 +398,13 @@ public sealed partial class Window
 
     /// <summary>Raised after a frame whose accessibility tree differs from the previous one (platform layer: post AX
     /// notifications).</summary>
-    public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged;
+    public event Action<Window, AccessibilityTree>? AccessibilityTreeChanged
+    {
+        add { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged += value; }
+        remove { _core.CheckThread("Window.AccessibilityTreeChanged"); _accessibilityTreeChanged -= value; }
+    }
+
+    Action<Window, AccessibilityTree>? _accessibilityTreeChanged;
 
     internal int AddAccessibilityNode(AccessibilityNode node, bool activeDescendant, FocusHandle? activeDescendantFor = null)
     {
@@ -430,7 +437,7 @@ public sealed partial class Window
         _a11yNext.Clear();
         _a11yActiveDescForNext.Clear();
         _a11yTree = new([], -1);
-        AccessibilityTreeChanged = null;
+        _accessibilityTreeChanged = null;
     }
 
     void AccessibilityBeginFrame()
@@ -447,7 +454,7 @@ public sealed partial class Window
             ClearAccessibilityActions();
             // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
             // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
-            if (_a11yTree.Nodes.Count > 0) { _a11yTree = new([], -1); AccessibilityTreeChanged?.Invoke(this, _a11yTree); }
+            if (_a11yTree.Nodes.Count > 0) { _a11yTree = new([], -1); _accessibilityTreeChanged?.Invoke(this, _a11yTree); }
             return;
         }
         int focused = _a11yFocusNext;
@@ -465,7 +472,7 @@ public sealed partial class Window
         foreach (var kv in _a11yActionsNext) _a11yActions[kv.Key] = kv.Value;
         bool changed = !tree.SameAs(_a11yTree);
         _a11yTree = tree;
-        if (changed) AccessibilityTreeChanged?.Invoke(this, tree);
+        if (changed) _accessibilityTreeChanged?.Invoke(this, tree);
     }
 
     /// <summary>
@@ -475,6 +482,7 @@ public sealed partial class Window
     /// </summary>
     public bool PerformAccessibilityAction(string id, AccessibilityAction action, App cx)
     {
+        _core.CheckThread("Window.PerformAccessibilityAction");
         CheckApp(cx);
         if (IsClosed || !_accessibilityActive || !_a11yActions.TryGetValue((id, action), out var h)) return false;
         h(this, cx);

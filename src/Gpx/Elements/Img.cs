@@ -279,10 +279,11 @@ public partial class App
     /// <summary>Why the image failed to load, or null.</summary>
     public string? ImageError(ImageSource source) => Core.Images.Peek(source.Key)?.Error;
     /// <summary>Starts loading source without showing it (GPUI: preloading through the image cache).</summary>
-    public void PreloadImage(ImageSource source) => Core.Images.Get(source, null, Core);
+    public void PreloadImage(ImageSource source) { Core.CheckThread(nameof(PreloadImage)); Core.Images.Get(source, null, Core); }
     /// <summary>Drops an image from the cache; the next Img showing it loads it again (GPUI: drop_image).</summary>
     public bool DropImage(ImageSource source)
     {
+        Core.CheckThread(nameof(DropImage));
         bool removed = Core.Images.Remove(source.Key);
         foreach (var window in Core.Windows) removed |= window.DiscardCompletedImage(Core.Images, source.Key);
         return removed;
@@ -291,7 +292,7 @@ public partial class App
     public int CachedImageCount => Core.Images.Count;
     /// <summary>Maximum decoded bytes kept for reuse by the default cache (8 MiB, up to 4,096 completed entries).
     /// Live image consumers can hold decoded results outside this budget. Set to null to retain all cached entries until dropped.</summary>
-    public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set => Core.Images.ByteBudget = value; }
+    public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set { Core.CheckThread(nameof(DecodedImageCacheBudget)); Core.Images.ByteBudget = value; } }
 }
 
 public sealed partial class Window
@@ -536,6 +537,7 @@ public sealed partial class Window
     /// </summary>
     public void PaintImage(Bounds bounds, Corners cornerRadii, RgbaImage image, ulong imageId, bool grayscale = false)
     {
+        _core.CheckThread("Window.PaintImage");
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintImage was called during {_phase}. Fix: call it from an element's Paint (Ui.Img(..) does this for you).");
         if (image.Width <= 0 || image.Height <= 0) return;
@@ -556,7 +558,7 @@ public sealed partial class Window
     /// Paints an SVG as an alpha mask tinted with color (GPUI: paint_svg), rasterized by the platform at the device size of bounds.
     /// key identifies the SVG data. Nothing is drawn when the platform cannot rasterize SVG (IPlatform.RasterizeSvg returns null).
     /// </summary>
-    public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) => PaintSvg(bounds, key, svg, color, null);
+    public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) { _core.CheckThread("Window.PaintSvg"); PaintSvg(bounds, key, svg, color, null); }
 
     /// <summary>
     /// Paints an SVG like PaintSvg(bounds, key, svg, color), drawn through transformation (GPUI: paint_svg with a TransformationMatrix).
@@ -565,6 +567,7 @@ public sealed partial class Window
     /// </summary>
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color, Transformation? transformation)
     {
+        _core.CheckThread("Window.PaintSvg");
         if (transformation is { } tr && !(tr.Scale == new Size(1, 1) && tr.Translate == default && tr.Rotate == 0))
         {
             PaintTransformedSvg(bounds, key, svg, tr.Alpha >= 1 ? color : color with { A = color.A * Math.Clamp(tr.Alpha, 0, 1) }, tr);

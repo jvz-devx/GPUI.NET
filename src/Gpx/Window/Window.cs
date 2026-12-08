@@ -618,12 +618,14 @@ public sealed partial class Window
     /// </summary>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure, object reuseKey)
     {
+        _core.CheckThread("Window.RequestMeasuredLayout");
         CheckApp(cx);
         return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx), reuseKey);
     }
     /// <summary>Computes layout for the subtree rooted at id with the given available space.</summary>
     public void ComputeLayout(LayoutId id, AvailableSize availableSpace, App cx)
     {
+        _core.CheckThread("Window.ComputeLayout");
         CheckApp(cx);
         if (_rootSpaces is not null) InspectorRootSpace(id, availableSpace);
         bool top = _phase == FramePhase.Layout && _layout.IsFirstCompute;
@@ -674,6 +676,7 @@ public sealed partial class Window
     /// <summary>Runs f with id pushed on the element id stack; f receives the resulting global id (null if id is null).</summary>
     public R WithElementId<R>(ElementId? id, Func<GlobalElementId?, R> f)
     {
+        _core.CheckThread("Window.WithElementId");
         if (id is not { } eid) return f(null);
         PushElementId(eid);
         try { return f(CurrentGlobalElementId()); } finally { PopElementId(); }
@@ -685,7 +688,10 @@ public sealed partial class Window
     /// element calls this every frame; it is dropped after a frame in which it was not accessed.
     /// </summary>
     public R WithElementState<S, R>(GlobalElementId id, Func<S?, Window, (R Result, S State)> f)
-        => WithElementState<S, Func<S?, Window, (R Result, S State)>, R>(id, f, static (state, window, callback) => callback(state, window));
+    {
+        _core.CheckThread("Window.WithElementState");
+        return WithElementState<S, Func<S?, Window, (R Result, S State)>, R>(id, f, static (state, window, callback) => callback(state, window));
+    }
 
     internal R WithElementState<S, T, R>(GlobalElementId id, T args, Func<S?, Window, T, (R Result, S State)> f)
     {
@@ -731,6 +737,7 @@ public sealed partial class Window
     /// <summary>Like WithElementState, but a null id runs f without state.</summary>
     public R WithOptionalElementState<S, R>(GlobalElementId? id, Func<S?, Window, (R Result, S? State)> f)
     {
+        _core.CheckThread("Window.WithOptionalElementState");
         if (id is null) return f(default, this).Result;
         return WithElementState<S?, Func<S?, Window, (R Result, S? State)>, R>(id, f, static (state, window, callback) => callback(state, window));
     }
@@ -775,10 +782,11 @@ public sealed partial class Window
     /// <summary>Offset added to layout bounds during prepaint (scrolling, absolute placement).</summary>
     public Point ElementOffset => _offsetStack.Count > 0 ? _offsetStack[^1] : Point.Zero;
     /// <summary>Runs f with the element offset moved by offset (relative to the current one).</summary>
-    public void WithElementOffset(Point offset, Action f) => WithAbsoluteElementOffset(ElementOffset + offset, f);
+    public void WithElementOffset(Point offset, Action f) { _core.CheckThread("Window.WithElementOffset"); WithAbsoluteElementOffset(ElementOffset + offset, f); }
     /// <summary>Runs f with the element offset set to offset.</summary>
     public void WithAbsoluteElementOffset(Point offset, Action f)
     {
+        _core.CheckThread("Window.WithAbsoluteElementOffset");
         using var scope = PushFrameStack(_offsetStack, offset);
         f();
     }
@@ -788,6 +796,7 @@ public sealed partial class Window
     /// <summary>Intersects the content mask with mask while f runs (null = unchanged).</summary>
     public void WithContentMask(Bounds? mask, Action f)
     {
+        _core.CheckThread("Window.WithContentMask");
         using var scope = PushContentMaskScope(mask);
         f();
     }
@@ -795,6 +804,7 @@ public sealed partial class Window
     /// <summary>The inherited text style at this point of the tree.</summary>
     public TextStyle TextStyle()
     {
+        _core.CheckThread("Window.TextStyle");
         var s = _baseTextStyle ??= new TextStyle();
         foreach (var r in _textStyleStack) s = s.Refine(r);
         return s;
@@ -802,12 +812,14 @@ public sealed partial class Window
     /// <summary>Pushes a text style refinement for descendants while f runs.</summary>
     public void WithTextStyle(TextStyleRefinement? style, Action f)
     {
+        _core.CheckThread("Window.WithTextStyle");
         using var scope = PushTextStyleScope(style);
         f();
     }
     /// <summary>Runs f with the text style refined by style for the elements inside.</summary>
     public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
     {
+        _core.CheckThread("Window.WithTextStyle");
         using var scope = PushTextStyleScope(style);
         return f();
     }
@@ -820,6 +832,7 @@ public sealed partial class Window
     /// <summary>Runs f with the paint opacity multiplied by opacity (null leaves it unchanged).</summary>
     public void WithElementOpacity(float? opacity, Action f)
     {
+        _core.CheckThread("Window.WithElementOpacity");
         using var scope = PushElementOpacityScope(opacity);
         f();
     }
@@ -838,6 +851,7 @@ public sealed partial class Window
     /// <summary>Paints a rounded rectangle with optional border.</summary>
     public void PaintQuad(PaintQuad q)
     {
+        _core.CheckThread("Window.PaintQuad");
         RequirePaintPhase(nameof(PaintQuad));
         _scene.Insert(new Quad
         {
@@ -857,6 +871,7 @@ public sealed partial class Window
     /// </summary>
     public void PaintPath(PathBuilder path, Background color)
     {
+        _core.CheckThread("Window.PaintPath");
         RequirePaintPhase(nameof(PaintPath));
         var src = path.Vertices;
         if (src.Count < 3) return;
@@ -874,6 +889,7 @@ public sealed partial class Window
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
+        _core.CheckThread("Window.PaintShadows");
         foreach (var s in shadows)
         {
             if (s.Inset) continue; // painted after the background by PaintInsetShadows
@@ -897,6 +913,7 @@ public sealed partial class Window
     /// </summary>
     public void PaintInsetShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
+        _core.CheckThread("Window.PaintInsetShadows");
         foreach (var s in shadows)
         {
             if (!s.Inset || s.Color.A <= 0) continue;
@@ -920,6 +937,7 @@ public sealed partial class Window
     /// <summary>Paints an underline starting at origin (top-left of the line stroke), width logical px.</summary>
     public void PaintUnderline(Point origin, float width, UnderlineStyle style, Rgba color)
     {
+        _core.CheckThread("Window.PaintUnderline");
         float t = style.Thickness;
         float h = style.Wavy ? t * 3 : t;
         _scene.Insert(new Underline
@@ -935,6 +953,7 @@ public sealed partial class Window
     /// <summary>Paints a strikethrough line starting at origin, width logical px.</summary>
     public void PaintStrikethrough(Point origin, float width, StrikethroughStyle style, Rgba color)
     {
+        _core.CheckThread("Window.PaintStrikethrough");
         _scene.Insert(new Underline
         {
             Bounds = new Bounds(origin, new Size(width, style.Thickness)).Scale(_scale),
@@ -950,6 +969,7 @@ public sealed partial class Window
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
     public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
     {
+        _core.CheckThread("Window.PaintGlyph");
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
@@ -970,6 +990,7 @@ public sealed partial class Window
     /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
     public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
     {
+        _core.CheckThread("Window.PaintEmoji");
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
@@ -988,7 +1009,7 @@ public sealed partial class Window
 
     /// <summary>Paints f's primitives as a layer clipped to bounds (GPUI: paint_layer). Gpx keeps global paint order,
     /// so this only intersects the content mask.</summary>
-    public void PaintLayer(Bounds bounds, Action f) => WithContentMask(bounds, f);
+    public void PaintLayer(Bounds bounds, Action f) { _core.CheckThread("Window.PaintLayer"); WithContentMask(bounds, f); }
 }
 
 /// <summary>Per-window frame counters (tests/benchmarks). Layout and paint invalidation are distinct: a paint-only frame
