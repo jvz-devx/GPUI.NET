@@ -624,7 +624,7 @@ public sealed partial class Window
         Diagnostics.Frames++;
         InspectorBeforePlatformDraw();
         PlatformWindow.Draw(_scene);
-        AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas);
+        AtlasMaintenance.Collect(PlatformWindow.SpriteAtlas, _scene);
         InspectorEndFrame(paintOnly);
     }
 

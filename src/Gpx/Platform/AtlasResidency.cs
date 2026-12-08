@@ -9,13 +9,17 @@ namespace Gpx;
 
 internal static class AtlasMaintenance
 {
-    static readonly ConditionalWeakTable<IPlatformAtlas, Action> s_collectors = new();
+    sealed record Collector(Action Collect, Action<Scene>? Present);
+    static readonly ConditionalWeakTable<IPlatformAtlas, Collector> s_collectors = new();
 
-    internal static void Register(IPlatformAtlas atlas, Action collect) => s_collectors.Add(atlas, collect);
+    internal static void Register(IPlatformAtlas atlas, Action collect, Action<Scene>? present = null) =>
+        s_collectors.Add(atlas, new(collect, present));
 
-    internal static void Collect(IPlatformAtlas? atlas)
+    internal static void Collect(IPlatformAtlas? atlas, Scene? scene = null)
     {
-        if (atlas is not null && s_collectors.TryGetValue(atlas, out var collect)) collect();
+        if (atlas is null || !s_collectors.TryGetValue(atlas, out var collector)) return;
+        if (scene is not null && collector.Present is { } present) present(scene);
+        else collector.Collect();
     }
 }
 
