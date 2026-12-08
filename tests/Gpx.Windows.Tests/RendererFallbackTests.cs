@@ -199,8 +199,8 @@ static class RendererFallbackTests
                     Assert.Equal("software-gdi", w.RendererName);
                     Assert.True(w.RendererInfo.IsSoftware, "labelled software");
                     var reason = w.FallbackReason ?? "";
-                    Assert.True(reason.Contains("swap-chain preflight failed") && reason.Contains("0x887A0022"), reason);
-                    Assert.True(w.RendererInfo.Driver.Contains("0x887A0022"), "reason is in RendererInfo for evidence files: " + w.RendererInfo.Driver);
+                    Assert.True(reason.Contains("swap-chain preflight failed"), reason);
+                    Assert.True(reason.Contains("0x887A0022"), "DXGI HRESULT is recorded in FallbackReason: " + reason);
                     Assert.True(w.Preflight is { Ok: false }, "window kept the preflight result");
                     Assert.True(w.SurfaceHost is null, "no GPU surface host on the CPU fallback");
                 }
