@@ -35,10 +35,20 @@ public sealed partial class ScrollHandle
     }
 
     /// <summary>At the next frame, scrolls the minimum distance that makes child ix fully visible (no-op if it already is).</summary>
-    public void ScrollToItem(int ix) { _scrollToItem = ix; RefreshScroll(); }
+    public void ScrollToItem(int ix)
+    {
+        CheckThread("ScrollHandle.ScrollToItem");
+        _scrollToItem = ix;
+        RefreshScroll();
+    }
 
     /// <summary>At the next frame, scrolls to the end after layout (use after appending content, e.g. a chat log).</summary>
-    public void ScrollToBottomAfterLayout() { _scrollToBottomPending = true; Window?.Refresh(); }
+    public void ScrollToBottomAfterLayout()
+    {
+        CheckThread("ScrollHandle.ScrollToBottomAfterLayout");
+        _scrollToBottomPending = true;
+        Window?.Refresh();
+    }
 
     internal void SetChildBounds(IReadOnlyList<Bounds> children) => _children = [.. children];
 

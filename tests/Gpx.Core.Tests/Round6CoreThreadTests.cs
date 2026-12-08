@@ -8,6 +8,12 @@ namespace Gpx.Core.Tests;
 static partial class Round6CoreTests
 {
     const string WrongThread = "not the main (UI) thread";
+    static readonly Dictionary<string, string> ContextThreadExceptions = new(StringComparer.Ordinal)
+    {
+        [nameof(Context<Counter>.Spawn)] = "R7-ASYNC",
+        ["get_SpawnToken"] = "R7-ASYNC",
+        [nameof(Context<Counter>.Listener)] = "Creates a delegate without mutating UI state",
+    };
 
     delegate void RestoreWindowState(ReadOnlySpan<byte> state);
 
@@ -20,17 +26,21 @@ static partial class Round6CoreTests
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
             platform.PromptResponder = (_, _, _, _) => Task.FromResult(0);
-            var entity = test.New(() => new Counter());
+            Context<Counter> context = null!;
+            var entity = test.New<Counter>(cx => { context = cx; return new Counter(); });
+            var scroll = new ScrollHandle { Window = window };
             using var subscription = app.Observe(entity, (_, _) => { });
             var focus = app.FocusHandle();
             var action = new WindowActions.FocusNext();
-            var genericMutators = GenericMutators(app, window);
+            var genericMutators = GenericMutators(app, window, context);
             var failures = Task.Run(() =>
             {
                 List<string> failures = [];
                 CheckMutators(typeof(Window), window);
                 CheckMutators(typeof(App), app);
                 CheckMutators(typeof(Subscription), subscription);
+                CheckMutators(typeof(Context<Counter>), context);
+                CheckMutators(typeof(ScrollHandle), scroll);
                 return failures;
 
                 void CheckMutators([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type type, object target)
@@ -137,6 +147,7 @@ static partial class Round6CoreTests
     static bool RequiresThreadCheck(Type type, MethodInfo method)
     {
         if (method.GetCustomAttribute<ObsoleteAttribute>() is { IsError: true }) return false;
+        if (type == typeof(Context<Counter>) && ContextThreadExceptions.ContainsKey(method.Name)) return false;
         if (method.Name.StartsWith("get_", StringComparison.Ordinal))
             return type == typeof(App) && method.Name is "get_Keymap" or "get_ActionRegistry" or "get_PropagateEvent" ||
                 type == typeof(Window) && method.Name == "get_LineHeight";
@@ -152,10 +163,11 @@ static partial class Round6CoreTests
         if (type == typeof(App))
             return method.Name is not (nameof(App.CenteredBounds) or nameof(App.FindDisplay) or nameof(App.Global) or nameof(App.HasGlobal) or
                 nameof(App.ImageError) or nameof(App.ImageState) or nameof(App.LoadAsset) or nameof(App.TryGlobal));
+        if (type == typeof(ScrollHandle)) return method.Name != nameof(ScrollHandle.BoundsForItem);
         return method.Name != nameof(Subscription.Detach);
     }
 
-    static Dictionary<MethodInfo, MethodInfo> GenericMutators(App app, Window window)
+    static Dictionary<MethodInfo, MethodInfo> GenericMutators(App app, Window window, Context<Counter> context)
     {
         Delegate[] fixtures =
         [
@@ -187,6 +199,13 @@ static partial class Round6CoreTests
             (Action<Action<WindowActions.FocusNext, DispatchPhase, Window, App>>)window.OnAction<WindowActions.FocusNext>,
             (Action<Action<MouseDownEvent, DispatchPhase, Window, App>>)window.OnMouseEvent<MouseDownEvent>,
             (Action<Action<KeyDownEvent, DispatchPhase, Window, App>>)window.OnKeyEvent<KeyDownEvent>,
+            (Func<Entity<Counter>, Action<Counter, Entity<Counter>, Context<Counter>>, Subscription>)context.Observe<Counter>,
+            (Func<Entity<Counter>, Window, Action<Counter, Entity<Counter>, Window, Context<Counter>>, Subscription>)context.ObserveIn<Counter>,
+            (Func<Entity<Counter>, Action<Counter, Entity<Counter>, string, Context<Counter>>, Subscription>)context.Subscribe<Counter, string>,
+            (Func<Entity<Counter>, Window, Action<Counter, Entity<Counter>, string, Window, Context<Counter>>, Subscription>)context.SubscribeIn<Counter, string>,
+            (Func<Entity<Counter>, Action<Counter, Counter, App>, Subscription>)context.ObserveRelease<Counter>,
+            (Func<Entity<Counter>, Window, Action<Counter, Counter, Window, App>, Subscription>)context.ObserveReleaseIn<Counter>,
+            (Func<Action<Counter, string, Context<Counter>>, Subscription>)context.SubscribeSelf<string>,
         ];
         return fixtures.Select(fixture => fixture.Method).ToDictionary(method => method.GetGenericMethodDefinition());
     }

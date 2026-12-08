@@ -6,6 +6,7 @@ namespace Gpx;
 public sealed partial class ScrollHandle
 {
     Point _offset;
+    readonly ThreadAffinity _affinity = new(null);
     readonly PaintInput _paintInput = new();
     /// <summary>Current scroll offset (≤ 0 on each axis when scrolled).</summary>
     public Point Offset
@@ -13,6 +14,7 @@ public sealed partial class ScrollHandle
         get { Gpx.Window.TrackPaintInput(_paintInput); return _offset; }
         set
         {
+            CheckThread("ScrollHandle.Offset");
             var v = ClampOffset(value);
             if (v == _offset) return;
             _offset = v;
@@ -21,6 +23,12 @@ public sealed partial class ScrollHandle
     }
     /// <summary>Sets the offset without scheduling a frame (used by elements during prepaint).</summary>
     public void SetOffsetDuringPrepaint(Point offset)
+    {
+        CheckThread("ScrollHandle.SetOffsetDuringPrepaint");
+        SetOffsetDuringPrepaintCore(offset);
+    }
+
+    void SetOffsetDuringPrepaintCore(Point offset)
     {
         var clamped = ClampOffset(offset);
         if (_offset == clamped) return;
@@ -35,7 +43,21 @@ public sealed partial class ScrollHandle
     }
 
     /// <summary>Window that last laid out the scroll container; offset changes schedule a paint-only frame there.</summary>
-    public Window? Window { get; set; }
+    public Window? Window
+    {
+        get;
+        set
+        {
+            const string operation = "ScrollHandle.Window";
+            CheckThread(operation);
+            if (ReferenceEquals(value, field)) return;
+            value?.ScrollThreadAffinity.Check(operation);
+            field = value;
+        }
+    }
+
+    void CheckThread(string operation) => (Window?.ScrollThreadAffinity ?? _affinity).Check(operation);
+
     /// <summary>Bounds of the scroll container from the last prepaint (window coordinates).</summary>
     public Bounds Bounds { get; internal set; }
     /// <summary>Content size from the last prepaint.</summary>
@@ -51,7 +73,13 @@ public sealed partial class ScrollHandle
     }
 
     /// <summary>Records layout results (called by elements during prepaint) and re-clamps the offset.</summary>
-    public void SetLayout(Bounds bounds, Size contentSize) { Bounds = bounds; ContentSize = contentSize; SetOffsetDuringPrepaint(_offset); }
+    public void SetLayout(Bounds bounds, Size contentSize)
+    {
+        CheckThread("ScrollHandle.SetLayout");
+        Bounds = bounds;
+        ContentSize = contentSize;
+        SetOffsetDuringPrepaintCore(_offset);
+    }
 
     /// <summary>Scrolls by a pixel delta (positive Y delta moves content down, like a wheel delta), clamped.</summary>
     public void ScrollBy(Point delta) => Offset = _offset + delta;
@@ -59,4 +87,9 @@ public sealed partial class ScrollHandle
     public void ScrollToTop() => Offset = _offset with { Y = 0 };
     /// <summary>Scrolls to the bottom.</summary>
     public void ScrollToBottom() => Offset = _offset with { Y = -MaxOffset.Height };
+}
+
+public partial class Window
+{
+    internal ThreadAffinity ScrollThreadAffinity => _core.Affinity;
 }
