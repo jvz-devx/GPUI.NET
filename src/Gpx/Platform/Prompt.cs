@@ -1,5 +1,5 @@
 // Prompt dialog types shared by Window.Prompt and platform backends (PARITY 3.3.4; GPUI: PromptLevel, PromptButton in
-// gpui/src/platform.rs). Added by B.
+// gpui/src/platform.rs).
 namespace Gpx;
 
 /// <summary>How serious a prompt is (GPUI: PromptLevel). Native dialogs pick their icon and style from it.</summary>
