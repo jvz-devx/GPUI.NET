@@ -1,4 +1,4 @@
-// Layout reuse across frames (Gpx extension requested in coord/issues/S-B-layout-cache.md; GPUI always re-lays out a dirty
+// Layout reuse across frames (GPUI always re-lays out a dirty
 // window and relies on Taffy's per-node cache). When a full frame requests the same layout tree as the previous frame (same
 // node order, layout-relevant style fields, rem size, children, and measure keys), with the same root space and scale, the
 // previous frame's bounds are reused and the layout pass is skipped. A measured node joins only when its element passes a
