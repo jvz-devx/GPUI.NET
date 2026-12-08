@@ -234,7 +234,7 @@ internal sealed class AppCore
         // GPX_FRAME_THROTTLE=0 turns the inactive/low-power/thermal frame limits off process-wide (the bench driver sets it so
         // background benchmark windows measure the renderer, not the 30 fps inactive cap).
         FrameThrottling = platform.ThrottlesFramesByDefault && Environment.GetEnvironmentVariable("GPX_FRAME_THROTTLE") != "0";
-        TextSystem = new TextSystem(platform.TextSystem);
+        TextSystem = new TextSystem(platform.TextSystem, Affinity);
         Background = new BackgroundExecutor(platform.Dispatcher);
         SyncContext = new MainThreadSynchronizationContext(platform.Dispatcher, this);
         AppScope = new SpawnScope(SyncContext);

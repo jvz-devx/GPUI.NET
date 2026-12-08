@@ -9,6 +9,7 @@ public sealed class TextSystem
 {
     const int StandaloneShapeCacheCapacity = 512;
     readonly IPlatformTextSystem _platform;
+    readonly ThreadAffinity _affinity;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
     readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
@@ -18,8 +19,10 @@ public sealed class TextSystem
     LineFrame? _activeLines;
     LineFrame ActiveLines => _activeLines ?? _standaloneLines;
 
-    /// <summary>Creates a text system over the platform shaper.</summary>
-    public TextSystem(IPlatformTextSystem platform) { _platform = platform; }
+    /// <summary>Creates a text system over the platform shaper for use on the creating thread.</summary>
+    public TextSystem(IPlatformTextSystem platform) : this(platform, new ThreadAffinity(null)) { }
+
+    internal TextSystem(IPlatformTextSystem platform, ThreadAffinity affinity) { _platform = platform; _affinity = affinity; }
     /// <summary>The platform text system used for shaping and rasterizing.</summary>
     public IPlatformTextSystem Platform => _platform;
 
@@ -31,6 +34,7 @@ public sealed class TextSystem
     /// <summary>Resolves a font description to a platform font id (cached).</summary>
     public FontId ResolveFont(Font font)
     {
+        _affinity.Check("TextSystem.ResolveFont");
         if (_fonts.TryGetValue(font, out var id)) return id;
         id = _platform.ResolveFont(font);
         _fonts[font] = id;
@@ -40,6 +44,7 @@ public sealed class TextSystem
     /// <summary>Metrics of a font (cached).</summary>
     public FontMetrics Metrics(FontId font)
     {
+        _affinity.Check("TextSystem.Metrics");
         if (_metrics.TryGetValue(font, out var m)) return m;
         return _metrics[font] = _platform.GetFontMetrics(font);
     }
@@ -246,7 +251,10 @@ public sealed class TextSystem
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
     /// survive into the next frame (GPUI: LineLayoutCache current/previous frame).</summary>
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
-        => LayoutLine(text, fontSize, runs, out _);
+    {
+        _affinity.Check("TextSystem.LayoutLine");
+        return LayoutLine(text, fontSize, runs, out _);
+    }
 
     LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs, out LineKey key)
     {
@@ -279,7 +287,11 @@ public sealed class TextSystem
     }
 
     /// <summary>Finishes a full frame and evicts unused cached layouts and shaped results.</summary>
-    public void FinishFrame() => FinishFrame(paintOnly: false);
+    public void FinishFrame()
+    {
+        _affinity.Check("TextSystem.FinishFrame");
+        FinishFrame(paintOnly: false);
+    }
 
     internal void FinishFrame(bool paintOnly)
     {
@@ -357,7 +369,10 @@ public sealed class TextSystem
     /// <summary>Shapes a single line (newlines are not interpreted). Runs must cover the text (GPUI: shape_line).</summary>
     /// <remarks>The returned line is shared by the cache; treat its arrays as read-only.</remarks>
     public ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs)
-        => ShapeLine(text, fontSize, runs, out _);
+    {
+        _affinity.Check("TextSystem.ShapeLine");
+        return ShapeLine(text, fontSize, runs, out _);
+    }
 
     ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs, out LineKey lineKey)
     {
@@ -402,6 +417,7 @@ public sealed class TextSystem
     /// <remarks>The returned paragraphs and their arrays are shared by the cache; treat them as read-only.</remarks>
     public WrappedLine[] ShapeText(string text, float fontSize, IReadOnlyList<TextRun> runs, float? wrapWidth, int? maxLines = null)
     {
+        _affinity.Check("TextSystem.ShapeText");
         var frame = ActiveLines;
         var key = new ShapeKey(text, fontSize, runs, wrapWidth, maxLines);
         if (frame.Wrapped.TryGet(key, out var cached))

@@ -39,6 +39,7 @@ static partial class UiLifecycleTests
                 List<string> failures = [];
                 CheckMutators(typeof(Window), window);
                 CheckMutators(typeof(App), app);
+                CheckMutators(typeof(TextSystem), app.TextSystem);
                 CheckMutators(typeof(Subscription), subscription);
                 CheckMutators(typeof(Context<Counter>), context);
                 CheckMutators(typeof(ScrollHandle), scroll);
@@ -63,6 +64,7 @@ static partial class UiLifecycleTests
                             if (method.Name == nameof(Window.RestoreNativeWindowState) && target is Window owner &&
                                 method.GetParameters() is [{ ParameterType: var parameterType }] && parameterType == typeof(ReadOnlySpan<byte>))
                                 callable.CreateDelegate<RestoreWindowState>(owner)([]);
+                            else if (target is TextSystem text && method.Name == nameof(TextSystem.LayoutLine)) text.LayoutLine("probe", 16, []);
                             else
                                 callable.Invoke(callable.IsStatic ? null : target,
                                     callable.GetParameters().Select(parameter => Argument(parameter.ParameterType)).ToArray());
