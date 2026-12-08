@@ -75,8 +75,10 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                 {
                     try
                     {
-                        start().ContinueWith(static (done, state) => ((SpawnCompletion<TTask, R>)state!).Finish((TTask)done), completion,
-                            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                        var pending = start();
+                        var awaiter = pending.GetAwaiter();
+                        if (awaiter.IsCompleted) completion.Finish(pending);
+                        else awaiter.UnsafeOnCompleted(() => completion.Finish(pending));
                     }
                     catch (Exception error) { completion.Fail(error); }
                 });
