@@ -3,16 +3,16 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class R6TextTests
+static class TextShapingCacheTests
 {
     public static void Register(TestRegistry tests)
     {
-        tests.Test("r6-text: paint-only frames do not reshape after layout reuse or notify", PaintOnlyReuse);
-        tests.Test("r6-text: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
-        tests.Test("r6-text: unchanged wrapped paragraphs allocate at most 10 KB on notify", ParagraphAllocations);
-        tests.Test("r6-text: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
-        tests.Test("r6-text: standalone shaped and wrapped caches evict without frame boundaries", StandaloneEviction);
-        tests.Test("r6-text: full frame reuses shaped text after three paint-only frames", PaintOnlyCacheLifetime);
+        tests.Test("text shaping cache: paint-only frames do not reshape after layout reuse or notify", PaintOnlyReuse);
+        tests.Test("text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
+        tests.Test("text shaping cache: unchanged wrapped paragraphs allocate at most 10 KB on notify", ParagraphAllocations);
+        tests.Test("text shaping cache: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
+        tests.Test("text shaping cache: standalone shaped and wrapped caches evict without frame boundaries", StandaloneEviction);
+        tests.Test("text shaping cache: full frame reuses shaped text after three paint-only frames", PaintOnlyCacheLifetime);
     }
 
     sealed class Grid : IRender<Grid>
@@ -71,7 +71,7 @@ static class R6TextTests
         Assert.Equal(reuses + 2, window.Diagnostics.LayoutReuses);
         var notified = MeasurePaint();
 
-        Console.WriteLine($"r6-text paint-only: open {opened}; refresh {refreshed}; notify {notified} (lookups/20 frames, bytes/frame)");
+        Console.WriteLine($"text shaping cache paint-only: open {opened}; refresh {refreshed}; notify {notified} (lookups/20 frames, bytes/frame)");
         Assert.Equal(0L, opened.Lookups);
         Assert.Equal(0L, refreshed.Lookups);
         Assert.Equal(0L, notified.Lookups);
@@ -105,7 +105,7 @@ static class R6TextTests
             return bytes / iterations;
         }
 
-        Console.WriteLine($"r6-text cache hits: ShapeLine {lineBytes} B/op; ShapeText {wrapBytes} B/op");
+        Console.WriteLine($"text shaping cache cache hits: ShapeLine {lineBytes} B/op; ShapeText {wrapBytes} B/op");
         Assert.True(lineBytes <= 64, $"ShapeLine cache hit allocated {lineBytes} B/op");
         Assert.True(wrapBytes <= 64, $"ShapeText cache hit allocated {wrapBytes} B/op");
     }
@@ -245,7 +245,7 @@ static class R6TextTests
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(renders + frames, view.Window.Diagnostics.RenderPasses);
         long perParagraph = (bytes / frames - cloneBytes) / Paragraphs.Count;
-        Console.WriteLine($"r6-text notify: {perParagraph} B/paragraph, excluding {cloneBytes} B/frame headless scene clone");
+        Console.WriteLine($"text shaping cache notify: {perParagraph} B/paragraph, excluding {cloneBytes} B/frame headless scene clone");
         Assert.True(perParagraph <= 10_000, $"notify frame allocated {perParagraph} B/paragraph");
     }
 }

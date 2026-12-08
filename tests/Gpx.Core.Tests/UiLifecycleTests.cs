@@ -4,9 +4,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static partial class Round6CoreTests
+static partial class UiLifecycleTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("round6-core", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("ui lifecycle", tests =>
     {
         RegisterThreadTests(tests);
         tests.Test("throwing prepaint restores the previous absolute offset", () =>

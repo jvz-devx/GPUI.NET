@@ -99,7 +99,7 @@ static unsafe class WindowKindTests
                 Assert.False(WindowKindStyle.IsModalOwned(WindowKind.Floating), "Floating is not owned");
                 Assert.False(WindowKindStyle.IsModalOwned(WindowKind.Normal), "Normal is not owned");
             });
-            t.Test("window-kind/style: PopUp unchanged by lane W5 (WS_POPUP + WS_EX_APPWINDOW, not owned)", () =>
+            t.Test("window-kind/style: PopUp keeps its taskbar window style (WS_POPUP + WS_EX_APPWINDOW, not owned)", () =>
             {
                 var (s, ex) = WindowKindStyle.For(WindowKind.PopUp, true, true);
                 Assert.Equal(Hex(Popup), Hex(s));

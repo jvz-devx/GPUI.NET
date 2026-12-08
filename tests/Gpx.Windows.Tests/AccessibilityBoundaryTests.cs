@@ -263,7 +263,7 @@ static unsafe class AccessibilityBoundaryTests
                 finally { NativeMemory.Free(buf); UiaCom.Release(obj); ((delegate* unmanaged<void*, uint>)UiaTextRange.Vtable[2])(range); }
             });
 
-            t.Test("an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (lane W3: AOT 0xC0000409)", () =>
+            t.Test("an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (AOT 0xC0000409)", () =>
             {
                 // The a Windows test VM Native AOT crash: the catch handler wrote through ret again after the write through ret was what faulted; that
                 // second fault inside the handler left the [UnmanagedCallersOnly] method. Null-page address: a NullReferenceException on

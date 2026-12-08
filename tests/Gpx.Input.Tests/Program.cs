@@ -21,4 +21,4 @@ return TestRunner.Run("Gpx.Input.Tests", args,
     UnfocusedKeyDispatchTests.Register,
     SecureTextTests.Register,
     RecorderSecureFocusTests.Register,
-    C4ParityTests.Register); // lane C4
+    KeymapAndPointerTests.Register);

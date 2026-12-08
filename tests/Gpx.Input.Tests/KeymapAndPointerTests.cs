@@ -15,7 +15,7 @@ sealed class LinkTooltip(Action onClick) : IRender<LinkTooltip>
         Div().Id("tip-link").W(80).H(40).Bg(Rgba.FromRgb(0x223344)).OnClick((_, _, _) => onClick());
 }
 
-static class C4ParityTests
+static class KeymapAndPointerTests
 {
     static List<KeyContext> Ctx(params string[] s) => s.Select(KeyContext.Parse).ToList();
     static List<Keystroke> Ks(string s) => s.Split(' ').Select(Keystroke.Parse).ToList();

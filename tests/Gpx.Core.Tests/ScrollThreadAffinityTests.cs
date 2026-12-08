@@ -3,9 +3,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round7ScrollThreadTests
+static class ScrollThreadAffinityTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("round7-scroll-thread", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("scroll thread affinity", tests =>
     {
         tests.Test("entity, window and focus handles reject the worker calls from the affinity probe", () =>
         {

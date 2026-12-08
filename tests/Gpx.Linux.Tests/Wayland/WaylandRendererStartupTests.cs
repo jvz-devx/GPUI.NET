@@ -64,7 +64,7 @@ static class WaylandRendererStartupTests
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFactory();
         });
-        group.Test("r5-arch-3: missing SHM during deferred fallback closes once", () =>
+        group.Test("missing SHM during deferred fallback closes once", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFallback();

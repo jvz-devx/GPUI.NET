@@ -6,7 +6,7 @@ namespace Gpx.Core.Tests;
 // Lane C4: observe_displays (gpui/src/app.rs:2010) with headless SimulateDisplayAdded/Removed/Changed, open_with_system
 // (platform.rs:496, app.rs:2316), container_query (elements/container_query.rs:33), image_cache + RetainAllImageCache + retain_all +
 // Img::image_cache (elements/image_cache.rs:15, img.rs:226) @7c643f45.
-static class C4ParityTests
+static class PlatformElementIntegrationTests
 {
     static PlatformDisplay D(uint id, float x, float w = 1280, float h = 800, float hz = 60) =>
         new(id, false, new Bounds(new Point(x, 0), new Size(w, h)), new Bounds(new Point(x, 0), new Size(w, h)), 1, hz);
@@ -109,7 +109,7 @@ static class C4ParityTests
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes => { Interlocked.Increment(ref decodes); return HeadlessPng.Decode(bytes); };
-            var src = ImageSource.Bytes("c4-dot", Png(255));
+            var src = ImageSource.Bytes("cached-dot", Png(255));
             var a = cx.New<RetainAllImageCache>(_ => new RetainAllImageCache());
             var b = cx.New<RetainAllImageCache>(_ => new RetainAllImageCache());
             var h = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().Flex().FlexCol()
@@ -134,7 +134,7 @@ static class C4ParityTests
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             int decodes = 0;
             cx.Platform.ImageDecoder = bytes => { Interlocked.Increment(ref decodes); return HeadlessPng.Decode(bytes); };
-            var one = ImageSource.Bytes("c4-one", Png(10)); var two = ImageSource.Bytes("c4-two", Png(20)); var three = ImageSource.Bytes("c4-three", Png(30));
+            var one = ImageSource.Bytes("cached-one", Png(10)); var two = ImageSource.Bytes("cached-two", Png(20)); var three = ImageSource.Bytes("cached-three", Png(30));
             var a = cx.New<RetainAllImageCache>(_ => new RetainAllImageCache());
             var b = cx.New<RetainAllImageCache>(_ => new RetainAllImageCache());
             bool gallery = true;

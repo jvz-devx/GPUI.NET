@@ -189,7 +189,7 @@ static class SystemTests
         });
 
         // Lane M: native tab actions from the system Window menu and WindowKind.AnchoredPopup (upstream @7c643f45), headless.
-        t.Test("lane M: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions", () =>
+        t.Test("system tabs: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             WindowHandle<FnView> Open(string title) => cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = title, TabbingIdentifier = "docs" });
@@ -219,7 +219,7 @@ static class SystemTests
             Assert.Equal(6, seen.Count, "disposed subscription: no call");
         });
 
-        t.Test("lane M: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", () =>
+        t.Test("window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             var parent = cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), new WindowOptions { Title = "parent" });
@@ -329,7 +329,7 @@ static class SystemTests
             Assert.Equal(new Bounds(10, 10, 300, 200), a.Window.ScreenBounds, "invalid state is ignored");
         });
         // ---- lane M2: SS6 clipboard parity, power/thermal state, frame-interval policy (headless simulation of the platform side)
-        t.Test("lane M2/SS6: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)", () =>
+        t.Test("clipboard: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)", () =>
         {
             Assert.Equal("a", ClipboardItem.FromString("a").Text);
             Assert.Null(new ClipboardItem().Text, "no entries, no text");
@@ -362,7 +362,7 @@ static class SystemTests
             Assert.Equal("the clipboard is unavailable", new ClipboardReadException(ClipboardReadError.Unavailable).Message);
         });
 
-        t.Test("lane M2/SS6: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", () =>
+        t.Test("clipboard: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", () =>
         {
             using var cx = TestAppContext.New();
             var app = cx.App;
@@ -401,7 +401,7 @@ static class SystemTests
                 && e.Message == "clipboard access was denied: user declined", "permission-gated read fails with ClipboardReadError.Denied");
         });
 
-        t.Test("lane M2: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
+        t.Test("system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
         {
             using var cx = TestAppContext.New();
             IPlatform ip = cx.Platform;

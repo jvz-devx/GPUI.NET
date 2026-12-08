@@ -5,7 +5,7 @@ namespace Gpx.Linux.Tests;
 
 static class LinuxRendererSelectionTests
 {
-    public static void Register(TestRegistry tests) => tests.Test("r6-plat: Linux honors a registered explicit renderer and rejects an unknown name", () =>
+    public static void Register(TestRegistry tests) => tests.Test("linux renderer: Linux honors a registered explicit renderer and rejects an unknown name", () =>
     {
         const string name = "r6-external-renderer";
         Renderers.Register(new NamedFactory(name));

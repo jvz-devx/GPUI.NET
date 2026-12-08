@@ -5,7 +5,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class R6AsyncTests
+static class AsyncLifecycleTests
 {
     public static void Register(TestRegistry tests)
     {
@@ -37,7 +37,7 @@ static class R6AsyncTests
             Assert.True(second.IsCompletedSuccessfully);
         });
 
-        tests.Test("r6-async: advancing the clock starts queued spawns before moving time", () =>
+        tests.Test("async lifecycle: advancing the clock starts queued spawns before moving time", () =>
         {
             using var harness = TestAppContext.New();
             var task = harness.App.Spawn(app => app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(250)));
@@ -47,7 +47,7 @@ static class R6AsyncTests
             Assert.True(task.IsCompletedSuccessfully);
         });
 
-        tests.Test("r6-async: chained timers run at each deadline before the clock reaches its target", () =>
+        tests.Test("async lifecycle: chained timers run at each deadline before the clock reaches its target", () =>
         {
             using var harness = TestAppContext.New();
             var deadlines = new List<TimeSpan>();
@@ -68,7 +68,7 @@ static class R6AsyncTests
             Assert.Equal(TimeSpan.FromMilliseconds(300), harness.Dispatcher.Now);
         });
 
-        tests.Test("r6-async: entity release unwinds a spawn waiting on a timer", () =>
+        tests.Test("async lifecycle: entity release unwinds a spawn waiting on a timer", () =>
         {
             using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
@@ -82,7 +82,7 @@ static class R6AsyncTests
             CheckCleanup(task, cleanup);
         });
 
-        tests.Test("r6-async: app quit unwinds a spawn waiting on a timer", () =>
+        tests.Test("async lifecycle: app quit unwinds a spawn waiting on a timer", () =>
         {
             using var harness = TestAppContext.New();
             var cleanup = new Cleanup();
@@ -94,7 +94,7 @@ static class R6AsyncTests
             CheckCleanup(task, cleanup);
         });
 
-        tests.Test("r6-async: releasing an entity cancels its wait for background work", () =>
+        tests.Test("async lifecycle: releasing an entity cancels its wait for background work", () =>
         {
             using var harness = TestAppContext.New(seed: 7);
             var entity = harness.New(() => new object());
@@ -121,7 +121,7 @@ static class R6AsyncTests
             harness.RunUntilParked();
         });
 
-        tests.Test("r6-async: a timer retry loop parks after the first cancellation", () =>
+        tests.Test("async lifecycle: a timer retry loop parks after the first cancellation", () =>
         {
             using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
@@ -150,7 +150,7 @@ static class R6AsyncTests
             Assert.Equal(beforeRelease + 1, iterations);
         });
 
-        tests.Test("r6-async: quit drops foreign continuations without inline recursion", () =>
+        tests.Test("async lifecycle: quit drops foreign continuations without inline recursion", () =>
         {
             using var harness = TestAppContext.New();
             var gate = new TaskCompletionSource();
@@ -176,7 +176,7 @@ static class R6AsyncTests
             Assert.Equal(0, iterations);
         });
 
-        tests.Test("r6-async: quit unwinds pending waits without running their continuations inline", () =>
+        tests.Test("async lifecycle: quit unwinds pending waits without running their continuations inline", () =>
         {
             using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());
@@ -202,7 +202,7 @@ static class R6AsyncTests
             Assert.Equal(1, yields);
         });
 
-        tests.Test("r6-async: fire-and-forget spawn faults reach stderr", () =>
+        tests.Test("async lifecycle: fire-and-forget spawn faults reach stderr", () =>
         {
             using var harness = TestAppContext.New();
             harness.FailOnSpawnFault = false;
@@ -219,28 +219,28 @@ static class R6AsyncTests
             Assert.True(capture.ToString().Contains("IndexOutOfRangeException: spawn regression probe"), capture.ToString());
         });
 
-        tests.Test("r6-async: an awaited and handled Spawn fault is not reported", () =>
+        tests.Test("async lifecycle: an awaited and handled Spawn fault is not reported", () =>
         {
             using var harness = TestAppContext.New();
             var failure = new FormatException("handled spawn fault");
             Assert.SequenceEqual(Array.Empty<Exception>(), CaptureSpawnFaults(harness, () => AwaitAndHandleSpawn(harness, failure)));
         });
 
-        tests.Test("r6-async: an awaited Spawn fault reports only at the unobserved outer task", () =>
+        tests.Test("async lifecycle: an awaited Spawn fault reports only at the unobserved outer task", () =>
         {
             using var harness = TestAppContext.New();
             var failure = new FormatException("nested spawn fault");
             Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartNestedSpawn(harness, failure)));
         });
 
-        tests.Test("r6-async: an unobserved generic Spawn fault reaches the hook once", () =>
+        tests.Test("async lifecycle: an unobserved generic Spawn fault reaches the hook once", () =>
         {
             using var harness = TestAppContext.New();
             var failure = new FormatException("generic spawn fault");
             Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartGenericSpawn(harness, failure)));
         });
 
-        tests.Test("r6-async: a dispatched observer failure reaches the callback hook once", () =>
+        tests.Test("async lifecycle: a dispatched observer failure reaches the callback hook once", () =>
         {
             using var harness = TestAppContext.New();
             var entity = harness.New(() => new object());

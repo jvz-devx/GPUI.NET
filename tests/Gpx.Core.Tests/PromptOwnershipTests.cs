@@ -3,14 +3,14 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round7PromptOwnershipTests
+static class PromptOwnershipTests
 {
     sealed class PromptView(FocusHandle focus) : IRender<PromptView>, IEventEmitter<PromptResponse>
     {
         public IIntoElement Render(Window window, Context<PromptView> cx) => Ui.Div().TrackFocus(focus);
     }
 
-    public static void Register(TestRegistry tests) => tests.Group("round7-prompt-ownership", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("prompt ownership", tests =>
     {
         tests.Test("answering five prompts releases each fallback view", () =>
         {

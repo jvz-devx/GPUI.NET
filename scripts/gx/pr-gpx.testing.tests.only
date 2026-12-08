@@ -53,17 +53,17 @@ locator/missing: no match lists the elements with the asked role (near misses) a
 locator/queries: role + exact/regex/contains name, test id, label, placeholder, text (innermost), where
 locator/scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible
 locator/strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion
+mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts
+mac dispatcher: shutdown during injected Mac post signals outside the queue lock
+mac renderer: Direct3D11 rejects selection before Mac factory lookup
+mac renderer: Mac device loss defers one Metal switch or closes once
+mac renderer: Mac honors a registered explicit renderer and rejects an unknown name
+mac renderer: Mac ignores queued device loss from a renderer no longer current
+mac renderer: Mac renderer precedence is environment then explicit window then platform default
+mac renderer: Mac without Metal rejects built-in window construction
 ownership/Run refuses a worker before invoking its callback or writing artifacts
 ownership/foreign locators are rejected without drawing or changing redaction
 ownership/headless rejects another app's window before enabling accessibility or recording
-r4-plat: Direct3D11 rejects selection before Mac factory lookup
-r4-plat: Mac honors a registered explicit renderer and rejects an unknown name
-r4-plat: Mac ignores queued device loss from a renderer no longer current
-r4-plat: Mac renderer precedence is environment then explicit window then platform default
-r4-plat: Mac shutdown cancels the dispatcher token and discards posts
-r4-plat: Mac without Metal rejects built-in window construction
-r4-plat: shutdown during injected Mac post signals outside the queue lock
-r5-arch-3: Mac device loss defers one Metal switch or closes once
 secure-flag/a TextInput.Secure field is secure by the core flag, whatever its label; artifacts hold only its length
 secure-flag/keyboard modifier 'secondary' maps to cmd on macOS and ctrl elsewhere
 spawn failures/Run preserves the original fault in its exception and artifact

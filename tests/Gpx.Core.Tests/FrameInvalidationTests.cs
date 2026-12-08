@@ -4,11 +4,11 @@ using static Gpx.Ui;
 
 namespace Gpx.Core.Tests;
 
-static class Round5FrameTests
+static class FrameInvalidationTests
 {
     static readonly Rgba Red = Rgba.FromRgb(0xff0000), Blue = Rgba.FromRgb(0x0000ff), Green = Rgba.FromRgb(0x00ff00);
 
-    public static void Register(TestRegistry tests) => tests.Group("round5-frame", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("frame invalidation", tests =>
     {
         tests.Test("tracked scroll replays a stable sibling and updates scrolled and notified content", CachedScroll);
         tests.Test("cached render tracks a scroll offset before its container attaches", ReadScrollOffset);
@@ -160,7 +160,7 @@ static class Round5FrameTests
     {
         using var cx = TestAppContext.New(new Size(100, 100));
         var window = cx.OpenWindow(() => new FnView((_, _, _) => Div())).Window;
-        var id = new GlobalElementId(new ElementId("r5-frame-scope"));
+        var id = new GlobalElementId(new ElementId("prepaint-scope"));
         var prior = new State();
         var error = new InvalidOperationException("scope failure");
         var initialMask = window.ContentMask;

@@ -11,7 +11,7 @@ static class MacDispatcherStopTokenTests
 
     public static void Register(TestRegistry tests)
     {
-        tests.Test("r4-plat: Mac shutdown cancels the dispatcher token and discards posts", () =>
+        tests.Test("mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts", () =>
         {
             using var wake = new ManualResetEventSlim();
             Action? posted = null;
@@ -21,7 +21,7 @@ static class MacDispatcherStopTokenTests
             VerifyStop(dispatcher, dispatcher.Shutdown, () => posted!.Invoke(), wake);
         });
 
-        tests.Test("r4-plat: shutdown during injected Mac post signals outside the queue lock", () =>
+        tests.Test("mac dispatcher: shutdown during injected Mac post signals outside the queue lock", () =>
         {
             MacDispatcher mac = null!;
             Action? posted = null;

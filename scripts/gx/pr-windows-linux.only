@@ -12,7 +12,7 @@ a11y/boundary/every [UnmanagedCallersOnly] method of the UIA bridge sits in a pr
 a11y/boundary/removed (disconnected) elements answer UIA_E_ELEMENTNOTAVAILABLE from every provider method and reset its out-parameter
 a11y/boundary/null out-pointers and null interface pointers are rejected with E_INVALIDARG (QueryInterface ppv: E_POINTER) before provider code runs
 a11y/boundary/a provider method that throws returns a failure HRESULT, resets its out-parameter and is recorded; no exception leaves the vtable call
-a11y/boundary/an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (lane W3: AOT 0xC0000409)
+a11y/boundary/an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (AOT 0xC0000409)
 a11y/boundary/IDropTarget guard: an invalid effect pointer gives E_UNEXPECTED without a second write; a throwing body resets a valid effect to DROPEFFECT_NONE
 a11y/boundary/secure (password) nodes: UIA value is one U+2022 per grapheme (ValueLength), never the text; other nodes expose their value
 a11y/boundary/HRESULT policy: element gone → UIA_E_ELEMENTNOTAVAILABLE, ArgumentException → E_INVALIDARG, out of memory → E_OUTOFMEMORY, anything else → E_FAIL
@@ -42,9 +42,9 @@ portable/switch-back/lifetime limit: after MaxSwitchBacks the next fallback stay
 portable/switch-back/timer ticks inside Draw are deferred; stale or repeated fallback requests are ignored
 portable/switch-back/the gate's DXGI probe runs at most once per second while the window polls every 250 ms
 portable/switch-back/GPX_WINDOWS_SWITCH_BACK_AFTER_MS: default 2000 ms, custom value, off/0 keeps the window on software-gdi
-r4-plat: Windows stop releases pending and future Send
-r6-plat: Windows honors a registered explicit renderer and rejects an unknown name
-r4-plat: shutdown during injected Windows wake signals outside the queue lock
+windows dispatcher: Windows stop releases pending and future Send
+windows renderer: Windows honors a registered explicit renderer and rejects an unknown name
+windows dispatcher: shutdown during injected Windows wake signals outside the queue lock
 portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing
 portable/open-with-system/result: a return value <= 32 or a launcher exception becomes the reported error, never an exception
 portable/clipboard/text: CF_UNICODETEXT is CRLF with a terminating NUL and no embedded NUL; reads stop at NUL and give LF
@@ -77,8 +77,8 @@ portable/platform/shutdown/throwing timer disposal still clears work and release
 portable/window-kind/style: Dialog = WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX + WS_EX_DLGMODALFRAME, no WS_EX_APPWINDOW (upstream window.rs)
 portable/window-kind/style: Dialog not resizable drops WS_THICKFRAME|WS_MAXIMIZEBOX, not minimizable drops WS_MINIMIZEBOX
 portable/window-kind/style: Floating = Normal (WS_OVERLAPPEDWINDOW + WS_EX_APPWINDOW, no owner, no WS_EX_TOPMOST), as upstream at the pin
-portable/window-kind/style: PopUp unchanged by lane W5 (WS_POPUP + WS_EX_APPWINDOW, not owned)
+portable/window-kind/style: PopUp keeps its taskbar window style (WS_POPUP + WS_EX_APPWINDOW, not owned)
 portable/keyname/unmapped recording keys round-trip
 portable/keyname/secondary never combines with explicit control or platform
 portable/menu display/unrecognized shortcut text is shown as written
-portable/switch-back/r5-arch-3: throwing software fallback closes once without switch-back
+portable/switch-back/throwing software fallback closes once without switch-back

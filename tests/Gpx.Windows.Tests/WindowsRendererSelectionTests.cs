@@ -5,7 +5,7 @@ namespace Gpx.Windows.Tests;
 
 static class WindowsRendererSelectionTests
 {
-    public static void Register(TestRegistry tests) => tests.Test("r6-plat: Windows honors a registered explicit renderer and rejects an unknown name", () =>
+    public static void Register(TestRegistry tests) => tests.Test("windows renderer: Windows honors a registered explicit renderer and rejects an unknown name", () =>
     {
         const string name = "r6-external-renderer";
         Renderers.Register(new NamedFactory(name));

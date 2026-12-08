@@ -3,9 +3,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round7InputFrameTests
+static class InputFrameOrderingTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("round7-input-frames", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("input frame ordering", tests =>
     {
         foreach (var route in new[] { "key", "action", "mouse", "immediate action with direct paint" })
             tests.Test($"{route} bubbles before a synchronous frame can replace the input tree", () =>

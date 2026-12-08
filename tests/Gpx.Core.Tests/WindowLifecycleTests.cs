@@ -7,9 +7,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round4WindowTests
+static class WindowLifecycleTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("R4 window lifecycle", group =>
+    public static void Register(TestRegistry tests) => tests.Group("window lifecycle", group =>
     {
         group.Test("nested cached labels plateau during 1000 paint refreshes and replay after rebuild", CachedLabels);
         foreach (var mode in new[] { "direct", "next frame", "dispatch" })
@@ -247,7 +247,7 @@ static class Round4WindowTests
         public void Dispose() { Disposals++; if (failure is not null) throw failure; }
     }
 
-    static readonly GlobalElementId StateId = new(new ElementId("r4-state"));
+    static readonly GlobalElementId StateId = new(new ElementId("window-lifecycle-state"));
 
     static void StateThrow()
     {

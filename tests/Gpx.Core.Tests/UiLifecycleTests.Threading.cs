@@ -5,7 +5,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static partial class Round6CoreTests
+static partial class UiLifecycleTests
 {
     const string WrongThread = "not the main (UI) thread";
     static readonly Dictionary<string, string> ContextThreadExceptions = new(StringComparer.Ordinal)

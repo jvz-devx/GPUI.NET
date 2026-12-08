@@ -47,7 +47,7 @@ static class MacRendererSelectionTests
             }
         });
 
-        tests.Test("r4-plat: Mac without Metal rejects built-in window construction", () =>
+        tests.Test("mac renderer: Mac without Metal rejects built-in window construction", () =>
         {
             var platform = new MacPlatform(new MacDispatcher(post: _ => { }), () => { }, _ => 0);
             var error = Assert.Throws<PlatformNotSupportedException>(() => platform.OpenWindow(new WindowOptions { Renderer = RendererPreference.CoreGraphics }));
@@ -55,7 +55,7 @@ static class MacRendererSelectionTests
             Assert.Equal("none", platform.RendererName);
         });
 
-        tests.Test("r4-plat: Mac renderer precedence is environment then explicit window then platform default", () =>
+        tests.Test("mac renderer: Mac renderer precedence is environment then explicit window then platform default", () =>
         {
             var factory = new NamedFactory("wgpu");
             var request = MacPlatform.RendererRequest(null, RendererPreference.Auto, " METAL ");
@@ -69,7 +69,7 @@ static class MacRendererSelectionTests
                 MacPlatform.RendererRequest(null, RendererPreference.Wgpu, "cg"), _ => factory, out _, out _));
         });
 
-        tests.Test("r5-arch-3: Mac device loss defers one Metal switch or closes once", () =>
+        tests.Test("mac renderer: Mac device loss defers one Metal switch or closes once", () =>
         {
             foreach (string outcome in new[] { "installed", "unavailable", "throws" })
             {
@@ -109,7 +109,7 @@ static class MacRendererSelectionTests
             }
         });
 
-        tests.Test("r4-plat: Mac ignores queued device loss from a renderer no longer current", () =>
+        tests.Test("mac renderer: Mac ignores queued device loss from a renderer no longer current", () =>
         {
             using var lifetime = new GatedRendererLifetime();
             var source = new FakeRenderer("old");
@@ -126,7 +126,7 @@ static class MacRendererSelectionTests
             Assert.Equal(replacement, lifetime.Current);
         });
 
-        tests.Test("r4-plat: Mac honors a registered explicit renderer and rejects an unknown name", () =>
+        tests.Test("mac renderer: Mac honors a registered explicit renderer and rejects an unknown name", () =>
         {
             const string name = "r4-external-renderer";
             var factory = new NamedFactory(name);
@@ -137,7 +137,7 @@ static class MacRendererSelectionTests
             Assert.True(error.Message.Contains("IRendererFactory registered", StringComparison.Ordinal));
         });
 
-        tests.Test("r4-plat: Direct3D11 rejects selection before Mac factory lookup", () =>
+        tests.Test("mac renderer: Direct3D11 rejects selection before Mac factory lookup", () =>
         {
             var request = DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11);
             Assert.Throws<PlatformNotSupportedException>(() => MacWindow.ChooseLane(false, true, request,

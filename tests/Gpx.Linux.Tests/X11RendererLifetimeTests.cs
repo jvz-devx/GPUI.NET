@@ -9,7 +9,7 @@ static class X11RendererLifetimeTests
 {
     public static void Register(TestRegistry tests)
     {
-        tests.Test("r4-plat: X11 device loss defers one switch and requests a full frame", () =>
+        tests.Test("x11 renderer: X11 device loss defers one switch and requests a full frame", () =>
         {
             var source = new FakeRenderer();
             var software = new FakeRenderer();
@@ -38,7 +38,7 @@ static class X11RendererLifetimeTests
             Assert.Equal(software, lifetime.Current);
         });
 
-        tests.Test("r5-arch-3: X11 ignores stale fallback and closes once on replacement failure", () =>
+        tests.Test("x11 renderer: X11 ignores stale fallback and closes once on replacement failure", () =>
         {
             foreach (bool disposedBeforeDispatch in new[] { true, false })
             {

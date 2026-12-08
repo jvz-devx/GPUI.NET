@@ -3,9 +3,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round4SurfaceTests
+static class SurfaceLifecycleTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("R4 surface lifecycle", group =>
+    public static void Register(TestRegistry tests) => tests.Group("surface lifecycle", group =>
     {
         group.Test("first resize throw aborts a pending attachment", () => AbortPending(afterUpload: false));
         group.Test("paint throw after upload destroys a pending attachment", () => AbortPending(afterUpload: true));

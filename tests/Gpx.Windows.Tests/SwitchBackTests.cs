@@ -146,7 +146,7 @@ static class SwitchBackTests
     {
         t.Group("portable/switch-back", t =>
         {
-            t.Test("r5-arch-3: throwing software fallback closes once without switch-back", () =>
+            t.Test("throwing software fallback closes once without switch-back", () =>
             {
                 var sim = new Sim();
                 var renderer = sim.Gpu;

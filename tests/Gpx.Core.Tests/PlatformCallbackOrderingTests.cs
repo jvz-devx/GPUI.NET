@@ -3,9 +3,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class Round7PlatformCallbackTests
+static class PlatformCallbackOrderingTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("round7-platform-callbacks", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("platform callback ordering", tests =>
     {
         tests.Test("resize and move observe the view only after its update", () =>
         {

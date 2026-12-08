@@ -1,24 +1,4 @@
 # Required portable PASS ids. One exact id per line.
-R4 surface lifecycle/close during first resize releases the pending native target
-R4 surface lifecycle/dispose during resize leaves Disposed final
-R4 surface lifecycle/first resize throw aborts a pending attachment
-R4 surface lifecycle/native producer reacquires a target after same-size host recovery
-R4 surface lifecycle/paint throw after upload destroys a pending attachment
-R4 window lifecycle/a thrown state callback restores the borrowed state
-R4 window lifecycle/accessibility clears actions on disable and close
-R4 window lifecycle/accessibility rejects a foreign app
-R4 window lifecycle/accessibility rejects actions after close
-R4 window lifecycle/alternating windows retain lines independently
-R4 window lifecycle/closed handle releases paint listener after direct close
-R4 window lifecycle/closed handle releases paint listener after dispatch close
-R4 window lifecycle/closed handle releases paint listener after next frame close
-R4 window lifecycle/closing during a state callback disposes the borrow once
-R4 window lifecycle/last direct close drops all shaped lines
-R4 window lifecycle/last next frame close drops all shaped lines
-R4 window lifecycle/last render close drops all shaped lines
-R4 window lifecycle/nested cached labels plateau during 1000 paint refreshes and replay after rebuild
-R4 window lifecycle/pending image fetch does not retain a closed window and still wakes its survivor
-R4 window lifecycle/state cleanup preserves the callback exception after close
 SVG sources and glyph recipes stay bounded until the last window closes
 align/flex-wrap: stretched items fill their line, not the container (S #15)
 align/items_baseline in a row aligns item bottoms (no text baselines, Taffy semantics); column acts as start
@@ -35,6 +15,19 @@ animation/spring moves toward a changed target, keeps velocity, settles exactly 
 animation/steps render only at step boundaries
 animation/synced repeats share the phase across elements mounted at different times
 async callback coverage/each public Action parameter has an error overload or exception
+async lifecycle: a dispatched observer failure reaches the callback hook once
+async lifecycle: a timer retry loop parks after the first cancellation
+async lifecycle: advancing the clock starts queued spawns before moving time
+async lifecycle: an awaited Spawn fault reports only at the unobserved outer task
+async lifecycle: an awaited and handled Spawn fault is not reported
+async lifecycle: an unobserved generic Spawn fault reaches the hook once
+async lifecycle: app quit unwinds a spawn waiting on a timer
+async lifecycle: chained timers run at each deadline before the clock reaches its target
+async lifecycle: entity release unwinds a spawn waiting on a timer
+async lifecycle: fire-and-forget spawn faults reach stderr
+async lifecycle: quit drops foreign continuations without inline recursion
+async lifecycle: quit unwinds pending waits without running their continuations inline
+async lifecycle: releasing an entity cancels its wait for background work
 async/background async Run awaits completion and cancels the waiter (pool)
 async/background async Run awaits completion and cancels the waiter (seeded)
 async/spawn returning value
@@ -177,6 +170,15 @@ executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
 executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
 executor-threads/unseeded headless app: background work runs on pool threads, awaits in Spawn resume on the main thread
+frame invalidation/cached render tracks a scroll offset before its container attaches
+frame invalidation/list scroll invalidates a cached render that reads logical scroll top
+frame invalidation/list scroll invalidates a cached render that reads tail following
+frame invalidation/mutable div refinement is applied on subsequent paint-only frames
+frame invalidation/nested stack scopes unwind on throw and restore borrowed element state
+frame invalidation/rem changes before root notify match a redraw without replay
+frame invalidation/rem changes before tracked scrolling match a redraw without replay
+frame invalidation/surface submission uploads the new pixels and replays a stable cached sibling
+frame invalidation/tracked scroll replays a stable sibling and updates scrolled and notified content
 frame photo pages rehydrate a cached scene range after release
 frame photo pages rehydrate a retained scene copy with its original pixels
 frame photo pages release on window frame cleanup despite retained scene copies
@@ -222,6 +224,10 @@ image/img: http(s) URLs load through App.HttpClient (string converts to Uri); no
 image/object-fit geometry; width-only sizing keeps the aspect ratio; cover clips; grayscale; rounded corners
 image/svg: WithTransformation rotates, moves, scales and fades around the bounds center (default software path)
 image/svg: rasterized at device size, tinted with the text color, cached per size; no rasterizer draws nothing
+input frame ordering/action bubbles before a synchronous frame can replace the input tree
+input frame ordering/immediate action with direct paint bubbles before a synchronous frame can replace the input tree
+input frame ordering/key bubbles before a synchronous frame can replace the input tree
+input frame ordering/mouse bubbles before a synchronous frame can replace the input tree
 inspector/Diagnostics.Enabled: nodes, hit test, last invalidation, overlay paints on top
 inspector/app diagnostics count entities, windows, subscriptions back to baseline
 inspector/frame reports name the entity that notified and paint-only reasons
@@ -330,6 +336,10 @@ path/scene: Insert computes bounds, Batches interleave paths with quads in paint
 path/stroke caps (butt, square, round), dash arrays (odd repeated, invalid → solid, round dots) and closed outlines
 path/stroke covers the line and its joint; opacity, content mask and scale factor apply; z-order with quads
 path/stroke joins: miter fills the outer corner, bevel cuts it, round rounds it; miter limit falls back to bevel or clips
+platform callback ordering/a forced frame requested while rendering is preserved for the next tick
+platform callback ordering/activation observes the view only after its update
+platform callback ordering/forced resize frame waits for the update and presents the new size
+platform callback ordering/resize and move observe the view only after its update
 platform-policy/headless: default policy enables throttling unless disabled process-wide
 platform-policy/headless: default policy requires recording consent
 platform-policy/headless: default policy uses desktop quit behavior
@@ -338,6 +348,9 @@ platform-policy/instrumented: default policy enables throttling unless disabled 
 platform-policy/instrumented: default policy requires recording consent
 platform-policy/instrumented: default policy uses desktop quit behavior
 platform-policy/instrumented: forwarding synthetic policies preserves headless behavior
+prompt ownership/answering and closing leave a caller-owned prompt view alive
+prompt ownership/answering five prompts releases each fallback view
+prompt ownership/replacement and close release their fallback views
 prompt/a platform with a native prompt gets the request and answers it; no in-window prompt is drawn
 prompt/custom prompt builder renders its own view; its PromptResponse answers; a new prompt cancels the old one; closing the window cancels
 prompt/in-window prompt accessibility: a dialog (alert dialog for Critical) named by the message with one button per answer; the button action answers
@@ -360,69 +373,16 @@ quitmode/LastWindowClosed on Windows: closing the last of two windows quits
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/platform family: the headless platform is Headless; a new App starts in Default mode
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
-r6-async: a dispatched observer failure reaches the callback hook once
-r6-async: a timer retry loop parks after the first cancellation
-r6-async: advancing the clock starts queued spawns before moving time
-r6-async: an awaited Spawn fault reports only at the unobserved outer task
-r6-async: an awaited and handled Spawn fault is not reported
-r6-async: an unobserved generic Spawn fault reaches the hook once
-r6-async: app quit unwinds a spawn waiting on a timer
-r6-async: chained timers run at each deadline before the clock reaches its target
-r6-async: entity release unwinds a spawn waiting on a timer
-r6-async: fire-and-forget spawn faults reach stderr
-r6-async: quit drops foreign continuations without inline recursion
-r6-async: quit unwinds pending waits without running their continuations inline
-r6-async: releasing an entity cancels its wait for background work
-r6-text: full frame reuses shaped text after three paint-only frames
-r6-text: paint-only frames do not reshape after layout reuse or notify
-r6-text: shaped line and wrapped text cache hits allocate at most 64 bytes
-r6-text: shaped results honor style, wrap and clamp and age out with their frame
-r6-text: standalone shaped and wrapped caches evict without frame boundaries
-r6-text: unchanged wrapped paragraphs allocate at most 10 KB on notify
 renderer-registry/replaces a differently cased registration
-round5-frame/cached render tracks a scroll offset before its container attaches
-round5-frame/list scroll invalidates a cached render that reads logical scroll top
-round5-frame/list scroll invalidates a cached render that reads tail following
-round5-frame/mutable div refinement is applied on subsequent paint-only frames
-round5-frame/nested stack scopes unwind on throw and restore borrowed element state
-round5-frame/rem changes before root notify match a redraw without replay
-round5-frame/rem changes before tracked scrolling match a redraw without replay
-round5-frame/surface submission uploads the new pixels and replays a stable cached sibling
-round5-frame/tracked scroll replays a stable sibling and updates scrolled and notified content
-round6-core/application creation must run on the platform thread
-round6-core/entity release drops the quit callback capture even with a retained token
-round6-core/focus listener failure runs other listeners and presents the frame
-round6-core/next-frame failure does not stall an animation
-round6-core/next-frame failure does not stall coalesced refreshes
-round6-core/next-frame failure keeps a notified model dirty until it is drawn
-round6-core/next-frame failure runs other callbacks and leaves Refresh schedulable
-round6-core/presentation failure retains focus listener errors
-round6-core/public UI mutators reject a worker
-round6-core/quit and window-closed subscriptions can be disposed
-round6-core/throwing prepaint restores the previous absolute offset
-round6-core/tracked paint rejects a worker before requesting a frame
-round6-core/window snapshots support closing every window during enumeration
-round6-core/worker disposal cannot race UI callback delivery
-round7-input-frames/action bubbles before a synchronous frame can replace the input tree
-round7-input-frames/immediate action with direct paint bubbles before a synchronous frame can replace the input tree
-round7-input-frames/key bubbles before a synchronous frame can replace the input tree
-round7-input-frames/mouse bubbles before a synchronous frame can replace the input tree
-round7-platform-callbacks/a forced frame requested while rendering is preserved for the next tick
-round7-platform-callbacks/activation observes the view only after its update
-round7-platform-callbacks/forced resize frame waits for the update and presents the new size
-round7-platform-callbacks/resize and move observe the view only after its update
-round7-prompt-ownership/answering and closing leave a caller-owned prompt view alive
-round7-prompt-ownership/answering five prompts releases each fallback view
-round7-prompt-ownership/replacement and close release their fallback views
-round7-scroll-thread/entity, window and focus handles reject the worker calls from the affinity probe
-round7-scroll-thread/uniform-list worker request preserves the pending scroll (strict=False)
-round7-scroll-thread/uniform-list worker request preserves the pending scroll (strict=True)
-round7-scroll-thread/variable-list worker requests preserve layout and logical scroll state
-round7-scroll-thread/worker scroll writes leave attached and detached state unchanged
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
 scheduler/Iterations runs each seed on a fresh app and names the failing seed
 scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
 scheduler/seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic
+scroll thread affinity/entity, window and focus handles reject the worker calls from the affinity probe
+scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=False)
+scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=True)
+scroll thread affinity/variable-list worker requests preserve layout and logical scroll state
+scroll thread affinity/worker scroll writes leave attached and detached state unchanged
 software image tiles follow the displayed size and leave the active atlas after replacement
 spawn cancellation/entity release frees a gate for another spawn
 spawn faults/headless pump reports a worker-thread update
@@ -436,6 +396,11 @@ state/use_keyed_state keeps one entity while rendered, notify re-renders the own
 state/use_state inside a cached view survives cache hits and its notify re-renders the cached view
 state/window_stack lists windows front to back by activation
 surface host recovery/one submission survives an unsupported renderer and draws on a fresh host
+surface lifecycle/close during first resize releases the pending native target
+surface lifecycle/dispose during resize leaves Disposed final
+surface lifecycle/first resize throw aborts a pending attachment
+surface lifecycle/native producer reacquires a target after same-size host recovery
+surface lifecycle/paint throw after upload destroys a pending attachment
 surface/GPU target (phase 2): producer thread renders into a renderer-owned target, presents, paint-only frame, no CPU upload
 surface/GPU target: reasons when unavailable, replaced and disposed targets refuse presents, resize recreates
 surface/back-pressure: max frames in flight, overtaken frames dropped, only the newest generation shown
@@ -450,17 +415,23 @@ system/M2 chrome: visibility observers, request_attention only while inactive, n
 system/WindowBounds round-trips state and restore bounds; pixel snapping; WithRemSize; system bell
 system/WindowOptions start state, display, restore bounds and platform hints (GPUI WindowBounds, display_id, app_id, tabbing_identifier)
 system/appearance change re-renders windows, runs window observers then app observers; unchanged appearance does nothing
-system/lane M2/SS6: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)
-system/lane M2/SS6: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error
-system/lane M2: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream
-system/lane M: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions
-system/lane M: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults
+system/clipboard: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)
+system/clipboard: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error
 system/menu validation follows the focused path / app listeners; dock menu; window background, edited flag, window move
 system/moving a window runs bounds observers (GPUI on_moved); no move, no callback; no re-render
 system/open_url validates, reveal_path, path prompts (answered and cancelled), keyboard layout observer, auto-hide scrollbars
 system/screen bounds, positioning, display lookup, minimize and zoom state
+system/system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream
+system/system tabs: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions
+system/window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults
 text cache allocations/single font layout hits allocate nothing
 text cache allocations/warm glyph atlas hits allocate nothing
+text shaping cache: full frame reuses shaped text after three paint-only frames
+text shaping cache: paint-only frames do not reshape after layout reuse or notify
+text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes
+text shaping cache: shaped results honor style, wrap and clamp and age out with their frame
+text shaping cache: standalone shaped and wrapped caches evict without frame boundaries
+text shaping cache: unchanged wrapped paragraphs allocate at most 10 KB on notify
 text/CJK breaks between any characters
 text/bidi: caret x and hit test are direction-aware for right-to-left runs (L2-bidi-caret-for-B)
 text/combining marks and ZWJ sequences are single clusters
@@ -475,6 +446,20 @@ text/wrap after hyphen
 text/wrap at whitespace, trailing space hangs
 text/wrapped position/index mapping
 truncate/end, start and middle truncation keep the expected parts
+ui lifecycle/application creation must run on the platform thread
+ui lifecycle/entity release drops the quit callback capture even with a retained token
+ui lifecycle/focus listener failure runs other listeners and presents the frame
+ui lifecycle/next-frame failure does not stall an animation
+ui lifecycle/next-frame failure does not stall coalesced refreshes
+ui lifecycle/next-frame failure keeps a notified model dirty until it is drawn
+ui lifecycle/next-frame failure runs other callbacks and leaves Refresh schedulable
+ui lifecycle/presentation failure retains focus listener errors
+ui lifecycle/public UI mutators reject a worker
+ui lifecycle/quit and window-closed subscriptions can be disposed
+ui lifecycle/throwing prepaint restores the previous absolute offset
+ui lifecycle/tracked paint rejects a worker before requesting a frame
+ui lifecycle/window snapshots support closing every window during enumeration
+ui lifecycle/worker disposal cannot race UI callback delivery
 uniform-list-sizing/Infer (Gpx default): height = rows × row height, capped at the definite available height; Auto: only the list's own size
 uniform-list-sizing/horizontal sizing: FitList rows are as wide as the list; Unconstrained rows take the widest measured row and scroll sideways; WithWidthFromItem picks the row to measure
 visual/AddWindowView: find an element by id, click it, read the view
@@ -487,6 +472,21 @@ weak entity/pending spawn does not retain payload, app overload=False, generic=T
 weak entity/pending spawn does not retain payload, app overload=True, generic=False
 weak entity/pending spawn does not retain payload, app overload=True, generic=True
 weak entity/registry roots a live entity but weak handle does not retain released payload
+window lifecycle/a thrown state callback restores the borrowed state
+window lifecycle/accessibility clears actions on disable and close
+window lifecycle/accessibility rejects a foreign app
+window lifecycle/accessibility rejects actions after close
+window lifecycle/alternating windows retain lines independently
+window lifecycle/closed handle releases paint listener after direct close
+window lifecycle/closed handle releases paint listener after dispatch close
+window lifecycle/closed handle releases paint listener after next frame close
+window lifecycle/closing during a state callback disposes the borrow once
+window lifecycle/last direct close drops all shaped lines
+window lifecycle/last next frame close drops all shaped lines
+window lifecycle/last render close drops all shaped lines
+window lifecycle/nested cached labels plateau during 1000 paint refreshes and replay after rebuild
+window lifecycle/pending image fetch does not retain a closed window and still wakes its survivor
+window lifecycle/state cleanup preserves the callback exception after close
 window-helpers/ListenerFor / HandlerFor update the entity through its context; ReplaceRoot renders the new root view
 window-helpers/binding queries: highest precedence for the focused element, for another focus handle, and in a given key context
 window-tabs/Show Next/Previous Tab from the system menu: the platform switches, the model does not activate anything (no fight with AppKit)
