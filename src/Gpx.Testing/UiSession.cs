@@ -354,17 +354,29 @@ public sealed partial class UiSession : IDisposable
         catch (Exception e)
         {
             _failed = true;
+            var spawnHint = UnfinishedSpawnHint(e);
             string? dir = null;
             if (Options.Artifacts != ArtifactPolicy.Never && Options.ArtifactsDirectory is not null)
             {
                 try { dir = WriteArtifacts(e); }
                 catch (Exception ae) { dir = null; Console.Error.WriteLine("[gpx-testing] writing artifacts failed: " + ae.Message); }
             }
-            var msg = e.Message + $"\n[gpx-testing] mode={Mode.ToString().ToLowerInvariant()}" + (dir is not null ? $"; artifacts: {dir}"
+            var msg = e.Message + spawnHint + $"\n[gpx-testing] mode={Mode.ToString().ToLowerInvariant()}" + (dir is not null ? $"; artifacts: {dir}"
                 : Options.ArtifactsDirectory is null ? "; artifacts: off (set UiTestOptions.ArtifactsDirectory to keep the recording, tree and capture of failures)"
                 : Options.Artifacts == ArtifactPolicy.Never ? "; artifacts: off (ArtifactPolicy.Never)" : "; artifacts: writing failed (see stderr)");
             throw new UiTestFailedException(msg, e) { ArtifactsDirectory = dir };
         }
+    }
+
+    string UnfinishedSpawnHint(Exception failure)
+    {
+        if (failure is not (ExpectationFailedException or ActionabilityTimeoutException or WaitTimeoutException) ||
+            Driver is not HeadlessDriver headless)
+            return "";
+
+        int count = headless.Context.PendingSpawnCount;
+        if (count == 0) return "";
+        return $"\n[gpx-testing] {count} unfinished spawned {(count == 1 ? "task" : "tasks")} at failure. The virtual clock does not advance Task.Delay; use BackgroundExecutor.Timer for delays and BackgroundExecutor.Run for background work in headless tests.";
     }
 
     /// <summary>Stops recording; with policy Always (and a passing run) writes artifacts; disposes an owned TestAppContext.</summary>

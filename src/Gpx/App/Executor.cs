@@ -8,6 +8,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     Queue<Action>? _shutdownCleanup;
 
     internal bool FailOnSpawnFault { get; set; } = true;
+    internal int PendingSpawnCount => _completionContext?.PendingSpawns ?? 0;
 
     internal void ThrowSpawnFault()
     {
@@ -93,7 +94,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope? scope) where TTask : Task
     {
         scope ??= new SpawnScope(this);
-        var completion = new SpawnCompletion<TTask, R>(scope.Token, result, FailOnSpawnFault ? _completionContext : null);
+        var completion = new SpawnCompletion<TTask, R>(scope.Token, result, _completionContext, FailOnSpawnFault);
         try
         {
             dispatcher.DispatchOnMainThread(() =>
@@ -109,7 +110,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                 });
             });
         }
-        catch { completion.Unregister(); throw; }
+        catch { completion.Abort(); throw; }
         return completion.Task;
     }
 
@@ -117,9 +118,13 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     {
         readonly WeakReference<IPlatformDispatcher> _dispatcher = new(dispatcher);
         Exception? _firstFault;
+        int _pendingSpawns;
 
         internal void RecordFault(Exception failure) => Interlocked.CompareExchange(ref _firstFault, failure, null);
         internal Exception? TakeFault() => Interlocked.Exchange(ref _firstFault, null);
+        internal int PendingSpawns => Volatile.Read(ref _pendingSpawns);
+        internal void SpawnStarted() => Interlocked.Increment(ref _pendingSpawns);
+        internal void SpawnFinished() => Interlocked.Decrement(ref _pendingSpawns);
 
         public override void Post(SendOrPostCallback callback, object? state)
         {
@@ -147,17 +152,23 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     {
         readonly CancellationTokenRegistration _registration;
         readonly Func<TTask, R> _result;
-        readonly CompletionContext? _faults;
+        readonly CompletionContext? _headless;
+        readonly bool _reportFaults;
 
-        public SpawnCompletion(CancellationToken token, Func<TTask, R> result, CompletionContext? faults)
-            : base(faults is null ? SpawnFaults.Marker : null, TaskCreationOptions.RunContinuationsAsynchronously)
+        public SpawnCompletion(CancellationToken token, Func<TTask, R> result, CompletionContext? headless, bool reportFaults)
+            : base(headless is null || !reportFaults ? SpawnFaults.Marker : null, TaskCreationOptions.RunContinuationsAsynchronously)
         {
             _result = result;
-            _faults = faults;
-            _registration = token.UnsafeRegister(static state => ((SpawnCompletion<TTask, R>)state!).TrySetCanceled(), this);
+            _headless = headless;
+            _reportFaults = reportFaults;
+            _headless?.SpawnStarted();
+            _registration = token.UnsafeRegister(static state => ((SpawnCompletion<TTask, R>)state!).Cancel(), this);
         }
 
-        public bool Unregister() => _registration.Unregister();
+        public void Abort()
+        {
+            if (_registration.Unregister()) Cancel();
+        }
 
         public void Observe(TTask task, SynchronizationContext? context)
         {
@@ -170,21 +181,32 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 
         bool TryComplete()
         {
-            if (!Unregister()) return false;
+            if (!_registration.Unregister()) return false;
             if (!_registration.Token.IsCancellationRequested) return true;
-            TrySetCanceled();
+            Cancel();
             return false;
+        }
+
+        void Cancel(CancellationToken token = default)
+        {
+            if (TrySetCanceled(token)) _headless?.SpawnFinished();
+        }
+
+        void RecordFault(Exception error)
+        {
+            if (_reportFaults) _headless?.RecordFault(error);
+            _headless?.SpawnFinished();
         }
 
         public void Fail(Exception error)
         {
             if (typeof(TTask) == typeof(Task) && error is OperationCanceledException canceled)
             {
-                if (TryComplete()) TrySetCanceled(canceled.CancellationToken);
+                if (TryComplete()) Cancel(canceled.CancellationToken);
                 return;
             }
             if (!TryComplete()) return;
-            _faults?.RecordFault(error);
+            RecordFault(error);
             SetException(error);
         }
 
@@ -197,14 +219,18 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                     Fail(failure.InnerExceptions[0]);
                 else if (TryComplete())
                 {
-                    _faults?.RecordFault(failure.InnerExceptions.Count == 1 ? failure.InnerExceptions[0] : failure);
+                    RecordFault(failure.InnerExceptions.Count == 1 ? failure.InnerExceptions[0] : failure);
                     SetException(failure.InnerExceptions);
                 }
             }
             else if (TryComplete())
             {
-                if (done.IsCanceled) TrySetCanceled();
-                else TrySetResult(_result(done));
+                if (done.IsCanceled) Cancel();
+                else
+                {
+                    _headless?.SpawnFinished();
+                    SetResult(_result(done));
+                }
             }
         }
     }

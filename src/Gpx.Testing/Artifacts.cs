@@ -58,7 +58,7 @@ public sealed partial class UiSession
         }
         if (captureNote is not null) { Put("capture-skipped.txt", captureNote + "\n"); Drop("capture.png"); }
 
-        if (failure is not null) Put("failure.txt", failure.GetType().FullName + ": " + failure.Message + "\n");
+        if (failure is not null) Put("failure.txt", failure.GetType().FullName + ": " + failure.Message + UnfinishedSpawnHint(failure) + "\n");
         else Drop("failure.txt");
 
         files.Add("metadata.json");

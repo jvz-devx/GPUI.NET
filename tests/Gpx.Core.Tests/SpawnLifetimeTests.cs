@@ -68,7 +68,7 @@ static class SpawnLifetimeTests
         using var harness = TestAppContext.New();
         var entity = harness.New(() => new object());
         var failure = new FormatException("spawn regression: boom");
-        entity.Update(harness.App, (_, context) =>
+        entity.Update(harness.App, (value, context) =>
         {
             _ = context.Spawn(async (weak, app) =>
             {
@@ -86,7 +86,7 @@ static class SpawnLifetimeTests
         using var harness = TestAppContext.New();
         using var releaseWorker = new ManualResetEventSlim();
         var entity = harness.New(() => new object());
-        entity.Update(harness.App, (_, context) =>
+        entity.Update(harness.App, (value, context) =>
         {
             _ = context.Spawn(async (weak, app) =>
             {

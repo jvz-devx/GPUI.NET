@@ -118,6 +118,9 @@ public sealed partial class TestAppContext : IDisposable
         set => App.Core.SyncContext.FailOnSpawnFault = value;
     }
 
+    /// <summary>Number of spawned tasks that have not completed, faulted or been cancelled.</summary>
+    public int PendingSpawnCount => App.Core.SyncContext.PendingSpawnCount;
+
     /// <summary>Runs queued main-thread work, spawned-task continuations and requested frames until idle, then throws and
     /// clears the first recorded Spawn fault.</summary>
     public void RunUntilParked()
