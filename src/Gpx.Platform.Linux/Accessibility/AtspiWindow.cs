@@ -1,4 +1,4 @@
-// AT-SPI2 bridge, window side (lane L2). One frame object per window and one object per node of the window's accessibility tree
+// AT-SPI2 bridge, window side. One frame object per window and one object per node of the window's accessibility tree
 // (src/Gpx/Interactivity/Accessibility.cs). Paths: /org/a11y/atspi/accessible/w<window>/n<key>; a key stays with its node id while the
 // node is in the tree and is never reused, so a reference an assistive technology keeps to a removed node answers as defunct.
 // Tree diffs become Object:ChildrenChanged / PropertyChange / StateChanged / BoundsChanged / SelectionChanged / TextChanged events,

@@ -1,6 +1,6 @@
-// Linux platform ↔ AT-SPI2 bridge glue (lane L2; lives in Accessibility/ so the shared LinuxPlatform*.cs files stay untouched).
+// Connects the Linux platform to the AT-SPI2 bridge.
 // The bridge is created when the first window hands over its accessibility tree (IPlatformWindow.Accessibility); it reuses the
-// session bus of the desktop services (LinuxPlatform.Desktop.cs, lane L1) and opens its own connection to the accessibility bus.
+// session bus of the desktop services (LinuxPlatform.Desktop.cs) and opens its own connection to the accessibility bus.
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Accessibility;
 using Gpx.Platform.Linux.DBus;

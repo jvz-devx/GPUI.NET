@@ -1,6 +1,6 @@
-// Text-interface helpers (lane L2). AT-SPI offsets count Unicode characters (code points); Gpx's input handler speaks UTF-16, so every
+// Text-interface helpers. AT-SPI offsets count Unicode characters (code points); Gpx's input handler speaks UTF-16, so every
 // offset crosses this table. Boundaries follow the AtspiTextBoundaryType / AtspiTextGranularity definitions in at-spi2-core
-// (xml/Text.xml, atspi-constants.h): CHAR, WORD_START, WORD_END, SENTENCE_START, SENTENCE_END, LINE_START, LINE_END. Lane L7: CHAR is an
+// (xml/Text.xml, atspi-constants.h): CHAR, WORD_START, WORD_END, SENTENCE_START, SENTENCE_END, LINE_START, LINE_END. CHAR is an
 // extended grapheme cluster and words and sentences follow UAX #29 (AtspiSegmentation.cs); lines and paragraphs are hard breaks.
 using System.Globalization;
 using System.Text;

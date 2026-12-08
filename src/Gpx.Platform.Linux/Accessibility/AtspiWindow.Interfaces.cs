@@ -1,4 +1,4 @@
-// AT-SPI2 interfaces of a window's frame and nodes (lane L2): Accessible, Component, Action, Text (read-only text + caret), Value,
+// AT-SPI2 interfaces of a window's frame and nodes: Accessible, Component, Action, Text (read-only text + caret), Value,
 // Selection, Table and TableCell, plus org.freedesktop.DBus.Properties / Introspectable. Method names and signatures follow
 // at-spi2-core xml/*.xml. Calls are answered from the served snapshot; actions go to IPlatformAccessibility.Perform (UI thread in
 // production, since the D-Bus connection posts handlers through the Linux dispatcher).
