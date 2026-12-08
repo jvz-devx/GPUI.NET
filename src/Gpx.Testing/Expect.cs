@@ -70,22 +70,23 @@ public sealed class LocatorAssertions
     /// <summary>Exactly one match with this role.</summary>
     public void ToHaveRole(AccessibilityRole role) => One($"ToHaveRole({role})", "role " + role, e => (e.Role == role, "role " + e.Role));
     /// <summary>Exactly one match with this test id.</summary>
-    public void ToHaveTestId(string testId) => One($"ToHaveTestId({TextMatch.Quote(testId)})", "test id " + TextMatch.Quote(testId), e => (e.TestId == testId, "test id " + TextMatch.Quote(e.TestId)));
+    public void ToHaveTestId(string testId) => One($"ToHaveTestId({TextMatch.Quote(testId)})", "test id " + TextMatch.Quote(testId),
+        e => (e.TestId == testId, "test id " + TextMatch.Quote(e.TestId)), testId: testId);
     /// <summary>The locator matches exactly count elements.</summary>
     public void ToHaveCount(int count) => Check($"ToHaveCount({count})", $"{count} matches", (f, m) => (m.Count == count, $"{m.Count} matches"), strict: false);
 
     void One(string name, string expected, Func<UiElement, (bool Ok, string Actual)> test, Func<string>? secret = null,
-        Func<string>? secretExpected = null) => Check(name, expected, (f, m) =>
+        Func<string>? secretExpected = null, string? testId = null) => Check(name, expected, (f, m) =>
     {
         if (m.Count == 0) return (false, "no element matches (detached)");
         var r = test(f.Element(m[0]));
         return r;
-    }, secret: secret, secretExpected: secretExpected);
+    }, secret: secret, secretExpected: secretExpected, testId: testId);
 
     /// <summary>secret/secretExpected: redacted forms of name/expected, used when any element the locator matched during the wait
     /// was a secure field (the expected value of a password assertion is itself the secret).</summary>
     void Check(string name, string expected, Func<UiFrame, List<int>, (bool Ok, string Actual)> eval, bool strict = true,
-        Func<string>? secret = null, Func<string>? secretExpected = null)
+        Func<string>? secret = null, Func<string>? secretExpected = null, string? testId = null)
     {
         var s = _loc.Session;
         bool sawSecure = false;
@@ -112,6 +113,7 @@ public sealed class LocatorAssertions
             if (m.Count == 1) sb.Append("  element:  ").Append(f.Element(m[0]).Describe()).Append('\n');
             else if (m.Count > 1) { sb.Append("  matches:\n"); Diagnostics.Candidates(sb, f, m); }
             sb.Append("Tree excerpt (last frame):\n").Append(Diagnostics.Excerpt(f, m.Count == 1 ? m[0] : -1, 25));
+            if (!_negate && m.Count == 1 && testId is not null) Diagnostics.TestIdHint(sb, f.Nodes[m[0]], testId, "/" + testId);
             Diagnostics.ExpectAccessibility(sb, _loc, f, noMatches: m.Count == 0);
             return new ExpectationFailedException(sb.ToString());
         });

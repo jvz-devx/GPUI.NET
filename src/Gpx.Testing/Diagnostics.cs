@@ -15,6 +15,7 @@ internal static class Diagnostics
         {
             sb.Append(action).Append(": no element matches ").Append(loc.Description).Append(" (strict mode: an action needs exactly one).\n");
             NearMisses(sb, loc, f);
+            MissingTestIdHint(sb, loc, f);
             sb.Append("Suggestion: check the role and name against the candidates above; an element is in the tree only with both .Id(...) and .Role(...). ")
               .Append("Give it a stable test id with .AccessibilityId(\"...\") and use GetByTestId, or wait for it with Expect(...).ToBeVisible().");
         }
@@ -77,7 +78,42 @@ internal static class Diagnostics
     {
         if (noMatches && (f.Nodes.Count == 0 || RoleIn(loc.Description) is { } role && !f.Nodes.Any(node => node.Role == role)))
             sb.Append("An element is in the accessibility tree only with both .Id(...) and .Role(...).\n");
+        if (noMatches) MissingTestIdHint(sb, loc, f);
         Warnings(sb, f);
+    }
+
+    public static void MissingTestIdHint(StringBuilder sb, Locator loc, UiFrame frame)
+    {
+        foreach (var testId in loc.RequestedTestIds())
+        {
+            var suffix = "/" + testId;
+            foreach (var node in frame.Nodes)
+                if (TestIdHint(sb, node, testId, suffix)) return;
+
+            foreach (var id in frame.ElementIds)
+            {
+                if (!MatchesElementId(id, testId, suffix) || frame.Nodes.Any(node => node.Id == id)) continue;
+                AppendTestIdHint(sb, testId);
+                sb.Append("The element is not in the accessibility tree. Make sure it also has .Role(...).\n");
+                return;
+            }
+        }
+    }
+
+    public static bool TestIdHint(StringBuilder sb, AccessibilityNode node, string testId, string suffix)
+    {
+        if (node.AuthorId == testId || !MatchesElementId(node.Id, testId, suffix)) return false;
+        AppendTestIdHint(sb, testId);
+        return true;
+    }
+
+    static bool MatchesElementId(string id, string testId, string suffix) => id == testId || id.EndsWith(suffix, StringComparison.Ordinal);
+
+    static void AppendTestIdHint(StringBuilder sb, string testId)
+    {
+        var quoted = TextMatch.Quote(testId);
+        sb.Append("Hint: an element currently has .Id(").Append(quoted).Append("). Add .AccessibilityId(")
+          .Append(quoted).Append(") to that element; .Id(...) does not set the test id.\n");
     }
 
     static void Warnings(StringBuilder sb, UiFrame f)

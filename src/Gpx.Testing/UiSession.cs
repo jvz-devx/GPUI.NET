@@ -122,7 +122,7 @@ public sealed partial class UiSession : IDisposable
     /// <summary>Innermost elements whose accessible name or value matches the pattern.</summary>
     public Locator GetByText(Regex pattern) => Locator.Query(null, this, Queries.Text(TextMatch.Pattern(pattern)));
     /// <summary>Elements with this test id: the automation id set with <c>.AccessibilityId("...")</c> (exact).</summary>
-    public Locator GetByTestId(string testId) => Locator.Query(null, this, Queries.TestId(testId));
+    public Locator GetByTestId(string testId) => Locator.Query(null, this, Queries.TestId(testId), testId);
     /// <summary>Elements whose placeholder matches.</summary>
     public Locator GetByPlaceholder(TextMatch placeholder) => Locator.Query(null, this, Queries.Placeholder(placeholder));
     /// <summary>Elements matching a custom predicate; description shows in diagnostics.</summary>

@@ -33,11 +33,18 @@ public sealed class Locator
 {
     readonly Locator? _parent;
     readonly string _step;
+    readonly string? _testId;
     readonly Func<UiFrame, List<int>?, List<int>> _apply;
 
-    internal Locator(UiSession session, Locator? parent, string step, Func<UiFrame, List<int>?, List<int>> apply)
+    internal Locator(UiSession session, Locator? parent, string step, Func<UiFrame, List<int>?, List<int>> apply, string? testId = null)
     {
-        Session = session; _parent = parent; _step = step; _apply = apply;
+        Session = session; _parent = parent; _step = step; _apply = apply; _testId = testId;
+    }
+
+    internal IEnumerable<string> RequestedTestIds()
+    {
+        for (Locator? step = this; step is not null; step = step._parent)
+            if (step._testId is { } testId) yield return testId;
     }
 
     /// <summary>The session the locator belongs to.</summary>
@@ -88,7 +95,7 @@ public sealed class Locator
     /// <summary>Innermost descendants whose name or value matches the pattern.</summary>
     public Locator GetByText(Regex pattern) => Query(this, Session, Queries.Text(TextMatch.Pattern(pattern)));
     /// <summary>Descendants with this test id (<c>.AccessibilityId("...")</c>, exact).</summary>
-    public Locator GetByTestId(string testId) => Query(this, Session, Queries.TestId(testId));
+    public Locator GetByTestId(string testId) => Query(this, Session, Queries.TestId(testId), testId);
     /// <summary>Descendants whose placeholder matches.</summary>
     public Locator GetByPlaceholder(TextMatch placeholder) => Query(this, Session, Queries.Placeholder(placeholder));
     /// <summary>Descendants matching a custom predicate; description shows in diagnostics.</summary>
@@ -148,7 +155,8 @@ public sealed class Locator
         });
     }
 
-    internal static Locator Query(Locator? parent, UiSession session, (string Desc, Func<UiFrame, AccessibilityNode, bool> Pred, bool Innermost) q)
+    internal static Locator Query(Locator? parent, UiSession session, (string Desc, Func<UiFrame, AccessibilityNode, bool> Pred, bool Innermost) q,
+        string? testId = null)
         => new(session, parent, q.Desc, (f, scope) =>
         {
             var nodes = f.Nodes;
@@ -170,7 +178,7 @@ public sealed class Locator
                 r = r.Where(i => !r.Any(j => j != i && f.IsDescendant(j, i))).ToList();
             }
             return r;
-        });
+        }, testId);
 
     // ------------------------------------------------------------------------------------------------ actions (see UiSession.Actions.cs)
 

@@ -36,6 +36,8 @@ public sealed class UiFrame
     /// <summary>The nodes in tree (paint) order.</summary>
     public IReadOnlyList<AccessibilityNode> Nodes => Tree.Nodes;
 
+    internal IEnumerable<string> ElementIds => _clips is null ? [] : _clips.Keys;
+
     internal IReadOnlyList<int> ChildrenOf(int index) => _children[index];
 
     /// <summary>True when the session treats the node as a secure (password-like) field: its value is never shown.</summary>

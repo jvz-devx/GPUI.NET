@@ -72,7 +72,11 @@ public sealed partial class UiSession
     internal static string Excerpt(Locator loc, UiFrame f)
     {
         var m = loc.Resolve(f);
-        return Diagnostics.Excerpt(f, m.Count == 1 ? m[0] : -1, 25);
+        var excerpt = Diagnostics.Excerpt(f, m.Count == 1 ? m[0] : -1, 25);
+        if (m.Count != 0) return excerpt;
+        var message = new System.Text.StringBuilder(excerpt);
+        Diagnostics.MissingTestIdHint(message, loc, f);
+        return message.ToString();
     }
 
     static Point PointIn(UiElement el, ClickOptions? o)
