@@ -1,7 +1,7 @@
 # Gpx input, focus, actions and keymap
 
 Reference for the interactivity layer: mouse and keyboard listeners, focus, actions and key bindings, text input, testing
-helpers, input record/replay, grid selection and surface input. Upstream behavior notes cite `.reference/zed/crates/gpui/src`.
+helpers, input record/replay, grid selection and surface input.
 
 Use the following imports for the examples. The testing blocks use `TestAppContext` from Gpx.Platform.Headless and
 `Assert` from the repository's `tests/Gpx.TestKit` runner.
@@ -46,8 +46,9 @@ focus.Focus(window);
 
 Keep the focus handle in view state, render `field`, and keep `subscription` for as long as you want the listener. Tab and Shift-Tab move focus when unhandled. To move it from code, use `window.FocusNext()` or `window.FocusPrev()`.
 
-`TabIndex` alone does not make a tab stop (GPUI parity); add `.TabStop(true)`. `.TabGroup()` keeps children together in tab
-order. Deactivating the window fires focus-out but keeps focus; reactivation fires focus-in.
+`FocusHandle.TabIndex(n)` sets the order but does not make a tab stop. Call `FocusHandle.TabStop(true)` for that.
+On an element, `.TabIndex(n)` makes it a tab stop unless you explicitly disable it with `.TabStop(false)`.
+`.TabGroup()` keeps children together in tab order. Deactivating the window fires focus-out but keeps focus; reactivation fires focus-in.
 
 ## Actions and key bindings
 
