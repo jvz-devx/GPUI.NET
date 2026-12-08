@@ -4,6 +4,8 @@ namespace Gpx;
 /// <summary>Posts continuations to the platform main-thread dispatcher so awaits inside Spawn resume on the main thread.</summary>
 internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispatcher, AppCore core) : SynchronizationContext
 {
+    readonly CompletionContext? _completionContext = dispatcher is IDeterministicScheduler ? new(dispatcher) : null;
+
     /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state) => dispatcher.DispatchOnMainThread(() => RunInside(() => d(state)));
 
@@ -75,10 +77,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                 {
                     try
                     {
-                        var pending = start();
-                        var awaiter = pending.GetAwaiter();
-                        if (awaiter.IsCompleted) completion.Finish(pending);
-                        else awaiter.UnsafeOnCompleted(() => completion.Finish(pending));
+                        completion.Observe(start(), _completionContext);
                     }
                     catch (Exception error) { completion.Fail(error); }
                 });
@@ -86,6 +85,17 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         }
         catch { completion.Unregister(); throw; }
         return completion.Task;
+    }
+
+    sealed class CompletionContext(IPlatformDispatcher dispatcher) : SynchronizationContext
+    {
+        readonly WeakReference<IPlatformDispatcher> _dispatcher = new(dispatcher);
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            if (_dispatcher.TryGetTarget(out var target)) target.DispatchOnMainThread(() => callback(state));
+            else base.Post(callback, state);
+        }
     }
 
     sealed class SpawnCompletion<TTask, R> : TaskCompletionSource<R> where TTask : Task
@@ -100,6 +110,15 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         }
 
         public bool Unregister() => _registration.Unregister();
+
+        public void Observe(TTask task, SynchronizationContext? context)
+        {
+            if (task.IsCompleted) { Finish(task); return; }
+            var previous = Current;
+            SetSynchronizationContext(context);
+            try { task.GetAwaiter().UnsafeOnCompleted(() => Finish(task)); }
+            finally { SetSynchronizationContext(previous); }
+        }
 
         bool TryComplete()
         {
