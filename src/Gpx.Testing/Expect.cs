@@ -102,16 +102,17 @@ public sealed class LocatorAssertions
         }, _frames, (frames, ms, actual, f) =>
         {
             var sb = new StringBuilder();
-            Note(f, _loc.Resolve(f));
+            var m = _loc.Resolve(f);
+            Note(f, m);
             if (sawSecure) { name = secret!(); expected = secretExpected!(); }
             sb.Append("Expect(").Append(_loc.Description).Append(").").Append(_negate ? "Not." : "").Append(name)
               .Append(" failed after ").Append(s.Budget(frames, ms)).Append(".\n");
             sb.Append("  expected: ").Append(_negate ? "not " : "").Append(expected).Append('\n');
             sb.Append("  actual:   ").Append(actual).Append('\n');
-            var m = _loc.Resolve(f);
             if (m.Count == 1) sb.Append("  element:  ").Append(f.Element(m[0]).Describe()).Append('\n');
             else if (m.Count > 1) { sb.Append("  matches:\n"); Diagnostics.Candidates(sb, f, m); }
             sb.Append("Tree excerpt (last frame):\n").Append(Diagnostics.Excerpt(f, m.Count == 1 ? m[0] : -1, 25));
+            Diagnostics.ExpectAccessibility(sb, _loc, f, noMatches: m.Count == 0);
             return new ExpectationFailedException(sb.ToString());
         });
     }

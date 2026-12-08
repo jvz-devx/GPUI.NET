@@ -73,6 +73,13 @@ internal static class Diagnostics
         return Enum.TryParse<AccessibilityRole>(description[start..end], out var r) ? r : null;
     }
 
+    public static void ExpectAccessibility(StringBuilder sb, Locator loc, UiFrame f, bool noMatches)
+    {
+        if (noMatches && (f.Nodes.Count == 0 || RoleIn(loc.Description) is { } role && !f.Nodes.Any(node => node.Role == role)))
+            sb.Append("An element is in the accessibility tree only with both .Id(...) and .Role(...).\n");
+        Warnings(sb, f);
+    }
+
     static void Warnings(StringBuilder sb, UiFrame f)
     {
         if (f.Warnings.Count == 0) return;
