@@ -496,9 +496,16 @@ public sealed class TextSystem
     /// </summary>
     public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side)
     {
-        if (side == TruncateSide.End) return TruncateLine(text, fontSize, runs, maxWidth, ellipsis);
+        var (cut, cutRuns) = TruncateIfWider(text, fontSize, runs, maxWidth, ellipsis, side);
+        return (cut, cutRuns ?? runs.ToList());
+    }
+
+    /// <summary>TruncateLine without copying runs that already fit: returns the input text and null runs when it fits.</summary>
+    internal (string Text, List<TextRun>? Runs) TruncateIfWider(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side)
+    {
         var shaped = ShapeLine(text, fontSize, runs);
-        if (shaped.Width <= maxWidth + 0.01f) return (text, runs.ToList());
+        if (shaped.Width <= maxWidth + 0.01f) return (text, null);
+        if (side == TruncateSide.End) return TruncateEnd(text, fontSize, runs, maxWidth, ellipsis, shaped);
         var bounds = new List<int>();
         foreach (var b in LineWrapper.GraphemeStarts(text)) bounds.Add(b);
         bounds.Add(text.Length);
@@ -542,9 +549,10 @@ public sealed class TextSystem
 
     /// <summary>Cuts the end of a single line so it fits maxWidth, appending ellipsis (GPUI: TextOverflow::Truncate).</summary>
     public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis)
+        => TruncateLine(text, fontSize, runs, maxWidth, ellipsis, TruncateSide.End);
+
+    (string Text, List<TextRun> Runs) TruncateEnd(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, ShapedLine shaped)
     {
-        var shaped = ShapeLine(text, fontSize, runs);
-        if (shaped.Width <= maxWidth + 0.01f) return (text, runs.ToList());
         var lastRun = runs.Count > 0 ? runs[^1] : default;
         var ell = ShapeLine(ellipsis, fontSize, [lastRun with { Length = ellipsis.Length }]);
         float limit = maxWidth - ell.Width;
@@ -910,18 +918,16 @@ public static class LineWrapper
     public static float MinContentWidth(string text, ShapedLine shaped)
     {
         if (text.Length == 0) return 0;
-        var starts = StringInfo.ParseCombiningCharacters(text);
-        int cluster = 0;
+        // Walks grapheme clusters like StringInfo.ParseCombiningCharacters, without allocating the offsets.
+        int cluster = 0, prevIdx = -1;
         float best = 0, segStartX = 0, lastNonSpaceRight = 0, right = 0;
-        for (int ci = 0; ci < starts.Length; ci++)
+        for (int idx = 0, next; idx < text.Length; prevIdx = idx, idx = next)
         {
-            int idx = starts[ci];
-            int next = ci + 1 < starts.Length ? starts[ci + 1] : text.Length;
+            next = idx + StringInfo.GetNextTextElementLength(text.AsSpan(idx));
             int cp = CodePointAt(text, idx);
             bool isSpace = char.IsWhiteSpace(text[idx]);
-            if (ci > 0)
+            if (prevIdx >= 0)
             {
-                int prevIdx = starts[ci - 1];
                 int prevCp = CodePointAt(text, prevIdx);
                 bool prevSpace = char.IsWhiteSpace(text[prevIdx]);
                 if ((prevSpace && !isSpace) || (prevCp == '-' && !isSpace) || IsCjk(cp) || IsCjk(prevCp))

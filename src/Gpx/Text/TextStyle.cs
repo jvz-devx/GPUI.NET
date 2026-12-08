@@ -1,4 +1,6 @@
 // Text styling (GPUI: TextStyle / TextStyleRefinement / HighlightStyle / UnderlineStyle / StrikethroughStyle / TextRun).
+using System.Runtime.CompilerServices;
+
 namespace Gpx;
 
 /// <summary>Underline decoration. Color null = text color.</summary>
@@ -82,7 +84,31 @@ public sealed record TextStyle
     public TextRun ToRun(int length) => new(length, Font, Color, BackgroundColor, Underline, Strikethrough);
 
     /// <summary>A copy with every set field of the refinement applied.</summary>
-    public TextStyle Refine(TextStyleRefinement r) => this with
+    /// <remarks>Text styles are immutable, so refining one style with equal refinements may return the same instance.</remarks>
+    public TextStyle Refine(TextStyleRefinement r)
+    {
+        // Window.TextStyle() refines the inherited style for every text element in every frame; equal inputs share one result.
+        var values = new RefinementValues(r);
+        var memo = t_refined ??= new RefinedStyle[RefinedStyles];
+        ref var slot = ref memo[HashCode.Combine(RuntimeHelpers.GetHashCode(this), values) & (RefinedStyles - 1)];
+        if (ReferenceEquals(slot.Source, this) && slot.Values.Equals(values)) return slot.Result!;
+        var result = Apply(r);
+        slot = new RefinedStyle(this, values, result);
+        return result;
+    }
+
+    const int RefinedStyles = 64; // a power of two
+    [ThreadStatic] static RefinedStyle[]? t_refined;
+    readonly record struct RefinedStyle(TextStyle? Source, RefinementValues Values, TextStyle? Result);
+    readonly record struct RefinementValues(Rgba? Color, string? FontFamily, Length? FontSize, FontWeight? FontWeight, FontStyle? FontStyle,
+        FontFeatures? FontFeatures, FontFallbacks? FontFallbacks, Length? LineHeight, Rgba? BackgroundColor, UnderlineStyle? Underline,
+        StrikethroughStyle? Strikethrough, WhiteSpace? WhiteSpace, TextOverflow? TextOverflow, TextAlign? TextAlign, int? LineClamp)
+    {
+        public RefinementValues(TextStyleRefinement r) : this(r.Color, r.FontFamily, r.FontSize, r.FontWeight, r.FontStyle, r.FontFeatures,
+            r.FontFallbacks, r.LineHeight, r.BackgroundColor, r.Underline, r.Strikethrough, r.WhiteSpace, r.TextOverflow, r.TextAlign, r.LineClamp) { }
+    }
+
+    TextStyle Apply(TextStyleRefinement r) => this with
     {
         Color = r.Color ?? Color,
         FontFamily = r.FontFamily ?? FontFamily,

@@ -78,9 +78,18 @@ public sealed class TextLayout
 /// <summary>Text with optional highlight ranges or explicit runs (GPUI: StyledText). Plain strings become StyledText.</summary>
 public sealed class StyledText : Element<TextLayout, TextLayout>
 {
+    // The layout engine only reads node styles, so measured text leaves share one. Inspected windows get a private style per
+    // node, like divs (Window.ResolveDivBaseStyle).
+    static readonly Style s_leafStyle = new();
+    // Consecutive plain texts usually inherit the same style instance (TextStyle.Refine reuses results), so they share its base
+    // run and, at equal length, its run array. Run arrays are never written after they are built.
+    [ThreadStatic] static TextStyle? t_runStyle;
+    [ThreadStatic] static TextRun t_baseRun;
+    [ThreadStatic] static TextRun[]? t_plainRuns;
+
     readonly string _text;
     List<(int Start, int End, HighlightStyle Style)>? _highlights;
-    List<TextRun>? _runs;
+    TextRun[]? _runs;
     readonly TextLayout _layout = new();
 
     /// <summary>Creates styled text (runs can be added with WithRuns / WithHighlights).</summary>
@@ -98,28 +107,41 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         return this;
     }
     /// <summary>Uses explicit text runs (GPUI: with_runs). Runs must cover the text.</summary>
-    public StyledText WithRuns(IEnumerable<TextRun> runs) { _runs = runs.ToList(); _runsStyle = null; return this; }
+    public StyledText WithRuns(IEnumerable<TextRun> runs) { _runs = runs.ToArray(); _runsStyle = null; return this; }
 
-    List<TextRun> BuildRuns(TextStyle style)
+    static TextRun BaseRun(TextStyle style)
+    {
+        if (!ReferenceEquals(t_runStyle, style)) { t_baseRun = style.ToRun(0); t_plainRuns = null; t_runStyle = style; }
+        return t_baseRun;
+    }
+
+    static TextRun[] PlainRuns(TextStyle style, int length)
+    {
+        var baseRun = BaseRun(style);
+        if (t_plainRuns is { } runs && runs[0].Length == length) return runs;
+        return t_plainRuns = [baseRun with { Length = length }];
+    }
+
+    IReadOnlyList<TextRun> BuildRuns(TextStyle style)
     {
         if (_runs is not null) return _runs;
+        if (_highlights is null) return PlainRuns(style, _text.Length);
         var runs = new List<TextRun>();
-        var baseRun = style.ToRun(0);
+        var baseRun = BaseRun(style);
         int pos = 0;
-        if (_highlights is not null)
-            foreach (var (s0, e0, h) in _highlights)
+        foreach (var (s0, e0, h) in _highlights)
+        {
+            int s = Math.Clamp(s0, pos, _text.Length), e = Math.Clamp(e0, s, _text.Length);
+            if (s > pos) runs.Add(baseRun with { Length = s - pos });
+            if (e > s)
             {
-                int s = Math.Clamp(s0, pos, _text.Length), e = Math.Clamp(e0, s, _text.Length);
-                if (s > pos) runs.Add(baseRun with { Length = s - pos });
-                if (e > s)
-                {
-                    var font = style.Font with { Weight = h.FontWeight ?? style.FontWeight, Style = h.FontStyle ?? style.FontStyle };
-                    var color = h.Color ?? style.Color;
-                    if (h.FadeOut is { } f) color = color with { A = color.A * (1 - Math.Clamp(f, 0, 1)) };
-                    runs.Add(new TextRun(e - s, font, color, h.BackgroundColor ?? style.BackgroundColor, h.Underline ?? style.Underline, h.Strikethrough ?? style.Strikethrough));
-                }
-                pos = e;
+                var font = style.Font with { Weight = h.FontWeight ?? style.FontWeight, Style = h.FontStyle ?? style.FontStyle };
+                var color = h.Color ?? style.Color;
+                if (h.FadeOut is { } f) color = color with { A = color.A * (1 - Math.Clamp(f, 0, 1)) };
+                runs.Add(new TextRun(e - s, font, color, h.BackgroundColor ?? style.BackgroundColor, h.Underline ?? style.Underline, h.Strikethrough ?? style.Strikethrough));
             }
+            pos = e;
+        }
         if (pos < _text.Length || runs.Count == 0) runs.Add(baseRun with { Length = _text.Length - pos });
         return runs;
     }
@@ -131,58 +153,76 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         float rem = window.RemSize;
         float fontSize = style.FontSizePx(rem), lineHeight = style.LineHeightPx(rem);
         var currentRuns = RunsFor(style);
-        _styleCur = style;
+        _styleCur = _layoutStyle = style;
         var layout = _layout;
         layout.LineHeight = lineHeight; layout.FontSize = fontSize; layout.Measured = false; layout.Align = style.TextAlign;
-        var ts = window.TextSystem;
-        bool nowrap = style.WhiteSpace == WhiteSpace.Nowrap;
-        var overflow = style.TextOverflow;
-        int? clamp = style.LineClamp;
+        _textSystem = window.TextSystem;
+        _nowrap = style.WhiteSpace == WhiteSpace.Nowrap;
+        _overflow = style.TextOverflow;
+        _clamp = style.LineClamp;
+        var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, _nowrap, _overflow, _clamp, currentRuns);
+        var nodeStyle = window.Inspector is null && !window.Diagnostics.Enabled ? s_leafStyle : new Style();
+        return (window.RequestMeasuredLayout(nodeStyle, cx, _measure ??= Measure, reuseKey), layout);
+    }
 
-        void Shape(float? width, bool minContent)
+    // Measure and Shape read the state of the last RequestLayout (an element is laid out once per frame).
+    TextSystem? _textSystem;
+    TextStyle? _layoutStyle;
+    bool _nowrap;
+    TextOverflow? _overflow;
+    int? _clamp;
+    MeasureFunc? _measure;
+
+    Size Measure(KnownSize known, AvailableSize avail, Window window, App cx)
+    {
+        var layout = _layout;
+        bool minContent = avail.Width.Kind == AvailableSpaceKind.MinContent;
+        float? width = known.Width ?? (avail.Width.IsDefinite ? avail.Width.Value : minContent ? MinContentWidth() : null);
+        if (minContent && _overflow is not null) { Shape(null); return new Size(0, layout.Size.Height); }
+        Shape(width);
+        var size = layout.Size;
+        float lines = 0; foreach (var l in layout.Lines) lines += l.LineCount;
+        return new Size(known.Width ?? size.Width, known.Height ?? lines * layout.LineHeight);
+    }
+
+    void Shape(float? width)
+    {
+        var ts = _textSystem!;
+        var layout = _layout;
+        float fontSize = layout.FontSize;
+        var runs = _runsCur!;
+        string text = _text;
+        float? wrap = _nowrap ? null : width;
+        if (_overflow is { } overflow && width is { } w && (_nowrap || _clamp == 1) && !_text.Contains('\n'))
         {
-            var runs = _runsCur!;
-            string text = _text; IReadOnlyList<TextRun> rs = runs;
-            float? wrap = nowrap ? null : width;
-            if (overflow is not null && width is { } w && (nowrap || clamp == 1) && !_text.Contains('\n'))
-            {
-                (text, var truncRuns) = ts.TruncateLine(_text, fontSize, runs, w, overflow.Ellipsis, overflow.Side);
-                rs = truncRuns; wrap = null;
-            }
-            layout.Lines = ts.ShapeText(text, fontSize, rs, wrap, clamp);
-            layout.Text = text;
-            layout.WrapWidth = width;
-            layout.Measured = true;
+            (text, var truncRuns) = ts.TruncateIfWider(_text, fontSize, runs, w, overflow.Ellipsis, overflow.Side);
+            if (truncRuns is not null) runs = truncRuns;
+            wrap = null;
         }
+        layout.Lines = ts.ShapeText(text, fontSize, runs, wrap, _clamp);
+        layout.Text = text;
+        layout.WrapWidth = width;
+        layout.Measured = true;
+    }
 
-        float MinContentWidth()
+    float MinContentWidth()
+    {
+        var ts = _textSystem!;
+        var style = _layoutStyle!;
+        float fontSize = _layout.FontSize, m = 0;
+        for (int start = 0; ;)
         {
-            float m = 0;
-            foreach (var para in _text.Split('\n'))
-            {
-                var line = ts.ShapeLine(para, fontSize, [style.ToRun(para.Length)]);
-                m = MathF.Max(m, LineWrapper.MinContentWidth(para, line));
-            }
-            return m;
+            int nl = _text.IndexOf('\n', start);
+            string para = nl < 0 && start == 0 ? _text : _text[start..(nl < 0 ? _text.Length : nl)];
+            var line = ts.ShapeLine(para, fontSize, PlainRuns(style, para.Length));
+            m = MathF.Max(m, LineWrapper.MinContentWidth(para, line));
+            if (nl < 0) return m;
+            start = nl + 1;
         }
-
-        var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, nowrap, overflow, clamp, currentRuns);
-        var layoutId = window.RequestMeasuredLayout(new Style(), cx, (known, avail, w, c) =>
-        {
-            bool minContent = avail.Width.Kind == AvailableSpaceKind.MinContent;
-            float? width = known.Width ?? (avail.Width.IsDefinite ? avail.Width.Value : minContent ? MinContentWidth() : null);
-            if (minContent && overflow is not null) { Shape(null, true); return new Size(0, layout.Size.Height); }
-            Shape(width, minContent);
-            var size = layout.Size;
-            float lines = 0; foreach (var l in layout.Lines) lines += l.LineCount;
-            return new Size(known.Width ?? size.Width, known.Height ?? lines * lineHeight);
-        }, reuseKey);
-        _shape = Shape;
-        return (layoutId, layout);
     }
 
     // Everything the measure result depends on (colors and decorations do not change metrics).
-    sealed record TextMeasureKey(string Text, float FontSize, float LineHeight, bool Nowrap, TextOverflow? Overflow, int? Clamp, List<TextRun> Runs)
+    sealed record TextMeasureKey(string Text, float FontSize, float LineHeight, bool Nowrap, TextOverflow? Overflow, int? Clamp, IReadOnlyList<TextRun> Runs)
     {
         public bool Equals(TextMeasureKey? other)
         {
@@ -198,12 +238,11 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         public override int GetHashCode() => HashCode.Combine(Text, FontSize, LineHeight, Nowrap, Overflow, Clamp);
     }
 
-    Action<float?, bool>? _shape;
-    List<TextRun>? _runsCur;
+    IReadOnlyList<TextRun>? _runsCur;
     TextStyle? _runsStyle;
     TextStyle? _styleCur;
 
-    List<TextRun> RunsFor(TextStyle style)
+    IReadOnlyList<TextRun> RunsFor(TextStyle style)
     {
         if (_runsStyle == style && _runsCur is { } runs) return runs;
         _runsStyle = style;
@@ -224,8 +263,8 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         float slack = 1f / (window.ScaleFactor > 0 ? window.ScaleFactor : 1f) + 0.01f;
         float maxWrapWidth = bounds.Width + slack;
         bool fits = layout.Measured && layout.WrapWidth is { } width && width >= bounds.Width - slack && width <= maxWrapWidth;
-        if (restyled || !fits)
-            _shape?.Invoke(fits ? layout.WrapWidth : maxWrapWidth, false);
+        if ((restyled || !fits) && _textSystem is not null)
+            Shape(fits ? layout.WrapWidth : maxWrapWidth);
         layout.Bounds = bounds;
         return layout;
     }
