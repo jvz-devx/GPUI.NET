@@ -315,7 +315,22 @@ public sealed class Style
         ScrollbarWidth == (refinement.ScrollbarWidth ?? BaseDefaults.ScrollbarWidth) &&
         GridCols == (refinement.GridCols ?? BaseDefaults.GridCols) &&
         GridRows == (refinement.GridRows ?? BaseDefaults.GridRows) &&
-        GridLocation == (refinement.GridLocation ?? BaseDefaults.GridLocation);
+        GridLocation == (refinement.GridLocation ?? BaseDefaults.GridLocation) &&
+        EqualityComparer<Rgba?>.Default.Equals(Text.Color, refinement.Text.Color) &&
+        EqualityComparer<string?>.Default.Equals(Text.FontFamily, refinement.Text.FontFamily) &&
+        EqualityComparer<Length?>.Default.Equals(Text.FontSize, refinement.Text.FontSize) &&
+        EqualityComparer<FontWeight?>.Default.Equals(Text.FontWeight, refinement.Text.FontWeight) &&
+        EqualityComparer<FontStyle?>.Default.Equals(Text.FontStyle, refinement.Text.FontStyle) &&
+        EqualityComparer<FontFeatures?>.Default.Equals(Text.FontFeatures, refinement.Text.FontFeatures) &&
+        EqualityComparer<FontFallbacks?>.Default.Equals(Text.FontFallbacks, refinement.Text.FontFallbacks) &&
+        EqualityComparer<Length?>.Default.Equals(Text.LineHeight, refinement.Text.LineHeight) &&
+        EqualityComparer<Rgba?>.Default.Equals(Text.BackgroundColor, refinement.Text.BackgroundColor) &&
+        EqualityComparer<UnderlineStyle?>.Default.Equals(Text.Underline, refinement.Text.Underline) &&
+        EqualityComparer<StrikethroughStyle?>.Default.Equals(Text.Strikethrough, refinement.Text.Strikethrough) &&
+        EqualityComparer<WhiteSpace?>.Default.Equals(Text.WhiteSpace, refinement.Text.WhiteSpace) &&
+        EqualityComparer<TextOverflow?>.Default.Equals(Text.TextOverflow, refinement.Text.TextOverflow) &&
+        EqualityComparer<TextAlign?>.Default.Equals(Text.TextAlign, refinement.Text.TextAlign) &&
+        EqualityComparer<int?>.Default.Equals(Text.LineClamp, refinement.Text.LineClamp);
 
     /// <summary>A deep copy (shadows list and text style copied).</summary>
     public Style Clone()
@@ -589,6 +604,84 @@ public sealed class StyleRefinement : IStyled
         Text.FontFamily is not null || Text.FontSize is not null || Text.FontWeight is not null || Text.FontStyle is not null ||
         Text.FontFeatures is not null || Text.FontFallbacks is not null || Text.LineHeight is not null || Text.WhiteSpace is not null ||
         Text.TextOverflow is not null || Text.TextAlign is not null || Text.LineClamp is not null;
+
+    internal int BaseHash()
+    {
+        var hash = new HashCode();
+        hash.Add(Display);
+        hash.Add(Visibility);
+        hash.Add(OverflowX);
+        hash.Add(OverflowY);
+        hash.Add(Position);
+        hash.Add(InsetTop);
+        hash.Add(InsetRight);
+        hash.Add(InsetBottom);
+        hash.Add(InsetLeft);
+        hash.Add(Width);
+        hash.Add(Height);
+        hash.Add(MinWidth);
+        hash.Add(MinHeight);
+        hash.Add(MaxWidth);
+        hash.Add(MaxHeight);
+        hash.Add(AspectRatio);
+        hash.Add(Debug);
+        hash.Add(DebugBelow);
+        hash.Add(MarginTop);
+        hash.Add(MarginRight);
+        hash.Add(MarginBottom);
+        hash.Add(MarginLeft);
+        hash.Add(PaddingTop);
+        hash.Add(PaddingRight);
+        hash.Add(PaddingBottom);
+        hash.Add(PaddingLeft);
+        hash.Add(BorderTop);
+        hash.Add(BorderRight);
+        hash.Add(BorderBottom);
+        hash.Add(BorderLeft);
+        hash.Add(AlignItems);
+        hash.Add(AlignSelf);
+        hash.Add(JustifyContent);
+        hash.Add(AlignContent);
+        hash.Add(GapX);
+        hash.Add(GapY);
+        hash.Add(FlexDirection);
+        hash.Add(FlexWrap);
+        hash.Add(FlexBasis);
+        hash.Add(FlexGrow);
+        hash.Add(FlexShrink);
+        hash.Add(Background);
+        hash.Add(BorderColor);
+        hash.Add(BorderStyle);
+        hash.Add(RadiusTopLeft);
+        hash.Add(RadiusTopRight);
+        hash.Add(RadiusBottomRight);
+        hash.Add(RadiusBottomLeft);
+        hash.Add(BoxShadows);
+        hash.Add(Cursor);
+        hash.Add(Opacity);
+        hash.Add(ScrollbarHidden);
+        hash.Add(RestrictScrollToAxis);
+        hash.Add(ScrollbarWidth);
+        hash.Add(GridCols);
+        hash.Add(GridRows);
+        hash.Add(GridLocation);
+        hash.Add(Text.Color);
+        hash.Add(Text.FontFamily);
+        hash.Add(Text.FontSize);
+        hash.Add(Text.FontWeight);
+        hash.Add(Text.FontStyle);
+        hash.Add(Text.FontFeatures);
+        hash.Add(Text.FontFallbacks);
+        hash.Add(Text.LineHeight);
+        hash.Add(Text.BackgroundColor);
+        hash.Add(Text.Underline);
+        hash.Add(Text.Strikethrough);
+        hash.Add(Text.WhiteSpace);
+        hash.Add(Text.TextOverflow);
+        hash.Add(Text.TextAlign);
+        hash.Add(Text.LineClamp);
+        return hash.ToHashCode();
+    }
 
     /// <summary>Merges r into this refinement (r wins where set).</summary>
     public StyleRefinement Refine(StyleRefinement r)

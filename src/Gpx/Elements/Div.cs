@@ -108,7 +108,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
                 for (int i = 0; i < childBounds.Length; i++) childBounds[i] = frame.Children[i].Bounds;
                 interactivity.RecordChildBounds(childBounds);
             }
-        });
+        }, previous: st.Style);
         return st;
     }
 
@@ -126,7 +126,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             PaintDebugLabel(args.id, args.st.Hitbox, style, w, c);
 #endif
             foreach (var child in args.st.Children) child.Paint(w, c);
-        });
+        }, previous: st.Style);
     }
 
 #if DEBUG

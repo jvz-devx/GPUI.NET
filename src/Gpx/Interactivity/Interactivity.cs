@@ -210,14 +210,14 @@ public sealed partial class Interactivity
         => Prepaint(id, bounds, contentSize, window, cx, f, static (style, offset, hitbox, w, app, callback) => callback(style, offset, hitbox, w, app), shareStyle: false);
 
     internal void Prepaint<T>(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx, T args,
-        Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true)
+        Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true, Style? previous = null)
     {
         _contentSize = contentSize;
         if (GroupHoverStyle is not null || (_groupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
-        WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle), static (state, w, call) =>
+        WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, previous), static (state, w, call) =>
         {
-            var (owner, elementId, bounds, app, args, callback, shareStyle) = call;
-            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle);
+            var (owner, elementId, bounds, app, args, callback, shareStyle, previous) = call;
+            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, previous);
             if (state is not null) owner.Active = state.ClickedElement;
             using var text = w.PushTextStyleScope(style.Text);
             using var mask = w.PushContentMaskScope(OverflowMask(style, bounds));
@@ -270,12 +270,12 @@ public sealed partial class Interactivity
                       : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
                           call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
 
-    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false)
+    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, Style? previous = null)
     {
         if (shareStyle && HoverStyle is null && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
             && (TrackedFocusHandle is null || (FocusStyle is null && InFocusStyle is null && FocusVisibleStyle is null))
             && (hitbox is null || window.ActiveDrag is null))
-            return window.ResolveDivBaseStyle(BaseStyle);
+            return window.ResolveDivBaseStyle(BaseStyle, previous);
 
         var style = new Style().Refine(BaseStyle);
         if (TrackedFocusHandle is { } fh)
@@ -327,13 +327,13 @@ public sealed partial class Interactivity
         => Paint(id, bounds, hitbox, window, cx, paintChildren, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
 
     internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,
-        Action<Style, Window, App, T> paintChildren, bool shareStyle = true)
+        Action<Style, Window, App, T> paintChildren, bool shareStyle = true, Style? previous = null)
     {
         Hovered = hitbox is null ? null : window.IsHitboxHovered(hitbox.Id, ignoreKeyboardModality: false, track: false);
-        WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle), static (state, w, call) =>
+        WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle, previous), static (state, w, call) =>
         {
-            var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle) = call;
-            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle);
+            var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle, previous) = call;
+            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle, previous);
             owner.WatchHover(hitbox, state, w);
             owner.PaintSurfacePointerListeners(hitbox, state, w);
             if (w.CollectInputNodes) w.RecordInputNode(owner.DescribeNode(elementId, bounds, hitbox, state, style, w));

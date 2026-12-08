@@ -128,19 +128,26 @@ public sealed partial class Window
             if (!_renderedEntities.Contains(id)) _animatedViews.Remove(id);
     }
 
+    readonly Dictionary<int, Style> _divBaseStyles = new();
     Style? _lastDivBaseStyle;
 
-    internal Style ResolveDivBaseStyle(StyleRefinement refinement)
+    internal Style ResolveDivBaseStyle(StyleRefinement refinement, Style? previous)
     {
-        if (InspectorActive || !refinement.Text.IsEmpty) return new Style().Refine(refinement);
+        if (InspectorActive) return new Style().Refine(refinement);
+        if (previous is not null && previous.MatchesBase(refinement)) return previous;
         if (_lastDivBaseStyle is { } style && style.MatchesBase(refinement)) return style;
-        return _lastDivBaseStyle = new Style().Refine(refinement);
+        var hash = refinement.BaseHash();
+        if (_divBaseStyles.TryGetValue(hash, out style) && style.MatchesBase(refinement)) return _lastDivBaseStyle = style;
+        style = new Style().Refine(refinement);
+        if (_divBaseStyles.Count < 256) _divBaseStyles[hash] = style;
+        return _lastDivBaseStyle = style;
     }
 
     void EndViewFrame(bool committed)
     {
         _trackingFrame = false;
         _lastDivBaseStyle = null;
+        _divBaseStyles.Clear();
         _nextRenderedEntities.Clear();
         _nextRootLayoutPaths.Clear();
         _accessScope = default;
