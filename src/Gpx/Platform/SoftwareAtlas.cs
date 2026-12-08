@@ -3,6 +3,7 @@ namespace Gpx.Rendering;
 internal sealed class SoftwareAtlas : IPlatformAtlas
 {
     const int PageSize = 1024;
+    internal const int ImageByteBudget = 8 * 1024 * 1024;
     readonly object _lock;
     readonly AtlasResidency _residency;
     readonly AtlasResidency.CommitTile _commit;
@@ -24,6 +25,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
 
     internal AtlasResidency Residency => _residency;
     public int MaxTileSize { get; internal set; } = int.MaxValue;
+    bool IPlatformAtlas.UsesSoftwareImageBudget => MaxTileSize == int.MaxValue;
 
     internal int TileCount { get { lock (_lock) return _residency.LiveCount; } }
     internal int BuildCount { get; private set; }

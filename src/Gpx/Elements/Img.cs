@@ -541,7 +541,22 @@ public sealed partial class Window
             throw new InvalidOperationException($"Window.PaintImage was called during {_phase}. Fix: call it from an element's Paint (Ui.Img(..) does this for you).");
         if (image.Width <= 0 || image.Height <= 0) return;
         var atlas = PlatformWindow.SpriteAtlas;
-        var tile = atlas.GetOrInsertWith(AtlasKey.ForImage(imageId), () => BuildImageTile(image, atlas.MaxTileSize));
+        int maxTileSize = atlas.MaxTileSize;
+        var imageKey = AtlasKey.ForImage(imageId);
+        if (atlas.UsesSoftwareImageBudget)
+        {
+            int edge = Math.Max(image.Width, image.Height);
+            double displayScale = Math.Max((double)bounds.Width * _scale / image.Width, (double)bounds.Height * _scale / image.Height);
+            const int pixelBudget = Gpx.Rendering.SoftwareAtlas.ImageByteBudget / 4;
+            double budgetScale = Math.Sqrt(pixelBudget / ((double)image.Width * image.Height));
+            double scale = Math.Min(1, Math.Min(displayScale, budgetScale));
+            if (scale >= 0 && scale < 1)
+            {
+                maxTileSize = Math.Clamp((int)Math.Min(Math.Ceiling(edge * displayScale), Math.Floor(edge * budgetScale)), 1, Math.Min(edge, pixelBudget));
+                imageKey = AtlasKey.ForImageResolution(imageId, maxTileSize);
+            }
+        }
+        var tile = atlas.GetOrInsertWith(imageKey, () => BuildImageTile(image, maxTileSize));
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
         {

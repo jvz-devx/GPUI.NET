@@ -71,6 +71,31 @@ static class AtlasResidencyTests
                 $"atlas residency: {tileCount} tiles, {rasterCount} recipes, {RasterCount(text)} recipes after close");
         });
 
+        t.Test("software image tiles follow the displayed size and leave the active atlas after replacement", () =>
+        {
+            using var cx = TestAppContext.New(new Size(192, 192));
+            var pixels = new byte[1024 * 1024 * 4];
+            int id = 0, edge = 64;
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Img(ImageSource.Image(new RgbaImage(1024, 1024, pixels), $"frame-{id}"))
+                .W(Length.Px(edge)).H(Length.Px(edge))));
+            var atlas = cx.PlatformWindow().Atlas;
+            var first = cx.Scene()!.PolychromeSprites[0].Tile;
+            Assert.Equal(new IntSize(64, 64), first.Bounds.Size);
+            edge = 128;
+            handle.Window.Refresh();
+            cx.RunUntilParked();
+            Assert.Equal(new IntSize(128, 128), cx.Scene()!.PolychromeSprites[0].Tile.Bounds.Size);
+
+            for (id = 1; id <= 24; id++)
+            {
+                handle.Window.Refresh();
+                cx.RunUntilParked();
+                Assert.Equal(1, atlas.TileCount);
+            }
+            Assert.Null(atlas.TilePixels(first.TileId));
+            GC.KeepAlive(first);
+        });
+
         t.Test("atlas residency releases the last tile while idle without a draw or lookup", () =>
         {
             using var cx = TestAppContext.New(new Size(64, 64));

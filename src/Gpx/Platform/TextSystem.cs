@@ -205,6 +205,9 @@ public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams 
     public ulong ImageId { get; init; }
     /// <summary>Key of a full-color image tile (premultiplied BGRA8 pixels, see <see cref="RgbaImage.ToPremultipliedBgra"/>).</summary>
     public static AtlasKey ForImage(ulong imageId) => new(AtlasTextureKind.Polychrome, default) { ImageId = imageId };
+
+    internal static AtlasKey ForImageResolution(ulong imageId, int edge) =>
+        ForImage(imageId) with { Glyph = default(RenderGlyphParams) with { GlyphId = new((uint)edge) } };
 }
 
 /// <summary>Texture atlas owned by a window's renderer (GPUI: PlatformAtlas).</summary>
@@ -212,6 +215,8 @@ public interface IPlatformAtlas
 {
     /// <summary>Largest supported tile edge in pixels, excluding any packing gap.</summary>
     int MaxTileSize => int.MaxValue;
+
+    internal bool UsesSoftwareImageBudget => false;
 
     /// <summary>Returns the cached tile for key, or calls build (pixels: A8 for Monochrome, premultiplied BGRA8 for
     /// Polychrome) and uploads it. Returns null if build returns null (nothing to draw).</summary>

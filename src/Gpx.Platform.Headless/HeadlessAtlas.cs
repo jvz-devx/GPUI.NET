@@ -12,6 +12,7 @@ public sealed class HeadlessAtlas : IPlatformAtlas
     internal SoftwareAtlas Software { get; }
     internal AtlasResidency Residency => Software.Residency;
     int IPlatformAtlas.MaxTileSize => Software.MaxTileSize;
+    bool IPlatformAtlas.UsesSoftwareImageBudget => Software.MaxTileSize == int.MaxValue;
 
     /// <summary>Number of tiles stored.</summary>
     public int TileCount => Software.TileCount;
