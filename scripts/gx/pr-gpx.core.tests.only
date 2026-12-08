@@ -76,6 +76,12 @@ cached view layout/reusing a dispatch export does not mutate an independent capt
 cached view layout/reusing cached paint storage does not overwrite shared scene and dispatch ranges
 cached view layout/scroll inside cached view keeps layout until its entity is notified
 cached view layout/scrolling a cached view translates its kept layout and hitboxes without rendering
+cached view reuse/a cached view that scrolled over several frames does not replay paint from before the scroll
+cached view reuse/a nested cached view's paint dependency invalidates after its parent scrolls, replays and refreshes paint
+cached view reuse/a paint record that owns its buffer is not refilled while another record captures
+cached view reuse/a refilled paint record keeps no input, focus or accessibility state from its previous paint
+cached view reuse/a top-level paint record that owns its buffer is refilled in place, one with children is not
+cached view reuse/after RefreshPaint frames, a clean frame replays what the last one painted
 cached-replay/CPU per frame for a large unchanged cached subtree (1600 cells): replay vs re-layout/paint of the kept tree
 cached-replay/a view nested in a replayed subtree still re-renders the cached view when notified
 cached-replay/cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree

@@ -48,7 +48,8 @@ internal readonly record struct PaintPosition(SceneMark Scene, int MouseListener
         A11yActiveDescendantFor - from.A11yActiveDescendantFor + to.A11yActiveDescendantFor);
 }
 
-internal readonly record struct PaintMark(PaintRecord Record, PaintRecord? Parent, PlatformInputHandler? InputHandler, int A11yFocus, int A11yActiveDescendant);
+internal readonly record struct PaintMark(PaintRecord Record, PaintRecord? Parent, PlatformInputHandler? InputHandler, int A11yFocus, int A11yActiveDescendant,
+    bool Reused = false);
 
 internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool accessibility)
 {
@@ -60,7 +61,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public PaintInput? HoverInput;
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
-    public readonly bool Accessibility = accessibility;
+    public bool Accessibility = accessibility;
     public List<PaintRecord>? Children;
     /// <summary>Group pushes up to this order happened outside the record (Window.PushGroupHitbox).</summary>
     public ulong GroupFloor;
@@ -71,6 +72,24 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public bool Replayable => Start.Surfaces == End.Surfaces && Buffer.Scene is not null;
 
     public void AddChild(PaintRecord child) => (Children ??= new()).Add(child);
+
+    /// <summary>Starts the record over at start for a new capture into its buffer. Only for a record that owns its buffer
+    /// and has no children, so no other record or buffer refers to either.</summary>
+    public void Restart(PaintPosition start, bool accessibility, ulong groupFloor)
+    {
+        Buffer.Restart(start);
+        Start = start;
+        End = default;
+        Atlas = null;
+        OwnsBuffer = false;
+        LastPaintedFrame = 0;
+        HoverInput = null;
+        InputHandler = null;
+        A11yFocus = A11yActiveDescendant = -1;
+        Accessibility = accessibility;
+        GroupFloor = groupFloor;
+        GroupBinding = ulong.MaxValue;
+    }
 
     public void MarkPainted(ulong frame)
     {
@@ -92,7 +111,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
 
 internal sealed class PaintBuffer(PaintPosition start)
 {
-    public readonly PaintPosition Start = start;
+    public PaintPosition Start = start;
     public PaintPosition End;
     public SceneRange Scene = null!;
     public MouseListener[] MouseListeners = [];
@@ -105,6 +124,22 @@ internal sealed class PaintBuffer(PaintPosition start)
     public AccessibilityNode[] A11yNodes = [];
     public Dictionary<(string, AccessibilityAction), Action<Window, App>>? A11yActions;
     public (int Index, FocusHandle Owner)[] A11yActiveDescendantFor = [];
+
+    /// <summary>Starts a new capture at start. The scene and dispatch arrays stay as storage for the snapshot.</summary>
+    public void Restart(PaintPosition start)
+    {
+        Start = start;
+        End = default;
+        MouseListeners = [];
+        Cursors = [];
+        HoverWatches = [];
+        TabStops = [];
+        FocusOwners?.Clear();
+        SecureFocus?.Clear();
+        A11yNodes = [];
+        A11yActions?.Clear();
+        A11yActiveDescendantFor = [];
+    }
 }
 
 public sealed partial class Window
@@ -237,13 +272,22 @@ public sealed partial class Window
     PaintPosition PaintPositionNow() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count, _nextInput.HoverWatches.Count,
         _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _surfacePaints, _a11yNext.Count, _a11yActiveDescForNext.Count);
 
-    internal PaintMark MarkPaint()
+    /// <summary>Starts recording what is painted next. At the top level, previous is reused when it owns its buffer and has
+    /// no children: the record and buffer are refilled and the snapshot reuses the buffer's storage.</summary>
+    internal PaintMark MarkPaint(PaintRecord? previous = null)
     {
         var start = PaintPositionNow();
         var parent = _activePaintRecord;
-        var record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive) { GroupFloor = _groupOrder };
+        PaintRecord record;
+        bool reused = parent is null && previous is { OwnsBuffer: true, Children: null };
+        if (reused)
+        {
+            record = previous!;
+            record.Restart(start, _accessibilityActive, _groupOrder);
+        }
+        else record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive) { GroupFloor = _groupOrder };
         _activePaintRecord = record;
-        return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext);
+        return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext, reused);
     }
 
     internal PaintRecord CapturePaint(PaintMark mark, PaintRecord? previous)
@@ -268,7 +312,8 @@ public sealed partial class Window
         else
         {
             PaintBuffer? storage = null;
-            if (previous is { OwnsBuffer: true, Children: null })
+            if (mark.Reused) storage = record.Buffer;
+            else if (previous is { OwnsBuffer: true, Children: null })
             {
                 storage = previous.Buffer;
                 previous.OwnsBuffer = false;
