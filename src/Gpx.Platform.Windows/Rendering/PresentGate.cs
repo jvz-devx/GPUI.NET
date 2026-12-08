@@ -1,5 +1,5 @@
-// Lane WG1: the Windows "can present" precondition for the wgpu renderer (IPresentGatedRenderer.PresentPrecondition). The swap-chain
-// preflight (SwapChainPreflight, lane W2) protects window creation; this gate protects every later configure and acquire: a desktop
+// The Windows "can present" precondition for the wgpu renderer (IPresentGatedRenderer.PresentPrecondition). The swap-chain
+// preflight (SwapChainPreflight) protects window creation; this gate protects every later configure and acquire: a desktop
 // that goes away while the window lives (RDP disconnect, session switch, the window station becoming invisible) would make DXGI refuse
 // the swap chain, and wgpu-native aborts the process when wgpuSurfaceConfigure fails. The checks are cheap (no device creation): window
 // handle alive, window station visible, Remote Desktop session connect state (cached 100 ms), plus a forced block for tests. When they

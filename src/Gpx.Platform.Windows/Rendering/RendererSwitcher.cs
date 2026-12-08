@@ -1,6 +1,5 @@
-// Lane C2: the renderer switch of a Win32 window in both directions, as portable logic (no P/Invoke) so tests drive it on every OS.
-// Lane WG1 added the first direction: a gated wgpu renderer whose presenting stays blocked (RDP disconnect, session switch, lost
-// device) asks for a fallback and the window switches to software-gdi. This file adds the way back: while on that fallback the window
+// Keeps the Win32 renderer switch portable so tests can run it without P/Invoke.
+// If presenting stays blocked, the window switches from wgpu to software-gdi. While on that fallback the window
 // polls the same present gate on a timer (outside Draw) and switches back to wgpu once the gate has stayed open for a while
 // (hysteresis), with exponential backoff after a switch-back that did not last and a bounded number of attempts, so a flapping
 // desktop cannot make the window flip between renderers.
@@ -12,7 +11,7 @@ namespace Gpx.Platform.Windows.Rendering;
 internal sealed record SwitchBackOptions
 {
     /// <summary>Environment variable: milliseconds the gate must stay open before switching back (default 2000); "off" or "0" disables
-    /// switching back (the window stays on software-gdi after a fallback, the behaviour before lane C2).</summary>
+    /// switching back (the window stays on software-gdi after a fallback).</summary>
     public const string AfterVariable = "GPX_WINDOWS_SWITCH_BACK_AFTER_MS";
 
     /// <summary>False: never switch back.</summary>

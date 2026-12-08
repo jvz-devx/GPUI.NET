@@ -1,4 +1,4 @@
-// Renderer choice for a Win32 window, as pure logic (lane W2): which renderer the window asked for, whether the wgpu factory may be
+// Renderer choice for a Win32 window, as pure logic: which renderer the window asked for, whether the wgpu factory may be
 // used, and the swap-chain preflight that must pass BEFORE a wgpu surface is created. wgpu-native aborts the process when
 // wgpuSurfaceConfigure fails (a Rust panic in an extern "C" function cannot unwind into .NET), so a failure must be predicted up front
 // and answered with the labelled software fallback instead. No P/Invoke here: the portable tests drive this on every OS.

@@ -1,4 +1,4 @@
-// Lane C2: the Win32 timer that drives RendererSwitcher.Poll while a window waits to switch back to wgpu (WM_TIMER is dispatched by the
+// The Win32 timer that drives RendererSwitcher.Poll while a window waits to switch back to wgpu (WM_TIMER is dispatched by the
 // window's message loop, never from inside Draw).
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
