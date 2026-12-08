@@ -100,7 +100,7 @@ public sealed class FrameReport
     public required IReadOnlyList<InspectorNode> Nodes { get; init; }
 }
 
-/// <summary>Receives a <see cref="FrameReport"/> after every frame of the windows it is attached to (DX10; agent E's inspector UI).</summary>
+/// <summary>Receives a <see cref="FrameReport"/> after every frame of the windows it is attached to.</summary>
 public interface IWindowInspector
 {
     /// <summary>Whether to collect per-element <see cref="InspectorNode"/> data (costs an allocation per element).</summary>
