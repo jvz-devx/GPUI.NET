@@ -525,7 +525,7 @@ public sealed partial class Window
                 foreach (var key in _layoutPhaseStateKeys)
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
                 CommitElementStates();
-                FinishFrame(ref focusErrors);
+                FinishFrame(ref focusErrors, paintOnly: true);
                 if (IsClosed) return;
                 CommitViewDependencies(paintOnly: true);
                 SurfacesEndPaint();
@@ -611,10 +611,10 @@ public sealed partial class Window
         Diagnostics.ElementStates = _renderedState.Count;
     }
 
-    void FinishFrame(ref CallbackErrors focusErrors)
+    void FinishFrame(ref CallbackErrors focusErrors, bool paintOnly = false)
     {
         if (IsClosed) return;
-        _core.TextSystem.FinishFrame();
+        _core.TextSystem.FinishFrame(paintOnly);
         InputEndFrame(ref focusErrors);
     }
 
