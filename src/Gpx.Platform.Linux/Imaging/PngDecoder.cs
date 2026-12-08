@@ -1,4 +1,4 @@
-// PNG decoder for IPlatform.DecodeImage on Linux (lane L5, IM1). Written from the PNG specification (ISO/IEC 15948 / W3C PNG):
+// PNG decoder for IPlatform.DecodeImage on Linux. Written from the PNG specification (ISO/IEC 15948 / W3C PNG):
 // chunk walk, zlib IDAT (System.IO.Compression), the five per-row filters, Adam7 interlacing, every colour type and bit depth
 // (gray 1/2/4/8/16, RGB 8/16, palette 1/2/4/8, gray+alpha 8/16, RGBA 8/16) and tRNS transparency. Output is straight-alpha RGBA8;
 // 16-bit samples are scaled to 8 bits with rounding. Like upstream's decode_static_image (image crate) an APNG returns its default
