@@ -28,6 +28,8 @@ static class SpawnFailureTests
             Assert.True(error.Message.Contains(failure.Message, StringComparison.Ordinal), error.Message);
             var artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
             Assert.True(artifact.Contains("System.InvalidOperationException: boom in spawn", StringComparison.Ordinal), artifact);
+            Assert.True(artifact.StartsWith("A task started with cx.Spawn faulted:\n", StringComparison.Ordinal), artifact);
+            Assert.True(artifact.Contains("   at ", StringComparison.Ordinal), artifact);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

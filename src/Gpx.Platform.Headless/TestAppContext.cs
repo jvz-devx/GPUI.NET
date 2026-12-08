@@ -145,7 +145,7 @@ public sealed partial class TestAppContext : IDisposable
     {
         using var scope = EnterUiContext();
         Platform.RunUntilParked(App.BackgroundExecutor);
-        App.Core.SyncContext.ThrowSpawnFault();
+        ThrowSpawnFault();
     }
 
     /// <summary>Forces garbage collection and waits for finalizers so unobserved, unreachable Spawn faults reach
@@ -166,7 +166,17 @@ public sealed partial class TestAppContext : IDisposable
         using var scope = EnterUiContext();
         Dispatcher.AdvanceClock(by, () => Platform.RunUntilParked(App.BackgroundExecutor, processFrames: false));
         Platform.RunUntilParked(App.BackgroundExecutor);
-        App.Core.SyncContext.ThrowSpawnFault();
+        ThrowSpawnFault();
+    }
+
+    void ThrowSpawnFault()
+    {
+        try { App.Core.SyncContext.ThrowSpawnFault(); }
+        catch (Exception failure)
+        {
+            failure.Data["Gpx.Headless.SpawnFault"] = true;
+            throw;
+        }
     }
 
     /// <summary>The headless platform window behind a window (defaults to the last opened).</summary>

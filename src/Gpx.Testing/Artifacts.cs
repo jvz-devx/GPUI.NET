@@ -33,7 +33,8 @@ public sealed partial class UiSession
 
         UiFrame? frame = null;
         string? frameError = null;
-        try { frame = Frame(); } catch (Exception e) { frameError = e.GetType().Name + ": " + e.Message; }
+        try { frame = Frame(); }
+        catch (Exception e) { frameError = e.GetType().Name + ": " + Artifacts.FailureMessage(e, _secureTextEntered); }
 
         if (frame is not null)
         {
@@ -64,11 +65,12 @@ public sealed partial class UiSession
         }
         if (captureNote is not null) { Put("capture-skipped.txt", captureNote + "\n"); Drop("capture.png"); }
 
-        if (failure is not null) Put("failure.txt", failure.GetType().FullName + ": " + failure.Message + spawnHint + "\n");
+        bool secureInput = _secureTextEntered || secureHolder is not null;
+        if (failure is not null) Put("failure.txt", Artifacts.FailureText(failure, secureInput) + spawnHint + "\n");
         else Drop("failure.txt");
 
         files.Add("metadata.json");
-        File.WriteAllText(Path.Combine(dir, "metadata.json"), Artifacts.Metadata(this, failure, files, frameError, captureNote), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "metadata.json"), Artifacts.Metadata(this, failure, files, frameError, captureNote, secureInput), new UTF8Encoding(false));
         MarkArtifactsWritten(dir);
         return dir;
     }
@@ -76,6 +78,35 @@ public sealed partial class UiSession
 
 internal static class Artifacts
 {
+    public static string FailureMessage(Exception failure, bool secureInput) =>
+        secureInput && failure is not GpxTestingException ? "[redacted: app exception message after secure input]" : failure.Message;
+
+    public static string FailureText(Exception failure, bool secureInput)
+    {
+        var prefix = failure.Data["Gpx.Headless.SpawnFault"] is true ? "A task started with cx.Spawn faulted:\n" : "";
+        if (failure is GpxTestingException) return prefix + failure.GetType().FullName + ": " + failure.Message;
+        if (!secureInput) return prefix + failure;
+
+        var text = new StringBuilder(prefix);
+        Append(failure);
+        return text.ToString();
+
+        void Append(Exception error)
+        {
+            text.Append(error.GetType().FullName).Append(": ").Append(FailureMessage(error, secureInput));
+            if (error.StackTrace is { } stack) text.Append('\n').Append(stack);
+            if (error is AggregateException aggregate)
+                foreach (var inner in aggregate.InnerExceptions) AppendInner(inner);
+            else if (error.InnerException is { } inner) AppendInner(inner);
+        }
+
+        void AppendInner(Exception inner)
+        {
+            text.Append("\n ---> ");
+            Append(inner);
+        }
+    }
+
     /// <summary>Directory name for a test name: [A-Za-z0-9._-] only, at most 120 chars plus a suffix. A name that had to change
     /// (other characters, trimming, truncation) gets "-" and 8 hex digits of a stable hash (FNV-1a over its UTF-16 code units), so
     /// two different test names never share a directory ("login: ok" and "login/ ok" differ). Clean names stay as they are.</summary>
@@ -232,7 +263,7 @@ internal static class Artifacts
         "deterministic timing (wall clock; artifacts are not byte-for-byte reproducible)",
     ];
 
-    public static string Metadata(UiSession s, Exception? failure, List<string> files, string? frameError, string? captureNote)
+    public static string Metadata(UiSession s, Exception? failure, List<string> files, string? frameError, string? captureNote, bool secureInput)
     {
         var buf = new MemoryStream();
         using (var w = new Utf8JsonWriter(buf, new JsonWriterOptions { Indented = true }))
@@ -250,7 +281,7 @@ internal static class Artifacts
             if (failure is not null)
             {
                 w.WriteString("failureType", failure.GetType().FullName);
-                var msg = failure.Message;
+                var msg = FailureMessage(failure, secureInput);
                 int nl = msg.IndexOf('\n');
                 w.WriteString("failureSummary", nl < 0 ? msg : msg[..nl]);
             }

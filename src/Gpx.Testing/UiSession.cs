@@ -260,11 +260,11 @@ public sealed partial class UiSession : IDisposable
     {
         bool secure = target is not null && IsSecure(target);
         int start = _recorder?.Events.Count ?? 0;
-        send();
-        if (secure)
+        if (secure) _secureTextEntered = true;
+        try { send(); }
+        finally
         {
-            _secureTextEntered = true;
-            if (_recorder is not null) _secureRanges.Add((start, _recorder.Events.Count));
+            if (secure && _recorder is not null) _secureRanges.Add((start, _recorder.Events.Count));
         }
     }
 
