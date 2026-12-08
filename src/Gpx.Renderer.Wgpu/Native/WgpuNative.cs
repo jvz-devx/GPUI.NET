@@ -1,4 +1,4 @@
-// Hand-written, AOT-safe binding for the subset of the wgpu-native C ABI that Gpx uses (agent W).
+// Hand-written, AOT-safe binding for the subset of the wgpu-native C ABI that Gpx uses.
 // Mirrors native/wgpu/include/webgpu/{webgpu.h,wgpu.h} from wgpu-native v29.0.1.1 (pinned by native/wgpu/fetch.sh).
 // Every struct here is blittable and laid out like its C counterpart; tests/Gpx.Wgpu.Tests checks size and every field offset
 // against a clang-compiled probe of the same headers (native/wgpu/abi_probe.c). No marshalling stubs, no delegates, no reflection.
