@@ -1,4 +1,4 @@
-// Owner: agent C. App-level keymap, global action listeners, propagation flag, focus handle factory, clipboard and
+// App-level keymap, global action listeners, propagation flag, focus handle factory, clipboard and
 // menu-action routing (GPUI: App::bind_keys, on_action, stop_propagation/propagate, focus_handle, write_to_clipboard).
 namespace Gpx;
 
@@ -111,7 +111,7 @@ public partial class App
     }
 
     // Clipboard: the typed-item App API (ReadFromClipboard, WriteToClipboard(ClipboardItem), ReadFromClipboardAsync, Find pasteboard,
-    // PRIMARY) lives in src/Gpx/App/App.System.cs (lane C1); the item types in src/Gpx/Platform/Clipboard.cs (lane M2). The v0.1 text-only
+    // PRIMARY) lives in App.System.cs; the item types are in Clipboard.cs. The text-only
     // ClipboardItem record that was here is replaced by those types (same name, Text property and string constructor kept).
     /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
     public void WriteToClipboard(string text) { Core.CheckThread(nameof(WriteToClipboard)); Platform.WriteClipboardText(text); }

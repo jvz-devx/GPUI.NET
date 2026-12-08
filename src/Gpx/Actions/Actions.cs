@@ -1,4 +1,4 @@
-// Owner: agent C. Action plumbing (GPUI: Action, DispatchPhase, gpui/src/action.rs + window.rs dispatch). Clean-room implementation.
+// Action plumbing (GPUI: Action, DispatchPhase, gpui/src/action.rs + window.rs dispatch). Clean-room implementation.
 namespace Gpx;
 
 /// <summary>Event dispatch phase (GPUI: DispatchPhase). Capture runs root→target first, then Bubble target→root.</summary>

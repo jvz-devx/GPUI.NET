@@ -1,4 +1,4 @@
-// Owner: agent C. Action registry by name (GPUI: ActionRegistry / build_action, gpui/src/action.rs). Native-AOT safe:
+// Action registry by name (GPUI: ActionRegistry / build_action, gpui/src/action.rs). Native-AOT safe:
 // actions are registered with explicit factories (no reflection, no type scanning). Clean-room implementation.
 using System.Text.Json;
 
