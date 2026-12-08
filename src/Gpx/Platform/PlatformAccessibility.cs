@@ -1,5 +1,5 @@
-// Contract addition (agent A, PARITY 3.4; additive, logged in coord/CHANGELOG.md). The bridge between a core window's accessibility
-// tree (agent C: src/Gpx/Interactivity/Accessibility.cs) and the OS accessibility API (Mac: NSAccessibility, agent A).
+// The platform accessibility bridge exposes the core window's accessibility
+// tree to the operating system.
 namespace Gpx;
 
 /// <summary>A window's accessibility tree as seen by the platform layer. The core window hands one to
