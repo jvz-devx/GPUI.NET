@@ -26,6 +26,16 @@ The Boat-only `~/bin/gpx-verify` also passed: 0 build warnings and 13 suites wit
 
 The headless checks do not verify native desktop behavior, assistive technology or GPU hardware. [Platform verification](PLATFORMS.md) records separate desktop runs and their limits. The [December 6 verification report](history/VERIFICATION-2026-12-06.md) is historical.
 
+## Atlas pressure diagnostics
+
+Set `GPX_DIAG=1` to log each blocking emergency collection to standard error. The `emergency full GC #` counter is per atlas instance and excludes background requests.
+The native (Wgpu and Metal) soft budget is 16 MiB per atlas. `Gpx.Atlas.NativeEmergencyBudgetBytes` in the application's `runtimeconfig.json` `configProperties` sets the emergency ceiling in bytes; the default and minimum are 83,886,080 bytes (80 MiB: one maximum-sized Wgpu BGRA page plus the soft budget). Integers below the minimum are clamped; missing or invalid values use the default. The ceiling applies to already-resident bytes, not the incoming page. After an emergency, the next one waits until residency grows 64 MiB (four times the soft budget) above the lowest point seen since, so the background collector can catch up. This margin applies whether that low point is below or above the ceiling. Live leases are never evicted to meet these limits.
+The headless managed policy is independent: it requests background collection above 8,192 tiles and uses `Gpx.Atlas.ManagedEmergencyTileLimit` for the emergency ceiling (default 65,536 tiles; missing, invalid and below-8,192 values use the default).
+
+Custom `IPlatformAtlas` implementations with a finite texture limit should override `MaxTileSize` with the largest insertable edge, after subtracting their packing gap. Existing implementations need no change: the default is `int.MaxValue`. `Window.PaintImage` fits uploads to that edge without changing the layout bounds or the decoded source.
+
+The software atlas limits each `Window.PaintImage` upload to 8 MiB and avoids keeping more source pixels than the displayed bounds need. An image tile that leaves the presented scene leaves the active lookup, even if a saved scene still holds its pixels. The budget does not cap decoded data, the total of simultaneously visible images, or caller-retained scene copies.
+
 ## Native AOT
 
 On December 7, 2026, the Linux x64 Native AOT publish of the Core suite generated native code, but six Core retention and lifecycle tests failed. They inspect window state, accessibility actions and cached replay buffers through private reflection metadata that AOT can trim. The JIT suite is unaffected. The JIT and AOT parity in the [December 6 report](history/VERIFICATION-2026-12-06.md) describes that macOS snapshot only.
