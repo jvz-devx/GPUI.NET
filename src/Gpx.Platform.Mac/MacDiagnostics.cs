@@ -63,28 +63,21 @@ public readonly record struct FrameTiming(long FrameIndex, double CpuMs, double?
 /// <summary>Process-wide diagnostics for the macOS platform.</summary>
 public static unsafe class MacDiagnostics
 {
-    static int s_exceptionCount;
     internal static long s_pendingDispatch;
     internal static long s_windowHandles;
 
-    /// <summary>Exceptions thrown by managed code inside native callbacks (they cannot propagate into AppKit).</summary>
-    public static int CallbackExceptionCount => s_exceptionCount;
-    /// <summary>Called for every exception caught at the native boundary. Default: write to stderr.</summary>
-    public static Action<Exception>? OnCallbackException { get; set; }
-    /// <summary>The last exception caught at the native boundary.</summary>
-    public static Exception? LastCallbackException { get; private set; }
-
-    internal static void ReportException(Exception e)
+    /// <inheritdoc cref="CallbackDiagnostics.CallbackExceptionCount"/>
+    public static int CallbackExceptionCount => CallbackDiagnostics.CallbackExceptionCount;
+    /// <inheritdoc cref="CallbackDiagnostics.OnCallbackException"/>
+    public static Action<Exception>? OnCallbackException
     {
-        Interlocked.Increment(ref s_exceptionCount);
-        LastCallbackException = e;
-        try
-        {
-            if (OnCallbackException is { } h) h(e);
-            else Console.Error.WriteLine("[gpx] exception in platform callback: " + e);
-        }
-        catch { }
+        get => CallbackDiagnostics.OnCallbackException;
+        set => CallbackDiagnostics.OnCallbackException = value;
     }
+    /// <inheritdoc cref="CallbackDiagnostics.LastCallbackException"/>
+    public static Exception? LastCallbackException => CallbackDiagnostics.LastCallbackException;
+
+    internal static void ReportException(Exception e) => CallbackDiagnostics.Report("gpx-mac", "platform callback", e);
 
     /// <summary>Native live objects + AppKit handler counters (see <see cref="NativeCounters"/>).</summary>
     public static NativeCounters Counters()

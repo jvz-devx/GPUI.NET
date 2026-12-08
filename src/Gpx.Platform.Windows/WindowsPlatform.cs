@@ -320,10 +320,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
         return User32.DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
-    internal static void ReportException(string where, Exception e)
-    {
-        try { Console.Error.WriteLine($"[gpx-windows] {where}: {e}"); } catch { }
-    }
+    internal static void ReportException(string where, Exception e) => CallbackDiagnostics.Report("gpx-windows", where, e);
 
     static int s_warned;
     /// <summary>One stderr line per process for start-up configuration problems (e.g. an MTA UI thread).</summary>

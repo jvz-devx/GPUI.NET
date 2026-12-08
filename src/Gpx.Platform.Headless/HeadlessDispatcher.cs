@@ -91,7 +91,11 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
                 _inBackground = true;
                 try { work(); } finally { _inBackground = false; }
             }
-            else if (_queue.TryDequeue(out var a)) a();
+            else if (_queue.TryDequeue(out var a))
+            {
+                try { a(); }
+                catch (Exception error) { CallbackDiagnostics.Report("gpx-headless", "dispatch", error); throw; }
+            }
             else continue;
             n++;
         }

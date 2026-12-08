@@ -208,7 +208,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Where the cursor style comes from: a theme path, an X11 fallback, or a Wayland cursor protocol.</summary>
     public string CursorSource(CursorStyle style) => _backend.CursorSource(style);
 
-    internal static void ReportException(string where, Exception error) => Console.Error.WriteLine($"[gpx-linux] {where}: {error}");
+    internal static void ReportException(string where, Exception error) => CallbackDiagnostics.Report("gpx-linux", where, error);
 
     /// <summary>Destroys open windows and releases the display connection and shared services.
     /// Call on the UI thread after <see cref="Run"/> returns.</summary>
