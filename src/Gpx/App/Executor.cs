@@ -109,26 +109,33 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 
         public void Fail(Exception error)
         {
-            if (TryComplete()) SetFailure(error);
-        }
-
-        void SetFailure(Exception error)
-        {
-            if (typeof(TTask) == typeof(Task) && error is OperationCanceledException) TrySetCanceled();
-            else TrySetException(error);
+            if (typeof(TTask) == typeof(Task) && error is OperationCanceledException canceled)
+            {
+                if (TryComplete()) TrySetCanceled(canceled.CancellationToken);
+                return;
+            }
+            if (TryComplete()) TrySetException(error);
+            CallbackDiagnostics.Report("gpx", "Spawn", error);
         }
 
         public void Finish(TTask done)
         {
             var failure = done.Exception;
-            if (!TryComplete()) return;
             if (failure is not null)
             {
-                if (typeof(TTask) == typeof(Task)) SetFailure(failure.InnerExceptions[0]);
-                else TrySetException(failure.InnerExceptions);
+                if (failure.InnerExceptions.Count == 1 && typeof(TTask) == typeof(Task))
+                    Fail(failure.InnerExceptions[0]);
+                else
+                {
+                    if (TryComplete()) TrySetException(failure.InnerExceptions);
+                    CallbackDiagnostics.Report("gpx", "Spawn", failure.InnerExceptions.Count == 1 ? failure.InnerExceptions[0] : failure);
+                }
             }
-            else if (done.IsCanceled) TrySetCanceled();
-            else TrySetResult(_result(done));
+            else if (TryComplete())
+            {
+                if (done.IsCanceled) TrySetCanceled();
+                else TrySetResult(_result(done));
+            }
         }
     }
 
