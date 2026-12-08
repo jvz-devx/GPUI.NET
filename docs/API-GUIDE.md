@@ -21,6 +21,7 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 |---|---|---|
 | start an app and open a window | Choose `new LinuxPlatform()`, `new MacPlatform()` or `new WindowsPlatform()`, then call `Application.New(platform).Run(cx => cx.OpenWindow(new WindowOptions { ... }, (window, cx) => cx.New<MyView>(c => new MyView(window, c))))` | [WorkbenchLinux](../examples/WorkbenchLinux) on Linux; `Counter/Program.cs` on macOS |
 | make a view | `class MyView : IRender<MyView> { public IIntoElement Render(Window window, Context<MyView> cx) => Ui.Div()...; }` | Counter/Counter.cs |
+| compose views | Keep the `Entity<ChildView>` returned by `cx.New<ChildView>(...)`, then render it with `.Child(childEntity)`. `ChildView` must implement `IRender<ChildView>`; a model entity alone cannot be drawn. | [TextInput example](../examples/Gpx.Testing.Sample/SignUp.cs) |
 | re-render after a state change | change the field, then `cx.Notify()` | Counter.Add |
 | share a model between views/windows | `var store = cx.New<TodoStore>(c => new TodoStore());` once, pass the `Entity<TodoStore>` to each view | ActionsTodo/Program.cs |
 | read a model | `store.Read(cx)` | everywhere |
