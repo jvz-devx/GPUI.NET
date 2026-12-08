@@ -281,6 +281,24 @@ public sealed partial class Window
         _nextFrameCallbacks.Add(f);
         MarkDirty(InvalidationKind.NextFrame);
     }
+
+    void RunNextFrameCallbacks(App app)
+    {
+        var callbacks = _nextFrameCallbacks.ToArray();
+        _nextFrameCallbacks.Clear();
+        var errors = new CallbackErrors();
+        foreach (var callback in callbacks)
+        {
+            try { callback(this, app); }
+            catch (Exception error) { errors.Add(error); }
+            if (IsClosed) break;
+        }
+        if (!errors.HasErrors) return;
+        _dirty = _paintDirty = _animationFramePending = false;
+        if (!IsClosed && _nextFrameCallbacks.Count != 0)
+            errors.Run(() => MarkDirty(InvalidationKind.NextFrame));
+        errors.ThrowPrimary();
+    }
     /// <summary>Schedules another frame (for animations).</summary>
     public void RequestAnimationFrame()
     {
@@ -411,12 +429,8 @@ public sealed partial class Window
             if (_nextFrameCallbacks.Count > 0)
             {
                 if (InspectorActive) callbackStart = System.Diagnostics.Stopwatch.GetTimestamp();
-                var cbs = _nextFrameCallbacks.ToArray(); _nextFrameCallbacks.Clear();
-                foreach (var cb in cbs)
-                {
-                    cb(this, app);
-                    if (IsClosed) return;
-                }
+                RunNextFrameCallbacks(app);
+                if (IsClosed) return;
             }
             InspectorBeginFrame();
             if (callbackStart is { } start) _t0 = start;

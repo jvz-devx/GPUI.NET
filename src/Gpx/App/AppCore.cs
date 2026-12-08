@@ -9,6 +9,7 @@ namespace Gpx;
 internal struct CallbackErrors
 {
     List<Exception>? _errors;
+    public bool HasErrors => _errors is not null;
 
     public void Add(Exception error) => (_errors ??= []).Add(error);
 
