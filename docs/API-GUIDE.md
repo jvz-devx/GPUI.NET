@@ -46,7 +46,7 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | make something focusable / tabbable | `var focus = cx.FocusHandle().TabStop(true);` then `.TrackFocus(focus)` on its element | RowsPanel |
 | move focus | `window.Focus(handle)`; check with `handle.IsFocused(window)` | TodoListView |
 | a text field | `var input = TextInput.New(cx, placeholder: "...")` (an `Entity<TextInput>`), render it as a child, subscribe to `TextInputChanged` / `TextInputSubmitted` | TodoListView, ControlsPanel |
-| buttons, checkboxes, switches | `new Button(id, label).OnClick(..)`, `new Checkbox(id, value).OnToggle(..)`, `new Switch(id, value).OnToggle(..)` (Gpx.Components); or Gpx.Kit, see KIT.md | Showcase/ControlsPanel |
+| buttons, checkboxes, switches | `new Gpx.Components.Button(id, label).OnClick(..)`, `new Gpx.Components.Checkbox(id, value).OnToggle(..)`, `new Gpx.Components.Switch(id, value).OnToggle(..)`. The `Gpx.Kit` package also defines these names in `Gpx.ComponentKit`. Use `Kit.Button(label)` or qualify the Kit types when both namespaces are imported. | Showcase/ControlsPanel, [Kit source ownership](KIT.md#source-ownership) |
 | a long list (10k+ rows) | `Ui.UniformList("rows", count, (range, w, cx) => range.Select(ix => Row(ix)))` | Showcase/RowsPanel |
 | a list whose rows have different heights (chat, log) | `var log = new ListState(count, ListAlignment.Bottom);` + `Ui.List(log, (ix, w, cx) => Message(ix))`; after adding items `log.Splice(at, 0, n)`; jump with `log.ScrollToRevealItem(ix)` | Lists/ListsView.cs |
 | a tree | `Kit.Tree(id, treeState, roots, key => children, key => label).Height(..).OnActivate((key, w, app) => ..)` | Lists/ListsView.cs |
