@@ -1,4 +1,4 @@
-// Owner: agent C. Per-frame dispatch tree (behavior mirrors gpui/src/key_dispatch.rs DispatchTree: one node per painted
+// Per-frame dispatch tree (behavior mirrors gpui/src/key_dispatch.rs DispatchTree: one node per painted
 // element, carrying key context, focus id, key/action/modifier listeners). Clean-room implementation.
 namespace Gpx;
 
@@ -83,7 +83,7 @@ internal sealed class DispatchTree
 
     public int RootId { get { EnsureRoot(); return 0; } }
 
-    // ---- cached-view replay (added by B, coord/issues/B-C2-replay-files.md; GPUI: DispatchTree::reuse_subtree) ----
+    // Cached-view replay (GPUI: DispatchTree::reuse_subtree).
 
     /// <summary>Start of a node range (the root node always exists before it).</summary>
     public int MarkRange() { EnsureRoot(); return _nodes.Count; }

@@ -1,4 +1,4 @@
-// Owner: agent C. Text input / IME bridge (GPUI: InputHandler, EntityInputHandler, ElementInputHandler, PlatformInputHandler
+// Text input / IME bridge (GPUI: InputHandler, EntityInputHandler, ElementInputHandler, PlatformInputHandler
 // in gpui/src/input.rs and platform.rs). All ranges are UTF-16 code-unit offsets. Clean-room implementation.
 namespace Gpx;
 

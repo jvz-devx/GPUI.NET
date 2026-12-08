@@ -1,4 +1,4 @@
-// Owner: agent C. Element-level input events (GPUI: ClickEvent, MouseClickEvent, KeyboardClickEvent in interactive.rs).
+// Element-level input events (GPUI: ClickEvent, MouseClickEvent, KeyboardClickEvent in interactive.rs).
 namespace Gpx;
 
 /// <summary>Which key activated a keyboard click.</summary>

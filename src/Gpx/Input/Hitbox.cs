@@ -1,4 +1,4 @@
-// Owner: agent C. Hitboxes and hit testing (behavior mirrors gpui/src/window.rs Hitbox/HitboxBehavior/hit_test).
+// Hitboxes and hit testing (behavior mirrors gpui/src/window.rs Hitbox/HitboxBehavior/hit_test).
 namespace Gpx;
 
 /// <summary>Frame-local identity of a hitbox.</summary>
