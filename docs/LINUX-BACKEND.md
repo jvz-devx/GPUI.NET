@@ -4,7 +4,7 @@
 
 Private snapshots ran both JIT and Native AOT on native Wayland with `DISPLAY` unset and on X11 through XWayland. Native Wayland used GNOME Shell 50.4, Mutter 50.5 and Intel UHD 630 Vulkan. X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6).
 
-Sections 1 through 5 preserve the initial X11 design and Xvfb bring-up. The RC SDK and lavapipe measurements below belong to that VM. The implementation uses Zed's public behavior at `7c643f45` as its reference.
+The RC SDK and lavapipe measurements below are from the initial Xvfb test VM. The implementation uses Zed's public behavior at `7c643f45` as its reference.
 
 ## 1. Initial X11 test environment
 
@@ -22,12 +22,18 @@ Sections 1 through 5 preserve the initial X11 design and Xvfb bring-up. The RC S
   (it already holds the RC linux-x64 runtime + ILCompiler packages). **Everything the RC SDK builds is labelled "RC SDK, test-only,
   not for distribution" and stays on the test VM** (only text/JSON results come back).
 
-## 2. Initial X11 architecture
+## 2. Linux backend selection
+
+`LinuxPlatform` implements `IPlatform`. It creates the dispatcher and shares text and desktop services across the two `ILinuxBackend` implementations. `X11Backend` owns `XOpenDisplay` and polls the X connection and dispatcher wakeup fd. `WaylandBackend` uses `WaylandConnection` to connect to the compositor and poll for display, dispatcher and keyboard-repeat events. Its seat uses `text-input-v3` when the compositor advertises it.
+
+`LinuxBackendSelection` uses `GPX_LINUX_BACKEND`. In `auto`, an explicit X display selects X11; otherwise a valid `WAYLAND_SOCKET` or non-empty `WAYLAND_DISPLAY` selects Wayland if the client library loads. If those prerequisites are absent, it uses `DISPLAY` for X11. A failed connection after selection is reported, not retried on the other backend. The forced `wayland` and `x11` modes require the corresponding display. See [Wayland backend](WAYLAND-BACKEND.md#2-backend-selection-and-display-connections) for connection details.
 
 ```
-Gpx core (B/C)  ── IPlatform / IPlatformWindow / IPlatformTextSystem / IRendererFactory (src/Gpx/Platform/*.cs, unchanged)
-src/Gpx.Platform.Linux (L)
-  LinuxPlatform      IPlatform: XOpenDisplay, poll() loop over the X fd + an eventfd, frame pacing, cursors, menus (stored)
+Gpx core            IPlatform / IPlatformWindow / IPlatformTextSystem / IRendererFactory
+src/Gpx.Platform.Linux
+  LinuxPlatform      IPlatform: shared services and backend selection
+  X11Backend         ILinuxBackend: XOpenDisplay, Xlib event pump, display state and X11 window creation
+  WaylandBackend     ILinuxBackend: compositor connection, seat and Wayland window creation
   LinuxDispatcher    IPlatformDispatcher: ConcurrentQueue + eventfd wakeup; DispatchAfter via System.Threading.Timer
   X11Window          IPlatformWindow: XCreateWindow, WM_DELETE_WINDOW, events → PlatformInput, Surface = (XlibWindow, Display*, Window)
   X11Keyboard        xkbcommon-x11 keymap/state (fallback: XLookupString) → Keystroke
@@ -45,7 +51,7 @@ src/Gpx.Renderer.Wgpu (W)  WgpuRendererFactory: CreateForSurface(XlibWindow) →
 
 | Upstream (gpui_linux) | Gpx | Notes |
 |---|---|---|
-| `linux/platform.rs` LinuxPlatform, `x11/client.rs` X11Client event loop | `LinuxPlatform` | upstream uses calloop + x11rb (XCB); we use Xlib + poll(). Same observable model: one UI thread, frames only when requested |
+| `linux/platform.rs` LinuxPlatform, `x11/client.rs` X11Client event loop | `LinuxPlatform` and `X11Backend` | Upstream uses calloop and x11rb (XCB); Gpx uses Xlib and `poll()` for X11. |
 | `linux/dispatcher.rs` | `LinuxDispatcher` | wakeup fd instead of a calloop channel; X2 real-thread tests (3.12) |
 | `linux/platform.rs` open_with_system | `IPlatform.OpenWithSystem` → `XdgOpen` | same: `xdg-open <path>` off the UI thread, failure logged (3.12) |
 | `linux/platform.rs` on_displays_changed | `IPlatform.OnDisplaysChanged` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |

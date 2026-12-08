@@ -16,7 +16,7 @@ The working checkout contains two upstream C headers and one WebGPU schema under
 
 The project has no top-level licence file or package licence declaration. An initial audit found that the macOS app bundle template and six local app bundles still carried an unchosen MIT label; root removed that label from [Bundle template](../packaging/Info.plist.in) (validated with `plutil -lint`) and deleted the six stale local app bundles under `artifacts/gx/package/`. Any future [Packaging script](../scripts/gx/package.sh) app build will pick up the corrected template, and final licence and copyright text still wait on Jens's decision.
 
-The current build metadata contains an author and copyright string. The project licence, author attribution and source-header policy remain maintainer decisions. [Release decisions](RELEASE-TRACKS.md).
+The current build metadata contains an author and copyright string. The project licence, author attribution and source-header policy remain maintainer decisions. See the [support policy](SUPPORT-POLICY.md).
 
 ## Runtime behavior
 

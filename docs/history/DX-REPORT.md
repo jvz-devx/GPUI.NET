@@ -1,9 +1,11 @@
 # Gpx DX report (new-user run, agent H)
 
+> Historical record from December 6, 2026. Not maintained; the raw results were not included in the repository.
+
 Agent H, Opus 5.5 (`claude-opus-5-5`). Machine: Mac17,8, Apple M5 Pro (18 CPU, 48 GiB), macOS 26.5.2, **shared**: 10+ other agents
 built and tested on it at the same time (load average 3.7–11 during my runs; see Interference).
 **Current state: round 3, 2026-12-06 02:05 CET** (round 1 was 00:45; what changed is listed per row). Raw data: `results/dx/`, machine-local
-([evidence/INDEX.md](evidence/INDEX.md) entry `DX/rounds`: location, tree sha256, date) (`summary.json` has round 1 at the top level, then `round2` and `round3`; `protocol.md`; `run-*/` per trial). Tools: `results/dx/tools/*.sh`.
+(`summary.json` has round 1 at the top level, then `round2` and `round3`; `protocol.md`; `run-*/` per trial). Tools: `results/dx/tools/*.sh`.
 
 ## How I tested
 - A fresh copy each time via the documented `./gx export <dir>` (DEV-LOOP.md) into `.dx-trial/<stamp>/`, then only documented commands

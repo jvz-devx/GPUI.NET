@@ -1,5 +1,7 @@
 # Gpx parity plan: staged, executable backlog (overnight 2026-12-05 → 06)
 
+> Historical record from December 5–6, 2026. Not maintained.
+
 Goal set by Jens: v0.1 is **Milestone 1 only**. Target = a GPUI port whose public API, behavior and macOS features match the pinned
 upstream (zed main @ 7c643f45, crates/gpui + gpui_macos + gpui_apple + gpui_platform) feature group by feature group, each proven by
 observable tests. No placeholders/stubs presented as features, no hardcoded demos, no copied upstream code (clean-room: behavior only).

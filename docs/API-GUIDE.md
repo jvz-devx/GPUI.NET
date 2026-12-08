@@ -7,7 +7,7 @@ Reference docs, by topic:
 - Input, focus, actions, keymap and text input: [API-INPUT.md](API-INPUT.md)
 - Renderers (Metal, CoreGraphics, wgpu): [RENDERING.md](RENDERING.md), [WGPU.md](WGPU.md)
 - Ready-made components (button, dialog, command palette, ...): [KIT.md](KIT.md)
-- What exists per GPUI API, with evidence: [API-MAPPING.md](API-MAPPING.md)
+- What the checks verify: [Verification](VERIFICATION.md)
 
 For backend coverage and limitations, see [platform status](PLATFORMS.md).
 

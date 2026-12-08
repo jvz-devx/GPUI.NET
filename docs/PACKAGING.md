@@ -3,7 +3,7 @@
 Owner: lane N (round 1); round 2 (API baselines, Gpx.Testing package, release tracks): lane N2. This covers the local NuGet packages built from this source tree, how they are checked, and what each runtime
 identifier (RID) can and cannot claim today. **Nothing here is published.** Versions are `0.x` prereleases with a `-local` suffix,
 the packages live in a local folder feed, and no licence has been chosen (see [Open decisions](#open-decisions)). Versioning and API compatibility:
-[VERSIONING.md](VERSIONING.md). Library vs desktop-app release tracks and who decides what: [RELEASE-TRACKS.md](RELEASE-TRACKS.md).
+[VERSIONING.md](VERSIONING.md). See the [support policy](SUPPORT-POLICY.md) for library and desktop distribution limits.
 
 ## Package set
 
@@ -242,7 +242,7 @@ bundle and DMG from packages are not covered here (`./gx package` does that for 
 
 ## Open decisions
 
-Full list, split into Jens's decisions and engineering gates for the library and the desktop-app track: [RELEASE-TRACKS.md](RELEASE-TRACKS.md).
+See the [support policy](SUPPORT-POLICY.md) for open distribution decisions.
 NuGet author signing, Apple Developer ID / notarization and Windows Authenticode are **not** needed for anything on this page.
 
 

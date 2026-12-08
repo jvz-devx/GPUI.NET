@@ -101,7 +101,7 @@ See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../
   `GPX_RENDERER=metal` and on `wgpu`, 2026-12-06 01:00. Accessibility steps: `a11y:off-until-asked`, `a11y:tree-roles-and-labels`
   (buttons −1/+1/Reset, checkboxes, the Dark theme switch as AXCheckBox/AXSwitch, the note AXTextField with label "Note"), `a11y:press-button`,
   `a11y:toggle-checkbox`, `a11y:hit-test`, `a11y:unknown-element`, `a11y:list-visible-rows-only`, `a11y:focus-follows-selection`.
-  Dumps: `artifacts/selftest-d/Showcase-{metal,wgpu}/a11y-dump.txt` and `a11y-dump-list.txt`. Commands: [QA-CHECKLIST.md](QA-CHECKLIST.md).
+  Dumps: `artifacts/selftest-d/Showcase-{metal,wgpu}/a11y-dump.txt` and `a11y-dump-list.txt`. See the [historical checklist](history/QA-CHECKLIST.md) for the commands used.
 - Workbench self-test (Gpx.Kit), 40/40 on metal and wgpu, 2026-12-06 02:20: `a11y:workbench-roles` (AXTextField "Dataset name" and "Filter customers", AXTable "Orders", AXTabGroup with the
   "Orders"/"Live surface" tab buttons, column header cells, AXButton "Commands ⌘K"), `a11y:grid-visible-rows-only` (24 AXRow for 99,997 rows),
   `a11y:press-tab` (AXPress on "Live surface" switches the tab, "Orders" switches back). The focused element reported is the grid's cursor
@@ -129,7 +129,7 @@ subrole; it passes the app's value through, so upstream apps supply masked text 
 
 ## Windows: UI Automation (lane W1, 2026-12-06; this section is owned by lane W1)
 
-On C2, every full Windows console run passed all 20 accessibility cases, and five dedicated console Native AOT runs passed 100/100. The wider Windows acceptance run had failures. Narrator, physical input and DPI changes remain unverified. [C2 Windows host report](evidence/WINDOWS-HOST-20261206T125851Z.md).
+On C2, every full Windows console run passed all 20 accessibility cases, and five dedicated console Native AOT runs passed 100/100. The wider Windows acceptance run had failures. Narrator, physical input and DPI changes were not verified in these runs. See the [platform report](PLATFORMS.md#windows) for later runs and their limits.
 
 Gpx serves UI Automation itself (`src/Gpx.Platform.Windows/Accessibility/`). Upstream GPUI uses AccessKit's Windows adapter instead.
 The HWND answers `WM_GETOBJECT(UiaRootObjectId)` with a fragment root. Every node of the window's accessibility tree is a fragment
@@ -222,11 +222,11 @@ Mac (portable, JIT): `Gpx.Windows.Tests --filter a11y/boundary/`, 8 tests (5 by 
 The provider objects are real, and every slot is called through its function pointer. On the Mac, provider code that reaches a Windows
 API fails inside the guard; that failure is what the throwing-provider test relies on.
 
-The GO-2 Windows host report records repeated console AOT accessibility runs and their scope. The tests covered removed-node lifetimes, secure fields and provider failures. [Windows verification](evidence/WINDOWS-HOST-20261206T110440Z.md).
+The Windows console AOT tests covered removed-node lifetimes, secure fields and provider failures.
 
 ## Linux AT-SPI2 on X11
 
-On C2, 16 fake-bus cases and one read-only accessibility-bus status check passed on Linux. Registry embedding was omitted because accessibility was disabled on that desktop. The later cache, editing and Unicode tests ran against a fake bus on macOS under JIT and Native AOT. Orca and those later cases on Linux still need verification. [C2 Linux host report](evidence/LINUX-HOST-20261206T125420Z.md).
+On C2, 16 fake-bus cases and one read-only accessibility-bus status check passed on Linux. Registry embedding was omitted because accessibility was disabled on that desktop. The later cache, editing and Unicode tests ran against a fake bus on macOS under JIT and Native AOT. These runs did not verify Orca or the later cases on Linux.
 
 Gpx serves AT-SPI2 itself (`src/Gpx.Platform.Linux/Accessibility/`), over the project's own D-Bus client (`src/Gpx.Platform.Linux/DBus/`).
 Upstream GPUI uses AccessKit's Unix adapter (accesskit_unix 0.22.1 and accesskit_atspi_common 0.19.1, as locked by zed 7c643f45 Cargo.lock).
@@ -339,4 +339,4 @@ Mac (portable, JIT), `Gpx.Linux.Tests`, group `atspi`: 16 portable tests, all pa
 - window activation, title and close;
 - D-Bus errors.
 
-The later L7 runs passed all 21 portable AT-SPI cases on macOS under JIT and osx-arm64 Native AOT. The five added cases cover cache snapshots, cache changes, consecutive edits, rejected edits and Unicode ranges. They use a fake bus and a private in-memory clipboard. The real-bus tests skipped there. The older Linux status check and pending registry embedding are described in the [C2 host report](evidence/LINUX-HOST-20261206T125420Z.md).
+The later L7 runs passed all 21 portable AT-SPI cases on macOS under JIT and osx-arm64 Native AOT. The five added cases cover cache snapshots, cache changes, consecutive edits, rejected edits and Unicode ranges. They use a fake bus and a private in-memory clipboard. The real-bus tests skipped there.

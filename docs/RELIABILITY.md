@@ -1,7 +1,7 @@
 # Reliability results (lane Q)
 
 Repeated-run stability, stress, bounded memory and cleanup measurements for GPUI.NET on **macOS arm64 only** (Windows and Linux
-hosts were not touched by lane Q). The 1.0 acceptance items these feed are in [QA-CHECKLIST.md](QA-CHECKLIST.md). Every number
+hosts were not touched by lane Q). The acceptance items at the time are in the [historical QA checklist](history/QA-CHECKLIST.md). Every number
 below names its raw result under `results/Q/` (machine-local, git-excluded).
 
 Machine: Mac17,8, Apple M5 Pro, 48 GiB, macOS 26.5.2, one built-in Retina display, .NET SDK 11.0.100. **Shared machine**: other

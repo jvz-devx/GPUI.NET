@@ -1,5 +1,7 @@
 # Release tracks: NuGet libraries vs desktop apps
 
+> Historical record from December 6, 2026. Not maintained; see the [support policy](../SUPPORT-POLICY.md).
+
 Owner: lane N2 (packaging). **Nothing is released and nothing here says GPUI.NET is ready for a release.** This page separates the two
 ways GPUI.NET could ever be distributed, lists what each needs first, and marks which items are **decisions for Jens** and which are
 **engineering gates** that work can close. The status column only reports local evidence from this checkout.

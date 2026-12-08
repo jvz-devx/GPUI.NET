@@ -77,7 +77,7 @@ GPX_RENDERER=wgpu ./out/KitGalleryLinux/KitGalleryLinux
 
 For Native AOT in either path, change `-p:PublishAot=false` to `-p:PublishAot=true` and use a separate output directory.
 
-Workbench's evidence command checks for a hardware Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Set `GPX_LINUX_BACKEND=x11` to use X11.
+Workbench's evidence command checks for a hardware Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland with a display name or socket and a loadable client library. Set `GPX_LINUX_BACKEND=x11` to use X11.
 
 ## Run on macOS or Windows
 

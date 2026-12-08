@@ -1,8 +1,10 @@
 # GPUI.NET 1.0 QA checklist
 
+> Historical record from December 6, 2026. Not maintained; see [verification](../VERIFICATION.md) for current checks.
+
 The acceptance checklist a GPUI.NET (namespaces `Gpx.*`) build must pass, per platform, before anyone may call it 1.0.
 Nothing has been released and nothing here claims 1.0. Owner: lane Q (reliability, acceptance, QA). Repeatable scripts:
-[scripts/qa/](../scripts/qa/). Results so far, with flake tables: [RELIABILITY.md](RELIABILITY.md).
+[scripts/qa/](../../scripts/qa/). Results at the time, with flake tables: [RELIABILITY.md](../RELIABILITY.md).
 
 ## Rules
 

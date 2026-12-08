@@ -5,8 +5,7 @@ checks that guard the public API before and after the first stable release. **No
 `0.x` prerelease with a `-local` suffix (`0.1.0-local`), lives in a local folder feed, and makes no compatibility promise. No stable
 version exists, so there is nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
 
-Related: [PACKAGING.md](PACKAGING.md) (package set, scripts, per-RID claims), [RELEASE-TRACKS.md](RELEASE-TRACKS.md) (what each
-release track needs, and which steps are Jens's decisions).
+Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support policy](SUPPORT-POLICY.md) for distribution and target limits.
 
 ## Version scheme
 
@@ -17,7 +16,7 @@ release track needs, and which steps are Jens's decisions).
   are NuGet's default minimum (`>= 0.1.0-local`).
 - **Local builds:** `packaging/pack.sh` refuses any version without `-local` (`0.1.0-local`, `0.1.0-local.2`, ...).
   `verify-consumer.sh` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
-  release decisions (see RELEASE-TRACKS.md), not something these scripts pick.
+  release decisions, not something these scripts pick.
 - **0.x:** SemVer gives 0.x no compatibility promise. The API baseline check still fails on every change so that each break is a
   visible, reviewed choice rather than an accident.
 - **After the first stable release (N.0.0):** MAJOR for any breaking change, MINOR for compatible additions, PATCH for compatible fixes

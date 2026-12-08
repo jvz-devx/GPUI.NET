@@ -46,7 +46,7 @@ Latest result: 40/40 on metal and on wgpu, JIT Debug and the Native AOT binary (
 between two readbacks 250 ms apart, a click puts the shader's crosshair (rgb 255,219,0) under the pointer, a sidebar toggle gives a
 new target at the new size (1192×1328 → 2004×1328 device px) that keeps rendering, and switching off resumes CPU frames.
 
-Commands and results: [QA-CHECKLIST.md](QA-CHECKLIST.md) and [RELIABILITY.md](RELIABILITY.md).
+See the [historical QA checklist](history/QA-CHECKLIST.md) and [reliability report](RELIABILITY.md) for the commands and results from those runs.
 
 ## API gaps found while building it
 

@@ -1,7 +1,7 @@
 # Benchmarks
 
 Numbers measured on one shared machine, with the raw JSON named next to every figure (`<suite>-<stamp>`). The JSON files are
-machine-local (git-excluded `results/bench/`); [evidence/INDEX.md](evidence/INDEX.md) lists each one (`BENCH/<suite>-<stamp>`) with its location, sha256 and date. They describe **this** Gpx v0.1 build on macOS
+machine-local (git-excluded `results/bench/`). They describe this Gpx v0.1 build on macOS
 arm64 and are not estimates for GPUI or Zed. Owner: agent E. Driver: [`bench/Gpx.BenchRunner`](../bench/Gpx.BenchRunner),
 run with `./gx bench <suite>` (under the shared lock, at normal priority: `GPX_LOCK_NICE=0`).
 
@@ -209,7 +209,7 @@ The ad-hoc re-sign replaces the linker's signature. Its effect on the executable
 | Executable | Linker-signed | Sealed (`codesign --force --sign -`) | Delta |
 |---|---|---|---|
 | Gpx.BaselineHello (23:36) | 1,218,384 B | 1,229,440 B | +11,056 B |
-| Showcase (01:01, wgpu) | 9,405,896 B (publish output) | 9,369,360 B (package JSON `Showcase-20261206T000136Z`, evidence/INDEX.md `PKG/showcase-0001`) | −36,536 B |
+| Showcase (01:01, wgpu) | 9,405,896 B (publish output) | 9,369,360 B (machine-local package JSON `Showcase-20261206T000136Z`) | −36,536 B |
 The size table above was measured before the switch (linker-signed bundles).
 
 ### Dev loop (bench/Gpx.DevLoopApp: header + edited label + 40 rows; Debug JIT unless noted; metal)
