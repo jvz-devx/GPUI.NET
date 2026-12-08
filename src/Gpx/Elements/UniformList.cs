@@ -210,10 +210,10 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
             int last = Math.Clamp((int)MathF.Ceiling((-offY + inner.Height) / itemH), first, _count);
             var range = new ItemRange(first, last);
             if (handle is not null) handle.VisibleRange = range;
+            using var opacity = w.PushElementOpacityScope(style.Opacity);
             w.WithTextStyle(style.Text, () =>
                 w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
                 {
-                    using var opacity = w.PushElementOpacityScope(style.Opacity);
                     int i = first;
                     foreach (var item in _render(range, w, c))
                     {

@@ -308,9 +308,9 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         var mask = Div.ClipMask(style, bounds, w.RemSize) ?? bounds;
         int visFirst = int.MaxValue, visLast = -1;
         ListOffset? newTop = null;
+        using var opacity = w.PushElementOpacityScope(style.Opacity);
         w.WithContentMask(mask, () =>
         {
-            using var opacity = w.PushElementOpacityScope(style.Opacity);
             float y = firstY;
             for (int ix = first; ix <= last; ix++)
             {
