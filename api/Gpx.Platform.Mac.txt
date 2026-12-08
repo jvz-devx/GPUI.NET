@@ -162,8 +162,6 @@ Gpx.Platform.Mac.MacWindow
   method public Gpx.RgbaImage CaptureFrame()
   method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
   method public bool ClickPromptButton(int index)
-  method public bool SendPromptKey(char key)
-  method public bool SendSystemWindowTabAction(Gpx.SystemWindowTabAction action)
   method public bool TryStartWindowMove()
   method public byte[] NativeWindowState()
   method public int AccessibilityPerform(string label, Gpx.AccessibilityAction action)

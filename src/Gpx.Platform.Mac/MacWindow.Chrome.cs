@@ -113,7 +113,7 @@ public sealed unsafe partial class MacWindow
     /// <summary>Sends a native tab action to this window with [NSApp sendAction:to:from:], the call a Window menu item makes once AppKit
     /// has chosen its target (the key window). AppKit performs it and the window reports it through OnSystemWindowTabAction. Tests use
     /// this because menu targeting needs a key window, which an app that is never activated does not have.</summary>
-    public bool SendSystemWindowTabAction(SystemWindowTabAction action) =>
+    internal bool SendSystemWindowTabAction(SystemWindowTabAction action) =>
         !_closed && _native != 0 && N.gpx_window_send_tab_action(_native, (int)action) != 0;
     /// <summary>Shows or hides the native tab overview. Not driven by the tests (it takes over the window's space on screen).</summary>
     public void ToggleWindowTabOverview() { if (!_closed && _native != 0) N.gpx_window_toggle_tab_overview(_native); }

@@ -103,5 +103,5 @@ public sealed unsafe partial class MacWindow
     /// <summary>For tests: sends a key equivalent to the prompt sheet (27 = Escape) through performKeyEquivalent:, without real input.
     /// True when a button took it. Return is not driven this way: AppKit gives it to the default button only in a key window, and the
     /// sheet of a background test app is not key (DescribePrompt marks the default button "(return)").</summary>
-    public bool SendPromptKey(char key) => WithAlert(a => N.gpx_alert_key(a, (ushort)key) != 0);
+    internal bool SendPromptKey(char key) => WithAlert(a => N.gpx_alert_key(a, (ushort)key) != 0);
 }

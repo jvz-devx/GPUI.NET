@@ -181,3 +181,4 @@ addition for review.
 
 - On Linux, replace `OpenX11Window` and `LastOpenedWindow` with `OpenWindow` and `LastOpenedPlatformWindow`. Use `Displays` instead of `DisplayInfos`, and `InputMethod` for IME diagnostics. The X11 input, cursor, drag-and-drop, bidi and renderer helpers are internal. For native renderer interop, read `IPlatformWindow.Surface`; its Xlib variant carries the display and window handles.
 - The Windows GDI renderer, present gate and input counters are internal. Use `RendererPreference.Software` to select software rendering and `RendererInfo` to inspect the result. Raw `SendMessage` and `MakeLParam` are internal. For synthetic keys or pointer input, use `WindowsWindowSimulation` from `Gpx.Platform.Windows.Testing`.
+- `MacWindow.SendPromptKey` and `SendSystemWindowTabAction` are internal. Use `MacWindowSimulation` from `Gpx.Platform.Mac.Testing` for synthetic keys or pointer input, and the normal platform menu and prompt APIs for app behavior.
