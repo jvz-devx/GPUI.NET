@@ -19,7 +19,7 @@ public sealed partial class Window
                 if (ActiveDrag is null)
                 {
                     var paths = fd.Paths ?? new ExternalPaths([]);
-                    ActiveDrag = new ActiveDrag(paths, cx.New<ExternalPathsView>(_ => new ExternalPathsView()).ToAnyView(), Point.Zero, null);
+                    StartDrag(new ActiveDrag(paths, cx.New<ExternalPathsView>(_ => new ExternalPathsView()).ToAnyView(), Point.Zero, null), ownsPreview: true);
                 }
                 return DispatchPlatformInputCore(new MouseMoveEvent(fd.Position, MouseButton.Left, Modifiers.None), cx);
             case FileDropPhase.Pending:
@@ -28,8 +28,7 @@ public sealed partial class Window
                 cx.Activate(true);
                 return DispatchPlatformInputCore(new MouseUpEvent(MouseButton.Left, fd.Position, Modifiers.None, 1), cx);
             default:
-                if (ActiveDrag?.Value is ExternalPaths) ActiveDrag = null;
-                Refresh();
+                if (ActiveDrag?.Value is ExternalPaths) EndActiveDrag();
                 return DispatchEventResult.Unhandled;
         }
     }

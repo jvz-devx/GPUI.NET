@@ -422,9 +422,8 @@ public sealed partial class Interactivity
                 {
                     if (!t.IsInstanceOfType(drag.Value)) continue;
                     if (canDrop is not null && !canDrop(drag.Value, w, app)) continue;
-                    w.ActiveDrag = null;
+                    w.EndActiveDrag();
                     l(drag.Value, w, app);
-                    w.Refresh();
                     app.StopPropagation();
                     return;
                 }
@@ -454,8 +453,10 @@ public sealed partial class Interactivity
                     state.ClickedElement = state.ClickedGroup = false;
                     state.PendingMouseDown = null;
                     var cursorOffset = e.Position - hitbox.Bounds.Origin;
-                    w.ActiveDrag = new ActiveDrag(drag.Value, drag.Render(drag.Value, cursorOffset, w, app), cursorOffset, drag.CursorStyle);
-                    w.Refresh();
+                    ulong firstNewEntity = app.Core.NextEntityId;
+                    var preview = drag.Render(drag.Value, cursorOffset, w, app);
+                    var ownsPreview = ReferenceEquals(preview.Entity.Slot.Core, app.Core) && preview.EntityId.Value >= firstNewEntity;
+                    w.StartDrag(new ActiveDrag(drag.Value, preview, cursorOffset, drag.CursorStyle), ownsPreview);
                     app.StopPropagation();
                 });
             }

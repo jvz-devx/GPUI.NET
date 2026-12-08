@@ -135,6 +135,7 @@ internal sealed class AppCore
     bool _quitRequested;
 
     ulong _nextEntityId = 1;
+    internal ulong NextEntityId => _nextEntityId;
     long _seq;
     internal readonly object Identity = new();
     readonly Dictionary<EntityId, EntitySlot> _slots = new();

@@ -162,6 +162,7 @@ public sealed partial class Window
         ClearPendingKeystrokes();
         ClearClosedInput();
         var errors = new CallbackErrors();
+        errors.Run(EndActiveDrag);
         errors.Run(() => PlatformWindow.OnInput = null);
         errors.Run(() => PlatformWindow.SetInputHandler(null));
         errors.ThrowPrimary();
@@ -177,7 +178,6 @@ public sealed partial class Window
         _focusListeners.Clear();
         _focus = null;
         _capturedHitbox = null;
-        ActiveDrag = null;
         ActiveTooltip = null;
         InputInterceptor = null;
     }
@@ -207,6 +207,29 @@ public sealed partial class Window
     public ActiveDrag? ActiveDrag { get; internal set; }
     /// <summary>True while a drag started by OnDrag is in progress.</summary>
     public bool HasActiveDrag => ActiveDrag is not null;
+    AnyEntity? _ownedDragPreview;
+
+    internal void StartDrag(ActiveDrag drag, bool ownsPreview)
+    {
+        if (IsClosed || ActiveDrag is not null)
+        {
+            if (ownsPreview) drag.View.Entity.Release(_core.Root);
+            return;
+        }
+        _ownedDragPreview = ownsPreview ? drag.View.Entity : null;
+        ActiveDrag = drag;
+        Refresh();
+    }
+
+    internal void EndActiveDrag()
+    {
+        if (ActiveDrag is null) return;
+        var owned = _ownedDragPreview;
+        _ownedDragPreview = null;
+        ActiveDrag = null;
+        if (!IsClosed) Refresh();
+        owned?.Release(_core.Root);
+    }
 
     readonly Dictionary<string, List<HitboxId>> _groupHitboxes = [];
     internal void PushGroupHitbox(string group, HitboxId id)
@@ -544,7 +567,7 @@ public sealed partial class Window
         if (ActiveDrag is not null)
         {
             if (e is MouseMoveEvent) Refresh();                       // preview follows the mouse
-            else if (e is MouseUpEvent) { ActiveDrag = null; Refresh(); } // dropped nowhere: cancel
+            else if (e is MouseUpEvent) EndActiveDrag();
         }
         if (e is MouseUpEvent) _capturedHitbox = null;
         ResetCursorStyle(cx);
