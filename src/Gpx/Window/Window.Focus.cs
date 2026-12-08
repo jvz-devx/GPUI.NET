@@ -1,4 +1,4 @@
-// Owner: agent C. Focus state, traversal and focus change notifications.
+// Focus state, traversal and focus change notifications.
 // Behavior mirrors gpui/src/window.rs (focus, blur, focus_next/prev, on_focus_in/out, focus events after draw) and
 // gpui/src/tab_stop.rs. Clean-room implementation.
 namespace Gpx;
