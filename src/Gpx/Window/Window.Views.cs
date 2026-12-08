@@ -221,6 +221,8 @@ public sealed partial class Window
 
     internal static void TrackPaintInput(PaintInput input) => t_paintInputCapture?.TrackPaintInput(input);
 
+    internal void RefreshInteractionLayout() => MarkDirty(InvalidationKind.EntityNotified);
+
     internal LayoutEngine.RetainedLayout LayoutCachedSubtree(AnyElement element, Size size, App cx)
     {
         var layout = new LayoutEngine { BlockTopReuse = true };
@@ -319,7 +321,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     bool reuseLayout = st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.LayoutAccess.PaintInputsAreCurrent();
                     if (w.CanReplayCachedViews && reuseLayout
                         && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
-                        && w.CanReplayPrepaint(pre) && w.CanReplayRecord(paintRec)
+                        && w.CanReplayPrepaint(pre, paintRec) && w.CanReplayRecord(paintRec)
                         && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
                     {
                         // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint).

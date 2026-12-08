@@ -46,5 +46,23 @@ static class R6FrameCacheTests
             Assert.Equal(2, cx.Read(pane).Renders);
             Assert.Equal(old.Top - 5, BoundsFor(color).Top);
         });
+
+        tests.Test("an inert hitbox under the pointer does not stop sibling scroll replay", () =>
+        {
+            using var cx = TestAppContext.New(new Size(120, 100));
+            var scroll = new ScrollHandle();
+            int clicks = 0;
+            var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(50).Id("button").OnClick((_, _, _) => clicks++)));
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
+                .Child(pane.ToAnyView().Cached(s => s.Size(50)))
+                .Child(Ui.Div().Size(50).Id("scroll").OverflowYScroll().TrackScroll(scroll).Child(Ui.Div().Size(150))))).Window;
+            cx.SimulateMouseMove(new Point(10, 10));
+            int replays = window.CachedViewReplays;
+            cx.Update(_ => scroll.Offset = new Point(0, -5));
+            cx.RunUntilParked();
+            Assert.Equal(replays + 1, window.CachedViewReplays);
+            cx.SimulateClick(new Point(10, 10));
+            Assert.Equal(1, clicks);
+        });
     });
 }

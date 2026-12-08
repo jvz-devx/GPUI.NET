@@ -140,6 +140,10 @@ public sealed partial class Interactivity
         if (_lastScroll is { } s) s.SetChildBounds(childBounds);
     }
     ScrollHandle? _lastScroll;
+    PaintInput? _interactionInput;
+    PaintInput InteractionInput => _interactionInput ??= new();
+    bool InteractionAffectsLayout => HoverStyle?.AffectsLayout == true || GroupHoverStyle?.Style.AffectsLayout == true
+        || ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true;
 
     bool IsScrollable => BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll || TrackedScrollHandle is not null;
 
@@ -180,6 +184,7 @@ public sealed partial class Interactivity
         return WithState(id, window, (Owner: this, App: cx, args, f, shareStyle), static (state, w, call) =>
         {
             var (owner, app, args, callback, shareStyle) = call;
+            if (owner.InteractionAffectsLayout) Window.TrackPaintInput(owner.InteractionInput);
             if (state is not null)
             {
                 if (owner.Focusable && owner.TrackedFocusHandle is null)
@@ -241,7 +246,8 @@ public sealed partial class Interactivity
         || SurfacePointerListeners.Count > 0 || (_mouseDownListeners?.Count ?? 0) > 0 || (_mouseUpListeners?.Count ?? 0) > 0 || (_mouseMoveListeners?.Count ?? 0) > 0 || (_mouseExitListeners?.Count ?? 0) > 0
         || (_scrollWheelListeners?.Count ?? 0) > 0 || (_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null
         || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
-        || (_dropListeners?.Count ?? 0) > 0 || (_dragOverStyles?.Count ?? 0) > 0 || (_groupDragOverStyles?.Count ?? 0) > 0 || ActiveStyle is not null;
+        || (_dropListeners?.Count ?? 0) > 0 || (_dragOverStyles?.Count ?? 0) > 0 || (_groupDragOverStyles?.Count ?? 0) > 0
+        || ActiveStyle is not null || GroupActiveStyle is not null;
 
     // The element passes a content size that already includes its trailing padding (Div/UniformList), so the scroll range
     // is content - bounds (GPUI: div.rs clamp_scroll_position). Axes that don't scroll keep a zero offset.
@@ -284,12 +290,12 @@ public sealed partial class Interactivity
             if (GroupHoverStyle is { } gh)
             {
                 // The group stack only exists while ancestors paint; layout/prepaint use the state the mouse-move listener stored.
-                bool groupHovered = window.GroupHitbox(gh.Group) is { } gid ? window.IsHitboxHovered(gid, false) : state?.GroupHovered ?? false;
+                bool groupHovered = window.GroupHitbox(gh.Group) is { } gid ? window.IsHitboxHovered(gid, false, track: false) : state?.GroupHovered ?? false;
                 if (groupHovered) style.Refine(gh.Style);
             }
             if (HoverStyle is not null)
             {
-                bool hovered = hitbox is not null ? hitbox.IsHovered(window) : state?.Hovered ?? false;
+                bool hovered = hitbox is not null ? window.IsHitboxHovered(hitbox.Id, false, track: false) : state?.Hovered ?? false;
                 if (hovered) style.Refine(HoverStyle);
             }
         }
@@ -323,14 +329,12 @@ public sealed partial class Interactivity
     internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,
         Action<Style, Window, App, T> paintChildren, bool shareStyle = true)
     {
-        Hovered = hitbox?.IsHovered(window);
+        Hovered = hitbox is null ? null : window.IsHitboxHovered(hitbox.Id, ignoreKeyboardModality: false, track: false);
         WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle), static (state, w, call) =>
         {
             var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle) = call;
             var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle);
-            // Hover state for layout/prepaint is written only by the mouse-move listener (GPUI parity: div.rs compares the live
-            // hitbox with hover_state on mouse move). Writing it here would hide a change that layout has not seen yet.
-            owner.PaintHoverStateListener(hitbox, state, w);
+            owner.WatchHover(hitbox, state, w);
             owner.PaintSurfacePointerListeners(hitbox, state, w);
             if (w.CollectInputNodes) w.RecordInputNode(owner.DescribeNode(elementId, bounds, hitbox, state, style, w));
             if (elementId is not null) w.SetDispatchNodeElementId(elementId);
@@ -441,7 +445,6 @@ public sealed partial class Interactivity
                 if (phase == DispatchPhase.Bubble && (e.Button == MouseButton.Left || aux.Length > 0) && hitbox.IsHovered(w))
                 {
                     state.PendingMouseDown = e;
-                    w.Refresh();
                 }
             });
             if (drag is not null)
@@ -467,7 +470,7 @@ public sealed partial class Interactivity
                 if (phase == DispatchPhase.Capture)
                 {
                     // Cleared in capture so a listener that stops propagation can't leave a stale press behind.
-                    if (state.PendingMouseDown is { } pd) { captured = hitbox.IsHovered(w) ? pd : null; state.PendingMouseDown = null; w.Refresh(); }
+                    if (state.PendingMouseDown is { } pd) { captured = hitbox.IsHovered(w) ? pd : null; state.PendingMouseDown = null; }
                 }
                 else if (captured is { } down)
                 {
@@ -496,12 +499,26 @@ public sealed partial class Interactivity
         }
 
         // Active (pressed) state: always registered so a mouse up arriving before the next frame still clears it.
+        bool styledActive = ActiveStyle is not null || GroupActiveStyle is not null;
+        if (styledActive) Window.TrackPaintInput(InteractionInput);
+        void RefreshActive(Window w)
+        {
+            if (!styledActive)
+            {
+                if (w.CollectInputNodes) w.RefreshTrackedPaint();
+                return;
+            }
+            InteractionInput.Invalidate();
+            if (ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true) w.RefreshInteractionLayout();
+            else w.RefreshTrackedPaint();
+        }
         window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
         {
             if (phase == DispatchPhase.Capture && (state.ClickedElement || state.ClickedGroup))
             {
                 state.ClickedElement = state.ClickedGroup = false;
-                w.Refresh();
+                Active = false;
+                RefreshActive(w);
             }
         });
         var activeGroup = GroupActiveStyle is { } gas ? window.GroupHitbox(gas.Group) : null;
@@ -510,10 +527,11 @@ public sealed partial class Interactivity
             if (phase != DispatchPhase.Bubble || w.DefaultPrevented && TrackedFocusHandle is null) return;
             bool groupHovered = activeGroup is { } g && w.IsHitboxHovered(g, false);
             bool hovered = hitbox.IsHovered(w);
-            if (groupHovered || hovered)
+            if ((groupHovered || hovered) && (state.ClickedElement != hovered || state.ClickedGroup != groupHovered))
             {
                 state.ClickedElement = hovered; state.ClickedGroup = groupHovered;
-                w.Refresh();
+                Active = hovered;
+                RefreshActive(w);
             }
         });
     }
@@ -565,23 +583,12 @@ public sealed partial class Interactivity
         window.OnMouseEvent<MouseExitEvent>((e, phase, w, app) => { if (phase == DispatchPhase.Bubble) Hide(w); });
     }
 
-    // GPUI parity (div.rs paint_mouse_listeners, hover/group-hover blocks): a mouse move that changes hover stores the new value
-    // in the element state *before* refreshing, so the next frame's request_layout/prepaint (which resolve text style for
-    // children without a hitbox) already see it. Without this, hover text color only shows one frame late.
-    void PaintHoverStateListener(Hitbox? hitbox, InteractiveElementState? state, Window window)
+    void WatchHover(Hitbox? hitbox, InteractiveElementState? state, Window window)
     {
-        if (state is null) return;
-        var hb = HoverStyle is not null ? hitbox : null;
-        HitboxId? group = GroupHoverStyle is { } g ? window.GroupHitbox(g.Group) : null;
-        if (hb is null && group is null) return;
-        window.OnMouseEvent<MouseMoveEvent>((e, phase, w, app) =>
-        {
-            if (phase != DispatchPhase.Capture) return;
-            bool changed = false;
-            if (hb is not null && hb.IsHovered(w) is var h && h != state.Hovered) { state.Hovered = h; changed = true; }
-            if (group is { } gid && w.IsHitboxHovered(gid, false) is var gh && gh != state.GroupHovered) { state.GroupHovered = gh; changed = true; }
-            if (changed) w.Refresh();
-        });
+        if (HoverStyle is { } hover && hitbox is not null)
+            window.WatchHover(hitbox.Id, state, group: false, InteractionInput, hover.AffectsLayout);
+        if (GroupHoverStyle is { } group && window.GroupHitbox(group.Group) is { } groupHitbox)
+            window.WatchHover(groupHitbox, state, group: true, InteractionInput, group.Style.AffectsLayout);
     }
 
     void PaintKeyboardListeners(Hitbox? hitbox, InteractiveElementState? state, Window window)

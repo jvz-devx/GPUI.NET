@@ -38,11 +38,11 @@ internal sealed class PrepaintRecord(PrepaintBuffer buffer, int start)
     }
 }
 
-internal readonly record struct PaintPosition(SceneMark Scene, int MouseListeners, int Cursors, int DispatchNodes, int TabStops,
+internal readonly record struct PaintPosition(SceneMark Scene, int MouseListeners, int Cursors, int HoverWatches, int DispatchNodes, int TabStops,
     int Surfaces, int A11yNodes, int A11yActiveDescendantFor)
 {
     public PaintPosition Translate(PaintPosition from, PaintPosition to) => new(Scene.Translate(from.Scene, to.Scene),
-        MouseListeners - from.MouseListeners + to.MouseListeners, Cursors - from.Cursors + to.Cursors,
+        MouseListeners - from.MouseListeners + to.MouseListeners, Cursors - from.Cursors + to.Cursors, HoverWatches - from.HoverWatches + to.HoverWatches,
         DispatchNodes - from.DispatchNodes + to.DispatchNodes, TabStops - from.TabStops + to.TabStops,
         Surfaces - from.Surfaces + to.Surfaces, A11yNodes - from.A11yNodes + to.A11yNodes,
         A11yActiveDescendantFor - from.A11yActiveDescendantFor + to.A11yActiveDescendantFor);
@@ -55,6 +55,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public PaintBuffer Buffer = buffer;
     public PaintPosition Start = start, End;
     public IPlatformAtlas? Atlas;
+    public PaintInput? HoverInput;
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
     public readonly bool Accessibility = accessibility;
@@ -80,6 +81,7 @@ internal sealed class PaintBuffer(PaintPosition start)
     public SceneRange Scene = null!;
     public Action<PlatformInput, DispatchPhase, Window, App>[] MouseListeners = [];
     public (HitboxId? Hitbox, CursorStyle Style)[] Cursors = [];
+    public HoverWatch[] HoverWatches = [];
     public DispatchNode[] DispatchNodes = [];
     public (int[] Path, FocusHandle Handle)[] TabStops = [];
     public Dictionary<FocusId, GlobalElementId> FocusOwners = new();
@@ -137,10 +139,11 @@ public sealed partial class Window
         if (_activePrepaintRecord is { } record) record.UsesGroupHover = true;
     }
 
-    internal bool CanReplayPrepaint(PrepaintRecord record)
+    internal bool CanReplayPrepaint(PrepaintRecord record, PaintRecord paint)
     {
         if (!_scrollPaint) return true;
         if (record.UsesGroupHover) return false;
+        if (paint.Start.HoverWatches == paint.End.HoverWatches) return true;
         var buffer = record.Buffer;
         int start = record.Start - buffer.Start, end = start + record.Count;
         for (int index = start; index < end; index++)
@@ -203,7 +206,7 @@ public sealed partial class Window
         CachedViewReplays++;
     }
 
-    PaintPosition PaintPositionNow() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count,
+    PaintPosition PaintPositionNow() => new(_scene.Mark(), _nextInput.MouseListeners.Count, _nextInput.Cursors.Count, _nextInput.HoverWatches.Count,
         _nextInput.Dispatch.MarkRange(), _nextInput.TabStops.LogCount, _surfacePaints, _a11yNext.Count, _a11yActiveDescForNext.Count);
 
     internal PaintMark MarkPaint()
@@ -239,6 +242,7 @@ public sealed partial class Window
         buffer.Scene = _scene.Capture(start.Scene);
         buffer.MouseListeners = Slice(_nextInput.MouseListeners, start.MouseListeners);
         buffer.Cursors = Slice(_nextInput.Cursors, start.Cursors);
+        buffer.HoverWatches = Slice(_nextInput.HoverWatches, start.HoverWatches);
         buffer.DispatchNodes = _nextInput.Dispatch.CaptureRange(start.DispatchNodes);
         buffer.TabStops = _nextInput.TabStops.CaptureLog(start.TabStops);
         foreach (var node in buffer.DispatchNodes)
@@ -296,6 +300,8 @@ public sealed partial class Window
             _nextInput.MouseListeners.Add(buffer.MouseListeners[index - buffer.Start.MouseListeners]);
         for (int index = start.Cursors; index < end.Cursors; index++)
             _nextInput.Cursors.Add(buffer.Cursors[index - buffer.Start.Cursors]);
+        for (int index = start.HoverWatches; index < end.HoverWatches; index++)
+            _nextInput.HoverWatches.Add(buffer.HoverWatches[index - buffer.Start.HoverWatches]);
         ReplayDispatch(record);
         for (int index = start.TabStops; index < end.TabStops; index++)
         {

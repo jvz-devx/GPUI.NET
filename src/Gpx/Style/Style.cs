@@ -574,6 +574,22 @@ public sealed class StyleRefinement : IStyled
 
     StyleRefinement IStyled.Style => this;
 
+    internal bool AffectsLayout =>
+        Display is not null || OverflowX is not null || OverflowY is not null || Position is not null ||
+        InsetTop is not null || InsetRight is not null || InsetBottom is not null || InsetLeft is not null ||
+        Width is not null || Height is not null || MinWidth is not null || MinHeight is not null ||
+        MaxWidth is not null || MaxHeight is not null || AspectRatio is not null || MarginTop is not null ||
+        MarginRight is not null || MarginBottom is not null || MarginLeft is not null || PaddingTop is not null ||
+        PaddingRight is not null || PaddingBottom is not null || PaddingLeft is not null || BorderTop is not null ||
+        BorderRight is not null || BorderBottom is not null || BorderLeft is not null || AlignItems is not null ||
+        AlignSelf is not null || JustifyContent is not null || AlignContent is not null || GapX is not null ||
+        GapY is not null || FlexDirection is not null || FlexWrap is not null || FlexBasis is not null ||
+        FlexGrow is not null || FlexShrink is not null || ScrollbarWidth is not null || GridCols is not null ||
+        GridRows is not null || GridLocation is not null ||
+        Text.FontFamily is not null || Text.FontSize is not null || Text.FontWeight is not null || Text.FontStyle is not null ||
+        Text.FontFeatures is not null || Text.FontFallbacks is not null || Text.LineHeight is not null || Text.WhiteSpace is not null ||
+        Text.TextOverflow is not null || Text.TextAlign is not null || Text.LineClamp is not null;
+
     /// <summary>Merges r into this refinement (r wins where set).</summary>
     public StyleRefinement Refine(StyleRefinement r)
     {
