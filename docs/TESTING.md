@@ -419,10 +419,25 @@ Portable tests need the pinned SDK and NuGet packages, but no GPU, display serve
 
 The driver writes a build log, runner log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. For `gx.cs` and Windows `gx.cmd test`, `--results DIR` selects an empty evidence directory. `GPX_ARTIFACTS_PATH` redirects MSBuild output.
 
-On Linux, `pr-check` runs the full Linux, Windows and wgpu test suites without a display or session bus and with wgpu-native
-disabled. The three `scripts/gx/pr-*.only` files list the tests expected to pass in that environment. A required test that
+On Linux, `pr-check` runs the full Linux, Windows, Style and wgpu test suites without a display or accessible system or
+session bus and with wgpu-native disabled. The `scripts/gx/pr-*.only` files list the tests expected to pass in that environment. A required test that
 skips or disappears fails the gate, as does a newly passing test missing from its list. Review any change to the expected IDs
-against the suite JSON in `artifacts/pr-check/tests/`.
+against the suite JSON in `artifacts/pr-check/tests/`. On a Linux host with `power-profiles-daemon`, run
+`dotnet run --file scripts/gx.cs -- test --suite Gpx.Linux.Tests --filter 'real system bus'` for the live system bus check.
+
+`pr-check` also checks the suite catalog and builds the negative-compile cases.
+Negative-compile cases use the `.cs.txt` suffix in
+`tests/Gpx.Core.Tests/NegativeCompile/` so normal builds leave them alone. Run
+`dotnet run --file scripts/gx.cs -- negative-compile` to build each case independently and check for CS0619 and the
+callback guidance. Each build log is under `artifacts/pr-check/negative-compile/`.
+
+### Adding a suite or example
+
+Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog` in `scripts/gx.cs`, `Gpx.slnx`, and
+`scripts/gx/linux.slnf` if it belongs in the Linux solution filter. Choose `portable`, `desktop`, or `soak` and restrict
+it to a host only if it cannot build or run elsewhere. `scripts/gx/catalog-check.sh` catches uncataloged suite projects
+under `tests/` and `examples/*Tests*/`. For CI on Linux, put a required suite in the portable group or give it an exact-ID
+contract if it has expected skips. Examples under `examples/` are built automatically by `scripts/gx/examples-check.sh`.
 
 On macOS, `scripts/dev.sh test CounterTests --results counter.json` writes the runner's JSON file and returns its exit code. All arguments after the suite name belong to that runner, so `scripts/dev.sh test Gpx.Testing.Validation --real-window --list` lists the real-window checks without opening a window. `./gx test` uses the same catalog. In the shell wrappers, use `--results-dir DIR` for aggregate evidence; `--results FILE` goes to each selected runner. Choose one suite to keep that file from being overwritten by the next. `GPX_MAXCPU` limits build workers (default 4). `GPX_TEST_TIMEOUT` limits each suite's run in seconds (default 600), not its build.
 

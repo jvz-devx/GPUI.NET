@@ -38,6 +38,7 @@ internal static class DevLoop
             }
             if (command == "negative-compile" && (args.Length == 1 || args is [_, "--sample"]))
                 return await CheckNegativeCompile(sample: args.Length == 2);
+            if (command == "catalog-check" && args.Length == 1) return Suite.CheckCompleteness();
             if (command == "run-suite" && args.Length >= 2)
             {
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
@@ -221,7 +222,8 @@ internal static class DevLoop
         var required = Suite.ForPullRequest(Host);
         int testsExit = await RunTests(required, null, false, [], null, false, null, null, required: true);
         int compileExit = await CheckNegativeCompile();
-        return new[] { testsExit, compileExit }.FirstOrDefault(code => code != 0);
+        int catalogExit = Suite.CheckCompleteness();
+        return new[] { testsExit, compileExit, catalogExit }.FirstOrDefault(code => code != 0);
     }
 
     static async Task<int> CheckNegativeCompile(bool sample = false)
@@ -566,6 +568,22 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
 
     public static Suite[] ForPullRequest(string host) => Catalog.Where(entry => entry.Group == "portable" ||
         entry.PrContract != null && (host == "linux" || entry.Host == null && !entry.PrLinuxOnly)).ToArray();
+
+    public static int CheckCompleteness()
+    {
+        string[] excluded = ["tests/Gpx.TestKit/Gpx.TestKit.csproj", "examples/WorkbenchUiTests/WorkbenchUiTests.csproj"];
+        var registered = Catalog.Select(entry => entry.Project).ToHashSet(StringComparer.Ordinal);
+        var discovered = Directory.EnumerateDirectories("tests").Concat(Directory.EnumerateDirectories("examples", "*Tests*"))
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj"))
+            .Select(path => path.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        var missing = discovered.Except(registered).Except(excluded).Order(StringComparer.Ordinal).ToArray();
+        var stale = registered.Concat(excluded).Except(discovered).Order(StringComparer.Ordinal).ToArray();
+        foreach (string project in missing) Console.Error.WriteLine($"Suite project missing from the gx catalog: {project}");
+        foreach (string project in stale) Console.Error.WriteLine($"Suite project in the gx catalog or exclusions does not exist: {project}");
+        if (missing.Length != 0 || stale.Length != 0) return 1;
+        Console.WriteLine("Suite catalog covers all test projects (TestKit is a library; WorkbenchUiTests runs separately).");
+        return 0;
+    }
 }
 
 internal record SuiteResult(string Suite, string Status, int ExitCode, long Seconds, string Summary, string Results);
