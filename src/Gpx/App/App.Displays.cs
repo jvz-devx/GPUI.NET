@@ -1,4 +1,4 @@
-// Display hot-plug observers and open_with_system (lane C4). GPUI: App::observe_displays, DisplayEvent, DisplayChanges
+// Display hot-plug observers and open_with_system. GPUI: App::observe_displays, DisplayEvent, DisplayChanges
 // (gpui/src/app.rs, gpui/src/platform.rs) and App::open_with_system (@7c643f45). Behaviour mirrored, code written fresh.
 namespace Gpx;
 
