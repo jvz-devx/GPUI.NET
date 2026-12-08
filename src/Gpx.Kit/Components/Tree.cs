@@ -1,5 +1,5 @@
 // Tree (K5): virtualized tree view. Expanded nodes are flattened into a visible-row list each render and
-// shown through B's UniformList, so only on-screen rows become elements. Keyboard follows the common tree-view pattern
+// shown through UniformList, so only on-screen rows become elements. Keyboard follows the common tree-view pattern
 // (WAI-ARIA tree view practice): Up/Down move, Right expands or moves to the first child, Left collapses or moves to the
 // parent, Home/End, Enter activates, letters jump by label (Kit's ListNavigator typeahead).
 using Gpx.ComponentKit.Base;

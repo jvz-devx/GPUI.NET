@@ -1,7 +1,7 @@
 // DataGrid (DX12, K5 table). Built on grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
-// row identity, GridKeys bindings + Wire, Tsv, IClipboardAdapter) and B's UniformList (only the visible rows become elements;
+// row identity, GridKeys bindings + Wire, Tsv, IClipboardAdapter) and UniformList (only the visible rows become elements;
 // they are rebuilt each frame from the row index, so the element tree never holds all rows). Kit adds the styled surface,
-// header with column resize, inline editing on C's TextInput (Enter commits, Escape cancels, focus returns to the grid),
+// header with column resize, inline editing on TextInput (Enter commits, Escape cancels, focus returns to the grid),
 // scroll-to-cursor and automatic selection reconcile when the app passes new rows.
 using Gpx.ComponentKit.Base;
 using Gpx.Components;
@@ -38,7 +38,7 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
 }
 
 /// <summary>
-/// App-owned state of a <see cref="DataGrid{TKey}"/>: selection (C's <see cref="GridSelection{TKey}"/>, keyed by row identity),
+/// App-owned state of a <see cref="DataGrid{TKey}"/>: selection (<see cref="GridSelection{TKey}"/>, keyed by row identity),
 /// editing cell, scroll position and column widths. Keep one per grid in your view, like a scroll handle.
 /// </summary>
 public sealed class DataGridState<TKey> where TKey : notnull
@@ -74,7 +74,7 @@ public sealed class DataGridState<TKey> where TKey : notnull
 ///    .Column("Name", id =&gt; people[id].Name, c =&gt; c.Width(200).Editable((id, text, w, cx) =&gt; people[id].Name = text))
 ///    .Column("Age", id =&gt; people[id].Age.ToString(), c =&gt; c.RightAligned())
 /// </code>
-/// Keys (C's <see cref="GridKeys"/> bindings): arrows move, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C copies
+/// Keys (<see cref="GridKeys"/> bindings): arrows move, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C copies
 /// TSV; Kit adds Enter/F2 to edit. Mouse: click selects, Shift+click extends, Cmd+click toggles rows, double-click edits, drag a
 /// header edge to resize. Pass a new <see cref="IGridRows{TKey}"/> after sorting/filtering/reloading and the selection follows
 /// the same records. Only visible rows are built, so 100,000 rows cost about the same as 30.

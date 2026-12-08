@@ -1,4 +1,4 @@
-// Overlay/portal layer for Kit (menus, popovers, dialogs, tooltips, toasts), built only on B's public element API:
+// Overlay/portal layer for Kit (menus, popovers, dialogs, tooltips, toasts), built only on the public element API:
 // overlay content is laid out as its own layout root during the layer's prepaint and placed with PrepaintAt, which is how GPUI's
 // deferred/anchored elements work (gpui/src/elements/anchored.rs, deferred.rs: behavior reference only). The layer is the last
 // child of Kit.Root, so overlays paint (and hit-test) on top of the app and their dispatch path still runs through the root view.

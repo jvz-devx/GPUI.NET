@@ -46,7 +46,7 @@ public sealed class TextField : IRenderOnce
         var c = t.Colors;
         var input = _input.Read(cx);
         var handle = input.FocusHandle;
-        // Accessibility: the label, help/error text and disabled state go on C's TextInput node itself ("Name, text field"), through
+        // Accessibility: the label, help/error text and disabled state go on the TextInput node itself ("Name, text field"), through
         // TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled. The input entity renders after this component in the same
         // frame, so plain assignment is enough.
         input.AccessibleLabel = _label;

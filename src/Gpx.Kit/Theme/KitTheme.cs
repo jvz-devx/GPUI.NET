@@ -104,15 +104,15 @@ public sealed record KitTypography
 /// <param name="Colors">Semantic colors.</param>
 /// <param name="Radius">Radius scale.</param>
 /// <param name="Typography">Fonts, sizes, weights.</param>
-/// <param name="Spacing">Spacing scale (S's tokens).</param>
+/// <param name="Spacing">Theme spacing scale.</param>
 public sealed record KitTheme(string Name, ThemeAppearance Appearance, KitColors Colors, KitRadius Radius, KitTypography Typography, ThemeSpacing Spacing)
 {
-    /// <summary>Kit theme derived from S's built-in light theme.</summary>
+    /// <summary>Kit theme derived from built-in light theme.</summary>
     public static KitTheme Light { get; } = FromTheme(Theme.Light);
-    /// <summary>Kit theme derived from S's built-in dark theme.</summary>
+    /// <summary>Kit theme derived from built-in dark theme.</summary>
     public static KitTheme Dark { get; } = FromTheme(Theme.Dark);
 
-    /// <summary>Maps S's tokens onto Kit's semantic roles (fills that S does not define are mixed from S's colors).</summary>
+    /// <summary>Maps theme tokens onto Kit's semantic roles (missing fills are mixed from theme colors).</summary>
     public static KitTheme FromTheme(Theme t)
     {
         var c = t.Colors;
@@ -213,7 +213,7 @@ public static class KitThemeExtensions
         cx.Refresh();
     }
 
-    /// <summary>Switches light/dark by switching S's active theme (<see cref="Theme.Light"/> / <see cref="Theme.Dark"/>).</summary>
+    /// <summary>Switches light/dark by changing the active theme (<see cref="Theme.Light"/> / <see cref="Theme.Dark"/>).</summary>
     public static void SetKitAppearance(this App cx, ThemeAppearance appearance)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());

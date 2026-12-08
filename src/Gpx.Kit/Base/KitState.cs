@@ -1,4 +1,4 @@
-// Retained per-element state for Kit primitives, stored with B's Window.WithElementState so it lives exactly
+// Retained per-element state for Kit primitives, stored with Window.WithElementState so it lives exactly
 // as long as the element keeps being rendered (GPUI: window.with_element_state / use_keyed_state).
 namespace Gpx.ComponentKit.Base;
 
