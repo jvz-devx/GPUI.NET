@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing.Mac). Real-window driver: a real NSWindow in background mode, input synthesized into that window
+// Real-window driver: a real NSWindow in background mode, input synthesized into that window
 // only (MacWindow.Simulate*: NSEvents through [NSWindow sendEvent:], text through NSTextInputClient). It never posts CGEvents,
 // never activates the app, never captures the screen, never touches the general pasteboard and needs no TCC permission.
 using System.Diagnostics;

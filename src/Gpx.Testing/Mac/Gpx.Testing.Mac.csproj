@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gpx.Testing.Mac (lane T): the real-window driver for macOS. Explicit opt-in: background mode only (GPX_NO_ACTIVATE=1),
+  <!-- Gpx.Testing.Mac: the real-window driver for macOS. Explicit opt-in: background mode only (GPX_NO_ACTIVATE=1),
        events posted into the app's own NSWindow ([NSWindow sendEvent:], NSTextInputClient), private named pasteboard only,
        no screen capture, no global input, no permissions. Dev-only like Gpx.Testing. -->
   <PropertyGroup>
