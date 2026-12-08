@@ -436,17 +436,18 @@ public sealed partial class Window
         DrawFrame(paintOnly: !HasFullFrameDemand && !force);
     }
 
-    bool FrameBlocked => _core.UpdateDepth != 0;
+    bool FrameBlocked => _core.UpdateDepth != 0 || _inputWalks != 0;
 
     void QueueFrameRetry()
     {
         if (_frameRetryQueued) return;
         _frameRetryQueued = true;
-        _core.Defer(_ => RequestDeferredFrame());
+        if (_core.UpdateDepth != 0) _core.Defer(_ => RequestDeferredFrame());
     }
 
     void RequestDeferredFrame()
     {
+        if (!_frameRetryQueued || _inputWalks != 0) return;
         _frameRetryQueued = false;
         if (!IsClosed) PlatformWindow.RequestFrame();
     }

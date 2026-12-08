@@ -186,6 +186,7 @@ public sealed partial class Window
     {
         _inputWalks--;
         ClearClosedInput();
+        if (_frameRetryQueued && _core.UpdateDepth == 0) RequestDeferredFrame();
     }
 
     List<FocusHandle> FocusPathOf(InputFrame frame)
