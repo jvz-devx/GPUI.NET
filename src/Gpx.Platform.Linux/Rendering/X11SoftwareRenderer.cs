@@ -10,7 +10,7 @@ namespace Gpx.Platform.Linux.Rendering;
 
 /// <summary>SoftwareRaster + XPutImage presenter (labelled CPU fallback).</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class X11SoftwareRenderer : IRenderer
+internal sealed unsafe class X11SoftwareRenderer : IRenderer
 {
     readonly nint _display, _window, _gc, _visual;
     readonly int _depth;

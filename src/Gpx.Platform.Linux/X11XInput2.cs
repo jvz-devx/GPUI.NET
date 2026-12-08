@@ -9,7 +9,7 @@ using Gpx.Platform.Linux.Interop;
 namespace Gpx.Platform.Linux;
 
 /// <summary>A pointer or keyboard device as XIQueryDevice reports it.</summary>
-public sealed record XInputDevice(int Id, string Name, int Use, int Attachment, bool Enabled, int Valuators, IReadOnlyList<ScrollAxis> ScrollAxes)
+internal sealed record XInputDevice(int Id, string Name, int Use, int Attachment, bool Enabled, int Valuators, IReadOnlyList<ScrollAxis> ScrollAxes)
 {
     /// <summary>"master pointer", "slave pointer", ...</summary>
     public string UseName => Use switch { 1 => "master pointer", 2 => "master keyboard", 3 => "slave pointer", 4 => "slave keyboard", 5 => "floating slave", _ => "use " + Use };

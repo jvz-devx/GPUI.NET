@@ -6,10 +6,10 @@
 namespace Gpx.Platform.Linux.Input;
 
 /// <summary>One scroll axis of a pointer device (XIScrollClassInfo).</summary>
-public readonly record struct ScrollAxis(int Valuator, double Increment, bool Horizontal);
+internal readonly record struct ScrollAxis(int Valuator, double Increment, bool Horizontal);
 
 /// <summary>Per-device scroll valuator state → line deltas.</summary>
-public sealed class X11ScrollValuators
+internal sealed class X11ScrollValuators
 {
     /// <summary>Lines per scroll increment; equals one wheel notch (core buttons 4-7 also give 1 line, see X11InputMapping.WheelLines).</summary>
     public const float LinesPerIncrement = 1f;

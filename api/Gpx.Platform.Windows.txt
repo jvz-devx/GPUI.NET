@@ -8,48 +8,6 @@ Gpx.Platform.Windows.Accessibility.WindowsAccessibility
   property public int ElementsDisconnected { get; }
   property public int EventsRaised { get; }
   property public int RootRequests { get; }
-Gpx.Platform.Windows.Interop.WindowsApiException
-  decl public sealed class : System.Exception
-  ctor public WindowsApiException(string operation, int hresult)
-  property public int HResult32 { get; }
-  property public string Operation { get; }
-Gpx.Platform.Windows.Rendering.SoftwareGdiRenderer
-  decl public sealed class : Gpx.IRenderer, System.IDisposable
-  ctor public SoftwareGdiRenderer(nint hwnd, string reason)
-  method public Gpx.RgbaImage Capture()
-  method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void Present()
-  method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
-  property public Gpx.IPlatformAtlas Atlas { get; }
-  property public Gpx.RendererInfo Info { get; }
-Gpx.Platform.Windows.Rendering.WindowsPresentFacts
-  decl public readonly struct : System.IEquatable<Gpx.Platform.Windows.Rendering.WindowsPresentFacts>
-  ctor public WindowsPresentFacts(bool WindowAlive, bool WindowStationVisible, int? SessionConnectState, string ForcedBlock)
-  method public bool Equals(Gpx.Platform.Windows.Rendering.WindowsPresentFacts other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Windows.Rendering.WindowsPresentFacts left, Gpx.Platform.Windows.Rendering.WindowsPresentFacts right)
-  method public static bool op_Inequality(Gpx.Platform.Windows.Rendering.WindowsPresentFacts left, Gpx.Platform.Windows.Rendering.WindowsPresentFacts right)
-  method public void Deconstruct(out bool WindowAlive, out bool WindowStationVisible, out int? SessionConnectState, out string ForcedBlock)
-  property public bool WindowAlive { get; init; }
-  property public bool WindowStationVisible { get; init; }
-  property public int? SessionConnectState { get; init; }
-  property public string ForcedBlock { get; init; }
-Gpx.Platform.Windows.Rendering.WindowsPresentGate
-  decl public sealed class
-  ctor public WindowsPresentGate(System.Func<Gpx.Platform.Windows.Rendering.WindowsPresentFacts> facts, System.Func<string> recoveryProbe = default, System.Func<long> clockMs = default)
-  field public const string ForceBlockVariable = "GPX_WINDOWS_FORCE_PRESENT_BLOCK"
-  method public static Gpx.Platform.Windows.Rendering.WindowsPresentGate ForWindow(nint hwnd)
-  method public static string ConnectStateName(int state)
-  method public static string Decide(Gpx.Platform.Windows.Rendering.WindowsPresentFacts f)
-  method public static string ForcedBlockFromEnvironment()
-  method public string Check()
-  property public long Blocks { get; }
-  property public long ProbeRuns { get; }
-  property public long Reopens { get; }
-  property public string Reason { get; }
 Gpx.Platform.Windows.Testing.WindowsWindowSimulation
   decl public static class
   method public static void SimulateClick(this Gpx.Platform.Windows.WindowsWindow window, Gpx.Point logical)
@@ -137,8 +95,6 @@ Gpx.Platform.Windows.WindowsWindow
   method public Gpx.RgbaImage CaptureFrame()
   method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
   method public System.ValueTuple<int, int> ClientOriginOnScreen()
-  method public nint SendMessage(uint msg, nuint wParam, nint lParam)
-  method public static nint MakeLParam(int x, int y)
   method public void Activate()
   method public void Close()
   method public void Dispose()
@@ -163,7 +119,6 @@ Gpx.Platform.Windows.WindowsWindow
   property public Gpx.IntSize DevicePixelSize { get; }
   property public Gpx.Modifiers Modifiers { get; }
   property public Gpx.Platform.Windows.Accessibility.WindowsAccessibility UiAutomation { get; }
-  property public Gpx.Platform.Windows.Rendering.WindowsPresentGate PresentGate { get; }
   property public Gpx.PlatformSurface Surface { get; }
   property public Gpx.Point MousePosition { get; }
   property public Gpx.RendererInfo RendererInfo { get; }
@@ -184,10 +139,7 @@ Gpx.Platform.Windows.WindowsWindow
   property public double LastDrawMs { get; }
   property public float ScaleFactor { get; }
   property public int AppIdResult { get; }
-  property public int ImeUpdateCount { get; }
-  property public int KeyDownCount { get; }
   property public int RendererSwitches { get; }
-  property public int TextInsertCount { get; }
   property public long DrawCount { get; }
   property public nint Hwnd { get; }
   property public static string PromptSupport { get; }

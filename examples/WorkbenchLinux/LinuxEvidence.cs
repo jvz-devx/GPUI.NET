@@ -70,11 +70,6 @@ sealed class LinuxEvidence
     {
         if (!Enabled) return;
         Fact("platform", p.Name);
-        if (p.Name == "linux-x11")
-        {
-            Fact("x_server_vendor", Xlib.Vendor(p.Display));
-            Fact("x_vendor_release", Xlib.XVendorRelease(p.Display).ToString());
-        }
         Fact("pointer_backend", p.PointerBackend);
         Fact("scale_factor", p.ScaleFactor.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Fact("text_shaping_hint", Environment.GetEnvironmentVariable("GPX_HARFBUZZ_LIB") is { Length: > 0 } ? "GPX_HARFBUZZ_LIB set" : "default (HarfBuzz only if libharfbuzz.so.0 loads)");
@@ -144,6 +139,12 @@ sealed class LinuxEvidence
         IntSize DevicePixels() => LinuxWindowDiagnostics.GetFrameMetrics(native).DevicePixelSize;
         for (int i = 0; i < 40 && DrawCount() == 0; i++) await Frames(w, 1);
         await Frames(w, 3);
+
+        if (native.Surface is { Kind: SurfaceKind.XlibWindow, Handle0: var display })
+        {
+            ev.Fact("x_server_vendor", Xlib.Vendor(display));
+            ev.Fact("x_vendor_release", Xlib.XVendorRelease(display).ToString());
+        }
 
         // 1. renderer + driver
         var ri = native.RendererInfo;

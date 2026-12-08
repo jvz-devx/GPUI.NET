@@ -9,11 +9,11 @@ using Gpx.Platform.Linux.Interop;
 namespace Gpx.Platform.Linux;
 
 /// <summary>A display with the X11/RandR facts behind it (PlatformDisplay + screen index, monitor name, physical size).</summary>
-public sealed record X11DisplayInfo(PlatformDisplay Display, int Screen, string Name, int WidthMm, int HeightMm, IntBounds DeviceBounds, float RandRScale, string Source);
+internal sealed record X11DisplayInfo(PlatformDisplay Display, int Screen, string Name, int WidthMm, int HeightMm, IntBounds DeviceBounds, float RandRScale, string Source);
 
 /// <summary>RandR display enumeration and the upstream DPI → scale rule.</summary>
 [SupportedOSPlatform("linux")]
-public static unsafe class X11Displays
+internal static unsafe class X11Displays
 {
     /// <summary>Upstream's rule: pixels per mm → factor of 96 dpi, rounded to 1/12 steps, at least 1; implausible values (&gt; 20) give 1.
     /// Returns null when the physical size is unknown (0 mm).</summary>

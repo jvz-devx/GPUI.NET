@@ -5,7 +5,7 @@
 namespace Gpx.Platform.Linux.Input.Ime;
 
 /// <summary>Which input-method path the X11 backend uses (environment variable GPX_LINUX_IME).</summary>
-public enum LinuxImeMode
+internal enum LinuxImeMode
 {
     /// <summary>Default: XIM when an XIM server is running (as upstream), else IBus over D-Bus when reachable, else none.</summary>
     Auto,
@@ -18,7 +18,7 @@ public enum LinuxImeMode
 }
 
 /// <summary>Parsing of GPX_LINUX_IME.</summary>
-public static class LinuxImeModes
+internal static class LinuxImeModes
 {
     /// <summary>Environment variable that selects the input-method path.</summary>
     public const string EnvironmentVariable = "GPX_LINUX_IME";

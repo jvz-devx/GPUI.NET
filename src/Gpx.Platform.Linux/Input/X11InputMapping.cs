@@ -5,7 +5,7 @@
 namespace Gpx.Platform.Linux.Input;
 
 /// <summary>Keysym/modifier/button translation shared by the X11 backend and its tests.</summary>
-public static class X11InputMapping
+internal static class X11InputMapping
 {
     /// <summary>X11 modifier state bits (X.h).</summary>
     public const uint ShiftMask = 1, LockMask = 2, ControlMask = 4, Mod1Mask = 8, Mod4Mask = 64;
@@ -128,7 +128,7 @@ public static class X11InputMapping
 }
 
 /// <summary>Click counting for button presses (X11 has no click count): same button within the interval and slop counts up.</summary>
-public sealed class ClickCounter
+internal sealed class ClickCounter
 {
     MouseButton? _button;
     long _lastMs = long.MinValue / 2;

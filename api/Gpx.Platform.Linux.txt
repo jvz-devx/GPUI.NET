@@ -1,64 +1,6 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Platform.Linux
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Platform.Linux.Input.ClickCounter
-  decl public sealed class
-  ctor public ClickCounter()
-  method public int Register(Gpx.MouseButton button, Gpx.Point p, long nowMs)
-  property public float Slop { get; init; }
-  property public int IntervalMs { get; init; }
-Gpx.Platform.Linux.Input.Ime.LinuxImeMode
-  decl public enum : int
-  value Auto = 0
-  value IBus = 2
-  value Off = 3
-  value Xim = 1
-Gpx.Platform.Linux.Input.Ime.LinuxImeModes
-  decl public static class
-  field public const string EnvironmentVariable = "GPX_LINUX_IME"
-  method public static Gpx.Platform.Linux.Input.Ime.LinuxImeMode Parse(string value, out string warning)
-Gpx.Platform.Linux.Input.ScrollAxis
-  decl public readonly struct : System.IEquatable<Gpx.Platform.Linux.Input.ScrollAxis>
-  ctor public ScrollAxis(int Valuator, double Increment, bool Horizontal)
-  method public bool Equals(Gpx.Platform.Linux.Input.ScrollAxis other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Linux.Input.ScrollAxis left, Gpx.Platform.Linux.Input.ScrollAxis right)
-  method public static bool op_Inequality(Gpx.Platform.Linux.Input.ScrollAxis left, Gpx.Platform.Linux.Input.ScrollAxis right)
-  method public void Deconstruct(out int Valuator, out double Increment, out bool Horizontal)
-  property public bool Horizontal { get; init; }
-  property public double Increment { get; init; }
-  property public int Valuator { get; init; }
-Gpx.Platform.Linux.Input.X11InputMapping
-  decl public static class
-  field public const uint ControlMask = 4
-  field public const uint LockMask = 2
-  field public const uint Mod1Mask = 8
-  field public const uint Mod4Mask = 64
-  field public const uint ShiftMask = 1
-  method public static Gpx.Modifiers Apply(Gpx.Modifiers before, uint keysym, bool pressed)
-  method public static Gpx.Modifiers ModifiersFromState(uint state)
-  method public static Gpx.MouseButton? Button(uint xButton)
-  method public static Gpx.MouseButton? PressedButton(uint state)
-  method public static Gpx.Point? WheelLines(uint xButton)
-  method public static float? ScaleFromEnvironment(string value)
-  method public static float? ScaleFromResources(string resources)
-  method public static string KeyChar(string typed, Gpx.Modifiers m)
-  method public static string KeyName(uint keysym, uint levelZeroKeysym, uint levelZeroChar)
-  method public static string ModifierOf(uint keysym)
-Gpx.Platform.Linux.Input.X11ScrollValuators
-  decl public sealed class
-  ctor public X11ScrollValuators()
-  field public const float LinesPerIncrement = 1
-  method public Gpx.Point? Delta(int sourceId, System.ReadOnlySpan<byte> mask, System.ReadOnlySpan<double> values)
-  method public static bool MaskBit(System.ReadOnlySpan<byte> mask, int n)
-  method public static int PackedIndex(System.ReadOnlySpan<byte> mask, int n)
-  method public void Reset(int deviceId)
-  method public void ResetAll()
-  method public void SetDevice(int deviceId, System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Input.ScrollAxis> axes)
-  method public void SetDevices(System.Collections.Generic.IEnumerable<System.ValueTuple<int, System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Input.ScrollAxis>>> devices)
-  property public System.Collections.Generic.IReadOnlyCollection<int> Devices { get; }
 Gpx.Platform.Linux.LinuxDispatcher
   decl public sealed class : Gpx.IPlatformDispatcher, System.IDisposable
   method public void DispatchAfter(System.TimeSpan delay, System.Action action)
@@ -69,14 +11,12 @@ Gpx.Platform.Linux.LinuxDispatcher
 Gpx.Platform.Linux.LinuxEnvironment
   decl public static class
   method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> extra = default)
-  method public static string Q(string s)
   property public static string BuildKind { get; }
 Gpx.Platform.Linux.LinuxPlatform
   decl public sealed class : Gpx.IPlatform, System.IDisposable
   ctor public LinuxPlatform(string displayName = null)
   method public Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
   method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
-  method public Gpx.Platform.Linux.X11Window OpenX11Window(Gpx.WindowOptions options)
   method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
   method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
   method public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> DesktopFacts()
@@ -96,7 +36,6 @@ Gpx.Platform.Linux.LinuxPlatform
   method public void OnReopen(System.Action callback)
   method public void PumpEvents()
   method public void Quit()
-  method public void RefreshInputDevices()
   method public void Run(System.Action onFinishLaunching)
   method public void SetCursorStyle(Gpx.CursorStyle style)
   method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
@@ -106,24 +45,13 @@ Gpx.Platform.Linux.LinuxPlatform
   property public Gpx.IPlatformDispatcher Dispatcher { get; }
   property public Gpx.IPlatformTextSystem TextSystem { get; }
   property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
-  property public Gpx.Platform.Linux.Input.Ime.LinuxImeMode InputMethodMode { get; }
-  property public Gpx.Platform.Linux.X11Window LastOpenedWindow { get; }
-  property public Gpx.Platform.Linux.XcursorSettings CursorSettings { get; }
   property public Gpx.WindowAppearance Appearance { get; }
   property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.X11DisplayInfo> DisplayInfos { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.X11Window> OpenX11Windows { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.XInputDevice> InputDevices { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> Menus { get; }
-  property public bool DetectableAutoRepeat { get; }
   property public double FrameIntervalMs { get; }
   property public float ScaleFactor { get; }
   property public int OpenPortalDialogs { get; }
-  property public int Screen { get; }
-  property public nint Display { get; }
-  property public nint Root { get; }
-  property public static System.ValueTuple<int, int, int> XErrors { get; }
   property public string AccessibilityState { get; }
   property public string AppearanceSource { get; }
   property public string DisplayName { get; }
@@ -135,7 +63,6 @@ Gpx.Platform.Linux.LinuxPlatform
   property public string ScaleSource { get; }
   property public string SessionBusError { get; }
   property public string SessionBusName { get; }
-  property public string XInput2UnavailableReason { get; }
   property public uint? ColorScheme { get; }
 Gpx.Platform.Linux.LinuxWindowDiagnostics
   decl public static class
@@ -145,76 +72,6 @@ Gpx.Platform.Linux.LinuxWindowDiagnostics
 Gpx.Platform.Linux.PortalNotFoundException
   decl public sealed class : System.Exception
   ctor public PortalNotFoundException(string message, System.Exception inner = default)
-Gpx.Platform.Linux.Rendering.X11SoftwareRenderer
-  decl public sealed class : Gpx.IRenderer, System.IDisposable
-  ctor public X11SoftwareRenderer(nint display, nint window, int screen, string reason)
-  method public Gpx.RgbaImage Capture()
-  method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void Present()
-  method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
-  property public Gpx.IPlatformAtlas Atlas { get; }
-  property public Gpx.RendererInfo Info { get; }
-Gpx.Platform.Linux.Text.BidiClass
-  decl public enum : byte
-  value AL = 2
-  value AN = 6
-  value B = 10
-  value BN = 9
-  value CS = 7
-  value EN = 3
-  value ES = 4
-  value ET = 5
-  value FSI = 21
-  value L = 0
-  value LRE = 14
-  value LRI = 19
-  value LRO = 15
-  value NSM = 8
-  value ON = 13
-  value PDF = 18
-  value PDI = 22
-  value R = 1
-  value RLE = 16
-  value RLI = 20
-  value RLO = 17
-  value S = 11
-  value WS = 12
-Gpx.Platform.Linux.Text.BidiCluster
-  decl public readonly struct : System.IEquatable<Gpx.Platform.Linux.Text.BidiCluster>
-  ctor public BidiCluster(int Start, int End, float X0, float X1, bool Rtl)
-  method public bool Equals(Gpx.Platform.Linux.Text.BidiCluster other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Linux.Text.BidiCluster left, Gpx.Platform.Linux.Text.BidiCluster right)
-  method public static bool op_Inequality(Gpx.Platform.Linux.Text.BidiCluster left, Gpx.Platform.Linux.Text.BidiCluster right)
-  method public void Deconstruct(out int Start, out int End, out float X0, out float X1, out bool Rtl)
-  property public bool Rtl { get; init; }
-  property public float X0 { get; init; }
-  property public float X1 { get; init; }
-  property public int End { get; init; }
-  property public int Start { get; init; }
-Gpx.Platform.Linux.Text.BidiLine
-  decl public sealed class
-  method public float XForIndex(int index)
-  method public int ClosestIndexForX(float x)
-  method public int? IndexForX(float x)
-  method public int[] VisualClusterStarts()
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Text.BidiCluster> Clusters { get; }
-  property public byte[] Levels { get; }
-  property public float Width { get; }
-  property public int ParagraphLevel { get; }
-  property public string Text { get; }
-Gpx.Platform.Linux.Text.BidiParagraph
-  decl public sealed class
-  method public System.Collections.Generic.IReadOnlyList<System.ValueTuple<int, int, int>> LevelRuns()
-  method public int[] VisualOrder()
-  method public string VisualString()
-  property public bool IsPureLtr { get; }
-  property public byte[] Levels { get; }
-  property public int ParagraphLevel { get; }
-  property public string Text { get; }
 Gpx.Platform.Linux.Text.LinuxTextSystem
   decl public sealed class : Gpx.IPlatformTextSystem, System.IDisposable
   ctor public LinuxTextSystem()
@@ -227,63 +84,11 @@ Gpx.Platform.Linux.Text.LinuxTextSystem
   method public System.ValueTuple<string, string, string, bool, bool> Describe(Gpx.FontId id)
   method public byte[] RasterizeGlyph(ref Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
-  method public static Gpx.Platform.Linux.Text.BidiLine GetBidiLine(Gpx.LineLayout layout)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
   method public void Dispose()
   property public string HarfBuzzUnavailableReason { get; }
   property public string ShapingEngine { get; }
   property public string Versions { get; }
-Gpx.Platform.Linux.Text.UnicodeBidi
-  decl public static class
-  method public static Gpx.Platform.Linux.Text.BidiClass ClassOf(int cp)
-  method public static Gpx.Platform.Linux.Text.BidiParagraph Resolve(string text, int? paragraphLevel = null)
-  method public static bool MayNeedBidi(string text)
-  method public static int CodePointAt(string s, int i)
-  method public static int Mirror(int cp)
-  method public static int[] ReorderByLevels(System.ReadOnlySpan<int> levels)
-Gpx.Platform.Linux.UriList
-  decl public static class
-  method public static System.Collections.Generic.List<string> ParsePaths(string uriList)
-  method public static string Build(System.Collections.Generic.IEnumerable<string> paths)
-Gpx.Platform.Linux.X11DisplayInfo
-  decl public sealed class : System.IEquatable<Gpx.Platform.Linux.X11DisplayInfo>
-  ctor public X11DisplayInfo(Gpx.PlatformDisplay Display, int Screen, string Name, int WidthMm, int HeightMm, Gpx.IntBounds DeviceBounds, float RandRScale, string Source)
-  method public bool Equals(Gpx.Platform.Linux.X11DisplayInfo other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Linux.X11DisplayInfo left, Gpx.Platform.Linux.X11DisplayInfo right)
-  method public static bool op_Inequality(Gpx.Platform.Linux.X11DisplayInfo left, Gpx.Platform.Linux.X11DisplayInfo right)
-  method public void Deconstruct(out Gpx.PlatformDisplay Display, out int Screen, out string Name, out int WidthMm, out int HeightMm, out Gpx.IntBounds DeviceBounds, out float RandRScale, out string Source)
-  property public Gpx.IntBounds DeviceBounds { get; init; }
-  property public Gpx.PlatformDisplay Display { get; init; }
-  property public float RandRScale { get; init; }
-  property public int HeightMm { get; init; }
-  property public int Screen { get; init; }
-  property public int WidthMm { get; init; }
-  property public string Name { get; init; }
-  property public string Source { get; init; }
-Gpx.Platform.Linux.X11Displays
-  decl public static class
-  method public static System.Collections.Generic.List<Gpx.Platform.Linux.X11DisplayInfo> Query(nint display, int defaultScreen, float platformScale)
-  method public static System.ValueTuple<int, int>? RandRVersion(nint display)
-  method public static float? DpiFactor(int widthPx, int heightPx, int widthMm, int heightMm)
-Gpx.Platform.Linux.X11DragSource
-  decl public sealed class : System.IDisposable
-  ctor public X11DragSource(Gpx.Platform.Linux.X11Window owner, System.Collections.Generic.IReadOnlyList<string> paths)
-  method public bool Drop()
-  method public void Cancel()
-  method public void Dispose()
-  method public void FollowPointer()
-  method public void MoveToRoot(int rootX, int rootY)
-  property public System.Collections.Generic.IReadOnlyList<string> Paths { get; }
-  property public bool Accepted { get; }
-  property public bool Finished { get; }
-  property public bool FinishedAccepted { get; }
-  property public int SelectionRequests { get; }
-  property public int StatusCount { get; }
-  property public int TargetVersion { get; }
-  property public nint Target { get; }
 Gpx.Platform.Linux.X11Window
   decl public sealed class : Gpx.IPlatformWindow, System.IDisposable
   method public Gpx.RgbaImage CaptureFrame()
@@ -302,7 +107,6 @@ Gpx.Platform.Linux.X11Window
   method public void Zoom()
   property public Gpx.Bounds ScreenBounds { get; }
   property public Gpx.IPlatformAtlas SpriteAtlas { get; }
-  property public Gpx.IPlatformInputHandler InputHandler { get; }
   property public Gpx.IRenderer Renderer { get; }
   property public Gpx.ISurfaceHost SurfaceHost { get; }
   property public Gpx.IntSize DevicePixelSize { get; }
@@ -317,7 +121,6 @@ Gpx.Platform.Linux.X11Window
   property public System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
   property public System.Action<Gpx.Size, float> OnResize { get; set; }
   property public System.Action<bool> OnActiveStatusChange { get; set; }
-  property public System.Collections.Generic.Dictionary<string, int> EventCounts { get; }
   property public System.DateTime? FirstDrawAt { get; }
   property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
   property public System.Func<bool> OnShouldClose { get; set; }
@@ -334,45 +137,3 @@ Gpx.Platform.Linux.X11Window
   property public string RendererName { get; }
   property public string Title { get; }
   property public uint DisplayId { get; }
-Gpx.Platform.Linux.XInputDevice
-  decl public sealed class : System.IEquatable<Gpx.Platform.Linux.XInputDevice>
-  ctor public XInputDevice(int Id, string Name, int Use, int Attachment, bool Enabled, int Valuators, System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Input.ScrollAxis> ScrollAxes)
-  method public bool Equals(Gpx.Platform.Linux.XInputDevice other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Linux.XInputDevice left, Gpx.Platform.Linux.XInputDevice right)
-  method public static bool op_Inequality(Gpx.Platform.Linux.XInputDevice left, Gpx.Platform.Linux.XInputDevice right)
-  method public void Deconstruct(out int Id, out string Name, out int Use, out int Attachment, out bool Enabled, out int Valuators, out System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Input.ScrollAxis> ScrollAxes)
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Platform.Linux.Input.ScrollAxis> ScrollAxes { get; init; }
-  property public bool Enabled { get; init; }
-  property public int Attachment { get; init; }
-  property public int Id { get; init; }
-  property public int Use { get; init; }
-  property public int Valuators { get; init; }
-  property public string Name { get; init; }
-  property public string UseName { get; }
-Gpx.Platform.Linux.XcursorSettings
-  decl public sealed class : System.IEquatable<Gpx.Platform.Linux.XcursorSettings>
-  ctor public XcursorSettings(string Theme, int Size, string ThemeSource, string SizeSource)
-  method public bool Equals(Gpx.Platform.Linux.XcursorSettings other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Linux.XcursorSettings left, Gpx.Platform.Linux.XcursorSettings right)
-  method public static bool op_Inequality(Gpx.Platform.Linux.XcursorSettings left, Gpx.Platform.Linux.XcursorSettings right)
-  method public void Deconstruct(out string Theme, out int Size, out string ThemeSource, out string SizeSource)
-  property public int Size { get; init; }
-  property public string SizeSource { get; init; }
-  property public string Theme { get; init; }
-  property public string ThemeSource { get; init; }
-Gpx.Platform.Linux.XcursorTheme
-  decl public static class
-  field public const string DefaultName = "left_ptr"
-  method public static Gpx.Platform.Linux.XcursorSettings Resolve(System.Func<string, string> env, string resources, int screenWidthPx, int screenHeightPx)
-  method public static System.Collections.Generic.IReadOnlyList<string> Inherits(string theme, System.Collections.Generic.IReadOnlyList<string> dirs, System.Func<string, string> readText)
-  method public static System.Collections.Generic.IReadOnlyList<string> Names(Gpx.CursorStyle style)
-  method public static System.Collections.Generic.IReadOnlyList<string> SearchPath(System.Func<string, string> env)
-  method public static string FindCursorFile(string theme, string name, System.Collections.Generic.IReadOnlyList<string> dirs, System.Func<string, bool> exists, System.Func<string, string> readText)
-  method public static string Resource(string db, string name)
-  method public static uint CoreShape(Gpx.CursorStyle style)

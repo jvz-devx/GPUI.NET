@@ -73,7 +73,7 @@ public static class LinuxEnvironment
     }
 
     /// <summary>JSON string literal.</summary>
-    public static string Q(string s)
+    internal static string Q(string s)
     {
         var sb = new StringBuilder("\"");
         foreach (var c in s)

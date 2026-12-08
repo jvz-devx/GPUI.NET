@@ -26,7 +26,7 @@ internal sealed class XdndAtoms
 }
 
 /// <summary>text/uri-list helpers (RFC 2483): CRLF-separated URIs, '#' comment lines; only file: URIs become paths.</summary>
-public static class UriList
+internal static class UriList
 {
     /// <summary>Local paths of the file: URIs in a text/uri-list (percent-decoded; other schemes are skipped).</summary>
     public static List<string> ParsePaths(string uriList)
@@ -169,7 +169,7 @@ internal sealed unsafe class X11DropTarget(X11Window window)
 /// tracks the XdndAware window under a root position and drives Enter/Position/Leave/Drop. Positions come from the caller
 /// (<see cref="MoveToRoot"/>) or from the real pointer (<see cref="FollowPointer"/>). Pump the owner's platform to receive replies.</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class X11DragSource : IDisposable
+internal sealed unsafe class X11DragSource : IDisposable
 {
     readonly X11Window _owner;
     readonly byte[] _uriList;

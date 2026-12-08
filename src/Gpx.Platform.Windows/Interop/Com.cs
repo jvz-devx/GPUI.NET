@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 namespace Gpx.Platform.Windows.Interop;
 
 /// <summary>A failed Windows API call (HRESULT or Win32 error).</summary>
-public sealed class WindowsApiException(string operation, int hresult)
+internal sealed class WindowsApiException(string operation, int hresult)
     : Exception($"{operation} failed: HRESULT 0x{hresult:X8}")
 {
     /// <summary>Name of the API call that failed, e.g. "CreateWindowExW".</summary>

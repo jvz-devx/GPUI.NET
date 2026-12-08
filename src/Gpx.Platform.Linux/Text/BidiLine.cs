@@ -9,10 +9,10 @@ using System.Globalization;
 namespace Gpx.Platform.Linux.Text;
 
 /// <summary>One shaped cluster: UTF-16 range [Start, End), horizontal extent [X0, X1) in logical px, and direction.</summary>
-public readonly record struct BidiCluster(int Start, int End, float X0, float X1, bool Rtl);
+internal readonly record struct BidiCluster(int Start, int End, float X0, float X1, bool Rtl);
 
 /// <summary>Bidi-aware caret and hit-test mapping for a line laid out by <see cref="LinuxTextSystem.LayoutLine"/>.</summary>
-public sealed class BidiLine
+internal sealed class BidiLine
 {
     readonly BidiCluster[] _clusters;   // logical order (by Start)
     readonly int[] _visual;             // cluster indices sorted by X0

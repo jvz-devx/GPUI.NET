@@ -11,7 +11,7 @@ using System.Globalization;
 namespace Gpx.Platform.Linux.Text;
 
 /// <summary>UAX #9 Bidi_Class values (subset of meaning: explicit formatting classes are recognised but resolved like BN).</summary>
-public enum BidiClass : byte
+internal enum BidiClass : byte
 {
     /// <summary>Strong left-to-right (Latin, most scripts).</summary>
     L,
@@ -62,7 +62,7 @@ public enum BidiClass : byte
 }
 
 /// <summary>Resolved bidi levels for one line of text (one paragraph). Levels are per UTF-16 code unit.</summary>
-public sealed class BidiParagraph
+internal sealed class BidiParagraph
 {
     internal BidiParagraph(string text, int paragraphLevel, byte[] levels) { Text = text; ParagraphLevel = paragraphLevel; Levels = levels; }
     /// <summary>The text the levels belong to.</summary>
@@ -115,7 +115,7 @@ public sealed class BidiParagraph
 }
 
 /// <summary>Entry points of the bidi subset (see the file header for what is and is not covered).</summary>
-public static class UnicodeBidi
+internal static class UnicodeBidi
 {
     /// <summary>The code point starting at UTF-16 index i (lone surrogates read as U+FFFD).</summary>
     public static int CodePointAt(string s, int i) =>

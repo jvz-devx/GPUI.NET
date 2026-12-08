@@ -12,10 +12,10 @@ using Gpx.Platform.Linux.Interop;
 namespace Gpx.Platform.Linux;
 
 /// <summary>Resolved Xcursor theme and size, with where each came from.</summary>
-public sealed record XcursorSettings(string Theme, int Size, string ThemeSource, string SizeSource);
+internal sealed record XcursorSettings(string Theme, int Size, string ThemeSource, string SizeSource);
 
 /// <summary>Pure (OS-independent) cursor theme rules: settings resolution, theme directory search, names per style, core fallback.</summary>
-public static class XcursorTheme
+internal static class XcursorTheme
 {
     /// <summary>Name upstream falls back to for the default arrow.</summary>
     public const string DefaultName = "left_ptr";

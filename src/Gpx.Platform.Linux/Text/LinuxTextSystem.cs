@@ -422,7 +422,7 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LineLayout, BidiLine> s_bidiLines = new();
 
     /// <summary>Bidi-aware caret/hit-test map of a line returned by <see cref="LayoutLine"/> (null for layouts from elsewhere).</summary>
-    public static BidiLine? GetBidiLine(LineLayout layout) => s_bidiLines.TryGetValue(layout, out var b) ? b : null;
+    internal static BidiLine? GetBidiLine(LineLayout layout) => s_bidiLines.TryGetValue(layout, out var b) ? b : null;
 
     /// <summary>A shaped segment (one font, one bidi level): glyphs relative to the segment origin, in visual order.</summary>
     sealed record Piece(int Font, int Level, List<ShapedGlyph> Glyphs, float Width, List<BidiCluster> Clusters);

@@ -176,3 +176,8 @@ addition for review.
 - Use `cx.Spawn(async (weak, app) => ...)` for entity-scoped work, or explicitly call `((App)cx).Spawn(async app => ...)` for app-scoped work. Typed window updates receive `(view, window, cx)`; cast to `AnyWindowHandle` to update without a typed view.
 - Headless tests throw the first Spawn fault at the next pump. Set `TestAppContext.FailOnSpawnFault = false` before starting work whose fault the test explicitly handles or inspects.
 - On entity release or app quit, pending Gpx timer and `BackgroundExecutor.Run` awaits throw `OperationCanceledException` inside the Spawn so `finally` and `using` cleanup can run. In retry loops, check `SpawnToken` before retrying instead of swallowing cancellation in a catch-all handler.
+
+## R7 Platform Migration
+
+- On Linux, replace `OpenX11Window` and `LastOpenedWindow` with `OpenWindow` and `LastOpenedPlatformWindow`. Use `Displays` instead of `DisplayInfos`, and `InputMethod` for IME diagnostics. The X11 input, cursor, drag-and-drop, bidi and renderer helpers are internal. For native renderer interop, read `IPlatformWindow.Surface`; its Xlib variant carries the display and window handles.
+- The Windows GDI renderer, present gate and input counters are internal. Use `RendererPreference.Software` to select software rendering and `RendererInfo` to inspect the result. Raw `SendMessage` and `MakeLParam` are internal. For synthetic keys or pointer input, use `WindowsWindowSimulation` from `Gpx.Platform.Windows.Testing`.

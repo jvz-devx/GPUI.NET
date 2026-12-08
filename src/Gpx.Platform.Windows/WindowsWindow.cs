@@ -115,7 +115,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     }
 
     /// <summary>The present gate handed to the wgpu renderer (null on software-gdi from the start).</summary>
-    public WindowsPresentGate? PresentGate { get; private set; }
+    internal WindowsPresentGate? PresentGate { get; private set; }
     DesktopRendererRequest _rendererChoice = new("auto");
     bool _inDraw;
 

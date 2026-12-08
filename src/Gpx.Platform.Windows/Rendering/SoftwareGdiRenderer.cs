@@ -11,7 +11,7 @@ namespace Gpx.Platform.Windows.Rendering;
 /// scene into memory and GDI StretchDIBits copies it to the window. Always reports itself as software (<see cref="RendererInfo"/>
 /// IsSoftware = true, backend "None"). Created by the window; apps do not construct it.</summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class SoftwareGdiRenderer : IRenderer
+internal sealed unsafe class SoftwareGdiRenderer : IRenderer
 {
     readonly nint _hwnd;
     readonly SoftwareAtlas _atlas = new();

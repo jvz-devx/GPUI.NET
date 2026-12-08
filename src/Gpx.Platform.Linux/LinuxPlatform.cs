@@ -62,27 +62,27 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     public static Gpx.Application Application() => Gpx.Application.New(new LinuxPlatform());
 
     /// <summary>The Xlib Display* (also the wgpu XlibWindow surface's Handle0). Zero on Wayland.</summary>
-    public nint Display => _x11?.Display ?? 0;
+    internal nint Display => _x11?.Display ?? 0;
     /// <summary>The connected X display name, or the value of WAYLAND_DISPLAY (empty if unset) on Wayland.</summary>
     public string DisplayName => _backend.DisplayName;
     /// <summary>Default X screen number of the display (XDefaultScreen). Zero on Wayland.</summary>
-    public int Screen => _x11?.Screen ?? 0;
+    internal int Screen => _x11?.Screen ?? 0;
     /// <summary>Root window of <see cref="Screen"/> (XID). Zero on Wayland.</summary>
-    public nint Root => _x11?.Root ?? 0;
+    internal nint Root => _x11?.Root ?? 0;
     /// <summary>Why XInput 2 is not used. Null if XInput 2 is active or this is a Wayland session.</summary>
-    public string? XInput2UnavailableReason => _x11?.XInput2UnavailableReason;
+    internal string? XInput2UnavailableReason => _x11?.XInput2UnavailableReason;
     /// <summary>Pointer event path: "xinput2 &lt;major&gt;.&lt;minor&gt;", "core" or "wl_pointer".</summary>
     public string PointerBackend => _backend.PointerBackend;
     /// <summary>Input devices reported by XIQueryDevice. Empty without XInput 2 and on Wayland.</summary>
-    public IReadOnlyList<XInputDevice> InputDevices => _x11?.XInput2?.Devices ?? [];
+    internal IReadOnlyList<XInputDevice> InputDevices => _x11?.XInput2?.Devices ?? [];
     /// <summary>Re-reads the XInput device list. Does nothing without XInput 2 or on Wayland.</summary>
-    public void RefreshInputDevices() => _x11?.XInput2?.RefreshDevices();
+    internal void RefreshInputDevices() => _x11?.XInput2?.RefreshDevices();
     /// <summary>Displays with X11/RandR details, primary first. Empty on Wayland; use <see cref="Displays"/> for either backend.</summary>
-    public IReadOnlyList<X11DisplayInfo> DisplayInfos => _x11?.DisplayInfos ?? [];
+    internal IReadOnlyList<X11DisplayInfo> DisplayInfos => _x11?.DisplayInfos ?? [];
     /// <summary>Connected displays reported by X11 or the Wayland compositor, primary first.</summary>
     public IReadOnlyList<PlatformDisplay> Displays => _backend.Displays;
     /// <summary>Whether the X11 server honors detectable auto-repeat. Always false on Wayland.</summary>
-    public bool DetectableAutoRepeat => _x11?.DetectableAutoRepeat ?? false;
+    internal bool DetectableAutoRepeat => _x11?.DetectableAutoRepeat ?? false;
     /// <summary>Device pixels per logical pixel at connection time.</summary>
     public float ScaleFactor => _backend.ScaleFactor;
     /// <summary>Where <see cref="ScaleFactor"/> came from: "GPX_X11_SCALE_FACTOR", "Xft.dpi", "randr", "default" or "wl_output".</summary>
@@ -98,7 +98,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Set by the core to receive menu actions. There is no native menu bar, so this platform never calls it.</summary>
     public Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Process-wide X protocol errors seen so far, regardless of which backend this platform uses.</summary>
-    public static (int Count, int LastCode, int LastRequest) XErrors => X11Backend.XErrors;
+    internal static (int Count, int LastCode, int LastRequest) XErrors => X11Backend.XErrors;
 
     /// <summary>Runs the UI loop on the calling thread (must be the thread that created the platform): calls onFinishLaunching, then polls the display
     /// connection and the wakeup fd, translating X events and delivering frames until <see cref="Quit"/>; then runs the OnQuit callbacks.</summary>
@@ -165,14 +165,14 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         throw new InvalidOperationException("LinuxPlatform was not initialized.");
     }
     /// <summary>The X11 window most recently opened through <see cref="OpenWindow"/>. Null on Wayland.</summary>
-    public X11Window? LastOpenedWindow => _x11?.LastOpenedWindow;
+    internal X11Window? LastOpenedWindow => _x11?.LastOpenedWindow;
     /// <summary>The most recently opened native window on this backend, for renderer readback and diagnostics.</summary>
     public IPlatformWindow? LastOpenedPlatformWindow => _backend.LastOpenedPlatformWindow;
     /// <summary>Open X11 windows of this platform. Empty on Wayland.</summary>
-    public IReadOnlyList<X11Window> OpenX11Windows => _x11 is { } backend ? [.. backend.Windows.Values] : [];
+    internal IReadOnlyList<X11Window> OpenX11Windows => _x11 is { } backend ? [.. backend.Windows.Values] : [];
     /// <summary>Opens an X11 window and returns the concrete type (tests, diagnostics).</summary>
     /// <exception cref="InvalidOperationException">The active backend is Wayland. Use <see cref="OpenWindow"/> instead.</exception>
-    public X11Window OpenX11Window(WindowOptions options) => _x11?.OpenX11Window(options)
+    internal X11Window OpenX11Window(WindowOptions options) => _x11?.OpenX11Window(options)
         ?? throw new InvalidOperationException("OpenX11Window requires GPX_LINUX_BACKEND=x11. Use OpenWindow on Wayland.");
     /// <summary>Adds a callback that runs on the UI thread when the run loop ends after <see cref="Quit"/>.</summary>
     public void OnQuit(Action callback) => _onQuit.Add(callback);
@@ -204,7 +204,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>The cursor style last set with <see cref="SetCursorStyle"/> (Arrow initially).</summary>
     public CursorStyle CursorStyle => _cursor;
     /// <summary>Xcursor theme and size in use, and where they came from. On Wayland, reports the environment defaults.</summary>
-    public XcursorSettings CursorSettings => _backend.CursorSettings;
+    internal XcursorSettings CursorSettings => _backend.CursorSettings;
     /// <summary>Where the cursor style comes from: a theme path, an X11 fallback, or a Wayland cursor protocol.</summary>
     public string CursorSource(CursorStyle style) => _backend.CursorSource(style);
 

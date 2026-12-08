@@ -16,11 +16,11 @@ namespace Gpx.Platform.Windows.Rendering;
 /// <param name="WindowStationVisible">The process's window station is visible (false for OpenSSH, services, session 0).</param>
 /// <param name="SessionConnectState">WTS_CONNECTSTATE_CLASS of this process's session (0 Active … 9 Init), null when unknown.</param>
 /// <param name="ForcedBlock">Non-null when a test or evidence run forces a block (GPX_WINDOWS_FORCE_PRESENT_BLOCK).</param>
-public readonly record struct WindowsPresentFacts(bool WindowAlive, bool WindowStationVisible, int? SessionConnectState, string? ForcedBlock);
+internal readonly record struct WindowsPresentFacts(bool WindowAlive, bool WindowStationVisible, int? SessionConnectState, string? ForcedBlock);
 
 /// <summary>The Windows precondition handed to a gated GPU renderer (<see cref="IPresentGatedRenderer"/>): <see cref="Check"/> returns null
 /// when the surface may be configured and presented now, otherwise why not. Created by <see cref="WindowsWindow"/> for its wgpu renderer.</summary>
-public sealed partial class WindowsPresentGate
+internal sealed partial class WindowsPresentGate
 {
     /// <summary>Environment variable that forces the gate closed while set to "1"/"true" (read on every check; tests and evidence runs).</summary>
     public const string ForceBlockVariable = "GPX_WINDOWS_FORCE_PRESENT_BLOCK";

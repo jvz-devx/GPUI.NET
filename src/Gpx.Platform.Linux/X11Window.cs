@@ -482,7 +482,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// text and commits through it, and the text of an unhandled key press is inserted through it (ReplaceTextInRange).</summary>
     public void SetInputHandler(IPlatformInputHandler? handler) { _inputHandler = handler; _backend.Ime?.InputHandlerChanged(this); }
     /// <summary>The handler set with <see cref="SetInputHandler"/>, or null.</summary>
-    public IPlatformInputHandler? InputHandler => _inputHandler;
+    internal IPlatformInputHandler? InputHandler => _inputHandler;
 
     /// <summary>Called on the UI thread when a requested frame is due, and forced after map, expose and resize.</summary>
     public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
@@ -498,7 +498,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     public Action? OnClose { get; set; }
 
     /// <summary>X events this window translated, by kind (tests assert the real X path delivered them).</summary>
-    public Dictionary<string, int> EventCounts { get; } = new();
+    internal Dictionary<string, int> EventCounts { get; } = new();
     void Count(string k) => EventCounts[k] = EventCounts.TryGetValue(k, out var n) ? n + 1 : 1;
     internal void CountEvent(string k) => Count(k);
     internal DispatchEventResult SendInput(PlatformInput e) => Send(e);

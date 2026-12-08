@@ -15,11 +15,11 @@ public sealed unsafe partial class WindowsWindow
     MouseButton? _pressed;
 
     /// <summary>Counters for diagnostics/tests (synthetic or real input).</summary>
-    public int KeyDownCount { get; private set; }
+    internal int KeyDownCount { get; private set; }
     /// <summary>Number of WM_CHAR texts delivered to the input handler.</summary>
-    public int TextInsertCount { get; private set; }
+    internal int TextInsertCount { get; private set; }
     /// <summary>Number of IME composition updates and commits delivered to the input handler.</summary>
-    public int ImeUpdateCount { get; private set; }
+    internal int ImeUpdateCount { get; private set; }
 
     /// <summary>Test/diagnostic override for the modifier state (null = read the real keyboard with GetKeyState). Lets synthetic
     /// WM_KEYDOWN messages carry ctrl/alt/shift without touching the system keyboard state.</summary>
@@ -254,10 +254,10 @@ public sealed unsafe partial class WindowsWindow
 
     // ---- synthetic input (tests/diagnostics; same path as real messages, no OS permissions needed) -----------------------------
     /// <summary>Sends a Win32 message to this window synchronously (WndProc → translation → OnInput).</summary>
-    public nint SendMessage(uint msg, nuint wParam, nint lParam) => User32.SendMessageW(_hwnd, msg, wParam, lParam);
+    internal nint SendMessage(uint msg, nuint wParam, nint lParam) => User32.SendMessageW(_hwnd, msg, wParam, lParam);
 
     /// <summary>Packs client coordinates (device pixels) into a mouse message LPARAM, as Windows does (low word x, high word y).</summary>
-    public static nint MakeLParam(int x, int y) => (nint)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
+    internal static nint MakeLParam(int x, int y) => (nint)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
 
     /// <summary>Synthetic click at a logical position (WM_LBUTTONDOWN + WM_LBUTTONUP).</summary>
     internal void SimulateClick(Point logical)
