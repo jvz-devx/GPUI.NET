@@ -13,7 +13,7 @@ For backend coverage and limitations, see [platform status](PLATFORMS.md).
 
 ## To do X, write Y
 
-`Counter`, `ActionsTodo`, `CustomElementList` and `Showcase` in the Example column are macOS-only projects. You can read their source on
+`Counter`, `ActionsTodo`, `CustomElementList`, `Showcase`, `Lists`, `Board`, `Canvas`, `Motion`, `Text` and `Workbench` in the Example column target `osx-arm64` by default and only run on macOS. You can read their source on
 Linux. For runnable Linux examples, see [WorkbenchLinux](../examples/WorkbenchLinux), [KitGalleryLinux](../examples/KitGalleryLinux)
 and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests](../examples/CounterTests).
 

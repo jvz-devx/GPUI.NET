@@ -16,7 +16,7 @@ dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/
 
 Give the button and label stable element IDs. `.TabIndex(0)` adds the button to the tab order and lets Space activate it. `.FocusVisible(...)` draws a border when it has keyboard focus. The test reads `Layout.Text` to check what the view laid out for display. `ToHaveText` checks the accessible name or value and could pass even if the label still laid out the old number.
 
-This test finds the button by role and accessible name. To find an element with `ui.GetByTestId("increment")` instead, set `.AccessibilityId("increment")` on it. `.Id("increment")` sets the element's identity for Gpx, not its accessibility identifier. You can set both on the same element.
+This test finds the button by role and accessible name. To find an element with `ui.GetByTestId("increment")` instead, set both `.Id("increment")` (required so the element appears in the accessibility tree) and `.AccessibilityId("increment")` on it. `.Id("increment")` sets the element's identity for Gpx, not its accessibility identifier.
 
 ```sh
 cat > CounterApp/Counter.cs <<'CS'
@@ -142,7 +142,7 @@ The smoke test checks the app's self-test report and frames. Native AOT and both
 
 ## How the Counter view works
 
-[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The `examples/Counter` app uses AppKit and only builds on macOS, but the view builds headlessly on Linux in [`CounterTests`](../examples/CounterTests). The parts you will use in every app:
+[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The `examples/Counter` app uses AppKit, targets `osx-arm64` by default and only runs on macOS, but the view builds headlessly on Linux in [`CounterTests`](../examples/CounterTests). The parts you will use in every app:
 
 ```csharp
 using Gpx;

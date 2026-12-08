@@ -174,7 +174,8 @@ public sealed partial class TestAppContext : IDisposable
         try { App.Core.SyncContext.ThrowSpawnFault(); }
         catch (Exception failure)
         {
-            failure.Data["Gpx.Headless.SpawnFault"] = true;
+            if (!failure.Data.IsReadOnly)
+                failure.Data["Gpx.Headless.SpawnFault"] = true;
             throw;
         }
     }

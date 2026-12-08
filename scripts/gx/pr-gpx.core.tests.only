@@ -130,6 +130,11 @@ disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
 disk-assets/FileAssetSource rejects sibling prefixes and parent traversal for Load and List
 displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
 displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
+drag previews/does not release a preexisting preview from the caller
+drag previews/ends the drag on repaint after the caller has released its preview
+drag previews/keeps drops working when a lazy builder returns a released preview
+drag previews/releases a newly built preview after drop cancel and close
+drag previews/releases the file drag preview on exit submit and close
 elements/canvas gets its bounds in prepaint and paint
 elements/custom element + IRenderOnce component
 elements/element state retained across frames, dropped when not painted
@@ -170,6 +175,7 @@ executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
 executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
 executor-threads/unseeded headless app: background work runs on pool threads, awaits in Spawn resume on the main thread
+focusing a closed window throws before changing focus
 frame invalidation/cached render tracks a scroll offset before its container attaches
 frame invalidation/list scroll invalidates a cached render that reads logical scroll top
 frame invalidation/list scroll invalidates a cached render that reads tail following
@@ -209,6 +215,8 @@ frames/software raster readback of a quad
 frames/text layouts reused across frames (cache hits)
 frames/uniform list scroll is a paint-only frame
 frames/window close via user close; veto
+glyph raster cache/retains a frequently used recipe through 30000 new keys
+glyph raster cache/reuses all recipes in a 3000-glyph working set
 grid/col_span(2), col_span_full, col_start/col_end
 grid/grid_cols(3) with gap places 4 items row-major
 grid/grid_cols_min_content in a content-sized parent keeps min-content columns
@@ -336,6 +344,7 @@ path/scene: Insert computes bounds, Batches interleave paths with quads in paint
 path/stroke caps (butt, square, round), dash arrays (odd repeated, invalid → solid, round dots) and closed outlines
 path/stroke covers the line and its joint; opacity, content mask and scale factor apply; z-order with quads
 path/stroke joins: miter fills the outer corner, bevel cuts it, round rounds it; miter limit falls back to bevel or clips
+pinned native atlas pages use background collection past the ceiling
 platform callback ordering/a forced frame requested while rendering is preserved for the next tick
 platform callback ordering/activation observes the view only after its update
 platform callback ordering/forced resize frame waits for the update and presents the new size
@@ -374,6 +383,7 @@ quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowC
 quitmode/platform family: the headless platform is Headless; a new App starts in Default mode
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
 renderer-registry/replaces a differently cased registration
+root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
 scheduler/Iterations runs each seed on a fresh app and names the failing seed
 scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
@@ -445,6 +455,11 @@ text/truncate with ellipsis at grapheme boundary
 text/wrap after hyphen
 text/wrap at whitespace, trailing space hangs
 text/wrapped position/index mapping
+tooltip lifecycle/cancels the tooltip timer when its owner is removed
+tooltip lifecycle/hides and releases a shown tooltip when its owner is removed
+tooltip lifecycle/keeps a caller owned tooltip reusable after hide
+tooltip lifecycle/keeps a tooltip owner that is replayed from the view cache
+tooltip lifecycle/releases a text tooltip when the window closes
 truncate/end, start and middle truncation keep the expected parts
 ui lifecycle/application creation must run on the platform thread
 ui lifecycle/entity release drops the quit callback capture even with a retained token

@@ -66,6 +66,7 @@ static class DisposedContextTests
             () => context.SimulateInput(""), () => context.SimulateMouseDown(Point.Zero), () => context.Draw(),
             () => context.StartRecording(window: visual.Window), () => context.ClipboardText = "unwritten",
             () => context.AdvanceClock(TimeSpan.Zero), context.RunUntilParked,
+            () => visual.Update((_, _) => { ran = true; }), () => visual.Update<bool>((_, _) => ran = true),
             () => visual.Draw((_, _) => { ran = true; return Ui.Empty(); })];
         foreach (var operation in operations)
             Assert.Equal(typeof(TestAppContext).FullName, Assert.Throws<ObjectDisposedException>(operation).ObjectName);

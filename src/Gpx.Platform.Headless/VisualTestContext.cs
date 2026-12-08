@@ -32,6 +32,7 @@ public sealed class VisualTestContext
     /// <summary>Runs f with the window and app inside an effect batch, then runs until parked (GPUI: VisualTestContext::update).</summary>
     public R Update<R>(Func<Window, App, R> f)
     {
+        Cx.ThrowIfDisposed();
         var r = Window.Handle.Update(App, f);
         Cx.RunUntilParked();
         return r;
