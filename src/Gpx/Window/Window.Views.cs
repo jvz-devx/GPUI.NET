@@ -136,7 +136,7 @@ public sealed partial class Window
         if (InspectorActive) return new Style().Refine(refinement);
         if (previous is not null && previous.MatchesBase(refinement)) return previous;
         if (_lastDivBaseStyle is { } style && style.MatchesBase(refinement)) return style;
-        var hash = refinement.BaseHash();
+        var hash = refinement.BaseStyleBucket();
         if (_divBaseStyles.TryGetValue(hash, out style) && style.MatchesBase(refinement)) return _lastDivBaseStyle = style;
         style = new Style().Refine(refinement);
         if (_divBaseStyles.Count < 256) _divBaseStyles[hash] = style;
