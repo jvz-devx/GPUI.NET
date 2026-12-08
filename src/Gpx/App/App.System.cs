@@ -1,4 +1,4 @@
-// App-level system services (PARITY 3.3; platform side is A's, core facade is B's). GPUI: App::window_appearance,
+// App-level system services. GPUI: App::window_appearance,
 // observe_window_appearance (per window), displays/primary_display/find_display, open_url, reveal_path, prompt_for_paths,
 // prompt_for_new_path, keyboard_layout/on_keyboard_layout_change, should_auto_hide_scrollbars (gpui/src/app.rs).
 namespace Gpx;
