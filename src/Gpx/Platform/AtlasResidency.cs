@@ -23,12 +23,22 @@ internal static class AtlasMaintenance
     }
 }
 
-internal sealed class AtlasTileLease(AtlasTile tile, AtlasRetirements retired, object? payload)
+internal class AtlasTileLease(AtlasTile tile, object? payload)
 {
     internal AtlasTile Tile => tile with { Lease = this };
     internal object? Payload { get; } = payload;
+}
 
-    ~AtlasTileLease() => retired.Enqueue(tile);
+internal sealed class RetiringAtlasTileLease(AtlasTile tile, AtlasRetirements retired) : AtlasTileLease(tile, null)
+{
+    ~RetiringAtlasTileLease() => retired.Enqueue(tile);
+}
+
+internal sealed class SoftwareAtlasTileLease(AtlasTile tile, AtlasRetirements retired, object payload) : AtlasTileLease(tile, payload)
+{
+    readonly RetiringAtlasTileLease _retirement = new(tile, retired);
+
+    internal void Detach() => GC.SuppressFinalize(_retirement);
 }
 
 internal sealed class AtlasRetirements(AtlasResidency? owner)
@@ -181,13 +191,26 @@ internal sealed class AtlasResidency
 
     internal AtlasTile Track(AtlasTile tile, object? payload = null)
     {
-        var lease = new AtlasTileLease(tile, _retired, payload);
+        AtlasTileLease lease = payload is null ? new RetiringAtlasTileLease(tile, _retired) : new SoftwareAtlasTileLease(tile, _retired, payload);
         _live.Add(tile.TileId, (tile, new(lease)));
         return lease.Tile;
     }
 
     internal object? TilePayload(uint id) => _live.TryGetValue(id, out var record) && record.Lease.TryGetTarget(out var lease)
         ? lease.Payload : null;
+
+    internal bool IsTracked(in AtlasTile tile) => _live.TryGetValue(tile.TileId, out var record)
+        && record.Lease.TryGetTarget(out var lease) && ReferenceEquals(tile.Lease, lease);
+
+    internal bool TryRetireSoftwareTile(uint id)
+    {
+        if (!_live.TryGetValue(id, out var record)) return true;
+        if (_trackedKeys.TryGetValue(id, out var key) && _keys.TryGetValue(key, out var entry)
+            && entry.TileId == id && entry.Node is not null) return false;
+        if (record.Lease.TryGetTarget(out var lease) && lease is SoftwareAtlasTileLease software) software.Detach();
+        Retire(record.Tile);
+        return true;
+    }
 
     internal bool TryGet(in AtlasKey key, out AtlasTile? tile)
     {

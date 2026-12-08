@@ -59,7 +59,7 @@ internal static class SoftwareRaster
                     case PrimitiveKind.MonochromeSprite:
                     {
                         var s = scene.MonochromeSprites[k];
-                        var tp = atlas.TilePixels(s.Tile.TileId);
+                        var tp = atlas.TilePixels(s.Tile);
                         Fill(px, w, h, s.Bounds, s.ContentMask, (x, y) =>
                         {
                             if (tp is not { } t) return s.Color;
@@ -72,7 +72,7 @@ internal static class SoftwareRaster
                     default:
                     {
                         var s = scene.PolychromeSprites[k];
-                        var tp = atlas.TilePixels(s.Tile.TileId);
+                        var tp = atlas.TilePixels(s.Tile);
                         Fill(px, w, h, s.Bounds, s.ContentMask, (x, y) =>
                         {
                             if (tp is not { } t) return Rgba.Transparent;

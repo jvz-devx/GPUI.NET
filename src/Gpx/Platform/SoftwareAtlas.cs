@@ -9,6 +9,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
     readonly long _emergencyTileLimit = AtlasPageBudget.EmergencyLimit("Gpx.Atlas.ManagedEmergencyTileLimit", 65_536, 8192);
     readonly int[] _shelfX = new int[2], _shelfY = new int[2], _shelfH = new int[2];
     readonly uint[] _page = new uint[2];
+    HashSet<uint> _presented = new(), _nextPresented = new();
     uint _nextTile;
 
     internal SoftwareAtlas() : this(new()) { }
@@ -18,7 +19,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         _lock = gate;
         _residency = new(null, Collect);
         _commit = CommitBuilt;
-        AtlasMaintenance.Register(owner ?? this, Collect);
+        AtlasMaintenance.Register(owner ?? this, Collect, Present);
     }
 
     internal AtlasResidency Residency => _residency;
@@ -53,6 +54,33 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         lock (_lock) return ((IntSize, byte[], AtlasTextureKind)?)_residency.TilePayload(tileId);
     }
 
-    internal void ClearCache() { lock (_lock) _residency.Clear(); }
+    internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(in AtlasTile tile) =>
+        ((IntSize, byte[], AtlasTextureKind)?)tile.Lease?.Payload ?? TilePixels(tile.TileId);
+
+    void Present(Scene scene)
+    {
+        lock (_lock)
+        {
+            _residency.Collect();
+            foreach (ref readonly var sprite in scene.MonochromeSprites.AsSpan())
+                if (_residency.IsTracked(sprite.Tile)) _nextPresented.Add(sprite.Tile.TileId);
+            foreach (ref readonly var sprite in scene.PolychromeSprites.AsSpan())
+                if (_residency.IsTracked(sprite.Tile)) _nextPresented.Add(sprite.Tile.TileId);
+            foreach (uint id in _presented)
+                if (!_nextPresented.Contains(id) && !_residency.TryRetireSoftwareTile(id)) _nextPresented.Add(id);
+            (_presented, _nextPresented) = (_nextPresented, _presented);
+            _nextPresented.Clear();
+        }
+    }
+
+    internal void ClearCache()
+    {
+        lock (_lock)
+        {
+            _presented.Clear();
+            _nextPresented.Clear();
+            _residency.Clear();
+        }
+    }
     void Collect() { lock (_lock) _residency.Collect(); }
 }

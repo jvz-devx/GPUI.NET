@@ -429,6 +429,7 @@ static class AtlasResidencyTests
         source = null;
         handle.Window.Refresh();
         cx.RunUntilParked();
+        Assert.Null(atlas.TilePixels(held.PolychromeSprites[0].Tile.TileId), "the old tile still occupies the active atlas lookup");
         Collect();
         Assert.Equal((byte)1, SoftwareRaster.Render(held, atlas).Pixels[0]);
         Console.WriteLine($"atlas residency: {atlas.TileCount} tiles with one public scene held after 300 replacements");
