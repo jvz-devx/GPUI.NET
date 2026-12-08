@@ -132,7 +132,7 @@ public sealed partial class Window
         ClearStacks();
     }
 
-    /// <summary>The input dispatch node active at the call site (agent C's dispatch tree); -1 when unknown.</summary>
+    /// <summary>The input dispatch node active at the call site (dispatch tree); -1 when unknown.</summary>
     int CurrentDispatchNodeForDefer()
     {
         int id = -1;
@@ -140,7 +140,7 @@ public sealed partial class Window
         return id;
     }
 
-    // Implemented by agent C (Window.Input.cs) so a deferred element's key contexts and action listeners chain to the
+    // Window.Input.cs chains a deferred element's key contexts and action listeners to the
     // node that deferred it (GPUI: DeferredDraw.parent_node + dispatch_tree.set_active_node). No-ops until then:
     // deferred content then dispatches as a child of the root node.
     partial void GetActiveDispatchNode(ref int nodeId);
