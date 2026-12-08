@@ -192,7 +192,7 @@ public sealed class Context<T> : App where T : class
         }
     }
 
-    const string EntitySpawnArguments = "Context<T>.Spawn takes (weak, app). For app-scoped work, call Spawn on an App. " + SynchronousCallback.UseSpawn;
+    const string EntitySpawnArguments = "Use cx.Spawn(async (weak, app) => ...) for entity-scoped work. For app-scoped work, call Spawn on an App.";
 
     /// <summary>Rejects accidental app-scoped work on an entity context.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]

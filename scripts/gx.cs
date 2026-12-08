@@ -282,19 +282,27 @@ internal static class DevLoop
             await File.WriteAllTextAsync(log, build.Output);
             var errors = build.Output.Split('\n').Select(line => line.Trim()).Where(line =>
                 line.Contains(": error ", StringComparison.Ordinal) || line.StartsWith("error ", StringComparison.Ordinal)).ToArray();
+            bool entitySpawn = name is "ContextSpawnArguments" or "ContextSpawnResultArguments";
             if (build.Code != 0 && errors.Length != 0 && errors.All(line =>
                 compilerDiagnostic.Match(line) is { Success: true } match &&
-                match.Groups[2].Value.Contains("cx.Spawn", StringComparison.Ordinal) &&
-                match.Groups[2].Value.Contains("always throws", StringComparison.OrdinalIgnoreCase) &&
-                match.Groups[2].Value.Contains("cast", StringComparison.OrdinalIgnoreCase) &&
+                HasGuidance(match.Groups[2].Value) &&
                 string.Equals(match.Groups[1].Value, source, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
                 Console.WriteLine($"{name}: rejected with CS0619 and callback guidance");
             else
             {
-                Console.Error.WriteLine($"{name}: expected CS0619 with guidance on cx.Spawn and a cast for throw-only lambdas, got build exit {build.Code}. See {log}.");
+                string hint = entitySpawn ? "the two-argument cx.Spawn overload" : "cx.Spawn and a cast for throw-only lambdas";
+                Console.Error.WriteLine($"{name}: expected CS0619 with guidance on {hint}, got build exit {build.Code}. See {log}.");
                 Console.Error.Write(build.Output);
                 failed++;
             }
+
+            bool HasGuidance(string diagnostic) => entitySpawn
+                ? diagnostic.Contains("cx.Spawn(async (weak, app) => ...)", StringComparison.Ordinal) &&
+                  !diagnostic.Contains("must be synchronous", StringComparison.OrdinalIgnoreCase) &&
+                  !diagnostic.Contains("cast it to the matching Action", StringComparison.OrdinalIgnoreCase)
+                : diagnostic.Contains("cx.Spawn", StringComparison.Ordinal) &&
+                  diagnostic.Contains("always throws", StringComparison.OrdinalIgnoreCase) &&
+                  diagnostic.Contains("cast", StringComparison.OrdinalIgnoreCase);
         }
         return failed == 0 ? 0 : 1;
     }
