@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Failure types. All derive from GpxTestingException so any test framework shows the message.
+// Failure types. All derive from GpxTestingException so any test framework shows the message.
 namespace Gpx.Testing;
 
 /// <summary>Base of every Gpx.Testing failure. <see cref="ArtifactsDirectory"/> is set when replay artifacts were written for it.</summary>

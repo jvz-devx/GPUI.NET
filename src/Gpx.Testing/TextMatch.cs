@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Text matching for locators and assertions: exact (default), case-insensitive substring, or regex.
+// Text matching for locators and assertions: exact (default), case-insensitive substring, or regex.
 using System.Text.RegularExpressions;
 
 namespace Gpx.Testing;

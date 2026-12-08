@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Locators: lazy, re-resolved on every attempt against the current frame's accessibility tree.
+// Locators: lazy, re-resolved on every attempt against the current frame's accessibility tree.
 using System.Text.RegularExpressions;
 
 namespace Gpx.Testing;

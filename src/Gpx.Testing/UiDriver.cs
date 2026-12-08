@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). How input reaches the app and how time and frames advance. Headless (default) drives a
+// How input reaches the app and how time and frames advance. Headless (default) drives a
 // TestAppContext on the virtual clock; the real-window driver (Gpx.Testing.Mac) posts events into the app's own NSWindow.
 using Gpx.Headless;
 

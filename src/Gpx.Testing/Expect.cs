@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Assertions with retry on the virtual clock (headless) or per frame (real window).
+// Assertions with retry on the virtual clock (headless) or per frame (real window).
 using System.Text;
 
 namespace Gpx.Testing;

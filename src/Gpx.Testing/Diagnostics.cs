@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Failure messages: strict-mode candidates, near misses, tree excerpts, suggestions.
+// Failure messages: strict-mode candidates, near misses, tree excerpts, suggestions.
 using System.Text;
 
 namespace Gpx.Testing;
