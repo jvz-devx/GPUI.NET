@@ -48,30 +48,8 @@ static partial class Round6CoreTests
             test.RunUntilParked();
             Assert.Equal(draws + 1, platform.DrawCount);
         });
-        tests.Test("next-frame failure does not stall an animation", () =>
-        {
-            using var test = TestAppContext.New();
-            int renders = 0, failingCalls = 0;
-            var failure = new InvalidOperationException("animation callback failed");
-            var window = test.OpenWindow(() => new FnView((_, current, _) =>
-            {
-                renders++;
-                if (renders < 8) current.RequestAnimationFrame();
-                if (renders == 4) current.OnNextFrame((_, _) => { failingCalls++; throw failure; });
-                return Ui.Div().Size(10 + renders).Bg(Rgba.Black);
-            })).Window;
-            var platform = test.PlatformWindow(window);
-            var interval = TimeSpan.FromMilliseconds(20);
-            for (int tick = 0; tick < 3; tick++) test.AdvanceClock(interval);
-            Assert.Equal(14f, platform.LastScene!.Quads[0].Bounds.Width);
-            Assert.Equal(failure, Assert.Throws<InvalidOperationException>(() => test.AdvanceClock(interval)));
-
-            for (int tick = 0; tick < 8; tick++) test.AdvanceClock(interval);
-
-            Assert.Equal(1, failingCalls);
-            Assert.Equal(8, renders);
-            Assert.Equal(18f, platform.LastScene!.Quads[0].Bounds.Width);
-        });
+        tests.Test("next-frame failure does not stall an animation", () => CheckFrameLoop(window => window.RequestAnimationFrame()));
+        tests.Test("next-frame failure does not stall coalesced refreshes", () => CheckFrameLoop(window => window.Refresh()));
         tests.Test("next-frame failure keeps a notified model dirty until it is drawn", () =>
         {
             using var test = TestAppContext.New();
@@ -164,6 +142,38 @@ static partial class Round6CoreTests
             Assert.Equal(second, snapshot[1]);
         });
     });
+
+    static void CheckFrameLoop(Action<Window> requestNext)
+    {
+        using var test = TestAppContext.New();
+        int renders = 0, failures = 0;
+        bool running = false;
+        var failure = new InvalidOperationException("next-frame callback failed");
+        var window = test.OpenWindow(() => new FnView((_, current, _) =>
+        {
+            renders++;
+            if (running && renders < 8) requestNext(current);
+            if (renders == 4) current.OnNextFrame((_, _) => throw failure);
+            return Ui.Div().Size(10 + renders).Bg(Rgba.Black);
+        })).Window;
+        var platform = test.PlatformWindow(window);
+        running = true;
+        requestNext(window);
+
+        var interval = TimeSpan.FromMilliseconds(20);
+        for (int tick = 0; tick < 16; tick++)
+        {
+            try { test.AdvanceClock(interval); }
+            catch (InvalidOperationException error) when (ReferenceEquals(error, failure))
+            {
+                Assert.Equal(14f, platform.LastScene!.Quads[0].Bounds.Width);
+                failures++;
+            }
+        }
+
+        Assert.Equal(1, failures);
+        Assert.Equal(18f, platform.LastScene!.Quads[0].Bounds.Width);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (Entity<Counter>, Subscription, WeakReference) RegisterEntityQuit(TestAppContext test)
