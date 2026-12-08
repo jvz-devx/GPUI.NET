@@ -1,5 +1,5 @@
 // Clipboard items (GPUI: ClipboardItem / ClipboardEntry / ClipboardString / Image / ImageFormat / ClipboardReadError, gpui
-// platform.rs @7c643f45). Lane M2, 2026-12-06. Clean-room: shape and behavior read from upstream, the code is original.
+// platform.rs @7c643f45). Clean-room: shape and behavior read from upstream, the code is original.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
