@@ -72,6 +72,9 @@ Completion and presentation are reported asynchronously: the command buffer's co
   their tiles resident, so the atlas can exceed the budget.
 - Glyph variants: 4 subpixel x positions (¼ px), raster bounds with a 1 px margin.
 
+A renderer registered through `Renderers.Register` owns its atlas. Out-of-tree atlases do not participate in the built-in tile
+collection or frame-image residency hooks, so manage their texture lifetime and memory budget in the renderer.
+
 ## CoreGraphics lane (CPU)
 
 The same batches are replayed with CoreGraphics into a bitmap: rounded-rect paths, gradient fills, borders and dashes as strokes, shadows via
