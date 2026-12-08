@@ -221,6 +221,7 @@ public sealed class Subscription : IDisposable
     readonly ThreadAffinity _affinity;
     readonly SubEntry? _entry;
     Action? _onDispose;
+    internal static Subscription Inactive => new(new ThreadAffinity(null), (SubEntry?)null);
     internal Subscription(ThreadAffinity affinity, SubEntry? entry) { _affinity = affinity; _entry = entry; }
     internal Subscription(ThreadAffinity affinity, Action onDispose) { _affinity = affinity; _onDispose = onDispose; }
     /// <summary>A subscription that runs onDispose when disposed on the thread that created it.</summary>
