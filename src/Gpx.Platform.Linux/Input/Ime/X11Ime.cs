@@ -1,4 +1,4 @@
-// Lane L3 (IME5): X11 side of the IME bridge. X11XimTransport: XIM server discovery (root property XIM_SERVERS, selection owner of
+// X11 side of the IME bridge. X11XimTransport: XIM server discovery (root property XIM_SERVERS, selection owner of
 // "@server=<name>" chosen by XMODIFIERS=@im=<name>), the X transport (_XIM_XCONNECT handshake, _XIM_PROTOCOL / _XIM_MOREDATA
 // ClientMessages, property transfer for messages over 20 bytes) and server-death detection (DestroyNotify on the server window).
 // X11ImeManager: picks the engine from GPX_LINUX_IME (auto: XIM as upstream, else IBus over D-Bus), keeps one ImeController per window and
@@ -288,7 +288,7 @@ internal sealed unsafe class X11ImeManager : IDisposable
     /// <summary>The window side of the bridge.</summary>
     sealed class Target(X11Window w) : IImeTarget
     {
-        public IPlatformInputHandler? InputHandler => w.IsBlocked ? null : w.InputHandler; // lane L6 (WC3): no IME text into a blocked window
+        public IPlatformInputHandler? InputHandler => w.IsBlocked ? null : w.InputHandler; // No IME text into a blocked window.
         public float ScaleFactor => w.ScaleFactor;
         public (int X, int Y) RootOrigin()
         {

@@ -1,4 +1,4 @@
-// Lane L3 (IME5): XIM wire format (X11 "The Input Method Protocol" version 1.0): opcodes, header (major, minor, CARD16 length in
+// XIM wire format (X11 "The Input Method Protocol" version 1.0): opcodes, header (major, minor, CARD16 length in
 // 4-byte units), little-endian marshalling (the client declares 'l' in XIM_CONNECT, so both directions use it), STR/attribute lists with
 // pad(n), and the 32-byte core-protocol KeyPress/KeyRelease carried by XIM_FORWARD_EVENT. Written from the protocol specification only.
 using System.Buffers.Binary;

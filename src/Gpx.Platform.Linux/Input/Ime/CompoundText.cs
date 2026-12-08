@@ -1,4 +1,4 @@
-// Lane L3 (IME5): COMPOUND_TEXT decoder (X11 Compound Text Encoding, ISO 2022 based). XIM servers send preedit and commit strings in
+// COMPOUND_TEXT decoder (X11 Compound Text Encoding, ISO 2022 based). XIM servers send preedit and commit strings in
 // COMPOUND_TEXT unless the encoding negotiation picked something else (upstream uses the xim-ctext crate for the same job). Handles the
 // designations real servers emit: ASCII/ISO 8859-x halves, JIS X 0201, the 94x94 sets GB 2312, JIS X 0208 and KS C 5601 (decoded through
 // their EUC forms with the in-box code-pages provider), UTF-8 segments (ESC % G … ESC % @) and extended segments (iso10646-1, utf-8,

@@ -1,4 +1,4 @@
-// Lane L3 (IME5): per-window IME state machine. Maps input-method callbacks onto the core IPlatformInputHandler contract (the one
+// Per-window IME state machine. Maps input-method callbacks onto the core IPlatformInputHandler contract (the one
 // macOS NSTextInputClient and Windows IMM32 drive): preedit → ReplaceAndMarkTextInRange(null, text, caret), commit → ReplaceTextInRange(null,
 // text), empty preedit / preedit done → marked text removed. Focus loss mid-composition resets the IM and deletes the marked text
 // (upstream gpui_linux FocusOut: reset_ime + handle_ime_delete), unless IBus asked for commit-on-focus-loss; a mouse press mid-composition

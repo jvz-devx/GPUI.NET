@@ -1,4 +1,4 @@
-// Lane L3 (IME5): minimal XIM client state machine (the protocol side of upstream's xim crate usage in gpui_linux x11/xim_handler.rs,
+// Minimal XIM client state machine (the protocol side of upstream's xim crate usage in gpui_linux x11/xim_handler.rs,
 // written from the X11 Input Method Protocol spec). Handshake: CONNECT → OPEN("C") → ENCODING_NEGOTIATION(COMPOUND_TEXT) →
 // GET_IM_VALUES(queryInputStyle) → ready. Per window: CREATE_IC(inputStyle, clientWindow, focusWindow, preeditAttributes{spotLocation}),
 // SET_IC_FOCUS / UNSET_IC_FOCUS, FORWARD_EVENT for every key the server's forward mask wants (static event flow), SET_IC_VALUES for the

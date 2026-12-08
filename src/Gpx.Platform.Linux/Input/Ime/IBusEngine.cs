@@ -1,4 +1,4 @@
-// Lane L3 (IME5): IBus input contexts over D-Bus (lane L1's DBusConnection). Same interface GTK's and Qt's IBus modules use:
+// IBus input contexts over the project's D-Bus client. Same interface GTK's and Qt's IBus modules use:
 // org.freedesktop.IBus.CreateInputContext (private IBus bus) or org.freedesktop.IBus.Portal.CreateInputContext (session bus, the
 // flatpak path; Fcitx5's ibus frontend serves it too), then org.freedesktop.IBus.InputContext: SetCapabilities(PREEDIT_TEXT|FOCUS),
 // FocusIn/FocusOut/Reset, ProcessKeyEvent(keyval, keycode-8, state|RELEASE) → handled?, SetCursorLocation(x, y, w, h) in root

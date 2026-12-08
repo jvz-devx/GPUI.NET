@@ -1,4 +1,4 @@
-// Lane L3 (IME5): Linux input methods. Shared types of the X11 IME bridge. Behaviour follows upstream gpui_linux (x11/client.rs +
+// Linux input methods. Shared types of the X11 IME bridge. Behaviour follows upstream gpui_linux (x11/client.rs +
 // xim_handler.rs: on-the-spot preedit → marked text, commit → replace, spot location from the input handler's caret bounds, IME reset
 // and marked-text removal on focus loss, unmark on mouse down) — not its code. Engines: XIM (XimClient + X11 transport) and IBus over
 // D-Bus (IBusEngine). Portable: everything in this folder except X11Ime.cs compiles and is tested on every OS.
