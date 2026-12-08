@@ -739,6 +739,7 @@ internal sealed class AppCore
     {
         if (Quitting) return;
         Quitting = true;
+        SyncContext.BeginShutdownCleanup();
         var errors = new CallbackErrors();
         errors.Run(_shutdown.Cancel);
         errors.Run(() => Batch(() =>
@@ -751,6 +752,7 @@ internal sealed class AppCore
         }));
         ShutDown = true;
         errors.Run(AppScope.Cancel);
+        errors.Run(SyncContext.DrainShutdownCleanup);
         HotReload.Unregister(this);
         errors.ThrowPrimary();
     }
