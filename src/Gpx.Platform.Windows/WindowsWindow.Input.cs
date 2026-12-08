@@ -1,6 +1,5 @@
-// Win32 input → Gpx PlatformInput (behavior mirrors gpui_windows/src/events.rs and keyboard.rs; key/IME ordering follows the
-// contract in coord/issues/C-ime-keydown-contract-for-A.md, adapted to Win32: keystroke first, WM_CHAR text only if the keystroke
-// propagated; while an IME composition is active the IME gets the keys first; IMM32 composition strings drive marked text).
+// Win32 input becomes Gpx PlatformInput. WM_CHAR inserts text only if the keystroke propagated.
+// During a composition the IME gets keys first, and IMM32 composition strings drive marked text.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;

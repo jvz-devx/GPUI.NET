@@ -1,4 +1,4 @@
-// IPlatformWindow members added by B at 02:56/02:41 (PARITY 2.1.6, 3.3.4): RestoreBounds, PlaySystemBell and the native Prompt.
+// Win32 implementations of restore bounds, the system alert sound and native prompts.
 // Prompt mirrors upstream crates/gpui_windows/src/window.rs (prompt) and dialog.rs: a comctl32 v6 task dialog on its own thread,
 // owned by the window, buttons mapped to IDOK / IDCANCEL / negative ids, one dialog at a time per window, a new prompt or closing the
 // window cancels the open dialog. Own implementation.

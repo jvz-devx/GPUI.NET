@@ -1,5 +1,5 @@
-// Win32 window (GPUI: PlatformWindow; behavior mirrors gpui_windows/src/window.rs + events.rs). Rendering is delegated to an
-// IRenderer: the registered "wgpu" factory (agent W: wgpu-native, DX12 on Windows) drawing to Surface = (Win32Hwnd, hwnd, hinstance),
+// Win32 window (GPUI: PlatformWindow; behavior mirrors gpui_windows/src/window.rs and events.rs).
+// The registered "wgpu" factory renders through DX12 to Surface = (Win32Hwnd, hwnd, hinstance),
 // or the labelled CPU fallback (SoftwareGdiRenderer) when no GPU renderer is registered / it failed to start.
 using System.Diagnostics;
 using System.Runtime.Versioning;
@@ -93,7 +93,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
 
     void CreateRenderer()
     {
-        // Lane W2: the preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
+        // The preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
         // (Rendering/RendererSelection.cs). A predicted failure falls back to software-gdi with the reason.
         var choice = RendererSelection.Choice(Renderers.EnvironmentOverride, _options.Renderer);
         var renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
@@ -104,8 +104,8 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         RendererFallbackReason = fallbackReason;
         if (renderer is IPresentGatedRenderer)
         {
-            // Lane WG1: every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
-            // this window to software-gdi (posted, so the renderer is never disposed inside its own Draw). Lane C2: once the gate stays
+            // Every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
+            // this window to software-gdi (posted, so the renderer is never disposed inside its own Draw). Once the gate stays
             // open again (RDP reconnect), the window switches back to wgpu (Rendering/RendererSwitcher.cs).
             _rendererChoice = choice;
             PresentGate = WindowsPresentGate.ForWindow(_hwnd);
@@ -119,7 +119,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     DesktopRendererRequest _rendererChoice = new("auto");
     bool _inDraw;
 
-    /// <summary>Lane WG1 + C2: switches between the gated wgpu renderer and software-gdi in both directions (null when the window started
+    /// <summary>Switches between the gated wgpu renderer and software-gdi in both directions (null when the window started
     /// on software-gdi).</summary>
     internal RendererSwitcher? Switcher { get; private set; }
 
@@ -127,7 +127,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     /// present gate stayed open again (both directions count).</summary>
     public int RendererSwitches => Switcher?.Switches ?? 0;
 
-    /// <summary>Lane C2: the window side of <see cref="RendererSwitcher"/>.</summary>
+    /// <summary>The window side of <see cref="RendererSwitcher"/>.</summary>
     sealed class SwitchHost(WindowsWindow w) : IRendererSwitchHost
     {
         public string? FallbackReason { get => w.RendererFallbackReason; set => w.RendererFallbackReason = value; }
@@ -153,7 +153,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
 
     /// <summary>The active renderer, or null after the window was destroyed.</summary>
     public IRenderer? Renderer => _renderer;
-    /// <summary>DX13 app surfaces: the renderer when it implements <see cref="ISurfaceHost"/> (agent W's WgpuRenderer, which also
+    /// <summary>DX13 app surfaces: the renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
     /// offers INativeSurfaceHost); null on the software-gdi fallback, so core reports SurfaceStatus.Unsupported there.</summary>
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
     /// <summary>Short renderer name ("wgpu", "software-gdi", or "none").</summary>
@@ -397,7 +397,7 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
                 CancelPrompts();
                 _closed = true;
                 _platform.Windows.Remove(_hwnd);
-                ReleaseDialogOwner(activate: true); // lane W5: as upstream handle_destroy_msg, before the close callback
+                ReleaseDialogOwner(activate: true); // As in upstream handle_destroy_msg, before the close callback.
                 try { OnClose?.Invoke(); }
                 finally { ReleaseRenderer(); }
                 return true;

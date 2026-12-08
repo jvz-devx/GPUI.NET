@@ -1,4 +1,4 @@
-// Lane W5 (ACCEPTANCE WC3, Windows part): WindowKind.Dialog ownership. As upstream crates/gpui_windows/src/window.rs + events.rs
+// WindowKind.Dialog ownership. As upstream crates/gpui_windows/src/window.rs + events.rs
 // (handle_destroy_msg) at zed 7c643f45: a Dialog is owned by the window active on the UI thread when it opens (GetActiveWindow), that
 // window is disabled while the dialog exists (modal), and it is enabled and brought to the foreground again when the dialog is
 // destroyed. With no active window the dialog is unowned and nothing is disabled. Own implementation.

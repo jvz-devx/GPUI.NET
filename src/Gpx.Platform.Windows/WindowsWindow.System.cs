@@ -1,4 +1,4 @@
-// System integration of a Win32 window (agent A's PARITY 3.x contract members on IPlatformWindow). Behaviors mirror
+// System integration of a Win32 window (PARITY 3.x contract members on IPlatformWindow). Behaviors mirror
 // gpui_windows/src/window.rs (toggle_fullscreen, title-bar dark mode via DWMWA_USE_IMMERSIVE_DARK_MODE, window bounds) and
 // events.rs (HTCAPTION drags): own implementation.
 using Gpx.Platform.Windows.Interop;
@@ -142,7 +142,7 @@ public sealed unsafe partial class WindowsWindow
             var m = info.rcMonitor;
             _fullscreen = true;
             // The client covers the whole monitor, as upstream (which has no Win32 menu bar): detach the menu bar while fullscreen, it
-            // comes back on exit. (Lane W3: a menu installed by an earlier test made system/fullscreen fail in full runs, client 20 px short.)
+            // comes back on exit.
             if (_menu != 0) User32.SetMenu(_hwnd, 0);
             User32.SetWindowPos(_hwnd, 0, m.left, m.top, m.right - m.left, m.bottom - m.top,
                 User32.SWP_NOZORDER | User32.SWP_NOACTIVATE | User32.SWP_FRAMECHANGED);

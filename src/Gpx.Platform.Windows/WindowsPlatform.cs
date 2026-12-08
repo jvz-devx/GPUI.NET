@@ -242,7 +242,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
                 }
                 uint id = nextId++;
                 _menuItems[id] = item;
-                // Accelerator column: Windows words ("Ctrl+S"), never the binding syntax or macOS glyphs (lane W2).
+                // Accelerator column: Windows words ("Ctrl+S"), never the binding syntax or macOS glyphs.
                 var label = item.KeyEquivalent is { Length: > 0 } k ? item.Title + "\t" + Input.WindowsKeyDisplay.Format(k) : item.Title;
                 fixed (char* t = label) User32.AppendMenuW(popup, User32.MF_STRING, id, t);
             }
