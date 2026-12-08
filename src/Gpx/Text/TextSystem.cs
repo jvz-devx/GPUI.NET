@@ -80,9 +80,65 @@ public sealed class TextSystem
     }
     readonly record struct LineEntry(LineLayout Layout, int Owners);
 
+    internal readonly record struct ShapeKey(string Text, float FontSize, IReadOnlyList<TextRun> Runs, float? WrapWidth = null, int? MaxLines = null)
+    {
+        public bool Equals(ShapeKey other)
+        {
+            if (Text != other.Text || !FontSize.Equals(other.FontSize) || !Nullable.Equals(WrapWidth, other.WrapWidth) || MaxLines != other.MaxLines ||
+                Runs.Count != other.Runs.Count) return false;
+            for (int index = 0; index < Runs.Count; index++)
+                if (Runs[index] != other.Runs[index]) return false;
+            return true;
+        }
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(Text); hash.Add(FontSize); hash.Add(WrapWidth); hash.Add(MaxLines);
+            for (int index = 0; index < Runs.Count; index++) hash.Add(Runs[index]);
+            return hash.ToHashCode();
+        }
+
+        internal ShapeKey Snapshot() => this with { Runs = Runs.ToArray() };
+    }
+
+    internal sealed class ShapeCache<T>
+    {
+        Dictionary<ShapeKey, Entry> _current = [], _previous = [];
+        readonly record struct Entry(ShapeKey Key, T Value);
+
+        internal bool TryGet(ShapeKey key, out T value)
+        {
+            if (!_current.TryGetValue(key, out var entry))
+            {
+                if (!_previous.TryGetValue(key, out entry)) { value = default!; return false; }
+                _current.Add(entry.Key, entry);
+            }
+            value = entry.Value;
+            return true;
+        }
+
+        internal void Add(ShapeKey key, T value)
+        {
+            var stored = key.Snapshot();
+            _current[stored] = new(stored, value);
+        }
+
+        internal void FinishFrame()
+        {
+            (_current, _previous) = (_previous, _current);
+            _current.Clear();
+        }
+
+        internal void DiscardCurrent() => _current.Clear();
+        internal void Clear() { _current.Clear(); _previous.Clear(); }
+    }
+
     internal sealed class LineFrame
     {
         internal HashSet<LineKey> Current = [], Previous = [];
+        internal readonly ShapeCache<(ShapedLine Line, LineKey Key)> Shaped = new();
+        internal readonly ShapeCache<(WrappedLine[] Lines, LineKey[] Keys)> Wrapped = new();
         internal readonly HashSet<LineCapture> Replayed = [];
         internal LineCapture? Capture;
         internal bool Released;
@@ -173,8 +229,11 @@ public sealed class TextSystem
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
     /// survive into the next frame (GPUI: LineLayoutCache current/previous frame).</summary>
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
+        => LayoutLine(text, fontSize, runs, out _);
+
+    LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs, out LineKey key)
     {
-        var key = new LineKey(text, fontSize, runs.IsEmpty ? null : runs[0], runs.Length > 1 ? runs[1..].ToArray() : null);
+        key = new LineKey(text, fontSize, runs.IsEmpty ? null : runs[0], runs.Length > 1 ? runs[1..].ToArray() : null);
         var frame = ActiveLines;
         if (!frame.Released && frame.Capture is { } capture) (capture.Keys ??= []).Add(key);
         if (_current.TryGetValue(key, out var entry) || _previous.TryGetValue(key, out entry))
@@ -189,6 +248,15 @@ public sealed class TextSystem
             : _platform.LayoutLine(text, fontSize, runs);
         OwnCurrent(frame, key, layout);
         return layout;
+    }
+
+    void UseShapedLine(LineFrame frame, LineKey key)
+    {
+        if (RetainLine(frame, key))
+        {
+            CacheHits++;
+            if (frame.Capture is { } capture) (capture.Keys ??= []).Add(key);
+        }
     }
 
     /// <summary>Called once per drawn frame: layouts not used in the last two frames are evicted.</summary>
@@ -210,6 +278,8 @@ public sealed class TextSystem
         (frame.Previous, frame.Current) = (frame.Current, frame.Previous);
         frame.Current.Clear();
         frame.Replayed.Clear();
+        frame.Shaped.FinishFrame();
+        frame.Wrapped.FinishFrame();
     }
 
     internal void DiscardCurrentLines(LineFrame frame)
@@ -217,6 +287,8 @@ public sealed class TextSystem
         foreach (var key in frame.Current) DropOwner(_current, key);
         frame.Current.Clear();
         frame.Replayed.Clear();
+        frame.Shaped.DiscardCurrent();
+        frame.Wrapped.DiscardCurrent();
     }
 
     internal void ReleaseLineFrame(LineFrame frame)
@@ -225,6 +297,8 @@ public sealed class TextSystem
         DiscardCurrentLines(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         frame.Previous.Clear();
+        frame.Shaped.Clear();
+        frame.Wrapped.Clear();
     }
 
     internal void ClearStandaloneLines()
@@ -232,6 +306,8 @@ public sealed class TextSystem
         DiscardCurrentLines(_standaloneLines);
         foreach (var key in _standaloneLines.Previous) DropOwner(_previous, key);
         _standaloneLines.Previous.Clear();
+        _standaloneLines.Shaped.Clear();
+        _standaloneLines.Wrapped.Clear();
     }
 
     FontRun[] ToFontRuns(string text, IReadOnlyList<TextRun> runs)
@@ -258,11 +334,25 @@ public sealed class TextSystem
     }
 
     /// <summary>Shapes a single line (newlines are not interpreted). Runs must cover the text (GPUI: shape_line).</summary>
+    /// <remarks>The returned line is shared by the cache; treat its arrays as read-only.</remarks>
     public ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs)
+        => ShapeLine(text, fontSize, runs, out _);
+
+    ShapedLine ShapeLine(string text, float fontSize, IReadOnlyList<TextRun> runs, out LineKey lineKey)
     {
+        var frame = ActiveLines;
+        var key = new ShapeKey(text, fontSize, runs);
+        if (frame.Shaped.TryGet(key, out var cached))
+        {
+            lineKey = cached.Key;
+            UseShapedLine(frame, lineKey);
+            return cached.Line;
+        }
         var fontRuns = ToFontRuns(text, runs);
-        var layout = LayoutLine(text, fontSize, fontRuns);
-        return new ShapedLine(text, layout, ToDecorations(text.Length, runs));
+        var layout = LayoutLine(text, fontSize, fontRuns, out lineKey);
+        var line = new ShapedLine(text, layout, ToDecorations(text.Length, runs));
+        if (!frame.Released) frame.Shaped.Add(key, (line, lineKey));
+        return line;
     }
 
     static DecorationRun[] ToDecorations(int length, IReadOnlyList<TextRun> runs)
@@ -288,9 +378,18 @@ public sealed class TextSystem
     /// Shapes text that may contain newlines and wraps each paragraph at wrapWidth (null = no wrapping)
     /// (GPUI: shape_text). maxLines limits the total number of visual lines (extra lines are dropped).
     /// </summary>
+    /// <remarks>The returned paragraphs and their arrays are shared by the cache; treat them as read-only.</remarks>
     public WrappedLine[] ShapeText(string text, float fontSize, IReadOnlyList<TextRun> runs, float? wrapWidth, int? maxLines = null)
     {
+        var frame = ActiveLines;
+        var key = new ShapeKey(text, fontSize, runs, wrapWidth, maxLines);
+        if (frame.Wrapped.TryGet(key, out var cached))
+        {
+            foreach (var lineKey in cached.Keys) UseShapedLine(frame, lineKey);
+            return cached.Lines;
+        }
         var result = new List<WrappedLine>();
+        var keys = new List<LineKey>();
         int start = 0, runIx = 0, runOffset = 0;
         int linesLeft = maxLines ?? int.MaxValue;
         while (true)
@@ -311,7 +410,8 @@ public sealed class TextSystem
                 if (runOffset >= r.Length) { runIx++; runOffset = 0; }
             }
             if (pruns.Count == 0 && runs.Count > 0) pruns.Add(runs[Math.Min(runIx, runs.Count - 1)] with { Length = paragraph.Length });
-            var shaped = ShapeLine(paragraph, fontSize, pruns);
+            var shaped = ShapeLine(paragraph, fontSize, pruns, out var lineKey);
+            keys.Add(lineKey);
             var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww) : [];
             var wl = new WrappedLine(shaped, boundaries);
             if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray(), truncatedAtLine: linesLeft);
@@ -322,7 +422,9 @@ public sealed class TextSystem
             start = nl + 1;
             if (runIx < runs.Count) { runOffset++; if (runOffset >= runs[runIx].Length) { runIx++; runOffset = 0; } }
         }
-        return result.ToArray();
+        var lines = result.ToArray();
+        if (!frame.Released) frame.Wrapped.Add(key, (lines, keys.ToArray()));
+        return lines;
     }
 
     /// <summary>

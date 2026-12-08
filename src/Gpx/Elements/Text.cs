@@ -94,10 +94,11 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     public StyledText WithHighlights(IEnumerable<(int Start, int End, HighlightStyle Style)> highlights)
     {
         _highlights = highlights.OrderBy(h => h.Start).ToList();
+        _runsStyle = null;
         return this;
     }
     /// <summary>Uses explicit text runs (GPUI: with_runs). Runs must cover the text.</summary>
-    public StyledText WithRuns(IEnumerable<TextRun> runs) { _runs = runs.ToList(); return this; }
+    public StyledText WithRuns(IEnumerable<TextRun> runs) { _runs = runs.ToList(); _runsStyle = null; return this; }
 
     List<TextRun> BuildRuns(TextStyle style)
     {
@@ -129,7 +130,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         var style = window.TextStyle();
         float rem = window.RemSize;
         float fontSize = style.FontSizePx(rem), lineHeight = style.LineHeightPx(rem);
-        _runsCur = BuildRuns(style);
+        var currentRuns = RunsFor(style);
         _styleCur = style;
         var layout = _layout;
         layout.LineHeight = lineHeight; layout.FontSize = fontSize; layout.Measured = false; layout.Align = style.TextAlign;
@@ -165,7 +166,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
             return m;
         }
 
-        var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, nowrap, overflow, clamp, FontSignature(_runsCur));
+        var reuseKey = new TextMeasureKey(_text, fontSize, lineHeight, nowrap, overflow, clamp, currentRuns);
         var layoutId = window.RequestMeasuredLayout(new Style(), cx, (known, avail, w, c) =>
         {
             bool minContent = avail.Width.Kind == AvailableSpaceKind.MinContent;
@@ -181,18 +182,33 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     }
 
     // Everything the measure result depends on (colors and decorations do not change metrics).
-    sealed record TextMeasureKey(string Text, float FontSize, float LineHeight, bool Nowrap, TextOverflow? Overflow, int? Clamp, string Fonts);
-    static string FontSignature(List<TextRun> runs)
+    sealed record TextMeasureKey(string Text, float FontSize, float LineHeight, bool Nowrap, TextOverflow? Overflow, int? Clamp, List<TextRun> Runs)
     {
-        if (runs.Count == 1) return runs[0].Font.ToString();
-        var sb = new System.Text.StringBuilder();
-        foreach (var r in runs) sb.Append(r.Length).Append(':').Append(r.Font).Append('|');
-        return sb.ToString();
+        public bool Equals(TextMeasureKey? other)
+        {
+            if (other is null || Text != other.Text || !FontSize.Equals(other.FontSize) || !LineHeight.Equals(other.LineHeight) ||
+                Nowrap != other.Nowrap || Overflow != other.Overflow || Clamp != other.Clamp || Runs.Count != other.Runs.Count)
+                return false;
+            for (int index = 0; index < Runs.Count; index++)
+                if (Runs[index].Font != other.Runs[index].Font || (Runs.Count > 1 && Runs[index].Length != other.Runs[index].Length))
+                    return false;
+            return true;
+        }
+
+        public override int GetHashCode() => HashCode.Combine(Text, FontSize, LineHeight, Nowrap, Overflow, Clamp);
     }
 
     Action<float?, bool>? _shape;
     List<TextRun>? _runsCur;
+    TextStyle? _runsStyle;
     TextStyle? _styleCur;
+
+    List<TextRun> RunsFor(TextStyle style)
+    {
+        if (_runsStyle == style && _runsCur is { } runs) return runs;
+        _runsStyle = style;
+        return _runsCur = BuildRuns(style);
+    }
 
     /// <inheritdoc/>
     public override TextLayout Prepaint(GlobalElementId? id, Bounds bounds, ref TextLayout layout, Window window, App cx)
@@ -201,7 +217,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         var now = window.TextStyle();
         bool restyled = _runs is null && _styleCur is { } prev && (prev.Color != now.Color || prev.BackgroundColor != now.BackgroundColor
             || prev.Underline != now.Underline || prev.Strikethrough != now.Strikethrough);
-        if (restyled) { _runsCur = BuildRuns(now with { FontFamily = _styleCur!.FontFamily, FontSize = _styleCur.FontSize, FontWeight = _styleCur.FontWeight, FontStyle = _styleCur.FontStyle }); _styleCur = now; }
+        if (restyled) { RunsFor(now with { FontFamily = _styleCur!.FontFamily, FontSize = _styleCur.FontSize, FontWeight = _styleCur.FontWeight, FontStyle = _styleCur.FontStyle }); _styleCur = now; }
         // Layout snaps edges to device pixels, so bounds.Width can be up to one device pixel narrower than the width the text was
         // measured with. Shaping at bounds.Width would then wrap the last glyph onto a line layout never made room for (frames that
         // reuse the previous layout do not measure; E-B-text-wrap-regression). Allow that pixel of slack.

@@ -8,6 +8,9 @@ static class R6TextTests
     public static void Register(TestRegistry tests)
     {
         tests.Test("r6-text: paint-only frames do not reshape after layout reuse or notify", PaintOnlyReuse);
+        tests.Test("r6-text: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
+        tests.Test("r6-text: unchanged wrapped paragraphs allocate at most 10 KB on notify", ParagraphAllocations);
+        tests.Test("r6-text: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
     }
 
     sealed class Grid : IRender<Grid>
@@ -72,5 +75,103 @@ static class R6TextTests
         Assert.Equal(0L, notified.Lookups);
         Assert.True(refreshed.BytesPerFrame <= opened.BytesPerFrame + 4096);
         Assert.True(notified.BytesPerFrame <= opened.BytesPerFrame + 4096);
+    }
+
+    static void ShapeAllocations()
+    {
+        const string line = "The quick brown fox jumps over the lazy dog 0123456789 and keeps running for a while.";
+        const string multiline = line + "\n" + line;
+        var font = new Font(Font.SystemUi);
+        TextRun[] runs = [new(10, font, Rgba.Black), new(line.Length - 10, font with { Weight = FontWeight.Bold }, Rgba.White)];
+        TextRun[] alternate = [.. runs];
+        TextRun[] wrappedRuns = [.. runs, new(1, font, Rgba.Black), .. runs];
+        TextRun[] wrappedAlternate = [.. wrappedRuns];
+        var text = new TextSystem(new HeadlessTextSystem());
+        var lineBytes = Measure(() => text.ShapeLine(line, 16, runs), () => text.ShapeLine(line, 16, alternate));
+        var wrapBytes = Measure(() => text.ShapeText(multiline, 16, wrappedRuns, 200), () => text.ShapeText(multiline, 16, wrappedAlternate, 200));
+
+        long Measure(Action warm, Action hit)
+        {
+            const int iterations = 1000;
+            for (int count = 0; count < iterations; count++) { warm(); hit(); }
+            text.FinishFrame();
+            long misses = text.CacheMisses;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int count = 0; count < iterations; count++) hit();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(misses, text.CacheMisses);
+            return bytes / iterations;
+        }
+
+        Console.WriteLine($"r6-text cache hits: ShapeLine {lineBytes} B/op; ShapeText {wrapBytes} B/op");
+        Assert.True(lineBytes <= 64, $"ShapeLine cache hit allocated {lineBytes} B/op");
+        Assert.True(wrapBytes <= 64, $"ShapeText cache hit allocated {wrapBytes} B/op");
+    }
+
+    static void ShapeCacheLifetime()
+    {
+        const string value = "abc def\nghi";
+        var text = new TextSystem(new HeadlessTextSystem());
+        TextRun[] runs = [new(value.Length, new Font(Font.SystemUi), Rgba.Black)];
+        var initial = text.ShapeText(value, 16, runs, 26);
+        Assert.Equal(2, initial.Length);
+        Assert.Equal(2, initial[0].LineCount);
+        var wide = text.ShapeText(value, 16, runs, 100);
+        Assert.Equal(1, wide[0].LineCount);
+        var clamped = text.ShapeText(value, 16, runs, 100, maxLines: 1);
+        Assert.Equal(1, clamped.Length);
+
+        runs[0] = runs[0] with { Color = Rgba.White, Underline = new UnderlineStyle(2) };
+        var recolored = text.ShapeText(value, 16, runs, 26);
+        Assert.Equal(Rgba.White, recolored[0].Unwrapped.Decorations[0].Color);
+        Assert.Equal(Rgba.Black, initial[0].Unwrapped.Decorations[0].Color);
+        runs[0] = runs[0] with { Color = Rgba.Black, Underline = null };
+        text.FinishFrame();
+        Assert.True(ReferenceEquals(initial, text.ShapeText(value, 16, runs, 26)));
+        text.FinishFrame();
+        text.FinishFrame();
+        long misses = text.CacheMisses;
+        Assert.True(!ReferenceEquals(initial, text.ShapeText(value, 16, runs, 26)));
+        Assert.Equal(misses + 2, text.CacheMisses);
+    }
+
+    sealed class Paragraphs : IRender<Paragraphs>
+    {
+        public int Tick;
+        public const int Count = 60;
+        static readonly string Paragraph = string.Join(" ", Enumerable.Range(0, 50).Select(index => "word" + (index * 7 % 13)));
+
+        public IIntoElement Render(Window window, Context<Paragraphs> cx)
+        {
+            var root = Ui.Div().FlexCol().W(Length.Px(700));
+            for (int index = 0; index < Count; index++) root.Child(Ui.Div().Child(Paragraph));
+            return root.Child(Ui.Div().Child("tick " + Tick));
+        }
+    }
+
+    static void ParagraphAllocations()
+    {
+        using var app = TestAppContext.New(new Size(800, 6000));
+        var view = app.OpenWindow(() => new Paragraphs());
+        void Notify()
+        {
+            app.Update(appContext => view.RootView.Update(appContext, (state, context) => { state.Tick++; context.Notify(); }));
+            app.RunUntilParked();
+        }
+
+        for (int warmup = 0; warmup < 20; warmup++) Notify();
+        var scene = app.Scene()!;
+        long beforeClone = GC.GetAllocatedBytesForCurrentThread();
+        scene.Clone();
+        long cloneBytes = GC.GetAllocatedBytesForCurrentThread() - beforeClone;
+        const int frames = 60;
+        long renders = view.Window.Diagnostics.RenderPasses;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int frame = 0; frame < frames; frame++) Notify();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(renders + frames, view.Window.Diagnostics.RenderPasses);
+        long perParagraph = (bytes / frames - cloneBytes) / Paragraphs.Count;
+        Console.WriteLine($"r6-text notify: {perParagraph} B/paragraph, excluding {cloneBytes} B/frame headless scene clone");
+        Assert.True(perParagraph <= 10_000, $"notify frame allocated {perParagraph} B/paragraph");
     }
 }
