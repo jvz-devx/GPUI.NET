@@ -117,7 +117,7 @@ internal unsafe struct GpxFrame
 
 /// <summary>GPU/CPU timing of a rendered frame (from MTLCommandBuffer GPUStartTime/GPUEndTime).</summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct FrameStats
+internal struct FrameStats
 {
     /// <summary>Host-time seconds when the GPU started/finished the last completed command buffer.</summary>
     public double GpuStart, GpuEnd;
@@ -131,8 +131,6 @@ public struct FrameStats
     public int DrawableWidth;
     /// <summary>Drawable height in device px.</summary>
     public int DrawableHeight;
-    /// <summary>GPU time of the last completed frame in milliseconds.</summary>
-    public readonly double GpuMs => (GpuEnd - GpuStart) * 1000.0;
 }
 
 [StructLayout(LayoutKind.Sequential)]

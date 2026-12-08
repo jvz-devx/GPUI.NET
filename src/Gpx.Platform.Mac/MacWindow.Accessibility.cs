@@ -222,7 +222,7 @@ public sealed unsafe partial class MacWindow
     }
 
     /// <summary>Identity of the element with this label (0 = none); stable across tree updates for the same node id.</summary>
-    public ulong AccessibilityElementHandle(string label)
+    internal ulong AccessibilityElementHandle(string label)
     {
         if (_native == 0) return 0;
         fixed (char* l = label) return N.gpx_window_ax_element(_native, l, label.Length);
@@ -255,7 +255,7 @@ public sealed unsafe partial class MacWindow
     public bool IsEdited => _edited;
     /// <summary>The AppKit window chrome as "key=value;…" (appearance, opaque, effect view, titlebar, close button position, level,
     /// edited, movable): read back from NSWindow for tests and diagnostics.</summary>
-    public string DescribeChrome()
+    internal string DescribeChrome()
     {
         if (_closed || _native == 0) return "";
         char* buf = stackalloc char[4096];

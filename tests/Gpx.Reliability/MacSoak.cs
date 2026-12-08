@@ -1,4 +1,5 @@
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 
 namespace Gpx.Reliability;
@@ -18,7 +19,7 @@ static class MacSoak
         t.Test("surface churn: upload/resize/destroy cycles over many hosts release every texture", () =>
         {
             int rounds = Mem.Scaled(40), perRound = 150;
-            var start = MacDiagnostics.Counters().SurfacesLive;
+            var start = MacTestDiagnostics.Counters().SurfacesLive;
             var series = new Series("metal-surface-churn");
             for (int r = 0; r < rounds; r++)
             {
@@ -30,9 +31,9 @@ static class MacSoak
                     host.UploadSurface(id, (ulong)i + 1, new IntSize(w, h), Scenes.Solid(w, h, (byte)i, 40, 90));
                     if (i % 4 == 3) host.DestroySurface(id);
                 }
-                Assert.Equal(start + host.Count, MacDiagnostics.Counters().SurfacesLive, "live surfaces track the host");
+                Assert.Equal(start + host.Count, MacTestDiagnostics.Counters().SurfacesLive, "live surfaces track the host");
                 host.Dispose();
-                Assert.Equal(start, MacDiagnostics.Counters().SurfacesLive, $"round {r}: all released on dispose");
+                Assert.Equal(start, MacTestDiagnostics.Counters().SurfacesLive, $"round {r}: all released on dispose");
                 if (r % Math.Max(1, rounds / 32) == 0) series.Sample(r * perRound);
             }
             series.Sample(rounds * perRound);
@@ -43,7 +44,7 @@ static class MacSoak
         {
             int cycles = Mem.Scaled(200);
             var f = new NativeRendererFactory();
-            var c0 = MacDiagnostics.Counters();
+            var c0 = MacTestDiagnostics.Counters();
             var series = new Series("metal-offscreen-cycles");
             for (int i = 0; i < cycles; i++)
             {
@@ -57,7 +58,7 @@ static class MacSoak
                 if (i % Math.Max(1, cycles / 32) == 0) series.Sample(i);
             }
             series.Sample(cycles);
-            var c1 = MacDiagnostics.Counters();
+            var c1 = MacTestDiagnostics.Counters();
             Console.WriteLine($"    counters before: gpu {c0.GpuContextsLive} atlas {c0.AtlasTexturesLive} surfaces {c0.SurfacesLive}; after: gpu {c1.GpuContextsLive} atlas {c1.AtlasTexturesLive} surfaces {c1.SurfacesLive}");
             Assert.Equal(c0.SurfacesLive, c1.SurfacesLive, "surfaces back to start");
             Assert.True(c1.GpuContextsLive <= c0.GpuContextsLive + 1, $"GPU contexts {c0.GpuContextsLive} -> {c1.GpuContextsLive}");
@@ -70,7 +71,7 @@ static class MacSoak
             int cycles = Mem.Scaled(120);
             var p = P;
             p.PumpEvents(0.05);
-            var c0 = MacDiagnostics.Counters();
+            var c0 = MacTestDiagnostics.Counters();
             var series = new Series("metal-nswindow-cycles");
             for (int i = 0; i < cycles; i++)
             {
@@ -85,7 +86,7 @@ static class MacSoak
             }
             p.PumpEvents(0.1);
             series.Sample(cycles);
-            var c1 = MacDiagnostics.Counters();
+            var c1 = MacTestDiagnostics.Counters();
             Console.WriteLine($"    windows created {c1.WindowsCreated - c0.WindowsCreated}, destroyed {c1.WindowsDestroyed - c0.WindowsDestroyed}; live windows {c0.WindowsLive}->{c1.WindowsLive}, views {c0.ViewsLive}->{c1.ViewsLive}, layers {c0.MetalLayersLive}->{c1.MetalLayersLive}, handles {c0.ManagedHandles}->{c1.ManagedHandles}");
             Assert.Equal(0, p.Windows.Count, "platform windows");
             Assert.Equal(c0.WindowsLive, c1.WindowsLive, "native windows back to start");

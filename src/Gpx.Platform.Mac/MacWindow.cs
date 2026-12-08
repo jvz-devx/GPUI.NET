@@ -361,9 +361,14 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <summary>GPU/CPU timing of the last frame and frame counters (benchmarks).</summary>
-    public FrameStats FrameStats
+    public FrameStatistics FrameStats
     {
-        get { FrameStats s = default; if (_native != 0) N.gpx_window_frame_stats(_native, &s); return s; }
+        get
+        {
+            FrameStats stats = default;
+            if (_native != 0) N.gpx_window_frame_stats(_native, &stats);
+            return new FrameStatistics(stats);
+        }
     }
 
     /// <summary>Appends per-frame timings completed since the last call (ring of 256 per window; older entries are dropped).</summary>

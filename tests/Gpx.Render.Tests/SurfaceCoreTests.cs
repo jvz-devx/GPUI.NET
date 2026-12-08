@@ -1,4 +1,5 @@
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 using static Gpx.Ui;
 
@@ -54,7 +55,7 @@ static class SurfaceCoreTests
                 Show(new Rgba(1, 0, 0, 1), 255, 0, 0, "first GPU frame (red)");
                 Show(new Rgba(0, 1, 0, 1), 0, 255, 0, "second GPU frame (green)");
                 Assert.True(src.NativePresentedGeneration >= 2 && src.Status == SurfaceStatus.Active, $"gen {src.NativePresentedGeneration}, {src.Status}");
-                Assert.True(MacDiagnostics.Counters().SurfaceSpritesDrawn > 0, "drawn by the Metal surface pipeline");
+                Assert.True(MacTestDiagnostics.Counters().SurfaceSpritesDrawn > 0, "drawn by the Metal surface pipeline");
             }
             finally { mw.Dispose(); P.PumpEvents(0.02); }
         });

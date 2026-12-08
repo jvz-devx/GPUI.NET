@@ -1,4 +1,5 @@
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
@@ -46,10 +47,10 @@ static class SurfaceTests
         t.Test("cpu pixels drawn stretched, clipped, rounded, in paint order (metal)", () =>
         {
             var r = H.Renderer; r.Surfaces.UploadSurface(new SurfaceId(101), 1, new IntSize(2, 2), Quadrants);
-            var before = MacDiagnostics.Counters();
+            var before = MacTestDiagnostics.Counters();
             var img = H.Metal(Composite(101), "surface-composite");
             CheckComposite(img, "metal");
-            Assert.Equal(before.SurfaceSpritesDrawn + 1, MacDiagnostics.Counters().SurfaceSpritesDrawn, "one surface draw");
+            Assert.Equal(before.SurfaceSpritesDrawn + 1, MacTestDiagnostics.Counters().SurfaceSpritesDrawn, "one surface draw");
         });
 
         t.Test("coregraphics lane draws the same surface", () =>
@@ -78,28 +79,28 @@ static class SurfaceTests
 
         t.Test("unknown surface id draws nothing and is counted", () =>
         {
-            var before = MacDiagnostics.Counters();
+            var before = MacTestDiagnostics.Counters();
             var s = H.NewScene(16, 16, new Rgba(0, 0, 0, 0));
             s.Insert(Sprite(999_999, new Bounds(0, 0, 16, 16)));
             var img = H.Metal(s); var cg = H.Cg(s);
             Assert.True(H.Px(img, 8, 8).A == 0 && H.Px(cg, 8, 8).A == 0, "nothing drawn");
-            Assert.Equal(before.SurfaceSpritesSkipped + 2, MacDiagnostics.Counters().SurfaceSpritesSkipped, "skips counted (metal + cg)");
+            Assert.Equal(before.SurfaceSpritesSkipped + 2, MacTestDiagnostics.Counters().SurfaceSpritesSkipped, "skips counted (metal + cg)");
         });
 
         t.Test("resize and 200 create/destroy cycles release every texture", () =>
         {
             var host = new MetalSurfaceHost(MetalContext.Shared);
-            var start = MacDiagnostics.Counters().SurfacesLive;
+            var start = MacTestDiagnostics.Counters().SurfacesLive;
             for (int i = 0; i < 200; i++)
             {
                 var id = new SurfaceId((ulong)(5000 + i % 7));
                 host.UploadSurface(id, (ulong)i + 1, new IntSize(2 + i % 5, 3), Solid(2 + i % 5, 3, 10, 20, 30));
                 if (i % 3 == 2) host.DestroySurface(id);
             }
-            Assert.True(host.Count > 0 && MacDiagnostics.Counters().SurfacesLive == start + host.Count, "live count tracks the host");
+            Assert.True(host.Count > 0 && MacTestDiagnostics.Counters().SurfacesLive == start + host.Count, "live count tracks the host");
             Assert.Throws<ArgumentException>(() => host.UploadSurface(new SurfaceId(1), 1, new IntSize(4, 4), new byte[8]));
             host.Dispose();
-            Assert.Equal(start, MacDiagnostics.Counters().SurfacesLive, "all released on dispose");
+            Assert.Equal(start, MacTestDiagnostics.Counters().SurfacesLive, "all released on dispose");
             Assert.Throws<ObjectDisposedException>(() => host.UploadSurface(new SurfaceId(1), 1, new IntSize(1, 1), new byte[4]));
         });
 
@@ -116,7 +117,7 @@ static class SurfaceTests
         t.Test("GPU target: producer clears on the renderer queue, Present shows it; generations shared with uploads", () =>
         {
             var host = H.Renderer.Surfaces; var id = new SurfaceId(201);
-            var before = MacDiagnostics.Counters();
+            var before = MacTestDiagnostics.Counters();
             using var target = (host as INativeSurfaceHost).CreateNativeTarget(id, new IntSize(4, 4)) as MetalSurfaceTarget
                 ?? throw new AssertionException("metal host must create a MetalSurfaceTarget");
             Assert.True(target.IsValid && target.Backend == "metal" && target.Size == new IntSize(4, 4), "target state");
@@ -138,7 +139,7 @@ static class SurfaceTests
             Assert.True(target.Present(3), "present 3");
             var px = H.Px(H.Metal(s, "surface-gpu-premul"), 16, 16);
             Assert.True(Math.Abs(px.A - 128) <= 2 && px.B >= 250 && px.R <= 2 && px.G <= 2, "premultiplied content composited once: " + px);
-            var after = MacDiagnostics.Counters();
+            var after = MacTestDiagnostics.Counters();
             Assert.Equal(before.NativeTargetsCreated + 1, after.NativeTargetsCreated);
             Assert.Equal(before.NativePresents + 2, after.NativePresents, "two successful presents counted");
             Assert.True(H.Px(H.Cg(s), 16, 16).A == 0, "CoreGraphics replay does not read GPU targets back (skipped, counted)");
@@ -160,7 +161,7 @@ static class SurfaceTests
 
         t.Test("GPU target lifetime: replacement, DestroySurface, Dispose and host disposal invalidate; no dangling handles", () =>
         {
-            var start = MacDiagnostics.Counters().SurfacesLive;
+            var start = MacTestDiagnostics.Counters().SurfacesLive;
             var host = new MetalSurfaceHost(MetalContext.Shared);
             var id = new SurfaceId(203);
             var a = host.CreateMetalTarget(id, new IntSize(2, 2))!;
@@ -179,7 +180,7 @@ static class SurfaceTests
             Assert.True(!c.IsValid && !c.Present(6), "host disposal invalidates");
             Assert.True(host.CreateNativeTarget(new SurfaceId(206), new IntSize(2, 2)) is null, "disposed host → null");
             c.Dispose();
-            Assert.Equal(start, MacDiagnostics.Counters().SurfacesLive, "entries released");
+            Assert.Equal(start, MacTestDiagnostics.Counters().SurfacesLive, "entries released");
             using var cgHost = new MetalSurfaceHost(null);
             Assert.True(!cgHost.SupportsNativeTargets && cgHost.CreateNativeTarget(new SurfaceId(207), new IntSize(2, 2)) is null,
                 "CoreGraphics lane: no native targets (core reports the reason)");

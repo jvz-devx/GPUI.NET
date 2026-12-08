@@ -89,7 +89,7 @@ public sealed unsafe partial class MacWindow
 
     /// <summary>For tests: the native prompt sheet shown on this window ("style=…;message=…;detail=…;buttons=Label#index(esc)|…;
     /// focus=…;sheet=1;parent=1"), or "" when none is shown. Style: 0 warning, 1 informational, 2 critical (NSAlertStyle).</summary>
-    public string DescribePrompt() => WithAlert(a =>
+    internal string DescribePrompt() => WithAlert(a =>
     {
         char* buf = stackalloc char[2048];
         int n = N.gpx_alert_describe(a, buf, 2048);
@@ -98,7 +98,7 @@ public sealed unsafe partial class MacWindow
 
     /// <summary>For tests: clicks button <paramref name="index"/> (its position in the answers) of the prompt sheet shown on this window,
     /// through the button's own action. False when no sheet is shown.</summary>
-    public bool ClickPromptButton(int index) => WithAlert(a => N.gpx_alert_click(a, index) != 0);
+    internal bool ClickPromptButton(int index) => WithAlert(a => N.gpx_alert_click(a, index) != 0);
 
     /// <summary>For tests: sends a key equivalent to the prompt sheet (27 = Escape) through performKeyEquivalent:, without real input.
     /// True when a button took it. Return is not driven this way: AppKit gives it to the default button only in a key window, and the

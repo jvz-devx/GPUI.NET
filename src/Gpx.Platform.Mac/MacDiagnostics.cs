@@ -2,21 +2,6 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>Live native objects and AppKit handler counters, read from the Objective-C shim.
-/// Input counters are incremented inside the NSView/NSTextInputClient methods, so they prove an event went through AppKit.</summary>
-public sealed record NativeCounters(
-    long WindowsLive, long ViewsLive, long MetalLayersLive, long GpuContextsLive, long TextSystemsLive, long AtlasTexturesLive,
-    long FontsCached, long WindowsCreated, long WindowsDestroyed,
-    long KeyDown, long KeyUp, long FlagsChanged, long MouseDown, long MouseUp, long MouseMoved, long MouseDragged, long MouseExited,
-    long ScrollWheel, long PerformKeyEquivalent, long InterpretKeyEvents, long InsertText, long SetMarkedText, long UnmarkText,
-    long SyntheticPosted, long FramesPresented, long DisplayLinkCallbacks,
-    // ManagedHandles: managed GCHandles held for native callbacks (open MacWindows + queued dispatches).
-    long ManagedHandles,
-    // DX13 surfaces: textures held, uploads, sprites drawn, sprites skipped (no upload for that id yet).
-    long SurfacesLive = 0, long SurfaceUploads = 0, long SurfaceSpritesDrawn = 0, long SurfaceSpritesSkipped = 0,
-    // DX13 phase 2 (GPU producers): native targets created, successful presents.
-    long NativeTargetsCreated = 0, long NativePresents = 0);
-
 /// <summary>One display as seen by AppKit.</summary>
 public sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
 
@@ -78,20 +63,6 @@ public static unsafe class MacDiagnostics
     public static Exception? LastCallbackException => CallbackDiagnostics.LastCallbackException;
 
     internal static void ReportException(Exception e) => CallbackDiagnostics.Report("gpx-mac", "platform callback", e);
-
-    /// <summary>Native live objects + AppKit handler counters (see <see cref="NativeCounters"/>).</summary>
-    public static NativeCounters Counters()
-    {
-        Callbacks.EnsureInstalled();
-        GpxDebugCounters c;
-        N.gpx_debug_counters(&c);
-        return new NativeCounters(c.WindowsLive, c.ViewsLive, c.MetalLayersLive, c.GpuContextsLive, c.TextSystemsLive, c.AtlasTexturesLive,
-            c.FontsCached, c.WindowsCreated, c.WindowsDestroyed, c.KeyDown, c.KeyUp, c.FlagsChanged, c.MouseDown, c.MouseUp, c.MouseMoved,
-            c.MouseDragged, c.MouseExited, c.ScrollWheel, c.PerformKeyEquivalent, c.InterpretKeyEvents, c.InsertText, c.SetMarkedText,
-            c.UnmarkText, c.SyntheticPosted, c.FramesPresented, c.DisplayLinkCallbacks,
-            Interlocked.Read(ref s_pendingDispatch) + Interlocked.Read(ref s_windowHandles),
-            c.SurfacesLive, c.SurfaceUploads, c.SurfaceSpritesDrawn, c.SurfaceSpritesSkipped, c.NativeTargetsCreated, c.NativePresents);
-    }
 
     /// <summary>How synthetic input reaches AppKit (for self-test reports).</summary>
     public const string InjectionMethod =

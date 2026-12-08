@@ -45,7 +45,7 @@ public sealed unsafe partial class MacPlatform
     }
 
     /// <summary>Intercepts MacWindow.ShowCharacterPalette (tests: the palette is system UI): return true when handled.</summary>
-    public static Func<MacWindow, bool>? CharacterPaletteHandler { get; set; }
+    internal static Func<MacWindow, bool>? CharacterPaletteHandler { get; set; }
 
     /// <summary>Intercepts <see cref="OpenUrl"/> (tests, sandboxes): return true when handled; the system handler is not called.</summary>
     public Func<string, bool>? OpenUrlHandler { get; set; }
@@ -94,7 +94,7 @@ public sealed unsafe partial class MacPlatform
 
     /// <summary>Builds the NSOpenPanel/NSSavePanel for these options without showing it and reports its configuration
     /// ("files=1;dirs=0;multiple=0;save=0;dir=…;name=…;prompt=…"). For tests: real panels are not driven automatically.</summary>
-    public static string DescribePathPrompt(PathPromptOptions? open = null, string? saveDirectory = null, string? saveName = null)
+    internal static string DescribePathPrompt(PathPromptOptions? open = null, string? saveDirectory = null, string? saveName = null)
     {
         Callbacks.EnsureInstalled();
         nint panel = open is not null

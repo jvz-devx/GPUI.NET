@@ -1,5 +1,3 @@
-using Gpx.Platform.Mac.Native;
-
 namespace Gpx.Platform.Mac;
 
 /// <summary>
@@ -28,7 +26,7 @@ public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INativeSu
     /// <summary>Shared MetalContext atlas (the CoreGraphics lane reads tiles from the same textures).</summary>
     public IPlatformAtlas Atlas => _r.Atlas;
     /// <summary>GPU timing of the last Metal draw.</summary>
-    public FrameStats LastStats => _r.LastStats;
+    public FrameStatistics LastStats => _r.LastStats;
 
     /// <inheritdoc/>
     public void Resize(IntSize devicePixels, float scaleFactor) { _size = devicePixels; _scale = scaleFactor; }

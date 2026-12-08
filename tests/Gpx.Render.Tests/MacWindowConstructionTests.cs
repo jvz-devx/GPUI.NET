@@ -1,4 +1,5 @@
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
@@ -17,13 +18,13 @@ static class MacWindowConstructionTests
 
     sealed class BrokenRenderer : IRenderer
     {
-        public NativeCounters? AtDisposal { get; private set; }
+        public MacCounterSnapshot? AtDisposal { get; private set; }
         public RendererInfo Info => throw new FactoryFailure();
         public IPlatformAtlas Atlas => throw new NotSupportedException();
         public RgbaImage? Capture() => throw new NotSupportedException();
         public void Draw(Scene scene) => throw new NotSupportedException();
         public void Resize(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-        public void Dispose() => AtDisposal = MacDiagnostics.Counters();
+        public void Dispose() => AtDisposal = MacTestDiagnostics.Counters();
     }
 
     public static void Register(TestRegistry tests) => tests.Group("window-construction", group =>
@@ -40,11 +41,11 @@ static class MacWindowConstructionTests
         });
     });
 
-    static NativeCounters CheckRollback(FailingFactory? factory)
+    static MacCounterSnapshot CheckRollback(FailingFactory? factory)
     {
         var platform = WindowTests.P;
         var previous = Renderers.EnvironmentOverride;
-        var before = MacDiagnostics.Counters();
+        var before = MacTestDiagnostics.Counters();
         try
         {
             if (factory is not null) Renderers.Register(factory);
@@ -52,7 +53,7 @@ static class MacWindowConstructionTests
             void Open() => platform.OpenWindow(new WindowOptions { Show = false, Focus = false });
             if (factory is not null) Assert.Throws<FactoryFailure>(Open);
             else Assert.Throws<InvalidOperationException>(Open);
-            var after = MacDiagnostics.Counters();
+            var after = MacTestDiagnostics.Counters();
             Assert.Equal(before.WindowsCreated + (factory is null ? 0 : 1), after.WindowsCreated);
             Assert.Equal((before.WindowsLive, before.ManagedHandles), (after.WindowsLive, after.ManagedHandles), "live native windows, managed handles");
             return before;

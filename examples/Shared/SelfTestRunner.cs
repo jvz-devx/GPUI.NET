@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 
 namespace Gpx.Examples;
 
@@ -50,13 +51,13 @@ public sealed class SelfTestRunner
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--out") outDir = args[i + 1];
         OutDir = Path.GetFullPath(outDir ?? Path.Combine("artifacts", "selftest", app));
         Directory.CreateDirectory(OutDir);
-        _nativeStart = MacPlatform.DebugCounters();
+        _nativeStart = MacTestDiagnostics.Counters();
     }
 
     // Counters from the layers that did the work: the Objective-C shim's
-    // AppKit handler counters and live native objects (A, MacPlatform.DebugCounters) and the app core's diagnostics (B, App.Diagnostics).
-    readonly NativeCounters _nativeStart;
-    NativeCounters? _nativeEnd;
+    // AppKit handler counters and live native objects (MacTestDiagnostics.Counters) and the app core's diagnostics (App.Diagnostics).
+    readonly MacCounterSnapshot _nativeStart;
+    MacCounterSnapshot? _nativeEnd;
     AppDiagnostics? _appStart, _appEnd;
 
     RendererInfo? _renderer;
@@ -168,7 +169,7 @@ public sealed class SelfTestRunner
         if (_finished) return;
         _finished = true;
         _exitCode = AllOk ? 0 : 1;
-        _nativeEnd = MacPlatform.DebugCounters();
+        _nativeEnd = MacTestDiagnostics.Counters();
         _appEnd = cx.Diagnostics;
         try { WriteJson(); }
         catch (Exception e) { Console.Error.WriteLine($"[selftest] could not write evidence: {e}"); _exitCode = 1; }
@@ -264,7 +265,7 @@ public sealed class SelfTestRunner
         w.WriteEndObject();
         // lifecycle: live objects when the runner was created (before any window) and when it finished (main window still open).
         w.WriteStartObject("lifecycle");
-        void N(string name, NativeCounters c)
+        void N(string name, MacCounterSnapshot c)
         {
             w.WriteStartObject(name);
             w.WriteNumber("windowsLive", c.WindowsLive); w.WriteNumber("viewsLive", c.ViewsLive); w.WriteNumber("metalLayersLive", c.MetalLayersLive);

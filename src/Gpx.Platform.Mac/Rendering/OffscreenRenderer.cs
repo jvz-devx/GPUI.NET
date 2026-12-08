@@ -10,12 +10,13 @@ namespace Gpx.Platform.Mac;
 public sealed unsafe class OffscreenRenderer
 {
     readonly SceneSubmit _submit = new();
+    FrameStats _lastStats;
     /// <summary>The Metal context (and atlas) used; scenes must reference tiles from <see cref="Atlas"/>.</summary>
     public MetalContext Context { get; }
     /// <summary>The context's sprite atlas (glyphs, images) used by scenes rendered here.</summary>
     public MetalAtlas Atlas => Context.Atlas;
     /// <summary>GPU timing of the last Metal render.</summary>
-    public FrameStats LastStats { get; private set; }
+    public FrameStatistics LastStats => new(_lastStats);
     /// <summary>Batches submitted in the last render (for tests).</summary>
     public int LastBatchCount => _submit.BatchCount;
 
@@ -37,7 +38,7 @@ public sealed unsafe class OffscreenRenderer
         fixed (byte* p = pixels)
             if (_submit.Submit(scene, SceneSubmit.Target.Offscreen, Context.Handle, size, p, &stats, Atlas.FrameImages, Surfaces) != 1)
                 throw new InvalidOperationException("Metal offscreen render failed");
-        LastStats = stats;
+        _lastStats = stats;
         return new RgbaImage(size.Width, size.Height, pixels);
     }
 

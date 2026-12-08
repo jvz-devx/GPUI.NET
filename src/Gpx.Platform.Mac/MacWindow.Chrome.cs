@@ -51,7 +51,7 @@ public sealed unsafe partial class MacWindow
     /// minimizes when minimizable; anything else ("Maximize", "Fill", unset) zooms when resizable. "Fill" uses the public zoom:
     /// (upstream calls the private _zoomFill:, which honors the tiling-margin setting). Returns the action taken: "zoom", "minimize"
     /// or "none". Synchronous (upstream defers it to the next run-loop turn).</summary>
-    public string PerformTitlebarAction(string setting, bool resizable, bool minimizable)
+    internal string PerformTitlebarAction(string setting, bool resizable, bool minimizable)
     {
         if (_closed || _native == 0) return "none";
         if (_simpleFullscreen is not null) return "none";   // M5: upstream titlebar_double_click does nothing in simple fullscreen

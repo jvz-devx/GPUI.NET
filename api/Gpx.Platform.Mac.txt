@@ -15,6 +15,22 @@ Gpx.Platform.Mac.DisplayInfo
   property public float RefreshHz { get; init; }
   property public float Scale { get; init; }
   property public float Width { get; init; }
+Gpx.Platform.Mac.FrameStatistics
+  decl public readonly struct : System.IEquatable<Gpx.Platform.Mac.FrameStatistics>
+  method public bool Equals(Gpx.Platform.Mac.FrameStatistics other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Platform.Mac.FrameStatistics left, Gpx.Platform.Mac.FrameStatistics right)
+  method public static bool op_Inequality(Gpx.Platform.Mac.FrameStatistics left, Gpx.Platform.Mac.FrameStatistics right)
+  property public double CpuEncodeMs { get; }
+  property public double GpuEnd { get; }
+  property public double GpuMs { get; }
+  property public double GpuStart { get; }
+  property public int DrawableHeight { get; }
+  property public int DrawableWidth { get; }
+  property public ulong FramesPresented { get; }
+  property public ulong FramesRequested { get; }
 Gpx.Platform.Mac.FrameTiming
   decl public readonly struct : System.IEquatable<Gpx.Platform.Mac.FrameTiming>
   ctor public FrameTiming(long FrameIndex, double CpuMs, double? GpuMs, ulong CommitUptimeNs, ulong? PresentedUptimeNs, bool IsCapture)
@@ -48,7 +64,6 @@ Gpx.Platform.Mac.MacActivationPolicy
 Gpx.Platform.Mac.MacDiagnostics
   decl public static class
   field public const string InjectionMethod = "keys, mouse down/up/drag: [NSWindow sendEvent:] with NSEvents; mouse moved/exited and scroll wheel: NSEvent (scroll built from a CGEvent, never posted to the system) delivered to the NSView handler; text/IME: NSTextInputClient insertText:/setMarkedText:/unmarkText on the view"
-  method public static Gpx.Platform.Mac.NativeCounters Counters()
   method public static Gpx.Platform.Mac.PlatformDiagnostics Collect(string rendererInUse = null)
   property public static System.Action<System.Exception> OnCallbackException { get; set; }
   property public static System.Exception LastCallbackException { get; }
@@ -67,17 +82,8 @@ Gpx.Platform.Mac.MacPlatform
   method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
   method public int PumpEvents(double seconds)
   method public static Gpx.Application Application(Gpx.Platform.Mac.MacPlatformOptions options = default)
-  method public static Gpx.DecodedImage Decode(System.ReadOnlySpan<byte> data)
-  method public static Gpx.Platform.Mac.NativeCounters DebugCounters()
-  method public static Gpx.RgbaImage Svg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
-  method public static Gpx.RgbaImage Svg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
   method public static System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> DefaultMenus(string appName)
   method public static bool IsValidUrl(string url)
-  method public static int PerformMenuItem(string path)
-  method public static string DescribeCursor(Gpx.CursorStyle style)
-  method public static string DescribeFocus()
-  method public static string DescribeMenus(bool dock = false)
-  method public static string DescribePathPrompt(Gpx.PathPromptOptions open = default, string saveDirectory = null, string saveName = null)
   method public string ReadClipboardText()
   method public void Activate(bool ignoringOtherApps)
   method public void Hide()
@@ -118,7 +124,6 @@ Gpx.Platform.Mac.MacPlatform
   property public System.Func<string, bool> RevealPathHandler { get; set; }
   property public bool NoActivate { get; }
   property public bool ShouldAutoHideScrollbars { get; }
-  property public static System.Func<Gpx.Platform.Mac.MacWindow, bool> CharacterPaletteHandler { get; set; }
   property public static int ActivationCount { get; }
   property public static int DroppedActivationRequests { get; }
   property public static string FindPasteboardName { get; }
@@ -162,7 +167,6 @@ Gpx.Platform.Mac.MacWindow
   method public Gpx.Bounds? ImeFirstRect(Gpx.Utf16Range range)
   method public Gpx.RgbaImage CaptureFrame()
   method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
-  method public bool ClickPromptButton(int index)
   method public bool TryStartWindowMove()
   method public byte[] NativeWindowState()
   method public int AccessibilityPerform(string label, Gpx.AccessibilityAction action)
@@ -171,10 +175,6 @@ Gpx.Platform.Mac.MacWindow
   method public static System.ValueTuple<string, string> AxRole(Gpx.AccessibilityRole role)
   method public string AccessibilityDump()
   method public string AccessibilityHitTest(Gpx.Point p)
-  method public string DescribeChrome()
-  method public string DescribePrompt()
-  method public string PerformTitlebarAction(string setting, bool resizable, bool minimizable)
-  method public ulong AccessibilityElementHandle(string label)
   method public void Activate()
   method public void Close()
   method public void Dispose()
@@ -213,7 +213,7 @@ Gpx.Platform.Mac.MacWindow
   property public Gpx.IRenderer ExternalRenderer { get; }
   property public Gpx.ISurfaceHost SurfaceHost { get; }
   property public Gpx.Modifiers Modifiers { get; }
-  property public Gpx.Platform.Mac.Native.FrameStats FrameStats { get; }
+  property public Gpx.Platform.Mac.FrameStatistics FrameStats { get; }
   property public Gpx.PlatformInput LastInput { get; }
   property public Gpx.PlatformSurface Surface { get; }
   property public Gpx.Point MousePosition { get; }
@@ -294,59 +294,6 @@ Gpx.Platform.Mac.MetalSurfaceTarget
   property public nint Queue { get; }
   property public nint Texture { get; }
   property public string Backend { get; }
-Gpx.Platform.Mac.Native.FrameStats
-  decl public struct
-  field public double CpuEncodeMs
-  field public double GpuEnd
-  field public double GpuStart
-  field public int DrawableHeight
-  field public int DrawableWidth
-  field public ulong FramesPresented
-  field public ulong FramesRequested
-  property public readonly double GpuMs { get; }
-Gpx.Platform.Mac.NativeCounters
-  decl public sealed class : System.IEquatable<Gpx.Platform.Mac.NativeCounters>
-  ctor public NativeCounters(long WindowsLive, long ViewsLive, long MetalLayersLive, long GpuContextsLive, long TextSystemsLive, long AtlasTexturesLive, long FontsCached, long WindowsCreated, long WindowsDestroyed, long KeyDown, long KeyUp, long FlagsChanged, long MouseDown, long MouseUp, long MouseMoved, long MouseDragged, long MouseExited, long ScrollWheel, long PerformKeyEquivalent, long InterpretKeyEvents, long InsertText, long SetMarkedText, long UnmarkText, long SyntheticPosted, long FramesPresented, long DisplayLinkCallbacks, long ManagedHandles, long SurfacesLive = 0, long SurfaceUploads = 0, long SurfaceSpritesDrawn = 0, long SurfaceSpritesSkipped = 0, long NativeTargetsCreated = 0, long NativePresents = 0)
-  method public bool Equals(Gpx.Platform.Mac.NativeCounters other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Platform.Mac.NativeCounters left, Gpx.Platform.Mac.NativeCounters right)
-  method public static bool op_Inequality(Gpx.Platform.Mac.NativeCounters left, Gpx.Platform.Mac.NativeCounters right)
-  method public void Deconstruct(out long WindowsLive, out long ViewsLive, out long MetalLayersLive, out long GpuContextsLive, out long TextSystemsLive, out long AtlasTexturesLive, out long FontsCached, out long WindowsCreated, out long WindowsDestroyed, out long KeyDown, out long KeyUp, out long FlagsChanged, out long MouseDown, out long MouseUp, out long MouseMoved, out long MouseDragged, out long MouseExited, out long ScrollWheel, out long PerformKeyEquivalent, out long InterpretKeyEvents, out long InsertText, out long SetMarkedText, out long UnmarkText, out long SyntheticPosted, out long FramesPresented, out long DisplayLinkCallbacks, out long ManagedHandles, out long SurfacesLive, out long SurfaceUploads, out long SurfaceSpritesDrawn, out long SurfaceSpritesSkipped, out long NativeTargetsCreated, out long NativePresents)
-  property public long AtlasTexturesLive { get; init; }
-  property public long DisplayLinkCallbacks { get; init; }
-  property public long FlagsChanged { get; init; }
-  property public long FontsCached { get; init; }
-  property public long FramesPresented { get; init; }
-  property public long GpuContextsLive { get; init; }
-  property public long InsertText { get; init; }
-  property public long InterpretKeyEvents { get; init; }
-  property public long KeyDown { get; init; }
-  property public long KeyUp { get; init; }
-  property public long ManagedHandles { get; init; }
-  property public long MetalLayersLive { get; init; }
-  property public long MouseDown { get; init; }
-  property public long MouseDragged { get; init; }
-  property public long MouseExited { get; init; }
-  property public long MouseMoved { get; init; }
-  property public long MouseUp { get; init; }
-  property public long NativePresents { get; init; }
-  property public long NativeTargetsCreated { get; init; }
-  property public long PerformKeyEquivalent { get; init; }
-  property public long ScrollWheel { get; init; }
-  property public long SetMarkedText { get; init; }
-  property public long SurfaceSpritesDrawn { get; init; }
-  property public long SurfaceSpritesSkipped { get; init; }
-  property public long SurfaceUploads { get; init; }
-  property public long SurfacesLive { get; init; }
-  property public long SyntheticPosted { get; init; }
-  property public long TextSystemsLive { get; init; }
-  property public long UnmarkText { get; init; }
-  property public long ViewsLive { get; init; }
-  property public long WindowsCreated { get; init; }
-  property public long WindowsDestroyed { get; init; }
-  property public long WindowsLive { get; init; }
 Gpx.Platform.Mac.NativeOffscreenRenderer
   decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IRenderer, Gpx.ISurfaceHost, System.IDisposable
   ctor public NativeOffscreenRenderer(bool coreGraphics, Gpx.IntSize devicePixels, float scaleFactor, Gpx.Platform.Mac.MetalContext context = default)
@@ -358,7 +305,7 @@ Gpx.Platform.Mac.NativeOffscreenRenderer
   method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
   method public void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
   property public Gpx.IPlatformAtlas Atlas { get; }
-  property public Gpx.Platform.Mac.Native.FrameStats LastStats { get; }
+  property public Gpx.Platform.Mac.FrameStatistics LastStats { get; }
   property public Gpx.RendererInfo Info { get; }
 Gpx.Platform.Mac.NativeRendererFactory
   decl public sealed class : Gpx.IRendererFactory
@@ -372,10 +319,10 @@ Gpx.Platform.Mac.OffscreenRenderer
   ctor public OffscreenRenderer(Gpx.Platform.Mac.MetalContext context = default)
   method public Gpx.RgbaImage RenderCoreGraphics(Gpx.Scene scene)
   method public Gpx.RgbaImage RenderMetal(Gpx.Scene scene)
+  property public Gpx.Platform.Mac.FrameStatistics LastStats { get; }
   property public Gpx.Platform.Mac.MetalAtlas Atlas { get; }
   property public Gpx.Platform.Mac.MetalContext Context { get; }
   property public Gpx.Platform.Mac.MetalSurfaceHost Surfaces { get; }
-  property public Gpx.Platform.Mac.Native.FrameStats LastStats { get; }
   property public int LastBatchCount { get; }
 Gpx.Platform.Mac.PlatformDiagnostics
   decl public sealed class : System.IEquatable<Gpx.Platform.Mac.PlatformDiagnostics>
@@ -401,6 +348,44 @@ Gpx.Platform.Mac.PlatformDiagnostics
   property public string Renderer { get; init; }
   property public string ShaderLibrary { get; init; }
   property public ulong RecommendedMaxWorkingSetBytes { get; init; }
+Gpx.Platform.Mac.Testing.MacCounterSnapshot
+  decl public sealed class
+  property public long AtlasTexturesLive { get; }
+  property public long DisplayLinkCallbacks { get; }
+  property public long FlagsChanged { get; }
+  property public long FontsCached { get; }
+  property public long FramesPresented { get; }
+  property public long GpuContextsLive { get; }
+  property public long InsertText { get; }
+  property public long InterpretKeyEvents { get; }
+  property public long KeyDown { get; }
+  property public long KeyUp { get; }
+  property public long ManagedHandles { get; }
+  property public long MetalLayersLive { get; }
+  property public long MouseDown { get; }
+  property public long MouseDragged { get; }
+  property public long MouseExited { get; }
+  property public long MouseMoved { get; }
+  property public long MouseUp { get; }
+  property public long NativePresents { get; }
+  property public long NativeTargetsCreated { get; }
+  property public long PerformKeyEquivalent { get; }
+  property public long ScrollWheel { get; }
+  property public long SetMarkedText { get; }
+  property public long SurfaceSpritesDrawn { get; }
+  property public long SurfaceSpritesSkipped { get; }
+  property public long SurfaceUploads { get; }
+  property public long SurfacesLive { get; }
+  property public long SyntheticPosted { get; }
+  property public long TextSystemsLive { get; }
+  property public long UnmarkText { get; }
+  property public long ViewsLive { get; }
+  property public long WindowsCreated { get; }
+  property public long WindowsDestroyed { get; }
+  property public long WindowsLive { get; }
+Gpx.Platform.Mac.Testing.MacTestDiagnostics
+  decl public static class
+  method public static Gpx.Platform.Mac.Testing.MacCounterSnapshot Counters()
 Gpx.Platform.Mac.Testing.MacWindowSimulation
   decl public static class
   method public static bool SimulateFileDrop(this Gpx.Platform.Mac.MacWindow window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths = default, string pasteboardName = null)

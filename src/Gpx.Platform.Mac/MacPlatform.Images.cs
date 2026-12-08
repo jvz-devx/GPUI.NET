@@ -8,10 +8,7 @@ public sealed unsafe partial class MacPlatform
 {
     /// <summary>Decodes PNG, JPEG, GIF/APNG (all frames, with delays), HEIC, TIFF, BMP, WebP… with ImageIO into straight-alpha RGBA.
     /// Null when the data is not an image ImageIO reads.</summary>
-    public DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => Decode(data);
-
-    /// <summary>Same as <see cref="DecodeImage"/>, without a platform instance.</summary>
-    public static DecodedImage? Decode(ReadOnlySpan<byte> data)
+    public DecodedImage? DecodeImage(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
         int count;
@@ -36,7 +33,14 @@ public sealed unsafe partial class MacPlatform
 
     /// <summary>Rasterizes an SVG document at <paramref name="size"/> pixels (NSImage; the SVG is stretched to the size, so pass a
     /// size with the document's aspect ratio). Null if AppKit cannot read it.</summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Svg(svg, size);
+    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
+    {
+        if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
+        var px = new byte[checked(size.Width * size.Height * 4)];
+        fixed (byte* s = svg) fixed (byte* p = px)
+            if (N.gpx_svg_rasterize(s, svg.Length, size.Width, size.Height, p) == 0) return null;
+        return new RgbaImage(size.Width, size.Height, px);
+    }
 
     /// <summary>
     /// Rasterizes an SVG through an affine transform. <paramref name="unitToOutput"/> maps the unit box that the two-argument
@@ -44,26 +48,13 @@ public sealed unsafe partial class MacPlatform
     /// the NSImage vectors are drawn with that transform as the CoreGraphics CTM, so rotated and scaled edges are antialiased at output
     /// resolution (no resampling of a bitmap, unlike the interface's software default). Null if AppKit cannot read the SVG.
     /// </summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) => Svg(svg, size, unitToOutput);
-
-    /// <summary>Same as <see cref="RasterizeSvg(ReadOnlySpan{byte}, IntSize, TransformationMatrix)"/>, without a platform instance.</summary>
-    public static RgbaImage? Svg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
+    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
         var px = new byte[checked(size.Width * size.Height * 4)];
         float* m = stackalloc float[6] { unitToOutput.M11, unitToOutput.M12, unitToOutput.M21, unitToOutput.M22, unitToOutput.Dx, unitToOutput.Dy };
         fixed (byte* s = svg) fixed (byte* p = px)
             if (N.gpx_svg_rasterize_transformed(s, svg.Length, size.Width, size.Height, m, p) == 0) return null;
-        return new RgbaImage(size.Width, size.Height, px);
-    }
-
-    /// <summary>Same as <see cref="RasterizeSvg(ReadOnlySpan{byte}, IntSize)"/>, without a platform instance.</summary>
-    public static RgbaImage? Svg(ReadOnlySpan<byte> svg, IntSize size)
-    {
-        if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
-        var px = new byte[checked(size.Width * size.Height * 4)];
-        fixed (byte* s = svg) fixed (byte* p = px)
-            if (N.gpx_svg_rasterize(s, svg.Length, size.Width, size.Height, p) == 0) return null;
         return new RgbaImage(size.Width, size.Height, px);
     }
 }

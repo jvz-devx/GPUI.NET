@@ -153,8 +153,6 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public bool NoActivate { get; }
     /// <summary>Renderer/backend/driver info (DX5). Also logged at startup with GPX_DEBUG=1.</summary>
     public PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
-    /// <summary>Native live objects + AppKit handler counters.</summary>
-    public static NativeCounters DebugCounters() => MacDiagnostics.Counters();
 
     /// <summary>Application name: <see cref="MacPlatformOptions.AppName"/>, else the executable name, else "Gpx".</summary>
     public string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
@@ -222,7 +220,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     /// <summary>The installed main menu (or Dock menu) after validation, one line per item:
     /// "Title key=s mods=cmd enabled=1 action=app:N|os:selector" (tests, diagnostics).</summary>
-    public static string DescribeMenus(bool dock = false)
+    internal static string DescribeMenus(bool dock = false)
     {
         int n = N.gpx_menu_describe(dock ? 1 : 0, null, 0);
         var buf = new char[Math.Max(n, 1)];
@@ -232,12 +230,12 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     /// <summary>Invokes a menu item in-process the way AppKit does (NSMenu update + performActionForItemAtIndex:):
     /// "Menu/Item" or "dock:Item". 1 performed, -1 disabled by validation, -2 not found.</summary>
-    public static int PerformMenuItem(string path) { fixed (char* p = path) return N.gpx_menu_perform(p, path.Length); }
+    internal static int PerformMenuItem(string path) { fixed (char* p = path) return N.gpx_menu_perform(p, path.Length); }
 
     /// <summary>Focus diagnostics as AppKit reports them: "app_active=0|1;key=&lt;title&gt;|-;main=&lt;title&gt;|-;front_is_self=0|1;policy=N;
     /// activations=N;dropped_requests=N" (NSApp.isActive, NSApp.keyWindow, NSApp.mainWindow, whether this process is the frontmost app,
     /// activation policy, <see cref="ActivationCount"/>, <see cref="DroppedActivationRequests"/>). Read-only; tests use it to state what an inactive (GPX_NO_ACTIVATE) app is given.</summary>
-    public static string DescribeFocus()
+    internal static string DescribeFocus()
     {
         var buf = new char[512];
         int n;
@@ -402,7 +400,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     }
 
     /// <summary>Which NSCursor a CursorStyle maps to, e.g. "crosshair|not-arrow" or "frameResize:topLeft|not-arrow" (tests/docs).</summary>
-    public static string DescribeCursor(CursorStyle style)
+    internal static string DescribeCursor(CursorStyle style)
     {
         var buf = stackalloc byte[256];
         int n = N.gpx_cursor_describe((int)style, buf, 256);

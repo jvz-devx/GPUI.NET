@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 using static Gpx.Ui;
 
@@ -65,7 +66,7 @@ static class MacFrameThrottleTests
             Assert.True(spin.Stamps.Count >= 3 && spin.Win is not null, $"{name}: the window draws (renders={spin.Stamps.Count})");
             var win = spin.Win!;
             P.PumpEvents(0.05);   // settle after the first frames
-            long f0 = win.Diagnostics.Frames, th0 = win.Diagnostics.ThrottledFrames, dl0 = MacDiagnostics.Counters().DisplayLinkCallbacks;
+            long f0 = win.Diagnostics.Frames, th0 = win.Diagnostics.ThrottledFrames, dl0 = MacTestDiagnostics.Counters().DisplayLinkCallbacks;
             int s0 = spin.Stamps.Count;
             long t0 = Stopwatch.GetTimestamp();
             bool duringDone = during is null;
@@ -80,7 +81,7 @@ static class MacFrameThrottleTests
             var gaps = new double[Math.Max(0, stamps.Length - 1)];
             for (int i = 1; i < stamps.Length; i++) gaps[i - 1] = Stopwatch.GetElapsedTime(stamps[i - 1], stamps[i]).TotalMilliseconds;
             var run = new Run(name, frames, win.Diagnostics.ThrottledFrames - th0, secs, frames / secs, gaps, win.MinimumFrameInterval,
-                mw.IsActive, win.IsHighRateInput, MacDiagnostics.Counters().DisplayLinkCallbacks - dl0);
+                mw.IsActive, win.IsHighRateInput, MacTestDiagnostics.Counters().DisplayLinkCallbacks - dl0);
             Console.WriteLine(run);
             return run;
         }

@@ -38,7 +38,7 @@ static class ImageTests
         {
             var src = Blocks();
             Assert.True(ImageFiles.Write(Tmp("blocks.png"), ImageFileFormat.Png, [src]), "encode");
-            var d = MacPlatform.Decode(File.ReadAllBytes(Tmp("blocks.png"))) ?? throw new AssertionException("decode");
+            var d = WindowTests.P.DecodeImage(File.ReadAllBytes(Tmp("blocks.png"))) ?? throw new AssertionException("decode");
             Assert.Equal(1, d.Frames.Count); Assert.Equal(TimeSpan.Zero, d.Frames[0].Delay);
             var img = d.First;
             Assert.True(img.Width == 8 && img.Height == 8, $"{img.Width}x{img.Height}");
@@ -52,10 +52,10 @@ static class ImageTests
         {
             var solid = new RgbaImage(16, 16, Enumerable.Range(0, 256).SelectMany(_ => new byte[] { 200, 40, 40, 255 }).ToArray());
             Assert.True(ImageFiles.Write(Tmp("solid.jpg"), ImageFileFormat.Jpeg, [solid]), "encode jpeg");
-            var d = MacPlatform.Decode(File.ReadAllBytes(Tmp("solid.jpg"))) ?? throw new AssertionException("decode jpeg");
+            var d = WindowTests.P.DecodeImage(File.ReadAllBytes(Tmp("solid.jpg"))) ?? throw new AssertionException("decode jpeg");
             H.Color(d.First, 8, 8, 200, 40, 40, tol: 6, what: "jpeg color");
-            Assert.True(MacPlatform.Decode(Encoding.UTF8.GetBytes("definitely not an image")) is null, "garbage");
-            Assert.True(MacPlatform.Decode([]) is null, "empty");
+            Assert.True(WindowTests.P.DecodeImage(Encoding.UTF8.GetBytes("definitely not an image")) is null, "garbage");
+            Assert.True(WindowTests.P.DecodeImage([]) is null, "empty");
             IPlatform ip = WindowTests.P;
             Assert.True(ip.DecodeImage(File.ReadAllBytes(Tmp("solid.jpg"))) is { Frames.Count: 1 }, "IPlatform.DecodeImage");
         });
@@ -64,7 +64,7 @@ static class ImageTests
         {
             RgbaImage Solid(byte r, byte g, byte b) => new(4, 4, Enumerable.Range(0, 16).SelectMany(_ => new byte[] { r, g, b, 255 }).ToArray());
             Assert.True(ImageFiles.Write(Tmp("anim.gif"), ImageFileFormat.Gif, [Solid(255, 0, 0), Solid(0, 255, 0), Solid(0, 0, 255)], TimeSpan.FromMilliseconds(120)), "encode gif");
-            var d = MacPlatform.Decode(File.ReadAllBytes(Tmp("anim.gif"))) ?? throw new AssertionException("decode gif");
+            var d = WindowTests.P.DecodeImage(File.ReadAllBytes(Tmp("anim.gif"))) ?? throw new AssertionException("decode gif");
             Assert.Equal(3, d.Frames.Count);
             H.Color(d.Frames[0].Image, 1, 1, 255, 0, 0, tol: 2, what: "frame 0");
             H.Color(d.Frames[1].Image, 1, 1, 0, 255, 0, tol: 2, what: "frame 1");
@@ -82,7 +82,7 @@ static class ImageTests
             H.Color(img, 5, 10, 255, 0, 0, tol: 2, what: "rect red");
             H.Color(img, 30, 10, 0, 0, 255, tol: 2, what: "circle blue");
             Assert.True(H.Px(img, 39, 0).A == 0, "outside the circle is transparent");
-            Assert.True(MacPlatform.Svg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8)) is null, "unreadable SVG → null");
+            Assert.True(WindowTests.P.RasterizeSvg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8)) is null, "unreadable SVG → null");
         });
 
         // A2: IPlatform.RasterizeSvg(svg, size, unitToOutput) on the Mac draws the vectors through the transform (CTM), not a resample.
@@ -112,7 +112,7 @@ static class ImageTests
             var tr = ip.RasterizeSvg(tsvg, new IntSize(40, 20), TransformationMatrix.Scaling(40, 20)) ?? throw new AssertionException("rasterize");
             var (mean, over) = H.Diff(plain, tr, 4);
             Assert.True(mean < 0.5 && over == 0, $"mean {mean:F3}, over {over:P1}");
-            Assert.True(MacPlatform.Svg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8), TransformationMatrix.Scaling(8, 8)) is null, "unreadable → null");
+            Assert.True(WindowTests.P.RasterizeSvg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8), TransformationMatrix.Scaling(8, 8)) is null, "unreadable → null");
         });
 
         t.Test("SVG transform: translate moves the drawing inside a larger tile", () =>

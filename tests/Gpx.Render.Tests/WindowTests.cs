@@ -1,4 +1,5 @@
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 
 namespace Gpx.Render.Tests;
@@ -325,13 +326,13 @@ static class WindowTests
         {
             void Released(string name, Action<MacWindow> act)
             {
-                var b = MacDiagnostics.Counters();
+                var b = MacTestDiagnostics.Counters();
                 var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "release", Bounds = new Bounds(280, 280, 100, 60) });
                 w.OnInput = _ => DispatchEventResult.Unhandled;
                 act(w);
                 w.Close(); w.Dispose();
-                var a = MacDiagnostics.Counters();
-                for (int i = 0; i < 50 && (a.WindowsLive != b.WindowsLive || a.ViewsLive != b.ViewsLive); i++) { P.PumpEvents(0.01); a = MacDiagnostics.Counters(); }
+                var a = MacTestDiagnostics.Counters();
+                for (int i = 0; i < 50 && (a.WindowsLive != b.WindowsLive || a.ViewsLive != b.ViewsLive); i++) { P.PumpEvents(0.01); a = MacTestDiagnostics.Counters(); }
                 Assert.Equal(b.WindowsLive, a.WindowsLive, name + ": window object released");
                 Assert.Equal(b.ViewsLive, a.ViewsLive, name + ": view released");
             }
@@ -409,7 +410,7 @@ static class WindowTests
 
         t.Test("native counters prove AppKit handlers ran; windows released", () =>
         {
-            var before = MacDiagnostics.Counters();
+            var before = MacTestDiagnostics.Counters();
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "counters", Bounds = new Bounds(280, 280, 100, 60) });
             w.OnInput = _ => DispatchEventResult.Unhandled;
             w.SetInputHandler(new FakeInput());
@@ -417,15 +418,15 @@ static class WindowTests
             w.SimulateClick(new Point(10, 10));
             w.SimulateScroll(new Point(10, 10), new Point(0, 5));
             w.SimulateText("Hé");
-            var mid = MacDiagnostics.Counters();
+            var mid = MacTestDiagnostics.Counters();
             Assert.Equal(before.WindowsLive + 1, mid.WindowsLive);
             Assert.True(mid.KeyDown >= before.KeyDown + 2 && mid.MouseDown == before.MouseDown + 1 && mid.ScrollWheel == before.ScrollWheel + 1, "handler counters");
             Assert.True(mid.InsertText >= before.InsertText + 3, $"insertText count {mid.InsertText - before.InsertText}");
             Assert.True(mid.InterpretKeyEvents >= before.InterpretKeyEvents + 2);
             w.Close(); w.Dispose();
-            var after = MacDiagnostics.Counters();
+            var after = MacTestDiagnostics.Counters();
             int pumps = 0;
-            for (; pumps < 100 && after.WindowsLive != before.WindowsLive; pumps++) { P.PumpEvents(0.01); after = MacDiagnostics.Counters(); }
+            for (; pumps < 100 && after.WindowsLive != before.WindowsLive; pumps++) { P.PumpEvents(0.01); after = MacTestDiagnostics.Counters(); }
             Assert.Equal(before.WindowsLive, after.WindowsLive, "window object released");
             Assert.Equal(before.ViewsLive, after.ViewsLive, "view released");
             Assert.Equal(before.MetalLayersLive, after.MetalLayersLive, "layer released");
