@@ -37,7 +37,8 @@ Text shaping, glyph rasterization (CoreText) and IME always stay in the macOS pl
    sizes Quad 136, Shadow 72, Underline 64, Mono 88, Poly 96 bytes, checked at startup on both sides).
 4. **Copy (CPU, native).** The shim copies all batches into one shared-storage `MTLBuffer` (256-byte aligned regions). There are 3 such
    buffers per window, used round-robin and guarded by a semaphore, so the CPU never writes a buffer the GPU is still reading.
-5. **Encode (CPU, native).** One render pass into the drawable from `CAMetalLayer nextDrawable` (BGRA8Unorm, sRGB colorspace).
+5. **Encode (CPU, native).** The main render pass writes to the drawable from `CAMetalLayer nextDrawable` (BGRA8Unorm, sRGB colorspace).
+   Frames with paths first run a 4× MSAA coverage pass.
    The pass clears to `Scene.ClearColor`, then for each batch: bind the pipeline, bind the instance buffer region (and the atlas texture),
    draw an instanced 4-vertex triangle strip (one instance per primitive).
 6. **GPU work (our commands).** Vertex shaders place each unit quad at the primitive's bounds (device pixels, scaled by the window's backing
@@ -64,8 +65,11 @@ Completion and presentation are reported asynchronously: the command buffer's co
 
 - Packing runs in C# (`MetalAtlas`, skyline bottom-left with a 1 px gap) on 1024×1024 textures: R8 for monochrome glyphs, BGRA8 for
   polychrome sprites. Pixels are uploaded with `replaceRegion` into shared-storage textures.
-- When a texture is full a new one is added; tiles bigger than 1024 get their own power-of-two texture. Nothing is evicted in v0.1.
-- `GetOrInsertWith(key, build)` caches by key, including "no pixels" results (e.g. a space glyph), so a glyph is rasterized once.
+- When no existing page can fit a tile, the atlas allocates a new texture. Oversized tiles get dedicated textures.
+- `GetOrInsertWith(key, build)` caches by key, including empty results such as space glyphs. A glyph can be rasterized again after eviction.
+- Before adding a cached page that would exceed the 16 MiB soft budget, `AtlasPageBudget` drops warm references and collects released tiles.
+  Heavy pressure can also trigger emergency collection. `MetalAtlas` releases the texture when its last tile goes away. Live leases keep
+  their tiles resident, so the atlas can exceed the budget.
 - Glyph variants: 4 subpixel x positions (¼ px), raster bounds with a 1 px margin.
 
 ## CoreGraphics lane (CPU)
@@ -111,7 +115,7 @@ The contract is `ISurfaceHost` in `src/Gpx/Platform/Surface.cs` and `SurfaceSpri
 - **Destroy:** `DestroySurface(id)` drops the entry (textures still used by in-flight frames are freed when those finish); window dispose
   disposes the host. Upload after dispose throws ObjectDisposedException.
 - **Cost:** one texture allocation + copy per upload (a 1000×600 surface is 2.4 MB per frame) and one draw call per sprite. Fine for charts,
-  previews and video-rate small surfaces; zero-copy GPU producers are phase 2 (B-surface-contract.md).
+  previews and video-rate small surfaces. A producer that can render directly into a Metal texture can use a native target instead.
 - Tests: Render.Tests `surface/*` (7 tests: metal composite, CG agreement, generations/opacity, unknown id, resize + 200 create/destroy cycles,
   IRenderer adapter, window capture).
 
@@ -140,7 +144,7 @@ Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast i
   → paint-only frame → pixels in the window's frame). The test producer is `MetalSurfaceTarget.DebugClear` (a clear pass committed on `Queue`).
 
 ## SVG transformations (PARITY 2.13, A2)
-`IPlatform.RasterizeSvg(svg, size, unitToOutput)` (B's overload, lead decision option b) is overridden in MacPlatform.Images.cs: the NSImage is
+`MacPlatform.Images.cs` overrides `IPlatform.RasterizeSvg(svg, size, unitToOutput)`. The NSImage is
 drawn with `unitToOutput` as the CoreGraphics CTM (y flipped, drawing rect = the lengths the unit axes map to), so rotation/scale/translation are
 applied to the vectors, not to a bitmap. It renders at 4× supersampling (2× / 1× when the buffer would pass 16 Mpx) and box-filters down in
 premultiplied space: CoreGraphics antialiases each shape's edges on its own, which leaves a seam between abutting shapes at 1×; at 4× the seam
@@ -166,8 +170,8 @@ device space) wherever it covers, except outside a curve (Loop-Blinn: `s² − t
 ## Limits (v0.1)
 
 - No opacity layers. Paths, images and SVG (with transformations) are in (PARITY 2.13).
-- Atlas never evicts; very long sessions with many distinct glyph sizes grow memory.
-- One render pass per frame, no MSAA (all anti-aliasing is analytic in the shaders).
+- The atlas budget is soft. Pages with live tiles cannot be reclaimed.
+- The main pass uses analytic anti-aliasing for shapes such as rounded rectangles; paths use the separate 4× MSAA coverage pass.
 - Shadows are approximations (y integration with 6 samples); they match the CoreGraphics lane within tolerance, not exactly.
 
 ## Diagnostics
