@@ -11,6 +11,8 @@ static class R6TextTests
         tests.Test("r6-text: shaped line and wrapped text cache hits allocate at most 64 bytes", ShapeAllocations);
         tests.Test("r6-text: unchanged wrapped paragraphs allocate at most 10 KB on notify", ParagraphAllocations);
         tests.Test("r6-text: shaped results honor style, wrap and clamp and age out with their frame", ShapeCacheLifetime);
+        tests.Test("r6-text: standalone shaped and wrapped caches evict without frame boundaries", StandaloneEviction);
+        tests.Test("r6-text: full frame reuses shaped text after three paint-only frames", PaintOnlyCacheLifetime);
     }
 
     sealed class Grid : IRender<Grid>
@@ -133,6 +135,78 @@ static class R6TextTests
         long misses = text.CacheMisses;
         Assert.True(!ReferenceEquals(initial, text.ShapeText(value, 16, runs, 26)));
         Assert.Equal(misses + 2, text.CacheMisses);
+    }
+
+    static void StandaloneEviction()
+    {
+        const string value = "abc def ghi";
+        var text = new TextSystem(new HeadlessTextSystem());
+        TextRun[] runs = [new(value.Length, new Font(Font.SystemUi), Rgba.Black)];
+        var firstWrapped = text.ShapeText(value, 16, runs, 26);
+        var firstShaped = text.ShapeLine(value, 16, runs);
+        for (int index = 0; index < 5000; index++) text.ShapeText(value, 16, runs, 27 + index);
+        var recentWrapped = text.ShapeText(value, 16, runs, 5026);
+        Assert.True(ReferenceEquals(recentWrapped, text.ShapeText(value, 16, runs, 5026)));
+        Assert.True(!ReferenceEquals(firstWrapped, text.ShapeText(value, 16, runs, 26)), "old wrap widths must be evicted without drawing");
+
+        for (int index = 1; index <= 5000; index++)
+        {
+            runs[0] = runs[0] with { Color = Rgba.FromRgb((uint)index) };
+            text.ShapeLine(value, 16, runs);
+        }
+        var recentShaped = text.ShapeLine(value, 16, runs);
+        Assert.True(ReferenceEquals(recentShaped, text.ShapeLine(value, 16, runs)));
+        runs[0] = runs[0] with { Color = Rgba.Black };
+        Assert.True(!ReferenceEquals(firstShaped, text.ShapeLine(value, 16, runs)), "old decorated lines must be evicted without drawing");
+        Assert.Equal(1L, text.CacheMisses);
+    }
+
+    sealed class PaintOnlyParagraph : IRender<PaintOnlyParagraph>
+    {
+        const string Paragraph = "The quick brown fox jumps over the lazy dog and keeps running.";
+        static readonly TextRun[] Runs = [new(Paragraph.Length, new Font(Font.SystemUi), Rgba.Black)];
+        public WrappedLine[] Wrapped = [];
+        public ShapedLine? Shaped;
+
+        public IIntoElement Render(Window window, Context<PaintOnlyParagraph> cx)
+        {
+            Wrapped = window.TextSystem.ShapeText(Paragraph, 16, Runs, 120);
+            Shaped = window.TextSystem.ShapeLine(Paragraph, 16, Runs);
+            return Ui.Div().W(Length.Px(120)).Child(Paragraph);
+        }
+    }
+
+    static void PaintOnlyCacheLifetime()
+    {
+        using var app = TestAppContext.New(new Size(240, 160));
+        var state = new PaintOnlyParagraph();
+        var view = app.OpenWindow(() => state);
+        var window = view.Window;
+        var text = window.TextSystem;
+        var wrapped = state.Wrapped;
+        var shaped = state.Shaped;
+        var pixels = app.Capture(window)!.Pixels;
+        long renders = window.Diagnostics.RenderPasses;
+        long paintFrames = window.Diagnostics.PaintOnlyFrames;
+        long hits = text.CacheHits;
+        long misses = text.CacheMisses;
+        for (int frame = 0; frame < 3; frame++)
+        {
+            app.Update(_ => window.RefreshPaint());
+            app.RunUntilParked();
+        }
+        Assert.Equal(paintFrames + 3, window.Diagnostics.PaintOnlyFrames);
+        Assert.Equal(hits, text.CacheHits);
+        Assert.Equal(misses, text.CacheMisses);
+        Assert.True(pixels.AsSpan().SequenceEqual(app.Capture(window)!.Pixels));
+
+        app.Update(cx => view.RootView.Update(cx, (_, context) => context.Notify()));
+        app.RunUntilParked();
+        Assert.Equal(renders + 1, window.Diagnostics.RenderPasses);
+        Assert.Equal(misses, text.CacheMisses);
+        Assert.True(ReferenceEquals(wrapped, state.Wrapped), "full frame must reuse the wrapped result");
+        Assert.True(ReferenceEquals(shaped, state.Shaped), "full frame must reuse the shaped result");
+        Assert.True(pixels.AsSpan().SequenceEqual(app.Capture(window)!.Pixels));
     }
 
     sealed class Paragraphs : IRender<Paragraphs>

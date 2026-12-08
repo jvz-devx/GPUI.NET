@@ -7,13 +7,14 @@ namespace Gpx;
 /// <summary>Font resolution, shaping cache (frame-to-frame reuse), line wrapping and truncation.</summary>
 public sealed class TextSystem
 {
+    const int StandaloneShapeCacheCapacity = 512;
     readonly IPlatformTextSystem _platform;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
     readonly Dictionary<RenderGlyphParams, GlyphRaster> _rasters = new();
     internal int RasterCacheLimit { get; set; } = 2048;
     readonly Dictionary<LineKey, LineEntry> _current = new(), _previous = new();
-    readonly LineFrame _standaloneLines = new();
+    readonly LineFrame _standaloneLines = new(StandaloneShapeCacheCapacity);
     LineFrame? _activeLines;
     LineFrame ActiveLines => _activeLines ?? _standaloneLines;
 
@@ -102,17 +103,22 @@ public sealed class TextSystem
         internal ShapeKey Snapshot() => this with { Runs = Runs.ToArray() };
     }
 
-    internal sealed class ShapeCache<T>
+    internal sealed class ShapeCache<T>(int capacity)
     {
-        Dictionary<ShapeKey, Entry> _current = [], _previous = [];
+        Dictionary<ShapeKey, Entry> _current = [], _lastFull = [];
+        Dictionary<ShapeKey, Entry>? _lastPaint;
         readonly record struct Entry(ShapeKey Key, T Value);
 
         internal bool TryGet(ShapeKey key, out T value)
         {
             if (!_current.TryGetValue(key, out var entry))
             {
-                if (!_previous.TryGetValue(key, out entry)) { value = default!; return false; }
-                _current.Add(entry.Key, entry);
+                if ((_lastPaint is null || !_lastPaint.TryGetValue(key, out entry)) && !_lastFull.TryGetValue(key, out entry))
+                {
+                    value = default!;
+                    return false;
+                }
+                Store(entry);
             }
             value = entry.Value;
             return true;
@@ -121,24 +127,35 @@ public sealed class TextSystem
         internal void Add(ShapeKey key, T value)
         {
             var stored = key.Snapshot();
-            _current[stored] = new(stored, value);
+            Store(new(stored, value));
         }
 
-        internal void FinishFrame()
+        void Store(Entry entry)
         {
-            (_current, _previous) = (_previous, _current);
+            if (_current.Count >= capacity) _current.Clear();
+            _current[entry.Key] = entry;
+        }
+
+        internal void FinishFrame(bool paintOnly)
+        {
+            if (paintOnly) (_current, _lastPaint) = (_lastPaint ?? [], _current);
+            else
+            {
+                (_current, _lastFull) = (_lastFull, _current);
+                _lastPaint?.Clear();
+            }
             _current.Clear();
         }
 
         internal void DiscardCurrent() => _current.Clear();
-        internal void Clear() { _current.Clear(); _previous.Clear(); }
+        internal void Clear() { _current.Clear(); _lastFull.Clear(); _lastPaint?.Clear(); }
     }
 
-    internal sealed class LineFrame
+    internal sealed class LineFrame(int shapeCacheCapacity = int.MaxValue)
     {
         internal HashSet<LineKey> Current = [], Previous = [];
-        internal readonly ShapeCache<(ShapedLine Line, LineKey Key)> Shaped = new();
-        internal readonly ShapeCache<(WrappedLine[] Lines, LineKey[] Keys)> Wrapped = new();
+        internal readonly ShapeCache<(ShapedLine Line, LineKey Key)> Shaped = new(shapeCacheCapacity);
+        internal readonly ShapeCache<(WrappedLine[] Lines, (LineKey Key, LineLayout Layout)[] Dependencies)> Wrapped = new(shapeCacheCapacity);
         internal readonly HashSet<LineCapture> Replayed = [];
         internal LineCapture? Capture;
         internal bool Released;
@@ -250,24 +267,28 @@ public sealed class TextSystem
         return layout;
     }
 
-    void UseShapedLine(LineFrame frame, LineKey key)
+    void UseShapedLine(LineFrame frame, LineKey key, LineLayout layout)
     {
-        if (RetainLine(frame, key))
+        if (!RetainLine(frame, key))
         {
-            CacheHits++;
-            if (frame.Capture is { } capture) (capture.Keys ??= []).Add(key);
+            if (frame.Released) return;
+            OwnCurrent(frame, key, layout);
         }
+        CacheHits++;
+        if (frame.Capture is { } capture) (capture.Keys ??= []).Add(key);
     }
 
-    /// <summary>Called once per drawn frame: layouts not used in the last two frames are evicted.</summary>
-    public void FinishFrame()
+    /// <summary>Finishes a full frame and evicts unused cached layouts and shaped results.</summary>
+    public void FinishFrame() => FinishFrame(paintOnly: false);
+
+    internal void FinishFrame(bool paintOnly)
     {
         var frame = ActiveLines;
-        FinishLineFrame(frame);
-        if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines);
+        FinishLineFrame(frame, paintOnly);
+        if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines, paintOnly: false);
     }
 
-    void FinishLineFrame(LineFrame frame)
+    void FinishLineFrame(LineFrame frame, bool paintOnly)
     {
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         foreach (var key in frame.Current)
@@ -278,8 +299,8 @@ public sealed class TextSystem
         (frame.Previous, frame.Current) = (frame.Current, frame.Previous);
         frame.Current.Clear();
         frame.Replayed.Clear();
-        frame.Shaped.FinishFrame();
-        frame.Wrapped.FinishFrame();
+        frame.Shaped.FinishFrame(paintOnly);
+        frame.Wrapped.FinishFrame(paintOnly);
     }
 
     internal void DiscardCurrentLines(LineFrame frame)
@@ -345,7 +366,7 @@ public sealed class TextSystem
         if (frame.Shaped.TryGet(key, out var cached))
         {
             lineKey = cached.Key;
-            UseShapedLine(frame, lineKey);
+            UseShapedLine(frame, lineKey, cached.Line.Layout);
             return cached.Line;
         }
         var fontRuns = ToFontRuns(text, runs);
@@ -385,11 +406,11 @@ public sealed class TextSystem
         var key = new ShapeKey(text, fontSize, runs, wrapWidth, maxLines);
         if (frame.Wrapped.TryGet(key, out var cached))
         {
-            foreach (var lineKey in cached.Keys) UseShapedLine(frame, lineKey);
+            foreach (var (lineKey, layout) in cached.Dependencies) UseShapedLine(frame, lineKey, layout);
             return cached.Lines;
         }
         var result = new List<WrappedLine>();
-        var keys = new List<LineKey>();
+        var dependencies = new List<(LineKey Key, LineLayout Layout)>();
         int start = 0, runIx = 0, runOffset = 0;
         int linesLeft = maxLines ?? int.MaxValue;
         while (true)
@@ -411,7 +432,7 @@ public sealed class TextSystem
             }
             if (pruns.Count == 0 && runs.Count > 0) pruns.Add(runs[Math.Min(runIx, runs.Count - 1)] with { Length = paragraph.Length });
             var shaped = ShapeLine(paragraph, fontSize, pruns, out var lineKey);
-            keys.Add(lineKey);
+            dependencies.Add((lineKey, shaped.Layout));
             var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww) : [];
             var wl = new WrappedLine(shaped, boundaries);
             if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray(), truncatedAtLine: linesLeft);
@@ -423,7 +444,7 @@ public sealed class TextSystem
             if (runIx < runs.Count) { runOffset++; if (runOffset >= runs[runIx].Length) { runIx++; runOffset = 0; } }
         }
         var lines = result.ToArray();
-        if (!frame.Released) frame.Wrapped.Add(key, (lines, keys.ToArray()));
+        if (!frame.Released) frame.Wrapped.Add(key, (lines, dependencies.ToArray()));
         return lines;
     }
 
