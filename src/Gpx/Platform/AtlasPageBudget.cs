@@ -16,6 +16,7 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
     internal long Bytes { get; private set; }
     internal int Count { get; private set; }
     internal long EmergencyCeiling => _emergencyCeiling;
+    internal static int NativeCollectionRequests => s_nativeCollection.IsValueCreated ? s_nativeCollection.Value.Requests : 0;
 
     internal bool Fits(AtlasTextureKind kind, int side) => Fits(kind, new IntSize(side, side));
 
@@ -30,15 +31,16 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         residency.ShedWarm();
         residency.Collect();
         if (!nativePage) return;
-        // The ceiling applies to already-resident bytes. Leave room for the background
-        // collector to catch up with a paced burst even when live tiles exceed the ceiling.
+        // Past a floor established by a full collection, sweep young leases under unpaced churn.
+        // OnNativePageAdded signals background collection for older leases.
         if (_emergencyFloor >= 0)
         {
             _emergencyFloor = Math.Min(_emergencyFloor, Bytes);
             if (Bytes - _emergencyFloor < 4 * limit) return;
         }
-        if (Bytes <= EmergencyCeiling || !residency.EmergencyCollect()) return;
-        _emergencyFloor = Bytes;
+        if (Bytes <= EmergencyCeiling) return;
+        bool collected = _emergencyFloor > EmergencyCeiling ? residency.CollectYoungLeases() : residency.EmergencyCollect();
+        if (collected) _emergencyFloor = Bytes;
     }
 
     static long NativeCeiling(long minimum) =>

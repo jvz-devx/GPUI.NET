@@ -376,11 +376,25 @@ internal sealed class AtlasResidency
         ShedWarm();
         int count = Interlocked.Increment(ref _emergencyCollections);
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        ReclaimCollectedLeases();
+        if (s_diag) Console.Error.WriteLine($"[gpx] atlas: emergency full GC #{count} ({_live.Count} live tiles remain)");
+        return true;
+    }
+
+    internal bool CollectYoungLeases()
+    {
+        if (_live.Count == 0) return true;
+        if (GC.MaxGeneration == 0 || GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return false;
+        GC.Collect(GC.MaxGeneration - 1, GCCollectionMode.Forced, blocking: true);
+        ReclaimCollectedLeases();
+        return true;
+    }
+
+    void ReclaimCollectedLeases()
+    {
         Collect();
         foreach (var record in _live.Values)
             if (!record.Lease.TryGetTarget(out _)) Retire(record.Tile);
-        if (s_diag) Console.Error.WriteLine($"[gpx] atlas: emergency full GC #{count} ({_live.Count} live tiles remain)");
-        return true;
     }
 
     void Retire(AtlasTile tile)
