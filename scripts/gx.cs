@@ -488,7 +488,8 @@ internal static class DevLoop
     }
 }
 
-internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests", bool MacShimForRealWindowOnly = false, string? PrContract = null)
+internal record Suite(string Name, string Group, string? Host = null, string Folder = "tests", bool MacShimForRealWindowOnly = false,
+    string? PrContract = null, bool PrLinuxOnly = false)
 {
     public string Project => $"{Folder}/{Name}/{Name}.csproj";
     public string[] BuildProperties(IEnumerable<string> args) =>
@@ -500,7 +501,8 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         new("Gpx.Testing.Validation", "portable", MacShimForRealWindowOnly: true),
         new("Gpx.Style.Managed.Tests", "portable"), new("Gpx.DevTools.Managed.Tests", "portable"),
         new("CounterTests", "portable", Folder: "examples"),
-        new("Gpx.Style.Tests", "desktop"), new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop", PrContract: "scripts/gx/pr-wgpu.only"),
+        new("Gpx.Style.Tests", "desktop", PrContract: "scripts/gx/pr-style-linux.only", PrLinuxOnly: true),
+        new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop", PrContract: "scripts/gx/pr-wgpu.only"),
         new("Gpx.Linux.Tests", "desktop", "linux", PrContract: "scripts/gx/pr-linux.only"),
         new("Gpx.Windows.Tests", "desktop", "windows", PrContract: "scripts/gx/pr-windows-linux.only"), new("Gpx.Render.Tests", "desktop", "macos"),
         new("Gpx.Reliability", "soak")
@@ -511,7 +513,7 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         : throw new ArgumentException($"Unknown host '{host}'. Choose linux, windows or macos.");
 
     public static Suite[] ForPullRequest(string host) => Catalog.Where(entry => entry.Group == "portable" ||
-        entry.PrContract != null && (host == "linux" || entry.Host == null)).ToArray();
+        entry.PrContract != null && (host == "linux" || entry.Host == null && !entry.PrLinuxOnly)).ToArray();
 }
 
 internal record SuiteResult(string Suite, string Status, int ExitCode, long Seconds, string Summary, string Results);

@@ -1,0 +1,131 @@
+# Required PASS ids for the full Style suite on headless Linux. Every id is exact.
+surface/box/border/corner helpers set upstream fields+values (generated table)
+surface/rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)
+surface/flex shorthands (flex_1 / flex_auto / flex_initial / flex_none)
+surface/display/visibility/position/overflow helpers
+surface/alignment helpers
+surface/shadow presets match upstream values (2xs..2xl)
+surface/shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)
+surface/text size scale matches upstream rems
+surface/text helpers (italic, whitespace, ellipsis, align, truncate, line clamp, font)
+surface/text: line_clamp clips both axes like upstream (overflow_hidden)
+surface/text_ellipsis_start / middle, self_flex_end, scrollbar_width helpers
+surface/text decoration helpers follow upstream defaults
+surface/cursor helpers cover every upstream cursor_* method (21 CursorStyle members)
+surface/color/border/background/opacity/cursor helpers
+surface/refinement merge: later set fields win, unset fields keep earlier values
+surface/presets: Apply / Compose / Then / Build (.NET convenience)
+layout/sizing: px, rems, fractions of a definite parent
+layout/sizing: nested fractions and size_full
+layout/sizing: min/max clamp (max_w, min_w, min_size)
+layout/sizing: aspect ratio from width and from height
+layout/sizing: rem size change rescales rem-based lengths
+layout/block: children stack and stretch to the parent width
+layout/flex row: cross-axis stretch by default
+layout/flex col + items_center
+layout/flex row: justify_start
+layout/flex row: justify_end
+layout/flex row: justify_center
+layout/flex row: justify_between
+layout/flex row: justify_around
+layout/flex row: justify_evenly
+layout/flex: row_reverse and col_reverse
+layout/flex: wrap with gap_x/gap_y
+layout/flex: wrap: text chips size to their text; the second line is inside the container height
+layout/flex: wrap + content_center distributes lines
+layout/flex: wrap_reverse stacks lines from the cross end
+layout/flex: basis + grow share free space
+layout/flex: flex_1 ignores content size (basis 0)
+layout/flex: flex_none does not shrink; default shrink does
+layout/flex: align_self end/center override items
+layout/flex: overflow_hidden lets an item shrink below its min-content
+layout/scrollbar_width reserves a gutter only on scrolling axes
+layout/display none takes no space; invisible keeps its space
+layout/gap: fixed and fractional (gap_x_1_4 of the container width)
+layout/padding: spacing scale, per side, and % of the containing block width (also vertical)
+layout/border widths offset content like padding
+layout/margin: fixed, negative, percentage
+layout/margin: auto pushes in a flex row; mx_auto centers in a block
+layout/absolute: insets resolve against the padding box
+layout/absolute: border of the containing block offsets insets
+layout/absolute: does not take part in flex flow
+layout/relative: insets shift the element after layout without moving siblings
+scene/shadow, background, children, border in paint order; radii; per-side borders
+scene/border: per side widths, dashed style, no border without a color
+scene/corner radii: per corner and clamped to half the shorter side
+scene/linear gradient background
+scene/shadow presets emit one primitive per upstream layer (shadow_md)
+scene/opacity multiplies into the element and its children (nested)
+scene/visibility hidden paints neither the element nor its children
+scene/overflow hidden clips children to the element bounds; per-axis clipping
+scene/overflow mask is inset by visible border widths (Style::overflow_mask)
+scene/nested clipping: overflow hidden inside a scrolled container inside a rounded clipped container
+scene/fully clipped children emit no primitives
+scene/debug / debug_below: red 1px outlines in debug builds only (gpui cfg(debug_assertions))
+scene/HiDPI: scene is in device pixels (scale 2)
+text/color and size inherit through nested divs
+text/a nearer refinement overrides only the fields it sets
+text/rem-based text size follows the window rem size
+text/underline inherits and uses the text color when no decoration color is set
+text/decoration helpers: wavy 2px with decoration color
+text/line_through paints a strikethrough line
+text/line height: explicit px and the default (phi × font size)
+text/text_center / text_right offset lines inside the box
+text/whitespace_nowrap keeps one line; normal wraps at the width
+text/truncate: one line, ellipsis, glyphs stay inside the width
+text/line_clamp(2) limits the text height to two lines
+theme/default theme is Light; SetTheme re-renders every window with the new tokens
+theme/switching light → dark changes paint only: identical geometry, different colors
+theme/a spacing token change relayouts (card padding 1rem → 2rem moves the text)
+theme/ObserveTheme fires with the new theme; setting the same theme is a no-op
+theme/themes are immutable records: with-expressions derive variants
+theme/theme presets resolve to the documented tokens
+invalidation/entity notify → full frame (render + layout + paint)
+invalidation/scroll offset change → paint-only frame: no render, no layout, content moved
+invalidation/RefreshPaint → paint-only frame
+invalidation/resize → full frame even when a paint-only refresh is pending
+invalidation/theme switch with unchanged sizes reuses layout (paint-only invalidation for color tokens)
+state/hover applies while the pointer is over the element and reverts when it leaves
+state/active (mouse down) wins over hover; mouse up returns to hover
+state/refinements merge per field: hover sets only the border, base background stays
+state/precedence: in_focus < focus < focus_visible < hover < active
+state/in_focus applies inside the focused element (needs its own tracked handle); focus applies to the focused element
+state/group_hover: hovering the group styles a descendant; the descendant's own hover wins
+state/group_active beats hover; active beats group_active
+state/state text style cascades: hover text color reaches child text
+state/Disabled (.NET convenience): hover/active no longer apply; default look is 50% opacity + not-allowed cursor
+grid/grid_cols(3) + gap_2: equal columns, auto-placed rows
+grid/col_span(2) covers two tracks and the gap between them
+grid/col_span_full spans every column; the next item starts a new row
+grid/col_start(2) + col_end(4) places the item on lines 2..4
+grid/grid_rows(2) splits a definite height into equal rows
+grid/implicit auto column stretches to the container width (no grid_cols)
+grid/grid_cols uses minmax(0, 1fr): a wide item does not widen its column
+grid/row_span(2) + explicit rows: item covers both rows
+provenance/off by default: presets are returned unwrapped and nothing is recorded
+provenance/preset records each field it wrote with the matching theme tokens
+provenance/Explain: the winning state layer, its preset and token (hover over base)
+provenance/Explain: a direct call after a preset wins and is reported as such
+provenance/Explain without a preset matches theme tokens by value
+provenance/presets run by state methods (.Hover) record on the state refinement
+provenance/works on B's inspector data: resolved node style → theme tokens
+provenance/end to end: InspectorNode.Interactivity → layer, preset and token for base and hover frames
+pixels/headless raster: fill, border and clip
+style-model/inset shadow: painted after the background, before children and border; hole = bounds + offset − spread
+style-model/inset shadow: hole radii never go below 0, AsInset() keeps the other fields, scale 2 scales every length
+style-model/inset shadow: drop-shadow presets and transparent inset shadows emit no inset primitive
+style-model/headless raster: inset shadow covers the element outside the hole only
+style-model/headless raster: inset blur ramps the hole edge (half alpha at the edge, full color deep in the band)
+style-model/pattern and color-space constructors reuse the Background fields (no layout change)
+style-model/pattern sizes are scaled to device px; opacity fades the pattern color
+style-model/headless raster: checkerboard cells alternate from the element origin (odd cells painted)
+style-model/headless raster: slash pattern draws '/' stripes (constant x + y), width and gap along x
+style-model/headless raster: Oklab gradient black → white is darker at the middle than sRGB (L 0.5 → sRGB 0.39)
+style-model-fonts/FontFeatures: canonical order, last value wins, value equality, tag validation
+style-model-fonts/Font identity includes features and fallbacks (core font cache key and platform FontId)
+style-model-fonts/text style: features and fallbacks inherit to text, a nearer div overrides, highlights keep them
+style-model-fonts/Styled.Font(font) sets features and fallbacks too (upstream font())
+style-model-fonts/headless fallback simulation: a missing family resolves to its first installed fallback, else the UI font
+gpu gap boundary/only the exact pixel mismatch skips in default mode
+gpu gap boundary/both pixel mismatches fail in strict mode
+gpu gap boundary/gpu gap boundary preserves setup failures
