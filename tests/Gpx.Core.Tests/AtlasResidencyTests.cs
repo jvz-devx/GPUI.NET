@@ -166,8 +166,9 @@ static class AtlasResidencyTests
 
             for (uint burst = 0; burst < 5; burst++)
             {
-                AllocateDisposablePage(sync, pages, residency, 20 + 2 * burst);
-                AllocateDisposablePage(sync, pages, residency, 21 + 2 * burst);
+                uint extraPages = burst == 0 ? 2u : 10u;
+                for (uint page = 0; page < extraPages; page++)
+                    AllocateDisposablePage(sync, pages, residency, 20 + 10 * burst + page, nativePage: true);
                 pages.MakeRoom(kind, side, residency, nativePage: true);
                 DrainDroppedPages(residency);
                 Assert.Equal(76L * 1024 * 1024, pages.Bytes);

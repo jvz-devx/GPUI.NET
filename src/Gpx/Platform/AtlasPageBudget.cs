@@ -11,7 +11,7 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
     const string NativeCeilingSetting = "Gpx.Atlas.NativeEmergencyBudgetBytes";
     static readonly Lazy<AtlasCollection> s_nativeCollection = new(static () => new(50, 50, 50));
     readonly long _emergencyCeiling = NativeCeiling(LargestWgpuPageBytes + limit);
-    long _emergencyRetry;
+    long _emergencyFloor = -1;
 
     internal long Bytes { get; private set; }
     internal int Count { get; private set; }
@@ -25,12 +25,17 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         residency.ShedWarm();
         residency.Collect();
         if (!nativePage) return;
-        // The ceiling leaves room for the soft budget and a maximum-sized Wgpu page. Only
-        // already-resident bytes trigger it; after reclaim, allow another soft budget of growth
-        // above pinned pages without carrying the preceding burst into the next retry threshold.
-        if (_emergencyRetry != 0) _emergencyRetry = Math.Min(_emergencyRetry, Bytes + limit);
-        if (Bytes <= EmergencyCeiling || Bytes < _emergencyRetry || !residency.EmergencyCollect()) return;
-        _emergencyRetry = Bytes + limit;
+        // The ceiling applies to already-resident bytes. If a sweep gets below it, leave
+        // room for the background collector to catch up with a paced burst; a live set
+        // that remains above it gets the tighter growth bound.
+        if (_emergencyFloor >= 0)
+        {
+            _emergencyFloor = Math.Min(_emergencyFloor, Bytes);
+            long growth = _emergencyFloor <= EmergencyCeiling ? 4 * limit : limit;
+            if (Bytes - _emergencyFloor < growth) return;
+        }
+        if (Bytes <= EmergencyCeiling || !residency.EmergencyCollect()) return;
+        _emergencyFloor = Bytes;
     }
 
     static long NativeCeiling(long minimum) =>
