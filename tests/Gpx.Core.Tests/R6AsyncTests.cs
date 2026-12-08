@@ -177,6 +177,7 @@ static class R6AsyncTests
         tests.Test("r6-async: fire-and-forget spawn faults reach stderr", () =>
         {
             using var harness = TestAppContext.New();
+            harness.FailOnSpawnFault = false;
             var stderr = Console.Error;
             using var capture = new StringWriter();
             try
@@ -237,6 +238,7 @@ static class R6AsyncTests
 
     static List<Exception> CaptureSpawnFaults(TestAppContext harness, Action start)
     {
+        harness.FailOnSpawnFault = false;
         var reports = new List<Exception>();
         var previous = CallbackDiagnostics.OnCallbackException;
         try

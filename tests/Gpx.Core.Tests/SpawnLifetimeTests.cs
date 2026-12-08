@@ -10,11 +10,14 @@ static class SpawnLifetimeTests
     {
         tests.Test("spawn lifetime/terminal spawns are collectible before quit", CollectTerminalSpawns);
         tests.Test("entity Spawn and SpawnToken reject workers before creating a scope", RejectWorker);
+        tests.Test("spawn faults/headless pump rethrows the original first fault once", ReportSpawnFault);
+        tests.Test("spawn faults/headless pump reports a worker-thread update", ReportWorkerFault);
     }
 
     static void CollectTerminalSpawns()
     {
         using var harness = TestAppContext.New();
+        harness.FailOnSpawnFault = false;
         var pending = harness.App.Spawn(_ => new TaskCompletionSource().Task);
         var references = FinishSpawns(harness);
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
@@ -58,5 +61,44 @@ static class SpawnLifetimeTests
         Assert.Null(entity.Slot.Scope);
         harness.RunUntilParked();
         Assert.False(started);
+    }
+
+    static void ReportSpawnFault()
+    {
+        using var harness = TestAppContext.New();
+        var entity = harness.New(() => new object());
+        var failure = new FormatException("spawn regression: boom");
+        entity.Update(harness.App, (_, context) =>
+        {
+            _ = context.Spawn(async (weak, app) =>
+            {
+                await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(10));
+                throw failure;
+            });
+        });
+        harness.AdvanceClock(TimeSpan.FromMilliseconds(9));
+        Assert.Equal(failure, Assert.Throws<FormatException>(() => harness.AdvanceClock(TimeSpan.FromMilliseconds(1))));
+        harness.RunUntilParked();
+    }
+
+    static void ReportWorkerFault()
+    {
+        using var harness = TestAppContext.New();
+        using var releaseWorker = new ManualResetEventSlim();
+        var entity = harness.New(() => new object());
+        entity.Update(harness.App, (_, context) =>
+        {
+            _ = context.Spawn(async (weak, app) =>
+            {
+                await Task.Run(releaseWorker.Wait).ConfigureAwait(false);
+                weak.TryUpdate(app, (_, _) => { });
+            });
+        });
+        try { harness.RunUntilParked(); }
+        finally { releaseWorker.Set(); }
+        Assert.True(SpinWait.SpinUntil(() => harness.Dispatcher.QueuedCount > 0, TimeSpan.FromSeconds(5)), "worker did not post completion");
+        var error = Assert.Throws<InvalidOperationException>(harness.RunUntilParked);
+        Assert.True(error.Message.Contains("not the main (UI) thread", StringComparison.Ordinal), error.Message);
+        harness.RunUntilParked();
     }
 }

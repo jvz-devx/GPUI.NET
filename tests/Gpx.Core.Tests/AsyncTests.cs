@@ -49,6 +49,7 @@ static class AsyncTests
         t.Test("weak entity update after release throws EntityReleasedException in task", () =>
         {
             using var cx = TestAppContext.New();
+            cx.FailOnSpawnFault = false;
             var e = cx.New(() => new Counter());
             Task? task = null;
             // App-level task holding a weak handle (an entity-scoped Spawn would be cancelled instead; see lifecycle tests).

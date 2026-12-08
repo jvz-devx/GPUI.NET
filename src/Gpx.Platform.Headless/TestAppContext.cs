@@ -110,15 +110,26 @@ public sealed partial class TestAppContext : IDisposable
     /// <summary>The entity value.</summary>
     public T Read<T>(Entity<T> entity) where T : class => entity.Read(App);
 
-    /// <summary>Runs queued main-thread work, spawned-task continuations and requested frames until idle.</summary>
+    /// <summary>Whether newly spawned tasks report their first fault at the next pump, even if the task is observed (default true).
+    /// Set to false before starting tasks whose faults the test intends to inspect or handle.</summary>
+    public bool FailOnSpawnFault
+    {
+        get => App.Core.SyncContext.FailOnSpawnFault;
+        set => App.Core.SyncContext.FailOnSpawnFault = value;
+    }
+
+    /// <summary>Runs queued main-thread work, spawned-task continuations and requested frames until idle, then throws and
+    /// clears the first recorded Spawn fault.</summary>
     public void RunUntilParked()
     {
         using var scope = EnterUiContext();
         Platform.RunUntilParked(App.BackgroundExecutor);
+        App.Core.SyncContext.ThrowSpawnFault();
     }
 
     /// <summary>Forces garbage collection and waits for finalizers so unobserved, unreachable Spawn faults reach
-    /// <see cref="CallbackDiagnostics"/> before returning. Pump queued work first and drop references to the tasks.
+    /// <see cref="CallbackDiagnostics"/> before returning. Turn off <see cref="FailOnSpawnFault"/> before spawning, pump
+    /// queued work and drop references to the tasks.
     /// This test-only operation can report faults from any app in the process.</summary>
     public void ReportUnobservedSpawnFaults()
     {
@@ -127,12 +138,13 @@ public sealed partial class TestAppContext : IDisposable
     }
 
     /// <summary>Runs queued work at the current time, then runs timers and their continuations at each deadline.
-    /// Frames are coalesced and drawn at the target time.</summary>
+    /// Frames are coalesced and drawn at the target time, then the first recorded Spawn fault is thrown and cleared.</summary>
     public void AdvanceClock(TimeSpan by)
     {
         using var scope = EnterUiContext();
         Dispatcher.AdvanceClock(by, () => Platform.RunUntilParked(App.BackgroundExecutor, processFrames: false));
         Platform.RunUntilParked(App.BackgroundExecutor);
+        App.Core.SyncContext.ThrowSpawnFault();
     }
 
     /// <summary>The headless platform window behind a window (defaults to the last opened).</summary>
