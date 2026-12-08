@@ -11,10 +11,11 @@ shadcn/ui or Zed. Gpx core has no dependency on it.
 ## Use it
 
 ```csharp
+using Gpx;
 using Gpx.ComponentKit;
 
 public IIntoElement Render(Window window, Context<MyView> cx) =>
-    Kit.Root(Div().P(16).Flex().FlexCol().Gap(8)
+    Kit.Root(Ui.Div().P(16).Flex().FlexCol().Gap(8)
         .Child(Kit.Button("Save").Primary().Small().OnClick((e, w, app) => Save(app)))
         .Child(Kit.Switch("wifi", _wifi).Label("Wi-Fi").OnChange((v, w, _) => { _wifi = v; w.Refresh(); }))
         .Child(Kit.Dialog("confirm", _open).Title("Delete file?")
@@ -49,7 +50,10 @@ Lg, Xl, Full), `Typography` (font families, Xs to Xl, weights) and `Spacing`. Th
 (`KitTheme.FromTheme`), so the app theme and the Kit theme stay in step.
 
 ```csharp
-cx.SetKitAppearance(ThemeAppearance.Dark);                                   // light/dark at runtime (sets S's theme too)
+using Gpx.ComponentKit;
+using Gpx.Styling;
+
+cx.SetKitAppearance(ThemeAppearance.Dark);                                   // sets the app theme too
 cx.SetKitThemeOverride(t => t with { Colors = t.Colors with { Primary = Colors.Rgb(0x7c3aed) } });  // brand override
 cx.SetKitTheme(myTheme);                                                     // or a whole custom KitTheme
 ```

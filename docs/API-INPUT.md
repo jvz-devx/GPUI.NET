@@ -3,10 +3,21 @@
 Reference for the interactivity layer: mouse and keyboard listeners, focus, actions and key bindings, text input, testing
 helpers, input record/replay, grid selection and surface input. Upstream behavior notes cite `.reference/zed/crates/gpui/src`.
 
+Use the following imports for the examples. The testing blocks use `TestAppContext` from Gpx.Platform.Headless and
+`Assert` from the repository's `tests/Gpx.TestKit` runner.
+
+```csharp
+using System.IO;
+using Gpx;
+using Gpx.Components;
+using Gpx.Headless;
+using Gpx.Testing;
+```
+
 ## Mouse
 
 ```csharp
-Div().Id("save")                       // listeners that keep state between frames need an id
+Ui.Div().Id("save")                    // listeners that keep state between frames need an id
     .OnClick((e, w, cx) => Save())        // e.ClickCount: 2 for double click
     .Hover(s => s.Bg(theme.Hover))        // hover/active/focus/focus-visible/group-hover refinements
     .Active(s => s.Bg(theme.Pressed))
@@ -40,11 +51,14 @@ order. Deactivating the window fires focus-out but keeps focus; reactivation fir
 ## Actions and key bindings
 
 ```csharp
-sealed record Save : IAction;                              // typed actions are records
-app.ActionRegistry.Register(new Save());                    // name for keymap JSON (default: type name)
-app.BindKeys(new KeyBinding("cmd-s", new Save(), "Editor")); // context predicate: "Editor", "a && !b", "Workspace > Editor"
-Div().KeyContext("Editor").TrackFocus(focus).OnAction<Save>((a, w, cx) => Save());
-window.DispatchAction(new Save(), cx);                      // from code or menus
+sealed record SaveAction : IAction;
+```
+
+```csharp
+app.ActionRegistry.Register(new SaveAction());                    // name for keymap JSON (default: type name)
+app.BindKeys(new KeyBinding("cmd-s", new SaveAction(), "Editor")); // context predicate: "Editor", "a && !b", "Workspace > Editor"
+Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w, app) => Save());
+window.DispatchAction(new SaveAction(), app);                      // from code or menus
 ```
 
 Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for the next
@@ -82,7 +96,7 @@ cx.SimulateKeystrokes("cmd-a backspace h i");    // through bindings; unhandled 
 cx.SimulateInput("héllo 日本");                   // ASCII as keys, the rest as IME commits
 cx.SimulateImeCompose("にほ"); cx.SimulateImeCommit("日本");
 cx.SimulateDrag(from, to); cx.SimulateScroll(at, new Point(0, -40));
-cx.SimulateWindowActivation(false); cx.DispatchAction(new Save()); cx.SimulateMenuAction(new Save());
+cx.SimulateWindowActivation(false); cx.DispatchAction(new SaveAction()); cx.SimulateMenuAction(new SaveAction());
 Assert.Equal("hi", cx.Read(input).Text);
 ```
 
@@ -119,7 +133,7 @@ Example fixture: tests/fixtures/input/dialog-focus-restore.json (Gpx.Input.Tests
 var rows = GridRows.From(keys);                     // display order + key index; rebuild after each refresh
 var sel = new GridSelection<int>();
 GridKeys.EnsureBindings(app);                        // arrows, page keys, home/end, cmd/ctrl first/last, select-all, copy
-GridKeys.Wire(Div().Id("grid").KeyContext(GridKeys.Context).TrackFocus(focus), sel, () => rows, columnCount: 4,
+GridKeys.Wire(Ui.Div().Id("grid").KeyContext(GridKeys.Context).TrackFocus(focus), sel, () => rows, columnCount: 4,
     pageRows: () => visibleRows, cell: (row, col) => data[row][col], clipboard: new AppClipboard(app));
 sel.Reconcile(GridRows.From(newKeys));                // after sort/filter/insert/delete: selection follows row identity
 ```
@@ -142,9 +156,9 @@ and takes part in Tab order; an occluding element above it takes the pointer.
 ## Files from the OS, force touch, pinch
 
 ```csharp
-Div().Id("inbox").DragOver<ExternalPaths>(s => s.Bg(theme.DropHighlight))
+Ui.Div().Id("inbox").DragOver<ExternalPaths>(s => s.Bg(theme.DropHighlight))
     .OnDrop<ExternalPaths>((files, w, cx) => Import(files.Paths));         // Finder drag: an in-app drag of ExternalPaths
-Div().Id("map").OnPinch((e, w, cx) => zoom *= 1 + e.Delta)                 // Delta > 0 zooms in
+Ui.Div().Id("map").OnPinch((e, w, cx) => zoom *= 1 + e.Delta)              // Delta > 0 zooms in
     .OnMousePressure((e, w, cx) => { if (e.Stage == PressureStage.Force) Peek(); });
 ```
 
@@ -157,7 +171,7 @@ Tests: `cx.SimulateFileDrop(point, ["/tmp/a.txt"])` (returns true when a target 
 
 ```csharp
 var scroll = new ScrollHandle();
-Div().Id("list").OverflowYScroll().TrackScroll(scroll).Children(rows);
+Ui.Div().Id("list").OverflowYScroll().TrackScroll(scroll).Children(rows);
 scroll.ScrollToItem(42);                 // minimal scroll that shows child 42 (after the next layout)
 scroll.ScrollToBottomAfterLayout();      // e.g. chat logs
 int top = scroll.TopItem, bottom = scroll.BottomItem;
@@ -175,11 +189,14 @@ character arrives through the focused element's text input handler like typed te
 ## Accessibility
 
 ```csharp
-Div().Id("volume").Role(AccessibilityRole.Slider).AriaLabel("Volume").AriaNumericValue(v, 0, 100)
+Ui.Div().Id("volume").Role(AccessibilityRole.Slider).AriaLabel("Volume").AriaNumericValue(v, 0, 100)
     .OnAccessibilityAction(AccessibilityAction.Increment, (w, cx) => SetVolume(v + 5));
 window.AccessibilityActive = true;                        // the platform turns this on when an assistive app connects
+// After a frame has rendered the slider:
 var tree = window.AccessibilityTree;                      // nodes: id, role, label, value, toggled, bounds, actions, parent
-window.PerformAccessibilityAction(node.Id, AccessibilityAction.Click, cx);
+foreach (var node in tree.Nodes)
+    if (node.AuthorId == "volume")
+        window.PerformAccessibilityAction(node.Id, AccessibilityAction.Increment, cx);
 ```
 
 Only elements with an id and a role become nodes; children attach to the nearest node above them. `OnClick` adds the Click
