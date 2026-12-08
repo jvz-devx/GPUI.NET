@@ -16,6 +16,8 @@ dotnet add CounterCheck reference CounterApp/CounterApp.csproj "$GPX_SOURCE/src/
 
 Give the button and label stable element IDs. `.TabIndex(0)` adds the button to the tab order and lets Space activate it. `.FocusVisible(...)` draws a border when it has keyboard focus. The test reads `Layout.Text` to check what the view laid out for display. `ToHaveText` checks the accessible name or value and could pass even if the label still laid out the old number.
 
+This test finds the button by role and accessible name. To find an element with `ui.GetByTestId("increment")` instead, set `.AccessibilityId("increment")` on it. `.Id("increment")` sets the element's identity for Gpx, not its accessibility identifier. You can set both on the same element.
+
 ```sh
 cat > CounterApp/Counter.cs <<'CS'
 using Gpx;
@@ -89,7 +91,9 @@ dotnet run --project CounterCheck
 
 ## Workbench on Linux x64
 
-For a larger example, the following commands cross-publish Workbench from an Apple silicon Mac. For a build on Linux itself, see the [Linux launch instructions](../README.md#run-on-linux-x64).
+For a larger example, build [WorkbenchLinux](../examples/WorkbenchLinux) or [KitGalleryLinux](../examples/KitGalleryLinux) on Linux.
+Follow the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch) to publish with CPU rendering or Vulkan. You only need a
+desktop session to launch the published app. The commands below are for cross-publishing Workbench from an Apple silicon Mac instead.
 
 ```sh
 ./gx bootstrap --no-run
@@ -138,7 +142,7 @@ The smoke test checks the app's self-test report and frames. Native AOT and both
 
 ## How the Counter view works
 
-[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The parts you will use in every app:
+[`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The `examples/Counter` app uses AppKit and only builds on macOS, but the view builds headlessly on Linux in [`CounterTests`](../examples/CounterTests). The parts you will use in every app:
 
 ```csharp
 using Gpx;
@@ -281,4 +285,5 @@ checks `publish`/`package` run.
 ## Next
 - [API-GUIDE.md](API-GUIDE.md): "to do X, write Y" for entities, views, elements, styling, actions, focus, lists, custom elements and tests.
 - [STYLING.md](STYLING.md): the styling methods.
-- The other examples, in order: ActionsTodo (multi-window + shared state), CustomElementList (custom rendering), Showcase.
+- On Linux, run [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) or [CounterTests](../examples/CounterTests) headlessly. For a desktop example, use [WorkbenchLinux](../examples/WorkbenchLinux) for the data grid or [KitGalleryLinux](../examples/KitGalleryLinux) for the component gallery.
+- [ActionsTodo](../examples/ActionsTodo), [CustomElementList](../examples/CustomElementList) and [Showcase](../examples/Showcase) are macOS-only apps. Read their source on Linux for examples of shared state across windows, custom rendering and a larger UI.

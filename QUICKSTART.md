@@ -5,7 +5,7 @@ This gets a clean checkout from nothing to a running example, the test suites an
 `native/wgpu/fetch.sh`, installs nothing and changes no global settings. Everything it builds stays inside the checkout
 (`artifacts/`, `out/`, `.tools/`).
 
-Sections 1 through 8 use the Apple silicon helper `scripts/dev.sh`. For Windows, use `gx.cmd`, `examples/WorkbenchWin` and `examples/KitGalleryWin`. Linux has launchers in `examples/WorkbenchLinux` and `examples/KitGalleryLinux` for X11 and native Wayland. [Windows developer commands](docs/DEV-LOOP-WINDOWS.md), [Linux x64 launch](#linux-x64-launch), [X11](docs/LINUX-BACKEND.md), [Wayland](docs/WAYLAND-BACKEND.md).
+Sections 1 through 8 use the Apple silicon helper `scripts/dev.sh` and macOS-only desktop apps such as `Counter` and `Showcase`. On Linux, skip to [Linux x64 launch](#linux-x64-launch) for WorkbenchLinux and KitGalleryLinux on X11 or native Wayland. On Windows, use `gx.cmd`, `examples/WorkbenchWin` and `examples/KitGalleryWin`. See the [Windows developer commands](docs/DEV-LOOP-WINDOWS.md).
 
 The checkout also includes the macOS `./gx` wrapper and the cross-platform developer commands in `dotnet run --file scripts/gx.cs -- <command>`. On Windows, `gx.cmd` runs the same C# entry point.
 
@@ -194,6 +194,8 @@ of public revision `0b2f999`, with `DOTNET` pointing at an official .NET SDK 11.
 ## Linux x64 launch
 
 From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
+
+For examples that do not need a compositor, run `dotnet run --project examples/Gpx.Testing.Sample` or `dotnet run --project examples/CounterTests`. Both run on Linux without a display or a GPU.
 
 | For | Libraries and environment |
 |---|---|

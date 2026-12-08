@@ -13,9 +13,13 @@ For backend coverage and limitations, see [platform status](PLATFORMS.md).
 
 ## To do X, write Y
 
+`Counter`, `ActionsTodo`, `CustomElementList` and `Showcase` in the Example column are macOS-only projects. You can read their source on
+Linux. For runnable Linux examples, see [WorkbenchLinux](../examples/WorkbenchLinux), [KitGalleryLinux](../examples/KitGalleryLinux)
+and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests](../examples/CounterTests).
+
 | To do this | Write this | Example |
 |---|---|---|
-| start an app and open a window | Choose `new LinuxPlatform()`, `new MacPlatform()` or `new WindowsPlatform()`, then call `Application.New(platform).Run(cx => cx.OpenWindow(new WindowOptions { ... }, (window, cx) => cx.New<MyView>(c => new MyView(window, c))))` | Counter/Program.cs |
+| start an app and open a window | Choose `new LinuxPlatform()`, `new MacPlatform()` or `new WindowsPlatform()`, then call `Application.New(platform).Run(cx => cx.OpenWindow(new WindowOptions { ... }, (window, cx) => cx.New<MyView>(c => new MyView(window, c))))` | [WorkbenchLinux](../examples/WorkbenchLinux) on Linux; `Counter/Program.cs` on macOS |
 | make a view | `class MyView : IRender<MyView> { public IIntoElement Render(Window window, Context<MyView> cx) => Ui.Div()...; }` | Counter/Counter.cs |
 | re-render after a state change | change the field, then `cx.Notify()` | Counter.Add |
 | share a model between views/windows | `var store = cx.New<TodoStore>(c => new TodoStore());` once, pass the `Entity<TodoStore>` to each view | ActionsTodo/Program.cs |

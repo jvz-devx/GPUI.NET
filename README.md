@@ -30,13 +30,15 @@ See [platform evidence and limits](docs/PLATFORMS.md) for desktop test results a
 | `src/Gpx.Platform.Headless`, `src/Gpx.Testing`, `src/Gpx.DevTools` | Headless rendering, UI test drivers and the opt-in inspector |
 | `examples/Workbench`, `examples/WorkbenchWin`, `examples/WorkbenchLinux` | The same editable data grid, command palette and GPU panel on three desktops |
 | `examples/KitGallery`, `examples/KitGalleryWin`, `examples/KitGalleryLinux` | Component gallery for each desktop |
-| `examples/Counter`, `examples/CounterTests`, `tests/` | First example, headless example tests and test suites |
+| `examples/Counter`, `examples/CounterTests`, `tests/` | macOS counter app, portable headless example tests and test suites |
 | `gx`, `gx.cmd`, `scripts/gx.cs`, `scripts/dev.sh` | Developer commands and the macOS example helper |
 | `Gpx.slnx`, `packaging/`, `docs/` | Solution, local package scripts and developer guides |
 
 ## Run on Linux x64
 
 Start with [Your first counter](docs/GETTING-STARTED.md#your-first-counter) to create a Linux app in an empty directory and test mouse and keyboard input without opening a window or fetching a GPU library.
+
+To run examples from this checkout, use [WorkbenchLinux](examples/WorkbenchLinux) and [KitGalleryLinux](examples/KitGalleryLinux) for desktop apps, or [Gpx.Testing.Sample](examples/Gpx.Testing.Sample) and [CounterTests](examples/CounterTests) for headless tests. The `Counter`, `ActionsTodo`, `CustomElementList` and `Showcase` desktop projects only build on macOS.
 
 On Linux x64 with Nix flakes enabled, run `nix develop` at the checkout root.
 It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, without downloading a GPU renderer.
