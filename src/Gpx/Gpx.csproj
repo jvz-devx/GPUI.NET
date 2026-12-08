@@ -16,6 +16,10 @@
     <InternalsVisibleTo Include="Gpx.Platform.Mac" />
     <InternalsVisibleTo Include="Gpx.Platform.Windows" />
     <InternalsVisibleTo Include="Gpx.Render.Tests" />
+    <InternalsVisibleTo Include="Gpx.Renderer.Wgpu" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
+    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
+    <InternalsVisibleTo Include="Gpx.Windows.Tests" />
     <InternalsVisibleTo Include="Gpx.Bench" />
   </ItemGroup>
 </Project>

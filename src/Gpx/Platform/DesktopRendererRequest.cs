@@ -1,6 +1,3 @@
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Gpx.Windows.Tests")]
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Gpx.Testing.Tests")]
-
 namespace Gpx;
 
 internal readonly record struct DesktopRendererRequest(string Choice)

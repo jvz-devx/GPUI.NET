@@ -77,6 +77,14 @@ for nupkg in "${pkgs[@]}"; do
   for f in $(expect_files "$id"); do has "$d" "$f"; done
   deps="$( (grep -o '<dependency id="[^"]*" version="[^"]*"' "$nuspec" || true) | sed -E 's/<dependency id="([^"]*)" version="([^"]*)"/\1 \2/' | tr '\n' ',' | sed 's/,$//')"
   info "dependencies: ${deps:-none}"
+  if [ "$id" != Gpx ]; then
+    case ",$deps," in *",Gpx "*) ok "depends on Gpx" ;; *) bad "$id is missing its Gpx dependency" ;; esac
+  fi
+  while read -r dep range; do
+    case "$dep" in
+      Gpx|Gpx.*) [ "$range" = "[$ver]" ] && ok "$dep is pinned to [$ver]" || bad "$id depends on $dep $range (want [$ver])" ;;
+    esac
+  done < <(printf '%s\n' "$deps" | tr ',' '\n')
   seen="$seen $id "
   case "$id" in
     Gpx.Platform.Linux|Gpx.Platform.Windows)

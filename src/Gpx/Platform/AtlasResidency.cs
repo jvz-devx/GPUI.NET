@@ -2,9 +2,6 @@ using System.Collections.Concurrent;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("Gpx.Renderer.Wgpu")]
-[assembly: InternalsVisibleTo("Gpx.Wgpu.Tests")]
-
 namespace Gpx;
 
 internal static class AtlasMaintenance

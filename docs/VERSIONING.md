@@ -183,3 +183,7 @@ addition for review.
 - The Windows GDI renderer, present gate and input counters are internal. Use `RendererPreference.Software` to select software rendering and `RendererInfo` to inspect the result. Raw `SendMessage` and `MakeLParam` are internal. For synthetic keys or pointer input, use `WindowsWindowSimulation` from `Gpx.Platform.Windows.Testing`.
 - `MacWindow.SendPromptKey` and `SendSystemWindowTabAction` are internal. Use `MacWindowSimulation` from `Gpx.Platform.Mac.Testing` for synthetic keys or pointer input, and the normal platform menu and prompt APIs for app behavior.
 - `CommitComposition` has a default implementation on `IPlatformInputHandler`, `IElementInputHandler` and `IEntityInputHandler<T>`. Existing handlers still compile and fall back to `ReplaceTextInRange`. Implement the new member to group an IME commit with its preedit in one undo step. Handlers backed by `TextEditModel` can forward directly to its `CommitComposition` method, including the `followsPreeditRemoval` flag.
+
+## R7 Package Versions
+
+Gpx packages now require the exact matching version of each Gpx dependency, for example `[0.1.0-local]`. This replaces the minimum-version behavior described in the version scheme. Update `Gpx` and any `Gpx.*` packages in your app together. The core assembly's friend grants are listed in `src/Gpx/Gpx.csproj`.

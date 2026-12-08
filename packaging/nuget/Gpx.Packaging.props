@@ -43,6 +43,15 @@
     <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
   </PropertyGroup>
 
+  <Target Name="GpxPinPackageDependencies" AfterTargets="_GetProjectReferenceVersions"
+          Condition="'$(_GpxPackIsSrc)' == 'true' and '$(NuspecFile)' == ''">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Condition="$([System.String]::Copy('%(FullPath)').Replace('\', '/').StartsWith('$(GpxRoot.Replace('\', '/'))src/'))">
+        <ProjectVersion>[$(GpxPackageVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+
   <!-- lane N2: SDK package validation (docs/VERSIONING.md). Without a baseline it checks the package against itself: every compatible
        TFM / RID asset pair (lib vs runtimes/*/lib) exposes the same API. PackageValidationBaselineVersion is deliberately NOT set: it
        must name the FIRST STABLE release on the feed it is restored from, and none exists. Until then the pre-stable guard is
