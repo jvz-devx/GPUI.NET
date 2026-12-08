@@ -30,6 +30,7 @@ public sealed partial class Window
     public void Focus(FocusHandle handle)
     {
         _core.CheckThread("Window.Focus");
+        ObjectDisposedException.ThrowIf(IsClosed, this);
         CheckFocusOwner(handle);
         if (!_focusEnabled || _focus?.Id == handle.Id) return;
         _focus = handle;
