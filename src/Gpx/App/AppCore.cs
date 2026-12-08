@@ -132,7 +132,7 @@ internal sealed class AppCore
     readonly Dictionary<Type, object> _globals = new();
     readonly Dictionary<Type, List<SubEntry>> _globalObservers = new();
     readonly List<Window> _windows = new();
-    public IReadOnlyList<Window> Windows => _windows;
+    public List<Window> Windows => _windows;
     public IReadOnlyList<Window> WindowSnapshot { get; private set; } = Array.Empty<Window>();
 
     public void AddWindow(Window window)
