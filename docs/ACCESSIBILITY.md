@@ -258,7 +258,7 @@ the current state as text, for example `on (IsEnabled=True, ScreenReaderEnabled=
 | Interface | When | What |
 |---|---|---|
 | Accessible | every object | role, name (label; static text and cells fall back to their value), description, parent, children, index in parent, state set, attributes (`level`, `posinset`, `setsize`, `placeholder-text`, `keyshortcuts`, `rowindex`/`colindex` 1-based, `rowcount`, `colcount`), AccessibleId (author id) |
-| Component | every node and frame | extents in screen, window and parent coordinates (device pixels: logical bounds × scale + the window's client origin), `Contains`, `GetAccessibleAtPoint` (deepest node), layer, `GrabFocus` → Focus action, `ScrollTo` → ScrollIntoView |
+| Component | every node and frame | extents in screen, window and parent coordinates in device pixels, `Contains`, `GetAccessibleAtPoint` (deepest node), layer, `GrabFocus` → Focus action, `ScrollTo` → ScrollIntoView |
 | Action | nodes with actions | click, focus, increment, decrement, expand, collapse, scroll-into-view, show-menu, routed to `Window.PerformAccessibilityAction` |
 | Text | text inputs, labels, static text, headings | content in code points (Gpx strings are UTF-16), character/word/sentence/line boundaries, caret and selection of the focused input from `IPlatformInputHandler`, character and range extents measured by the input handler |
 | Cache | cache object | `GetItems` returns the application, frames and materialized descendants. `AddAccessible` and `RemoveAccessible` signal changes on the cache path. |
@@ -266,6 +266,9 @@ the current state as text, for example `on (IsEnabled=True, ScreenReaderEnabled=
 | Value | sliders, progress, nodes with a numeric value | current/min/max/step. Setting CurrentValue does one Increment or Decrement toward it, because Gpx has no set-value action. |
 | Selection | lists, tab lists, grids/tables | selected children; `SelectChild` clicks the item. Deselect and select-all answer false. |
 | Table / TableCell | grids and tables | `NRows`/`NColumns` from the model's row and column counts. A 100,000-row virtualized grid reports 100,000 rows, but only rendered rows are children; `GetAccessibleAt` for an unrendered row returns the null reference. Cells report their (row, column), table, column header cells and span 1×1. |
+
+On X11, screen positions include the window's client origin. On Wayland, the compositor does not expose that origin, so
+positions requested in screen coordinates are window-relative, not desktop-global.
 
 Secure text inputs (`IsSecure`) have role password text (40). Their Text interface returns `ValueLength` bullets (U+2022).
 The bridge never asks the input handler for a secure field's text, and no event carries it.
