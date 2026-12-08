@@ -1,4 +1,4 @@
-// Owner: agent C. Tab order (behavior mirrors gpui/src/tab_stop.rs: sort by tab-index path, then insertion order).
+// Tab order (behavior mirrors gpui/src/tab_stop.rs: sort by tab-index path, then insertion order).
 namespace Gpx;
 
 /// <summary>Per-frame collection of focusable elements in paint order, with tab-group paths.</summary>
@@ -15,7 +15,7 @@ internal sealed class TabStopMap
     readonly List<int> _groupPath = [];
     int _order;
     bool _sorted;
-    // Insertions of this frame in order (cached-view replay; added by B, coord/issues/B-C2-replay-files.md).
+    // Record this frame's insertion order for cached-view replay.
     readonly List<(int[] Path, FocusHandle Handle)> _log = [];
 
     public int Count => _nodes.Count;
