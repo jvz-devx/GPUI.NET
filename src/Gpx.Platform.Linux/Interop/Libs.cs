@@ -39,6 +39,12 @@ internal static unsafe partial class LibC
 internal static unsafe partial class X
 {
     const string Lib = "libX11.so.6";
+
+    static X()
+    {
+        if (XInitThreads() == 0)
+            throw new InvalidOperationException("Xlib thread initialization failed.");
+    }
     // event types (X.h)
     public const int KeyPress = XEvent.KeyPress, KeyRelease = 3, ButtonPress = XEvent.ButtonPress, ButtonRelease = 5, MotionNotify = 6, EnterNotify = 7, LeaveNotify = 8,
         FocusIn = 9, FocusOut = 10, Expose = 12, DestroyNotify = 17, UnmapNotify = 18, MapNotify = 19, ConfigureNotify = 22,
@@ -55,8 +61,9 @@ internal static unsafe partial class X
     public const long PMinSize = 1L << 4, PMaxSize = 1L << 5;
     public const nint XA_PRIMARY = 1, XA_ATOM = 4, XA_STRING = 31, XA_CARDINAL = 6;
 
-    [LibraryImport(Lib)] public static partial int XInitThreads();
-    [LibraryImport(Lib)] public static partial nint XOpenDisplay(byte* name);
+    [LibraryImport(Lib)] private static partial int XInitThreads();
+    [LibraryImport(Lib, EntryPoint = "XOpenDisplay")] private static partial nint OpenDisplay(byte* name);
+    public static nint XOpenDisplay(byte* name) => OpenDisplay(name);
     [LibraryImport(Lib)] public static partial int XCloseDisplay(nint display);
     [LibraryImport(Lib)] public static partial int XConnectionNumber(nint display);
     [LibraryImport(Lib)] public static partial int XDefaultScreen(nint display);
