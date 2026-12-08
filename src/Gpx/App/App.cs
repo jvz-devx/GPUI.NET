@@ -37,7 +37,7 @@ public partial class App
 
     /// <summary>Routes a platform menu selection (wired to IPlatform.OnMenuAction by the app core).</summary>
     internal void HandleMenuAction(IAction action) => DispatchMenuActionPartial(action);
-    /// <summary>Implemented by agent C's App partial (action dispatch); no-op until then.</summary>
+    /// <summary>Receives actions dispatched through the platform menu.</summary>
     partial void DispatchMenuActionPartial(IAction action);
 
     /// <summary>The platform this app runs on.</summary>
