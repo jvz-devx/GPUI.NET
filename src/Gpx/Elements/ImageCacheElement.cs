@@ -1,4 +1,4 @@
-// Scoped image caches (lane C4). GPUI: image_cache(), ImageCacheElement, RetainAllImageCache, retain_all(), Img::image_cache in
+// Scoped image caches. GPUI: image_cache(), ImageCacheElement, RetainAllImageCache, retain_all(), Img::image_cache in
 // gpui/src/elements/image_cache.rs and img.rs (@7c643f45). Behaviour mirrored, code written fresh. Upstream's open ImageCache trait (custom
 // cache policies) is not ported: Gpx ships the retain-all policy upstream ships.
 namespace Gpx;

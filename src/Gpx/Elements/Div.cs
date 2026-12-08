@@ -1,5 +1,5 @@
 // The general-purpose container element (GPUI: div() in gpui/src/elements/div.rs). Styling via Styled extension
-// methods, children via ParentElement extensions, interaction via the composed Interactivity (agent C).
+// methods, children via ParentElement extensions, interaction via the composed Interactivity.
 namespace Gpx;
 
 /// <summary>Elements that accept children (GPUI: ParentElement).</summary>
@@ -101,7 +101,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             using (w.PushContentMaskScope(ClipMask(style, bounds, w.RemSize)))
             using (w.PushElementOffsetScope(scrollOffset))
                 foreach (var child in frame.Children) child.Prepaint(w, c);
-            // Scroll containers report child bounds for ScrollHandle item queries / ScrollToItem (C: coord/issues/C-scrollhandle-for-B.md).
+            // Scroll containers report child bounds for ScrollHandle item queries and ScrollToItem.
             if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || interactivity.TrackedScrollHandle is not null)
             {
                 var childBounds = new Bounds[frame.Children.Count];

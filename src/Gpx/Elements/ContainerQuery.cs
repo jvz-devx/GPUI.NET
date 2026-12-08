@@ -1,4 +1,4 @@
-// A container query element (lane C4). GPUI: container_query / ContainerQuery in gpui/src/elements/container_query.rs (@7c643f45).
+// A container query element. GPUI: container_query / ContainerQuery in gpui/src/elements/container_query.rs (@7c643f45).
 // Behaviour mirrored, code written fresh.
 namespace Gpx;
 

@@ -1,6 +1,6 @@
 // The element that shows an app-produced surface (DX13). Styled and interactive like a div without children: size and
 // position come from layout, the frame is drawn between the background and the border, clipped by ancestors' overflow and
-// the element's rounded corners; hitbox/focus/listeners come from Interactivity (agent C).
+// the element's rounded corners; hitbox/focus/listeners come from Interactivity.
 namespace Gpx;
 
 /// <summary>Shows the frames of a <see cref="SurfaceSource"/> (DX13; .NET extension, see SurfaceSource).</summary>

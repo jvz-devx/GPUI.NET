@@ -1,7 +1,6 @@
 // Images and SVG icons (PARITY 2.13; GPUI: elements/img.rs, elements/svg.rs, image_cache.rs, ObjectFit in style.rs).
-// Decoding and SVG rasterization are platform services (IPlatform.DecodeImage / RasterizeSvg, agent A); this file is core:
-// sources, the per-app image cache with background loading, layout from the intrinsic size, object-fit, frames of animated
-// images, loading/fallback content, and SVGs drawn as alpha masks tinted with the text color.
+// Platforms decode images and rasterize SVGs. The core loads and caches images, lays them out and paints them.
+// SVGs are drawn as alpha masks tinted with the text color.
 namespace Gpx;
 
 /// <summary>How an image fills its element (GPUI: ObjectFit). The default for Img is Contain.</summary>
@@ -349,7 +348,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
     {
         var state = _state;
         state.Children.Clear();
-        var store = (_imageCache is { } own ? own.Read(cx) : window.CurrentImageCache)?.Cache ?? cx.Core.Images; // lane C4: scoped caches
+        var store = (_imageCache is { } own ? own.Read(cx) : window.CurrentImageCache)?.Cache ?? cx.Core.Images;
         var entry = _entry = store.Get(Source, window, cx.Core);
         if (entry.State == ImageLoadState.Loading && _loading is not null) state.Children.Add(_loading().IntoElement());
         else if (entry.State == ImageLoadState.Failed && _fallback is not null) state.Children.Add(_fallback().IntoElement());
