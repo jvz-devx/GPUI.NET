@@ -35,7 +35,7 @@ public interface INativeSurfaceHost
 
 /// <summary>
 /// A renderer-owned GPU texture that a producer renders into (DX13 phase 2). Cast it to the backend's concrete type for the device,
-/// queue and texture handles (wgpu: WgpuSurfaceTarget; Metal: A's target type; headless: HeadlessNativeTarget, a CPU stand-in).
+/// queue and texture handles (wgpu: WgpuSurfaceTarget; Metal: MetalSurfaceTarget; headless: HeadlessNativeTarget, a CPU stand-in).
 /// The renderer stretches it to the sprite bounds when the element was resized after creation; create a new one from
 /// <see cref="SurfaceSource.Resized"/>.
 /// </summary>
