@@ -246,7 +246,7 @@ internal sealed class AppCore
         platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
         platform.OnThermalStateChange(() => Batch(() => PowerStateChanged(ThermalStateObservers)));
         platform.OnPowerModeChange(() => Batch(() => PowerStateChanged(PowerModeObservers)));
-        _displays = ReadDisplays(platform);                                  // lane C4: observe_displays
+        _displays = ReadDisplays(platform);
         platform.OnDisplaysChanged(() => Batch(DisplaysChanged));
     }
 
@@ -275,7 +275,7 @@ internal sealed class AppCore
 
     // ---- system service observers (App.System.cs)
     public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
-    public readonly List<SubEntry> DisplayObservers = new(); // lane C4 (App.ObserveDisplays); entries get a DisplayEvent as the argument
+    public readonly List<SubEntry> DisplayObservers = new(); // Entries receive a DisplayEvent.
     List<(uint Id, Bounds Bounds, float RefreshHz)> _displays;
     static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatform p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
     /// <summary>Compares the platform's displays with the last snapshot and reports removed, then added or changed displays to the
@@ -654,7 +654,7 @@ internal sealed class AppCore
     }
 
     /// <summary>True while deferred effects (cx.Defer, observers, subscriptions) run: work the app does in reaction to something else
-    /// (lane C3: the input recorder does not record focus changes made here; a replay repeats them by itself).</summary>
+    /// The recorder does not record these focus changes; replay repeats them through the app code.</summary>
     internal bool FlushingEffects => _flushing;
 
     public void FlushEffects()
