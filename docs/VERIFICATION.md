@@ -34,6 +34,8 @@ The headless managed policy is independent: it requests background collection ab
 
 Custom `IPlatformAtlas` implementations with a finite texture limit should override `MaxTileSize` with the largest insertable edge, after subtracting their packing gap. Existing implementations need no change: the default is `int.MaxValue`. `Window.PaintImage` fits uploads to that edge without changing the layout bounds or the decoded source.
 
+Wgpu and Metal use dedicated rectangular textures when either padded tile dimension exceeds the 1024-pixel shared-page size. Each dedicated texture has one padding texel per dimension. Page accounting uses both dimensions and the texture's bytes per pixel.
+
 The software atlas limits each `Window.PaintImage` upload to 8 MiB and avoids keeping more source pixels than the displayed bounds need. An image tile that leaves the presented scene leaves the active lookup, even if a saved scene still holds its pixels. The budget does not cap decoded data, the total of simultaneously visible images, or caller-retained scene copies.
 
 ## Native AOT

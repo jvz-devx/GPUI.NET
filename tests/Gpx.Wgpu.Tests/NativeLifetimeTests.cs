@@ -25,6 +25,7 @@ static unsafe class NativeLifetimeTests
         group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
         group.Test("atlas emergency bounds unpaced churn above the pinned ceiling", EmergencyAtlasPressure);
         group.Test("atlas replaces a maximum-size page without an emergency collection", MaximumAtlasPage);
+        group.Test("atlas fits dedicated pages to each image dimension", DedicatedAtlasPages);
         group.Test("atlas admits fitted images at a 4096 device limit", FittedAtlasImages);
         if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
             group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
@@ -355,7 +356,7 @@ static unsafe class NativeLifetimeTests
             new(_ => 0, (_, _, _) => { }, _ => Interlocked.Increment(ref textureReleases)));
         var atlas = renderer.WgpuAtlas;
         var heldGlyph = atlas.Insert(AtlasTextureKind.Monochrome, new IntSize(4, 4), new byte[16]);
-        var size = new IntSize(2100, 100);
+        var size = new IntSize(4095, 4095);
         var pixels = new byte[size.Width * size.Height * 4];
         var first = atlas.Insert(AtlasTextureKind.Polychrome, size, pixels);
         Assert.Equal(0, atlas.Residency.EmergencyCollections);
@@ -371,6 +372,27 @@ static unsafe class NativeLifetimeTests
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
         Assert.Equal(3, Volatile.Read(ref textureReleases));
+    }
+
+    static void DedicatedAtlasPages()
+    {
+        var context = new WgpuContext(() => { }, () => { });
+        DeviceLimits(context).MaxTextureDimension2D = 4096;
+        IntSize created = default;
+        int nextTexture = 0;
+        using var renderer = new WgpuRenderer(context, null, (_, descriptor) =>
+        {
+            created = new((int)descriptor->Size.Width, (int)descriptor->Size.Height);
+            return ++nextTexture;
+        }, new(_ => 0, (_, _, _) => { }, _ => { }));
+        var atlas = renderer.WgpuAtlas;
+        IntSize[] sizes = [new(1024, 768), new(1024, 1024), new(1025, 16), new(1920, 1080), new(2100, 100), new(3000, 2000)];
+        foreach (var size in sizes)
+        {
+            var tile = atlas.Insert(AtlasTextureKind.Polychrome, size, new byte[size.Width * size.Height * 4]);
+            Assert.Equal(new IntSize(size.Width + 1, size.Height + 1), created);
+            Assert.Equal(created, atlas.TextureSize(tile.TextureId));
+        }
     }
 
     static void FittedAtlasImages()

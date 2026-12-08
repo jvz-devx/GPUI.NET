@@ -23,10 +23,10 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     readonly object _lock = new();
     uint _nextTileId;
 
-    sealed class Page(int side)
+    sealed class Page(IntSize size)
     {
-        internal int Side { get; } = side;
-        internal Skyline Packer { get; } = new(side, side);
+        internal IntSize Size { get; } = size;
+        internal Skyline Packer { get; } = new(size.Width, size.Height);
         internal int Tiles;
     }
 
@@ -83,20 +83,20 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
             throw new ArgumentException($"atlas tile {width}x{height} needs {bytes} bytes, got {pixels.Length}");
         var pages = _pages[(int)kind];
         int index = -1, x = 0, y = 0;
-        for (int i = 0; i < pages.Count; i++)
-            if (pages[i] is { Side: TextureSize } candidate && candidate.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) { index = i; break; }
+        var pageSize = PageSizeFor(size);
+        if (pageSize.Width == TextureSize && pageSize.Height == TextureSize)
+            for (int i = 0; i < pages.Count; i++)
+                if (pages[i] is { Size: { Width: TextureSize, Height: TextureSize } } candidate && candidate.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) { index = i; break; }
         if (index < 0)
         {
-            int side = TextureSize;
-            while (side < width + Gap || side < height + Gap) side *= 2;
-            _pageBudget.MakeRoom(kind, side, _residency, nativePage: true);
-            var created = new Page(side);
+            _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
+            var created = new Page(pageSize);
             if (!created.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
             index = pages.IndexOf(null);
             if (index < 0) index = pages.Count;
-            if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, side, side) < 0)
+            if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, pageSize.Width, pageSize.Height) < 0)
                 throw new InvalidOperationException("MTLTexture allocation failed");
-            _pageBudget.Add(kind, side);
+            _pageBudget.Add(kind, pageSize);
             _pageBudget.OnNativePageAdded();
             if (index == pages.Count) pages.Add(created);
             else pages[index] = created;
@@ -112,6 +112,12 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
 
     static long ByteSize(AtlasTextureKind kind, IntSize size) => (long)size.Width * size.Height * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
 
+    internal static IntSize PageSizeFor(IntSize tileSize)
+    {
+        int width = tileSize.Width + Gap, height = tileSize.Height + Gap;
+        return width <= TextureSize && height <= TextureSize ? new(TextureSize, TextureSize) : new(width, height);
+    }
+
     void ReleaseTile(AtlasTile tile)
     {
         var pages = _pages[(int)tile.TextureId.Kind];
@@ -119,7 +125,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
         var page = pages[index]!;
         if (--page.Tiles != 0) return;
         N.gpx_gpu_atlas_remove_texture(_gpu.Handle, (int)tile.TextureId.Kind, index);
-        _pageBudget.Remove(tile.TextureId.Kind, page.Side);
+        _pageBudget.Remove(tile.TextureId.Kind, page.Size);
         pages[index] = null;
         while (pages.Count > 0 && pages[^1] is null) pages.RemoveAt(pages.Count - 1);
     }

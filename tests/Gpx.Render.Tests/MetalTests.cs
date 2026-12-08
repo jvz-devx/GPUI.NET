@@ -10,6 +10,16 @@ static class MetalTests
 
     public static void Register(TestRegistry t) => t.Group("metal", t =>
     {
+#if !GPX_STANDALONE
+        t.Test("atlas page sizing preserves shared pages and fits dedicated images", () =>
+        {
+            Assert.Equal(new IntSize(1024, 1024), MetalAtlas.PageSizeFor(new(1023, 1023)));
+            IntSize[] sizes = [new(1024, 768), new(1024, 1024), new(1025, 16), new(1920, 1080), new(2100, 100), new(3000, 2000), new(6000, 4000), new(9000, 200), new(16383, 16383)];
+            foreach (var size in sizes)
+                Assert.Equal(new IntSize(size.Width + 1, size.Height + 1), MetalAtlas.PageSizeFor(size));
+        });
+#endif
+
         t.Test("device", () => Assert.True(H.Renderer.Context.DeviceName.Length > 0, "no device name"));
 
         t.Test("clear color", () =>

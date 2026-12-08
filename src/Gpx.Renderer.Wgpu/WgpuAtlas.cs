@@ -41,7 +41,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     sealed class Page
     {
         public nint Texture, View, BindGroup;
-        public int Size;
+        public IntSize Size;
         public int Tiles;
         public Skyline Packer = null!;
     }
@@ -68,7 +68,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     /// <summary>Number of GPU textures of a kind (monochrome R8 or polychrome BGRA8) currently allocated.</summary>
     public int TextureCount(AtlasTextureKind kind) { lock (_lock) return _pages[(int)kind].Count(static page => page is not null); }
     /// <summary>Current size in pixels of one atlas texture.</summary>
-    public IntSize TextureSize(AtlasTextureId id) { lock (_lock) { var p = _pages[(int)id.Kind][(int)id.Index]!; return new IntSize(p.Size, p.Size); } }
+    public IntSize TextureSize(AtlasTextureId id) { lock (_lock) return _pages[(int)id.Kind][(int)id.Index]!.Size; }
 
     internal void Collect()
     {
@@ -128,11 +128,12 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         if (w > MaxSize || h > MaxSize) throw new ArgumentException($"atlas tile too large: {size.Width}x{size.Height} (max {MaxSize - Gap})");
         var pages = _pages[(int)kind];
         int index = -1, x = 0, y = 0;
-        if (w <= OrdinaryMaxSize && h <= OrdinaryMaxSize)
+        bool shared = w <= OrdinaryMaxSize && h <= OrdinaryMaxSize;
+        if (shared)
         {
             for (int i = 0; i < pages.Count; i++)
-                if (pages[i] is { Size: <= OrdinaryMaxSize } candidate && candidate.Packer.TryAllocate(w, h, out x, out y)) { index = i; break; }
-            if (index < 0 && pages.Count > 0 && pages[^1] is { Size: InitialSize } newest && _pageBudget.Fits(kind, OrdinaryMaxSize))
+                if (pages[i] is { Size: { Width: <= OrdinaryMaxSize, Height: <= OrdinaryMaxSize } } candidate && candidate.Packer.TryAllocate(w, h, out x, out y)) { index = i; break; }
+            if (index < 0 && pages.Count > 0 && pages[^1] is { Size: { Width: InitialSize, Height: InitialSize } } newest && _pageBudget.Fits(kind, OrdinaryMaxSize))
             {
                 Grow(kind, newest);
                 if (newest.Packer.TryAllocate(w, h, out x, out y)) index = pages.Count - 1;
@@ -140,10 +141,10 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         }
         if (index < 0)
         {
-            int side = InitialSize;
-            while (side < w || side < h) side *= 2;
-            _pageBudget.MakeRoom(kind, side, _residency, nativePage: true);
-            var created = CreatePage(kind, side, new Skyline(side, side));
+            int side = w <= InitialSize && h <= InitialSize ? InitialSize : OrdinaryMaxSize;
+            var pageSize = shared ? new IntSize(side, side) : new IntSize(w, h);
+            _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
+            var created = CreatePage(kind, pageSize, new Skyline(pageSize.Width, pageSize.Height));
             index = pages.IndexOf(null);
             if (index < 0) { index = pages.Count; pages.Add(created); }
             else pages[index] = created;
@@ -174,34 +175,34 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     static WGPUTextureFormat FormatOf(AtlasTextureKind kind) => kind == AtlasTextureKind.Monochrome ? WGPUTextureFormat.R8Unorm : WGPUTextureFormat.BGRA8Unorm;
 
-    Page CreatePage(AtlasTextureKind kind, int side, Skyline packer)
+    Page CreatePage(AtlasTextureKind kind, IntSize size, Skyline packer)
     {
         var d = new WGPUTextureDescriptor
         {
             Label = WGPUStringView.Null,
             Usage = Usage.TextureBinding | Usage.TextureCopyDst | Usage.TextureCopySrc,
             Dimension = WGPUTextureDimension.D2,
-            Size = new WGPUExtent3D { Width = (uint)side, Height = (uint)side, DepthOrArrayLayers = 1 },
+            Size = new WGPUExtent3D { Width = (uint)size.Width, Height = (uint)size.Height, DepthOrArrayLayers = 1 },
             Format = FormatOf(kind),
             MipLevelCount = 1,
             SampleCount = 1,
         };
         var tex = _createTexture is { } create ? create(_ctx.Device, &d) : wgpuDeviceCreateTexture(_ctx.Device, &d);
-        if (tex == 0) throw new InvalidOperationException($"atlas texture {side}x{side} allocation failed");
+        if (tex == 0) throw new InvalidOperationException($"atlas texture {size.Width}x{size.Height} allocation failed");
         var view = _textureOperations is { } operations ? operations.CreateView(tex) : wgpuTextureCreateView(tex, null);
-        _pageBudget.Add(kind, side);
+        _pageBudget.Add(kind, size);
         _pageBudget.OnNativePageAdded();
-        return new Page { Texture = tex, View = view, Size = side, Packer = packer };
+        return new Page { Texture = tex, View = view, Size = size, Packer = packer };
     }
 
     void Grow(AtlasTextureKind kind, Page page)
     {
-        int newSide = Math.Min(page.Size * 2, MaxSize);
-        var next = CreatePage(kind, newSide, page.Packer);
+        int newSide = Math.Min(page.Size.Width * 2, MaxSize);
+        var next = CreatePage(kind, new IntSize(newSide, newSide), page.Packer);
         var enc = wgpuDeviceCreateCommandEncoder(_ctx.Device, null);
         var src = new WGPUTexelCopyTextureInfo { Texture = page.Texture, Aspect = WGPUTextureAspect.All };
         var dst = new WGPUTexelCopyTextureInfo { Texture = next.Texture, Aspect = WGPUTextureAspect.All };
-        var extent = new WGPUExtent3D { Width = (uint)page.Size, Height = (uint)page.Size, DepthOrArrayLayers = 1 };
+        var extent = new WGPUExtent3D { Width = (uint)page.Size.Width, Height = (uint)page.Size.Height, DepthOrArrayLayers = 1 };
         wgpuCommandEncoderCopyTextureToTexture(enc, &src, &dst, &extent);
         var cmd = wgpuCommandEncoderFinish(enc, null);
         wgpuQueueSubmit(_ctx.Queue, 1, &cmd);
@@ -210,7 +211,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         // wgpu keeps the old texture alive until the copy has executed; our references can go now.
         ReleasePage(kind, page);
         page.Texture = next.Texture; page.View = next.View; page.BindGroup = 0;
-        page.Size = newSide;
+        page.Size = next.Size;
         page.Packer.Extend(newSide, newSide);
         GrowCount++;
     }

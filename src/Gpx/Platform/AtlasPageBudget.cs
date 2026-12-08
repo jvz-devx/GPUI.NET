@@ -17,11 +17,16 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
     internal int Count { get; private set; }
     internal long EmergencyCeiling => _emergencyCeiling;
 
-    internal bool Fits(AtlasTextureKind kind, int side) => Bytes + Size(kind, side) <= limit;
+    internal bool Fits(AtlasTextureKind kind, int side) => Fits(kind, new IntSize(side, side));
 
-    internal void MakeRoom(AtlasTextureKind kind, int side, AtlasResidency residency, bool nativePage = false)
+    bool Fits(AtlasTextureKind kind, IntSize size) => Bytes + Size(kind, size) <= limit;
+
+    internal void MakeRoom(AtlasTextureKind kind, int side, AtlasResidency residency, bool nativePage = false) =>
+        MakeRoom(kind, new IntSize(side, side), residency, nativePage);
+
+    internal void MakeRoom(AtlasTextureKind kind, IntSize size, AtlasResidency residency, bool nativePage = false)
     {
-        if (Fits(kind, side)) return;
+        if (Fits(kind, size)) return;
         residency.ShedWarm();
         residency.Collect();
         if (!nativePage) return;
@@ -42,9 +47,11 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
     internal static long EmergencyLimit(string name, long fallback, long minimum) =>
         long.TryParse(AppContext.GetData(name)?.ToString(), out long ceiling) && ceiling >= minimum ? ceiling : fallback;
 
-    internal void Add(AtlasTextureKind kind, int side)
+    internal void Add(AtlasTextureKind kind, int side) => Add(kind, new IntSize(side, side));
+
+    internal void Add(AtlasTextureKind kind, IntSize size)
     {
-        Bytes += Size(kind, side);
+        Bytes += Size(kind, size);
         Count++;
     }
 
@@ -56,13 +63,15 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         if (overBudget || s_nativeCollection.IsValueCreated) s_nativeCollection.Value.Notify(overBudget);
     }
 
-    internal void Remove(AtlasTextureKind kind, int side)
+    internal void Remove(AtlasTextureKind kind, int side) => Remove(kind, new IntSize(side, side));
+
+    internal void Remove(AtlasTextureKind kind, IntSize size)
     {
-        Bytes -= Size(kind, side);
+        Bytes -= Size(kind, size);
         Count--;
     }
 
-    static long Size(AtlasTextureKind kind, int side) => (long)side * side * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
+    static long Size(AtlasTextureKind kind, IntSize size) => (long)size.Width * size.Height * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
 }
 
 /// <summary>Coalesces pressure without retaining an atlas or waiting for the GC on the admitting thread.
