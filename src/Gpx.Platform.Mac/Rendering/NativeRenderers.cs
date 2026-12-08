@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// The built-in Metal and CoreGraphics lanes behind the shared <see cref="IRenderer"/> seam, offscreen (agent A).
+/// The built-in Metal and CoreGraphics lanes behind the shared <see cref="IRenderer"/> seam, offscreen.
 /// Windows use these lanes directly (MacWindow); this adapter exists so renderer parity tests (e.g. Metal vs wgpu) can drive
 /// every renderer the same way. Draw renders into an offscreen target and keeps the pixels; Capture returns them.
 /// </summary>

@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// Sprite atlas backed by MTLTextures (agent A). Packing happens in C# (skyline, bottom-left); pixels are uploaded with
+/// Sprite atlas backed by MTLTextures. Packing happens in C# (skyline, bottom-left); pixels are uploaded with
 /// replaceRegion into R8Unorm (monochrome glyph coverage) or BGRA8Unorm premultiplied (polychrome: emoji/images) textures.
 /// Empty pages are released once their tiles are no longer reachable. Large tiles get their own page.
 /// </summary>

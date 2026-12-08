@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// One Metal device + command queue + pipelines + the shared sprite atlas (agent A). Windows and offscreen renderers in a
+/// One Metal device + command queue + pipelines + the shared sprite atlas. Windows and offscreen renderers in a
 /// process share it, so glyph tiles are rasterized and uploaded once (as GPUI shares its atlas per renderer).
 /// </summary>
 public sealed unsafe class MetalContext

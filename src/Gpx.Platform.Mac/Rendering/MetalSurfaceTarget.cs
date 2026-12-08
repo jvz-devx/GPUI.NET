@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// DX13 phase 2 on the Metal lane (agent A2): a renderer-owned MTLTexture that a GPU producer renders into, so frames need no CPU
+/// A renderer-owned MTLTexture that a GPU producer renders into, so frames need no CPU
 /// readback and upload. Get one from <see cref="SurfaceSource.TryCreateNativeTarget"/> (cast the result) or
 /// <see cref="MetalSurfaceHost.CreateMetalTarget"/>.
 /// <para>Contract for producers: render into <see cref="Texture"/> (MTLPixelFormatRGBA8Unorm, <see cref="Size"/>, premultiplied

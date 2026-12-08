@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// Renders a <see cref="Scene"/> without a window and reads the pixels back (agent A). Needs no window server access
+/// Renders a <see cref="Scene"/> without a window and reads the pixels back. Needs no window server access
 /// and no OS permission. <see cref="RenderMetal"/> runs the real Metal pipelines into an offscreen MTLTexture;
 /// <see cref="RenderCoreGraphics"/> replays the same frame on the CPU (fallback/reference).
 /// </summary>

@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// Turns a <see cref="Scene"/> into the native GpxFrame (agent A): primitive spans are passed as-is (blittable),
+/// Turns a <see cref="Scene"/> into the native GpxFrame: primitive spans are passed as-is (blittable),
 /// batches are merged by paint order without allocating (same semantics as Scene.Batches()).
 /// </summary>
 internal sealed unsafe class SceneSubmit
