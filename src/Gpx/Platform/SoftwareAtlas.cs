@@ -45,7 +45,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         if (_shelfY[kind] + bitmap.Size.Height > PageSize) { _page[kind]++; _shelfX[kind] = 0; _shelfY[kind] = 0; _shelfH[kind] = 0; }
         var tile = new AtlasTile(new AtlasTextureId(_page[kind], key.Kind), _nextTile++, 0, new IntBounds(_shelfX[kind], _shelfY[kind], bitmap.Size.Width, bitmap.Size.Height));
         _shelfX[kind] += bitmap.Size.Width; _shelfH[kind] = Math.Max(_shelfH[kind], bitmap.Size.Height);
-        tile = _residency.Track(tile, (bitmap.Size, bitmap.Pixels, key.Kind));
+        tile = _residency.Track(tile, bitmap.Pixels);
         _residency.Remember(key, tile, bitmap.Pixels.LongLength);
         _residency.RequestManagedCollection();
         return tile;
@@ -53,11 +53,11 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
 
     internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(uint tileId)
     {
-        lock (_lock) return ((IntSize, byte[], AtlasTextureKind)?)_residency.TilePayload(tileId);
+        lock (_lock) return _residency.TilePixels(tileId);
     }
 
     internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(in AtlasTile tile) =>
-        ((IntSize, byte[], AtlasTextureKind)?)tile.Lease?.Payload ?? TilePixels(tile.TileId);
+        tile.Lease is SoftwareAtlasTileLease software ? software.Pixels : TilePixels(tile.TileId);
 
     void Present(Scene scene)
     {

@@ -23,22 +23,23 @@ internal static class AtlasMaintenance
     }
 }
 
-internal class AtlasTileLease(AtlasTile tile, object? payload)
+internal class AtlasTileLease(AtlasTile tile)
 {
     protected AtlasTile BareTile { get; } = tile;
     internal AtlasTile Tile => BareTile with { Lease = this };
-    internal object? Payload { get; } = payload;
 }
 
-internal sealed class RetiringAtlasTileLease(AtlasTile tile, AtlasRetirements retired) : AtlasTileLease(tile, null)
+internal sealed class RetiringAtlasTileLease(AtlasTile tile, AtlasRetirements retired) : AtlasTileLease(tile)
 {
     ~RetiringAtlasTileLease() => retired.Enqueue(BareTile);
 }
 
-internal sealed class SoftwareAtlasTileLease(AtlasTile tile, AtlasRetirements retired, object payload) : AtlasTileLease(tile, payload)
+internal sealed class SoftwareAtlasTileLease(AtlasTile tile, AtlasRetirements retired, byte[] pixels) : AtlasTileLease(tile)
 {
     readonly RetiringAtlasTileLease _retirement = new(tile, retired);
 
+    internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind) Pixels =>
+        (new(BareTile.Bounds.Width, BareTile.Bounds.Height), pixels, BareTile.TextureId.Kind);
     internal void Detach() => GC.SuppressFinalize(_retirement);
 }
 
@@ -190,15 +191,16 @@ internal sealed class AtlasResidency
         }
     }
 
-    internal AtlasTile Track(AtlasTile tile, object? payload = null)
+    internal AtlasTile Track(AtlasTile tile, byte[]? pixels = null)
     {
-        AtlasTileLease lease = payload is null ? new RetiringAtlasTileLease(tile, _retired) : new SoftwareAtlasTileLease(tile, _retired, payload);
+        AtlasTileLease lease = pixels is null ? new RetiringAtlasTileLease(tile, _retired) : new SoftwareAtlasTileLease(tile, _retired, pixels);
         _live.Add(tile.TileId, (tile, new(lease)));
         return lease.Tile;
     }
 
-    internal object? TilePayload(uint id) => _live.TryGetValue(id, out var record) && record.Lease.TryGetTarget(out var lease)
-        ? lease.Payload : null;
+    internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(uint id) =>
+        _live.TryGetValue(id, out var record) && record.Lease.TryGetTarget(out var lease) && lease is SoftwareAtlasTileLease software
+            ? software.Pixels : null;
 
     internal bool IsTracked(in AtlasTile tile) => _live.TryGetValue(tile.TileId, out var record)
         && record.Lease.TryGetTarget(out var lease) && ReferenceEquals(tile.Lease, lease);
