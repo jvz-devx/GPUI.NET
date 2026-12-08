@@ -314,14 +314,25 @@ public sealed partial class Window
         owned?.Release(_core.Root);
     }
 
-    readonly Dictionary<string, List<HitboxId>> _groupHitboxes = [];
+    // Each push gets a window-wide order, so a cached view can tell whether a group it resolved was pushed inside it.
+    readonly Dictionary<string, List<(HitboxId Id, ulong Order)>> _groupHitboxes = [];
+    ulong _groupOrder;
     internal void PushGroupHitbox(string group, HitboxId id)
     {
         if (!_groupHitboxes.TryGetValue(group, out var l)) _groupHitboxes[group] = l = [];
-        l.Add(id);
+        l.Add((id, ++_groupOrder));
     }
     internal void PopGroupHitbox(string group) { if (_groupHitboxes.TryGetValue(group, out var l) && l.Count > 0) l.RemoveAt(l.Count - 1); }
-    internal HitboxId? GroupHitbox(string group) => _groupHitboxes.TryGetValue(group, out var l) && l.Count > 0 ? l[^1] : null;
+    internal HitboxId? GroupHitbox(string group)
+    {
+        if (_groupHitboxes.TryGetValue(group, out var l) && l.Count > 0)
+        {
+            TrackGroupBinding(l[^1].Order);
+            return l[^1].Id;
+        }
+        TrackGroupBinding(0);
+        return null;
+    }
 
     // Paints the drag preview on top of everything at the mouse position (GPUI draws the active drag after the root).
     void PaintActiveDrag(App cx)

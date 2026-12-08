@@ -21,14 +21,12 @@ internal sealed class PrepaintRecord(PrepaintBuffer buffer, int start)
     public int Start = start, Count;
     public bool Replayable;
     public bool UsesGroupHover;
-    public bool UsesGroupInteraction;
     List<PrepaintRecord>? _children;
 
     public void AddChild(PrepaintRecord child)
     {
         (_children ??= new()).Add(child);
         UsesGroupHover |= child.UsesGroupHover;
-        UsesGroupInteraction |= child.UsesGroupInteraction;
     }
 
     public void Rebase(PrepaintBuffer buffer, int offset)
@@ -64,6 +62,12 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public int A11yFocus = -1, A11yActiveDescendant = -1;
     public readonly bool Accessibility = accessibility;
     public List<PaintRecord>? Children;
+    /// <summary>Group pushes up to this order happened outside the record (Window.PushGroupHitbox).</summary>
+    public ulong GroupFloor;
+    /// <summary>Lowest push order a group style or listener in the record resolved to; 0 when a group name was not found.</summary>
+    public ulong GroupBinding = ulong.MaxValue;
+    /// <summary>The record painted with a group hitbox from outside it, whose id changes when the outside paints again.</summary>
+    public bool BindsOuterGroup => GroupBinding <= GroupFloor;
     public bool Replayable => Start.Surfaces == End.Surfaces && Buffer.Scene is not null;
 
     public void AddChild(PaintRecord child) => (Children ??= new()).Add(child);
@@ -154,16 +158,16 @@ public sealed partial class Window
         if (_activePrepaintRecord is { } record) record.UsesGroupHover = true;
     }
 
-    internal void TrackGroupInteraction()
+    internal void TrackGroupBinding(ulong order)
     {
-        if (_activePrepaintRecord is { } record) record.UsesGroupInteraction = true;
+        if (_activePaintRecord is { } record && order < record.GroupBinding) record.GroupBinding = order;
     }
 
     internal bool CanReplayPrepaint(PrepaintRecord record, PaintRecord paint)
     {
         bool watchesHover = paint.Start.HoverWatches != paint.End.HoverWatches;
         if (watchesHover && paint.LastPaintedFrame != _viewFrame - 1) return false;
-        if (record.UsesGroupInteraction) return false;
+        if (paint.BindsOuterGroup) return false;
         if (!_scrollPaint) return true;
         if (record.UsesGroupHover) return false;
         if (!watchesHover) return true;
@@ -237,7 +241,7 @@ public sealed partial class Window
     {
         var start = PaintPositionNow();
         var parent = _activePaintRecord;
-        var record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive);
+        var record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive) { GroupFloor = _groupOrder };
         _activePaintRecord = record;
         return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext);
     }
@@ -255,7 +259,12 @@ public sealed partial class Window
             record.A11yFocus = _a11yFocusNext - start.A11yNodes;
         if (_a11yActiveDescNext >= start.A11yNodes && _a11yActiveDescNext != mark.A11yActiveDescendant)
             record.A11yActiveDescendant = _a11yActiveDescNext - start.A11yNodes;
-        if (mark.Parent is { } parent) parent.AddChild(record);
+        if (mark.Parent is { } parent)
+        {
+            parent.AddChild(record);
+            // A replayed child keeps its old binding, which was inside it, so only bindings painted this frame carry upward.
+            if (record.GroupBinding < parent.GroupBinding) parent.GroupBinding = record.GroupBinding;
+        }
         else
         {
             PaintBuffer? storage = null;

@@ -218,7 +218,6 @@ public sealed partial class Interactivity
         Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true, Style? previous = null)
     {
         _contentSize = contentSize;
-        if (GroupHoverStyle is not null || GroupActiveStyle is not null) window.TrackGroupInteraction();
         if (GroupHoverStyle is not null || (_groupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
         WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, previous), static (state, w, call) =>
         {
