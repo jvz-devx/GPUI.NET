@@ -1,4 +1,3 @@
-// PHASE-1 CONTRACT (lead). After phase 1 owned by agent B.
 using System.Runtime.InteropServices;
 
 namespace Gpx;
