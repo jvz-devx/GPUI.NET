@@ -1,4 +1,4 @@
-// Owner: agent K. Shared styling helpers for Kit components (all values come from the active KitTheme).
+// Shared styling helpers for Kit components (all values come from the active KitTheme).
 using Gpx.ComponentKit.Base;
 
 namespace Gpx.ComponentKit;

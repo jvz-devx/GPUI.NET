@@ -1,4 +1,4 @@
-// Owner: agent K. DataGrid (DX12, K5 table). Built on agent C's grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
+// DataGrid (DX12, K5 table). Built on grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
 // row identity, GridKeys bindings + Wire, Tsv, IClipboardAdapter) and B's UniformList (only the visible rows become elements;
 // they are rebuilt each frame from the row index, so the element tree never holds all rows). Kit adds the styled surface,
 // header with column resize, inline editing on C's TextInput (Enter commits, Escape cancels, focus returns to the grid),

@@ -1,4 +1,4 @@
-// Owner: agent K. Command palette (K5): modal search over commands, opened by an app key binding; uses C's TextInput for
+// Command palette (K5): modal search over commands, opened by an app key binding; uses C's TextInput for
 // the query, Kit's FocusScope/overlay, fuzzy ranking, arrow/Enter/Escape keys.
 using Gpx.ComponentKit.Base;
 using Gpx.Components;
@@ -117,7 +117,7 @@ public sealed class CommandPalette : IRenderOnce
     /// <summary>Commands matching query, best first (stable for equal scores).</summary>
     public static List<Command> Filter(IReadOnlyList<Command> commands, string query)
         // Keyword matches rank 100 below title matches. A missing match stays int.MinValue (subtracting from it would wrap around to
-        // a huge score and rank every command with non-matching keywords first: coord/issues/D-K-palette-stale-list.md).
+        // a huge score and rank every command with non-matching keywords first).
         => commands.Select((c, i) => (c, i, s: Math.Max(Score(query, c.Title) ?? int.MinValue,
                 c.KeywordText is { } k && Score(query, k) is { } ks ? ks - 100 : int.MinValue)))
             .Where(x => x.s > int.MinValue).OrderByDescending(x => x.s).ThenBy(x => x.i).Select(x => x.c).ToList();
