@@ -107,8 +107,8 @@ static class WgpuTests
             });
             try
             {
-                Console.WriteLine("   window renderer: " + Describe(w.RendererInfo) + " fallback=" + (w.RendererFallbackReason ?? "-"));
-                Assert.True(w.RendererInfo.Renderer == "wgpu", "expected the wgpu renderer, fell back because: " + w.RendererFallbackReason);
+                Console.WriteLine("   window renderer: " + Describe(w.RendererInfo) + " fallback=" + (w.FallbackReason ?? "-"));
+                Assert.True(w.RendererInfo.Renderer == "wgpu", "expected the wgpu renderer, fell back because: " + w.FallbackReason);
                 var size = w.DevicePixelSize;
                 var s = new Scene { ViewportSize = size, ClearColor = new Rgba(0, 0, 1, 1), ScaleFactor = w.ScaleFactor };
                 s.Insert(Fill(new Bounds(0, 0, size.Width / 2, size.Height), new Rgba(0, 1, 0, 1)));
@@ -157,7 +157,7 @@ static class WgpuTests
             });
             try
             {
-                Assert.Equal("wgpu", window.RendererName, window.RendererFallbackReason);
+                Assert.Equal("wgpu", window.RendererName, window.FallbackReason);
                 Assert.Equal("Dx12", window.RendererInfo.Backend);
                 // The first draw creates context-owned pipelines for this swapchain format.
                 window.Draw(new Scene { ViewportSize = window.DevicePixelSize, ScaleFactor = window.ScaleFactor, ClearColor = Rgba.White });

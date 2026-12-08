@@ -17,15 +17,14 @@ internal sealed unsafe class SoftwareGdiRenderer : IRenderer
     readonly SoftwareAtlas _atlas = new();
     RgbaImage? _last;
     byte[] _bgra = [];
-    /// <summary>Creates the renderer for <paramref name="hwnd"/>. <paramref name="reason"/> says why the GPU renderer is not used; it is
-    /// appended to <see cref="Info"/> so evidence files show it.</summary>
-    public SoftwareGdiRenderer(nint hwnd, string? reason)
+    /// <summary>Creates the software renderer for <paramref name="hwnd"/>.</summary>
+    public SoftwareGdiRenderer(nint hwnd)
     {
         _hwnd = hwnd;
         Info = new RendererInfo("software-gdi", "None", "CPU: Gpx SoftwareRaster", "Cpu", true,
-            "SoftwareRaster + GDI StretchDIBits" + (reason is null ? "" : "; fallback because: " + reason));
+            "SoftwareRaster + GDI StretchDIBits");
     }
-    /// <summary>Renderer "software-gdi", backend "None", device type "Cpu", IsSoftware = true, plus the fallback reason.</summary>
+    /// <summary>Renderer "software-gdi", backend "None", device type "Cpu", IsSoftware = true.</summary>
     public RendererInfo Info { get; }
     /// <summary>In-memory glyph and image atlas read by the CPU rasterizer.</summary>
     public IPlatformAtlas Atlas => _atlas;

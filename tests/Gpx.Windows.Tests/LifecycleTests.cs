@@ -67,10 +67,10 @@ static class LifecycleTests
             {
                 var p = Shared.Platform;
                 int before = p.Windows.Count;
-                var last = p.LastOpenedWindow;
+                var last = p.LastOpenedPlatformWindow;
                 Assert.Throws<PopupNotSupportedException>(() => p.OpenWindow(new WindowOptions { Title = "gpx-popup", Show = false, Focus = false, Kind = WindowKind.AnchoredPopup }));
                 Assert.Equal(before, p.Windows.Count, "no HWND was created");
-                Assert.True(ReferenceEquals(last, p.LastOpenedWindow), "LastOpenedWindow unchanged");
+                Assert.True(ReferenceEquals(last, p.LastOpenedPlatformWindow), "LastOpenedPlatformWindow unchanged");
             });
         });
 

@@ -1795,6 +1795,7 @@ Gpx.IPlatformWindow
   property public virtual bool IsSimpleFullscreen { get; }
   property public virtual bool TabBarVisible { get; }
   property public virtual string DocumentPath { get; }
+  property public virtual string FallbackReason { get; }
   property public virtual string TabbingIdentifier { get; }
   property public virtual string Title { get; }
   property public virtual uint DisplayId { get; }

@@ -15,6 +15,7 @@ using System.Text.Json;
 using Gpx;
 using Gpx.Examples;
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Testing;
 
 namespace WorkbenchExample;
 
@@ -141,8 +142,8 @@ sealed class LinuxEvidence
     static async Task Run(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
     {
         var w = handle.Window;
-        long DrawCount() => LinuxWindowDiagnostics.GetFrameMetrics(native).DrawCount;
-        IntSize DevicePixels() => LinuxWindowDiagnostics.GetFrameMetrics(native).DevicePixelSize;
+        long DrawCount() => LinuxWindowSimulation.GetFrameMetrics(native).DrawCount;
+        IntSize DevicePixels() => LinuxWindowSimulation.GetFrameMetrics(native).DevicePixelSize;
         for (int i = 0; i < 40 && DrawCount() == 0; i++) await Frames(w, 1);
         await Frames(w, 3);
 
@@ -158,7 +159,7 @@ sealed class LinuxEvidence
         ev.Fact("renderer_backend", ri.Backend); ev.Fact("renderer_adapter", ri.Adapter); ev.Fact("renderer_device_type", ri.DeviceType);
         ev.Fact("renderer_is_software", ri.IsSoftware ? "true" : "false", raw: true);
         ev.Fact("renderer_driver", ri.Driver);
-        string? fallback = native is X11Window x ? x.RendererFallbackReason : ri.Renderer == "software-wayland" ? ri.Driver : null;
+        string? fallback = native.FallbackReason;
         ev.Fact("renderer_fallback_reason", fallback ?? "");
         var maps = MappedDriverLibraries();
         ev.Fact("mapped_driver_libraries", string.Join("; ", maps));
@@ -168,7 +169,7 @@ sealed class LinuxEvidence
         ev.Check("hardware adapter (not CPU/lavapipe/llvmpipe)", !ri.IsSoftware && ri.DeviceType is "IntegratedGpu" or "DiscreteGpu",
             $"device type {ri.DeviceType}, software={ri.IsSoftware}; software ICD also mapped: {swDriverMapped} (loader maps every ICD; the adapter above is the one in use)");
         ev.Fact("key_labels", $"palette {WorkbenchKeys.Label(cx, new OpenPalette())}; orders {WorkbenchKeys.Label(cx, new ShowOrders())}; surface {WorkbenchKeys.Label(cx, new ShowSurface())}; sidebar {WorkbenchKeys.Label(cx, new ToggleSidebar())}; filter {WorkbenchKeys.Label(cx, new FocusFilter())}");
-        ev.Check("frames drawn", DrawCount() > 0, native is X11Window timing ? $"DrawCount={DrawCount()}, first draw {timing.FirstDrawAt:O}, last draw {timing.LastDrawMs:F2} ms" : $"DrawCount={DrawCount()}");
+        ev.Check("frames drawn", DrawCount() > 0, $"DrawCount={DrawCount()}");
         Capture(ev, native, "workbench-initial");
 
         // 2. Live surface (through app state, not synthetic input). First the CPU producer (ISurfaceHost.UploadSurface), then the
@@ -247,7 +248,7 @@ sealed class LinuxEvidence
     static void Capture(LinuxEvidence ev, IPlatformWindow native, string name)
     {
         var captures = new List<(string, RgbaImage?)> { ("renderer", Safe(native.CaptureFrame)) };
-        if (native is X11Window x11) captures.Add(("xserver", Safe(x11.CaptureFromServer)));
+        if (Safe(() => LinuxWindowSimulation.CaptureFromServer(native)) is { } serverCapture) captures.Add(("xserver", serverCapture));
         foreach (var (kind, img) in captures)
         {
             if (img is null) { ev.Log($"capture {name} {kind}: null"); continue; }

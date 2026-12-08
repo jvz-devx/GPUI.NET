@@ -192,11 +192,11 @@ static class RendererFallbackTests
                     {
                         Title = "gpx-fallback-test", Show = false, Focus = false, Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu,
                     });
-                    Console.WriteLine("   renderer: " + w.RendererInfo + " | reason: " + w.RendererFallbackReason);
+                    Console.WriteLine("   renderer: " + w.RendererInfo + " | reason: " + w.FallbackReason);
                     Assert.Equal(0, counting.Created, "wgpu CreateForSurface was never called");
                     Assert.Equal("software-gdi", w.RendererName);
                     Assert.True(w.RendererInfo.IsSoftware, "labelled software");
-                    var reason = w.RendererFallbackReason ?? "";
+                    var reason = w.FallbackReason ?? "";
                     Assert.True(reason.Contains("swap-chain preflight failed") && reason.Contains("0x887A0022"), reason);
                     Assert.True(w.RendererInfo.Driver.Contains("0x887A0022"), "reason is in RendererInfo for evidence files: " + w.RendererInfo.Driver);
                     Assert.True(w.Preflight is { Ok: false }, "window kept the preflight result");

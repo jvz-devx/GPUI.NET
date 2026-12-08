@@ -82,7 +82,7 @@ static unsafe class WindowTests
             Assert.Equal(SurfaceKind.Win32Hwnd, w.Surface.Kind);
             Assert.Equal(w.Hwnd, w.Surface.Handle0);
             Assert.True(w.Surface.Handle1 != 0, "hinstance");
-            Console.WriteLine($"   renderer: {w.RendererInfo} fallback-reason: {w.RendererFallbackReason ?? "-"} dpi-awareness: {P.DpiAwareness}");
+            Console.WriteLine($"   renderer: {w.RendererInfo} fallback-reason: {w.FallbackReason ?? "-"} dpi-awareness: {P.DpiAwareness}");
         });
         W(t, "mouse/click → move, down (count 1, logical px), up; second click counts 2", () =>
         {

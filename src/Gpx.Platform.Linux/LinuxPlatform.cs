@@ -164,8 +164,6 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         _ = X11WindowKindPlan.For(options.Kind);
         throw new InvalidOperationException("LinuxPlatform was not initialized.");
     }
-    /// <summary>The X11 window most recently opened through <see cref="OpenWindow"/>. Null on Wayland.</summary>
-    internal X11Window? LastOpenedWindow => _x11?.LastOpenedWindow;
     /// <summary>The most recently opened native window on this backend, for renderer readback and diagnostics.</summary>
     public IPlatformWindow? LastOpenedPlatformWindow => _backend.LastOpenedPlatformWindow;
     /// <summary>Open X11 windows of this platform. Empty on Wayland.</summary>

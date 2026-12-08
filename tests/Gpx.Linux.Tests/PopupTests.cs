@@ -35,9 +35,9 @@ static class PopupTests
     {
         using var p = new LinuxPlatform();
         int before = p.OpenX11Windows.Count;
-        var last = p.LastOpenedWindow;
+        var last = p.LastOpenedPlatformWindow;
         Assert.Throws<PopupNotSupportedException>(() => p.OpenWindow(PopupOptions()));
         Assert.Equal(before, p.OpenX11Windows.Count, "no X11 window was created");
-        Assert.True(ReferenceEquals(last, p.LastOpenedWindow), "LastOpenedWindow unchanged");
+        Assert.True(ReferenceEquals(last, p.LastOpenedPlatformWindow), "LastOpenedPlatformWindow unchanged");
     }
 }

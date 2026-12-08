@@ -134,6 +134,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     public PlatformSurface Surface => _closed ? PlatformSurface.None : _connection.CreatePlatformSurface(WlSurfaceHandle);
     public string RendererName => RendererInfo.Renderer;
     public RendererInfo RendererInfo => _renderer?.Info ?? new("pending", "None", "", "Unknown", false, "Awaiting initial configure");
+    public string? FallbackReason { get; private set; }
     public IPlatformAtlas SpriteAtlas => _renderer?.Atlas ?? _initialAtlas;
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
     AtspiWindow? _atspi;
@@ -324,15 +325,21 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         try
         {
             var renderer = _rendererSelection.Create(factory => factory.CreateForSurface(Surface, BufferGeometry.Pixels, ScaleFactor),
-                CreateSoftware, out _);
+                CreateSoftware, out var reason);
+            FallbackReason = reason;
             _rendering.Replace(renderer);
             if (renderer is IPresentGatedRenderer gated)
             {
                 gated.PresentPrecondition = PresentPrecondition;
-                _rendering.Watch(_dispatcher.DispatchOnMainThread, CreateSoftware, _ => ForceFrame(), (reason, error) =>
+                _rendering.Watch(_dispatcher.DispatchOnMainThread, CreateSoftware, fallbackReason =>
                 {
+                    FallbackReason = fallbackReason;
+                    ForceFrame();
+                }, (fallbackReason, error) =>
+                {
+                    FallbackReason = fallbackReason;
                     IsConfigured = false;
-                    LinuxPlatform.ReportException($"Wayland renderer fallback ({reason}); closing window", error);
+                    LinuxPlatform.ReportException($"Wayland renderer fallback ({fallbackReason}); closing window", error);
                 }, Close, fallback => fallback.Resize(BufferGeometry.Pixels, ScaleFactor));
             }
             IsConfigured = true;
@@ -348,7 +355,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         }
     }
     IRenderer CreateSoftware(string? reason) => new WaylandSoftwareRenderer(_surface,
-        _connection.Globals.Shm ?? throw new InvalidOperationException("The software renderer requires wl_shm."), reason)
+        _connection.Globals.Shm ?? throw new InvalidOperationException("The software renderer requires wl_shm."))
         { Opaque = IsOpaque };
     public RgbaImage? CaptureFrame() => _renderer?.Capture();
 

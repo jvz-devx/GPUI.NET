@@ -435,6 +435,8 @@ public interface IPlatformWindow : IDisposable
     string RendererName { get; }
     /// <summary>Full renderer/adapter description (added for the wgpu seam; default derives from RendererName).</summary>
     RendererInfo RendererInfo => new(RendererName, "Unknown", "Unknown", "Unknown", false, "");
+    /// <summary>Why the window fell back to another renderer, or null when no fallback occurred.</summary>
+    string? FallbackReason => null;
     /// <summary>Native surface handles so an external IRenderer (wgpu) can attach. Default: none.</summary>
     PlatformSurface Surface => PlatformSurface.None;
     /// <summary>Sets the window title.</summary>

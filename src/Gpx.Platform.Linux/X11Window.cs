@@ -12,7 +12,7 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>A top-level X11 window implementing <see cref="IPlatformWindow"/>.</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class X11Window : IPlatformWindow
+internal sealed unsafe class X11Window : IPlatformWindow
 {
     readonly X11Backend _backend;
     readonly LinuxPlatform _p;
@@ -195,10 +195,10 @@ public sealed unsafe class X11Window : IPlatformWindow
     }
 
     // ---- renderer --------------------------------------------------------------------------------------------------------------
-    /// <summary>Why the GPU renderer was not used (null when it was).</summary>
-    public string? RendererFallbackReason { get; private set; }
+    /// <inheritdoc/>
+    public string? FallbackReason { get; private set; }
     /// <summary>The renderer drawing this window: wgpu through an XlibWindow surface when a "wgpu" factory is registered and works, else the
-    /// labelled CPU fallback <see cref="X11SoftwareRenderer"/> (reason in <see cref="RendererFallbackReason"/>). Null after Dispose.</summary>
+    /// labelled CPU fallback <see cref="X11SoftwareRenderer"/> (reason in <see cref="FallbackReason"/>). Null after Dispose.</summary>
     public IRenderer? Renderer => _renderer;
 
     void CreateRenderer()
@@ -206,20 +206,20 @@ public sealed unsafe class X11Window : IPlatformWindow
         var renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
             SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
             CreateSoftware, out var fallbackReason);
-        RendererFallbackReason = fallbackReason;
+        FallbackReason = fallbackReason;
         _rendering = StartRendererLifetime(renderer, Platform.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
         {
-            RendererFallbackReason = reason;
+            FallbackReason = reason;
             ForceFrame = true;
             RequestFrame();
         }, (reason, error) =>
         {
-            RendererFallbackReason = reason;
+            FallbackReason = reason;
             LinuxPlatform.ReportException("renderer fallback; closing X11 window", error);
         }, Close);
     }
 
-    IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_backend.Display, XWindow, _backend.Screen, reason);
+    IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_backend.Display, XWindow, _backend.Screen);
 
     internal static GatedRendererLifetime StartRendererLifetime(IRenderer renderer, Action<Action> post,
         Func<string, IRenderer> createSoftware, Action<string> redraw, Action<string, Exception> reportFailure, Action close)

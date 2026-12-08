@@ -36,7 +36,7 @@ static class PresentGateTests
             var w = Open();
             try
             {
-                Assert.Equal("wgpu", w.RendererName, "fell back: " + w.RendererFallbackReason);
+                Assert.Equal("wgpu", w.RendererName, "fell back: " + w.FallbackReason);
                 var r = (WgpuRenderer)w.Renderer!;
                 Assert.True(w.PresentGate is not null && r.PresentPrecondition is not null, "gate wired");
                 Assert.Null(w.PresentGate!.Check(), "gate open on an interactive desktop: " + w.PresentGate.Reason);
@@ -93,7 +93,7 @@ static class PresentGateTests
                 Shared.Pump();
                 Assert.Equal("software-gdi", w.RendererName);
                 Assert.Equal(1, w.RendererSwitches);
-                Assert.True(w.RendererFallbackReason?.Contains("presenting stayed blocked") == true, w.RendererFallbackReason ?? "-");
+                Assert.True(w.FallbackReason?.Contains("presenting stayed blocked") == true, w.FallbackReason ?? "-");
                 DrawSolid(w, new Rgba(0, 1, 0, 1));
                 var img = Assert.NotNull(w.CaptureFrame());
                 Assert.Equal(w.DevicePixelSize.Width, img.Width);

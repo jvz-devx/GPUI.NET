@@ -387,9 +387,9 @@ static class SwitchBackTests
                 {
                     ForceFallback(w);
                     Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
-                    Assert.True(PumpUntil(() => w.RendererName == "wgpu", 5_000), "switched back within 5 s: " + w.RendererFallbackReason);
+                    Assert.True(PumpUntil(() => w.RendererName == "wgpu", 5_000), "switched back within 5 s: " + w.FallbackReason);
                     Assert.Equal(2, w.RendererSwitches);
-                    Assert.Null(w.RendererFallbackReason);
+                    Assert.Null(w.FallbackReason);
                     var r = (WgpuRenderer)w.Renderer!;
                     Assert.True(r.PresentPrecondition is not null, "gate wired on the new renderer");
                     DrawSolid(w, new Rgba(0, 1, 0, 1));

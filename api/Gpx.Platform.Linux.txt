@@ -64,14 +64,15 @@ Gpx.Platform.Linux.LinuxPlatform
   property public string SessionBusError { get; }
   property public string SessionBusName { get; }
   property public uint? ColorScheme { get; }
-Gpx.Platform.Linux.LinuxWindowDiagnostics
-  decl public static class
-  method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.IPlatformWindow window, Gpx.PlatformInput input)
-  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
-  method public static void InsertSyntheticText(Gpx.IPlatformWindow window, string text)
 Gpx.Platform.Linux.PortalNotFoundException
   decl public sealed class : System.Exception
   ctor public PortalNotFoundException(string message, System.Exception inner = default)
+Gpx.Platform.Linux.Testing.LinuxWindowSimulation
+  decl public static class
+  method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.IPlatformWindow window, Gpx.PlatformInput input)
+  method public static Gpx.RgbaImage CaptureFromServer(Gpx.IPlatformWindow window)
+  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
+  method public static void InsertSyntheticText(Gpx.IPlatformWindow window, string text)
 Gpx.Platform.Linux.Text.LinuxTextSystem
   decl public sealed class : Gpx.IPlatformTextSystem, System.IDisposable
   ctor public LinuxTextSystem()
@@ -89,51 +90,3 @@ Gpx.Platform.Linux.Text.LinuxTextSystem
   property public string HarfBuzzUnavailableReason { get; }
   property public string ShapingEngine { get; }
   property public string Versions { get; }
-Gpx.Platform.Linux.X11Window
-  decl public sealed class : Gpx.IPlatformWindow, System.IDisposable
-  method public Gpx.RgbaImage CaptureFrame()
-  method public Gpx.RgbaImage CaptureFromServer()
-  method public void Activate()
-  method public void Close()
-  method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void Minimize()
-  method public void RequestFrame()
-  method public void Resize(Gpx.Size contentSize)
-  method public void SetInputHandler(Gpx.IPlatformInputHandler handler)
-  method public void SetScreenPosition(Gpx.Point origin)
-  method public void SetTitle(string title)
-  method public void ToggleFullscreen()
-  method public void Zoom()
-  property public Gpx.Bounds ScreenBounds { get; }
-  property public Gpx.IPlatformAtlas SpriteAtlas { get; }
-  property public Gpx.IRenderer Renderer { get; }
-  property public Gpx.ISurfaceHost SurfaceHost { get; }
-  property public Gpx.IntSize DevicePixelSize { get; }
-  property public Gpx.Modifiers Modifiers { get; }
-  property public Gpx.Platform.Linux.LinuxPlatform Platform { get; }
-  property public Gpx.PlatformSurface Surface { get; }
-  property public Gpx.Point MousePosition { get; }
-  property public Gpx.RendererInfo RendererInfo { get; }
-  property public Gpx.Size ContentSize { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
-  property public System.Action OnClose { get; set; }
-  property public System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
-  property public System.Action<Gpx.Size, float> OnResize { get; set; }
-  property public System.Action<bool> OnActiveStatusChange { get; set; }
-  property public System.DateTime? FirstDrawAt { get; }
-  property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
-  property public System.Func<bool> OnShouldClose { get; set; }
-  property public bool IsActive { get; }
-  property public bool IsFullscreen { get; }
-  property public bool IsMapped { get; }
-  property public bool IsMaximized { get; }
-  property public bool IsMinimized { get; }
-  property public double LastDrawMs { get; }
-  property public float ScaleFactor { get; }
-  property public long DrawCount { get; }
-  property public nint XWindow { get; }
-  property public string RendererFallbackReason { get; }
-  property public string RendererName { get; }
-  property public string Title { get; }
-  property public uint DisplayId { get; }

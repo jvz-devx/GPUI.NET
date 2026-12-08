@@ -42,7 +42,7 @@ internal sealed class WaylandBufferSlots
 }
 
 [SupportedOSPlatform("linux")]
-internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm, string? reason) : IRenderer, IPresentationResult, ISurfaceTransparency
+internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm) : IRenderer, IPresentationResult, ISurfaceTransparency
 {
     readonly SoftwareAtlas _atlas = new();
     Buffers? _buffers;
@@ -53,7 +53,7 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
     public void RequestTransparency(bool transparent) => Opaque = !transparent;
     public bool LastDrawPresented { get; private set; }
     public RendererInfo Info { get; } = new("software-wayland", "None", "CPU: Gpx SoftwareRaster", "Cpu", true,
-        reason is null ? "wl_shm" : $"wl_shm ({reason})");
+        "wl_shm");
     public IPlatformAtlas Atlas => _atlas;
     public void Resize(IntSize devicePixels, float scaleFactor) => _size = devicePixels;
     public RgbaImage? Capture() => _last;

@@ -217,7 +217,7 @@ sealed class WorkbenchDiagnostics
             j.WriteString("renderer", ri.Renderer); j.WriteString("backend", ri.Backend); j.WriteString("adapter", ri.Adapter);
             j.WriteString("device_type", ri.DeviceType); j.WriteBoolean("is_software", ri.IsSoftware); j.WriteString("driver", ri.Driver);
             j.WriteEndObject();
-            j.WriteString("renderer_fallback_reason", n.RendererFallbackReason);
+            j.WriteString("renderer_fallback_reason", n.FallbackReason);
             j.WriteBoolean("backend_is_dx12", ri.Backend == "Dx12");
             j.WriteBoolean("software_or_warp", SoftwareOrWarp(ri));
             j.WriteNumber("dpi", n.Dpi);

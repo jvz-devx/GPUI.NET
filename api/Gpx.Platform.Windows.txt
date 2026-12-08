@@ -81,8 +81,8 @@ Gpx.Platform.Windows.WindowsPlatform
   method public void WriteClipboardText(string text)
   property public Gpx.IPlatformDispatcher Dispatcher { get; }
   property public Gpx.IPlatformTextSystem TextSystem { get; }
+  property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
   property public Gpx.KeyboardLayout KeyboardLayout { get; }
-  property public Gpx.Platform.Windows.WindowsWindow LastOpenedWindow { get; }
   property public Gpx.WindowAppearance Appearance { get; }
   property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
@@ -148,7 +148,7 @@ Gpx.Platform.Windows.WindowsWindow
   property public long DrawCount { get; }
   property public nint Hwnd { get; }
   property public static string PromptSupport { get; }
-  property public string RendererFallbackReason { get; }
+  property public string FallbackReason { get; }
   property public string RendererName { get; }
   property public uint DisplayId { get; }
   property public uint Dpi { get; }

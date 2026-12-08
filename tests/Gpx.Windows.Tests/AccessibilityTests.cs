@@ -92,7 +92,7 @@ static unsafe class AccessibilityTests
             Gpx.Components.TextInput.DefaultBlinkInterval = null;
             Handle = App.OpenWindow(new WindowOptions { Title = "gpx-a11y-test", Show = false, Focus = false, Bounds = new Bounds(new Point(70, 70), new Size(360, 240)) },
                 (w, cx) => cx.New<A11yForm>(c => new A11yForm(c)));
-            Native = Shared.Platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Frame();
             // No test wiring: core hands the tree to IPlatformWindow.Accessibility on the first frame, the Windows window builds its
             // UIA provider from it.
@@ -113,7 +113,7 @@ static unsafe class AccessibilityTests
         {
             Handle = App.OpenWindow(new WindowOptions { Title = "gpx-a11y-widgets", Show = false, Focus = false, Bounds = new Bounds(new Point(80, 80), new Size(360, 200)) },
                 (w, cx) => cx.New<WidgetForm>(_ => new WidgetForm()));
-            Native = Shared.Platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Handle.Window.AccessibilityActive = true;
             Frame();
             A11y = Native.UiAutomation ?? throw new AssertionException("core did not hand the accessibility tree to the Windows window");

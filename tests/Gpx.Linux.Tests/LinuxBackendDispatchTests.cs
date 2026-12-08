@@ -38,7 +38,6 @@ static class LinuxBackendDispatchTests
         using var window = (X11Window)platform.OpenWindow(options);
         using var diagnosticWindow = platform.OpenX11Window(options);
         Assert.Equal(2, platform.OpenX11Windows.Count);
-        Assert.True(ReferenceEquals(window, platform.LastOpenedWindow));
         Assert.True(ReferenceEquals(window, platform.LastOpenedPlatformWindow));
 
         IPlatform desktop = platform;
@@ -70,7 +69,6 @@ static class LinuxBackendDispatchTests
         Assert.Throws<InvalidOperationException>(() => platform.OpenX11Window(new()));
 
         using var window = (WaylandWindow)platform.OpenWindow(new() { Renderer = RendererPreference.CoreGraphics });
-        Assert.True(platform.LastOpenedWindow is null, "Wayland does not track a last-opened X11 window");
         Assert.True(ReferenceEquals(window, platform.LastOpenedPlatformWindow), "Wayland tracks its own last-opened window");
         platform.Hide();
         Assert.True(platform.Wayland!.Connection.Roundtrip() >= 0, "flush minimize request to the compositor");

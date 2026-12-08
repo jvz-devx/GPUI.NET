@@ -20,19 +20,18 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
     byte* _pixels;
     int _imgW, _imgH;
 
-    /// <summary>Creates the presenter for window on display (default visual and depth of screen); reason is the GPU fallback reason shown in
-    /// <see cref="Info"/> (null when software rendering was requested).</summary>
-    public X11SoftwareRenderer(nint display, nint window, int screen, string? reason)
+    /// <summary>Creates the presenter for the window using the screen's default visual and depth.</summary>
+    public X11SoftwareRenderer(nint display, nint window, int screen)
     {
         _display = display; _window = window;
         _visual = X.XDefaultVisual(display, screen);
         _depth = X.XDefaultDepth(display, screen);
         _gc = X.XCreateGC(display, window, 0, null);
         Info = new RendererInfo("software-x11", "None", "CPU: Gpx SoftwareRaster", "Cpu", true,
-            "SoftwareRaster + XPutImage" + (reason is null ? "" : "; fallback because: " + reason));
+            "SoftwareRaster + XPutImage");
     }
 
-    /// <summary>Always reported as software: renderer "software-x11", backend "None", IsSoftware = true, details include the fallback reason.</summary>
+    /// <summary>Always reported as software: renderer "software-x11", backend "None", IsSoftware = true.</summary>
     public RendererInfo Info { get; }
     /// <summary>In-memory sprite atlas that SoftwareRaster samples glyphs and images from.</summary>
     public IPlatformAtlas Atlas => _atlas;

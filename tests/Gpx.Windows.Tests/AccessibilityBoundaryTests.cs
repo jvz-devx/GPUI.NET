@@ -522,7 +522,7 @@ static unsafe class AccessibilityBoundaryTests
         {
             Handle = App.OpenWindow(new WindowOptions { Title = "gpx-a11y-lifecycle", Show = false, Focus = false, Bounds = new Bounds(new Point(90, 90), new Size(300, 160)) },
                 (w, cx) => cx.New<RemovableForm>(_ => new RemovableForm()));
-            Native = Shared.Platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Handle.Window.AccessibilityActive = true;
             Frame();
             A11y = Native.UiAutomation ?? throw new AssertionException("core did not hand the accessibility tree to the Windows window");

@@ -85,7 +85,11 @@ static class MacRendererSelectionTests
                     switches++;
                     if (outcome == "throws") throw new InvalidOperationException("Metal failed to attach");
                     return metalAvailable;
-                }, () => frames++, error =>
+                }, reason =>
+                {
+                    Assert.True(reason.Contains("device lost", StringComparison.Ordinal), reason);
+                    frames++;
+                }, error =>
                 {
                     Assert.True(error.Message.Contains("device lost", StringComparison.Ordinal));
                     Assert.True(error.Message.Contains("closing the window", StringComparison.Ordinal));
@@ -117,7 +121,7 @@ static class MacRendererSelectionTests
             var queued = new Queue<Action>();
             lifetime.Replace(source);
             MacWindow.WatchExternalFallback(lifetime, queued.Enqueue, () => throw new Exception("stale renderer switched the window"),
-                () => throw new Exception("unexpected redraw"), error => throw error, () => throw new Exception("unexpected close"));
+                _ => throw new Exception("unexpected redraw"), error => throw error, () => throw new Exception("unexpected close"));
             source.Draw(new Scene());
             lifetime.Replace(replacement);
             queued.Dequeue()();

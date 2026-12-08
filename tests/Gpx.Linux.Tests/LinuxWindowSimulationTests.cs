@@ -2,13 +2,14 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Testing;
 using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
 using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
-static class LinuxWindowDiagnosticsTests
+static class LinuxWindowSimulationTests
 {
     public static void Register(TestRegistry tests)
     {
@@ -29,25 +30,31 @@ static class LinuxWindowDiagnosticsTests
     [SupportedOSPlatform("linux")]
     static void WaylandRoundtrip() => WaylandWindowTests.WithServer((server, connection, dispatcher) =>
     {
-        using var window = new WaylandWindow(connection, new(), dispatcher);
+        const string reason = "test factory unavailable";
+        var rendererSelection = new DesktopRendererRequest.Selection(new("auto"), null, reason);
+        using var window = new WaylandWindow(connection, new(), dispatcher, rendererSelection: rendererSelection);
         window.OnRequestFrame = _ => window.Draw(new Scene { ClearColor = Rgba.White });
-        Assert.Equal(0L, LinuxWindowDiagnostics.GetFrameMetrics(window).DrawCount);
+        Assert.Equal(0L, LinuxWindowSimulation.GetFrameMetrics(window).DrawCount);
+        Assert.Null(((IPlatformWindow)window).FallbackReason);
         Assert.True(connection.Roundtrip() >= 0);
         WaylandWindowTests.Configure(server, window, 8, 6);
         Assert.True(connection.Roundtrip() >= 0);
         dispatcher.Drain();
-        Assert.Equal((1L, new IntSize(8, 6)), LinuxWindowDiagnostics.GetFrameMetrics(window));
+        Assert.Equal((1L, new IntSize(8, 6)), LinuxWindowSimulation.GetFrameMetrics(window));
+        Assert.Equal(reason, ((IPlatformWindow)window).FallbackReason);
+        Assert.Equal("wl_shm", window.RendererInfo.Driver);
+        Assert.Null(LinuxWindowSimulation.CaptureFromServer(window));
 
         PlatformInput? received = null;
         window.OnInput = input => { received = input; return DispatchEventResult.Handled; };
         var move = new MouseMoveEvent(new Point(2, 3), null, Modifiers.None);
-        Assert.Equal(DispatchEventResult.Handled, LinuxWindowDiagnostics.DispatchSyntheticInput(window, move));
+        Assert.Equal(DispatchEventResult.Handled, LinuxWindowSimulation.DispatchSyntheticInput(window, move));
         Assert.Equal<PlatformInput?>(move, received);
         Assert.Equal(move.Position, window.MousePosition);
 
         var focused = new RecordingInputHandler();
         window.SetInputHandler(focused);
-        LinuxWindowDiagnostics.InsertSyntheticText(window, "typed");
+        LinuxWindowSimulation.InsertSyntheticText(window, "typed");
         Assert.Equal("typed", focused.Text);
     });
 

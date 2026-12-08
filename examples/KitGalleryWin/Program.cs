@@ -11,7 +11,7 @@ static class Program
 {
     [STAThread]
     static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryWin", () => new WindowsPlatform(),
-        p => new WindowsDriver(((WindowsPlatform)p).LastOpenedWindow!));
+        p => new WindowsDriver((WindowsWindow)((WindowsPlatform)p).LastOpenedPlatformWindow!));
 }
 
 [SupportedOSPlatform("windows")]

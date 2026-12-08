@@ -78,6 +78,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         var external = StartRenderer(request, factory, fallback, selectionReason, StartExternal, RestoreBuiltInMetal, out var reason);
         if (external is null)
         {
+            FallbackReason = reason;
             _surfaces ??= new MetalSurfaceHost(fallback == Lane.Metal ? _metal : null);
             MacDiagnostics.EmitDiagOnce(RendererInfo, reason);
         }
@@ -86,8 +87,9 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             WatchExternalFallback(_externalRenderer, action => _platform.Dispatcher.DispatchOnMainThread(() =>
             {
                 if (!_closed && _native != 0) action();
-            }), InstallBuiltInMetal, () =>
+            }), InstallBuiltInMetal, fallbackReason =>
             {
+                FallbackReason = fallbackReason;
                 _forceRendererFrame = true;
                 RequestFrame();
             }, error =>
@@ -218,6 +220,9 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         "coregraphics" => CoreGraphicsInfo,
         _ => new RendererInfo("none", "None", "", "Unknown", false, ""),
     });
+
+    /// <inheritdoc/>
+    public string? FallbackReason { get; private set; }
 
     internal static readonly RendererInfo CoreGraphicsInfo =
         new("coregraphics", "None", "CoreGraphics", "Cpu", true, "Gpx CoreGraphics drawing with a Metal sprite atlas (libgpx_native ABI " + N.AbiVersion + "; surfaces: ISurfaceHost, CPU upload drawn as CGImage)");
@@ -457,12 +462,12 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     internal static void WatchExternalFallback(GatedRendererLifetime lifetime, Action<Action> post, Func<bool> installBuiltIn,
-        Action redraw, Action<Exception> reportFailure, Action close) =>
+        Action<string> replaced, Action<Exception> reportFailure, Action close) =>
         lifetime.Watch(post, _ =>
         {
             if (!installBuiltIn()) throw new InvalidOperationException("Built-in Metal renderer is unavailable.");
             return null;
-        }, _ => redraw(), (reason, error) => reportFailure(
+        }, replaced, (reason, error) => reportFailure(
             new InvalidOperationException($"macOS renderer stopped presenting ({reason}); closing the window.", error)), close);
 
     /// <summary>IME edits change the document; ask for a frame so the element repaints.</summary>

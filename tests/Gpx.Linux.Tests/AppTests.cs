@@ -50,7 +50,7 @@ static class AppTests
             cx.BindKeys(new KeyBinding("up", new LinuxInc(), "LinuxCounter"));
             var handle = cx.OpenWindow(new WindowOptions { Title = "Gpx Linux counter", Bounds = new Bounds(60, 60, 360, 220), BackgroundColor = LinuxCounterView.Background },
                 (window, cx) => cx.New<LinuxCounterView>(c => new LinuxCounterView(window, c)));
-            var xw = platform.LastOpenedWindow!;
+            var xw = (X11Window)platform.LastOpenedPlatformWindow!;
             platform.Dispatcher.DispatchAfter(TimeSpan.FromSeconds(45), () => { failures.Add("watchdog: app test did not finish in 45 s"); cx.Quit(); });
             _ = Drive();
 
@@ -65,7 +65,7 @@ static class AppTests
                     // (remote.sh does that with --filter app/); in a full-suite run it includes the suites that ran before.
                     Report.Add("app.process_uptime_at_first_frame_ms", (first - processStart).TotalMilliseconds.ToString("F1"));
                     Report.Add("app.renderer", xw.RendererInfo.ToString());
-                    Report.Add("app.renderer_fallback_reason", xw.RendererFallbackReason ?? "-");
+                    Report.Add("app.renderer_fallback_reason", xw.FallbackReason ?? "-");
                     Report.Add("app.first_draw_ms", xw.LastDrawMs.ToString("F2"));
                     await Delay(platform, 100);
                     int S(float v) => (int)MathF.Round(v * xw.ScaleFactor);

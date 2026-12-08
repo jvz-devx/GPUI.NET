@@ -42,7 +42,6 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     internal Dictionary<nint, X11DragSource> DragSources { get; } = [];
     internal X11Window? KeyboardFocusedWindow { get; set; }
     internal uint LastX11PressTime { get; private set; }
-    internal X11Window? LastOpenedWindow { get; private set; }
     internal nint Display { get; }
     internal int Screen { get; }
     internal nint Root { get; }
@@ -69,7 +68,7 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     public string InputMethod => Ime?.Description ?? "none: input method setup failed";
     public KeyboardLayout KeyboardLayout => new("", "");
     public IReadOnlyList<PlatformDisplay> Displays => DisplayInfos.Select(info => info.Display).ToArray();
-    public IPlatformWindow? LastOpenedPlatformWindow => LastOpenedWindow;
+    public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
     public XcursorSettings CursorSettings => _cursorCache.Settings;
     public string PortalParentWindow
     {
@@ -246,7 +245,7 @@ internal sealed unsafe class X11Backend : ILinuxBackend
         if (any) _nextFrameAtMs = now + FrameIntervalMs;
     }
 
-    public IPlatformWindow OpenWindow(WindowOptions options) => LastOpenedWindow = OpenX11Window(options);
+    public IPlatformWindow OpenWindow(WindowOptions options) => LastOpenedPlatformWindow = OpenX11Window(options);
 
     internal X11Window OpenX11Window(WindowOptions options) => new(this, options);
 

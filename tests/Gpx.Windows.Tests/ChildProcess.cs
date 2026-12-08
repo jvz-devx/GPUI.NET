@@ -58,7 +58,7 @@ static unsafe partial class ChildProcess
             cx.OnWindowClosed((_, _) => { closed = true; Console.WriteLine("child: window-closed"); });
             cx.OpenWindow(new WindowOptions { Title = "gpx-quit-child", Show = false, Focus = false, Bounds = new Bounds(40, 40, 200, 120) },
                 (w, c) => c.New(() => new ChildView()));
-            var native = platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            var native = platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Console.WriteLine($"child: mode={mode} renderer={native.RendererName} ole={platform.DragDropMode}");
             platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(200), () =>
             {
@@ -103,11 +103,11 @@ static unsafe partial class ChildProcess
         {
             cx.OpenWindow(new WindowOptions { Title = "gpx-fallback-child", Show = false, Focus = false, Bounds = new Bounds(40, 40, 160, 100), Renderer = RendererPreference.Wgpu },
                 (w, c) => c.New(() => new ChildView()));
-            var native = platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            var native = platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             native.DrawNow();
             var img = native.CaptureFrame();
             Console.WriteLine($"child: renderer={native.RendererName} draws={native.DrawCount} capture={(img is null ? "none" : img.Width + "x" + img.Height)}");
-            Console.WriteLine("child: reason=" + (native.RendererFallbackReason ?? "-"));
+            Console.WriteLine("child: reason=" + (native.FallbackReason ?? "-"));
             code = native.RendererName == "software-gdi" && native.DrawCount > 0 ? 0 : 5;
             cx.Quit();
         });

@@ -107,6 +107,7 @@ static class WaylandRendererStartupTests
             Assert.Equal(1, closes, errors.ToString());
             Assert.Equal(1, renderer.Disposals);
             Assert.True(window.Disposed);
+            Assert.Equal("test device loss", ((IPlatformWindow)window).FallbackReason);
             Assert.False(Assert.NotNull(platform.Wayland).IsSurfaceAlive(surface));
             Assert.True(platform.LastOpenedPlatformWindow is null);
             Assert.True(errors.ToString().Contains("test device loss", StringComparison.Ordinal), errors.ToString());

@@ -203,13 +203,12 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var w = new WindowsWindow(this, options);
         if (_menus.Count > 0) w.InstallMenu(BuildMenu());
-        LastOpenedWindow = w;
+        LastOpenedPlatformWindow = w;
         return w;
     }
 
-    /// <summary>The most recently opened native window (tests/diagnostics reach the HWND, synthetic input and DrawNow through it,
-    /// since Gpx.Window keeps its platform window internal).</summary>
-    public WindowsWindow? LastOpenedWindow { get; private set; }
+    /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
+    public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
     /// <summary>Registers a callback that runs on the UI thread when the message loop ends.</summary>
     public void OnQuit(Action callback) => _onQuit.Add(callback);

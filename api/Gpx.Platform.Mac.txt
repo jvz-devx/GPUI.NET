@@ -103,6 +103,7 @@ Gpx.Platform.Mac.MacPlatform
   property public Gpx.IAction LastMenuAction { get; }
   property public Gpx.IPlatformDispatcher Dispatcher { get; }
   property public Gpx.IPlatformTextSystem TextSystem { get; }
+  property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
   property public Gpx.KeyboardLayout KeyboardLayout { get; }
   property public Gpx.Platform.Mac.MacPlatformOptions Options { get; }
   property public Gpx.Platform.Mac.PlatformDiagnostics Diagnostics { get; }
@@ -250,6 +251,7 @@ Gpx.Platform.Mac.MacWindow
   property public float ScaleFactor { get; }
   property public static string TitlebarDoubleClickSetting { get; }
   property public string DocumentPath { get; }
+  property public string FallbackReason { get; }
   property public string RendererName { get; }
   property public string TabbingIdentifier { get; }
   property public string Title { get; }

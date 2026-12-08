@@ -70,6 +70,8 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Open windows (not yet closed).</summary>
     public IReadOnlyList<MacWindow> Windows => _windows;
+    /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
+    public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
     /// <summary>Connected displays, primary first (screen coordinates: top-left of the primary display, y down).</summary>
     public IReadOnlyList<PlatformDisplay> Displays
@@ -274,6 +276,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         _windows.Add(w);
         // Only a fully constructed window can start an AppKit fullscreen transition.
         if (options.StartState == WindowStartState.Fullscreen) w.ToggleFullscreen();
+        LastOpenedPlatformWindow = w;
         return w;
     }
     internal void WindowGone(MacWindow w) { _windows.Remove(w); UpdateSecureEventInput(); }

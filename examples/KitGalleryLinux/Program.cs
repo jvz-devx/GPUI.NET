@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Testing;
 
 namespace KitGalleryExample;
 
@@ -11,7 +12,7 @@ static class Program
     {
         var window = ((LinuxPlatform)p).LastOpenedPlatformWindow!;
         var name = window.Surface.Kind == SurfaceKind.WaylandSurface ? "wayland-platforminput" : "x11-platforminput";
-        return new CallbackKitDriver(window, input => LinuxWindowDiagnostics.DispatchSyntheticInput(window, input),
-            text => LinuxWindowDiagnostics.InsertSyntheticText(window, text), name, false);
+        return new CallbackKitDriver(window, input => LinuxWindowSimulation.DispatchSyntheticInput(window, input),
+            text => LinuxWindowSimulation.InsertSyntheticText(window, text), name, false);
     });
 }

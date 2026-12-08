@@ -54,7 +54,7 @@ static class AppTests
             if (!s_bound) { app.BindKeys(new KeyBinding("ctrl-k", new Bump(), "Pad")); s_bound = true; }
             Handle = app.OpenWindow(new WindowOptions { Title = "gpx-app-test", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), size) },
                 (w, cx) => cx.New<Pad>(c => new Pad(c)));
-            Native = Shared.Platform.LastOpenedWindow ?? throw new InvalidOperationException("no native window");
+            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Frame();
         }
 
@@ -94,7 +94,7 @@ static class AppTests
         {
             using var s = new Session(new Size(400, 240));
             var w = s.Native;
-            Console.WriteLine($"   renderer: {w.RendererInfo.Renderer}/{w.RendererInfo.Backend} adapter='{w.RendererInfo.Adapter}' software={w.RendererInfo.IsSoftware} fallback={w.RendererFallbackReason ?? "-"}");
+            Console.WriteLine($"   renderer: {w.RendererInfo.Renderer}/{w.RendererInfo.Backend} adapter='{w.RendererInfo.Adapter}' software={w.RendererInfo.IsSoftware} fallback={w.FallbackReason ?? "-"}");
             w.SimulateClick(new Point(300, 120));
             Assert.Equal(1, s.View.Clicks);
             w.SimulateClick(new Point(100, 225));               // left half below the inputs: not the target

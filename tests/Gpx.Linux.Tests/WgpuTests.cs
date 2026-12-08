@@ -32,7 +32,7 @@ static class WgpuTests
             Bounds = new Bounds(40, 40, 176, 112), Renderer = RendererPreference.Wgpu,
         }))
         {
-            Assert.Equal("wgpu", window.RendererName, window.RendererFallbackReason);
+            Assert.Equal("wgpu", window.RendererName, window.FallbackReason);
             Assert.Equal("Vulkan", window.RendererInfo.Backend);
             Gpx.Wgpu.Tests.PresentedResize.Check(window, (WgpuRenderer)window.Renderer!, expected =>
             {
@@ -98,7 +98,7 @@ static class WgpuTests
             var sw = System.Diagnostics.Stopwatch.StartNew();
             using var w = p.OpenX11Window(new WindowOptions { Title = "gpx-wgpu", Bounds = new Bounds(30, 30, 300, 180), Renderer = RendererPreference.Wgpu });
             Report.Add("wgpu.window_renderer_create_ms", sw.Elapsed.TotalMilliseconds.ToString("F1"));
-            Assert.True(w.RendererName == "wgpu", "renderer " + w.RendererInfo + " fallback: " + w.RendererFallbackReason);
+            Assert.True(w.RendererName == "wgpu", "renderer " + w.RendererInfo + " fallback: " + w.FallbackReason);
             Report.Add("wgpu.window_info", w.RendererInfo.ToString());
             Assert.True(p.RunUntil(() => w.IsMapped, TimeSpan.FromSeconds(5)), "mapped");
             var orange = Rgba.FromRgb(0xf08020);
@@ -132,7 +132,7 @@ static class WgpuTests
             var w = p.OpenX11Window(new WindowOptions { Title = "gpx-wgpu-surfacehost", Bounds = new Bounds(40, 40, 300, 180), Renderer = RendererPreference.Wgpu });
             try
             {
-                Assert.True(w.RendererName == "wgpu", "renderer " + w.RendererInfo + " fallback: " + w.RendererFallbackReason);
+                Assert.True(w.RendererName == "wgpu", "renderer " + w.RendererInfo + " fallback: " + w.FallbackReason);
                 Assert.True(p.RunUntil(() => w.IsMapped, TimeSpan.FromSeconds(5)), "mapped");
                 IPlatformWindow pw = w;
                 var host = Assert.NotNull(pw.SurfaceHost, "IPlatformWindow.SurfaceHost on the X11 wgpu window");
@@ -195,7 +195,7 @@ static class WgpuTests
                 var src = SurfaceSource.Create(cx);
                 cx.OpenWindow(new WindowOptions { Title = "gpx-wgpu-surface-app", Bounds = new Bounds(40, 40, 240, 160), BackgroundColor = SurfaceAppView.Background, Renderer = RendererPreference.Wgpu },
                     (window, c) => c.New<SurfaceAppView>(_ => new SurfaceAppView(src)));
-                var xw = platform.LastOpenedWindow!;
+                var xw = (X11Window)platform.LastOpenedPlatformWindow!;
                 platform.Dispatcher.DispatchAfter(TimeSpan.FromSeconds(30), () => { failures.Add("watchdog: surface app test did not finish in 30 s"); cx.Quit(); });
                 _ = Drive();
 
@@ -204,7 +204,7 @@ static class WgpuTests
                     try
                     {
                         await Until(platform, () => xw.IsMapped && xw.DrawCount >= 1 && src.Size.Width > 0, 5000, "first frame with a laid-out surface");
-                        Check(failures, xw.RendererName == "wgpu", "renderer " + xw.RendererInfo + " fallback: " + xw.RendererFallbackReason);
+                        Check(failures, xw.RendererName == "wgpu", "renderer " + xw.RendererInfo + " fallback: " + xw.FallbackReason);
                         int pad = (int)MathF.Round(SurfaceAppView.Pad * xw.ScaleFactor);
                         Check(failures, src.Size == new IntSize(xw.DevicePixelSize.Width - 2 * pad, xw.DevicePixelSize.Height - 2 * pad), $"surface {src.Size} = window {xw.DevicePixelSize} minus padding {pad}");
 

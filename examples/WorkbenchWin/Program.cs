@@ -21,7 +21,7 @@ public static class Program
         try
         {
             // Same as the Mac app: with the wgpu factory registered, windows use wgpu (DX12 on Windows). GPX_RENDERER=software forces
-            // the labelled CPU fallback (software-gdi); a failing wgpu factory also falls back and says why (RendererFallbackReason).
+            // the labelled CPU fallback (software-gdi); a failing wgpu factory also falls back and says why (FallbackReason).
             Renderers.Register(new WgpuRendererFactory());
             diag.Log("renderer factory registered: wgpu; GPX_RENDERER=" + (Renderers.EnvironmentOverride ?? "-"));
             WindowsPlatform platform;
@@ -33,7 +33,7 @@ public static class Program
             {
                 WindowsWindow? native = null;
                 var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
-                native = platform.LastOpenedWindow!;
+                native = (WindowsWindow)platform.LastOpenedPlatformWindow!;
                 diag.Attach(cx, handle.Window, native);
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (diag.Smoke) WorkbenchAutomation.Start(diag, cx, platform, handle, state, native);

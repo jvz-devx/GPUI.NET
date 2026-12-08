@@ -82,12 +82,12 @@ static class WorkbenchAutomation
             for (int i = 0; i < 20 && native.DrawCount == 0; i++) await Settle(1);
             var ri = native.RendererInfo;
             d.Add("renderer", "backend-dx12", ri.Backend == "Dx12", WorkbenchDiagnostics.Describe(ri));
-            d.Add("renderer", "no-fallback", native.RendererFallbackReason is null, native.RendererFallbackReason ?? "wgpu renderer in use");
+            d.Add("renderer", "no-fallback", native.FallbackReason is null, native.FallbackReason ?? "wgpu renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
             d.Add("renderer", "frames-drawn", native.DrawCount > 0, $"DrawCount={native.DrawCount}, LastDrawMs={native.LastDrawMs:F2}");
             d.Fact("renderer_backend", ri.Backend); d.Fact("renderer_adapter", ri.Adapter); d.Fact("renderer_device_type", ri.DeviceType);
             d.Fact("renderer_is_software", ri.IsSoftware); d.Fact("renderer_software_or_warp", WorkbenchDiagnostics.SoftwareOrWarp(ri));
-            d.Fact("renderer_fallback_reason", native.RendererFallbackReason);
+            d.Fact("renderer_fallback_reason", native.FallbackReason);
             Capture(d, native, "workbench-initial");
         });
 

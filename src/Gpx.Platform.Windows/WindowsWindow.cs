@@ -85,8 +85,8 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     public nint Hwnd => _hwnd;
 
     // ---- renderer ----------------------------------------------------------------------------------------------------------
-    /// <summary>Why the GPU renderer was not used (null when it was).</summary>
-    public string? RendererFallbackReason { get; private set; }
+    /// <inheritdoc/>
+    public string? FallbackReason { get; private set; }
 
     /// <summary>The swap-chain preflight this window ran before creating a wgpu surface (null when wgpu was not asked for).</summary>
     internal SurfacePreflight? Preflight { get; private set; }
@@ -99,9 +99,9 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
         var renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
             () => (Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(Surface, DevicePixelSize, ScaleFactor),
-            reason => new SoftwareGdiRenderer(_hwnd, reason), out var fallbackReason);
+            _ => new SoftwareGdiRenderer(_hwnd), out var fallbackReason);
         _rendering.Replace(renderer);
-        RendererFallbackReason = fallbackReason;
+        FallbackReason = fallbackReason;
         if (renderer is IPresentGatedRenderer)
         {
             // Every later surface configure/acquire is gated too (desktop/session checks), and a block that persists switches
@@ -130,10 +130,10 @@ public sealed unsafe partial class WindowsWindow : IPlatformWindow
     /// <summary>The window side of <see cref="RendererSwitcher"/>.</summary>
     sealed class SwitchHost(WindowsWindow w) : IRendererSwitchHost
     {
-        public string? FallbackReason { get => w.RendererFallbackReason; set => w.RendererFallbackReason = value; }
+        public string? FallbackReason { get => w.FallbackReason; set => w.FallbackReason = value; }
         public bool InDraw => w._inDraw;
         public bool Disposed => w._disposed || w._closed;
-        public IRenderer CreateSoftware(string reason) => new SoftwareGdiRenderer(w._hwnd, reason);
+        public IRenderer CreateSoftware(string reason) => new SoftwareGdiRenderer(w._hwnd);
         public void Close() => w.Close();
         public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.Find("wgpu"),
             () => (w.Preflight = SwapChainPreflight.Run()).Value,
