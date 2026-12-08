@@ -33,8 +33,11 @@ internal sealed unsafe class X11Backend : ILinuxBackend
         double hz = double.TryParse(Environment.GetEnvironmentVariable("GPX_FRAME_HZ"), CultureInfo.InvariantCulture, out var configuredHz)
             && configuredHz > 0 ? configuredHz : 60;
         FrameIntervalMs = 1000d / hz;
+        Clipboard = new X11Clipboard(this);
+        Ime = CreateInputMethod();
     }
 
+    internal LinuxPlatform Platform => _platform;
     internal Dictionary<nint, X11Window> Windows { get; } = [];
     internal Dictionary<nint, X11DragSource> DragSources { get; } = [];
     internal X11Window? KeyboardFocusedWindow { get; set; }
@@ -47,8 +50,8 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     internal X11Atoms Atoms { get; }
     internal XdndAtoms Dnd { get; }
     internal X11Keyboard Keyboard { get; }
-    internal X11Clipboard Clipboard { get; private set; } = null!;
-    internal X11ImeManager? Ime { get; private set; }
+    internal X11Clipboard Clipboard { get; }
+    internal X11ImeManager? Ime { get; }
     internal X11XInput2? XInput2 { get; }
     internal string? XInput2UnavailableReason { get; }
     internal int RandREventBase => _randrEventBase;
@@ -78,16 +81,16 @@ internal sealed unsafe class X11Backend : ILinuxBackend
         }
     }
 
-    internal void InitClipboard() => Clipboard = new X11Clipboard(_platform);
-
-    internal void InitInputMethod()
+    X11ImeManager? CreateInputMethod()
     {
         try
         {
-            Ime = X11ImeManager.Create(_platform);
-            if (Ime.Warning is { } warning) Console.Error.WriteLine("[gpx-linux] " + warning);
+            var ime = X11ImeManager.Create(this);
+            if (ime.Warning is { } warning) Console.Error.WriteLine("[gpx-linux] " + warning);
+            return ime;
         }
         catch (Exception error) { LinuxPlatform.ReportException("input method setup", error); }
+        return null;
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -245,7 +248,7 @@ internal sealed unsafe class X11Backend : ILinuxBackend
 
     public IPlatformWindow OpenWindow(WindowOptions options) => LastOpenedWindow = OpenX11Window(options);
 
-    internal X11Window OpenX11Window(WindowOptions options) => new(_platform, options);
+    internal X11Window OpenX11Window(WindowOptions options) => new(this, options);
 
     public void Activate()
     {

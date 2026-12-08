@@ -15,7 +15,7 @@ namespace Gpx.Platform.Linux;
 [SupportedOSPlatform("linux")]
 public sealed unsafe class X11Window : IPlatformWindow
 {
-    readonly LinuxPlatform _p;
+    readonly X11Backend _backend;
     readonly WindowOptions _options;
     readonly ClickCounter _clicks = new();
     readonly HashSet<uint> _downKeys = [];
@@ -29,18 +29,18 @@ public sealed unsafe class X11Window : IPlatformWindow
     Point _mouse;
     Modifiers _mods;
 
-    internal X11Window(LinuxPlatform platform, WindowOptions options)
+    internal X11Window(X11Backend backend, WindowOptions options)
     {
-        _p = platform;
+        _backend = backend;
         _options = options;
         var kind = X11WindowKindPlan.For(options.Kind); // lane L6 (WC3): AnchoredPopup throws PopupNotSupportedException before any X call
-        float s = platform.ScaleFactor;
+        float s = backend.ScaleFactor;
         var size = options.Bounds?.Size ?? new Size(1024, 700);
         _devW = Math.Max(1, (int)MathF.Round(size.Width * s));
         _devH = Math.Max(1, (int)MathF.Round(size.Height * s));
         int x, y;
         if (options.Bounds is { } b) { x = (int)MathF.Round(b.Origin.X * s); y = (int)MathF.Round(b.Origin.Y * s); }
-        else { x = Math.Max(0, (X.XDisplayWidth(platform.Display, platform.Screen) - _devW) / 2); y = Math.Max(0, (X.XDisplayHeight(platform.Display, platform.Screen) - _devH) / 2); }
+        else { x = Math.Max(0, (X.XDisplayWidth(backend.Display, backend.Screen) - _devW) / 2); y = Math.Max(0, (X.XDisplayHeight(backend.Display, backend.Screen) - _devH) / 2); }
         var bg = options.BackgroundColor;
         byte* attrs = stackalloc byte[XOff.XSetWindowAttributes_size];
         new Span<byte>(attrs, XOff.XSetWindowAttributes_size).Clear();
@@ -49,26 +49,26 @@ public sealed unsafe class X11Window : IPlatformWindow
             X.LeaveWindowMask | X.PointerMotionMask | X.ExposureMask | X.StructureNotifyMask | X.FocusChangeMask | X.PropertyChangeMask);
         nuint valueMask = (nuint)(X.CWBackPixel | X.CWEventMask);
         if (kind.OverrideRedirect) { *(int*)(attrs + XOff.SWA_override_redirect) = 1; valueMask |= X11WindowKindPlan.CWOverrideRedirect; } // lane L6 (WC3): PopUp
-        XWindow = X.XCreateWindow(platform.Display, platform.Root, x, y, (uint)_devW, (uint)_devH, 0, 0, X.InputOutput, 0, valueMask, attrs);
+        XWindow = X.XCreateWindow(backend.Display, backend.Root, x, y, (uint)_devW, (uint)_devH, 0, 0, X.InputOutput, 0, valueMask, attrs);
         if (XWindow == 0) throw new InvalidOperationException("XCreateWindow failed");
-        platform.Windows[XWindow] = this;
-        nint del = platform.Atoms.WM_DELETE_WINDOW;
-        X.XSetWMProtocols(platform.Display, XWindow, &del, 1);
+        backend.Windows[XWindow] = this;
+        nint del = backend.Atoms.WM_DELETE_WINDOW;
+        X.XSetWMProtocols(backend.Display, XWindow, &del, 1);
         int pid = Environment.ProcessId; nint pidL = pid;
-        X.XChangeProperty(platform.Display, XWindow, platform.Atoms.NET_WM_PID, X.XA_CARDINAL, 32, X.PropModeReplace, (byte*)&pidL, 1);
+        X.XChangeProperty(backend.Display, XWindow, backend.Atoms.NET_WM_PID, X.XA_CARDINAL, 32, X.PropModeReplace, (byte*)&pidL, 1);
         SetTitle(options.Title);
         if (X11WindowHints.WmClass(options.AppId) is { } wmClass)
             fixed (byte* data = wmClass)
-                X.XChangeProperty(platform.Display, XWindow, X11WindowHints.WM_CLASS, X.XA_STRING, 8, X.PropModeReplace, data, wmClass.Length);
+                X.XChangeProperty(backend.Display, XWindow, X11WindowHints.WM_CLASS, X.XA_STRING, 8, X.PropModeReplace, data, wmClass.Length);
         if (options.Decorations == WindowDecorations.Client) SetDecorations(options.Decorations);
         if (X11WindowIcon.Encode(options.Icon) is { } icon) SetIcon(icon);
         ApplySizeHints();
         // agent L2: XDND target (version 5) and XInput 2 pointer events (core events remain the fallback).
         _drop = new X11DropTarget(this);
         nint xdndVersion = 5;
-        X.XChangeProperty(platform.Display, XWindow, platform.Dnd.XdndAware, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&xdndVersion, 1);
-        platform.XInput2?.SelectWindow(XWindow);
-        X.XDefineCursor(platform.Display, XWindow, platform.CursorFor(platform.CursorStyle));
+        X.XChangeProperty(backend.Display, XWindow, backend.Dnd.XdndAware, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&xdndVersion, 1);
+        backend.XInput2?.SelectWindow(XWindow);
+        X.XDefineCursor(backend.Display, XWindow, backend.CursorFor(backend.Platform.CursorStyle));
         try { CreateRenderer(); }
         catch
         {
@@ -80,15 +80,16 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (options.Show)
         {
             _wantFocus = options.Focus && Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1";
-            X.XMapRaised(platform.Display, XWindow);
+            X.XMapRaised(backend.Display, XWindow);
         }
-        X.XFlush(platform.Display);
+        X.XFlush(backend.Display);
     }
 
     /// <summary>The X11 window id (XID). Tests target synthetic input at exactly this window.</summary>
     public nint XWindow { get; private set; }
     /// <summary>The <see cref="LinuxPlatform"/> (X display connection) that owns this window.</summary>
-    public LinuxPlatform Platform => _p;
+    public LinuxPlatform Platform => _backend.Platform;
+    internal X11Backend Backend => _backend;
     /// <summary>True between the server's MapNotify and UnmapNotify (the window is viewable).</summary>
     public bool IsMapped => _mapped;
 
@@ -98,22 +99,22 @@ public sealed unsafe class X11Window : IPlatformWindow
     void IPlatformWindow.RequestDecorations(WindowDecorations decorations)
     {
         SetDecorations(decorations);
-        X.XFlush(_p.Display);
+        X.XFlush(_backend.Display);
     }
 
     void SetDecorations(WindowDecorations decorations)
     {
         var hints = X11WindowHints.Motif(decorations);
-        nint atom = X.Atom(_p.Display, "_MOTIF_WM_HINTS");
+        nint atom = X.Atom(_backend.Display, "_MOTIF_WM_HINTS");
         fixed (nuint* data = hints)
-            X.XChangeProperty(_p.Display, XWindow, atom, atom, 32, X.PropModeReplace, (byte*)data, hints.Length);
+            X.XChangeProperty(_backend.Display, XWindow, atom, atom, 32, X.PropModeReplace, (byte*)data, hints.Length);
         _decorations = decorations;
     }
 
     void SetIcon(nuint[] words)
     {
         // XMaxRequestSize is in four-byte wire units. A ChangeProperty request uses six for its header.
-        int maxWords = (int)X.XMaxRequestSize(_p.Display) - 6;
+        int maxWords = (int)X.XMaxRequestSize(_backend.Display) - 6;
         fixed (nuint* data = words)
         {
             int offset = 0;
@@ -121,7 +122,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             {
                 int count = Math.Min(words.Length - offset, maxWords);
                 int mode = offset == 0 ? X.PropModeReplace : X.PropModeAppend;
-                X.XChangeProperty(_p.Display, XWindow, _p.Atoms.NET_WM_ICON, X.XA_CARDINAL, 32, mode, (byte*)(data + offset), count);
+                X.XChangeProperty(_backend.Display, XWindow, _backend.Atoms.NET_WM_ICON, X.XA_CARDINAL, 32, mode, (byte*)(data + offset), count);
                 offset += count;
             }
         }
@@ -135,13 +136,13 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void ApplyKind(X11WindowKindPlan kind)
     {
-        nint d = _p.Display;
+        nint d = _backend.Display;
         if (kind.WindowType is { } type)
         {
             nint t = X.Atom(d, type);
             X.XChangeProperty(d, XWindow, X.Atom(d, "_NET_WM_WINDOW_TYPE"), X.XA_ATOM, 32, X.PropModeReplace, (byte*)&t, 1);
         }
-        if (kind.TransientForFocused && _p.KeyboardFocusedWindow is { } parent)
+        if (kind.TransientForFocused && _backend.KeyboardFocusedWindow is { } parent)
         {
             nint pw = parent.XWindow;
             X.XChangeProperty(d, XWindow, X.Atom(d, "WM_TRANSIENT_FOR"), X11WindowKindPlan.XA_WINDOW, 32, X.PropModeReplace, (byte*)&pw, 1);
@@ -150,7 +151,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (kind.Modal)
         {
             nint m = X.Atom(d, "_NET_WM_STATE_MODAL");
-            X.XChangeProperty(d, XWindow, _p.Atoms.NET_WM_STATE, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&m, 1);
+            X.XChangeProperty(d, XWindow, _backend.Atoms.NET_WM_STATE, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&m, 1);
         }
     }
 
@@ -159,15 +160,15 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (_modalChildren.Contains(child)) return;
         _modalChildren.Add(child);
         Count("blocked");
-        if (_modalChildren.Count == 1 && !_disposed) X.XDefineCursor(_p.Display, XWindow, _p.CursorFor(CursorStyle.Arrow));
+        if (_modalChildren.Count == 1 && !_disposed) X.XDefineCursor(_backend.Display, XWindow, _backend.CursorFor(CursorStyle.Arrow));
     }
 
     void RemoveModalChild(X11Window child)
     {
         if (!_modalChildren.Remove(child) || _modalChildren.Count > 0 || _disposed) return;
         Count("unblocked");
-        X.XDefineCursor(_p.Display, XWindow, _p.CursorFor(_p.CursorStyle));
-        X.XFlush(_p.Display);
+        X.XDefineCursor(_backend.Display, XWindow, _backend.CursorFor(Platform.CursorStyle));
+        X.XFlush(_backend.Display);
     }
 
     void ApplySizeHints()
@@ -175,7 +176,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         byte* h = stackalloc byte[XOff.XSizeHints_size];
         new Span<byte>(h, XOff.XSizeHints_size).Clear();
         long flags = 0;
-        float s = _p.ScaleFactor;
+        float s = _backend.ScaleFactor;
         if (_options.MinSize is { } min)
         {
             flags |= X.PMinSize;
@@ -189,7 +190,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             *(int*)(h + XOff.SizeHints_max_width) = _devW; *(int*)(h + XOff.SizeHints_max_height) = _devH;
         }
         *(nint*)(h + XOff.SizeHints_flags) = (nint)flags;
-        X.XSetWMNormalHints(_p.Display, XWindow, h);
+        X.XSetWMNormalHints(_backend.Display, XWindow, h);
     }
 
     // ---- renderer --------------------------------------------------------------------------------------------------------------
@@ -205,7 +206,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
             CreateSoftware, out var fallbackReason);
         RendererFallbackReason = fallbackReason;
-        _rendering = StartRendererLifetime(renderer, _p.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
+        _rendering = StartRendererLifetime(renderer, Platform.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>
         {
             RendererFallbackReason = reason;
             ForceFrame = true;
@@ -217,7 +218,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         }, Close);
     }
 
-    IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_p.Display, XWindow, _p.Screen, reason);
+    IRenderer CreateSoftware(string? reason) => new X11SoftwareRenderer(_backend.Display, XWindow, _backend.Screen, reason);
 
     internal static GatedRendererLifetime StartRendererLifetime(IRenderer renderer, Action<Action> post,
         Func<string, IRenderer> createSoftware, Action<string> redraw, Action<string, Exception> reportFailure, Action close)
@@ -233,7 +234,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>Backend, adapter and driver description of the active renderer (all "none"/empty after Dispose).</summary>
     public RendererInfo RendererInfo => _renderer?.Info ?? new RendererInfo("none", "None", "", "Unknown", false, "");
     /// <summary>Native surface handed to renderer factories: <see cref="SurfaceKind.XlibWindow"/> with the Display* and this window's XID.</summary>
-    public PlatformSurface Surface => new(SurfaceKind.XlibWindow, _p.Display, XWindow);
+    public PlatformSurface Surface => new(SurfaceKind.XlibWindow, _backend.Display, XWindow);
     /// <summary>Glyph/image atlas of the active renderer; the core rasterizes sprites into it. Valid until Dispose.</summary>
     public IPlatformAtlas SpriteAtlas => _renderer!.Atlas;
     /// <summary>DX13 app surfaces: the active renderer when it implements <see cref="ISurfaceHost"/> (agent W's WgpuRenderer, which also
@@ -248,7 +249,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (_disposed || _renderer is null) return;
         var sw = Stopwatch.StartNew();
         _renderer.Draw(scene);
-        X.XFlush(_p.Display);
+        X.XFlush(_backend.Display);
         LastDrawMs = sw.Elapsed.TotalMilliseconds;
         if (DrawCount++ == 0) FirstDrawAt = DateTime.Now;
         _atspi?.AfterFrame(); // L2 (AT-SPI): caret/text/title events after each frame
@@ -266,7 +267,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             _atspi?.Dispose(); _atspi = null;
             _a11ySource = value;
             if (value is not null && !_disposed)
-                try { _atspi = _p.AttachAtspi(this, value); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI attach", e); }
+                try { _atspi = Platform.AttachAtspi(this, value); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI attach", e); }
         }
     }
     /// <summary>The window's AT-SPI2 adapter (null until core handed over the accessibility tree, and after Dispose).</summary>
@@ -287,8 +288,8 @@ public sealed unsafe class X11Window : IPlatformWindow
     public RgbaImage? CaptureFromServer()
     {
         if (_disposed || !_mapped) return null;
-        X.XSync(_p.Display, 0);
-        nint img = X.XGetImage(_p.Display, XWindow, 0, 0, (uint)_devW, (uint)_devH, nuint.MaxValue, X.ZPixmap);
+        X.XSync(_backend.Display, 0);
+        nint img = X.XGetImage(_backend.Display, XWindow, 0, 0, (uint)_devW, (uint)_devH, nuint.MaxValue, X.ZPixmap);
         if (img == 0) return null;
         try
         {
@@ -315,7 +316,7 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     // ---- geometry / state ------------------------------------------------------------------------------------------------------
     /// <summary>Device pixels per logical pixel: the platform-wide <see cref="LinuxPlatform.ScaleFactor"/> (X11 has one scale per display connection).</summary>
-    public float ScaleFactor => _p.ScaleFactor;
+    public float ScaleFactor => _backend.ScaleFactor;
     /// <summary>Content size in device pixels, as last reported by the server (ConfigureNotify).</summary>
     public IntSize DevicePixelSize => new(_devW, _devH);
     readonly X11DropTarget _drop;
@@ -331,7 +332,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         get
         {
             int x, y; nint child;
-            X.XTranslateCoordinates(_p.Display, XWindow, _p.Root, 0, 0, &x, &y, &child);
+            X.XTranslateCoordinates(_backend.Display, XWindow, _backend.Root, 0, 0, &x, &y, &child);
             return new Bounds(new Point(x / ScaleFactor, y / ScaleFactor), ContentSize);
         }
     }
@@ -339,8 +340,8 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>Moves the window (XMoveWindow; without a window manager this takes effect directly).</summary>
     public void SetScreenPosition(Point origin)
     {
-        X.XMoveWindow(_p.Display, XWindow, (int)MathF.Round(origin.X * ScaleFactor), (int)MathF.Round(origin.Y * ScaleFactor));
-        X.XFlush(_p.Display);
+        X.XMoveWindow(_backend.Display, XWindow, (int)MathF.Round(origin.X * ScaleFactor), (int)MathF.Round(origin.Y * ScaleFactor));
+        X.XFlush(_backend.Display);
     }
 
     /// <summary>Display (see LinuxPlatform.Displays) that contains the window's center; 0 if none.</summary>
@@ -350,8 +351,8 @@ public sealed unsafe class X11Window : IPlatformWindow
         {
             var b = ScreenBounds;
             var c = new Point(b.Origin.X + b.Size.Width / 2, b.Origin.Y + b.Size.Height / 2);
-            foreach (var d in _p.DisplayInfos)
-                if (d.Screen == _p.Screen && c.X >= d.Display.Bounds.Origin.X && c.Y >= d.Display.Bounds.Origin.Y
+            foreach (var d in _backend.DisplayInfos)
+                if (d.Screen == _backend.Screen && c.X >= d.Display.Bounds.Origin.X && c.Y >= d.Display.Bounds.Origin.Y
                     && c.X < d.Display.Bounds.Origin.X + d.Display.Bounds.Size.Width && c.Y < d.Display.Bounds.Origin.Y + d.Display.Bounds.Size.Height)
                     return d.Display.Id;
             return 0;
@@ -366,7 +367,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>True while the window has X keyboard focus (FocusIn without a grab); changes raise <see cref="OnActiveStatusChange"/>.</summary>
     public bool IsActive => _active;
     /// <summary>The app-wide appearance (portal color-scheme; X11 has no per-window appearance).</summary>
-    public WindowAppearance Appearance => _p.Appearance;
+    public WindowAppearance Appearance => Platform.Appearance;
     /// <summary>Fullscreen according to the window manager's _NET_WM_STATE (always false without a window manager).</summary>
     public bool IsFullscreen => _fullscreen;
 
@@ -376,8 +377,8 @@ public sealed unsafe class X11Window : IPlatformWindow
         var z = new Utf8Z(title);
         fixed (byte* p = z.Bytes)
         {
-            X.XStoreName(_p.Display, XWindow, p);
-            X.XChangeProperty(_p.Display, XWindow, _p.Atoms.NET_WM_NAME, _p.Atoms.UTF8_STRING, 8, X.PropModeReplace, p, z.Bytes.Length - 1);
+            X.XStoreName(_backend.Display, XWindow, p);
+            X.XChangeProperty(_backend.Display, XWindow, _backend.Atoms.NET_WM_NAME, _backend.Atoms.UTF8_STRING, 8, X.PropModeReplace, p, z.Bytes.Length - 1);
         }
         Title = title;
     }
@@ -388,10 +389,10 @@ public sealed unsafe class X11Window : IPlatformWindow
     public void Activate()
     {
         if (_closed) return;
-        var request = X11Activation.Request(XWindow, _p.Atoms.NET_ACTIVE_WINDOW, _p.LastX11PressTime,
-            _p.KeyboardFocusedWindow?.XWindow ?? 0);
+        var request = X11Activation.Request(XWindow, _backend.Atoms.NET_ACTIVE_WINDOW, _backend.LastX11PressTime,
+            _backend.KeyboardFocusedWindow?.XWindow ?? 0);
         _wantFocus = false;
-        if (_minimized) X.XMapWindow(_p.Display, XWindow);
+        if (_minimized) X.XMapWindow(_backend.Display, XWindow);
         else if (!_mapped)
         {
             _activationOnMap = request;
@@ -402,31 +403,31 @@ public sealed unsafe class X11Window : IPlatformWindow
     }
 
     /// <summary>XIconifyWindow = ICCCM WM_CHANGE_STATE(IconicState) to the root (needs a window manager to have an effect; Xvfb has none).</summary>
-    public void Minimize() { X.XIconifyWindow(_p.Display, XWindow, _p.Screen); X.XFlush(_p.Display); }
+    public void Minimize() { X.XIconifyWindow(_backend.Display, XWindow, _backend.Screen); X.XFlush(_backend.Display); }
     /// <summary>EWMH _NET_WM_STATE maximize toggle request (add when not maximized, else remove). Honored only by a window manager;
     /// IsMaximized follows the WM's _NET_WM_STATE property, so without one it stays false.</summary>
-    public void Zoom() => SendWmState(_maximized ? 0 : 1, _p.Atoms.NET_WM_STATE_MAXIMIZED_VERT, _p.Atoms.NET_WM_STATE_MAXIMIZED_HORZ);
+    public void Zoom() => SendWmState(_maximized ? 0 : 1, _backend.Atoms.NET_WM_STATE_MAXIMIZED_VERT, _backend.Atoms.NET_WM_STATE_MAXIMIZED_HORZ);
     /// <summary>EWMH fullscreen toggle request. IsFullscreen follows the WM's _NET_WM_STATE property (agent L2: no longer flipped
     /// locally, so it does not claim a state no window manager applied).</summary>
-    public void ToggleFullscreen() => SendWmState(_fullscreen ? 0 : 1, _p.Atoms.NET_WM_STATE_FULLSCREEN, 0);
+    public void ToggleFullscreen() => SendWmState(_fullscreen ? 0 : 1, _backend.Atoms.NET_WM_STATE_FULLSCREEN, 0);
 
     /// <summary>Re-reads _NET_WM_STATE and WM_STATE (written by a window manager) into IsFullscreen/IsMaximized/IsMinimized.</summary>
     void ReadWmState()
     {
         nint actual; int fmt; nuint n, after; byte* data = null;
         bool fs = false, mv = false, mh = false, hidden = false;
-        if (X.XGetWindowProperty(_p.Display, XWindow, _p.Atoms.NET_WM_STATE, 0, 64, 0, X.XA_ATOM, &actual, &fmt, &n, &after, &data) == 0 && data != null)
+        if (X.XGetWindowProperty(_backend.Display, XWindow, _backend.Atoms.NET_WM_STATE, 0, 64, 0, X.XA_ATOM, &actual, &fmt, &n, &after, &data) == 0 && data != null)
             for (nuint i = 0; i < n; i++)
             {
                 nint a = ((nint*)data)[i];
-                if (a == _p.Atoms.NET_WM_STATE_FULLSCREEN) fs = true;
-                else if (a == _p.Atoms.NET_WM_STATE_MAXIMIZED_VERT) mv = true;
-                else if (a == _p.Atoms.NET_WM_STATE_MAXIMIZED_HORZ) mh = true;
-                else if (a == _p.Atoms.NET_WM_STATE_HIDDEN) hidden = true;
+                if (a == _backend.Atoms.NET_WM_STATE_FULLSCREEN) fs = true;
+                else if (a == _backend.Atoms.NET_WM_STATE_MAXIMIZED_VERT) mv = true;
+                else if (a == _backend.Atoms.NET_WM_STATE_MAXIMIZED_HORZ) mh = true;
+                else if (a == _backend.Atoms.NET_WM_STATE_HIDDEN) hidden = true;
             }
         if (data != null) { X.XFree(data); data = null; }
         bool iconic = false;
-        if (X.XGetWindowProperty(_p.Display, XWindow, _p.Atoms.WM_STATE, 0, 2, 0, _p.Atoms.WM_STATE, &actual, &fmt, &n, &after, &data) == 0 && data != null && n > 0)
+        if (X.XGetWindowProperty(_backend.Display, XWindow, _backend.Atoms.WM_STATE, 0, 2, 0, _backend.Atoms.WM_STATE, &actual, &fmt, &n, &after, &data) == 0 && data != null && n > 0)
             iconic = *(nint*)data == 3; // IconicState
         if (data != null) X.XFree(data);
         _fullscreen = fs; _maximized = mv && mh; _minimized = iconic || hidden;
@@ -434,12 +435,12 @@ public sealed unsafe class X11Window : IPlatformWindow
     }
 
     void SendWmState(int action, nint a1, nint a2) =>
-        SendRootMessage(XEvent.ClientMessage(XWindow, _p.Atoms.NET_WM_STATE, action, a1, a2, 1));
+        SendRootMessage(XEvent.ClientMessage(XWindow, _backend.Atoms.NET_WM_STATE, action, a1, a2, 1));
 
     void SendRootMessage(XEvent ev)
     {
-        X.XSendEvent(_p.Display, _p.Root, 0, (nint)(X.SubstructureRedirectMask | X.SubstructureNotifyMask), &ev);
-        X.XFlush(_p.Display);
+        X.XSendEvent(_backend.Display, _backend.Root, 0, (nint)(X.SubstructureRedirectMask | X.SubstructureNotifyMask), &ev);
+        X.XFlush(_backend.Display);
     }
 
     /// <summary>Requests a new content size in logical pixels (XResizeWindow, at least 1 device px). The new size takes effect when the
@@ -447,8 +448,8 @@ public sealed unsafe class X11Window : IPlatformWindow
     public void Resize(Size contentSize)
     {
         int w = Math.Max(1, (int)MathF.Round(contentSize.Width * ScaleFactor)), h = Math.Max(1, (int)MathF.Round(contentSize.Height * ScaleFactor));
-        X.XResizeWindow(_p.Display, XWindow, (uint)w, (uint)h);
-        X.XFlush(_p.Display);
+        X.XResizeWindow(_backend.Display, XWindow, (uint)w, (uint)h);
+        X.XFlush(_backend.Display);
     }
 
     /// <summary>Closes the window: raises <see cref="OnClose"/> once, then disposes it (destroys the X window and the renderer).</summary>
@@ -478,7 +479,7 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     /// <summary>Sets the text input handler of the focused editable element: the input method (GPX_LINUX_IME, lane L3) drives marked
     /// text and commits through it, and the text of an unhandled key press is inserted through it (ReplaceTextInRange).</summary>
-    public void SetInputHandler(IPlatformInputHandler? handler) { _inputHandler = handler; _p.Ime?.InputHandlerChanged(this); /* lane L3 IME hook */ }
+    public void SetInputHandler(IPlatformInputHandler? handler) { _inputHandler = handler; _backend.Ime?.InputHandlerChanged(this); /* lane L3 IME hook */ }
     /// <summary>The handler set with <see cref="SetInputHandler"/>, or null.</summary>
     public IPlatformInputHandler? InputHandler => _inputHandler;
 
@@ -519,7 +520,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     internal void HandleXI2(int evtype, byte* d)
     {
         if (IsBlocked) return;
-        var xi = _p.XInput2;
+        var xi = _backend.XInput2;
         switch (evtype)
         {
             case XI.XI_ButtonPress:
@@ -611,8 +612,8 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void MousePressed()
     {
-        _p.Ime?.MouseDown(this);
-        if (_p.KeyboardFocusedWindow == this && _p.Keyboard.Compose.MouseDown(_inputHandler)) RequestFrame();
+        _backend.Ime?.MouseDown(this);
+        if (_backend.KeyboardFocusedWindow == this && _backend.Keyboard.Compose.MouseDown(_inputHandler)) RequestFrame();
     }
 
     Point Pos(int x, int y) => new(x / ScaleFactor, y / ScaleFactor);
@@ -682,13 +683,13 @@ public sealed unsafe class X11Window : IPlatformWindow
                 _active = active;
                 Count(active ? "focus-in" : "focus-out");
                 if (!active) _downKeys.Clear();
-                if (active) _p.KeyboardFocusedWindow = this;
-                else if (_p.KeyboardFocusedWindow == this)
+                if (active) _backend.KeyboardFocusedWindow = this;
+                else if (_backend.KeyboardFocusedWindow == this)
                 {
-                    _p.KeyboardFocusedWindow = null;
-                    if (_p.Keyboard.Compose.FocusOut(_inputHandler)) RequestFrame();
+                    _backend.KeyboardFocusedWindow = null;
+                    if (_backend.Keyboard.Compose.FocusOut(_inputHandler)) RequestFrame();
                 }
-                _p.Ime?.FocusChanged(this, active); // lane L3 IME hook
+                _backend.Ime?.FocusChanged(this, active); // lane L3 IME hook
                 try { OnActiveStatusChange?.Invoke(active); } catch (Exception e) { LinuxPlatform.ReportException("OnActiveStatusChange", e); }
                 _atspi?.OnActiveChanged(active); // L2 (AT-SPI): window Activate/Deactivate events
                 break;
@@ -704,7 +705,7 @@ public sealed unsafe class X11Window : IPlatformWindow
                     _activationOnMap = null;
                     SendRootMessage(activation);
                 }
-                else if (_wantFocus) { _wantFocus = false; X.XSetInputFocus(_p.Display, XWindow, 2, X.CurrentTime); }
+                else if (_wantFocus) { _wantFocus = false; X.XSetInputFocus(_backend.Display, XWindow, 2, X.CurrentTime); }
                 ForceFrame = true;
                 break;
             case X.UnmapNotify: _mapped = false; break;
@@ -719,27 +720,27 @@ public sealed unsafe class X11Window : IPlatformWindow
                 ForceFrame = true;
                 break;
             }
-            case X.ClientMessage when _p.Dnd.IsXdnd(ev.Ptr(XOff.Client_message_type)):
+            case X.ClientMessage when _backend.Dnd.IsXdnd(ev.Ptr(XOff.Client_message_type)):
             {
                 nint t = ev.Ptr(XOff.Client_message_type);
-                if (t == _p.Dnd.XdndStatus || t == _p.Dnd.XdndFinished) { if (_p.DragSources.TryGetValue(XWindow, out var src)) src.HandleClientMessage(ref ev, t); }
+                if (t == _backend.Dnd.XdndStatus || t == _backend.Dnd.XdndFinished) { if (_backend.DragSources.TryGetValue(XWindow, out var src)) src.HandleClientMessage(ref ev, t); }
                 else _drop.HandleClientMessage(ref ev, t);
                 break;
             }
             case X.SelectionRequest:
-                if (ev.Ptr(XOff.SelReq_selection) == _p.Dnd.XdndSelection && _p.DragSources.TryGetValue(XWindow, out var source)) source.HandleSelectionRequest(ref ev);
+                if (ev.Ptr(XOff.SelReq_selection) == _backend.Dnd.XdndSelection && _backend.DragSources.TryGetValue(XWindow, out var source)) source.HandleSelectionRequest(ref ev);
                 break;
             case X.SelectionNotify:
-                if (ev.Ptr(XOff.Sel_selection) == _p.Dnd.XdndSelection) _drop.HandleSelectionNotify(ref ev);
+                if (ev.Ptr(XOff.Sel_selection) == _backend.Dnd.XdndSelection) _drop.HandleSelectionNotify(ref ev);
                 break;
             case X.PropertyNotify:
             {
                 nint atom = ev.Ptr(XOff.Property_atom);
-                if (atom == _p.Atoms.NET_WM_STATE || atom == _p.Atoms.WM_STATE) ReadWmState();
+                if (atom == _backend.Atoms.NET_WM_STATE || atom == _backend.Atoms.WM_STATE) ReadWmState();
                 break;
             }
             case X.ClientMessage:
-                if (ev.Ptr(XOff.Client_message_type) == _p.Atoms.WM_PROTOCOLS && ev.Ptr(XOff.Client_data) == _p.Atoms.WM_DELETE_WINDOW)
+                if (ev.Ptr(XOff.Client_message_type) == _backend.Atoms.WM_PROTOCOLS && ev.Ptr(XOff.Client_data) == _backend.Atoms.WM_DELETE_WINDOW)
                 {
                     Count("delete-request");
                     bool close = true;
@@ -759,7 +760,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     void HandleKey(ref XEvent ev, bool press)
     {
         if (IsBlocked) { Count("input-blocked"); return; } // lane L6 (WC3): keys to a window a Dialog blocks are dropped
-        if (_p.Ime is { } ime && ime.OfferKey(this, ref ev, press)) return; // lane L3 IME hook: the input method sees every key first
+        if (_backend.Ime is { } ime && ime.OfferKey(this, ref ev, press)) return; // lane L3 IME hook: the input method sees every key first
         HandleKeyCore(ref ev, press);
     }
 
@@ -769,7 +770,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (IsBlocked) { Count("input-blocked"); return; } // lane L6 (WC3)
         uint keycode = ev.U32(XOff.Key_keycode);
         var before = X11InputMapping.ModifiersFromState(ev.U32(XOff.Key_state));
-        var (sym, key, typed) = _p.Keyboard.Translate(ref ev);
+        var (sym, key, typed) = _backend.Keyboard.Translate(ref ev);
         if (X11InputMapping.ModifierOf(sym) is not null)
         {
             var after = X11InputMapping.Apply(before, sym, press);
@@ -783,12 +784,12 @@ public sealed unsafe class X11Window : IPlatformWindow
         ComposeOutcome composed = default;
         if (press)
         {
-            composed = _p.Keyboard.Compose.Press(sym, _inputHandler);
+            composed = _backend.Keyboard.Compose.Press(sym, _inputHandler);
             if (composed.Status != ComposeStatus.Nothing) Count("compose-" + composed.Status.ToString().ToLowerInvariant());
             if (composed.TextChanged) RequestFrame();
             if (composed.Status == ComposeStatus.Composed && composed.KeyName is { } composedName) key = composedName;
         }
-        key ??= _p.Keyboard.Compose.KeysymName(sym);
+        key ??= _backend.Keyboard.Compose.KeysymName(sym);
         if (key is null) { Count("key-unnamed"); return; }
         if (!press)
         {
@@ -821,18 +822,18 @@ public sealed unsafe class X11Window : IPlatformWindow
         try { _atspi?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI detach", e); } // L2 (AT-SPI)
         _atspi = null;
         try { _rendering?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("renderer dispose", e); }
-        if (_p.DragSources.TryGetValue(XWindow, out var src)) src.Dispose();
+        if (_backend.DragSources.TryGetValue(XWindow, out var src)) src.Dispose();
         foreach (var child in _modalChildren.ToArray()) child.Dispose();
         _modalParent?.RemoveModalChild(this);
         _modalParent = null;
-        if (_p.KeyboardFocusedWindow == this)
+        if (_backend.KeyboardFocusedWindow == this)
         {
-            _p.KeyboardFocusedWindow = null;
-            _p.Keyboard.Compose.FocusOut(_inputHandler);
+            _backend.KeyboardFocusedWindow = null;
+            _backend.Keyboard.Compose.FocusOut(_inputHandler);
         }
-        _p.Ime?.WindowClosed(this); // lane L3 IME hook
-        _p.Windows.Remove(XWindow);
-        if (!_destroyedByServer && XWindow != 0) { X.XDestroyWindow(_p.Display, XWindow); X.XFlush(_p.Display); }
+        _backend.Ime?.WindowClosed(this); // lane L3 IME hook
+        _backend.Windows.Remove(XWindow);
+        if (!_destroyedByServer && XWindow != 0) { X.XDestroyWindow(_backend.Display, XWindow); X.XFlush(_backend.Display); }
         _closed = true;
     }
 }

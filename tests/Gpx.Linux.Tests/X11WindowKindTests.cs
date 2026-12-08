@@ -318,7 +318,7 @@ static unsafe partial class X11WindowKindTests
     {
         using var w = Hidden(p, WindowKind.Normal);
         FocusEvent(w, true);
-        p.Keyboard.Compose.UseEngine(XkbComposeEngine.FromText("<a> <e> : \"æ\" ae\n"), "test table");
+        p.X11!.Keyboard.Compose.UseEngine(XkbComposeEngine.FromText("<a> <e> : \"æ\" ae\n"), "test table");
         var handler = new ImeTests.FakeHandler();
         w.SetInputHandler(handler);
         var events = new List<PlatformInput>();

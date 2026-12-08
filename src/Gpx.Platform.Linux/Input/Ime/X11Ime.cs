@@ -177,11 +177,11 @@ file static class Unsafe
 [SupportedOSPlatform("linux")]
 internal sealed unsafe class X11ImeManager : IDisposable
 {
-    readonly LinuxPlatform _p;
+    readonly X11Backend _p;
     readonly Dictionary<nint, ImeController> _windows = new();
     X11XimTransport? _xim;
 
-    X11ImeManager(LinuxPlatform p, LinuxImeMode mode) { _p = p; Mode = mode; }
+    X11ImeManager(X11Backend p, LinuxImeMode mode) { _p = p; Mode = mode; }
 
     public LinuxImeMode Mode { get; }
     public IImeEngine? Engine { get; private set; }
@@ -191,7 +191,7 @@ internal sealed unsafe class X11ImeManager : IDisposable
     public string? Warning { get; private set; }
     public string Description => Engine is { } e ? $"{e.Name}: {e.Status}" : Mode == LinuxImeMode.Off ? "off (GPX_LINUX_IME=off)" : "none: " + Reason;
 
-    public static X11ImeManager Create(LinuxPlatform p)
+    public static X11ImeManager Create(X11Backend p)
     {
         var mode = LinuxImeModes.Parse(Environment.GetEnvironmentVariable(LinuxImeModes.EnvironmentVariable), out var warning);
         var m = new X11ImeManager(p, mode) { Warning = warning };
@@ -212,7 +212,7 @@ internal sealed unsafe class X11ImeManager : IDisposable
         return m;
     }
 
-    static IBusEngine? TryIBus(LinuxPlatform p, out string why)
+    static IBusEngine? TryIBus(X11Backend p, out string why)
     {
         var addr = IBusDiscovery.PrivateAddress(Environment.GetEnvironmentVariable, ReadFile, pid => Directory.Exists("/proc/" + pid), out var source);
         string privateWhy = source;
@@ -220,14 +220,14 @@ internal sealed unsafe class X11ImeManager : IDisposable
         {
             try
             {
-                var bus = DBusConnection.Connect(addr, p.PostToUi, TimeSpan.FromSeconds(2));
+                var bus = DBusConnection.Connect(addr, p.Platform.PostToUi, TimeSpan.FromSeconds(2));
                 why = "private IBus bus from " + source;
                 return IBusEngine.Private(bus, "(private bus, " + source + ")");
             }
             catch (Exception e) when (e is DBusErrorException or DBusAuthException or IOException) { privateWhy = $"private bus ({source}) failed: {e.Message}"; }
         }
-        var session = p.SessionBus();
-        if (session is null) { why = privateWhy + "; no session bus for the IBus portal (" + p.SessionBusError + ")"; return null; }
+        var session = p.Platform.SessionBus();
+        if (session is null) { why = privateWhy + "; no session bus for the IBus portal (" + p.Platform.SessionBusError + ")"; return null; }
         try
         {
             const string portal = "org.freedesktop.portal.IBus";
@@ -293,7 +293,7 @@ internal sealed unsafe class X11ImeManager : IDisposable
         public (int X, int Y) RootOrigin()
         {
             int x, y; nint child;
-            X.XTranslateCoordinates(w.Platform.Display, w.XWindow, w.Platform.Root, 0, 0, &x, &y, &child);
+            X.XTranslateCoordinates(w.Backend.Display, w.XWindow, w.Backend.Root, 0, 0, &x, &y, &child);
             return (x, y);
         }
         public void DispatchKey(in ImeKey k)
@@ -301,9 +301,9 @@ internal sealed unsafe class X11ImeManager : IDisposable
             XEvent ev = default;
             ev.SetI32(XOff.Any_type, k.Press ? X.KeyPress : X.KeyRelease);
             ev.SetPtr(XOff.Any_serial, (nint)k.Serial);
-            ev.SetPtr(XOff.Any_display, w.Platform.Display);
+            ev.SetPtr(XOff.Any_display, w.Backend.Display);
             ev.SetPtr(XOff.Any_window, w.XWindow);
-            ev.SetPtr(XOff.Key_root, k.Root != 0 ? k.Root : w.Platform.Root);
+            ev.SetPtr(XOff.Key_root, k.Root != 0 ? k.Root : w.Backend.Root);
             ev.SetPtr(XOff.Key_subwindow, k.Child);
             ev.SetPtr(XOff.Key_time, (nint)k.Time);
             ev.SetI32(XOff.Key_x, k.X); ev.SetI32(XOff.Key_y, k.Y);

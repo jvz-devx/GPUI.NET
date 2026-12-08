@@ -73,7 +73,7 @@ internal sealed unsafe class X11DropTarget(X11Window window)
     public int Version { get; private set; }
     public string? LastError { get; private set; }
 
-    LinuxPlatform P => window.Platform;
+    X11Backend P => window.Backend;
     XdndAtoms A => window.Platform.Dnd;
 
     void Reset() { _source = 0; _type = 0; _requested = _retrieved = _entered = _dropPending = false; _paths = []; }
@@ -181,7 +181,7 @@ public sealed unsafe class X11DragSource : IDisposable
         _owner = owner;
         Paths = paths;
         _uriList = Encoding.UTF8.GetBytes(UriList.Build(paths));
-        var p = owner.Platform;
+        var p = owner.Backend;
         X.XSetSelectionOwner(p.Display, p.Dnd.XdndSelection, owner.XWindow, X.CurrentTime);
         p.DragSources[owner.XWindow] = this;
         X.XFlush(p.Display);
@@ -204,7 +204,7 @@ public sealed unsafe class X11DragSource : IDisposable
     /// <summary>The target's XdndFinished reported that it accepted the drop (bit 0 of data.l[1]).</summary>
     public bool FinishedAccepted { get; private set; }
 
-    LinuxPlatform P => _owner.Platform;
+    X11Backend P => _owner.Backend;
 
     /// <summary>Moves the drag to a root-window position (device px): Leave/Enter on target change, then Position.</summary>
     public void MoveToRoot(int rootX, int rootY)

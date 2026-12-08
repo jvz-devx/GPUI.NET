@@ -157,7 +157,7 @@ static class X11ExtTests
             // The test registers a scroll device in the platform's valuator table and hands the window XIDeviceEvent memory laid
             // out exactly as Xlib delivers it (offsets checked against XInput2.h by abi/*).
             using var w = new Win("gpx-xi2-smooth", 60, 300);
-            var xi = P.XInput2!;
+            var xi = P.X11!.XInput2!;
             xi.Scroll.SetDevice(99, [new ScrollAxis(3, 15, false), new ScrollAxis(2, 10, true)]);
             try
             {
@@ -416,7 +416,7 @@ static class X11ExtTests
             X.XSync(P.Display, 0);
             List<(nint Type, nint Window, long[] Data)> msgs = [];
             Pump(() => { msgs.AddRange(ClientMessages(listener)); return msgs.Count >= 3; });
-            var a = P.Atoms;
+            var a = P.X11!.Atoms;
             Assert.True(msgs.Count >= 3, $"{msgs.Count} client messages");
             var fs = msgs.First(m => m.Data[1] == a.NET_WM_STATE_FULLSCREEN);
             Assert.Equal(a.NET_WM_STATE, fs.Type); Assert.Equal(w.W.XWindow, fs.Window);
@@ -438,7 +438,7 @@ static class X11ExtTests
             if (WindowManagerRunning(P)) { Report.Add("wm.state_simulation", "not applicable: a real window manager owns _NET_WM_STATE"); return; }
             using var wm = new LinuxPlatform();
             using var w = new Win("gpx-wmstate", 40, 40);
-            var a = P.Atoms;
+            var a = P.X11!.Atoms;
             SetAtoms(wm, w.W.XWindow, a.NET_WM_STATE, X.XA_ATOM, [a.NET_WM_STATE_FULLSCREEN]);
             Assert.True(Pump(() => w.W.IsFullscreen), "fullscreen after the WM sets _NET_WM_STATE_FULLSCREEN");
             w.Inputs.Clear();

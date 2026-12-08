@@ -402,7 +402,7 @@ static class ImeTests
         Report.Add("ime.platform", p.InputMethod);
         Report.Add("ime.xmodifiers", Environment.GetEnvironmentVariable("XMODIFIERS") ?? "-");
         Assert.True(p.InputMethod.Length > 0);
-        var ime = p.Ime!;
+        var ime = p.X11!.Ime!;
         if (ime.Xim is not { } xim) { Console.WriteLine("no XIM server: " + p.InputMethod); return; }
         var w = p.OpenX11Window(new WindowOptions { Show = false, Title = "gpx-ime-live" });
         ime.FocusChanged(w, true);

@@ -238,7 +238,7 @@ static class SystemTests
         int mw = X.XDisplayWidthMM(p.Display, p.Screen), mh = X.XDisplayHeightMM(p.Display, p.Screen);
         // Sent to our own clipboard window with an empty mask: X delivers it to the window's creator (us) only, nothing else sees it, and
         // no display setting changes. libXrandr converts the extension event to the wire format (XRREventToWire).
-        var target = p.Clipboard.Window;
+        var target = p.X11!.Clipboard.Window;
         for (int i = 0; i < 3; i++)
         {
             var ev = new XEvent();

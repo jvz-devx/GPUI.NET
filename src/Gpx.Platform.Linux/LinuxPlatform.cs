@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Input;
-using Gpx.Platform.Linux.Input.Ime;
 using Gpx.Platform.Linux.Text;
 using Gpx.Platform.Linux.Wayland;
 using Gpx.Platform.Linux.Wayland.Core;
@@ -25,6 +24,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     CursorStyle _cursor = CursorStyle.Arrow;
 
     internal WaylandBackend? Wayland => _backend as WaylandBackend;
+    internal X11Backend? X11 => _x11;
     internal LinuxDispatcher EventDispatcher => _dispatcher;
     internal TimeSpan Elapsed => _clock.Elapsed;
 
@@ -51,11 +51,10 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         }
         else
         {
-            _backend = _x11 = new X11Backend(this, displayName ?? Environment.GetEnvironmentVariable("DISPLAY")!);
             _dispatcher = new LinuxDispatcher();
-            _x11.InitClipboard();
+            try { _backend = _x11 = new X11Backend(this, displayName ?? Environment.GetEnvironmentVariable("DISPLAY")!); }
+            catch { _dispatcher.Dispose(); throw; }
             LinuxEnvironment.Connected(Name);
-            _x11.InitInputMethod();
         }
     }
 
@@ -75,9 +74,9 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Pointer event path: "xinput2 &lt;major&gt;.&lt;minor&gt;", "core" or "wl_pointer".</summary>
     public string PointerBackend => _backend.PointerBackend;
     /// <summary>Input devices reported by XIQueryDevice. Empty without XInput 2 and on Wayland.</summary>
-    public IReadOnlyList<XInputDevice> InputDevices => XInput2?.Devices ?? [];
+    public IReadOnlyList<XInputDevice> InputDevices => _x11?.XInput2?.Devices ?? [];
     /// <summary>Re-reads the XInput device list. Does nothing without XInput 2 or on Wayland.</summary>
-    public void RefreshInputDevices() => XInput2?.RefreshDevices();
+    public void RefreshInputDevices() => _x11?.XInput2?.RefreshDevices();
     /// <summary>Displays with X11/RandR details, primary first. Empty on Wayland; use <see cref="Displays"/> for either backend.</summary>
     public IReadOnlyList<X11DisplayInfo> DisplayInfos => _x11?.DisplayInfos ?? [];
     /// <summary>Connected displays reported by X11 or the Wayland compositor, primary first.</summary>
@@ -100,18 +99,6 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     public Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Process-wide X protocol errors seen so far, regardless of which backend this platform uses.</summary>
     public static (int Count, int LastCode, int LastRequest) XErrors => X11Backend.XErrors;
-
-    internal Dictionary<nint, X11Window> Windows => _x11!.Windows;
-    internal Dictionary<nint, X11DragSource> DragSources => _x11!.DragSources;
-    internal X11Window? KeyboardFocusedWindow { get => _x11!.KeyboardFocusedWindow; set => _x11!.KeyboardFocusedWindow = value; }
-    internal uint LastX11PressTime => _x11!.LastX11PressTime;
-    internal X11Atoms Atoms => _x11!.Atoms;
-    internal XdndAtoms Dnd => _x11!.Dnd;
-    internal X11Keyboard Keyboard => _x11!.Keyboard;
-    internal X11Clipboard Clipboard => _x11!.Clipboard;
-    internal X11XInput2? XInput2 => _x11?.XInput2;
-    internal X11ImeManager? Ime => _x11?.Ime;
-    internal nint CursorFor(CursorStyle style) => _x11!.CursorFor(style);
 
     /// <summary>Runs the UI loop on the calling thread (must be the thread that created the platform): calls onFinishLaunching, then polls the display
     /// connection and the wakeup fd, translating X events and delivering frames until <see cref="Quit"/>; then runs the OnQuit callbacks.</summary>

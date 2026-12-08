@@ -38,11 +38,11 @@ internal sealed class X11AtspiHost(X11Window w) : IAtspiWindowHost
     }
     public Size ContentSize => w.ContentSize;
     public IPlatformInputHandler? InputHandler => w.InputHandler;
-    public string? ReadClipboardText() => w.Platform.ReadClipboardText();
+    public string? ReadClipboardText() => w.Backend.ReadClipboardText();
     public bool TryWriteClipboardText(string text)
     {
-        w.Platform.WriteClipboardText(text);
-        return w.Platform.Clipboard.Owned(w.Platform.Atoms.CLIPBOARD) == text;
+        w.Backend.WriteClipboardText(text);
+        return w.Backend.Clipboard.Owned(w.Backend.Atoms.CLIPBOARD) == text;
     }
     public bool IsUiThread => w.Platform.Dispatcher.IsMainThread;
 }

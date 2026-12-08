@@ -13,14 +13,14 @@ namespace Gpx.Platform.Linux;
 [SupportedOSPlatform("linux")]
 internal sealed unsafe class X11Clipboard : IDisposable
 {
-    readonly LinuxPlatform _p;
+    readonly X11Backend _p;
     readonly Dictionary<nint, string> _owned = new(); // selection atom → text we own
     public nint Window { get; private set; }
     /// <summary>Requests answered for other clients (diagnostics/tests).</summary>
     public int RequestsServed { get; private set; }
     public string? LastReadNote { get; private set; }
 
-    public X11Clipboard(LinuxPlatform p)
+    public X11Clipboard(X11Backend p)
     {
         _p = p;
         byte* attrs = stackalloc byte[XOff.XSetWindowAttributes_size];

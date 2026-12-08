@@ -209,11 +209,11 @@ static class DesktopTests
         a.WriteClipboardText("clipboard text");
         a.WritePrimaryText("primary ✓ selection");
         Assert.Equal("primary ✓ selection", a.ReadPrimaryText(), "own PRIMARY");
-        Assert.Equal("primary ✓ selection", b.Clipboard.Read(X.XA_PRIMARY, a.PumpEvents), "other connection converts our PRIMARY");
-        Assert.Equal("clipboard text", b.Clipboard.Read(a.PumpEvents), "CLIPBOARD unaffected");
+        Assert.Equal("primary ✓ selection", b.X11!.Clipboard.Read(X.XA_PRIMARY, a.PumpEvents), "other connection converts our PRIMARY");
+        Assert.Equal("clipboard text", b.X11!.Clipboard.Read(a.PumpEvents), "CLIPBOARD unaffected");
         b.WritePrimaryText("from b");
         a.PumpEvents();
-        Assert.Equal("from b", a.Clipboard.Read(X.XA_PRIMARY, b.PumpEvents), "we convert the other owner's PRIMARY");
+        Assert.Equal("from b", a.X11!.Clipboard.Read(X.XA_PRIMARY, b.PumpEvents), "we convert the other owner's PRIMARY");
         Assert.Equal("clipboard text", a.ReadClipboardText(), "still own CLIPBOARD");
     }
 }

@@ -116,7 +116,7 @@ static class X11Tests
             Assert.Equal(1, down.ClickCount);
             Assert.Near(120, up.Position.X, 1.01f);
             // agent L2: with XInput 2 the press arrives as XI_ButtonPress (core ButtonPress when GPX_X11_XINPUT2=0 or no XI2).
-            Assert.True(p.W.EventCounts.GetValueOrDefault(P.XInput2 is null ? "button-press" : "xi2-button-press") >= 1, "came through X ButtonPress (" + P.PointerBackend + ")");
+            Assert.True(p.W.EventCounts.GetValueOrDefault(P.X11!.XInput2 is null ? "button-press" : "xi2-button-press") >= 1, "came through X ButtonPress (" + P.PointerBackend + ")");
             p.Inputs.Clear();
             P.RunUntil(() => false, TimeSpan.FromMilliseconds(450)); // past the double-click interval of the first click
             Xdo.Run("click", "--repeat", "2", "--delay", "80", "1");
@@ -194,10 +194,10 @@ static class X11Tests
             using var other = new LinuxPlatform();
             P.WriteClipboardText("gpx clipboard ✓ ü 中");
             Assert.Equal("gpx clipboard ✓ ü 中", P.ReadClipboardText(), "own selection");
-            Assert.Equal("gpx clipboard ✓ ü 中", other.Clipboard.Read(P.PumpEvents), "other connection converts our selection");
-            Assert.True(P.Clipboard.RequestsServed >= 1, "we answered a SelectionRequest");
+            Assert.Equal("gpx clipboard ✓ ü 中", other.X11!.Clipboard.Read(P.PumpEvents), "other connection converts our selection");
+            Assert.True(P.X11!.Clipboard.RequestsServed >= 1, "we answered a SelectionRequest");
             other.WriteClipboardText("from other");
-            Assert.Equal("from other", P.Clipboard.Read(other.PumpEvents), "we convert the other owner's selection");
+            Assert.Equal("from other", P.X11!.Clipboard.Read(other.PumpEvents), "we convert the other owner's selection");
             P.PumpEvents();
             Assert.Equal("from other", other.ReadClipboardText());
         });
