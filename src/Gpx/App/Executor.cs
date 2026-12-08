@@ -116,12 +116,27 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
         }
     }
 
+    static class SpawnFaults
+    {
+        internal static readonly object Marker = new();
+
+        static SpawnFaults() => TaskScheduler.UnobservedTaskException += Report;
+
+        static void Report(object? sender, UnobservedTaskExceptionEventArgs args)
+        {
+            if (sender is not Task task || !ReferenceEquals(task.AsyncState, Marker)) return;
+            args.SetObserved();
+            var failure = args.Exception;
+            CallbackDiagnostics.Report("gpx", "Spawn", failure.InnerExceptions.Count == 1 ? failure.InnerExceptions[0] : failure);
+        }
+    }
+
     sealed class SpawnCompletion<TTask, R> : TaskCompletionSource<R> where TTask : Task
     {
         readonly CancellationTokenRegistration _registration;
         readonly Func<TTask, R> _result;
 
-        public SpawnCompletion(CancellationToken token, Func<TTask, R> result) : base(TaskCreationOptions.RunContinuationsAsynchronously)
+        public SpawnCompletion(CancellationToken token, Func<TTask, R> result) : base(SpawnFaults.Marker, TaskCreationOptions.RunContinuationsAsynchronously)
         {
             _result = result;
             _registration = token.UnsafeRegister(static state => ((SpawnCompletion<TTask, R>)state!).TrySetCanceled(), this);
@@ -154,7 +169,6 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
                 return;
             }
             if (TryComplete()) TrySetException(error);
-            CallbackDiagnostics.Report("gpx", "Spawn", error);
         }
 
         public void Finish(TTask done)
@@ -164,11 +178,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
             {
                 if (failure.InnerExceptions.Count == 1 && typeof(TTask) == typeof(Task))
                     Fail(failure.InnerExceptions[0]);
-                else
-                {
-                    if (TryComplete()) TrySetException(failure.InnerExceptions);
-                    CallbackDiagnostics.Report("gpx", "Spawn", failure.InnerExceptions.Count == 1 ? failure.InnerExceptions[0] : failure);
-                }
+                else if (TryComplete()) TrySetException(failure.InnerExceptions);
             }
             else if (TryComplete())
             {

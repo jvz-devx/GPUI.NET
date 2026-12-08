@@ -117,6 +117,15 @@ public sealed partial class TestAppContext : IDisposable
         Platform.RunUntilParked(App.BackgroundExecutor);
     }
 
+    /// <summary>Forces garbage collection and waits for finalizers so unobserved, unreachable Spawn faults reach
+    /// <see cref="CallbackDiagnostics"/> before returning. Pump queued work first and drop references to the tasks.
+    /// This test-only operation can report faults from any app in the process.</summary>
+    public void ReportUnobservedSpawnFaults()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+
     /// <summary>Runs queued work at the current time, then runs timers and their continuations at each deadline.
     /// Frames are coalesced and drawn at the target time.</summary>
     public void AdvanceClock(TimeSpan by)

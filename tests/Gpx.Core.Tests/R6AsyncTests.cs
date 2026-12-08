@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Gpx.Headless;
 using Gpx.Testing;
 
@@ -181,17 +182,33 @@ static class R6AsyncTests
             try
             {
                 Console.SetError(capture);
-                _ = harness.App.Spawn(async app =>
-                {
-                    await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(10));
-                    throw new IndexOutOfRangeException("spawn regression probe");
-                });
-                harness.RunUntilParked();
-                harness.AdvanceClock(TimeSpan.FromMilliseconds(10));
+                StartFaultingSpawn(harness, new IndexOutOfRangeException("spawn regression probe"));
+                harness.ReportUnobservedSpawnFaults();
             }
             finally { Console.SetError(stderr); }
 
             Assert.True(capture.ToString().Contains("IndexOutOfRangeException: spawn regression probe"), capture.ToString());
+        });
+
+        tests.Test("r6-async: an awaited and handled Spawn fault is not reported", () =>
+        {
+            using var harness = TestAppContext.New();
+            var failure = new FormatException("handled spawn fault");
+            Assert.SequenceEqual(Array.Empty<Exception>(), CaptureSpawnFaults(harness, () => AwaitAndHandleSpawn(harness, failure)));
+        });
+
+        tests.Test("r6-async: an awaited Spawn fault reports only at the unobserved outer task", () =>
+        {
+            using var harness = TestAppContext.New();
+            var failure = new FormatException("nested spawn fault");
+            Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartNestedSpawn(harness, failure)));
+        });
+
+        tests.Test("r6-async: an unobserved generic Spawn fault reaches the hook once", () =>
+        {
+            using var harness = TestAppContext.New();
+            var failure = new FormatException("generic spawn fault");
+            Assert.SequenceEqual(new Exception[] { failure }, CaptureSpawnFaults(harness, () => StartGenericSpawn(harness, failure)));
         });
 
         tests.Test("r6-async: a dispatched observer failure reaches the callback hook once", () =>
@@ -216,6 +233,59 @@ static class R6AsyncTests
             Assert.Equal(before + 1, CallbackDiagnostics.CallbackExceptionCount);
             Assert.True(ReferenceEquals(failure, CallbackDiagnostics.LastCallbackException));
         });
+    }
+
+    static List<Exception> CaptureSpawnFaults(TestAppContext harness, Action start)
+    {
+        var reports = new List<Exception>();
+        var previous = CallbackDiagnostics.OnCallbackException;
+        try
+        {
+            CallbackDiagnostics.OnCallbackException = reports.Add;
+            start();
+            harness.ReportUnobservedSpawnFaults();
+            return reports;
+        }
+        finally { CallbackDiagnostics.OnCallbackException = previous; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void StartFaultingSpawn(TestAppContext harness, Exception failure)
+    {
+        _ = harness.App.Spawn(async app =>
+        {
+            await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(10));
+            throw failure;
+        });
+        harness.AdvanceClock(TimeSpan.FromMilliseconds(10));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void AwaitAndHandleSpawn(TestAppContext harness, Exception failure)
+    {
+        bool handled = false;
+        var task = harness.App.Spawn(async app =>
+        {
+            try { await app.Spawn(_ => Task.FromException(failure)); }
+            catch (FormatException error) when (ReferenceEquals(error, failure)) { handled = true; }
+        });
+        harness.RunUntilParked();
+        Assert.True(task.IsCompletedSuccessfully);
+        Assert.True(handled);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void StartNestedSpawn(TestAppContext harness, Exception failure)
+    {
+        _ = harness.App.Spawn(async app => await app.Spawn(_ => Task.FromException(failure)));
+        harness.RunUntilParked();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void StartGenericSpawn(TestAppContext harness, Exception failure)
+    {
+        _ = harness.App.Spawn(_ => Task.FromException<int>(failure));
+        harness.RunUntilParked();
     }
 
     static async Task Wait(App app, Cleanup cleanup)

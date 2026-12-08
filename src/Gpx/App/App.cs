@@ -102,7 +102,9 @@ public partial class App
 
     /// <summary>Spawns async work on the main thread. Awaits resume on the main thread (SynchronizationContext over
     /// the platform dispatcher). The body starts on the next dispatcher turn.</summary>
-    /// <remarks>Quitting cancels app-level tasks. Gpx timers and background waits observe scope cancellation automatically.</remarks>
+    /// <remarks>Quitting cancels app-level tasks. Gpx timers and background waits observe scope cancellation automatically.
+    /// Awaiting the returned task propagates faults to the caller. If the task is abandoned without observing its fault,
+    /// <see cref="CallbackDiagnostics"/> reports it during garbage collection, on the finalizer thread.</remarks>
     public Task Spawn(Func<App, Task> f)
     {
         Core.CheckThread(nameof(Spawn));

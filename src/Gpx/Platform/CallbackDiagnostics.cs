@@ -8,7 +8,7 @@ public static class CallbackDiagnostics
     static Action<Exception>? s_handler;
     static bool s_failFast;
 
-    /// <summary>Number of reported exceptions, including faults from Spawn.</summary>
+    /// <summary>Number of reported exceptions, including unobserved Spawn faults reported at finalization.</summary>
     public static int CallbackExceptionCount => Volatile.Read(ref s_exceptionCount);
 
     /// <summary>The most recently reported exception, if any.</summary>
@@ -21,7 +21,7 @@ public static class CallbackDiagnostics
         set => Volatile.Write(ref s_handler, value);
     }
 
-    /// <summary>Terminates the process after reporting a callback failure or a Spawn fault. Off by default.</summary>
+    /// <summary>Terminates the process after reporting a callback failure or an unobserved Spawn fault. Off by default.</summary>
     public static bool FailFastOnCallbackException
     {
         get => Volatile.Read(ref s_failFast);
