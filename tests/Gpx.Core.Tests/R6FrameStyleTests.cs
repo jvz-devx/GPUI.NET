@@ -5,14 +5,12 @@ namespace Gpx.Core.Tests;
 
 static class R6FrameStyleTests
 {
-    static readonly Rgba[] Colors = [Rgba.White, new(0.2f, 0.3f, 0.4f, 1), new(0.4f, 0.3f, 0.2f, 1), Rgba.Black];
-
     public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
     {
-        tests.Test("div style allocations stay below 2100 bytes per div on full frames",
-            () => VerifyAllocations(paintOnly: false, limit: 2100));
-        tests.Test("div style allocations stay below 300 bytes per div on paint-only frames",
-            () => VerifyAllocations(paintOnly: true, limit: 300));
+        tests.Test("4000 distinct div styles stay within 2000 bytes per div on full frames",
+            () => VerifyAllocations(paintOnly: false, limit: 2000));
+        tests.Test("4000 distinct div styles stay within 250 bytes per div on paint-only frames",
+            () => VerifyAllocations(paintOnly: true, limit: 250));
         tests.Test("div style refinements do not leak to siblings sharing a base style", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
@@ -47,19 +45,14 @@ static class R6FrameStyleTests
 
     static void VerifyAllocations(bool paintOnly, int limit)
     {
-        const int rows = 20, columns = 50, sampleFrames = 20;
-        using var cx = TestAppContext.New(new Size(1000, 800));
+        const int count = 4000, sampleFrames = 20;
+        using var cx = TestAppContext.New(new Size(1280, 800));
         var window = cx.OpenWindow(() => new FnView(static (_, _, _) =>
         {
-            var grid = Ui.Div().FlexCol().SizeFull();
-            for (int row = 0; row < rows; row++)
-            {
-                var line = Ui.Div().FlexRow();
-                for (int column = 0; column < columns; column++)
-                    line.Child(Ui.Div().W(12).H(10).Bg(Colors[column % Colors.Length]));
-                grid.Child(line);
-            }
-            return grid;
+            var children = new IIntoElement[count];
+            for (int index = 0; index < count; index++)
+                children[index] = Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)index * 2654435761u & 0xffffffu));
+            return Ui.Div().Flex().FlexWrap().SizeFull().Children(children);
         })).Window;
         Action<App> invalidate = paintOnly ? _ => window.RefreshPaint() : _ => window.Refresh();
         void Draw()
@@ -77,7 +70,7 @@ static class R6FrameStyleTests
         long frames = window.Diagnostics.Frames, paintFrames = window.Diagnostics.PaintOnlyFrames;
         start = GC.GetAllocatedBytesForCurrentThread();
         for (int frame = 0; frame < sampleFrames; frame++) Draw();
-        double perDiv = (GC.GetAllocatedBytesForCurrentThread() - start - cloneBytes) / (double)(sampleFrames * rows * columns);
+        double perDiv = (GC.GetAllocatedBytesForCurrentThread() - start - cloneBytes) / (double)(sampleFrames * count);
 
         Assert.Equal((long)sampleFrames, window.Diagnostics.Frames - frames);
         Assert.Equal(paintOnly ? sampleFrames : 0L, window.Diagnostics.PaintOnlyFrames - paintFrames);
