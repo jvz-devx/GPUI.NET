@@ -3088,6 +3088,7 @@ Gpx.RendererPreference
   value CoreGraphics = 3
   value Direct3D11 = 4
   value Metal = 2
+  value Software = 5
   value Wgpu = 1
 Gpx.Renderers
   decl public static class

@@ -22,25 +22,6 @@ imaging/fixture: the PNG fixture decodes (managed HeadlessPng) to the documented
 svg/preprocess: root stretched to the viewport, viewBox from width/height, non-SVG and DTDs handled
 svg/unpremultiply: premultiplied BGRA becomes straight RGBA; zero alpha clears colour
 cursor/style table: new PARITY 2.5 styles use the upstream Windows cursor ids
-desktop renderer matrix: explicit Mac wgpu does not need the built-in Metal context
-desktop renderer matrix: explicit failures report the actual fallback on MetalLayer
-desktop renderer matrix: explicit failures report the actual fallback on Win32Hwnd
-desktop renderer matrix: explicit failures report the actual fallback on XlibWindow
-desktop renderer matrix: explicit failures report the actual fallback on WaylandSurface
-desktop renderer matrix: explicit Metal fallback reports the renderer on MetalLayer
-desktop renderer matrix: explicit Metal fallback reports the renderer on Win32Hwnd
-desktop renderer matrix: explicit Metal fallback reports the renderer on XlibWindow
-desktop renderer matrix: explicit Metal fallback reports the renderer on WaylandSurface
-desktop renderer matrix: Mac preserves the original factory error if switching fails
-desktop renderer matrix: auto overrides explicit wgpu
-desktop renderer matrix: missing explicit wgpu falls back
-desktop renderer matrix: supported factory starts; unsupported and broken factories fall back
-desktop renderer matrix: CPU aliases bypass the factory
-r4-plat: Mac without Metal rejects built-in window construction
-r4-plat: Direct3D11 rejects selection before any fallback on every desktop
-r4-plat: Mac renderer precedence is environment then explicit window then platform default
-r4-plat: every desktop honors a registered explicit renderer and rejects an unknown name
-r4-plat: Mac ignores queued device loss from a renderer no longer current
 portable/renderer/choice: GPX_RENDERER wins over the window option; Auto is auto
 portable/renderer/a failed preflight (DXGI 0x887A0022) falls back before the wgpu factory is called
 portable/renderer/preflight passes: wgpu is created; a throwing factory becomes the reason
@@ -62,8 +43,8 @@ portable/switch-back/timer ticks inside Draw are deferred; stale or repeated fal
 portable/switch-back/the gate's DXGI probe runs at most once per second while the window polls every 250 ms
 portable/switch-back/GPX_WINDOWS_SWITCH_BACK_AFTER_MS: default 2000 ms, custom value, off/0 keeps the window on software-gdi
 r4-plat: Windows stop releases pending and future Send
-r4-plat: Mac shutdown cancels the dispatcher token and discards posts
-r4-plat: shutdown during injected Windows wake or Mac post signals outside the queue lock
+r6-plat: Windows honors a registered explicit renderer and rejects an unknown name
+r4-plat: shutdown during injected Windows wake signals outside the queue lock
 portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing
 portable/open-with-system/result: a return value <= 32 or a launcher exception becomes the reported error, never an exception
 portable/clipboard/text: CF_UNICODETEXT is CRLF with a terminating NUL and no embedded NUL; reads stop at NUL and give LF
@@ -100,5 +81,4 @@ portable/window-kind/style: PopUp unchanged by lane W5 (WS_POPUP + WS_EX_APPWIND
 portable/keyname/unmapped recording keys round-trip
 portable/keyname/secondary never combines with explicit control or platform
 portable/menu display/unrecognized shortcut text is shown as written
-r5-arch-3: Mac device loss defers one Metal switch or closes once
 portable/switch-back/r5-arch-3: throwing software fallback closes once without switch-back

@@ -17,7 +17,9 @@ public enum RendererPreference
     CoreGraphics,
     /// <summary>Reserved. Desktop backends throw <see cref="PlatformNotSupportedException"/> if Direct3D 11 is requested.
     /// Use <see cref="Wgpu"/> for Direct3D 12 on Windows.</summary>
-    Direct3D11
+    Direct3D11,
+    /// <summary>Use the platform's CPU renderer without attempting to start wgpu.</summary>
+    Software
 }
 
 /// <summary>Native drawable surface a renderer can attach to (GPUI: raw window handle).</summary>

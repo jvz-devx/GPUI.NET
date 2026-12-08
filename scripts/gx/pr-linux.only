@@ -166,6 +166,7 @@ x2/dispatcher/send/returns after app quit drops a queued send
 x2/dispatcher/send/returns for queued and future sends when the dispatcher closes
 x2/dispatcher/send/executes once and propagates the original callback exception
 r4-plat: X11 device loss defers one switch and requests a full frame
+r6-plat: Linux honors a registered explicit renderer and rejects an unknown name
 wayland-core/abi/wl_argument size is 8 and WlFixed 24.8 round-trip
 wayland-core/interfaces/table integrity across all descriptors
 wayland-core/interfaces/opcodes and signatures for core, xdg, seat, pointer, keyboard and text-input

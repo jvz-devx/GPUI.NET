@@ -47,14 +47,14 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     uint _fractionalScale, _repositionToken;
     int _preferredScale;
     bool _closed, _published, _forceFrame = true, _parentRegistered;
-    readonly LinuxRendererSelection.Selection _rendererSelection;
+    readonly DesktopRendererRequest.Selection _rendererSelection;
     readonly GatedRendererLifetime _rendering = new();
     IRenderer? _renderer => _rendering.Current;
     WindowBackgroundAppearance _background;
     Size _restoreSize;
 
     internal WaylandWindow(WaylandConnection connection, WindowOptions options, IPlatformDispatcher dispatcher,
-        WaylandWindow? parent = null, WaylandWindowHostCallbacks? host = null, LinuxRendererSelection.Selection? rendererSelection = null)
+        WaylandWindow? parent = null, WaylandWindowHostCallbacks? host = null, DesktopRendererRequest.Selection? rendererSelection = null)
     {
         _rendererSelection = rendererSelection ?? SelectRenderer(options.Renderer);
         _connection = connection;
@@ -316,7 +316,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
     string? PresentPrecondition() => !_closed && IsConfigured && LogicalWidth > 0 && LogicalHeight > 0
         ? null : "Wayland surface is closed, unconfigured or empty";
 
-    internal static LinuxRendererSelection.Selection SelectRenderer(RendererPreference preference) =>
+    internal static DesktopRendererRequest.Selection SelectRenderer(RendererPreference preference) =>
         LinuxRendererSelection.Resolve(Renderers.EnvironmentOverride, preference, SurfaceKind.WaylandSurface, Renderers.Find("wgpu"));
 
     bool StartRenderer()

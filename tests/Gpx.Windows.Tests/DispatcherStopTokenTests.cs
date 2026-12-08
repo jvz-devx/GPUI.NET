@@ -1,5 +1,4 @@
 using Gpx.Headless;
-using Gpx.Platform.Mac;
 using Gpx.Platform.Windows;
 using Gpx.Testing;
 
@@ -19,26 +18,11 @@ static class DispatcherStopTokenTests
             VerifyStop(dispatcher, dispatcher.Shutdown, dispatcher.Drain, posted);
         });
 
-        tests.Test("r4-plat: Mac shutdown cancels the dispatcher token and discards posts", () =>
-        {
-            using var wake = new ManualResetEventSlim();
-            Action? posted = null;
-            int mainThread = Environment.CurrentManagedThreadId;
-            var dispatcher = new MacDispatcher(post: action => { posted = action; wake.Set(); },
-                isMainThread: () => Environment.CurrentManagedThreadId == mainThread);
-            VerifyStop(dispatcher, dispatcher.Shutdown, () => posted!.Invoke(), wake);
-        });
-
-        tests.Test("r4-plat: shutdown during injected Windows wake or Mac post signals outside the queue lock", () =>
+        tests.Test("r4-plat: shutdown during injected Windows wake signals outside the queue lock", () =>
         {
             WindowsDispatcher windows = null!;
             windows = new WindowsDispatcher(postWake: _ => StopWhilePosting(windows, windows.Shutdown)) { MessageWindow = 1 };
             VerifyReentrantStop(windows, windows.Drain);
-
-            MacDispatcher mac = null!;
-            Action? posted = null;
-            mac = new MacDispatcher(post: action => { posted = action; StopWhilePosting(mac, mac.Shutdown); });
-            VerifyReentrantStop(mac, () => posted!.Invoke());
         });
     }
 

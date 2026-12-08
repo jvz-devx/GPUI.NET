@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using Gpx.Platform.Mac.Native;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Gpx.Windows.Tests")]
-
 namespace Gpx.Platform.Mac;
 
 /// <summary>Options for <see cref="MacPlatform"/>.</summary>

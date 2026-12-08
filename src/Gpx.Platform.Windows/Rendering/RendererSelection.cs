@@ -32,32 +32,23 @@ internal static class RendererSelection
 
     public static IRenderer Create(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
         Func<IRendererFactory, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
-        TryCreateWgpu(request, factory, preflight, create, out reason) ?? request.CreateFallback(reason, createFallback);
+        Select(request, factory, preflight).Create(create, createFallback, out reason);
 
     /// <summary>Creates the requested external renderer, or returns null with the built-in fallback reason. For Auto and Wgpu,
     /// <paramref name="preflight"/> must pass before creation and startup errors become fallback reasons.</summary>
     public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactory, IRenderer> create, out string? reason)
-    {
-        var choice = request.Choice;
-        if (choice == "d3d11") throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 or Auto for the platform default.");
-        if (request.UsesCpu) { reason = $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{choice}')"; return null; }
-        if (choice == "metal") { reason = "renderer 'metal' is not available on Windows"; return null; }
-        if (!request.UsesWgpu && !string.Equals(factory?.Name, request.FactoryName, StringComparison.OrdinalIgnoreCase))
-            factory = Renderers.Find(request.FactoryName);
-        factory = request.ResolveFactory(factory, SurfaceKind.Win32Hwnd, out reason);
-        if (factory is null) return null;
-        if (!request.UsesWgpu) return request.TryCreate(factory, create, out reason, out _);
-        var pf = preflight();
-        if (!pf.Ok)
-        {
-            reason = "swap-chain preflight failed: " + (pf.Problem ?? "unknown problem")
-                + (pf.HResult != 0 ? $" (HRESULT 0x{pf.HResult:X8})" : "")
-                + "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process";
-            return null;
-        }
-        return request.TryCreate(factory, create, out reason, out _);
-    }
+        Func<IRendererFactory, IRenderer> create, out string? reason) =>
+        Select(request, factory, preflight).TryCreate(create, out reason, out _);
+
+    static DesktopRendererRequest.Selection Select(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight) =>
+        request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows",
+            request.UsesCpu ? $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{request.Choice}')" : null, factory,
+            preflight: () => PreflightProblem(preflight()));
+
+    static string? PreflightProblem(SurfacePreflight result) => result.Ok ? null
+        : "swap-chain preflight failed: " + (result.Problem ?? "unknown problem")
+            + (result.HResult != 0 ? $" (HRESULT 0x{result.HResult:X8})" : "")
+            + "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process";
 
     /// <summary>Parses <see cref="ForceFailureVariable"/>: null when unset, empty or "0"; "1"/"true" map to
     /// <see cref="SurfacePreflight.DxgiNotCurrentlyAvailable"/>; "0x…" or decimal give that HRESULT; anything else maps to the DXGI code.</summary>

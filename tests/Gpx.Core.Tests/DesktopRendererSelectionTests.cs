@@ -1,35 +1,16 @@
-using Gpx.Platform.Linux.Rendering;
-using Gpx.Platform.Mac;
-using Gpx.Platform.Windows.Rendering;
 using Gpx.Testing;
 
-namespace Gpx.Windows.Tests;
+namespace Gpx.Core.Tests;
 
-static class DesktopRendererMatrixTests
+static class DesktopRendererSelectionTests
 {
     static readonly SurfaceKind[] Surfaces = [SurfaceKind.MetalLayer, SurfaceKind.Win32Hwnd, SurfaceKind.XlibWindow, SurfaceKind.WaylandSurface];
 
     public static void Register(TestRegistry tests)
     {
-        tests.Test("desktop renderer matrix: explicit Mac wgpu does not need the built-in Metal context", () =>
-        {
-            var factory = new FakeFactory(SurfaceKind.MetalLayer);
-            var request = DesktopRendererRequest.Parse("wgpu", RendererPreference.Auto);
-            Assert.Equal(MacWindow.Lane.External, MacWindow.ChooseLane(true, false, request,
-                _ => factory, out var selected, out var reason));
-            Assert.Equal(factory, selected);
-            Assert.Null(reason);
-            Assert.Equal(1, factory.SupportChecks);
-            using var renderer = MacWindow.StartRenderer(request, selected, MacWindow.Lane.CoreGraphics, reason,
-                CreateFor(SurfaceKind.MetalLayer), () => throw new Exception("Unexpected switch to Metal"), out reason);
-            Assert.Equal(factory.Renderer, renderer);
-            Assert.Equal(1, factory.Created);
-        });
-
         foreach (var surface in Surfaces)
             tests.Test($"desktop renderer matrix: explicit failures report the actual fallback on {surface}", () =>
             {
-                var preflight = SurfacePreflight.Fail("no desktop", SurfacePreflight.DxgiNotCurrentlyAvailable);
                 foreach (var (factory, cause) in new (FakeFactory?, string)[]
                 {
                     (null, "IRendererFactory registered"),
@@ -37,55 +18,22 @@ static class DesktopRendererMatrixTests
                     (new FakeFactory(surface, "startup error"), "startup error"),
                 })
                 {
-                    var noMetal = surface == SurfaceKind.MetalLayer && cause != "startup error";
                     var output = CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
-                        factory, out _, macMetalAvailable: !noMetal)));
-                    AssertWarning(output, cause, noMetal ? "coregraphics" : FallbackName(surface));
+                        factory, out _)));
+                    AssertWarning(output, cause, FallbackName(surface));
                 }
 
-                if (surface != SurfaceKind.Win32Hwnd) return;
-                var rejected = new FakeFactory(surface);
-                var rejectedOutput = CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Wgpu,
-                    rejected, out _, preflight: preflight)));
-                AssertWarning(rejectedOutput, "no desktop (HRESULT 0x887A0022)", "software-gdi");
-                Assert.Equal(0, rejected.Created);
             });
 
         foreach (var surface in Surfaces)
             tests.Test($"desktop renderer matrix: explicit Metal fallback reports the renderer on {surface}", () =>
             {
-                var metal = surface == SurfaceKind.MetalLayer;
                 var factory = new FakeFactory(surface);
                 var output = CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Metal,
-                    factory, out _, macMetalAvailable: false)));
-                AssertWarning(output, metal ? "Metal device unavailable" : "not available",
-                    metal ? "coregraphics" : FallbackName(surface), "metal");
+                    factory, out _)));
+                AssertWarning(output, "not available", FallbackName(surface), "metal");
                 Assert.Equal(0, factory.SupportChecks);
             });
-
-        tests.Test("desktop renderer matrix: Mac preserves the original factory error if switching fails", () =>
-        {
-            var request = DesktopRendererRequest.Parse(null, RendererPreference.Wgpu);
-            foreach (var (fallback, install) in new (MacWindow.Lane, Func<bool>)[]
-            {
-                (MacWindow.Lane.CoreGraphics, () => throw new Exception("Unexpected switch to Metal")),
-                (MacWindow.Lane.Metal, () => false),
-                (MacWindow.Lane.Metal, () => throw new InvalidOperationException("switch failed")),
-            })
-            {
-                var original = new NotSupportedException("original adapter error");
-                var factory = new FakeFactory(SurfaceKind.MetalLayer) { StartupFailure = original };
-                var output = CaptureError(() =>
-                {
-                    var error = Assert.Throws<NotSupportedException>(() => MacWindow.StartRenderer(request, factory,
-                        fallback, null, CreateFor(SurfaceKind.MetalLayer), install, out _));
-                    Assert.True(ReferenceEquals(original, error));
-                    Assert.True(error.StackTrace?.Contains(nameof(FakeFactory.CreateForSurface)) == true);
-                });
-                Assert.Equal("", output);
-                Assert.Equal(1, factory.Created);
-            }
-        });
 
         tests.Test("desktop renderer matrix: auto overrides explicit wgpu", () =>
         {
@@ -98,10 +46,6 @@ static class DesktopRendererMatrixTests
                 Assert.Equal(1, factory.Created);
                 Assert.Equal("", output);
             }
-
-            var request = DesktopRendererRequest.Parse("auto", RendererPreference.Wgpu);
-            Assert.Equal(MacWindow.Lane.CoreGraphics, MacWindow.ChooseLane(true, true, request,
-                _ => throw new Exception("Auto should honor the platform's CoreGraphics default"), out _, out _));
         });
 
         tests.Test("desktop renderer matrix: missing explicit wgpu falls back", () =>
@@ -149,7 +93,28 @@ static class DesktopRendererMatrixTests
             }
 
             var named = DesktopRendererRequest.Parse("unregistered-custom", RendererPreference.Auto);
-            Assert.Throws<InvalidOperationException>(() => MacWindow.ChooseLane(false, true, named, _ => null, out _, out _));
+            Assert.Throws<InvalidOperationException>(() => named.Select(SurfaceKind.MetalLayer, null, null, find: _ => null));
+        });
+
+        tests.Test("desktop renderer: Software preference bypasses wgpu lookup and preflight", () =>
+        {
+            var request = DesktopRendererRequest.Parse(null, RendererPreference.Software);
+            Assert.True(request.UsesCpu);
+            foreach (var surface in Surfaces)
+            {
+                var selection = request.Select(surface, null, "software requested",
+                    find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface"));
+                Assert.Null(selection.Factory);
+                Assert.Equal("software requested", selection.Reason);
+            }
+        });
+
+        tests.Test("desktop renderer: typed Direct3D11 rejects every desktop before factory lookup", () =>
+        {
+            var request = DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11);
+            foreach (var surface in Surfaces)
+                Assert.Throws<PlatformNotSupportedException>(() => request.Select(surface, null, null,
+                    find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface")));
         });
     }
 
@@ -183,21 +148,11 @@ static class DesktopRendererMatrixTests
         selected => selected.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(8, 8), 1);
 
     static IRenderer? Select(SurfaceKind surface, string? environmentOverride, RendererPreference preference, FakeFactory? factory,
-        out string? reason, bool macMetalAvailable = true, SurfacePreflight? preflight = null)
+        out string? reason)
     {
         var request = DesktopRendererRequest.Parse(environmentOverride, preference);
-        if (surface == SurfaceKind.MetalLayer)
-        {
-            var lane = MacWindow.ChooseLane(false, macMetalAvailable, request, name => name == factory?.Name ? factory : null,
-                out var selected, out var selectionReason);
-            var fallback = lane == MacWindow.Lane.External ? MacWindow.BuiltInLane(false, macMetalAvailable) : lane;
-            return MacWindow.StartRenderer(request, selected, fallback, selectionReason, CreateFor(surface), () => true, out reason);
-        }
-
-        IRenderer CreateFallback(string? _) => new FakeRenderer(FallbackName(surface), true);
-        var renderer = surface == SurfaceKind.Win32Hwnd
-            ? RendererSelection.Create(request, factory, () => preflight ?? SurfacePreflight.Passed(), CreateFor(surface), CreateFallback, out reason)
-            : LinuxRendererSelection.Create(environmentOverride, preference, surface, factory, CreateFor(surface), CreateFallback, out reason);
+        var selection = request.Select(surface, "Metal not available", "software requested", factory);
+        var renderer = selection.Create(CreateFor(surface), _ => new FakeRenderer(FallbackName(surface), true), out reason);
         if (!renderer.Info.IsSoftware) return renderer;
         renderer.Dispose();
         return null;
@@ -208,13 +163,11 @@ static class DesktopRendererMatrixTests
         public string Name => "wgpu";
         public readonly IRenderer Renderer = new FakeRenderer();
         public int SupportChecks, Created;
-        public Exception? StartupFailure { get; init; }
         public bool Supports(SurfaceKind kind) { SupportChecks++; return kind == supportedSurface; }
         public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
         {
             Assert.Equal(supportedSurface, surface.Kind);
             Created++;
-            if (StartupFailure is not null) throw StartupFailure;
             return failure is null ? Renderer : throw new InvalidOperationException(failure);
         }
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();

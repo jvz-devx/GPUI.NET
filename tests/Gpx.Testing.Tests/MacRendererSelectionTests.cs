@@ -1,33 +1,58 @@
 using Gpx.Headless;
-using Gpx.Platform.Linux.Rendering;
 using Gpx.Platform.Mac;
-using Gpx.Platform.Windows.Rendering;
 using Gpx.Testing;
 
-namespace Gpx.Windows.Tests;
+namespace Gpx.Testing.Tests;
 
-static class PlatformRendererContractTests
+static class MacRendererSelectionTests
 {
     public static void Register(TestRegistry tests)
     {
+        tests.Test("desktop renderer matrix: explicit Mac wgpu does not need the built-in Metal context", () =>
+        {
+            var factory = new FakeFactory(SurfaceKind.MetalLayer);
+            var request = DesktopRendererRequest.Parse("wgpu", RendererPreference.Auto);
+            Assert.Equal(MacWindow.Lane.External, MacWindow.ChooseLane(true, false, request,
+                _ => factory, out var selected, out var reason));
+            Assert.Equal(factory, selected);
+            Assert.Null(reason);
+            Assert.Equal(1, factory.SupportChecks);
+            using var renderer = MacWindow.StartRenderer(request, selected, MacWindow.Lane.CoreGraphics, reason,
+                CreateFor(SurfaceKind.MetalLayer), () => throw new Exception("Unexpected switch to Metal"), out reason);
+            Assert.Equal(factory.Renderer, renderer);
+            Assert.Equal(1, factory.Created);
+        });
+
+        tests.Test("desktop renderer matrix: Mac preserves the original factory error if switching fails", () =>
+        {
+            var request = DesktopRendererRequest.Parse(null, RendererPreference.Wgpu);
+            foreach (var (fallback, install) in new (MacWindow.Lane, Func<bool>)[]
+            {
+                (MacWindow.Lane.CoreGraphics, () => throw new Exception("Unexpected switch to Metal")),
+                (MacWindow.Lane.Metal, () => false),
+                (MacWindow.Lane.Metal, () => throw new InvalidOperationException("switch failed")),
+            })
+            {
+                var original = new NotSupportedException("original adapter error");
+                var factory = new FakeFactory(SurfaceKind.MetalLayer) { StartupFailure = original };
+                var output = CaptureError(() =>
+                {
+                    var error = Assert.Throws<NotSupportedException>(() => MacWindow.StartRenderer(request, factory,
+                        fallback, null, CreateFor(SurfaceKind.MetalLayer), install, out _));
+                    Assert.True(ReferenceEquals(original, error));
+                    Assert.True(error.StackTrace?.Contains(nameof(FakeFactory.CreateForSurface)) == true);
+                });
+                Assert.Equal("", output);
+                Assert.Equal(1, factory.Created);
+            }
+        });
+
         tests.Test("r4-plat: Mac without Metal rejects built-in window construction", () =>
         {
             var platform = new MacPlatform(new MacDispatcher(post: _ => { }), () => { }, _ => 0);
             var error = Assert.Throws<PlatformNotSupportedException>(() => platform.OpenWindow(new WindowOptions { Renderer = RendererPreference.CoreGraphics }));
             Assert.True(error.Message.Contains("requires Metal", StringComparison.Ordinal));
             Assert.Equal("none", platform.RendererName);
-        });
-
-        tests.Test("r4-plat: Direct3D11 rejects selection before any fallback on every desktop", () =>
-        {
-            var request = new DesktopRendererRequest("d3d11");
-            Assert.Throws<PlatformNotSupportedException>(() => MacWindow.ChooseLane(false, true, request,
-                _ => throw new Exception("queried factory"), out _, out _));
-            Assert.Throws<PlatformNotSupportedException>(() => RendererSelection.TryCreateWgpu(request, null,
-                () => throw new Exception("probed swap chain"), _ => throw new Exception("created renderer"), out _));
-            foreach (var surface in new[] { SurfaceKind.XlibWindow, SurfaceKind.WaylandSurface })
-                Assert.Throws<PlatformNotSupportedException>(() => LinuxRendererSelection.Create("d3d11", RendererPreference.Auto,
-                    surface, null, _ => throw new Exception("created renderer"), _ => throw new Exception("created fallback"), out _));
         });
 
         tests.Test("r4-plat: Mac renderer precedence is environment then explicit window then platform default", () =>
@@ -42,20 +67,6 @@ static class PlatformRendererContractTests
             Assert.Equal("auto", MacPlatform.RendererRequest(null, RendererPreference.Auto, null).Choice);
             Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false,
                 MacPlatform.RendererRequest(null, RendererPreference.Wgpu, "cg"), _ => factory, out _, out _));
-        });
-
-        tests.Test("r4-plat: every desktop honors a registered explicit renderer and rejects an unknown name", () =>
-        {
-            const string name = "r4-external-renderer";
-            var factory = new NamedFactory(name);
-            Renderers.Register(factory);
-            foreach (var surface in new[] { SurfaceKind.MetalLayer, SurfaceKind.Win32Hwnd, SurfaceKind.XlibWindow, SurfaceKind.WaylandSurface })
-            {
-                using var renderer = SelectNamed(surface, " R4-EXTERNAL-RENDERER ");
-                Assert.Equal(name, renderer.Info.Renderer);
-                var error = Assert.Throws<InvalidOperationException>(() => SelectNamed(surface, "r4-not-registered"));
-                Assert.True(error.Message.Contains("IRendererFactory registered", StringComparison.Ordinal));
-            }
         });
 
         tests.Test("r5-arch-3: Mac device loss defers one Metal switch or closes once", () =>
@@ -114,22 +125,51 @@ static class PlatformRendererContractTests
             Assert.Equal(0, replacement.Disposals);
             Assert.Equal(replacement, lifetime.Current);
         });
+
+        tests.Test("r4-plat: Mac honors a registered explicit renderer and rejects an unknown name", () =>
+        {
+            const string name = "r4-external-renderer";
+            var factory = new NamedFactory(name);
+            Renderers.Register(factory);
+            using var renderer = SelectNamed(" R4-EXTERNAL-RENDERER ");
+            Assert.Equal(name, renderer.Info.Renderer);
+            var error = Assert.Throws<InvalidOperationException>(() => SelectNamed("r4-not-registered"));
+            Assert.True(error.Message.Contains("IRendererFactory registered", StringComparison.Ordinal));
+        });
+
+        tests.Test("r4-plat: Direct3D11 rejects selection before Mac factory lookup", () =>
+        {
+            var request = DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11);
+            Assert.Throws<PlatformNotSupportedException>(() => MacWindow.ChooseLane(false, true, request,
+                _ => throw new Exception("queried factory"), out _, out _));
+        });
+
+        tests.Test("desktop renderer matrix: Mac Auto respects a software default", () =>
+        {
+            var request = DesktopRendererRequest.Parse("auto", RendererPreference.Wgpu);
+            Assert.Equal(MacWindow.Lane.CoreGraphics, MacWindow.ChooseLane(true, true, request,
+                _ => throw new Exception("Auto should honor the platform's CoreGraphics default"), out _, out _));
+        });
     }
 
-    static IRenderer SelectNamed(SurfaceKind surface, string name)
+    static Func<IRendererFactory, IRenderer> CreateFor(SurfaceKind surface) =>
+        factory => factory.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(4, 4), 1);
+
+    static IRenderer SelectNamed(string name)
     {
         var request = DesktopRendererRequest.Parse(name, RendererPreference.Auto);
-        IRenderer Create(IRendererFactory factory) => factory.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(4, 4), 1);
-        if (surface == SurfaceKind.MetalLayer)
-        {
-            Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false, request, Renderers.Find, out var factory, out _));
-            return MacWindow.StartRenderer(request, factory, null, null, Create, () => throw new Exception("unexpected fallback"), out _)!;
-        }
-        IRenderer NoFallback(string? reason) => throw new Exception("unexpected fallback: " + reason);
-        var wgpu = new NamedFactory("wgpu");
-        return surface == SurfaceKind.Win32Hwnd
-            ? RendererSelection.Create(request, wgpu, () => throw new Exception("unexpected wgpu preflight"), Create, NoFallback, out _)
-            : LinuxRendererSelection.Create(name, RendererPreference.Auto, surface, wgpu, Create, NoFallback, out _);
+        Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false, request, Renderers.Find, out var factory, out _));
+        return MacWindow.StartRenderer(request, factory, null, null, CreateFor(SurfaceKind.MetalLayer),
+            () => throw new Exception("unexpected fallback"), out _)!;
+    }
+
+    static string CaptureError(Action action)
+    {
+        var previous = Console.Error;
+        using var output = new StringWriter();
+        try { Console.SetError(output); action(); }
+        finally { Console.SetError(previous); }
+        return output.ToString();
     }
 
     sealed class NamedFactory(string name) : IRendererFactory
@@ -166,5 +206,32 @@ static class PlatformRendererContractTests
             Assert.False(_drawing, "renderer disposed inside Draw");
             Disposals++;
         }
+    }
+
+    sealed class FakeFactory(SurfaceKind supportedSurface, string? failure = null) : IRendererFactory
+    {
+        public string Name => "wgpu";
+        public readonly IRenderer Renderer = new MatrixRenderer();
+        public int SupportChecks, Created;
+        public Exception? StartupFailure { get; init; }
+        public bool Supports(SurfaceKind kind) { SupportChecks++; return kind == supportedSurface; }
+        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
+        {
+            Assert.Equal(supportedSurface, surface.Kind);
+            Created++;
+            if (StartupFailure is not null) throw StartupFailure;
+            return failure is null ? Renderer : throw new InvalidOperationException(failure);
+        }
+        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
+    }
+
+    sealed class MatrixRenderer(string name = "wgpu", bool software = false) : IRenderer
+    {
+        public RendererInfo Info { get; } = new(name, "Fake", "Fake", "Unknown", software, "");
+        public IPlatformAtlas Atlas => throw new NotSupportedException();
+        public void Resize(IntSize devicePixels, float scaleFactor) { }
+        public void Draw(Scene scene) { }
+        public RgbaImage? Capture() => null;
+        public void Dispose() { }
     }
 }

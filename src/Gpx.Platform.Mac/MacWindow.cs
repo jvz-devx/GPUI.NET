@@ -129,15 +129,14 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactory? factory, Lane? fallback,
         string? selectionReason, Func<IRendererFactory, IRenderer> create, Func<bool> switchToMetal, out string? reason)
     {
-        reason = selectionReason;
-        if (factory is not null)
+        var selection = new DesktopRendererRequest.Selection(request, factory, selectionReason);
+        if (selection.TryCreate(create, out reason, out var failure) is { } renderer) return renderer;
+        if (failure is not null)
         {
-            var renderer = request.TryCreate(factory, create, out reason, out var failure);
-            if (renderer is not null) return renderer;
             bool switched;
             try { switched = fallback == Lane.Metal && switchToMetal(); }
             catch { switched = false; }
-            if (!switched) ExceptionDispatchInfo.Capture(failure!).Throw();
+            if (!switched) ExceptionDispatchInfo.Capture(failure).Throw();
         }
         if (fallback is { } builtIn) request.ReportFallback(reason, BuiltInRendererName(builtIn));
         return null;
@@ -184,20 +183,13 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     internal static Lane ChooseLane(bool useCoreGraphics, bool metalAvailable, DesktopRendererRequest request,
         Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
     {
-        factory = null;
-        reason = null;
         var builtIn = BuiltInLane(useCoreGraphics, metalAvailable);
+        var metalReason = builtIn != Lane.CoreGraphics ? null
+            : metalAvailable ? "CoreGraphics is configured for this platform" : "Metal device unavailable";
+        var selection = request.Select(SurfaceKind.MetalLayer, metalReason, null, find: find, autoUsesBuiltIn: useCoreGraphics);
+        factory = selection.Factory;
+        reason = selection.Reason;
         if (request.UsesCpu) return Lane.CoreGraphics;
-        if (request.Choice == "metal")
-        {
-            if (builtIn == Lane.CoreGraphics)
-                reason = metalAvailable ? "CoreGraphics is configured for this platform" : "Metal device unavailable";
-            return builtIn;
-        }
-        if (request.Choice == "d3d11")
-            throw new PlatformNotSupportedException("Direct3D11 is not implemented. On macOS use Auto, Wgpu, Metal or CoreGraphics.");
-        if (request.IsAutomatic && useCoreGraphics) return builtIn;
-        factory = request.ResolveFactory(find(request.FactoryName), SurfaceKind.MetalLayer, out reason);
         return factory is null ? builtIn : Lane.External;
     }
 
