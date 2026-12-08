@@ -1,9 +1,9 @@
-// Linux text system (agent L): fontconfig for font matching/fallback, FreeType for metrics, glyph lookup, advances, kerning and
+// Linux text system: fontconfig for font matching/fallback, FreeType for metrics, glyph lookup, advances, kerning and
 // rasterization (grayscale A8, and premultiplied BGRA for color emoji fonts such as Noto Color Emoji's CBDT strikes).
 // Upstream GPUI on Linux uses cosmic-text (rustybuzz shaping + swash raster) inside gpui_wgpu. Here shaping has two engines:
 // - HarfBuzz (when libharfbuzz loads, see HarfBuzz.cs): OpenType GSUB/GPOS per font segment — ligatures, kerning, mark
 //   positioning, Arabic joining / Indic shaping, emoji ZWJ sequences and flags; direction per segment from its bidi
-//   level. Mixed-direction lines are reordered by a clean-room UAX #9 subset (Bidi.cs, agent L2): segments are cut by font AND
+//   level. Mixed-direction lines are reordered by a clean-room UAX #9 subset (Bidi.cs): segments are cut by font AND
 //   bidi level, shaped in their own direction, and placed in visual order (rule L2); BidiLine maps caret index <-> x.
 // - SIMPLE (fallback): one glyph per code point from the cmap, legacy 'kern' pairs, combining marks at the pen after their base;
 //   no GSUB/GPOS, no complex scripts (no Arabic joining), first emoji of a ZWJ cluster only; bidi levels and mirroring do apply.

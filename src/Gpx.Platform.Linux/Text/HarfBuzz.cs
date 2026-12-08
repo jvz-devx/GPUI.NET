@@ -1,4 +1,4 @@
-// Optional HarfBuzz binding (agent L). Loaded at runtime when available: GPX_HARFBUZZ_LIB=<path to libharfbuzz.so.0>, else the
+// Optional HarfBuzz binding. Loaded at runtime when available: GPX_HARFBUZZ_LIB=<path to libharfbuzz.so.0>, else the
 // soname "libharfbuzz.so.0" from the normal library search path. When neither loads, LinuxTextSystem keeps its simple shaping.
 // Function pointers come from NativeLibrary.GetExport (AOT-safe, no marshalling). Only the stable hb_* C API is used; faces are
 // created from the font file (hb_blob_create_from_file), so no FreeType objects are shared with HarfBuzz's own FreeType copy.

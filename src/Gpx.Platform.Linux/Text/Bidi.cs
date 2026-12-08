@@ -1,4 +1,4 @@
-// Unicode bidirectional algorithm, clean-room SUBSET of UAX #9 (agent L2), written from the public UAX #9 text (rules P2-P3, W1-W7,
+// Unicode bidirectional algorithm, clean-room SUBSET of UAX #9, written from the public UAX #9 text (rules P2-P3, W1-W7,
 // N0-N2, I1-I2, L1-L2, L4), not from any implementation. Covered: paragraph level (first strong, or caller-given), weak types
 // (numbers, separators, terminators, NSM), paired-bracket resolution (N0) for the common bracket pairs, neutrals, implicit levels,
 // trailing-whitespace reset (L1), reordering (L2) and mirroring (L4) for a table of common mirrored characters.

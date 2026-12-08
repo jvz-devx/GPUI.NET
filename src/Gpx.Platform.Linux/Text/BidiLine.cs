@@ -1,7 +1,7 @@
-// Caret / hit-test map for a shaped line with mixed directions (agent L2). LinuxTextSystem.LayoutLine records, per cluster (the
+// Caret / hit-test map for a shaped line with mixed directions. LinuxTextSystem.LayoutLine records, per cluster (the
 // smallest UTF-16 range the shaper keeps together: a grapheme, or a ligature such as Arabic lam-alef), its logical range, its
-// horizontal extent on the line and its direction. The core's ShapedLine (src/Gpx/Text, agent B) maps caret ↔ x assuming
-// left-to-right glyph order; this map is the bidi-aware version (see coord/issues/L2-bidi-caret-for-B.md).
+// horizontal extent on the line and its direction. The core's ShapedLine (src/Gpx/Text) maps caret ↔ x assuming
+// left-to-right glyph order; this map is the bidi-aware version.
 // Conventions (same as CoreText's primary caret): the caret for index i sits at the LEADING edge of the cluster that starts at i
 // (left edge for LTR, right edge for RTL); index == Text.Length sits at the TRAILING edge of the last logical cluster.
 using System.Globalization;
