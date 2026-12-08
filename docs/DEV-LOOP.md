@@ -15,8 +15,7 @@ Test builds also fail on warnings. GitHub Actions runs both commands on Ubuntu f
 
 ## Linux commands
 
-The developer commands require 30 GiB free by default. For Linux CI or a smaller test VM, set `GPX_MIN_FREE_GIB=10`.
-The headless workflow uses this 10 GiB minimum.
+The default minimum is 30 GiB free. Set `GPX_MIN_FREE_GIB=10` for small CI VMs, as the headless workflow does.
 
 Run these from the checkout root with the SDK pinned in `global.json` on `PATH`. No `.tools` bootstrap, display or wgpu download is needed. The `./gx` shell wrapper is macOS-only; on Linux, call `dotnet` directly.
 
@@ -24,7 +23,7 @@ Run these from the checkout root with the SDK pinned in `global.json` on `PATH`.
 |---|---|
 | `dotnet run --file scripts/gx.cs -- doctor` | Report the SDK and environment |
 | `dotnet build scripts/gx/linux.slnf` | Build the Linux solution filter (Debug, JIT) |
-| `dotnet run --file scripts/gx.cs -- pr-check` | Check the managed public API against its baselines |
+| `dotnet run --file scripts/gx.cs -- pr-check` | Check managed API baselines, build and run the required test suites, and check their exact case IDs |
 | `dotnet run --file scripts/gx.cs -- test --group portable --list-suites` | List the headless suites available on Linux |
 | `dotnet run --file scripts/gx.cs -- test --group portable` | Run all portable suites |
 | `dotnet run --file scripts/gx.cs -- test --suite CounterTests --list` | List cases in the CounterTests suite |
