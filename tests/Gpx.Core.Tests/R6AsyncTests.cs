@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Gpx.Headless;
 using Gpx.Testing;
 
@@ -89,6 +90,87 @@ static class R6AsyncTests
             CheckCleanup(task, cleanup);
             work.SetResult(1);
             harness.RunUntilParked();
+        });
+
+        tests.Test("r6-async: a timer retry loop parks after the first cancellation", () =>
+        {
+            using var harness = TestAppContext.New();
+            var entity = harness.New(() => new object());
+            int iterations = 0, cancellations = 0;
+            var task = entity.Update(harness.App, (_, context) => context.Spawn(async (weak, app) =>
+            {
+                while (iterations < 512)
+                {
+                    iterations++;
+                    try
+                    {
+                        await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1));
+                        weak.TryUpdate(app, (_, _) => { });
+                    }
+                    catch (Exception) { cancellations++; }
+                }
+            }));
+            harness.AdvanceClock(TimeSpan.FromSeconds(2));
+            int beforeRelease = iterations;
+
+            entity.Release(harness.App);
+            harness.RunUntilParked();
+
+            Assert.True(task.IsCanceled);
+            Assert.Equal(1, cancellations);
+            Assert.Equal(beforeRelease + 1, iterations);
+        });
+
+        tests.Test("r6-async: quit drops foreign continuations without inline recursion", () =>
+        {
+            using var harness = TestAppContext.New();
+            var gate = new TaskCompletionSource();
+            int iterations = 0, firstDepth = 0, lastDepth = 0;
+            var task = harness.App.Spawn(async _ =>
+            {
+                await gate.Task;
+                while (iterations < 128)
+                {
+                    if (++iterations == 1) firstDepth = new StackTrace().FrameCount;
+                    lastDepth = new StackTrace().FrameCount;
+                    await Task.Yield();
+                }
+            });
+            harness.RunUntilParked();
+
+            harness.Quit();
+            gate.SetResult();
+            harness.RunUntilParked();
+
+            Assert.True(task.IsCanceled);
+            Assert.True(lastDepth - firstDepth <= 8, $"continuation stack grew from {firstDepth} to {lastDepth}");
+            Assert.Equal(0, iterations);
+        });
+
+        tests.Test("r6-async: quit unwinds pending waits without running their continuations inline", () =>
+        {
+            using var harness = TestAppContext.New();
+            var entity = harness.New(() => new object());
+            int cleanupCount = 0, yields = 0;
+            int cleanupDuringCancellation = -1;
+            using var registration = entity.Update(harness.App, (_, context) => context.SpawnToken)
+                .Register(() => cleanupDuringCancellation = cleanupCount);
+            entity.Update(harness.App, (_, context) => context.Spawn(async (_, app) =>
+            {
+                try { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); }
+                finally
+                {
+                    cleanupCount++;
+                    while (yields < 128) { yields++; await Task.Yield(); }
+                }
+            }));
+            harness.RunUntilParked();
+
+            harness.Quit();
+
+            Assert.Equal(0, cleanupDuringCancellation);
+            Assert.Equal(1, cleanupCount);
+            Assert.Equal(1, yields);
         });
 
         tests.Test("r6-async: fire-and-forget spawn faults reach stderr", () =>
