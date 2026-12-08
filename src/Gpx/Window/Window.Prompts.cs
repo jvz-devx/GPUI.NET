@@ -22,22 +22,18 @@ public sealed class PromptHandle
     /// <summary>
     /// Shows view as the window's prompt (GPUI: PromptHandle::with_view). Focus moves to focus; the first
     /// <see cref="PromptResponse"/> the view emits completes the prompt's Task, removes the prompt and gives focus back
-    /// to the element that had it before.
+    /// to the element that had it before. The caller retains ownership of the view; answering, replacing or closing
+    /// the prompt does not release it.
     /// </summary>
     public RenderablePrompt WithView<V>(Entity<V> view, FocusHandle focus, Window window, App cx) where V : class, IRender<V>, IEventEmitter<PromptResponse>
     {
         ArgumentNullException.ThrowIfNull(view); ArgumentNullException.ThrowIfNull(focus); ArgumentNullException.ThrowIfNull(window);
         var previous = window.FocusedHandle;
         var prompt = new RenderablePrompt(view.ToAnyView(), _result);
-        Subscription? sub = null;
-        sub = cx.Subscribe<V, PromptResponse>(view, (_, e, _) =>
+        prompt.Subscription = cx.Subscribe<V, PromptResponse>(view, (_, response, _) =>
         {
-            if (prompt.Finished) return;
-            sub?.Dispose();
-            window.FinishPrompt(prompt, previous);
-            _result.TrySetResult(e.Index);
+            if (!prompt.Finished) window.FinishPrompt(prompt, previous, response.Index);
         });
-        prompt.Subscription = sub;
         window.Focus(focus);
         return prompt;
     }
@@ -51,12 +47,24 @@ public sealed class RenderablePrompt
     public AnyView View { get; }
     internal TaskCompletionSource<int> Result { get; }
     internal Subscription? Subscription;
+    internal bool OwnsView;
     internal bool Finished;
-    internal void Cancel()
+    internal void Complete(App app, int? answer = null)
     {
+        if (Finished) return;
         Finished = true;
-        Subscription?.Dispose();
-        Result.TrySetCanceled();
+        var subscription = Subscription;
+        Subscription = null;
+        try
+        {
+            subscription?.Dispose();
+            if (OwnsView) View.Entity.Release(app);
+        }
+        finally
+        {
+            if (answer is { } index) Result.TrySetResult(index);
+            else Result.TrySetCanceled();
+        }
     }
 }
 
@@ -89,8 +97,19 @@ public sealed class FallbackPrompt : IRender<FallbackPrompt>, IEventEmitter<Prom
     static RenderablePrompt Build(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers, PromptHandle handle, Window window, App cx)
     {
         var focus = cx.FocusHandle();
-        var view = cx.New(() => new FallbackPrompt(level, message, detail, answers, focus));
-        return handle.WithView(view, focus, window, cx);
+        var view = cx.Core.NewEntity<FallbackPrompt>(null, _ => new FallbackPrompt(level, message, detail, answers, focus), window);
+        try
+        {
+            var prompt = handle.WithView(view, focus, window, cx);
+            prompt.OwnsView = true;
+            return prompt;
+        }
+        catch (Exception error)
+        {
+            try { view.Release(cx); }
+            catch (Exception cleanup) { CallbackErrors.PreservePrimary(error, cleanup); }
+            throw;
+        }
     }
 
     FallbackPrompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers, FocusHandle focus)
@@ -180,13 +199,20 @@ public sealed partial class Window
             if (PlatformWindow.Prompt(level, message, detail, answers) is { } native) return native;
             builder = FallbackPrompt.Builder;
         }
-        var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var prompt = builder(level, message, detail, answers, new PromptHandle(result), this, _core.Root);
-        var old = _prompt;
-        _prompt = prompt;
-        if (old is not null && !ReferenceEquals(old, prompt)) old.Cancel();
-        Refresh();
-        return result.Task;
+        return _core.Batch(() =>
+        {
+            var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var prompt = builder(level, message, detail, answers, new PromptHandle(result), this, _core.Root);
+            if (IsClosed) prompt.Complete(_core.Root);
+            else
+            {
+                var old = _prompt;
+                _prompt = prompt;
+                if (old is not null && !ReferenceEquals(old, prompt)) old.Complete(_core.Root);
+                Refresh();
+            }
+            return result.Task;
+        });
     }
 
     /// <summary>Prompt with buttons given inline; strings become Other buttons:
@@ -197,13 +223,16 @@ public sealed partial class Window
         return Prompt(level, message, detail, (IReadOnlyList<PromptButton>)answers);
     }
 
-    internal void FinishPrompt(RenderablePrompt prompt, FocusHandle? previousFocus)
+    internal void FinishPrompt(RenderablePrompt prompt, FocusHandle? previousFocus, int answer)
     {
-        prompt.Finished = true;
-        if (!ReferenceEquals(_prompt, prompt) || IsClosed) return;
-        _prompt = null;
-        if (previousFocus is not null) Focus(previousFocus); else Blur();
-        Refresh();
+        try
+        {
+            if (!ReferenceEquals(_prompt, prompt) || IsClosed) return;
+            _prompt = null;
+            if (previousFocus is not null) Focus(previousFocus); else Blur();
+            Refresh();
+        }
+        finally { prompt.Complete(_core.Root, answer); }
     }
 
     // Laid out against the whole window and prepainted after the root and deferred draws, so its hitboxes are on top
@@ -227,6 +256,6 @@ public sealed partial class Window
     void ClosePrompt()
     {
         var p = _prompt; _prompt = null; _promptElement = null;
-        p?.Cancel();
+        p?.Complete(_core.Root);
     }
 }
