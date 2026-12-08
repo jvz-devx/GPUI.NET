@@ -100,6 +100,18 @@ internal readonly struct ThreadAffinity(IDeterministicScheduler? scheduler)
         if (!IsCurrent) ThrowWrongEntityThread(operation, type, suffix);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CheckSubscription(bool standalone)
+    {
+        if (IsCurrent) return;
+        if (standalone) ThrowWrongSubscriptionThread(_threadId);
+        else ThrowWrongThread("Subscription.Dispose");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ThrowWrongSubscriptionThread(int ownerThreadId) => throw new InvalidOperationException(
+        $"Subscription.Dispose was called from thread {Environment.CurrentManagedThreadId}, not the thread that created this subscription ({ownerThreadId}). Dispose it on its creating thread.");
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void ThrowWrongEntityThread(string operation, Type? type, string suffix) => ThrowWrongThread($"{operation}{type?.Name}{suffix}");
 

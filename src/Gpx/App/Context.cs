@@ -220,18 +220,19 @@ public sealed class Subscription : IDisposable
 {
     readonly ThreadAffinity _affinity;
     readonly SubEntry? _entry;
+    readonly bool _standalone;
     Action? _onDispose;
     internal static Subscription Inactive => new(new ThreadAffinity(null), (SubEntry?)null);
     internal Subscription(ThreadAffinity affinity, SubEntry? entry) { _affinity = affinity; _entry = entry; }
     internal Subscription(ThreadAffinity affinity, Action onDispose) { _affinity = affinity; _onDispose = onDispose; }
-    /// <summary>A subscription that runs onDispose when disposed on the thread that created it.</summary>
-    public Subscription(Action onDispose) : this(new ThreadAffinity(null), onDispose) { }
+    /// <summary>Creates a subscription that runs <paramref name="onDispose"/> when disposed. You must dispose it on the thread that created it.</summary>
+    public Subscription(Action onDispose) : this(new ThreadAffinity(null), onDispose) { _standalone = true; }
     /// <summary>True until disposed or until the subscriber or target is released.</summary>
     public bool IsActive => _entry?.Active ?? (Volatile.Read(ref _onDispose) is not null);
-    /// <summary>Stops the subscription on its owning thread.</summary>
+    /// <summary>Stops the subscription. Dispose app registrations on the UI thread and standalone subscriptions on their creating thread.</summary>
     public void Dispose()
     {
-        _affinity.Check("Subscription.Dispose");
+        _affinity.CheckSubscription(_standalone);
         _entry?.Cancel();
         Interlocked.Exchange(ref _onDispose, null)?.Invoke();
     }

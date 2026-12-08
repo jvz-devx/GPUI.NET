@@ -57,6 +57,9 @@ methods as a `void` delegate, wrap the call in a lambda that discards the result
 you want to cancel the callback before shutdown, and dispose it on the UI thread. Registrations made through an entity
 context are also cancelled when that entity is released.
 
+If you construct a subscription with `new Subscription(onDispose)`, call `Dispose` on the thread that created it.
+If cleanup starts on another thread, marshal the call back to the creating thread.
+
 ## The pre-stable guard: `api/<Assembly>.txt` + `packaging/api-check.sh`
 
 `api/` holds one checked-in text file per packaged assembly (Gpx, Gpx.Components, Gpx.Kit, Gpx.Platform.Headless, Gpx.Platform.Mac,

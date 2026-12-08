@@ -112,8 +112,8 @@ static partial class Round6CoreTests
 
             int disposals = 0;
             var standalone = new Subscription(() => disposals++);
-            var standaloneFailure = Task.Run(() => WorkerFailure(standalone.Dispose)).GetAwaiter().GetResult();
-            Assert.True(standaloneFailure is null, standaloneFailure ?? "");
+            var standaloneFailure = Task.Run(() => Assert.Throws<InvalidOperationException>(standalone.Dispose)).GetAwaiter().GetResult();
+            Assert.True(standaloneFailure.Message.EndsWith("Dispose it on its creating thread.", StringComparison.Ordinal), standaloneFailure.Message);
             Assert.Equal(0, disposals);
             Assert.True(standalone.IsActive);
             standalone.Dispose();
