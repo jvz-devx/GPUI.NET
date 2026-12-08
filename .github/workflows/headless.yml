@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y libwayland-client0 libwayland-server0 libwayland-cursor0 libxkbcommon0 \
             libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
             fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji
-      - name: Check public API and run required headless tests
+      - name: Check API, compile test projects, and run headless tests
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
@@ -36,21 +36,10 @@ jobs:
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
           bash scripts/gx/examples-check.sh "$PWD/test-evidence"
-      - name: Check negative-compile diagnostics
+      - name: Check shell wrappers
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
           mkdir -p test-evidence
-          dotnet run --file scripts/gx.cs -- negative-compile 2>&1 | tee test-evidence/negative-compile.log
-      - name: Check relative documentation links
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p test-evidence
-          python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
-      - name: Check suite catalog and shell wrappers
-        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          mkdir -p test-evidence
-          scripts/gx/catalog-check.sh 2>&1 | tee test-evidence/catalog-check.log
           TMPDIR="$PWD/test-evidence" scripts/gx/wrapper-check.sh 2>&1 | tee test-evidence/wrapper-check.log
           TMPDIR="$PWD/test-evidence" scripts/gx/filter-check.sh 2>&1 | tee test-evidence/filter-check.log
       - name: Check missing wgpu prerequisites and suite options

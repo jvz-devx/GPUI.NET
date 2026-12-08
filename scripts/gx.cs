@@ -214,7 +214,6 @@ internal static class DevLoop
     static async Task<int> CheckPullRequest()
     {
         int apiExit = await CheckPublicApi("api", Path.Combine(Artifacts, "pr-check"));
-        if (apiExit != 0) return apiExit;
 
         foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "IBUS_ADDRESS", "IBUS_ADDRESS_FILE" })
             Environment.SetEnvironmentVariable(key, null);
@@ -226,7 +225,7 @@ internal static class DevLoop
         int compileExit = await CheckNegativeCompile();
         int catalogExit = Suite.CheckCompleteness();
         int docsExit = (await Execute(["scripts/qa/doc-links.py"], OperatingSystem.IsWindows() ? "python" : "python3")).Code;
-        return new[] { testsExit, buildExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
+        return new[] { apiExit, testsExit, buildExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
     }
 
     static async Task<int> CheckBuildOnlySuites()
