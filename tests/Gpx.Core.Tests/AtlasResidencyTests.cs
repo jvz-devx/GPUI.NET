@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.Tracing;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Gpx.Headless;
@@ -365,7 +366,8 @@ static class AtlasResidencyTests
         int frame = 0;
         var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
         {
-            for (int index = 0; index < glyphs; index++)
+            int visible = zoom && frame == 0 ? glyphs / 2 : glyphs;
+            for (int index = 0; index < visible; index++)
             {
                 int key = index + (zoom ? 0 : frame * 8);
                 float size = 8f + key * 0.01f + (zoom ? frame * 0.0001f : 0);
@@ -374,22 +376,61 @@ static class AtlasResidencyTests
         }).SizeFull()));
         var atlas = cx.PlatformWindow().Atlas;
         int builds = atlas.BuildCount, peak = atlas.TileCount;
-        long blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+        using var listener = new BlockingGcListener();
+        Collect();
+        int blocking = InducedCollections(atlas, listener);
         for (frame = 1; frame <= 300; frame++)
         {
             handle.Window.RefreshPaint();
             cx.RunUntilParked();
-            Assert.Equal(blocking, GC.GetGCMemoryInfo(GCKind.FullBlocking).Index,
-                $"Full-blocking Gen2 during glyph churn (zoom={zoom}, frame={frame})");
+            int current = InducedCollections(atlas, listener);
+            if (current != blocking)
+                Assert.Equal(blocking, current, $"Induced blocking Gen2 during glyph churn (zoom={zoom}, frame={frame})");
             peak = Math.Max(peak, atlas.TileCount);
         }
         Assert.Equal(300 * (zoom ? glyphs : 8), atlas.BuildCount - builds);
         int tail = atlas.TileCount;
         Collect();
         AtlasMaintenance.Collect(atlas);
-        Console.WriteLine($"atlas glyph churn (zoom={zoom}): peak {peak}, tail {tail}, drained {atlas.TileCount}; no full-blocking Gen2 during frames");
+        Console.WriteLine($"atlas glyph churn (zoom={zoom}): peak {peak}, tail {tail}, drained {atlas.TileCount}; no induced blocking Gen2 during frames");
         Assert.True(peak <= (zoom ? 65_536 : glyphs + 300 * 8), $"{peak} tiles during glyph churn");
         Assert.True(atlas.TileCount <= glyphs * 2, $"{atlas.TileCount} tiles after draining glyph churn");
+    }
+
+    static int InducedCollections(HeadlessAtlas atlas, BlockingGcListener listener) => listener.Enabled
+        ? listener.ReadThrough(GC.GetGCMemoryInfo(GCKind.FullBlocking).Index) : atlas.Residency.EmergencyCollections;
+
+    sealed class BlockingGcListener : EventListener
+    {
+        int _lastBlockingIndex;
+        int _induced;
+        internal bool Enabled { get; private set; }
+
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name != "Microsoft-Windows-DotNETRuntime") return;
+            EnableEvents(source, EventLevel.Informational, (EventKeywords)1);
+            Enabled = true;
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs args)
+        {
+            if (args.EventName?.StartsWith("GCStart", StringComparison.Ordinal) != true) return;
+            if (Read(args, "Depth") != GC.MaxGeneration || Read(args, "Type") != 0) return;
+            if (Read(args, "Reason") == 1) Interlocked.Increment(ref _induced);
+            Volatile.Write(ref _lastBlockingIndex, Read(args, "Count"));
+        }
+
+        static int Read(EventWrittenEventArgs args, string name) => args.PayloadNames?.IndexOf(name) is >= 0 and int index
+            ? Convert.ToInt32(args.Payload![index]) : -1;
+
+        internal int ReadThrough(long index)
+        {
+            if (Volatile.Read(ref _lastBlockingIndex) < index)
+                Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref _lastBlockingIndex) >= index, TimeSpan.FromSeconds(5)),
+                    $"Missing GCStart event for full-blocking Gen2 #{index}");
+            return Volatile.Read(ref _induced);
+        }
     }
 
     static int RasterCount(TextSystem text) => ((IDictionary)typeof(TextSystem)

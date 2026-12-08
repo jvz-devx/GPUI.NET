@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
+    <EventSourceSupport>true</EventSourceSupport>
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
