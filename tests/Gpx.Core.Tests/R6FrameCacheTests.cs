@@ -26,6 +26,8 @@ static class R6FrameCacheTests
             () => VerifySkippedPaint(static child => Ui.Anchored().Position(Point.Zero).Child(child)));
         tests.Test("invisible deferred ancestor does not replay paint from before a hidden scroll",
             () => VerifySkippedPaint(static child => Ui.Deferred(child)));
+        tests.Test("display-none image fallback does not replay paint from before a hidden scroll",
+            () => VerifySkippedPaint(static child => child, imageFallback: true));
 
         tests.Test("scroll inside cached view keeps layout until its entity is notified", () =>
         {
@@ -106,7 +108,9 @@ static class R6FrameCacheTests
             Assert.True(ReferenceEquals(parent!.Buffer, child!.Buffer), "nested capture must share its parent's buffer");
             var shared = parent.Buffer;
             var originalQuad = shared.Scene.Quads[0];
+            var presented = cx.Scene()!;
             Assert.Equal(Rgba.White, originalQuad.Background.Color0);
+            Assert.Equal(Rgba.White, presented.Quads[0].Background.Color0);
             Assert.Equal("Before", shared.DispatchNodes[0].Context!.ToString());
 
             SceneRange? reusableScene = null;
@@ -121,6 +125,7 @@ static class R6FrameCacheTests
                 bool sceneUnchanged = shared.Scene.Quads[0].Equals(originalQuad);
                 bool dispatchUnchanged = shared.DispatchNodes[0].Context!.ToString() == "Before";
                 Assert.True(sceneUnchanged && dispatchUnchanged, $"shared scene unchanged: {sceneUnchanged}; shared dispatch unchanged: {dispatchUnchanged}");
+                Assert.Equal(Rgba.White, presented.Quads[0].Background.Color0);
                 reusableScene ??= reused.Scene;
                 reusableDispatch ??= reused.DispatchNodes;
                 Assert.True(ReferenceEquals(reusableScene, reused.Scene), "standalone capture should reuse its own scene storage");
@@ -151,10 +156,18 @@ static class R6FrameCacheTests
         });
     });
 
-    static void VerifySkippedPaint(Func<IIntoElement, IIntoElement> place)
+    static void VerifySkippedPaint(Func<IIntoElement, IIntoElement> place, bool imageFallback = false)
     {
         using var cx = TestAppContext.New(new Size(300, 200));
         var scroll = new ScrollHandle();
+        var image = ImageSource.Bytes("r6-frame-invalid-image", []);
+        if (imageFallback)
+        {
+            cx.Platform.ImageDecoder = _ => null;
+            cx.Update(app => app.PreloadImage(image));
+            cx.RunUntilParked();
+            Assert.Equal(ImageLoadState.Failed, cx.App.ImageState(image));
+        }
         bool hidden = false;
         string? clicked = null;
         var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Id("ivs").W(140).H(120).OverflowYScroll().TrackScroll(scroll)
@@ -166,9 +179,17 @@ static class R6FrameCacheTests
             })))));
         var root = cx.New(() => new FnView((_, _, _) =>
         {
+            var cached = pane.ToAnyView().Cached(style => style.W(140).H(120));
+            if (imageFallback)
+            {
+                var img = Ui.Img(image).Id("wrap").W(160).H(140).Bg(Rgba.Black)
+                    .WithFallback(() => Ui.ContainerQuery((_, _, _) => cached));
+                if (hidden) img.Hidden();
+                return Ui.Div().SizeFull().Child(place(img));
+            }
             var wrap = Ui.Div().Id("wrap").W(160).H(140).Bg(Rgba.Black);
             if (hidden) wrap.Invisible();
-            return Ui.Div().SizeFull().Child(place(wrap.Child(pane.ToAnyView().Cached(style => style.W(140).H(120)))));
+            return Ui.Div().SizeFull().Child(place(wrap.Child(cached)));
         }));
         var window = cx.OpenWindow((_, _) => root).Window;
         var initial = cx.Capture(window)!.Pixels;
