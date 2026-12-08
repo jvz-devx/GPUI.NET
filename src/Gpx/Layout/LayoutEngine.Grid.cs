@@ -1,7 +1,7 @@
 // CSS grid subset for Display.Grid (GPUI uses Taffy's grid; behavior mirrored for the templates GPUI can express:
 // repeat(n, minmax(zero|min-content|max-content, 1fr)) columns/rows, line/span placement, row-major auto placement,
 // implicit auto rows/columns sized to content, gaps, stretch/start/center/end item alignment).
-// Known limits (documented in docs/API.md "Layout"): items spanning several tracks do not grow tracks; justify-self is not
+// Known limits: items spanning several tracks do not grow tracks; justify-self is not
 // modeled (items stretch horizontally unless they have a width); dense packing is not supported.
 namespace Gpx;
 
