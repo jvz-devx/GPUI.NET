@@ -44,7 +44,7 @@ otool -L "$app/Contents/MacOS/$ex" | tail -n +2 | awk '{print $1}' > "$GX_LOGS/p
 nonsys="$(grep -vE '^(/usr/lib/|/System/Library/)' "$GX_LOGS/package-$ex-$STAMP.deps" || true)"
 [ -z "$nonsys" ] || problems+=("non-system dylib deps: $(echo $nonsys)")
 if [ "$seal" = 1 ]; then
-  # Default (lead decision 01:02, coord/issues/E-codesign-decision.md): re-sign the BUNDLE ad-hoc ("-" = no identity, no keychain,
+  # Default: re-sign the BUNDLE ad-hoc ("-" = no identity, no keychain,
   # no timestamp server, no notarization) so Info.plist is sealed and `codesign -v --strict` passes (F-codesign-bundle.md).
   # Opt out with --no-seal or GPX_PACKAGE_SEAL=0 (then only the linker's ad-hoc signature, and codesign -v of the bundle fails).
   codesign --force --sign - --timestamp=none "$app" 2>&1 || problems+=("ad-hoc bundle seal failed")

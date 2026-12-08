@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/qa/testing-realwindow.sh <snapshot-dir> <N>: lane T's WorkbenchUiTests in --real-window mode (background window, never
+# scripts/qa/testing-realwindow.sh <snapshot-dir> <N>: WorkbenchUiTests in --real-window mode (background window, never
 # activated, private pasteboard) N times; records exit code, the frontmost app before/after, the general pasteboard changeCount
 # before/after (read-only: NSPasteboard.changeCount, contents are never read) and metadata.json mode/active.
 # Results: <main checkout>/results/Q/testing-realwindow-<stamp>/

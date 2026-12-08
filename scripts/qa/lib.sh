@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# scripts/qa/lib.sh: shared helpers for the lane-Q reliability scripts (sourced). Owner: lane Q.
+# scripts/qa/lib.sh: shared helpers for the reliability scripts (sourced).
 # Every heavy step goes through the project lock (scripts/locked.sh) with GPX_AGENT (default Q).
 QA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QA_ROOT="$(cd "$QA_DIR/../.." && pwd)"

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Dev tool (agent G, not shipped, not in Gpx.slnx): checks the hand-written Windows interop in src/Gpx.Platform.Windows/Interop
+  <!-- Dev tool (not shipped, not in Gpx.slnx): checks the hand-written Windows interop in src/Gpx.Platform.Windows/Interop
        (vtable slots, IIDs, struct sizes) against Microsoft's Win32 metadata (Windows.Win32.winmd from the official NuGet package). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -4,7 +4,7 @@
 # .tools (pinned SDK, wgpu-native) and NuGet cache, records provenance (HEAD, diff hash, status, tree hash) in
 # <dest-dir>/QA-SNAPSHOT.txt, then builds every tests/*.Tests suite there (JIT, Debug) and, with --aot, publishes each suite
 # Native AOT (Release osx-arm64) and records IL/AOT warning counts. --examples packages those apps (./gx package) in the
-# snapshot. --extra builds (and with --aot publishes) more TestKit-protocol executables (project dirs relative to the root, e.g. lane T's
+# snapshot. --extra builds (and with --aot publishes) more TestKit-protocol executables (project dirs relative to the root, e.g.
 # examples/WorkbenchUiTests); run-once.sh runs them when QA_EXTRA_DIRS names them. Repeated runs (run-repeat.sh) then execute fixed binaries while other lanes keep editing the main tree.
 # Heavy steps go through the main checkout's lock (GPX_AGENT, default Q). Refuses below 30 GiB free.
 set -euo pipefail

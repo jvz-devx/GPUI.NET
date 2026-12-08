@@ -52,7 +52,7 @@ disp="$(echo "$gpu" | awk -F': ' '/Resolution/ {print $2}' | tr '\n' ';')"
 if [ -n "$gmetal" ]; then chk OK gpu "${gname:-?}, ${gcores:-?} cores, ${gmetal}; driver = macOS $(sw_vers -buildVersion); displays: ${disp:-?}"
 else chk WARN gpu "${gname:-unknown GPU}: Metal support not reported by system_profiler"; fi
 
-# Native shim (agent A: native/build.sh -> artifacts/native)
+# Native shim (native/build.sh -> artifacts/native)
 lib="$ROOT/artifacts/native/libgpx_native.a"
 if [ -f "$lib" ]; then
   newer="$(find "$ROOT/native" -type f \( -name '*.m' -o -name '*.h' -o -name '*.metal' -o -name 'Makefile' \) -newer "$lib" | sed "s:^$ROOT/::" | tr '\n' ' ')"
@@ -61,7 +61,7 @@ if [ -f "$lib" ]; then
   else chk WARN native-shim "stale: sources newer than ${lib#$ROOT/}: $newer (next dotnet build rebuilds it)"; fi
 else chk WARN native-shim "not built yet (artifacts/native/libgpx_native.a; built by the first ./gx build)"; fi
 
-# wgpu-native (agent W: native/wgpu/fetch.sh -> .tools/wgpu-native/<tag>/osx-arm64/.verified)
+# wgpu-native (native/wgpu/fetch.sh -> .tools/wgpu-native/<tag>/osx-arm64/.verified)
 wtag="$(grep -m1 '^TAG=' "$ROOT/native/wgpu/fetch.sh" 2>/dev/null | cut -d'"' -f2)"
 wdir="$ROOT/.tools/wgpu-native/$wtag/osx-arm64"
 if [ -z "$wtag" ]; then chk WARN wgpu-native "native/wgpu/fetch.sh not found"

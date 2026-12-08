@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# Prints the SHA-256 of a thin 64-bit Mach-O with LC_UUID zeroed and the LC_CODE_SIGNATURE blob cut off (agent E).
+# Prints the SHA-256 of a thin 64-bit Mach-O with LC_UUID zeroed and the LC_CODE_SIGNATURE blob cut off.
 # ld64 gives every Native AOT link a fresh LC_UUID and the linker's ad-hoc signature hashes it, so two builds of identical code
 # differ only there; this hash is equal when everything else is byte-identical. Usage: macho-norm-hash.pl <file>
 use strict; use warnings; use Digest::SHA qw(sha256_hex);

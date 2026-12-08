@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ./gx clean [--dry-run] [--nuget-cache]: removes ONLY regenerable build output inside the project:
 #   artifacts/ (all build/publish/package output) and stray bin/ obj/ dirs under src/ tests/ examples/ bench/ native/.
-# Never touches results/, .tools/, .reference/, coord/, docs/ or anything outside the project. --nuget-cache also removes
+# Never touches results/, .tools/, .reference/, docs/ or anything outside the project. --nuget-cache also removes
 # .cache/nuget and .cache/nuget-http (re-downloaded from nuget.org on the next restore). Runs under the lock, so no build
 # is running; other agents' running apps from artifacts/ would lose their files, so don't run it while agents work.
 set -euo pipefail

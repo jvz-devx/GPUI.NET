@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./gx replay <fixture> | ./gx record <fixture>   (DX11; wrappers around agent C's input recorder, src/Gpx/Input/Recording.cs)
+# ./gx replay <fixture> | ./gx record <fixture>   (wrappers around the input recorder, src/Gpx/Input/Recording.cs)
 # A fixture (tests/fixtures/input/<name>.json, format "gpx-input-recording") is owned by the test that scripts and replays it.
 # replay: finds the test suites whose sources name the fixture, builds them, runs only the tests matching it (--filter <name>):
 #         the test replays the recording on the headless platform and compares final focus + re-recorded JSON with the file.

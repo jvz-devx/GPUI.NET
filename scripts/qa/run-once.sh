@@ -3,7 +3,7 @@
 # One iteration: runs every built test suite binary of <src-dir> once (TestKit protocol: --results <json>), with a per-suite
 # timeout (QA_SUITE_TIMEOUT, default 300 s), GPX_NO_ACTIVATE=1 GPX_BACKGROUND=1 and a private pasteboard name, then checks for
 # leftover processes and temp files. QA_EXTRA_DIRS="examples/WorkbenchUiTests ..." adds more TestKit-protocol executables
-# (built by snapshot.sh --extra). GPX_TESTING_ARTIFACTS (lane T's Gpx.Testing) is pointed into <out-dir>/testing-artifacts. Writes <out-dir>/<Suite>.{json,log}, runs.tsv (suite rc seconds) and cleanup.txt.
+# (built by snapshot.sh --extra). GPX_TESTING_ARTIFACTS points to <out-dir>/testing-artifacts. Writes <out-dir>/<Suite>.{json,log}, runs.tsv (suite rc seconds) and cleanup.txt.
 # Call it through the lock (run-repeat.sh does): it launches windows/GPU work.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"

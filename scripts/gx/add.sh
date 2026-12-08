@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ./gx add <component...> [--to DIR] [--namespace NS] [--force] [--dry-run] | ./gx add --list
-# (draft by agent K for agent E; K6) Copies Gpx.Kit component source into your app so you own and can restyle it (the
+# Copies Gpx.Kit component source into your app so you own and can restyle it (the
 # shadcn model). Local only: reads src/Gpx.Kit/registry.json and src/Gpx.Kit/Components/*.cs, never the network.
 # Each copy gets a provenance header (Gpx version, source path, sha256 of the source, date), its namespace rewritten to
 # yours and 'using Gpx; using Gpx.ComponentKit;' added (the source relied on being inside namespace Gpx), so it keeps using Gpx.Kit's Base layer and theme (keep the Gpx.Kit reference).

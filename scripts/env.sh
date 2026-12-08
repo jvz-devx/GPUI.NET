@@ -12,7 +12,7 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPE
        DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_GENERATE_ASPNET_CERTIFICATE=false \
        DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1 DOTNET_CLI_UI_LANGUAGE=en
 # No resident build servers: a documented command must not leave MSBuild (/nodemode:8) or VBCSCompiler processes behind
-# (lane Q, coord/issues/Q-root-build-servers.md). Costs a few seconds per build; gx already passes -nodeReuse:false.
+# This costs a few seconds per build; gx already passes -nodeReuse:false.
 export DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
 # Cap compute: the Mac is shared with other work.
 export GPX_MAXCPU="${GPX_MAXCPU:-4}"

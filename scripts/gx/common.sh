@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared helpers for scripts/gx/*.sh (agent E). Sourced; expects to run under the lock already (./gx does that).
+# Shared helpers for scripts/gx/*.sh. Sourced; expects to run under the lock already (./gx does that).
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh"
 ROOT="$GPX_ROOT"
 D="$DOTNET_ROOT/dotnet"

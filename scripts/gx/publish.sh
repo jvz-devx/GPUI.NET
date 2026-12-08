@@ -12,7 +12,7 @@ while [ $# -gt 0 ]; do case "$1" in
   -*) die "publish: unknown option $1" ;;
   *) ex="$1" ;; esac; shift; done
 resolve_project "$ex"
-# Renderer variants (coord/issues/E-wgpu-build-contract.md): default = the project's own default; --wgpu on|off passes
+# Renderer variants: default = the project's own default; --wgpu on|off passes
 # -p:$GPX_WGPU_MSBUILD_PROP=true|false and publishes to artifacts/gx/publish/<Example>-wgpu|-nowgpu.
 WPROP="${GPX_WGPU_MSBUILD_PROP:-GpxWgpu}"
 suffix=""; vprops=()

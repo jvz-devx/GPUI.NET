@@ -17,7 +17,7 @@ case "$suite" in
     "$ROOT/bench/baseline-native/build.sh" || note "baseline metal-objc build failed (continuing)" ;;
 esac
 export GPX_BENCH_MAX_MIN="${GPX_BENCH_MAX_MIN:-20}"   # driver watchdog: never hold the shared lock longer than this
-# Benchmark windows open without activation, so the inactive-window frame cap (30 fps, lane C1) would bound every measurement.
+# Benchmark windows open without activation, so the inactive-window frame cap (30 fps) would bound every measurement.
 # Turn the throttle off for measured processes unless the caller asks for it (GPX_FRAME_THROTTLE=1 measures the throttled case).
 export GPX_FRAME_THROTTLE="${GPX_FRAME_THROTTLE:-0}"
 exec "$D" "$ROOT/artifacts/bin/Gpx.BenchRunner/release/Gpx.BenchRunner.dll" "$suite" "$@"

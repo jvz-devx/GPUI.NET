@@ -5,7 +5,7 @@
 # Disk guard: refuses to start with < 30 GiB free. An already-downloaded tarball is used ONLY when given explicitly via
 # GPX_SDK_TARBALL=<path> (it is SHA-512-verified like a download). Heavy steps (build, app launch) run under scripts/locked.sh;
 # in a fresh copy, set GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock to share the main project's lock.
-# wgpu: unless --no-wgpu (or GPX_BOOTSTRAP_WGPU=0), runs native/wgpu/fetch.sh (agent W: pinned official wgpu-native release,
+# wgpu: unless --no-wgpu (or GPX_BOOTSTRAP_WGPU=0), runs native/wgpu/fetch.sh (pinned official wgpu-native release,
 # SHA-256-checked, into .tools/wgpu-native/). With --no-wgpu the examples build Metal-only (examples/Directory.Build.targets).
 # Arguments after -- go to dotnet build (e.g. -- -p:GpxWgpu=false).
 # Needs: macOS arm64, Xcode (clang + Metal toolchain for the native shim), curl, network access to builds.dotnet.microsoft.com,
