@@ -115,9 +115,11 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
 
     /// <summary>Processes pending messages without blocking on the platform's UI thread. If used outside <see cref="Run"/>,
     /// consuming WM_QUIT shuts down the platform.</summary>
-    public int PumpMessages(int max = 1000)
+    public void PumpEvents() => PumpMessages();
+
+    internal int PumpMessages(int max = 1000)
     {
-        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("PumpMessages must be called on the thread that created the platform");
+        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("PumpEvents must be called on the thread that created the platform");
         int dispatched = 0;
         while (!_quitting && dispatched < max)
         {

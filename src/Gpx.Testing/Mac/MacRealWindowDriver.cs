@@ -3,6 +3,7 @@
 // never activates the app, never captures the screen, never touches the general pasteboard and needs no TCC permission.
 using System.Diagnostics;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 
 namespace Gpx.Testing.Mac;
 

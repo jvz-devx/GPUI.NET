@@ -15,6 +15,7 @@ using Gpx;
 using Gpx.Components;
 using Gpx.Examples;
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Testing;
 
 namespace WorkbenchExample;
 
@@ -68,7 +69,7 @@ static class WorkbenchAutomation
         WorkbenchState S() => state.Read(cx);
         Task Settle(int n = 2) => Frames(w, n);
         string Sz() { var c = native.ContentSize; var p = native.DevicePixelSize; return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {native.Dpi}, maximized {native.IsMaximized}"; }
-        void Key(int vk, char? ch, Modifiers mods) { native.SimulatedModifiers = mods; try { native.SimulateVirtualKey(vk, ch); } finally { native.SimulatedModifiers = null; } }
+        void Key(int vk, char? ch, Modifiers mods) => native.SimulateVirtualKey(vk, ch, mods);
         void Ctrl(int vk, char? ch) => Key(vk, ch, new Modifiers(Control: true));
         void Plain(int vk, char? ch) => Key(vk, ch, Modifiers.None);
         bool Focused(Entity<TextInput> input) => input.Read(cx).FocusHandle.IsFocused(w);

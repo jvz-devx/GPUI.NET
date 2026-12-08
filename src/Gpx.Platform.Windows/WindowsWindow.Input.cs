@@ -24,7 +24,7 @@ public sealed unsafe partial class WindowsWindow
 
     /// <summary>Test/diagnostic override for the modifier state (null = read the real keyboard with GetKeyState). Lets synthetic
     /// WM_KEYDOWN messages carry ctrl/alt/shift without touching the system keyboard state.</summary>
-    public Modifiers? SimulatedModifiers { get; set; }
+    internal Modifiers? SimulatedModifiers { get; set; }
 
     Modifiers CurrentModifiers() => SimulatedModifiers ?? new(
         Control: User32.GetKeyState(User32.VK_CONTROL) < 0,
@@ -261,7 +261,7 @@ public sealed unsafe partial class WindowsWindow
     public static nint MakeLParam(int x, int y) => (nint)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
 
     /// <summary>Synthetic click at a logical position (WM_LBUTTONDOWN + WM_LBUTTONUP).</summary>
-    public void SimulateClick(Point logical)
+    internal void SimulateClick(Point logical)
     {
         var lp = MakeLParam((int)MathF.Round(logical.X * ScaleFactor), (int)MathF.Round(logical.Y * ScaleFactor));
         SendMessage(WM.MOUSEMOVE, 0, lp);
@@ -271,7 +271,7 @@ public sealed unsafe partial class WindowsWindow
 
     /// <summary>Synthetic key press of a virtual key (WM_KEYDOWN, then the WM_CHAR TranslateMessage would produce, then WM_KEYUP).
     /// Modifier state comes from the real keyboard (GetKeyState) unless <see cref="SimulatedModifiers"/> is set.</summary>
-    public void SimulateVirtualKey(int vk, char? typedChar = null)
+    internal void SimulateVirtualKey(int vk, char? typedChar = null)
     {
         SendMessage(WM.KEYDOWN, (nuint)vk, 1);
         if (typedChar is { } c) SendMessage(WM.CHAR, c, 1);
@@ -279,11 +279,11 @@ public sealed unsafe partial class WindowsWindow
     }
 
     /// <summary>Synthetic text input as WM_CHAR messages (UTF-16 units, surrogate pairs as two messages like the OS sends).</summary>
-    public void SimulateText(string text) { foreach (var c in text) SendMessage(WM.CHAR, c, 1); }
+    internal void SimulateText(string text) { foreach (var c in text) SendMessage(WM.CHAR, c, 1); }
 
     /// <summary>Synthetic IME session driven through the same input-handler calls WM_IME_COMPOSITION makes (IMM32 itself
     /// cannot be driven without a real IME; this exercises our marked-text bridge, not the OS IME).</summary>
-    public void SimulateImeComposition(string composing, int cursor)
+    internal void SimulateImeComposition(string composing, int cursor)
     {
         var h = _inputHandler;
         if (h is null || !h.AcceptsTextInput) return;
@@ -293,7 +293,7 @@ public sealed unsafe partial class WindowsWindow
 
     /// <summary>Commits <paramref name="text"/> as an IME result would (GCS_RESULTSTR): replaces the marked text, or inserts at the selection.
     /// For tests without a real IME.</summary>
-    public void SimulateImeCommit(string text)
+    internal void SimulateImeCommit(string text)
     {
         var h = _inputHandler;
         if (h is null || !h.AcceptsTextInput) return;

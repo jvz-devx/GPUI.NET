@@ -159,3 +159,11 @@ The road from here:
 
 `api/*.txt` stays useful after stable releases: package validation only reports breaks, while the baseline diff also shows every
 addition for review.
+
+## R6 Platform Migration
+
+- To select the CPU renderer in `WindowOptions`, use `RendererPreference.Software`. The existing `GPX_RENDERER` and named-renderer aliases still work.
+- Import `Gpx.Platform.Mac.Testing` or `Gpx.Platform.Windows.Testing` for the window `Simulate*` extension methods. On Windows, replace writes to `SimulatedModifiers` before a key event with `SimulateVirtualKey(..., modifiers: value)`. The override applies only to that simulated key event.
+- Use `PumpEvents()` on Linux, macOS, and Windows to process pending events. It replaces the Windows `PumpMessages(...)` method; there is no public count or batch-limit parameter. The macOS `PumpEvents(double seconds)` timed overload remains available.
+- The Linux DBus and desktop portal implementation types are no longer public. Use the platform clipboard and file picker APIs for those operations, or a separate DBus client for raw messages and portal calls.
+- `WgpuContext.Acquire`, `Release`, `References`, and `Current` are internal. Use renderer and render target APIs to own GPU resources rather than managing the shared context directly.

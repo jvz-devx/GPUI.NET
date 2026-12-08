@@ -3,7 +3,7 @@
 namespace Gpx.Platform.Linux.DBus;
 
 /// <summary>A D-Bus object path ('o'), e.g. <c>/org/freedesktop/portal/desktop</c>.</summary>
-public readonly record struct ObjectPath(string Value)
+internal readonly record struct ObjectPath(string Value)
 {
     /// <summary>The path text.</summary>
     public override string ToString() => Value;
@@ -26,14 +26,14 @@ public readonly record struct ObjectPath(string Value)
 }
 
 /// <summary>A D-Bus type signature ('g'), e.g. <c>a{sv}</c>.</summary>
-public readonly record struct Signature(string Value)
+internal readonly record struct Signature(string Value)
 {
     /// <summary>The signature text.</summary>
     public override string ToString() => Value;
 }
 
 /// <summary>A variant ('v'): a value together with its single complete type signature.</summary>
-public sealed record DBusVariant(string Signature, object Value)
+internal sealed record DBusVariant(string Signature, object Value)
 {
     /// <summary>Variant holding a string.</summary>
     public static DBusVariant Of(string s) => new("s", s);
@@ -52,7 +52,7 @@ public sealed record DBusVariant(string Signature, object Value)
 }
 
 /// <summary>Message types (header byte 1).</summary>
-public enum DBusMessageType : byte
+internal enum DBusMessageType : byte
 {
     /// <summary>Not a valid type.</summary>
     Invalid = 0,
@@ -68,7 +68,7 @@ public enum DBusMessageType : byte
 
 /// <summary>Message flags (header byte 2).</summary>
 [Flags]
-public enum DBusMessageFlags : byte
+internal enum DBusMessageFlags : byte
 {
     /// <summary>No flags.</summary>
     None = 0,
@@ -81,7 +81,7 @@ public enum DBusMessageFlags : byte
 }
 
 /// <summary>An error reply received for a method call (or a local failure reported with a D-Bus style error name).</summary>
-public sealed class DBusErrorException : Exception
+internal sealed class DBusErrorException : Exception
 {
     /// <summary>Creates the exception.</summary>
     public DBusErrorException(string errorName, string? message) : base(string.IsNullOrEmpty(message) ? errorName : errorName + ": " + message)
@@ -93,10 +93,10 @@ public sealed class DBusErrorException : Exception
 }
 
 /// <summary>Malformed data on the wire or a value that does not match its signature.</summary>
-public sealed class DBusProtocolException(string message) : Exception(message);
+internal sealed class DBusProtocolException(string message) : Exception(message);
 
 /// <summary>Well-known names and error names used by the client.</summary>
-public static class DBusNames
+internal static class DBusNames
 {
     /// <summary>The message bus itself.</summary>
     public const string Bus = "org.freedesktop.DBus";

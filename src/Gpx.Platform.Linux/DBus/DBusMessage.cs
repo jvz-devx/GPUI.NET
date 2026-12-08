@@ -6,7 +6,7 @@ using System.Buffers.Binary;
 namespace Gpx.Platform.Linux.DBus;
 
 /// <summary>One D-Bus message. The body is kept as raw bytes plus its signature; <see cref="ReadBody"/> decodes it.</summary>
-public sealed class DBusMessage
+internal sealed class DBusMessage
 {
     /// <summary>Largest message the spec allows (128 MiB).</summary>
     public const int MaxMessageLength = 128 * 1024 * 1024;

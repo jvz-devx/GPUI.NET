@@ -8,10 +8,10 @@ using System.Text;
 namespace Gpx.Platform.Linux.DBus;
 
 /// <summary>No xdg-desktop-portal (or no FileChooser backend) is available, or there is no session bus at all.</summary>
-public sealed class PortalNotFoundException(string message, Exception? inner = null) : Exception(message, inner);
+internal sealed class PortalNotFoundException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Names used by the portal clients.</summary>
-public static class Portal
+internal static class Portal
 {
     /// <summary>Bus name of the portal frontend.</summary>
     public const string BusName = "org.freedesktop.portal.Desktop";
@@ -56,7 +56,7 @@ public static class Portal
 /// <summary>org.freedesktop.portal.FileChooser over a bus connection. Each prompt subscribes to its Request's Response signal before
 /// calling the method (no race with fast backends), and also fails (never hangs) when the portal leaves the bus or the connection
 /// closes. Cancel and "other" responses give null, as upstream.</summary>
-public sealed class XdgFileChooser(DBusConnection connection)
+internal sealed class XdgFileChooser(DBusConnection connection)
 {
     static int s_token;
     readonly Dictionary<string, TaskCompletionSource<(uint, Dictionary<object, object>)>> _active = new();
@@ -182,7 +182,7 @@ public sealed class XdgFileChooser(DBusConnection connection)
 }
 
 /// <summary>org.freedesktop.portal.Settings: reads org.freedesktop.appearance color-scheme and watches SettingChanged for it.</summary>
-public static class XdgSettings
+internal static class XdgSettings
 {
     /// <summary>Namespace of the appearance settings.</summary>
     public const string AppearanceNamespace = "org.freedesktop.appearance";

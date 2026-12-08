@@ -546,7 +546,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
 
     /// <summary>Posts key down + key up NSEvents for each space-separated keystroke ("cmd-a backspace x") through
     /// [NSWindow sendEvent:] (US ANSI key codes). Needs no Accessibility permission (in-process only).</summary>
-    public void SimulateKeystrokes(string keystrokes)
+    internal void SimulateKeystrokes(string keystrokes)
     {
         foreach (var part in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -558,7 +558,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
 
     /// <summary>Types text: US-ANSI-typeable characters as key events (keyDown → interpretKeyEvents → insertText:), all others
     /// (non-ASCII, emoji, CJK) through insertText: like an input method commit.</summary>
-    public void SimulateText(string text)
+    internal void SimulateText(string text)
     {
         var pending = new System.Text.StringBuilder();
         void Flush() { if (pending.Length > 0) { SimulateImeInsert(pending.ToString()); pending.Clear(); } }
@@ -593,7 +593,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <summary>Posts a single key down or up NSEvent.</summary>
-    public void SimulateKey(Keystroke k, bool down, bool isRepeat = false)
+    internal void SimulateKey(Keystroke k, bool down, bool isRepeat = false)
     {
         if (!KeyMap.TryEncode(k, out var code, out var chars, out var unmod))
             throw new ArgumentException($"no US-ANSI key code for '{k}'");
@@ -605,35 +605,35 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <summary>Posts mouse down + up (a click) at a logical position.</summary>
-    public void SimulateClick(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int clickCount = 1)
+    internal void SimulateClick(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int clickCount = 1)
     {
         SimulateMouseDown(position, button, modifiers, clickCount);
         SimulateMouseUp(position, button, modifiers, clickCount);
     }
     /// <summary>Posts a mouse-down NSEvent through AppKit (window-content logical px; tests and self-tests).</summary>
-    public void SimulateMouseDown(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
+    internal void SimulateMouseDown(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
         => N.gpx_window_post_mouse(_native, Ev.MouseDown, (int)button, p.X, p.Y, NativeMods(m), clickCount);
     /// <summary>Posts a mouse-up NSEvent through AppKit (window-content logical px).</summary>
-    public void SimulateMouseUp(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
+    internal void SimulateMouseUp(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
         => N.gpx_window_post_mouse(_native, Ev.MouseUp, (int)button, p.X, p.Y, NativeMods(m), clickCount);
     /// <summary>Mouse move (pressedButton null) or drag.</summary>
-    public void SimulateMouseMove(Point p, MouseButton? pressedButton = null, Modifiers m = default)
+    internal void SimulateMouseMove(Point p, MouseButton? pressedButton = null, Modifiers m = default)
         => N.gpx_window_post_mouse(_native, Ev.MouseMove, pressedButton is { } b ? (int)b : -1, p.X, p.Y, NativeMods(m), 0);
     /// <summary>Posts a mouse-exited event for the content view.</summary>
-    public void SimulateMouseExit(Point p) => N.gpx_window_post_mouse(_native, Ev.MouseExit, -1, p.X, p.Y, 0, 0);
+    internal void SimulateMouseExit(Point p) => N.gpx_window_post_mouse(_native, Ev.MouseExit, -1, p.X, p.Y, 0, 0);
     /// <summary>Scroll wheel event built from a CGEvent (precise = pixel deltas with phases, else line deltas).</summary>
-    public void SimulateScroll(Point p, Point delta, bool precise = true, TouchPhase phase = TouchPhase.Moved, Modifiers m = default)
+    internal void SimulateScroll(Point p, Point delta, bool precise = true, TouchPhase phase = TouchPhase.Moved, Modifiers m = default)
         => N.gpx_window_post_scroll(_native, p.X, p.Y, delta.X, delta.Y, precise ? 1 : 0, phase == TouchPhase.Started ? 0 : phase == TouchPhase.Ended ? 2 : 1, NativeMods(m));
 
     /// <summary>Calls the view's NSTextInputClient insertText:replacementRange: (what an input method does on commit).</summary>
-    public void SimulateImeInsert(string text, Utf16Range? replacementRange = null)
+    internal void SimulateImeInsert(string text, Utf16Range? replacementRange = null)
     {
         var r = replacementRange ?? default;
         fixed (char* t = text) N.gpx_window_ime_insert_text(_native, t, text.Length, replacementRange is null ? 0 : 1, new GpxRange(r.Start, r.End));
     }
 
     /// <summary>Calls setMarkedText:selectedRange:replacementRange: (composition in progress).</summary>
-    public void SimulateImeSetMarkedText(string text, Utf16Range selectedRange, Utf16Range? replacementRange = null)
+    internal void SimulateImeSetMarkedText(string text, Utf16Range selectedRange, Utf16Range? replacementRange = null)
     {
         var r = replacementRange ?? default;
         fixed (char* t = text)
@@ -642,7 +642,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     /// <summary>Calls unmarkText (composition committed as-is).</summary>
-    public void SimulateImeUnmark() => N.gpx_window_ime_unmark(_native);
+    internal void SimulateImeUnmark() => N.gpx_window_ime_unmark(_native);
 
     /// <summary>firstRectForCharacterRange:actualRange: in screen coordinates (where the IME candidate window goes).</summary>
     public Bounds? ImeFirstRect(Utf16Range range)

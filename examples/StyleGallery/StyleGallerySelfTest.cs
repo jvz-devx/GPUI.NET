@@ -1,6 +1,7 @@
 using Gpx;
 using Gpx.Examples;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Styling;
 
 namespace StyleGalleryExample;

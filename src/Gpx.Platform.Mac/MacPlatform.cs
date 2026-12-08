@@ -280,6 +280,9 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <summary>M3: re-evaluates secure event input (see MacSecureEventInput) after a window's key status or focused input changed.</summary>
     internal void UpdateSecureEventInput() => MacSecureEventInput.Update(_windows);
 
+    /// <summary>Processes pending AppKit events without waiting for new input.</summary>
+    public void PumpEvents() => PumpEvents(0);
+
     /// <summary>Processes AppKit events for up to <paramref name="seconds"/> without entering Run (tests/tools).</summary>
     public int PumpEvents(double seconds) => _pumpNative(seconds);
 

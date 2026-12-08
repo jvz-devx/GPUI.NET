@@ -10,7 +10,7 @@ using System.Text;
 namespace Gpx.Platform.Linux.DBus;
 
 /// <summary>One entry of a D-Bus server address ("unix:path=/run/user/1000/bus").</summary>
-public sealed record DBusAddressEntry(string Transport, IReadOnlyDictionary<string, string> Keys)
+internal sealed record DBusAddressEntry(string Transport, IReadOnlyDictionary<string, string> Keys)
 {
     /// <summary>Parses a server address: entries separated by ';', "transport:key=value,key=value", values %-escaped.</summary>
     public static IReadOnlyList<DBusAddressEntry> Parse(string address)
@@ -54,7 +54,7 @@ public sealed record DBusAddressEntry(string Transport, IReadOnlyDictionary<stri
 }
 
 /// <summary>A match rule (Message Bus Specification "Match Rules"), used both for AddMatch on the bus and for local dispatch.</summary>
-public sealed record DBusMatchRule
+internal sealed record DBusMatchRule
 {
     /// <summary>Message type ("signal" by default).</summary>
     public string? Type { get; init; } = "signal";
@@ -107,12 +107,12 @@ public sealed record DBusMatchRule
 }
 
 /// <summary>Authentication failed (the server rejected EXTERNAL, or the conversation broke off).</summary>
-public sealed class DBusAuthException(string message) : Exception(message);
+internal sealed class DBusAuthException(string message) : Exception(message);
 
 /// <summary>A connection to a message bus (or a peer). Thread-safe. Replies complete on the reader thread; signal handlers, exported
 /// object handlers and the Closed event run through the post function given at creation (e.g. the UI dispatcher), inline on the
 /// reader thread when none was given.</summary>
-public sealed class DBusConnection : IDisposable
+internal sealed class DBusConnection : IDisposable
 {
     /// <summary>Default method call timeout (the reference implementation's default, 25 s).</summary>
     public static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(25);

@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Testing;
 using WorkbenchExample;
 
 namespace KitGalleryExample;
@@ -32,9 +33,7 @@ sealed class WindowsDriver(WindowsWindow window) : IKitDriver
                 { Length: 1 } c => char.ToUpperInvariant(c[0]),
                 _ => throw new ArgumentOutOfRangeException(nameof(keys), k.Key, "Unsupported gallery key")
             };
-            window.SimulatedModifiers = k.Modifiers;
-            try { window.SimulateVirtualKey(vk); }
-            finally { window.SimulatedModifiers = null; }
+            window.SimulateVirtualKey(vk, modifiers: k.Modifiers);
         }
     }
     public async Task<NativeA11ySnapshot?> NativeAccessibility(TimeSpan timeout)

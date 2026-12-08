@@ -277,7 +277,7 @@ public sealed unsafe partial class MacWindow
     }
 
     /// <summary>Posts NSWindowDidChangeOcclusionStateNotification for this window (tests).</summary>
-    public void SimulateOcclusionChange() { if (!_closed && _native != 0) N.gpx_window_post_occlusion_change(_native); }
+    internal void SimulateOcclusionChange() { if (!_closed && _native != 0) N.gpx_window_post_occlusion_change(_native); }
 
     /// <summary>Opens the system character palette (PARITY 2.11; upstream show_character_palette). The chosen character arrives
     /// through NSTextInputClient insertText:. <see cref="MacPlatform.CharacterPaletteHandler"/> intercepts it (tests).</summary>
@@ -292,7 +292,7 @@ public sealed unsafe partial class MacWindow
     /// <summary>Runs the NSDraggingDestination handler path for one drop phase (tests; no real drag). For Entered, the paths go
     /// through a private named pasteboard as file URLs and are read back the way draggingEntered: reads them. Returns the handled
     /// flag the view would give AppKit (performDragOperation: returns it for Submit).</summary>
-    public bool SimulateFileDrop(FileDropPhase phase, Point position, IReadOnlyList<string>? paths = null, string? pasteboardName = null)
+    internal bool SimulateFileDrop(FileDropPhase phase, Point position, IReadOnlyList<string>? paths = null, string? pasteboardName = null)
     {
         var joined = paths is null ? "" : string.Join('\0', paths);
         var pb = pasteboardName ?? "";
@@ -302,11 +302,11 @@ public sealed unsafe partial class MacWindow
     }
 
     /// <summary>Runs the pressureChangeWithEvent: handler path (tests). Stage 0..2.</summary>
-    public bool SimulatePressure(Point position, float pressure, int stage, Modifiers modifiers = default)
+    internal bool SimulatePressure(Point position, float pressure, int stage, Modifiers modifiers = default)
         => N.gpx_window_simulate_gesture(_native, Ev.Pressure, position.X, position.Y, pressure, stage, NativeMods(modifiers)) != 0;
 
     /// <summary>Runs the magnifyWithEvent: handler path (tests). nsEventPhase = NSEventPhase bits (1 began, 4 changed, 8 ended, 16 cancelled).</summary>
-    public bool SimulateMagnify(Point position, float magnification, int nsEventPhase, Modifiers modifiers = default)
+    internal bool SimulateMagnify(Point position, float magnification, int nsEventPhase, Modifiers modifiers = default)
         => N.gpx_window_simulate_gesture(_native, Ev.Magnify, position.X, position.Y, magnification, nsEventPhase, NativeMods(modifiers)) != 0;
 
     /// <summary>Moves the window frame's top-left to a screen point (top-left of the primary display, y down). OnMoved follows

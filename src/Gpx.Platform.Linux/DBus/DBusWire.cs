@@ -10,7 +10,7 @@ using System.Text;
 namespace Gpx.Platform.Linux.DBus;
 
 /// <summary>Signature helpers: alignment, splitting into single complete types, validation.</summary>
-public static class DBusSignature
+internal static class DBusSignature
 {
     /// <summary>Maximum signature length (spec: 255 bytes).</summary>
     public const int MaxLength = 255;
@@ -88,7 +88,7 @@ public static class DBusSignature
 
 /// <summary>Little-endian D-Bus marshaller. Alignment is relative to the start of the buffer, so a body is written into its own writer
 /// (a message body always starts on an 8-byte boundary).</summary>
-public sealed class DBusWriter
+internal sealed class DBusWriter
 {
     /// <summary>Largest array payload the spec allows (64 MiB).</summary>
     public const int MaxArrayLength = 64 * 1024 * 1024;
@@ -271,7 +271,7 @@ public sealed class DBusWriter
 /// <summary>D-Bus unmarshaller for either byte order. CLR types produced: y byte, b bool, n short, q ushort, i int, u/h uint, x long,
 /// t ulong, d double, s string, o ObjectPath, g Signature, v DBusVariant, ay byte[], a{..} Dictionary&lt;object, object&gt; (key order
 /// kept), other arrays object[], structs object[].</summary>
-public sealed class DBusReader
+internal sealed class DBusReader
 {
     readonly byte[] _data;
     readonly int _end;

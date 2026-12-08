@@ -2,6 +2,7 @@ using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Examples;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 
 namespace KitGalleryExample;
 
