@@ -1,4 +1,4 @@
-// D-Bus message framing (lane L1), from the D-Bus specification "Message Format": 12 fixed header bytes, the header field array
+// D-Bus message framing, from the D-Bus specification "Message Format": 12 fixed header bytes, the header field array
 // a(yv), padding to 8, the body. Encoding is always little-endian; decoding accepts both byte orders (the bus forwards messages in
 // the sender's byte order).
 using System.Buffers.Binary;

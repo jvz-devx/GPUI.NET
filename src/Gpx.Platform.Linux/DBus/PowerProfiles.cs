@@ -1,4 +1,4 @@
-// System power mode from power-profiles-daemon (lane L4, N1). Behaviour follows upstream gpui_linux power.rs monitor_power_mode @7c643f45:
+// System power mode from power-profiles-daemon. Behaviour follows upstream gpui_linux power.rs monitor_power_mode @7c643f45:
 // both bus names are watched (org.freedesktop.UPower.PowerProfiles, the name since daemon 0.20, preferred; net.hadess.PowerProfiles for
 // older daemons); the watch is set up before the first read; every PropertiesChanged on either object and every owner change of either
 // name re-reads ActiveProfile without a property cache, first answer wins; the mode is reported when it differs from the last report

@@ -1,4 +1,4 @@
-// D-Bus wire format (lane L1): signatures, marshalling and unmarshalling of every basic and container type, written from the
+// D-Bus wire format: signatures, marshalling and unmarshalling of every basic and container type, written from the
 // D-Bus specification ("Type System", "Marshaling (Wire Format)"). Values are plain CLR objects so no reflection is needed
 // (AOT/trim-safe): see DBusReader for the CLR type of each D-Bus type.
 using System.Buffers.Binary;

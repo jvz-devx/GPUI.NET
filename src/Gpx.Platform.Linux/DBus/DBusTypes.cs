@@ -1,4 +1,4 @@
-// D-Bus core types (lane L1). Written from the D-Bus specification (dbus.freedesktop.org/doc/dbus-specification.html, "Type System",
+// D-Bus core types. Written from the D-Bus specification (dbus.freedesktop.org/doc/dbus-specification.html, "Type System",
 // "Message Protocol"); no code from any D-Bus library. Pure managed code: runs on every OS, so the wire format is tested on macOS too.
 namespace Gpx.Platform.Linux.DBus;
 

@@ -1,4 +1,4 @@
-// xdg-desktop-portal clients (lane L1): FileChooser (OpenFile/SaveFile with the Request/Response handle flow) and Settings
+// xdg-desktop-portal clients: FileChooser (OpenFile/SaveFile with the Request/Response handle flow) and Settings
 // (org.freedesktop.appearance color-scheme + SettingChanged). Behaviour follows upstream gpui_linux (platform.rs prompt_for_paths /
 // prompt_for_new_path, xdg_desktop_portal.rs) and the portal documentation (flatpak.github.io/xdg-desktop-portal); upstream uses
 // the ashpd crate, this is an original implementation over Gpx's own D-Bus client. Pure managed code (tested on macOS against a

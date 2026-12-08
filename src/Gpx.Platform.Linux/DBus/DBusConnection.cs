@@ -1,4 +1,4 @@
-// D-Bus client connection (lane L1): address parsing, SASL EXTERNAL authentication, Hello, method calls with timeouts, signals with
+// D-Bus client connection: address parsing, SASL EXTERNAL authentication, Hello, method calls with timeouts, signals with
 // match rules, and exported objects (method-call handlers, for later AT-SPI/IBus use). Written from the D-Bus specification
 // ("Server Addresses", "Authentication Protocol", "Message Bus Specification"). Dependency-free: a Stream over a Unix socket
 // (System.Net.Sockets, AOT-safe), one background reader thread, no reflection.
@@ -121,7 +121,7 @@ internal sealed class DBusConnection : IDisposable
     readonly Action<Action> _post;
     readonly object _writeLock = new();
     readonly ConcurrentDictionary<uint, TaskCompletionSource<DBusMessage>> _pending = new();
-    readonly ConcurrentDictionary<uint, Action<DBusMessage>> _callbacks = new(); // lane L3 IME hook (CallWithCallback)
+    readonly ConcurrentDictionary<uint, Action<DBusMessage>> _callbacks = new();
     readonly List<Subscription> _subscriptions = [];
     readonly ConcurrentDictionary<string, Func<DBusMessage, DBusMessage?>> _objects = new();
     readonly ConcurrentDictionary<string, Func<DBusMessage, DBusMessage?>> _objectTrees = new(); // L2 (AT-SPI): RegisterObjectTree
@@ -337,7 +337,7 @@ internal sealed class DBusConnection : IDisposable
         catch (AggregateException e) when (e.InnerException is not null) { throw e.InnerException; }
     }
 
-    /// <summary>Lane L3 IME hook. Calls a method and hands the reply (or error) to onReply through the post function, in wire order with
+    /// <summary>Calls a method and hands the reply (or error) to onReply through the post function, in wire order with
     /// signals: a signal the peer sent before the reply is handled before onReply (CallAsync completes on the thread pool instead). On
     /// timeout or a closed connection onReply gets a synthetic error message (ErrorName Timeout / Disconnected).</summary>
     public void CallWithCallback(DBusMessage call, Action<DBusMessage> onReply, TimeSpan? timeout = null)
@@ -490,7 +490,7 @@ internal sealed class DBusConnection : IDisposable
             case DBusMessageType.MethodReturn:
             case DBusMessageType.Error:
                 if (m.ReplySerial is { } rs && _pending.TryRemove(rs, out var tcs)) tcs.TrySetResult(m);
-                else if (m.ReplySerial is { } rs2 && _callbacks.TryRemove(rs2, out var cb)) _post(() => cb(m)); // lane L3 IME hook
+                else if (m.ReplySerial is { } rs2 && _callbacks.TryRemove(rs2, out var cb)) _post(() => cb(m));
                 break;
             case DBusMessageType.Signal:
             {
@@ -537,7 +537,7 @@ internal sealed class DBusConnection : IDisposable
         var err = new DBusErrorException(DBusNames.ErrorDisconnected, "the D-Bus connection closed" + (reason is null ? "" : ": " + reason.Message));
         foreach (var key in _pending.Keys.ToArray())
             if (_pending.TryRemove(key, out var t)) t.TrySetException(err);
-        foreach (var key in _callbacks.Keys.ToArray()) // lane L3 IME hook
+        foreach (var key in _callbacks.Keys.ToArray())
             if (_callbacks.TryRemove(key, out var cb))
             {
                 var e = new DBusMessage { Type = DBusMessageType.Error, ErrorName = DBusNames.ErrorDisconnected, ReplySerial = key };
