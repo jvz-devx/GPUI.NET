@@ -254,7 +254,7 @@ static unsafe class WindowTests
                 h.Window.SendMessage(0x0111, 1, 0); // WM_COMMAND id 1 = first item ever registered in this process
                 Assert.True(got is TestAction, "action " + got);
             }
-            finally { P.SetMenus([]); } // lane W3: a menu bar left behind shrank later windows' client areas (system/fullscreen in full runs)
+            finally { P.SetMenus([]); } // A menu bar left behind shrank later windows' client areas (system/fullscreen in full runs)
         });
 
         W(t, "menus/validation: WM_INITMENUPOPUP greys out items whose action has no handler", () =>

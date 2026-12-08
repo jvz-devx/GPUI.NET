@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tests of Gpx.Testing itself (lane T): actionability waits, strict-mode diagnostics, expectations, deterministic artifacts,
+  <!-- Tests of Gpx.Testing itself: actionability waits, strict-mode diagnostics, expectations, deterministic artifacts,
        secure-field redaction, headless/real-window boundaries. Headless only: nothing here opens a real window. Runs under ./gx test. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

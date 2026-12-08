@@ -5,7 +5,7 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// agent W's wgpu renderer driven from the Windows platform: adapter/backend report (DX12 expected on Windows), offscreen pixel
+/// The wgpu renderer driven from the Windows platform: adapter/backend report (DX12 expected on Windows), offscreen pixel
 /// readback, and the HWND surface path (WindowsWindow.Surface = (Win32Hwnd, hwnd, hinstance)) with a hidden window.
 /// The offscreen pixel test also runs on macOS (Metal) when the dylib is present, which checks the test itself.
 /// </summary>

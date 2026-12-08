@@ -5,7 +5,7 @@ using static Gpx.Wgpu.Tests.H;
 namespace Gpx.Wgpu.Tests;
 
 /// <summary>
-/// Same scene through agent A's Metal OffscreenRenderer (baseline lane) and through wgpu, compared pixel by pixel.
+/// Same scene through the Metal OffscreenRenderer (baseline) and through wgpu, compared pixel by pixel.
 /// Tolerance (stated in docs/WGPU.md): per pixel, max channel difference ≤ 3 for ≥ 99.5% of pixels, and mean absolute channel
 /// difference ≤ 0.5. Sprite scenes are built twice (once per atlas) so each lane samples its own atlas textures.
 /// </summary>

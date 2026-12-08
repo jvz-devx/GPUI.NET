@@ -433,7 +433,7 @@ static class X11ExtTests
         t.Test("state follows _NET_WM_STATE / WM_STATE written by a window manager (simulated by another client)", () =>
         {
             // The test plays the window manager from a second client. Under a real window manager (e.g. mutter on XWayland) that WM owns
-            // _NET_WM_STATE and rewrites it when it manages the window, so the simulation races it (LX2, coord/issues/LX2-root-wm-state-real-wm.md).
+            // _NET_WM_STATE and rewrites it when it manages the window, so the simulation races it.
             // Real-WM state tracking is the separate "real window manager applies…" check; here only the no-WM case is asserted.
             if (WindowManagerRunning(P)) { Report.Add("wm.state_simulation", "not applicable: a real window manager owns _NET_WM_STATE"); return; }
             using var wm = new LinuxPlatform();

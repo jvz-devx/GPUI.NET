@@ -328,7 +328,7 @@ static class SystemTests
             a.Window.RestoreNativeWindowState("garbage"u8);
             Assert.Equal(new Bounds(10, 10, 300, 200), a.Window.ScreenBounds, "invalid state is ignored");
         });
-        // ---- lane M2: SS6 clipboard parity, power/thermal state, frame-interval policy (headless simulation of the platform side)
+        // ---- Clipboard parity, power/thermal state, frame-interval policy (headless simulation of the platform side)
         t.Test("clipboard: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)", () =>
         {
             Assert.Equal("a", ClipboardItem.FromString("a").Text);

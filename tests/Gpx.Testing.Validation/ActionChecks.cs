@@ -36,8 +36,7 @@ static class ActionChecks
             Assert.Equal(0, b.P.Count("click ok"), "Press(\"x\") fired the button's click handler while focusing it");
         });
 
-        // Corrected by lane C3 (was: "... and is listed in replayNotes"). The input recording now has a focus event (format version 2),
-        // so a Focus() step is recorded and replayable instead of a replay note. Reason: coord/issues/C3-root-tv-focus-recorded.md.
+        // Focus() produces a replayable focus event, not a replay note.
         t.Test("Focus() uses the accessibility Focus action (no click side effect) and is recorded as a focus event, not a replay note", () =>
         {
             using var b = Bench.Open("focus-no-click", (p, w, c) => El.Root(p).Child(FocusButton(p, c, "ok", "OK", 20, 20)));
@@ -77,8 +76,7 @@ static class ActionChecks
                 .Child(El.Box("veil", 0, 0, 300, 60).Occlude()), init: (p, w, c) => El.Input(p, c, "n", "Name"));
             b.Ui.GetByLabel("Name").Fill("typed under a veil");
             Assert.Equal("typed under a veil", El.Text(b, "n"));
-            // Corrected by lane C3 (was: NotRecordedSteps.Count > 0, "the non-input focus is listed for replay"): the focus step is now a
-            // recorded focus event that replays (coord/issues/C3-root-tv-focus-recorded.md).
+            // Focus is replayed from its recorded event.
             Assert.Equal(0, b.Ui.NotRecordedSteps.Count, string.Join("; ", b.Ui.NotRecordedSteps));
             Assert.True(b.Ui.Recording()!.Events.Any(e => e.Kind == RecordedKind.Focus), "the non-input focus is recorded as a focus event");
         });

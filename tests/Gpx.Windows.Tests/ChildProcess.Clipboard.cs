@@ -7,7 +7,7 @@ using Gpx.Platform.Windows.Interop;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// Child scenario "clipboard-isolated" (lane W4, G11): the real Win32 clipboard, proven without touching the user's. The clipboard
+/// Child scenario "clipboard-isolated": the real Win32 clipboard, proven without touching the user's. The clipboard
 /// belongs to a window station, so the child creates its own (GpxClipboardTest-&lt;pid&gt;, CWF_CREATE_ONLY), makes it the process window
 /// station, creates a desktop in it and runs a fresh UI thread on that desktop. Only after reading back the station name does it turn
 /// the private clipboard off (GPX_PASTEBOARD_NAME) and write the real clipboard. Any isolation failure exits before a clipboard call.

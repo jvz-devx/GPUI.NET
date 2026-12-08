@@ -6,7 +6,7 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// System integration members of the Win32 platform/window (agent A's PARITY 3.x contract): displays, screen position,
+/// System integration members of the Win32 platform/window: displays, screen position,
 /// fullscreen, appearance, keyboard layout. Hidden windows, read-only system queries; nothing here opens a browser or Explorer
 /// (OpenUrl/RevealPath are not run: they would launch other apps on the test machine).
 /// </summary>
@@ -137,7 +137,7 @@ static unsafe class SystemTests
                 int dl = wr.left - info.rcWork.left, dr = info.rcWork.right - wr.right, dt = wr.top - info.rcWork.top, db = info.rcWork.bottom - wr.bottom;
                 var work = info.rcWork;
                 Console.WriteLine($"   work area {work.right - work.left}x{work.bottom - work.top}; default content {centered.ContentSize}; centered frame margins l={dl} r={dr} t={dt} b={db}");
-                // Work-area aware (lane W3): the default size (1024x700) shrinks so the whole frame fits a small work area (a Windows test VM: 640x432).
+                // Work-area aware: the default size (1024x700) shrinks so the whole frame fits a small work area (a Windows test VM: 640x432).
                 Assert.True(dl >= 0 && dr >= 0 && dt >= 0 && db >= 0, "the default frame fits inside the work area");
                 Assert.True(Math.Abs(dl - dr) <= 1 && Math.Abs(dt - db) <= 1, "frame centered in the work area");
                 bool roomy = work.right - work.left >= 1100 * centered.ScaleFactor && work.bottom - work.top >= 800 * centered.ScaleFactor;

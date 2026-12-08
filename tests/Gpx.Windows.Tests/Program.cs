@@ -7,7 +7,7 @@ using Gpx.Windows.Tests;
 static class Program
 {
     // [STAThread]: the UI thread must be STA for OLE drag and drop (OleInitialize fails with RPC_E_CHANGED_MODE on .NET's default
-    // MTA Main; lane W2, RESULTS-WINDOWS.md bug 4). Native AOT honours the attribute on Main too.
+    // MTA Main). Native AOT honours the attribute on Main too.
     [STAThread]
     static int Main(string[] args)
     {
@@ -22,7 +22,7 @@ static class Program
 
         // Extra args (stripped before the TestKit runner):
         //   --env-json <file>   writes the environment facts (OS build, arch, runtime, aot/jit mode, session kind)
-        //   --evidence <file>   writes one self-contained result file in F's format (coord/issues/F-windows-evidence.md): environment,
+        //   --evidence <file>   writes one self-contained result file: environment,
         //                       build provenance, wgpu adapter, utc, exact command line, exit code, counts, per-test results, full log.
         //                       The file is produced on the machine that ran the tests, by the tests themselves.
         var rest = new List<string>();
@@ -40,7 +40,7 @@ static class Program
         }
         // Every test uses the process-private clipboard: nothing here may write the real Windows clipboard.
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"))) Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", "gpx-windows-tests");
-        // agent W's wgpu renderer is the GPU path on Windows (DX12). GPX_RENDERER=software keeps every window on the labelled CPU
+        // The wgpu renderer is the GPU path on Windows (DX12). GPX_RENDERER=software keeps every window on the labelled CPU
         // fallback, so the same suite can run once per renderer.
         Renderers.Register(new WgpuRendererFactory());
 

@@ -7,7 +7,7 @@ using Gpx.Testing;
 namespace Gpx.Linux.Tests;
 
 /// <summary>
-/// G8 X2 (lane L4): the executor on the real Linux dispatcher, no seeded scheduler (the Linux counterpart of Gpx.Render.Tests
+/// The executor on the real Linux dispatcher, no seeded scheduler (the Linux counterpart of Gpx.Render.Tests
 /// "dispatcher/" on macOS). Upstream gpui_linux dispatcher.rs @7c643f45: main-thread work goes through a queue that wakes the event loop
 /// (calloop ping; here an eventfd polled next to the X connection), background work runs on worker threads, timers fire from a timer
 /// thread onto the main loop. "dispatcher/" tests drive LinuxDispatcher directly (Linux, no X server needed); "executor/" tests run a Gpx

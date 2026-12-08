@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Style-system parity tests (Styled/StyleRefinement surface, layout matrix, scene snapshots, pixels, themes, state
-       precedence, text inheritance, layout-vs-paint invalidation). Owner: agent S. Headless platform + Metal and wgpu offscreen. -->
+       precedence, text inheritance, layout-vs-paint invalidation). Headless platform + Metal and wgpu offscreen. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>

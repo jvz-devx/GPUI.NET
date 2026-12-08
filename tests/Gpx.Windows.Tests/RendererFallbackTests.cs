@@ -179,7 +179,7 @@ static class RendererFallbackTests
         {
             W(t, "fallback: a forced preflight failure opens the window on software-gdi with the reason; the wgpu factory is never called", () =>
             {
-                // The window's own choice (Wgpu) must reach the preflight: a CPU GPX_RENDERER lane would win before it (lane W3).
+                // The window's own choice (Wgpu) must reach the preflight: a CPU GPX_RENDERER lane would win before it.
                 using var noOverride = Shared.WithoutRendererOverride();
                 var previous = Renderers.Find("wgpu");
                 var counting = new CountingFactory();

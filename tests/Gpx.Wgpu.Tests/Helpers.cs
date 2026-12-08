@@ -115,7 +115,7 @@ static class H
         return (max, sum / (double)a.Pixels.Length, over / (double)(a.Width * a.Height));
     }
 
-    /// <summary>Rasterizes a glyph with the real CoreText system (agent A) into the given atlas, as the core Window does.</summary>
+    /// <summary>Rasterizes a glyph with the real CoreText system into the given atlas, as the core Window does.</summary>
     public static (AtlasTile Tile, IntBounds Raster)? GlyphTile(IPlatformAtlas atlas, FontId font, GlyphId glyph, float size, float scale, bool emoji)
     {
         var p = new RenderGlyphParams(font, glyph, size, 0, 0, scale, emoji);

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Input tests: hit testing, focus/tab, actions/keymap, text input editing. Owner: agent C. -->
+  <!-- Input tests: hit testing, focus/tab, actions/keymap, text input editing. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>

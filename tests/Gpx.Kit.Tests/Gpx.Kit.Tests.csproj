@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gpx.Kit tests on the headless platform (behavior, focus, dismiss, theme, scene/pixel checks). Owner: agent K. -->
+  <!-- Gpx.Kit tests on the headless platform (behavior, focus, dismiss, theme, scene/pixel checks). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>

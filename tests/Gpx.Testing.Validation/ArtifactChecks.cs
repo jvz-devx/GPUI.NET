@@ -90,11 +90,7 @@ static class ArtifactChecks
             Assert.Equal(1, again.P.Count("click go"));
         });
 
-        // Corrected by lane T2 (was: "FINDING docs say artifacts default to ./ui-artifacts; with no ArtifactsDirectory a failure must
-        // still leave artifacts"). Root decision on TV-T-artifacts-default-dir-doc: code and docs must agree on the safer default,
-        // nothing written unless a directory is configured. The finding (docs promised ./ui-artifacts) is fixed in docs/TESTING.md;
-        // this checks the code side and that the failure says how to turn artifacts on. Built without Bench so GPX_TESTING_ARTIFACTS
-        // cannot set a directory. Reason recorded in coord/issues/T2-root-tv-test-corrections.md.
+        // Open the session directly so GPX_TESTING_ARTIFACTS cannot supply an artifact directory through the harness.
         t.Test("FINDING artifacts default: with no ArtifactsDirectory nothing is written and the failure says how to turn artifacts on", () =>
         {
             var cx = Gpx.Headless.TestAppContext.New(new Size(100, 100));

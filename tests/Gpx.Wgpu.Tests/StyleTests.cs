@@ -5,7 +5,7 @@ using static Gpx.Wgpu.Tests.H;
 
 namespace Gpx.Wgpu.Tests;
 
-/// <summary>W2: style primitives from coord/issues/B-style-7-8-12.md on the wgpu lane: InsetShadow (S #7), background kinds
+/// <summary>Style primitives rendered with wgpu: InsetShadow, background kinds
 /// PatternSlash / Checkerboard / LinearGradientOklab (S #8). Paths: PathTests.
 /// Expected values follow the headless reference (src/Gpx.Platform.Headless/SoftwareRaster.cs).</summary>
 static class StyleTests

@@ -330,7 +330,7 @@ static class ChromeTests
                 Assert.True(Wait(t5)!.IsCanceled, "closing the window cancels the prompt");
                 Assert.True(iw.Prompt(PromptLevel.Info, "x", null, ["Ok"]) is null, "closed window: null (in-window fallback)");
                 // NSAlert's sheet path asks AppKit to activate the app for every sheet; the no-activation modes drop those requests
-                // (lane M), so the user's frontmost app keeps focus even when a window closes with its sheet up.
+                // so the user's frontmost app keeps focus even when a window closes with its sheet up.
                 P.PumpEvents(0.1);
                 Assert.True(MacPlatform.ActivationCount == activations && MacFocusTests.Focus()["app_active"] == "0",
                     "native prompts did not activate the app: " + MacPlatform.DescribeFocus());

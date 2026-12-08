@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Linux backend tests (agent L). Portable tests (keysym/modifier/button mapping, scale parsing) run on every OS; Linux-only
+  <!-- Linux backend tests. Portable tests (keysym/modifier/button mapping, scale parsing) run on every OS; Linux-only
        tests (ABI offsets, fontconfig/FreeType text, X11 window + XTEST input via xdotool, clipboard, a full Gpx app, wgpu on
        Vulkan/lavapipe) report SKIP elsewhere. Run on a Linux headless host under Xvfb: scripts/linux/run-remote.sh (see docs/LINUX-BACKEND.md). -->
   <PropertyGroup>

@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- DX10 inspector tests on the headless platform (owner: agent E), plus M2 lane 2 (worker R): inspector x record/replay
-       integration, hot-reload hints, and one real Mac window for DX11.a (recording consent; needs Gpx.Platform.Mac). -->
+  <!-- Headless inspector, record/replay integration, hot-reload hints, and one macOS recording consent test. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>

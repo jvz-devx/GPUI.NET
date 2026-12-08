@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-// PARITY 2.5 grid (expected geometry hand-computed from Taffy/CSS grid semantics; same cases as S's coord/issues/S-B-style-model.md #6).
+// PARITY 2.5 grid (expected geometry hand-computed from Taffy/CSS grid semantics).
 static class GridTests
 {
     static List<Bounds> Lay(Func<Div> build, Size? viewport = null)

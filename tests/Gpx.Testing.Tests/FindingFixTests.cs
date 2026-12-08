@@ -4,8 +4,7 @@ using Gpx.DevTools;
 
 namespace Gpx.Testing.Tests;
 
-/// <summary>Lane T2: regression tests for the TV findings (coord/issues/TV-T-*.md) and the secure-field checks of the DevTools
-/// inspector and recorder. TV's own suite (tests/Gpx.Testing.Validation) holds the adversarial versions; these stay in ./gx test.</summary>
+/// <summary>Regression tests for UI testing behavior and secure fields in the DevTools inspector and recorder.</summary>
 static class FindingFixTests
 {
     static Div FocusButton(Host h, Context<Host> c, string id, string label, float x, float y)
@@ -201,7 +200,7 @@ static class FindingFixTests
             Assert.False(json.Contains("swordfish", StringComparison.Ordinal) || json.Contains("Zq9", StringComparison.Ordinal) || json.Contains("\"q\"", StringComparison.Ordinal), json);
         });
 
-        // Un-skipped by lane C3 (coord/issues/T2-root-core-recorder-secure.md): the core recorder redacts secure-field text itself.
+        // The core recorder redacts secure-field text itself.
         t.Test("recorder: IncludeText = true must still redact text typed into a secure field", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),

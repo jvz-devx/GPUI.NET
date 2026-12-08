@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Core tests: entities/contexts, layout, styling, elements, scene. Owner: agent B. -->
+  <!-- Core tests: entities/contexts, layout, styling, elements, scene. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>

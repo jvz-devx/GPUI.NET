@@ -1,4 +1,4 @@
-// Standalone harness only: the public accessibility record/enum shapes from agent C's src/Gpx/Interactivity/Accessibility.cs,
+// Standalone harness only: the public accessibility record/enum shapes from src/Gpx/Interactivity/Accessibility.cs,
 // which can't be compiled here (it extends Window/Interactivity). Keep in step with that file; the real project uses C's types.
 namespace Gpx;
 

@@ -17,7 +17,7 @@ for (int index = 0; index < args.Length; index++)
     if (envJson is not null) { Console.Error.WriteLine($"duplicate option {option}; nothing was run"); return 2; }
     envJson = args[index];
 }
-// agent W's wgpu renderer is the GPU-API path on Linux (Vulkan; on a Linux headless host the adapter is Mesa lavapipe = CPU). GPX_RENDERER=software
+// The wgpu renderer is the GPU-API path on Linux (Vulkan; on a Linux headless host the adapter is Mesa lavapipe = CPU). GPX_RENDERER=software
 // keeps every window on the labelled CPU fallback, so the same suite runs once per renderer.
 Renderers.Register(new WgpuRendererFactory());
 var env = Report.EnvironmentJson();
@@ -26,20 +26,20 @@ Console.WriteLine("env: " + env);
 Console.WriteLine("renderer override (GPX_RENDERER): " + (Renderers.EnvironmentOverride ?? "-"));
 int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     LinuxImagingTests.Register, PortableTests.Register, AbiTests.Register, TextTests.Register, BidiTests.Register, X11Tests.Register, X11ExtTests.Register, AppTests.Register, WgpuTests.Register,
-    DBusTests.Register, DesktopTests.Register, // lane L1
+    DBusTests.Register, DesktopTests.Register,
     ImeTests.Register, X11ComposeTests.Register, X11WindowKindTests.Register,
-    AtspiTests.Register, // lane L2 (AT-SPI)
-    PopupTests.Register, // lane C4 (G13)
-    SystemTests.Register, X2Tests.Register, DispatcherDeadlineTests.Register, DispatcherCloseTests.Register, // lane L4
+    AtspiTests.Register,
+    PopupTests.Register,
+    SystemTests.Register, X2Tests.Register, DispatcherDeadlineTests.Register, DispatcherCloseTests.Register,
     DispatcherSendTests.Register,
     X11RendererLifetimeTests.Register, LinuxRendererSelectionTests.Register,
-    WaylandCoreTests.Register, // lane WL1
-    WaylandWindowTests.Register, // lane WL2
+    WaylandCoreTests.Register,
+    WaylandWindowTests.Register,
     WaylandRendererContractTests.Register,
     WaylandRendererStartupTests.Register,
     LinuxWindowDiagnosticsTests.Register,
     LinuxBackendDispatchTests.Register,
-    WaylandInputTests.Register, // lane WL3
+    WaylandInputTests.Register,
     WaylandTextInputTests.Register,
     WaylandIntegrationTests.Register);
 if (code == 2) return code;

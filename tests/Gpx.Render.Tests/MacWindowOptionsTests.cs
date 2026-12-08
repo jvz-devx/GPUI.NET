@@ -4,7 +4,7 @@ using Gpx.Testing;
 namespace Gpx.Render.Tests;
 
 /// <summary>
-/// A3 for macOS (lane M2): every WindowOptions member is applied on a real background window and read back from NSWindow, or documented as
+/// On macOS, every WindowOptions member is applied on a real background window and read back from NSWindow, or documented as
 /// ignored (docs/WINDOW-CHROME.md, "WindowOptions audit"). Members already covered elsewhere are named there; this group covers the ones that
 /// had no background-window read-back: Title, Bounds, MinSize, Show, Focus, Resizable, Movable, BackgroundColor, Renderer, plus the ignored
 /// AppId / Decorations / Popup (non-AnchoredPopup) / frame intervals.

@@ -7,7 +7,7 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>A button that can be removed from the tree by a re-render (UIA node lifecycle tests, lane W1).</summary>
+/// <summary>A button that can be removed from the tree by a re-render (UIA node lifecycle tests).</summary>
 sealed class RemovableForm : IRender<RemovableForm>
 {
     public bool ShowExtra = true;
@@ -413,7 +413,7 @@ static unsafe class AccessibilityBoundaryTests
                 Assert.False(el.Alive, "element disconnected after the re-render");
                 Assert.Equal(disconnectedBefore + 1, f.A11y.ElementsDisconnected, "one element disconnected");
                 // Precise, not a global count: on an interactive desktop OS-side UIA clients (WM_GETOBJECT from ctfmon, explorer, …) may
-                // register elements for live nodes at any time (a Windows test VM console session, lane W3).
+                // register elements for live nodes at any time (a Windows test VM console session).
                 Assert.False(f.A11y.IsRegistered(el), "the removed element is no longer registered");
                 var leaked = f.A11y.RegisteredOutsideTree();
                 Assert.Equal(0, leaked.Count, "no registered element outside the served tree: " + string.Join(", ", leaked));

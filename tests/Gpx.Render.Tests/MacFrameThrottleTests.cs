@@ -6,7 +6,7 @@ using static Gpx.Ui;
 namespace Gpx.Render.Tests;
 
 /// <summary>
-/// Lane M3: the core frame throttle (lane C1, src/Gpx/Window/Window.FrameThrottle.cs; GPUI window.rs minimum_frame_interval / FramePacer
+/// The core frame throttle (src/Gpx/Window/Window.FrameThrottle.cs; GPUI window.rs minimum_frame_interval / FramePacer
 /// @7c643f45) measured on a real background NSWindow driven by its CADisplayLink. The window is never activated (no-activation mode), so it
 /// is inactive for the whole test. A view that requests the next frame from every render gives continuous demand; frames are counted over a
 /// fixed wall-clock window with Stopwatch timestamps taken in Render. Every test prints a "[m3-throttle]" line with the raw numbers; the

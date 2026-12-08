@@ -1,4 +1,4 @@
-// ABI table checked against native/wgpu/abi_probe.c output (agent W). Same struct/field list as the probe.
+// ABI table checked against native/wgpu/abi_probe.c output. Same struct/field list as the probe.
 // Offsets are computed with pointer arithmetic on a default instance (AOT-safe, no reflection).
 using System.Runtime.CompilerServices;
 using Gpx.Renderer.Wgpu.Native;

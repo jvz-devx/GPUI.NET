@@ -6,7 +6,7 @@ using Gpx.Testing;
 namespace Gpx.Render.Tests;
 
 /// <summary>
-/// X2 (lane M2, 1.0-blocking): the executor on the real macOS dispatcher, no seeded scheduler. Background work runs on real OS threads
+/// The executor on the real macOS dispatcher, no seeded scheduler. Background work runs on real OS threads
 /// off the main thread (several at once), awaits marshal results back to the main thread through the GCD main queue, releasing the
 /// owning entity cancels the task (pending continuation dropped, token cancelled, also seen by work still running on another thread),
 /// and timers fire on the real clock within bounds and in order. Measured values are printed so repeated runs leave evidence.

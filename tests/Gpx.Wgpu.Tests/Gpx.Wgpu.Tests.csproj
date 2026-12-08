@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- wgpu renderer tests (agent W): ABI layout vs a clang probe of the pinned headers, adapter info, offscreen pixel tests for
+  <!-- wgpu renderer tests: ABI layout vs a clang probe of the pinned headers, adapter info, offscreen pixel tests for
        every primitive, Metal-lane parity, atlas, resource cleanup cycles, real NSWindow through the wgpu surface.
        Run serially under the lock: GPX_AGENT=W scripts/locked.sh <dotnet> run -/-project tests/Gpx.Wgpu.Tests -->
   <PropertyGroup>

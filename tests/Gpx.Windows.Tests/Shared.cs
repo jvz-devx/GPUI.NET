@@ -11,7 +11,7 @@ static class Shared
     static Application? s_app;
     public static WindowsPlatform Platform => s_platform ??= new WindowsPlatform();
     /// <summary>The shared app keeps running when a test closes its last window: QuitMode.Explicit, as upstream's own platform tests do
-    /// (gpui_linux platform.rs tests use with_quit_mode(QuitMode::Explicit)); Default would quit on Windows (lane W2).</summary>
+    /// (gpui_linux platform.rs tests use with_quit_mode(QuitMode::Explicit)); Default would quit on Windows.</summary>
     public static Application Application => s_app ??= NewApp();
 
     static Application NewApp()
@@ -22,7 +22,7 @@ static class Shared
     }
 
     /// <summary>GPX_RENDERER when it forces a renderer other than wgpu (e.g. "software" in the CPU lane), else null. Tests that assert a
-    /// wgpu window skip under it with <see cref="ForcedRendererSkipReason"/> (lane W3; a Windows test VM software lanes).</summary>
+    /// wgpu window skip under it with <see cref="ForcedRendererSkipReason"/>.</summary>
     public static string? NonWgpuRendererForced =>
         Gpx.Renderers.EnvironmentOverride is { } o && o.ToLowerInvariant() is not ("auto" or "wgpu") ? o : null;
 

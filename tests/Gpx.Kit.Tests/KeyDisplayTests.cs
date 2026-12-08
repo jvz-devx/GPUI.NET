@@ -7,7 +7,7 @@ using static Gpx.Ui;
 namespace Gpx.ComponentKit.Tests;
 
 /// <summary>
-/// Per-OS shortcut display (lane K1; upstream: Keystroke display with an explicit OperatingSystem, crates/gpui/src/platform/keystroke.rs):
+/// Per-OS shortcut display (upstream: Keystroke display with an explicit OperatingSystem, crates/gpui/src/platform/keystroke.rs):
 /// macOS glyphs, Windows words matching the native Win32 menu text, Linux as upstream. Portable: every OS is rendered on any host
 /// through the explicit-OS overloads and the injectable <see cref="KeyDisplay.Os"/>.
 /// </summary>

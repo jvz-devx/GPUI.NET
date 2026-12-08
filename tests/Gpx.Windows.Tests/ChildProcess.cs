@@ -13,7 +13,7 @@ sealed class ChildView : IRender<ChildView>
 }
 
 /// <summary>
-/// Scenarios that need a process of their own (lane W2): the test exe starts itself again with <c>--gpx-child &lt;scenario&gt;</c>, so
+/// Scenarios that need a process of their own: the test exe starts itself again with <c>--gpx-child &lt;scenario&gt;</c>, so
 /// "the process exits" and "the UI thread's apartment" are observed for real instead of inside the shared test platform. The child
 /// prints "child: ..." lines on stdout; the parent asserts on them and on the exit code.
 /// </summary>

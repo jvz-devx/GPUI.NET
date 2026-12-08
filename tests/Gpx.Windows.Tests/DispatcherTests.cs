@@ -6,7 +6,7 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// X2 / G8 (lane W4): the executor on the real Win32 dispatcher, no seeded scheduler; the Windows counterpart of the Mac
+/// The executor on the real Win32 dispatcher, no seeded scheduler; the Windows counterpart of the Mac
 /// Render "dispatcher" group (tests/Gpx.Render.Tests/MacDispatcherTests.cs). Background work runs on real OS threads off the UI thread
 /// (several at once), awaits marshal back to the UI thread through WM_GPX_DISPATCH on the message-only window, releasing the owning
 /// entity cancels the task, timers fire on the real clock within bounds and in order, and a batch of cross-thread work posts one

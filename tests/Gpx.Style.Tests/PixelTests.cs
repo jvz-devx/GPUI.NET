@@ -7,7 +7,7 @@ namespace Gpx.StyleTests;
 
 /// <summary>
 /// Pixel checks of representative style combinations. Scenes come from the real frame loop (headless platform); they are
-/// rasterized by agent A's Metal offscreen renderer (real GPU pipelines) and by the headless SoftwareRaster (CPU
+/// rasterized by the Metal offscreen renderer (real GPU pipelines) and by the headless SoftwareRaster (CPU
 /// approximation, used only for flat fills/borders/clips). Clear color white, scale 1.
 /// </summary>
 static class PixelTests

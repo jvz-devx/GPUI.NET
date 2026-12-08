@@ -6,7 +6,7 @@ using static Gpx.Wgpu.Tests.H;
 namespace Gpx.Wgpu.Tests;
 
 /// <summary>
-/// Real NSWindow drawn by wgpu through the CAMetalLayer surface that agent A's MacWindow exposes (WindowOptions.Renderer = Wgpu).
+/// Real NSWindow drawn by wgpu through the CAMetalLayer surface that MacWindow exposes (WindowOptions.Renderer = Wgpu).
 /// Background windows (no activation), in-process readback of the presented swapchain texture — no OS permissions.
 /// </summary>
 static class WindowTests

@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-// PARITY 2.1.9: QuitMode × platform family (lane W2). Upstream (crates/gpui/src/app.rs, window removal):
+// PARITY 2.1.9: QuitMode × platform family. Upstream (crates/gpui/src/app.rs, window removal):
 //   Explicit => never, LastWindowClosed => always, Default => cfg!(not(target_os = "macos")).
 // The headless test platform keeps running under Default, as upstream's test platform ignores quit.
 static class QuitModeTests

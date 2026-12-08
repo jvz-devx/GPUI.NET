@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Gpx.Testing;
 
-/// <summary>Self-tests of the shared runner (lane TX1): the --results file is strict JSON whatever a test name or error message
+/// <summary>Self-tests of the shared runner: the --results file is strict JSON whatever a test name or error message
 /// holds (RFC 8259: every control character escaped), and <see cref="TestFiles"/> explains a missing file. Registered by
 /// Gpx.Testing.Tests.</summary>
 public static class TestKitSelfTests

@@ -5,7 +5,7 @@ namespace Gpx.Testing.Validation;
 
 public sealed record PingAction : IAction;
 
-/// <summary>View under test: the body is a delegate over a mutable state bag (TV's own harness, not lane T's Rig).</summary>
+/// <summary>View under test: the body is a delegate over a mutable state bag.</summary>
 sealed class Probe : IRender<Probe>
 {
     public Func<Probe, Window, Context<Probe>, IIntoElement> Body = (_, _, _) => Ui.Empty();

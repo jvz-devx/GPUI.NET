@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Windows backend tests (agent G). Portable tests (input mapping) run on every OS; Windows-only tests (DirectWrite, Win32
+  <!-- Windows backend tests. Portable tests (input mapping) run on every OS; Windows-only tests (DirectWrite, Win32
        window + synthetic input, CPU fallback readback) report SKIP elsewhere. On the VM: cross-published win-x64 from the Mac
        (scripts/windows/publish-tests.sh) — self-contained JIT, NOT Native AOT (see docs/WINDOWS-BACKEND.md). -->
   <PropertyGroup>
@@ -18,6 +18,6 @@
     <ProjectReference Include="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
   </ItemGroup>
-  <!-- agent W's wgpu-native assets (wgpu_native.dll for win-x64, libwgpu_native.dylib on the Mac); run native/wgpu/fetch.sh <rid>. -->
+  <!-- wgpu-native assets (wgpu_native.dll for win-x64, libwgpu_native.dylib on the Mac); run native/wgpu/fetch.sh <rid>. -->
   <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
 </Project>

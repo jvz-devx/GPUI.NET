@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-// Gpx extension (coord/issues/S-B-layout-cache.md): a full frame whose layout tree equals the previous frame's reuses the layout.
+// Layout reuse: a full frame whose layout tree equals the previous frame's reuses the layout.
 static class LayoutReuseTests
 {
     sealed class Themed : IRender<Themed>

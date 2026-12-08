@@ -45,9 +45,7 @@ static class ActionabilityChecks
             }
         });
 
-        // Corrected by lane T2 (was: "…checked after the attempt, so it can overshoot by up to one FrameStep", which asserted the 112 ms
-        // overshoot). Root decision on TV-T-timeout-overshoot: a wait may run 0 frames past its limit, so the last step is clamped and
-        // the last attempt lands exactly on Timeout. Reason recorded in coord/issues/T2-root-tv-test-corrections.md.
+        // Clamp the last step so the last attempt lands exactly at the timeout.
         t.Test("boundary: the virtual-time budget is exact: the last attempt lands on Timeout, never past it", () =>
         {
             // Timeout 100 ms, frames effectively unlimited: attempts at 0,16,…,96 (elapsed < 100: retry), then a 4 ms step to 100 (last).
