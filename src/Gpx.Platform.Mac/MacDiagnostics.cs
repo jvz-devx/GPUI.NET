@@ -66,7 +66,7 @@ public static unsafe class MacDiagnostics
     internal static long s_pendingDispatch;
     internal static long s_windowHandles;
 
-    /// <inheritdoc cref="CallbackDiagnostics.CallbackExceptionCount"/>
+    /// <summary>Number of callback exceptions reported process-wide, not just by the macOS backend.</summary>
     public static int CallbackExceptionCount => CallbackDiagnostics.CallbackExceptionCount;
     /// <inheritdoc cref="CallbackDiagnostics.OnCallbackException"/>
     public static Action<Exception>? OnCallbackException
@@ -74,7 +74,7 @@ public static unsafe class MacDiagnostics
         get => CallbackDiagnostics.OnCallbackException;
         set => CallbackDiagnostics.OnCallbackException = value;
     }
-    /// <inheritdoc cref="CallbackDiagnostics.LastCallbackException"/>
+    /// <summary>The most recent callback exception reported process-wide, or null if none has been reported.</summary>
     public static Exception? LastCallbackException => CallbackDiagnostics.LastCallbackException;
 
     internal static void ReportException(Exception e) => CallbackDiagnostics.Report("gpx-mac", "platform callback", e);
