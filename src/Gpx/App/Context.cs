@@ -195,12 +195,12 @@ public sealed class Context<T> : App where T : class
         return (w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c));
     }
 
-    /// <summary>Calls f when the app quits, while this entity is alive (GPUI: on_app_quit; synchronous in Gpx).</summary>
-    public void OnAppQuit(Action<T, App> f)
+    /// <summary>Calls f when the app quits. Entity release or subscription disposal cancels the callback.</summary>
+    public Subscription OnAppQuit(Action<T, App> f)
     {
         Core.CheckThread(nameof(OnAppQuit));
         var weak = _entity.Downgrade();
-        Core.QuitCallbacks.Add(app => { if (weak.Upgrade() is { } e) f(e.Read(app), app); });
+        return OnQuit(app => { if (weak.Upgrade() is { } e) f(e.Read(app), app); });
     }
 }
 

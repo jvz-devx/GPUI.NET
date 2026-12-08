@@ -125,8 +125,12 @@ public partial class App
 
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
     public void SetQuitMode(QuitMode mode) { Core.CheckThread(nameof(SetQuitMode)); Core.QuitMode = mode; }
-    /// <summary>Calls f after a window closed (GPUI: on_window_closed).</summary>
-    public void OnWindowClosed(Action<App, WindowId> f) { Core.CheckThread(nameof(OnWindowClosed)); Core.WindowClosedCallbacks.Add(f); }
+    /// <summary>Calls f after a window closed. Dispose the subscription to stop listening.</summary>
+    public Subscription OnWindowClosed(Action<App, WindowId> f)
+    {
+        Core.CheckThread(nameof(OnWindowClosed));
+        return Core.Quitting ? Core.InactiveSubscription : Core.AddListObserver(Core.WindowClosedCallbacks, (id, app) => f(app, (WindowId)id!), OwnerSlot);
+    }
     /// <summary>Handles of the open windows (GPUI: cx.windows()).</summary>
     public IReadOnlyList<AnyWindowHandle> WindowHandles => Core.Windows.Select(w => w.Handle).ToList();
     /// <summary>Removes every global (GPUI: clear_globals).</summary>
@@ -193,8 +197,12 @@ public partial class App
     /// <summary>Quits: OnQuit callbacks run, windows close, all entities are released (reverse creation order), then the
     /// platform run loop stops. A call inside an update queues quit until the update releases its entity leases.</summary>
     public void Quit() => Core.Quit();
-    /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
-    public void OnQuit(Action<App> f) { Core.CheckThread(nameof(OnQuit)); Core.QuitCallbacks.Add(f); }
+    /// <summary>Registers a callback run when the app quits, before entities are released. Dispose the subscription to cancel it.</summary>
+    public Subscription OnQuit(Action<App> f)
+    {
+        Core.CheckThread(nameof(OnQuit));
+        return Core.Quitting ? Core.InactiveSubscription : Core.AddListObserver(Core.QuitCallbacks, (_, app) => f(app), OwnerSlot);
+    }
     /// <summary>Brings the application to the front.</summary>
     public void Activate(bool ignoringOtherApps) { Core.CheckThread(nameof(Activate)); Core.Platform.Activate(ignoringOtherApps); }
     /// <summary>Hides the application.</summary>

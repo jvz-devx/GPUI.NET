@@ -53,5 +53,49 @@ static partial class Round6CoreTests
             Assert.True(secondRan);
             Assert.True(platform.DrawCount > presents);
         });
+        tests.Test("entity release drops the quit callback capture even with a retained token", () =>
+        {
+            using var test = TestAppContext.New();
+            var (entity, subscription, capture) = RegisterEntityQuit(test);
+            entity.Release(test.App);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.False(subscription.IsActive);
+            Assert.False(capture.IsAlive);
+            GC.KeepAlive(test);
+        });
+        tests.Test("quit and window-closed subscriptions can be disposed", () =>
+        {
+            using var test = TestAppContext.New();
+            var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            int quitCalls = 0, closeCalls = 0;
+            var quit = test.App.OnQuit(_ => quitCalls++);
+            var close = test.App.OnWindowClosed((_, _) => closeCalls++);
+            var liveQuit = test.App.OnQuit(_ => quitCalls += 10);
+            var liveClose = test.App.OnWindowClosed((_, _) => closeCalls += 10);
+
+            quit.Dispose();
+            close.Dispose();
+            window.Close();
+            test.App.Quit();
+            Assert.Equal(10, quitCalls);
+            Assert.Equal(10, closeCalls);
+            Assert.False(liveQuit.IsActive);
+            Assert.False(liveClose.IsActive);
+        });
     });
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (Entity<Counter>, Subscription, WeakReference) RegisterEntityQuit(TestAppContext test)
+    {
+        var capture = new object();
+        Subscription subscription = null!;
+        var entity = test.New<Counter>(context =>
+        {
+            subscription = context.OnAppQuit((_, _) => GC.KeepAlive(capture));
+            return new Counter();
+        });
+        return (entity, subscription, new WeakReference(capture));
+    }
 }

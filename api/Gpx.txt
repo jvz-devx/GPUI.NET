@@ -324,7 +324,9 @@ Gpx.App
   method public Gpx.Subscription ObserveNew<T>(System.Action<T, Gpx.Window, Gpx.Context<T>> f) where T : class
   method public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Action<U, Gpx.App> f) where U : class
   method public Gpx.Subscription OnPowerModeChange(System.Action<Gpx.App> f)
+  method public Gpx.Subscription OnQuit(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnThermalStateChange(System.Action<Gpx.App> f)
+  method public Gpx.Subscription OnWindowClosed(System.Action<Gpx.App, Gpx.WindowId> f)
   method public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> entity, System.Action<Gpx.Entity<U>, E, Gpx.App> f) where U : class, Gpx.IEventEmitter<E>
   method public Gpx.WindowHandle<V> OpenWindow<V>(Gpx.WindowOptions options, System.Func<Gpx.Window, Gpx.App, Gpx.Entity<V>> build) where V : class, Gpx.IRender<V>
   method public R UpdateGlobal<G, R>(System.Func<G, Gpx.App, R> f) where G : class
@@ -354,8 +356,6 @@ Gpx.App
   method public void Hide()
   method public void Notify(Gpx.EntityId id)
   method public void OnAction<A>(System.Action<A, Gpx.App> listener) where A : Gpx.IAction
-  method public void OnQuit(System.Action<Gpx.App> f)
-  method public void OnWindowClosed(System.Action<Gpx.App, Gpx.WindowId> f)
   method public void OpenUrl(string url)
   method public void OpenWithSystem(string path)
   method public void PreloadImage(Gpx.ImageSource source)
@@ -779,6 +779,7 @@ Gpx.Context<T>
   method public Gpx.Subscription ObserveWindowActivation(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.Context<T>> f)
   method public Gpx.Subscription ObserveWindowAppearance(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.Context<T>> f)
   method public Gpx.Subscription ObserveWindowBounds(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.Context<T>> f)
+  method public Gpx.Subscription OnAppQuit(System.Action<T, Gpx.App> f)
   method public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> emitter, System.Action<T, Gpx.Entity<U>, E, Gpx.Context<T>> f) where U : class, Gpx.IEventEmitter<E>
   method public Gpx.Subscription SubscribeIn<U, E>(Gpx.Entity<U> emitter, Gpx.Window window, System.Action<T, Gpx.Entity<U>, E, Gpx.Window, Gpx.Context<T>> f) where U : class, Gpx.IEventEmitter<E>
   method public Gpx.Subscription SubscribeSelf<E>(System.Action<T, E, Gpx.Context<T>> f)
@@ -787,7 +788,6 @@ Gpx.Context<T>
   method public System.Threading.Tasks.Task<R> Spawn<R>(System.Func<Gpx.WeakEntity<T>, Gpx.App, System.Threading.Tasks.Task<R>> f)
   method public void DeferIn(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.Context<T>> f)
   method public void Notify()
-  method public void OnAppQuit(System.Action<T, Gpx.App> f)
   method public void OnNextFrame(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.Context<T>> f)
   method public void OnRelease(System.Action<T, Gpx.App> f)
   method public void OnReleaseIn(Gpx.Window window, System.Action<T, Gpx.Window, Gpx.App> f)

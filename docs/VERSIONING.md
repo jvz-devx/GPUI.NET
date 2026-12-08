@@ -49,6 +49,14 @@ Compatible: new types; new non-abstract members on classes; new interface member
 (review: exhaustive `switch`es in consumer code); loosening constraints; widening accessibility. New overloads are compatible in binary
 but can make existing calls ambiguous (`null` arguments, lambdas): they are listed as additions and need a look in review.
 
+## Migration: lifecycle callbacks
+
+`App.OnQuit`, `App.OnWindowClosed`, and `Context<T>.OnAppQuit` now return `Subscription` instead of `void`.
+Rebuild consumers against the new assembly. Calls that ignore the return value still work. If you use one of these
+methods as a `void` delegate, wrap the call in a lambda that discards the result. Keep the returned subscription if
+you want to cancel the callback before shutdown, and dispose it on the UI thread. Registrations made through an entity
+context are also cancelled when that entity is released.
+
 ## The pre-stable guard: `api/<Assembly>.txt` + `packaging/api-check.sh`
 
 `api/` holds one checked-in text file per packaged assembly (Gpx, Gpx.Components, Gpx.Kit, Gpx.Platform.Headless, Gpx.Platform.Mac,

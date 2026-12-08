@@ -118,8 +118,8 @@ internal sealed class AppCore
     readonly Dictionary<Type, object> _globals = new();
     readonly Dictionary<Type, List<SubEntry>> _globalObservers = new();
     public readonly List<Window> Windows = new();
-    public readonly List<Action<App>> QuitCallbacks = new();
-    public readonly List<Action<App, WindowId>> WindowClosedCallbacks = new();
+    public readonly List<SubEntry> QuitCallbacks = new();
+    public readonly List<SubEntry> WindowClosedCallbacks = new();
     public QuitMode QuitMode = QuitMode.Default;
     /// <summary>Which platform family decides what <see cref="QuitMode.Default"/> means (set from the platform in the constructor;
     /// tests override it to check every family on one host).</summary>
@@ -679,11 +679,11 @@ internal sealed class AppCore
     public void OnWindowClosed(Window w)
     {
         if (Quitting) return;
-        var id = w.Id;
+        object id = w.Id;
         Defer(app =>
         {
             var errors = new CallbackErrors();
-            foreach (var cb in WindowClosedCallbacks.ToArray()) errors.Run(() => cb(app, id));
+            RunListObservers(WindowClosedCallbacks, id, ref errors);
             if (QuitPolicy.QuitsWhenLastWindowCloses(QuitMode, QuitPlatform) && Windows.Count == 0 && !Quitting) errors.Run(app.Quit);
             errors.ThrowPrimary();
         });
@@ -697,8 +697,9 @@ internal sealed class AppCore
         errors.Run(_shutdown.Cancel);
         errors.Run(() => Batch(() =>
         {
-            foreach (var cb in QuitCallbacks.ToArray()) errors.Run(() => cb(Root));
-            QuitCallbacks.Clear();
+            RunListObservers(QuitCallbacks, null, ref errors);
+            while (QuitCallbacks.Count > 0) QuitCallbacks[^1].Cancel();
+            while (WindowClosedCallbacks.Count > 0) WindowClosedCallbacks[^1].Cancel();
             foreach (var w in Windows.ToArray()) errors.Run(() => w.CloseInternal(fromPlatform: false));
             errors.Run(ReleaseAll);
         }));
