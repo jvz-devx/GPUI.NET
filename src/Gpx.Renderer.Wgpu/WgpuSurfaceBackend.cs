@@ -3,7 +3,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-// Lane WG1: the native-surface calls of WgpuRenderer behind one small seam, so the configure/acquire state machine can be tested
+// The native-surface calls of WgpuRenderer behind one small seam, so the configure/acquire state machine can be tested
 // with a fake surface (tests/Gpx.Wgpu.Tests/SurfaceGateTests.cs) and never reaches wgpuSurfaceConfigure in a state where wgpu-native
 // would panic. Pinned wgpu-native v29.0.1.1 (src/lib.rs, wgpuSurfaceConfigure → handle_error_fatal) turns every
 // ConfigureSurfaceError into a Rust panic inside an extern "C" function, which aborts the process; there is no error-returning

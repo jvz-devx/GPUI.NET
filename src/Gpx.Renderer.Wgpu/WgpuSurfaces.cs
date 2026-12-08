@@ -4,7 +4,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>
-/// DX13 surfaces on wgpu (agent W): one host-owned RGBA8Unorm texture per <see cref="SurfaceId"/>, created on the renderer's device,
+/// DX13 surfaces on wgpu: one host-owned RGBA8Unorm texture per <see cref="SurfaceId"/>, created on the renderer's device,
 /// with a bind group (texture + the shared linear sampler) that the surface pipeline samples. Two ways to fill it:
 /// CPU uploads through <see cref="ISurfaceHost.UploadSurface"/> (wgpuQueueWriteTexture; the texture is reused while the size is
 /// unchanged and recreated when it changes), or GPU producers through <see cref="WgpuRenderer.CreateSurfaceTarget"/>, which hands
