@@ -58,7 +58,7 @@ public static class TestKitSelfTests
         });
         foreach (string[] invalid in new string[][] { ["--filter", "missing"], ["--only"], ["--bogus"], ["--results", "--list"], ["--filter", ""], ["--filter", "missing", "--list"] })
         {
-            t.Test("invalid selection runs nothing: " + string.Join(" ", invalid), () =>
+            t.Test("invalid selection runs nothing: " + string.Join(" ", invalid.Select(arg => arg.Length == 0 ? "\"\"" : arg)), () =>
             {
                 int executed = 0;
                 using var diagnostic = new StringWriter();
@@ -79,6 +79,24 @@ public static class TestKitSelfTests
                 Assert.True(diagnostic.ToString().Contains(invalid[0]), diagnostic.ToString());
             });
         }
+        t.Test("duplicate grouped IDs fail before selection or execution", () =>
+        {
+            using var diagnostic = new StringWriter();
+            var previous = Console.Error;
+            int executed = 0;
+            int exit;
+            try
+            {
+                Console.SetError(diagnostic);
+                exit = TestRunner.Run("fixture", ["--filter", "unrelated"],
+                    registry => registry.Group("group", group => group.Test("shared", () => executed++)),
+                    registry => registry.Skip("group/shared", "unavailable"));
+            }
+            finally { Console.SetError(previous); }
+            Assert.Equal(2, exit);
+            Assert.Equal(0, executed);
+            Assert.True(diagnostic.ToString().Contains("duplicate test id 'group/shared'", StringComparison.Ordinal), diagnostic.ToString());
+        });
         t.Test("all selected tests skipped returns exit 4", () =>
         {
             using var output = new StringWriter();

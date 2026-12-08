@@ -363,12 +363,14 @@ internal static class DevLoop
                 summary = lines.LastOrDefault(line => line.StartsWith("== ", StringComparison.Ordinal))?.TrimEnd() ?? "";
                 if (required && rc != 0)
                 {
+                    if (rc == 2) Console.Error.Write(outcome.Stderr);
                     var failures = lines.Where(line => line.StartsWith("FAIL ", StringComparison.Ordinal)).Take(21).ToArray();
                     foreach (string failure in failures.Take(20)) Console.Error.WriteLine(failure.TrimEnd());
                     if (failures.Length > 20) Console.Error.WriteLine($"More failures in {log}.");
                 }
                 if (list) Console.Write(outcome.Output);
-                else Console.WriteLine(summary.Length > 0 ? summary : outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
+                else if (summary.Length > 0) Console.WriteLine(summary);
+                else if (!(required && rc == 2)) Console.WriteLine(outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                 if (rc == 0 && !list && !File.Exists(json)) rc = 1;
                 if (contract != null && rc is 0 or 1 or 3 or 4 && File.Exists(json))
                 {
@@ -403,7 +405,14 @@ internal static class DevLoop
         var requiredIds = required.ToHashSet(StringComparer.Ordinal);
         if (required.Length == 0 || requiredIds.Count != required.Length)
             throw new InvalidDataException($"{contract} must list distinct required test ids and cannot be empty.");
-        var tests = report.EnumerateArray().ToDictionary(test => test.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        var groups = report.EnumerateArray().GroupBy(test => test.GetProperty("name").GetString()!, StringComparer.Ordinal).ToArray();
+        var duplicates = groups.Where(group => group.Skip(1).Any()).ToArray();
+        if (duplicates.Length != 0)
+        {
+            foreach (var duplicate in duplicates) Console.Error.WriteLine($"{suite}: duplicate test id '{duplicate.Key}' in results");
+            return 1;
+        }
+        var tests = groups.ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
         var unlisted = tests.Where(test => !requiredIds.Contains(test.Key) &&
             (!allowUnlistedSkipped || test.Value.GetProperty("status").GetString() == "pass")).ToArray();
         var nonPassing = required.Where(id => !tests.TryGetValue(id, out var test) || test.GetProperty("status").GetString() != "pass").ToArray();

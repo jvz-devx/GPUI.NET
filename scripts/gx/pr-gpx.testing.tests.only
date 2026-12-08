@@ -74,8 +74,9 @@ testkit/Near rejects nonfinite operands and invalid tolerances
 testkit/TestFiles.Find names both places when a committed file is neither copied nor in the checkout
 testkit/all selected tests skipped returns exit 4
 testkit/async-void test cannot pass before a delayed assertion
+testkit/duplicate grouped IDs fail before selection or execution
 testkit/invalid selection runs nothing: --bogus
-testkit/invalid selection runs nothing: --filter 
+testkit/invalid selection runs nothing: --filter ""
 testkit/invalid selection runs nothing: --filter missing
 testkit/invalid selection runs nothing: --filter missing --list
 testkit/invalid selection runs nothing: --only

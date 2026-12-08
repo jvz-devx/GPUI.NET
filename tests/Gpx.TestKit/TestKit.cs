@@ -9,14 +9,24 @@ namespace Gpx.Testing;
 public sealed class TestRegistry
 {
     internal readonly List<(string Name, Action Body, string? Skip)> Tests = [];
+    readonly HashSet<string> _ids = new(StringComparer.Ordinal);
     string _prefix = "";
     public bool RecordFixture { get; internal init; }
     public void Group(string prefix, Action<TestRegistry> body) { var old = _prefix; _prefix = old + prefix + "/"; body(this); _prefix = old; }
     /// <summary>Registers a synchronous callback that runs on the runner thread. The runner rejects callbacks whose target
     /// methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.</summary>
-    public void Test(string name, Action body) => Tests.Add((_prefix + name, body, null));
-    public void Skip(string name, string reason) => Tests.Add((_prefix + name, () => { }, reason));
+    public void Test(string name, Action body) => Add(name, body, null);
+    public void Skip(string name, string reason) => Add(name, () => { }, reason);
+
+    void Add(string name, Action body, string? skip)
+    {
+        string id = _prefix + name;
+        if (!_ids.Add(id)) throw new DuplicateTestIdException(id);
+        Tests.Add((id, body, skip));
+    }
 }
+
+internal sealed class DuplicateTestIdException(string id) : Exception($"duplicate test id '{id}'");
 
 /// <summary>Skips the selected test when a runtime prerequisite is unavailable.</summary>
 public sealed class TestSkippedException(string reason) : Exception(reason);
@@ -52,7 +62,8 @@ public static class Assert
 }
 
 /// <summary>Runs registered suites. Args: --filter &lt;substring&gt;, --only &lt;allowlist file&gt;, --results &lt;file.json&gt;, --list.
-/// Exit code 0 on success, 1 for failed tests, 2 for invalid arguments or an unresolved allowlist, 3 for an empty selection.</summary>
+/// Exit code 0 on success, 1 for failed tests, 2 for invalid arguments, an unresolved allowlist or duplicate test IDs,
+/// 3 for an empty selection, 4 when all selected tests skip.</summary>
 public static class TestRunner
 {
     public static int Run(string suiteName, string[] args, params Action<TestRegistry>[] suites)
@@ -76,7 +87,15 @@ public static class TestRunner
         if (recordFixture && (filter is null || list || only is not null))
         { Console.Error.WriteLine("--record-fixture requires --filter and cannot be combined with --list or --only"); return 2; }
         var reg = new TestRegistry { RecordFixture = recordFixture };
-        foreach (var s in suites) s(reg);
+        try
+        {
+            foreach (var suite in suites) suite(reg);
+        }
+        catch (DuplicateTestIdException error)
+        {
+            Console.Error.WriteLine($"{suiteName}: {error.Message}; nothing was run");
+            return 2;
+        }
         HashSet<string>? allow = null;
         if (only is not null)
         {
