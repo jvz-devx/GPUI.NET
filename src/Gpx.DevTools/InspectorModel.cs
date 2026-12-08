@@ -1,4 +1,4 @@
-// DX10 inspector model (agent E): joins B's per-node frame data (InspectorNode, FrameReport) with C's input state
+// DX10 inspector model: joins B's per-node frame data (InspectorNode, FrameReport) with C's input state
 // (InputSnapshot, FocusPath) and S's token provenance into rows an overlay or a test can read. Pure functions, no UI.
 using System.Globalization;
 using Gpx.Styling;
@@ -102,7 +102,7 @@ public static class InspectorModel
         Add("element", "path", string.Join(" > ", anc.Skip(Math.Max(0, anc.Count - 5)).Select(Label).Append(Label(node))));
         Add("element", "index", $"{node.Index} depth {node.Depth} parent {node.Parent}");
 
-        // frame (agent B)
+        // Frame
         if (frame is not null)
         {
             Add("frame", "frame", $"#{frame.Frame}{(frame.PaintOnly ? " paint-only" : "")}");
@@ -134,7 +134,7 @@ public static class InspectorModel
         else Add("layout", "style", "not recorded for this element");
         Add("paint", "scene", $"primitives {node.SceneFirst}..{node.SceneFirst + node.SceneCount} ({node.SceneCount}, incl. children)");
 
-        // state (agent C)
+        // Input state
         var inp = InputFor(node, input);
         if (inp is null) Add("state", "input", node.Id is null ? "no element id: no input state recorded" : "no hitbox/listeners in the last frame");
         else
@@ -162,7 +162,7 @@ public static class InspectorModel
         if (focusPath is not null)
             Add("focus", "path", focusPath.Count == 0 ? "(none)" : string.Join(" > ", focusPath.Select(p => (p.Id?.Last.ToString() ?? "?") + (p.KeyContext is null ? "" : $" [{p.KeyContext}]"))));
 
-        // tokens (agent S)
+        // Style tokens
         if (!StyleProvenance.IsSupported) Add("tokens", "provenance", "not available (trimmed by feature switch)");
         else if (node.LayoutStyle is null || theme is null) Add("tokens", "provenance", "not available (no style or theme)");
         else

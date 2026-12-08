@@ -1,4 +1,4 @@
-// DX10 inspector (agent E): pick an element, highlight its bounds and clip, show its rows in a panel above the app.
+// DX10 inspector: pick an element, highlight its bounds and clip, show its rows in a panel above the app.
 // Installed per window; zero per-frame cost until activated (only an input interceptor is installed).
 // Hotkey cmd-alt-i: inactive -> active + pick mode; picking -> stop picking; active -> off. Escape: leave pick mode, then (with a
 // selection) off; with nothing picked or selected Escape belongs to the app. Every event the inspector consumes is consumed whole
