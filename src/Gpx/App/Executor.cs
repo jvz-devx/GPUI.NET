@@ -283,8 +283,18 @@ public sealed class BackgroundExecutor
         var token = SpawnScope.CurrentToken(_dispatcher);
         if (token.IsCancellationRequested) return Task.FromCanceled(token);
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _dispatcher.DispatchAfter(delay, () => tcs.TrySetResult());
-        return tcs.Task.WaitAsync(token);
+        var registration = token.UnsafeRegister(static (state, cancelled) => ((TaskCompletionSource)state!).TrySetCanceled(cancelled), tcs);
+        try
+        {
+            _dispatcher.DispatchAfter(delay, () =>
+            {
+                registration.Unregister();
+                if (token.IsCancellationRequested) tcs.TrySetCanceled(token);
+                else tcs.TrySetResult();
+            });
+        }
+        catch { registration.Unregister(); throw; }
+        return tcs.Task;
     }
 }
 
