@@ -303,6 +303,16 @@ Gpx.AnyWindowHandle
   property public bool IsOpen { get; }
 Gpx.App
   decl public class
+  method [Obsolete] public Gpx.Subscription Observe<U>(Gpx.Entity<U> entity, System.Func<Gpx.Entity<U>, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveGlobal<G>(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f) where G : class
+  method [Obsolete] public Gpx.Subscription ObserveNew<T>(System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
+  method [Obsolete] public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Func<U, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> entity, System.Func<Gpx.Entity<U>, E, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
+  method [Obsolete] public void AddGlobalActionListener(System.Type actionType, System.Func<Gpx.IAction, Gpx.DispatchPhase, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public void Defer(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnAction<A>(System.Func<A, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
+  method [Obsolete] public void OnQuit(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnWindowClosed(System.Func<Gpx.App, Gpx.WindowId, System.Threading.Tasks.ValueTask> f)
   method public G Global<G>() where G : class
   method public G GlobalOrDefault<G>(System.Func<G> create) where G : class
   method public G TryGlobal<G>() where G : class
@@ -634,6 +644,12 @@ Gpx.BoxShadow
   property public bool Inset { get; init; }
   property public float BlurRadius { get; init; }
   property public float SpreadRadius { get; init; }
+Gpx.CallbackDiagnostics
+  decl public static class
+  property public static System.Action<System.Exception> OnCallbackException { get; set; }
+  property public static System.Exception LastCallbackException { get; }
+  property public static bool FailFastOnCallbackException { get; set; }
+  property public static int CallbackExceptionCount { get; }
 Gpx.Canvas<T>
   decl public sealed class : Gpx.Element<bool, T>, Gpx.IStyled
   ctor public Canvas(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, T> prepaint, System.Action<Gpx.Bounds, T, Gpx.Window, Gpx.App> paint)
@@ -770,7 +786,23 @@ Gpx.ContainerQuery
   property public Gpx.StyleRefinement Style { get; }
 Gpx.Context<T>
   decl public sealed class : Gpx.App where T : class
+  method [Obsolete] public Gpx.Subscription Observe<U>(Gpx.Entity<U> entity, System.Func<T, Gpx.Entity<U>, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveIn<U>(Gpx.Entity<U> entity, Gpx.Window window, System.Func<T, Gpx.Entity<U>, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> other, System.Func<T, U, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveReleaseIn<U>(Gpx.Entity<U> other, Gpx.Window window, System.Func<T, U, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveSelf(System.Func<T, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveWindowActivation(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveWindowAppearance(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveWindowBounds(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> emitter, System.Func<T, Gpx.Entity<U>, E, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
+  method [Obsolete] public Gpx.Subscription SubscribeIn<U, E>(Gpx.Entity<U> emitter, Gpx.Window window, System.Func<T, Gpx.Entity<U>, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
+  method [Obsolete] public Gpx.Subscription SubscribeSelf<E>(System.Func<T, E, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> Listener<E>(System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void DeferIn(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnAppQuit(System.Func<T, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnNextFrame(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnRelease(System.Func<T, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void OnReleaseIn(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.Subscription Observe<U>(Gpx.Entity<U> entity, System.Action<T, Gpx.Entity<U>, Gpx.Context<T>> f) where U : class
   method public Gpx.Subscription ObserveIn<U>(Gpx.Entity<U> entity, Gpx.Window window, System.Action<T, Gpx.Entity<U>, Gpx.Window, Gpx.Context<T>> f) where U : class
   method public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> other, System.Action<T, U, Gpx.App> f) where U : class
@@ -966,6 +998,12 @@ Gpx.DivFrameState
   ctor public DivFrameState()
 Gpx.DivInteractivityExtensions
   decl public static class
+  method [Obsolete] public static Gpx.Div CaptureAction<A>(this Gpx.Div e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
+  method [Obsolete] public static Gpx.Div OnAction<A>(this Gpx.Div e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
+  method [Obsolete] public static Gpx.Div OnDragMove<V>(this Gpx.Div e, System.Func<Gpx.DragMoveEvent<V>, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public static Gpx.Div OnDrop<V>(this Gpx.Div e, System.Func<V, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public static Gpx.UniformList CaptureAction<A>(this Gpx.UniformList e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
+  method [Obsolete] public static Gpx.UniformList OnAction<A>(this Gpx.UniformList e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
   method public static Gpx.Div CaptureAction<A>(this Gpx.Div e, System.Action<A, Gpx.Window, Gpx.App> listener) where A : Gpx.IAction
   method public static Gpx.Div DragOver<V>(this Gpx.Div e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> style)
   method public static Gpx.Div GroupDragOver<V>(this Gpx.Div e, string group, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> style)
@@ -1987,6 +2025,27 @@ Gpx.IntSize
   property public int Width { get; init; }
 Gpx.InteractiveElementExtensions
   decl public static class
+  method [Obsolete] public static T CaptureAnyMouseDown<T>(this T e, System.Func<Gpx.MouseDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T CaptureAnyMouseUp<T>(this T e, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T CaptureKeyDown<T>(this T e, System.Func<Gpx.KeyDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T CaptureKeyUp<T>(this T e, System.Func<Gpx.KeyUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnAnyMouseDown<T>(this T e, System.Func<Gpx.MouseDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnAnyMouseMove<T>(this T e, System.Func<Gpx.MouseMoveEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnAnyMouseUp<T>(this T e, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnAuxClick<T>(this T e, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnBoxedAction<T>(this T e, Gpx.IAction action, System.Func<Gpx.IAction, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnClick<T>(this T e, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnHover<T>(this T e, System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnKeyDown<T>(this T e, System.Func<Gpx.KeyDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnKeyUp<T>(this T e, System.Func<Gpx.KeyUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnModifiersChanged<T>(this T e, System.Func<Gpx.ModifiersChangedEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseDown<T>(this T e, Gpx.MouseButton button, System.Func<Gpx.MouseDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseDownOut<T>(this T e, System.Func<Gpx.MouseDownEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseExit<T>(this T e, System.Func<Gpx.MouseExitEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseMove<T>(this T e, System.Func<Gpx.MouseMoveEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseUp<T>(this T e, Gpx.MouseButton button, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnMouseUpOut<T>(this T e, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnScrollWheel<T>(this T e, System.Func<Gpx.ScrollWheelEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method public static T Active<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T BlockMouseExceptScroll<T>(this T e) where T : Gpx.IInteractiveElement
   method public static T CanDrop<T>(this T e, System.Func<object, Gpx.Window, Gpx.App, bool> predicate) where T : Gpx.IInteractiveElement
@@ -2035,6 +2094,10 @@ Gpx.InteractiveElementExtensions
   method public static T TrackScroll<T>(this T e, Gpx.ScrollHandle handle) where T : Gpx.IInteractiveElement
 Gpx.InteractiveElementGenericExtensions
   decl public static class
+  method [Obsolete] public static T CaptureAction<T, A>(this T e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement where A : Gpx.IAction
+  method [Obsolete] public static T OnAction<T, A>(this T e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement where A : Gpx.IAction
+  method [Obsolete] public static T OnDragMove<T, V>(this T e, System.Func<Gpx.DragMoveEvent<V>, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnDrop<T, V>(this T e, System.Func<V, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method public static T CaptureAction<T, A>(this T e, System.Action<A, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement where A : Gpx.IAction
   method public static T DragOver<T, V>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T GroupDragOver<T, V>(this T e, string group, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
