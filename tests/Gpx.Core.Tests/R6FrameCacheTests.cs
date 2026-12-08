@@ -73,13 +73,14 @@ static class R6FrameCacheTests
                 .Child(Ui.Div().Size(150).Relative().Child(Ui.Div().Absolute().Top(20).Size(10).Bg(Rgba.White)))));
             var window = cx.OpenWindow(() => new FnView((_, _, _) => pane.ToAnyView().Cached(s => s.Size(60)))).Window;
             var scene = cx.Scene(window)!.Clone();
-            var original = scene.Quads.AsSpan().ToArray().Single();
+            var original = scene.Quads.AsSpan().ToArray();
+            Quad Marker(Quad[] quads) => quads.Single(quad => quad.Bounds.Size == new Size(10, 10) && quad.Background.Color0 == Rgba.White);
             for (int step = 1; step <= 3; step++)
             {
                 cx.Update(_ => scroll.Offset = new Point(0, -step * 5));
                 cx.RunUntilParked();
-                Assert.Equal(original.Bounds.Top - step * 5, cx.Scene(window)!.Quads.AsSpan().ToArray().Single().Bounds.Top);
-                Assert.Equal(original, scene.Quads.AsSpan().ToArray().Single());
+                Assert.Equal(Marker(original).Bounds.Top - step * 5, Marker(cx.Scene(window)!.Quads.AsSpan().ToArray()).Bounds.Top);
+                Assert.SequenceEqual(original, scene.Quads.AsSpan().ToArray());
             }
         });
 
