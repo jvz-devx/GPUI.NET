@@ -11,7 +11,7 @@
 // a removed element answers UIA_E_ELEMENTNOTAVAILABLE from every method except IUnknown and get_ProviderOptions.
 // A pointer is never written from a catch handler, and after a fault only when an earlier write through it succeeded: a non-null
 // but invalid out-pointer faults on its first write, and a second fault raised inside the catch handler is not caught under Native
-// AOT (it leaves the [UnmanagedCallersOnly] method and kills the process with 0xC0000409; lane W3, a Windows test VM run 20261206T095952Z).
+// AOT (it leaves the [UnmanagedCallersOnly] method and kills the process with 0xC0000409).
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;

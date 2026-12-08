@@ -11,7 +11,7 @@ namespace Gpx.Platform.Windows.Accessibility;
 
 /// <summary>
 /// Serves UI Automation for one window. Core hands the window's tree to the platform window through
-/// <see cref="IPlatformWindow.Accessibility"/> (agent A's contract, set on the first frame); <see cref="WindowsWindow"/> then creates
+/// <see cref="IPlatformWindow.Accessibility"/> (contract, set on the first frame); <see cref="WindowsWindow"/> then creates
 /// one of these. From then on WM_GETOBJECT is answered with the fragment root, the first request turns
 /// <see cref="IPlatformAccessibility.Active"/> on, and tree changes raise UIA events while a client listens (Narrator,
 /// Accessibility Insights, inspect.exe).
@@ -162,7 +162,7 @@ public sealed unsafe class WindowsAccessibility : IDisposable
         {
             var o = old.Find(n.Id);
             // Only a node with a property change gets an element here: registering one for every unchanged node would hand out
-            // (and keep) providers no client asked for (lane W3: the console-session lifecycle failure on a Windows test VM).
+            // (and keep) providers no client asked for.
             if (o is null || !RaisesPropertyChange(o, n)) continue;
             var el = Element(n.Id);
             if (o.Label != n.Label) RaiseString(el, UIA_NamePropertyId, o.Label, n.Label);
