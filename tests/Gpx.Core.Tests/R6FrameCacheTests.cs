@@ -71,22 +71,60 @@ static class R6FrameCacheTests
             Assert.Equal(1, clicks);
         });
 
-        tests.Test("rebuilding cached paint does not mutate a public scene copy", () =>
+        tests.Test("reusing cached paint storage does not overwrite shared scene and dispatch ranges", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
-            var scroll = new ScrollHandle();
-            var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(60).Id("scroll").OverflowYScroll().TrackScroll(scroll)
-                .Child(Ui.Div().Size(150).Relative().Child(Ui.Div().Absolute().Top(20).Size(10).Bg(Rgba.White)))));
-            var window = cx.OpenWindow(() => new FnView((_, _, _) => pane.ToAnyView().Cached(s => s.Size(60)))).Window;
-            var scene = cx.Scene(window)!.Clone();
-            var original = scene.Quads.AsSpan().ToArray();
-            Quad Marker(Quad[] quads) => quads.Single(quad => quad.Bounds.Size == new Size(10, 10) && quad.Background.Color0 == Rgba.White);
+            PaintRecord? parent = null, child = null, standalone = null;
+            int frame = 0;
+            cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => true, (bounds, _, window, _) =>
+            {
+                void PaintMarker(Rgba color, string context)
+                {
+                    window.PaintQuad(Ui.Fill(bounds, color));
+                    window.PushDispatchNode();
+                    window.SetKeyContext(new KeyContext(context));
+                    window.PopDispatchNode();
+                }
+
+                var mark = window.MarkPaint();
+                if (frame == 0)
+                {
+                    var nested = window.MarkPaint();
+                    PaintMarker(Rgba.White, "Before");
+                    child = window.CapturePaint(nested, null);
+                    window.EndPaintCapture(nested);
+                    parent = window.CapturePaint(mark, null);
+                }
+                else
+                {
+                    PaintMarker(Rgba.Black, $"After{frame}");
+                    standalone = window.CapturePaint(mark, standalone ?? child);
+                }
+                window.EndPaintCapture(mark);
+            }).Size(20)));
+
+            Assert.True(ReferenceEquals(parent!.Buffer, child!.Buffer), "nested capture must share its parent's buffer");
+            var shared = parent.Buffer;
+            var originalQuad = shared.Scene.Quads[0];
+            Assert.Equal(Rgba.White, originalQuad.Background.Color0);
+            Assert.Equal("Before", shared.DispatchNodes[0].Context!.ToString());
+
+            SceneRange? reusableScene = null;
+            DispatchNode[]? reusableDispatch = null;
             for (int step = 1; step <= 3; step++)
             {
-                cx.Update(_ => scroll.Offset = new Point(0, -step * 5));
-                cx.RunUntilParked();
-                Assert.Equal(Marker(original).Bounds.Top - step * 5, Marker(cx.Scene(window)!.Quads.AsSpan().ToArray()).Bounds.Top);
-                Assert.SequenceEqual(original, scene.Quads.AsSpan().ToArray());
+                frame = step;
+                cx.Draw();
+                var reused = standalone!.Buffer;
+                Assert.Equal(Rgba.Black, reused.Scene.Quads[0].Background.Color0);
+                Assert.Equal($"After{step}", reused.DispatchNodes[0].Context!.ToString());
+                bool sceneUnchanged = shared.Scene.Quads[0].Equals(originalQuad);
+                bool dispatchUnchanged = shared.DispatchNodes[0].Context!.ToString() == "Before";
+                Assert.True(sceneUnchanged && dispatchUnchanged, $"shared scene unchanged: {sceneUnchanged}; shared dispatch unchanged: {dispatchUnchanged}");
+                reusableScene ??= reused.Scene;
+                reusableDispatch ??= reused.DispatchNodes;
+                Assert.True(ReferenceEquals(reusableScene, reused.Scene), "standalone capture should reuse its own scene storage");
+                Assert.True(ReferenceEquals(reusableDispatch, reused.DispatchNodes), "standalone capture should reuse its own dispatch storage");
             }
         });
 
