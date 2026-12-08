@@ -96,7 +96,7 @@ exists), emoji as images. The bitmap becomes the contents of a plain `CALayer`. 
 | Coverage, SDFs, blur, blending, clipping | GPU, our Metal shaders |
 | Window compositing, titlebar, window shadow | WindowServer / Core Animation |
 
-## App surfaces (DX13: v1 CPU upload, phase 2 GPU producers)
+## App surfaces (CPU uploads and GPU producers)
 The contract is `ISurfaceHost` in `src/Gpx/Platform/Surface.cs` and `SurfaceSprite`.
 - **Who implements it.** Built-in lanes: `MacWindow.SurfaceHost` is a `MetalSurfaceHost` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceHost.cs).
   On the external (wgpu) lane it is whatever the factory's IRenderer implements, or null; the core then reports `SurfaceStatus.Unsupported`.
@@ -119,7 +119,7 @@ The contract is `ISurfaceHost` in `src/Gpx/Platform/Surface.cs` and `SurfaceSpri
 - Tests: Render.Tests `surface/*` (7 tests: metal composite, CG agreement, generations/opacity, unknown id, resize + 200 create/destroy cycles,
   IRenderer adapter, window capture).
 
-### Phase 2: GPU producers on the Metal lane
+### GPU producers on Metal
 Contract: `INativeSurfaceHost` / `INativeSurfaceTarget` (src/Gpx/Platform/Surface.cs). `MetalSurfaceHost` implements it on the Metal lane
 (and `NativeOffscreenRenderer` on its Metal lane); `CreateNativeTarget` returns a `MetalSurfaceTarget` (src/Gpx.Platform.Mac/Rendering/MetalSurfaceTarget.cs).
 Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast it.
@@ -143,7 +143,7 @@ Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast i
   producer thread vs main-thread rendering) and `surface-core/GPU producer through SurfaceSource on a Metal window` (real core, PresentNative
   → paint-only frame → pixels in the window's frame). The test producer is `MetalSurfaceTarget.DebugClear` (a clear pass committed on `Queue`).
 
-## SVG transformations (PARITY 2.13, A2)
+## SVG transformations
 `MacPlatform.Images.cs` overrides `IPlatform.RasterizeSvg(svg, size, unitToOutput)`. The NSImage is
 drawn with `unitToOutput` as the CoreGraphics CTM (y flipped, drawing rect = the lengths the unit axes map to), so rotation/scale/translation are
 applied to the vectors, not to a bitmap. It renders at 4× supersampling (2× / 1× when the buffer would pass 16 Mpx) and box-filters down in
@@ -152,7 +152,7 @@ mostly averages out. Measured on the 45° test (Render.Tests `image/SVG transfor
 versus 0.394/255 for the interface's software default (render, then bilinear resample). The sprite stays an axis-aligned MonochromeSprite
 whose tile covers the rotated bounds (core computes the tile size).
 
-## Paths (PARITY 2.13)
+## Paths
 A `PathPrimitive` is a list of triangles (`Scene.PathVertices`) plus a Background. Each triangle adds +1 or −1 (its orientation in y-down
 device space) wherever it covers, except outside a curve (Loop-Blinn: `s² − t > 0`); a pixel is filled where the sum is not 0 (non-zero rule).
 - **Metal**: before the main pass, the frame's command buffer runs one extra render pass. Each path gets its own region (its bounds ∩ content
@@ -169,7 +169,7 @@ device space) wherever it covers, except outside a curve (Loop-Blinn: `s² − t
 
 ## Limits (v0.1)
 
-- No opacity layers. Paths, images and SVG (with transformations) are in (PARITY 2.13).
+- No opacity layers.
 - The atlas budget is soft. Pages with live tiles cannot be reclaimed.
 - The main pass uses analytic anti-aliasing for shapes such as rounded rectangles; paths use the separate 4× MSAA coverage pass.
 - Shadows are approximations (y integration with 6 samples); they match the CoreGraphics lane within tolerance, not exactly.

@@ -213,7 +213,8 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
 
 ## 9. Measuring wgpu and Metal
 
-On macOS, `./gx bench scroll --package` and `./gx bench datagrid --package` compare packaged runs of both renderers.
+On macOS, run `./gx bench scroll --package --renderer wgpu` and repeat with `--renderer metal` to compare packaged scroll runs.
+`./gx bench datagrid --package` runs both renderers by default.
 Use `./gx publish Showcase --wgpu on` and `./gx publish Showcase --wgpu off` to compare executable sizes.
 The missed-frame counts are not directly comparable. wgpu measures time between submissions, while Metal measures time between actual presentations.
 See the [historical macOS measurements](history/WGPU-MEASUREMENTS.md) for a past run.
