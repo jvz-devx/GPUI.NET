@@ -24,6 +24,7 @@ Gpx.AccessibilityActions
   value ShowMenu = 128
 Gpx.AccessibilityExtensions
   decl public static class
+  method [Obsolete] public static T OnAccessibilityAction<T>(this T e, Gpx.AccessibilityAction action, System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler) where T : Gpx.IInteractiveElement
   method public static T AccessibilityId<T>(this T e, string id) where T : Gpx.IInteractiveElement
   method public static T AriaActiveDescendant<T>(this T e, bool active = true) where T : Gpx.IInteractiveElement
   method public static T AriaActiveDescendantFor<T>(this T e, Gpx.FocusHandle owner, bool active = true) where T : Gpx.IInteractiveElement
@@ -292,6 +293,7 @@ Gpx.AnyView
   property public Gpx.EntityId EntityId { get; }
 Gpx.AnyWindowHandle
   decl public class
+  method [Obsolete] public System.Threading.Tasks.Task Update(Gpx.App cx, System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.WindowHandle<V> Downcast<V>() where V : class, Gpx.IRender<V>
   method public R Update<R>(Gpx.App cx, System.Func<Gpx.Window, Gpx.App, R> f)
   method public override bool Equals(object obj)
@@ -304,15 +306,22 @@ Gpx.AnyWindowHandle
 Gpx.App
   decl public class
   method [Obsolete] public Gpx.Subscription Observe<U>(Gpx.Entity<U> entity, System.Func<Gpx.Entity<U>, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveAppearance(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveDisplays(System.Func<Gpx.DisplayEvent, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveGlobal<G>(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f) where G : class
+  method [Obsolete] public Gpx.Subscription ObserveKeyboardLayout(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveNew<T>(System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Func<U, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription OnPowerModeChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription OnThermalStateChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> entity, System.Func<Gpx.Entity<U>, E, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
+  method [Obsolete] public R UpdateGlobal<G, R>(System.Func<G, Gpx.App, System.Threading.Tasks.ValueTask> f) where G : class
   method [Obsolete] public void AddGlobalActionListener(System.Type actionType, System.Func<Gpx.IAction, Gpx.DispatchPhase, Gpx.App, System.Threading.Tasks.ValueTask> listener)
   method [Obsolete] public void Defer(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public void OnAction<A>(System.Func<A, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
   method [Obsolete] public void OnQuit(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public void OnWindowClosed(System.Func<Gpx.App, Gpx.WindowId, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void UpdateGlobal<G>(System.Func<G, Gpx.App, System.Threading.Tasks.ValueTask> f) where G : class
   method public G Global<G>() where G : class
   method public G GlobalOrDefault<G>(System.Func<G> create) where G : class
   method public G TryGlobal<G>() where G : class
@@ -431,6 +440,8 @@ Gpx.AppDiagnostics
   property public int PendingEffects { get; init; }
 Gpx.Application
   decl public sealed class
+  method [Obsolete] public Gpx.Application OnReopen(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void Run(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> onFinishLaunching)
   method public Gpx.Application OnReopen(System.Action<Gpx.App> f)
   method public static Gpx.Application New(Gpx.IPlatform platform)
   method public void Run(System.Action<Gpx.App> onFinishLaunching)
@@ -1370,6 +1381,8 @@ Gpx.FrameReport
   property public required System.Collections.Generic.IReadOnlyList<Gpx.InvalidationReason> Reasons { get; init; }
 Gpx.GestureExtensions
   decl public static class
+  method [Obsolete] public static T OnMousePressure<T>(this T e, System.Func<Gpx.MousePressureEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T OnPinch<T>(this T e, System.Func<Gpx.PinchEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method public static T CaptureMousePressure<T>(this T e, System.Action<Gpx.MousePressureEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
   method public static T CapturePinch<T>(this T e, System.Action<Gpx.PinchEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
   method public static T OnMousePressure<T>(this T e, System.Action<Gpx.MousePressureEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
@@ -2108,6 +2121,7 @@ Gpx.InteractiveElementGenericExtensions
 Gpx.InteractiveText
   decl public sealed class : Gpx.Element<Gpx.TextLayout, Gpx.Hitbox>
   ctor public InteractiveText(Gpx.ElementId id, Gpx.StyledText text)
+  method [Obsolete] public Gpx.InteractiveText OnClick(System.Collections.Generic.IEnumerable<System.ValueTuple<int, int>> ranges, System.Func<int, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
   method public Gpx.InteractiveText OnClick(System.Collections.Generic.IEnumerable<System.ValueTuple<int, int>> ranges, System.Action<int, Gpx.Window, Gpx.App> listener)
   method public Gpx.InteractiveText OnHover(System.Action<int?, Gpx.MouseMoveEvent, Gpx.Window, Gpx.App> listener)
   method public override Gpx.Hitbox Prepaint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref Gpx.TextLayout layout, Gpx.Window window, Gpx.App cx)
@@ -6095,6 +6109,7 @@ Gpx.Styling.ThemeColors
   property public required Gpx.Rgba Warning { get; init; }
 Gpx.Styling.ThemeExtensions
   decl public static class
+  method [Obsolete] public static Gpx.Subscription ObserveTheme(this Gpx.App cx, System.Func<Gpx.Styling.Theme, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public static Gpx.Styling.Theme Theme(this Gpx.App cx)
   method public static Gpx.Styling.Theme ToggleTheme(this Gpx.App cx)
   method public static Gpx.Subscription ObserveTheme(this Gpx.App cx, System.Action<Gpx.Styling.Theme, Gpx.App> f)
@@ -6706,8 +6721,14 @@ Gpx.Window
   decl public sealed class
   event public System.Action<Gpx.Window, Gpx.AccessibilityTree> AccessibilityTreeChanged
   field public const int SubpixelVariants = 4
+  method [Obsolete] public Gpx.Subscription ObserveActivation(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveAppearance(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveBounds(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> ListenerFor<T, E>(Gpx.Entity<T> entity, System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public System.Action<Gpx.Window, Gpx.App> HandlerFor<T>(Gpx.Entity<T> entity, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
+  method [Obsolete] public System.IDisposable OnFocusIn(Gpx.FocusHandle handle, Gpx.App cx, System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public System.IDisposable OnFocusOut(Gpx.FocusHandle handle, Gpx.App cx, System.Func<Gpx.FocusOutEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public void OnNextFrame(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.Bounds LayoutBounds(Gpx.LayoutId id)
   method public Gpx.Bounds PixelSnap(Gpx.Bounds b)
   method public Gpx.Bounds? BoundsOfElement(string globalId)
@@ -7006,6 +7027,7 @@ Gpx.WindowDiagnostics
   property public string LastInvalidation { get; }
 Gpx.WindowHandle<V>
   decl public sealed class : Gpx.AnyWindowHandle where V : class, Gpx.IRender<V>
+  method [Obsolete] public System.Threading.Tasks.Task Update(Gpx.App cx, System.Func<V, Gpx.Window, Gpx.Context<V>, System.Threading.Tasks.ValueTask> f)
   method public R Update<R>(Gpx.App cx, System.Func<V, Gpx.Window, Gpx.Context<V>, R> f)
   method public V Read(Gpx.App cx)
   method public void Update(Gpx.App cx, System.Action<V, Gpx.Window, Gpx.Context<V>> f)

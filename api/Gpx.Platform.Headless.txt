@@ -270,6 +270,7 @@ Gpx.Headless.SoftwareRaster.SurfaceImage
   property public ulong Generation { get; init; }
 Gpx.Headless.TestAppContext
   decl public sealed class : System.IDisposable
+  method [Obsolete] public void Update(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.DispatchEventResult SimulateKeystroke(Gpx.Keystroke keystroke, Gpx.Window window = default)
   method public Gpx.DispatchEventResult SimulateMouseDown(Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int? clickCount = null, Gpx.Window window = default)
   method public Gpx.DispatchEventResult SimulateMouseMove(Gpx.Point position, Gpx.MouseButton? pressed = null, Gpx.Modifiers modifiers = default, Gpx.Window window = default)
@@ -301,6 +302,7 @@ Gpx.Headless.TestAppContext
   method public void Dispose()
   method public void Draw(Gpx.Window window = default)
   method public void Quit()
+  method public void ReportUnobservedSpawnFaults()
   method public void RunUntilParked()
   method public void SimulateClick(Gpx.Point position, Gpx.Modifiers modifiers = default, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Window window = default)
   method public void SimulateDrag(Gpx.Point from, Gpx.Point to, int steps = 4, Gpx.Window window = default)
@@ -323,6 +325,7 @@ Gpx.Headless.TestAppContext
   property public string ClipboardText { get; set; }
 Gpx.Headless.VisualTestContext
   decl public sealed class
+  method [Obsolete] public void Update(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.Bounds Draw(Gpx.Point origin, Gpx.AvailableSize space, System.Func<Gpx.Window, Gpx.App, Gpx.IIntoElement> build)
   method public Gpx.Bounds Draw(System.Func<Gpx.Window, Gpx.App, Gpx.IIntoElement> build)
   method public Gpx.Bounds? BoundsOf(Gpx.ElementId id)

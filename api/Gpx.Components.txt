@@ -22,6 +22,7 @@ Gpx.Components.Backspace
 Gpx.Components.Button
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Button(Gpx.ElementId id, string label)
+  method [Obsolete] public Gpx.Components.Button OnClick(System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.Components.Button Disabled(bool disabled = true)
   method public Gpx.Components.Button OnClick(System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> handler)
   method public Gpx.Components.Button Style(Gpx.Components.ButtonStyle style)
@@ -34,6 +35,7 @@ Gpx.Components.ButtonStyle
 Gpx.Components.Checkbox
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Checkbox(Gpx.ElementId id, bool isChecked)
+  method [Obsolete] public Gpx.Components.Checkbox OnToggle(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.Components.Checkbox Disabled(bool disabled = true)
   method public Gpx.Components.Checkbox Label(string label)
   method public Gpx.Components.Checkbox OnToggle(System.Action<bool, Gpx.Window, Gpx.App> handler)
@@ -143,6 +145,7 @@ Gpx.Components.GridCell<TKey>
 Gpx.Components.GridKeys
   decl public static class
   field public const string Context = "Grid"
+  method [Obsolete] public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Func<System.Threading.Tasks.ValueTask> changed)
   method public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Action changed = default)
   method public static System.ValueTuple<Gpx.Components.GridMove, bool>? MoveFor(Gpx.IAction action)
   method public static void EnsureBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings = default)
@@ -518,6 +521,7 @@ Gpx.Components.Submit
 Gpx.Components.Switch
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Switch(Gpx.ElementId id, bool isOn)
+  method [Obsolete] public Gpx.Components.Switch OnToggle(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
   method public Gpx.Components.Switch Disabled(bool disabled = true)
   method public Gpx.Components.Switch Label(string label)
   method public Gpx.Components.Switch OnToggle(System.Action<bool, Gpx.Window, Gpx.App> handler)
@@ -569,6 +573,8 @@ Gpx.Components.TextInput
   decl public sealed class : Gpx.IEntityInputHandler<Gpx.Components.TextInput>, Gpx.IEventEmitter<Gpx.Components.TextInputChanged>, Gpx.IEventEmitter<Gpx.Components.TextInputSubmitted>, Gpx.IRender<Gpx.Components.TextInput>
   field public const char MaskChar = '\u2022'
   field public const string KeyContextName = "TextInput"
+  method [Obsolete] public void SetOnChange(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> callback)
+  method [Obsolete] public void SetOnSubmit(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> callback)
   method public Gpx.Bounds? BoundsForRange(Gpx.Utf16Range range, Gpx.Bounds elementBounds, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public Gpx.Utf16Range? MarkedTextRange(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
@@ -581,6 +587,8 @@ Gpx.Components.TextInput
   method public string TextForRange(Gpx.Utf16Range range, out Gpx.Utf16Range adjustedRange, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public void ReplaceAndMarkTextInRange(Gpx.Utf16Range? range, string newText, Gpx.Utf16Range? newSelectedRange, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public void ReplaceTextInRange(Gpx.Utf16Range? range, string text, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
+  method public void SetOnChange(System.Action<string, Gpx.Window, Gpx.App> callback)
+  method public void SetOnSubmit(System.Action<string, Gpx.Window, Gpx.App> callback)
   method public void SetText(string text, Gpx.Context<Gpx.Components.TextInput> cx)
   method public void UnmarkText(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   property public Gpx.Bounds? LastBounds { get; }
