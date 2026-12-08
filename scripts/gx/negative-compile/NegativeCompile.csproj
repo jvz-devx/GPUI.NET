@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(NegativeCompileCase).cs.txt" />
+    <ProjectReference Include="../../../src/Gpx/Gpx.csproj" />
+  </ItemGroup>
+</Project>

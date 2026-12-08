@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 return await DevLoop.Run(args);
@@ -35,6 +36,8 @@ internal static class DevLoop
                 foreach (string project in PublicApiProjects()) Console.WriteLine(project);
                 return 0;
             }
+            if (command == "negative-compile" && (args.Length == 1 || args is [_, "--sample"]))
+                return await CheckNegativeCompile(sample: args.Length == 2);
             if (command == "run-suite" && args.Length >= 2)
             {
                 var entry = Suite.ForHost(Host).SingleOrDefault(entry => entry.Name == args[1])
@@ -216,7 +219,56 @@ internal static class DevLoop
         if (OperatingSystem.IsLinux())
             Environment.SetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS", $"unix:path=/tmp/gpx-pr-check-{Guid.NewGuid():N}");
         var required = Suite.ForPullRequest(Host);
-        return await RunTests(required, null, false, [], null, false, null, null, required: true);
+        int testsExit = await RunTests(required, null, false, [], null, false, null, null, required: true);
+        int compileExit = await CheckNegativeCompile();
+        return new[] { testsExit, compileExit }.FirstOrDefault(code => code != 0);
+    }
+
+    static async Task<int> CheckNegativeCompile(bool sample = false)
+    {
+        string directory = sample ? "scripts/gx/negative-compile" : "tests/Gpx.Core.Tests/NegativeCompile";
+        string[] required = sample ? ["Listener"] : ["Listener", "OnClick", "Observe", "Subscribe", "OnAction", "Defer"];
+        string project = Path.Combine(directory, "NegativeCompile.csproj");
+        if (!File.Exists(project))
+        {
+            Console.Error.WriteLine($"Missing negative-compile project: {project}");
+            return 1;
+        }
+        const string suffix = ".cs.txt";
+        var files = Directory.EnumerateFiles(directory, "*" + suffix)
+            .ToDictionary(file => Path.GetFileName(file)[..^suffix.Length], StringComparer.Ordinal);
+        var missing = required.Where(name => !files.ContainsKey(name)).ToArray();
+        foreach (string name in missing) Console.Error.WriteLine($"Missing negative-compile case: {name}");
+
+        string output = Path.Combine(Artifacts, "pr-check", "negative-compile");
+        Directory.CreateDirectory(output);
+        var compilerDiagnostic = new Regex(@"^(.+)\(\d+,\d+\): error CS0619: (.+)$");
+        int failed = missing.Length;
+        foreach (var (name, file) in files.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            string source = Path.GetFullPath(file);
+            var build = await Execute(["build", project, "-c", "Release", "--no-incremental", $"-p:NegativeCompileCase={name}",
+                "-p:PreferredUILang=en-US", "-p:GpxMacNative=false", "-p:GpxWgpu=false", CheckBuildWorkers, .. SharedBuildFlags],
+                capture: true, captureErrors: true);
+            string log = Path.Combine(output, name + ".log");
+            await File.WriteAllTextAsync(log, build.Output);
+            var errors = build.Output.Split('\n').Select(line => line.Trim()).Where(line =>
+                line.Contains(": error ", StringComparison.Ordinal) || line.StartsWith("error ", StringComparison.Ordinal)).ToArray();
+            if (build.Code != 0 && errors.Length != 0 && errors.All(line =>
+                compilerDiagnostic.Match(line) is { Success: true } match &&
+                match.Groups[2].Value.Contains("cx.Spawn", StringComparison.Ordinal) &&
+                match.Groups[2].Value.Contains("always throws", StringComparison.OrdinalIgnoreCase) &&
+                match.Groups[2].Value.Contains("cast", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(match.Groups[1].Value, source, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
+                Console.WriteLine($"{name}: rejected with CS0619 and callback guidance");
+            else
+            {
+                Console.Error.WriteLine($"{name}: expected CS0619 with guidance on cx.Spawn and a cast for throw-only lambdas, got build exit {build.Code}. See {log}.");
+                Console.Error.Write(build.Output);
+                failed++;
+            }
+        }
+        return failed == 0 ? 0 : 1;
     }
 
     static async Task<int> CheckPublicApi(string baselines, string report, bool update = false)

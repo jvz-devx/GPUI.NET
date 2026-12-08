@@ -36,6 +36,11 @@ jobs:
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
           bash scripts/gx/examples-check.sh "$PWD/test-evidence"
+      - name: Check negative-compile diagnostics
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          mkdir -p test-evidence
+          dotnet run --file scripts/gx.cs -- negative-compile 2>&1 | tee test-evidence/negative-compile.log
       - name: Check suite catalog and shell wrappers
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |

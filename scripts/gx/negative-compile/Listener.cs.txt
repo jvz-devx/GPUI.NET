@@ -1,0 +1,7 @@
+using Gpx;
+
+static class AsyncListener
+{
+    public static void Register(Context<object> context) =>
+        context.Listener<ClickEvent>(async (_, _, _, _) => await Task.Yield());
+}
