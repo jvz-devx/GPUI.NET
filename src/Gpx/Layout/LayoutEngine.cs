@@ -64,6 +64,7 @@ internal sealed partial class LayoutEngine
     readonly Func<LayoutId, int> _activeIndex;
     readonly Stack<FlexScratch> _flexScratch = new();
     Dictionary<long, RetainedLayout>? _retainedLayouts;
+    RetainedLayout? _readingRetained;
     LayoutEngine? _requestTarget;
     int _count;
 
@@ -95,6 +96,18 @@ internal sealed partial class LayoutEngine
     internal readonly ref struct LayoutRequestScope(LayoutEngine owner, LayoutEngine? previous)
     {
         public void Dispose() => owner._requestTarget = previous;
+    }
+
+    internal RetainedReadScope ReadRetained(RetainedLayout? layout)
+    {
+        var scope = new RetainedReadScope(this, _readingRetained);
+        _readingRetained = layout;
+        return scope;
+    }
+
+    internal readonly ref struct RetainedReadScope(LayoutEngine owner, RetainedLayout? previous)
+    {
+        public void Dispose() => owner._readingRetained = previous;
     }
 
     sealed class FlexScratch
@@ -236,6 +249,8 @@ internal sealed partial class LayoutEngine
     {
         if (HasLocalOrigin(id)) return ActiveNode(id).Abs;
         if (_requestTarget is { } target && target.HasLocalOrigin(id)) return target.ActiveNode(id).Abs;
+        if (_readingRetained is { } retained && id.Origin == retained.Origin && (uint)id.Value < (uint)retained.Bounds.Length)
+            return retained.Bounds[id.Value];
         if (_retainedLayouts?.TryGetValue(id.Origin, out var layout) == true && (uint)id.Value < (uint)layout.Bounds.Length)
             return layout.Bounds[id.Value];
         return ActiveNode(id).Abs;

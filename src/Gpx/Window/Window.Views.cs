@@ -252,6 +252,8 @@ public sealed partial class Window
         try { capture.Retain(this); }
         finally { _stateCapture = states; }
     }
+
+    internal LayoutEngine.RetainedReadScope ReadCachedLayout(AccessCapture capture) => _layout.ReadRetained(capture.Layout);
 }
 
 /// <summary>
@@ -434,6 +436,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         PrepaintMark? mark = !st.MovedByScroll || w.HasPrepaintCapture ? w.MarkPrepaint() : null;
         try
         {
+            using var retained = w.ReadCachedLayout(st.LayoutAccess);
             element.PrepaintAt(bounds.Origin, w, cx);
             if (mark is { } capture) st.Prepaint = w.CapturePrepaint(capture);
         }

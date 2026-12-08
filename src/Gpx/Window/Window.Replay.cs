@@ -96,10 +96,10 @@ internal sealed class PaintBuffer(PaintPosition start)
     public HoverWatch[] HoverWatches = [];
     public DispatchNode[] DispatchNodes = [];
     public (int[] Path, FocusHandle Handle)[] TabStops = [];
-    public Dictionary<FocusId, GlobalElementId> FocusOwners = new();
-    public HashSet<FocusId> SecureFocus = new();
+    public Dictionary<FocusId, GlobalElementId>? FocusOwners;
+    public HashSet<FocusId>? SecureFocus;
     public AccessibilityNode[] A11yNodes = [];
-    public Dictionary<(string, AccessibilityAction), Action<Window, App>> A11yActions = new();
+    public Dictionary<(string, AccessibilityAction), Action<Window, App>>? A11yActions;
     public (int Index, FocusHandle Owner)[] A11yActiveDescendantFor = [];
 }
 
@@ -197,6 +197,7 @@ public sealed partial class Window
     void SnapshotPrepaint(PrepaintBuffer buffer)
     {
         buffer.Hitboxes = Slice(_nextInput.Hitboxes, buffer.Start);
+        if (buffer.Hitboxes.Length == 0) return;
         buffer.Owners = new GlobalElementId?[buffer.Hitboxes.Length];
         for (int index = 0; index < buffer.Hitboxes.Length; index++)
             if (_nextInput.HitboxOwners.TryGetValue(buffer.Hitboxes[index].Id, out var owner)) buffer.Owners[index] = owner;
@@ -283,8 +284,8 @@ public sealed partial class Window
         foreach (var node in buffer.DispatchNodes)
         {
             if (node.Focus is not { } focus) continue;
-            if (_nextInput.FocusOwners.TryGetValue(focus.Id, out var owner)) buffer.FocusOwners[focus.Id] = owner;
-            if (_nextInput.SecureFocus.Contains(focus.Id)) buffer.SecureFocus.Add(focus.Id);
+            if (_nextInput.FocusOwners.TryGetValue(focus.Id, out var owner)) (buffer.FocusOwners ??= new())[focus.Id] = owner;
+            if (_nextInput.SecureFocus.Contains(focus.Id)) (buffer.SecureFocus ??= new()).Add(focus.Id);
         }
         if (_accessibilityActive)
         {
@@ -292,7 +293,7 @@ public sealed partial class Window
             buffer.A11yActiveDescendantFor = Slice(_a11yActiveDescForNext, start.A11yActiveDescendantFor);
             foreach (var node in buffer.A11yNodes)
                 foreach (var action in ReplayActions)
-                    if (_a11yActionsNext.TryGetValue((node.Id, action), out var handler)) buffer.A11yActions[(node.Id, action)] = handler;
+                    if (_a11yActionsNext.TryGetValue((node.Id, action), out var handler)) (buffer.A11yActions ??= new())[(node.Id, action)] = handler;
         }
     }
 
@@ -311,7 +312,7 @@ public sealed partial class Window
             var node = buffer.A11yNodes[index - buffer.Start.A11yNodes];
             _a11yNext.Add(node with { Index = index + offset, Parent = node.Parent < from ? attach : node.Parent + offset });
             foreach (var action in ReplayActions)
-                if (buffer.A11yActions.TryGetValue((node.Id, action), out var handler)) _a11yActionsNext[(node.Id, action)] = handler;
+                if (buffer.A11yActions?.TryGetValue((node.Id, action), out var handler) == true) _a11yActionsNext[(node.Id, action)] = handler;
         }
         if (record.A11yFocus >= 0) _a11yFocusNext = from + offset + record.A11yFocus;
         if (record.A11yActiveDescendant >= 0) _a11yActiveDescNext = from + offset + record.A11yActiveDescendant;
@@ -380,8 +381,8 @@ public sealed partial class Window
             if (source.Focus is { } focus)
             {
                 dispatch.SetFocus(focus);
-                if (buffer.FocusOwners.TryGetValue(focus.Id, out var owner)) _nextInput.FocusOwners[focus.Id] = owner;
-                if (buffer.SecureFocus.Contains(focus.Id)) _nextInput.SecureFocus.Add(focus.Id);
+                if (buffer.FocusOwners?.TryGetValue(focus.Id, out var owner) == true) _nextInput.FocusOwners[focus.Id] = owner;
+                if (buffer.SecureFocus?.Contains(focus.Id) == true) _nextInput.SecureFocus.Add(focus.Id);
             }
             dispatch.PopNode();
             dispatch.PopActive();
