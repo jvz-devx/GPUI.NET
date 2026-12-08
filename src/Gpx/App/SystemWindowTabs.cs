@@ -1,11 +1,11 @@
-// App-wide model of native window tab groups (lane C1). Behaviour follows GPUI app.rs SystemWindowTabController @7c643f45 (add_tab,
+// App-wide model of native window tab groups. Behaviour follows GPUI app.rs SystemWindowTabController @7c643f45 (add_tab,
 // sync_tab_group, remove_tab, move_tab_to_new_window, merge_all_windows, select_next_tab/select_previous_tab,
 // get_next/prev_tab_group_window, update_tab_position/title, visibility); the implementation is original.
 // Differences, all deliberate:
 // - Gpx records every window it opens (an untabbed window is a group of one); upstream records only windows the platform reports as
 //   tabbed and picks the rest up when they are activated.
 // - Group order (next/previous group) is the group id order; upstream iterates a hash map, whose order is arbitrary.
-// - Show Next/Previous Tab from the system Window menu is performed by AppKit itself in Gpx (lane M's GpxNSWindow calls super and then
+// - AppKit performs Show Next/Previous Tab from the system Window menu (GpxNSWindow calls super and then
 //   reports it), so the controller does not activate a window for it: the newly selected tab's activation re-syncs the model.
 //   Upstream overrides AppKit's switch and activates the next tab itself. SelectNextTab/SelectPreviousTab below do activate, for
 //   app-drawn tab bars and keyboard shortcuts.
