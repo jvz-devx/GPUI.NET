@@ -213,6 +213,7 @@ public sealed class Context<T> : App where T : class
     /// </summary>
     public Task Spawn(Func<WeakEntity<T>, App, Task> f)
     {
+        Core.CheckThread(nameof(Spawn));
         var weak = _entity.Downgrade();
         var app = Core.Root;
         return Core.SyncContext.Spawn(() => f(weak, app), Scope);
@@ -220,12 +221,16 @@ public sealed class Context<T> : App where T : class
     /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{WeakEntity{T}, App, Task})"/>.</summary>
     public Task<R> Spawn<R>(Func<WeakEntity<T>, App, Task<R>> f)
     {
+        Core.CheckThread(nameof(Spawn));
         var weak = _entity.Downgrade();
         var app = Core.Root;
         return Core.SyncContext.Spawn(() => f(weak, app), Scope);
     }
     /// <summary>Cancelled when this entity is released (.NET convenience for passing to awaited APIs).</summary>
-    public CancellationToken SpawnToken => Scope.Token;
+    public CancellationToken SpawnToken
+    {
+        get { Core.CheckThread(nameof(SpawnToken)); return Scope.Token; }
+    }
 
     /// <summary>Calls f whenever this entity notifies (GPUI: observe_self).</summary>
     public Subscription ObserveSelf(Action<T, Context<T>> f)
