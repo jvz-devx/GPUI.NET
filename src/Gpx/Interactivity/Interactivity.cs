@@ -278,10 +278,15 @@ public sealed partial class Interactivity
 
     Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, Style? previous = null)
     {
-        if (shareStyle && HoverStyle is null && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
+        if (shareStyle && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
             && (TrackedFocusHandle is null || (FocusStyle is null && InFocusStyle is null && FocusVisibleStyle is null))
             && (hitbox is null || window.ActiveDrag is null))
+        {
+            if (HoverStyle is { } hover && window.ActiveDrag is null &&
+                (hitbox is not null ? window.IsHitboxHovered(hitbox.Id, false, track: false) : state?.Hovered == true))
+                return new Style().Refine(BaseStyle).Refine(hover);
             return window.ResolveDivBaseStyle(BaseStyle, previous);
+        }
 
         var style = new Style().Refine(BaseStyle);
         if (TrackedFocusHandle is { } fh)

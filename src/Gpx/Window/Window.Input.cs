@@ -3,14 +3,35 @@
 // set_cursor_style, handle_input) and gpui/src/key_dispatch.rs. Clean-room implementation.
 namespace Gpx;
 
-internal sealed class MouseListenerList : List<Action<PlatformInput, DispatchPhase, Window, App>>
+internal readonly record struct MouseListener(Delegate Callback,
+    Action<Delegate, PlatformInput, DispatchPhase, Window, App> Dispatch, bool Moves)
 {
+    public void Invoke(PlatformInput input, DispatchPhase phase, Window window, App app) => Dispatch(Callback, input, phase, window, app);
+}
+
+internal sealed class MouseListenerList : List<MouseListener>
+{
+    public readonly List<MouseListener> Moves = [];
     public int Dispatches;
     public bool Detached;
+
+    public new void Add(MouseListener listener)
+    {
+        base.Add(listener);
+        if (listener.Moves) Moves.Add(listener);
+    }
+
+    public new void Clear()
+    {
+        base.Clear();
+        Moves.Clear();
+    }
 }
 
 internal readonly record struct HoverWatch(HitboxId Id, bool Hovered, bool IgnoreKeyboard, PaintInput? Input,
     InteractiveElementState? State = null, bool Group = false, bool AffectsLayout = false);
+
+internal readonly record struct VisibleHitbox(HitboxId Id, HitboxBehavior Behavior, Bounds Bounds);
 
 /// <summary>Per-frame input registrations (GPUI: the input-related parts of Frame).</summary>
 internal sealed class InputFrame
@@ -43,6 +64,10 @@ public sealed partial class Window
     InputFrame _nextInput = new();
     HitTest _mouseHitTest = new();
     HitTest _mouseHitTestScratch = new();
+    readonly List<VisibleHitbox> _visibleHitboxes = [];
+    readonly Dictionary<HitboxId, int> _hoverWatchHeads = [];
+    readonly List<int> _hoverWatchLinks = [];
+    HashSet<HitboxId> _activeHoverWatches = [], _nextActiveHoverWatches = [];
     readonly Stack<MouseListenerList> _recycledMouseListeners = new();
     bool _hitTestStale;
     bool _mouseExited;
@@ -152,7 +177,8 @@ public sealed partial class Window
         }
         _nextInput.Clear();
         _inFrame = false;
-        UpdateMouseHitTest(_mouseHitTest, _renderedInput.Hitboxes);
+        IndexMouseInput();
+        UpdateRenderedMouseHitTest(_mouseHitTest);
         _hitTestStale = false;
         PlatformWindow.SetInputHandler(_renderedInput.InputHandler);
         ResetCursorStyle(cx);
@@ -210,6 +236,47 @@ public sealed partial class Window
     {
         if (!_mouseExited) result.Update(hitboxes, _mousePosition);
         else { result.Ids.Clear(); result.HoverCount = 0; }
+    }
+
+    void IndexMouseInput()
+    {
+        _visibleHitboxes.Clear();
+        foreach (var hitbox in _renderedInput.Hitboxes)
+            _visibleHitboxes.Add(new(hitbox.Id, hitbox.Behavior, hitbox.VisibleBounds));
+
+        _hoverWatchHeads.Clear();
+        _hoverWatchLinks.Clear();
+        _activeHoverWatches.Clear();
+        var watches = _renderedInput.HoverWatches;
+        for (int index = 0; index < watches.Count; index++) _hoverWatchLinks.Add(-1);
+        for (int index = watches.Count - 1; index >= 0; index--)
+        {
+            var watch = watches[index];
+            if (_hoverWatchHeads.TryGetValue(watch.Id, out int head)) _hoverWatchLinks[index] = head;
+            _hoverWatchHeads[watch.Id] = index;
+            if (watch.Hovered || watch.State is { } state && (watch.Group ? state.GroupHovered : state.Hovered))
+                _activeHoverWatches.Add(watch.Id);
+        }
+    }
+
+    void UpdateRenderedMouseHitTest(HitTest result)
+    {
+        var ids = result.Ids;
+        ids.Clear();
+        int hoverCount = -1;
+        if (!_mouseExited)
+        {
+            var hitboxes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_visibleHitboxes);
+            for (int index = hitboxes.Length - 1; index >= 0; index--)
+            {
+                ref readonly var hitbox = ref hitboxes[index];
+                if (!hitbox.Bounds.Contains(_mousePosition)) continue;
+                ids.Add(hitbox.Id);
+                if (hoverCount < 0 && hitbox.Behavior == HitboxBehavior.BlockMouseExceptScroll) hoverCount = ids.Count;
+                if (hitbox.Behavior == HitboxBehavior.BlockMouse) break;
+            }
+        }
+        result.HoverCount = hoverCount < 0 ? ids.Count : hoverCount;
     }
 
     // ---------------------------------------------------------------- drag & drop, groups
@@ -501,7 +568,10 @@ public sealed partial class Window
     public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnMouseEvent");
-        _nextInput.MouseListeners.Add((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
+        _nextInput.MouseListeners.Add(new(listener, static (callback, input, phase, window, app) =>
+        {
+            if (input is TEvent matched) ((Action<TEvent, DispatchPhase, Window, App>)callback)(matched, phase, window, app);
+        }, typeof(TEvent) == typeof(MouseMoveEvent) || typeof(TEvent) == typeof(PlatformInput)));
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -629,26 +699,27 @@ public sealed partial class Window
     void DispatchMouse(PlatformInput e, App cx)
     {
         _mouseExited = e is MouseExitEvent;
-        UpdateMouseHitTest(_mouseHitTestScratch, _renderedInput.Hitboxes);
+        UpdateRenderedMouseHitTest(_mouseHitTestScratch);
         (_mouseHitTest, _mouseHitTestScratch) = (_mouseHitTestScratch, _mouseHitTest);
         _hitTestStale = false;
         UpdateHoverWatches();
 
         var listeners = _renderedInput.MouseListeners;
+        List<MouseListener> matching = e is MouseMoveEvent ? listeners.Moves : listeners;
         listeners.Dispatches++;
         try
         {
             // Capture: back to front (paint order).
-            for (int index = 0; index < listeners.Count; index++)
+            for (int index = 0; index < matching.Count; index++)
             {
-                listeners[index](e, DispatchPhase.Capture, this, cx);
+                matching[index].Invoke(e, DispatchPhase.Capture, this, cx);
                 if (IsClosed || !cx.PropagateEvent) break;
             }
             // Bubble: front to back.
             if (!IsClosed && cx.PropagateEvent)
-                for (int index = listeners.Count - 1; index >= 0; index--)
+                for (int index = matching.Count - 1; index >= 0; index--)
                 {
-                    listeners[index](e, DispatchPhase.Bubble, this, cx);
+                    matching[index].Invoke(e, DispatchPhase.Bubble, this, cx);
                     if (IsClosed || !cx.PropagateEvent) break;
                 }
         }
@@ -679,25 +750,43 @@ public sealed partial class Window
     {
         var watches = _renderedInput.HoverWatches;
         bool repaint = false, layout = false;
-        for (int index = 0; index < watches.Count; index++)
+        var hitTest = CurrentHitTest();
+        _nextActiveHoverWatches.Clear();
+        foreach (var id in _activeHoverWatches) Update(id);
+        for (int index = 0; index < hitTest.HoverCount; index++)
         {
-            var watch = watches[index];
-            bool hovered = IsHitboxHovered(watch.Id, watch.IgnoreKeyboard, track: false);
-            bool changed = watch.Hovered != hovered;
-            if (watch.State is { } state)
-            {
-                ref bool previous = ref (watch.Group ? ref state.GroupHovered : ref state.Hovered);
-                changed |= previous != hovered;
-                previous = hovered;
-            }
-            if (!changed) continue;
-            watches[index] = watch with { Hovered = hovered };
-            watch.Input?.Invalidate();
-            repaint = true;
-            layout |= watch.AffectsLayout;
+            var id = hitTest.Ids[index];
+            if (!_activeHoverWatches.Contains(id)) Update(id);
         }
+        if (_capturedHitbox is { } captured && !_activeHoverWatches.Contains(captured) && !hitTest.Hovers(captured))
+            Update(captured);
+        (_activeHoverWatches, _nextActiveHoverWatches) = (_nextActiveHoverWatches, _activeHoverWatches);
         if (layout || repaint && InspectorActive) RefreshInteractionLayout();
         else if (repaint) RefreshTrackedPaint();
+
+        void Update(HitboxId id)
+        {
+            if (!_hoverWatchHeads.TryGetValue(id, out int index)) return;
+            bool hit = hitTest.Hovers(id), captured = _capturedHitbox == id;
+            for (; index >= 0; index = _hoverWatchLinks[index])
+            {
+                var watch = watches[index];
+                bool hovered = captured || hit && (watch.IgnoreKeyboard || !_lastInputWasKeyboard);
+                if (hovered) _nextActiveHoverWatches.Add(id);
+                bool changed = watch.Hovered != hovered;
+                if (watch.State is { } state)
+                {
+                    ref bool previous = ref (watch.Group ? ref state.GroupHovered : ref state.Hovered);
+                    changed |= previous != hovered;
+                    previous = hovered;
+                }
+                if (!changed) continue;
+                watches[index] = watch with { Hovered = hovered };
+                watch.Input?.Invalidate();
+                repaint = true;
+                layout |= watch.AffectsLayout;
+            }
+        }
     }
 
     int FocusNode()

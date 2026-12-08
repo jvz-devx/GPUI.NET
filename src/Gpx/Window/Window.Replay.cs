@@ -91,7 +91,7 @@ internal sealed class PaintBuffer(PaintPosition start)
     public readonly PaintPosition Start = start;
     public PaintPosition End;
     public SceneRange Scene = null!;
-    public Action<PlatformInput, DispatchPhase, Window, App>[] MouseListeners = [];
+    public MouseListener[] MouseListeners = [];
     public (HitboxId? Hitbox, CursorStyle Style)[] Cursors = [];
     public HoverWatch[] HoverWatches = [];
     public DispatchNode[] DispatchNodes = [];
