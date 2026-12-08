@@ -178,7 +178,7 @@ public partial class App
         => Window.Open(Core, options, build);
 
     /// <summary>Open windows, in opening order.</summary>
-    public IReadOnlyList<Window> Windows => Core.Windows;
+    public IReadOnlyList<Window> Windows => Core.WindowSnapshot;
     /// <summary>The active (key) window, if any.</summary>
     public Window? ActiveWindow => Core.Windows.FirstOrDefault(w => w.IsActive);
     /// <summary>Open windows front to back (GPUI: window_stack). Gpx orders by the most recent activation or opening, which

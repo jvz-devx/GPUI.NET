@@ -106,7 +106,7 @@ public sealed partial class Window
         var window = new Window(core, pw, new WindowId(core.NextWindowId()));
         window._scene.ClearColor = options.BackgroundColor;
         window.InitFrameThrottle(options);
-        core.Windows.Add(window);
+        core.AddWindow(window);
         var prev = core.BuildingWindow;
         core.BuildingWindow = window;
         Entity<V> root;
@@ -343,7 +343,7 @@ public sealed partial class Window
         AccessibilityClose();
         errors.Run(ClearCompletedImages);
         TextSystem.ReleaseLineFrame(_textLines);
-        _core.Windows.Remove(this);
+        _core.RemoveWindow(this);
         if (_core.Windows.Count == 0)
         {
             TextSystem.ClearStandaloneLines();

@@ -84,6 +84,19 @@ static partial class Round6CoreTests
             Assert.False(liveQuit.IsActive);
             Assert.False(liveClose.IsActive);
         });
+        tests.Test("window snapshots support closing every window during enumeration", () =>
+        {
+            using var test = TestAppContext.New();
+            var first = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var second = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var snapshot = test.App.Windows;
+            foreach (var window in test.App.Windows) window.Close();
+
+            Assert.Equal(0, test.App.Windows.Count);
+            Assert.Equal(2, snapshot.Count);
+            Assert.Equal(first, snapshot[0]);
+            Assert.Equal(second, snapshot[1]);
+        });
     });
 
     [MethodImpl(MethodImplOptions.NoInlining)]

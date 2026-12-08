@@ -117,7 +117,21 @@ internal sealed class AppCore
     readonly Dictionary<EntitySlot, List<SubEntry>> _bySubscriber = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<Type, object> _globals = new();
     readonly Dictionary<Type, List<SubEntry>> _globalObservers = new();
-    public readonly List<Window> Windows = new();
+    readonly List<Window> _windows = new();
+    public IReadOnlyList<Window> Windows => _windows;
+    public IReadOnlyList<Window> WindowSnapshot { get; private set; } = Array.Empty<Window>();
+
+    public void AddWindow(Window window)
+    {
+        _windows.Add(window);
+        WindowSnapshot = Array.AsReadOnly(_windows.ToArray());
+    }
+
+    public void RemoveWindow(Window window)
+    {
+        _windows.Remove(window);
+        WindowSnapshot = _windows.Count == 0 ? Array.Empty<Window>() : Array.AsReadOnly(_windows.ToArray());
+    }
     public readonly List<SubEntry> QuitCallbacks = new();
     public readonly List<SubEntry> WindowClosedCallbacks = new();
     public QuitMode QuitMode = QuitMode.Default;
