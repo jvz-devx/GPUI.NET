@@ -24,6 +24,7 @@ internal static class DevLoop
         OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
     static readonly string[] SharedBuildFlags = ["-nodeReuse:false", "-p:UseSharedCompilation=false", "--nologo"];
     static readonly string[] BuildFlags = ["-m:4", .. SharedBuildFlags];
+    static readonly string[] PrBuildProperties = ["-p:GpxMacNative=false", "-p:GpxWgpu=false"];
 
     public static async Task<int> Run(string[] args)
     {
@@ -221,10 +222,32 @@ internal static class DevLoop
             Environment.SetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS", $"unix:path=/tmp/gpx-pr-check-{Guid.NewGuid():N}");
         var required = Suite.ForPullRequest(Host);
         int testsExit = await RunTests(required, null, false, [], null, false, null, null, required: true);
+        int buildExit = await CheckBuildOnlySuites();
         int compileExit = await CheckNegativeCompile();
         int catalogExit = Suite.CheckCompleteness();
         int docsExit = (await Execute(["scripts/qa/doc-links.py"], OperatingSystem.IsWindows() ? "python" : "python3")).Code;
-        return new[] { testsExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
+        return new[] { testsExit, buildExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
+    }
+
+    static async Task<int> CheckBuildOnlySuites()
+    {
+        if (!OperatingSystem.IsLinux()) return 0;
+        string directory = Path.Combine(Artifacts, "pr-check", "build-only");
+        Directory.CreateDirectory(directory);
+        int firstFailure = 0;
+        foreach (var entry in Suite.BuildOnlyForLinuxPullRequest())
+        {
+            var build = await Execute(TestBuild(entry.Project, PrBuildProperties, "linux-x64"), capture: true, captureErrors: true);
+            string log = Path.Combine(directory, entry.Name + ".build.log");
+            await File.WriteAllTextAsync(log, build.Output);
+            if (build.Code != 0)
+            {
+                Console.Error.Write(build.Output);
+                if (firstFailure == 0) firstFailure = build.Code;
+            }
+            Console.WriteLine($"{entry.Name}: build-only exit {build.Code}, {log}");
+        }
+        return firstFailure;
     }
 
     static async Task<int> CheckNegativeCompile()
@@ -312,7 +335,7 @@ internal static class DevLoop
             string name = entry.Name, project = entry.Project;
             string json = Path.Combine(dir, name + ".json");
             string? contract = required ? entry.RequiredIds : null;
-            string[] properties = required ? ["-p:GpxMacNative=false", "-p:GpxWgpu=false"] : entry.BuildProperties(runnerArgs);
+            string[] properties = required ? PrBuildProperties : entry.BuildProperties(runnerArgs);
             var build = await Execute(TestBuild(project, properties), capture: true, captureErrors: true);
             await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
             if (build.Code != 0) Console.Error.Write(build.Output);
@@ -475,7 +498,8 @@ internal static class DevLoop
     };
 
     static string CheckBuildWorkers => $"-m:{TestSetting("GPX_MAXCPU", 4, 1)}";
-    static string[] TestBuild(string project, string[] properties) => ["build", project, "-r", Rid, "-warnaserror", CheckBuildWorkers, .. properties, .. SharedBuildFlags];
+    static string[] TestBuild(string project, string[] properties, string? rid = null) =>
+        ["build", project, "-r", rid ?? Rid, "-warnaserror", CheckBuildWorkers, .. properties, .. SharedBuildFlags];
     static string[] TestRun(string project, IEnumerable<string> runner) => ["run", "--project", project, "-r", Rid, "--no-build", "--", .. runner];
     static TimeSpan TestTimeout() => TimeSpan.FromSeconds(TestSetting("GPX_TEST_TIMEOUT", 600, 0));
 
@@ -572,6 +596,8 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
 
     public static Suite[] ForPullRequest(string host) => Catalog.Where(entry => entry.Group == "portable" ||
         entry.PrContract != null && (host == "linux" || entry.Host == null && !entry.PrLinuxOnly)).ToArray();
+
+    public static IEnumerable<Suite> BuildOnlyForLinuxPullRequest() => Catalog.Except(ForPullRequest("linux"));
 
     public static int CheckCompleteness()
     {
