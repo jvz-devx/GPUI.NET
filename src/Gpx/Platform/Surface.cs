@@ -1,4 +1,3 @@
-// CONTRACT (DX13, added by B 2026-12-06 under the lead's 23:41 pre-approval; design notes: coord/issues/B-surface-contract.md).
 // App-produced surfaces: a producer (any thread) renders frames for a SurfaceId; core hands the newest finished frame to the
 // renderer through ISurfaceHost on the main thread right before IPlatformWindow.Draw; the scene references it with a
 // SurfaceSprite (bounds, clip, corner radii, opacity, generation).
