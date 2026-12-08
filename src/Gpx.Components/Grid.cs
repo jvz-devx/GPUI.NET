@@ -437,6 +437,13 @@ public static class GridKeys
         foreach (var b in set) if (!cx.ActionRegistry.Contains(b.Action.Name)) cx.ActionRegistry.Register(b.Action);
     }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static Div Wire<TKey>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
+        Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Func<ValueTask> changed) where TKey : notnull
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>
     /// Wires the grid actions on a focusable grid element: movement and selection update <paramref name="selection"/>, select-all
     /// selects every cell, copy writes the selection as TSV through <paramref name="clipboard"/>. Call it in render on the element
