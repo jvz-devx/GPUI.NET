@@ -35,52 +35,77 @@ public static class ParentElementExtensions
 /// <summary>Per-frame layout state of a Div.</summary>
 public sealed class DivFrameState
 {
-    internal readonly List<AnyElement> Children = new();
+    static readonly List<AnyElement> EmptyChildren = [];
+    List<AnyElement>? _children;
+    internal List<AnyElement> Children => _children ??= new();
+    internal List<AnyElement> LayoutChildren => _children ?? EmptyChildren;
     internal Hitbox? Hitbox;
     internal Style? Style;
+
+    internal void SetChildren(List<AnyElement>? children)
+    {
+        _children?.Clear();
+        if (children is { Count: > 0 }) (_children ??= new()).AddRange(children);
+    }
 }
 
 /// <summary>A flex/block container with style, children and interactivity (GPUI: Div).</summary>
 public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParentElement, IStatefulInteractiveElement
 {
-    readonly List<AnyElement> _children = new();
+    List<AnyElement>? _children;
     readonly DivFrameState _state = new();
+    Interactivity? _interactivity;
 
     /// <summary>Listeners, state and style of the div.</summary>
-    public Interactivity Interactivity { get; } = new();
+    public Interactivity Interactivity => _interactivity ??= new(Style);
     /// <summary>Base style (same object as Interactivity.BaseStyle).</summary>
-    public StyleRefinement Style => Interactivity.BaseStyle;
+    public StyleRefinement Style { get; } = new();
     /// <inheritdoc/>
-    public override ElementId? ElementId => Interactivity.ElementId;
+    public override ElementId? ElementId => _interactivity?.ElementId;
     /// <summary>The children added so far.</summary>
-    public IReadOnlyList<AnyElement> ChildElements => _children;
+    public IReadOnlyList<AnyElement> ChildElements => _children ??= new();
     /// <summary>Adds an already type-erased child.</summary>
-    public void AddChild(AnyElement child) => _children.Add(child);
+    public void AddChild(AnyElement child) => (_children ??= new()).Add(child);
+
+    Interactivity? InteractivityForFrame => _interactivity ??
+        (Style.Cursor is not null || Style.OverflowX == Overflow.Scroll || Style.OverflowY == Overflow.Scroll ? Interactivity : null);
 
     /// <inheritdoc/>
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
-        state.Children.Clear();
-        state.Children.AddRange(_children);
-        var layoutId = Interactivity.RequestLayout(id, window, cx, state, static (style, w, c, frame) =>
-        {
-            frame.Style = style;
-            var ids = frame.Children.Count == 0 ? [] : new LayoutId[frame.Children.Count];
-            using (w.PushTextStyleScope(style.Text))
-                for (int i = 0; i < ids.Length; i++) ids[i] = frame.Children[i].RequestLayout(w, c);
-            return w.RequestLayout(style, ids, c);
-        });
+        state.SetChildren(_children);
+        var layoutId = (InteractivityForFrame ?? (id is null ? null : Interactivity)) is { } interactivity
+            ? interactivity.RequestLayout(id, window, cx, state, LayoutChildren)
+            : LayoutChildren(window.ResolveDivBaseStyle(Style, state.Style), window, cx, state);
         return (layoutId, state);
+    }
+
+    static LayoutId LayoutChildren(Style style, Window window, App cx, DivFrameState frame)
+    {
+        frame.Style = style;
+        var children = frame.LayoutChildren;
+        var ids = children.Count == 0 ? [] : new LayoutId[children.Count];
+        using (window.PushTextStyleScope(style.Text))
+            for (int index = 0; index < ids.Length; index++) ids[index] = children[index].RequestLayout(window, cx);
+        return window.RequestLayout(style, ids, cx);
     }
 
     /// <inheritdoc/>
     public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
+        if ((InteractivityForFrame ?? (id is null ? null : Interactivity)) is not { } interaction)
+        {
+            var style = st.Style = window.ResolveDivBaseStyle(Style, st.Style);
+            st.Hitbox = null;
+            using var mask = window.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));
+            PrepaintChildren(style, bounds, Point.Zero, window, cx, st);
+            return st;
+        }
         // Content size = extent of children (plus trailing padding), used for scroll limits.
         float right = bounds.Right, bottom = bounds.Bottom;
-        foreach (var c in st.Children)
+        foreach (var c in st.LayoutChildren)
         {
             var cb = window.LayoutBounds(c.LayoutId);
             right = MathF.Max(right, cb.Right); bottom = MathF.Max(bottom, cb.Bottom);
@@ -91,26 +116,33 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             bottom += s0.PaddingBottom.ResolveAbsolute(window.RemSize, bounds.Width) + s0.BorderBottom.ResolveAbsolute(window.RemSize);
         }
         var contentSize = new Size(MathF.Max(bounds.Width, right - bounds.Left), MathF.Max(bounds.Height, bottom - bounds.Top));
-        Interactivity.Prepaint(id, bounds, contentSize, window, cx, (st, bounds, Interactivity), static (style, scrollOffset, hitbox, w, c, args) =>
+        interaction.Prepaint(id, bounds, contentSize, window, cx, (st, bounds, interaction), static (style, scrollOffset, hitbox, w, c, args) =>
         {
             var (frame, bounds, interactivity) = args;
             frame.Hitbox = hitbox;
             frame.Style = style;
             if (style.Display == Display.None) return;
-            using (w.PushElementOpacityScope(style.Opacity))
-            using (w.PushTextStyleScope(style.Text))
-            using (w.PushContentMaskScope(ClipMask(style, bounds, w.RemSize)))
-            using (w.PushElementOffsetScope(scrollOffset))
-                foreach (var child in frame.Children) child.Prepaint(w, c);
+            PrepaintChildren(style, bounds, scrollOffset, w, c, frame);
             // Scroll containers report child bounds for ScrollHandle item queries and ScrollToItem.
             if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || interactivity.TrackedScrollHandle is not null)
             {
-                var childBounds = new Bounds[frame.Children.Count];
-                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = frame.Children[i].Bounds;
+                var children = frame.LayoutChildren;
+                var childBounds = new Bounds[children.Count];
+                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = children[i].Bounds;
                 interactivity.RecordChildBounds(childBounds);
             }
         }, previous: st.Style);
         return st;
+    }
+
+    static void PrepaintChildren(Style style, Bounds bounds, Point scrollOffset, Window window, App cx, DivFrameState frame)
+    {
+        if (style.Display == Display.None) return;
+        using (window.PushElementOpacityScope(style.Opacity))
+        using (window.PushTextStyleScope(style.Text))
+        using (window.PushContentMaskScope(ClipMask(style, bounds, window.RemSize)))
+        using (window.PushElementOffsetScope(scrollOffset))
+            foreach (var child in frame.LayoutChildren) child.Prepaint(window, cx);
     }
 
     /// <inheritdoc/>
@@ -119,15 +151,30 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         var st = state;
         if (st.Style is { Display: Display.None }) return;
         using var opacity = window.PushElementOpacityScope(st.Style?.Opacity);
-        Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (st, bounds, id), static (style, w, c, args) =>
+        if ((InteractivityForFrame ?? (window.CollectInputNodes || id is not null ? Interactivity : null)) is { } interaction)
         {
-            using var text = w.PushTextStyleScope(style.Text);
-            using var mask = w.PushContentMaskScope(ClipMask(style, args.bounds, w.RemSize));
+            interaction.Paint(id, bounds, st.Hitbox, window, cx, (st, bounds, id), static (style, w, c, args) =>
+                PaintChildren(style, args.bounds, w, c, args.st, args.id), previous: st.Style);
+        }
+        else
+        {
+            var style = window.ResolveDivBaseStyle(Style, st.Style);
+            style.Paint(bounds, window, cx, st, static (style, bounds, w, c, frame) =>
+            {
+                using var mask = w.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));
+                PaintChildren(style, bounds, w, c, frame, null);
+            });
+        }
+    }
+
+    static void PaintChildren(Style style, Bounds bounds, Window window, App cx, DivFrameState frame, GlobalElementId? id)
+    {
+        using var text = window.PushTextStyleScope(style.Text);
+        using var mask = window.PushContentMaskScope(ClipMask(style, bounds, window.RemSize));
 #if DEBUG
-            PaintDebugLabel(args.id, args.st.Hitbox, style, w, c);
+        PaintDebugLabel(id, frame.Hitbox, style, window, cx);
 #endif
-            foreach (var child in args.st.Children) child.Paint(w, c);
-        }, previous: st.Style);
+        foreach (var child in frame.LayoutChildren) child.Paint(window, cx);
     }
 
 #if DEBUG

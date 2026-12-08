@@ -44,7 +44,12 @@ public sealed partial class Interactivity
     /// <summary>Element id; required for state kept between frames (click, active, focus, scroll, tooltip).</summary>
     public ElementId? ElementId { get; set; }
     /// <summary>The element's base style; Styled fluent methods write here.</summary>
-    public StyleRefinement BaseStyle { get; } = new();
+    public StyleRefinement BaseStyle { get; }
+
+    /// <summary>Creates an interaction configuration with an empty base style.</summary>
+    public Interactivity() : this(new()) { }
+
+    internal Interactivity(StyleRefinement style) => BaseStyle = style;
 
     // style refinements
     /// <summary>Refinement applied while hovered (.Hover).</summary>
@@ -231,7 +236,7 @@ public sealed partial class Interactivity
         });
     }
 
-    static Bounds? OverflowMask(Style style, Bounds bounds)
+    internal static Bounds? OverflowMask(Style style, Bounds bounds)
     {
         bool clipX = style.OverflowX != Overflow.Visible, clipY = style.OverflowY != Overflow.Visible;
         if (!clipX && !clipY) return null;
