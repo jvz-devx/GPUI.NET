@@ -1,6 +1,5 @@
-// CONTRACT (lead, added 2026-12-05 23:25 on Jens's direction: wgpu is the intended cross-platform renderer; native Metal stays as the
-// baseline/diagnostic lane). Seams: platform window/surface (A on macOS, G on Windows) | renderer (W: wgpu; A: Metal + CoreGraphics)
-// | shared Scene/style/display list (B). Additive only; existing implementers keep compiling via default interface members.
+// The platform supplies the native surface; the renderer draws the shared scene to it.
+// A renderer can also draw to an offscreen target without a window.
 namespace Gpx;
 
 /// <summary>Which renderer a window should use. Auto and Wgpu allow a built-in fallback when wgpu cannot start.
@@ -103,7 +102,7 @@ public static class Renderers
     public static string? EnvironmentOverride => Environment.GetEnvironmentVariable("GPX_RENDERER") is { Length: > 0 } v ? v : null;
 }
 
-// WG1 (2026-12-06, additive; coord/issues/WG1-root-present-gate-contract.md): lets a platform window gate a GPU renderer's surface
+// Lets a platform window gate a GPU renderer's surface
 // configuration without referencing the renderer package.
 /// <summary>Optional capability of a renderer that presents to a native surface whose (re)configuration cannot fail gracefully
 /// (wgpu-native aborts the process when surface configuration fails). The renderer calls <see cref="PresentPrecondition"/> before it
