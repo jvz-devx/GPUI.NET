@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Input.Tests;
 
-static class R6FrameInteractionTests
+static class CachedViewInteractionTests
 {
     static readonly Rgba HoverColor = Rgba.FromRgb(0x1080de);
     static readonly Rgba ActiveColor = Rgba.FromRgb(0x12aa48);
@@ -15,7 +15,7 @@ static class R6FrameInteractionTests
 
     static bool HasColor(TestAppContext cx, Rgba color) => cx.Scene()!.Quads.AsSpan().ToArray().Any(quad => quad.Background.Color0 == color);
 
-    public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("cached view interaction", tests =>
     {
         tests.Test("plain click and mouse moves do not render or miss replay caches", () =>
         {

@@ -3,9 +3,9 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class R6FrameStyleTests
+static class DivStyleSharingTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("div style sharing", tests =>
     {
         tests.Test("4000 distinct div styles stay within 2000 bytes per div on full frames",
             () => VerifyAllocations(paintOnly: false, limit: 2000));

@@ -3,7 +3,7 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-static class R6FrameCacheTests
+static class CachedViewLayoutTests
 {
     sealed class LayoutProbe(Action requested, Rgba color) : Element<bool, bool>
     {
@@ -19,7 +19,7 @@ static class R6FrameCacheTests
             => window.PaintQuad(Ui.Fill(bounds, color));
     }
 
-    public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
+    public static void Register(TestRegistry tests) => tests.Group("cached view layout", tests =>
     {
         tests.Test("invisible ancestor does not replay paint from before a hidden scroll", () => VerifySkippedPaint(static child => child));
         tests.Test("invisible anchored ancestor does not replay paint from before a hidden scroll",
@@ -184,7 +184,7 @@ static class R6FrameCacheTests
     {
         using var cx = TestAppContext.New(new Size(300, 200));
         var scroll = new ScrollHandle();
-        var image = ImageSource.Bytes("r6-frame-invalid-image", []);
+        var image = ImageSource.Bytes("cached-view-invalid-image", []);
         if (imageFallback)
         {
             cx.Platform.ImageDecoder = _ => null;

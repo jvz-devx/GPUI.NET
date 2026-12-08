@@ -14,6 +14,21 @@ actions/diagnostics/unhandled action names the dispatch path
 actions/dispatch/unhandled key returns Unhandled; handled returns Handled
 actions/keymap json/LoadKeymap binds registered actions by name
 actions/multi-stroke/pending state then completion, timeout replays the prefix
+cached view interaction/a layout-changing hover updates cached geometry without rendering the cache
+cached view interaction/cached hover after entering a hidden pane agrees with fresh paint
+cached view interaction/cached hover after leaving a hidden pane agrees with fresh paint
+cached view interaction/cached opacity/active-wrapper matches uncached pixels
+cached view interaction/cached opacity/group-hover-wrapper matches uncached pixels
+cached view interaction/cached opacity/hover-wrapper matches uncached pixels
+cached view interaction/cached opacity/hover-wrapper-cached-parent matches uncached pixels
+cached view interaction/cached opacity/pane-notify-then-leave matches uncached pixels
+cached view interaction/cached opacity/parent-opacity matches uncached pixels
+cached view interaction/cached opacity/parent-opacity/image-fallback matches uncached pixels
+cached view interaction/cached opacity/parent-opacity/list matches uncached pixels
+cached view interaction/cached opacity/parent-opacity/uniform-list matches uncached pixels
+cached view interaction/hover enter, leave and active styles repaint only the affected cache
+cached view interaction/nested cached hover and press targets move with their scrolled pane
+cached view interaction/plain click and mouse moves do not render or miss replay caches
 controls/button/click, Tab focus then Enter and Space activate; disabled ignores input
 controls/checkbox+switch/toggle by click and keyboard
 controls/theme/controls follow the app theme (cx.SetTheme); SetControlTheme wins; null goes back (C2, D-C-control-theme)
