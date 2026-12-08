@@ -1636,6 +1636,7 @@ Gpx.IPlatformAccessibility
 Gpx.IPlatformAtlas
   decl public interface
   method public abstract Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
+  property public virtual int MaxTileSize { get; }
 Gpx.IPlatformDispatcher
   decl public interface
   method public abstract void DispatchAfter(System.TimeSpan delay, System.Action action)
