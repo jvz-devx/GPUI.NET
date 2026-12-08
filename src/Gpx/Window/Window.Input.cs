@@ -696,7 +696,7 @@ public sealed partial class Window
             repaint = true;
             layout |= watch.AffectsLayout;
         }
-        if (layout) RefreshInteractionLayout();
+        if (layout || repaint && InspectorActive) RefreshInteractionLayout();
         else if (repaint) RefreshTrackedPaint();
     }
 

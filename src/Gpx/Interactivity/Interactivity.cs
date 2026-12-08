@@ -509,7 +509,8 @@ public sealed partial class Interactivity
                 return;
             }
             InteractionInput.Invalidate();
-            if (ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true) w.RefreshInteractionLayout();
+            if (ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true || w.InspectingInteractionLayout)
+                w.RefreshInteractionLayout();
             else w.RefreshTrackedPaint();
         }
         window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>

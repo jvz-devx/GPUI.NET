@@ -228,6 +228,7 @@ public sealed partial class Window
 
     internal static void TrackPaintInput(PaintInput input) => t_paintInputCapture?.TrackPaintInput(input);
 
+    internal bool InspectingInteractionLayout => InspectorActive;
     internal void RefreshInteractionLayout() => MarkDirty(InvalidationKind.EntityNotified);
 
     internal LayoutEngine.RetainedLayout LayoutCachedSubtree(AnyElement element, Size size, App cx)
