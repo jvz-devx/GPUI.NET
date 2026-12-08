@@ -3,7 +3,8 @@ namespace Gpx.Renderer.Wgpu;
 /// <summary>
 /// The "wgpu" renderer factory. Register once before opening windows:
 /// <c>Renderers.Register(new WgpuRendererFactory());</c> — platforms then pick it for WindowOptions.Renderer = Auto/Wgpu or
-/// GPX_RENDERER=wgpu. Surfaces: CAMetalLayer (macOS), HWND (Windows), Wayland/Xlib (Linux; untested).
+/// GPX_RENDERER=wgpu. Surfaces: CAMetalLayer (macOS), HWND (Windows), and Wayland/Xlib (Linux).
+/// On Linux, native Wayland has been tested with Vulkan in a Native AOT build.
 /// </summary>
 public sealed class WgpuRendererFactory : IRendererFactory
 {
