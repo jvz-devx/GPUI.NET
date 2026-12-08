@@ -206,8 +206,10 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         // measured with. Shaping at bounds.Width would then wrap the last glyph onto a line layout never made room for (frames that
         // reuse the previous layout do not measure; E-B-text-wrap-regression). Allow that pixel of slack.
         float slack = 1f / (window.ScaleFactor > 0 ? window.ScaleFactor : 1f) + 0.01f;
-        if (restyled || !layout.Measured || layout.WrapWidth is not { } ww || MathF.Abs(ww - bounds.Width) > slack)
-            _shape?.Invoke(layout.Measured && layout.WrapWidth is { } w0 && MathF.Abs(w0 - bounds.Width) <= slack ? w0 : bounds.Width + slack, false);
+        float maxWrapWidth = bounds.Width + slack;
+        bool fits = layout.Measured && layout.WrapWidth is { } width && width >= bounds.Width - slack && width <= maxWrapWidth;
+        if (restyled || !fits)
+            _shape?.Invoke(fits ? layout.WrapWidth : maxWrapWidth, false);
         layout.Bounds = bounds;
         return layout;
     }
