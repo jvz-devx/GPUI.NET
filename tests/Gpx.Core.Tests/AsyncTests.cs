@@ -69,5 +69,115 @@ static class AsyncTests
             cx.RunUntilParked();
             Assert.Equal(42, task.Result);
         });
+
+        t.Test("background async Run awaits completion and cancels the waiter (seeded)", () => AwaitBackgroundWork(seeded: true));
+        t.Test("background async Run awaits completion and cancels the waiter (pool)", () => AwaitBackgroundWork(seeded: false));
     });
+
+    static void AwaitBackgroundWork(bool seeded)
+    {
+        var platform = new HeadlessPlatform(seed: seeded ? 1 : null);
+        var app = Application.New(seeded ? platform : new PoolPlatform(platform)).App;
+        Assert.Equal(seeded, app.Core.Platform.Dispatcher is IDeterministicScheduler);
+        var executor = app.BackgroundExecutor;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishAfterQuit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? awaited = null;
+        bool reachedEndOfWork = false;
+        bool observedEndOfWork = false;
+        bool caughtCancellation = false;
+        bool ranFinally = false;
+
+        void PumpUntil(Func<bool> done, string description)
+        {
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                platform.HeadlessDispatcher.RunQueued();
+                return done();
+            }, TimeSpan.FromSeconds(10)), $"timed out waiting for {description}");
+        }
+
+        try
+        {
+            var spawned = app.Spawn(async app =>
+            {
+                await app.BackgroundExecutor.Run(() => { });
+                Assert.Equal(42, await app.BackgroundExecutor.Run(() => 42));
+#pragma warning disable CS1998
+                Assert.Equal(42, await app.BackgroundExecutor.Run(async () => 42));
+#pragma warning restore CS1998
+                awaited = app.BackgroundExecutor.Run(async () =>
+                {
+                    started.SetResult();
+                    await finish.Task;
+                    reachedEndOfWork = true;
+                });
+                await awaited;
+                observedEndOfWork = reachedEndOfWork;
+            });
+            PumpUntil(() => started.Task.IsCompleted && awaited is not null, "background work to start");
+            Assert.False(awaited is Task<Task>, "async Run must not return a nested task");
+            Assert.False(awaited!.IsCompleted, "Run must wait for the background delegate");
+            Assert.False(spawned.IsCompleted, "Spawn must still be awaiting Run");
+            Assert.Equal(1, executor.PendingCount);
+            finish.SetResult();
+            PumpUntil(() => spawned.IsCompleted, "Spawn to resume");
+            spawned.GetAwaiter().GetResult();
+            Assert.True(observedEndOfWork);
+            Assert.Equal(0, executor.PendingCount);
+
+            var cancelled = app.Spawn(async app =>
+            {
+                try
+                {
+                    await app.BackgroundExecutor.Run(async () =>
+                    {
+                        cancellationStarted.SetResult();
+                        await finishAfterQuit.Task;
+                    });
+                }
+                catch (OperationCanceledException) { caughtCancellation = true; throw; }
+                finally { ranFinally = true; }
+            });
+            PumpUntil(() => cancellationStarted.Task.IsCompleted, "background work to start before quit");
+            Assert.False(cancelled.IsCompleted);
+            app.Quit();
+            Assert.True(cancelled.IsCanceled);
+            Assert.True(caughtCancellation, "cancellation reached the await inside Spawn");
+            Assert.True(ranFinally);
+            Assert.Equal(1, executor.PendingCount, "cancelling the waiter does not abort running work");
+            finishAfterQuit.SetResult();
+            PumpUntil(() => executor.PendingCount == 0, "background work to finish after quit");
+        }
+        finally
+        {
+            finish.TrySetResult();
+            finishAfterQuit.TrySetResult();
+            app.Quit();
+        }
+    }
+
+    sealed class PoolPlatform(HeadlessPlatform inner) : IPlatform, IPlatformDispatcher
+    {
+        public string Name => inner.Name;
+        public IPlatformDispatcher Dispatcher => this;
+        public bool IsMainThread => inner.Dispatcher.IsMainThread;
+        public void DispatchOnMainThread(Action action) => inner.Dispatcher.DispatchOnMainThread(action);
+        public void DispatchAfter(TimeSpan delay, Action action) => inner.Dispatcher.DispatchAfter(delay, action);
+        public IPlatformTextSystem TextSystem => inner.TextSystem;
+        public void Run(Action launched) => inner.Run(launched);
+        public void Quit() => inner.Quit();
+        public void Activate(bool ignoringOtherApps) => inner.Activate(ignoringOtherApps);
+        public void Hide() => inner.Hide();
+        public IPlatformWindow OpenWindow(WindowOptions options) => inner.OpenWindow(options);
+        public void OnQuit(Action callback) => inner.OnQuit(callback);
+        public void OnReopen(Action callback) => inner.OnReopen(callback);
+        public void SetMenus(IReadOnlyList<PlatformMenu> menus) => inner.SetMenus(menus);
+        public Action<IAction>? OnMenuAction { get => inner.OnMenuAction; set => inner.OnMenuAction = value; }
+        public string? ReadClipboardText() => inner.ReadClipboardText();
+        public void WriteClipboardText(string text) => inner.WriteClipboardText(text);
+        public void SetCursorStyle(CursorStyle style) => inner.SetCursorStyle(style);
+    }
 }

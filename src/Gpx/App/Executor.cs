@@ -341,6 +341,9 @@ public sealed class BackgroundExecutor
     }
     /// <summary>Runs work on a background thread.</summary>
     public Task Run(Action work) => Run(() => { work(); return true; });
+    /// <summary>Runs and awaits async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
+    /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
+    public Task Run(Func<Task> work) => Run<bool>(async () => { await work(); return true; });
     /// <summary>Runs async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
     public Task<T> Run<T>(Func<Task<T>> work)

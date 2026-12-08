@@ -171,6 +171,7 @@ addition for review.
 
 ## R7 Async Migration
 
+- Await `BackgroundExecutor.Run(async () => { ... })` once for work with no result. The new `Run(Func<Task>)` overload waits for the async delegate to finish instead of returning a nested task.
 - Keep UI listeners and observers synchronous. Start async work with `cx.Spawn` and apply its result in a separate synchronous `Update`. Cast throw-only lambdas to the matching `Action<...>` if the compiler selects a guard overload.
 - Use `cx.Spawn(async (weak, app) => ...)` for entity-scoped work, or explicitly call `((App)cx).Spawn(async app => ...)` for app-scoped work. Typed window updates receive `(view, window, cx)`; cast to `AnyWindowHandle` to update without a typed view.
 - Headless tests throw the first Spawn fault at the next pump. Set `TestAppContext.FailOnSpawnFault = false` before starting work whose fault the test explicitly handles or inspects.

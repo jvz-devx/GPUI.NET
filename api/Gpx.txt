@@ -588,6 +588,7 @@ Gpx.Background
 Gpx.BackgroundExecutor
   decl public sealed class
   method public System.Threading.Tasks.Task Run(System.Action work)
+  method public System.Threading.Tasks.Task Run(System.Func<System.Threading.Tasks.Task> work)
   method public System.Threading.Tasks.Task Timer(System.TimeSpan delay)
   method public System.Threading.Tasks.Task<T> Run<T>(System.Func<System.Threading.Tasks.Task<T>> work)
   method public System.Threading.Tasks.Task<T> Run<T>(System.Func<T> work)
