@@ -16,7 +16,10 @@ public sealed partial class UiSession
     /// text), failure.txt (when failure is given) and metadata.json (mode, what the mode does and does not prove, counts).
     /// Files of the same names are overwritten; nothing else in the directory is touched.
     /// </summary>
-    public string WriteArtifacts(Exception? failure = null)
+    public string WriteArtifacts(Exception? failure = null) =>
+        WriteArtifacts(failure, failure is not null ? UnfinishedSpawnHint(failure) : "");
+
+    string WriteArtifacts(Exception? failure, string spawnHint)
     {
         var root = Options.ArtifactsDirectory ?? throw new InvalidOperationException("UiTestOptions.ArtifactsDirectory is not set");
         var dir = Path.Combine(root, Artifacts.Sanitize(Options.TestName));
@@ -58,7 +61,7 @@ public sealed partial class UiSession
         }
         if (captureNote is not null) { Put("capture-skipped.txt", captureNote + "\n"); Drop("capture.png"); }
 
-        if (failure is not null) Put("failure.txt", failure.GetType().FullName + ": " + failure.Message + UnfinishedSpawnHint(failure) + "\n");
+        if (failure is not null) Put("failure.txt", failure.GetType().FullName + ": " + failure.Message + spawnHint + "\n");
         else Drop("failure.txt");
 
         files.Add("metadata.json");

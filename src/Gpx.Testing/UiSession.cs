@@ -358,7 +358,7 @@ public sealed partial class UiSession : IDisposable
             string? dir = null;
             if (Options.Artifacts != ArtifactPolicy.Never && Options.ArtifactsDirectory is not null)
             {
-                try { dir = WriteArtifacts(e); }
+                try { dir = WriteArtifacts(e, spawnHint); }
                 catch (Exception ae) { dir = null; Console.Error.WriteLine("[gpx-testing] writing artifacts failed: " + ae.Message); }
             }
             var msg = e.Message + spawnHint + $"\n[gpx-testing] mode={Mode.ToString().ToLowerInvariant()}" + (dir is not null ? $"; artifacts: {dir}"
