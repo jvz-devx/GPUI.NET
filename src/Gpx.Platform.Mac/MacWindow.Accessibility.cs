@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Accessibility (PARITY 3.4, agent A): mirrors the core window's AccessibilityTree (IPlatformAccessibility, set by the core) to
+// Accessibility (PARITY 3.4): mirrors the core window's AccessibilityTree (IPlatformAccessibility, set by the core) to
 // NSAccessibility elements (native/src/gpx_ax.m). Upstream GPUI does this through AccessKit on macOS; this is an original
 // implementation over plain NSAccessibilityElement. Collection stays off until an assistive client asks for the view's children.
 public sealed unsafe partial class MacWindow

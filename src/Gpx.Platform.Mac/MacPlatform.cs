@@ -19,11 +19,11 @@ public sealed record MacPlatformOptions
     /// <summary>Install the default App/Edit/Window menus at launch (replaced by any SetMenus call). Default true.</summary>
     public bool InstallDefaultMenus { get; init; } = true;
     /// <summary>Private named pasteboard used instead of the general pasteboard (tests, sandboxes). Default: GPX_PASTEBOARD_NAME, else
-    /// the general pasteboard. Lane M2.</summary>
+    /// the general pasteboard.</summary>
     public string? PasteboardName { get; init; }
     /// <summary>Private named pasteboard used instead of the system Find pasteboard. Default: GPX_FIND_PASTEBOARD_NAME, else
     /// "&lt;PasteboardName&gt;.find" when a private clipboard is in use (so tests never touch the user's Find pasteboard), else the system
-    /// Find pasteboard. Lane M2.</summary>
+    /// Find pasteboard.</summary>
     public string? FindPasteboardName { get; init; }
 }
 
@@ -39,7 +39,7 @@ public enum MacActivationPolicy
 }
 
 /// <summary>
-/// macOS AppKit platform (agent A): NSApplication run loop, main-thread dispatcher, windows rendered with Metal,
+/// macOS AppKit platform: NSApplication run loop, main-thread dispatcher, windows rendered with Metal,
 /// CoreText text system, menus, clipboard, cursors. Behavior mirrors gpui_macos/src/platform.rs; implementation is original.
 /// </summary>
 public sealed unsafe partial class MacPlatform : IPlatform
@@ -76,7 +76,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     {
         get
         {
-            if (DisplaysOverride is { } simulated) return simulated();   // lane M4 test seam
+            if (DisplaysOverride is { } simulated) return simulated();
             var buf = stackalloc GpxDisplay[16];
             int n = N.gpx_displays(buf, 16);
             var list = new PlatformDisplay[n];
@@ -108,7 +108,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         if (BuiltInMetal is null) BuiltInFallbackReason = NoBuiltInMetal;
         NoActivate = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
         Background = ResolveBackground(Options.Background, Environment.GetEnvironmentVariable("GPX_BACKGROUND"), NoActivate);
-        // Lane M2: a private clipboard also makes the Find pasteboard private unless a name is given for it.
+        // A private clipboard also makes the Find pasteboard private unless a name is given for it.
         var pb = NonEmpty(Options.PasteboardName) ?? NonEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"));
         var findPb = NonEmpty(Options.FindPasteboardName) ?? NonEmpty(Environment.GetEnvironmentVariable("GPX_FIND_PASTEBOARD_NAME"))
             ?? (pb is null ? null : pb + ".find");
@@ -268,7 +268,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <inheritdoc/>
     public IPlatformWindow OpenWindow(WindowOptions options)
     {
-        // Lane M: upstream gpui_macos rejects WindowKind::AnchoredPopup in open_window (no native implementation on macOS).
+        // Upstream gpui_macos rejects WindowKind::AnchoredPopup in open_window (no native implementation on macOS).
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var w = new MacWindow(this, options);
         _windows.Add(w);

@@ -1,6 +1,6 @@
 namespace Gpx.Platform.Mac;
 
-// Lane M3: secure event input while a secure text input has keyboard focus in the key window (NSSecureTextField convention; see
+// Secure event input while a secure text input has keyboard focus in the key window (NSSecureTextField convention; see
 // MacSecureEventInput and docs/WINDOW-CHROME.md, "Secure text fields").
 public sealed unsafe partial class MacWindow
 {
@@ -22,7 +22,7 @@ public sealed unsafe partial class MacWindow
 
     /// <summary>
     /// Records whether the focused text input is secure. SetInputHandler calls it with IPlatformInputHandler.IsSecure on every focus
-    /// change and frame (the core reports .AriaSecure() elements and handlers whose IsSecure is true; lane C3); tests call it directly.
+    /// change and frame. The core reports <c>AriaSecure()</c> elements and handlers whose <c>IsSecure</c> is true.
     /// </summary>
     internal void SetSecureTextFocus(bool secure)
     {

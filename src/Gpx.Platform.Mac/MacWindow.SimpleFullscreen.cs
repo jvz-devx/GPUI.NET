@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Lane M5 (A6 toggle_simple_fullscreen, A3 start state / dialog sheets). Behaviour from gpui_macos window.rs @7c643f45
+// Simple fullscreen and dialog sheets. Behaviour from gpui_macos window.rs @7c643f45
 // (toggle_simple_fullscreen, SimpleFullscreenPlan, push/pop_simple_fullscreen_presentation_options, close_window); the code is original.
 // The steps that change what the user sees (native fullscreen, the style mask and frame, NSApp.presentationOptions) go through
 // MacPlatform.WindowStateOps, so tests can record them on a background window instead of taking over the shared Mac's screen.

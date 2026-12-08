@@ -5,7 +5,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// NSWindow + CAMetalLayer-backed NSView (agent A). Frames are requested through a display link that only runs while a
+/// NSWindow + CAMetalLayer-backed NSView. Frames are requested through a display link that only runs while a
 /// frame is pending (idle window: zero frames). Live resize and backing-scale changes call OnResize then redraw
 /// synchronously. Keys go to OnInput first; only unhandled keys reach the input method (NSTextInputClient) when the
 /// focused element accepts text — the order gpui_macos/src/window.rs uses.
@@ -142,7 +142,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         return null;
     }
 
-    // PARITY 2.1.6 (A2; B's WindowOptions fields, coord/issues/B-window-options-2-1-6.md). Behavior mirrors gpui_macos window.rs
+    // Window option behavior mirrors gpui_macos window.rs
     // (is_minimizable → style mask, tabbing_identifier → NSWindow tabbing, display_id → centered on that screen, WindowBounds::Maximized /
     // Fullscreen → zoom / toggleFullScreen: after opening with Bounds as the restore frame). AppId and Decorations are Linux hints: ignored here.
     void ApplyStartOptions(MacPlatform platform, WindowOptions o)
@@ -339,7 +339,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
     {
         InputHandler = handler;
         if (_native != 0) N.gpx_window_set_ime_enabled(_native, handler is not null ? 1 : 0);
-        SetSecureTextFocus(handler?.IsSecure == true);   // core signal (lane C3): secure event input while a password field has focus
+        SetSecureTextFocus(handler?.IsSecure == true);   // Secure event input while a password field has focus.
     }
 
     /// <inheritdoc/>

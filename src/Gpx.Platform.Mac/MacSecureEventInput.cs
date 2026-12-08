@@ -4,7 +4,7 @@ namespace Gpx.Platform.Mac;
 
 /// <summary>
 /// macOS secure event input (Carbon EnableSecureEventInput / DisableSecureEventInput), held while the key window's focused text input
-/// is secure, as NSSecureTextField's field editor does (lane M3). Upstream GPUI @7c643f45 never turns it on (gpui_macos has no call, and
+/// is secure, as NSSecureTextField's field editor does. Upstream GPUI @7c643f45 never turns it on (gpui_macos has no call, and
 /// AccessKit only maps the role), so this follows the AppKit convention; see docs/WINDOW-CHROME.md, "Secure text fields".
 /// <para>The mode is system-wide while on: other processes' event taps stop seeing keystrokes and non-Roman input sources are disabled.
 /// The OS keeps a per-process enable count and drops it when the process exits. Gpx holds at most one enable: <see cref="Update"/>
