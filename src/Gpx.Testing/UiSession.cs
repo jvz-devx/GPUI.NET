@@ -376,7 +376,7 @@ public sealed partial class UiSession : IDisposable
 
         int count = headless.Context.PendingSpawnCount;
         if (count == 0) return "";
-        return $"\n[gpx-testing] {count} unfinished spawned {(count == 1 ? "task" : "tasks")} at failure. The virtual clock does not advance Task.Delay; use BackgroundExecutor.Timer for delays and BackgroundExecutor.Run for background work in headless tests.";
+        return $"\n[gpx-testing] {count} unfinished spawned {(count == 1 ? "task" : "tasks")} at failure. The virtual clock does not drive real-time awaits (Task.Delay, Task.Run). Use BackgroundExecutor.Timer for delays and BackgroundExecutor.Run for background work in headless tests.";
     }
 
     /// <summary>Stops recording; with policy Always (and a passing run) writes artifacts; disposes an owned TestAppContext.</summary>

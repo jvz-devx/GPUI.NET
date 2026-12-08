@@ -102,7 +102,7 @@ the virtual time left, so the last attempt lands exactly on `Timeout`, never pas
 0, 16, …, 96 and 100 ms). A 1 s timeout takes a few milliseconds of real time. On timeout, `ActionabilityTimeoutException` names the condition that never held, the last value seen (for
 example both bounds when the element kept moving, or the element in front of it) and a tree excerpt.
 
-Use `await app.BackgroundExecutor.Timer(delay)` for delays and `await app.BackgroundExecutor.Run(...)` for background work in headless tests. The virtual clock does not advance `Task.Delay` or run `Task.Run` work. `UiSession.Run` includes the number of unfinished spawns on timeout if any are still pending. By default, `RunUntilParked` and `AdvanceClock` throw and clear the first Spawn fault, and `UiSession.Run` includes its message in the failure and `failure.txt`. If the test intentionally awaits or inspects a faulted task, set `TestAppContext.FailOnSpawnFault = false` before starting it.
+Use `await app.BackgroundExecutor.Timer(delay)` for delays and `await app.BackgroundExecutor.Run(...)` for background work in headless tests. The virtual clock does not drive real-time awaits such as `Task.Delay` and `Task.Run`. `UiSession.Run` includes the number of unfinished spawns on timeout if any are still pending. By default, `RunUntilParked` and `AdvanceClock` throw and clear the first Spawn fault, and `UiSession.Run` includes its message in the failure and `failure.txt`. If the test intentionally awaits or inspects a faulted task, set `TestAppContext.FailOnSpawnFault = false` before starting it.
 
 `ClickOptions { Force = true }` skips the checks.
 
