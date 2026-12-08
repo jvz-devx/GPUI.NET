@@ -178,15 +178,15 @@ For your own app, use the [first counter test above](#your-first-counter) or the
 The repository's [`CounterTests`](../examples/CounterTests) uses `TestAppContext`, the internal `tests/Gpx.TestKit` runner,
 and the shared `Probe.cs` and `KeyHints.cs` example files. You do not need those files for a consumer test.
 
-`Probe` is example code, not part of Gpx: it records an element's bounds while it paints, so a test can click it by name.
-Wrap each button in the button row of [`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs):
+`Probe` is example code, not part of Gpx. It records an element's bounds while it paints, so a test can click it by name.
+The button row in [`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) wraps both buttons:
 ```csharp
 .Child(Ui.Div().Flex().Gap2()
     .Child(Probe.Wrap("decrement", Button("decrement", "−", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(-1, cx)))))
     .Child(Probe.Wrap("increment", Button("increment", "+", cx.Listener<ClickEvent>((self, _, _, cx) => self.Add(+1, cx))))))
 ```
-Without the wrapper, `Probe.CenterOf("increment")` throws "probe 'increment' was not painted". This test belongs in the `counter`
-group in [`examples/CounterTests/Program.cs`](../examples/CounterTests/Program.cs), which already imports the test helpers:
+Without the wrapper, `Probe.CenterOf("increment")` throws "probe 'increment' was not painted". The `counter` group in
+[`examples/CounterTests/Program.cs`](../examples/CounterTests/Program.cs) uses those bounds in this test:
 
 ```csharp
 t.Test("clicking + twice counts 2", () =>
