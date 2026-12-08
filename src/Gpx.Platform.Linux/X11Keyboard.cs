@@ -1,7 +1,7 @@
-// Keyboard translation for X11 (agent L): xkbcommon + xkbcommon-x11 read the server's keymap (behavior mirrors gpui_linux, which
+// Keyboard translation for X11: xkbcommon + xkbcommon-x11 read the server's keymap (behavior mirrors gpui_linux, which
 // also uses xkbcommon on X11 and Wayland); falls back to Xlib's XLookupString/XkbKeycodeToKeysym when xkbcommon-x11 is missing.
-// Typed text comes from the keymap; input methods (XIM/IBus) are lane L3's Input/Ime. Dead keys and compose sequences without an input
-// method go through Compose (lane L6, Input/X11Compose.cs: xkbcommon compose, as upstream).
+// Typed text comes from the keymap; input methods (XIM/IBus) are in Input/Ime. Dead keys and compose sequences without an input
+// method go through xkbcommon compose (Input/X11Compose.cs).
 using System.Runtime.Versioning;
 using System.Text;
 using Gpx.Platform.Linux.Input;
@@ -21,7 +21,7 @@ internal sealed unsafe class X11Keyboard : IDisposable
     public X11Keyboard(nint display)
     {
         _display = display;
-        Compose = new X11Compose(XkbComposeEngine.FromLocale(out var composeWhy), composeWhy); // lane L6 (IME5): dead keys / compose
+        Compose = new X11Compose(XkbComposeEngine.FromLocale(out var composeWhy), composeWhy);
         try
         {
             nint conn = X11Xcb.XGetXCBConnection(display);
@@ -40,7 +40,7 @@ internal sealed unsafe class X11Keyboard : IDisposable
     }
 
     public bool UsesXkb => _state != 0;
-    /// <summary>Dead keys and compose sequences (lane L6); disabled when no Compose table or libxkbcommon is available.</summary>
+    /// <summary>Dead keys and compose sequences; disabled when no Compose table or libxkbcommon is available.</summary>
     public X11Compose Compose { get; }
 
     /// <summary>Translates a key event: (keysym, key name, typed text). state is the X event state (modifiers + layout group).</summary>

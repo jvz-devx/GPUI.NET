@@ -1,4 +1,4 @@
-// XInput 2 support (agent L2). Behavior mirrors gpui_linux x11/client.rs: XI2 pointer events (buttons, motion with valuators,
+// XInput 2 support. Behavior mirrors gpui_linux x11/client.rs: XI2 pointer events (buttons, motion with valuators,
 // enter/leave) on every window for all master devices, slave-pointer scroll classes from XIQueryDevice, re-query on hierarchy /
 // device changes, emulated wheel buttons skipped when the device scrolls smoothly — not its code. Core-protocol pointer events
 // remain the fallback when the server has no XInput 2 (or GPX_X11_XINPUT2=0).

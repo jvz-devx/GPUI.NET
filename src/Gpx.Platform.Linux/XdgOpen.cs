@@ -1,4 +1,4 @@
-// Opening a path with the user's default application (lane L4). Upstream gpui_linux platform.rs open_with_system @7c643f45 runs
+// Opening a path with the user's default application. Upstream gpui_linux platform.rs open_with_system @7c643f45 runs
 // `xdg-open <path>` on the background executor with the connection's graphical environment applied (DISPLAY etc.) and only logs a
 // failure; it does not use the portal for this call. This is an original implementation of that behaviour: the command is built by
 // StartInfo, run off the UI thread by Launch, and the launcher is a seam so tests assert the exact call without opening anything.

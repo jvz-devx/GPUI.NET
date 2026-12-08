@@ -1,8 +1,7 @@
-// X11 window (agent L). GPUI: PlatformWindow; behavior mirrors gpui_linux/src/linux/x11/window.rs + client.rs event handling
+// X11 window. GPUI: PlatformWindow; behavior mirrors gpui_linux/src/linux/x11/window.rs + client.rs event handling
 // (WM_DELETE_WINDOW close request, ConfigureNotify resize, Expose redraw, focus in/out = active, pointer/wheel/key translation,
 // held keys via detectable auto-repeat, text from unhandled key presses goes to the input handler) — not its code.
-// Rendering goes through an IRenderer: the registered "wgpu" factory (agent W: wgpu-native on Vulkan) on
-// Surface = (XlibWindow, Display*, Window), or the labelled CPU fallback X11SoftwareRenderer (SoftwareRaster + XPutImage).
+// Rendering uses the registered "wgpu" factory with an Xlib surface, or X11SoftwareRenderer with XPutImage.
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Input;
@@ -35,7 +34,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         _backend = backend;
         _p = backend.Platform;
         _options = options;
-        var kind = X11WindowKindPlan.For(options.Kind); // lane L6 (WC3): AnchoredPopup throws PopupNotSupportedException before any X call
+        var kind = X11WindowKindPlan.For(options.Kind); // Rejects AnchoredPopup before any X call.
         float s = backend.ScaleFactor;
         var size = options.Bounds?.Size ?? new Size(1024, 700);
         _devW = Math.Max(1, (int)MathF.Round(size.Width * s));
@@ -50,7 +49,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         *(nint*)(attrs + XOff.SWA_event_mask) = (nint)(X.KeyPressMask | X.KeyReleaseMask | X.ButtonPressMask | X.ButtonReleaseMask | X.EnterWindowMask |
             X.LeaveWindowMask | X.PointerMotionMask | X.ExposureMask | X.StructureNotifyMask | X.FocusChangeMask | X.PropertyChangeMask);
         nuint valueMask = (nuint)(X.CWBackPixel | X.CWEventMask);
-        if (kind.OverrideRedirect) { *(int*)(attrs + XOff.SWA_override_redirect) = 1; valueMask |= X11WindowKindPlan.CWOverrideRedirect; } // lane L6 (WC3): PopUp
+        if (kind.OverrideRedirect) { *(int*)(attrs + XOff.SWA_override_redirect) = 1; valueMask |= X11WindowKindPlan.CWOverrideRedirect; }
         XWindow = X.XCreateWindow(backend.Display, backend.Root, x, y, (uint)_devW, (uint)_devH, 0, 0, X.InputOutput, 0, valueMask, attrs);
         if (XWindow == 0) throw new InvalidOperationException("XCreateWindow failed");
         backend.Windows[XWindow] = this;
@@ -65,7 +64,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (options.Decorations == WindowDecorations.Client) SetDecorations(options.Decorations);
         if (X11WindowIcon.Encode(options.Icon) is { } icon) SetIcon(icon);
         ApplySizeHints();
-        // agent L2: XDND target (version 5) and XInput 2 pointer events (core events remain the fallback).
+        // XDND target (version 5) and XInput 2 pointer events (core events remain the fallback).
         _drop = new X11DropTarget(this);
         nint xdndVersion = 5;
         X.XChangeProperty(backend.Display, XWindow, backend.Dnd.XdndAware, X.XA_ATOM, 32, X.PropModeReplace, (byte*)&xdndVersion, 1);
@@ -130,7 +129,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         }
     }
 
-    // ---- window kinds (lane L6, WC3; X11WindowKinds.cs) ----------------------------------------------------------------------
+    // ---- window kinds (WC3; X11WindowKinds.cs) ----------------------------------------------------------------------
     readonly List<X11Window> _modalChildren = [];
     X11Window? _modalParent;
     /// <summary>True while a Dialog opened from this window is open: its input is dropped and its cursor stays the arrow (upstream is_blocked).</summary>
@@ -239,7 +238,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     public PlatformSurface Surface => new(SurfaceKind.XlibWindow, _backend.Display, XWindow);
     /// <summary>Glyph/image atlas of the active renderer; the core rasterizes sprites into it. Valid until Dispose.</summary>
     public IPlatformAtlas SpriteAtlas => _renderer!.Atlas;
-    /// <summary>DX13 app surfaces: the active renderer when it implements <see cref="ISurfaceHost"/> (agent W's WgpuRenderer, which also
+    /// <summary>DX13 app surfaces: the active renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
     /// offers INativeSurfaceHost); null on the <see cref="X11SoftwareRenderer"/> fallback and after Dispose, so core reports
     /// SurfaceStatus.Unsupported there. Same forwarding as WindowsWindow/MacWindow.</summary>
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
@@ -409,7 +408,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>EWMH _NET_WM_STATE maximize toggle request (add when not maximized, else remove). Honored only by a window manager;
     /// IsMaximized follows the WM's _NET_WM_STATE property, so without one it stays false.</summary>
     public void Zoom() => SendWmState(_maximized ? 0 : 1, _backend.Atoms.NET_WM_STATE_MAXIMIZED_VERT, _backend.Atoms.NET_WM_STATE_MAXIMIZED_HORZ);
-    /// <summary>EWMH fullscreen toggle request. IsFullscreen follows the WM's _NET_WM_STATE property (agent L2: no longer flipped
+    /// <summary>EWMH fullscreen toggle request. IsFullscreen follows the WM's _NET_WM_STATE property (not flipped
     /// locally, so it does not claim a state no window manager applied).</summary>
     public void ToggleFullscreen() => SendWmState(_fullscreen ? 0 : 1, _backend.Atoms.NET_WM_STATE_FULLSCREEN, 0);
 
@@ -479,9 +478,9 @@ public sealed unsafe class X11Window : IPlatformWindow
         catch (Exception e) { LinuxPlatform.ReportException("OnRequestFrame", e); }
     }
 
-    /// <summary>Sets the text input handler of the focused editable element: the input method (GPX_LINUX_IME, lane L3) drives marked
+    /// <summary>Sets the text input handler of the focused editable element: the input method (GPX_LINUX_IME) drives marked
     /// text and commits through it, and the text of an unhandled key press is inserted through it (ReplaceTextInRange).</summary>
-    public void SetInputHandler(IPlatformInputHandler? handler) { _inputHandler = handler; _backend.Ime?.InputHandlerChanged(this); /* lane L3 IME hook */ }
+    public void SetInputHandler(IPlatformInputHandler? handler) { _inputHandler = handler; _backend.Ime?.InputHandlerChanged(this); }
     /// <summary>The handler set with <see cref="SetInputHandler"/>, or null.</summary>
     public IPlatformInputHandler? InputHandler => _inputHandler;
 
@@ -504,7 +503,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     internal void CountEvent(string k) => Count(k);
     internal DispatchEventResult SendInput(PlatformInput e) => Send(e);
 
-    // ---- XInput 2 (agent L2) ---------------------------------------------------------------------------------------------------
+    // ---- XInput 2 ---------------------------------------------------------------------------------------------------
     /// <summary>Core-like state bits (modifiers + Button1..3Mask) from an XI2 modifier state and button mask.</summary>
     static uint XiState(byte* mods, byte* buttons)
     {
@@ -607,7 +606,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     // ---- event translation -----------------------------------------------------------------------------------------------------
     DispatchEventResult Send(PlatformInput e)
     {
-        if (IsBlocked) { Count("input-blocked"); return new DispatchEventResult(false, false); } // lane L6 (WC3): a Dialog blocks this window
+        if (IsBlocked) { Count("input-blocked"); return new DispatchEventResult(false, false); }
         try { return OnInput?.Invoke(e) ?? DispatchEventResult.Unhandled; }
         catch (Exception ex) { LinuxPlatform.ReportException("OnInput " + e.GetType().Name, ex); return DispatchEventResult.Unhandled; }
     }
@@ -691,7 +690,7 @@ public sealed unsafe class X11Window : IPlatformWindow
                     _backend.KeyboardFocusedWindow = null;
                     if (_backend.Keyboard.Compose.FocusOut(_inputHandler)) RequestFrame();
                 }
-                _backend.Ime?.FocusChanged(this, active); // lane L3 IME hook
+                _backend.Ime?.FocusChanged(this, active);
                 try { OnActiveStatusChange?.Invoke(active); } catch (Exception e) { LinuxPlatform.ReportException("OnActiveStatusChange", e); }
                 _atspi?.OnActiveChanged(active); // L2 (AT-SPI): window Activate/Deactivate events
                 break;
@@ -761,15 +760,15 @@ public sealed unsafe class X11Window : IPlatformWindow
 
     void HandleKey(ref XEvent ev, bool press)
     {
-        if (IsBlocked) { Count("input-blocked"); return; } // lane L6 (WC3): keys to a window a Dialog blocks are dropped
-        if (_backend.Ime is { } ime && ime.OfferKey(this, ref ev, press)) return; // lane L3 IME hook: the input method sees every key first
+        if (IsBlocked) { Count("input-blocked"); return; }
+        if (_backend.Ime is { } ime && ime.OfferKey(this, ref ev, press)) return; // The input method sees every key first.
         HandleKeyCore(ref ev, press);
     }
 
-    /// <summary>Key handling without an input method (also the path for keys the IM did not consume; lane L3).</summary>
+    /// <summary>Key handling without an input method (also the path for keys the IM did not consume).</summary>
     internal void HandleKeyCore(ref XEvent ev, bool press)
     {
-        if (IsBlocked) { Count("input-blocked"); return; } // lane L6 (WC3)
+        if (IsBlocked) { Count("input-blocked"); return; }
         uint keycode = ev.U32(XOff.Key_keycode);
         var before = X11InputMapping.ModifiersFromState(ev.U32(XOff.Key_state));
         var (sym, key, typed) = _backend.Keyboard.Translate(ref ev);
@@ -781,7 +780,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             return;
         }
         _mods = before;
-        // Lane L6 (IME5): dead keys and compose sequences without an input method; every non-modifier press feeds the compose state
+        // Dead keys and compose sequences without an input method; every non-modifier press feeds the compose state
         // (Input/X11Compose.cs, as upstream's X11 KeyPress handler).
         ComposeOutcome composed = default;
         if (press)
@@ -807,7 +806,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         Count("key-down");
         var r = Send(new KeyDownEvent(ks, held));
         // Text of an unhandled key press goes straight to the focused input handler (GPUI's Linux clients do the same when no
-        // input method is active, and for keys the input method passed through; lane L3).
+        // input method is active, and for keys the input method passed through).
         if (r.Propagate && keyChar is not null && _inputHandler is { AcceptsTextInput: true } h)
         {
             try { h.ReplaceTextInRange(null, keyChar); Count("text-inserted"); }
@@ -833,7 +832,7 @@ public sealed unsafe class X11Window : IPlatformWindow
             _backend.KeyboardFocusedWindow = null;
             _backend.Keyboard.Compose.FocusOut(_inputHandler);
         }
-        _backend.Ime?.WindowClosed(this); // lane L3 IME hook
+        _backend.Ime?.WindowClosed(this);
         _backend.Windows.Remove(XWindow);
         if (!_destroyedByServer && XWindow != 0) { X.XDestroyWindow(_backend.Display, XWindow); X.XFlush(_backend.Display); }
         _closed = true;

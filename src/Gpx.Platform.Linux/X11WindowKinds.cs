@@ -1,4 +1,4 @@
-// Lane L6 (WC3, X11): what each WindowKind sets on an X11 window, as upstream gpui_linux x11/window.rs X11WindowState::new
+// What each WindowKind sets on an X11 window, as upstream gpui_linux x11/window.rs X11WindowState::new
 // (@7c643f45, lines 483-688; parent from client.rs open_window = the keyboard-focused window). Behaviour only, not its code:
 // - AnchoredPopup: rejected (PopupNotSupportedException) before anything is created;
 // - PopUp: override-redirect (the window manager neither decorates nor places it) and _NET_WM_WINDOW_TYPE_NOTIFICATION;
