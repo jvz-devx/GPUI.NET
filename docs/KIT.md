@@ -82,7 +82,8 @@ read the registry. It copies from this repository only, never from the network:
 - The registry records the sha256 of every copyable file (`fileHashes`). The test `registry/registry.json matches the component
   sources` fails when a component file changes without a hash update, when a listed file or type is missing, or when a new file in
   `Components/` is neither listed nor in `notCopyable`. After changing a component, update its hash (`shasum -a 256`).
-- Component constructors are public, so copies (and you) can also write `new Button("Save")`.
+- Component constructors are public. If you import both `Gpx.Components` and `Gpx.ComponentKit`, `Button`, `Checkbox` and
+  `Switch` are ambiguous. Use `Kit.Button("Save")` or qualify the constructor as `new Gpx.ComponentKit.Button("Save")`.
 
 ## Overlays
 
