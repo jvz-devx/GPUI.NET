@@ -81,7 +81,7 @@ public partial class App
     public SystemWindowTabController SystemWindowTabs => Core.WindowTabs;
 
     // ---- clipboard (GPUI App::read_from_clipboard, write_to_clipboard, read_from_clipboard_async, read_from_primary, write_to_primary,
-    // read_from_find_pasteboard, write_to_find_pasteboard; platform side: lane M2 / L1)
+    // read_from_find_pasteboard, write_to_find_pasteboard)
     /// <summary>The clipboard as a typed item (text with metadata, an image, or file paths), or null when empty (GPUI: read_from_clipboard).</summary>
     public ClipboardItem? ReadFromClipboard() { Core.CheckThread(nameof(ReadFromClipboard)); return Core.Platform.ReadFromClipboard(); }
     /// <summary>Reads the clipboard, completing once the contents are available (GPUI: read_from_clipboard_async). Prefer it in code that
