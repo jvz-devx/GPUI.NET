@@ -61,8 +61,8 @@ public sealed partial class LinuxPlatform
     public string PortalParentWindow => _backend.PortalParentWindow;
 
     /// <summary>Open dialog through org.freedesktop.portal.FileChooser.OpenFile (modal to the focused window). Completes on the UI thread
-    /// with the chosen paths, null when the user cancelled, or fails with <see cref="PortalNotFoundException"/> when there is no session bus
-    /// or no portal (never hangs: the portal leaving the bus or the connection closing also fails the task).</summary>
+    /// with the chosen paths or null when the user cancels. The task also fails if the portal leaves the bus or the connection closes.</summary>
+    /// <exception cref="Gpx.Platform.Linux.PortalNotFoundException">The session bus, portal, or file chooser is unavailable.</exception>
     public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
         string parent = PortalParentWindow;
@@ -71,6 +71,7 @@ public sealed partial class LinuxPlatform
 
     /// <summary>Save dialog through org.freedesktop.portal.FileChooser.SaveFile (current_folder = directory, current_name =
     /// suggestedName). Same completion rules as <see cref="PromptForPaths"/>.</summary>
+    /// <exception cref="Gpx.Platform.Linux.PortalNotFoundException">The session bus, portal, or file chooser is unavailable.</exception>
     public Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
     {
         string parent = PortalParentWindow;

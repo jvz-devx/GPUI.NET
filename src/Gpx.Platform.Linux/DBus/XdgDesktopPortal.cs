@@ -7,9 +7,6 @@ using System.Text;
 
 namespace Gpx.Platform.Linux.DBus;
 
-/// <summary>No xdg-desktop-portal (or no FileChooser backend) is available, or there is no session bus at all.</summary>
-internal sealed class PortalNotFoundException(string message, Exception? inner = null) : Exception(message, inner);
-
 /// <summary>Names used by the portal clients.</summary>
 internal static class Portal
 {

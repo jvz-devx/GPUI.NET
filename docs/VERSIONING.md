@@ -167,3 +167,5 @@ addition for review.
 - Use `PumpEvents()` on Linux, macOS, and Windows to process pending events. It replaces the Windows `PumpMessages(...)` method; there is no public count or batch-limit parameter. The macOS `PumpEvents(double seconds)` timed overload remains available.
 - The Linux DBus and desktop portal implementation types are no longer public. Use the platform clipboard and file picker APIs for those operations, or a separate DBus client for raw messages and portal calls.
 - `WgpuContext.Acquire`, `Release`, `References`, and `Current` are internal. Use renderer and render target APIs to own GPU resources rather than managing the shared context directly.
+- Catch `Gpx.Platform.Linux.PortalNotFoundException` instead of `Gpx.Platform.Linux.DBus.PortalNotFoundException` when a Linux file picker is unavailable.
+- Replace `MacDiagnostics.Post*` with `MacWindowSimulation.Post*` from `Gpx.Platform.Mac.Testing`. The arguments are unchanged.

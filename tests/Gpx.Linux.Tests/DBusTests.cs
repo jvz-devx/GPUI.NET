@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using Gpx.Platform.Linux;
 using Gpx.Platform.Linux.DBus;
 using Gpx.Testing;
 

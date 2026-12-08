@@ -3,6 +3,29 @@ namespace Gpx.Platform.Mac.Testing;
 /// <summary>Injects synthetic input into a window for tests and diagnostics.</summary>
 public static class MacWindowSimulation
 {
+    /// <summary>Clicks at a window-content point through AppKit (mouse down + up NSEvents).</summary>
+    public static void PostMouseClick(IPlatformWindow w, Point p, MouseButton b = MouseButton.Left, int clickCount = 1, Modifiers m = default)
+        => RequireMacWindow(w).SimulateClick(p, b, m, clickCount);
+
+    /// <summary>Moves (or drags, when <paramref name="pressed"/> is set) the mouse through AppKit.</summary>
+    public static void PostMouseMove(IPlatformWindow w, Point p, MouseButton? pressed = null) => RequireMacWindow(w).SimulateMouseMove(p, pressed);
+
+    /// <summary>Types keystrokes ("cmd-s", "a b enter") as key NSEvents through AppKit.</summary>
+    public static void PostKeystroke(IPlatformWindow w, string keystrokes) => RequireMacWindow(w).SimulateKeystrokes(keystrokes);
+
+    /// <summary>Types text: each US-ANSI-typeable character as key down/up NSEvents (→ keyDown → interpretKeyEvents → insertText),
+    /// anything else (non-ASCII, emoji, CJK) via insertText, the way an input method commits text.</summary>
+    public static void PostText(IPlatformWindow w, string text) => RequireMacWindow(w).SimulateText(text);
+
+    /// <summary>Sets IME marked text through the NSTextInputClient path, as an input method would.</summary>
+    public static void PostMarkedText(IPlatformWindow w, string marked, Utf16Range selected) => RequireMacWindow(w).SimulateImeSetMarkedText(marked, selected);
+
+    /// <summary>Posts a precise (trackpad-style) scroll wheel event built from a CGEvent.</summary>
+    public static void PostScrollWheel(IPlatformWindow w, Point p, Point deltaPx, TouchPhase phase = TouchPhase.Moved)
+        => RequireMacWindow(w).SimulateScroll(p, deltaPx, precise: true, phase);
+
+    static MacWindow RequireMacWindow(IPlatformWindow w) => w as MacWindow ?? throw new ArgumentException("not a MacWindow", nameof(w));
+
     /// <summary>Sends a sequence of synthetic keystrokes.</summary>
     public static void SimulateKeystrokes(this MacWindow window, string keystrokes) =>
         window.SimulateKeystrokes(keystrokes);

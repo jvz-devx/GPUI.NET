@@ -50,12 +50,6 @@ Gpx.Platform.Mac.MacDiagnostics
   field public const string InjectionMethod = "keys, mouse down/up/drag: [NSWindow sendEvent:] with NSEvents; mouse moved/exited and scroll wheel: NSEvent (scroll built from a CGEvent, never posted to the system) delivered to the NSView handler; text/IME: NSTextInputClient insertText:/setMarkedText:/unmarkText on the view"
   method public static Gpx.Platform.Mac.NativeCounters Counters()
   method public static Gpx.Platform.Mac.PlatformDiagnostics Collect(string rendererInUse = null)
-  method public static void PostKeystroke(Gpx.IPlatformWindow w, string keystrokes)
-  method public static void PostMarkedText(Gpx.IPlatformWindow w, string marked, Gpx.Utf16Range selected)
-  method public static void PostMouseClick(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.MouseButton b = (Gpx.MouseButton)0, int clickCount = 1, Gpx.Modifiers m = default)
-  method public static void PostMouseMove(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.MouseButton? pressed = null)
-  method public static void PostScrollWheel(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.Point deltaPx, Gpx.TouchPhase phase = (Gpx.TouchPhase)1)
-  method public static void PostText(Gpx.IPlatformWindow w, string text)
   property public static System.Action<System.Exception> OnCallbackException { get; set; }
   property public static System.Exception LastCallbackException { get; }
   property public static int CallbackExceptionCount { get; }
@@ -412,6 +406,12 @@ Gpx.Platform.Mac.Testing.MacWindowSimulation
   method public static bool SimulateFileDrop(this Gpx.Platform.Mac.MacWindow window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths = default, string pasteboardName = null)
   method public static bool SimulateMagnify(this Gpx.Platform.Mac.MacWindow window, Gpx.Point position, float magnification, int nsEventPhase, Gpx.Modifiers modifiers = default)
   method public static bool SimulatePressure(this Gpx.Platform.Mac.MacWindow window, Gpx.Point position, float pressure, int stage, Gpx.Modifiers modifiers = default)
+  method public static void PostKeystroke(Gpx.IPlatformWindow w, string keystrokes)
+  method public static void PostMarkedText(Gpx.IPlatformWindow w, string marked, Gpx.Utf16Range selected)
+  method public static void PostMouseClick(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.MouseButton b = (Gpx.MouseButton)0, int clickCount = 1, Gpx.Modifiers m = default)
+  method public static void PostMouseMove(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.MouseButton? pressed = null)
+  method public static void PostScrollWheel(Gpx.IPlatformWindow w, Gpx.Point p, Gpx.Point deltaPx, Gpx.TouchPhase phase = (Gpx.TouchPhase)1)
+  method public static void PostText(Gpx.IPlatformWindow w, string text)
   method public static void SimulateClick(this Gpx.Platform.Mac.MacWindow window, Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int clickCount = 1)
   method public static void SimulateImeInsert(this Gpx.Platform.Mac.MacWindow window, string text, Gpx.Utf16Range? replacementRange = null)
   method public static void SimulateImeSetMarkedText(this Gpx.Platform.Mac.MacWindow window, string text, Gpx.Utf16Range selectedRange, Gpx.Utf16Range? replacementRange = null)

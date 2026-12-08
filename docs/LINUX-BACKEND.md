@@ -208,7 +208,7 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
   `current_name`; parent window `x11:<xid hex>` of the keyboard-focused window (none when no Gpx window has focus). The client
   subscribes to the predicted Request path's Response before calling (no race with fast backends) and follows a different returned
   handle (old portals). Response 0 → paths from file:// uris; 1 (cancel) and 2 (other) → null, as upstream. No session bus, no portal,
-  or no FileChooser backend → the task fails with `PortalNotFoundException` starting with upstream's text "Couldn't open file picker
+  or no FileChooser backend → the task fails with `Gpx.Platform.Linux.PortalNotFoundException` starting with upstream's text "Couldn't open file picker
   due to missing xdg-desktop-portal implementation." The portal leaving the bus (NameOwnerChanged) or the bus closing while a dialog is
   open also fails the task; there is no timeout on the user's answer itself. `ClosePortalDialogs` sends Request.Close and completes
   open prompts with null. Tasks complete on the UI thread. Gpx addition: `current_folder` for OpenFile when `PathPromptOptions.Directory`
