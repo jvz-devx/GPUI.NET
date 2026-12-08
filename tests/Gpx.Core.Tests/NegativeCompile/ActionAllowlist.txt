@@ -1,5 +1,8 @@
-# Each entry names a single public Action parameter and why it has no guard.
-# An entry that no longer names an unguarded parameter fails the sweep.
+# Each entry names a single public Action parameter and why it lacks a complete guard.
+# An entry that no longer matches an exception fails the sweep.
+# A partial guard rejects inferred calls but needs an extra type argument on explicitly typed calls.
+Gpx.Components.GridKeys.Wire`1(Gpx.Div, Gpx.Components.GridSelection<!!0>, System.Func<Gpx.Components.IGridRows<!!0>>, int, System.Func<int>, System.Func<!!0, int, string>, Gpx.Components.IClipboardAdapter, System.Action)#8 | Partial guard: Inferred calls reject async lambdas; explicitly supplying Wire<TKey>(..., async ...) bypasses the guard. Preserve bare and named null/default calls; use cx.Spawn.
+
 # The delegate output is produced by Kit, not supplied by callers.
 Gpx.ComponentKit.Base.Collapsible.Uncontrolled`0(Gpx.Window, Gpx.ElementId, bool, ref System.Action<bool, Gpx.Window, Gpx.App>)#4 | An out parameter returns a Kit-generated setter; no callback is registered.
 

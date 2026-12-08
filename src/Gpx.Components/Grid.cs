@@ -452,6 +452,7 @@ public static class GridKeys
     /// GridKeys.Wire(Div().Id("grid").KeyContext(GridKeys.Context).TrackFocus(focus), sel, () =&gt; rows, columnCount: 4,
     ///     pageRows: () =&gt; 20, cell: (row, col) =&gt; data[row][col], clipboard: new AppClipboard(app))
     /// </code>
+    /// An explicitly typed call with an async lambda is not rejected at compile time; use <c>cx.Spawn</c>.
     /// </summary>
     public static Div Wire<TKey>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
         Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Action? changed = null) where TKey : notnull

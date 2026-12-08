@@ -58,9 +58,14 @@ static class CallbackCoverageTests
                     for (int index = 0; index < method.Parameters.Length; index++)
                     {
                         if (!IsAction(method.Parameters[index])) continue;
-                        if (methods.Any(candidate => Guards(method, candidate, index))) continue;
+                        var guards = methods.Where(candidate => Guards(method, candidate, index)).ToArray();
+                        if (guards.Any(candidate => method.Arity == 0 || candidate.Arity == method.Arity)) continue;
                         var key = $"{name}.{method.Name}`{method.Arity}({string.Join(", ", method.Parameters)})#{index + 1}";
-                        if (!reasons.Remove(key)) missing.Add(key);
+                        if (!reasons.TryGetValue(key, out var reason) ||
+                            reason.StartsWith("Partial guard: ", StringComparison.Ordinal) != (guards.Length > 0))
+                            missing.Add(key);
+                        else
+                            reasons.Remove(key);
                     }
                 }
             }
