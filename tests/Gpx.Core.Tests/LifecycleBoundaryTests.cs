@@ -207,7 +207,7 @@ static class LifecycleBoundaryTests
             });
             return new Model();
         });
-        var subscription = harness.App.Observe(child!, (_, _) => throw new Exception("unexpected notify"));
+        var subscription = harness.App.Observe(child!, (Action<Entity<Model>, App>)((_, _) => throw new Exception("unexpected notify")));
         var error = Assert.Throws<AggregateException>(() => parent.Release(harness.App));
         Assert.True(ReferenceEquals(failure, error.InnerException));
         Assert.True(parent.IsReleased && child!.IsReleased);
