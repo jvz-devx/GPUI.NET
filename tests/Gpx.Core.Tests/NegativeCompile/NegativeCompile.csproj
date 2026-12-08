@@ -5,5 +5,7 @@
   <ItemGroup>
     <Compile Include="$(NegativeCompileCase).cs.txt" />
     <ProjectReference Include="../../../src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="../../../src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="../../../src/Gpx.Components/Gpx.Components.csproj" />
   </ItemGroup>
 </Project>
