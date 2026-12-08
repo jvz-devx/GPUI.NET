@@ -1,5 +1,5 @@
 // GPUI Window helpers (gpui/src/window.rs: highest_precedence_binding_for_action*, bindings_for_action_in*, listener_for,
-// handler_for, replace_root). B file; reads C's rendered dispatch tree without changing it.
+// handler_for, replace_root). Reads the rendered dispatch tree without changing it.
 namespace Gpx;
 
 public sealed partial class Window
