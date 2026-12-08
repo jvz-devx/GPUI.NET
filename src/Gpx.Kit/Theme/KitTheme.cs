@@ -1,4 +1,4 @@
-// Owner: agent K. Semantic theme layer of Gpx.Kit (K2), derived from agent S's typed tokens (Gpx.Styling.Theme).
+// Semantic theme layer of Gpx.Kit (K2), derived from typed tokens (Gpx.Styling.Theme).
 // .NET convenience: GPUI itself has no theme; GPUI Kit's component layer reads semantic colors from cx.theme(). The token
 // names follow the familiar background/foreground/primary/... roles; values are our own.
 using Gpx.Styling;
@@ -95,7 +95,7 @@ public sealed record KitTypography
 }
 
 /// <summary>
-/// The complete semantic theme of Gpx.Kit. Derived from agent S's <see cref="Theme"/> with <see cref="FromTheme"/>, so switching
+/// The complete semantic theme of Gpx.Kit. Derived from <see cref="Theme"/> with <see cref="FromTheme"/>, so switching
 /// the app theme (<c>cx.SetTheme(Theme.Dark)</c>) re-themes every Kit component; customize at runtime with
 /// <see cref="KitThemeExtensions.SetKitThemeOverride"/>. Immutable: derive variants with <c>with</c> expressions.
 /// </summary>
