@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). One frame of semantic state (accessibility tree + clip + focus) and the element view of a node.
+// One frame of semantic state (accessibility tree + clip + focus) and the element view of a node.
 using System.Globalization;
 using System.Text;
 

@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Session options.
+// Session options.
 namespace Gpx.Testing;
 
 /// <summary>When <see cref="UiSession"/> writes replay artifacts.</summary>

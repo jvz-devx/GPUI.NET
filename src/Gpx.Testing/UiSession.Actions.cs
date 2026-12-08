@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). Actions with deterministic actionability (attached, visible, enabled, editable, stable,
+// Actions with deterministic actionability (attached, visible, enabled, editable, stable,
 // receives pointer events), all checked on drawn frames and retried on the virtual clock (headless) or per frame (real window).
 namespace Gpx.Testing;
 

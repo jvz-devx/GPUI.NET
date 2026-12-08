@@ -1,4 +1,4 @@
-// Owner: lane T (Gpx.Testing). The session: frames, waits on the virtual clock, locators, keyboard/clipboard, mode boundaries.
+// The session: frames, waits on the virtual clock, locators, keyboard/clipboard, mode boundaries.
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Gpx.Headless;
