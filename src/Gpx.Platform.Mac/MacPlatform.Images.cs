@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Images and SVG (PARITY 2.13, agent A). Upstream decodes with the image crate and rasterizes SVG with resvg
+// Images and SVG (PARITY 2.13). Upstream decodes with the image crate and rasterizes SVG with resvg
 // (crates/gpui/src/elements/img.rs, svg_renderer.rs); on the Mac the platform does both with ImageIO and NSImage. Original code.
 public sealed unsafe partial class MacPlatform
 {
@@ -39,8 +39,8 @@ public sealed unsafe partial class MacPlatform
     public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Svg(svg, size);
 
     /// <summary>
-    /// Rasterizes an SVG through an affine transform (GPUI svg().with_transformation; IPlatform overload added by B, lead decision
-    /// option b). unitToOutput maps the unit box the two-argument overload fills to pixels of the returned size x size image. On the Mac
+    /// Rasterizes an SVG through an affine transform. <paramref name="unitToOutput"/> maps the unit box that the two-argument
+    /// overload fills to output pixels. On macOS,
     /// the NSImage vectors are drawn with that transform as the CoreGraphics CTM, so rotated and scaled edges are antialiased at output
     /// resolution (no resampling of a bitmap, unlike the interface's software default). Null if AppKit cannot read the SVG.
     /// </summary>

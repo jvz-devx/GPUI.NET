@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Lane M4: open_with_system and display-change reports on macOS. Behaviour follows gpui_macos platform.rs @7c643f45
+// Open_with_system and display-change reports on macOS. Behaviour follows gpui_macos platform.rs @7c643f45
 // (open_with_system runs `open -- <path>` on the background executor and logs a failure; onScreenParametersChange calls
 // on_displays_changed on a later main-queue turn). Implementation is original.
 public sealed unsafe partial class MacPlatform

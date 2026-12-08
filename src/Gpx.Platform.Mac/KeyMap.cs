@@ -1,4 +1,4 @@
-// macOS virtual key codes ⇄ Gpx key names (agent A). Named keys follow the Keystroke docs in src/Gpx/Platform/Input.cs.
+// macOS virtual key codes ⇄ Gpx key names. Named keys follow the Keystroke docs in src/Gpx/Platform/Input.cs.
 // The reverse table (synthetic events) assumes the US ANSI layout; real events use the active layout's characters.
 namespace Gpx.Platform.Mac;
 

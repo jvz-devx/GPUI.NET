@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- macOS platform: AppKit window/input, CoreText text system, Metal renderer (+ CoreGraphics fallback) via the native shim. Owner: agent A. -->
+  <!-- macOS platform: AppKit window/input, CoreText text system, Metal renderer (+ CoreGraphics fallback) via the native shim. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -7,7 +7,7 @@
     <GpxNativeSrc>$(MSBuildThisFileDirectory)../../native/</GpxNativeSrc>
     <GpxNativeOut>$(MSBuildThisFileDirectory)../../artifacts/native/</GpxNativeOut>
   </PropertyGroup>
-  <!-- Lane B1: native/build.sh (clang + Metal toolchain) runs only on a macOS host building for macOS. On Windows or Linux, and for a
+  <!-- Native/build.sh (clang + Metal toolchain) runs only on a macOS host building for macOS. On Windows or Linux, and for a
        non-osx target (a cross-RID build passes GpxMacNative=false to every project reference, see build/Gpx.Platform.Mac.targets), the
        managed assembly still compiles (its P/Invokes bind lazily and are only called on macOS) and the shim is skipped with a message.
        -p:GpxMacNative=true|false overrides; true on a non-macOS host fails at once instead of running the script. -->

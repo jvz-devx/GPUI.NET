@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>Live native objects and AppKit handler counters, read from the Objective-C shim (agent A).
+/// <summary>Live native objects and AppKit handler counters, read from the Objective-C shim.
 /// Input counters are incremented inside the NSView/NSTextInputClient methods, so they prove an event went through AppKit.</summary>
 public sealed record NativeCounters(
     long WindowsLive, long ViewsLive, long MetalLayersLive, long GpuContextsLive, long TextSystemsLive, long AtlasTexturesLive,
@@ -60,7 +60,7 @@ public sealed record PlatformDiagnostics(
 /// <param name="IsCapture">The present was a CaptureFrame re-present.</param>
 public readonly record struct FrameTiming(long FrameIndex, double CpuMs, double? GpuMs, ulong CommitUptimeNs, ulong? PresentedUptimeNs, bool IsCapture);
 
-/// <summary>Process-wide diagnostics for the macOS platform (agent A).</summary>
+/// <summary>Process-wide diagnostics for the macOS platform.</summary>
 public static unsafe class MacDiagnostics
 {
     static int s_exceptionCount;
@@ -108,7 +108,7 @@ public static unsafe class MacDiagnostics
 
     /// <summary>With <c>GPX_DIAG=1</c>: one <c>GPX_DIAG {json}</c> line on stderr when the first window on a built-in lane (metal, coregraphics, or the
     /// fallback after an external renderer failed) starts; external renderers (wgpu) print their own line
-    /// (E's format, coord/issues/E-trace-format.md). Fields: renderer, backend, adapter, device_type, software, driver,
+    /// Fields: renderer, backend, adapter, device_type, software, driver,
     /// shader_library, native_lib, os, headless, fallback_reason.</summary>
     internal static void EmitDiagOnce(RendererInfo info, string? fallbackReason)
     {

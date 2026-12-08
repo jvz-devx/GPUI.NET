@@ -5,7 +5,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// Typed pasteboard items (lane M2, SS6). Behavior follows upstream gpui_macos pasteboard.rs @7c643f45: reading prefers file paths (with
+/// Typed pasteboard items. Behavior follows upstream gpui_macos pasteboard.rs @7c643f45: reading prefers file paths (with
 /// the text as a second entry), then text (UTF-8 "public.utf8-plain-text", metadata only when its stored text hash still matches), then
 /// the first image type in <see cref="ImageFormats.All"/> order; writing an empty item clears, one string writes text (+ hash + metadata),
 /// one image writes its bytes under its UTI, one path entry writes nothing, several entries write their strings joined. Original code.

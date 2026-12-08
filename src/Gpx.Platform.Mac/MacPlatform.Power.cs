@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Power and thermal state (lane M2; upstream gpui_apple process_info.rs + gpui_macos platform.rs thermal_state / power_mode /
+// Power and thermal state (upstream gpui_apple process_info.rs + gpui_macos platform.rs thermal_state / power_mode /
 // on_thermal_state_change / on_power_mode_change). Original code.
 public sealed partial class MacPlatform
 {
