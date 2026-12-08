@@ -64,7 +64,7 @@ public sealed class HeadlessPlatform : IPlatform
     // parameters notification and the Win32/X11 display messages arrive from the run loop, not inside the call that changed displays.
     readonly List<Action> _displayCallbacks = new();
     /// <inheritdoc/>
-    public void OnDisplaysChanged(Action callback) => _displayCallbacks.Add(callback);
+    public void OnDisplaysChange(Action callback) => _displayCallbacks.Add(callback);
     /// <summary>Simulates the OS reporting a display change after SimulatedDisplays was edited directly; the callbacks are queued on
     /// the main-thread queue (run them with RunUntilParked).</summary>
     public void SimulateDisplaysChanged() { foreach (var cb in _displayCallbacks.ToArray()) _dispatcher.DispatchOnMainThread(cb); }

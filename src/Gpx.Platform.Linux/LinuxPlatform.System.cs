@@ -34,14 +34,14 @@ public sealed partial class LinuxPlatform
     void IPlatform.WriteToPrimary(ClipboardItem item) => _backend.WriteToPrimary(item);
 
     readonly List<Action> _onDisplaysChanged = [];
-    /// <summary>RandR event base after the first OnDisplaysChanged registration (0 = no RandR, -1 = not registered or Wayland).</summary>
+    /// <summary>RandR event base after the first OnDisplaysChange registration (0 = no RandR, -1 = not registered or Wayland).</summary>
     internal int RandREventBase => _x11?.RandREventBase ?? -1;
     /// <summary>RandR change events seen (screen change + notify).</summary>
     internal int RandREventsSeen => _x11?.RandREventsSeen ?? 0;
-    /// <summary>OnDisplaysChanged reports made (one per batch of RandR events on X11).</summary>
+    /// <summary>OnDisplaysChange reports made (one per batch of RandR events on X11).</summary>
     internal int DisplayChangeReports { get; private set; }
 
-    void IPlatform.OnDisplaysChanged(Action callback)
+    void IPlatform.OnDisplaysChange(Action callback)
     {
         _onDisplaysChanged.Add(callback);
         _backend.WatchDisplays();
@@ -51,7 +51,7 @@ public sealed partial class LinuxPlatform
     {
         DisplayChangeReports++;
         foreach (var callback in _onDisplaysChanged.ToArray())
-            try { callback(); } catch (Exception error) { ReportException("OnDisplaysChanged", error); }
+            try { callback(); } catch (Exception error) { ReportException("OnDisplaysChange", error); }
     }
 
     // ---- power mode ------------------------------------------------------------------------------------------------------------

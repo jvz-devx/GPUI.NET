@@ -6,7 +6,7 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// Lane W4 on Win32: display-change reports (WM_DISPLAYCHANGE → IPlatform.OnDisplaysChanged → App.ObserveDisplays), open_with_system
+/// Win32 display-change reports (WM_DISPLAYCHANGE → IPlatform.OnDisplaysChange → App.ObserveDisplays), open_with_system
 /// through the launcher seam (nothing is ever opened) and the typed clipboard. No display setting is changed: the tests send
 /// WM_DISPLAYCHANGE to the platform's own broadcast window and rewrite the Displays list in-process. The real Win32 clipboard is only
 /// written inside a child process that moved itself to a private window station (its own clipboard); this process keeps the private
@@ -79,7 +79,7 @@ static unsafe class ServicesTests
             var app = Shared.Application.App;
             nint bw = P.BroadcastWindow;
             int fired = 0, onUi = 0;
-            ip.OnDisplaysChanged(() => { fired++; if (P.Dispatcher.IsMainThread) onUi++; });
+            ip.OnDisplaysChange(() => { fired++; if (P.Dispatcher.IsMainThread) onUi++; });
             var events = new List<DisplayEvent>();
             using var sub = app.ObserveDisplays((e, _) => events.Add(e));
             var primary = P.Displays.First(d => d.IsPrimary);

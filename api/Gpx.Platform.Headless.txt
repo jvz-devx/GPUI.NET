@@ -54,7 +54,7 @@ Gpx.Headless.HeadlessPlatform
   method public void Activate(bool ignoringOtherApps)
   method public void Hide()
   method public void OnAppearanceChange(System.Action callback)
-  method public void OnDisplaysChanged(System.Action callback)
+  method public void OnDisplaysChange(System.Action callback)
   method public void OnKeyboardLayoutChange(System.Action callback)
   method public void OnPowerModeChange(System.Action callback)
   method public void OnQuit(System.Action callback)

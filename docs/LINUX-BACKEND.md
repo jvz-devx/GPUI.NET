@@ -54,7 +54,7 @@ src/Gpx.Renderer.Wgpu (W)  WgpuRendererFactory: CreateForSurface(XlibWindow) →
 | `linux/platform.rs` LinuxPlatform, `x11/client.rs` X11Client event loop | `LinuxPlatform` and `X11Backend` | Upstream uses calloop and x11rb (XCB); Gpx uses Xlib and `poll()` for X11. |
 | `linux/dispatcher.rs` | `LinuxDispatcher` | wakeup fd instead of a calloop channel; X2 real-thread tests (3.12) |
 | `linux/platform.rs` open_with_system | `IPlatform.OpenWithSystem` → `XdgOpen` | same: `xdg-open <path>` off the UI thread, failure logged (3.12) |
-| `linux/platform.rs` on_displays_changed | `IPlatform.OnDisplaysChanged` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |
+| `linux/platform.rs` on_displays_changed | `IPlatform.OnDisplaysChange` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |
 | `linux/power.rs` monitor_power_mode, `platform.rs` power_mode | `IPlatform.PowerMode/OnPowerModeChange` → `DBus/PowerProfilesMonitor` | same names, order, rules; own D-Bus client instead of zbus (3.12) |
 | `x11/window.rs` X11Window | `X11Window` | same close protocol, resize/expose/focus semantics |
 | `linux/platform.rs` keystroke_from_xkb | `X11Keyboard` + `X11InputMapping` | **one deliberate difference**, see 3.2 |
@@ -303,7 +303,7 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
   non-zero exit is logged to stderr, never thrown (upstream logs "invoking xdg-open"). Upstream does not use the OpenURI portal for this
   call, and neither does Gpx. The launcher is an internal seam (`OpenLauncher`), so tests assert the exact call and nothing is opened.
   Not handled (as upstream): a path that starts with `-` reaches xdg-open as an option.
-- **OnDisplaysChanged**: on the first registration Gpx selects RandR screen, CRTC and output change notifications on every screen's root
+- **OnDisplaysChange**: on the first registration Gpx selects RandR screen, CRTC and output change notifications on every screen's root
   (`XRRSelectInput`, mask 7). Every RRScreenChangeNotify / RRNotify marks the displays dirty (a real screen change also runs
   `XRRUpdateConfiguration`); after the batch of X events the callbacks run once on the UI thread, and the core re-reads `Displays` (always
   queried live) and diffs it into `App.ObserveDisplays` events. **Deliberate difference:** upstream's X11 client selects none of these

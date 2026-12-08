@@ -248,7 +248,7 @@ internal sealed class AppCore
         platform.OnThermalStateChange(() => Batch(() => PowerStateChanged(ThermalStateObservers)));
         platform.OnPowerModeChange(() => Batch(() => PowerStateChanged(PowerModeObservers)));
         _displays = ReadDisplays(platform);
-        platform.OnDisplaysChanged(() => Batch(DisplaysChanged));
+        platform.OnDisplaysChange(() => Batch(DisplaysChanged));
     }
 
     /// <summary>A thermal or power-mode change: frames waiting out a limit are re-checked at once (a lifted limit must not delay them),

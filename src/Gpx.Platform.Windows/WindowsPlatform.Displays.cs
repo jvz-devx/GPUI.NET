@@ -23,7 +23,7 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>Calls <paramref name="callback"/> on the UI thread after a WM_DISPLAYCHANGE broadcast (a monitor was connected,
     /// disconnected, or changed resolution, arrangement or refresh rate). Every registration runs.</summary>
-    void IPlatform.OnDisplaysChanged(Action callback) => _onDisplaysChanged.Add(callback);
+    void IPlatform.OnDisplaysChange(Action callback) => _onDisplaysChanged.Add(callback);
 
     void OnDisplayChangeMessage()
     {
@@ -35,7 +35,7 @@ public sealed unsafe partial class WindowsPlatform
     {
         DisplayChangeDispatches++;
         foreach (var cb in _onDisplaysChanged.ToArray())
-            try { cb(); } catch (Exception e) { ReportException("OnDisplaysChanged", e); }
+            try { cb(); } catch (Exception e) { ReportException("OnDisplaysChange", e); }
     }
 
     // ---- open_with_system --------------------------------------------------------------------------------------------------------

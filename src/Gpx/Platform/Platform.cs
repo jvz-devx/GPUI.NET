@@ -99,7 +99,7 @@ public interface IPlatform
     IReadOnlyList<PlatformDisplay> Displays => Array.Empty<PlatformDisplay>();
     /// <summary>Called on the main thread after a display was connected, disconnected or changed (GPUI: on_displays_changed). The app
     /// then re-reads <see cref="Displays"/> and reports the difference through App.ObserveDisplays. Default: never.</summary>
-    void OnDisplaysChanged(Action callback) { }
+    void OnDisplaysChange(Action callback) { }
 
     // ---- system services (PARITY 3.3, A; additive defaults so other platforms keep compiling)
     /// <summary>App-wide light/dark appearance (GPUI: window_appearance). Default Light.</summary>

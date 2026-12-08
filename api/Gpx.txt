@@ -1659,7 +1659,7 @@ Gpx.IPlatform
   method public virtual System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
   method public virtual string ReadPrimaryText()
   method public virtual void OnAppearanceChange(System.Action callback)
-  method public virtual void OnDisplaysChanged(System.Action callback)
+  method public virtual void OnDisplaysChange(System.Action callback)
   method public virtual void OnKeyboardLayoutChange(System.Action callback)
   method public virtual void OnPowerModeChange(System.Action callback)
   method public virtual void OnThermalStateChange(System.Action callback)

@@ -49,14 +49,6 @@ public sealed unsafe partial class MacPlatform
         return p.ExitCode;
     }
 
-    /// <summary>Called on the main thread, on a main-queue turn after NSApplicationDidChangeScreenParametersNotification (display
-    /// connected, disconnected, rearranged or mode/refresh change). <see cref="Displays"/> already reflects the change.</summary>
-    void IPlatform.OnDisplaysChanged(Action callback)
-    {
-        ArgumentNullException.ThrowIfNull(callback);
-        _onDisplays.Add(callback);
-    }
-
     /// <summary>Posts NSApplicationDidChangeScreenParametersNotification in this process only (tests). Changes no display setting.</summary>
     internal static void PostScreenParametersChangedForTesting() => N.gpx_debug_post_screen_parameters();
 }

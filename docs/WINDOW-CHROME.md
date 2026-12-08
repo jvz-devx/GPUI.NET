@@ -198,7 +198,7 @@ read as an option. A non-zero exit or a launch failure is written to stderr, nev
 the file; that is the requested behaviour, so tests never reach the real launcher on the shared Mac.
 
 Display changes: the NSApplicationDidChangeScreenParametersNotification observer (posted when a display is connected, disconnected,
-rearranged or changes mode, which includes its refresh rate) calls the `IPlatform.OnDisplaysChanged` callbacks on the main thread, on a
+rearranged or changes mode, which includes its refresh rate) calls the `IPlatform.OnDisplaysChange` callbacks on the main thread, on a
 later main-queue turn (never inside the notification post, as upstream). The core then re-reads `Displays` (live NSScreen list), diffs it
 and notifies `App.ObserveDisplays`.
 

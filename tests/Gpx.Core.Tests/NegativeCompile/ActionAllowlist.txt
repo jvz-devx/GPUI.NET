@@ -44,7 +44,7 @@ Gpx.WindowDiagnostics.remove_PaintOverlay`0(System.Action<Gpx.Window, Gpx.App>)#
 # Backend contracts use synchronous dispatcher primitives; apps use guarded App/Window callbacks and Spawn.
 Gpx.IDeterministicScheduler.DispatchBackground`0(System.Action)#1 | Internal scheduling protocol exposed for backend implementations; background results are tracked by BackgroundExecutor.Run.
 Gpx.IPlatform.OnAppearanceChange`0(System.Action)#1 | Backend appearance callback; use Window.ObserveAppearance for app listeners.
-Gpx.IPlatform.OnDisplaysChanged`0(System.Action)#1 | Backend output change callback used to refresh the app's display state.
+Gpx.IPlatform.OnDisplaysChange`0(System.Action)#1 | Backend output change callback used to refresh the app's display state.
 Gpx.IPlatform.OnKeyboardLayoutChange`0(System.Action)#1 | Backend keyboard callback, not an input listener registration.
 Gpx.IPlatform.OnPowerModeChange`0(System.Action)#1 | Backend callback synchronizes platform power state before app notification.
 Gpx.IPlatform.OnQuit`0(System.Action)#1 | Backend run-loop lifecycle callback; use the checked Context<T>.OnAppQuit registration from app code.

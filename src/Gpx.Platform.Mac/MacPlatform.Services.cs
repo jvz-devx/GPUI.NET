@@ -31,9 +31,13 @@ public sealed unsafe partial class MacPlatform
     }
     /// <inheritdoc/>
     public void OnKeyboardLayoutChange(Action callback) => _onKeyboard.Add(callback);
-    /// <summary>Called on the main thread when displays are added, removed, rearranged or change mode
-    /// (NSApplicationDidChangeScreenParametersNotification, delivered on the next main-queue turn).</summary>
-    public void OnDisplaysChange(Action callback) => _onDisplays.Add(callback);
+    /// <summary>Called on the main thread, on a main-queue turn after NSApplicationDidChangeScreenParametersNotification (display
+    /// connected, disconnected, rearranged or mode/refresh change). <see cref="Displays"/> already reflects the change.</summary>
+    void IPlatform.OnDisplaysChange(Action callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _onDisplays.Add(callback);
+    }
     /// <inheritdoc/>
     public bool ShouldAutoHideScrollbars => N.gpx_auto_hide_scrollbars() != 0;
 

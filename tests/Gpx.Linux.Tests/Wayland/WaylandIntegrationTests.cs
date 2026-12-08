@@ -310,7 +310,7 @@ internal static class WaylandIntegrationTests
             window.Accessibility = new AtspiTests.FakeSource();
             _ = p.Displays;
             _ = p.Appearance;
-            ((IPlatform)p).OnDisplaysChanged(() => { });
+            ((IPlatform)p).OnDisplaysChange(() => { });
             p.SetCursorStyle(CursorStyle.IBeam);
             Assert.True(window.CaptureFrame() is { Width: > 0 });
             CheckMaps("live renderer and accessibility bridge");

@@ -361,7 +361,7 @@ shell then opens the right application.
 **Display changes (upstream platform.rs: a hidden top-level window, because only top-level windows get `WM_DISPLAYCHANGE`).** Gpx's
 dispatcher window is message-only, so the platform creates a second, hidden top-level window (`WS_EX_TOOLWINDOW`, style 0, never shown, no
 taskbar button) of the same class, created with the platform on the UI thread. `WM_DISPLAYCHANGE` on it posts to the dispatcher queue and
-the `OnDisplaysChanged` callbacks run afterwards on the UI thread (upstream posts `WM_GPUI_DISPLAYS_CHANGED` to itself for the same
+the `OnDisplaysChange` callbacks run afterwards on the UI thread (upstream posts `WM_GPUI_DISPLAYS_CHANGED` to itself for the same
 reason). The core re-reads `Displays`, diffs by id (bounds, refresh rate) and raises `App.ObserveDisplays`. Work-area-only changes
 (`WM_SETTINGCHANGE`/`SPI_SETWORKAREA`) are not reported, as upstream; the core diff ignores `VisibleBounds` anyway. Gpx windows also get
 the broadcast but ignore it (upstream's per-window `display_changed` has no Gpx counterpart yet). Tests never change a display setting:

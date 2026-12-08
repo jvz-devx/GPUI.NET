@@ -90,11 +90,11 @@ static class MacOpenDisplaysTests
                 "argv reached the program verbatim");
         });
 
-        t.Test("M4/displays: the screen-parameters notification calls IPlatform.OnDisplaysChanged on the main thread, after the post returned", () =>
+        t.Test("M4/displays: the screen-parameters notification calls IPlatform.OnDisplaysChange on the main thread, after the post returned", () =>
         {
             IPlatform ip = P;
             bool active = true, allMain = true; int calls = 0;
-            ip.OnDisplaysChanged(() => { if (!active) return; calls++; allMain &= P.Dispatcher.IsMainThread; });
+            ip.OnDisplaysChange(() => { if (!active) return; calls++; allMain &= P.Dispatcher.IsMainThread; });
             try
             {
                 P.PumpEvents(0.02); calls = 0;
@@ -120,7 +120,7 @@ static class MacOpenDisplaysTests
             var seenInObserver = new List<int>();
             var sub = app.ObserveDisplays((e, a) => { events.Add(e); seenInObserver.Add(a.Displays.Count); });
             int delivered = 0; bool active = true;
-            ((IPlatform)P).OnDisplaysChanged(() => { if (active) delivered++; });   // registered after the app's, so it runs after it
+            ((IPlatform)P).OnDisplaysChange(() => { if (active) delivered++; });   // registered after the app's, so it runs after it
             void PostAndWait() { int before = delivered; MacPlatform.PostScreenParametersChangedForTesting(); PumpUntil(() => delivered > before); Assert.True(delivered > before, "notification delivered"); }
             try
             {

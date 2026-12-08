@@ -36,7 +36,7 @@ public partial class App
     /// <summary>
     /// Calls f on the main thread for every display that was connected, disconnected or whose bounds or refresh rate changed (GPUI:
     /// observe_displays). Removed displays are reported first, then added and changed ones. Read <see cref="Displays"/> inside f for
-    /// the new state. Platforms report changes through IPlatform.OnDisplaysChanged; the headless platform simulates them.
+    /// the new state. Platforms report changes through IPlatform.OnDisplaysChange; the headless platform simulates them.
     /// </summary>
     public Subscription ObserveDisplays(Action<DisplayEvent, App> f)
     {

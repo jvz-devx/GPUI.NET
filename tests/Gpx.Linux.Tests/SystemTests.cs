@@ -7,7 +7,7 @@ using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
-/// <summary>Lane L4: IPlatform.OpenWithSystem (xdg-open, upstream gpui_linux platform.rs open_with_system), OnDisplaysChanged (RandR change
+/// <summary>IPlatform.OpenWithSystem (xdg-open, upstream gpui_linux platform.rs open_with_system), OnDisplaysChange (RandR change
 /// notifications) and PowerMode / OnPowerModeChange (power-profiles-daemon, upstream power.rs) @7c643f45. Portable tests run on every OS:
 /// nothing is opened (the launcher is a seam; the one real launch runs `true`), no display setting is changed (RandR events are sent to
 /// ourselves), and the power-profiles daemon is the in-process fake bus. DisplayTests drive the same paths through a live LinuxPlatform.</summary>
@@ -75,7 +75,7 @@ static class SystemTests
             Assert.False(X11RandREvents.IsChangeEvent(1, 0), "no RandR");
             Assert.Equal(7, X11RandREvents.ChangeNotifyMask, "screen + CRTC + output change masks (randr.h)");
         });
-        t.DisplayTest("displays/RandR change notifications sent to ourselves reach OnDisplaysChanged on the UI thread, once per batch; Displays unchanged", () =>
+        t.DisplayTest("displays/RandR change notifications sent to ourselves reach OnDisplaysChange on the UI thread, once per batch; Displays unchanged", () =>
         {
             if (OperatingSystem.IsLinux()) LiveDisplays();
         });
@@ -230,7 +230,7 @@ static class SystemTests
         IPlatform ip = p;
         var before = p.Displays;
         int reports = 0, offMain = 0;
-        ip.OnDisplaysChanged(() => { reports++; if (!p.Dispatcher.IsMainThread) offMain++; });
+        ip.OnDisplaysChange(() => { reports++; if (!p.Dispatcher.IsMainThread) offMain++; });
         if (p.RandREventBase == 0) { Console.WriteLine("[l4] server has no RandR: no change events to drive"); return; }
         Assert.True(p.RandREventBase > 0, "RandR change notifications selected");
         int baseEv = p.RandREventBase;

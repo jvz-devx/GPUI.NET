@@ -272,7 +272,7 @@ internal static unsafe partial class XRandR
     [LibraryImport(Lib)] public static partial byte* XRRGetCrtcInfo(nint display, byte* resources, nint crtc);
     [LibraryImport(Lib)] public static partial void XRRFreeCrtcInfo(byte* info);
     [LibraryImport(Lib)] public static partial nint XRRGetOutputPrimary(nint display, nint window);
-    // RandR change notifications (RRScreenChangeNotify / RRNotify) for IPlatform.OnDisplaysChanged.
+    // RandR change notifications (RRScreenChangeNotify / RRNotify) for IPlatform.OnDisplaysChange.
     [LibraryImport(Lib)] public static partial void XRRSelectInput(nint display, nint window, int mask);
     [LibraryImport(Lib)] public static partial int XRRUpdateConfiguration(void* ev);
 }
