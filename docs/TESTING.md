@@ -455,6 +455,7 @@ When `./gx test` writes `summary.json`, its top-level `status` and `ok` describe
 | `1` | `fail` | `false` | A build or runner failed, a suite timed out, or nothing matched. |
 | `4` | `skipped` | `false` | Every selected test skipped; none passed or failed. |
 
-Invalid `gx` arguments exit `2` before a summary is written. These are wrapper exit codes, not the codes of the individual test executables.
+Argument parsing errors exit `2` before a summary is written. An existing, non-empty `--results` directory is rejected with
+exit `1` before the run starts. These are wrapper exit codes, not the codes of the individual test executables.
 
 For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.
