@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Proof components built on the core API: Button, Checkbox/Switch, TextInput, ... Owner: agent C. -->
+  <!-- Proof components built on the core API: Button, Checkbox/Switch, TextInput,... -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

@@ -1,4 +1,4 @@
-// Owner: agent C. Editing model behind TextInput: UTF-16 offsets, grapheme-aware movement/deletion (System.Globalization
+// Editing model behind TextInput: UTF-16 offsets, grapheme-aware movement/deletion (System.Globalization
 // text elements, UAX #29 extended grapheme clusters incl. emoji ZWJ sequences and combining marks), word movement,
 // selection with anchor/head, IME marked text, undo/redo. Behavior modeled on gpui/examples/input.rs and macOS text fields.
 using System.Globalization;
