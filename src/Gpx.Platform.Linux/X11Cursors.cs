@@ -1,4 +1,4 @@
-// Cursor themes for X11 (lane L1). Behaviour as upstream gpui_linux (x11/client.rs get_cursor_icon + platform.rs
+// Cursor themes for X11. Behaviour as upstream gpui_linux (x11/client.rs get_cursor_icon + platform.rs
 // cursor_style_to_icon_names): every CursorStyle has a list of cursor names (CSS names first, legacy X names after), tried in
 // order against the user's Xcursor theme. Theme and size follow libXcursor's documented rules (XCURSOR_THEME / XCURSOR_SIZE,
 // then the Xcursor.theme / Xcursor.size resources, then Xft.dpi * 16 / 72, then the smaller screen side / 48); the theme directory

@@ -1,4 +1,4 @@
-// Environment facts for logs and results/linux/*.json (agent L). Hand-written JSON (no reflection serializer, AOT-safe).
+// Environment facts for logs and results/linux/*.json. Hand-written JSON (no reflection serializer, AOT-safe).
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;

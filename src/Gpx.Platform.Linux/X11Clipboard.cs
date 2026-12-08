@@ -1,7 +1,7 @@
-// CLIPBOARD selection for X11 (agent L). Behavior mirrors gpui_linux/src/linux/x11/clipboard.rs at the level of observable
+// CLIPBOARD selection for X11. Behavior mirrors gpui_linux/src/linux/x11/clipboard.rs at the level of observable
 // semantics (own the CLIPBOARD selection with a hidden window, answer TARGETS / UTF8_STRING / STRING / TEXT requests, read other
 // owners via ConvertSelection into a property on our window) — implementation is original and plain-text only. The same owner
-// window serves the PRIMARY selection (lane L1; upstream read_from_primary / write_to_primary). Not supported yet: INCR transfers
+// window serves the PRIMARY selection (upstream read_from_primary / write_to_primary). Not supported yet: INCR transfers
 // (large clipboards), images, and clipboard-manager handover at exit.
 using System.Diagnostics;
 using System.Runtime.Versioning;

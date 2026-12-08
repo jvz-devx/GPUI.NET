@@ -1,9 +1,9 @@
-// XDND drag and drop (agent L2), protocol version 5 (freedesktop XDND spec). Target side mirrors gpui_linux x11/client.rs + window.rs:
+// XDND drag and drop, protocol version 5 (freedesktop XDND spec). Target side mirrors gpui_linux x11/client.rs + window.rs:
 // every window is XdndAware; XdndEnter picks text/uri-list, XdndPosition converts XdndSelection into a window property once and
 // answers XdndStatus, the data arrives as file paths (FileDropEvent Entered), further positions are Pending, XdndDrop gives Submit +
 // XdndFinished, XdndLeave gives Exited — not its code. Upstream has no X11 drag SOURCE; X11DragSource here is a Gpx addition so two
 // windows (or two X clients) can drag files to each other and so the target can be tested without a desktop. The events are the core's
-// FileDropEvent/ExternalPaths (src/Gpx/Platform/Input.cs, agent C 00:58): Entered carries the paths, the core turns the drag into an
+// FileDropEvent/ExternalPaths (src/Gpx/Platform/Input.cs): Entered carries the paths, the core turns the drag into an
 // in-app drag of ExternalPaths (OnDrop/DragOver).
 using System.Runtime.Versioning;
 using System.Text;

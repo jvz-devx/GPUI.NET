@@ -1,4 +1,4 @@
-// Desktop services of the Linux platform (lane L1): xdg-desktop-portal file dialogs and the system appearance over the session bus
+// Desktop services of the Linux platform: xdg-desktop-portal file dialogs and the system appearance over the session bus
 // (DBus/*). Upstream gpui_linux does the same through ashpd (platform.rs prompt_for_paths / prompt_for_new_path,
 // xdg_desktop_portal.rs color scheme); this is an original implementation. GPX_LINUX_PORTAL=0 turns all of it off.
 using Gpx.Platform.Linux.DBus;
@@ -162,7 +162,7 @@ public sealed partial class LinuxPlatform
         yield return new("cursor_theme", $"{cs.Theme} ({cs.ThemeSource}), size {cs.Size} ({cs.SizeSource})");
         yield return new("cursor_arrow", CursorSource(CursorStyle.Arrow));
         yield return new("cursor_ibeam", CursorSource(CursorStyle.IBeam));
-        yield return new("power_mode", CurrentPowerMode + " (" + PowerModeSource + ")"); // lane L4
+        yield return new("power_mode", CurrentPowerMode + " (" + PowerModeSource + ")");
         yield return new("randr_change_events", RandREventBase < 0 ? "not selected" : RandREventBase == 0 ? "no RandR" : "selected, event base " + RandREventBase);
     }
 }

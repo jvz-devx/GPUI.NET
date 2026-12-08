@@ -120,7 +120,7 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     float DetectScale(out string source)
     {
         // Upstream order (gpui_linux x11/client.rs get_scale_factor): env number, or env "randr" → RandR only; then Xft.dpi; then the
-        // RandR primary monitor's physical DPI (agent L2); then 1.
+        // RandR primary monitor's physical DPI; then 1.
         var env = Environment.GetEnvironmentVariable("GPX_X11_SCALE_FACTOR");
         if (string.Equals(env, "randr", StringComparison.OrdinalIgnoreCase)) { source = "randr"; return RandRScale() ?? 1f; }
         if (X11InputMapping.ScaleFromEnvironment(env) is { } s) { source = "GPX_X11_SCALE_FACTOR"; return s; }
@@ -214,7 +214,7 @@ internal sealed unsafe class X11Backend : ILinuxBackend
     {
         nint win = ev.Window;
         if (HandleRandR(ref ev)) return;
-        if (Ime is { } ime && ime.HandleXEvent(ref ev)) return; // lane L3 IME hook: XIM transport windows
+        if (Ime is { } ime && ime.HandleXEvent(ref ev)) return; // XIM transport windows.
         if (win == Clipboard.Window) { Clipboard.Handle(ref ev); return; }
         if (Windows.TryGetValue(win, out var w))
         {

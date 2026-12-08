@@ -1,4 +1,4 @@
-// Displays through RandR (agent L2). Upstream gpui_linux lists one display per X screen (x11/display.rs) and uses RandR only for
+// Displays through RandR. Upstream gpui_linux lists one display per X screen (x11/display.rs) and uses RandR only for
 // the scale factor (GPUI_X11_SCALE_FACTOR=randr, or after Xft.dpi): primary monitor first, from its pixel size and physical size
 // in mm, quantized to 1/12 steps (client.rs get_randr_scale_factor / get_dpi_factor). Gpx lists RandR 1.5 MONITORS per X screen
 // (so a multi-monitor single screen shows each monitor), keeps upstream's scale rule, and reads the refresh rate from the monitor's
@@ -136,7 +136,7 @@ public static unsafe class X11Displays
     }
 }
 
-/// <summary>RandR change-notification constants and event classification (lane L4). Portable (no native calls), so tests run on every OS.
+/// <summary>RandR change-notification constants and event classification. Portable (no native calls), so tests run on every OS.
 /// Upstream gpui_linux's X11 client selects none of these events (it reports display changes only when the display connection is replaced,
 /// and on Wayland from wl_output events); Gpx selects them so IPlatform.OnDisplaysChanged also fires when a monitor is plugged in, removed
 /// or reconfigured.</summary>
