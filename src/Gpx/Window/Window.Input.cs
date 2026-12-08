@@ -72,7 +72,7 @@ public sealed partial class Window
     /// <summary>Keystrokes typed so far of a pending multi-stroke binding (empty when none).</summary>
     public IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
 
-    // ---------------------------------------------------------------- frame hooks (called by B's Draw)
+    // ---------------------------------------------------------------- frame hooks (called by Draw)
 
     internal void InputBeginFrame()
     {
@@ -89,7 +89,7 @@ public sealed partial class Window
     /// text input handler like an IME commit (GPUI: Window::show_character_palette).</summary>
     public void ShowCharacterPalette() { _core.CheckThread("Window.ShowCharacterPalette"); PlatformWindow.ShowCharacterPalette(); }
 
-    // B's deferred-draw seam (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
+    // The deferred-draw hook (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
     // popover's key context chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node +
     // dispatch_tree.set_active_node). Accurate when called during paint; in prepaint the active node is the root.
     partial void GetActiveDispatchNode(ref int nodeId) => nodeId = _nextInput.Dispatch.ActiveId;
@@ -237,7 +237,7 @@ public sealed partial class Window
     /// <summary>
     /// Input/focus state of the last drawn frame for inspectors (DX10): focus, dispatch path, keyboard modality, pending keystrokes,
     /// pointer capture, drag/tooltip, and per-element state (hover/active/focus/focus-visible/tab stop/key context/listeners).
-    /// Per-element nodes are present only when <see cref="CollectInputNodes"/> was on during that frame. Join with B's
+    /// Per-element nodes are present only when <see cref="CollectInputNodes"/> was on during that frame. Join with the
     /// InspectorNode on <see cref="InputNodeInfo.Id"/> (GlobalElementId) or bounds.
     /// </summary>
     public InputSnapshot InputSnapshot() => new(
