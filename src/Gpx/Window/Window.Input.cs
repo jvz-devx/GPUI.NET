@@ -1,4 +1,4 @@
-// Owner: agent C. Mouse/keyboard dispatch, hitboxes, cursor, IME bridge registration.
+// Mouse/keyboard dispatch, hitboxes, cursor, IME bridge registration.
 // Behavior mirrors gpui/src/window.rs (dispatch_event, dispatch_mouse_event, dispatch_key_event, insert_hitbox,
 // set_cursor_style, handle_input) and gpui/src/key_dispatch.rs. Clean-room implementation.
 namespace Gpx;
@@ -266,9 +266,9 @@ public sealed partial class Window
     /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
     public static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
     /// <summary>How long a hoverable tooltip stays after the mouse left both its element and the tooltip (GPUI: HOVERABLE_TOOLTIP_HIDE_DELAY,
-    /// 500 ms). Lane C4.</summary>
+    /// 500 ms).</summary>
     public static TimeSpan HoverableTooltipHideDelay { get; } = TimeSpan.FromMilliseconds(500);
-    /// <summary>Where the tooltip was last painted (window px), or null (hoverable tooltips, lane C4).</summary>
+    /// <summary>Where the tooltip was last painted in window pixels, or null if not painted.</summary>
     internal Bounds? TooltipBounds { get; private set; }
     internal bool IsMouseOverTooltip => ActiveTooltip is not null && TooltipBounds is { } b && b.Contains(_mousePosition);
 
