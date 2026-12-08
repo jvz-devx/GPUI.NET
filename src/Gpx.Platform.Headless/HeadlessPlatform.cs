@@ -180,7 +180,11 @@ public sealed class HeadlessPlatform : IPlatform
                 if (RunUntilParked() > 0) continue;
                 if (_quit) break;
                 if (_dispatcher.AdvanceToNextTimer()) continue;
-                _dispatcher.Wait(TimeSpan.FromMilliseconds(50));
+                // Nothing queued, no timer, no frame: block until another thread dispatches. Every input to this loop from
+                // another thread (DispatchOnMainThread, DispatchAfter, DispatchBackground, Quit) releases the dispatcher's
+                // semaphore after publishing its work, and a release that lands before this wait is kept, so no wakeup is lost.
+                // Frame requests come only from the main thread, which is here. No timeout, so an idle app does not wake up.
+                _dispatcher.Wait(Timeout.InfiniteTimeSpan);
             }
         }
         catch
