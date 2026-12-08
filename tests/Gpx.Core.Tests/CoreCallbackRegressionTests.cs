@@ -186,7 +186,7 @@ static class CoreCallbackRegressionTests
 
             int laterCalls = 0, scopedCalls = 0;
             var expected = new FormatException("activation observer");
-            using var bad = window.ObserveActivation((_, _) => throw expected);
+            using var bad = window.ObserveActivation((Action<Window, App>)((_, _) => throw expected));
             using var later = window.ObserveActivation((_, _) => laterCalls++);
             test.New<Counter>(context =>
             {
@@ -219,9 +219,9 @@ static class CoreCallbackRegressionTests
             var expected = new FormatException("first layout observer");
             var secondary = new ArgumentException("second layout observer");
             var tertiary = new InvalidOperationException("third layout observer");
-            using var first = test.App.ObserveKeyboardLayout(_ => { calls.Add(1); throw expected; });
-            using var second = test.App.ObserveKeyboardLayout(_ => { calls.Add(2); throw secondary; });
-            using var third = test.App.ObserveKeyboardLayout(_ => { calls.Add(3); throw tertiary; });
+            using var first = test.App.ObserveKeyboardLayout((Action<App>)(_ => { calls.Add(1); throw expected; }));
+            using var second = test.App.ObserveKeyboardLayout((Action<App>)(_ => { calls.Add(2); throw secondary; }));
+            using var third = test.App.ObserveKeyboardLayout((Action<App>)(_ => { calls.Add(3); throw tertiary; }));
             using var last = test.App.ObserveKeyboardLayout(_ => calls.Add(4));
 
             var error = Assert.Throws<FormatException>(() => test.Platform.SimulateKeyboardLayoutChange(new KeyboardLayout("de", "German")));
