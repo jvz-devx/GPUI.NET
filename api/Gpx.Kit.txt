@@ -3,9 +3,9 @@
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
 Gpx.ComponentKit.Base.BehaviorExtensions
   decl public static class
-  method [Obsolete] public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onPress, bool disabled = false, int tabIndex = 0)
-  method [Obsolete] public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0)
-  method [Obsolete] public static Gpx.Div Toggle(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> onChange, bool disabled = false)
+  method [Obsolete] public static Gpx.Div Pressable<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, TTask> onPress, bool disabled = false, int tabIndex = 0) where TTask : System.Threading.Tasks.Task
+  method [Obsolete] public static Gpx.Div Pressable<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, TTask> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0) where TTask : System.Threading.Tasks.Task
+  method [Obsolete] public static Gpx.Div Toggle<TTask>(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Func<bool, Gpx.Window, Gpx.App, TTask> onChange, bool disabled = false) where TTask : System.Threading.Tasks.Task
   method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, bool disabled = false, int tabIndex = 0)
   method public static Gpx.Div Pressable(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> onPress, out Gpx.FocusHandle focus, bool disabled = false, int tabIndex = 0)
   method public static Gpx.Div Toggle(this Gpx.Div div, Gpx.Window window, Gpx.App cx, Gpx.ElementId id, bool value, System.Action<bool, Gpx.Window, Gpx.App> onChange, bool disabled = false)

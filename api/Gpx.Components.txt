@@ -145,7 +145,7 @@ Gpx.Components.GridCell<TKey>
 Gpx.Components.GridKeys
   decl public static class
   field public const string Context = "Grid"
-  method [Obsolete] public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Func<System.Threading.Tasks.ValueTask> changed)
+  method [Obsolete] public static Gpx.Div Wire<TKey, TTask>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Func<TTask> changed) where TTask : System.Threading.Tasks.Task
   method public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Action changed = default)
   method public static System.ValueTuple<Gpx.Components.GridMove, bool>? MoveFor(Gpx.IAction action)
   method public static void EnsureBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings = default)

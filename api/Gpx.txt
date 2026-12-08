@@ -809,6 +809,8 @@ Gpx.Context<T>
   method [Obsolete] public Gpx.Subscription SubscribeIn<U, E>(Gpx.Entity<U> emitter, Gpx.Window window, System.Func<T, Gpx.Entity<U>, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
   method [Obsolete] public Gpx.Subscription SubscribeSelf<E>(System.Func<T, E, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> Listener<E>(System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public System.Threading.Tasks.Task Spawn(System.Func<Gpx.App, System.Threading.Tasks.Task> f)
+  method [Obsolete] public System.Threading.Tasks.Task<R> Spawn<R>(System.Func<Gpx.App, System.Threading.Tasks.Task<R>> f)
   method [Obsolete] public void DeferIn(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public void OnAppQuit(System.Func<T, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public void OnNextFrame(Gpx.Window window, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f)
@@ -1381,6 +1383,8 @@ Gpx.FrameReport
   property public required System.Collections.Generic.IReadOnlyList<Gpx.InvalidationReason> Reasons { get; init; }
 Gpx.GestureExtensions
   decl public static class
+  method [Obsolete] public static T CaptureMousePressure<T>(this T e, System.Func<Gpx.MousePressureEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method [Obsolete] public static T CapturePinch<T>(this T e, System.Func<Gpx.PinchEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method [Obsolete] public static T OnMousePressure<T>(this T e, System.Func<Gpx.MousePressureEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method [Obsolete] public static T OnPinch<T>(this T e, System.Func<Gpx.PinchEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method public static T CaptureMousePressure<T>(this T e, System.Action<Gpx.MousePressureEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
@@ -2122,6 +2126,7 @@ Gpx.InteractiveText
   decl public sealed class : Gpx.Element<Gpx.TextLayout, Gpx.Hitbox>
   ctor public InteractiveText(Gpx.ElementId id, Gpx.StyledText text)
   method [Obsolete] public Gpx.InteractiveText OnClick(System.Collections.Generic.IEnumerable<System.ValueTuple<int, int>> ranges, System.Func<int, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public Gpx.InteractiveText OnHover(System.Func<int?, Gpx.MouseMoveEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
   method public Gpx.InteractiveText OnClick(System.Collections.Generic.IEnumerable<System.ValueTuple<int, int>> ranges, System.Action<int, Gpx.Window, Gpx.App> listener)
   method public Gpx.InteractiveText OnHover(System.Action<int?, Gpx.MouseMoveEvent, Gpx.Window, Gpx.App> listener)
   method public override Gpx.Hitbox Prepaint(Gpx.GlobalElementId id, Gpx.Bounds bounds, ref Gpx.TextLayout layout, Gpx.Window window, Gpx.App cx)
@@ -6209,6 +6214,7 @@ Gpx.SurfaceId
   property public ulong Value { get; init; }
 Gpx.SurfaceInputExtensions
   decl public static class
+  method [Obsolete] public static T OnSurfacePointer<T>(this T e, System.Func<Gpx.SurfacePointerEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where T : Gpx.IInteractiveElement
   method public static T OnSurfacePointer<T>(this T e, System.Action<Gpx.SurfacePointerEvent, Gpx.Window, Gpx.App> listener) where T : Gpx.IInteractiveElement
 Gpx.SurfaceKind
   decl public enum : int
@@ -6326,6 +6332,7 @@ Gpx.SystemWindowTabAction
   value ToggleTabBar = 4
 Gpx.SystemWindowTabController
   decl public sealed class
+  method [Obsolete] public Gpx.Subscription Observe(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.AnyWindowHandle NextTabGroupWindow(Gpx.WindowId id)
   method public Gpx.AnyWindowHandle PreviousTabGroupWindow(Gpx.WindowId id)
   method public Gpx.Subscription Observe(System.Action<Gpx.App> f)
@@ -6724,10 +6731,17 @@ Gpx.Window
   method [Obsolete] public Gpx.Subscription ObserveActivation(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveAppearance(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveBounds(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveSystemWindowTabActions(System.Func<Gpx.SystemWindowTabAction, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public Gpx.Subscription ObserveWindowVisibility(System.Func<Gpx.WindowVisibility, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public System.Action<E, Gpx.Window, Gpx.App> ListenerFor<T, E>(Gpx.Entity<T> entity, System.Func<T, E, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public System.Action<Gpx.Window, Gpx.App> HandlerFor<T>(Gpx.Entity<T> entity, System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public System.IDisposable OnFocusIn(Gpx.FocusHandle handle, Gpx.App cx, System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
   method [Obsolete] public System.IDisposable OnFocusOut(Gpx.FocusHandle handle, Gpx.App cx, System.Func<Gpx.FocusOutEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public void OnAction<A>(System.Func<A, Gpx.DispatchPhase, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
+  method [Obsolete] public void OnActionListener(System.Type actionType, System.Func<Gpx.IAction, Gpx.DispatchPhase, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public void OnKeyEvent<TEvent>(System.Func<TEvent, Gpx.DispatchPhase, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where TEvent : Gpx.PlatformInput
+  method [Obsolete] public void OnModifiersChanged(System.Func<Gpx.ModifiersChangedEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener)
+  method [Obsolete] public void OnMouseEvent<TEvent>(System.Func<TEvent, Gpx.DispatchPhase, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where TEvent : Gpx.PlatformInput
   method [Obsolete] public void OnNextFrame(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method public Gpx.Bounds LayoutBounds(Gpx.LayoutId id)
   method public Gpx.Bounds PixelSnap(Gpx.Bounds b)
@@ -7027,7 +7041,10 @@ Gpx.WindowDiagnostics
   property public string LastInvalidation { get; }
 Gpx.WindowHandle<V>
   decl public sealed class : Gpx.AnyWindowHandle where V : class, Gpx.IRender<V>
+  method [Obsolete] public R Update<R>(Gpx.App cx, System.Func<Gpx.Window, Gpx.App, R> f)
+  method [Obsolete] public System.Threading.Tasks.Task Update(Gpx.App cx, System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public System.Threading.Tasks.Task Update(Gpx.App cx, System.Func<V, Gpx.Window, Gpx.Context<V>, System.Threading.Tasks.ValueTask> f)
+  method [Obsolete] public void Update(Gpx.App cx, System.Action<Gpx.Window, Gpx.App> f)
   method public R Update<R>(Gpx.App cx, System.Func<V, Gpx.Window, Gpx.Context<V>, R> f)
   method public V Read(Gpx.App cx)
   method public void Update(Gpx.App cx, System.Action<V, Gpx.Window, Gpx.Context<V>> f)

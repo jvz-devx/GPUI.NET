@@ -322,6 +322,8 @@ Gpx.Headless.TestAppContext
   property public Gpx.Headless.HeadlessPlatform Platform { get; }
   property public Gpx.Window Window { get; }
   property public System.TimeSpan DoubleClickInterval { get; set; }
+  property public bool FailOnSpawnFault { get; set; }
+  property public int PendingSpawnCount { get; }
   property public string ClipboardText { get; set; }
 Gpx.Headless.VisualTestContext
   decl public sealed class
