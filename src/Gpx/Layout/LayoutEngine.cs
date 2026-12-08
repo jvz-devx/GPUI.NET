@@ -1,5 +1,4 @@
-// Gpx's own flexbox layout engine (replaces Taffy in GPUI; behavior follows CSS Flexible Box Layout Level 1 closely
-// enough for UI work, see docs/API.md "Layout" for the exact subset). Sizes are border-box (like GPUI/Taffy).
+// Managed flexbox layout. Sizes are border-box, as in GPUI/Taffy.
 // Final positions are rounded to device pixels so adjacent edges never overlap or leave gaps.
 namespace Gpx;
 
