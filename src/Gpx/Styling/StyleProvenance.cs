@@ -110,7 +110,7 @@ public static class StyleProvenance
     /// <param name="resolved">The resolved style (e.g. an inspector node's style, or Interactivity.ComputeStyle).</param>
     /// <param name="interactivity">The element's refinements (base and state layers); null explains by token value only.</param>
     /// <param name="theme">Theme for value matching when no preset recorded tokens (usually <c>cx.Theme()</c>).</param>
-    /// <param name="activeLayers">Layers active for this element (C's per-node state); default: all layers are considered.</param>
+    /// <param name="activeLayers">Layers active for this element (per-node state); default: all layers are considered.</param>
     public static IReadOnlyList<ProvenanceRow> Explain(Style resolved, Interactivity? interactivity = null, Theme? theme = null, StyleLayers activeLayers = StyleLayers.All)
     {
         var defaults = new Style();
@@ -228,7 +228,7 @@ public static class StyleProvenance
 
     readonly record struct Field(string Name, Func<StyleRefinement, object?> Get, Func<Style, object?> Resolved);
 
-    // Every StyleRefinement / Style field (B's style model, src/Gpx/Style/Style.cs; TextStyleRefinement in src/Gpx/Text/TextStyle.cs).
+    // Every StyleRefinement / Style field (src/Gpx/Style/Style.cs; TextStyleRefinement in src/Gpx/Text/TextStyle.cs).
     static readonly Field[] Fields =
     [
         new("Display", r => r.Display, s => s.Display),

@@ -1,5 +1,5 @@
 // Item queries and deferred scroll requests on ScrollHandle (GPUI: ScrollHandle::bounds_for_item,
-// top_item, bottom_item, scroll_to_item, scroll_to_bottom in elements/div.rs). B's ScrollHandle.cs owns offset/layout.
+// top_item, bottom_item, scroll_to_item, scroll_to_bottom in elements/div.rs). ScrollHandle.cs owns offset/layout.
 namespace Gpx;
 
 public sealed partial class ScrollHandle

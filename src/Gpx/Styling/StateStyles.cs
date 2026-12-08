@@ -1,4 +1,4 @@
-//.NET convenience on top of C's state refinements (not upstream GPUI API).
+// .NET convenience on top of state refinements (not upstream GPUI API).
 namespace Gpx.Styling;
 
 /// <summary>
