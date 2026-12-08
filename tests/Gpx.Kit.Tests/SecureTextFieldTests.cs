@@ -11,6 +11,29 @@ static class SecureTextFieldTests
 {
     public static void Register(TestRegistry t) => t.Group("secure-textfield", t =>
     {
+        t.Test("platform text changes report callback faults once per edit", () =>
+        {
+            Entity<TextInput>? input = null;
+            using var test = H.Open((_, app) => Div().Child(Kit.TextField(input ??= TextInput.New(app))));
+            var field = input!.Read(test.App);
+            var failure = new FormatException("text change failed");
+            field.OnChange = (_, _, _) => throw failure;
+            field.FocusHandle.Focus(test.Window!);
+            test.RunUntilParked();
+
+            List<Exception> reports = [];
+            var previous = CallbackDiagnostics.OnCallbackException;
+            try
+            {
+                CallbackDiagnostics.OnCallbackException = error => { if (ReferenceEquals(error, failure)) reports.Add(error); };
+                test.SimulateInput("a");
+                test.SimulateKeystrokes("b");
+            }
+            finally { CallbackDiagnostics.OnCallbackException = previous; }
+            Assert.SequenceEqual(new Exception[] { failure, failure }, reports);
+            Assert.Equal("ab", field.Text);
+        });
+
         t.Test("TextField.Secure(): the input node is secure (length only), copy is a no-op; Secure(false) turns it off", () =>
         {
             Entity<TextInput>? pw = null;

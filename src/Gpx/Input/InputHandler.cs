@@ -120,12 +120,12 @@ internal sealed class PlatformInputHandler(Window window, IElementInputHandler h
     T Guard<T>(Func<T> f, T fallback)
     {
         try { return f(); }
-        catch (Exception e) { Console.Error.WriteLine($"[gpx] input handler error: {e}"); return fallback; }
+        catch (Exception e) { CallbackDiagnostics.Report("gpx", "input-handler", e); return fallback; }
     }
     void Guard(Action f)
     {
         try { f(); }
-        catch (Exception e) { Console.Error.WriteLine($"[gpx] input handler error: {e}"); }
+        catch (Exception e) { CallbackDiagnostics.Report("gpx", "input-handler", e); }
     }
 
     public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput) => Guard(() => handler.SelectedTextRange(ignoreDisabledInput, window, cx), null);
