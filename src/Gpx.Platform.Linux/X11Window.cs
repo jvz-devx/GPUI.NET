@@ -16,6 +16,7 @@ namespace Gpx.Platform.Linux;
 public sealed unsafe class X11Window : IPlatformWindow
 {
     readonly X11Backend _backend;
+    readonly LinuxPlatform _p;
     readonly WindowOptions _options;
     readonly ClickCounter _clicks = new();
     readonly HashSet<uint> _downKeys = [];
@@ -32,6 +33,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     internal X11Window(X11Backend backend, WindowOptions options)
     {
         _backend = backend;
+        _p = backend.Platform;
         _options = options;
         var kind = X11WindowKindPlan.For(options.Kind); // lane L6 (WC3): AnchoredPopup throws PopupNotSupportedException before any X call
         float s = backend.ScaleFactor;
@@ -88,7 +90,7 @@ public sealed unsafe class X11Window : IPlatformWindow
     /// <summary>The X11 window id (XID). Tests target synthetic input at exactly this window.</summary>
     public nint XWindow { get; private set; }
     /// <summary>The <see cref="LinuxPlatform"/> (X display connection) that owns this window.</summary>
-    public LinuxPlatform Platform => _backend.Platform;
+    public LinuxPlatform Platform => _p;
     internal X11Backend Backend => _backend;
     /// <summary>True between the server's MapNotify and UnmapNotify (the window is viewable).</summary>
     public bool IsMapped => _mapped;
@@ -249,7 +251,7 @@ public sealed unsafe class X11Window : IPlatformWindow
         if (_disposed || _renderer is null) return;
         var sw = Stopwatch.StartNew();
         _renderer.Draw(scene);
-        X.XFlush(_backend.Display);
+        X.XFlush(_p.Display);
         LastDrawMs = sw.Elapsed.TotalMilliseconds;
         if (DrawCount++ == 0) FirstDrawAt = DateTime.Now;
         _atspi?.AfterFrame(); // L2 (AT-SPI): caret/text/title events after each frame
