@@ -12,8 +12,8 @@ Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support
 - [Semantic Versioning 2.0](https://semver.org/): `MAJOR.MINOR.PATCH[-prerelease]`.
 - **Lockstep:** every `Gpx.*` package of one build has the same version, and they depend on each other at that version. The packages
   share internal contracts (`InternalsVisibleTo` between Gpx and the platform packages, the native shim inside Gpx.Platform.Mac), so
-  mixing versions is not supported. A future decision could pin the inter-package dependencies to an exact range (`[1.2.3]`); today they
-  are NuGet's default minimum (`>= 0.1.0-local`).
+  mixing versions is not supported. Inter-package dependencies use an exact range such as `[0.1.0-local]`.
+  A direct reference to a newer `Gpx` can still restore with only NuGet warning `NU1608`.
 - **Local builds:** `packaging/pack.sh` refuses any version without `-local` (`0.1.0-local`, `0.1.0-local.2`, ...).
   `verify-consumer.sh` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
   release decisions, not something these scripts pick.
@@ -186,4 +186,4 @@ addition for review.
 
 ## R7 Package Versions
 
-Gpx packages now require the exact matching version of each Gpx dependency, for example `[0.1.0-local]`. This replaces the minimum-version behavior described in the version scheme. Update `Gpx` and any `Gpx.*` packages in your app together. The core assembly's friend grants are listed in `src/Gpx/Gpx.csproj`.
+Update `Gpx` and any `Gpx.*` packages in your app together. The core assembly's friend grants are listed in `src/Gpx/Gpx.csproj`.
