@@ -149,14 +149,14 @@
   "fileHashes": {
     "Components/Button.cs": "82055b1736afa21e6c6d2cd25145fcfe775d8b8ed9d0a5032b2b09498bedce6c",
     "Components/Toggles.cs": "0a80cd22f86c597d543207fa17bb3094424a7df275403ebb0a66bd1e8c1600ab",
-    "Components/TextField.cs": "9cd2fec788b65fd7730f4168b197218227e2d253117f5bc6bdcf796e79f78bb3",
+    "Components/TextField.cs": "0840351ed4096cb19e66bf50ed2862b6fcbe264588897129b1e256395d8ffe03",
     "Components/Tabs.cs": "85c91d6bc70f437f8ff8d38267cd258ac76356070443b649eda71904b89a4108",
     "Components/Menu.cs": "ff8de40826556cd9ba017a37aa0d88916506d678935590cff4b569d3325cfac3",
     "Components/Select.cs": "24c00cd1c661c91382b56108eedf6bb5612ff436ee399cc24b29ef5a5febe830",
     "Components/Dialog.cs": "c6559561d9989025255bb63807106abbc110be3a192358eccf05b4a7ab34e4eb",
-    "Components/CommandPalette.cs": "5b4ae7e1db52235a31203a0ea0abf6f999761144a9ff6a0c0a221b3abc15c9b9",
-    "Components/DataGrid.cs": "e5102b56fce6c9e9241f8f465c8119483dadc4cc634c28221be96286d7e85ff6",
-    "Components/Tree.cs": "1e962aaf5254db946a272917388d1538a1d1f9fa519f8a86a48d09066cf36f72",
+    "Components/CommandPalette.cs": "18157f19ee35e95a47b1a03833f28f757fd90fd0d4c73469a392b7143f74af0c",
+    "Components/DataGrid.cs": "ef0d6ec8967e31302dea57493ad13ff958d0b0a731d01f49820e2b5d6f1737c4",
+    "Components/Tree.cs": "55e5641f0d1a64d9e8ceb967b331efb5302d59088e2b15680c1ef45e74f49ed9",
     "Components/Common.cs": "cef76ed53c5b271656824f618bea9899f7e16d405f446d6b6ee57b26c1ded6a3"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
