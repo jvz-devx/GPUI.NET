@@ -4,6 +4,8 @@ namespace Gpx;
 
 public sealed partial class Window
 {
+    bool _hasReplacementRoot;
+
     /// <summary>The binding for the action that wins for the focused element, or null (GPUI: highest_precedence_binding_for_action).</summary>
     public KeyBinding? HighestPrecedenceBindingForAction(IAction action, App cx) => LastOrNull(BindingsForAction(action, cx));
 
@@ -65,7 +67,7 @@ public sealed partial class Window
 
     /// <summary>
     /// Makes a new view the window's root and re-renders (GPUI: replace_root). The window's typed handle keeps its original
-    /// RootView; use <see cref="Root"/> or the returned entity.
+    /// RootView; use <see cref="Root"/> or the returned entity. A subsequent replacement releases the previous replacement.
     /// </summary>
     public Entity<V> ReplaceRoot<V>(App cx, Func<Window, Context<V>, V> build) where V : class, IRender<V>
     {
@@ -75,8 +77,11 @@ public sealed partial class Window
         return _core.Batch(() =>
         {
             var view = _core.NewEntity<V>(null, context => build(this, context), ownerWindow: this);
+            var previous = _hasReplacementRoot ? _root : null;
             _root = view.ToAnyView();
+            _hasReplacementRoot = true;
             Refresh();
+            previous?.Entity.Release(cx);
             return view;
         });
     }
