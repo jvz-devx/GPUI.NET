@@ -55,7 +55,7 @@ WgpuRendererFactory ("wgpu") ──> WgpuRenderer (one per window / offscreen ta
                                    │    sampler, bind-group/pipeline layouts, pipelines per target format, RendererInfo
                                    ├─ WgpuAtlas: R8Unorm (mono) / BGRA8Unorm (poly) textures, skyline packer,
                                    │    growth by doubling with a GPU copy, extra textures when full
-                                   ├─ WgpuSurfaceStore (DX13): one RGBA8Unorm texture per SurfaceId + WgpuSurfaceTarget
+                                   ├─ WgpuSurfaceStore: one RGBA8Unorm texture per SurfaceId + WgpuSurfaceTarget
                                    ├─ per-kind storage buffers (shadows, quads, underlines, monos, polys, surfaces, paths, inset shadows)
                                    ├─ paths (WgpuRenderer.Paths.cs): 4x MSAA R16Float coverage texture, vertex buffer, pre-pass
                                    └─ timing (WgpuRenderer.Timing.cs): TIMESTAMP_QUERY set, resolve/read buffers, 8-slot ring,
@@ -154,30 +154,29 @@ reconfigure on recovery at the new size; a window covered by another and uncover
 - Startup log on stderr (`GPX_QUIET=1` hides it): `[gpx] renderer: wgpu (Metal, Apple M5 Pro, IntegratedGpu, wgpu-native 29.0.1.1) — context ready in N ms`.
   `GPX_DIAG=1`: one JSON line `GPX_DIAG {"renderer":"wgpu","backend":"metal",…,"startup_ms":…,"gpu_timestamps":true,"timestamp_period_ns":1,
   "presented_ns":"unavailable: …"}` (without timestamps: `"gpu_timestamps":false,"gpu_timestamps_reason":"…"`) plus one line per capture
-  (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: E's `GPX_FIRST_PRESENT` / `GPX_FRAME` lines
+  (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: `GPX_FIRST_PRESENT` / `GPX_FRAME` lines
   (section 6.1). `GPX_WGPU_LOG=warn|info|debug|trace`, `GPX_WGPU_VALIDATION=1`.
 
-### 6.1 Frame timing (W2)
+### 6.1 Frame timing
 - **GPU time** per frame from `TIMESTAMP_QUERY` when the adapter has it (Apple M5 Pro: yes, period 1 ns/tick): the frame's render pass
   writes begin/end timestamps (`WGPUPassTimestampWrites`), `gpu_ms = (end − begin) × period`. `GPX_WGPU_TIMESTAMPS=0` turns it off.
   Without the feature every frame reports `gpu_ms: null` plus `gpu_ms_reason` (e.g. `adapter 'X' (Vulkan) does not support
   TIMESTAMP_QUERY`, `disabled by GPX_WGPU_TIMESTAMPS=0`); `WgpuRenderer.GpuTimingSupported` / `GpuTimingUnavailableReason`.
-- **Late resolve.** On M5 Pro + wgpu-native 29 the end-of-pass timestamp reads 0 when the query set is resolved in the same command
-  buffer (29/30 frames) or in the next submission (30/30). Dawn documents the same write/resolve race on Apple M1 and later. So the
-  default resolves only after the frame's GPU work completed (`wgpuQueueOnSubmittedWorkDone`): a `gpx-wgpu-timing` thread waits
-  (`wgpuDevicePoll(wait)`), submits resolve + copy into the slot's mappable buffer, maps it, and completes the frame (0/30 null).
+- **Late resolve.** Resolving before the frame's GPU work completes can return a zero end-of-pass timestamp on Apple GPUs.
+  The default waits for `wgpuQueueOnSubmittedWorkDone`. A `gpx-wgpu-timing` thread polls the device, submits the resolve and copy
+  into the slot's mappable buffer, maps it, and completes the timing result.
   `GPX_WGPU_TS_RESOLVE=inline` restores the in-frame resolve for experiments. The ring has 8 slots; a frame that finds no free
   slot within 100 ms is reported with `gpu_ms: null`, `gpu_ms_reason: "all timing slots busy (GPU more than 8 frames behind)"`.
 - **GPX_FRAME** (`GPX_TRACE_FRAMES=1`), printed in submission order once the frame's GPU
   time is known: `{"n","uptime_ns","presented_ns":null,"cpu_ms","gpu_ms"[,"gpu_ms_reason"],"interval_ns","present_call_ns","gpu_done_ns","renderer":"wgpu"}`.
   `uptime_ns` = after queue submit (Metal: after commit), `cpu_ms` = Draw start → submit (upload, acquire, encode, submit),
-  `interval_ns` = the window screen's `maximumFramesPerSecond` (8,333,333 ns here; offscreen: omitted), `present_call_ns` = when
+  `interval_ns` = the display interval derived from the window screen's `maximumFramesPerSecond` (omitted offscreen), `present_call_ns` = when
   `wgpuSurfacePresent` returned, `gpu_done_ns` = when the timing thread saw the frame complete.
 - **presented_ns stays null**: wgpu-native has no presentation-time callback (no CAMetalDrawable addPresentedHandler equivalent).
-  GPX_DIAG says so. E's bench therefore measures wgpu frame intervals from commit-side `uptime_ns`, Metal's from `GPX_PRESENTED`.
+  The benchmark therefore measures wgpu frame intervals from commit-side `uptime_ns` and Metal intervals from `GPX_PRESENTED`.
 - API: `DrainFrameTimings(List<WgpuFrameTiming>)`, `WaitForFrameTimings(timeout)`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`,
-  `DisplayIntervalNs`. `MacWindow.FrameStats` / `DrainFrameTimings` (A) are Metal-only, so apps' `gpu_samples_ms` stay empty on
-  wgpu; the benchmark driver reads GPX_FRAME `gpu_ms` for both lanes (`gpu_trace` in results/bench/*.json).
+  `DisplayIntervalNs`. `MacWindow.FrameStats` and `DrainFrameTimings` report Metal timing only, so apps' `gpu_samples_ms` stay empty on
+  wgpu. The benchmark driver reads `GPX_FRAME`'s `gpu_ms` field for both renderers.
 
 ## 7. Build integration
 Apps reference `src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj`, import `src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets`, and
@@ -192,7 +191,7 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
 - Native AOT on Windows: `wgpu_native.dll` next to the exe by default. `-p:GpxWgpuStaticWindows=true` tries the static .lib with a
   system-library list that has **not been verified**.
 
-## 8. DX13 surfaces (app-produced images)
+## 8. Surfaces (app-produced images)
 `WgpuRenderer` implements core's [`ISurfaceHost`](../src/Gpx/Platform/Surface.cs):
 - `UploadSurface(id, generation, size, rgba)`: straight-alpha RGBA8 into a host-owned RGBA8Unorm texture (one per id, reused while the
   size is unchanged, recreated on resize). Stale or equal generations are ignored. `DestroySurface(id)` and `Dispose` release it.
@@ -212,55 +211,24 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
   SurfaceSource drives the repaint. Tests: group native-target (4).
 - **No zero-copy claims:** frames from external decoders or other APIs must be uploaded or rendered into the target texture.
 
-## 9. Measurements (Apple M5 Pro, macOS 26, 2026-12-06)
-| What | Result |
-|---|---|
-| Context startup (instance + adapter + device + shaders + layouts) | 21–65 ms for the first context in a process (38 ms in a freshly published AOT Showcase, 3.6–5.4 ms on later launches); 1.2–2.0 ms when recreated in the same process |
-| Context + 2 renderers + first offscreen frame | 4.1–4.6 ms (context already created once in the process) |
-| 10,000 quads, one frame | encode + submit 0.43–0.52 ms CPU; render + readback 3.2–3.5 ms |
-| Native AOT size, Counter | 8,939,048 B with wgpu vs 3,357,112 B without (**+5.58 MB**, +5.32 MiB), measured 00:42; a later build was larger (9,006,488 B at 00:57) |
-| Native AOT size, Showcase | 9,321,688 B vs 3,739,736 B (**+5.58 MB**) |
-| Metal-lane parity (offscreen, same scenes) | max channel diff **0** for quads/borders/radii, shadows, underlines, CoreText text + emoji, composite UI @1x and @2x, surfaces |
-| Cleanup | wgpu registry counts unchanged after 20 renderer cycles, 60 surface cycles and 5 renderers disposed with live surfaces |
+## 9. Measuring wgpu and Metal
 
-Sizes are from `./gx publish <App> --wgpu on|off` (executable only, 0 IL/AOT warnings).
-
-**Benchmarks, wgpu vs Metal (W2, 01:47–01:50, published AOT apps, window on screen without activation, 600 measured frames × 3 runs).**
-GPU = GPX_FRAME `gpu_ms` (wgpu: TIMESTAMP_QUERY render-pass time; Metal: command-buffer GPUEnd − GPUStart). CPU = the app's own
-cpu_samples_ms (managed Draw + native encode). Intervals: Metal from presented_ns, wgpu from commit-side uptime_ns (no presented_ns on
-wgpu), so "dropped" is not the same measurement on the two lanes.
-
-| Bench (run 1 / 2 / 3) | GPU median ms | GPU p95 ms | CPU median ms | dropped (of ~603) |
-|---|---|---|---|---|
-| scroll Showcase, wgpu (results/bench/scroll-20261206T004747Z.json) | 0.536 / 0.483 / 0.483 | 1.153 / 1.055 / 1.049 | 2.94 / 2.99 / 2.94 | 3 / 1 / 1 (commit-side) |
-| scroll Showcase, Metal (scroll-20261206T004836Z.json) | 0.768 / 0.530 / 0.578 | 1.254 / 1.093 / 1.117 | 3.08 / 3.04 / 3.12 | 2 / 0 / 0 (presented) |
-| datagrid KitGallery, wgpu (datagrid-20261206T004920Z.json) | 0.881 / 0.876 / 0.883 | 1.470 / 1.435 / 1.468 | 3.40 / 3.41 / 3.41 | 14 / 10 / 14 (commit-side) |
-| datagrid KitGallery, Metal (same file) | 0.880 / 0.956 / 0.988 | 1.446 / 1.541 / 1.557 | 3.54 / 3.59 / 3.55 | 0 / 1 / 1 (presented) |
-
-GPU and CPU per frame are equal within run-to-run noise. The wgpu commit-side intervals jitter (datagrid p95 10.9 ms vs 8.33 nominal,
-median 8.30) because they are submit times, not display times; with no presentation feedback in wgpu-native it is unknown how many of
-those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --package --renderer wgpu`, `./gx bench scroll --renderer metal`,
-`./gx bench datagrid --package` (runs both lanes).
+On macOS, `./gx bench scroll --package` and `./gx bench datagrid --package` compare packaged runs of both renderers.
+Use `./gx publish Showcase --wgpu on` and `./gx publish Showcase --wgpu off` to compare executable sizes.
+The missed-frame counts are not directly comparable. wgpu measures time between submissions, while Metal measures time between actual presentations.
+See the [historical macOS measurements](history/WGPU-MEASUREMENTS.md) for a past run.
 
 ## 10. Known gaps and limitations (vs the Metal lane)
 1. **Occluded windows get no frames.** wgpu-native checks the NSWindow's `occlusionState` and returns `Occluded` instead of a
    drawable, so frames drawn while a window is fully covered, on another Space, or ordered behind other apps' windows are not
    presented. The renderer keeps such a frame and presents it from a main-run-loop CFRunLoop timer (60 Hz for about 1 s, then every
    250 ms) once wgpu hands out a texture. `MacWindow` also forces a redraw when the window becomes visible. This covers the window
-   that has just opened: its first frame is presented 24–70 ms later, without another Draw. A window that stays covered stays blank
+   that has just opened: it can present its first frame without another draw. A window that stays covered stays blank
    to wgpu. That is invisible to the user, but background-mode runs (`GPX_NO_ACTIVATE` → `orderBack`) record no GPX_FIRST_PRESENT,
    and their captures come from the re-render path (`[gpx] wgpu capture: source=rerender` with GPX_DIAG=1). The Metal lane renders
-   into covered windows. For runs that must present, use `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0`
-   (A: `orderFrontRegardless`, no activation): published Showcase then presented 51 frames, and every self-test capture came from the
-   swapchain (results/wgpu/selftest-showcase-visible/). Diagnostics: `SkippedFrames`, `LastSkipReason`,
+   into covered windows. For runs that must present, use `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0` to order the window to the front
+   without activation. Diagnostics: `SkippedFrames`, `LastSkipReason`,
    `DeferredPresents`, and the stderr lines `[gpx] wgpu: frame skipped, deferred present armed` / `… retry N: still Occluded`.
-   **Settled (W2 with A and E, 01:42):** every automated launcher uses `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0` (E: smoke, bench, doctor,
-   bootstrap); no offscreen-target fallback. Evidence on the wgpu default at 01:46–01:47: `./gx smoke Counter` (wgpu 7/7 steps,
-   first present 590 ms, results/smoke/20261206T004631Z) and `./gx smoke Showcase` (wgpu 36/36, results/smoke/20261206T004655Z), both
-   with the metal baseline pass too and `no-focus-steal` PASS; `./gx bootstrap --exit-after-first-frame` first frame 632 ms, renderer
-   "wgpu" (results/dx/bootstrap-20261206T004659Z/bootstrap.json). Rerun on the final code (paths, internal binding) at 02:14–02:15 after a
-   fresh publish: Showcase wgpu 36/36, first present 569 ms (results/smoke/20261206T011426Z), Counter wgpu 7/7, 547 ms
-   (results/smoke/20261206T011504Z), metal baselines PASS, no-focus-steal PASS.
 2. `presented_ns` is null: wgpu-native has no presentation-time feedback (GPU time is measured, section 6.1). Adapters without
    TIMESTAMP_QUERY report `gpu_ms: null` with a reason.
 3. No `presentsWithTransaction`. Live resize uses a GPU wait after present instead (section 5). Verified with programmatic resize
@@ -283,22 +251,29 @@ those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --packa
 - WARP ("Microsoft Basic Render Driver"), llvmpipe and lavapipe report `IsSoftware = true`, DeviceType Cpu.
 
 ## 12. Verification commands
+On Linux x64, run the suite without wgpu-native using the SDK pinned in `global.json`:
+
+```sh
+dotnet run --project tests/Gpx.Wgpu.Tests -r linux-x64 -p:GpxMacNative=false -p:GpxWgpu=false
 ```
+
+The suite reports **116** test results in this configuration: 25 pass and 91 skip when native wgpu and macOS window checks are unavailable.
+The groups cover ABI, atlas, context lifetime, gate, lifecycle, native lifetime, native targets, parity, paths, pixels, style, surfaces,
+timing and windows.
+
+On macOS arm64, use a desktop session for the window checks:
+
+```sh
 native/wgpu/fetch.sh osx-arm64
-GPX_AGENT=W2 scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet run --project tests/Gpx.Wgpu.Tests -m:4 -- --results results/wgpu/tests-jit-w2.json
-GPX_AGENT=W2 scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet publish tests/Gpx.Wgpu.Tests -c Release -r osx-arm64 -o artifacts/wgpu/aot-tests -m:4
-(cd artifacts/wgpu/aot-tests && GPX_AGENT=W2 ../../../scripts/locked.sh ./Gpx.Wgpu.Tests --results ../../../results/wgpu/tests-aot-w2.json)
-GPX_AGENT=W2 scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet run --project tests/Gpx.Style.Tests -m:4 -- --filter style-model-gpu
-GPX_AGENT=W scripts/locked.sh ./gx publish Showcase --wgpu on     # and --wgpu off for the size delta
-GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 GPX_DIAG=1 GPX_PASTEBOARD_NAME=<private> artifacts/gx/publish/Showcase-wgpu/Showcase
+mkdir -p artifacts/wgpu
+dotnet run --project tests/Gpx.Wgpu.Tests -r osx-arm64 -- --results artifacts/wgpu/tests-jit.json
+dotnet publish tests/Gpx.Wgpu.Tests -c Release -r osx-arm64 -o artifacts/wgpu/aot-tests
+./artifacts/wgpu/aot-tests/Gpx.Wgpu.Tests --results artifacts/wgpu/tests-aot.json
+dotnet run --project tests/Gpx.Style.Tests -r osx-arm64 -- --filter style-model-gpu
+./gx smoke Showcase --renderer wgpu
 ```
-Groups: abi (4), pixels (21), atlas (4), parity (6), style (7), path (6), surface (12), native-target (4), timing (4), lifecycle (3),
-gate (11, WG1), window (9), for **91** tests in total (78 before WG1). WG1, 2026-12-06: JIT 91/91 ×10 (results/WG1/wgpu-x10/), Native AOT
-91/91 with 0 IL/AOT warnings (results/WG1/wgpu-aot.json, results/WG1/publish-aot-wgpu-tests.log). 02:12: JIT 78/78 (results/wgpu/tests-jit-w2.json), AOT 78/78 with 0 IL2xxx/IL3xxx warnings
-(results/wgpu/tests-aot-w2.json). Path tests use the same shapes and probe points as the Metal tests (triangle, ring hole, non-zero twice, curve with AA edge,
-separate windings + paint order, mask + gradient + checkerboard, star, 256 shelf-packed paths, PathBuilder fill/quadratic/cubic/stroke)
-and diff each scene against the Metal lane (mean < 1, < 1% of pixels off by > 40). One JIT run at 02:00 failed `window/NSWindow renders
-through wgpu surface…: idle window renders no frames: expected 2 but got 3` (an extra redraw while idle); the next JIT and AOT runs passed. Timing: monotonic non-null gpu_ms over 30 frames, GPU time grows with work (clear-only 0.006 ms vs
-1500 shadows 4.7 ms at 1024²), GPX_FRAME parses as JSON, `GPX_WGPU_TIMESTAMPS=0` gives null + reason. Window: presented frames carry
-gpu_ms and interval, resize cycles with readback of every presented frame at the new size and `SyncResizePresents`. `GPX_WGPU_TEST_BACKGROUND=1` runs the window group with windows ordered behind others (the deferred-present test is then skipped). Options:
-`--filter <prefix>`, `GPX_RENDER_DUMP=<dir>` (PNG per scene, wgpu and Metal), `GPX_SKIP_WINDOW=1`.
+
+On macOS, the path tests compare matching scenes against Metal. The timing tests check `GPX_FRAME` JSON and the reason field when
+timestamps are disabled. The window tests cover present, resize readback and deferred presentation.
+Use `--filter <prefix>` to select tests, `GPX_RENDER_DUMP=<dir>` to save per-scene images, or `GPX_SKIP_WINDOW=1` to skip window tests.
+`GPX_WGPU_TEST_BACKGROUND=1` orders test windows behind others and skips the deferred-present check.
