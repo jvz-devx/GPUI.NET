@@ -34,14 +34,14 @@ static class MouseDispatchStorageTests
             Assert.True(measurements.Max() <= 96, $"allocated {string.Join(", ", measurements)} bytes/event for 0/100/1000 listeners");
         });
 
-        group.Test("outer and nested dispatch each walk the frame they started on", () =>
+        group.Test("outer and nested dispatch share the original frame and redraw before returning", () =>
         {
             using var cx = TestAppContext.New();
             var observed = new List<string>();
             int version = 0;
             var outer = new MouseMoveEvent(new Point(-1, -1), null, Modifiers.None);
             var nested = new MouseMoveEvent(new Point(-2, -2), null, Modifiers.None);
-            cx.OpenWindow(() => new PointerView(_ =>
+            var handle = cx.OpenWindow(() => new PointerView(_ =>
             {
                 int painted = version;
                 return Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
@@ -66,9 +66,14 @@ static class MouseDispatchStorageTests
                     window.OnMouseEvent<MouseMoveEvent>((_, phase, _, _) => observed.Add($"{painted} second {phase}"));
                 }).SizeFull();
             }));
+            var before = handle.Window.FrameCount;
             cx.PlatformWindow().SimulateInput(outer);
-            Assert.SequenceEqual(new[] { "0 first Capture", "1 first Capture", "1 second Capture", "1 second Bubble",
-                "1 first Bubble", "0 second Capture", "0 second Bubble", "0 first Bubble" }, observed);
+            Assert.SequenceEqual(new[] { "0 first Capture", "0 first Capture", "0 second Capture", "0 second Bubble",
+                "0 first Bubble", "0 second Capture", "0 second Bubble", "0 first Bubble" }, observed);
+            Assert.Equal(before + 1, handle.Window.FrameCount);
+            observed.Clear();
+            cx.PlatformWindow().SimulateInput(new MouseMoveEvent(new Point(-3, -3), null, Modifiers.None));
+            Assert.SequenceEqual(new[] { "2 first Capture", "2 second Capture", "2 second Bubble", "2 first Bubble" }, observed);
         });
     });
 }

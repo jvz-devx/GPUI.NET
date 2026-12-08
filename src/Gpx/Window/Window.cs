@@ -428,6 +428,7 @@ public sealed partial class Window
             QueueFrameRetry();
             return;
         }
+        _frameRetryQueued = false;
         if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
         // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
         if (DeferFrameForThrottle(mandatory: force)) return;
@@ -448,7 +449,6 @@ public sealed partial class Window
     void RequestDeferredFrame()
     {
         if (!_frameRetryQueued || _inputWalks != 0) return;
-        _frameRetryQueued = false;
         if (!IsClosed) PlatformWindow.RequestFrame();
     }
 
