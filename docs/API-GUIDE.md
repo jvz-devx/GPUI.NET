@@ -70,11 +70,11 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | open a second window | `cx.OpenWindow(options, (w, cx) => cx.New<Other>(...))`; it returns a `WindowHandle<Other>` | ActionsTodo/SummaryView.Open |
 | enter or leave simple fullscreen on macOS | `window.ToggleSimpleFullscreen()` and `window.IsSimpleFullscreen`. Set `WindowOptions.AppOwnsTitlebarDrag` when the app handles titlebar drags itself. | [Mac window behavior](WINDOW-CHROME.md) |
 | open a file with the system application | `cx.OpenWithSystem(path)` | [System services](../src/Gpx/App/App.Displays.cs) |
-| observe display changes | Keep the `Subscription` from `cx.ObserveDisplays((change, app) => ...)`. | [Core API](../api/Gpx.txt) |
+| observe display changes | `cx.ObserveDisplays((change, app) => ...)`; keep its `Subscription` only if you want to stop observing early. | [Core API](../api/Gpx.txt) |
 | expose a custom password field to assistive clients | `.Id("pin").Role(AccessibilityRole.TextInput).AriaSecure()`. The input control must also mask its own rendering. | [Accessibility](ACCESSIBILITY.md) |
 | close a window | `window.Close()`; veto with `window.OnShouldClose((w, app) => bool)` | ActionsTodo |
 | change how fast a background window redraws | `new WindowOptions { InactiveFrameInterval = TimeSpan.FromMilliseconds(100) }` (`null` = no limit); same for `LowPowerFrameInterval` and `ThermalFrameInterval`. See [Frame rate limits](#frame-rate-limits) | tests/Gpx.Core.Tests/FrameThrottleTests.cs |
-| react to Low Power Mode or heat | `cx.PowerMode`, `cx.ThermalState`; `cx.OnPowerModeChange(app => ..)`, `cx.OnThermalStateChange(app => ..)` (keep the `Subscription`) | FrameThrottleTests.cs |
+| react to Low Power Mode or heat | `cx.PowerMode`, `cx.ThermalState`; `cx.OnPowerModeChange(app => ..)`, `cx.OnThermalStateChange(app => ..)`. Keep the `Subscription` only if you want to stop observing early. | FrameThrottleTests.cs |
 | draw your own tab bar for native window tabs | `cx.SystemWindowTabs.Tabs(window.Id)` (titles + handles in tab order), `.Observe(app => ..)` to re-render, `.SelectNextTab(window.Id)` to switch. See [Native window tabs](#native-window-tabs) | tests/Gpx.Core.Tests/WindowTabTests.cs |
 | copy and paste with metadata, images or files | `cx.WriteToClipboard(ClipboardItem.FromStringWithMetadata(text, json))`, `cx.ReadFromClipboard()`; in async code prefer `await cx.ReadFromClipboardAsync()` | tests/Gpx.Core.Tests/SystemTests.cs |
 | the Linux middle-click selection | `cx.WritePrimaryText(selected)` when the selection changes, `cx.ReadPrimaryText()` on middle click (null on macOS and Windows) | ExecutorThreadTests.cs |

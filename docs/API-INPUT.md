@@ -44,7 +44,9 @@ var subscription = window.OnFocusIn(focus, cx, (w, app) => w.Refresh());
 focus.Focus(window);
 ```
 
-Keep the focus handle in view state, render `field`, and keep `subscription` for as long as you want the listener. Tab and Shift-Tab move focus when unhandled. To move it from code, use `window.FocusNext()` or `window.FocusPrev()`.
+Keep the focus handle in view state and render `field`. The window retains the listener even if you drop the `IDisposable` handle.
+Keep `subscription` if you want to call `Dispose()` to stop listening early. Tab and Shift-Tab move focus when unhandled.
+To move it from code, use `window.FocusNext()` or `window.FocusPrev()`.
 
 `FocusHandle.TabIndex(n)` sets the order but does not make a tab stop. Call `FocusHandle.TabStop(true)` for that.
 On an element, `.TabIndex(n)` makes it a tab stop unless you explicitly disable it with `.TabStop(false)`.
