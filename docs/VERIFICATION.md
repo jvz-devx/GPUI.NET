@@ -36,6 +36,8 @@ Custom `IPlatformAtlas` implementations with a finite texture limit should overr
 
 Wgpu and Metal use dedicated rectangular textures when either padded tile dimension exceeds the 1024-pixel shared-page size. Each dedicated texture has one padding texel per dimension. Page accounting uses both dimensions and the texture's bytes per pixel.
 
+For `Window.PaintImage` sources of at least 512 × 512 pixels by area, Wgpu and Metal use dedicated pages owned by prepared renderer frames. A cached view or saved scene keeps an upload snapshot, not a GPU page; drawing it again re-uploads the pixels if needed. The renderer releases a page after its last prepared frame drops the image. These known-live pages are separate from the GC-based budget, which still applies to raw `GetOrInsertWith` and `Insert` tiles and to glyphs. The frame path does not cap the total size of simultaneously visible images or snapshots retained by saved scenes.
+
 The software atlas limits each `Window.PaintImage` upload to 8 MiB and avoids keeping more source pixels than the displayed bounds need. An image tile that leaves the presented scene leaves the active lookup, even if a saved scene still holds its pixels. The budget does not cap decoded data, the total of simultaneously visible images, or caller-retained scene copies.
 
 ## Native AOT

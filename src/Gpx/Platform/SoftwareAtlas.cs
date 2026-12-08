@@ -56,8 +56,12 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         lock (_lock) return _residency.TilePixels(tileId);
     }
 
-    internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(in AtlasTile tile) =>
-        tile.Lease is SoftwareAtlasTileLease software ? software.Pixels : TilePixels(tile.TileId);
+    internal (IntSize Size, byte[] Pixels, AtlasTextureKind Kind)? TilePixels(in AtlasTile tile) => tile.Lease switch
+    {
+        SoftwareAtlasTileLease software => software.Pixels,
+        FrameAtlasImageLease image => (image.Size, image.Pixels, AtlasTextureKind.Polychrome),
+        _ => TilePixels(tile.TileId),
+    };
 
     void Present(Scene scene)
     {

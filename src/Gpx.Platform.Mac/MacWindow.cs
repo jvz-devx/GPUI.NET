@@ -328,7 +328,7 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
         var vp = scene.ViewportSize;
         if (vp.Width <= 0 || vp.Height <= 0) vp = DevicePixels;
         if (_external is not null) { _external.Draw(scene); return; }
-        _submit.Submit(scene, SceneSubmit.Target.Window, _native, vp, null, null, _surfaces);
+        _submit.Submit(scene, SceneSubmit.Target.Window, _native, vp, null, null, _metal!.Atlas.FrameImages, _surfaces);
     }
 
     /// <inheritdoc/>

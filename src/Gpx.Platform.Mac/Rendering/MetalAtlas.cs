@@ -20,13 +20,15 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     readonly AtlasResidency.CommitTile _commit;
     readonly AtlasPageBudget _pageBudget = new();
     readonly List<Page?>[] _pages = [new(), new()];
+    readonly Stack<Page> _freeFramePages = new();
     readonly object _lock = new();
     uint _nextTileId;
+    internal FrameAtlasImages FrameImages { get; }
 
-    sealed class Page(IntSize size)
+    sealed class Page(IntSize size, Skyline? packer)
     {
-        internal IntSize Size { get; } = size;
-        internal Skyline Packer { get; } = new(size.Width, size.Height);
+        internal IntSize Size = size;
+        internal Skyline? Packer { get; } = packer;
         internal int Tiles;
     }
 
@@ -35,7 +37,8 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
         _gpu = gpu;
         _residency = new(ReleaseTile, Collect);
         _commit = CommitBuilt;
-        AtlasMaintenance.Register(this, Collect);
+        FrameImages = new(UploadFrameImage, ReleaseFrameImage);
+        AtlasMaintenance.Register(this, Collect, images: FrameImages);
     }
 
     /// <summary>Number of cached keys (including empty glyphs that produced no tile).</summary>
@@ -86,12 +89,13 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
         var pageSize = PageSizeFor(size);
         if (pageSize.Width == TextureSize && pageSize.Height == TextureSize)
             for (int i = 0; i < pages.Count; i++)
-                if (pages[i] is { Size: { Width: TextureSize, Height: TextureSize } } candidate && candidate.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) { index = i; break; }
+                if (pages[i] is { Size: { Width: TextureSize, Height: TextureSize }, Packer: { } packer } && packer.TryAllocate(width + Gap, height + Gap, out x, out y)) { index = i; break; }
         if (index < 0)
         {
             _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
-            var created = new Page(pageSize);
-            if (!created.Packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
+            var packer = new Skyline(pageSize.Width, pageSize.Height);
+            var created = new Page(pageSize, packer);
+            if (!packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
             index = pages.IndexOf(null);
             if (index < 0) index = pages.Count;
             if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, pageSize.Width, pageSize.Height) < 0)
@@ -112,6 +116,32 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
 
     static long ByteSize(AtlasTextureKind kind, IntSize size) => (long)size.Width * size.Height * (kind == AtlasTextureKind.Monochrome ? 1 : 4);
 
+    AtlasTile UploadFrameImage(IntSize size, byte[] pixels)
+    {
+        lock (_lock)
+        {
+            var pageSize = new IntSize(size.Width + Gap, size.Height + Gap);
+            if (pageSize.Width > MaxTextureSize || pageSize.Height > MaxTextureSize)
+                throw new ArgumentException($"atlas tile too large: {size.Width}x{size.Height}");
+            const AtlasTextureKind kind = AtlasTextureKind.Polychrome;
+            var pages = _pages[(int)kind];
+            int index = pages.IndexOf(null);
+            if (index < 0) index = pages.Count;
+            if (N.gpx_gpu_atlas_add_texture(_gpu.Handle, (int)kind, index, pageSize.Width, pageSize.Height) < 0)
+                throw new InvalidOperationException("MTLTexture allocation failed");
+            var page = _freeFramePages.TryPop(out var free) ? free : new Page(pageSize, null);
+            page.Size = pageSize;
+            page.Tiles = 1;
+            if (index == pages.Count) pages.Add(page);
+            else pages[index] = page;
+            fixed (byte* pixelPointer = pixels)
+                N.gpx_gpu_atlas_upload(_gpu.Handle, (int)kind, index, 0, 0, size.Width, size.Height, pixelPointer, size.Width * 4);
+            return new(new AtlasTextureId((uint)index, kind), _nextTileId++, 0, new IntBounds(0, 0, size.Width, size.Height));
+        }
+    }
+
+    void ReleaseFrameImage(AtlasTile tile) { lock (_lock) ReleaseTile(tile); }
+
     internal static IntSize PageSizeFor(IntSize tileSize)
     {
         int width = tileSize.Width + Gap, height = tileSize.Height + Gap;
@@ -125,7 +155,8 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
         var page = pages[index]!;
         if (--page.Tiles != 0) return;
         N.gpx_gpu_atlas_remove_texture(_gpu.Handle, (int)tile.TextureId.Kind, index);
-        _pageBudget.Remove(tile.TextureId.Kind, page.Size);
+        if (page.Packer is not null) _pageBudget.Remove(tile.TextureId.Kind, page.Size);
+        else _freeFramePages.Push(page);
         pages[index] = null;
         while (pages.Count > 0 && pages[^1] is null) pages.RemoveAt(pages.Count - 1);
     }

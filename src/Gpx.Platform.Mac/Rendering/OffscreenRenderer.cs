@@ -35,7 +35,7 @@ public sealed unsafe class OffscreenRenderer
         var pixels = new byte[size.Width * size.Height * 4];
         FrameStats stats;
         fixed (byte* p = pixels)
-            if (_submit.Submit(scene, SceneSubmit.Target.Offscreen, Context.Handle, size, p, &stats, Surfaces) != 1)
+            if (_submit.Submit(scene, SceneSubmit.Target.Offscreen, Context.Handle, size, p, &stats, Atlas.FrameImages, Surfaces) != 1)
                 throw new InvalidOperationException("Metal offscreen render failed");
         LastStats = stats;
         return new RgbaImage(size.Width, size.Height, pixels);
@@ -47,7 +47,7 @@ public sealed unsafe class OffscreenRenderer
         var size = SizeOf(scene);
         var pixels = new byte[size.Width * size.Height * 4];
         fixed (byte* p = pixels)
-            if (_submit.Submit(scene, SceneSubmit.Target.CoreGraphics, Context.Handle, size, p, null, Surfaces) != 1)
+            if (_submit.Submit(scene, SceneSubmit.Target.CoreGraphics, Context.Handle, size, p, null, Atlas.FrameImages, Surfaces) != 1)
                 throw new InvalidOperationException("CoreGraphics render failed");
         return new RgbaImage(size.Width, size.Height, pixels);
     }

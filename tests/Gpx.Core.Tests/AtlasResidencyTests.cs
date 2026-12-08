@@ -302,6 +302,93 @@ static class AtlasResidencyTests
             Assert.True(released.Contains(1));
         });
 
+        t.Test("frame photo pages rehydrate a cached scene range after release", () =>
+        {
+            var pages = new FramePhotoPages();
+            var frame = new AtlasFrame();
+            var scene = new Scene();
+            var start = scene.Mark();
+            pages.Paint(scene);
+            var end = scene.Mark();
+            var cached = scene.Capture(start);
+            frame.Update(scene, pages.Cache);
+            var first = frame.Polys[0].Tile.TileId;
+            scene.Clear();
+            frame.Update(scene, pages.Cache);
+            Assert.Equal(0, pages.Resident.Count);
+            scene.Replay(cached, start, start, end);
+            frame.Update(scene, pages.Cache);
+            Assert.True(first != frame.Polys[0].Tile.TileId);
+            Assert.True(pages.Resident.Contains(frame.Polys[0].Tile.TileId));
+            frame.Clear();
+        });
+
+        t.Test("frame photo pages rehydrate a retained scene copy with its original pixels", () =>
+        {
+            var pages = new FramePhotoPages();
+            var scene = new Scene();
+            pages.Paint(scene);
+            var retained = scene.Clone();
+            var frame = new AtlasFrame();
+            frame.Update(scene, pages.Cache);
+            scene.Clear();
+            frame.Update(scene, pages.Cache);
+            Assert.Equal(0, pages.Resident.Count);
+            pages.Source.Pixels[0] = 0;
+            pages.Paint(scene, id: 2);
+            frame.Update(scene, pages.Cache);
+            Assert.Equal((byte)0, pages.Red);
+            frame.Update(retained, pages.Cache);
+            Assert.Equal((byte)255, pages.Red);
+            Assert.Equal(1, pages.Resident.Count);
+            frame.Clear();
+        });
+
+        t.Test("frame photo pages stay resident when removed and re-added in the same frame", () =>
+        {
+            var pages = new FramePhotoPages();
+            var scene = new Scene();
+            var frame = new AtlasFrame();
+            pages.Paint(scene);
+            frame.Update(scene, pages.Cache);
+            var first = frame.Polys[0].Tile;
+            scene.Clear();
+            pages.Paint(scene);
+            pages.Paint(scene);
+            frame.Update(scene, pages.Cache);
+            Assert.Equal(first, frame.Polys[0].Tile);
+            Assert.Equal(first, frame.Polys[1].Tile);
+            Assert.Equal(1u, pages.Uploads);
+            frame.Clear();
+        });
+
+        t.Test("frame photo sources keep independent snapshots keyed by image id", () =>
+        {
+            var pages = new FramePhotoPages();
+            var first = pages.Cache.GetSource(42, pages.Source, 4095);
+            var second = pages.Cache.GetSource(43, pages.Source, 4095);
+            Assert.False(ReferenceEquals(first.Lease, second.Lease));
+            Assert.True(ReferenceEquals(first.Lease, pages.Cache.GetSource(42, pages.Source with { }, 4095).Lease));
+            Assert.True(ReferenceEquals(second.Lease, pages.Cache.GetSource(43, pages.Source, 4095).Lease));
+        });
+
+        t.Test("frame photo pages release on window frame cleanup despite retained scene copies", () =>
+        {
+            var pages = new FramePhotoPages();
+            var scene = new Scene();
+            pages.Paint(scene);
+            var retained = scene.Clone();
+            var lastFrame = new AtlasFrame();
+            var pendingFrame = new AtlasFrame();
+            lastFrame.Update(scene, pages.Cache);
+            pendingFrame.Update(retained, pages.Cache);
+            pendingFrame.Clear();
+            Assert.Equal(1, pages.Resident.Count);
+            lastFrame.Clear();
+            Assert.Equal(0, pages.Resident.Count);
+            GC.KeepAlive(retained);
+        });
+
         t.Test("SVG sources and glyph recipes stay bounded until the last window closes", () =>
         {
             using var cx = TestAppContext.New(new Size(80, 80));
@@ -357,6 +444,31 @@ static class AtlasResidencyTests
             Assert.Equal(0, RasterCount(text));
             Console.WriteLine($"SVG: {peakBytes:N0} peak source bytes, 256-entry cap; glyph recipes: {peakRecipes:N0} peak; both empty after last close");
         });
+    }
+
+    sealed class FramePhotoPages
+    {
+        internal readonly RgbaImage Source = new(1, 1, [255, 0, 0, 255]);
+        internal readonly HashSet<uint> Resident = new();
+        internal readonly FrameAtlasImages Cache;
+        internal uint Uploads;
+        internal byte Red;
+
+        internal FramePhotoPages() => Cache = new(Upload, tile => Assert.True(Resident.Remove(tile.TileId)));
+
+        AtlasTile Upload(IntSize size, byte[] pixels)
+        {
+            var id = ++Uploads;
+            Resident.Add(id);
+            Red = pixels[2];
+            return new(new AtlasTextureId(id, AtlasTextureKind.Polychrome), id, 0, new IntBounds(0, 0, size.Width, size.Height));
+        }
+
+        internal void Paint(Scene scene, ulong id = 1)
+        {
+            var bounds = new Bounds(0, 0, 4, 4);
+            scene.Insert(new PolychromeSprite { Tile = Cache.GetSource(id, Source, 4095), Bounds = bounds, ContentMask = bounds });
+        }
     }
 
     static void CheckGlyphChurn(int glyphs, bool zoom)

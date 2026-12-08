@@ -532,7 +532,7 @@ public sealed partial class Window
 {
     /// <summary>
     /// Paints a full-color image into bounds (logical px), stretched to them, with corner radii, the current content mask and element
-    /// opacity (GPUI: paint_image). imageId must identify the pixels (same id = same pixels); the image is uploaded to the atlas once.
+    /// opacity (GPUI: paint_image). imageId must identify the pixels (same id = same pixels).
     /// </summary>
     public void PaintImage(Bounds bounds, Corners cornerRadii, RgbaImage image, ulong imageId, bool grayscale = false)
     {
@@ -556,7 +556,9 @@ public sealed partial class Window
                 imageKey = AtlasKey.ForImageResolution(imageId, maxTileSize);
             }
         }
-        var tile = atlas.GetOrInsertWith(imageKey, () => BuildImageTile(image, maxTileSize));
+        var tile = (long)image.Width * image.Height >= FrameAtlasImages.MinimumPixels && AtlasMaintenance.FrameImages(atlas) is { } frameImages
+            ? frameImages.GetSource(imageId, image, maxTileSize)
+            : UploadImage(atlas, imageKey, image, maxTileSize);
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
         {
@@ -567,6 +569,9 @@ public sealed partial class Window
             Grayscale = grayscale ? 1u : 0u,
             Tile = t,
         });
+
+        static AtlasTile? UploadImage(IPlatformAtlas atlas, AtlasKey key, RgbaImage image, int maxTileSize) =>
+            atlas.GetOrInsertWith(key, () => BuildImageTile(image, maxTileSize));
     }
 
     internal static (IntSize Size, byte[] Pixels) BuildImageTile(RgbaImage image, int maxTileSize)

@@ -6,11 +6,14 @@ namespace Gpx;
 
 internal static class AtlasMaintenance
 {
-    sealed record Collector(Action Collect, Action<Scene>? Present);
+    sealed record Collector(Action Collect, Action<Scene>? Present, FrameAtlasImages? Images);
     static readonly ConditionalWeakTable<IPlatformAtlas, Collector> s_collectors = new();
 
-    internal static void Register(IPlatformAtlas atlas, Action collect, Action<Scene>? present = null) =>
-        s_collectors.Add(atlas, new(collect, present));
+    internal static void Register(IPlatformAtlas atlas, Action collect, Action<Scene>? present = null, FrameAtlasImages? images = null) =>
+        s_collectors.Add(atlas, new(collect, present, images));
+
+    internal static FrameAtlasImages? FrameImages(IPlatformAtlas atlas) =>
+        s_collectors.TryGetValue(atlas, out var collector) ? collector.Images : null;
 
     internal static void Collect(IPlatformAtlas? atlas, Scene? scene = null)
     {
@@ -24,6 +27,73 @@ internal class AtlasTileLease(AtlasTile tile)
 {
     protected AtlasTile BareTile { get; } = tile;
     internal AtlasTile Tile => BareTile with { Lease = this };
+}
+
+internal sealed class FrameAtlasImageLease(IntSize size, byte[] pixels) : AtlasTileLease(
+    new(new AtlasTextureId(TextureIndex, AtlasTextureKind.Polychrome), 0, 0, new IntBounds(0, 0, size.Width, size.Height)))
+{
+    internal const uint TextureIndex = uint.MaxValue;
+    internal IntSize Size { get; } = size;
+    internal byte[] Pixels { get; } = pixels;
+}
+
+/// <summary>Scene copies keep pixel snapshots; only prepared renderer frames pin their GPU pages.</summary>
+internal sealed class FrameAtlasImages(Func<IntSize, byte[], AtlasTile> upload, Action<AtlasTile> release)
+{
+    readonly Dictionary<ulong, WeakReference<FrameAtlasImageLease>> _sources = new();
+    readonly Dictionary<FrameAtlasImageLease, (AtlasTile Tile, int References)> _resident = new();
+    const int SourceSweepInterval = 256;
+    int _nextSourceSweep = SourceSweepInterval;
+
+    internal const int MinimumPixels = 512 * 512;
+
+    internal AtlasTile GetSource(ulong id, RgbaImage image, int maxTileSize)
+    {
+        lock (_sources)
+        {
+            if (_sources.TryGetValue(id, out var existing) && existing.TryGetTarget(out var source))
+                return source.Tile;
+            var (size, pixels) = Window.BuildImageTile(image, maxTileSize);
+            source = new(size, pixels);
+            if (existing is null)
+            {
+                if (_sources.Count >= _nextSourceSweep)
+                {
+                    foreach (var (key, weak) in _sources)
+                        if (!weak.TryGetTarget(out _)) _sources.Remove(key);
+                    _nextSourceSweep = _sources.Count + SourceSweepInterval;
+                }
+                _sources.Add(id, new(source));
+            }
+            else existing.SetTarget(source);
+            return source.Tile;
+        }
+    }
+
+    internal AtlasTile Acquire(FrameAtlasImageLease source)
+    {
+        lock (_resident)
+        {
+            if (!_resident.TryGetValue(source, out var entry)) entry.Tile = upload(source.Size, source.Pixels);
+            entry.References++;
+            _resident[source] = entry;
+            return entry.Tile;
+        }
+    }
+
+    internal void Release(FrameAtlasImageLease source)
+    {
+        lock (_resident)
+        {
+            var entry = _resident[source];
+            if (--entry.References > 0) _resident[source] = entry;
+            else
+            {
+                _resident.Remove(source);
+                release(entry.Tile);
+            }
+        }
+    }
 }
 
 internal sealed class RetiringAtlasTileLease(AtlasTile tile, AtlasRetirements retired) : AtlasTileLease(tile)

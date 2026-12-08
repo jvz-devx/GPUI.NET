@@ -13,6 +13,8 @@ native-lifetime/renderer closes atlas admission before a cold builder returns
 native-lifetime/atlas emergency bounds unpaced churn above the pinned ceiling
 native-lifetime/atlas replaces a maximum-size page without an emergency collection
 native-lifetime/atlas fits dedicated pages to each image dimension
+native-lifetime/atlas frame photos release native pages with retained scenes
+native-lifetime/atlas frame photo churn above the emergency ceiling does not collect
 native-lifetime/atlas admits fitted images at a 4096 device limit
 native-lifetime/closed atlas diagnostics and maintenance do not drain pending retirements
 abi/scene primitive sizes match the WGSL storage layouts

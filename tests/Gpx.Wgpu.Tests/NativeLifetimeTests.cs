@@ -26,6 +26,8 @@ static unsafe class NativeLifetimeTests
         group.Test("atlas emergency bounds unpaced churn above the pinned ceiling", EmergencyAtlasPressure);
         group.Test("atlas replaces a maximum-size page without an emergency collection", MaximumAtlasPage);
         group.Test("atlas fits dedicated pages to each image dimension", DedicatedAtlasPages);
+        group.Test("atlas frame photos release native pages with retained scenes", FrameAtlasPages);
+        group.Test("atlas frame photo churn above the emergency ceiling does not collect", FrameAtlasPressure);
         group.Test("atlas admits fitted images at a 4096 device limit", FittedAtlasImages);
         if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
             group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
@@ -415,6 +417,81 @@ static unsafe class NativeLifetimeTests
         Assert.Equal(2, nextTexture);
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
+    }
+
+    static void FrameAtlasPages()
+    {
+        using var cleanup = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { }, cleanup.Set);
+        DeviceLimits(context).MaxTextureDimension2D = 4096;
+        int created = 0, released = 0;
+        using var renderer = new WgpuRenderer(context, null, (_, _) => ++created,
+            new(_ => 0, (_, _, _) => { }, _ => Interlocked.Increment(ref released)));
+        var atlas = renderer.WgpuAtlas;
+        var heldRaw = atlas.Insert(AtlasTextureKind.Polychrome, new IntSize(4, 4), new byte[64]);
+        var photo = new RgbaImage(512, 512, new byte[512 * 512 * 4]);
+        var bounds = new Bounds(0, 0, 512, 512);
+        var scene = new Scene();
+        var tile = atlas.FrameImages.GetSource(42, photo, 4095);
+        scene.Insert(new PolychromeSprite { Tile = tile, Bounds = bounds, ContentMask = bounds });
+        var retained = scene.Clone();
+        var frame = new AtlasFrame();
+        frame.Update(scene, atlas.FrameImages);
+        Assert.Equal(new IntSize(513, 513), atlas.TextureSize(frame.Polys[0].Tile.TextureId));
+        Assert.Equal(2, created);
+        scene.Clear();
+        frame.Update(scene, atlas.FrameImages);
+        Assert.Equal(1, released);
+        Assert.Equal(new IntSize(512, 512), atlas.TextureSize(heldRaw.TextureId));
+        frame.Update(retained, atlas.FrameImages);
+        Assert.Equal(3, created);
+        renderer.Dispose();
+        Assert.True(cleanup.Wait(Limit));
+        Assert.Equal(3, Volatile.Read(ref released));
+        frame.Clear();
+        Assert.Equal(3, Volatile.Read(ref released));
+        GC.KeepAlive(heldRaw);
+        GC.KeepAlive(retained);
+    }
+
+    static void FrameAtlasPressure()
+    {
+        const int visible = 12, frames = 36;
+        var context = new WgpuContext(() => { }, () => { });
+        DeviceLimits(context).MaxTextureDimension2D = 4096;
+        int nextTexture = 0;
+        long backing = 0, peak = 0;
+        var bytes = new long[visible + frames];
+        using var renderer = new WgpuRenderer(context, null, (_, descriptor) =>
+        {
+            long page = (long)descriptor->Size.Width * descriptor->Size.Height * 4;
+            backing += page;
+            peak = Math.Max(peak, backing);
+            bytes[++nextTexture] = page;
+            return nextTexture;
+        }, new(_ => 0, (_, _, _) => { }, texture => backing -= bytes[(int)texture]));
+        var atlas = renderer.WgpuAtlas;
+        var size = new IntSize(1920, 1080);
+        var pixels = new byte[size.Width * size.Height * 4];
+        var snapshots = new AtlasTile[visible + frames];
+        for (int index = 0; index < snapshots.Length; index++) snapshots[index] = new FrameAtlasImageLease(size, pixels).Tile;
+        var frame = new AtlasFrame();
+        var scene = new Scene();
+        var bounds = new Bounds(0, 0, 1920, 1080);
+        long pageBytes = (long)(size.Width + 1) * (size.Height + 1) * 4;
+        for (int first = 0; first < frames; first++)
+        {
+            scene.Clear();
+            for (int index = first; index < first + visible; index++)
+                scene.Insert(new PolychromeSprite { Tile = snapshots[index], Bounds = bounds, ContentMask = bounds });
+            frame.Update(scene, atlas.FrameImages);
+            Assert.Equal(visible * pageBytes, backing);
+        }
+        Assert.Equal(0, atlas.Residency.EmergencyCollections);
+        Assert.Equal((visible + 1) * pageBytes, peak);
+        frame.Clear();
+        Assert.Equal(0L, backing);
+        GC.KeepAlive(snapshots);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Limits>k__BackingField")]

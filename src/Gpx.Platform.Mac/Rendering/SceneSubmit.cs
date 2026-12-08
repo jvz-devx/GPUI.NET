@@ -24,11 +24,11 @@ internal sealed unsafe class SceneSubmit
 
     public int BatchCount => _count;
 
-    public void BuildBatches(Scene scene)
+    void BuildBatches(Scene scene)
     {
         _count = 0;
         var sh = scene.Shadows.AsSpan(); var qu = scene.Quads.AsSpan(); var un = scene.Underlines.AsSpan();
-        var mo = scene.MonochromeSprites.AsSpan(); var po = scene.PolychromeSprites.AsSpan(); var sf = scene.Surfaces.AsSpan();
+        var mo = _atlasFrame.Monos; var po = _atlasFrame.Polys; var sf = scene.Surfaces.AsSpan();
         var pa = scene.Paths.AsSpan(); var ins = scene.InsetShadows.AsSpan();
         int s = 0, q = 0, u = 0, m = 0, p = 0, f = 0, a = 0, n = 0;
         while (true)
@@ -79,10 +79,16 @@ internal sealed unsafe class SceneSubmit
     }
 
     /// <summary>Builds batches and submits the native frame. A window result of 2 also records a frame for later use.</summary>
-    public int Submit(Scene scene, Target target, nint handle, IntSize size, byte* outRgba, FrameStats* stats, MetalSurfaceHost? surfaces = null)
+    public int Submit(Scene scene, Target target, nint handle, IntSize size, byte* outRgba, FrameStats* stats, FrameAtlasImages images, MetalSurfaceHost? surfaces = null)
+    {
+        _atlasFrame.Update(scene, images);
+        try { return SubmitPrepared(scene, target, handle, size, outRgba, stats, surfaces); }
+        finally { _atlasFrame.Clear(); }
+    }
+
+    int SubmitPrepared(Scene scene, Target target, nint handle, IntSize size, byte* outRgba, FrameStats* stats, MetalSurfaceHost? surfaces)
     {
         BuildBatches(scene);
-        _atlasFrame.Update(scene);
         var clear = scene.ClearColor;
         fixed (Shadow* sh = scene.Shadows.AsSpan())
         fixed (Quad* qu = scene.Quads.AsSpan())
@@ -117,7 +123,6 @@ internal sealed unsafe class SceneSubmit
                 _ => N.gpx_cg_render(handle, &f, outRgba),
             };
             if (target == Target.Window && result != 0) (_atlasFrame, _lastFrame) = (_lastFrame, _atlasFrame);
-            _atlasFrame.Clear();
             return result;
         }
     }

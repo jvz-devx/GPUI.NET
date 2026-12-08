@@ -617,7 +617,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
         UploadKind(PrimitiveKind.Quad, scene.Quads.AsSpan());
         UploadKind(PrimitiveKind.Underline, scene.Underlines.AsSpan());
-        _atlasFrame.Update(scene);
+        _atlasFrame.Update(scene, _atlas.FrameImages);
         UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
         UploadKind(PrimitiveKind.PolychromeSprite, _atlasFrame.Polys);
         UploadKind(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
@@ -672,8 +672,27 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         _batchCount = 0;
         foreach (var b in scene.Batches())
         {
+            if (b.Kind != PrimitiveKind.PolychromeSprite || b.TextureId.Index != FrameAtlasImageLease.TextureIndex)
+            {
+                Add(b);
+                continue;
+            }
+            var polys = _atlasFrame.Polys;
+            int end = b.Start + b.Count;
+            for (int start = b.Start; start < end;)
+            {
+                var textureId = polys[start].Tile.TextureId;
+                int next = start + 1;
+                while (next < end && polys[next].Tile.TextureId == textureId) next++;
+                Add(new(b.Kind, start, next - start, textureId));
+                start = next;
+            }
+        }
+
+        void Add(PrimitiveBatch batch)
+        {
             if (_batchCount == _batches.Length) Array.Resize(ref _batches, _batches.Length * 2);
-            _batches[_batchCount++] = b;
+            _batches[_batchCount++] = batch;
         }
     }
 
