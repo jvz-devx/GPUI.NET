@@ -17,9 +17,9 @@ public sealed partial class UiSession
     /// Files of the same names are overwritten; nothing else in the directory is touched.
     /// </summary>
     public string WriteArtifacts(Exception? failure = null) =>
-        WriteArtifacts(failure, failure is not null ? UnfinishedSpawnHint(failure) : "");
+        WriteArtifactsCore(failure, failure is not null ? UnfinishedSpawnHint(failure) : "");
 
-    string WriteArtifacts(Exception? failure, string spawnHint)
+    string WriteArtifactsCore(Exception? failure, string spawnHint)
     {
         var root = Options.ArtifactsDirectory ?? throw new InvalidOperationException("UiTestOptions.ArtifactsDirectory is not set");
         var dir = Path.Combine(root, Artifacts.Sanitize(Options.TestName));
