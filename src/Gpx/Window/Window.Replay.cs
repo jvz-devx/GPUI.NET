@@ -56,6 +56,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public PaintPosition Start = start, End;
     public IPlatformAtlas? Atlas;
     public bool OwnsBuffer;
+    public ulong LastPaintedFrame;
     public PaintInput? HoverInput;
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
@@ -64,6 +65,13 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public bool Replayable => Start.Surfaces == End.Surfaces && Buffer.Scene is not null;
 
     public void AddChild(PaintRecord child) => (Children ??= new()).Add(child);
+
+    public void MarkPainted(ulong frame)
+    {
+        LastPaintedFrame = frame;
+        if (Children is { } children)
+            foreach (var child in children) child.MarkPainted(frame);
+    }
 
     public void Rebase(PaintBuffer buffer, PaintPosition from, PaintPosition to)
     {
@@ -143,9 +151,11 @@ public sealed partial class Window
 
     internal bool CanReplayPrepaint(PrepaintRecord record, PaintRecord paint)
     {
+        bool watchesHover = paint.Start.HoverWatches != paint.End.HoverWatches;
+        if (watchesHover && paint.LastPaintedFrame != _viewFrame - 1) return false;
         if (!_scrollPaint) return true;
         if (record.UsesGroupHover) return false;
-        if (paint.Start.HoverWatches == paint.End.HoverWatches) return true;
+        if (!watchesHover) return true;
         var buffer = record.Buffer;
         int start = record.Start - buffer.Start, end = start + record.Count;
         for (int index = start; index < end; index++)
@@ -223,6 +233,7 @@ public sealed partial class Window
     internal PaintRecord CapturePaint(PaintMark mark, PaintRecord? previous)
     {
         var record = mark.Record;
+        record.LastPaintedFrame = _viewFrame;
         var start = record.Start;
         var end = record.End = PaintPositionNow();
         record.Atlas = start.Scene.MonochromeSprites != end.Scene.MonochromeSprites ||
@@ -302,6 +313,7 @@ public sealed partial class Window
 
     internal void ReplayPaint(PaintRecord record)
     {
+        if (record.Start.HoverWatches != record.End.HoverWatches) record.MarkPainted(_viewFrame);
         var buffer = record.Buffer;
         var start = record.Start;
         var end = record.End;

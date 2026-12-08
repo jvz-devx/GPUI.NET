@@ -74,5 +74,48 @@ static class R6FrameInteractionTests
             Assert.Equal(20f, cx.Scene()!.Quads.AsSpan()[0].Bounds.Width);
             Assert.Equal(misses, window.CachedViewMisses);
         });
+
+        foreach (bool entering in new[] { true, false })
+            tests.Test($"cached hover after {(entering ? "entering" : "leaving")} a hidden pane agrees with fresh paint", () =>
+            {
+                using var cx = TestAppContext.New(new Size(100, 100));
+                var inside = new Point(10, 10);
+                var outside = new Point(90, 90);
+                int clicks = 0;
+                var pane = cx.New(() => new View(() => Ui.Div().Size(30).Id("row").Bg(Rgba.White)
+                    .Hover(style => style.Bg(HoverColor).TextColor(Rgba.White)).OnClick((_, _, _) => clicks++).Child("row")));
+                bool hidden = false;
+                var root = cx.New(() => new View(() =>
+                {
+                    var wrapper = Ui.Div().Size(30).Child(pane.ToAnyView().Cached(style => style.Size(30)));
+                    return Ui.Div().SizeFull().Child(hidden ? wrapper.Invisible() : wrapper);
+                }));
+                var window = cx.OpenWindow(() => new View(() => root.ToAnyView())).Window;
+
+                void SetHidden(bool value)
+                {
+                    hidden = value;
+                    cx.Update(root.Notify);
+                    cx.RunUntilParked();
+                }
+
+                cx.SimulateMouseMove(entering ? outside : inside);
+                Assert.Equal(!entering, HasColor(cx, HoverColor));
+                SetHidden(true);
+                Assert.Equal(0, cx.Scene()!.Quads.Count);
+                cx.SimulateMouseMove(entering ? inside : outside);
+                long frames = window.Diagnostics.Frames;
+                SetHidden(false);
+                Assert.Equal(frames + 1, window.Diagnostics.Frames);
+                var shown = cx.Capture()!.Pixels;
+
+                cx.Update(_ => window.Refresh());
+                cx.RunUntilParked();
+                var fresh = cx.Scene()!.Quads.AsSpan()[0].Background.Color0;
+                Assert.Equal(entering ? HoverColor : Rgba.White, fresh);
+                Assert.True(shown.AsSpan().SequenceEqual(cx.Capture()!.Pixels), "show replays stale hover pixels");
+                cx.SimulateClick(inside);
+                Assert.Equal(1, clicks);
+            });
     });
 }
