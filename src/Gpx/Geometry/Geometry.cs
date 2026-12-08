@@ -1,4 +1,3 @@
-// PHASE-1 CONTRACT (lead). After phase 1 owned by agent B. Additive changes allowed; note them in coord/CHANGELOG.md.
 // Units: "logical pixels" (GPUI: Pixels) are plain floats. Scene primitives use device pixels (GPUI: ScaledPixels),
 // i.e. logical * Window.ScaleFactor. Origin is top-left, y grows downward, everywhere.
 using System.Runtime.InteropServices;
