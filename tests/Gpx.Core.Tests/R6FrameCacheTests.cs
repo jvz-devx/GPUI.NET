@@ -64,5 +64,45 @@ static class R6FrameCacheTests
             cx.SimulateClick(new Point(10, 10));
             Assert.Equal(1, clicks);
         });
+
+        tests.Test("rebuilding cached paint does not mutate a public scene copy", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var scroll = new ScrollHandle();
+            var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(60).Id("scroll").OverflowYScroll().TrackScroll(scroll)
+                .Child(Ui.Div().Size(150).Relative().Child(Ui.Div().Absolute().Top(20).Size(10).Bg(Rgba.White)))));
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => pane.ToAnyView().Cached(s => s.Size(60)))).Window;
+            var scene = cx.Scene(window)!.Clone();
+            var original = scene.Quads.AsSpan().ToArray().Single();
+            for (int step = 1; step <= 3; step++)
+            {
+                cx.Update(_ => scroll.Offset = new Point(0, -step * 5));
+                cx.RunUntilParked();
+                Assert.Equal(original.Bounds.Top - step * 5, cx.Scene(window)!.Quads.AsSpan().ToArray().Single().Bounds.Top);
+                Assert.Equal(original, scene.Quads.AsSpan().ToArray().Single());
+            }
+        });
+
+        tests.Test("reusing a dispatch export does not mutate an independent capture", () =>
+        {
+            var tree = new DispatchTree();
+            int from = tree.MarkRange();
+            tree.PushNode();
+            tree.SetKeyContext(new KeyContext("Before"));
+            var retained = tree.CaptureRange(from);
+            var storage = tree.CaptureRange(from);
+            Assert.False(ReferenceEquals(retained[0], storage[0]));
+
+            for (int step = 1; step <= 3; step++)
+            {
+                tree.Clear();
+                tree.PushNode();
+                string current = $"After{step}";
+                tree.SetKeyContext(new KeyContext(current));
+                Assert.True(ReferenceEquals(storage, tree.CaptureRange(from, storage)));
+                Assert.Equal(current, storage[0].Context!.ToString());
+                Assert.Equal("Before", retained[0].Context!.ToString());
+            }
+        });
     });
 }

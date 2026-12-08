@@ -55,6 +55,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public PaintBuffer Buffer = buffer;
     public PaintPosition Start = start, End;
     public IPlatformAtlas? Atlas;
+    public bool OwnsBuffer;
     public PaintInput? HoverInput;
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
@@ -67,6 +68,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public void Rebase(PaintBuffer buffer, PaintPosition from, PaintPosition to)
     {
         Buffer = buffer;
+        OwnsBuffer = false;
         Start = Start.Translate(from, to);
         End = End.Translate(from, to);
         if (Children is { } children)
@@ -218,7 +220,7 @@ public sealed partial class Window
         return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext);
     }
 
-    internal PaintRecord CapturePaint(PaintMark mark)
+    internal PaintRecord CapturePaint(PaintMark mark, PaintRecord? previous)
     {
         var record = mark.Record;
         var start = record.Start;
@@ -231,19 +233,30 @@ public sealed partial class Window
         if (_a11yActiveDescNext >= start.A11yNodes && _a11yActiveDescNext != mark.A11yActiveDescendant)
             record.A11yActiveDescendant = _a11yActiveDescNext - start.A11yNodes;
         if (mark.Parent is { } parent) parent.AddChild(record);
-        else SnapshotPaint(record.Buffer, end);
+        else
+        {
+            PaintBuffer? storage = null;
+            if (previous is { OwnsBuffer: true, Children: null })
+            {
+                storage = previous.Buffer;
+                previous.OwnsBuffer = false;
+                previous.Buffer = new PaintBuffer(previous.Start);
+            }
+            SnapshotPaint(record.Buffer, end, storage);
+            record.OwnsBuffer = record.Children is null;
+        }
         return record;
     }
 
-    void SnapshotPaint(PaintBuffer buffer, PaintPosition end)
+    void SnapshotPaint(PaintBuffer buffer, PaintPosition end, PaintBuffer? storage = null)
     {
         var start = buffer.Start;
         buffer.End = end;
-        buffer.Scene = _scene.Capture(start.Scene);
+        buffer.Scene = _scene.Capture(start.Scene, storage?.Scene);
         buffer.MouseListeners = Slice(_nextInput.MouseListeners, start.MouseListeners);
         buffer.Cursors = Slice(_nextInput.Cursors, start.Cursors);
         buffer.HoverWatches = Slice(_nextInput.HoverWatches, start.HoverWatches);
-        buffer.DispatchNodes = _nextInput.Dispatch.CaptureRange(start.DispatchNodes);
+        buffer.DispatchNodes = _nextInput.Dispatch.CaptureRange(start.DispatchNodes, storage?.DispatchNodes);
         buffer.TabStops = _nextInput.TabStops.CaptureLog(start.TabStops);
         foreach (var node in buffer.DispatchNodes)
         {

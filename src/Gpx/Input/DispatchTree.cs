@@ -89,17 +89,21 @@ internal sealed class DispatchTree
     public int MarkRange() { EnsureRoot(); return _nodes.Count; }
 
     /// <summary>Copies the nodes added since from. Parents inside the range become range-relative; -1 = the node the range hung under.</summary>
-    public DispatchNode[] CaptureRange(int from)
+    public DispatchNode[] CaptureRange(int from, DispatchNode[]? ownedStorage = null)
     {
-        var list = new DispatchNode[_nodes.Count - from];
+        int count = _nodes.Count - from;
+        var list = ownedStorage?.Length == count ? ownedStorage : new DispatchNode[count];
         for (int i = 0; i < list.Length; i++)
         {
             var n = _nodes[from + i];
-            list[i] = new DispatchNode
-            {
-                Parent = n.Parent >= from ? n.Parent - from : -1, Context = n.Context, ElementId = n.ElementId, Focus = n.Focus,
-                KeyListeners = n.KeyListeners, ActionListeners = n.ActionListeners, ModifiersListeners = n.ModifiersListeners,
-            };
+            var node = list[i] ??= new DispatchNode();
+            node.Parent = n.Parent >= from ? n.Parent - from : -1;
+            node.Context = n.Context;
+            node.ElementId = n.ElementId;
+            node.Focus = n.Focus;
+            node.KeyListeners = n.KeyListeners;
+            node.ActionListeners = n.ActionListeners;
+            node.ModifiersListeners = n.ModifiersListeners;
         }
         return list;
     }

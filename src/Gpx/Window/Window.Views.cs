@@ -348,6 +348,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     }
                     fresh.PrepaintLines = st.PrepaintLines;
                     fresh.PaintLines = st.PaintLines;
+                    fresh.Paint = st.Paint;
                     PrepaintSubtree(fresh, kept, bounds, w, cx);
                     _state = fresh;
                     return (kept, fresh);
@@ -452,7 +453,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             try
             {
                 element.Paint(window, cx);
-                st.Paint = window.CapturePaint(mark);
+                st.Paint = window.CapturePaint(mark, st.Paint);
             }
             finally
             {

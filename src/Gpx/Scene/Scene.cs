@@ -90,24 +90,40 @@ public sealed class Scene
         Surfaces.Count, Paths.Count, PathVertices.Count, InsetShadows.Count);
 
     /// <summary>Copies every primitive added since mark, with Order relative to the mark (so it can be appended to a later frame).</summary>
-    internal SceneRange Capture(SceneMark m)
+    internal SceneRange Capture(SceneMark m, SceneRange? ownedStorage = null)
     {
-        static T[] From<T>(PrimitiveList<T> l, int start) where T : struct => l.AsSpan()[start..].ToArray();
-        var r = new SceneRange
+        static int Copy<T>(PrimitiveList<T> list, int start, ref T[] array) where T : struct
         {
-            Shadows = From(Shadows, m.Shadows), Quads = From(Quads, m.Quads), Underlines = From(Underlines, m.Underlines),
-            MonochromeSprites = From(MonochromeSprites, m.MonochromeSprites), PolychromeSprites = From(PolychromeSprites, m.PolychromeSprites),
-            Surfaces = From(Surfaces, m.Surfaces), Paths = From(Paths, m.Paths), PathVertices = From(PathVertices, m.PathVertices),
-            InsetShadows = From(InsetShadows, m.InsetShadows),
-        };
-        for (int i = 0; i < r.Shadows.Length; i++) r.Shadows[i].Order -= m.Order;
-        for (int i = 0; i < r.Quads.Length; i++) r.Quads[i].Order -= m.Order;
-        for (int i = 0; i < r.Underlines.Length; i++) r.Underlines[i].Order -= m.Order;
-        for (int i = 0; i < r.MonochromeSprites.Length; i++) r.MonochromeSprites[i].Order -= m.Order;
-        for (int i = 0; i < r.PolychromeSprites.Length; i++) r.PolychromeSprites[i].Order -= m.Order;
-        for (int i = 0; i < r.Surfaces.Length; i++) r.Surfaces[i].Order -= m.Order;
-        for (int i = 0; i < r.Paths.Length; i++) { r.Paths[i].Order -= m.Order; r.Paths[i].VertexStart -= m.PathVertices; }
-        for (int i = 0; i < r.InsetShadows.Length; i++) r.InsetShadows[i].Order -= m.Order;
+            var source = list.AsSpan()[start..];
+            if (source.Length > array.Length || source.Length < array.Length / 2) array = source.ToArray();
+            else
+            {
+                source.CopyTo(array);
+                if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>())
+                    array.AsSpan(source.Length).Clear();
+            }
+            return source.Length;
+        }
+
+        var r = ownedStorage ?? new SceneRange();
+        int shadows = Copy(Shadows, m.Shadows, ref r.Shadows);
+        int quads = Copy(Quads, m.Quads, ref r.Quads);
+        int underlines = Copy(Underlines, m.Underlines, ref r.Underlines);
+        int mono = Copy(MonochromeSprites, m.MonochromeSprites, ref r.MonochromeSprites);
+        int poly = Copy(PolychromeSprites, m.PolychromeSprites, ref r.PolychromeSprites);
+        int surfaces = Copy(Surfaces, m.Surfaces, ref r.Surfaces);
+        int paths = Copy(Paths, m.Paths, ref r.Paths);
+        int inset = Copy(InsetShadows, m.InsetShadows, ref r.InsetShadows);
+        Copy(PathVertices, m.PathVertices, ref r.PathVertices);
+        for (int i = 0; i < shadows; i++) r.Shadows[i].Order -= m.Order;
+        for (int i = 0; i < quads; i++) r.Quads[i].Order -= m.Order;
+        for (int i = 0; i < underlines; i++) r.Underlines[i].Order -= m.Order;
+        for (int i = 0; i < mono; i++) r.MonochromeSprites[i].Order -= m.Order;
+        for (int i = 0; i < poly; i++) r.PolychromeSprites[i].Order -= m.Order;
+        for (int i = 0; i < surfaces; i++) r.Surfaces[i].Order -= m.Order;
+        for (int i = 0; i < paths; i++) { r.Paths[i].Order -= m.Order; r.Paths[i].VertexStart -= m.PathVertices; }
+        for (int i = 0; i < inset; i++) r.InsetShadows[i].Order -= m.Order;
+        r.PrimitiveCount = shadows + quads + underlines + mono + poly + surfaces + paths + inset;
         return r;
     }
 
@@ -240,6 +256,5 @@ internal sealed class SceneRange
     public PathPrimitive[] Paths = [];
     public PathVertex[] PathVertices = [];
     public InsetShadow[] InsetShadows = [];
-    public int PrimitiveCount => Shadows.Length + Quads.Length + Underlines.Length + MonochromeSprites.Length + PolychromeSprites.Length
-        + Surfaces.Length + Paths.Length + InsetShadows.Length;
+    public int PrimitiveCount { get; set; }
 }
