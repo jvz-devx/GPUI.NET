@@ -419,7 +419,7 @@ The earlier list here was partly stale. Status per module, with the ACCEPTANCE.m
 - `platform/layer_shell.rs` (Linux), HTTP client, `shared_uri.rs`, `queue.rs`, `gpu_specs`: Missing, not 1.0-blocking.
 
 ## Upstream API added by lane P (2026-12-06; never listed before)
-Found by tools/parity/inventory.py (docs/parity/coverage.tsv). Status per this file's rules; the ACCEPTANCE row has the 1.0 criterion.
+Found by the retired parity inventory tool. Status follows this file's historical rules; the acceptance ledger is not in this checkout.
 
 | ID | Upstream API / behavior (pinned 7c643f45) | Kind | Scope | Gpx mapping | Proving test required (observable) | Status | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -445,7 +445,7 @@ Found by tools/parity/inventory.py (docs/parity/coverage.tsv). Status per this f
 ## Change log
 - 2026-12-06 10:50 P2 (lane P2): host evidence folded in. Windows rows 4.W.1–4.W.5 from a Windows test VM run EW1/EWB1 (Pending/PARKED → Partial/Implemented); Linux 4.L.1/4.L.4 add a Linux desktop host (hardware Vulkan, XWayland), 4.L.7 → Partial, new 4.L.8 (portals, PRIMARY, cursors) and 4.L.9 (AT-SPI2); 2.3.2 and 3.2.4 updated from lanes M2/C1; U.1, U.11 → Partial; new U.15 (frame throttling) and U.16 (tab controller). Mac evidence run E3 = results/tests/20261206T104442Z (all suites PASS). These are P2 re-reads of raw results indexed in docs/evidence/INDEX.md, not F passes.
 - 2026-12-06 12:45 P3 (lane P3): recount against candidate C1. 2.3.2, 2.8.3, 2.9.2, 3.3.3, U.3, U.9 → Implemented from EC1 (macOS, C1) and ELX2 (Linux, C1); 2.9.10, 2.9.11, U.7, U.12, 4.W.1, 4.W.4, 4.W.5, 4.L.1–4.L.3, 4.L.7–4.L.9 annotated with EW2 (Windows, pre-C1 GO-2) and ELX2. Blocker buckets: docs/parity/BLOCKERS-C1.md. P3 re-reads of raw results indexed in docs/evidence/INDEX.md, not F passes.
-- 2026-12-06 09:15 P (lane P): reconciled against docs/parity (ACCEPTANCE.md, coverage.tsv from tools/parity/inventory.py at zed 7c643f45). Stale Pending rows updated from P's locked runs E1 (results/tests/20261206T084801Z) and E2 (results/tests/20261206T091248Z, all suites PASS, cited): 2.7.4, 2.9.6, 2.11.4 → Implemented; 2.10.12, DX2.b → Partial; DX2.c, 4.L.2, 4.L.7 → Missing; 4.W.3 reworded (Gpx renders through wgpu/DX12, not D3D11). "No planned equivalent" section rewritten; rows U.1–U.14 added for upstream API never listed. These are P re-runs, not F passes.
+- 2026-12-06 09:15 P (lane P): reconciled against the historical acceptance ledger and the retired tool's coverage inventory at zed 7c643f45. Stale Pending rows updated from P's locked runs E1 (results/tests/20261206T084801Z) and E2 (results/tests/20261206T091248Z, all suites PASS, cited): 2.7.4, 2.9.6, 2.11.4 → Implemented; 2.10.12, DX2.b → Partial; DX2.c, 4.L.2, 4.L.7 → Missing; 4.W.3 reworded (Gpx renders through wgpu/DX12, not D3D11). "No planned equivalent" section rewritten; rows U.1–U.14 added for upstream API never listed. These are P re-runs, not F passes.
 - 2026-12-05 F: seeded from upstream @ 7c643f45 + PHASE1.md (all Pending).
 - 2026-12-05 F: restructured into the parity acceptance matrix keyed by docs/PARITY-PLAN.md rows (Kind / Scope / proving test).
 - 2026-12-05 F: Windows lane rows (agent G, PARITY-PLAN M4) added; scope column now includes Windows.

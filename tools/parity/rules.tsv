@@ -1,5 +1,0 @@
-# regex on coverage id	status	reason   (first match wins; applied before name matching)
-# status: by-design = deliberate Gpx difference (documented); excluded = out of scope for GPUI.NET 1.0 (argued in docs/parity/ACCEPTANCE.md)
-^gpui:trait_fn:Styled\.(p|pt|pb|pl|pr|px|py|w|h|size|min_w|min_h|max_w|max_h|min_size|max_size|gap|gap_x|gap_y)_neg_	by-design	negative padding/size/gap helpers not mirrored (no layout meaning in Taffy); src/Gpx/Styling/StyledParity.g.cs header, docs/STYLING.md
-^gpui_web:	excluded	web/wasm backend out of scope for GPUI.NET 1.0 (desktop Mac/Windows/Linux only)
-^gpui_ios:	excluded	iOS backend out of scope for GPUI.NET 1.0 (desktop Mac/Windows/Linux only)
