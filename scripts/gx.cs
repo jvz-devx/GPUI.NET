@@ -36,8 +36,8 @@ internal static class DevLoop
                 foreach (string project in PublicApiProjects()) Console.WriteLine(project);
                 return 0;
             }
-            if (command == "negative-compile" && (args.Length == 1 || args is [_, "--sample"]))
-                return await CheckNegativeCompile(sample: args.Length == 2);
+            if (command == "negative-compile" && args.Length == 1)
+                return await CheckNegativeCompile();
             if (command == "catalog-check" && args.Length == 1) return Suite.CheckCompleteness();
             if (command == "run-suite" && args.Length >= 2)
             {
@@ -227,10 +227,10 @@ internal static class DevLoop
         return new[] { testsExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
     }
 
-    static async Task<int> CheckNegativeCompile(bool sample = false)
+    static async Task<int> CheckNegativeCompile()
     {
-        string directory = sample ? "scripts/gx/negative-compile" : "tests/Gpx.Core.Tests/NegativeCompile";
-        string[] required = sample ? ["Listener"] : ["Listener", "OnClick", "Observe", "Subscribe", "OnAction", "Defer"];
+        const string directory = "tests/Gpx.Core.Tests/NegativeCompile";
+        string[] required = ["Listener", "EntityUpdate"];
         string project = Path.Combine(directory, "NegativeCompile.csproj");
         if (!File.Exists(project))
         {

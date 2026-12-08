@@ -1,0 +1,7 @@
+using Gpx;
+
+static class AsyncEntityUpdate
+{
+    public static void Run(Entity<object> entity, App cx) =>
+        _ = entity.Update(cx, async (_, _) => await Task.Yield());
+}
