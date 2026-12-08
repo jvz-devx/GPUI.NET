@@ -28,6 +28,21 @@ static class WaylandTextInputTests
                 Assert.False(editor.Model.CanUndo);
             });
 
+        foreach (string text in new[] { "café", "日本", "cafés" })
+            tests.Test($"{text} commits without preedit in one undo", () =>
+            {
+                var editor = new Editor("", 0, 0);
+                var session = new Session(editor);
+                foreach (char character in text)
+                {
+                    session.Ime.CommitString(character.ToString());
+                    session.Done();
+                }
+                Assert.Equal(text, editor.Model.Text);
+                AssertUndo(editor.Model, "", 0, 0);
+                Assert.False(editor.Model.CanUndo);
+            });
+
         tests.Test("surrounding deletion and commit precede new preedit", () =>
         {
             var editor = new Editor("L😀cat漢R", 3, 6);

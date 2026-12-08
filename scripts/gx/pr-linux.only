@@ -213,6 +213,9 @@ wayland-input/socketpair/URI drop receive finish and UI dispatch
 wayland-input/socketpair/text input and activation request token lifecycle
 wayland-composition/日 replaces a reversed selection in one undo
 wayland-composition/a replaces a reversed selection in one undo
+wayland-composition/café commits without preedit in one undo
+wayland-composition/日本 commits without preedit in one undo
+wayland-composition/cafés commits without preedit in one undo
 wayland-composition/surrounding deletion and commit precede new preedit
 wayland-composition/deletion and new preedit publish context around a long old preedit
 wayland-composition/context around omitted preedit fits the UTF-8 budget without splitting scalars

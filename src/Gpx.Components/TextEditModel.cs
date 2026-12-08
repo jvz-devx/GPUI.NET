@@ -241,7 +241,7 @@ public sealed class TextEditModel
         // Committing a composition belongs to the undo step pushed when the composition started.
         bool continuing = followsPreeditRemoval && _preeditRemoved && _lastEdit == EditKind.Other;
         if (MarkedRange is null && !continuing)
-            PushUndo(!isCommit && text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
+            PushUndo(!followsPreeditRemoval && text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
         else _lastEdit = EditKind.Other;
         Replace(r, text);
         _preeditRemoved = removingPreedit;
