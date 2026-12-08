@@ -6,6 +6,7 @@
 using Gpx;
 using Gpx.DevTools;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 using Gpx.Testing;
 using static Gpx.Ui;
 

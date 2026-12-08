@@ -6,6 +6,7 @@ using System.Text;
 using Gpx;
 using Gpx.DevTools;
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 
 namespace DevLoopApp;
 
