@@ -177,6 +177,32 @@ static class AtlasResidencyTests
             GC.KeepAlive(held);
         });
 
+        t.Test("atlas emergency tolerates one unswept 16 MiB page above the ceiling", () =>
+        {
+            const int side = 2048;
+            const AtlasTextureKind kind = AtlasTextureKind.Polychrome;
+            const long pageBytes = 16L * 1024 * 1024;
+            var pages = new AtlasPageBudget();
+            var residency = new AtlasResidency(null);
+            int livePages = (int)(pages.EmergencyCeiling / pageBytes) + 1;
+            for (int page = 0; page < livePages; page++) pages.Add(kind, side);
+
+            long live = pages.Bytes;
+            pages.MakeRoom(kind, side, residency, nativePage: true);
+            Assert.Equal(1, residency.EmergencyCollections);
+            pages.Add(kind, side);
+            long peak = pages.Bytes;
+            for (int frame = 0; frame < 8; frame++)
+            {
+                pages.MakeRoom(kind, side, residency, nativePage: true);
+                pages.Add(kind, side);
+                peak = Math.Max(peak, pages.Bytes);
+                pages.Remove(kind, side);
+            }
+            Assert.Equal(1, residency.EmergencyCollections);
+            Assert.Equal(live + 2 * pageBytes, peak);
+        });
+
         t.Test("atlas residency idle callback releases backing bytes off the finalizer thread", () =>
         {
             var pages = new AtlasPageBudget();

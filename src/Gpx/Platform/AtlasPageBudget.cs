@@ -25,14 +25,12 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         residency.ShedWarm();
         residency.Collect();
         if (!nativePage) return;
-        // The ceiling applies to already-resident bytes. If a sweep gets below it, leave
-        // room for the background collector to catch up with a paced burst; a live set
-        // that remains above it gets the tighter growth bound.
+        // The ceiling applies to already-resident bytes. Leave room for the background
+        // collector to catch up with a paced burst even when live tiles exceed the ceiling.
         if (_emergencyFloor >= 0)
         {
             _emergencyFloor = Math.Min(_emergencyFloor, Bytes);
-            long growth = _emergencyFloor <= EmergencyCeiling ? 4 * limit : limit;
-            if (Bytes - _emergencyFloor < growth) return;
+            if (Bytes - _emergencyFloor < 4 * limit) return;
         }
         if (Bytes <= EmergencyCeiling || !residency.EmergencyCollect()) return;
         _emergencyFloor = Bytes;
