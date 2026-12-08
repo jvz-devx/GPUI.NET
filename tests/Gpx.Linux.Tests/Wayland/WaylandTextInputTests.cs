@@ -19,6 +19,8 @@ static class WaylandTextInputTests
                 Assert.Equal(("", 0, 0), session.Surrounding);
                 session.Ime.CommitString(commit);
                 session.Done();
+                Assert.Equal(commit == "a" ? 2 : 1, editor.CommitCalls);
+                Assert.Equal(commit == "a", editor.ContinuedCommit);
                 Assert.Equal(commit, editor.Model.Text);
                 Assert.Null(editor.Model.MarkedRange);
                 Assert.False(session.Ime.IsComposing);
@@ -279,6 +281,8 @@ static class WaylandTextInputTests
         }
 
         internal TextEditModel Model { get; } = new();
+        internal int CommitCalls { get; private set; }
+        internal bool ContinuedCommit { get; private set; }
         internal bool NullForEmptyRange { get; set; }
         public bool AcceptsTextInput => true;
         public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput) => new(Model.Selection, Model.SelectionReversed);
@@ -290,6 +294,12 @@ static class WaylandTextInputTests
             return Model.Text[adjusted.Start..adjusted.End];
         }
         public void ReplaceTextInRange(Utf16Range? range, string text) => Model.ReplaceTextInRange(range, text);
+        public void CommitComposition(Utf16Range? range, string text, bool followsPreeditRemoval = false)
+        {
+            CommitCalls++;
+            ContinuedCommit = followsPreeditRemoval;
+            Model.CommitComposition(range, text, followsPreeditRemoval);
+        }
         public void ReplaceAndMarkTextInRange(Utf16Range? range, string text, Utf16Range? selected) =>
             Model.ReplaceAndMarkTextInRange(range, text, selected);
         public void UnmarkText() => Model.UnmarkText();

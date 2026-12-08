@@ -533,6 +533,7 @@ Gpx.Components.TextEditModel
   method public bool Backspace()
   method public bool BackspaceToStart()
   method public bool BackspaceWord()
+  method public bool CommitComposition(Gpx.Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
   method public bool DeleteForward()
   method public bool DeleteWordForward()
   method public bool Insert(string text)

@@ -204,6 +204,14 @@ public interface IPlatformInputHandler
     string? TextForRange(Utf16Range range, out Utf16Range adjustedRange);
     /// <summary>Replaces the range (or the marked text / selection when null) with text and unmarks.</summary>
     void ReplaceTextInRange(Utf16Range? replacementRange, string text);
+    /// <summary>Commits IME text as part of the current composition's undo step.</summary>
+    /// <remarks>
+    /// A platform may first commit empty text to remove preedit before dispatching a key binding, then commit the
+    /// unhandled key's text with <paramref name="followsPreeditRemoval"/> set. Group the two calls only if the editor
+    /// did not change in between. The default treats each call as an ordinary replacement.
+    /// </remarks>
+    void CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
+        => ReplaceTextInRange(replacementRange, text);
     /// <summary>Replaces the range with newText and marks it as composing text.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange);
     /// <summary>Commits the marked text.</summary>

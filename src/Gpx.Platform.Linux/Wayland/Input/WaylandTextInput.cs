@@ -234,7 +234,7 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
             IsComposing = false;
             if (commit.Length == 1 && char.IsAscii(commit[0]) && !char.IsControl(commit[0]))
                 CommitAscii(handler, commit, replacement, mark.HasValue, enableSerial);
-            else handler.ReplaceTextInRange(replacement, commit);
+            else handler.CommitComposition(replacement, commit);
             replacement = null;
         }
         else if (!hasPreedit)
@@ -264,10 +264,9 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
 
     void CommitAscii(IPlatformInputHandler handler, string text, Utf16Range? replacement, bool hadMark, uint enableSerial)
     {
-        CompositionCommit? composition = hadMark ? new() : null;
-        if (composition is not null)
+        if (hadMark)
         {
-            composition.Replace(handler, replacement, "", removing: true);
+            handler.CommitComposition(replacement, "");
             replacement = null;
         }
         var selection = replacement.HasValue ? handler.SelectedTextRange(false) : null;
@@ -275,7 +274,7 @@ internal sealed class WaylandTextInput(IWaylandInputHost host, WaylandSerialTrac
         string key = text == " " ? "space" : text.ToLowerInvariant();
         var result = target.DispatchInput(new KeyDownEvent(new Keystroke(default, key, text)));
         if (!result.Propagate || result.DefaultPrevented || CurrentHandler(enableSerial) is not { } current) return;
-        if (composition is not null) composition.Replace(current, null, text, removing: false);
+        if (hadMark) current.CommitComposition(null, text, followsPreeditRemoval: true);
         else current.ReplaceTextInRange(replacement.HasValue && selection == current.SelectedTextRange(false) ? replacement : null, text);
     }
 

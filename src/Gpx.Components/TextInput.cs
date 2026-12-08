@@ -514,6 +514,11 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (Model.ReplaceTextInRange(range, text) || hadMarked) Changed(window, cx);
     }
 
+    void IEntityInputHandler<TextInput>.CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, Context<TextInput> cx)
+    {
+        if (Model.CommitComposition(replacementRange, text, followsPreeditRemoval)) Changed(window, cx);
+    }
+
     /// <inheritdoc/>
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TextInput> cx)
     {

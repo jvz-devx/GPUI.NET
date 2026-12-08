@@ -13,7 +13,7 @@ public sealed class TextEditModel
     int _anchor, _head;
     readonly List<Snapshot> _undo = [], _redo = [];
     EditKind _lastEdit = EditKind.None;
-    CompositionCommit? _compositionRemoval;
+    bool _preeditRemoved;
 
     readonly record struct Snapshot(string Text, int Anchor, int Head);
     enum EditKind { None, Typing, Deleting, Other }
@@ -40,7 +40,7 @@ public sealed class TextEditModel
     /// <summary>Replaces the whole text (clears history and marked text, caret at end).</summary>
     public void SetText(string text)
     {
-        _compositionRemoval = null;
+        _preeditRemoved = false;
         _text = Sanitize(text);
         _anchor = _head = _text.Length;
         MarkedRange = null;
@@ -204,12 +204,12 @@ public sealed class TextEditModel
 
     void Replace(Utf16Range range, string text)
     {
-        _compositionRemoval = null;
+        _preeditRemoved = false;
         _text = string.Concat(_text.AsSpan(0, range.Start), text, _text.AsSpan(range.End));
     }
 
     /// <summary>Inserts text at the caret replacing the selection (or marked text). Returns true if the text changed.</summary>
-    public bool Insert(string text) => ReplaceText(null, text, null, false);
+    public bool Insert(string text) => ReplaceTextInRange(null, text);
 
     /// <summary>Pastes text over the selection as its own undo step (never coalesced with typing or another paste).</summary>
     public bool Paste(string text)
@@ -225,24 +225,26 @@ public sealed class TextEditModel
     }
 
     /// <summary>IME/insert: replaces range (null = marked range, else selection), clears marked text, caret after the text.</summary>
-    public bool ReplaceTextInRange(Utf16Range? range, string text)
-    {
-        var (commit, removing) = CompositionCommit.TakeReplacement();
-        return ReplaceText(range, text, commit, removing);
-    }
+    public bool ReplaceTextInRange(Utf16Range? range, string text) => ReplaceText(range, text, false, false);
 
-    bool ReplaceText(Utf16Range? range, string text, CompositionCommit? commit, bool removing)
+    /// <inheritdoc cref="IPlatformInputHandler.CommitComposition"/>
+    /// <returns>Whether the edit changed the model.</returns>
+    public bool CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
+        => ReplaceText(replacementRange, text, true, followsPreeditRemoval);
+
+    bool ReplaceText(Utf16Range? range, string text, bool isCommit, bool followsPreeditRemoval)
     {
+        bool removingPreedit = isCommit && text.Length == 0 && MarkedRange is not null;
         text = Sanitize(text);
         var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
         if (r.IsEmpty && text.Length == 0 && MarkedRange is null) return false;
         // Committing a composition belongs to the undo step pushed when the composition started.
-        bool continuing = commit is not null && commit == _compositionRemoval && _lastEdit == EditKind.Other;
+        bool continuing = followsPreeditRemoval && _preeditRemoved && _lastEdit == EditKind.Other;
         if (MarkedRange is null && !continuing)
-            PushUndo(commit is null && text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
+            PushUndo(!isCommit && text.Length > 0 && r.IsEmpty ? EditKind.Typing : EditKind.Other);
         else _lastEdit = EditKind.Other;
         Replace(r, text);
-        if (removing) _compositionRemoval = commit;
+        _preeditRemoved = removingPreedit;
         _anchor = _head = r.Start + text.Length;
         MarkedRange = null;
         return true;
@@ -329,7 +331,7 @@ public sealed class TextEditModel
     public bool Undo()
     {
         if (_undo.Count == 0) return false;
-        _compositionRemoval = null;
+        _preeditRemoved = false;
         _redo.Add(new Snapshot(_text, _anchor, _head));
         var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);
@@ -341,7 +343,7 @@ public sealed class TextEditModel
     public bool Redo()
     {
         if (_redo.Count == 0) return false;
-        _compositionRemoval = null;
+        _preeditRemoved = false;
         _undo.Add(new Snapshot(_text, _anchor, _head));
         var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
         (_text, _anchor, _head) = (s.Text, s.Anchor, s.Head);

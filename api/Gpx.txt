@@ -1597,6 +1597,7 @@ Gpx.IElementInputHandler
   method public abstract void ReplaceTextInRange(Gpx.Utf16Range? replacementRange, string text, Gpx.Window window, Gpx.App cx)
   method public abstract void UnmarkText(Gpx.Window window, Gpx.App cx)
   method public virtual bool IsSecure(Gpx.Window window, Gpx.App cx)
+  method public virtual void CommitComposition(Gpx.Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Gpx.Window window, Gpx.App cx)
 Gpx.IEntityInputHandler<TSelf>
   decl public interface where TSelf : class
   method public abstract Gpx.Bounds? BoundsForRange(Gpx.Utf16Range range, Gpx.Bounds elementBounds, Gpx.Window window, Gpx.Context<TSelf> cx)
@@ -1609,6 +1610,7 @@ Gpx.IEntityInputHandler<TSelf>
   method public abstract void UnmarkText(Gpx.Window window, Gpx.Context<TSelf> cx)
   method public virtual bool AcceptsTextInput(Gpx.Window window, Gpx.Context<TSelf> cx)
   method public virtual bool IsSecure(Gpx.Window window, Gpx.Context<TSelf> cx)
+  method public virtual void CommitComposition(Gpx.Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Gpx.Window window, Gpx.Context<TSelf> cx)
 Gpx.IEventEmitter<E>
   decl public interface
 Gpx.IHttpClient
@@ -1709,6 +1711,7 @@ Gpx.IPlatformInputHandler
   method public abstract void ReplaceAndMarkTextInRange(Gpx.Utf16Range? range, string newText, Gpx.Utf16Range? newSelectedRange)
   method public abstract void ReplaceTextInRange(Gpx.Utf16Range? replacementRange, string text)
   method public abstract void UnmarkText()
+  method public virtual void CommitComposition(Gpx.Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
   property public abstract bool AcceptsTextInput { get; }
   property public virtual bool IsSecure { get; }
 Gpx.IPlatformTextSystem

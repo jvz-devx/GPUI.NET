@@ -17,6 +17,9 @@ public interface IElementInputHandler
     string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, App cx);
     /// <summary>Replaces replacementRange (null: the marked range, else the selection) with text and ends any composition (typing, IME commit, paste).</summary>
     void ReplaceTextInRange(Utf16Range? replacementRange, string text, Window window, App cx);
+    /// <inheritdoc cref="IPlatformInputHandler.CommitComposition"/>
+    void CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, App cx)
+        => ReplaceTextInRange(replacementRange, text, window, cx);
     /// <summary>Replaces range (null: marked range or selection) with newText and marks it as IME composition; newSelectedRange is relative to newText.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, App cx);
     /// <summary>Ends the IME composition, keeping the marked text as normal text.</summary>
@@ -49,6 +52,9 @@ public interface IEntityInputHandler<TSelf> where TSelf : class
     void UnmarkText(Window window, Context<TSelf> cx);
     /// <summary>Replaces range (null: marked range, else the selection) with text and ends any composition.</summary>
     void ReplaceTextInRange(Utf16Range? range, string text, Window window, Context<TSelf> cx);
+    /// <inheritdoc cref="IPlatformInputHandler.CommitComposition"/>
+    void CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, Context<TSelf> cx)
+        => ReplaceTextInRange(replacementRange, text, window, cx);
     /// <summary>Replaces range with newText and marks it as IME composition; newSelectedRange is relative to newText.</summary>
     void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TSelf> cx);
     /// <summary>Window-space bounds of range (elementBounds is the bounds given to ElementInputHandler) for the IME candidate window.</summary>
@@ -84,6 +90,8 @@ public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds)
     /// <summary>Forwards to the view inside view.Update.</summary>
     public void ReplaceTextInRange(Utf16Range? replacementRange, string text, Window window, App cx)
         => view.Update(cx, (v, c) => v.ReplaceTextInRange(replacementRange, text, window, c));
+    void IElementInputHandler.CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, App cx)
+        => view.Update(cx, (v, c) => v.CommitComposition(replacementRange, text, followsPreeditRemoval, window, c));
     /// <summary>Forwards to the view inside view.Update.</summary>
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, App cx)
         => view.Update(cx, (v, c) => v.ReplaceAndMarkTextInRange(range, newText, newSelectedRange, window, c));
@@ -139,6 +147,8 @@ internal sealed class PlatformInputHandler(Window window, IElementInputHandler h
     }
     public void ReplaceTextInRange(Utf16Range? replacementRange, string text)
         => Guard(() => { window.RecordTextInput(text, marked: false, IsSecure); handler.ReplaceTextInRange(replacementRange, text, window, cx); });
+    void IPlatformInputHandler.CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval)
+        => Guard(() => { window.RecordTextInput(text, marked: false, IsSecure); handler.CommitComposition(replacementRange, text, followsPreeditRemoval, window, cx); });
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange)
         => Guard(() => { window.RecordTextInput(newText, marked: true, IsSecure); handler.ReplaceAndMarkTextInRange(range, newText, newSelectedRange, window, cx); });
     public void UnmarkText() => Guard(() => { window.RecordUnmark(); handler.UnmarkText(window, cx); });
