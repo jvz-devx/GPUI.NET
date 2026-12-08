@@ -147,17 +147,17 @@
     }
   },
   "fileHashes": {
-    "Components/Button.cs": "70ed7c4d6180f083c0dd542820835204a3c6aedf6ed1126b96bc60d795b9381e",
-    "Components/Toggles.cs": "4d046b7349c1c72ec2eaa0f9fb3be437efc79f4b92afe585447dd95ac9954e45",
-    "Components/TextField.cs": "5a07921b001252c5f12c7dadc231bc94db5b7f6d60260ae903fa219c5c55e09b",
-    "Components/Tabs.cs": "b866ec6e110e1314edfe9b76e5cd853a1e6ef80d418717cadc585b0ab8626cf6",
-    "Components/Menu.cs": "a2ed61b5a8d301c6c5e6245928c19db527dd6ed7fdfc0df42d2ce974306d54b5",
-    "Components/Select.cs": "1e61339e67ad9d4334250b95a6492b58ece1a249c7c7c46d2327f4a4560b4a24",
-    "Components/Dialog.cs": "3ab8ec79edf664bf75f3e2402d422c36423e32464dbe92a81326667020b8baca",
-    "Components/CommandPalette.cs": "25ccef3872c557f674b79b55dd6851f661eba8c961c8aa9d02ee053d79317b3c",
-    "Components/DataGrid.cs": "0456eafab817bebc14c178e621be6f6a85997fa8f8da51e6ccb4eb3a1951e397",
-    "Components/Tree.cs": "2dd130ee621aa72d428cdc560f5b43b5a1d416e5a8609587a89a11798dbe8cdf",
-    "Components/Common.cs": "66b21224b8a83ef1fb40bcec99afcbb277c63610f4fb1cd33a4185e3320163eb"
+    "Components/Button.cs": "82055b1736afa21e6c6d2cd25145fcfe775d8b8ed9d0a5032b2b09498bedce6c",
+    "Components/Toggles.cs": "0a80cd22f86c597d543207fa17bb3094424a7df275403ebb0a66bd1e8c1600ab",
+    "Components/TextField.cs": "9cd2fec788b65fd7730f4168b197218227e2d253117f5bc6bdcf796e79f78bb3",
+    "Components/Tabs.cs": "85c91d6bc70f437f8ff8d38267cd258ac76356070443b649eda71904b89a4108",
+    "Components/Menu.cs": "ff8de40826556cd9ba017a37aa0d88916506d678935590cff4b569d3325cfac3",
+    "Components/Select.cs": "24c00cd1c661c91382b56108eedf6bb5612ff436ee399cc24b29ef5a5febe830",
+    "Components/Dialog.cs": "c6559561d9989025255bb63807106abbc110be3a192358eccf05b4a7ab34e4eb",
+    "Components/CommandPalette.cs": "5b4ae7e1db52235a31203a0ea0abf6f999761144a9ff6a0c0a221b3abc15c9b9",
+    "Components/DataGrid.cs": "e5102b56fce6c9e9241f8f465c8119483dadc4cc634c28221be96286d7e85ff6",
+    "Components/Tree.cs": "1e962aaf5254db946a272917388d1538a1d1f9fa519f8a86a48d09066cf36f72",
+    "Components/Common.cs": "cef76ed53c5b271656824f618bea9899f7e16d405f446d6b6ee57b26c1ded6a3"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
