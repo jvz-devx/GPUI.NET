@@ -59,8 +59,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     public Task Spawn(Func<Task> f, SpawnScope? scope = null) => SpawnCore<Task, bool>(f, static _ => true, scope);
 
     /// <summary>Starts f on the next dispatcher turn inside scope (a cancellable SynchronizationContext). When the scope is
-    /// cancelled (owner entity released, app quit) pending continuations are dropped and the returned task is cancelled
-    /// (GPUI: dropping a Task cancels the future).</summary>
+    /// cancelled (owner entity released, app quit), the returned task is cancelled and cooperative awaits unwind.</summary>
     public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope? scope = null) => SpawnCore<Task<R>, R>(f, static task => task.Result, scope);
 
     Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope? scope) where TTask : Task
@@ -138,7 +137,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 }
 
 /// <summary>
-/// A cancellable main-thread execution scope for spawned tasks. Continuations posted after cancellation never run.
+/// A cancellable main-thread execution scope for spawned tasks. Awaited work must observe the token to unwind promptly.
 /// Context&lt;T&gt;.Spawn uses one scope per entity, cancelled when the entity is released; App.Spawn uses the app scope,
 /// cancelled at quit.
 /// </summary>
@@ -151,15 +150,24 @@ public sealed class SpawnScope : SynchronizationContext
     public bool IsCancelled => _cts.IsCancellationRequested;
     /// <summary>A token cancelled together with the scope (pass it to awaited APIs to stop background work early).</summary>
     public CancellationToken Token => _cts.Token;
-    /// <summary>Cancels the scope: pending continuations are dropped, spawned tasks complete as cancelled.</summary>
+    /// <summary>Cancels the scope and the tasks returned by Spawn. Cancellation-aware awaits resume so cleanup can run.</summary>
     public void Cancel() => _cts.Cancel();
     /// <inheritdoc/>
     public override void Post(SendOrPostCallback d, object? state)
-        => _main.Dispatcher.DispatchOnMainThread(() => { if (!IsCancelled) RunInside(() => d(state)); });
+    {
+        if (IsCancelled && _main.Dispatcher.IsMainThread && _main.Core.Quitting)
+            RunInside(() => d(state));
+        else
+            _main.Dispatcher.DispatchOnMainThread(() => RunInside(() => d(state)));
+    }
     /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state) => _main.Send(_ => { if (!IsCancelled) RunInside(() => d(state)); }, null);
     /// <inheritdoc/>
     public override SynchronizationContext CreateCopy() => this;
+
+    internal static CancellationToken CurrentToken(IPlatformDispatcher dispatcher)
+        => Current is SpawnScope scope && ReferenceEquals(dispatcher, scope._main.Dispatcher) ? scope.Token : default;
+
     internal void RunInside(Action f)
     {
         var prev = Current;
@@ -186,21 +194,25 @@ public sealed class BackgroundExecutor
     internal bool HasRunnableWork => Volatile.Read(ref _runnable) != 0;
     internal long Activity => Interlocked.Read(ref _activity);
 
-    /// <summary>Runs work on a background thread.</summary>
+    /// <summary>Runs work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.</summary>
     public Task<T> Run<T>(Func<T> work)
     {
-        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: false);
+        var token = SpawnScope.CurrentToken(_dispatcher);
+        if (token.IsCancellationRequested) return Task.FromCanceled<T>(token);
+        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: false).WaitAsync(token);
         Interlocked.Increment(ref _pending);
-        return Task.Run(() => { try { return work(); } finally { Interlocked.Decrement(ref _pending); } });
+        return Task.Run(() => { try { token.ThrowIfCancellationRequested(); return work(); } finally { Interlocked.Decrement(ref _pending); } }).WaitAsync(token);
     }
     /// <summary>Runs work on a background thread.</summary>
     public Task Run(Action work) => Run(() => { work(); return true; });
-    /// <summary>Runs async work on a background thread.</summary>
+    /// <summary>Runs async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.</summary>
     public Task<T> Run<T>(Func<Task<T>> work)
     {
-        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: true);
+        var token = SpawnScope.CurrentToken(_dispatcher);
+        if (token.IsCancellationRequested) return Task.FromCanceled<T>(token);
+        if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: true).WaitAsync(token);
         Interlocked.Increment(ref _pending);
-        return Task.Run(async () => { try { return await work().ConfigureAwait(false); } finally { Interlocked.Decrement(ref _pending); } });
+        return Task.Run(async () => { try { token.ThrowIfCancellationRequested(); return await work().ConfigureAwait(false); } finally { Interlocked.Decrement(ref _pending); } }).WaitAsync(token);
     }
 
     Task<T> RunPumpable<T>(Func<ValueTask<T>> work, bool cancelOnOperationCanceled)
@@ -265,12 +277,14 @@ public sealed class BackgroundExecutor
         public override SynchronizationContext CreateCopy() => this;
     }
 
-    /// <summary>Completes after delay, scheduled through the platform dispatcher (virtual time on the headless platform).</summary>
+    /// <summary>Completes after a platform delay (virtual time on headless). A cancelled Spawn stops waiting for the timer.</summary>
     public Task Timer(TimeSpan delay)
     {
+        var token = SpawnScope.CurrentToken(_dispatcher);
+        if (token.IsCancellationRequested) return Task.FromCanceled(token);
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _dispatcher.DispatchAfter(delay, () => tcs.TrySetResult());
-        return tcs.Task;
+        return tcs.Task.WaitAsync(token);
     }
 }
 

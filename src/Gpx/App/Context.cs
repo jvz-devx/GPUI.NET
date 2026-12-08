@@ -194,8 +194,8 @@ public sealed class Context<T> : App where T : class
 
     /// <summary>
     /// Spawns async work on the main thread with a weak handle to this entity (GPUI: cx.spawn). The task is tied to the
-    /// entity: when the entity is released, pending continuations are dropped and the returned task completes as
-    /// cancelled (GPUI: the Task is dropped with its owner). <see cref="SpawnToken"/> is cancelled at the same time.
+    /// entity: release cancels the returned task and <see cref="SpawnToken"/>. Gpx timers and background waits observe
+    /// cancellation automatically. Pass <see cref="SpawnToken"/> to other awaited APIs so they can unwind on release.
     /// </summary>
     public Task Spawn(Func<WeakEntity<T>, App, Task> f)
     {
