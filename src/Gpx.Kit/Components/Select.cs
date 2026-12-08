@@ -24,6 +24,11 @@ public sealed class Select : IRenderOnce
 
     /// <summary>Adds an option.</summary>
     public Select Option(string value, string label, bool disabled = false) { _options.Add((value, label, disabled)); return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Select OnChange(Func<string, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called with the chosen value.</summary>
     public Select OnChange(Action<string, Window, App> handler) { _onChange = handler; return this; }
     /// <summary>Text shown when no option is selected.</summary>

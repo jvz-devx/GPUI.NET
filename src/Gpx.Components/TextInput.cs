@@ -69,10 +69,10 @@ public sealed record TextInputSubmitted(string Text);
 
 /// <summary>
 /// A single-line text field view. Create it with <see cref="New"/>, render it as a child (<c>.Child(input)</c>), and listen with
-/// <c>cx.Subscribe&lt;TextInput, TextInputChanged&gt;(input, ...)</c> or the <see cref="OnChange"/>/<see cref="OnSubmit"/> callbacks.
+/// <c>cx.Subscribe&lt;TextInput, TextInputChanged&gt;(input, ...)</c> or register callbacks with <see cref="SetOnChange(Action{string, Window, App})"/>/<see cref="SetOnSubmit(Action{string, Window, App})"/>.
 /// <code>
 /// var name = TextInput.New(cx, placeholder: "Your name");
-/// name.Update(cx, (t, c) => t.OnSubmit = (text, w, app) => Console.WriteLine(text));
+/// name.Update(cx, (t, c) => t.SetOnSubmit((text, w, app) => Console.WriteLine(text)));
 /// </code>
 /// Supports grapheme-aware editing, word movement (alt-arrows), selection with shift and the mouse (double click = word,
 /// triple click = all), clipboard, undo/redo, IME composition with an underlined marked range, a placeholder, horizontal
@@ -119,6 +119,22 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public Action<string, Window, App>? OnChange { get; set; }
     /// <summary>Called when Enter is pressed (in addition to the <see cref="TextInputSubmitted"/> event).</summary>
     public Action<string, Window, App>? OnSubmit { get; set; }
+
+    /// <summary>Sets the callback invoked after a text change, in addition to the <see cref="TextInputChanged"/> event.</summary>
+    public void SetOnChange(Action<string, Window, App> callback) => OnChange = callback;
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void SetOnChange(Func<string, Window, App, ValueTask> callback) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Sets the callback invoked on Enter, in addition to the <see cref="TextInputSubmitted"/> event.</summary>
+    public void SetOnSubmit(Action<string, Window, App> callback) => OnSubmit = callback;
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void SetOnSubmit(Func<string, Window, App, ValueTask> callback) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
     /// <summary>Caret blink half-period; null = steady caret.</summary>
     public TimeSpan? BlinkInterval { get; set; } = DefaultBlinkInterval;
 

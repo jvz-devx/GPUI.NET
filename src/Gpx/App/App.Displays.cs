@@ -25,7 +25,7 @@ public enum DisplayChanges
     RefreshRate = 2,
 }
 
-/// <summary>A change to the connected displays, reported through <see cref="App.ObserveDisplays"/> (GPUI: DisplayEvent).</summary>
+/// <summary>A change to the connected displays, reported through <see cref="App.ObserveDisplays(Action{DisplayEvent, App})"/> (GPUI: DisplayEvent).</summary>
 /// <param name="Kind">Added, removed or changed.</param>
 /// <param name="DisplayId">The display (<see cref="PlatformDisplay.Id"/>).</param>
 /// <param name="Changes">For Changed: which properties changed; None otherwise.</param>

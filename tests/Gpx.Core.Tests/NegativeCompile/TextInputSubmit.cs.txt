@@ -1,0 +1,6 @@
+using Gpx.Components;
+
+static class Probe
+{
+    public static void Check(TextInput input) => input.SetOnSubmit(static async (_, _, _) => await Task.Yield());
+}

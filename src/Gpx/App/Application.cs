@@ -17,12 +17,22 @@ public sealed class Application
     /// <summary>The application context (available before Run, e.g. for tests).</summary>
     public App App => _core.Root;
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Application OnReopen(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Called when the app is re-activated with no windows open (macOS Dock click).</summary>
     public Application OnReopen(Action<App> f)
     {
         _core.Platform.OnReopen(() => _core.Batch(() => f(_core.Root)));
         return this;
     }
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void Run(Func<App, ValueTask> onFinishLaunching) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Starts the platform run loop and calls onFinishLaunching on the main thread. Returns after quit.
     /// Installs the main-thread SynchronizationContext so awaits in UI code resume on the main thread.</summary>

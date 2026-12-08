@@ -66,6 +66,11 @@ public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
     public FocusScope Restore(bool restore = true) { _restore = restore; return this; }
     /// <summary>The element to focus on mount (default: first tab stop).</summary>
     public FocusScope InitialFocus(FocusHandle? handle) { _initial = handle; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public FocusScope OnState(Func<KitFocusScopeState, Window, App, ValueTask> f) => throw new NotSupportedException();
+
     /// <summary>Called during render with the scope's retained state (for components built on top).</summary>
     public FocusScope OnState(Action<KitFocusScopeState, Window, App> f) { _onState = f; return this; }
 

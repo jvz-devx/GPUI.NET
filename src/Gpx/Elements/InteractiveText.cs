@@ -24,6 +24,11 @@ public sealed class InteractiveText : Element<TextLayout, Hitbox?>
     /// <summary>Layout of the wrapped text (valid after prepaint).</summary>
     public TextLayout Layout => _text.Layout;
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public InteractiveText OnClick(IEnumerable<(int Start, int End)> ranges, Func<int, Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>
     /// Calls listener with the index into ranges when a press and release both land inside the same range (GPUI: on_click).
     /// Ranges are UTF-16 [Start, End) offsets into the text.

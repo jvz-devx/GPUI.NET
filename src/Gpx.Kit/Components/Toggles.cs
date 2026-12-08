@@ -25,6 +25,11 @@ public sealed class Checkbox : IRenderOnce
     public Checkbox Description(string text) { _description = text; return this; }
     /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
     public Checkbox Disabled(bool disabled = true) { _disabled = disabled; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Checkbox OnChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called with the new value.</summary>
     public Checkbox OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 
@@ -77,6 +82,11 @@ public sealed class Switch : IRenderOnce
     public Switch Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Small or medium (large renders as medium).</summary>
     public Switch Size(KitSize size) { _size = size; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Switch OnChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called with the new value.</summary>
     public Switch OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 

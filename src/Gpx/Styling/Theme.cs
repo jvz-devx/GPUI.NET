@@ -193,6 +193,11 @@ public static class ThemeExtensions
         return next;
     }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static Subscription ObserveTheme(this App cx, Func<Theme, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f with the new theme every time the active theme changes. Dispose the subscription to stop.</summary>
     public static Subscription ObserveTheme(this App cx, Action<Theme, App> f) => cx.ObserveGlobal<ActiveTheme>(app => f(app.Theme(), app));
 }

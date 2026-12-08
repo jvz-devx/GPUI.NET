@@ -44,6 +44,11 @@ public sealed partial class Interactivity
 /// <summary>Force-touch pressure and pinch listeners (GPUI: on_mouse_pressure, capture_mouse_pressure, on_pinch, capture_pinch).</summary>
 public static class GestureExtensions
 {
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static T OnMousePressure<T>(this T e, Func<MousePressureEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Force-touch pressure changes while the pointer is over the element (bubble). macOS trackpads only.
     /// <code>Ui.Div().Id("link").OnMousePressure((e, w, cx) =&gt; { if (e.Stage == PressureStage.Force) ShowPreview(); })</code></summary>
     public static T OnMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
@@ -51,6 +56,11 @@ public static class GestureExtensions
     /// <summary>Force-touch pressure over the element in the capture phase (before descendants).</summary>
     public static T CaptureMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MousePressureListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static T OnPinch<T>(this T e, Func<PinchEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Trackpad pinch over the element (bubble). Delta &gt; 0 zooms in.
     /// <code>Ui.Div().Id("canvas").OnPinch((e, w, cx) =&gt; zoom *= 1 + e.Delta)</code></summary>
     public static T OnPinch<T>(this T e, Action<PinchEvent, Window, App> l) where T : IInteractiveElement

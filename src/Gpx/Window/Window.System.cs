@@ -67,6 +67,11 @@ public sealed partial class Window
     /// <summary>The window's light/dark appearance (GPUI: window.appearance()).</summary>
     public WindowAppearance Appearance => _appearance;
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveAppearance(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f after the window's appearance changed (GPUI: observe_window_appearance). The window also re-renders.</summary>
     public Subscription ObserveAppearance(Action<Window, App> f) => AddObs(_appearanceObservers, f);
     internal Subscription AddAppearanceObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_appearanceObservers, f, subscriber);

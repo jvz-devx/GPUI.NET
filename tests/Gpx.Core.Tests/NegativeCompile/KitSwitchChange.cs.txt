@@ -1,0 +1,6 @@
+using Gpx.ComponentKit;
+
+static class Probe
+{
+    public static void Check() => Kit.Switch("wifi", true).OnChange(static async (_, _, _) => await Task.Yield());
+}

@@ -261,6 +261,11 @@ public enum DismissReason
 /// <summary>Dismiss behavior for overlays (GPUI Kit/shadcn: DismissableLayer).</summary>
 public static class DismissableLayerExtensions
 {
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div DismissableLayer(this Div layer, Func<DismissReason, Window, App, ValueTask> onDismiss, bool escape = true, bool outsideClick = true, int layerIndex = -1, Func<Point, bool>? ignore = null) => throw new NotSupportedException();
+
     /// <summary>
     /// Calls onDismiss when Escape is pressed with focus inside the element, or when the mouse goes down outside it. Clicks
     /// inside overlays stacked above layerIndex, or for which ignore returns true (e.g. on the trigger), do not count as outside.

@@ -41,4 +41,40 @@ public partial class App
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public void OnQuit(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveAppearance(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveKeyboardLayout(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription OnThermalStateChange(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription OnPowerModeChange(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveDisplays(Func<DisplayEvent, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void UpdateGlobal<G>(Func<G, App, ValueTask> f) where G : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public R UpdateGlobal<G, R>(Func<G, App, ValueTask> f) where G : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
 }

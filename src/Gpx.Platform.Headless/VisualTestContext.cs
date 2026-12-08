@@ -32,6 +32,11 @@ public sealed class VisualTestContext
         Cx.RunUntilParked();
         return r;
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void Update(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Runs f with the window and app, then runs until parked.</summary>
     public void Update(Action<Window, App> f) => Update<bool>((w, a) => { f(w, a); return true; });
     /// <summary>Updates an entity, then runs until parked.</summary>

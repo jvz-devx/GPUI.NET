@@ -94,6 +94,11 @@ public sealed partial class TestAppContext : IDisposable
         using var scope = EnterUiContext();
         return App.Core.Batch(() => f(App));
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void Update(Func<App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Runs f in an app update (effects flush afterwards).</summary>
     public void Update(Action<App> f)
     {

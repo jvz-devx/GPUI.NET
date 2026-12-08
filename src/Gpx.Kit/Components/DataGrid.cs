@@ -31,6 +31,11 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
     public DataGridColumn<TKey> MinimumWidth(float px) { MinWidth = px; return this; }
     /// <summary>Right-align cells.</summary>
     public DataGridColumn<TKey> RightAligned(bool right = true) { AlignRight = right; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public DataGridColumn<TKey> Editable(Func<TKey, string, Window, App, ValueTask> onCommit) => throw new NotSupportedException();
+
     /// <summary>Makes cells editable: Enter, F2 or double-click edits; Enter commits by calling onCommit(row, newText); Escape cancels.</summary>
     public DataGridColumn<TKey> Editable(Action<TKey, string, Window, App> onCommit) { Commit = onCommit; return this; }
     /// <summary>Whether cells of this column can be edited.</summary>
@@ -109,6 +114,11 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     public DataGrid<TKey> Height(Length height) { _height = height; return this; }
     /// <summary>Name read by screen readers ("People"); default: the grid id.</summary>
     public DataGrid<TKey> AriaLabel(string label) { _ariaLabel = label; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public DataGrid<TKey> OnActivate(Func<GridCell<TKey>, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called on Enter or double-click on a cell of a non-editable column.</summary>
     public DataGrid<TKey> OnActivate(Action<GridCell<TKey>, Window, App> handler) { _onActivate = handler; return this; }
 

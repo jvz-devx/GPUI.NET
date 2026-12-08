@@ -85,6 +85,11 @@ public sealed class Button(ElementId id, string label) : IRenderOnce
     ButtonStyle _style = ButtonStyle.Filled;
     int? _tabIndex;
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Button OnClick(Func<ClickEvent, Window, App, ValueTask> handler) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Called on mouse click (down and up on the button) or keyboard activation (Enter/Space).</summary>
     public Button OnClick(Action<ClickEvent, Window, App> handler) { _onClick = handler; return this; }
     /// <summary>A disabled button ignores clicks, is skipped by Tab and renders dimmed.</summary>
@@ -129,6 +134,11 @@ public sealed class Checkbox(ElementId id, bool isChecked) : IRenderOnce
     string? _label;
     bool _disabled;
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Checkbox OnToggle(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Called with the new value when the user toggles the box.</summary>
     public Checkbox OnToggle(Action<bool, Window, App> handler) { _onToggle = handler; return this; }
     /// <summary>Text shown to the right of the box; clicking it toggles too.</summary>
@@ -167,6 +177,11 @@ public sealed class Switch(ElementId id, bool isOn) : IRenderOnce
     Action<bool, Window, App>? _onToggle;
     string? _label;
     bool _disabled;
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Switch OnToggle(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Called with the new value when the user toggles the switch.</summary>
     public Switch OnToggle(Action<bool, Window, App> handler) { _onToggle = handler; return this; }

@@ -86,6 +86,11 @@ public sealed partial class Window
 
     internal bool IsFocusRendered(FocusHandle h) { CheckFocusOwner(h); return _renderedInput.Dispatch.FocusableNode(h.Id) is not null; }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public IDisposable OnFocusIn(FocusHandle handle, App cx, Func<Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls listener when the handle or a descendant gains focus (it was not focused before).
     /// Dispose the returned subscription to stop.</summary>
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
@@ -97,6 +102,11 @@ public sealed partial class Window
         _focusListeners.Add(l);
         return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public IDisposable OnFocusOut(FocusHandle handle, App cx, Func<FocusOutEvent, Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Calls listener when the handle or a descendant loses focus (including when the window deactivates).</summary>
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)

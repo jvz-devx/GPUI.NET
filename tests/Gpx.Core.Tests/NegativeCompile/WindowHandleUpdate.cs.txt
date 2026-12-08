@@ -1,0 +1,7 @@
+using Gpx;
+
+static class Probe
+{
+    public static Task Check<T>(WindowHandle<T> window, App app) where T : class, IRender<T>
+        => window.Update(app, static async (_, _, _) => await Task.Yield());
+}

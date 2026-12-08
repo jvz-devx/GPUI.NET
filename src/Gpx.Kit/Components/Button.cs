@@ -79,6 +79,11 @@ public sealed class Button : IRenderOnce
     public Button AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Reports an expanded/collapsed state to accessibility (a trigger that opens a menu or popover).</summary>
     public Button Expanded(bool expanded) { _expanded = expanded; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Button OnClick(Func<ClickEvent, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called on click or keyboard activation.</summary>
     public Button OnClick(Action<ClickEvent, Window, App> handler) { _onClick = handler; return this; }
 

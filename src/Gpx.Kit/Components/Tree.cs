@@ -47,8 +47,18 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
     public Tree(ElementId id, TreeState<TKey> state, IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, Func<TKey, string> label)
     { _id = id; _state = state; _roots = roots; _children = children; _label = label; }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Tree<TKey> OnActivate(Func<TKey, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Enter or double-click on a node.</summary>
     public Tree<TKey> OnActivate(Action<TKey, Window, App> handler) { _onActivate = handler; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Tree<TKey> OnSelect(Func<TKey, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Selection changed (click or keyboard).</summary>
     public Tree<TKey> OnSelect(Action<TKey, Window, App> handler) { _onSelect = handler; return this; }
     /// <summary>Height of the tree (rows scroll inside).</summary>

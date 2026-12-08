@@ -4,6 +4,11 @@ namespace Gpx.ComponentKit.Base;
 /// <summary>Behavior extensions for any <see cref="Div"/>: they add ids, focus and listeners, never visual style.</summary>
 public static class BehaviorExtensions
 {
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div Pressable(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, ValueTask>? onPress, out FocusHandle focus, bool disabled = false, int tabIndex = 0) => throw new NotSupportedException();
+
     /// <summary>
     /// Makes div a pressable control: id, a retained focus handle (Tab stop unless disabled), click and Enter/Space activation.
     /// Returns the focus handle in focus (e.g. to restore focus or style by state).
@@ -27,9 +32,19 @@ public static class BehaviorExtensions
         return div;
     }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div Pressable(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, ValueTask>? onPress, bool disabled = false, int tabIndex = 0) => throw new NotSupportedException();
+
     /// <inheritdoc cref="Pressable(Div, Window, App, ElementId, Action{ClickEvent, Window, App}?, out FocusHandle, bool, int)"/>
     public static Div Pressable(this Div div, Window window, App cx, ElementId id, Action<ClickEvent, Window, App>? onPress, bool disabled = false, int tabIndex = 0)
         => div.Pressable(window, cx, id, onPress, out _, disabled, tabIndex);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div Toggle(this Div div, Window window, App cx, ElementId id, bool value, Func<bool, Window, App, ValueTask>? onChange, bool disabled = false) => throw new NotSupportedException();
 
     /// <summary>
     /// Makes div a toggle (checkbox, switch, toggle button): pressing it calls onChange with !value. The value is app-owned:
@@ -54,6 +69,11 @@ public static class Collapsible
         setOpen = (v, w, _) => { st.Open = v; w.Refresh(); };
         return st.Open;
     }
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div Build(Window window, App cx, ElementId id, bool open, Func<bool, Window, App, ValueTask> onOpenChange, Div trigger, Func<IIntoElement> content) => throw new NotSupportedException();
 
     /// <summary>
     /// Builds a disclosure: trigger toggles open (click, Enter, Space), content is rendered only while open.

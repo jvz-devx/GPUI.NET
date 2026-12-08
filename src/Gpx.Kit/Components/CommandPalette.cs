@@ -27,6 +27,11 @@ public sealed class Command
     public Command Keywords(string words) { KeywordText = words; return this; }
     /// <summary>Shortcut hint ("cmd-o").</summary>
     public Command Shortcut(string keystrokes) { ShortcutText = keystrokes; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Command OnRun(Func<Window, App, ValueTask> run) => throw new NotSupportedException();
+
     /// <summary>Runs after the palette closed.</summary>
     public Command OnRun(Action<Window, App> run) { Run = run; return this; }
     /// <summary>Dispatches action after the palette closed (from the element focused before it opened); shows its binding.</summary>
@@ -87,6 +92,11 @@ public sealed class CommandPalette : IRenderOnce
     public CommandPalette Commands(params Command[] commands) { _commands.AddRange(commands); return this; }
     /// <summary>Commands to offer.</summary>
     public CommandPalette Commands(IEnumerable<Command> commands) { _commands.AddRange(commands); return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public CommandPalette OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called with false when the palette asks to close (Escape, outside click, command run).</summary>
     public CommandPalette OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Query placeholder.</summary>

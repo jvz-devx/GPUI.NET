@@ -38,6 +38,11 @@ public sealed class MenuItem
 
     /// <summary>Shortcut hint, written like a key binding ("cmd-shift-p").</summary>
     public MenuItem Shortcut(string keystrokes) { ShortcutText = keystrokes; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public MenuItem OnSelect(Func<Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called when the item is chosen (after the menu closed).</summary>
     public MenuItem OnSelect(Action<Window, App> handler) { Handler = handler; return this; }
     /// <summary>Disabled items are skipped by keyboard navigation and ignore clicks.</summary>
@@ -193,6 +198,11 @@ internal sealed class MenuState
 /// <summary>Builds the menu surface shared by DropdownMenu, ContextMenu and Select.</summary>
 internal static class MenuPanel
 {
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public static Div Build(Window window, App cx, ElementId id, IReadOnlyList<MenuItem> items, MenuState st, int layerIndex, Func<Window, App, ValueTask> close, Func<Point, bool>? ignoreOutside, Length? minWidth = null, bool listbox = false, string? ariaLabel = null) => throw new NotSupportedException();
+
     public static Div Build(Window window, App cx, ElementId id, IReadOnlyList<MenuItem> items, MenuState st, int layerIndex,
         Action<Window, App> close, Func<Point, bool>? ignoreOutside, Length? minWidth = null, bool listbox = false, string? ariaLabel = null)
     {

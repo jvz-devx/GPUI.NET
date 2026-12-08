@@ -49,6 +49,11 @@ public sealed class RovingFocusGroup
     public RovingFocusGroup Orientation(RovingOrientation o) { _orientation = o; return this; }
     /// <summary>Whether moving past the last item wraps to the first (default true).</summary>
     public RovingFocusGroup Loop(bool loop) { _loop = loop; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public RovingFocusGroup OnFocusItem(Func<int, Window, App, ValueTask> f) => throw new NotSupportedException();
+
     /// <summary>Called with the item index after arrow keys moved focus to it (Tabs use it to select).</summary>
     public RovingFocusGroup OnFocusItem(Action<int, Window, App> f) { _onFocusItem = f; return this; }
 

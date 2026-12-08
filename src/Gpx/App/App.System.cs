@@ -8,7 +8,7 @@ public partial class App
     /// <summary>App-wide light/dark appearance (GPUI: window_appearance).</summary>
     public WindowAppearance Appearance => Core.Platform.Appearance;
     /// <summary>Calls f on the main thread after the system (or app) appearance changed. Windows whose appearance changed re-render
-    /// and run their <see cref="Window.ObserveAppearance"/> observers first.</summary>
+    /// and run their <see cref="Window.ObserveAppearance(Action{Window, App})"/> observers first.</summary>
     public Subscription ObserveAppearance(Action<App> f) => Core.AddListObserver(Core.AppearanceObservers, f);
     /// <summary>Connected displays, primary first (GPUI: displays). Empty when the platform does not report them.</summary>
     public IReadOnlyList<PlatformDisplay> Displays => Core.Platform.Displays;

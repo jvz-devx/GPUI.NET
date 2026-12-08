@@ -38,6 +38,11 @@ public sealed class Dialog : IRenderOnce
     public Dialog Child(IIntoElement content) { _body.Add(content); return this; }
     /// <summary>Footer actions, right-aligned (put the primary action last).</summary>
     public Dialog Footer(params IIntoElement[] actions) { _footer.AddRange(actions); return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Dialog OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called with false when the user asks to close (Escape, scrim click).</summary>
     public Dialog OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Alert dialog: a click on the scrim does not close it (explicit confirmation required).</summary>
@@ -99,7 +104,7 @@ public sealed class Dialog : IRenderOnce
 /// <summary>
 /// A non-modal floating panel attached to a trigger button: <c>Kit.Popover("filters", "Filters").Content(() =&gt; ...)</c>.
 /// Click or Enter/Space on the trigger toggles it; Escape or a click outside closes it; focus moves into it on open and returns
-/// to the trigger on close. Open state is kept by Kit unless you control it with <see cref="Open"/> + <see cref="OnOpenChange"/>.
+/// to the trigger on close. Open state is kept by Kit unless you control it with <see cref="Open"/> + <see cref="OnOpenChange(Action{bool, Window, App})"/>.
 /// </summary>
 public sealed class Popover : IRenderOnce
 {
@@ -118,8 +123,13 @@ public sealed class Popover : IRenderOnce
 
     /// <summary>Content builder (called while open).</summary>
     public Popover Content(Func<IIntoElement> content) { _content = content; return this; }
-    /// <summary>Controlled open state (pair with <see cref="OnOpenChange"/>).</summary>
+    /// <summary>Controlled open state (pair with <see cref="OnOpenChange(Action{bool, Window, App})"/>).</summary>
     public Popover Open(bool open) { _controlledOpen = open; return this; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
+    public Popover OnOpenChange(Func<bool, Window, App, ValueTask> handler) => throw new NotSupportedException();
+
     /// <summary>Called when the user opens or closes the popover.</summary>
     public Popover OnOpenChange(Action<bool, Window, App> handler) { _onOpenChange = handler; return this; }
     /// <summary>Trigger button variant (default Outline).</summary>

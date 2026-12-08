@@ -252,12 +252,22 @@ public sealed partial class Window
     readonly HashSet<SubEntry> _scopedSubscriptions = [];
     internal Subscription AddBoundsObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_boundsObservers, f, subscriber);
     internal Subscription AddActivationObserver(Action<Window, App> f, EntitySlot subscriber) => AddObs(_activationObservers, f, subscriber);
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveBounds(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f after the window's content size or scale factor changed (GPUI: observe_window_bounds).</summary>
     public Subscription ObserveBounds(Action<Window, App> f)
     {
         _core.CheckThread("Window.ObserveBounds");
         return AddObs(_boundsObservers, f);
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveActivation(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f after the window became active or inactive (GPUI: observe_window_activation).</summary>
     public Subscription ObserveActivation(Action<Window, App> f)
     {
@@ -313,6 +323,11 @@ public sealed partial class Window
         _paintDirty = true;
         PlatformWindow.RequestFrame();
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnNextFrame(Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Runs f before the next frame is drawn and schedules that frame (GPUI: on_next_frame / request_animation_frame).</summary>
     public void OnNextFrame(Action<Window, App> f)
     {
@@ -1185,6 +1200,11 @@ public class AnyWindowHandle
         if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen (or keep the handle only while the window lives, e.g. via cx.OnWindowClosed).");
         return cx.Core.Batch(() => f(Window, cx));
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Task Update(App cx, Func<Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Runs f with the window; see <see cref="Update{R}"/>.</summary>
     public void Update(App cx, Action<Window, App> f) => Update<bool>(cx, (w, c) => { f(w, c); return true; });
     /// <inheritdoc/>
@@ -1206,6 +1226,11 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
         if (Window.IsClosed) throw new InvalidOperationException($"window {Id.Value} is closed. Fix: check handle.IsOpen before updating it.");
         return RootView.Update(cx, (v, c) => f(v, Window, c));
     }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Task Update(App cx, Func<V, Window, Context<V>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Updates the root view with the window and a context for it.</summary>
     public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });
     /// <summary>Reads the root view.</summary>
