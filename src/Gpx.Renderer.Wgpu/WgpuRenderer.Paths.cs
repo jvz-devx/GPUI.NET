@@ -4,7 +4,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-// Path primitives (PARITY 2.13, scene shape in coord/issues/A-B-path-primitive.md) on the wgpu lane (W2). Same method as A's Metal
+// Path primitives on wgpu use the same method as the Metal
 // lane: per frame, a pre-pass shelf-packs one region per path (Bounds ∩ ContentMask ∩ viewport, rounded out) into a 4x MSAA R16Float
 // texture and draws the path's triangles there with additive ±1 winding (sign of (b−a)×(c−a), y-down) and the Loop-Blinn curve test per
 // sample. In the main pass each path is one quad at its paint order: coverage = fraction of the 4 samples with non-zero winding, times

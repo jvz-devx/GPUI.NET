@@ -622,7 +622,7 @@ public sealed unsafe class WgpuContext
     public void WaitIdle() => PollWait();
 
     /// <summary>wgpuDevicePoll(wait) unless the device was reported lost: wgpu-native panics (aborts the process) when the poll returns
-    /// an error, which a lost device can produce (lane WG1). Waiting for a lost device is pointless anyway.</summary>
+    /// an error, which a lost device can produce. Waiting for a lost device is pointless anyway.</summary>
     internal void PollWait()
     {
         if (_pollOverride is { } poll) poll();

@@ -4,7 +4,7 @@ using Gpx.Renderer.Wgpu.Native;
 
 namespace Gpx.Renderer.Wgpu;
 
-// Lane WG1: configure/reconfigure must never abort the process. wgpu-native v29.0.1.1 panics inside wgpuSurfaceConfigure on any
+// Configure/reconfigure must never abort the process. wgpu-native v29.0.1.1 panics inside wgpuSurfaceConfigure on any
 // configure error (and inside wgpuSurfaceGetCurrentTexture when the surface is unconfigured or the device is invalid); the panic cannot
 // unwind through the C ABI, so the process aborts. Nothing can catch it, so every configure and acquire goes through this gate:
 //   1. device lost → blocked (and the window is asked to fall back right away: this renderer cannot present again);

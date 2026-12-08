@@ -4,7 +4,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>
-/// Glyph/image atlas on wgpu textures (agent W). Monochrome tiles live in R8Unorm textures (A8 coverage), polychrome tiles in
+/// Glyph/image atlas on wgpu textures. Monochrome tiles live in R8Unorm textures (A8 coverage), polychrome tiles in
 /// BGRA8Unorm textures (premultiplied BGRA, as the text system rasterizes emoji). Packing: skyline (bottom-left) per texture with
 /// a 1-texel gap so linear filtering never bleeds a neighbour in. Uploads: wgpuQueueWriteTexture.
 /// A regular texture starts at <see cref="InitialSize"/> and can double within the resident budget. Larger tiles get their

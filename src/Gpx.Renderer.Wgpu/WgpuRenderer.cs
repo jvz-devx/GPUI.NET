@@ -8,7 +8,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>
-/// Renders a Gpx <see cref="Scene"/> with wgpu (agent W) into either a native surface (CAMetalLayer on macOS, HWND on Windows,
+/// Renders a Gpx <see cref="Scene"/> with wgpu into either a native surface (CAMetalLayer on macOS, HWND on Windows,
 /// Wayland/Xlib on Linux) or an offscreen texture. Per frame: the five primitive lists are uploaded verbatim into per-kind
 /// read-only storage buffers (wgpuQueueWriteBuffer), then one render pass replays Scene.Batches() in paint order with one
 /// instanced triangle-strip draw per batch (first_instance addresses the batch). Clipping (ContentMask) is a fragment discard in
@@ -159,7 +159,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         return new(surface, devicePixels, scaleFactor, false);
     }
 
-    /// <summary>Tests (lane WG1): a surface renderer over a fake surface backend, so the configure/acquire state machine runs without a
+    /// <summary>Tests: a surface renderer over a fake surface backend, so the configure/acquire state machine runs without a
     /// native window and without ever reaching wgpu-native's aborting configure.</summary>
     internal static WgpuRenderer CreateWithBackend(ISurfaceBackend backend, IntSize devicePixels, float scaleFactor)
         => new(PlatformSurface.None, devicePixels, scaleFactor, false, backend);
@@ -309,7 +309,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
         else
         {
-            // Lane WG1: the surface is (re)configured lazily, right before the next acquire, after the platform precondition and the
+            // The surface is (re)configured lazily, right before the next acquire, after the platform precondition and the
             // current surface capabilities were checked (TryConfigure); a failing wgpuSurfaceConfigure would abort the process.
             _needsConfigure = true;
             _intervalNs = DisplayInterval.ForMetalLayer(_platformSurface);   // the window may have moved to another screen
@@ -553,7 +553,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     // --------------------------------------------------------------------------------------------- frame encoding
-    /// <summary>Acquires the next surface texture. Order (lane WG1): device and platform precondition first (a "no" skips the frame
+    /// <summary>Acquires the next surface texture. Checks the device and platform first (a "no" skips the frame
     /// without touching the surface), then a lazy, validated configure (TryConfigure), then wgpuSurfaceGetCurrentTexture; Outdated/Lost
     /// reconfigure through the same validated path. Returns false (frame skipped) whenever any step says no.</summary>
     bool AcquireSurfaceTexture(out nint texture)
@@ -709,7 +709,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
             if (!WgpuContext.Draws(k) || pipelines[k] == 0)
             {
                 // A kind this renderer cannot draw (Path today, or one added to PrimitiveKind later): skip it and say so once,
-                // never draw it as something else and never throw (lead rule, coord/issues/B-style-7-8-12.md).
+                // never draw it as something else and never throw.
                 if (!_capturing) UnsupportedPrimitivesSkipped += b.Count;
                 ReportUnsupported(b.Kind.ToString(), $"{b.Kind} primitives are not drawn by the wgpu renderer yet; skipped");
                 continue;
