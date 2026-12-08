@@ -1,4 +1,4 @@
-// Owner: agent K. Entry point of Gpx.Kit: one discoverable static class for every component.
+// Entry point of Gpx.Kit: one discoverable static class for every component.
 using Gpx.ComponentKit.Base;
 using Gpx.Components;
 

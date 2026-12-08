@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gpx.Kit: starter component kit on top of Gpx core (Base behavior primitives + styled components). Owner: agent K.
+  <!-- Gpx.Kit: starter component kit on top of Gpx core (Base behavior primitives + styled components).
        Clean-room: GPUI Kit / shadcn docs were read for behavior and visual direction only; nothing is copied. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
