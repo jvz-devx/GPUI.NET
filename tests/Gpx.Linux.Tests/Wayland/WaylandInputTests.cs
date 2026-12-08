@@ -138,6 +138,7 @@ internal static unsafe partial class WaylandInputTests
         t.Test("IME batches byte ranges commits cursor and secure transitions", TextInput);
         t.Test("IME deletes UTF-8 around caret and ignores events after leave", Delete);
         t.Test("socketpair/pointer capabilities clicks scrolling shapes and release", () => Live(0));
+        t.Test("socketpair/input fault reaches callback diagnostics", InputFault);
         t.Test("socketpair/SHM cursor scale hotspot and hide", () => Live(5));
         t.Test("socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat", () => Live(1));
         t.Test("socketpair/clipboard and PRIMARY read write and self offers", () => Live(2));
@@ -154,13 +155,19 @@ internal static unsafe partial class WaylandInputTests
         public IPlatformInputHandler InputHandler => this;
         public readonly List<PlatformInput> Events = [];
         public readonly ConcurrentQueue<Action> Posted = new();
+        public Exception? InputFault;
         public bool Focused, Consume;
         public int LayoutChanges, Unmarked;
         public string Text = "";
         public Utf16Range Selection;
         public Utf16Range? Mark, MarkSelection;
         public bool AcceptsTextInput => true;
-        public DispatchEventResult DispatchInput(PlatformInput input) { Events.Add(input); return Consume ? DispatchEventResult.Handled : DispatchEventResult.Unhandled; }
+        public DispatchEventResult DispatchInput(PlatformInput input)
+        {
+            if (InputFault is { } fault) throw fault;
+            Events.Add(input);
+            return Consume ? DispatchEventResult.Handled : DispatchEventResult.Unhandled;
+        }
         public void SetKeyboardFocused(bool focused) => Focused = focused;
         public IWaylandInputTarget? TryFindTarget(nint handle) => IsSurfaceAlive(handle) ? this : null;
         public bool IsSurfaceAlive(nint handle) => handle == WlSurfaceHandle && handle != 0;
@@ -280,6 +287,30 @@ internal static unsafe partial class WaylandInputTests
         ime.Done(enableSerial);
         Assert.Equal("x新y", host.Text);
         Assert.Equal(before, wire.Calls.Count, "stale done applies edits but sends no new context");
+    }
+
+    static void InputFault()
+    {
+        if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
+            throw new TestSkippedException("requires Linux libwayland-client and a local socketpair");
+        using var fixture = new Fixture(shape: true);
+        fixture.EnterPointer();
+        fixture.Sync();
+        var fault = new FormatException("Wayland input callback fault");
+        var reports = new List<Exception>();
+        var previousHook = CallbackDiagnostics.OnCallbackException;
+        var before = CallbackDiagnostics.CallbackExceptionCount;
+        try
+        {
+            CallbackDiagnostics.OnCallbackException = reports.Add;
+            fixture.Target.InputFault = fault;
+            fixture.Event(fixture.Pointer, WlPointerEvt.Motion, writer => { writer.WriteUInt(12); writer.WriteFixed(8.5); writer.WriteFixed(9.5); });
+            fixture.Event(fixture.Pointer, WlPointerEvt.Frame);
+            fixture.Sync();
+            Assert.SequenceEqual(new Exception[] { fault }, reports);
+            Assert.Equal(before + 1, CallbackDiagnostics.CallbackExceptionCount);
+        }
+        finally { CallbackDiagnostics.OnCallbackException = previousHook; }
     }
 
     static void Live(int scenario)

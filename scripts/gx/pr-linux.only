@@ -205,6 +205,7 @@ wayland-input/drop cancels stale reads and delivers accepted paths before submit
 wayland-input/IME batches byte ranges commits cursor and secure transitions
 wayland-input/IME deletes UTF-8 around caret and ignores events after leave
 wayland-input/socketpair/pointer capabilities clicks scrolling shapes and release
+wayland-input/socketpair/input fault reaches callback diagnostics
 wayland-input/socketpair/SHM cursor scale hotspot and hide
 wayland-input/socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat
 wayland-input/socketpair/clipboard and PRIMARY read write and self offers

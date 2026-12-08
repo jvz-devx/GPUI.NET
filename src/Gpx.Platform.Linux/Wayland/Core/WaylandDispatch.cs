@@ -120,7 +120,7 @@ internal static unsafe class WaylandDispatch
             {
                 var sink = OnException;
                 if (sink is not null) sink("wayland-dispatch", ex);
-                else Console.Error.WriteLine($"[gpx-wayland] unhandled exception in event dispatch (opcode {opcode}): {ex}");
+                else LinuxPlatform.ReportException($"wayland-dispatch opcode={opcode}", ex);
             }
             catch
             {
