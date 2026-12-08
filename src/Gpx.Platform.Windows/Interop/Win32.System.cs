@@ -1,4 +1,4 @@
-// Win32 declarations for lane W4: the hidden top-level broadcast window (WM_DISPLAYCHANGE), the typed clipboard (registered formats,
+// Win32 declarations for the hidden top-level broadcast window (WM_DISPLAYCHANGE), the typed clipboard (registered formats,
 // enumeration, sequence number) and the private window station the clipboard round-trip test runs in (x64 layouts).
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;

@@ -1,4 +1,4 @@
-// Lane W5: user32 entry points for WindowKind.Dialog ownership (modal owner disable/enable) and style read-back in tests.
+// User32 entry points for WindowKind.Dialog ownership (modal owner disable/enable) and style read-back in tests.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 

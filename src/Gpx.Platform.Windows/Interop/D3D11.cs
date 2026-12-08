@@ -1,4 +1,4 @@
-// D3D11/DXGI imports for the swap-chain preflight (lane W2, Rendering/SwapChainPreflight.cs). Checked by scripts/windows/abi-check
+// D3D11/DXGI imports for the swap-chain preflight (Rendering/SwapChainPreflight.cs). Checked by scripts/windows/abi-check
 // (struct size against Windows.Win32.winmd, LibraryImport parameter count).
 using System.Runtime.InteropServices;
 
