@@ -453,9 +453,12 @@ When `./gx test` writes `summary.json`, its top-level `status` and `ok` describe
 | `0` | `pass` | `true` | At least one test passed and no suite failed. |
 | `0` | `listed` | `true` | `--list` succeeded; no tests ran. |
 | `1` | `fail` | `false` | A build or runner failed, a suite timed out, or nothing matched. |
+| `2` | `fail` | `false` | A runner rejected its arguments, such as an unresolved `--only` list. The affected suite has status `invalid`. |
 | `4` | `skipped` | `false` | Every selected test skipped; none passed or failed. |
 
 Argument parsing errors exit `2` before a summary is written. An existing, non-empty `--results` directory is rejected with
 exit `1` before the run starts. These are wrapper exit codes, not the codes of the individual test executables.
+
+When run directly, the repository's test executables use exit `3` for an empty selection and exit `4` when every selected test skips.
 
 For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.

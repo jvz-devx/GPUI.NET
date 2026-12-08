@@ -66,7 +66,7 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 | `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Showcase) | a window |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | watch without hot reload: rebuild + restart on every change, including `native/` | a restarted window after each save |
-| `./gx test` | runs portable and desktop suites; choose `--group portable` for headless tests or `--group soak` for the reliability suite | `results/tests/<stamp>/<Suite>.json`, `summary.json`; exit 1 on any failure |
+| `./gx test` | runs portable and desktop suites; choose `--group portable` for headless tests or `--group soak` for the reliability suite | `results/tests/<stamp>/<Suite>.json`, `summary.json`; see [test exit codes](TESTING.md#verification) |
 | `./gx publish [Example]` | Native AOT, Release, osx-arm64; **fails on any IL2xxx/IL3xxx (trim/AOT) warning** or if the output is not one arm64 Mach-O executable | `artifacts/gx/publish/<Example>/<Example>`, `results/publish/*.json` |
 | `./gx package [Example]` | publish + `<Example>.app` + UDZO DMG, with checks | `artifacts/gx/package/`, `results/package/*.json` |
 | `./gx smoke [Example] [--renderer metal\|wgpu]` | package, then launch the .app in the background in self-test mode and check its evidence | `results/smoke/<stamp>/` |
