@@ -14,7 +14,13 @@ public static class Program
 {
     public static int Main(string[] args)
     {
-        var ev = new LinuxEvidence(args);
+        LinuxEvidence ev;
+        try { ev = new LinuxEvidence(args); }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"[evidence] FATAL LinuxEvidence(): {error}");
+            return LinuxEvidence.FatalExitCode;
+        }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => ev.Fatal("unhandled exception", e.ExceptionObject as Exception);
         try
         {

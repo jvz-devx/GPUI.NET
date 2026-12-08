@@ -21,6 +21,8 @@ namespace WorkbenchExample;
 [SupportedOSPlatform("linux")]
 sealed class LinuxEvidence
 {
+    internal const int FatalExitCode = 3;
+
     readonly object _gate = new();
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly List<(string Key, string Value)> _facts = [];
@@ -51,6 +53,7 @@ sealed class LinuxEvidence
         Fact("environment", LinuxEnvironment.Json(), raw: true);
         foreach (var k in new[] { "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "XAUTHORITY", "LD_LIBRARY_PATH", "NIX_LD", "VK_ICD_FILENAMES", "VK_DRIVER_FILES", "GPX_WGPU_BACKEND" })
             Fact("env_" + k, Environment.GetEnvironmentVariable(k) ?? "");
+        Write(failOnError: true);
         var w = new Thread(() =>
         {
             Thread.Sleep(TimeSpan.FromSeconds(timeout));
@@ -58,7 +61,6 @@ sealed class LinuxEvidence
             Write(); Environment.Exit(4);
         }) { IsBackground = true, Name = "evidence-watchdog" };
         w.Start();
-        Write();
     }
 
     public void Log(string s) { lock (_gate) _log.Add($"{_clock.Elapsed.TotalMilliseconds,9:F1} ms  {s}"); Console.Error.WriteLine("[evidence] " + s); }
@@ -81,7 +83,7 @@ sealed class LinuxEvidence
         {
             if (_finished) return ExitCode;
             _finished = true;
-            ExitCode = _fatal is not null ? 3 : Enabled && _checks.Any(c => !c.Ok) ? 1 : 0;
+            ExitCode = _fatal is not null ? FatalExitCode : Enabled && _checks.Any(c => !c.Ok) ? 1 : 0;
         }
         if (!Enabled) return ExitCode;
         Log($"finish: {why}; exit {ExitCode}");
@@ -89,7 +91,7 @@ sealed class LinuxEvidence
         return ExitCode;
     }
 
-    public void Write()
+    void Write(bool failOnError = false)
     {
         if (Dir is null) return;
         try
@@ -113,7 +115,7 @@ sealed class LinuxEvidence
             }
             File.WriteAllText(Path.Combine(Dir, "workbench-evidence.json"), sb.ToString());
         }
-        catch (Exception e) { Console.Error.WriteLine("[evidence] write failed: " + e.Message); }
+        catch (Exception e) when (!failOnError) { Console.Error.WriteLine("[evidence] write failed: " + e.Message); }
     }
 
     static async Task Frames(Window window, int n)
