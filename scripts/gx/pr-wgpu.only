@@ -9,6 +9,7 @@ native-lifetime/pipeline creation releases partial handles before retrying
 native-lifetime/atlas backing texture admissions bound the sweep peak
 native-lifetime/atlas pressure backs off with pinned pages
 native-lifetime/atlas admits unrelated keys and shares one in-flight build per key
+native-lifetime/renderer closes atlas admission before a cold builder returns
 native-lifetime/atlas emergency bounds unpaced churn above the pinned ceiling
 native-lifetime/atlas replaces a maximum-size page without an emergency collection
 native-lifetime/atlas admits fitted images at a 4096 device limit
