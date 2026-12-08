@@ -379,14 +379,15 @@ static class AtlasResidencyTests
         {
             handle.Window.RefreshPaint();
             cx.RunUntilParked();
+            Assert.Equal(blocking, GC.GetGCMemoryInfo(GCKind.FullBlocking).Index,
+                $"Full-blocking Gen2 during glyph churn (zoom={zoom}, frame={frame})");
             peak = Math.Max(peak, atlas.TileCount);
         }
         Assert.Equal(300 * (zoom ? glyphs : 8), atlas.BuildCount - builds);
-        long lastBlocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
         int tail = atlas.TileCount;
         Collect();
         AtlasMaintenance.Collect(atlas);
-        Console.WriteLine($"atlas glyph churn (zoom={zoom}): peak {peak}, tail {tail}, drained {atlas.TileCount}; FullBlocking index {blocking} to {lastBlocking}");
+        Console.WriteLine($"atlas glyph churn (zoom={zoom}): peak {peak}, tail {tail}, drained {atlas.TileCount}; no full-blocking Gen2 during frames");
         Assert.True(peak <= (zoom ? 65_536 : glyphs + 300 * 8), $"{peak} tiles during glyph churn");
         Assert.True(atlas.TileCount <= glyphs * 2, $"{atlas.TileCount} tiles after draining glyph churn");
     }
