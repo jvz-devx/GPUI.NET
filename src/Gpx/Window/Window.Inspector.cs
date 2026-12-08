@@ -128,6 +128,7 @@ public sealed partial class Window
         get => _inspector;
         set
         {
+            _core.CheckThread("Window.Inspector");
             _inspector = value;
             _nodes = null; _nodeParents = null; _rootSpaces = null;
             _reasons = InspectorActive ? (_reasons ?? new()) : null;
@@ -135,7 +136,7 @@ public sealed partial class Window
     }
 
     /// <summary>Schedules a full redraw with an explicit reason (shows up in the inspector).</summary>
-    public void Refresh(InvalidationReason reason) => MarkDirty(reason);
+    public void Refresh(InvalidationReason reason) { _core.CheckThread("Window.Refresh"); MarkDirty(reason); }
 
     internal void Invalidated(InvalidationKind kind, EntityId? entity = null, string? detail = null)
     {

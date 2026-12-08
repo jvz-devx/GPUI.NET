@@ -1,6 +1,7 @@
 // Shared application state behind every App / Context<T> facade (GPUI: App's fields; gpui/src/app.rs).
 // Effect queue semantics mirror GPUI's flush_effects: notifications, events and release callbacks queued during an
 // update are delivered after the outermost update completes, in FIFO order (callbacks may enqueue more).
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace Gpx;
@@ -70,6 +71,22 @@ internal sealed class SubEntry
     }
 }
 
+internal readonly struct ThreadAffinity(IDeterministicScheduler? scheduler)
+{
+    readonly int _threadId = Environment.CurrentManagedThreadId;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Check(string operation)
+    {
+        if (Environment.CurrentManagedThreadId != _threadId || scheduler is { InBackground: true })
+            ThrowWrongThread(operation);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ThrowWrongThread(string operation) => throw new InvalidOperationException(
+        $"{operation} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.BackgroundExecutor.Run(...)). Await it inside cx.Spawn, then apply the result in a synchronous Update on the main thread.");
+}
+
 internal sealed class AppCore
 {
     public readonly IPlatform Platform;
@@ -119,13 +136,14 @@ internal sealed class AppCore
 
     public Subscription AddNewObserver(Type type, Action<AnyEntity, Window?, App> callback)
     {
+        CheckThread(nameof(App.ObserveNew));
         var observer = new NewObserver(callback);
         lock (_newObserversLock)
         {
             if (!_newObservers.TryGetValue(type, out var observers)) _newObservers[type] = observers = new();
             observers.Add(observer);
         }
-        return new Subscription(() =>
+        return new Subscription(Affinity, () =>
         {
             Interlocked.Exchange(ref observer.Callback, null);
             lock (_newObserversLock)
@@ -150,23 +168,19 @@ internal sealed class AppCore
     /// test platform, as upstream's test mode draws without platform frame throttling; tests that check throttling turn it on.</summary>
     internal bool FrameThrottling;
 
-    readonly int _mainThreadId;
-    readonly IDeterministicScheduler? _detScheduler; // seeded tests: background items run on the test thread but count as background
+    internal readonly ThreadAffinity Affinity;
+    internal Subscription InactiveSubscription => new(Affinity, (SubEntry?)null);
 
     /// <summary>Throws with a fix when called off the main thread (GPUI asserts the same through its foreground executor).</summary>
-    public void CheckThread(string what)
-    {
-        if (Environment.CurrentManagedThreadId != _mainThreadId || _detScheduler is { InBackground: true })
-            throw new InvalidOperationException($"{what} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.BackgroundExecutor.Run(...)). Await it inside cx.Spawn, then apply the result in a synchronous Update on the main thread.");
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CheckThread(string what) => Affinity.Check(what);
 
     public AppCore(IPlatform platform)
     {
         if (!platform.Dispatcher.IsMainThread)
             throw new InvalidOperationException("Application.New must be called on the platform's main (UI) thread.");
         Platform = platform;
-        _mainThreadId = Environment.CurrentManagedThreadId;
-        _detScheduler = platform.Dispatcher as IDeterministicScheduler;
+        Affinity = new ThreadAffinity(platform.Dispatcher as IDeterministicScheduler);
         QuitPlatform = QuitPolicy.KindOf(platform);
         Root = new App(this);
         WindowTabs = new SystemWindowTabController(this);
@@ -248,12 +262,12 @@ internal sealed class AppCore
     internal Subscription AddListObserver(List<SubEntry> list, Action<object?, App> callback, EntitySlot? subscriber = null, Window? window = null)
     {
         CheckThread("Observe");
-        if (subscriber is { Released: true } || window is { IsClosed: true }) return Subscription.Inactive;
+        if (subscriber is { Released: true } || window is { IsClosed: true }) return InactiveSubscription;
         var entry = new SubEntry { Fn = callback, Unlink = item => list.Remove(item) };
         list.Add(entry);
         TrackSubscriber(entry, subscriber);
         window?.TrackSubscription(entry);
-        return new Subscription(entry);
+        return new Subscription(Affinity, entry);
     }
     internal void RunListObservers(List<SubEntry> list)
     {
@@ -302,8 +316,8 @@ internal sealed class AppCore
 
     public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build, Window? ownerWindow = null) where T : class
     {
-        CheckCanCreate();
         CheckThread($"New<{typeof(T).Name}>");
+        CheckCanCreate();
         if (owner is not null)
         {
             CheckOwner(owner);
@@ -501,12 +515,12 @@ internal sealed class AppCore
     Subscription Add(Dictionary<EntityId, List<SubEntry>> map, EntitySlot target, EntitySlot? subscriber, Action<object?, App> fn, Window? window)
     {
         CheckSubscriptionOwners(target, subscriber);
-        if (target.Released || subscriber is { Released: true } || window is { IsClosed: true }) return Subscription.Inactive;
+        if (target.Released || subscriber is { Released: true } || window is { IsClosed: true }) return InactiveSubscription;
         var entry = new SubEntry { Fn = fn };
         Link(map, target.Id, entry);
         TrackSubscriber(entry, subscriber);
         window?.TrackSubscription(entry);
-        return new Subscription(entry);
+        return new Subscription(Affinity, entry);
     }
 
     public Subscription AddObserver(EntitySlot target, EntitySlot? subscriber, Action<App> fn, Window? window = null)
@@ -535,7 +549,7 @@ internal sealed class AppCore
         CheckThread(nameof(App.ObserveGlobal));
         var e = new SubEntry { Fn = (_, app) => fn(app) };
         Link(_globalObservers, t, e);
-        return new Subscription(e);
+        return new Subscription(Affinity, e);
     }
 
     // ---------------- effects ----------------
@@ -563,8 +577,9 @@ internal sealed class AppCore
 
     void DeliverEffectCallback(SubEntry entry, object? payload)
     {
-        if (!entry.Active || _failedEffectCallbacks?.Contains(entry) == true) return;
-        try { entry.Fn(payload, Root); }
+        var callback = entry.Fn;
+        if (callback is null || _failedEffectCallbacks?.Contains(entry) == true) return;
+        try { callback(payload, Root); }
         catch (Exception error)
         {
             (_failedEffectCallbacks ??= []).Add(entry);

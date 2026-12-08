@@ -14,7 +14,7 @@ public sealed partial class Window
     /// GPUI: window.bounds()). Platforms that do not track position report origin 0.</summary>
     public Bounds ScreenBounds => PlatformWindow.ScreenBounds;
     /// <summary>Moves the window so its content area's top-left is at origin (screen coordinates).</summary>
-    public void SetScreenPosition(Point origin) => PlatformWindow.SetScreenPosition(origin);
+    public void SetScreenPosition(Point origin) { _core.CheckThread("Window.SetScreenPosition"); PlatformWindow.SetScreenPosition(origin); }
     /// <summary>Minimized to the Dock / taskbar (GPUI: is_minimized).</summary>
     public bool IsMinimized => PlatformWindow.IsMinimized;
     /// <summary>Zoomed / maximized (GPUI: is_maximized).</summary>
@@ -29,17 +29,18 @@ public sealed partial class Window
         PlatformWindow.IsFullscreen ? WindowStartState.Fullscreen : PlatformWindow.IsMaximized ? WindowStartState.Maximized : WindowStartState.Windowed,
         PlatformWindow.RestoreBounds);
     /// <summary>Plays the system alert sound (GPUI: play_system_bell). Platforms without one do nothing.</summary>
-    public void PlaySystemBell() => PlatformWindow.PlaySystemBell();
+    public void PlaySystemBell() { _core.CheckThread("Window.PlaySystemBell"); PlatformWindow.PlaySystemBell(); }
     /// <summary>Runs f with rem size set to rem (GPUI: with_rem_size); null keeps the current size. Rem-based lengths in elements
     /// laid out inside f use it.</summary>
     public R WithRemSize<R>(float? rem, Func<R> f)
     {
+        _core.CheckThread("Window.WithRemSize");
         if (rem is not { } r) return f();
         float prev = RemSize; RemSize = r;
         try { return f(); } finally { RemSize = prev; }
     }
     /// <summary>Runs f with rem size set to rem (GPUI: with_rem_size).</summary>
-    public void WithRemSize(float? rem, Action f) => WithRemSize(rem, () => { f(); return 0; });
+    public void WithRemSize(float? rem, Action f) { _core.CheckThread("Window.WithRemSize"); WithRemSize(rem, () => { f(); return 0; }); }
     /// <summary>Rounds a logical length to the device pixel grid (GPUI: pixel_snap).</summary>
     public float PixelSnap(float value) => MathF.Round(value * _scale) / _scale;
     /// <summary>Rounds a point to the device pixel grid (GPUI: pixel_snap_point).</summary>
@@ -51,10 +52,14 @@ public sealed partial class Window
         return new Bounds(new Point(l, t), new Size(r - l, btm - t));
     }
     /// <summary>Changes how the window background shows through transparent pixels (GPUI: set_background_appearance).</summary>
-    public void SetBackgroundAppearance(WindowBackgroundAppearance appearance) => PlatformWindow.SetBackgroundAppearance(appearance);
+    public void SetBackgroundAppearance(WindowBackgroundAppearance appearance)
+    {
+        _core.CheckThread("Window.SetBackgroundAppearance");
+        PlatformWindow.SetBackgroundAppearance(appearance);
+    }
     /// <summary>Starts dragging the window with the current mouse-down (GPUI: start_window_move); for custom titlebars, call it
     /// from a mouse-down handler.</summary>
-    public void StartWindowMove() => PlatformWindow.StartWindowMove();
+    public void StartWindowMove() { _core.CheckThread("Window.StartWindowMove"); PlatformWindow.StartWindowMove(); }
     /// <summary>Marks the window's document as edited (macOS: dot in the close button; GPUI: set_window_edited).</summary>
     public void SetWindowEdited(bool edited) { _core.CheckThread("Window.SetWindowEdited"); PlatformWindow.SetEdited(edited); }
     /// <summary>Whether the window is marked edited.</summary>
@@ -93,24 +98,24 @@ public sealed partial class Window
     /// <summary>Whether this window owns the mouse (GPUI: is_window_hovered). On macOS this is IsActive, as upstream.</summary>
     public bool IsWindowHovered => IsActive;
     /// <summary>Sets the file this window represents, or null (GPUI: set_document_path; macOS: proxy icon and AXDocument).</summary>
-    public void SetDocumentPath(string? path) => PlatformWindow.SetDocumentPath(path);
+    public void SetDocumentPath(string? path) { _core.CheckThread("Window.SetDocumentPath"); PlatformWindow.SetDocumentPath(path); }
     /// <summary>The file this window represents, or null.</summary>
     public string? DocumentPath => PlatformWindow.DocumentPath;
     /// <summary>Performs the system titlebar double-click action for this window (GPUI: titlebar_double_click). For custom titlebars:
     /// call it from the titlebar's double-click handler.</summary>
-    public void TitlebarDoubleClick() => PlatformWindow.TitlebarDoubleClick(IsResizable, IsMinimizable);
+    public void TitlebarDoubleClick() { _core.CheckThread("Window.TitlebarDoubleClick"); PlatformWindow.TitlebarDoubleClick(IsResizable, IsMinimizable); }
     /// <summary>Moves the macOS window buttons to position, window px from the top-left (GPUI: set_traffic_light_position).</summary>
-    public void SetTrafficLightPosition(Point position) => PlatformWindow.SetTrafficLightPosition(position);
+    public void SetTrafficLightPosition(Point position) { _core.CheckThread("Window.SetTrafficLightPosition"); PlatformWindow.SetTrafficLightPosition(position); }
     /// <summary>Shows or hides the native titlebar and its buttons (GPUI: set_native_titlebar_visibility).</summary>
-    public void SetNativeTitlebarVisibility(bool visible) => PlatformWindow.SetNativeTitlebarVisible(visible);
+    public void SetNativeTitlebarVisibility(bool visible) { _core.CheckThread("Window.SetNativeTitlebarVisibility"); PlatformWindow.SetNativeTitlebarVisible(visible); }
     /// <summary>Window controls the platform supports (GPUI: window_controls).</summary>
     public WindowControls WindowControls() => PlatformWindow.WindowControls;
     /// <summary>The decorations the window has (GPUI: window_decorations). macOS: always Server.</summary>
     public Decorations WindowDecorations() => PlatformWindow.Decorations;
     /// <summary>Asks for server- or client-side decorations (GPUI: request_decorations; X11/Wayland, ignored on macOS).</summary>
-    public void RequestDecorations(WindowDecorations decorations) => PlatformWindow.RequestDecorations(decorations);
+    public void RequestDecorations(WindowDecorations decorations) { _core.CheckThread("Window.RequestDecorations"); PlatformWindow.RequestDecorations(decorations); }
     /// <summary>Asks the OS to draw attention to this window when it is not active (GPUI: request_attention).</summary>
-    public void RequestAttention() => PlatformWindow.RequestAttention();
+    public void RequestAttention() { _core.CheckThread("Window.RequestAttention"); PlatformWindow.RequestAttention(); }
     /// <summary>Whether the platform presents this window's frames (GPUI: visibility).</summary>
     public WindowVisibility Visibility => PlatformWindow.Visibility;
     /// <summary>Whether frames drawn for this window are shown (GPUI: is_visible). Not the shown/hidden state: a covered or minimized
@@ -119,7 +124,8 @@ public sealed partial class Window
     /// <summary>Calls f with the new visibility after it changed (GPUI: observe_window_visibility).</summary>
     public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
     {
-        if (IsClosed) return Subscription.Inactive;
+        _core.CheckThread("Window.ObserveWindowVisibility");
+        if (IsClosed) return _core.InactiveSubscription;
         if (!_visibilityWired)
         {
             _visibilityWired = true;
@@ -145,24 +151,25 @@ public sealed partial class Window
     /// <summary>Whether the native tab bar is shown (GPUI: tab_bar_visible).</summary>
     public bool TabBarVisible => PlatformWindow.TabBarVisible;
     /// <summary>Merges every window with the same tabbing identifier into this window's tabs (GPUI: merge_all_windows).</summary>
-    public void MergeAllWindows() => PlatformWindow.MergeAllWindows();
+    public void MergeAllWindows() { _core.CheckThread("Window.MergeAllWindows"); PlatformWindow.MergeAllWindows(); }
     /// <summary>Moves this window's tab into its own window (GPUI: move_tab_to_new_window).</summary>
-    public void MoveTabToNewWindow() => PlatformWindow.MoveTabToNewWindow();
+    public void MoveTabToNewWindow() { _core.CheckThread("Window.MoveTabToNewWindow"); PlatformWindow.MoveTabToNewWindow(); }
     /// <summary>Shows or hides the native tab overview (GPUI: toggle_window_tab_overview).</summary>
-    public void ToggleWindowTabOverview() => PlatformWindow.ToggleWindowTabOverview();
+    public void ToggleWindowTabOverview() { _core.CheckThread("Window.ToggleWindowTabOverview"); PlatformWindow.ToggleWindowTabOverview(); }
     /// <summary>Sets the native tabbing identifier, or null to turn automatic tabbing off (GPUI: set_tabbing_identifier).</summary>
-    public void SetTabbingIdentifier(string? identifier) => PlatformWindow.SetTabbingIdentifier(identifier);
+    public void SetTabbingIdentifier(string? identifier) { _core.CheckThread("Window.SetTabbingIdentifier"); PlatformWindow.SetTabbingIdentifier(identifier); }
     /// <summary>The window's native restorable state as an opaque blob, or null (GPUI: native_window_state).</summary>
     public byte[]? NativeWindowState() => PlatformWindow.NativeWindowState();
     /// <summary>Restores a blob from NativeWindowState (GPUI: restore_native_window_state).</summary>
-    public void RestoreNativeWindowState(ReadOnlySpan<byte> state) => PlatformWindow.RestoreNativeWindowState(state);
+    public void RestoreNativeWindowState(ReadOnlySpan<byte> state) { _core.CheckThread("Window.RestoreNativeWindowState"); PlatformWindow.RestoreNativeWindowState(state); }
     /// <summary>Calls f after the system performed a native tab action on this window: Window menu Move Tab to New Window, Merge All
     /// Windows, Show Next/Previous Tab, or Show/Hide Tab Bar (GPUI: the platform window's on_move_tab_to_new_window, on_merge_all_windows,
     /// on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar). Upstream feeds these into its app-wide SystemWindowTabController;
     /// Gpx reports them to the app (no tab controller yet). Lane M.</summary>
     public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
     {
-        if (IsClosed) return Subscription.Inactive;
+        _core.CheckThread("Window.ObserveSystemWindowTabActions");
+        if (IsClosed) return _core.InactiveSubscription;
         if (!_tabActionWired)
         {
             _tabActionWired = true;

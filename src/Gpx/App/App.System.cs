@@ -42,16 +42,21 @@ public partial class App
     /// <summary>Opens an absolute URL with the system handler (GPUI: open_url). Throws ArgumentException for a relative or malformed URL.</summary>
     public void OpenUrl(string url)
     {
+        Core.CheckThread(nameof(OpenUrl));
         if (!Uri.TryCreate(url, UriKind.Absolute, out _))
             throw new ArgumentException($"'{url}' is not an absolute URL. Fix: include the scheme, e.g. https://example.com or file:///path.", nameof(url));
         Core.Platform.OpenUrl(url);
     }
     /// <summary>Shows a file or directory in the file manager (GPUI: reveal_path).</summary>
-    public void RevealPath(string path) => Core.Platform.RevealPath(path);
+    public void RevealPath(string path) { Core.CheckThread(nameof(RevealPath)); Core.Platform.RevealPath(path); }
     /// <summary>Shows an open panel (GPUI: prompt_for_paths). Completes with null when cancelled; await it inside cx.Spawn.</summary>
-    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options) => Core.Platform.PromptForPaths(options);
+    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options) { Core.CheckThread(nameof(PromptForPaths)); return Core.Platform.PromptForPaths(options); }
     /// <summary>Shows a save panel (GPUI: prompt_for_new_path). Completes with null when cancelled.</summary>
-    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null) => Core.Platform.PromptForNewPath(directory, suggestedName);
+    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
+    {
+        Core.CheckThread(nameof(PromptForNewPath));
+        return Core.Platform.PromptForNewPath(directory, suggestedName);
+    }
     /// <summary>Current keyboard layout (GPUI: keyboard_layout).</summary>
     public KeyboardLayout KeyboardLayout => Core.Platform.KeyboardLayout;
     /// <summary>Calls f on the main thread after the keyboard layout changed (GPUI: on_keyboard_layout_change).</summary>
@@ -78,30 +83,30 @@ public partial class App
     // ---- clipboard (GPUI App::read_from_clipboard, write_to_clipboard, read_from_clipboard_async, read_from_primary, write_to_primary,
     // read_from_find_pasteboard, write_to_find_pasteboard; platform side: lane M2 / L1)
     /// <summary>The clipboard as a typed item (text with metadata, an image, or file paths), or null when empty (GPUI: read_from_clipboard).</summary>
-    public ClipboardItem? ReadFromClipboard() => Core.Platform.ReadFromClipboard();
+    public ClipboardItem? ReadFromClipboard() { Core.CheckThread(nameof(ReadFromClipboard)); return Core.Platform.ReadFromClipboard(); }
     /// <summary>Reads the clipboard, completing once the contents are available (GPUI: read_from_clipboard_async). Prefer it in code that
     /// can await: platforms whose clipboard is asynchronous or permission-gated fail the task with ClipboardReadException.</summary>
-    public Task<ClipboardItem?> ReadFromClipboardAsync() => Core.Platform.ReadFromClipboardAsync();
+    public Task<ClipboardItem?> ReadFromClipboardAsync() { Core.CheckThread(nameof(ReadFromClipboardAsync)); return Core.Platform.ReadFromClipboardAsync(); }
     /// <summary>Replaces the clipboard with item (GPUI: write_to_clipboard).</summary>
-    public void WriteToClipboard(ClipboardItem item) => Core.Platform.WriteToClipboard(item);
+    public void WriteToClipboard(ClipboardItem item) { Core.CheckThread(nameof(WriteToClipboard)); Core.Platform.WriteToClipboard(item); }
     /// <summary>The X11/Wayland PRIMARY selection (the text selected last, pasted with the middle button), or null (GPUI: read_from_primary).
     /// Linux only: upstream compiles it on Linux/FreeBSD only; Gpx has it everywhere and returns null where there is no primary
     /// selection (macOS, Windows).</summary>
-    public ClipboardItem? ReadFromPrimary() => Core.Platform.ReadFromPrimary();
+    public ClipboardItem? ReadFromPrimary() { Core.CheckThread(nameof(ReadFromPrimary)); return Core.Platform.ReadFromPrimary(); }
     /// <summary>Takes the PRIMARY selection with item (GPUI: write_to_primary). Linux only; ignored on other platforms.</summary>
-    public void WriteToPrimary(ClipboardItem item) => Core.Platform.WriteToPrimary(item);
+    public void WriteToPrimary(ClipboardItem item) { Core.CheckThread(nameof(WriteToPrimary)); Core.Platform.WriteToPrimary(item); }
     /// <summary>The PRIMARY selection as text, or null (see <see cref="ReadFromPrimary"/>).</summary>
-    public string? ReadPrimaryText() => Core.Platform.ReadPrimaryText();
+    public string? ReadPrimaryText() { Core.CheckThread(nameof(ReadPrimaryText)); return Core.Platform.ReadPrimaryText(); }
     /// <summary>Takes the PRIMARY selection with text (see <see cref="WriteToPrimary"/>).</summary>
-    public void WritePrimaryText(string text) => Core.Platform.WritePrimaryText(text);
+    public void WritePrimaryText(string text) { Core.CheckThread(nameof(WritePrimaryText)); Core.Platform.WritePrimaryText(text); }
     /// <summary>The macOS Find pasteboard, through which apps share the current search string, or null (GPUI: read_from_find_pasteboard;
     /// macOS only, null elsewhere).</summary>
-    public ClipboardItem? ReadFromFindPasteboard() => Core.Platform.ReadFromFindPasteboard();
+    public ClipboardItem? ReadFromFindPasteboard() { Core.CheckThread(nameof(ReadFromFindPasteboard)); return Core.Platform.ReadFromFindPasteboard(); }
     /// <summary>Writes the macOS Find pasteboard (GPUI: write_to_find_pasteboard; macOS only, ignored elsewhere).</summary>
-    public void WriteToFindPasteboard(ClipboardItem item) => Core.Platform.WriteToFindPasteboard(item);
+    public void WriteToFindPasteboard(ClipboardItem item) { Core.CheckThread(nameof(WriteToFindPasteboard)); Core.Platform.WriteToFindPasteboard(item); }
 
     /// <summary>Sets the Dock icon menu (GPUI: set_dock_menu). Choosing an item dispatches its action like an app menu item.</summary>
-    public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items) => Core.Platform.SetDockMenu(items);
+    public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items) { Core.CheckThread(nameof(SetDockMenu)); Core.Platform.SetDockMenu(items); }
 
     /// <summary>
     /// Whether a menu item for action should be enabled (GPUI: the app's menu-command validation): true when a listener for it exists
@@ -110,6 +115,7 @@ public partial class App
     /// </summary>
     public bool IsMenuActionAvailable(IAction action)
     {
+        Core.CheckThread(nameof(IsMenuActionAvailable));
         var w = ActiveWindow ?? (Windows.Count > 0 ? Windows[0] : null);
         return w is not null ? w.IsActionAvailable(action, this) : GlobalActionListeners(action.GetType()).Length > 0;
     }

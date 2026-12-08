@@ -66,9 +66,13 @@ public partial class App
     /// Draws every Window.Prompt with builder inside the window instead of a native dialog or the built-in prompt
     /// (GPUI: set_prompt_builder). Use <see cref="FallbackPrompt.Builder"/> to always get the built-in one.
     /// </summary>
-    public void SetPromptBuilder(PromptBuilder builder) => Core.PromptBuilder = builder ?? throw new ArgumentNullException(nameof(builder));
+    public void SetPromptBuilder(PromptBuilder builder)
+    {
+        Core.CheckThread(nameof(SetPromptBuilder));
+        Core.PromptBuilder = builder ?? throw new ArgumentNullException(nameof(builder));
+    }
     /// <summary>Back to native dialogs with the built-in in-window prompt as fallback (GPUI: reset_prompt_builder).</summary>
-    public void ResetPromptBuilder() => Core.PromptBuilder = null;
+    public void ResetPromptBuilder() { Core.CheckThread(nameof(ResetPromptBuilder)); Core.PromptBuilder = null; }
 }
 
 /// <summary>
@@ -167,6 +171,7 @@ public sealed partial class Window
     /// </summary>
     public Task<int> Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
     {
+        _core.CheckThread("Window.Prompt");
         ArgumentNullException.ThrowIfNull(message); ArgumentNullException.ThrowIfNull(answers);
         if (IsClosed) return Task.FromCanceled<int>(new CancellationToken(true));
         var builder = _core.PromptBuilder;
@@ -186,8 +191,11 @@ public sealed partial class Window
 
     /// <summary>Prompt with buttons given inline; strings become Other buttons:
     /// <c>window.Prompt(PromptLevel.Warning, "Discard changes?", null, PromptButton.Ok("Discard"), PromptButton.Cancel("Keep"))</c>.</summary>
-    public Task<int> Prompt(PromptLevel level, string message, string? detail, params PromptButton[] answers) =>
-        Prompt(level, message, detail, (IReadOnlyList<PromptButton>)answers);
+    public Task<int> Prompt(PromptLevel level, string message, string? detail, params PromptButton[] answers)
+    {
+        _core.CheckThread("Window.Prompt");
+        return Prompt(level, message, detail, (IReadOnlyList<PromptButton>)answers);
+    }
 
     internal void FinishPrompt(RenderablePrompt prompt, FocusHandle? previousFocus)
     {

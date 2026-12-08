@@ -51,7 +51,7 @@ public sealed partial class Window
     }
 
     /// <summary>Blurs and prevents any element from taking focus again.</summary>
-    public void DisableFocus() { Blur(); _focusEnabled = false; }
+    public void DisableFocus() { _core.CheckThread("Window.DisableFocus"); Blur(); _focusEnabled = false; }
 
     /// <summary>Moves focus to the next tab stop of the last rendered frame (tab-index order, then tree order; wraps).</summary>
     public void FocusNext()
@@ -90,27 +90,23 @@ public sealed partial class Window
     /// Dispose the returned subscription to stop.</summary>
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
     {
+        _core.CheckThread("Window.OnFocusIn");
         CheckApp(cx);
         CheckFocusOwner(handle);
         var l = new FocusListener { Handle = handle, In = true, OnIn = listener };
         _focusListeners.Add(l);
-        return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });
+        return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }
 
     /// <summary>Calls listener when the handle or a descendant loses focus (including when the window deactivates).</summary>
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
     {
+        _core.CheckThread("Window.OnFocusOut");
         CheckApp(cx);
         CheckFocusOwner(handle);
         var l = new FocusListener { Handle = handle, In = false, OnOut = listener };
         _focusListeners.Add(l);
-        return new FocusListenerSubscription(() => { l.Active = false; _focusListeners.Remove(l); });
-    }
-
-    sealed class FocusListenerSubscription(Action dispose) : IDisposable
-    {
-        Action? _dispose = dispose;
-        public void Dispose() { _dispose?.Invoke(); _dispose = null; }
+        return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }
 
     void FireFocusEvents(List<FocusHandle> prev, List<FocusHandle> cur, App cx)

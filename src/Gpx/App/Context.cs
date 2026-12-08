@@ -218,17 +218,19 @@ public static class ContextExtensions
 /// </summary>
 public sealed class Subscription : IDisposable
 {
+    readonly ThreadAffinity _affinity;
     readonly SubEntry? _entry;
     Action? _onDispose;
-    internal static Subscription Inactive => new((SubEntry?)null);
-    internal Subscription(SubEntry? entry) { _entry = entry; }
-    /// <summary>A subscription that runs onDispose when disposed.</summary>
-    public Subscription(Action onDispose) { _onDispose = onDispose; }
+    internal Subscription(ThreadAffinity affinity, SubEntry? entry) { _affinity = affinity; _entry = entry; }
+    internal Subscription(ThreadAffinity affinity, Action onDispose) { _affinity = affinity; _onDispose = onDispose; }
+    /// <summary>A subscription that runs onDispose when disposed on the thread that created it.</summary>
+    public Subscription(Action onDispose) : this(new ThreadAffinity(null), onDispose) { }
     /// <summary>True until disposed or until the subscriber or target is released.</summary>
     public bool IsActive => _entry?.Active ?? (Volatile.Read(ref _onDispose) is not null);
-    /// <summary>Stops the subscription.</summary>
+    /// <summary>Stops the subscription on its owning thread.</summary>
     public void Dispose()
     {
+        _affinity.Check("Subscription.Dispose");
         _entry?.Cancel();
         Interlocked.Exchange(ref _onDispose, null)?.Invoke();
     }

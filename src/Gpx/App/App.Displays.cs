@@ -48,6 +48,7 @@ public partial class App
     /// launches the application in the background. Throws ArgumentException for an empty path.</summary>
     public void OpenWithSystem(string path)
     {
+        Core.CheckThread(nameof(OpenWithSystem));
         if (string.IsNullOrEmpty(path)) throw new ArgumentException("OpenWithSystem needs a path. Fix: pass the file or directory to open.", nameof(path));
         Core.Platform.OpenWithSystem(path);
     }

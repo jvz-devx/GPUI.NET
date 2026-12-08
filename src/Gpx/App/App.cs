@@ -105,12 +105,14 @@ public partial class App
     /// <remarks>App-level tasks are cancelled when the app quits (pending continuations are dropped).</remarks>
     public Task Spawn(Func<App, Task> f)
     {
+        Core.CheckThread(nameof(Spawn));
         var app = Core.Root;
         return Core.SyncContext.Spawn(() => f(app), Core.AppScope);
     }
     /// <summary>Spawns async work returning a value; see <see cref="Spawn(Func{App, Task})"/>.</summary>
     public Task<R> Spawn<R>(Func<App, Task<R>> f)
     {
+        Core.CheckThread(nameof(Spawn));
         var app = Core.Root;
         return Core.SyncContext.Spawn(() => f(app), Core.AppScope);
     }
@@ -194,13 +196,13 @@ public partial class App
     /// <summary>Registers a callback run when the app quits (before entities are released).</summary>
     public void OnQuit(Action<App> f) { Core.CheckThread(nameof(OnQuit)); Core.QuitCallbacks.Add(f); }
     /// <summary>Brings the application to the front.</summary>
-    public void Activate(bool ignoringOtherApps) => Core.Platform.Activate(ignoringOtherApps);
+    public void Activate(bool ignoringOtherApps) { Core.CheckThread(nameof(Activate)); Core.Platform.Activate(ignoringOtherApps); }
     /// <summary>Hides the application.</summary>
-    public void Hide() => Core.Platform.Hide();
+    public void Hide() { Core.CheckThread(nameof(Hide)); Core.Platform.Hide(); }
     /// <summary>Sets the application menus.</summary>
-    public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Core.Platform.SetMenus(menus);
+    public void SetMenus(IReadOnlyList<PlatformMenu> menus) { Core.CheckThread(nameof(SetMenus)); Core.Platform.SetMenus(menus); }
     /// <summary>Reads text from the clipboard adapter of the platform.</summary>
-    public string? ReadClipboardText() => Core.Platform.ReadClipboardText();
+    public string? ReadClipboardText() { Core.CheckThread(nameof(ReadClipboardText)); return Core.Platform.ReadClipboardText(); }
     /// <summary>Writes text to the clipboard adapter of the platform.</summary>
-    public void WriteClipboardText(string text) => Core.Platform.WriteClipboardText(text);
+    public void WriteClipboardText(string text) { Core.CheckThread(nameof(WriteClipboardText)); Core.Platform.WriteClipboardText(text); }
 }

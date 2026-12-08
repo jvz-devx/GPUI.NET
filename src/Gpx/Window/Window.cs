@@ -152,20 +152,20 @@ public sealed partial class Window
     /// <summary>Whether the platform window is in fullscreen (GPUI: is_fullscreen).</summary>
     public bool IsFullscreen => PlatformWindow.IsFullscreen;
     /// <summary>Toggles fullscreen (GPUI: toggle_fullscreen). No-op on platforms without fullscreen support.</summary>
-    public void ToggleFullscreen() => PlatformWindow.ToggleFullscreen();
+    public void ToggleFullscreen() { _core.CheckThread("Window.ToggleFullscreen"); PlatformWindow.ToggleFullscreen(); }
     /// <summary>Whether the window is in simple (borderless) fullscreen, covering the whole screen including the menu bar (GPUI:
     /// is_simple_fullscreen). Always false on platforms other than macOS. Added by lane M5.</summary>
     public bool IsSimpleFullscreen => PlatformWindow.IsSimpleFullscreen;
     /// <summary>Toggles simple (borderless) fullscreen (GPUI: toggle_simple_fullscreen): the window covers its whole screen including the
     /// menu bar and the area around a notch, without moving to its own Space as <see cref="ToggleFullscreen"/> does. macOS only; applied
     /// on the next run-loop turn; ignored while the window is in native fullscreen. Added by lane M5.</summary>
-    public void ToggleSimpleFullscreen() => PlatformWindow.ToggleSimpleFullscreen();
+    public void ToggleSimpleFullscreen() { _core.CheckThread("Window.ToggleSimpleFullscreen"); PlatformWindow.ToggleSimpleFullscreen(); }
     /// <summary>Content size in logical px.</summary>
     public Size ViewportSize => _viewport;
     /// <summary>Device pixels per logical pixel.</summary>
     public float ScaleFactor => _scale;
     /// <summary>Size of 1 rem in logical px (default 16).</summary>
-    public float RemSize { get; set; } = 16;
+    public float RemSize { get; set { _core.CheckThread("Window.RemSize"); field = value; } } = 16;
     /// <summary>The app-wide text system.</summary>
     public TextSystem TextSystem => _core.TextSystem;
     /// <summary>True when the window is the key (active) window.</summary>
@@ -200,7 +200,7 @@ public sealed partial class Window
     /// <summary>Minimizes the window (GPUI: minimize_window).</summary>
     public void Minimize() { _core.CheckThread("Window.Minimize"); PlatformWindow.Minimize(); }
     /// <summary>Zooms (maximizes) the window (GPUI: zoom_window).</summary>
-    public void Zoom() => PlatformWindow.Zoom();
+    public void Zoom() { _core.CheckThread("Window.Zoom"); PlatformWindow.Zoom(); }
     /// <summary>Resizes the content area to contentSize logical px (GPUI: resize).</summary>
     public void Resize(Size contentSize) { _core.CheckThread("Window.Resize"); PlatformWindow.Resize(contentSize); }
     /// <summary>Whether the window is the active (key) window (GPUI: is_window_active).</summary>
@@ -598,12 +598,14 @@ public sealed partial class Window
     /// <summary>Requests a layout node with children (GPUI: window.request_layout).</summary>
     public LayoutId RequestLayout(Style style, IEnumerable<LayoutId> children, App cx)
     {
+        _core.CheckThread("Window.RequestLayout");
         CheckApp(cx);
         return _layout.RequestLayout(style, RemSize, children);
     }
     /// <summary>Requests a leaf node sized by measure (GPUI: window.request_measured_layout).</summary>
     public LayoutId RequestMeasuredLayout(Style style, App cx, MeasureFunc measure)
     {
+        _core.CheckThread("Window.RequestMeasuredLayout");
         CheckApp(cx);
         return _layout.RequestMeasuredLayout(style, RemSize, (k, a) => measure(k, a, this, cx));
     }
