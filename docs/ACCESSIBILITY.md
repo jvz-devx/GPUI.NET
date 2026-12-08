@@ -224,7 +224,7 @@ API fails inside the guard; that failure is what the throwing-provider test reli
 
 The Windows console AOT tests covered removed-node lifetimes, secure fields and provider failures.
 
-## Linux AT-SPI2 on X11
+## Linux AT-SPI2
 
 On C2, 16 fake-bus cases and one read-only accessibility-bus status check passed on Linux. Registry embedding was omitted because accessibility was disabled on that desktop. The later cache, editing and Unicode tests ran against a fake bus on macOS under JIT and Native AOT. These runs did not verify Orca or the later cases on Linux.
 
@@ -233,7 +233,8 @@ Upstream GPUI uses AccessKit's Unix adapter (accesskit_unix 0.22.1 and accesskit
 No AccessKit code was copied. Those crates were read for behaviour only.
 
 ### How it connects
-1. The bridge starts when the first window gets an accessibility adapter (`X11Window` → `LinuxPlatform.AttachAtspi`). It subscribes to
+1. Both `X11Window` and `WaylandWindow` attach to the same bridge when they get an accessibility adapter. The bridge starts with
+   the first window. It subscribes to
    `PropertiesChanged` of `org.a11y.Status` on the session bus, then reads `IsEnabled` and `ScreenReaderEnabled` from `org.a11y.Bus`.
 2. While both are false, nothing else happens. Tree collection (`IPlatformAccessibility.Active`) stays off, as on macOS and Windows,
    where collection starts only when an assistive client asks.
@@ -301,7 +302,6 @@ and closing windows sends a root `ChildrenChanged` and `Window:Create`/`Destroy`
 - **Password text:** both map secure inputs to role password text.
 
 ### Limits
-- X11 only: the bridge is attached in `X11Window`. Wayland windows are out of scope here.
 - Handlers run on the UI thread through the platform dispatcher. A slow frame delays assistive-technology replies.
 - Character and range extents come from the input handler only for the focused input, and only on the UI thread. Otherwise they fall back to the node's bounds, and `GetOffsetAtPoint` returns -1.
 - In a secure input, caret and selection offsets come from the input handler's UTF-16 offsets, clamped to the bullet count. They are

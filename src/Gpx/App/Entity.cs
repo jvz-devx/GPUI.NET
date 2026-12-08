@@ -1,5 +1,5 @@
 // Entities: app-owned state with handles (GPUI: Entity<T>, WeakEntity<T>, EntityId; gpui/src/app/entity_map.rs).
-// Deliberate .NET mapping (docs/PHASE1.md §2): entities are released deterministically (owner release, window close,
+// Deliberate .NET mapping: entities are released deterministically (owner release, window close,
 // app quit or explicit Release), never by the garbage collector.
 using System.ComponentModel;
 
