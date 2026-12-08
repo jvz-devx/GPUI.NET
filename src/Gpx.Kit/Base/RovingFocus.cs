@@ -1,4 +1,4 @@
-// Owner: agent K. Roving focus group: one tab stop for a group of items; arrow keys move focus between them
+// Roving focus group: one tab stop for a group of items; arrow keys move focus between them
 // (tab lists, toolbars, radio groups, segmented controls). Clean-room; behavior follows common desktop/ARIA practice.
 namespace Gpx.ComponentKit.Base;
 

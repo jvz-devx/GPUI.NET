@@ -1,4 +1,4 @@
-// Owner: agent K. Focus scope: trap Tab/Shift-Tab inside a region, focus something on mount, restore focus on unmount.
+// Focus scope: trap Tab/Shift-Tab inside a region, focus something on mount, restore focus on unmount.
 // Behavior reference: modal dialogs in GPUI Kit/shadcn (focus moves in on open, Tab cycles inside, focus returns to the trigger on
 // close). Clean-room implementation on C's public focus API.
 namespace Gpx.ComponentKit.Base;

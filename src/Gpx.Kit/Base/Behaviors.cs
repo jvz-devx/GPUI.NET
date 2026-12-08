@@ -1,4 +1,4 @@
-// Owner: agent K. Unstyled behavior primitives: pressable, toggle, collapsible, list navigation with typeahead.
+// Unstyled behavior primitives: pressable, toggle, collapsible, list navigation with typeahead.
 namespace Gpx.ComponentKit.Base;
 
 /// <summary>Behavior extensions for any <see cref="Div"/>: they add ids, focus and listeners, never visual style.</summary>
