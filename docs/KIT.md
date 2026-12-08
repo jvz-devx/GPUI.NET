@@ -50,6 +50,7 @@ Lg, Xl, Full), `Typography` (font families, Xs to Xl, weights) and `Spacing`. Th
 (`KitTheme.FromTheme`), so the app theme and the Kit theme stay in step.
 
 ```csharp
+using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Styling;
 

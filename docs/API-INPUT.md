@@ -7,6 +7,7 @@ Use the following imports for the examples. The testing blocks use `TestAppConte
 `Assert` from the repository's `tests/Gpx.TestKit` runner.
 
 ```csharp
+using System.Collections.Generic;
 using System.IO;
 using Gpx;
 using Gpx.Components;
@@ -57,7 +58,7 @@ sealed record SaveAction : IAction;
 ```csharp
 app.ActionRegistry.Register(new SaveAction());                    // name for keymap JSON (default: type name)
 app.BindKeys(new KeyBinding("cmd-s", new SaveAction(), "Editor")); // context predicate: "Editor", "a && !b", "Workspace > Editor"
-Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w, app) => Save());
+Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w, context) => Save());
 window.DispatchAction(new SaveAction(), app);                      // from code or menus
 ```
 
