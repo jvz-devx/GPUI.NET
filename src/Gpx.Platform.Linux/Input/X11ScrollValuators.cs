@@ -1,4 +1,4 @@
-// XInput 2.1 smooth-scroll valuator tracking (agent L2). Behavior mirrors gpui_linux x11/client.rs (scroll axes per slave pointer
+// XInput 2.1 smooth-scroll valuator tracking. Behavior mirrors gpui_linux x11/client.rs (scroll axes per slave pointer
 // from XIQueryDevice scroll classes; delta = (previous - current) / increment; the first value after a reset only sets the base;
 // reset on enter/leave and on device changes) — not its code. Upstream reports these as fractional LINE deltas (ScrollDelta::Lines),
 // not pixels, and so does Gpx (ScrollDelta.Precise = false; X11 scroll valuators carry no pixel meaning). Pure logic: unit-tested on

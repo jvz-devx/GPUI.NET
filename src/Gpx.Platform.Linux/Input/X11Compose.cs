@@ -1,4 +1,4 @@
-// Lane L6 (IME5, Linux): dead keys and compose sequences without an input method, as upstream gpui_linux does on X11 with an
+// Dead keys and compose sequences without an input method, as upstream gpui_linux does on X11 with an
 // xkbcommon compose state (x11/client.rs KeyPress/FocusOut/XinputButtonPress handling, platform.rs get_xkb_compose_state and
 // keystroke_underlying_dead_key @7c643f45). Behaviour only, not its code:
 // - one compose state per display connection, built from the Compose table of LC_CTYPE, else the "C" locale (xkbcommon also honours
