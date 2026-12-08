@@ -53,6 +53,7 @@ public sealed partial class Window
     bool _paintDirty;
     bool _forceFramePending;
     bool _frameRetryQueued;
+    bool _inputFramePending;
     bool _openAccepted;
     AnyElement? _lastRoot;
     int _layoutNodeMark;
@@ -421,14 +422,18 @@ public sealed partial class Window
         if (IsClosed) return;
         bool force = options.ForceRender || _forceFramePending;
         // Idle ticks neither take a frame slot nor arm a retry: only frames with work are limited (GPUI: has_frame_demand).
-        if (!force && !IsDirty) return;
+        if (!force && !IsDirty)
+        {
+            if (_inputFramePending) _inputFramePending = false;
+            return;
+        }
         if (FrameBlocked)
         {
             _forceFramePending = force;
             QueueFrameRetry();
             return;
         }
-        _frameRetryQueued = false;
+        _inputFramePending = false;
         if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
         // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
         if (DeferFrameForThrottle(mandatory: force)) return;
@@ -441,6 +446,7 @@ public sealed partial class Window
 
     void QueueFrameRetry()
     {
+        if (_inputWalks != 0) _inputFramePending = true;
         if (_frameRetryQueued) return;
         _frameRetryQueued = true;
         if (_core.UpdateDepth != 0) _core.Defer(_ => RequestDeferredFrame());
@@ -449,6 +455,7 @@ public sealed partial class Window
     void RequestDeferredFrame()
     {
         if (!_frameRetryQueued || _inputWalks != 0) return;
+        _frameRetryQueued = false;
         if (!IsClosed) PlatformWindow.RequestFrame();
     }
 

@@ -43,7 +43,7 @@ public sealed partial class Window
             _inputRate.RecordInput(_core.Platform.Dispatcher.Now);
             RetryDeferredFrameNow();
         }
-        if (_frameRetryQueued && !FrameBlocked) OnPlatformRequestFrame(default);
+        if (_inputFramePending && !FrameBlocked) OnPlatformRequestFrame(default);
         return r;
     }
 
