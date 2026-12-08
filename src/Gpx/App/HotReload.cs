@@ -55,7 +55,7 @@ public static class HotReload
     /// redraws every window.</summary>
     public static void UpdateApplication(Type[]? updatedTypes)
     {
-        // Trace line for the dev-loop benchmark (coord/issues/E-trace-format.md): stderr, one line, same clock as Stopwatch.
+        // Trace line for the dev-loop benchmark: stderr, one line, same clock as Stopwatch.
         try
         {
             var types = updatedTypes is null ? "" : string.Join(",", updatedTypes.Select(t => "\"" + (t.FullName ?? t.Name).Replace("\"", "") + "\""));
