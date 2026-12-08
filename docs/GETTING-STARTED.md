@@ -153,7 +153,7 @@ public sealed class Counter : IRender<Counter>                  // a view: state
     public Counter(Window window, Context<Counter> cx)
     {
         _focus = cx.FocusHandle();
-        window.Focus(_focus);                                   // key bindings for "Counter" need focus inside this view
+        window.Focus(_focus);                                   // give the view initial keyboard focus
     }
 
     public IIntoElement Render(Window window, Context<Counter> cx) =>

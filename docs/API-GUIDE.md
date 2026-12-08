@@ -164,7 +164,7 @@ Ui.Div().Id("counter").KeyContext("Counter").TrackFocus(_focus)
     .OnAction(cx.Listener<Increment>((self, _, _, cx) => self.Add(+1, cx)));
 ```
 
-- A binding applies only while focus is inside an element with that key context.
+- Key dispatch starts at the focused element, or at the root when nothing is focused. A key context on the root applies in either case.
 - Tab order follows the element tree. Tab and shift-tab move to the next/previous `TabStop(true)` handle when no binding handles them.
 - Clicking a focusable control (for example a `Button`) focuses it. If Enter or Space should still reach your text field
   after a button click, focus the field again in the click handler (ActionsTodo does this after "Add").
@@ -181,15 +181,15 @@ The full list and what is missing is in [STYLING.md](STYLING.md); the gallery is
 ## Lists
 
 ```csharp
-// GPUI: uniform_list("rows", count, cx.processor(|this, range, _w, _cx| range.map(|ix| ...).collect()))
-Ui.UniformList("rows", 10_000, (range, w, app) => range.Select(ix => (IIntoElement)Row(ix)))
-    .TrackScroll(_scroll)          // UniformListScrollHandle: ScrollToItem, VisibleRange
+var scroll = new UniformListScrollHandle();
+var rows = Ui.UniformList("rows", 10_000, (range, window, app) => range.Select(index =>
+    (IIntoElement)Ui.Div().Id(("row", index)).WFull().H(Length.Px(26)).Child(index.ToString())))
+    .TrackScroll(scroll)
     .Flex1().WFull();
-
-Ui.Div().Id(("row", ix)).WFull().H(Length.Px(26)) ...   // give rows .WFull(), or they shrink to their content
+var content = Ui.Div().Flex().Flex1().MinH0().Child(rows);
 ```
 
-Only the visible rows are built each frame. Every row must have the same height.
+Keep `scroll` in view state to call `ScrollToItem` or read `VisibleRange`. Every row must have the same height. A flex parent with a constrained height needs `.MinH0()` to let the list shrink and scroll. A definite height on the parent also works.
 
 ## Custom elements
 
@@ -251,7 +251,7 @@ dotnet new console -n CounterActionCheck --no-restore
 dotnet add CounterActionCheck reference "$GPX_SOURCE/src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj"
 ```
 
-Save the C# view from [Entities and views](#entities-and-views) as `CounterActionCheck/Counter.cs`. Replace `CounterActionCheck/Program.cs` with this headless test. Tab focuses the view so the `Counter` key context receives both Up presses.
+Save the C# view from [Entities and views](#entities-and-views) as `CounterActionCheck/Counter.cs`. Replace `CounterActionCheck/Program.cs` with this headless test. No Tab is needed because the `Counter` key context is on the root.
 
 ```csharp
 using Gpx;
@@ -261,11 +261,11 @@ using var cx = TestAppContext.New(new Size(360, 240));
 cx.Update(app => app.BindKeys(new KeyBinding("up", new Increment(), "Counter")));
 var window = cx.OpenWindow((_, app) => app.New(() => new Counter()));
 cx.Draw();
-cx.SimulateKeystrokes("tab up up");
+cx.SimulateKeystrokes("up up");
 int count = window.Read(cx.App).Count;
 if (count != 2)
     throw new InvalidOperationException($"Expected two increments, got {count}.");
-Console.WriteLine("PASS: pressing Up twice after Tab changed the count to 2");
+Console.WriteLine("PASS: pressing Up twice changed the count to 2");
 ```
 
 ```sh
@@ -299,11 +299,11 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
 3. **`cx.New<T>(...)` needs the type argument** when the lambda takes the context.
 4. **Clicking a button moves focus to it** (as in GPUI). Refocus your text field if you want keys to keep going there.
 5. **Tab order is tree order.** Put controls in the tree in the order Tab should visit them.
-6. **uniform_list rows need `.WFull()`** to fill the list width.
+6. **Give list rows `.WFull()`** to fill the list width. Use `.MinH0()` on a constrained flex parent so the list can scroll instead of growing to fit its rows.
 7. **A key that closes its own window**: in self-tests, send only the key-down (`SimulateKey(k, down: true)`); the key-up has no window left.
 8. **A string is an element only as a child.** `Render(..) => "hi"` does not compile (CS0029: cannot convert string to IIntoElement).
    Write `Ui.Div().Child("hi")`.
-9. **When the focused element disappears, app shortcuts stop.** Keys then start at the window root, outside your key context.
+9. **When the focused element disappears, dispatch starts at the root.** A key context on the vanished element no longer applies.
    Before hiding a panel that may hold focus, check `panelFocus.ContainsFocused(window)` and focus the view instead (Workbench does this for cmd-b).
 10. **Your own key handlers can run several times before the next render.** A handler that uses rows or a selection captured at render
    time acts on stale data (Kit.Tree had this bug until 01:48). Look the data up inside the handler (pitfall 2).
