@@ -1,0 +1,50 @@
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+static class R6FrameCacheTests
+{
+    sealed class LayoutProbe(Action requested, Rgba color) : Element<bool, bool>
+    {
+        public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
+        {
+            requested();
+            return (window.RequestLayout(new Style { Width = 20, Height = 20 }, [], cx), true);
+        }
+
+        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) => true;
+
+        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App cx)
+            => window.PaintQuad(Ui.Fill(bounds, color));
+    }
+
+    public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
+    {
+        tests.Test("scroll inside cached view keeps layout until its entity is notified", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var scroll = new ScrollHandle();
+            int requests = 0;
+            var color = Rgba.White;
+            var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(60).Id("scroll").OverflowYScroll().TrackScroll(scroll)
+                .Child(Ui.Div().Size(150).Relative().Child(Ui.Div().Absolute().Top(20).Child(new LayoutProbe(() => requests++, color))))));
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => pane.ToAnyView().Cached(s => s.Size(60)))).Window;
+            Bounds BoundsFor(Rgba target) => cx.Scene()!.Quads.AsSpan().ToArray().Single(quad => quad.Background.Color0 == target).Bounds;
+            var old = BoundsFor(color);
+            int replays = window.CachedViewReplays;
+            cx.Update(_ => scroll.Offset = new Point(0, -5));
+            cx.RunUntilParked();
+            Assert.Equal(1, requests, "layout is not requested when paint replay misses on scroll");
+            Assert.Equal(replays, window.CachedViewReplays);
+            Assert.Equal(old.Top - 5, BoundsFor(color).Top);
+
+            color = Rgba.Black;
+            pane.Notify(cx.App);
+            cx.RunUntilParked();
+            Assert.Equal(2, requests, "notify invalidates the kept layout");
+            Assert.Equal(2, cx.Read(pane).Renders);
+            Assert.Equal(old.Top - 5, BoundsFor(color).Top);
+        });
+    });
+}

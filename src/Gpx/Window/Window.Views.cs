@@ -9,6 +9,7 @@ public sealed partial class Window
     ulong _viewFrame;
     bool _refreshAll = true, _frameRefreshing = true;
     bool _trackingFrame, _retirementWake, _measuredEntity, _nextMeasuredEntity;
+    internal bool IsPaintOnlyViewFrame { get; private set; }
     ulong _trackedReads;
     HashSet<EntityId> _rootLayoutEntities = new(), _nextRootLayoutEntities = new();
     AccessScope _accessScope;
@@ -26,6 +27,7 @@ public sealed partial class Window
         public List<AccessCapture>? Children;
         List<ElementPath>? _paths;
         Dictionary<PaintInput, ulong>? _paintInputs;
+        public LayoutEngine.RetainedLayout? Layout;
         ulong _checkedFrame, _checkedRevision;
         bool _valid;
 
@@ -63,6 +65,7 @@ public sealed partial class Window
 
         public void Retain(Window window)
         {
+            if (Layout is { } layout) window._layout.Retain(layout);
             if (_paths is { } paths)
                 foreach (var path in paths) window.RetainElementPath(path);
             if (Reads is { } reads)
@@ -88,6 +91,7 @@ public sealed partial class Window
 
     void ViewsBeginFrame(bool paintOnly)
     {
+        IsPaintOnlyViewFrame = paintOnly;
         _viewFrame++;
         _frameRefreshing = !paintOnly && _refreshAll;
         _trackingFrame = true;
@@ -217,6 +221,16 @@ public sealed partial class Window
 
     internal static void TrackPaintInput(PaintInput input) => t_paintInputCapture?.TrackPaintInput(input);
 
+    internal LayoutEngine.RetainedLayout LayoutCachedSubtree(AnyElement element, Size size, App cx)
+    {
+        var layout = new LayoutEngine { BlockTopReuse = true };
+        using var scope = _layout.RequestInto(layout);
+        element.LayoutAsRoot(AvailableSize.Definite(size), this, cx);
+        var retained = layout.CaptureLayout();
+        _layout.Retain(retained);
+        return retained;
+    }
+
     internal void RetainAccess(AccessCapture capture)
     {
         AttachAccess(capture);
@@ -233,7 +247,8 @@ public sealed partial class Window
 /// Window.Refresh(). Otherwise, on a cache hit, the subtree is replayed (Window.CachedViewReplay): the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
 /// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint, inspector
-/// on, deferred draws or surfaces in the subtree) the kept element tree is laid out and painted again instead.
+/// on, deferred draws or surfaces in the subtree) the kept element tree is prepainted and painted again. Paint-only
+/// frames keep the previous layout unless its inputs changed.
 /// </summary>
 internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement style) : Element<bool, AnyElement?> where T : class
 {
@@ -248,10 +263,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         /// <summary>The kept element tree.</summary>
         public AnyElement? Element;
         public required Window.AccessCapture RenderAccess;
+        public Window.AccessCapture LayoutAccess = new();
         public Window.AccessCapture PrepaintAccess = new();
         public Window.AccessCapture PaintAccess = new();
         /// <summary>Shaped text lines the subtree used (kept in the line cache while replaying).</summary>
-        public TextSystem.LineCapture? RenderLines, TextLines, PaintLines;
+        public TextSystem.LineCapture? RenderLines, LayoutLines, PrepaintLines, TextLines, PaintLines;
         /// <summary>What the subtree registered the last time it was prepainted / painted.</summary>
         public PrepaintRecord? Prepaint;
         public PaintRecord? Paint;
@@ -294,18 +310,20 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 if (w.IsViewCacheValid && st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
                     && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
                     && st.RenderAccess.IsValid(w) && st.RenderAccess.PaintInputsAreCurrent()
-                    && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
+                    && st.LayoutAccess.IsValid(w) && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
                 {
                     w.CountCachedView(hit: true);
                     w.RetainAccess(st.RenderAccess);
                     cx.Core.TextSystem.RetainLines(st.RenderLines);
                     _state = st;
-                    if (w.CanReplayCachedViews && st.Scale == w.ScaleFactor && st.Rem == w.RemSize
+                    bool reuseLayout = st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.LayoutAccess.PaintInputsAreCurrent();
+                    if (w.CanReplayCachedViews && reuseLayout
                         && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
                         && w.CanReplayPrepaint(pre) && w.CanReplayRecord(paintRec)
                         && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
                     {
                         // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint).
+                        w.RetainAccess(st.LayoutAccess);
                         w.RetainAccess(st.PrepaintAccess);
                         cx.Core.TextSystem.RetainLines(st.TextLines);
                         w.ReplayPrepaint(pre);
@@ -314,7 +332,12 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     }
                     var fresh = NewState(st.RenderAccess);
                     fresh.RenderLines = st.RenderLines;
-                    fresh.TextLines = st.TextLines;
+                    if (reuseLayout && w.IsPaintOnlyViewFrame)
+                    {
+                        fresh.LayoutAccess = st.LayoutAccess;
+                        fresh.LayoutLines = st.LayoutLines;
+                    }
+                    fresh.PrepaintLines = st.PrepaintLines;
                     fresh.PaintLines = st.PaintLines;
                     PrepaintSubtree(fresh, kept, bounds, w, cx);
                     _state = fresh;
@@ -354,20 +377,44 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     // Lays out and prepaints the kept subtree, recording what it registers (for replay on later hits).
     static void PrepaintSubtree(CacheState st, AnyElement element, Bounds bounds, Window w, App cx)
     {
+        var text = cx.Core.TextSystem;
+        var outer = text.BeginLineCapture();
+        try { LayoutAndPrepaint(st, element, bounds, w, cx); }
+        finally { st.TextLines = text.EndLineCapture(outer); }
+    }
+
+    static void LayoutAndPrepaint(CacheState st, AnyElement element, Bounds bounds, Window w, App cx)
+    {
+        if (st.LayoutAccess.Layout is not null)
+        {
+            w.RetainAccess(st.LayoutAccess);
+            cx.Core.TextSystem.RetainLines(st.LayoutLines);
+        }
+        else
+        {
+            w.AttachAccess(st.LayoutAccess);
+            var layoutAccess = w.SetAccessScope(new(st.LayoutAccess, st.PaintAccess));
+            var layoutLines = cx.Core.TextSystem.BeginLineCapture();
+            try { st.LayoutAccess.Layout = w.LayoutCachedSubtree(element, bounds.Size, cx); }
+            finally
+            {
+                st.LayoutLines = cx.Core.TextSystem.EndLineCapture(layoutLines);
+                w.SetAccessScope(layoutAccess);
+            }
+        }
         w.AttachAccess(st.PrepaintAccess);
         var access = w.SetAccessScope(new(st.PrepaintAccess, st.PaintAccess));
         var lines = cx.Core.TextSystem.BeginLineCapture();
         var mark = w.MarkPrepaint();
         try
         {
-            element.LayoutAsRoot(AvailableSize.Definite(bounds.Size), w, cx);
             element.PrepaintAt(bounds.Origin, w, cx);
             st.Prepaint = w.CapturePrepaint(mark);
         }
         finally
         {
             w.EndPrepaintCapture(mark);
-            st.TextLines = cx.Core.TextSystem.EndLineCapture(lines, st.TextLines);
+            st.PrepaintLines = cx.Core.TextSystem.EndLineCapture(lines, st.PrepaintLines);
             w.SetAccessScope(access);
         }
     }

@@ -63,9 +63,39 @@ internal sealed partial class LayoutEngine
     readonly List<Node> _nodes = new();
     readonly Func<LayoutId, int> _activeIndex;
     readonly Stack<FlexScratch> _flexScratch = new();
+    Dictionary<long, RetainedLayout>? _retainedLayouts;
+    LayoutEngine? _requestTarget;
     int _count;
 
     public LayoutEngine() => _activeIndex = ActiveIndex;
+
+    internal sealed record RetainedLayout(long Origin, Bounds[] Bounds, Style[] Styles);
+
+    internal RetainedLayout CaptureLayout()
+    {
+        var bounds = new Bounds[_count];
+        var styles = new Style[_count];
+        for (int index = 0; index < _count; index++)
+        {
+            bounds[index] = _nodes[index].Abs;
+            styles[index] = _nodes[index].Style;
+        }
+        return new(_origin, bounds, styles);
+    }
+
+    internal void Retain(RetainedLayout layout) => (_retainedLayouts ??= new()).TryAdd(layout.Origin, layout);
+
+    internal LayoutRequestScope RequestInto(LayoutEngine target)
+    {
+        var scope = new LayoutRequestScope(this, _requestTarget);
+        _requestTarget = target;
+        return scope;
+    }
+
+    internal readonly ref struct LayoutRequestScope(LayoutEngine owner, LayoutEngine? previous)
+    {
+        public void Dispose() => owner._requestTarget = previous;
+    }
 
     sealed class FlexScratch
     {
@@ -107,6 +137,7 @@ internal sealed partial class LayoutEngine
 
     public void Clear()
     {
+        _retainedLayouts?.Clear();
         if (_computes == 0 && _count != 0)
         {
             DiscardNodes(0, Math.Max(_count, _lastCount));
@@ -118,10 +149,14 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>The style a node was requested with (inspector), or null for a foreign or out-of-range ID.</summary>
-    public Style? StyleOf(LayoutId id) => HasLocalOrigin(id) && (uint)id.Value < (uint)_count ? _nodes[id.Value].Style : null;
+    public Style? StyleOf(LayoutId id) => HasLocalOrigin(id)
+        ? (uint)id.Value < (uint)_count ? _nodes[id.Value].Style : null
+        : _retainedLayouts?.TryGetValue(id.Origin, out var layout) == true && (uint)id.Value < (uint)layout.Styles.Length
+            ? layout.Styles[id.Value] : null;
     /// <summary>Paint-only frames: drops nodes allocated after the layout phase; computes in this frame never reuse or record.</summary>
     public void Truncate(int count)
     {
+        _retainedLayouts?.Clear();
         DiscardNodes(count, _count);
         _count = Math.Min(_count, count);
         if (_lastCount > _count) _lastCount = -1;
@@ -144,6 +179,7 @@ internal sealed partial class LayoutEngine
 
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
+        if (_requestTarget is { } target) return target.RequestLayout(style, rem, children);
         var kids = children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray();
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
@@ -155,6 +191,7 @@ internal sealed partial class LayoutEngine
 
     public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null)
     {
+        if (_requestTarget is { } target) return target.RequestMeasuredLayout(style, rem, measure, reuseKey);
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true)) _changed = true;
@@ -165,6 +202,11 @@ internal sealed partial class LayoutEngine
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
     {
+        if (_requestTarget is { } target)
+        {
+            target.ComputeLayout(root, available, scale);
+            return;
+        }
         var node = ActiveNode(root);
         bool first = _computes == 0;
         if (TryReuse(root, available, scale, out bool isTop)) return;
@@ -190,7 +232,14 @@ internal sealed partial class LayoutEngine
     /// Reads bounds for an active node. A <see cref="LayoutId"/> is local to the window and layout pass that created it.
     /// Origin checks cannot distinguish two passes of the same window that assigned the same index.
     /// </summary>
-    public Bounds LayoutBounds(LayoutId id) => ActiveNode(id).Abs;
+    public Bounds LayoutBounds(LayoutId id)
+    {
+        if (HasLocalOrigin(id)) return ActiveNode(id).Abs;
+        if (_requestTarget is { } target && target.HasLocalOrigin(id)) return target.ActiveNode(id).Abs;
+        if (_retainedLayouts?.TryGetValue(id.Origin, out var layout) == true && (uint)id.Value < (uint)layout.Bounds.Length)
+            return layout.Bounds[id.Value];
+        return ActiveNode(id).Abs;
+    }
 
     bool HasLocalOrigin(LayoutId id) => id.Origin == 0 || id.Origin == _origin;
 
