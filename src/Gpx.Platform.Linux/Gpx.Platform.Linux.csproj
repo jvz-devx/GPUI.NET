@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Linux.Tests" />
+    <InternalsVisibleTo Include="BusFixture" />
   </ItemGroup>
 </Project>

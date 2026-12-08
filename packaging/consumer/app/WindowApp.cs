@@ -3,6 +3,7 @@ using Gpx.ComponentKit;
 using Gpx.Renderer.Wgpu;
 #if GPX_MAC
 using Gpx.Platform.Mac;
+using Gpx.Platform.Mac.Testing;
 #elif GPX_WINDOWS
 using Gpx.Platform.Windows;
 #elif GPX_LINUX

@@ -13,4 +13,5 @@
   </Folder>
   <Project Path="../../src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
   <Project Path="../../packaging/api-tool/GpxApiTool.csproj" />
+  <Project Path="../../tests/Gpx.Linux.Tests/BusFixture/BusFixture.csproj" />
 </Solution>
