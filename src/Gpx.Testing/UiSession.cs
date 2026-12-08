@@ -26,12 +26,13 @@ public sealed partial class UiSession : IDisposable
     readonly HashSet<string> _secureIds = [];
     readonly List<(int Start, int End)> _secureRanges = [];
     readonly List<string> _notRecorded = [];
+    readonly UiDriver _driver;
     readonly IDisposable? _owned;
     InputRecorder? _recorder;
     Size _recordingSize;
     long _frames;
     int _retryFrames;
-    bool _passed, _failed, _artifactsWritten, _disposed, _secureTextEntered;
+    bool _passed, _failed, _artifactsWritten, _disposing, _disposed, _secureTextEntered;
     string? _lastArtifacts;
 
     /// <summary>Creates a session over a driver. It turns on accessibility tree collection for the window, draws a frame and
@@ -40,7 +41,7 @@ public sealed partial class UiSession : IDisposable
 
     UiSession(UiDriver driver, UiTestOptions? options, IDisposable? owned)
     {
-        Driver = driver ?? throw new ArgumentNullException(nameof(driver));
+        _driver = driver ?? throw new ArgumentNullException(nameof(driver));
         Options = options ?? new UiTestOptions();
         _owned = owned;
         if (Options.TimeoutFrames < 1) throw new ArgumentOutOfRangeException(nameof(options), "TimeoutFrames must be at least 1");
@@ -76,11 +77,11 @@ public sealed partial class UiSession : IDisposable
     }
 
     /// <summary>The driver (headless or real window).</summary>
-    public UiDriver Driver { get; }
+    public UiDriver Driver { get { ThrowIfDisposed(); return _driver; } }
     /// <summary>The options.</summary>
     public UiTestOptions Options { get; }
     /// <summary>Headless or real window. Also written to every artifact's metadata.</summary>
-    public UiTestMode Mode => Driver.Mode;
+    public UiTestMode Mode => _driver.Mode;
     /// <summary>The window under test.</summary>
     public Window Window => Driver.Window;
     /// <summary>The app.</summary>
@@ -108,6 +109,7 @@ public sealed partial class UiSession : IDisposable
     /// <summary>Throws <see cref="ModeBoundaryException"/> unless the session runs in mode (use at the top of mode-specific tests).</summary>
     public void Require(UiTestMode mode, string why)
     {
+        ThrowIfDisposed();
         if (Mode != mode) throw new ModeBoundaryException($"this step needs {mode} mode ({why}); the session runs in {Mode} mode");
     }
 
@@ -134,6 +136,7 @@ public sealed partial class UiSession : IDisposable
     /// <exception cref="ArgumentException">The locator belongs to a different <see cref="UiSession"/>.</exception>
     public LocatorAssertions Expect(Locator locator)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(locator);
         CheckLocator(locator, nameof(locator), nameof(Expect));
         return new(locator, negate: false);
@@ -167,7 +170,7 @@ public sealed partial class UiSession : IDisposable
             }
         }
         finally { diag.Enabled = was; }
-        return new UiFrame(w.AccessibilityTree, w.ViewportSize, w.FocusedElementId, clips, w.AccessibilityWarnings.ToArray(), _frames, IsSecure);
+        return new UiFrame(w.AccessibilityTree, w.ViewportSize, w.FocusedElementId, clips, w.AccessibilityWarnings.ToArray(), _frames, IsSecureCore);
     }
 
     /// <summary>The current semantic tree as indented text (secure values redacted). Same format as the artifact semantic-tree.txt.</summary>
@@ -226,6 +229,7 @@ public sealed partial class UiSession : IDisposable
     /// its value is redacted in tree snapshots, and no render capture is written once it holds text.</summary>
     public void MarkSecure(Locator locator)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(locator);
         CheckLocator(locator, nameof(locator), nameof(MarkSecure));
         _secureIds.Add(locator.Element().Id);
@@ -236,6 +240,12 @@ public sealed partial class UiSession : IDisposable
     /// then <see cref="MarkSecure"/> and <see cref="UiTestOptions.IsSecure"/>; and as a fallback for fields that do not set the flag, a
     /// TextInput/ComboBox whose label, placeholder, description or test id mentions password, passcode, secret, token, PIN, API key or OTP.</summary>
     public bool IsSecure(AccessibilityNode node)
+    {
+        ThrowIfDisposed();
+        return IsSecureCore(node);
+    }
+
+    bool IsSecureCore(AccessibilityNode node)
     {
         if (node.IsSecure) return true;
         if (_secureIds.Contains(node.Id)) return true;
@@ -284,6 +294,7 @@ public sealed partial class UiSession : IDisposable
     /// <see cref="UiTestOptions.RecordInput"/> is off.</summary>
     public InputRecording? Recording()
     {
+        ThrowIfDisposed();
         if (_recorder is null) return null;
         var events = new List<RecordedEvent>(_recorder.Events.Count);
         for (int i = 0; i < _recorder.Events.Count; i++)
@@ -382,8 +393,8 @@ public sealed partial class UiSession : IDisposable
     /// <summary>Stops recording; with policy Always (and a passing run) writes artifacts; disposes an owned TestAppContext.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (_disposed || _disposing) return;
+        _disposing = true;
         try
         {
             if (Options.Artifacts == ArtifactPolicy.Always && !_artifactsWritten && !_failed && Options.ArtifactsDirectory is not null)
@@ -391,11 +402,20 @@ public sealed partial class UiSession : IDisposable
         }
         finally
         {
-            if (_recorder is not null && ReferenceEquals(Window.Recorder, _recorder)) Window.StopRecording();
-            _recorder = null;
-            _owned?.Dispose();
+            _disposed = true;
+            try
+            {
+                if (_recorder is not null && ReferenceEquals(_driver.Window.Recorder, _recorder)) _driver.Window.StopRecording();
+            }
+            finally
+            {
+                _recorder = null;
+                _owned?.Dispose();
+            }
         }
     }
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     internal bool Passed => _passed;
     internal void MarkArtifactsWritten(string dir) { _artifactsWritten = true; _lastArtifacts = dir; }

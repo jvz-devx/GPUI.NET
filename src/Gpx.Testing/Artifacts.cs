@@ -16,8 +16,11 @@ public sealed partial class UiSession
     /// text), failure.txt (when failure is given) and metadata.json (mode, what the mode does and does not prove, counts).
     /// Files of the same names are overwritten; nothing else in the directory is touched.
     /// </summary>
-    public string WriteArtifacts(Exception? failure = null) =>
-        WriteArtifactsCore(failure, failure is not null ? UnfinishedSpawnHint(failure) : "");
+    public string WriteArtifacts(Exception? failure = null)
+    {
+        ThrowIfDisposed();
+        return WriteArtifactsCore(failure, failure is not null ? UnfinishedSpawnHint(failure) : "");
+    }
 
     string WriteArtifactsCore(Exception? failure, string spawnHint)
     {

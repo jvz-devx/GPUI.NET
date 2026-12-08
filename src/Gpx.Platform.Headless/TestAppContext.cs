@@ -7,6 +7,8 @@ namespace Gpx.Headless;
 /// </summary>
 public sealed partial class TestAppContext : IDisposable
 {
+    bool _disposed;
+
     TestAppContext(HeadlessPlatform platform)
     {
         Platform = platform;
@@ -85,9 +87,17 @@ public sealed partial class TestAppContext : IDisposable
         => OpenWindow((w, cx) => cx.New(build), options);
 
     /// <summary>Creates an entity.</summary>
-    public Entity<T> New<T>(Func<Context<T>, T> build) where T : class => App.New(build);
+    public Entity<T> New<T>(Func<Context<T>, T> build) where T : class
+    {
+        ThrowIfDisposed();
+        return App.New(build);
+    }
     /// <summary>Creates an entity.</summary>
-    public Entity<T> New<T>(Func<T> build) where T : class => App.New(build);
+    public Entity<T> New<T>(Func<T> build) where T : class
+    {
+        ThrowIfDisposed();
+        return App.New(build);
+    }
     /// <summary>Runs f in an app update (effects flush afterwards) and returns its result.</summary>
     public R Update<R>(Func<App, R> f)
     {
@@ -106,16 +116,24 @@ public sealed partial class TestAppContext : IDisposable
         App.Core.Batch(() => f(App));
     }
     /// <summary>Reads an entity.</summary>
-    public R Read<T, R>(Entity<T> entity, Func<T, App, R> f) where T : class => entity.Read(App, f);
+    public R Read<T, R>(Entity<T> entity, Func<T, App, R> f) where T : class
+    {
+        ThrowIfDisposed();
+        return entity.Read(App, f);
+    }
     /// <summary>The entity value.</summary>
-    public T Read<T>(Entity<T> entity) where T : class => entity.Read(App);
+    public T Read<T>(Entity<T> entity) where T : class
+    {
+        ThrowIfDisposed();
+        return entity.Read(App);
+    }
 
     /// <summary>Whether newly spawned tasks report their first fault at the next pump, even if the task is observed (default true).
     /// Set to false before starting tasks whose faults the test intends to inspect or handle.</summary>
     public bool FailOnSpawnFault
     {
         get => App.Core.SyncContext.FailOnSpawnFault;
-        set => App.Core.SyncContext.FailOnSpawnFault = value;
+        set { ThrowIfDisposed(); App.Core.SyncContext.FailOnSpawnFault = value; }
     }
 
     /// <summary>Number of spawned tasks that have not completed, faulted or been cancelled.</summary>
@@ -136,6 +154,7 @@ public sealed partial class TestAppContext : IDisposable
     /// This test-only operation can report faults from any app in the process.</summary>
     public void ReportUnobservedSpawnFaults()
     {
+        ThrowIfDisposed();
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }
@@ -151,7 +170,13 @@ public sealed partial class TestAppContext : IDisposable
     }
 
     /// <summary>The headless platform window behind a window (defaults to the last opened).</summary>
-    public HeadlessWindow PlatformWindow(Window? window = null) => (HeadlessWindow)(window ?? Window ?? throw new InvalidOperationException("no window")).PlatformWindow;
+    public HeadlessWindow PlatformWindow(Window? window = null) => (HeadlessWindow)RequireWindow(window).PlatformWindow;
+
+    Window RequireWindow(Window? window)
+    {
+        ThrowIfDisposed();
+        return window ?? Window ?? throw new InvalidOperationException("no window");
+    }
 
     /// <summary>Forces a full draw of the window now (even if not dirty).</summary>
     public void Draw(Window? window = null)
@@ -169,10 +194,19 @@ public sealed partial class TestAppContext : IDisposable
     /// <summary>Quits the application (idempotent).</summary>
     public void Quit() { if (!Platform.IsQuit) App.Quit(); }
     /// <summary>Quits the application.</summary>
-    public void Dispose() => Quit();
+    public void Dispose()
+    {
+        if (_disposed) return;
+        if (!Platform.IsQuit) App.Core.CheckThread(nameof(TestAppContext));
+        _disposed = true;
+        Quit();
+    }
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     UiContextScope EnterUiContext()
     {
+        ThrowIfDisposed();
         App.Core.CheckThread(nameof(TestAppContext));
         return new UiContextScope(App.Core.SyncContext);
     }

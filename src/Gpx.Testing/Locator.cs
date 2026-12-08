@@ -38,6 +38,7 @@ public sealed class Locator
 
     internal Locator(UiSession session, Locator? parent, string step, Func<UiFrame, List<int>?, List<int>> apply, string? testId = null)
     {
+        session.ThrowIfDisposed();
         Session = session; _parent = parent; _step = step; _apply = apply; _testId = testId;
     }
 
@@ -124,6 +125,7 @@ public sealed class Locator
     public Locator Filter(TextMatch? hasText = null, Locator? has = null, Locator? hasNot = null, bool? visible = null,
         Func<UiElement, bool>? predicate = null, string? predicateDescription = null)
     {
+        Session.ThrowIfDisposed();
         var parts = new List<string>();
         if (hasText is { } ht) parts.Add("hasText: " + ht);
         if (has is not null)

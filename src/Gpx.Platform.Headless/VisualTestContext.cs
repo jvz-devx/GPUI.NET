@@ -14,7 +14,11 @@ namespace Gpx.Headless;
 /// </summary>
 public sealed class VisualTestContext
 {
-    internal VisualTestContext(TestAppContext cx, Window window) { window.CheckApp(cx.App); Cx = cx; Window = window; }
+    internal VisualTestContext(TestAppContext cx, Window window)
+    {
+        cx.ThrowIfDisposed();
+        window.CheckApp(cx.App); Cx = cx; Window = window;
+    }
 
     /// <summary>The app-level test context.</summary>
     public TestAppContext Cx { get; }
@@ -84,11 +88,16 @@ public sealed class VisualTestContext
     /// </summary>
     public Bounds Draw(Point origin, AvailableSize space, Func<Window, App, IIntoElement> build)
     {
+        Cx.ThrowIfDisposed();
         var b = Window.DrawElementForTest(build, origin, space);
         return b;
     }
     /// <summary>Draws one element at the window origin with the window's size as available space.</summary>
-    public Bounds Draw(Func<Window, App, IIntoElement> build) => Draw(Point.Zero, AvailableSize.Definite(Window.ViewportSize), build);
+    public Bounds Draw(Func<Window, App, IIntoElement> build)
+    {
+        Cx.ThrowIfDisposed();
+        return Draw(Point.Zero, AvailableSize.Definite(Window.ViewportSize), build);
+    }
 
     /// <summary>
     /// Bounds of the first element (in paint order) whose own id is id, from a fresh full frame (GPUI: debug_bounds; Gpx
@@ -103,6 +112,7 @@ public sealed class VisualTestContext
     /// <summary>Bounds of every element whose own id is id (list rows share ids under different parents).</summary>
     public IReadOnlyList<Bounds> AllBoundsOf(ElementId id)
     {
+        Cx.ThrowIfDisposed();
         var diag = Window.Diagnostics;
         bool was = diag.Enabled;
         diag.Enabled = true;

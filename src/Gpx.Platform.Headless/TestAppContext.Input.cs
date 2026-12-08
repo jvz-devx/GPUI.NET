@@ -23,6 +23,7 @@ public sealed partial class TestAppContext
     /// </summary>
     public void SimulateKeystrokes(string keystrokes, Window? window = null)
     {
+        ThrowIfDisposed();
         foreach (var part in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             SimulateKeystroke(WithKeyChar(Keystroke.Parse(part)), window);
     }
@@ -47,6 +48,7 @@ public sealed partial class TestAppContext
     /// </summary>
     public void SimulateInput(string text, Window? window = null)
     {
+        ThrowIfDisposed();
         var e = System.Globalization.StringInfo.GetTextElementEnumerator(text);
         while (e.MoveNext())
         {
@@ -96,9 +98,10 @@ public sealed partial class TestAppContext
     /// <summary>Presses a mouse button at position. clickCount null = computed from the previous click (double/triple click). <code>cx.SimulateMouseDown(new Point(40, 12), MouseButton.Right);</code></summary>
     public DispatchEventResult SimulateMouseDown(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int? clickCount = null, Window? window = null)
     {
+        var pw = Pw(window);
         int count = clickCount ?? NextClickCount(position);
         _lastClickCount = count; _lastClickPos = position; _lastClickTime = Dispatcher.Now;
-        var r = Pw(window).SimulateInput(new MouseDownEvent(button, position, modifiers, count));
+        var r = pw.SimulateInput(new MouseDownEvent(button, position, modifiers, count));
         RunUntilParked();
         return r;
     }
@@ -214,7 +217,7 @@ public sealed partial class TestAppContext
     /// <summary>Dispatches an action from the focused element (or the root) as a key binding or menu would. Returns true if handled. <code>Assert(cx.DispatchAction(new SelectAll()));</code></summary>
     public bool DispatchAction(IAction action, Window? window = null)
     {
-        var w = window ?? Window ?? throw new InvalidOperationException("no window");
+        var w = RequireWindow(window);
         bool handled = Update(app => w.DispatchActionNow(action, app));
         RunUntilParked();
         return handled;
@@ -223,12 +226,17 @@ public sealed partial class TestAppContext
     /// <summary>Simulates choosing a menu item bound to action (goes through IPlatform.OnMenuAction like a real menu). <code>cx.SimulateMenuAction(new Save());</code></summary>
     public void SimulateMenuAction(IAction action)
     {
+        ThrowIfDisposed();
         Platform.SimulateMenuAction(action);
         RunUntilParked();
     }
 
     /// <summary>The text the private headless clipboard holds (never the system clipboard).</summary>
-    public string? ClipboardText { get => Platform.ReadClipboardText(); set => Platform.WriteClipboardText(value ?? ""); }
+    public string? ClipboardText
+    {
+        get { ThrowIfDisposed(); return Platform.ReadClipboardText(); }
+        set { ThrowIfDisposed(); Platform.WriteClipboardText(value ?? ""); }
+    }
 
     /// <summary>Gives a parsed keystroke the character it would type (letters, digits, punctuation, space), like a keyboard.</summary>
     static Keystroke WithKeyChar(Keystroke k)
@@ -256,7 +264,7 @@ public sealed partial class TestAppContext
     /// </summary>
     public InputRecorder StartRecording(bool includeText = false, Window? window = null)
     {
-        var w = window ?? Window ?? throw new InvalidOperationException("no window");
+        var w = RequireWindow(window);
         return w.StartRecording(new RecordingOptions { IncludeText = includeText, Clock = () => Dispatcher.Now });
     }
 
@@ -281,7 +289,7 @@ public sealed partial class TestAppContext
     /// <c>cx.Replay(rec, new ReplayOptions { SecureTextPlaceholder = 'x' })</c> to type 'x' for each redacted unit of secure text.</summary>
     public string? Replay(InputRecording recording, ReplayOptions options, Window? window = null)
     {
-        var w = window ?? Window ?? throw new InvalidOperationException("no window");
+        var w = RequireWindow(window);
         if (options.SecureTextPlaceholder is null)
         {
             int first = recording.Events.FindIndex(e => e.Secure && e.Redacted);
