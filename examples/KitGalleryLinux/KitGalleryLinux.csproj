@@ -4,6 +4,12 @@
     <GpxExampleShared>false</GpxExampleShared>
     <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
   </PropertyGroup>
+  <!-- A Native AOT executable never loads the referenced projects' XML docs or PDBs: keep them out of the publish folder.
+       Publish-only switches; build output and JIT publishes (PublishAot=false) still get them. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
