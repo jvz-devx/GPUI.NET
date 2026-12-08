@@ -15,9 +15,7 @@ Gpx.Renderer.Wgpu.WgpuAtlas
 Gpx.Renderer.Wgpu.WgpuContext
   decl public sealed class
   field public const string PinnedVersion = "29.0.1.1"
-  method public static Gpx.Renderer.Wgpu.WgpuContext Acquire()
   method public static string[] DrainErrors()
-  method public void Release()
   method public void WaitIdle()
   property public Gpx.RendererInfo Info { get; }
   property public bool DeviceLost { get; }
@@ -28,9 +26,7 @@ Gpx.Renderer.Wgpu.WgpuContext
   property public nint Device { get; }
   property public nint Instance { get; }
   property public nint Queue { get; }
-  property public static Gpx.Renderer.Wgpu.WgpuContext Current { get; }
   property public static bool IsLibraryAvailable { get; }
-  property public static int References { get; }
   property public static string LibraryVersion { get; }
   property public string TimestampsUnavailableReason { get; }
   property public uint MaxTextureDimension2D { get; }
