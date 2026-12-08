@@ -10,7 +10,7 @@ public sealed unsafe partial class WindowsWindow
     bool _fullscreen, _edited;
     RECT _lastFrame;
 
-    /// <summary>B's contract (CHANGELOG 01:46): called after the window moved on screen without a size change (core runs its
+    /// <summary>Called after the window moved on screen without a size change (core runs its
     /// bounds observers, GPUI on_moved).</summary>
     public Action? OnMoved { get; set; }
 
@@ -31,7 +31,7 @@ public sealed unsafe partial class WindowsWindow
     /// <summary>HRESULT of applying <see cref="WindowOptions.AppId"/> as the window's AppUserModelID (0 when no AppId was given).</summary>
     public int AppIdResult { get; private set; }
 
-    // ---- WindowOptions placement (B's PARITY 2.1.6; GPUI WindowBounds + display_id) -------------------------------------------
+    // ---- WindowOptions placement (GPUI WindowBounds + display_id) -------------------------------------------
     // Bounds is the restore rectangle: the window is created with it, then maximized or made fullscreen. Windows can only maximize a
     // window by showing it (and it activates a window it maximizes), so a hidden Maximized window is maximized when first shown.
     // DisplayId without Bounds centers the frame in that monitor's work area (rcWork); an unknown id keeps the system default.

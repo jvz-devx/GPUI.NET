@@ -44,7 +44,7 @@ public sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposa
     Unk* _collection;
     readonly List<FontEntry> _fonts = [];
     readonly Dictionary<nint, FontId> _byFace = new();
-    // Keyed by the whole Font (B's #12): the same face with other Features/Fallbacks is a separate FontId (a "variant" entry that
+    // Keyed by the whole Font: the same face with other Features/Fallbacks is a separate FontId (a "variant" entry that
     // shares the face) so shaping can apply them.
     readonly Dictionary<(string Family, float Weight, FontStyle Style, FontFeatures Features, FontFallbacks? Fallbacks), FontId> _resolved = new();
     readonly Dictionary<FontFeatures, nint> _typographies = new();   // IDWriteTypography per feature set
@@ -478,7 +478,7 @@ public sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposa
 
     FontId ResolveFontUnlocked(Font f) => ResolveFont(f); // _lock is re-entrant (Monitor)
 
-    // ---- features + fallbacks (B's #12; upstream gpui_windows direct_write.rs also uses IDWriteTypography for features and IDWriteFontFallbackBuilder for fallbacks) -----
+    // ---- features + fallbacks (upstream gpui_windows direct_write.rs also uses IDWriteTypography for features and IDWriteFontFallbackBuilder for fallbacks) -----
     static uint Tag(string t) => t[0] | (uint)t[1] << 8 | (uint)t[2] << 16 | (uint)t[3] << 24; // DWRITE_MAKE_OPENTYPE_TAG
 
     /// <summary>Cached IDWriteTypography for a feature set (released in Dispose). Every setting is added; DirectWrite ignores

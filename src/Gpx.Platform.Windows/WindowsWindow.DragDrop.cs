@@ -1,4 +1,4 @@
-// OS file drag & drop into a window → FileDropEvent (C's contract, CHANGELOG 00:58): Entered with the paths, Pending while
+// OS file drag & drop into a window → FileDropEvent: Entered with the paths, Pending while
 // moving, Submit on drop (the drop is accepted when a target took the files: result.Propagate == false), Exited when the drag
 // leaves. OLE IDropTarget when the UI thread could initialize OLE (STA), else WM_DROPFILES (drop only: Entered + Pending + Submit
 // at the drop point, no hover feedback while dragging). Upstream: gpui_windows window.rs / events.rs.

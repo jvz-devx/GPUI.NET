@@ -1,7 +1,7 @@
 // UI Automation export of a Gpx window's accessibility tree (PARITY-PLAN 3.4 Windows side, acceptance case W7 in
 // docs/WINDOWS-BACKEND.md). Upstream GPUI gets this from AccessKit's Windows adapter (accesskit_windows): the HWND answers
 // WM_GETOBJECT(UiaRootObjectId) with a fragment root, every node is a fragment, patterns follow the node's actions and state,
-// and tree diffs raise focus/property/structure events. This is a clean-room implementation over C's AccessibilityTree
+// and tree diffs raise focus/property/structure events. This is a clean-room implementation over AccessibilityTree
 // (src/Gpx/Interactivity/Accessibility.cs) with hand-built COM objects (UiaCom).
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;

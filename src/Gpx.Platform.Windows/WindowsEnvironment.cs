@@ -1,4 +1,4 @@
-// Facts about the process environment that decide what can be tested (for results/windows/*.json; F's evidence rules).
+// Facts about the process environment that decide what can be tested (for results/windows/*.json).
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
