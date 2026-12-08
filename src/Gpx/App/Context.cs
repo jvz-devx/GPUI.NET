@@ -100,6 +100,86 @@ public sealed class Context<T> : App where T : class
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public Action<E, Window, App> Listener<E>(Func<T, E, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription Observe<U>(Entity<U> entity, Func<T, Entity<U>, Context<T>, ValueTask> f) where U : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveIn<U>(Entity<U> entity, Window window, Func<T, Entity<U>, Window, Context<T>, ValueTask> f) where U : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription Subscribe<U, E>(Entity<U> emitter, Func<T, Entity<U>, E, Context<T>, ValueTask> f) where U : class, IEventEmitter<E> => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription SubscribeIn<U, E>(Entity<U> emitter, Window window, Func<T, Entity<U>, E, Window, Context<T>, ValueTask> f) where U : class, IEventEmitter<E> => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnRelease(Func<T, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveRelease<U>(Entity<U> other, Func<T, U, App, ValueTask> f) where U : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveSelf(Func<T, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription SubscribeSelf<E>(Func<T, E, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void DeferIn(Window window, Func<T, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnNextFrame(Window window, Func<T, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnReleaseIn(Window window, Func<T, Window, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveReleaseIn<U>(Entity<U> other, Window window, Func<T, U, Window, App, ValueTask> f) where U : class => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveWindowBounds(Window window, Func<T, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveWindowActivation(Window window, Func<T, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveWindowAppearance(Window window, Func<T, Window, Context<T>, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnAppQuit(Func<T, App, ValueTask> f) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     SpawnScope Scope
     {
         get

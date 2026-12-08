@@ -46,6 +46,16 @@ public partial class App
     /// <summary>Creates a new focus handle (GPUI: cx.focus_handle()).</summary>
     public FocusHandle FocusHandle() { Core.CheckThread(nameof(FocusHandle)); return new Gpx.FocusHandle(Core.Identity); }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnAction<A>(Func<A, App, ValueTask> listener) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void AddGlobalActionListener(Type actionType, Func<IAction, DispatchPhase, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Registers an app-level action handler that runs when no element on the focused path handled the action
     /// (and for menu actions with no window). The listener runs in the bubble phase.</summary>
     public void OnAction<A>(Action<A, App> listener) where A : IAction
