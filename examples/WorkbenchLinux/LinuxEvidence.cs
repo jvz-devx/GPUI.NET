@@ -77,9 +77,13 @@ sealed class LinuxEvidence
 
     public int Finish(string why)
     {
-        lock (_gate) { if (_finished) return ExitCode; _finished = true; }
-        if (!Enabled) return 0;
-        ExitCode = _fatal is not null ? 3 : _checks.Any(c => !c.Ok) ? 1 : 0;
+        lock (_gate)
+        {
+            if (_finished) return ExitCode;
+            _finished = true;
+            ExitCode = _fatal is not null ? 3 : Enabled && _checks.Any(c => !c.Ok) ? 1 : 0;
+        }
+        if (!Enabled) return ExitCode;
         Log($"finish: {why}; exit {ExitCode}");
         Write();
         return ExitCode;
