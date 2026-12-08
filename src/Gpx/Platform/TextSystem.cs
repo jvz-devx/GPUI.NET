@@ -41,7 +41,7 @@ public enum FontStyle { /** <summary>Upright.</summary> */ Normal, /** <summary>
 /// <summary>
 /// OpenType feature settings of a font (GPUI: FontFeatures), e.g. calt=0 (no contextual alternates), ss01=1, tnum=1. Immutable,
 /// canonical (sorted by tag; a repeated tag keeps the last value) and compared by value, so it can be part of a font cache key.
-/// Added 2026-12-06 (B, S #12, lead pre-approved). Platforms map it to CoreText feature settings (A), HarfBuzz features (L2) or
+/// Platforms map it to CoreText feature settings, HarfBuzz features or
 /// DirectWrite typography (G); a platform that cannot apply a feature ignores that feature, never the font.
 /// </summary>
 public sealed class FontFeatures : IEquatable<FontFeatures>
@@ -86,7 +86,7 @@ public sealed class FontFeatures : IEquatable<FontFeatures>
 
 /// <summary>
 /// Ordered font families tried for characters the requested family lacks, before the platform's own cascade (GPUI: FontFallbacks).
-/// Compared by value. Added 2026-12-06 (B, S #12, lead pre-approved).
+/// Compared by value.
 /// </summary>
 public sealed class FontFallbacks : IEquatable<FontFallbacks>
 {
@@ -111,10 +111,10 @@ public sealed class FontFallbacks : IEquatable<FontFallbacks>
 public sealed record Font(string Family, FontWeight Weight = default, FontStyle Style = FontStyle.Normal)
 {
     /// <summary>OpenType feature settings (GPUI: Font.features). Part of the font's identity: platforms resolve a different FontId per
-    /// feature set. Added 2026-12-06 (B, S #12).</summary>
+    /// feature set.</summary>
     public FontFeatures Features { get; init; } = FontFeatures.Empty;
     /// <summary>Families tried when Family lacks a character, before the system cascade (GPUI: Font.fallbacks); null = none. Part of
-    /// the font's identity. Added 2026-12-06 (B, S #12).</summary>
+    /// the font's identity.</summary>
     public FontFallbacks? Fallbacks { get; init; }
     /// <summary>Weight, with the default (0) read as Normal.</summary>
     public FontWeight EffectiveWeight => Weight.Value == 0 ? FontWeight.Normal : Weight;
@@ -200,8 +200,8 @@ public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, i
 /// <summary>Key for cached atlas content: a glyph, or an image/SVG tile (<see cref="ImageId"/> non-zero).</summary>
 public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams Glyph)
 {
-    /// <summary>Non-zero for image and SVG tiles: a caller-chosen id (e.g. a hash of the source and the raster size); Glyph is
-    /// default then., additive.</summary>
+    /// <summary>A caller-chosen nonzero ID for an image or SVG tile, for example a hash of the source and raster size.
+    /// <see cref="Glyph"/> is default for these tiles.</summary>
     public ulong ImageId { get; init; }
     /// <summary>Key of a full-color image tile (premultiplied BGRA8 pixels, see <see cref="RgbaImage.ToPremultipliedBgra"/>).</summary>
     public static AtlasKey ForImage(ulong imageId) => new(AtlasTextureKind.Polychrome, default) { ImageId = imageId };
