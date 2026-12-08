@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expand the checked-in style families and scales into fluent C# setters."""
+"""Expand the base and upstream scales into partial StyledExtensions declarations."""
 
 import csv
 import re

@@ -2,12 +2,7 @@
 // GPUI box and border helpers (zed @ 7c643f45). Negative padding, size and gap are not mirrored.
 namespace Gpx;
 
-/// <summary>
-/// Upstream GPUI <c>Styled</c> helpers that complete <see cref="StyledExtensions"/>: negative margins/insets, the 112/128
-/// spacing steps, fractional padding/margin/inset/gap values, <c>min_size</c>/<c>max_size</c>, auto insets and the full
-/// border-width scale. Exact upstream API (not a .NET convenience).
-/// </summary>
-public static partial class StyledParityExtensions
+public static partial class StyledExtensions
 {
     /// <summary>Sets the top margin, right margin, bottom margin, left margin to -0rem (-0px at the default 16px rem) (upstream `m_neg_0`).</summary>
     public static T MNeg0<T>(this T e) where T : IStyled { var s = e.Style; s.MarginTop = Length.Px(0f); s.MarginRight = Length.Px(0f); s.MarginBottom = Length.Px(0f); s.MarginLeft = Length.Px(0f); return e; }

@@ -12,7 +12,7 @@ S (this page, `src/Gpx/Styling/**`, `tests/Gpx.Style.Tests`, `examples/StyleGall
 ## Using it
 
 ```csharp
-using Gpx;          // Ui.Div(), the fluent Styled methods (B's StyledExtensions + S's StyledParityExtensions)
+using Gpx;          // Ui.Div() and the fluent Styled methods
 using Gpx.Styling;  // .NET conveniences: Theme, ThemeStyles presets, Refinements, StateStyles.Disabled
 
 Ui.Div().Flex().FlexCol().Gap2().P4().RoundedMd().Bg(theme.Colors.Surface).Border1().BorderColor(theme.Colors.Border)
@@ -24,6 +24,8 @@ Naming: upstream snake_case becomes PascalCase, and Tailwind suffixes keep their
 `RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `m_neg_4` → `MNeg4()`, `size_full` → `SizeFull()`.
 Spacing scale: one unit = 0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px` = 1px, fractions are relative to the parent,
 `Auto` exists only for margin, inset and size prefixes, exactly as upstream generates them.
+
+If you called these methods through `StyledParityExtensions`, use `StyledExtensions` and rebuild. Extension calls such as `element.MNeg4()` need no source changes.
 
 ## Parity matrix
 

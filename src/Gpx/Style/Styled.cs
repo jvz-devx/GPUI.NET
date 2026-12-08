@@ -10,7 +10,7 @@ public interface IStyled
 }
 
 /// <summary>Fluent style setters for any <see cref="IStyled"/> (GPUI: Styled).</summary>
-public static class StyledExtensions
+public static partial class StyledExtensions
 {
     /// <summary>Sets PaddingTop, PaddingRight, PaddingBottom, PaddingLeft.</summary>
     public static T P<T>(this T e, Length v) where T : IStyled { var s = e.Style; s.PaddingTop = v; s.PaddingRight = v; s.PaddingBottom = v; s.PaddingLeft = v; return e; }

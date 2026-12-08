@@ -1,10 +1,7 @@
-// Hand-written upstream Styled helpers that agent B's StyledExtensions does not provide yet (owner: agent S).
-// Behavior mirrors gpui/src/styled.rs and gpui_macros/src/styles.rs (box_shadow_style_methods) at zed @ 7c643f45.
-// Exact upstream API (not .NET conveniences). Coordination: B must not add methods with these names to StyledExtensions
-// (ambiguous calls); if B wants to own one, file coord/issues/B-S-*.md and S removes it here in the same step.
+// Hand-written helpers for styles that do not fit the generated scales, such as shadows and fonts.
 namespace Gpx;
 
-public static partial class StyledParityExtensions
+public static partial class StyledExtensions
 {
     static readonly Rgba Black5 = new(0, 0, 0, 0.05f);
 
