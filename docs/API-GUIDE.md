@@ -22,8 +22,8 @@ For backend coverage and limitations, see [platform status](PLATFORMS.md).
 | read a model | `store.Read(cx)` | everywhere |
 | change a model | `store.Update(cx, (s, c) => s.Add(text, c))` | TodoListView.AddFromInput |
 | re-render when another entity changes | `cx.Observe(store, (self, s, cx) => cx.Notify())` in the constructor | TodoListView |
-| send typed events from a model | `class TodoStore : IEventEmitter<TodoEvent>` + `cx.Emit<TodoStore, TodoEvent>(new ItemAdded(...))` | TodoStore.cs |
-| listen for events | `cx.Subscribe<TodoStore, TodoEvent>(store, (self, s, e, cx) => ...)` | SummaryView |
+| send typed events from a model | `class TodoStore : IEventEmitter<TodoEvent>` + `cx.Emit<TodoStore, TodoEvent>(new ItemAdded(...))`. Specify both type arguments so the event uses the declared `TodoEvent` type. | TodoStore.cs |
+| listen for events | `cx.Subscribe<TodoStore, TodoEvent>(store, (self, s, e, cx) => ...)`. Specify both type arguments for an implicitly typed handler. | SummaryView |
 | listen and get the window too | `cx.SubscribeIn<TextInput, TextInputSubmitted>(input, window, (self, input, e, w, cx) => ...)` | TodoListView |
 | control a subscription's lifetime | the app retains the registration; keep the `Subscription` handle only if you need to call `Dispose()` early. `.Detach()` is a no-op | TodoListView, RowsPanel |
 | run code when an entity is released | `cx.OnRelease(...)` | SummaryView |
