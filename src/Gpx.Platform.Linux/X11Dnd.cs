@@ -74,7 +74,7 @@ internal sealed unsafe class X11DropTarget(X11Window window)
     public string? LastError { get; private set; }
 
     X11Backend P => window.Backend;
-    XdndAtoms A => window.Platform.Dnd;
+    XdndAtoms A => P.Dnd;
 
     void Reset() { _source = 0; _type = 0; _requested = _retrieved = _entered = _dropPending = false; _paths = []; }
 
