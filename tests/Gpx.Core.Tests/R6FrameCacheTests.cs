@@ -73,6 +73,30 @@ static class R6FrameCacheTests
             Assert.Equal(1, clicks);
         });
 
+        tests.Test("scrolling a cached view translates its kept layout and hitboxes without rendering", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var scroll = new ScrollHandle();
+            int requests = 0, clicks = 0;
+            var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(60).Id("row").OnClick((_, _, _) => clicks++)
+                .Child(new LayoutProbe(() => requests++, Rgba.White))));
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("scroll").Size(60).FlexCol().OverflowYScroll().TrackScroll(scroll)
+                .Child(Ui.Div().W(60).H(40).FlexNone()).Child(pane.ToAnyView().Cached(style => style.Size(60).FlexNone())))).Window;
+            var before = cx.Scene()!.Quads.AsSpan()[0];
+            long paintFrames = window.Diagnostics.PaintOnlyFrames;
+
+            cx.SimulateScroll(new Point(10, 10), new Point(0, -30), default, window);
+
+            var after = cx.Scene()!.Quads.AsSpan()[0];
+            Assert.Equal(before.Bounds.Top - 30, after.Bounds.Top);
+            Assert.Equal(before.ContentMask, after.ContentMask);
+            Assert.Equal(paintFrames + 1, window.Diagnostics.PaintOnlyFrames);
+            Assert.Equal(1, cx.Read(pane).Renders);
+            Assert.Equal(1, requests);
+            cx.SimulateClick(new Point(10, 15));
+            Assert.Equal(1, clicks);
+        });
+
         tests.Test("reusing cached paint storage does not overwrite shared scene and dispatch ranges", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));

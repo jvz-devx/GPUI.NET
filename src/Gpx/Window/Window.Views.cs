@@ -257,7 +257,8 @@ public sealed partial class Window
 /// <summary>
 /// A view drawn with a fixed outer style whose Render runs only when needed (GPUI: AnyView::cached). It renders again when the
 /// view or an entity it depends on was notified, when its bounds, content mask, text style or opacity change, or after
-/// Window.Refresh(). Otherwise, on a cache hit, the subtree is replayed (Window.CachedViewReplay): the hitboxes, listeners,
+/// Window.Refresh(), except that a paint-only scroll can move the kept tree without rendering. On a replay hit
+/// (Window.CachedViewReplay), the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
 /// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint, inspector
 /// on, deferred draws or surfaces in the subtree) the kept element tree is prepainted and painted again. Paint-only
@@ -279,6 +280,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public Window.AccessCapture LayoutAccess = new();
         public Window.AccessCapture PrepaintAccess = new();
         public Window.AccessCapture PaintAccess = new();
+        public bool MovedByScroll;
         /// <summary>Shaped text lines the subtree used (kept in the line cache while replaying).</summary>
         public TextSystem.LineCapture? RenderLines, LayoutLines, PrepaintLines, TextLines, PaintLines;
         /// <summary>What the subtree registered the last time it was prepainted / painted.</summary>
@@ -322,7 +324,9 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 _replaying = false;
                 _paintStorage = null;
                 AnyElement element;
-                if (w.IsViewCacheValid && st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
+                if (w.IsViewCacheValid && st is { Element: { } kept }
+                    && (st.Bounds == bounds || w.IsScrollPaint && st.Bounds.Size == bounds.Size)
+                    && st.Mask == mask && Equals(st.TextStyle, ts)
                     && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
                     && st.RenderAccess.IsValid(w) && st.RenderAccess.PaintInputsAreCurrent()
                     && st.LayoutAccess.IsValid(w) && st.PrepaintAccess.IsValid(w) && st.PaintAccess.IsValid(w))
@@ -332,7 +336,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     cx.Core.TextSystem.RetainLines(st.RenderLines);
                     _state = st;
                     bool reuseLayout = st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.LayoutAccess.PaintInputsAreCurrent();
-                    if (w.CanReplayCachedViews && reuseLayout
+                    if (w.CanReplayCachedViews && reuseLayout && st.Bounds == bounds
                         && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
                         && w.CanReplayPrepaint(pre, paintRec) && w.CanReplayRecord(paintRec)
                         && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
@@ -346,6 +350,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                         return (kept, st);
                     }
                     var fresh = NewState(st.RenderAccess);
+                    fresh.MovedByScroll = st.Bounds != bounds;
                     fresh.RenderLines = st.RenderLines;
                     if (reuseLayout && w.IsPaintOnlyViewFrame)
                     {
@@ -355,7 +360,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     fresh.PrepaintLines = st.PrepaintLines;
                     fresh.PaintLines = st.PaintLines;
                     PrepaintSubtree(fresh, kept, bounds, w, cx);
-                    _paintStorage = st.Paint;
+                    if (!fresh.MovedByScroll) _paintStorage = st.Paint;
                     _state = fresh;
                     return (kept, fresh);
                 }
@@ -393,6 +398,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     // Lays out and prepaints the kept subtree, recording what it registers (for replay on later hits).
     static void PrepaintSubtree(CacheState st, AnyElement element, Bounds bounds, Window w, App cx)
     {
+        if (st.MovedByScroll && !w.HasPrepaintCapture)
+        {
+            LayoutAndPrepaint(st, element, bounds, w, cx);
+            return;
+        }
         var text = cx.Core.TextSystem;
         var outer = text.BeginLineCapture();
         try { LayoutAndPrepaint(st, element, bounds, w, cx); }
@@ -421,15 +431,15 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         w.AttachAccess(st.PrepaintAccess);
         var access = w.SetAccessScope(new(st.PrepaintAccess, st.PaintAccess));
         var lines = cx.Core.TextSystem.BeginLineCapture();
-        var mark = w.MarkPrepaint();
+        PrepaintMark? mark = !st.MovedByScroll || w.HasPrepaintCapture ? w.MarkPrepaint() : null;
         try
         {
             element.PrepaintAt(bounds.Origin, w, cx);
-            st.Prepaint = w.CapturePrepaint(mark);
+            if (mark is { } capture) st.Prepaint = w.CapturePrepaint(capture);
         }
         finally
         {
-            w.EndPrepaintCapture(mark);
+            if (mark is { } capture) w.EndPrepaintCapture(capture);
             st.PrepaintLines = cx.Core.TextSystem.EndLineCapture(lines, st.PrepaintLines);
             w.SetAccessScope(access);
         }
@@ -452,7 +462,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                 window.ReplayPaint(st.Paint!);
                 return;
             }
-            var mark = window.MarkPaint();
+            PaintMark? mark = !st.MovedByScroll || window.HasPaintCapture ? window.MarkPaint() : null;
             window.AttachAccess(st.PaintAccess);
             var access = window.SetAccessScope(new(st.PaintAccess, null));
             var lines = cx.Core.TextSystem.BeginLineCapture();
@@ -461,11 +471,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             try
             {
                 element.Paint(window, cx);
-                st.Paint = window.CapturePaint(mark, storage);
+                if (mark is { } capture) st.Paint = window.CapturePaint(capture, storage);
             }
             finally
             {
-                window.EndPaintCapture(mark);
+                if (mark is { } capture) window.EndPaintCapture(capture);
                 st.PaintLines = cx.Core.TextSystem.EndLineCapture(lines, st.PaintLines);
                 window.SetAccessScope(access);
             }

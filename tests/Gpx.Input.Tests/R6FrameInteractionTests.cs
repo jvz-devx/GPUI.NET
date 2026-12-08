@@ -75,6 +75,43 @@ static class R6FrameInteractionTests
             Assert.Equal(misses, window.CachedViewMisses);
         });
 
+        tests.Test("nested cached hover and press targets move with their scrolled pane", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            int buttonRenders = 0, paneRenders = 0, clicks = 0;
+            var button = cx.New(() => new View(() =>
+            {
+                buttonRenders++;
+                return Ui.Div().Size(20).Id("button").Bg(Rgba.Black).Child("row")
+                    .Hover(style => style.Bg(HoverColor)).Active(style => style.Bg(ActiveColor)).OnClick((_, _, _) => clicks++);
+            }));
+            var pane = cx.New(() => new View(() =>
+            {
+                paneRenders++;
+                return Ui.Div().Size(60).Child(button.ToAnyView().Cached(style => style.Size(20)));
+            }));
+            var window = cx.OpenWindow(() => new View(() => Ui.Div().Id("scroll").Size(60).FlexCol().OverflowYScroll()
+                .Child(Ui.Div().W(60).H(40).FlexNone()).Child(pane.ToAnyView().Cached(style => style.Size(60).FlexNone())))).Window;
+            Assert.Equal(40f, cx.Scene()!.Quads.AsSpan()[0].Bounds.Top);
+
+            var moved = new Point(5, 15);
+            cx.SimulateScroll(new Point(5, 5), new Point(0, -30), default, window);
+            Assert.Equal(10f, cx.Scene()!.Quads.AsSpan()[0].Bounds.Top);
+            cx.SimulateMouseMove(new Point(5, 45));
+            Assert.False(HasColor(cx, HoverColor));
+            cx.SimulateClick(new Point(5, 45));
+            Assert.Equal(0, clicks);
+            cx.SimulateMouseMove(moved);
+            Assert.True(HasColor(cx, HoverColor));
+            cx.SimulateMouseDown(moved);
+            Assert.True(HasColor(cx, ActiveColor));
+            cx.SimulateMouseUp(moved);
+            Assert.True(HasColor(cx, HoverColor));
+            Assert.Equal(1, clicks);
+            Assert.Equal(1, paneRenders);
+            Assert.Equal(1, buttonRenders);
+        });
+
         foreach (bool entering in new[] { true, false })
             tests.Test($"cached hover after {(entering ? "entering" : "leaving")} a hidden pane agrees with fresh paint", () =>
             {

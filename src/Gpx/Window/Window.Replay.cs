@@ -124,6 +124,9 @@ public sealed partial class Window
     public int CachedViewReplays { get; private set; }
 
     internal bool CanReplayCachedViews => CachedViewReplay && _replayAllowed && Inspector is null && !_collectInputNodes;
+    internal bool IsScrollPaint => IsPaintOnlyViewFrame && _scrollPaint;
+    internal bool HasPrepaintCapture => _activePrepaintRecord is not null;
+    internal bool HasPaintCapture => _activePaintRecord is not null;
 
     void ReplayBeginFrame()
     {
