@@ -32,7 +32,7 @@ public sealed class Context<T> : App where T : class
     public Subscription Observe<U>(Entity<U> entity, Action<T, Entity<U>, Context<T>> f) where U : class
     {
         var self = _entity;
-        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, (t, c) => f(t, entity, c)); });
+        return Core.AddObserver(entity.Slot, self.Slot, app => { if (!self.IsReleased) self.UpdateWith(app, f, entity); });
     }
 
     /// <summary>Like Observe, but also passes the window (skipped once the window has closed).</summary>
@@ -40,7 +40,7 @@ public sealed class Context<T> : App where T : class
     {
         window.CheckApp(this);
         var self = _entity;
-        return Core.AddObserver(entity.Slot, self.Slot, app => self.Update(app, (t, c) => f(t, entity, window, c)), window);
+        return Core.AddObserver(entity.Slot, self.Slot, app => self.UpdateWith(app, f, entity, window), window);
     }
 
     /// <summary>Calls f(this, emitter, event, cx) for every event E the emitter emits.</summary>
@@ -49,7 +49,7 @@ public sealed class Context<T> : App where T : class
         var self = _entity;
         return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
-            if (ev is E e && !self.IsReleased) self.Update(app, (t, c) => f(t, emitter, e, c));
+            if (ev is E e && !self.IsReleased) self.UpdateWith(app, f, emitter, e);
         });
     }
 
@@ -60,7 +60,7 @@ public sealed class Context<T> : App where T : class
         var self = _entity;
         return Core.AddEventHandler(emitter.Slot, self.Slot, (ev, app) =>
         {
-            if (ev is E e) self.Update(app, (t, c) => f(t, emitter, e, window, c));
+            if (ev is E e) self.UpdateWith(app, f, emitter, e, window);
         }, window);
     }
 
@@ -91,8 +91,8 @@ public sealed class Context<T> : App where T : class
     /// synchronous <c>Update</c>; do not retain the state or context across an await.</remarks>
     public Action<E, Window, App> Listener<E>(Action<T, E, Window, Context<T>> f)
     {
-        var weak = _entity.Downgrade();
-        return (e, window, app) => { window.CheckApp(app); weak.Upgrade()?.Update(app, (t, c) => f(t, e, window, c)); };
+        var weak = _entity.WeakHandle;
+        return (e, window, app) => { window.CheckApp(app); weak.Upgrade()?.UpdateWith(app, f, e, window); };
     }
 
     /// <summary>Rejects async listeners. Start async work with <c>cx.Spawn</c> inside a synchronous listener.</summary>
@@ -236,30 +236,30 @@ public sealed class Context<T> : App where T : class
     public Subscription ObserveSelf(Action<T, Context<T>> f)
     {
         var self = _entity;
-        return Core.AddObserver(self.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, (t, c) => f(t, c)); });
+        return Core.AddObserver(self.Slot, self.Slot, app => { if (!self.IsReleased) self.Update(app, f); });
     }
 
     /// <summary>Calls f for every event E this entity emits (GPUI: subscribe_self).</summary>
     public Subscription SubscribeSelf<E>(Action<T, E, Context<T>> f)
     {
         var self = _entity;
-        return Core.AddEventHandler(self.Slot, self.Slot, (ev, app) => { if (ev is E e && !self.IsReleased) self.Update(app, (t, c) => f(t, e, c)); });
+        return Core.AddEventHandler(self.Slot, self.Slot, (ev, app) => { if (ev is E e && !self.IsReleased) self.UpdateWith(app, f, e); });
     }
 
     /// <summary>Runs f with this entity and the window after the current update (GPUI: defer_in).</summary>
     public void DeferIn(Window window, Action<T, Window, Context<T>> f)
     {
         window.CheckApp(this);
-        var weak = _entity.Downgrade();
-        Core.Defer(app => { if (!window.IsClosed) weak.Upgrade()?.Update(app, (t, c) => f(t, window, c)); });
+        var weak = _entity.WeakHandle;
+        Core.Defer(app => { if (!window.IsClosed) weak.Upgrade()?.UpdateWith(app, f, window); });
     }
 
     /// <summary>Runs f before the window's next frame (GPUI: on_next_frame).</summary>
     public void OnNextFrame(Window window, Action<T, Window, Context<T>> f)
     {
         window.CheckApp(this);
-        var weak = _entity.Downgrade();
-        window.OnNextFrame((w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c)));
+        var weak = _entity.WeakHandle;
+        window.OnNextFrame((w, app) => weak.Upgrade()?.UpdateWith(app, f, w));
     }
 
     /// <summary>Calls f with the window when this entity is released, if the window is still open (GPUI: on_release_in).</summary>
@@ -290,8 +290,8 @@ public sealed class Context<T> : App where T : class
     Action<Window, App> Wrap(Window window, Action<T, Window, Context<T>> f)
     {
         window.CheckApp(this);
-        var weak = _entity.Downgrade();
-        return (w, app) => weak.Upgrade()?.Update(app, (t, c) => f(t, w, c));
+        var weak = _entity.WeakHandle;
+        return (w, app) => weak.Upgrade()?.UpdateWith(app, f, w);
     }
 
     /// <summary>Calls f when the app quits. Entity release or subscription disposal cancels the callback.</summary>

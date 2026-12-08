@@ -1,6 +1,7 @@
 // Shared application state behind every App / Context<T> facade (GPUI: App's fields; gpui/src/app.rs).
 // Effect queue semantics mirror GPUI's flush_effects: notifications, events and release callbacks queued during an
 // update are delivered after the outermost update completes, in FIFO order (callbacks may enqueue more).
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
@@ -139,7 +140,7 @@ internal sealed class AppCore
     long _seq;
     internal readonly object Identity = new();
     readonly Dictionary<EntityId, EntitySlot> _slots = new();
-    readonly Queue<Action> _effects = new();
+    readonly Queue<Effect> _effects = new();
     readonly HashSet<EntityId> _pendingNotify = new();
     bool _flushing;
     HashSet<SubEntry>? _failedEffectCallbacks;
@@ -387,7 +388,7 @@ internal sealed class AppCore
         slot.Leased = true;
         try
         {
-            var value = build(new Context<T>(this, entity));
+            var value = build(entity.CachedContext);
             if (slot.Released) throw ReleasedError(slot);
             slot.Value = value ?? throw new InvalidOperationException($"entity builder for {typeof(T).Name} returned null");
         }
@@ -406,7 +407,7 @@ internal sealed class AppCore
         {
             var observerWindow = window ?? DrawingWindow;
             foreach (var observer in newObservers)
-                _effects.Enqueue(() => { if (!slot.Released) Volatile.Read(ref observer.Callback)?.Invoke(entity, observerWindow, Root); });
+                EnqueueEffect(() => { if (!slot.Released) Volatile.Read(ref observer.Callback)?.Invoke(entity, observerWindow, Root); });
         }
         return entity;
     }
@@ -498,7 +499,7 @@ internal sealed class AppCore
                 var subscriber = observer.Subscriber;
                 if (observer.Detach() is { } callback) (release ??= []).Add((observer, subscriber, callback));
             }
-            _effects.Enqueue(() =>
+            EnqueueEffect(() =>
             {
                 var errors = new CallbackErrors();
                 if (callbacks is not null) foreach (var cb in callbacks) errors.Run(() => cb(value, Root));
@@ -601,11 +602,36 @@ internal sealed class AppCore
     }
 
     // ---------------- effects ----------------
+    enum EffectKind : byte { Callback, Notify, Emit, NotifyGlobal, Defer }
+
+    /// <summary>A queued effect. Notify, Emit, NotifyGlobal and Defer carry their data instead of a closure, so queuing them does
+    /// not allocate. Payload: the callback (Callback: Action, Defer: Action&lt;App&gt;), the event (Emit) or the observer list (NotifyGlobal).</summary>
+    readonly struct Effect(EffectKind kind, EntityId entity, object? payload)
+    {
+        public readonly EffectKind Kind = kind;
+        public readonly EntityId Entity = entity;
+        public readonly object? Payload = payload;
+    }
+
+    void EnqueueEffect(Action callback) => _effects.Enqueue(new Effect(EffectKind.Callback, default, callback));
+
+    void RunEffect(in Effect effect)
+    {
+        switch (effect.Kind)
+        {
+            case EffectKind.Notify: ProcessNotify(effect.Entity); break;
+            case EffectKind.Emit: ProcessEmit(effect.Entity, effect.Payload!); break;
+            case EffectKind.NotifyGlobal: DeliverEffectCallbacks((List<SubEntry>)effect.Payload!, null, skipReleasedSubscribers: false); break;
+            case EffectKind.Defer: ((Action<App>)effect.Payload!)(Root); break;
+            default: ((Action)effect.Payload!)(); break;
+        }
+    }
+
     public void Notify(EntityId id)
     {
         CheckThread("Notify");
         if (!_pendingNotify.Add(id)) return;
-        _effects.Enqueue(() => ProcessNotify(id));
+        _effects.Enqueue(new Effect(EffectKind.Notify, id, null));
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -613,14 +639,41 @@ internal sealed class AppCore
     {
         _pendingNotify.Remove(id);
         if (!_slots.TryGetValue(id, out var slot)) return;
-        if (_observers.TryGetValue(id, out var list))
-            foreach (var entry in list.ToArray()) DeliverEffectCallback(entry, null);
+        if (_observers.TryGetValue(id, out var list)) DeliverEffectCallbacks(list, null, skipReleasedSubscribers: false);
         if (!slot.Released) slot.NotifyRevision = ++DependencyRevision;
-        foreach (var window in Windows.ToArray())
+        // WindowSnapshot is replaced, never mutated, when a window opens or closes, so it is a stable copy of Windows here.
+        var windows = WindowSnapshot;
+        for (int i = 0; i < windows.Count; i++)
         {
-            try { window.OnEntityNotified(id); }
+            try { windows[i].OnEntityNotified(id); }
             catch (Exception error) { _effectErrors.Add(error); }
         }
+    }
+
+    /// <summary>Delivers payload to the entries of list as they were when delivery started: entries added meanwhile wait for the
+    /// next delivery, and entries cancelled meanwhile are skipped (their callback is gone). The snapshot is a pooled array.</summary>
+    void DeliverEffectCallbacks(List<SubEntry> list, object? payload, bool skipReleasedSubscribers)
+    {
+        int count = list.Count;
+        if (count == 0) return;
+        if (count == 1)
+        {
+            var only = list[0];
+            if (!(skipReleasedSubscribers && only.Subscriber is { Released: true })) DeliverEffectCallback(only, payload);
+            return;
+        }
+        var snapshot = ArrayPool<SubEntry>.Shared.Rent(count);
+        try
+        {
+            list.CopyTo(snapshot);
+            for (int i = 0; i < count; i++)
+            {
+                var entry = snapshot[i];
+                if (skipReleasedSubscribers && entry.Subscriber is { Released: true }) continue;
+                DeliverEffectCallback(entry, payload);
+            }
+        }
+        finally { ArrayPool<SubEntry>.Shared.Return(snapshot, clearArray: true); } // cleared: the pool must not keep callbacks alive
     }
 
     void DeliverEffectCallback(SubEntry entry, object? payload)
@@ -638,19 +691,20 @@ internal sealed class AppCore
     public void Emit(EntityId emitter, object ev)
     {
         CheckThread("Emit");
-        _effects.Enqueue(() =>
-        {
-            if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;
-            foreach (var entry in list.ToArray())
-                if (entry.Subscriber is not { Released: true }) DeliverEffectCallback(entry, ev);
-        });
+        _effects.Enqueue(new Effect(EffectKind.Emit, emitter, ev));
         if (UpdateDepth == 0) FlushEffects();
+    }
+
+    void ProcessEmit(EntityId emitter, object ev)
+    {
+        if (!IsAlive(emitter) || !_eventHandlers.TryGetValue(emitter, out var list)) return;
+        DeliverEffectCallbacks(list, ev, skipReleasedSubscribers: true);
     }
 
     public void Defer(Action<App> f)
     {
         CheckThread("Defer");
-        _effects.Enqueue(() => f(Root));
+        _effects.Enqueue(new Effect(EffectKind.Defer, default, f));
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -667,7 +721,7 @@ internal sealed class AppCore
             while (_effects.TryDequeue(out var effect))
             {
                 UpdateDepth++;
-                try { effect(); }
+                try { RunEffect(effect); }
                 catch (Exception error) { _effectErrors.Add(error); }
                 finally { UpdateDepth--; }
             }
@@ -716,7 +770,7 @@ internal sealed class AppCore
     public void NotifyGlobal(Type t)
     {
         if (!_globalObservers.TryGetValue(t, out var list)) return;
-        _effects.Enqueue(() => { foreach (var entry in list.ToArray()) DeliverEffectCallback(entry, null); });
+        _effects.Enqueue(new Effect(EffectKind.NotifyGlobal, default, list));
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -765,7 +819,7 @@ internal sealed class AppCore
         if (UpdateDepth != 0)
         {
             _quitRequested = true;
-            _effects.Enqueue(QuitNow);
+            EnqueueEffect(QuitNow);
             return;
         }
         QuitNow();

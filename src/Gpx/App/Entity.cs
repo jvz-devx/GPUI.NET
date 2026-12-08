@@ -49,7 +49,19 @@ public abstract class AnyEntity
 /// </summary>
 public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
 {
+    Context<T>? _context;
+    WeakEntity<T>? _weakHandle;
+
     internal Entity(EntitySlot slot) : base(slot) { }
+
+    /// <summary>The context passed to this entity's callbacks. A context holds only the app core and this entity, and the lease
+    /// rules out a second update of the same entity while one runs, so every update reuses one instance. It adds no retention:
+    /// the entity already references the core through its slot.</summary>
+    internal Context<T> CachedContext => _context ??= new Context<T>(Slot.Core, this);
+
+    /// <summary>A weak handle for framework closures that never hand it to user code (listeners, deferred and next-frame callbacks).
+    /// <see cref="Downgrade"/> still returns a new handle for callers.</summary>
+    internal WeakEntity<T> WeakHandle => _weakHandle ??= new WeakEntity<T>(this);
 
     /// <inheritdoc/>
     public override Type EntityType => typeof(T);
@@ -70,7 +82,14 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// Updating an entity that is already being updated throws <see cref="EntityAlreadyBorrowedException"/>.</summary>
     /// <remarks>The callback must be synchronous. The state and context must not escape the callback into an async continuation.
     /// Await work in <c>Spawn</c>, then call <c>Update</c> again to apply the result.</remarks>
-    public void Update(App cx, Action<T, Context<T>> f) => Update<bool>(cx, (t, c) => { f(t, c); return true; });
+    public void Update(App cx, Action<T, Context<T>> f)
+    {
+        var core = BeginUpdate(cx);
+        Exception? primary = null;
+        try { f((T)Slot.Value!, CachedContext); }
+        catch (Exception error) { primary = error; throw; }
+        finally { EndUpdate(core, primary); }
+    }
 
     /// <summary>Rejects async callbacks. Use <c>cx.Spawn</c> inside a synchronous <c>Update</c>.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -87,22 +106,56 @@ public sealed class Entity<T> : AnyEntity, IIntoElement where T : class
     /// Await work in <c>Spawn</c> instead, then use a synchronous <c>Update</c> to apply the result.</remarks>
     public R Update<R>(App cx, Func<T, Context<T>, R> f)
     {
+        var core = BeginUpdate(cx);
+        Exception? primary = null;
+        try { return f((T)Slot.Value!, CachedContext); }
+        catch (Exception error) { primary = error; throw; }
+        finally { EndUpdate(core, primary); }
+    }
+
+    // Update variants that pass the callback's extra arguments instead of capturing them, so framework callbacks (observers,
+    // subscriptions, listeners) don't allocate a closure per delivery. Same lease, ordering and unwinding as Update.
+    internal void UpdateWith<A>(App cx, Action<T, A, Context<T>> f, A a)
+    {
+        var core = BeginUpdate(cx);
+        Exception? primary = null;
+        try { f((T)Slot.Value!, a, CachedContext); }
+        catch (Exception error) { primary = error; throw; }
+        finally { EndUpdate(core, primary); }
+    }
+
+    internal void UpdateWith<A, B>(App cx, Action<T, A, B, Context<T>> f, A a, B b)
+    {
+        var core = BeginUpdate(cx);
+        Exception? primary = null;
+        try { f((T)Slot.Value!, a, b, CachedContext); }
+        catch (Exception error) { primary = error; throw; }
+        finally { EndUpdate(core, primary); }
+    }
+
+    internal void UpdateWith<A, B, C>(App cx, Action<T, A, B, C, Context<T>> f, A a, B b, C c)
+    {
+        var core = BeginUpdate(cx);
+        Exception? primary = null;
+        try { f((T)Slot.Value!, a, b, c, CachedContext); }
+        catch (Exception error) { primary = error; throw; }
+        finally { EndUpdate(core, primary); }
+    }
+
+    /// <summary>Takes the lease (throws if released, already updating, off-thread or from another app), then opens an update.</summary>
+    AppCore BeginUpdate(App cx)
+    {
         var core = cx.Core;
         core.Lease(Slot);
         core.RecordAccess(Slot);
         core.UpdateDepth++;
-        Exception? primary = null;
-        try
-        {
-            var ctx = new Context<T>(core, this);
-            return f((T)Slot.Value!, ctx);
-        }
-        catch (Exception error) { primary = error; throw; }
-        finally
-        {
-            Slot.Leased = false;
-            core.FinishUpdate(primary);
-        }
+        return core;
+    }
+
+    void EndUpdate(AppCore core, Exception? primary)
+    {
+        Slot.Leased = false;
+        core.FinishUpdate(primary);
     }
 
     /// <summary>Creates a weak handle (GPUI: downgrade).</summary>
