@@ -42,6 +42,22 @@ static class AtlasTests
             Assert.True(area > 256 * 256 * 6 / 10, "packing efficiency below 60%");
         });
 
+        WgpuChecks.Native.Test(t, "fitted 8000x6000 and 4096x4096 images upload", () =>
+        {
+            using var renderer = WgpuRenderer.CreateOffscreen(new IntSize(8, 8), 1);
+            var atlas = renderer.Atlas;
+            var pixels = new byte[8000 * 6000 * 4];
+            foreach (var size in new[] { new IntSize(8000, 6000), new IntSize(4096, 4096) })
+            {
+                var image = new RgbaImage(size.Width, size.Height, pixels);
+                var tile = atlas.GetOrInsertWith(AtlasKey.ForImage((ulong)size.Width), () => Window.BuildImageTile(image, atlas.MaxTileSize));
+                var actual = (tile ?? throw new AssertionException("expected a fitted image tile")).Bounds;
+                Assert.Equal(atlas.MaxTileSize, actual.Width);
+                Assert.Equal((int)((long)size.Height * atlas.MaxTileSize / size.Width), actual.Height);
+            }
+            Assert.Equal(0, WgpuContext.DrainErrors().Length);
+        });
+
         WgpuChecks.Native.Test(t, "texture growth keeps earlier tiles intact (GPU copy)", () =>
         {
             using var r = WgpuRenderer.CreateOffscreen(new IntSize(64, 64), 1);

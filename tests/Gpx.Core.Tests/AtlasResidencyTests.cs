@@ -10,6 +10,27 @@ static class AtlasResidencyTests
 {
     public static void Register(TestRegistry t)
     {
+        t.Test("oversized images fit the atlas without changing aspect ratio", () =>
+        {
+            var photos = new[] { new IntSize(8000, 6000), new IntSize(4096, 4096) };
+            using var images = TestAppContext.New(new Size(32, 32));
+            int selected = -1;
+            var imageWindow = images.OpenWindow(() => new FnView((_, _, _) => selected < 0 ? Ui.Empty() :
+                Ui.Img(ImageSource.Image(new RgbaImage(photos[selected].Width, photos[selected].Height,
+                    new byte[photos[selected].Width * photos[selected].Height * 4]), $"photo-{selected}")).SizeFull()));
+            images.PlatformWindow().Atlas.Software.MaxTileSize = 4095;
+            foreach (var expected in new[] { new IntSize(4095, 3071), new IntSize(4095, 4095) })
+            {
+                selected++;
+                imageWindow.Window.Refresh();
+                images.RunUntilParked();
+                var scene = images.PlatformWindow().LastScene!;
+                Assert.Equal(1, scene.PolychromeSprites.Count);
+                var tile = scene.PolychromeSprites[0].Tile;
+                Assert.Equal(expected, new IntSize(tile.Bounds.Width, tile.Bounds.Height));
+            }
+        });
+
         t.Test("atlas residency bounds a thousand paint-only glyph sizes", () =>
         {
             using var cx = TestAppContext.New(new Size(80, 80));

@@ -22,6 +22,7 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
     }
 
     internal AtlasResidency Residency => _residency;
+    public int MaxTileSize { get; internal set; } = int.MaxValue;
 
     internal int TileCount { get { lock (_lock) return _residency.LiveCount; } }
     internal int BuildCount { get; private set; }

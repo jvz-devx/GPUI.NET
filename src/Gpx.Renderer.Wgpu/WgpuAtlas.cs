@@ -33,6 +33,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     /// <summary>Largest texture edge (min of 4096 and the device limit).</summary>
     public int MaxSize { get; }
+    int IPlatformAtlas.MaxTileSize => MaxSize - Gap;
     /// <summary>Number of GPU texture growths performed (for tests/diagnostics).</summary>
     public int GrowCount { get; private set; }
     internal AtlasResidency Residency => _residency;
@@ -59,7 +60,7 @@ public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         _commitOutsideGate = CommitOutsideGate;
         _ensureAvailable = EnsureAvailable;
         AtlasMaintenance.Register(this, Collect);
-        MaxSize = (int)Math.Min(4096u, Math.Max(1024u, ctx.Limits.MaxTextureDimension2D));
+        MaxSize = (int)Math.Min((uint)AtlasPageBudget.WgpuMaxPageSize, Math.Max(1024u, ctx.Limits.MaxTextureDimension2D));
     }
 
     /// <summary>Cached keys (including empty glyphs that produced no tile).</summary>

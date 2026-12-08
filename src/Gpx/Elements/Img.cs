@@ -540,7 +540,8 @@ public sealed partial class Window
         if (_phase != FramePhase.Paint)
             throw new InvalidOperationException($"Window.PaintImage was called during {_phase}. Fix: call it from an element's Paint (Ui.Img(..) does this for you).");
         if (image.Width <= 0 || image.Height <= 0) return;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(AtlasKey.ForImage(imageId), () => (new IntSize(image.Width, image.Height), image.ToPremultipliedBgra()));
+        var atlas = PlatformWindow.SpriteAtlas;
+        var tile = atlas.GetOrInsertWith(AtlasKey.ForImage(imageId), () => BuildImageTile(image, atlas.MaxTileSize));
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
         {
@@ -551,6 +552,31 @@ public sealed partial class Window
             Grayscale = grayscale ? 1u : 0u,
             Tile = t,
         });
+    }
+
+    internal static (IntSize Size, byte[] Pixels) BuildImageTile(RgbaImage image, int maxTileSize)
+    {
+        int edge = Math.Max(image.Width, image.Height);
+        if (edge <= maxTileSize) return (new(image.Width, image.Height), image.ToPremultipliedBgra());
+
+        int width = Math.Max(1, (int)((long)image.Width * maxTileSize / edge));
+        int height = Math.Max(1, (int)((long)image.Height * maxTileSize / edge));
+        var pixels = new byte[checked(width * height * 4)];
+        int dest = 0;
+        for (int row = 0; row < height; row++)
+        {
+            int sourceRow = (int)(((2L * row + 1) * image.Height) / (2L * height)) * image.Width;
+            for (int col = 0; col < width; col++)
+            {
+                int source = (sourceRow + (int)(((2L * col + 1) * image.Width) / (2L * width))) * 4;
+                int alpha = image.Pixels[source + 3];
+                pixels[dest++] = (byte)((image.Pixels[source + 2] * alpha + 127) / 255);
+                pixels[dest++] = (byte)((image.Pixels[source + 1] * alpha + 127) / 255);
+                pixels[dest++] = (byte)((image.Pixels[source] * alpha + 127) / 255);
+                pixels[dest++] = (byte)alpha;
+            }
+        }
+        return (new(width, height), pixels);
     }
 
     /// <summary>

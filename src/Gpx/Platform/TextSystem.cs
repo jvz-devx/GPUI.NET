@@ -210,6 +210,9 @@ public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams 
 /// <summary>Texture atlas owned by a window's renderer (GPUI: PlatformAtlas).</summary>
 public interface IPlatformAtlas
 {
+    /// <summary>Largest supported tile edge in pixels, excluding any packing gap.</summary>
+    int MaxTileSize => int.MaxValue;
+
     /// <summary>Returns the cached tile for key, or calls build (pixels: A8 for Monochrome, premultiplied BGRA8 for
     /// Polychrome) and uploads it. Returns null if build returns null (nothing to draw).</summary>
     AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build);

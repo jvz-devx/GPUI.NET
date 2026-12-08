@@ -6,7 +6,8 @@ namespace Gpx;
 /// after the atlas releases them. A page needed by a live tile may exceed the budget.</summary>
 internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
 {
-    const long LargestWgpuPageBytes = 4096L * 4096 * 4;
+    internal const int WgpuMaxPageSize = 4096;
+    const long LargestWgpuPageBytes = (long)WgpuMaxPageSize * WgpuMaxPageSize * 4;
     const string NativeCeilingSetting = "Gpx.Atlas.NativeEmergencyBudgetBytes";
     static readonly Lazy<AtlasCollection> s_nativeCollection = new(static () => new(50, 50, 50));
     readonly long _emergencyCeiling = NativeCeiling(LargestWgpuPageBytes + limit);

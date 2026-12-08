@@ -12,6 +12,8 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     /// <summary>Edge length of a regular atlas texture (device px).</summary>
     public const int TextureSize = 1024;
     const int Gap = 1;   // empty texels between tiles so linear filtering never bleeds a neighbour in
+    const int MaxTextureSize = 16384;
+    int IPlatformAtlas.MaxTileSize => MaxTextureSize - Gap;
 
     readonly MetalContext _gpu;
     readonly AtlasResidency _residency;
@@ -73,7 +75,7 @@ public sealed unsafe class MetalAtlas : IPlatformAtlas
     {
         int bpp = kind == AtlasTextureKind.Monochrome ? 1 : 4;
         int width = size.Width, height = size.Height;
-        if (width >= 16384 || height >= 16384) throw new ArgumentException($"atlas tile too large: {width}x{height}");
+        if (width > MaxTextureSize - Gap || height > MaxTextureSize - Gap) throw new ArgumentException($"atlas tile too large: {width}x{height}");
         if (width <= 0 || height <= 0)
             throw new ArgumentException($"invalid atlas tile size: {width}x{height}");
         var bytes = ByteSize(kind, size);
