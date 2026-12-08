@@ -46,7 +46,7 @@ internal static unsafe class DropTarget
 
     // Every entry point catches its own exceptions (a managed exception leaving an [UnmanagedCallersOnly] method kills the process),
     // and like the UIA guards (Accessibility/UiaCom.cs) never writes through a pointer from a catch handler: an out-pointer is reset
-    // after a fault only when an earlier write through it succeeded (lane W3).
+    // after a fault only when an earlier write through it succeeded.
     const int E_POINTER = unchecked((int)0x80004003), E_INVALIDARG = unchecked((int)0x80070057);
 
     [UnmanagedCallersOnly]

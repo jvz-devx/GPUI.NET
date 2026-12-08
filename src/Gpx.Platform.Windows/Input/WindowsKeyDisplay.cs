@@ -1,4 +1,4 @@
-// Shortcut text for native Win32 menus (lane W2): "cmd-shift-p" must not show macOS glyphs on Windows. Pure logic (portable tests).
+// Shortcut text for native Win32 menus: "cmd-shift-p" must not show macOS glyphs on Windows. Pure logic (portable tests).
 namespace Gpx.Platform.Windows.Input;
 
 /// <summary>Formats binding syntax for Windows UI text: "ctrl-shift-p" → "Ctrl+Shift+P", "cmd-k cmd-s" → "Win+K, Win+S". Modifier order
