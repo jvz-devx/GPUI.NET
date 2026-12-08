@@ -35,5 +35,23 @@ static partial class Round6CoreTests
                 .GetAwaiter().GetResult();
             Assert.True(error.Message.Contains("platform's main (UI) thread", StringComparison.Ordinal), error.Message);
         });
+        tests.Test("focus listener failure runs other listeners and presents the frame", () =>
+        {
+            using var test = TestAppContext.New();
+            var focus = test.App.FocusHandle();
+            var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus))).Window;
+            var platform = test.PlatformWindow(window);
+            test.RunUntilParked();
+            bool secondRan = false;
+            var failure = new InvalidOperationException("focus listener failed");
+            using var first = window.OnFocusIn(focus, test.App, (_, _) => throw failure);
+            using var second = window.OnFocusIn(focus, test.App, (_, _) => secondRan = true);
+            var presents = platform.DrawCount;
+            window.Focus(focus);
+
+            Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
+            Assert.True(secondRan);
+            Assert.True(platform.DrawCount > presents);
+        });
     });
 }

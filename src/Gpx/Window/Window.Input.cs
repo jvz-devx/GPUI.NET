@@ -128,7 +128,7 @@ public sealed partial class Window
     }
     internal void PopDispatchNode() => _nextInput.Dispatch.PopNode();
 
-    internal void InputEndFrame()
+    void InputEndFrame(ref CallbackErrors focusErrors)
     {
         var cx = _core.Root;
         PaintActiveDrag(cx);
@@ -154,7 +154,7 @@ public sealed partial class Window
         AccessibilityEndFrame();
         if (IsClosed) return;
         var curPath = FocusPathOf(_renderedInput);
-        FireFocusEvents(prevPath, curPath, cx);
+        FireFocusEvents(prevPath, curPath, cx, ref focusErrors);
     }
 
     void CloseInput()

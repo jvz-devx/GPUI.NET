@@ -437,6 +437,7 @@ public sealed partial class Window
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             bool committed = false;
+            var focusErrors = new CallbackErrors();
             Exception? primary = null;
             try
             {
@@ -477,8 +478,8 @@ public sealed partial class Window
 
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
                 CommitElementStates();
-                FinishFrame();
-                if (IsClosed) return;
+                FinishFrame(ref focusErrors);
+                if (IsClosed) { focusErrors.ThrowPrimary(); return; }
                 CommitViewDependencies(paintOnly: false);
                 SurfacesEndPaint();
                 if (IsClosed) return;
@@ -491,6 +492,7 @@ public sealed partial class Window
                 ClearCompletedImages();
             }
             PresentFrame(paintOnly: false);
+            focusErrors.ThrowPrimary();
         });
     }
 
@@ -505,6 +507,7 @@ public sealed partial class Window
             var prevDrawing = _core.DrawingWindow;
             _core.DrawingWindow = this;
             bool committed = false;
+            var focusErrors = new CallbackErrors();
             Exception? primary = null;
             try
             {
@@ -526,8 +529,8 @@ public sealed partial class Window
                 foreach (var key in _layoutPhaseStateKeys)
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
                 CommitElementStates();
-                FinishFrame();
-                if (IsClosed) return;
+                FinishFrame(ref focusErrors);
+                if (IsClosed) { focusErrors.ThrowPrimary(); return; }
                 CommitViewDependencies(paintOnly: true);
                 SurfacesEndPaint();
                 if (IsClosed) return;
@@ -536,6 +539,7 @@ public sealed partial class Window
             catch (Exception error) { primary = error; throw; }
             finally { EndDrawingFrame(prevDrawing, committed, primary); }
             PresentFrame(paintOnly: true);
+            focusErrors.ThrowPrimary();
         });
     }
 
@@ -591,11 +595,11 @@ public sealed partial class Window
         Diagnostics.ElementStates = _renderedState.Count;
     }
 
-    void FinishFrame()
+    void FinishFrame(ref CallbackErrors focusErrors)
     {
         if (IsClosed) return;
         _core.TextSystem.FinishFrame();
-        InputEndFrame();
+        InputEndFrame(ref focusErrors);
     }
 
     void PresentFrame(bool paintOnly)

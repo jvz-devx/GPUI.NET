@@ -109,16 +109,21 @@ public sealed partial class Window
         return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }
 
-    void FireFocusEvents(List<FocusHandle> prev, List<FocusHandle> cur, App cx)
+    void FireFocusEvents(List<FocusHandle> prev, List<FocusHandle> cur, App cx, ref CallbackErrors errors)
     {
         if (prev.Count == cur.Count && prev.SequenceEqual(cur)) return;
         var focusBefore = _focus;
         foreach (var l in _focusListeners.ToArray())
         {
+            if (IsClosed) break;
             if (!l.Active) continue;
             bool inPrev = prev.Contains(l.Handle), inCur = cur.Contains(l.Handle);
-            if (l.In && !inPrev && inCur) l.OnIn!(this, cx);
-            else if (!l.In && inPrev && !inCur) l.OnOut!(new FocusOutEvent(prev[^1]), this, cx);
+            try
+            {
+                if (l.In && !inPrev && inCur) l.OnIn!(this, cx);
+                else if (!l.In && inPrev && !inCur) l.OnOut!(new FocusOutEvent(prev[^1]), this, cx);
+            }
+            catch (Exception error) { errors.Add(error); }
         }
         if (_focus != focusBefore) Refresh();
     }
