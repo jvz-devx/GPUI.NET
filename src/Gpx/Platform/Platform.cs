@@ -1,6 +1,5 @@
-// PHASE-1 CONTRACT (lead). The replaceable platform seam (GPUI: Platform / PlatformWindow / PlatformDispatcher).
-// Implementations: Gpx.Platform.Mac (agent A, AppKit + Metal), Gpx.Platform.Headless (agent B, tests).
-// Additive members are allowed (note them in coord/CHANGELOG.md); changing or removing members needs the lead.
+// Host contract shared by the macOS, Windows, Linux and headless implementations.
+// In-tree backends use internal helpers; out-of-tree backends are not supported before 1.0.
 namespace Gpx;
 
 /// <summary>Host OS services: run loop, windows, text system, clipboard, menus.</summary>
@@ -38,7 +37,7 @@ public interface IPlatform
     /// <summary>Writes plain text to the clipboard (see ReadClipboardText for which pasteboard).</summary>
     void WriteClipboardText(string text);
 
-    // ---- SS6 clipboard parity (lane M2; GPUI Platform read_from_clipboard / write_to_clipboard / read_from_clipboard_async /
+    // Clipboard items (GPUI Platform read_from_clipboard / write_to_clipboard / read_from_clipboard_async /
     // read_from_find_pasteboard / write_to_find_pasteboard / read_from_primary / write_to_primary @7c643f45). Additive defaults: a
     // platform that only has plain text gets text items through ReadClipboardText/WriteClipboardText.
     /// <summary>The clipboard as a typed item: text with metadata, an image, or file paths (GPUI: read_from_clipboard). Default: the
@@ -65,7 +64,7 @@ public interface IPlatform
     /// <summary>Writes the macOS Find pasteboard (GPUI: write_to_find_pasteboard, macOS only). Default: ignored.</summary>
     void WriteToFindPasteboard(ClipboardItem item) { }
     /// <summary>X11/Wayland PRIMARY selection as text (GPUI: read_from_primary, Linux only). Default null (no primary selection).
-    /// Added by lane M2 at lane L1's request (coord/issues/L1-M-primary-selection.md).</summary>
+    /// </summary>
     string? ReadPrimaryText() => null;
     /// <summary>Owns the PRIMARY selection with text (GPUI: write_to_primary, Linux only). Default: ignored.</summary>
     void WritePrimaryText(string text) { }
@@ -74,7 +73,7 @@ public interface IPlatform
     /// <summary>Writes the PRIMARY selection (GPUI: write_to_primary). Default: the item's combined string through WritePrimaryText.</summary>
     void WriteToPrimary(ClipboardItem item) { if (item.CombinedString() is { } s) WritePrimaryText(s.Text); }
 
-    // ---- power and thermal state (lane M2; GPUI Platform thermal_state / on_thermal_state_change / power_mode / on_power_mode_change).
+    // Power and thermal state (GPUI Platform thermal_state / on_thermal_state_change / power_mode / on_power_mode_change).
     /// <summary>The system's thermal pressure (GPUI: thermal_state; macOS: NSProcessInfo.thermalState). Default Nominal.</summary>
     ThermalState ThermalState => ThermalState.Nominal;
     /// <summary>Called on the main thread, after the notification returned, whenever the platform reports a thermal-state change (GPUI:
@@ -99,7 +98,7 @@ public interface IPlatform
     /// <summary>Connected displays, primary first (GPUI: displays/primary_display). Added for PARITY 2.1/3.3 (A); default empty.</summary>
     IReadOnlyList<PlatformDisplay> Displays => Array.Empty<PlatformDisplay>();
     /// <summary>Called on the main thread after a display was connected, disconnected or changed (GPUI: on_displays_changed). The app
-    /// then re-reads <see cref="Displays"/> and reports the difference through App.ObserveDisplays. Default: never. Added by lane C4.</summary>
+    /// then re-reads <see cref="Displays"/> and reports the difference through App.ObserveDisplays. Default: never.</summary>
     void OnDisplaysChanged(Action callback) { }
 
     // ---- system services (PARITY 3.3, A; additive defaults so other platforms keep compiling)
@@ -112,7 +111,7 @@ public interface IPlatform
     /// <summary>Shows a file or directory in the file manager (GPUI: reveal_path). Default no-op.</summary>
     void RevealPath(string path) { }
     /// <summary>Opens a file or directory with the system's default application, without waiting for it (GPUI: open_with_system).
-    /// Default: ignored. Added by lane C4.</summary>
+    /// Default: ignored.</summary>
     void OpenWithSystem(string path) { }
     /// <summary>Open panel (GPUI: prompt_for_paths). Null when cancelled. Default: null (no UI).</summary>
     Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options) => Task.FromResult<IReadOnlyList<string>?>(null);
@@ -125,17 +124,17 @@ public interface IPlatform
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars). Default false.</summary>
     bool ShouldAutoHideScrollbars => false;
     /// <summary>Decodes an encoded image (PNG, JPEG, GIF/APNG frames, …) to straight-alpha RGBA frames; null if unsupported
-    /// (GPUI decodes with the image crate; Mac: ImageIO). Default null. Added by A (PARITY 2.13).</summary>
+    /// (GPUI decodes with the image crate; Mac: ImageIO). Default null.</summary>
     DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => null;
     /// <summary>Rasterizes an SVG document to straight-alpha RGBA at the given pixel size; null if unsupported (GPUI: resvg;
-    /// Mac: NSImage). Default null. Added by A (PARITY 2.13).</summary>
+    /// Mac: NSImage). Default null.</summary>
     RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => null;
     /// <summary>
     /// Rasterizes an SVG through an affine transform (GPUI: svg().with_transformation). unitToOutput maps the unit box (0,0)–(1,1), the
     /// box the two-argument overload fits the SVG into, to pixel coordinates of the returned image, which has the given size.
     /// Default: renders with the two-argument overload at the size the unit box maps to and resamples it in software
     /// (SvgTransformRaster: right geometry, bilinear edges). A platform with a vector rasterizer may override it for sharper rotated
-    /// edges. Null if unsupported. Added by B (PARITY 2.13, lead decision 02:00, option b).
+    /// edges. Null if unsupported.
     /// </summary>
     RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) =>
         SvgTransformRaster.Rasterize(this, svg, size, unitToOutput);
@@ -170,15 +169,15 @@ internal static class DispatcherLifecycle
 
 /// <summary>Kind of window.</summary>
 public enum WindowKind { /** <summary>A regular titled window.</summary> */ Normal, /** <summary>A borderless pop-up above other windows.</summary> */ PopUp,
-    /** <summary>A titled window that floats above normal windows (GPUI: WindowKind::Floating). Added by A (PARITY 3.2).</summary> */ Floating,
+    /** <summary>A titled window that floats above normal windows (GPUI: WindowKind::Floating).</summary> */ Floating,
     /** <summary>A dialog (GPUI: WindowKind::Dialog). macOS: attached as a sheet to the app's main window when there is one, else a
-    /// titled, non-minimizable window at normal level. Added by the lead (M2, PARITY 2.1.6).</summary> */ Dialog,
+    /// titled, non-minimizable window at normal level.</summary> */ Dialog,
     /** <summary>A platform-native popup positioned relative to a parent window (GPUI: WindowKind::AnchoredPopup); placement in
     /// <see cref="WindowOptions.Popup"/>, size from Bounds (origin ignored). Upstream implements it on Wayland only; macOS and the headless
     /// platform reject it with <see cref="PopupNotSupportedException"/> as upstream does, so callers fall back to an in-window
-    /// <c>Ui.Anchored</c> overlay. Added by lane M.</summary> */ AnchoredPopup }
+    /// <c>Ui.Anchored</c> overlay.</summary> */ AnchoredPopup }
 
-/// <summary>The point of the anchor rectangle a native popup is anchored to (GPUI: popup::PopupAnchor). Added by lane M.</summary>
+/// <summary>The point of the anchor rectangle a native popup is anchored to (GPUI: popup::PopupAnchor).</summary>
 public enum PopupAnchor
 {
     /// <summary>Center of the rectangle.</summary>
@@ -201,7 +200,7 @@ public enum PopupAnchor
     BottomRight,
 }
 
-/// <summary>The direction a native popup extends away from its anchor point (GPUI: popup::PopupGravity). Added by lane M.</summary>
+/// <summary>The direction a native popup extends away from its anchor point (GPUI: popup::PopupGravity).</summary>
 public enum PopupGravity
 {
     /// <summary>Centered over the anchor point.</summary>
@@ -225,7 +224,7 @@ public enum PopupGravity
 }
 
 /// <summary>How the platform may adjust a native popup that would end up off-screen (GPUI: popup::PopupConstraintAdjustment). None:
-/// placed exactly as requested. Added by lane M.</summary>
+/// placed exactly as requested.</summary>
 [Flags]
 public enum PopupConstraintAdjustment
 {
@@ -245,7 +244,7 @@ public enum PopupConstraintAdjustment
     ResizeY = 32,
 }
 
-/// <summary>Placement of a <see cref="WindowKind.AnchoredPopup"/> window (GPUI: popup::PopupOptions). Logical pixels. Added by lane M.</summary>
+/// <summary>Placement of a <see cref="WindowKind.AnchoredPopup"/> window (GPUI: popup::PopupOptions). Logical pixels.</summary>
 /// <param name="Parent">The window the popup is anchored to.</param>
 /// <param name="AnchorRect">The rectangle the popup is positioned against, in the parent window's coordinates (e.g. the bounds of the
 /// button that opened a dropdown).</param>
@@ -259,7 +258,7 @@ public sealed record PopupOptions(AnyWindowHandle Parent, Bounds AnchorRect, Pop
     Point Offset = default, bool Grab = false);
 
 /// <summary>Thrown when a platform has no native <see cref="WindowKind.AnchoredPopup"/> (GPUI: PopupNotSupportedError). Fall back to an
-/// in-window overlay (<c>Ui.Deferred(Ui.Anchored()...)</c>). Added by lane M.</summary>
+/// in-window overlay (<c>Ui.Deferred(Ui.Anchored()...)</c>).</summary>
 public sealed class PopupNotSupportedException : NotSupportedException
 {
     /// <summary>Creates the exception with upstream's message.</summary>
@@ -267,7 +266,7 @@ public sealed class PopupNotSupportedException : NotSupportedException
 }
 
 /// <summary>A native tab action from the system Window menu or its shortcuts (GPUI PlatformWindow on_move_tab_to_new_window,
-/// on_merge_all_windows, on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar). Added by lane M.</summary>
+/// on_merge_all_windows, on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).</summary>
 public enum SystemWindowTabAction
 {
     /// <summary>Window &gt; Move Tab to New Window.</summary>
@@ -317,51 +316,50 @@ public sealed record WindowOptions
     public Rgba BackgroundColor { get; init; } = Rgba.White;
     /// <summary>Renderer choice (see Renderer.cs). GPX_RENDERER env overrides it.</summary>
     public RendererPreference Renderer { get; init; } = RendererPreference.Auto;
-    /// <summary>Opaque, transparent or blurred background (GPUI: window_background). Added by A (PARITY 3.2).</summary>
+    /// <summary>Opaque, transparent or blurred background (GPUI: window_background).</summary>
     public WindowBackgroundAppearance WindowBackground { get; init; } = WindowBackgroundAppearance.Opaque;
-    /// <summary>Titlebar options; null = the standard titlebar (ignored for PopUp). Added by A (PARITY 3.2).</summary>
+    /// <summary>Titlebar options; null = the standard titlebar (ignored for PopUp).</summary>
     public TitlebarOptions? Titlebar { get; init; }
     /// <summary>Open windowed, maximized or fullscreen (GPUI: WindowBounds::Windowed/Maximized/Fullscreen); Bounds is then the restore
-    /// bounds. Added by B (PARITY 2.1.6).</summary>
+    /// bounds.</summary>
     public WindowStartState StartState { get; init; } = WindowStartState.Windowed;
     /// <summary>Display to open on (PlatformDisplay.Id) when Bounds is null: the window is centered on it (GPUI: display_id). Null = the
-    /// platform default. Added by B (PARITY 2.1.6).</summary>
+    /// platform default.</summary>
     public uint? DisplayId { get; init; }
-    /// <summary>The user can minimize the window (GPUI: is_minimizable). Added by B (PARITY 2.1.6).</summary>
+    /// <summary>The user can minimize the window (GPUI: is_minimizable).</summary>
     public bool Minimizable { get; init; } = true;
-    /// <summary>Application id that desktop environments group windows by (GPUI: app_id; Linux/Wayland). Added by B (PARITY 2.1.6).</summary>
+    /// <summary>Application id that desktop environments group windows by (GPUI: app_id; Linux/Wayland).</summary>
     public string? AppId { get; init; }
-    /// <summary>Windows with the same identifier open as native tabs of each other (GPUI: tabbing_identifier; macOS). Added by B (PARITY 2.1.6).</summary>
+    /// <summary>Windows with the same identifier open as native tabs of each other (GPUI: tabbing_identifier; macOS).</summary>
     public string? TabbingIdentifier { get; init; }
-    /// <summary>Server- or client-side decorations (GPUI: window_decorations; X11/Wayland, others may ignore it). Added by B (PARITY 2.1.6).</summary>
+    /// <summary>Server- or client-side decorations (GPUI: window_decorations; X11/Wayland, others may ignore it).</summary>
     public WindowDecorations Decorations { get; init; } = WindowDecorations.Server;
     /// <summary>Render in the Display P3 color space (GPUI: use_display_p3; macOS only: the window's CAMetalLayer is tagged Display P3, so
-    /// scene colors are read as P3 values). Default false (sRGB). Added by the lead (M2, PARITY 2.1.6).</summary>
+    /// scene colors are read as P3 values). Default false (sRGB).</summary>
     public bool UseDisplayP3 { get; init; }
     /// <summary>The app drags the window from its own titlebar (GPUI: app_owns_titlebar_drag; macOS only, other platforms ignore it).
     /// True marks the whole content view as app-owned titlebar content, so AppKit neither drags the window from the titlebar area nor
     /// delays titlebar clicks while it tells single from double clicks; the app moves the window with <see cref="Window.StartWindowMove"/>
-    /// from its own mouse-down handler. Independent of <see cref="Movable"/>. Default false: AppKit's own titlebar dragging. Added by
-    /// lane M5.</summary>
+    /// from its own mouse-down handler. Independent of <see cref="Movable"/>. Default false: AppKit handles titlebar dragging.</summary>
     public bool AppOwnsTitlebarDrag { get; init; }
     /// <summary>Placement of a <see cref="WindowKind.AnchoredPopup"/> window (GPUI: the PopupOptions inside WindowKind::AnchoredPopup);
-    /// ignored for other kinds. Added by lane M.</summary>
+    /// ignored for other kinds.</summary>
     public PopupOptions? Popup { get; init; }
     /// <summary>Shortest time between frames while the window is inactive without sustained high-rate input (GPUI: inactive_frame_interval;
     /// default 33.333 ms ≈ 30 fps; null disables the limit). The longest applicable limit wins (see <see cref="FrameIntervalPolicy"/>).
-    /// Platforms only carry it: the frame loop applies it (core; not yet throttling — coord/issues/M2-root-frame-throttle-contract.md).
-    /// Added by lane M2.</summary>
+    /// The core frame loop applies this policy.
+    /// </summary>
     public TimeSpan? InactiveFrameInterval { get; init; } = FrameIntervalPolicy.DefaultInactive;
     /// <summary>Shortest time between frames while the platform reports <see cref="PowerMode.LowPower"/> (GPUI: low_power_frame_interval;
-    /// default 33.333 ms; null disables it). Added by lane M2.</summary>
+    /// default 33.333 ms; null disables it).</summary>
     public TimeSpan? LowPowerFrameInterval { get; init; } = FrameIntervalPolicy.DefaultLowPower;
     /// <summary>Shortest time between frames at <see cref="ThermalState.Serious"/> or <see cref="ThermalState.Critical"/> (GPUI:
-    /// thermal_frame_interval; default 16.667 ms ≈ 60 fps; null disables it). Added by lane M2.</summary>
+    /// thermal_frame_interval; default 16.667 ms ≈ 60 fps; null disables it).</summary>
     public TimeSpan? ThermalFrameInterval { get; init; } = FrameIntervalPolicy.DefaultThermal;
 }
 
 /// <summary>Whether the platform presents the window's frames (GPUI: WindowVisibility). Hidden = fully covered, minimized, or on a
-/// sleeping display (macOS: NSWindow occlusion state). Added by the lead (M2).</summary>
+/// sleeping display (macOS: NSWindow occlusion state).</summary>
 public enum WindowVisibility
 {
     /// <summary>At least part of the window is presented.</summary>
@@ -371,7 +369,7 @@ public enum WindowVisibility
 }
 
 /// <summary>Window controls the platform supports (GPUI: WindowControls; default: all). Apps drawing client-side decorations show
-/// only these buttons. Added by the lead (M2).</summary>
+/// only these buttons.</summary>
 /// <param name="Fullscreen">The window can enter fullscreen.</param>
 /// <param name="Maximize">The window can be maximized (zoomed).</param>
 /// <param name="Minimize">The window can be minimized.</param>
@@ -386,7 +384,7 @@ public sealed record WindowControls(bool Fullscreen = true, bool Maximize = true
 public readonly record struct Tiling(bool Top = false, bool Left = false, bool Right = false, bool Bottom = false);
 
 /// <summary>The decorations a window actually has (GPUI: Decorations): Server (the system draws the frame) or Client with the window's
-/// tiling. macOS always reports Server. Added by the lead (M2).</summary>
+/// tiling. macOS always reports Server.</summary>
 /// <param name="Kind">Server or Client.</param>
 /// <param name="Tiling">Tiled edges (Client only).</param>
 public readonly record struct Decorations(WindowDecorations Kind, Tiling Tiling = default)
@@ -397,7 +395,7 @@ public readonly record struct Decorations(WindowDecorations Kind, Tiling Tiling 
     public static Decorations Client(Tiling tiling = default) => new(WindowDecorations.Client, tiling);
 }
 
-/// <summary>State a window opens in (GPUI: the WindowBounds variants). Added by B (PARITY 2.1.6).</summary>
+/// <summary>State a window opens in (GPUI: the WindowBounds variants).</summary>
 public enum WindowStartState
 {
     /// <summary>A normal window with WindowOptions.Bounds.</summary>
@@ -408,7 +406,7 @@ public enum WindowStartState
     Fullscreen,
 }
 
-/// <summary>Who draws the window frame (GPUI: WindowDecorations). Added by B (PARITY 2.1.6).</summary>
+/// <summary>Who draws the window frame (GPUI: WindowDecorations).</summary>
 public enum WindowDecorations
 {
     /// <summary>The system draws the frame and titlebar.</summary>
@@ -457,11 +455,11 @@ public interface IPlatformWindow : IDisposable
     /// <summary>Enter/leave fullscreen (added for PARITY 2.1; default no-op).</summary>
     void ToggleFullscreen() { }
     /// <summary>Whether the window is in simple (borderless) fullscreen (GPUI: is_simple_fullscreen). Default false (upstream: always
-    /// false outside macOS). Added by lane M5.</summary>
+    /// false outside macOS).</summary>
     bool IsSimpleFullscreen => false;
     /// <summary>Enters or leaves simple fullscreen: the window, without its frame, covers its whole screen including the menu bar,
     /// in the current Space (GPUI: toggle_simple_fullscreen; macOS only). Ignored while the window is in native fullscreen. Default
-    /// no-op. Added by lane M5.</summary>
+    /// no-op.</summary>
     void ToggleSimpleFullscreen() { }
     /// <summary>Opens the system character palette (emoji and symbols) for the focused text input (GPUI:
     /// PlatformWindow::show_character_palette; macOS: NSApp orderFrontCharacterPalette:). Added for PARITY 2.11 (C); default no-op.</summary>
@@ -478,14 +476,14 @@ public interface IPlatformWindow : IDisposable
     /// <summary>Id of the display the window is mostly on (<see cref="PlatformDisplay.Id"/>), 0 if unknown.</summary>
     uint DisplayId => 0;
     /// <summary>Bounds the window returns to when it leaves maximized/fullscreen (screen coordinates; GPUI: window_bounds().get_bounds()).
-    /// Default: ScreenBounds. Added by B (PARITY 2.1.6).</summary>
+    /// Default: ScreenBounds.</summary>
     Bounds RestoreBounds => ScreenBounds;
-    /// <summary>Plays the system alert sound (GPUI: play_system_bell; macOS NSBeep). Default: nothing. Added by B.</summary>
+    /// <summary>Plays the system alert sound (GPUI: play_system_bell; macOS NSBeep). Default: nothing.</summary>
     void PlaySystemBell() { }
     /// <summary>
     /// Shows a native modal dialog with message, detail and one button per answer, and completes with the index of the
     /// button the user picked (GPUI: PlatformWindow::prompt). Return null when the platform has no native prompt:
-    /// Window.Prompt then draws one inside the window. Default: null. Added by B (PARITY 3.3.4).
+    /// Window.Prompt then draws one inside the window. Default: null.
     /// </summary>
     Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers) => null;
     /// <summary>The window's effective appearance (may differ from the app's). Default Light.</summary>
@@ -593,7 +591,7 @@ public interface IPlatformWindow : IDisposable
     void RestoreNativeWindowState(ReadOnlySpan<byte> state) { }
     /// <summary>Set by the core window: called after the system performed a native tab action on this window (Window menu or its
     /// shortcuts; GPUI on_move_tab_to_new_window, on_merge_all_windows, on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).
-    /// Default: not stored (no native tabs). Added by lane M.</summary>
+    /// Default: not stored (no native tabs).</summary>
     Action<SystemWindowTabAction>? OnSystemWindowTabAction { get => null; set { } }
 }
 
@@ -601,7 +599,6 @@ public interface IPlatformWindow : IDisposable
 public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
 {
     /// <summary>Premultiplied BGRA8 copy, the pixel format of Polychrome atlas tiles (images drawn as PolychromeSprite).
-    /// Added by A (PARITY 2.13).</summary>
     public byte[] ToPremultipliedBgra()
     {
         var o = new byte[Pixels.Length];
@@ -652,7 +649,7 @@ public sealed record PlatformDisplay(uint Id, bool IsPrimary, Bounds Bounds, Bou
 /// <summary>Light/dark appearance (GPUI: WindowAppearance).</summary>
 public enum WindowAppearance { /** <summary>Light appearance.</summary> */ Light, /** <summary>Light with vibrancy.</summary> */ VibrantLight, /** <summary>Dark appearance.</summary> */ Dark, /** <summary>Dark with vibrancy.</summary> */ VibrantDark }
 
-/// <summary>The operating system's energy-versus-performance preference (GPUI: PowerMode). Added by lane M2.</summary>
+/// <summary>The operating system's energy-versus-performance preference (GPUI: PowerMode).</summary>
 public enum PowerMode
 {
     /// <summary>Not known, or not distinguishable from the other non-low-power modes.</summary>
@@ -665,7 +662,7 @@ public enum PowerMode
     HighPower,
 }
 
-/// <summary>Thermal pressure on the system (GPUI: ThermalState; macOS NSProcessInfoThermalState). Added by lane M2.</summary>
+/// <summary>Thermal pressure on the system (GPUI: ThermalState; macOS NSProcessInfoThermalState).</summary>
 public enum ThermalState
 {
     /// <summary>No thermal constraints.</summary>
@@ -681,7 +678,7 @@ public enum ThermalState
 /// <summary>
 /// The frame-rate limit policy behind <see cref="WindowOptions.InactiveFrameInterval"/>, <see cref="WindowOptions.LowPowerFrameInterval"/>
 /// and <see cref="WindowOptions.ThermalFrameInterval"/> (GPUI window.rs minimum_frame_interval @7c643f45). Pure function, no scheduling:
-/// the core frame loop that applies it is a separate lane (contract: coord/issues/M2-root-frame-throttle-contract.md). Added by lane M2.
+/// the core frame loop applies it.
 /// </summary>
 public static class FrameIntervalPolicy
 {
@@ -723,10 +720,10 @@ public sealed record PathPromptOptions(bool Files = true, bool Directories = fal
 /// <summary>Keyboard layout identity (GPUI: PlatformKeyboardLayout): Id e.g. "com.apple.keylayout.US", Name e.g. "U.S.".</summary>
 public sealed record KeyboardLayout(string Id, string Name);
 
-/// <summary>One decoded frame and how long it shows (zero for still images). Added by A (PARITY 2.13).</summary>
+/// <summary>One decoded frame and how long it shows (zero for still images).</summary>
 public sealed record ImageFrame(RgbaImage Image, TimeSpan Delay);
 
-/// <summary>A decoded image: one frame, or several for animations (GIF/APNG). Added by A (PARITY 2.13).</summary>
+/// <summary>A decoded image: one frame, or several for animations (GIF/APNG).</summary>
 public sealed record DecodedImage(IReadOnlyList<ImageFrame> Frames)
 {
     /// <summary>The first frame.</summary>
