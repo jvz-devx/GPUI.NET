@@ -109,7 +109,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         return _surfaces.CreateTarget(this, id, devicePixels, replace: false);
     }
 
-    /// <summary>DX13 phase 2 (B's INativeSurfaceHost): a <see cref="WgpuSurfaceTarget"/> for id, replacing (invalidating) an earlier
+    /// <summary>Creates a <see cref="WgpuSurfaceTarget"/> for id, replacing (invalidating) an earlier
     /// target for the same id. Null when the renderer is disposed, the device was lost or the size is empty.</summary>
     INativeSurfaceTarget? INativeSurfaceHost.CreateNativeTarget(SurfaceId id, IntSize size)
     {
@@ -375,7 +375,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     public RgbaImage? LastPresentedImage { get; private set; }
 
     /// <summary>Encodes the current frame (instance data already uploaded) into the acquired surface texture and presents it.
-    /// A frame whose size differs from the previous present (live resize: A's MacWindow draws synchronously inside the resize
+    /// A frame whose size differs from the previous present (live resize: MacWindow draws synchronously inside the resize
     /// callback) is presented synchronously: the call waits for the GPU, so the new-size drawable is handed to the compositor
     /// before AppKit commits the window's new frame. wgpu-native has no presentsWithTransaction, so this is the closest it gets.</summary>
     void PresentEncoded(nint tex, long t0)
@@ -868,7 +868,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         }
     }
 
-    // --------------------------------------------------------------------------------------------- tracing (E's trace format)
+    // --------------------------------------------------------------------------------------------- tracing
     static readonly bool s_traceStartup = Environment.GetEnvironmentVariable("GPX_TRACE_STARTUP") == "1";
     static readonly bool s_traceFrames = Environment.GetEnvironmentVariable("GPX_TRACE_FRAMES") == "1";
     static readonly bool s_diag = Environment.GetEnvironmentVariable("GPX_DIAG") == "1";

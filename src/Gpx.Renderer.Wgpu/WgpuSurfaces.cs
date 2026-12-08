@@ -318,7 +318,7 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
         lock (_entry) _store.Present(_entry, generation);
     }
 
-    /// <summary>B's INativeSurfaceTarget.Present (core's SurfaceSource.PresentNative): like <see cref="Present"/>, but returns
+    /// <summary>INativeSurfaceTarget.Present (core's SurfaceSource.PresentNative): like <see cref="Present"/>, but returns
     /// false instead of throwing when the target is invalid, the device was lost or the generation is not newer than the last
     /// upload/present for <see cref="Id"/>.</summary>
     bool INativeSurfaceTarget.Present(ulong generation) => _valid && _store.TryPresent(_entry, generation);

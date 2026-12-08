@@ -44,7 +44,7 @@ public readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? 
 // slot (WGPUPassTimestampWrites), resolves the two values into a 256-byte-aligned resolve buffer and copies them into a small
 // mappable buffer, all in the frame's own command buffer. A background thread blocks in wgpuDevicePoll(wait) after each submit,
 // maps the finished slots in submission order and prints the GPX_FRAME line with gpu_ms, the way
-// A's Metal lane prints from the command buffer's completed handler. Frames never wait for the GPU unless all slots are in flight.
+// Metal reports timing from the command buffer's completed handler. Frames never wait for the GPU unless all slots are in flight.
 public sealed unsafe partial class WgpuRenderer
 {
     const int TimingSlots = 8;
