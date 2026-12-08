@@ -310,7 +310,11 @@ internal static unsafe partial class WaylandInputTests
             Assert.SequenceEqual(new Exception[] { fault }, reports);
             Assert.Equal(before + 1, CallbackDiagnostics.CallbackExceptionCount);
         }
-        finally { CallbackDiagnostics.OnCallbackException = previousHook; }
+        finally
+        {
+            fixture.Target.InputFault = null;
+            CallbackDiagnostics.OnCallbackException = previousHook;
+        }
     }
 
     static void Live(int scenario)
