@@ -4,7 +4,7 @@ Gpx.Testing is a dev-only library for UI tests of Gpx apps. It finds elements in
 id), waits until they can take input, drives them through the app's real input path, and checks the result. It is a library,
 not a test runner: use it from xUnit, NUnit, MSTest or a plain console program.
 
-Status: 0.x, local. Owner: lane T. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window).
+Status: 0.x, local. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window).
 
 ## Keep it out of your app
 

@@ -10,8 +10,6 @@ static partial class Round6CoreTests
     const string WrongThread = "not the main (UI) thread";
     static readonly Dictionary<string, string> ContextThreadExceptions = new(StringComparer.Ordinal)
     {
-        [nameof(Context<Counter>.Spawn)] = "R7-ASYNC",
-        ["get_SpawnToken"] = "R7-ASYNC",
         [nameof(Context<Counter>.Listener)] = "Creates a delegate without mutating UI state",
     };
 
@@ -155,7 +153,8 @@ static partial class Round6CoreTests
         if (type == typeof(Context<Counter>) && ContextThreadExceptions.ContainsKey(method.Name)) return false;
         if (method.Name.StartsWith("get_", StringComparison.Ordinal))
             return type == typeof(App) && method.Name is "get_Keymap" or "get_ActionRegistry" or "get_PropagateEvent" ||
-                type == typeof(Window) && method.Name == "get_LineHeight";
+                type == typeof(Window) && method.Name == "get_LineHeight" ||
+                type == typeof(Context<Counter>) && method.Name == "get_SpawnToken";
 
         if (type == typeof(Window))
         {
@@ -212,6 +211,7 @@ static partial class Round6CoreTests
             (Func<Entity<Counter>, Action<Counter, Counter, App>, Subscription>)context.ObserveRelease<Counter>,
             (Func<Entity<Counter>, Window, Action<Counter, Counter, Window, App>, Subscription>)context.ObserveReleaseIn<Counter>,
             (Func<Action<Counter, string, Context<Counter>>, Subscription>)context.SubscribeSelf<string>,
+            (Func<Func<WeakEntity<Counter>, App, Task<string>>, Task<string>>)context.Spawn<string>,
         ];
         return fixtures.Select(fixture => fixture.Method).ToDictionary(method => method.GetGenericMethodDefinition());
     }

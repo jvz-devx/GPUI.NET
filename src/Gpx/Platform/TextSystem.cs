@@ -42,7 +42,7 @@ public enum FontStyle { /** <summary>Upright.</summary> */ Normal, /** <summary>
 /// OpenType feature settings of a font (GPUI: FontFeatures), e.g. calt=0 (no contextual alternates), ss01=1, tnum=1. Immutable,
 /// canonical (sorted by tag; a repeated tag keeps the last value) and compared by value, so it can be part of a font cache key.
 /// Platforms map it to CoreText feature settings, HarfBuzz features or
-/// DirectWrite typography (G); a platform that cannot apply a feature ignores that feature, never the font.
+/// DirectWrite typography; a platform that cannot apply a feature ignores that feature, never the font.
 /// </summary>
 public sealed class FontFeatures : IEquatable<FontFeatures>
 {

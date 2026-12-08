@@ -272,8 +272,8 @@ those were real missed vsyncs. Commands: `GPX_AGENT=W2 ./gx bench scroll --packa
    last holder releases it. Windows can switch back to wgpu on the fresh context once the present gate stays open. See section 5a
    for fallback behavior on each platform.
 6. The Windows static-link library list is unverified. On Linux, [platform verification](PLATFORMS.md#linux) records
-   72 passed, 0 failed and 22 skipped for wgpu Native AOT on native Wayland with Intel UHD 630 Vulkan.
-   Those results do not cover the Xlib surface or the lavapipe adapter.
+   72 passed, 0 failed and 22 skipped for wgpu Native AOT on native Wayland with Intel UHD 630 Vulkan
+   (that run did not cover Xlib or lavapipe; separate Xvfb/Xlib/lavapipe test runs are recorded in [LINUX-BACKEND.md](LINUX-BACKEND.md)).
 7. GPU surface producers are wgpu-specific (`WgpuSurfaceTarget`). The portable core contract covers CPU uploads only.
 
 ## 11. Windows and Linux

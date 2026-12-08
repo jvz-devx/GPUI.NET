@@ -325,7 +325,7 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
   cross-thread enqueue and cleared by Drain; work queued during a turn runs on the next turn and re-arms the wakeup; DispatchAfter fires
   in order, not early, within 500 ms; Dispose cancels pending timers. `executor/*` run a Gpx App on a live platform (X server), as the
   macOS Render "dispatcher/" tests: 4 background items meet a barrier on 4 distinct non-main threads, awaits resume on the main thread,
-  releasing the owning entity cancels the task (token seen by running work, continuation never runs), executor timers use the real clock.
+  releasing the owning entity cancels the task (token seen by running work; Gpx timers and `BackgroundExecutor.Run` cancel their await, and awaits that ignore `SpawnToken` never resume), executor timers use the real clock.
   Difference kept from before: background work runs on the .NET thread pool (`BackgroundExecutor`), not on dedicated worker threads.
 
 ## 4. Initial X11 test configuration
