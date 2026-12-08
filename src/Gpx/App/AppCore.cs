@@ -150,21 +150,22 @@ internal sealed class AppCore
     /// test platform, as upstream's test mode draws without platform frame throttling; tests that check throttling turn it on.</summary>
     internal bool FrameThrottling;
 
-    // Thread that owns all UI state; -1 when the app was created off the platform main thread (checks disabled).
     readonly int _mainThreadId;
     readonly IDeterministicScheduler? _detScheduler; // seeded tests: background items run on the test thread but count as background
 
     /// <summary>Throws with a fix when called off the main thread (GPUI asserts the same through its foreground executor).</summary>
     public void CheckThread(string what)
     {
-        if (_mainThreadId >= 0 && (Environment.CurrentManagedThreadId != _mainThreadId || _detScheduler is { InBackground: true }))
+        if (Environment.CurrentManagedThreadId != _mainThreadId || _detScheduler is { InBackground: true })
             throw new InvalidOperationException($"{what} was called from thread {Environment.CurrentManagedThreadId}, not the main (UI) thread. Fix: run only pure work off the main thread (cx.BackgroundExecutor.Run(...)). Await it inside cx.Spawn, then apply the result in a synchronous Update on the main thread.");
     }
 
     public AppCore(IPlatform platform)
     {
+        if (!platform.Dispatcher.IsMainThread)
+            throw new InvalidOperationException("Application.New must be called on the platform's main (UI) thread.");
         Platform = platform;
-        _mainThreadId = platform.Dispatcher.IsMainThread ? Environment.CurrentManagedThreadId : -1;
+        _mainThreadId = Environment.CurrentManagedThreadId;
         _detScheduler = platform.Dispatcher as IDeterministicScheduler;
         QuitPlatform = QuitPolicy.KindOf(platform);
         Root = new App(this);
