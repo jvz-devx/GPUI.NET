@@ -191,3 +191,12 @@ addition for review.
 ## R7 Package Versions
 
 Update `Gpx` and any `Gpx.*` packages in your app together. The core assembly's friend grants are listed in `src/Gpx/Gpx.csproj`.
+
+## R8 Platform & API Migration
+
+- Read `IPlatformWindow.FallbackReason` for renderer fallback details on X11, Wayland, Windows, and macOS. This replaces the per-backend `RendererFallbackReason` and fallback text in `RendererInfo.Driver`. Explicitly choosing software does not set a fallback reason.
+- Use `LastOpenedPlatformWindow` on `LinuxPlatform`, `WindowsPlatform`, and `MacPlatform`. It returns `IPlatformWindow?`; on Windows this replaces `LastOpenedWindow`. Read `IPlatformWindow.Surface` for native handles rather than casting to `X11Window`, which is now internal.
+- Replace `LinuxWindowDiagnostics` with `Gpx.Platform.Linux.Testing.LinuxWindowSimulation` for synthetic input and frame metrics. `CaptureFromServer` can read back X11 pixels; it returns null on Wayland.
+- On macOS, frame statistics getters now return `FrameStatistics` instead of `Native.FrameStats`. Tests can read native counters via `Gpx.Platform.Mac.Testing.MacTestDiagnostics.Counters()`. Use `DecodeImage` and `RasterizeSvg` on the platform instance instead of the static `MacPlatform.Decode` and `MacPlatform.Svg` aliases. The remaining test-only inspection hooks are internal.
+- Rename `IPlatform.OnDisplaysChanged` to `IPlatform.OnDisplaysChange` in implementations and call sites. Register through `IPlatform` on macOS, for example `((IPlatform)mac).OnDisplaysChange(callback)`.
+- Replace writes to `ControlTheme.Current` with `cx.SetControlTheme(theme)` on each app that needs an override. Read effective control colors with `ControlTheme.For(cx)`.
