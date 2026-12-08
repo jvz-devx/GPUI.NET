@@ -27,10 +27,12 @@ Forgetting `.Id(...)` throws with the fix: "…keeps state between frames, so th
 
 ```csharp
 var focus = cx.FocusHandle().TabStop(true).TabIndex(1);
-Div().Id("field").TrackFocus(focus).FocusVisible(s => s.Border(2, theme.Ring));
-focus.Focus(window);                     // or window.FocusNext() / FocusPrev(); Tab and shift-Tab do this when unhandled
-window.OnFocusIn(focus, cx, (w, app) => ...);
+var field = Ui.Div().Id("field").TrackFocus(focus).FocusVisible(s => s.Border(2).BorderColor(theme.Ring));
+var subscription = window.OnFocusIn(focus, cx, (w, app) => w.Refresh());
+focus.Focus(window);
 ```
+
+Keep the focus handle in view state, render `field`, and keep `subscription` for as long as you want the listener. Tab and Shift-Tab move focus when unhandled. To move it from code, use `window.FocusNext()` or `window.FocusPrev()`.
 
 `TabIndex` alone does not make a tab stop (GPUI parity); add `.TabStop(true)`. `.TabGroup()` keeps children together in tab
 order. Deactivating the window fires focus-out but keeps focus; reactivation fires focus-in.
