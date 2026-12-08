@@ -220,11 +220,34 @@ public sealed class SpawnScope : SynchronizationContext
         if (IsCancelled)
         {
             if (Volatile.Read(ref _cancellingThread) == Environment.CurrentManagedThreadId)
-                _main.PostCancellationCleanup(() => RunInside(() => d(state)));
+                _main.PostCancellationCleanup(new Continuation(this, d, state).Execute);
         }
         else
-            _main.Dispatcher.DispatchOnMainThread(() => { if (!IsCancelled) RunInside(() => d(state)); });
+            _main.Dispatcher.DispatchOnMainThread(new Continuation(this, d, state).ExecuteIfActive);
     }
+
+    sealed class Continuation(SpawnScope scope, SendOrPostCallback callback, object? state)
+    {
+        public void ExecuteIfActive()
+        {
+            if (!scope.IsCancelled) Execute();
+        }
+
+        public void Execute()
+        {
+            var previous = Current;
+            SetSynchronizationContext(scope);
+            try { scope._main.Core.Batch(Invoke); }
+            finally { SetSynchronizationContext(previous); }
+        }
+
+        bool Invoke()
+        {
+            callback(state);
+            return true;
+        }
+    }
+
     /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state) => _main.Send(_ => { if (!IsCancelled) RunInside(() => d(state)); }, null);
     /// <inheritdoc/>
