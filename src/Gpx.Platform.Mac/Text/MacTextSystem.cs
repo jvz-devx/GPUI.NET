@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// CoreText implementation of <see cref="IPlatformTextSystem"/> (agent A). Thread-safe (the shim locks its font table).
+/// CoreText implementation of <see cref="IPlatformTextSystem"/>. Thread-safe (the shim locks its font table).
 /// Font ids are stable for the process; every font CoreText substitutes during shaping (fallback) gets its own id.
 /// Glyph indices are UTF-16 offsets of the start of the grapheme cluster each glyph came from.
 /// Behavior mirrors gpui_macos/src/text_system.rs at the API level; implementation is original.
