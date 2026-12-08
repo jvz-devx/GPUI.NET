@@ -1,4 +1,4 @@
-// Owner: agent C. Fluent interactivity methods (GPUI: InteractiveElement / StatefulInteractiveElement in div.rs).
+// Fluent interactivity methods (GPUI: InteractiveElement / StatefulInteractiveElement in div.rs).
 // Generic self type so chains keep the concrete element type: div().Id("x").OnClick(..).Hover(s => s.Bg(..)).
 namespace Gpx;
 

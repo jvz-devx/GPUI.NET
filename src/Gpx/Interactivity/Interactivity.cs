@@ -1,4 +1,4 @@
-// Owner: agent C (took over from B's minimal phase-1 version). GPUI's Interactivity (gpui/src/elements/div.rs) behavior:
+// Interactivity follows GPUI's behavior (gpui/src/elements/div.rs):
 // hitbox insertion, hover/active/focus/focus-visible/group style refinements, mouse/click/scroll/key/action listeners,
 // focus tracking + tab stops, key contexts, overflow scrolling with clamping. Clean-room implementation.
 namespace Gpx;
@@ -27,7 +27,7 @@ internal sealed class InteractiveElementState
     public DragState? Drag;
     public int TooltipGeneration;
     public bool TooltipScheduled;
-    public int TooltipHideGeneration;   // hoverable tooltips: pending delayed hide (lane C4)
+    public int TooltipHideGeneration; // hoverable tooltips: pending delayed hide
     public bool TooltipHidePending;
 }
 
@@ -114,8 +114,8 @@ public sealed partial class Interactivity
     internal Action<bool, Window, App>? HoverListener;
     internal DragSource? DragListener;
     internal Func<Window, App, AnyView>? TooltipBuilder;
-    internal bool TooltipHoverable;        // .HoverableTooltip (lane C4)
-    internal TimeSpan? TooltipShowDelay;   // .TooltipShowDelay (lane C4)
+    internal bool TooltipHoverable; //.HoverableTooltip
+    internal TimeSpan? TooltipShowDelay; //.TooltipShowDelay
     List<(Type Type, Action<object, Window, App> Listener)>? _dropListeners;
     internal List<(Type Type, Action<object, Window, App> Listener)> DropListeners => _dropListeners ??= [];
     List<(Type Type, Func<StyleRefinement, StyleRefinement> Style)>? _dragOverStyles;

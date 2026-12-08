@@ -1,7 +1,7 @@
-// Owner: agent C. Accessibility semantics on elements (PARITY-PLAN 3.4, C part). The builder shape follows upstream GPUI
+// Accessibility semantics on elements (PARITY-PLAN 3.4, C part). The builder shape follows upstream GPUI
 // (gpui/src/elements/div.rs StatefulInteractiveElement::role/aria_*, on_a11y_action; gpui/src/_accessibility.rs): only elements
 // with an id AND a role are reported; ids are stable across frames, so assistive technology sees the same node. Upstream uses
-// AccessKit; Gpx exports its own tree (AccessibilityTree) that the platform layer (agent A: NSAccessibility) mirrors, and routes
+// AccessKit; Gpx exports its own tree (AccessibilityTree) that the platform layer mirrors, and routes
 // actions back through Window.PerformAccessibilityAction. Clean-room implementation.
 namespace Gpx;
 
@@ -491,7 +491,7 @@ public sealed partial class Window
     }
 }
 
-/// <summary>Adapter that hands a window's accessibility tree to the platform layer (IPlatformWindow.Accessibility, agent A's contract).</summary>
+/// <summary>Adapter that hands a window's accessibility tree to the platform layer (<see cref="IPlatformWindow.Accessibility"/>).</summary>
 internal sealed class WindowAccessibility : IPlatformAccessibility
 {
     readonly Window _window;

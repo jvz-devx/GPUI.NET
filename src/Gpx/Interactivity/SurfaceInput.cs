@@ -1,4 +1,4 @@
-// Owner: agent C. Pointer and focus semantics for app-drawn surfaces (PARITY-PLAN DX13, C part). A surface producer renders in
+// Pointer and focus semantics for app-drawn surfaces (PARITY-PLAN DX13, C part). A surface producer renders in
 // device pixels, so pointer events are delivered in surface-local device px (origin = the element's top-left, scaled by the
 // window's scale factor). Not an upstream GPUI API (gpui's surface element is macOS video only and takes no input).
 namespace Gpx;

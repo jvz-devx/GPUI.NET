@@ -1,4 +1,4 @@
-// Axis lock for trackpad scroll gestures under Style.RestrictScrollToAxis (lane C4). GPUI: OngoingScroll::filter in
+// Axis lock for trackpad scroll gestures under Style.RestrictScrollToAxis. GPUI: OngoingScroll::filter in
 // gpui/src/gestures.rs and its use in div.rs paint_scroll_listener (@7c643f45). Behaviour mirrored, code written fresh.
 namespace Gpx;
 
