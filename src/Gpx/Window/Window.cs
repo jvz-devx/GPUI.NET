@@ -294,9 +294,11 @@ public sealed partial class Window
             if (IsClosed) break;
         }
         if (!errors.HasErrors) return;
-        _dirty = _paintDirty = _animationFramePending = false;
-        if (!IsClosed && _nextFrameCallbacks.Count != 0)
-            errors.Run(() => MarkDirty(InvalidationKind.NextFrame));
+        if (!IsClosed)
+        {
+            _dirty = true;
+            errors.Run(PlatformWindow.RequestFrame);
+        }
         errors.ThrowPrimary();
     }
     /// <summary>Schedules another frame (for animations).</summary>

@@ -36,7 +36,7 @@ static partial class Round6CoreTests
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
             var platform = test.PlatformWindow(window);
             test.RunUntilParked();
-            var frames = window.FrameCount;
+            var draws = platform.DrawCount;
             bool secondRan = false;
             var failure = new InvalidOperationException("next-frame callback failed");
             window.OnNextFrame((_, _) => throw failure);
@@ -44,11 +44,55 @@ static partial class Round6CoreTests
 
             Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
             Assert.True(secondRan);
-            var requests = platform.RequestFrameCount;
             window.Refresh();
-            Assert.True(platform.RequestFrameCount > requests);
             test.RunUntilParked();
-            Assert.True(window.FrameCount > frames);
+            Assert.Equal(draws + 1, platform.DrawCount);
+        });
+        tests.Test("next-frame failure does not stall an animation", () =>
+        {
+            using var test = TestAppContext.New();
+            int renders = 0, failingCalls = 0;
+            var failure = new InvalidOperationException("animation callback failed");
+            var window = test.OpenWindow(() => new FnView((_, current, _) =>
+            {
+                renders++;
+                if (renders < 8) current.RequestAnimationFrame();
+                if (renders == 4) current.OnNextFrame((_, _) => { failingCalls++; throw failure; });
+                return Ui.Div().Size(10 + renders).Bg(Rgba.Black);
+            })).Window;
+            var platform = test.PlatformWindow(window);
+            var interval = TimeSpan.FromMilliseconds(20);
+            for (int tick = 0; tick < 3; tick++) test.AdvanceClock(interval);
+            Assert.Equal(14f, platform.LastScene!.Quads[0].Bounds.Width);
+            Assert.Equal(failure, Assert.Throws<InvalidOperationException>(() => test.AdvanceClock(interval)));
+
+            for (int tick = 0; tick < 8; tick++) test.AdvanceClock(interval);
+
+            Assert.Equal(1, failingCalls);
+            Assert.Equal(8, renders);
+            Assert.Equal(18f, platform.LastScene!.Quads[0].Bounds.Width);
+        });
+        tests.Test("next-frame failure keeps a notified model dirty until it is drawn", () =>
+        {
+            using var test = TestAppContext.New();
+            var model = test.New(() => new Counter());
+            var window = test.OpenWindow(() => new FnView((_, _, context) =>
+                Ui.Div().Size(10 + model.Read(context).Count).Bg(Rgba.Black))).Window;
+            var platform = test.PlatformWindow(window);
+            var failure = new InvalidOperationException("next-frame callback failed");
+            Assert.Equal(10f, platform.LastScene!.Quads[0].Bounds.Width);
+            test.Update(app =>
+            {
+                model.Update(app, (value, context) => { value.Count = 7; context.Notify(); });
+                window.OnNextFrame((_, _) => throw failure);
+            });
+
+            Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
+            Assert.Equal(10f, platform.LastScene!.Quads[0].Bounds.Width);
+            Assert.True(window.IsDirty, "a stale scene still needs a frame");
+            test.RunUntilParked();
+            Assert.Equal(17f, platform.LastScene!.Quads[0].Bounds.Width);
+            Assert.False(window.IsDirty);
         });
         tests.Test("application creation must run on the platform thread", () =>
         {
