@@ -1,5 +1,4 @@
-// PHASE-1 CONTRACT (lead). GPU scene primitives (GPUI: scene.rs Quad/Shadow/Underline/Sprites).
-// Producer: core Window paint APIs (agent B). Consumers: Metal renderer + CoreGraphics fallback (agent A).
+// GPU scene primitives (GPUI: scene.rs Quad/Shadow/Underline/Sprites).
 // All coordinates are DEVICE pixels (logical * scale), top-left origin. ContentMask is the clip rectangle: renderers
 // must discard every fragment outside it. Colors are straight-alpha sRGB. Order is the global paint order.
 // Struct layout is sequential/blittable so renderers may copy spans directly; GPU-side packing/alignment is the renderer's job.

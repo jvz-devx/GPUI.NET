@@ -1,4 +1,4 @@
-// PHASE-1 CONTRACT (lead). After phase 1 owned by agent B (producer); agent A consumes Batches()/spans.
+// The frame loop fills the scene; renderers consume the batches in paint order.
 namespace Gpx;
 
 /// <summary>Growable struct list exposing a span over its items (no per-frame allocation once warm).</summary>
@@ -42,7 +42,7 @@ public sealed class Scene
     public PrimitiveList<MonochromeSprite> MonochromeSprites { get; } = new();
     /// <summary>Full-color (emoji, image) sprites in insertion order.</summary>
     public PrimitiveList<PolychromeSprite> PolychromeSprites { get; } = new();
-    /// <summary>App-produced surfaces (DX13, added by B 2026-12-06 under the lead's 23:41 pre-approval).</summary>
+    /// <summary>App-produced surfaces.</summary>
     public PrimitiveList<SurfaceSprite> Surfaces { get; } = new();
     /// <summary>Filled paths in insertion order (PARITY 2.13); their triangles are in <see cref="PathVertices"/>.</summary>
     public PrimitiveList<PathPrimitive> Paths { get; } = new();
