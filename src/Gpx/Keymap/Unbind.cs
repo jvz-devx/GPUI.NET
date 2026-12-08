@@ -1,4 +1,4 @@
-// Owner: lane C4. Targeted unbinding (GPUI: zed::Unbind and is_unbind in gpui/src/action.rs, used by Keymap in gpui/src/keymap.rs @7c643f45).
+// Targeted unbinding (GPUI: zed::Unbind and is_unbind in gpui/src/action.rs, used by Keymap in gpui/src/keymap.rs @7c643f45).
 // Behaviour mirrored, code written fresh.
 namespace Gpx;
 

@@ -1,10 +1,10 @@
-// Owner: agent C. Keymap resolution (GPUI: Keymap::bindings_for_input in gpui/src/keymap.rs). Clean-room implementation.
+// Keymap resolution (GPUI: Keymap::bindings_for_input in gpui/src/keymap.rs). Clean-room implementation.
 // Precedence rules (observable behavior mirrored from GPUI):
 //  * a binding whose predicate matches deeper in the focused element's context path wins;
 //    bindings without a context count as matching at the deepest level;
 //  * at equal depth the binding added later wins (user bindings after defaults);
 //  * a NoAction binding for the same keystrokes disables bindings of lower precedence;
-//  * an Unbind binding disables lower-precedence bindings for the same keystrokes that dispatch the action it names (lane C4);
+// * an Unbind binding disables lower-precedence bindings for the same keystrokes that dispatch the action it names;
 //  * a multi-stroke binding keeps input pending unless a complete binding added later already matched.
 namespace Gpx;
 

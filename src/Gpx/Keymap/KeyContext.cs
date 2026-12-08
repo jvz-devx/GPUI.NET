@@ -1,4 +1,4 @@
-// Owner: agent C. Key contexts and binding predicates.
+// Key contexts and binding predicates.
 // Behavior mirrors gpui/src/keymap/context.rs (KeyContext / KeyBindingContextPredicate): identifiers, key=value entries,
 // predicate grammar with !, ==, !=, &&, ||, > (descendant) and parentheses. Clean-room implementation.
 using System.Text;

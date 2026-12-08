@@ -1,4 +1,4 @@
-// Owner: agent C. Keymap text loader. Format mirrors the shape of Zed keymap files (behavior only):
+// Keymap text loader. Format mirrors the shape of Zed keymap files (behavior only):
 // [ { "context": "Editor && mode == full", "bindings": { "cmd-z": "editor::Undo", "ctrl-k up": ["editor::MoveBy", {"lines": 3}],
 //     "cmd-w": null } } ]
 // A null binding becomes NoAction (disables lower-precedence bindings for those keystrokes); ["gpx::Unbind", "editor::Undo"] becomes
