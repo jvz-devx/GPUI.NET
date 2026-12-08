@@ -598,7 +598,7 @@ public interface IPlatformWindow : IDisposable
 /// <summary>Tightly packed RGBA8 image (straight alpha), row-major, top row first.</summary>
 public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
 {
-    /// <summary>Premultiplied BGRA8 copy, the pixel format of Polychrome atlas tiles (images drawn as PolychromeSprite).
+    /// <summary>Premultiplied BGRA8 copy, the pixel format of Polychrome atlas tiles (images drawn as PolychromeSprite).</summary>
     public byte[] ToPremultipliedBgra()
     {
         var o = new byte[Pixels.Length];
