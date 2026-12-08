@@ -76,12 +76,26 @@ internal readonly struct ThreadAffinity(IDeterministicScheduler? scheduler)
 {
     readonly int _threadId = Environment.CurrentManagedThreadId;
 
+    bool IsCurrent
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Environment.CurrentManagedThreadId == _threadId && scheduler is not { InBackground: true };
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Check(string operation)
     {
-        if (Environment.CurrentManagedThreadId != _threadId || scheduler is { InBackground: true })
-            ThrowWrongThread(operation);
+        if (!IsCurrent) ThrowWrongThread(operation);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void CheckEntity(string operation, Type? type, string suffix = "")
+    {
+        if (!IsCurrent) ThrowWrongEntityThread(operation, type, suffix);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ThrowWrongEntityThread(string operation, Type? type, string suffix) => ThrowWrongThread($"{operation}{type?.Name}{suffix}");
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void ThrowWrongThread(string operation) => throw new InvalidOperationException(
@@ -331,7 +345,7 @@ internal sealed class AppCore
 
     public Entity<T> NewEntity<T>(EntitySlot? owner, Func<Context<T>, T> build, Window? ownerWindow = null) where T : class
     {
-        CheckThread($"New<{typeof(T).Name}>");
+        Affinity.CheckEntity("New<", typeof(T), ">");
         CheckCanCreate();
         if (owner is not null)
         {
@@ -381,7 +395,7 @@ internal sealed class AppCore
     public void CheckReadable(EntitySlot slot)
     {
         CheckOwner(slot);
-        CheckThread($"Read of {slot.Type?.Name}");
+        Affinity.CheckEntity("Read of ", slot.Type);
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
             $"cannot read {slot.Type?.Name}#{slot.Id.Value} while it is being updated. Fix: inside its Update callback use the state parameter you were given instead of calling Read on the same entity.");
@@ -390,7 +404,7 @@ internal sealed class AppCore
     public void Lease(EntitySlot slot)
     {
         CheckOwner(slot);
-        CheckThread($"Update of {slot.Type?.Name}");
+        Affinity.CheckEntity("Update of ", slot.Type);
         if (slot.Released) throw ReleasedError(slot);
         if (slot.Leased) throw new EntityAlreadyBorrowedException(
             $"cannot update {slot.Type?.Name}#{slot.Id.Value} while it is already being updated (re-entrant Update). Fix: use the state and Context<T> passed to the outer Update callback, or schedule the nested change with cx.Defer(...).");
