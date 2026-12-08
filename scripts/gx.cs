@@ -223,7 +223,8 @@ internal static class DevLoop
         int testsExit = await RunTests(required, null, false, [], null, false, null, null, required: true);
         int compileExit = await CheckNegativeCompile();
         int catalogExit = Suite.CheckCompleteness();
-        return new[] { testsExit, compileExit, catalogExit }.FirstOrDefault(code => code != 0);
+        int docsExit = (await Execute(["scripts/qa/doc-links.py"], OperatingSystem.IsWindows() ? "python" : "python3")).Code;
+        return new[] { testsExit, compileExit, catalogExit, docsExit }.FirstOrDefault(code => code != 0);
     }
 
     static async Task<int> CheckNegativeCompile(bool sample = false)

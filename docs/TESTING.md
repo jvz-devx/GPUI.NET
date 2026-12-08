@@ -425,8 +425,8 @@ skips or disappears fails the gate, as does a newly passing test missing from it
 against the suite JSON in `artifacts/pr-check/tests/`. On a Linux host with `power-profiles-daemon`, run
 `dotnet run --file scripts/gx.cs -- test --suite Gpx.Linux.Tests --filter 'real system bus'` for the live system bus check.
 
-`pr-check` also checks the suite catalog and builds the negative-compile cases.
-Negative-compile cases use the `.cs.txt` suffix in
+`pr-check` also checks the suite catalog, builds the negative-compile cases, and checks relative documentation links.
+It needs Python 3 for `scripts/qa/doc-links.py`. Negative-compile cases use the `.cs.txt` suffix in
 `tests/Gpx.Core.Tests/NegativeCompile/` so normal builds leave them alone. Run
 `dotnet run --file scripts/gx.cs -- negative-compile` to build each case independently and check for CS0619 and the
 callback guidance. Each build log is under `artifacts/pr-check/negative-compile/`.

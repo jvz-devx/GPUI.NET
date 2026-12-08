@@ -41,6 +41,11 @@ jobs:
         run: |
           mkdir -p test-evidence
           dotnet run --file scripts/gx.cs -- negative-compile 2>&1 | tee test-evidence/negative-compile.log
+      - name: Check relative documentation links
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p test-evidence
+          python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
       - name: Check suite catalog and shell wrappers
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |
