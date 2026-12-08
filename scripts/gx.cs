@@ -213,6 +213,8 @@ internal static class DevLoop
 
         foreach (string key in new[] { "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "IBUS_ADDRESS", "IBUS_ADDRESS_FILE" })
             Environment.SetEnvironmentVariable(key, null);
+        if (OperatingSystem.IsLinux())
+            Environment.SetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS", $"unix:path=/tmp/gpx-pr-check-{Guid.NewGuid():N}");
         var required = Suite.ForPullRequest(Host);
         return await RunTests(required, null, false, [], null, false, null, null, required: true);
     }

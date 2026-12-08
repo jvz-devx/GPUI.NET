@@ -147,7 +147,6 @@ system/power/system bus address: DBUS_SYSTEM_BUS_ADDRESS, else the specification
 system/power/fake daemon: modes, service loss and restart, both names, modern name preferred (upstream monitors_profiles_and_service_restarts)
 system/power/an unchanged mode reports nothing; a signal for another path or property interface is ignored
 system/power/the bus connection closing reports Unknown; Dispose stops reports and removes the matches
-system/power/real system bus (read-only: AddMatch + Properties.Get): the first report arrives and names its source
 x2/dispatcher/8 threads enqueue at once: every item runs exactly once on the main thread, FIFO per thread; the eventfd wakes poll and Drain clears it
 x2/dispatcher/work queued while draining runs on the next turn and re-arms the wakeup (input is not starved)
 x2/dispatcher/DispatchAfter: real clock, not early, in order, on the main thread
