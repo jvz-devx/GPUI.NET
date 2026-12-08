@@ -1,5 +1,5 @@
-// PHASE-1 CONTRACT (lead). Platform input events (GPUI: PlatformInput). Producer: platform (agent A / headless B).
-// Consumer: Window input dispatch (agent C). Positions are logical pixels in window content coordinates (top-left origin).
+// Platform input events (GPUI: PlatformInput). Platforms produce events for the core dispatch tree.
+// Positions are logical pixels in window content coordinates (top-left origin).
 using System.Text;
 
 namespace Gpx;
@@ -190,7 +190,7 @@ public readonly record struct Utf16Selection(Utf16Range Range, bool Reversed);
 
 /// <summary>
 /// Text input bridge between the platform IME (NSTextInputClient on macOS) and the focused element
-/// (GPUI: InputHandler / PlatformInputHandler). Set via IPlatformWindow.SetInputHandler by the Window (agent C) on every
+/// (GPUI: InputHandler / PlatformInputHandler). Set via IPlatformWindow.SetInputHandler by the Window on every
 /// frame where a focused element registered one. All ranges are UTF-16 offsets into the element's document.
 /// Bounds are window-content logical pixels.
 /// </summary>
