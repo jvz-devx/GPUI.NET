@@ -788,6 +788,12 @@ public sealed partial class Window
     internal FrameStackScope<Point> PushElementOffsetScope(Point offset) =>
         PushFrameStack(_offsetStack, ElementOffset + offset);
 
+    internal FrameStackScope<Point> PushAbsoluteElementOffsetScope(Point offset)
+    {
+        _core.CheckThread("Window.PushAbsoluteElementOffsetScope");
+        return PushFrameStack(_offsetStack, offset);
+    }
+
     internal FrameStackScope<Bounds> PushContentMaskScope(Bounds? mask) =>
         mask is { } clip ? PushFrameStack(_maskStack, ContentMask.Intersect(clip)) : default;
 

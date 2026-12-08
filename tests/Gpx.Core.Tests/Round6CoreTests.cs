@@ -9,6 +9,27 @@ static partial class Round6CoreTests
     public static void Register(TestRegistry tests) => tests.Group("round6-core", tests =>
     {
         RegisterThreadTests(tests);
+        tests.Test("throwing prepaint restores the previous absolute offset", () =>
+        {
+            using var test = TestAppContext.New();
+            var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var previous = new Point(11, 13);
+            var origin = new Point(17, 19);
+            var failure = new InvalidOperationException("prepaint callback failed");
+            var element = Ui.Canvas<int>((_, current, _) =>
+            {
+                Assert.Equal(origin, current.ElementOffset);
+                throw failure;
+            }, static (_, _, _, _) => { }).IntoElement();
+            element.LayoutAsRoot(AvailableSize.MaxContent, window, test.App);
+
+            window.WithAbsoluteElementOffset(previous, () =>
+            {
+                Assert.Equal(failure, Assert.Throws<InvalidOperationException>(() => element.PrepaintAt(origin, window, test.App)));
+                Assert.Equal(previous, window.ElementOffset);
+            });
+            Assert.Equal(Point.Zero, window.ElementOffset);
+        });
         tests.Test("next-frame failure runs other callbacks and leaves Refresh schedulable", () =>
         {
             using var test = TestAppContext.New();

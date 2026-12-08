@@ -144,7 +144,8 @@ public sealed class AnyElement : IIntoElement
     public void PrepaintAt(Point origin, Window window, App cx)
     {
         window.CheckApp(cx);
-        window.WithAbsoluteElementOffset(origin, () => Prepaint(window, cx));
+        using var offset = window.PushAbsoluteElementOffsetScope(origin);
+        Prepaint(window, cx);
     }
 
     /// <summary>LayoutAsRoot + PrepaintAt.</summary>
