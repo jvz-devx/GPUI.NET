@@ -32,11 +32,15 @@ All Wayland code lives under `src/Gpx.Platform.Linux/Wayland/` with `[SupportedO
 Gpx core (IPlatform / IPlatformWindow / IPlatformTextSystem / IRendererFactory)
 src/Gpx.Platform.Linux
   LinuxPlatform                 Selects Wayland or X11 backend; owns shared Linux services
+  Wayland/
+    WaylandBackend.cs           Wayland ILinuxBackend entry point; connection, seat, and window lifecycle
+    WaylandBackend.Platform.cs  Platform event loop, clipboard, system launches, and shutdown
   Wayland/Interop/
     WaylandNative.cs            NativeLibrary resolver (GPX_WAYLAND_CLIENT_LIB, GPX_WAYLAND_CURSOR_LIB, sonames)
                                 Fixed-signature P/Invokes (zero C variadics; wl_proxy_marshal_array_flags)
-    WlArgument.cs               8-byte union wl_argument + 24.8 fixed-point WlFixed helpers
+    WlTypes.cs                  Native Wayland structs, including the 8-byte wl_argument union and WlFixed helpers
     WaylandInterfaces.cs        Unmanaged wl_interface / wl_message descriptor tables (NativeMemory.AllocZeroed)
+    WaylandOpcodes.cs           Request and event opcodes for the bound protocols
   Wayland/Core/
     WaylandProxy.cs             Managed proxy handle wrapper, typed marshal helpers, deterministic GCHandle cleanup
     WaylandDispatch.cs          Single [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])] event dispatcher
@@ -47,14 +51,21 @@ src/Gpx.Platform.Linux
     WaylandDisplayRegistry.cs   wl_output + zxdg_output_v1 accumulation, atomic commit on done, OnDisplaysChanged
   Wayland/Windowing/
     WaylandWindow.cs            IPlatformWindow for Normal, Floating, Dialog, PopUp, and AnchoredPopup
+    WaylandWindow.Shell.cs      xdg-shell roles, configure events, geometry, and output scaling
+    WaylandWindowState.cs       Configure state, buffer geometry, popup position, and child window bookkeeping
     WaylandFrameLoop.cs         Compositor wl_surface.frame pacing + 60 Hz retry fallback state machine
     WaylandSoftwareRenderer.cs  Labelled CPU fallback over memfd_create + wl_shm_pool + double-buffered wl_buffer
+    WaylandSystemBell.cs        Compositor bell requests over xdg_system_bell_v1 when available
   Wayland/Input/
-    WaylandSeat.cs              wl_seat capabilities, wl_pointer, wl_keyboard, xkbcommon keymap/state/compose,
-                                timerfd key repeat, click-count detection, scroll accumulation, pinch gestures
+    WaylandSeat.cs              Tracks wl_seat capabilities and coordinates seat input objects
+    WaylandKeyboard.cs          wl_keyboard events, xkbcommon keymap/state/compose, and timerfd key repeat
+    WaylandPointer.cs           wl_pointer events, click-count detection, and scroll accumulation
+    WaylandPinch.cs             Pointer gesture pinch dispatch
     WaylandCursor.cs            wp_cursor_shape_device_v1 primary path + libwayland-cursor wl_shm fallback
+    WaylandActivation.cs        xdg_activation_v1 tokens for windows and external launches
     WaylandClipboard.cs         wl_data_device + zwp_primary_selection_device_v1 pipe I/O and self-MIME short-circuit
     WaylandDnd.cs               wl_data_device enter/motion/drop/leave text/uri-list drop target
+    WaylandTransfer.cs          Data offers and pipe I/O helpers shared by clipboard and drag-and-drop
     WaylandTextInput.cs         zwp_text_input_v3 enable/disable, cursor rectangle, preedit/commit/done state machine
   Shared Linux services reused verbatim by both backends:
     LinuxDispatcher             ConcurrentQueue + eventfd wakeup integrated into WaylandConnection.PollOnce
