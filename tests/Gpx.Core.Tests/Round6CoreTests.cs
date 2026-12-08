@@ -39,7 +39,7 @@ static partial class Round6CoreTests
             var draws = platform.DrawCount;
             bool secondRan = false;
             var failure = new InvalidOperationException("next-frame callback failed");
-            window.OnNextFrame((_, _) => throw failure);
+            window.OnNextFrame((Action<Window, App>)((_, _) => throw failure));
             window.OnNextFrame((_, _) => secondRan = true);
 
             Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
@@ -62,7 +62,7 @@ static partial class Round6CoreTests
             test.Update(app =>
             {
                 model.Update(app, (value, context) => { value.Count = 7; context.Notify(); });
-                window.OnNextFrame((_, _) => throw failure);
+                window.OnNextFrame((Action<Window, App>)((_, _) => throw failure));
             });
 
             Assert.Equal(failure, Assert.Throws<InvalidOperationException>(test.RunUntilParked));
@@ -79,7 +79,7 @@ static partial class Round6CoreTests
             var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus))).Window;
             var focusFailure = new InvalidOperationException("focus listener failed");
             var frameFailure = new InvalidOperationException("frame inspector failed");
-            using var subscription = window.OnFocusIn(focus, test.App, (_, _) => throw focusFailure);
+            using var subscription = window.OnFocusIn(focus, test.App, (Action<Window, App>)((_, _) => throw focusFailure));
             window.Inspector = new FailingFrameInspector(frameFailure);
             window.Focus(focus);
 
@@ -105,7 +105,7 @@ static partial class Round6CoreTests
             test.RunUntilParked();
             bool secondRan = false;
             var failure = new InvalidOperationException("focus listener failed");
-            using var first = window.OnFocusIn(focus, test.App, (_, _) => throw failure);
+            using var first = window.OnFocusIn(focus, test.App, (Action<Window, App>)((_, _) => throw failure));
             using var second = window.OnFocusIn(focus, test.App, (_, _) => secondRan = true);
             var presents = platform.DrawCount;
             window.Focus(focus);
@@ -176,7 +176,7 @@ static partial class Round6CoreTests
         {
             renders++;
             if (running && renders < 8) requestNext(current);
-            if (renders == 4) current.OnNextFrame((_, _) => throw failure);
+            if (renders == 4) current.OnNextFrame((Action<Window, App>)((_, _) => throw failure));
             return Ui.Div().Size(10 + renders).Bg(Rgba.Black);
         })).Window;
         var platform = test.PlatformWindow(window);

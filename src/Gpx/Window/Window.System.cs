@@ -126,6 +126,12 @@ public sealed partial class Window
     /// <summary>Whether frames drawn for this window are shown (GPUI: is_visible). Not the shown/hidden state: a covered or minimized
     /// window is not visible here.</summary>
     public bool IsVisible => Visibility == WindowVisibility.Visible;
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveWindowVisibility(Func<WindowVisibility, Window, App, ValueTask> f)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f with the new visibility after it changed (GPUI: observe_window_visibility).</summary>
     public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
     {
@@ -167,6 +173,12 @@ public sealed partial class Window
     public byte[]? NativeWindowState() => PlatformWindow.NativeWindowState();
     /// <summary>Restores a blob from NativeWindowState (GPUI: restore_native_window_state).</summary>
     public void RestoreNativeWindowState(ReadOnlySpan<byte> state) { _core.CheckThread("Window.RestoreNativeWindowState"); PlatformWindow.RestoreNativeWindowState(state); }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription ObserveSystemWindowTabActions(Func<SystemWindowTabAction, Window, App, ValueTask> f)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls f after the system performed a native tab action on this window: Window menu Move Tab to New Window, Merge All
     /// Windows, Show Next/Previous Tab, or Show/Hide Tab Bar (GPUI: the platform window's on_move_tab_to_new_window, on_merge_all_windows,
     /// on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar). Upstream feeds these into its app-wide SystemWindowTabController;

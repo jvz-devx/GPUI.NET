@@ -168,3 +168,9 @@ addition for review.
 - `WgpuContext.Acquire`, `Release`, `References`, and `Current` are internal. Use renderer and render target APIs to own GPU resources rather than managing the shared context directly.
 - Catch `Gpx.Platform.Linux.PortalNotFoundException` instead of `Gpx.Platform.Linux.DBus.PortalNotFoundException` when a Linux file picker is unavailable.
 - Replace `MacDiagnostics.Post*` with `MacWindowSimulation.Post*` from `Gpx.Platform.Mac.Testing`. The arguments are unchanged.
+
+## R7 Async Migration
+
+- Keep UI listeners and observers synchronous. Start async work with `cx.Spawn` and apply its result in a separate synchronous `Update`. Cast throw-only lambdas to the matching `Action<...>` if the compiler selects a guard overload.
+- Use `cx.Spawn(async (weak, app) => ...)` for entity-scoped work, or explicitly call `((App)cx).Spawn(async app => ...)` for app-scoped work. Typed window updates receive `(view, window, cx)`; cast to `AnyWindowHandle` to update without a typed view.
+- Headless tests throw the first Spawn fault at the next pump. Set `TestAppContext.FailOnSpawnFault = false` before starting work whose fault the test explicitly handles or inspects.

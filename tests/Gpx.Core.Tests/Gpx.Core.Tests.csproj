@@ -10,6 +10,16 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Compile Include="../../packaging/api-tool/Signatures.cs" Link="TypeNames.cs" />
+    <EmbeddedResource Include="NegativeCompile/ActionAllowlist.txt" LogicalName="ActionAllowlist" />
   </ItemGroup>
+  <Target Name="EmbedCallbackMetadata" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' And ('%(Filename)' == 'Gpx' Or '%(Filename)' == 'Gpx.Components' Or '%(Filename)' == 'Gpx.Kit')">
+        <LogicalName>CallbackMetadata.%(Filename)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
 </Project>

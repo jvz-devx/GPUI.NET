@@ -1,0 +1,11 @@
+using Gpx;
+using System.Threading.Tasks;
+
+static class Probe
+{
+    public static void Check<T>(Window window) where T : IAction
+    {
+        window.OnActionListener(typeof(T), async (action, phase, win, app) => await Task.Yield());
+        window.OnAction<T>(async (action, phase, win, app) => await Task.Yield());
+    }
+}

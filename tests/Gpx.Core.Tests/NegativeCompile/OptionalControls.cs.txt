@@ -1,0 +1,16 @@
+using Gpx;
+using Gpx.ComponentKit.Base;
+using Gpx.Components;
+using System;
+using System.Threading.Tasks;
+
+static class Probe
+{
+    public static void Check(Window window, App app, GridSelection<int> selection, Func<IGridRows<int>> rows, IClipboardAdapter clipboard)
+    {
+        Ui.Div().Pressable(window, app, "press", async (evt, win, cx) => await Task.Yield());
+        Ui.Div().Pressable(window, app, "press", async (evt, win, cx) => await Task.Yield(), out _);
+        Ui.Div().Toggle(window, app, "toggle", false, async (value, win, cx) => await Task.Yield());
+        GridKeys.Wire(Ui.Div(), selection, rows, 0, () => 1, (key, col) => "", clipboard, async () => await Task.Yield());
+    }
+}

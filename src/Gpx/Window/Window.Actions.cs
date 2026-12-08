@@ -5,6 +5,18 @@ namespace Gpx;
 
 public sealed partial class Window
 {
+    /// <summary>Rejects asynchronous action listeners.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnActionListener(Type actionType, Func<IAction, DispatchPhase, Window, App, ValueTask> listener)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
+    /// <summary>Rejects asynchronous action listeners.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnAction<A>(Func<A, DispatchPhase, Window, App, ValueTask> listener) where A : IAction
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Registers an action listener on the current dispatch node (call during paint).</summary>
     public void OnActionListener(Type actionType, Action<IAction, DispatchPhase, Window, App> listener)
     {

@@ -1,0 +1,67 @@
+# Each entry names a single public Action parameter and why it has no guard.
+# An entry that no longer names an unguarded parameter fails the sweep.
+# The delegate output is produced by Kit, not supplied by callers.
+Gpx.ComponentKit.Base.Collapsible.Uncontrolled`0(Gpx.Window, Gpx.ElementId, bool, ref System.Action<bool, Gpx.Window, Gpx.App>)#4 | An out parameter returns a Kit-generated setter; no callback is registered.
+
+# Async-capable counterpart.
+Gpx.BackgroundExecutor.Run`0(System.Action)#1 | The matching Func<Task> overload awaits async work and returns its task instead of rejecting it.
+
+# Event/property accessors cannot be overloaded. Unsubscribe receives an existing delegate.
+Gpx.CallbackDiagnostics.set_OnCallbackException`0(System.Action<System.Exception>)#1 | Process-wide synchronous logging hook, invoked even on the finalizer thread; it has no UI scope.
+Gpx.Components.GridSelection`1.add_Changed`0(System.Action)#1 | CLR event reports selection changes and does not have an overloadable registration accessor.
+Gpx.Components.GridSelection`1.remove_Changed`0(System.Action)#1 | CLR event removal does not invoke the delegate.
+Gpx.Components.TextInput.set_OnChange`0(System.Action<string, Gpx.Window, Gpx.App>)#1 | Delegate property cannot be overloaded; SetOnChange is the checked registration API.
+Gpx.Components.TextInput.set_OnSubmit`0(System.Action<string, Gpx.Window, Gpx.App>)#1 | Delegate property cannot be overloaded; SetOnSubmit is the checked registration API.
+Gpx.HotReload.add_Updated`0(System.Action<System.Type[]>)#1 | CLR event exposes the runtime's metadata-update notification, not an app listener registration.
+Gpx.HotReload.remove_Updated`0(System.Action<System.Type[]>)#1 | CLR event removal does not invoke the delegate.
+Gpx.HotReloadHints.add_Hint`0(System.Action<string>)#1 | CLR event exposes debugging output (including non-UI threads), not an app listener registration.
+Gpx.HotReloadHints.remove_Hint`0(System.Action<string>)#1 | CLR event removal does not invoke the delegate.
+Gpx.IPlatform.set_OnMenuAction`0(System.Action<Gpx.IAction>)#1 | Backend callback slot; app code registers typed actions through guarded OnAction.
+Gpx.IPlatformAccessibility.add_TreeChanged`0(System.Action<Gpx.AccessibilityTree>)#1 | CLR event is part of the backend's accessibility bridge, not an app listener registration.
+Gpx.IPlatformAccessibility.remove_TreeChanged`0(System.Action<Gpx.AccessibilityTree>)#1 | CLR event removal does not invoke the delegate.
+Gpx.IPlatformWindow.set_OnActiveStatusChange`0(System.Action<bool>)#1 | Backend callback slot; Context<T>.ObserveWindowActivation is the checked app-side API.
+Gpx.IPlatformWindow.set_OnClose`0(System.Action)#1 | Backend callback slot used by core to detach the window; app close observers belong to the App API.
+Gpx.IPlatformWindow.set_OnMoved`0(System.Action)#1 | Backend callback slot for tracking window geometry; app bounds observers belong to the Window API.
+Gpx.IPlatformWindow.set_OnRequestFrame`0(System.Action<Gpx.RequestFrameOptions>)#1 | Backend callback slot drives the frame loop synchronously; app code uses guarded OnNextFrame.
+Gpx.IPlatformWindow.set_OnResize`0(System.Action<Gpx.Size, float>)#1 | Backend callback slot for resize propagation; app bounds observers belong to the Window API.
+Gpx.IPlatformWindow.set_OnSystemWindowTabAction`0(System.Action<Gpx.SystemWindowTabAction>)#1 | Backend callback slot; Window.ObserveSystemWindowTabActions is checked.
+Gpx.IPlatformWindow.set_OnVisibilityChange`0(System.Action<Gpx.WindowVisibility>)#1 | Backend callback slot; Window.ObserveWindowVisibility is checked.
+Gpx.IPresentGatedRenderer.add_FallbackRequested`0(System.Action<string>)#1 | CLR event signals presentation failure between a renderer and its window, not app work.
+Gpx.IPresentGatedRenderer.remove_FallbackRequested`0(System.Action<string>)#1 | CLR event removal does not invoke the delegate.
+Gpx.SurfaceSource.add_NativeHostChanged`0(System.Action<Gpx.SurfaceSource>)#1 | CLR event notifies a surface host about native handle changes; the accessor cannot be overloaded.
+Gpx.SurfaceSource.add_Resized`0(System.Action<Gpx.SurfaceSource, Gpx.IntSize>)#1 | CLR event notifies surface observers about resource dimensions; the accessor cannot be overloaded.
+Gpx.SurfaceSource.remove_NativeHostChanged`0(System.Action<Gpx.SurfaceSource>)#1 | CLR event removal does not invoke the delegate.
+Gpx.SurfaceSource.remove_Resized`0(System.Action<Gpx.SurfaceSource, Gpx.IntSize>)#1 | CLR event removal does not invoke the delegate.
+Gpx.Window.add_AccessibilityTreeChanged`0(System.Action<Gpx.Window, Gpx.AccessibilityTree>)#1 | CLR event publishes already-completed accessibility snapshots; its registration accessor cannot be overloaded.
+Gpx.Window.remove_AccessibilityTreeChanged`0(System.Action<Gpx.Window, Gpx.AccessibilityTree>)#1 | CLR event removal does not invoke the delegate.
+Gpx.Window.set_DebugInputSink`0(System.Action<string>)#1 | Non-overloadable diagnostic sink for synchronous input trace messages, not an input listener.
+Gpx.WindowDiagnostics.add_PaintOverlay`0(System.Action<Gpx.Window, Gpx.App>)#1 | CLR event is a synchronous diagnostic extension to the paint phase and cannot have a guarded accessor.
+Gpx.WindowDiagnostics.remove_PaintOverlay`0(System.Action<Gpx.Window, Gpx.App>)#1 | CLR event removal does not invoke the delegate.
+
+# Backend contracts use synchronous dispatcher primitives; apps use guarded App/Window callbacks and Spawn.
+Gpx.IDeterministicScheduler.DispatchBackground`0(System.Action)#1 | Internal scheduling protocol exposed for backend implementations; background results are tracked by BackgroundExecutor.Run.
+Gpx.IPlatform.OnAppearanceChange`0(System.Action)#1 | Backend appearance callback; use Window.ObserveAppearance for app listeners.
+Gpx.IPlatform.OnDisplaysChanged`0(System.Action)#1 | Backend output change callback used to refresh the app's display state.
+Gpx.IPlatform.OnKeyboardLayoutChange`0(System.Action)#1 | Backend keyboard callback, not an input listener registration.
+Gpx.IPlatform.OnPowerModeChange`0(System.Action)#1 | Backend callback synchronizes platform power state before app notification.
+Gpx.IPlatform.OnQuit`0(System.Action)#1 | Backend run-loop lifecycle callback; use the checked Context<T>.OnAppQuit registration from app code.
+Gpx.IPlatform.OnReopen`0(System.Action)#1 | Backend run-loop lifecycle callback; use checked Application.OnReopen from app code.
+Gpx.IPlatform.OnThermalStateChange`0(System.Action)#1 | Backend callback synchronizes platform thermal state before app notification.
+Gpx.IPlatform.Run`0(System.Action)#1 | Backend event-loop startup protocol. Application.Run is the checked app entry point.
+Gpx.IPlatformDispatcher.DispatchAfter`0(System.TimeSpan, System.Action)#2 | Low-level scheduling protocol; BackgroundExecutor.Timer and Spawn track completion for app code.
+Gpx.IPlatformDispatcher.DispatchOnMainThread`0(System.Action)#1 | Low-level scheduling protocol; App.Defer and Spawn provide checked app-facing entry points.
+
+# Frame-scoped drawing and synchronous teardown are not part of event callback registration.
+Gpx.Canvas`1..ctor`0(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !0>, System.Action<Gpx.Bounds, !0, Gpx.Window, Gpx.App>)#2 | The render primitive takes synchronous paint instructions for that frame; not an event API covered by this migration.
+Gpx.Interactivity.Paint`0(Gpx.GlobalElementId, Gpx.Bounds, Gpx.Hitbox, Gpx.Window, Gpx.App, System.Action<Gpx.Style, Gpx.Window, Gpx.App>)#6 | Low-level element paint protocol runs children within the current style stack, not as app listeners.
+Gpx.Interactivity.Prepaint`0(Gpx.GlobalElementId, Gpx.Bounds, Gpx.Size, Gpx.Window, Gpx.App, System.Action<Gpx.Style, Gpx.Point, Gpx.Hitbox, Gpx.Window, Gpx.App>)#6 | Low-level element prepaint protocol visits children within the current layout pass, not as app listeners.
+Gpx.Style.Paint`0(Gpx.Bounds, Gpx.Window, Gpx.App, System.Action)#4 | Low-level style protocol scopes rendering of children to the current paint call.
+Gpx.Subscription..ctor`0(System.Action)#1 | Infrastructure for synchronous IDisposable unregistration rather than callback registration; disposal is not awaitable.
+Gpx.Ui.Canvas`1(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !!0>, System.Action<Gpx.Bounds, !!0, Gpx.Window, Gpx.App>)#2 | Factory for a low-level drawing primitive that emits commands in the current paint pass, not an app event.
+Gpx.Window.PaintLayer`0(Gpx.Bounds, System.Action)#2 | Render-stack primitive bounds draw commands to a paint layer in the current frame.
+Gpx.Window.WithAbsoluteElementOffset`0(Gpx.Point, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary absolute coordinate scope.
+Gpx.Window.WithContentMask`0(Gpx.Bounds?, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary clipping scope.
+Gpx.Window.WithElementOffset`0(Gpx.Point, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary relative coordinate scope.
+Gpx.Window.WithElementOpacity`0(float?, System.Action)#2 | Render-stack primitive applies opacity only to synchronous nested drawing in the frame.
+Gpx.Window.WithRemSize`0(float?, System.Action)#2 | Render-stack primitive applies a temporary rem size to synchronous nested draw and layout work.
+Gpx.Window.WithTextStyle`0(Gpx.TextStyleRefinement, System.Action)#2 | Render-stack primitive refines styles only within synchronous nested layout and drawing.

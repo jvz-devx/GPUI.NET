@@ -1,0 +1,12 @@
+using Gpx;
+using System.Threading.Tasks;
+
+static class Probe
+{
+    public static void Check(Window window)
+    {
+        window.OnMouseEvent<MouseDownEvent>(async (evt, phase, win, app) => await Task.Yield());
+        window.OnKeyEvent<KeyDownEvent>(async (evt, phase, win, app) => await Task.Yield());
+        window.OnModifiersChanged(async (evt, win, app) => await Task.Yield());
+    }
+}

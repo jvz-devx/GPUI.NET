@@ -369,6 +369,12 @@ public sealed partial class Window
 
     // ---------------------------------------------------------------- listener registration (paint)
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnMouseEvent<TEvent>(Func<TEvent, DispatchPhase, Window, App, ValueTask> listener) where TEvent : PlatformInput
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Registers a mouse listener for the next frame. TEvent: MouseDownEvent, MouseUpEvent, MouseMoveEvent,
     /// MouseExitEvent or ScrollWheelEvent. Listeners run in Capture phase back-to-front, then Bubble front-to-back.</summary>
     public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
@@ -377,12 +383,24 @@ public sealed partial class Window
         _nextInput.MouseListeners.Add((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
     }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnKeyEvent<TEvent>(Func<TEvent, DispatchPhase, Window, App, ValueTask> listener) where TEvent : PlatformInput
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Registers a key listener (KeyDownEvent / KeyUpEvent) on the current dispatch node.</summary>
     public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnKeyEvent");
         _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
     }
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public void OnModifiersChanged(Func<ModifiersChangedEvent, Window, App, ValueTask> listener)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Registers a modifiers-changed listener on the current dispatch node (call during paint).</summary>
     public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener)

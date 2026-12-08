@@ -53,6 +53,12 @@ public static class GestureExtensions
     /// <code>Ui.Div().Id("link").OnMousePressure((e, w, cx) =&gt; { if (e.Stage == PressureStage.Force) ShowPreview(); })</code></summary>
     public static T OnMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MousePressureListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static T CaptureMousePressure<T>(this T e, Func<MousePressureEvent, Window, App, ValueTask> l) where T : IInteractiveElement
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Force-touch pressure over the element in the capture phase (before descendants).</summary>
     public static T CaptureMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MousePressureListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
@@ -65,6 +71,12 @@ public static class GestureExtensions
     /// <code>Ui.Div().Id("canvas").OnPinch((e, w, cx) =&gt; zoom *= 1 + e.Delta)</code></summary>
     public static T OnPinch<T>(this T e, Action<PinchEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.PinchListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static T CapturePinch<T>(this T e, Func<PinchEvent, Window, App, ValueTask> l) where T : IInteractiveElement
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Every pinch in the window, capture phase (as upstream: no hover check), e.g. to stop a page zoom.</summary>
     public static T CapturePinch<T>(this T e, Action<PinchEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.PinchListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture) l(ev, w, cx); }); return e; }

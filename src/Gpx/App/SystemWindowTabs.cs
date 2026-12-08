@@ -14,8 +14,8 @@ namespace Gpx;
 /// <summary>
 /// The app's record of native window tab groups (GPUI: SystemWindowTabController): which windows are tabs of one native window, their
 /// order, which tab was active last, and whether the tab bar is shown. Gpx keeps it up to date from window open/close/activation and
-/// from the system Window menu's tab actions (<see cref="Window.ObserveSystemWindowTabActions"/>); an app that draws its own tab bar
-/// reads it and observes it with <see cref="Observe"/>. Get it from <see cref="App.SystemWindowTabs"/>.
+/// from the system Window menu's tab actions (<see cref="Window.ObserveSystemWindowTabActions(Action{SystemWindowTabAction, Window, App})"/>); an app that draws its own tab bar
+/// reads it and observes it with <see cref="Observe(Action{App})"/>. Get it from <see cref="App.SystemWindowTabs"/>.
 /// </summary>
 public sealed class SystemWindowTabController
 {
@@ -49,6 +49,12 @@ public sealed class SystemWindowTabController
     public void InitVisible(bool visible) { if (_visible is null) { _visible = visible; Changed(); } }
     /// <summary>Records the tab bar visibility (GPUI: set_visible).</summary>
     public void SetVisible(bool visible) { if (_visible != visible) { _visible = visible; Changed(); } }
+
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public Subscription Observe(Func<App, ValueTask> f)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Calls f (deferred to the end of the current update) after the recorded groups, order, titles or visibility changed.
     /// .NET extension: upstream observers watch the controller global instead.</summary>

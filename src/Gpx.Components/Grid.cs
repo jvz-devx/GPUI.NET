@@ -440,8 +440,8 @@ public static class GridKeys
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
-    public static Div Wire<TKey>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
-        Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Func<ValueTask> changed) where TKey : notnull
+    public static Div Wire<TKey, TTask>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
+        Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Func<TTask> changed) where TKey : notnull where TTask : Task
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>

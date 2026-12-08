@@ -1,0 +1,12 @@
+using Gpx;
+using System.Threading.Tasks;
+
+static class Probe
+{
+    public static void Check(Window window, App app)
+    {
+        window.ObserveWindowVisibility(async (visibility, win, cx) => await Task.Yield());
+        window.ObserveSystemWindowTabActions(async (action, win, cx) => await Task.Yield());
+        app.SystemWindowTabs.Observe(async cx => await Task.Yield());
+    }
+}

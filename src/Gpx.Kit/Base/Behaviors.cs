@@ -7,7 +7,8 @@ public static class BehaviorExtensions
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
-    public static Div Pressable(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, ValueTask>? onPress, out FocusHandle focus, bool disabled = false, int tabIndex = 0) => throw new NotSupportedException();
+    public static Div Pressable<TTask>(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, TTask> onPress, out FocusHandle focus, bool disabled = false, int tabIndex = 0)
+        where TTask : Task => throw new NotSupportedException();
 
     /// <summary>
     /// Makes div a pressable control: id, a retained focus handle (Tab stop unless disabled), click and Enter/Space activation.
@@ -35,7 +36,8 @@ public static class BehaviorExtensions
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
-    public static Div Pressable(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, ValueTask>? onPress, bool disabled = false, int tabIndex = 0) => throw new NotSupportedException();
+    public static Div Pressable<TTask>(this Div div, Window window, App cx, ElementId id, Func<ClickEvent, Window, App, TTask> onPress, bool disabled = false, int tabIndex = 0)
+        where TTask : Task => throw new NotSupportedException();
 
     /// <inheritdoc cref="Pressable(Div, Window, App, ElementId, Action{ClickEvent, Window, App}?, out FocusHandle, bool, int)"/>
     public static Div Pressable(this Div div, Window window, App cx, ElementId id, Action<ClickEvent, Window, App>? onPress, bool disabled = false, int tabIndex = 0)
@@ -44,7 +46,8 @@ public static class BehaviorExtensions
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete("This callback must be synchronous. Start async work with cx.Spawn, then apply the result in a separate synchronous Update. If this lambda always throws, cast it to the matching Action<...> delegate.", error: true)]
-    public static Div Toggle(this Div div, Window window, App cx, ElementId id, bool value, Func<bool, Window, App, ValueTask>? onChange, bool disabled = false) => throw new NotSupportedException();
+    public static Div Toggle<TTask>(this Div div, Window window, App cx, ElementId id, bool value, Func<bool, Window, App, TTask> onChange, bool disabled = false)
+        where TTask : Task => throw new NotSupportedException();
 
     /// <summary>
     /// Makes div a toggle (checkbox, switch, toggle button): pressing it calls onChange with !value. The value is app-owned:

@@ -43,6 +43,12 @@ public sealed class InteractiveText : Element<TextLayout, Hitbox?>
         return this;
     }
 
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public InteractiveText OnHover(Func<int?, MouseMoveEvent, Window, App, ValueTask> listener)
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>Calls listener when the character index under the mouse changes (null when it leaves the glyphs) (GPUI: on_hover).</summary>
     public InteractiveText OnHover(Action<int?, MouseMoveEvent, Window, App> listener) { _onHover = listener; return this; }
 

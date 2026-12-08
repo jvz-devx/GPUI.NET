@@ -41,6 +41,12 @@ public sealed record SurfacePointerEvent(SurfacePointerKind Kind, Point Position
 /// <summary>Surface input on any interactive element (usually <c>Ui.Surface(source)</c>).</summary>
 public static class SurfaceInputExtensions
 {
+    /// <summary>Rejects asynchronous callbacks.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    public static T OnSurfacePointer<T>(this T e, Func<SurfacePointerEvent, Window, App, ValueTask> listener) where T : IInteractiveElement
+        => throw new NotSupportedException(SynchronousCallback.UseSpawn);
+
     /// <summary>
     /// Receives pointer events in surface-local device px. Needs <c>.Id("...")</c> (the press/hover state is kept between
     /// frames). Presses that start inside keep delivering Move/Up until release, even outside. Make the surface focusable with

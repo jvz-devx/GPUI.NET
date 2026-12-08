@@ -1,0 +1,13 @@
+using Gpx;
+using System.Threading.Tasks;
+
+static class Probe
+{
+    public static void Check(Div div, InteractiveText text)
+    {
+        div.CaptureMousePressure(async (evt, win, app) => await Task.Yield());
+        div.CapturePinch(async (evt, win, app) => await Task.Yield());
+        div.OnSurfacePointer(async (evt, win, app) => await Task.Yield());
+        text.OnHover(async (offset, evt, win, app) => await Task.Yield());
+    }
+}
