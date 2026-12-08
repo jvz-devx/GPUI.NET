@@ -8,8 +8,8 @@ using Gpx.Styling;
 
 namespace Gpx.DevTools;
 
-/// <summary>Per-window element inspector. Create with <see cref="Install"/>; data comes from B's Window.Inspector /
-/// Window.Diagnostics hooks, C's InputSnapshot / FocusPath / InputInterceptor and S's StyleProvenance.</summary>
+/// <summary>Per-window element inspector. Create with <see cref="Install"/>; data comes from Window.Inspector /
+/// Window.Diagnostics hooks, InputSnapshot / FocusPath / InputInterceptor and StyleProvenance.</summary>
 public sealed class Inspector : IWindowInspector
 {
     /// <summary>Highlight colors (also what the Mac self-test looks for).</summary>
@@ -60,7 +60,7 @@ public sealed class Inspector : IWindowInspector
         if (!Active)
         {
             Active = true;
-            // S's provenance records the preset (Source) of each style value only while enabled; the refresh below re-renders, so
+            // Style provenance records the preset (Source) of each style value only while enabled; the refresh below re-renders, so
             // presets that run during render are attributed from now on. Dev builds only (DevTools is not in Release).
             if (StyleProvenance.IsSupported) StyleProvenance.Enabled = true;
             _window.Inspector = this;

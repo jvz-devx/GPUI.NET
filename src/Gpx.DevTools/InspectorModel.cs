@@ -1,5 +1,5 @@
-// DX10 inspector model: joins B's per-node frame data (InspectorNode, FrameReport) with C's input state
-// (InputSnapshot, FocusPath) and S's token provenance into rows an overlay or a test can read. Pure functions, no UI.
+// DX10 inspector model: joins per-node frame data (InspectorNode, FrameReport) with input state
+// (InputSnapshot, FocusPath) and token provenance into rows an overlay or a test can read. Pure functions, no UI.
 using System.Globalization;
 using Gpx.Styling;
 
@@ -63,7 +63,7 @@ public static class InspectorModel
         return null;
     }
 
-    /// <summary>C's input state for the node (joined on GlobalElementId; null for elements without an id).</summary>
+    /// <summary>Input state for the node (joined on GlobalElementId; null for elements without an id).</summary>
     public static InputNodeInfo? InputFor(InspectorNode node, InputSnapshot? input)
     {
         if (node.Id is null || input is null) return null;
@@ -167,7 +167,7 @@ public static class InspectorModel
         else if (node.LayoutStyle is null || theme is null) Add("tokens", "provenance", "not available (no style or theme)");
         else
         {
-            // With B's Interactivity link, S's Explain attributes each value to the state layer (base, hover, active, focus, …) and the
+            // With the Interactivity link, Explain attributes each value to the state layer (base, hover, active, focus, …) and the
             // preset that set it. Source needs StyleProvenance.Enabled before the preset ran (Inspector.Activate turns it on).
             var prov = StyleProvenance.Explain(node.LayoutStyle, node.Interactivity, theme);
             int n = 0;
