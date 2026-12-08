@@ -375,6 +375,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
         Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, (style, scrollOffset, hitbox, w, c) =>
         {
             st.Hitbox = hitbox; st.Style = style;
+            using var opacity = w.PushElementOpacityScope(style.Opacity);
             w.WithTextStyle(style.Text, () => { foreach (var child in st.Children) child.Prepaint(w, c); });
         });
         return st;

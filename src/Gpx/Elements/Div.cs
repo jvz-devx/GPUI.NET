@@ -97,6 +97,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             frame.Hitbox = hitbox;
             frame.Style = style;
             if (style.Display == Display.None) return;
+            using (w.PushElementOpacityScope(style.Opacity))
             using (w.PushTextStyleScope(style.Text))
             using (w.PushContentMaskScope(ClipMask(style, bounds, w.RemSize)))
             using (w.PushElementOffsetScope(scrollOffset))

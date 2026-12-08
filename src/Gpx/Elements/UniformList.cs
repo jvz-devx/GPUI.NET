@@ -213,6 +213,7 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
             w.WithTextStyle(style.Text, () =>
                 w.WithContentMask(Div.ClipMask(style, bounds, w.RemSize) ?? bounds, () =>
                 {
+                    using var opacity = w.PushElementOpacityScope(style.Opacity);
                     int i = first;
                     foreach (var item in _render(range, w, c))
                     {

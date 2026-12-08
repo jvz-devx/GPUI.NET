@@ -154,5 +154,140 @@ static class R6FrameInteractionTests
                 cx.SimulateClick(inside);
                 Assert.Equal(1, clicks);
             });
+
+        foreach (var scenario in new[] { "hover-wrapper", "active-wrapper", "group-hover-wrapper", "hover-wrapper-cached-parent",
+            "pane-notify-then-leave", "parent-opacity", "parent-opacity/list", "parent-opacity/uniform-list", "parent-opacity/image-fallback" })
+            tests.Test($"cached opacity/{scenario} matches uncached pixels", () => AssertCachedOpacity(scenario));
     });
+
+    static void AssertCachedOpacity(string scenario)
+    {
+        var uncached = Frames(cached: false);
+        var cached = Frames(cached: true);
+        Assert.Equal(uncached.Count, cached.Count);
+        for (int index = 0; index < uncached.Count; index++)
+        {
+            Assert.Equal(uncached[index].Step, cached[index].Step);
+            Assert.True(uncached[index].Pixels.AsSpan().SequenceEqual(cached[index].Pixels), $"cached opacity differs after {cached[index].Step}");
+        }
+
+        List<(string Step, byte[] Pixels)> Frames(bool cached)
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var snapshots = new List<(string, byte[])>();
+            var inside = new Point(10, 10);
+            var groupOnly = new Point(55, 10);
+            var outside = new Point(95, 95);
+            var fade = 0.4f;
+            bool half = false;
+            int paneVersion = 0, rootVersion = 0, clicks = 0;
+            var list = new ListState(1);
+            var image = ImageSource.Bytes("frame-opacity-fallback", []);
+            if (scenario == "parent-opacity/image-fallback")
+            {
+                cx.Platform.ImageDecoder = _ => null;
+                cx.Update(app => app.PreloadImage(image));
+                cx.RunUntilParked();
+                Assert.Equal(ImageLoadState.Failed, cx.App.ImageState(image));
+            }
+            var pane = cx.New(() => new View(() => Ui.Div().Id("pane").Size(30).FlexNone()
+                .Bg(paneVersion == 0 ? HoverColor : ActiveColor).Child("pane").OnClick((_, _, _) => clicks++)));
+            var parent = cx.New(() => new View(Wrapper));
+            var handle = cx.OpenWindow(() => new View(() => Ui.Div().SizeFull().Bg(Rgba.White)
+                .Child(Ui.Div().Id("group").Group("opacity").W(80).H(40).FlexRow()
+                    .Child(scenario == "hover-wrapper-cached-parent" ? Embed(parent, 40) : Wrapper())
+                    .Child(Ui.Div().Size(40).Bg(rootVersion == 0 ? Rgba.Black : Rgba.White)))));
+            var window = handle.Window;
+
+            IIntoElement Embed(Entity<View> entity, float size) => cached
+                ? entity.ToAnyView().Cached(style => style.Size(size).FlexNone())
+                : entity.ToAnyView();
+
+            IIntoElement Wrapper()
+            {
+                float opacity = half ? 0.5f : 1f;
+                if (scenario == "parent-opacity/list")
+                    return Ui.List(list, (_, _, _) => Embed(pane, 30)).Id("wrapper").Size(40).FlexNone().Opacity(opacity);
+                if (scenario == "parent-opacity/uniform-list")
+                    return Ui.UniformList("wrapper", 1, (range, _, _) => range.Select(_ => Embed(pane, 30))).Size(40).FlexNone().Opacity(opacity);
+                if (scenario == "parent-opacity/image-fallback")
+                    return Ui.Img(image).Id("wrapper").Size(40).FlexNone().Opacity(opacity).WithFallback(() => Embed(pane, 30));
+                var wrapper = Ui.Div().Id("wrapper").Size(40).FlexNone().Bg(Rgba.Black);
+                return (scenario switch
+                {
+                    "active-wrapper" => wrapper.Active(style => style.Opacity(fade)),
+                    "group-hover-wrapper" => wrapper.GroupHover("opacity", style => style.Opacity(fade)),
+                    "parent-opacity" => wrapper.Opacity(opacity),
+                    _ => wrapper.Hover(style => style.Opacity(fade))
+                }).Child(Embed(pane, 30));
+            }
+
+            void Save(string step, float expectedOpacity)
+            {
+                if (!cached)
+                {
+                    var paneColor = (paneVersion == 0 ? HoverColor : ActiveColor) with { A = expectedOpacity };
+                    Assert.True(HasColor(cx, paneColor), $"uncached pane opacity after {step}");
+                }
+                snapshots.Add((step, cx.Capture()!.Pixels));
+            }
+
+            void Notify(Entity<View> entity)
+            {
+                cx.Update(entity.Notify);
+                cx.RunUntilParked();
+            }
+
+            cx.SimulateMouseMove(outside);
+            rootVersion++;
+            var replays = window.CachedViewReplays;
+            var root = handle.RootView;
+            Notify(root);
+            if (cached) Assert.True(window.CachedViewReplays > replays, "the unchanged pane replays before the opacity changes");
+            Save("initial root notify", 1f);
+
+            if (scenario.StartsWith("parent-opacity", StringComparison.Ordinal))
+            {
+                half = true;
+                Notify(root);
+                Save("parent sets opacity", 0.5f);
+                half = false;
+                Notify(root);
+                Save("parent restores opacity", 1f);
+                return snapshots;
+            }
+
+            var press = scenario == "active-wrapper";
+            var point = scenario == "group-hover-wrapper" ? groupOnly : inside;
+            if (press) cx.SimulateMouseMove(inside);
+            var paintOnly = window.Diagnostics.PaintOnlyFrames;
+            if (press) cx.SimulateMouseDown(inside);
+            else cx.SimulateMouseMove(point);
+            Assert.True(window.Diagnostics.PaintOnlyFrames > paintOnly, "interaction opacity uses paint-only invalidation");
+
+            if (scenario != "pane-notify-then-leave")
+            {
+                Save("enter or press", fade);
+                cx.SimulateMouseMove(point + new Point(1, 1), pressed: press ? MouseButton.Left : null);
+                Save("stay", fade);
+                rootVersion++;
+                Notify(root);
+                Save("root notify while faded", fade);
+            }
+
+            paneVersion++;
+            Notify(pane);
+            Save("pane notify while faded", fade);
+            if (press) cx.SimulateMouseUp(inside);
+            else cx.SimulateMouseMove(outside);
+            Save("leave or release after pane notify", 1f);
+
+            cx.SimulateClick(inside);
+            Save("click", press ? 1f : fade);
+            Assert.Equal(press ? 2 : 1, clicks);
+            cx.SimulateMouseMove(outside);
+            Save("leave after click", 1f);
+            return snapshots;
+        }
+    }
 }

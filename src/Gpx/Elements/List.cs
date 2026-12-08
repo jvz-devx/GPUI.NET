@@ -310,6 +310,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         ListOffset? newTop = null;
         w.WithContentMask(mask, () =>
         {
+            using var opacity = w.PushElementOpacityScope(style.Opacity);
             float y = firstY;
             for (int ix = first; ix <= last; ix++)
             {
