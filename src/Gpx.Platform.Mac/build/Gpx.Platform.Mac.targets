@@ -38,7 +38,7 @@
     <NativeFramework Include="Carbon" />
   </ItemGroup>
   <!-- dotnet watch (./gx dev) sees edits to the native shim and shaders, but in hot-reload mode it only logs them
-       ("No managed code changes to apply"); it does not rebuild or restart (H measured this, coord/issues/H-E-devloop-hot-reload-docs.md).
+       ("No managed code changes to apply"); it does not rebuild or restart.
        Restart by hand (Ctrl+R in ./gx dev); the rebuild then runs native/build.sh through Gpx.Platform.Mac's GpxBuildNative target. -->
   <PropertyGroup>
     <GpxNativeSrcDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../native/'))</GpxNativeSrcDir>

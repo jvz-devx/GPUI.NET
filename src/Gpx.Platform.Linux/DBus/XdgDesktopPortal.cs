@@ -24,7 +24,7 @@ internal static class Portal
     public const string FilePickerMissing = "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
 
     /// <summary>The Request object path the portal will use for a handle_token: /org/freedesktop/portal/desktop/request/SENDER/TOKEN,
-    /// where SENDER is our unique name without the leading ':' and with '.' replaced by '_'.</summary>
+    /// where SENDER is our unique name with its first ':' removed and '.' replaced by '_'.</summary>
     public static string RequestPath(string uniqueName, string token) =>
         "/org/freedesktop/portal/desktop/request/" + uniqueName.TrimStart(':').Replace('.', '_') + "/" + token;
 

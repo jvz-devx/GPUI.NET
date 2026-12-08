@@ -61,7 +61,7 @@ public sealed class BidiLine
         return -1;
     }
 
-    /// <summary>Caret x for UTF-16 index (see the file header for the leading/trailing edge convention).</summary>
+    /// <summary>Caret x for a UTF-16 index. See the file header for edge conventions.</summary>
     public float XForIndex(int index)
     {
         if (_clusters.Length == 0) return 0;
