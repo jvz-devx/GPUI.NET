@@ -1,4 +1,4 @@
-// Owner: agent K. TextField (K3): Kit styling around agent C's TextInput (editing, IME, clipboard, undo stay C's).
+// TextField adds Kit styling to TextInput, which handles editing, IME, clipboard and undo.
 using Gpx.ComponentKit.Base;
 using Gpx.Styling;
 using Gpx.Components;

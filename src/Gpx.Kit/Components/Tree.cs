@@ -1,4 +1,4 @@
-// Owner: agent K. Tree (K5): virtualized tree view. Expanded nodes are flattened into a visible-row list each render and
+// Tree (K5): virtualized tree view. Expanded nodes are flattened into a visible-row list each render and
 // shown through B's UniformList, so only on-screen rows become elements. Keyboard follows the common tree-view pattern
 // (WAI-ARIA tree view practice): Up/Down move, Right expands or moves to the first child, Left collapses or moves to the
 // parent, Home/End, Enter activates, letters jump by label (Kit's ListNavigator typeahead).
@@ -172,7 +172,7 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                 var k = e.Keystroke;
                 if (k.Modifiers.Control || k.Modifiers.Platform || k.Modifiers.Alt) return;
                 // Read the rows and selection now, not from the last render: several keys can arrive before the next frame, and an
-                // expand or collapse changes the rows (coord/issues/D-K-workbench-gaps.md item 5).
+                // expand or collapse changes the rows.
                 rows = FlattenRows(roots, children, st.Expanded);
                 int cur = st.HasSelection ? rows.FindIndex(r => EqualityComparer<TKey>.Default.Equals(r.Key, st.Selected!)) : -1;
                 nav.Count = rows.Count;

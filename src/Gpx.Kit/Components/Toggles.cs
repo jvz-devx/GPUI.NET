@@ -1,4 +1,4 @@
-// Owner: agent K. Checkbox and Switch (K3): app-owned value, click/Enter/Space toggle, focus ring, disabled state.
+// Checkbox and Switch (K3): app-owned value, click/Enter/Space toggle, focus ring, disabled state.
 using Gpx.ComponentKit.Base;
 using Gpx.Styling;
 
