@@ -9,6 +9,34 @@ static class R6AsyncTests
 {
     public static void Register(TestRegistry tests)
     {
+        tests.Test("spawn cancellation/entity release frees a gate for another spawn", () =>
+        {
+            using var harness = TestAppContext.New();
+            using var gate = new SemaphoreSlim(1, 1);
+            var owner = harness.New(() => new object());
+            var first = owner.Update(harness.App, (_, context) => context.Spawn(async (_, app) =>
+            {
+                await gate.WaitAsync();
+                try { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); }
+                finally { gate.Release(); }
+            }));
+            harness.RunUntilParked();
+            Assert.Equal(0, gate.CurrentCount);
+
+            owner.Release(harness.App);
+            harness.RunUntilParked();
+            Assert.True(first.IsCanceled);
+            Assert.Equal(1, gate.CurrentCount);
+
+            var second = harness.App.Spawn(async app =>
+            {
+                await gate.WaitAsync();
+                gate.Release();
+            });
+            harness.RunUntilParked();
+            Assert.True(second.IsCompletedSuccessfully);
+        });
+
         tests.Test("r6-async: advancing the clock starts queued spawns before moving time", () =>
         {
             using var harness = TestAppContext.New();
