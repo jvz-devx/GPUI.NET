@@ -1,5 +1,5 @@
-// Window: frame loop, layout/prepaint/paint driving, element state, stacks, paint APIs (agent B).
-// Input/focus/actions live in Window.Input.cs / Window.Focus.cs / Window.Actions.cs (agent C).
+// Window: frame loop, layout/prepaint/paint driving, element state, stacks, paint APIs.
+// Input/focus/actions live in Window.Input.cs / Window.Focus.cs / Window.Actions.cs.
 // Frame pipeline mirrors gpui/src/window.rs Window::draw: render root → request layout → compute layout → prepaint → paint.
 using System.ComponentModel;
 
@@ -154,11 +154,11 @@ public sealed partial class Window
     /// <summary>Toggles fullscreen (GPUI: toggle_fullscreen). No-op on platforms without fullscreen support.</summary>
     public void ToggleFullscreen() { _core.CheckThread("Window.ToggleFullscreen"); PlatformWindow.ToggleFullscreen(); }
     /// <summary>Whether the window is in simple (borderless) fullscreen, covering the whole screen including the menu bar (GPUI:
-    /// is_simple_fullscreen). Always false on platforms other than macOS. Added by lane M5.</summary>
+    /// is_simple_fullscreen). Always false on platforms other than macOS.</summary>
     public bool IsSimpleFullscreen => PlatformWindow.IsSimpleFullscreen;
     /// <summary>Toggles simple (borderless) fullscreen (GPUI: toggle_simple_fullscreen): the window covers its whole screen including the
     /// menu bar and the area around a notch, without moving to its own Space as <see cref="ToggleFullscreen"/> does. macOS only; applied
-    /// on the next run-loop turn; ignored while the window is in native fullscreen. Added by lane M5.</summary>
+    /// on the next run-loop turn; ignored while the window is in native fullscreen.</summary>
     public void ToggleSimpleFullscreen() { _core.CheckThread("Window.ToggleSimpleFullscreen"); PlatformWindow.ToggleSimpleFullscreen(); }
     /// <summary>Content size in logical px.</summary>
     public Size ViewportSize => _viewport;
