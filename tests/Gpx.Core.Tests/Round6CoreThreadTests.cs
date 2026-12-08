@@ -29,6 +29,9 @@ static partial class Round6CoreTests
             Context<Counter> context = null!;
             var entity = test.New<Counter>(cx => { context = cx; return new Counter(); });
             var scroll = new ScrollHandle { Window = window };
+            var uniform = new UniformListScrollHandle();
+            uniform.Base.Window = window;
+            var list = new ListState(3) { Window = window };
             using var subscription = app.Observe(entity, (_, _) => { });
             var focus = app.FocusHandle();
             var action = new WindowActions.FocusNext();
@@ -41,6 +44,8 @@ static partial class Round6CoreTests
                 CheckMutators(typeof(Subscription), subscription);
                 CheckMutators(typeof(Context<Counter>), context);
                 CheckMutators(typeof(ScrollHandle), scroll);
+                CheckMutators(typeof(UniformListScrollHandle), uniform);
+                CheckMutators(typeof(ListState), list);
                 return failures;
 
                 void CheckMutators([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type type, object target)
@@ -164,6 +169,7 @@ static partial class Round6CoreTests
             return method.Name is not (nameof(App.CenteredBounds) or nameof(App.FindDisplay) or nameof(App.Global) or nameof(App.HasGlobal) or
                 nameof(App.ImageError) or nameof(App.ImageState) or nameof(App.LoadAsset) or nameof(App.TryGlobal));
         if (type == typeof(ScrollHandle)) return method.Name != nameof(ScrollHandle.BoundsForItem);
+        if (type == typeof(ListState)) return method.Name != nameof(ListState.BoundsForItem);
         return method.Name != nameof(Subscription.Detach);
     }
 

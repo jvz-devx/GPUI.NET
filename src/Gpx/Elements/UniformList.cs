@@ -51,9 +51,19 @@ public sealed class UniformListScrollHandle
     public Point Offset { get => Base.Offset; set => Base.Offset = value; }
 
     /// <summary>Scrolls so item ix is visible on the next frame. Non-strict: no scroll if already fully visible.</summary>
-    public void ScrollToItem(int ix, ScrollStrategy strategy = ScrollStrategy.Top) { Deferred = (ix, strategy, false); Base.RefreshScroll(); }
+    public void ScrollToItem(int ix, ScrollStrategy strategy = ScrollStrategy.Top)
+    {
+        Base.CheckThread("UniformListScrollHandle.ScrollToItem");
+        Deferred = (ix, strategy, false);
+        Base.RefreshScroll();
+    }
     /// <summary>Scrolls so item ix is placed per strategy even if it is already visible.</summary>
-    public void ScrollToItemStrict(int ix, ScrollStrategy strategy) { Deferred = (ix, strategy, true); Base.RefreshScroll(); }
+    public void ScrollToItemStrict(int ix, ScrollStrategy strategy)
+    {
+        Base.CheckThread("UniformListScrollHandle.ScrollToItemStrict");
+        Deferred = (ix, strategy, true);
+        Base.RefreshScroll();
+    }
     /// <summary>Index of the first (partially) visible row.</summary>
     public int LogicalScrollTop => ItemHeight > 0 ? (int)MathF.Floor(-Offset.Y / ItemHeight) : 0;
 }

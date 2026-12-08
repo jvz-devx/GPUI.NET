@@ -19,6 +19,7 @@ public readonly record struct ListOffset(int ItemIndex, float OffsetInItem);
 /// <summary>State of a <see cref="ListElement"/> (GPUI: ListState). Keep it in your view and pass it to Ui.List each render.</summary>
 public sealed class ListState
 {
+    readonly ThreadAffinity _affinity = new(null);
     readonly List<float?> _heights = new();
     double _measuredSum;
     ListOffset _top;
@@ -59,6 +60,8 @@ public sealed class ListState
 
     internal readonly PaintInput PaintInput = new();
 
+    void CheckThread(string operation) => (Window?.ScrollThreadAffinity ?? _affinity).Check(operation);
+
     void Changed()
     {
         PaintInput.Invalidate();
@@ -68,6 +71,7 @@ public sealed class ListState
     /// <summary>Replaces all items with count unmeasured ones and scrolls to the start (or end for Bottom) (GPUI: reset).</summary>
     public void Reset(int count)
     {
+        CheckThread("ListState.Reset");
         _heights.Clear();
         _measuredSum = 0; MeasuredCount = 0;
         for (int i = 0; i < count; i++) _heights.Add(null);
@@ -79,6 +83,7 @@ public sealed class ListState
     /// position stays on the same item when it is outside the replaced range.</summary>
     public void Splice(int start, int removed, int inserted)
     {
+        CheckThread("ListState.Splice");
         if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
             throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
         ForgetHeights(start, start + removed);
@@ -90,9 +95,19 @@ public sealed class ListState
     }
 
     /// <summary>Forgets all measured heights (e.g. after a font change).</summary>
-    public void Remeasure() { ForgetHeights(0, ItemCount); Changed(); }
+    public void Remeasure()
+    {
+        CheckThread("ListState.Remeasure");
+        ForgetHeights(0, ItemCount);
+        Changed();
+    }
     /// <summary>Forgets the heights of items in range (their content changed).</summary>
-    public void RemeasureItems(ItemRange range) { ForgetHeights(Math.Max(0, range.Start), Math.Min(range.End, ItemCount)); Changed(); }
+    public void RemeasureItems(ItemRange range)
+    {
+        CheckThread("ListState.RemeasureItems");
+        ForgetHeights(Math.Max(0, range.Start), Math.Min(range.End, ItemCount));
+        Changed();
+    }
 
     void ForgetHeights(int start, int end)
     {
@@ -109,17 +124,24 @@ public sealed class ListState
     /// <summary>Sets the logical scroll position (GPUI: scroll_to).</summary>
     public void ScrollTo(ListOffset offset)
     {
+        CheckThread("ListState.ScrollTo");
         _top = new ListOffset(Math.Clamp(offset.ItemIndex, 0, Math.Max(0, ItemCount - 1)), MathF.Max(0, offset.OffsetInItem));
         _followTail = false; _reveal = null;
         Changed();
     }
 
     /// <summary>Scrolls the minimum amount so item ix is fully visible on the next frame (GPUI: scroll_to_reveal_item).</summary>
-    public void ScrollToRevealItem(int ix) { _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1)); Changed(); }
+    public void ScrollToRevealItem(int ix)
+    {
+        CheckThread("ListState.ScrollToRevealItem");
+        _reveal = Math.Clamp(ix, 0, Math.Max(0, ItemCount - 1));
+        Changed();
+    }
 
     /// <summary>Scrolls by dy pixels (positive = towards the end). Non-finite deltas are ignored.</summary>
     public void ScrollBy(float dy)
     {
+        CheckThread("ListState.ScrollBy");
         if (ItemCount == 0 || dy == 0 || !float.IsFinite(dy)) return;
         float est = Estimate();
         int ix = _top.ItemIndex; float off = _top.OffsetInItem + dy;

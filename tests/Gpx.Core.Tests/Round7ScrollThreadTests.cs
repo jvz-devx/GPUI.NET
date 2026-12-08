@@ -81,5 +81,54 @@ static class Round7ScrollThreadTests
             test.RunUntilParked();
             Assert.Equal(Point.Zero, scroll.Offset);
         });
+
+        foreach (bool strict in new[] { false, true })
+            tests.Test($"uniform-list worker request preserves the pending scroll (strict={strict})", () =>
+            {
+                using var test = TestAppContext.New();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                var scroll = new UniformListScrollHandle();
+                scroll.Base.Window = window;
+                scroll.ScrollToItem(2, ScrollStrategy.Center);
+                var before = scroll.Deferred;
+                RejectWorker(() =>
+                {
+                    if (strict) scroll.ScrollToItemStrict(7, ScrollStrategy.Bottom);
+                    else scroll.ScrollToItem(7, ScrollStrategy.Bottom);
+                });
+                Assert.Equal(before, scroll.Deferred);
+            });
+
+        tests.Test("variable-list worker requests preserve layout and logical scroll state", () =>
+        {
+            using var test = TestAppContext.New();
+            var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var list = new ListState(5) { Window = window };
+            var top = new ListOffset(2, 5);
+            list.SetHeight(0, 20);
+            list.ScrollTo(top);
+            list.ScrollToRevealItem(3);
+
+            RejectWorker(() => list.ScrollToRevealItem(1));
+            Assert.Equal(3, list.TakeReveal());
+            RejectWorker(() => list.ScrollBy(10));
+            Assert.Equal(top, list.LogicalScrollTop);
+            RejectWorker(() => list.ScrollTo(default));
+            Assert.Equal(top, list.LogicalScrollTop);
+            RejectWorker(() => list.RemeasureItems(new ItemRange(0, 1)));
+            Assert.Equal(1, list.MeasuredCount);
+            RejectWorker(list.Remeasure);
+            Assert.Equal(1, list.MeasuredCount);
+            RejectWorker(() => list.Splice(0, 1, 0));
+            Assert.Equal(5, list.ItemCount);
+            RejectWorker(() => list.Reset(2));
+            Assert.Equal(5, list.ItemCount);
+        });
     });
+
+    static void RejectWorker(Action write)
+    {
+        var error = Task.Run(() => Assert.Throws<InvalidOperationException>(write)).GetAwaiter().GetResult();
+        Assert.True(error.Message.Contains("not the main (UI) thread", StringComparison.Ordinal), error.Message);
+    }
 }

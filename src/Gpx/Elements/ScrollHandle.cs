@@ -56,7 +56,7 @@ public sealed partial class ScrollHandle
         }
     }
 
-    void CheckThread(string operation) => (Window?.ScrollThreadAffinity ?? _affinity).Check(operation);
+    internal void CheckThread(string operation) => (Window?.ScrollThreadAffinity ?? _affinity).Check(operation);
 
     /// <summary>Bounds of the scroll container from the last prepaint (window coordinates).</summary>
     public Bounds Bounds { get; internal set; }
