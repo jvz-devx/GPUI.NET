@@ -35,6 +35,11 @@ Gpx.Platform.Windows.Text.DirectWriteTextSystem
   method public void Dispose()
   property public System.Collections.Generic.IReadOnlyList<string> CustomFamilies { get; }
   property public int CustomFontFileCount { get; }
+Gpx.Platform.Windows.WindowsApiException
+  decl public sealed class : System.Exception
+  ctor public WindowsApiException(string operation, int hresult)
+  property public int HResult32 { get; }
+  property public string Operation { get; }
 Gpx.Platform.Windows.WindowsDispatcher
   decl public sealed class : Gpx.IPlatformDispatcher
   method public void DispatchAfter(System.TimeSpan delay, System.Action action)

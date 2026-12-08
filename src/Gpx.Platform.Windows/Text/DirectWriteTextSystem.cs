@@ -59,7 +59,7 @@ public sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposa
     readonly List<nint> _retiredCollections = [];
     readonly List<string> _customFamilies = [];
 
-    /// <summary>Creates a shared DirectWrite factory and loads the system font collection. Throws <see cref="Interop.WindowsApiException"/>
+    /// <summary>Creates a shared DirectWrite factory and loads the system font collection. Throws <see cref="WindowsApiException"/>
     /// when DirectWrite is unavailable.</summary>
     public DirectWriteTextSystem()
     {
