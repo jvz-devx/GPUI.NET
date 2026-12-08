@@ -130,10 +130,14 @@ public static class InteractiveElementExtensions
     // ---- drag & drop
     /// <summary>Shows build's view near the mouse after it rests on this element for <see cref="Window.TooltipDelay"/>
     /// (GPUI: .tooltip()). The element needs an .Id(..).</summary>
+    /// <remarks>An entity created and returned by <paramref name="build"/> is released when the tooltip hides or the window closes.
+    /// To reuse a tooltip entity across hovers, create and retain it outside the builder.</remarks>
     public static T Tooltip<T>(this T e, Func<Window, App, AnyView> build) where T : IInteractiveElement { e.Interactivity.TooltipBuilder = build; return e; }
     /// <summary>Like <see cref="Tooltip{T}(T, Func{Window, App, AnyView})"/>, but the tooltip itself can be hovered and clicked: it stays
     /// while the mouse is over the element or the tooltip, a press inside it does not hide it, and it hides
     /// <see cref="Window.HoverableTooltipHideDelay"/> after the mouse left both (GPUI: hoverable_tooltip). The element needs an .Id(..).</summary>
+    /// <remarks>An entity created and returned by <paramref name="build"/> is released when the tooltip hides or the window closes.
+    /// To reuse a tooltip entity across hovers, create and retain it outside the builder.</remarks>
     public static T HoverableTooltip<T>(this T e, Func<Window, App, AnyView> build) where T : IInteractiveElement
     { e.Interactivity.TooltipBuilder = build; e.Interactivity.TooltipHoverable = true; return e; }
     /// <summary>How long the mouse must rest on this element before its tooltip shows (GPUI: tooltip_show_delay). Default
@@ -309,6 +313,9 @@ public static class InteractiveElementGenericExtensions
         { e.Interactivity.GroupDragOverStyles.Add((typeof(V), group, f(new StyleRefinement()))); return e; }
         /// <summary>Starts a drag carrying value when the mouse moves more than 2 px with the left button down on this element.
         /// build renders the preview that follows the mouse (cursorOffset = mouse position relative to the element).</summary>
+        /// <remarks>An entity created and returned by <paramref name="build"/> is released when the drag ends.
+        /// To reuse a preview entity across drags, create and retain it outside the builder.
+        /// Returning an already released entity starts the drag without a visible preview.</remarks>
         public T OnDrag<V, W>(V value, Func<V, Point, Window, App, Entity<W>> build) where V : notnull where W : class, IRender<W>
         {
             e.Interactivity.DragListener = new DragSource(value, (v, off, w, cx) => build((V)v, off, w, cx).ToAnyView(), e.Interactivity.BaseStyle.Cursor);

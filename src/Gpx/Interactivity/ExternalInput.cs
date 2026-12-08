@@ -3,10 +3,12 @@
 // Clean-room implementation.
 namespace Gpx;
 
-/// <summary>The (invisible) drag preview of files dragged in from the OS: the platform draws the file icons.</summary>
-internal sealed class ExternalPathsView : IRender<ExternalPathsView>
+/// <summary>An invisible preview for a drag whose visuals are unavailable or drawn by the OS.</summary>
+internal sealed class EmptyDragPreview : IRender<EmptyDragPreview>
 {
-    public IIntoElement Render(Window window, Context<ExternalPathsView> cx) => Ui.Empty();
+    internal static AnyView Create(App app) => app.New<EmptyDragPreview>(static _ => new EmptyDragPreview()).ToAnyView();
+
+    public IIntoElement Render(Window window, Context<EmptyDragPreview> cx) => Ui.Empty();
 }
 
 public sealed partial class Window
@@ -19,7 +21,7 @@ public sealed partial class Window
                 if (ActiveDrag is null)
                 {
                     var paths = fd.Paths ?? new ExternalPaths([]);
-                    StartDrag(new ActiveDrag(paths, cx.New<ExternalPathsView>(_ => new ExternalPathsView()).ToAnyView(), Point.Zero, null), ownsPreview: true);
+                    StartDrag(new ActiveDrag(paths, EmptyDragPreview.Create(cx), Point.Zero, null), ownsPreview: true);
                 }
                 return DispatchPlatformInputCore(new MouseMoveEvent(fd.Position, MouseButton.Left, Modifiers.None), cx);
             case FileDropPhase.Pending:

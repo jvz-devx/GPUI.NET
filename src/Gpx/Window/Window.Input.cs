@@ -216,6 +216,11 @@ public sealed partial class Window
             if (ownsPreview) drag.View.Entity.Release(_core.Root);
             return;
         }
+        if (drag.View.Entity.IsReleased)
+        {
+            drag = drag with { View = EmptyDragPreview.Create(_core.Root) };
+            ownsPreview = true;
+        }
         _ownedDragPreview = ownsPreview ? drag.View.Entity : null;
         ActiveDrag = drag;
         Refresh();
@@ -244,6 +249,11 @@ public sealed partial class Window
     void PaintActiveDrag(App cx)
     {
         if (ActiveDrag is not { } drag) return;
+        if (drag.View.Entity.IsReleased)
+        {
+            EndActiveDrag();
+            return;
+        }
         var el = drag.View.IntoElement();
         el.PrepaintAsRoot(_mousePosition - drag.CursorOffset, AvailableSize.Definite(ViewportSize), this, cx);
         el.Paint(this, cx);
