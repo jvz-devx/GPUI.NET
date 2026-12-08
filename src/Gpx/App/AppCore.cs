@@ -34,6 +34,12 @@ internal struct CallbackErrors
         ExceptionDispatchInfo.Throw(primary);
     }
 
+    public void PreserveAsSecondary(Exception primary)
+    {
+        if (_errors is not { } errors) return;
+        foreach (var error in errors) PreservePrimary(primary, error);
+    }
+
     public static void PreservePrimary(Exception primary, Exception cleanup)
     {
         if (!ReferenceEquals(primary, cleanup))

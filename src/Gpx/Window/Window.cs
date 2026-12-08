@@ -481,20 +481,14 @@ public sealed partial class Window
                 // Element state not touched this frame is dropped (GPUI: rendered_frame/next_frame element_states swap).
                 CommitElementStates();
                 FinishFrame(ref focusErrors);
-                if (IsClosed) { focusErrors.ThrowPrimary(); return; }
+                if (IsClosed) return;
                 CommitViewDependencies(paintOnly: false);
                 SurfacesEndPaint();
                 if (IsClosed) return;
                 committed = true;
             }
             catch (Exception error) { primary = error; throw; }
-            finally
-            {
-                EndDrawingFrame(prevDrawing, committed, primary);
-                ClearCompletedImages();
-            }
-            PresentFrame(paintOnly: false);
-            focusErrors.ThrowPrimary();
+            finally { CompleteDrawingFrame(prevDrawing, committed, primary, paintOnly: false, ref focusErrors); }
         });
     }
 
@@ -532,17 +526,37 @@ public sealed partial class Window
                     if (!_nextState.ContainsKey(key) && _renderedState.Remove(key, out var kept)) _nextState[key] = kept;
                 CommitElementStates();
                 FinishFrame(ref focusErrors);
-                if (IsClosed) { focusErrors.ThrowPrimary(); return; }
+                if (IsClosed) return;
                 CommitViewDependencies(paintOnly: true);
                 SurfacesEndPaint();
                 if (IsClosed) return;
                 committed = true;
             }
             catch (Exception error) { primary = error; throw; }
-            finally { EndDrawingFrame(prevDrawing, committed, primary); }
-            PresentFrame(paintOnly: true);
-            focusErrors.ThrowPrimary();
+            finally { CompleteDrawingFrame(prevDrawing, committed, primary, paintOnly: true, ref focusErrors); }
         });
+    }
+
+    void CompleteDrawingFrame(Window? previous, bool committed, Exception? primary, bool paintOnly, ref CallbackErrors focusErrors)
+    {
+        try
+        {
+            EndDrawingFrame(previous, committed, primary);
+            if (!paintOnly) ClearCompletedImages();
+            if (committed) PresentFrame(paintOnly);
+        }
+        catch (Exception error)
+        {
+            if (primary is null)
+            {
+                focusErrors.PreserveAsSecondary(error);
+                throw;
+            }
+            CallbackErrors.PreservePrimary(primary, error);
+        }
+
+        if (primary is null) focusErrors.ThrowPrimary();
+        else focusErrors.PreserveAsSecondary(primary);
     }
 
     void EndDrawingFrame(Window? previous, bool committed, Exception? primary)

@@ -72,6 +72,23 @@ static partial class Round6CoreTests
             Assert.Equal(17f, platform.LastScene!.Quads[0].Bounds.Width);
             Assert.False(window.IsDirty);
         });
+        tests.Test("presentation failure retains focus listener errors", () =>
+        {
+            using var test = TestAppContext.New();
+            var focus = test.App.FocusHandle();
+            var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus))).Window;
+            var focusFailure = new InvalidOperationException("focus listener failed");
+            var frameFailure = new InvalidOperationException("frame inspector failed");
+            using var subscription = window.OnFocusIn(focus, test.App, (_, _) => throw focusFailure);
+            window.Inspector = new FailingFrameInspector(frameFailure);
+            window.Focus(focus);
+
+            var error = Assert.Throws<InvalidOperationException>(test.RunUntilParked);
+            window.Inspector = null;
+
+            Assert.Equal(frameFailure, error);
+            Assert.True(error.Data["Gpx.CleanupErrors"] is List<Exception> errors && errors.Contains(focusFailure));
+        });
         tests.Test("application creation must run on the platform thread", () =>
         {
             var platform = new HeadlessPlatform();
@@ -142,6 +159,12 @@ static partial class Round6CoreTests
             Assert.Equal(second, snapshot[1]);
         });
     });
+
+    sealed class FailingFrameInspector(Exception failure) : IWindowInspector
+    {
+        public bool CaptureNodes => false;
+        public void OnFrame(Window window, FrameReport report) => throw failure;
+    }
 
     static void CheckFrameLoop(Action<Window> requestNext)
     {
