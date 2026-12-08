@@ -1216,6 +1216,23 @@ public class AnyWindowHandle
 /// <summary>Typed handle to a window whose root view is V (GPUI: WindowHandle&lt;V&gt;).</summary>
 public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V>
 {
+    const string TypedUpdateArguments = "WindowHandle<V>.Update takes (view, window, cx). For window-only updates, call Update on an AnyWindowHandle. " + SynchronousCallback.UseSpawn;
+
+    /// <summary>Rejects accidental window-only updates on a typed handle.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(TypedUpdateArguments, error: true)]
+    public new void Update(App cx, Action<Window, App> f) => throw new NotSupportedException(TypedUpdateArguments);
+
+    /// <summary>Rejects accidental window-only updates on a typed handle.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(TypedUpdateArguments, error: true)]
+    public new R Update<R>(App cx, Func<Window, App, R> f) => throw new NotSupportedException(TypedUpdateArguments);
+
+    /// <summary>Rejects accidental window-only updates on a typed handle.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(TypedUpdateArguments, error: true)]
+    public new Task Update(App cx, Func<Window, App, ValueTask> f) => throw new NotSupportedException(TypedUpdateArguments);
+
     internal WindowHandle(Window window, Entity<V> root) : base(window) { RootView = root; }
     /// <summary>The root view of the window.</summary>
     public Entity<V> RootView { get; }

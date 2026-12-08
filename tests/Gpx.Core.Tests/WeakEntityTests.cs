@@ -55,7 +55,7 @@ static class WeakEntityTests
         var entity = harness.New(() => new byte[65536]);
         var payload = new WeakReference(entity.Read(harness.App));
         var result = entity.Update(harness.App, (_, context) => inherited
-            ? generic ? (Task)context.Spawn<int>(_ => pending) : context.Spawn(_ => (Task)pending)
+            ? generic ? (Task)((App)context).Spawn<int>(_ => pending) : ((App)context).Spawn(_ => (Task)pending)
             : generic ? (Task)context.Spawn<int>((_, _) => pending) : context.Spawn((_, _) => (Task)pending));
         harness.RunUntilParked();
         entity.Release(harness.App);

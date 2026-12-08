@@ -192,6 +192,18 @@ public sealed class Context<T> : App where T : class
         }
     }
 
+    const string EntitySpawnArguments = "Context<T>.Spawn takes (weak, app). For app-scoped work, call Spawn on an App. " + SynchronousCallback.UseSpawn;
+
+    /// <summary>Rejects accidental app-scoped work on an entity context.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(EntitySpawnArguments, error: true)]
+    public new Task Spawn(Func<App, Task> f) => throw new NotSupportedException(EntitySpawnArguments);
+
+    /// <summary>Rejects accidental app-scoped work on an entity context.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    [Obsolete(EntitySpawnArguments, error: true)]
+    public new Task<R> Spawn<R>(Func<App, Task<R>> f) => throw new NotSupportedException(EntitySpawnArguments);
+
     /// <summary>
     /// Spawns async work on the main thread with a weak handle to this entity (GPUI: cx.spawn). The task is tied to the
     /// entity: release cancels the returned task and <see cref="SpawnToken"/>. Gpx timers and background waits observe

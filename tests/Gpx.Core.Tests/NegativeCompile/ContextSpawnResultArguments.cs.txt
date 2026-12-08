@@ -1,0 +1,6 @@
+using Gpx;
+
+static class Probe
+{
+    public static Task<int> Check(Context<object> context) => context.Spawn(async app => { await Task.Yield(); return 1; });
+}

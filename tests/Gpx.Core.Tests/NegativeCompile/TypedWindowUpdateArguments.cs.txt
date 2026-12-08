@@ -1,0 +1,7 @@
+using Gpx;
+
+static class Probe
+{
+    public static void Check<T>(WindowHandle<T> window, App app) where T : class, IRender<T>
+        => window.Update(app, (view, cx) => { });
+}
