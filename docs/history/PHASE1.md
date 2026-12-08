@@ -1,6 +1,6 @@
 # Gpx — Phase 1 contract (architecture, API mapping, ownership, gates)
 
-> Historical record from December 5–6, 2026. Not maintained.
+> Historical record, dated 2026-12-06. Not maintained.
 
 Gpx is an **unofficial clean-room port of Zed's GPUI programming model to C# / .NET 11 Native AOT** (macOS arm64 first).
 It is not affiliated with or endorsed by Zed Industries. Reference: upstream `zed-industries/zed` **main @ 7c643f4538453dab53a963456a0eed06f12fc8c2**

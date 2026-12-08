@@ -1,6 +1,6 @@
 # Gpx DX report (new-user run, agent H)
 
-> Historical record from December 6, 2026. Not maintained; the raw results were not included in the repository.
+> Historical record, dated 2026-12-06. Not maintained; the raw results were not included in the repository.
 
 Agent H, Opus 5.5 (`claude-opus-5-5`). Machine: Mac17,8, Apple M5 Pro (18 CPU, 48 GiB), macOS 26.5.2, **shared**: 10+ other agents
 built and tested on it at the same time (load average 3.7–11 during my runs; see Interference).

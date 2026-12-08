@@ -1,6 +1,6 @@
 # Gpx independent verification report (agent F)
 
-> Historical record from December 6, 2026. Not maintained; see [current verification](../VERIFICATION.md).
+> Historical record, dated 2026-12-06. Not maintained; see [current verification](../VERIFICATION.md).
 
 Verifier: agent F, model claude-opus-5-5 (Opus 5.5). Independent of the implementers: F writes no product code; every check below
 was run by F with the commands shown, through the shared lock (`scripts/locked.sh`, `GPX_AGENT=F`). Raw outputs are under

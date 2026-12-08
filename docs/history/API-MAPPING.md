@@ -1,6 +1,6 @@
 # Gpx ↔ GPUI parity acceptance matrix (API mapping + gap matrix)
 
-> Historical record from December 6, 2026. Not maintained; see [platform verification](../PLATFORMS.md) for later results.
+> Historical record, dated 2026-12-06. Not maintained; see [platform verification](../PLATFORMS.md) for later results.
 
 > Since 2026-12-06 the per-feature 1.0 acceptance (status, proving tests, per-host status, 1.0-blocking) lives in docs/parity/ACCEPTANCE.md, raw evidence with sha256 in docs/evidence/INDEX.md, the per-item upstream inventory in docs/parity/coverage.tsv and the gap list in docs/parity/GAPS.md. This matrix is kept for its per-API history; where they disagree, ACCEPTANCE.md is newer.
 
