@@ -107,6 +107,29 @@ static class AtlasResidencyTests
             Console.WriteLine($"atlas pages: {peak} peak backing bytes over 300 admissions, {pages.Bytes} with a live oversized page");
         });
 
+        t.Test("atlas emergency needs more growth even after falling below the ceiling", () =>
+        {
+            const int side = 1024;
+            const AtlasTextureKind kind = AtlasTextureKind.Polychrome;
+            var sync = new object();
+            var pages = new AtlasPageBudget();
+            var residency = new AtlasResidency(tile => pages.Remove(tile.TextureId.Kind, tile.Padding));
+            var held = new AtlasTile[19];
+            for (uint index = 0; index < held.Length; index++)
+                held[index] = AllocatePage(sync, pages, residency, index, kind, side);
+
+            for (uint burst = 0; burst < 5; burst++)
+            {
+                AllocateDisposablePage(sync, pages, residency, 20 + 2 * burst);
+                AllocateDisposablePage(sync, pages, residency, 21 + 2 * burst);
+                pages.MakeRoom(kind, side, residency, nativePage: true);
+                DrainDroppedPages(residency);
+                Assert.Equal(76L * 1024 * 1024, pages.Bytes);
+            }
+            Assert.Equal(1, residency.EmergencyCollections);
+            GC.KeepAlive(held);
+        });
+
         t.Test("atlas residency idle callback releases backing bytes off the finalizer thread", () =>
         {
             var pages = new AtlasPageBudget();

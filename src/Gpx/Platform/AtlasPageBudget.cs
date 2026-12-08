@@ -27,13 +27,9 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         // The ceiling leaves room for the soft budget and a maximum-sized Wgpu page. Only
         // already-resident bytes trigger it; after reclaim, allow another soft budget of growth
         // above pinned pages without carrying the preceding burst into the next retry threshold.
-        if (Bytes <= EmergencyCeiling)
-        {
-            _emergencyRetry = 0;
-            return;
-        }
-        if (Bytes < _emergencyRetry || !residency.EmergencyCollect()) return;
-        _emergencyRetry = Bytes > EmergencyCeiling ? Bytes + limit : 0;
+        if (_emergencyRetry != 0) _emergencyRetry = Math.Min(_emergencyRetry, Bytes + limit);
+        if (Bytes <= EmergencyCeiling || Bytes < _emergencyRetry || !residency.EmergencyCollect()) return;
+        _emergencyRetry = Bytes + limit;
     }
 
     static long NativeCeiling(long minimum) =>
