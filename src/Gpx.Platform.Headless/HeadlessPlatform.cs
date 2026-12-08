@@ -195,6 +195,9 @@ public sealed class HeadlessPlatform : IPlatform
     /// context, so the pump waits for a short quiet period before treating the remaining tasks as suspended.
     /// Returns the number of work items/frames processed.</summary>
     public int RunUntilParked(BackgroundExecutor? background = null)
+        => RunUntilParked(background, processFrames: true);
+
+    internal int RunUntilParked(BackgroundExecutor? background, bool processFrames)
     {
         int total = 0;
         var started = Stopwatch.GetTimestamp();
@@ -203,7 +206,8 @@ public sealed class HeadlessPlatform : IPlatform
         while (true)
         {
             int n = _dispatcher.RunQueued();
-            foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
+            if (processFrames)
+                foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
             total += n;
             if (n > 0) continue;
             bool hasRunnableWork = background is { HasRunnableWork: true };
