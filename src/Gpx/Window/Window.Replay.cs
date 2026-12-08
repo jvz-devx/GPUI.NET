@@ -106,7 +106,8 @@ public sealed partial class Window
     /// collection is on, and for subtrees that defer draws or paint surfaces. With accessibility on, the subtree's accessibility
     /// nodes, actions and focus are replayed too.
     /// </summary>
-    public bool CachedViewReplay { get; set; } = true;
+    public bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
+    bool _cachedViewReplay = true;
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
     public int CachedViewReplays { get; private set; }
 
@@ -121,6 +122,7 @@ public sealed partial class Window
 
     internal void RefreshTrackedPaint(bool scroll = false)
     {
+        _core.CheckThread("Window.RefreshTrackedPaint");
         if (IsClosed) return;
         _scrollPaintRequested |= scroll;
         NoteInvalidation();
