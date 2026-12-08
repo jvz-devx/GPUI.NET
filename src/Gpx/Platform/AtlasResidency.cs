@@ -25,13 +25,14 @@ internal static class AtlasMaintenance
 
 internal class AtlasTileLease(AtlasTile tile, object? payload)
 {
-    internal AtlasTile Tile => tile with { Lease = this };
+    protected AtlasTile BareTile { get; } = tile;
+    internal AtlasTile Tile => BareTile with { Lease = this };
     internal object? Payload { get; } = payload;
 }
 
 internal sealed class RetiringAtlasTileLease(AtlasTile tile, AtlasRetirements retired) : AtlasTileLease(tile, null)
 {
-    ~RetiringAtlasTileLease() => retired.Enqueue(tile);
+    ~RetiringAtlasTileLease() => retired.Enqueue(BareTile);
 }
 
 internal sealed class SoftwareAtlasTileLease(AtlasTile tile, AtlasRetirements retired, object payload) : AtlasTileLease(tile, payload)
