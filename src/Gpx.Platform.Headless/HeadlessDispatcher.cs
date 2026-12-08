@@ -39,7 +39,7 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
         _signal.Release();
     }
     readonly ConcurrentQueue<Action> _queue = new();
-    readonly List<(TimeSpan Due, long Seq, Action Action)> _timers = new();
+    readonly PriorityQueue<Action, (TimeSpan Due, long Seq)> _timers = new();
     readonly Lock _timerLock = new();
     readonly SemaphoreSlim _signal = new(0);
     long _seq;
@@ -63,7 +63,7 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
         lock (_timerLock)
         {
             if (Now > TimeSpan.MaxValue - delay) throw new ArgumentOutOfRangeException(nameof(delay));
-            _timers.Add((Now + delay, _seq++, action));
+            _timers.Enqueue(action, (Now + delay, _seq++));
         }
         _signal.Release();
     }
@@ -97,28 +97,48 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
         }
     }
 
-    /// <summary>Moves the virtual clock forward and queues timers that became due (in due order).</summary>
-    public void AdvanceClock(TimeSpan by)
+    /// <summary>Runs queued work and timers as the virtual clock advances through each deadline.</summary>
+    public void AdvanceClock(TimeSpan by) => AdvanceClock(by, () => RunQueued());
+
+    internal void AdvanceClock(TimeSpan by, Action pump)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(by, TimeSpan.Zero);
+        TimeSpan target;
         lock (_timerLock)
+            target = Now + by;
+
+        pump();
+        while (true)
         {
-            Now += by;
-            _timers.Sort((a, b) => a.Due != b.Due ? a.Due.CompareTo(b.Due) : a.Seq.CompareTo(b.Seq));
-            while (_timers.Count > 0 && _timers[0].Due <= Now) { _queue.Enqueue(_timers[0].Action); _timers.RemoveAt(0); }
+            lock (_timerLock)
+            {
+                if (!_timers.TryPeek(out _, out var deadline) || deadline.Due > target)
+                {
+                    if (target > Now) Now = target;
+                    return;
+                }
+                QueueTimersThrough(deadline.Due);
+            }
+            pump();
         }
     }
 
     /// <summary>Advances the clock to the next timer, if any. Returns false when there is none.</summary>
     public bool AdvanceToNextTimer()
     {
-        TimeSpan next;
         lock (_timerLock)
         {
-            if (_timers.Count == 0) return false;
-            next = _timers.Min(t => t.Due);
+            if (!_timers.TryPeek(out _, out var deadline)) return false;
+            QueueTimersThrough(deadline.Due);
+            return true;
         }
-        AdvanceClock(next > Now ? next - Now : TimeSpan.Zero);
-        return true;
+    }
+
+    void QueueTimersThrough(TimeSpan deadline)
+    {
+        if (deadline > Now) Now = deadline;
+        while (_timers.TryPeek(out _, out var next) && next.Due <= Now)
+            _queue.Enqueue(_timers.Dequeue());
     }
 
     internal bool Wait(TimeSpan timeout) => _signal.Wait(timeout);

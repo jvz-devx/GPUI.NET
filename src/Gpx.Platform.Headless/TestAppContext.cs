@@ -112,8 +112,14 @@ public sealed partial class TestAppContext : IDisposable
         Platform.RunUntilParked(App.BackgroundExecutor);
     }
 
-    /// <summary>Advances the virtual clock (fires due timers) and runs until parked.</summary>
-    public void AdvanceClock(TimeSpan by) { Dispatcher.AdvanceClock(by); RunUntilParked(); }
+    /// <summary>Runs queued work at the current time, then runs timers and their continuations at each deadline.
+    /// Frames are coalesced and drawn at the target time.</summary>
+    public void AdvanceClock(TimeSpan by)
+    {
+        using var scope = EnterUiContext();
+        Dispatcher.AdvanceClock(by, () => Platform.RunUntilParked(App.BackgroundExecutor, processFrames: false));
+        Platform.RunUntilParked(App.BackgroundExecutor);
+    }
 
     /// <summary>The headless platform window behind a window (defaults to the last opened).</summary>
     public HeadlessWindow PlatformWindow(Window? window = null) => (HeadlessWindow)(window ?? Window ?? throw new InvalidOperationException("no window")).PlatformWindow;
