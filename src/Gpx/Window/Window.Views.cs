@@ -284,6 +284,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     }
 
     CacheState? _state;
+    PaintRecord? _paintStorage;
     bool _replaying;
 
     /// <inheritdoc/>
@@ -316,6 +317,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             {
                 var mask = w.ContentMask; var ts = w.TextStyle(); float op = w.ElementOpacity;
                 _replaying = false;
+                _paintStorage = null;
                 AnyElement element;
                 if (w.IsViewCacheValid && st is { Element: { } kept } && st.Bounds == bounds && st.Mask == mask && Equals(st.TextStyle, ts)
                     && BitConverter.SingleToInt32Bits(st.Opacity) == BitConverter.SingleToInt32Bits(op)
@@ -349,8 +351,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
                     }
                     fresh.PrepaintLines = st.PrepaintLines;
                     fresh.PaintLines = st.PaintLines;
-                    fresh.Paint = st.Paint;
                     PrepaintSubtree(fresh, kept, bounds, w, cx);
+                    _paintStorage = st.Paint;
                     _state = fresh;
                     return (kept, fresh);
                 }
@@ -451,10 +453,12 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             window.AttachAccess(st.PaintAccess);
             var access = window.SetAccessScope(new(st.PaintAccess, null));
             var lines = cx.Core.TextSystem.BeginLineCapture();
+            var storage = _paintStorage;
+            _paintStorage = null;
             try
             {
                 element.Paint(window, cx);
-                st.Paint = window.CapturePaint(mark, st.Paint);
+                st.Paint = window.CapturePaint(mark, storage);
             }
             finally
             {

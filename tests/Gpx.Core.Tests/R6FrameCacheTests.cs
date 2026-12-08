@@ -21,6 +21,12 @@ static class R6FrameCacheTests
 
     public static void Register(TestRegistry tests) => tests.Group("r6-frame", tests =>
     {
+        tests.Test("invisible ancestor does not replay paint from before a hidden scroll", () => VerifySkippedPaint(static child => child));
+        tests.Test("invisible anchored ancestor does not replay paint from before a hidden scroll",
+            () => VerifySkippedPaint(static child => Ui.Anchored().Position(Point.Zero).Child(child)));
+        tests.Test("invisible deferred ancestor does not replay paint from before a hidden scroll",
+            () => VerifySkippedPaint(static child => Ui.Deferred(child)));
+
         tests.Test("scroll inside cached view keeps layout until its entity is notified", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
@@ -106,4 +112,46 @@ static class R6FrameCacheTests
             }
         });
     });
+
+    static void VerifySkippedPaint(Func<IIntoElement, IIntoElement> place)
+    {
+        using var cx = TestAppContext.New(new Size(300, 200));
+        var scroll = new ScrollHandle();
+        bool hidden = false;
+        string? clicked = null;
+        var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Id("ivs").W(140).H(120).OverflowYScroll().TrackScroll(scroll)
+            .Child(Ui.Div().FlexCol().Children(Enumerable.Range(0, 10).Select(index =>
+            {
+                string row = $"iv{index}";
+                return (IIntoElement)Ui.Div().Id(row).H(30).W(130).Bg(new Rgba(0.1f * index, 0.3f, 0.6f, 1))
+                    .OnClick((_, _, _) => clicked = row).Child(row);
+            })))));
+        var root = cx.New(() => new FnView((_, _, _) =>
+        {
+            var wrap = Ui.Div().Id("wrap").W(160).H(140).Bg(Rgba.Black);
+            if (hidden) wrap.Invisible();
+            return Ui.Div().SizeFull().Child(place(wrap.Child(pane.ToAnyView().Cached(style => style.W(140).H(120)))));
+        }));
+        var window = cx.OpenWindow((_, _) => root).Window;
+        var initial = cx.Capture(window)!.Pixels;
+
+        hidden = true;
+        cx.Update(root.Notify);
+        cx.RunUntilParked();
+        Assert.False(initial.AsSpan().SequenceEqual(cx.Capture(window)!.Pixels), "hide must paint a different frame");
+        cx.Update(_ => scroll.Offset = new Point(0, -45));
+        cx.RunUntilParked();
+        hidden = false;
+        cx.Update(root.Notify);
+        cx.RunUntilParked();
+        var shown = cx.Capture(window)!.Pixels;
+        cx.SimulateClick(new Point(20, 5));
+
+        cx.Update(_ => window.Refresh());
+        cx.RunUntilParked();
+        var fresh = cx.Capture(window)!.Pixels;
+        Assert.False(initial.AsSpan().SequenceEqual(fresh), "fresh render must reflect the hidden scroll");
+        bool samePixels = shown.AsSpan().SequenceEqual(fresh);
+        Assert.True(samePixels && clicked == "iv1", $"shown pixels match fresh render: {samePixels}; top-row click hit {clicked ?? "no row"}, expected iv1");
+    }
 }
