@@ -108,12 +108,12 @@ public sealed unsafe class WgpuContext
     }
 
     /// <summary>Number of live references to <see cref="Current"/>. Detached contexts are not counted.</summary>
-    public static int References { get { lock (s_lock) return s_shared?._refs ?? 0; } }
+    internal static int References { get { lock (s_lock) return s_shared?._refs ?? 0; } }
     /// <summary>The current shared context, if any (no reference taken).</summary>
-    public static WgpuContext? Current { get { lock (s_lock) return s_shared; } }
+    internal static WgpuContext? Current { get { lock (s_lock) return s_shared; } }
 
     /// <summary>Takes a reference on the shared context, replacing it after device loss. Pair with <see cref="Release"/>.</summary>
-    public static WgpuContext Acquire() => Acquire(static () => new WgpuContext());
+    internal static WgpuContext Acquire() => Acquire(static () => new WgpuContext());
 
     internal static WgpuContext Acquire(Func<WgpuContext> create)
     {
@@ -147,7 +147,7 @@ public sealed unsafe class WgpuContext
     }
 
     /// <summary>Drops a reference; the last one destroys every wgpu object of the context.</summary>
-    public void Release()
+    internal void Release()
     {
         lock (s_lock)
         {
