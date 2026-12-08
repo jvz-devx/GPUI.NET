@@ -88,12 +88,16 @@ static class DesktopRendererSelectionTests
             foreach (var choice in new[] { " cg ", "COREGRAPHICS", "software", "CPU" })
             {
                 var factory = new FakeFactory(surface);
-                Assert.Equal("", CaptureError(() => Assert.Null(Select(surface, choice, RendererPreference.Wgpu, factory, out _))));
+                Assert.Equal("", CaptureError(() =>
+                {
+                    Assert.Null(Select(surface, choice, RendererPreference.Wgpu, factory, out var reason));
+                    Assert.Null(reason);
+                }));
                 Assert.Equal(0, factory.SupportChecks);
             }
 
             var named = DesktopRendererRequest.Parse("unregistered-custom", RendererPreference.Auto);
-            Assert.Throws<InvalidOperationException>(() => named.Select(SurfaceKind.MetalLayer, null, null, find: _ => null));
+            Assert.Throws<InvalidOperationException>(() => named.Select(SurfaceKind.MetalLayer, null, find: _ => null));
         });
 
         tests.Test("desktop renderer: Software preference bypasses wgpu lookup and preflight", () =>
@@ -102,10 +106,10 @@ static class DesktopRendererSelectionTests
             Assert.True(request.UsesCpu);
             foreach (var surface in Surfaces)
             {
-                var selection = request.Select(surface, null, "software requested",
+                var selection = request.Select(surface, null,
                     find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface"));
                 Assert.Null(selection.Factory);
-                Assert.Equal("software requested", selection.Reason);
+                Assert.Null(selection.Reason);
             }
         });
 
@@ -113,7 +117,7 @@ static class DesktopRendererSelectionTests
         {
             var request = DesktopRendererRequest.Parse(null, RendererPreference.Direct3D11);
             foreach (var surface in Surfaces)
-                Assert.Throws<PlatformNotSupportedException>(() => request.Select(surface, null, null,
+                Assert.Throws<PlatformNotSupportedException>(() => request.Select(surface, null,
                     find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface")));
         });
     }
@@ -151,7 +155,7 @@ static class DesktopRendererSelectionTests
         out string? reason)
     {
         var request = DesktopRendererRequest.Parse(environmentOverride, preference);
-        var selection = request.Select(surface, "Metal not available", "software requested", factory);
+        var selection = request.Select(surface, "Metal not available", factory);
         var renderer = selection.Create(CreateFor(surface), _ => new FakeRenderer(FallbackName(surface), true), out reason);
         if (!renderer.Info.IsSoftware) return renderer;
         renderer.Dispose();

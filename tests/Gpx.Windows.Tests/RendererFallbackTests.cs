@@ -91,23 +91,25 @@ static class RendererFallbackTests
                 }
             });
 
-            t.Test("renderer/no factory, no HWND support, a CPU or unknown choice: no preflight, no factory call, a reason", () =>
+            t.Test("renderer/unavailable GPU choices report a reason, explicit software does not", () =>
             {
                 int preflights = 0;
                 SurfacePreflight Pf() { preflights++; return SurfacePreflight.Passed(); }
-                var cases = new (string Choice, IRendererFactory? Factory, string Expect)[]
+                var cases = new (string Choice, IRendererFactory? Factory, string? Expect)[]
                 {
                     ("auto", null, "no \"wgpu\" IRendererFactory registered"),
                     ("wgpu", new CountingFactory(supports: false), "does not support Win32Hwnd"),
-                    ("software", new CountingFactory(), "asked for the CPU renderer ('software')"),
-                    ("cpu", new CountingFactory(), "asked for the CPU renderer ('cpu')"),
+                    ("software", new CountingFactory(), null),
+                    ("cpu", new CountingFactory(), null),
                     ("metal", new CountingFactory(), "renderer 'metal' is not available on Windows"),
                 };
                 foreach (var c in cases)
                 {
-                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(c.Choice), c.Factory, Pf, _ => new FakeRenderer(), out var reason);
+                    var r = RendererSelection.TryCreateWgpu(new DesktopRendererRequest(c.Choice), c.Factory, Pf,
+                        _ => throw new InvalidOperationException("unexpected factory call"), out var reason);
                     Assert.Null(r);
-                    Assert.True(reason!.Contains(c.Expect, StringComparison.Ordinal), c.Choice + ": " + reason);
+                    if (c.Expect is null) Assert.Null(reason);
+                    else Assert.True(reason?.Contains(c.Expect, StringComparison.Ordinal) == true, c.Choice + ": " + reason);
                 }
                 Assert.Equal(0, preflights);
             });

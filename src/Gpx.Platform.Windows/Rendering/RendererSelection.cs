@@ -41,8 +41,7 @@ internal static class RendererSelection
         Select(request, factory, preflight).TryCreate(create, out reason, out _);
 
     static DesktopRendererRequest.Selection Select(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight) =>
-        request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows",
-            request.UsesCpu ? $"GPX_RENDERER/WindowOptions asked for the CPU renderer ('{request.Choice}')" : null, factory,
+        request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows", factory,
             preflight: () => PreflightProblem(preflight()));
 
     static string? PreflightProblem(SurfacePreflight result) => result.Ok ? null

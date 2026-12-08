@@ -25,7 +25,7 @@ cursor/style table: new PARITY 2.5 styles use the upstream Windows cursor ids
 portable/renderer/choice: GPX_RENDERER wins over the window option; Auto is auto
 portable/renderer/a failed preflight (DXGI 0x887A0022) falls back before the wgpu factory is called
 portable/renderer/preflight passes: wgpu is created; a throwing factory becomes the reason
-portable/renderer/no factory, no HWND support, a CPU or unknown choice: no preflight, no factory call, a reason
+portable/renderer/unavailable GPU choices report a reason, explicit software does not
 portable/renderer/preflight decision: forced failure, a window station that is not visible (session 0), DXGI probe outcomes
 portable/renderer/GPX_WINDOWS_FORCE_SURFACE_FAILURE: unset, empty, 0 = off; 1/true = 0x887A0022; hex and decimal HRESULTs
 portable/renderer/DXGI_SWAP_CHAIN_DESC matches dxgi.h on 64-bit: 72 bytes, OutputWindow at 48, Flags at 64

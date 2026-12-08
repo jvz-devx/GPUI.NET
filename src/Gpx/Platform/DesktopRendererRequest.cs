@@ -27,13 +27,13 @@ internal readonly record struct DesktopRendererRequest(string Choice)
         var choice => choice,
     };
 
-    public Selection Select(SurfaceKind surface, string? metalFallbackReason, string? cpuReason,
+    public Selection Select(SurfaceKind surface, string? metalFallbackReason,
         IRendererFactory? preferredFactory = null, Func<string, IRendererFactory?>? find = null,
         bool autoUsesBuiltIn = false, Func<string?>? preflight = null)
     {
         if (Choice == Direct3D11)
             throw new PlatformNotSupportedException("Direct3D11 is not implemented. Use Wgpu for Direct3D 12 on Windows or Auto for the platform default.");
-        if (UsesCpu) return new(this, null, cpuReason);
+        if (UsesCpu) return new(this, null, null);
         if (Choice == "metal") return new(this, null, metalFallbackReason);
         if (IsAutomatic && autoUsesBuiltIn) return new(this, null, null);
 

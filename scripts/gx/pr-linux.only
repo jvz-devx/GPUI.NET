@@ -193,6 +193,7 @@ wayland-renderer-startup/rejects d3d11 before creating a surface
 wayland-renderer-startup/rejects unregistered factory before creating a surface
 wayland-renderer-startup/rejects incompatible factory before creating a surface
 wayland-renderer-startup/first configure closes and notifies when explicit factory throws
+wayland-renderer-startup/reports a fallback reason only when the requested GPU renderer fails
 Linux examples have no friend access
 Linux window diagnostics route input and report framebuffer metrics on a mock Wayland connection
 wayland-input/cursor styles match shape protocol and Xcursor names

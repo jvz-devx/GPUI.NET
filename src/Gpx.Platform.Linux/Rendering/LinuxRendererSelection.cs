@@ -8,5 +8,5 @@ internal static class LinuxRendererSelection
 
     internal static DesktopRendererRequest.Selection Resolve(string? environmentOverride, RendererPreference preference,
         SurfaceKind surface, IRendererFactory? factory) => DesktopRendererRequest.Parse(environmentOverride, preference)
-        .Select(surface, "renderer 'metal' is not available on Linux", "software renderer requested", factory);
+        .Select(surface, "renderer 'metal' is not available on Linux", factory);
 }

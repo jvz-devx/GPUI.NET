@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Gpx.Headless;
 using Gpx.Linux.Tests.Wayland;
 using Gpx.Platform.Linux;
+using Gpx.Platform.Linux.Rendering;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
@@ -64,12 +65,37 @@ static class WaylandRendererStartupTests
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFactory();
         });
+        group.Test("reports a fallback reason only when the requested GPU renderer fails", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            CheckSoftwareRenderer(null, RendererPreference.Software, null);
+            CheckSoftwareRenderer("software", RendererPreference.Wgpu, null);
+            CheckSoftwareRenderer(null, RendererPreference.Wgpu, "wgpu CreateForSurface failed: Test Wayland renderer startup failure");
+        });
         group.Test("missing SHM during deferred fallback closes once", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFallback();
         });
     });
+
+    [SupportedOSPlatform("linux")]
+    static void CheckSoftwareRenderer(string? environmentOverride, RendererPreference preference, string? expectedReason)
+    {
+        WaylandWindowTests.WithServer((server, connection, dispatcher) =>
+        {
+            var factory = new Factory("wgpu", compatible: true);
+            var selection = LinuxRendererSelection.Resolve(environmentOverride, preference, SurfaceKind.WaylandSurface, factory);
+            using var window = new WaylandWindow(connection, new(), dispatcher, rendererSelection: selection);
+            Assert.True(connection.Roundtrip() >= 0);
+            WaylandWindowTests.Configure(server, window, 8, 8);
+            Assert.True(connection.Roundtrip() >= 0);
+            Assert.True(window.IsConfigured);
+            Assert.Equal("software-wayland", window.RendererName);
+            Assert.Equal(expectedReason, ((IPlatformWindow)window).FallbackReason);
+            Assert.Equal(expectedReason is null ? 0 : 1, factory.Attempts);
+        });
+    }
 
     [SupportedOSPlatform("linux")]
     static void CheckFailingFallback()

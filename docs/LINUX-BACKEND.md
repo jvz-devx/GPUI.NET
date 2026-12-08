@@ -174,9 +174,8 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   new PlatformSurface(SurfaceKind.XlibWindow, Display*, Window))` → wgpu-native creates a Vulkan Xlib surface. On the test VM the adapter
   is lavapipe; `RendererInfo` reports `wgpu (Vulkan, llvmpipe (LLVM 21.1.8, 256 bits), Cpu, software, wgpu-native 29.0.1.1 (Mesa
   26.2.5 …))`, i.e. **IsSoftware = true**. Presentation goes through lavapipe's X11 WSI into Xvfb.
-- Fallback (no factory registered, factory fails, or `GPX_RENDERER=software`): `X11SoftwareRenderer` = B's SoftwareRaster + XPutImage,
-  reported as `software-x11 … software` with the reason. Coarse fidelity (no blur, hard corners); it exists so a window always shows.
-- Readback: `CaptureFrame()` returns the renderer's last frame; `X11Window.CaptureFromServer()` reads the window's pixels back from
+- `X11SoftwareRenderer` uses SoftwareRaster and XPutImage and reports `software-x11`. If the preferred renderer is unavailable or fails, read `IPlatformWindow.FallbackReason`. `GPX_RENDERER=software` selects this renderer directly and leaves the reason `null`.
+- Readback: `CaptureFrame()` returns the renderer's last frame; `Gpx.Platform.Linux.Testing.LinuxWindowSimulation.CaptureFromServer(window)` reads the window's pixels back from
   the X server with XGetImage, i.e. what the display really shows. The tests assert on the server readback.
 - HiDPI: scale = `GPX_X11_SCALE_FACTOR` (a number, or `randr`) → `Xft.dpi`/96 from the X resource database → the primary RandR
   monitor's dpi factor → 1 (upstream's order). The RandR factor is upstream's rule: ppmm = √(w·h / (w_mm·h_mm)),
