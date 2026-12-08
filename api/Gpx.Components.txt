@@ -62,7 +62,6 @@ Gpx.Components.ControlTheme
   property public Gpx.Rgba SurfaceHover { get; init; }
   property public Gpx.Rgba Text { get; init; }
   property public Gpx.Rgba TextOnAccent { get; init; }
-  property public static Gpx.Components.ControlTheme Current { get; set; }
   property public static Gpx.Components.ControlTheme Light { get; }
 Gpx.Components.ControlThemeExtensions
   decl public static class

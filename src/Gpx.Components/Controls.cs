@@ -5,7 +5,7 @@ namespace Gpx.Components;
 
 /// <summary>
 /// Colors used by the built-in controls. The controls pick them with <see cref="For(App)"/>: an app-level theme set with
-/// <see cref="ControlThemeExtensions.SetControlTheme(App, ControlTheme?)"/>, else an explicit <see cref="Current"/>, else colors derived
+/// <see cref="ControlThemeExtensions.SetControlTheme(App, ControlTheme?)"/>, else colors derived
 /// from the app's active <see cref="Gpx.Styling.Theme"/> (<c>cx.SetTheme(..)</c>, which Kit's appearance switch also uses), else <see cref="Light"/>.
 /// One appearance switch therefore restyles Kit and these controls together.
 /// </summary>
@@ -17,14 +17,6 @@ public sealed record ControlTheme(Rgba Accent, Rgba AccentHover, Rgba AccentActi
         Accent: Rgba.FromRgb(0x2f6fed), AccentHover: Rgba.FromRgb(0x2a63d4), AccentActive: Rgba.FromRgb(0x2457bb),
         Surface: Rgba.FromRgb(0xffffff), SurfaceHover: Rgba.FromRgb(0xf1f3f5), SurfaceActive: Rgba.FromRgb(0xe3e7eb),
         Border: Rgba.FromRgb(0xc4cad1), Text: Rgba.FromRgb(0x1d2024), TextOnAccent: Rgba.FromRgb(0xffffff), FocusRing: Rgba.FromRgb(0x5b9bff));
-
-    static ControlTheme? s_override;
-    /// <summary>
-    /// Process-wide override. Reading it gives the override or <see cref="Light"/>; assigning it makes every app use those colors
-    /// (kept for compatibility; prefer <see cref="ControlThemeExtensions.SetControlTheme(App, ControlTheme?)"/> or the app theme).
-    /// Assign null to go back to following the app theme.
-    /// </summary>
-    public static ControlTheme Current { get => s_override ?? Light; set => s_override = value; }
 
     /// <summary>Control colors from the app theme's tokens (accent, surfaces, strong border, text, focus).</summary>
     public static ControlTheme FromTheme(Gpx.Styling.Theme theme)
@@ -42,7 +34,6 @@ public sealed record ControlTheme(Rgba Accent, Rgba AccentHover, Rgba AccentActi
     public static ControlTheme For(App cx)
     {
         if (cx.TryGlobal<AppControlTheme>()?.Theme is { } app) return app;
-        if (s_override is { } o) return o;
         if (cx.TryGlobal<Gpx.Styling.ActiveTheme>()?.Theme is not { } theme) return Light;
         if (s_derived is { } d && ReferenceEquals(d.Theme, theme)) return d.Controls;
         var derived = FromTheme(theme);
