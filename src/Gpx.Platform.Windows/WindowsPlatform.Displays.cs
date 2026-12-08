@@ -1,4 +1,4 @@
-// Display-change reports and open_with_system on Windows (lane W4; GPUI Platform::on_displays_changed and open_with_system,
+// Display-change reports and open_with_system on Windows (GPUI Platform::on_displays_changed and open_with_system,
 // gpui_windows/src/platform.rs at the pinned zed revision). Own implementation.
 // Displays: like upstream, a hidden top-level tool window (never shown, WS_EX_TOOLWINDOW, no parent) receives the WM_DISPLAYCHANGE
 // broadcast even when no Gpx window is open (the dispatcher's message-only window gets no broadcasts). The message only posts; the

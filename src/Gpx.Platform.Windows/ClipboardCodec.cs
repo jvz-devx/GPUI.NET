@@ -1,4 +1,4 @@
-// Byte-level parts of the Windows clipboard (lane W4, G11; GPUI gpui_windows/src/clipboard.rs at the pinned zed revision, read for
+// Byte-level parts of the Windows clipboard (G11; GPUI gpui_windows/src/clipboard.rs at the pinned zed revision, read for
 // behaviour only). Pure functions, no Win32 calls, so the portable tests run them on every OS. What mirrors upstream: CF_UNICODETEXT
 // carries CRLF line ends and no embedded NUL (NUL -> space), reads normalise CRLF to LF; metadata travels in two registered formats,
 // a 64-bit text hash and the UTF-16 metadata, and is dropped when the hash no longer matches the text; PNG, GIF, JPEG and SVG images

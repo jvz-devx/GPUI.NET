@@ -1,4 +1,4 @@
-// OLE start-up on the UI thread (lane W2). Upstream (crates/gpui_windows/src/platform.rs) calls OleInitialize on the thread that
+// OLE start-up on the UI thread. Upstream (crates/gpui_windows/src/platform.rs) calls OleInitialize on the thread that
 // creates the platform and fails if it cannot; a Rust thread has no COM apartment yet, so that succeeds there. A .NET Main thread
 // is MTA unless Main carries [STAThread], so OleInitialize returns RPC_E_CHANGED_MODE and OLE drag and drop is unavailable.
 // Gpx keeps the platform on the caller's thread (as upstream) and falls back to WM_DROPFILES with a message naming the fix.

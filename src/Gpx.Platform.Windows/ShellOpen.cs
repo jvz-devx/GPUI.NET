@@ -1,4 +1,4 @@
-// open_with_system on Windows (lane W4; GPUI Platform::open_with_system, gpui_windows/src/platform.rs at the pinned zed revision:
+// open_with_system on Windows (GPUI Platform::open_with_system, gpui_windows/src/platform.rs at the pinned zed revision:
 // an empty path does nothing; otherwise ShellExecuteW(no owner, "open", path, no parameters, no directory, SW_SHOWDEFAULT) runs on a
 // background thread and a failure (return value <= 32) is logged, never thrown). Own implementation. Differences in mechanism: the call
 // runs on a short-lived STA thread rather than a thread-pool worker (ShellExecute may load shell extensions, which Microsoft documents

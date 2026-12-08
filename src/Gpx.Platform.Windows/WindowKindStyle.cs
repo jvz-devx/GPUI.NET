@@ -1,4 +1,4 @@
-// Lane W5 (ACCEPTANCE WC3, Windows part): Win32 style and extended style per WindowKind. Behaviour follows upstream
+// Win32 style and extended style per WindowKind. Behaviour follows upstream
 // crates/gpui_windows/src/window.rs (WindowsWindow::new) at zed 7c643f45; own implementation. Kept OS-independent so the
 // mapping is unit-tested on every OS; WindowsWindow.Kinds.cs applies it and handles the Dialog owner.
 namespace Gpx.Platform.Windows;
@@ -16,7 +16,7 @@ internal static class WindowKindStyle
     /// treatment at the pin (no owner, no WS_EX_TOPMOST), so neither does this backend.
     /// Dialog (as upstream): WS_POPUP | WS_CAPTION | WS_SYSMENU, plus WS_THICKFRAME | WS_MAXIMIZEBOX when resizable and WS_MINIMIZEBOX
     /// when minimizable; extended style WS_EX_DLGMODALFRAME (no WS_EX_APPWINDOW, so an owned dialog gets no taskbar button).
-    /// PopUp: unchanged from before lane W5 (WS_POPUP + WS_EX_APPWINDOW).
+    /// PopUp: WS_POPUP + WS_EX_APPWINDOW.
     /// Not resizable removes WS_THICKFRAME | WS_MAXIMIZEBOX; not minimizable removes WS_MINIMIZEBOX.
     /// </summary>
     public static (uint Style, uint ExStyle) For(WindowKind kind, bool resizable, bool minimizable)

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Windows platform: Win32 window/input/IME, DirectWrite text system, UI Automation, file dialogs, drag and drop; rendering is
-       wgpu/DX12 (agent W) through the HWND surface, with a labelled GDI software fallback.
-       Owner: agent G. Compiles on every OS (plain net11.0); all Windows code is [SupportedOSPlatform("windows")] and only runs
+       wgpu/DX12 through the HWND surface, with a labelled GDI software fallback.
+       Compiles on every OS (plain net11.0); all Windows code is [SupportedOSPlatform("windows")] and only runs
        when OperatingSystem.IsWindows(). COM is called through hand-written vtable function pointers (no built-in COM marshalling,
        no reflection), so the library is trim/AOT-safe. Design: docs/WINDOWS-BACKEND.md. -->
   <PropertyGroup>

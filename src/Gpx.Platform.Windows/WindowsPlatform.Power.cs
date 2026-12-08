@@ -1,4 +1,4 @@
-// Power mode (lane W3; GPUI Platform power_mode / on_power_mode_change, gpui_windows/src/platform.rs at the pinned zed revision):
+// Power mode (GPUI Platform power_mode / on_power_mode_change, gpui_windows/src/platform.rs at the pinned zed revision):
 // Windows reports Battery Saver ("energy saver") through the GUID_POWER_SAVING_STATUS power setting. Like upstream: the state is read
 // once at start-up (GetSystemPowerStatus, SystemStatusFlag == 1), the notification is registered when the first OnPowerModeChange
 // callback arrives, a notification whose value did not change calls nothing, PowerMode is LowPower while the saver is on and
@@ -6,7 +6,7 @@
 // does the same). Own implementation; one difference in mechanism: upstream registers its hidden top-level platform window
 // (WM_POWERBROADCAST), Gpx's dispatcher window is message-only, so the notification is a powrprof callback
 // (PowerSettingRegisterNotification + DEVICE_NOTIFY_CALLBACK) whose value is posted to the UI thread. Callbacks therefore always run
-// on the UI thread and never inside the OS notification (lane M2's contract, coord/issues/M2-root-frame-throttle-contract.md).
+// on the UI thread and never inside the OS notification.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
