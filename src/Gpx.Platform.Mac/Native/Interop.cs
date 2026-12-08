@@ -1,4 +1,4 @@
-// P/Invoke surface of native/include/gpx_native.h (agent A). Blittable only; DisableRuntimeMarshalling is on for this
+// P/Invoke surface of native/include/gpx_native.h. Blittable only; DisableRuntimeMarshalling is on for this
 // assembly, so every call is a direct call (Native AOT: DirectPInvoke against libgpx_native.a).
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -71,8 +71,8 @@ internal unsafe struct GpxCallbacks
     public delegate* unmanaged<int, int> MenuValidate;
     public delegate* unmanaged<nint, void> WinMoved;
     public delegate* unmanaged<nint, int, void> AlertDone;
-    public delegate* unmanaged<nint, int, void> WinVisibility;   // M2 (lead)
-    public delegate* unmanaged<nint, int, void> WinTabAction;    // lane M: GPX_TAB_* (= SystemWindowTabAction)
+    public delegate* unmanaged<nint, int, void> WinVisibility;
+    public delegate* unmanaged<nint, int, void> WinTabAction;    // GPX_TAB_* (= SystemWindowTabAction)
 }
 
 /// <summary>gpx_native.h GpxAxNode (168 bytes): one accessibility node; strings index one shared UTF-16 buffer.</summary>
@@ -146,12 +146,12 @@ internal struct GpxWindowOptions
     public int Background;
     public int Appearance, TitlebarTransparent, HasTraffic;
     public float TrafficX, TrafficY;
-    public int UseP3;   // M2 (lead)
+    public int UseP3;
     public int AppOwnsTitlebarDrag;   // M5
     public nint SheetParent;          // M5: gpx window standing in for NSApp.mainWindow (Dialog kind), 0 = NSApp.mainWindow
 }
 
-/// <summary>An AppKit rect (screen coordinates, bottom-left origin of the primary display). Lane M5.</summary>
+/// <summary>An AppKit rect (screen coordinates, bottom-left origin of the primary display).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpxNSRect { public double X, Y, W, H; public GpxNSRect(double x, double y, double w, double h) { X = x; Y = y; W = w; H = h; } }
 
@@ -223,7 +223,7 @@ internal static unsafe partial class N
     public const int AbiVersion = 2;
 
     [LibraryImport(Lib)] public static partial int gpx_abi_version();
-    // M2 window chrome (lead)
+    // Window chrome
     [LibraryImport(Lib)] public static partial int gpx_window_get_title(nint w, char* outS, int cap);
     [LibraryImport(Lib)] public static partial void gpx_window_set_document_path(nint w, char* path, int len);
     [LibraryImport(Lib)] public static partial int gpx_window_get_document_path(nint w, char* outS, int cap);
@@ -263,7 +263,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_clipboard_read(ushort** text, int* len);
     [LibraryImport(Lib)] public static partial void gpx_clipboard_write(char* text, int len);
     [LibraryImport(Lib)] public static partial void gpx_clipboard_release();
-    // lane M2 (SS6 pasteboard items, power/thermal state)
+    // Pasteboard items, power and thermal state
     [LibraryImport(Lib)] public static partial void gpx_find_pasteboard_use_named(char* name, int len);
     [LibraryImport(Lib)] public static partial int gpx_pasteboard_is_private(int which);
     [LibraryImport(Lib)] public static partial long gpx_pasteboard_change_count(int which);
@@ -367,7 +367,7 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_url_check(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_open_url(char* url, int len);
     [LibraryImport(Lib)] public static partial int gpx_reveal_path(char* path, int len);
-    [LibraryImport(Lib)] public static partial void gpx_debug_post_screen_parameters();   // lane M4 (tests)
+    [LibraryImport(Lib)] public static partial void gpx_debug_post_screen_parameters();
     [LibraryImport(Lib)] public static partial nint gpx_prompt_create(GpxPathPrompt* o, char* prompt, int plen, char* dir, int dlen, char* name, int nlen);
     [LibraryImport(Lib)] public static partial int gpx_prompt_describe(nint panel, char* outText, int cap);
     [LibraryImport(Lib)] public static partial void gpx_prompt_begin(nint panel, nint ctx);

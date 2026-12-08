@@ -1,4 +1,4 @@
-// [UnmanagedCallersOnly] entry points the shim calls (agent A). No exception may cross into Objective-C:
+// [UnmanagedCallersOnly] entry points the shim calls. No exception may cross into Objective-C:
 // every callback catches and reports through MacDiagnostics.ReportException.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
