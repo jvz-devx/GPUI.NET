@@ -1,5 +1,5 @@
-// Raw XEvent reader (agent L). XEvent is a 192-byte union on LP64; we read the fields we use at offsets verified against the
-// real Xlib headers on a Linux headless host (results/linux/abi-probe.txt, checked again at runtime by tests/Gpx.Linux.Tests abi/*).
+// Raw XEvent reader. XEvent is a 192-byte union on LP64; we read the fields we use at offsets verified against the
+// Xlib LP64 layout. The ABI test compares them when external probe output is supplied.
 using System.Runtime.InteropServices;
 
 namespace Gpx.Platform.Linux.Interop;
@@ -35,7 +35,7 @@ internal unsafe struct XEvent
     public void SetPtr(int off, nint v) { fixed (byte* p = _data) *(nint*)(p + off) = v; }
 }
 
-/// <summary>Byte offsets into Xlib structs (x86_64 / LP64). Names are Struct_field. Source of truth: scripts/linux/abi_probe.c output.</summary>
+/// <summary>Byte offsets into Xlib structs on x86_64 (LP64). Names use Struct_field.</summary>
 internal static class XOff
 {
     public const int XEvent_size = 192;
@@ -56,7 +56,7 @@ internal static class XOff
     public const int XImage_width = 0, XImage_height = 4, XImage_format = 12, XImage_data = 16, XImage_byte_order = 24, XImage_depth = 40,
         XImage_bytes_per_line = 44, XImage_bits_per_pixel = 48, XImage_red_mask = 56, XImage_blue_mask = 72;
     public const int XSetWindowAttributes_size = 112, SWA_background_pixel = 8, SWA_event_mask = 72, SWA_colormap = 96;
-    public const int SWA_override_redirect = 88, WA_override_redirect = 120; // lane L6 (WC3)
+    public const int SWA_override_redirect = 88, WA_override_redirect = 120;
     public const int XSizeHints_size = 80, SizeHints_flags = 0, SizeHints_min_width = 24, SizeHints_min_height = 28, SizeHints_max_width = 32, SizeHints_max_height = 36;
     public const int XWindowAttributes_size = 136, WA_width = 8, WA_height = 12, WA_depth = 20, WA_visual = 24, WA_map_state = 92;
     // FreeType (freetype 2.14 headers)
@@ -68,7 +68,7 @@ internal static class XOff
     public const int FT_Bitmap_size = 40, Bitmap_rows = 0, Bitmap_width = 4, Bitmap_pitch = 8, Bitmap_buffer = 16, Bitmap_num_grays = 24, Bitmap_pixel_mode = 26;
     public const int SizeRec_metrics = 24, SizeMetrics_x_ppem = 0, SizeMetrics_y_ppem = 2, SizeMetrics_x_scale = 8, SizeMetrics_ascender = 24;
     public const int OS2_version = 0, OS2_sxHeight = 120, OS2_sCapHeight = 122;
-    // ---- agent L2: XInput2 (XInput2.h), generic event cookie (Xlib.h), RandR 1.5 (Xrandr.h)
+    // ---- XInput2 (XInput2.h), generic event cookie (Xlib.h), RandR 1.5 (Xrandr.h)
     public const int Cookie_extension = 32, Cookie_evtype = 36, Cookie_data = 48, XGenericEventCookie_size = 56;
     public const int XIDev_time = 40, XIDev_deviceid = 48, XIDev_sourceid = 52, XIDev_detail = 56, XIDev_event = 72, XIDev_root_x = 88, XIDev_root_y = 96,
         XIDev_event_x = 104, XIDev_event_y = 112, XIDev_flags = 120, XIDev_buttons = 128, XIDev_valuators = 144, XIDev_mods = 168, XIDeviceEvent_size = 200;
@@ -109,7 +109,7 @@ internal static class XOff
         ("off XSetWindowAttributes.event_mask", SWA_event_mask), ("size XSizeHints", XSizeHints_size), ("off XSizeHints.min_width", SizeHints_min_width),
         ("off XSizeHints.max_width", SizeHints_max_width), ("size XWindowAttributes", XWindowAttributes_size), ("off XWindowAttributes.width", WA_width),
         ("off XWindowAttributes.map_state", WA_map_state),
-        ("off XSetWindowAttributes.override_redirect", SWA_override_redirect), ("off XWindowAttributes.override_redirect", WA_override_redirect), // lane L6
+        ("off XSetWindowAttributes.override_redirect", SWA_override_redirect), ("off XWindowAttributes.override_redirect", WA_override_redirect),
         ("size FT_FaceRec", FT_FaceRec_size), ("off FT_FaceRec.face_flags", Face_face_flags), ("off FT_FaceRec.style_flags", Face_style_flags),
         ("off FT_FaceRec.family_name", Face_family_name), ("off FT_FaceRec.num_fixed_sizes", Face_num_fixed_sizes), ("off FT_FaceRec.available_sizes", Face_available_sizes),
         ("off FT_FaceRec.units_per_EM", Face_units_per_EM), ("off FT_FaceRec.ascender", Face_ascender), ("off FT_FaceRec.descender", Face_descender),
@@ -119,7 +119,6 @@ internal static class XOff
         ("off FT_GlyphSlotRec.advance", Slot_advance), ("off FT_GlyphSlotRec.bitmap", Slot_bitmap), ("off FT_GlyphSlotRec.bitmap_left", Slot_bitmap_left),
         ("off FT_GlyphSlotRec.bitmap_top", Slot_bitmap_top), ("size FT_Bitmap", FT_Bitmap_size), ("off FT_Bitmap.pitch", Bitmap_pitch),
         ("off FT_Bitmap.buffer", Bitmap_buffer), ("off FT_Bitmap.pixel_mode", Bitmap_pixel_mode), ("off TT_OS2.sxHeight", OS2_sxHeight), ("off TT_OS2.sCapHeight", OS2_sCapHeight),
-        // agent L2
         ("size XGenericEventCookie", XGenericEventCookie_size), ("off XGenericEventCookie.extension", Cookie_extension), ("off XGenericEventCookie.evtype", Cookie_evtype),
         ("off XGenericEventCookie.data", Cookie_data),
         ("size XIDeviceEvent", XIDeviceEvent_size), ("off XIDeviceEvent.time", XIDev_time), ("off XIDeviceEvent.deviceid", XIDev_deviceid), ("off XIDeviceEvent.sourceid", XIDev_sourceid),

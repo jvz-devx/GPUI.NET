@@ -1,7 +1,6 @@
-// Native library imports for the Linux backend (agent L). Hand-written from the public C APIs (Xlib, libX11-xcb, xkbcommon(-x11),
+// Native library imports for the Linux backend. Hand-written from the public C APIs (Xlib, libX11-xcb, xkbcommon(-x11),
 // fontconfig, FreeType, libc). Pointers are nint/byte*; strings are passed as NUL-terminated UTF-8 we allocate ourselves.
-// Struct field offsets used by the readers below were checked against the real headers on a Linux headless host (scripts/linux/abi_probe.c →
-// results/linux/abi-probe.txt; tests/Gpx.Linux.Tests abi/* compares them at runtime when GPX_LINUX_ABI_PROBE points at that file).
+// The Linux ABI tests can compare field offsets against external probe output supplied through GPX_LINUX_ABI_PROBE.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -125,7 +124,7 @@ internal static unsafe partial class X
     [LibraryImport(Lib)] public static partial nuint XkbKeycodeToKeysym(nint display, byte keycode, int group, int level);
     [LibraryImport(Lib)] public static partial int XkbSetDetectableAutoRepeat(nint display, int detectable, int* supported);
     [LibraryImport(Lib)] public static partial int XWarpPointer(nint display, nint src, nint dst, int srcX, int srcY, uint srcW, uint srcH, int dstX, int dstY);
-    // Extensions / generic events (agent L2: XInput2, XDND, RandR, EWMH)
+    // Extensions / generic events (XInput2, XDND, RandR, EWMH)
     public const int GenericEvent = 35;
     public const long SubstructureNotifyMask = 1L << 19, SubstructureRedirectMask = 1L << 20;
     [LibraryImport(Lib)] public static partial int XQueryExtension(nint display, byte* name, int* majorOpcode, int* firstEvent, int* firstError);
@@ -239,7 +238,7 @@ internal static unsafe partial class FT
     [LibraryImport(Lib)] public static partial void* FT_Get_Sfnt_Table(nint face, int tag);
 }
 
-/// <summary>libXi (XInput 2). Agent L2. Struct layouts: XOff.XI* (checked by the ABI probe).</summary>
+/// <summary>libXi (XInput 2). Struct layouts: XOff.XI* (checked by the ABI probe).</summary>
 [SupportedOSPlatform("linux")]
 internal static unsafe partial class XI
 {
@@ -257,7 +256,7 @@ internal static unsafe partial class XI
     [LibraryImport(Lib)] public static partial void XIFreeDeviceInfo(byte* info);
 }
 
-/// <summary>libXrandr. Agent L2. Struct layouts: XOff.RR* (checked by the ABI probe).</summary>
+/// <summary>libXrandr. Struct layouts: XOff.RR* (checked by the ABI probe).</summary>
 [SupportedOSPlatform("linux")]
 internal static unsafe partial class XRandR
 {
@@ -273,7 +272,7 @@ internal static unsafe partial class XRandR
     [LibraryImport(Lib)] public static partial byte* XRRGetCrtcInfo(nint display, byte* resources, nint crtc);
     [LibraryImport(Lib)] public static partial void XRRFreeCrtcInfo(byte* info);
     [LibraryImport(Lib)] public static partial nint XRRGetOutputPrimary(nint display, nint window);
-    // lane L4: change notifications (RRScreenChangeNotify / RRNotify) for IPlatform.OnDisplaysChanged
+    // RandR change notifications (RRScreenChangeNotify / RRNotify) for IPlatform.OnDisplaysChanged.
     [LibraryImport(Lib)] public static partial void XRRSelectInput(nint display, nint window, int mask);
     [LibraryImport(Lib)] public static partial int XRRUpdateConfiguration(void* ev);
 }
