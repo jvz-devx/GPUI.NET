@@ -51,6 +51,8 @@ public sealed partial class Window
     Size _viewport;
     float _scale;
     bool _paintDirty;
+    bool _forceFramePending;
+    bool _frameRetryQueued;
     bool _openAccepted;
     AnyElement? _lastRoot;
     int _layoutNodeMark;
@@ -71,26 +73,63 @@ public sealed partial class Window
         _appearance = platformWindow.Appearance;
         platformWindow.OnRequestFrame = OnPlatformRequestFrame;
         platformWindow.OnInput = DispatchInputThrottled;
-        platformWindow.OnActiveStatusChange = active => core.Batch(() =>
-        {
-            if (IsClosed) return;
-            if (active)
-            {
-                StackSeq = ++core.StackCounter;
-                if (_openAccepted) core.WindowTabs.WindowActivated(this);
-            }
-            OnWindowActivationChanged(active, core.Root);
-            MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
-            var errors = new CallbackErrors();
-            core.RunListObservers(_activationObservers, null, ref errors, this);
-            if (active) errors.Run(() => core.WindowTabs.UpdateLastActive(Id));
-            errors.Run(RetryDeferredFrameNow);
-            errors.ThrowPrimary();
-        });
-        platformWindow.OnMoved = () => core.Batch(() => { if (!IsClosed) RunObservers(_boundsObservers); });
-        platformWindow.OnResize = (size, scale) => core.Batch(() => { if (IsClosed) return; _viewport = size; _scale = scale; MarkDirty(InvalidationKind.Resize, null, $"{size.Width}x{size.Height}@{scale}"); RunObservers(_boundsObservers); });
+        platformWindow.OnActiveStatusChange = OnPlatformActivationChanged;
+        platformWindow.OnMoved = OnPlatformMoved;
+        platformWindow.OnResize = OnPlatformResize;
         platformWindow.OnShouldClose = () => core.Batch(() => _shouldClose?.Invoke(this, core.Root) ?? true);
         platformWindow.OnClose = () => core.Batch(() => CloseInternal(fromPlatform: true));
+    }
+
+    void OnPlatformActivationChanged(bool active)
+    {
+        if (IsClosed) return;
+        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformActivation(active));
+        else _core.Batch(() => ApplyPlatformActivation(active));
+    }
+
+    void ApplyPlatformActivation(bool active)
+    {
+        if (IsClosed) return;
+        if (active)
+        {
+            StackSeq = ++_core.StackCounter;
+            if (_openAccepted) _core.WindowTabs.WindowActivated(this);
+        }
+        OnWindowActivationChanged(active, _core.Root);
+        MarkDirty(InvalidationKind.Activation, null, active ? "active" : "inactive");
+        var errors = new CallbackErrors();
+        _core.RunListObservers(_activationObservers, null, ref errors, this);
+        if (active) errors.Run(() => _core.WindowTabs.UpdateLastActive(Id));
+        errors.Run(RetryDeferredFrameNow);
+        errors.ThrowPrimary();
+    }
+
+    void OnPlatformMoved()
+    {
+        if (IsClosed) return;
+        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformMove());
+        else _core.Batch(ApplyPlatformMove);
+    }
+
+    void ApplyPlatformMove()
+    {
+        if (!IsClosed) RunObservers(_boundsObservers);
+    }
+
+    void OnPlatformResize(Size size, float scale)
+    {
+        if (IsClosed) return;
+        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformResize(size, scale));
+        else _core.Batch(() => ApplyPlatformResize(size, scale));
+    }
+
+    void ApplyPlatformResize(Size size, float scale)
+    {
+        if (IsClosed) return;
+        _viewport = size;
+        _scale = scale;
+        MarkDirty(InvalidationKind.Resize, null, _reasons is null ? null : $"{size.Width}x{size.Height}@{scale}");
+        RunObservers(_boundsObservers);
     }
 
     internal static WindowHandle<V> Open<V>(AppCore core, WindowOptions options, Func<Window, App, Entity<V>> build) where V : class, IRender<V>
@@ -173,7 +212,7 @@ public sealed partial class Window
     /// <summary>True after the window was closed.</summary>
     public bool IsClosed { get; private set; }
     /// <summary>Whether a redraw is pending.</summary>
-    public bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending);
+    public bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending || _forceFramePending);
     bool HasFullFrameDemand => _dirty || _nextFrameCallbacks.Count != 0;
     /// <summary>Number of frames drawn (painted and handed to the platform).</summary>
     public long FrameCount { get; private set; }
@@ -380,13 +419,36 @@ public sealed partial class Window
     void OnPlatformRequestFrame(RequestFrameOptions options)
     {
         if (IsClosed) return;
-        if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
+        bool force = options.ForceRender || _forceFramePending;
         // Idle ticks neither take a frame slot nor arm a retry: only frames with work are limited (GPUI: has_frame_demand).
-        if (!IsDirty && !options.ForceRender) return;
+        if (!force && !IsDirty) return;
+        if (FrameBlocked)
+        {
+            _forceFramePending = force;
+            QueueFrameRetry();
+            return;
+        }
+        if (_animationFramePending) { _animationFramePending = false; _dirty = true; }
         // ForceRender is a redraw the OS needs now (live resize, a window being uncovered): never limited (GPUI: require_presentation).
-        if (DeferFrameForThrottle(mandatory: options.ForceRender)) return;
-        if (options.ForceRender && _reasons is not null) Invalidated(InvalidationKind.Forced);
-        Draw(paintOnly: !HasFullFrameDemand && !options.ForceRender);
+        if (DeferFrameForThrottle(mandatory: force)) return;
+        _forceFramePending = false;
+        if (force && _reasons is not null) Invalidated(InvalidationKind.Forced);
+        DrawFrame(paintOnly: !HasFullFrameDemand && !force);
+    }
+
+    bool FrameBlocked => _core.UpdateDepth != 0;
+
+    void QueueFrameRetry()
+    {
+        if (_frameRetryQueued) return;
+        _frameRetryQueued = true;
+        _core.Defer(_ => RequestDeferredFrame());
+    }
+
+    void RequestDeferredFrame()
+    {
+        _frameRetryQueued = false;
+        if (!IsClosed) PlatformWindow.RequestFrame();
     }
 
     // ---------------- frame ----------------
@@ -405,6 +467,19 @@ public sealed partial class Window
     }
 
     internal void Draw(bool paintOnly = false)
+    {
+        if (IsClosed || _root is null) return;
+        if (FrameBlocked)
+        {
+            if (paintOnly) _paintDirty = true;
+            else _forceFramePending = true;
+            QueueFrameRetry();
+            return;
+        }
+        DrawFrame(paintOnly);
+    }
+
+    void DrawFrame(bool paintOnly)
     {
         if (IsClosed || _root is null) return;
         if (paintOnly && (_lastRoot is null || PlatformWindow.ContentSize != _layoutViewport || PlatformWindow.ScaleFactor != _layoutScale || RemSize != _layoutRem))
