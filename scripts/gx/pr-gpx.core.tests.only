@@ -1,0 +1,502 @@
+# Required portable PASS ids. One exact id per line.
+R4 surface lifecycle/close during first resize releases the pending native target
+R4 surface lifecycle/dispose during resize leaves Disposed final
+R4 surface lifecycle/first resize throw aborts a pending attachment
+R4 surface lifecycle/native producer reacquires a target after same-size host recovery
+R4 surface lifecycle/paint throw after upload destroys a pending attachment
+R4 window lifecycle/a thrown state callback restores the borrowed state
+R4 window lifecycle/accessibility clears actions on disable and close
+R4 window lifecycle/accessibility rejects a foreign app
+R4 window lifecycle/accessibility rejects actions after close
+R4 window lifecycle/alternating windows retain lines independently
+R4 window lifecycle/closed handle releases paint listener after direct close
+R4 window lifecycle/closed handle releases paint listener after dispatch close
+R4 window lifecycle/closed handle releases paint listener after next frame close
+R4 window lifecycle/closing during a state callback disposes the borrow once
+R4 window lifecycle/last direct close drops all shaped lines
+R4 window lifecycle/last next frame close drops all shaped lines
+R4 window lifecycle/last render close drops all shaped lines
+R4 window lifecycle/nested cached labels plateau during 1000 paint refreshes and replay after rebuild
+R4 window lifecycle/pending image fetch does not retain a closed window and still wakes its survivor
+R4 window lifecycle/state cleanup preserves the callback exception after close
+SVG sources and glyph recipes stay bounded until the last window closes
+align/flex-wrap: stretched items fill their line, not the container (S #15)
+align/items_baseline in a row aligns item bottoms (no text baselines, Taffy semantics); column acts as start
+align/row-reverse: default packs at the right; JustifyStart packs at the left (writing-mode start)
+align/scrollbar width reserves space only on scrolling axes (S #11)
+align/wrap-reverse: ItemsStart (flex-start) aligns to the bottom of the line, SelfStart to the top
+animation/a chain hands off to the next animation and reports its index
+animation/max fps caps re-renders
+animation/progress follows the virtual clock; frames stop when a one-shot animation ends
+animation/reduce motion renders one static frame (end state for one-shot) and requests none
+animation/repeat wraps; easing maps the value
+animation/spring math: analytic step is frame-rate independent for all damping regimes
+animation/spring moves toward a changed target, keeps velocity, settles exactly and stops
+animation/steps render only at step boundaries
+animation/synced repeats share the phase across elements mounted at different times
+async callback coverage/each public Action parameter has an error overload or exception
+async/background async Run awaits completion and cancels the waiter (pool)
+async/background async Run awaits completion and cancels the waiter (seeded)
+async/spawn returning value
+async/spawn runs on main thread after dispatch; awaits resume on main thread
+async/timer uses virtual clock
+async/weak entity update after release throws EntityReleasedException in task
+atlas admission/6200 live tiles do not force blocking collections
+atlas admission/zoom and slide keep glyph residency bounded
+atlas emergency needs more growth even after falling below the ceiling
+atlas emergency tolerates one unswept 16 MiB page above the ceiling
+atlas residency bounds a thousand paint-only glyph sizes
+atlas residency budgets backing pages, not tile rectangles
+atlas residency idle callback releases backing bytes off the finalizer thread
+atlas residency keeps a cached-view image after its decoded entry is dropped
+atlas residency leases packed renderer frames until replaced
+atlas residency preserves public scene copies through image replacement
+atlas residency releases the last tile while idle without a draw or lookup
+atlas residency releases unmounted scoped images without DropImage
+cached dependencies/a draw inside an observer cannot validate output before later observers run
+cached dependencies/a recreated outer view imports a replayed inner's paint reads and records its own new model
+cached dependencies/cross-app inner cached element rejects foreign contexts in every direct phase
+cached dependencies/duplicate view mounts are separate under keyed parents when only one pane moves
+cached dependencies/failed deferred paint cannot publish its reads or leave a stale replay
+cached dependencies/first-frame weak read wakes exactly one follow-up when retired later in paint
+cached dependencies/global projected model reads invalidate nested occurrences, replay=False
+cached dependencies/global projected model reads invalidate nested occurrences, replay=True
+cached dependencies/nested window draw from a deferred capture does not leak dependencies
+cached dependencies/one leaf invalidates both keyed panes: animated then notify
+cached dependencies/one leaf invalidates both keyed panes: animation only
+cached dependencies/one leaf invalidates both keyed panes: inline
+cached dependencies/one leaf invalidates both keyed panes: paint
+cached dependencies/paint-mounted leaf updates its observing pane with 0 defers
+cached dependencies/paint-mounted leaf updates its observing pane with 1 defers
+cached dependencies/paint-mounted leaf updates its observing pane with 2 defers
+cached dependencies/paint-only replacement drops old prepaint membership but preserves root layout reads
+cached dependencies/paint-only scrolling removes dependencies read by a non-sample keyed row
+cached dependencies/retiring a committed weak read rebuilds the fallback and doesn't alias a replacement
+cached dependencies/three nested pairs track a shared leaf without retaining a removed pane's reads
+cached dependencies/top-level keyed measure which reads an entity is remeasured across a root tick
+cached-replay/CPU per frame for a large unchanged cached subtree (1600 cells): replay vs re-layout/paint of the kept tree
+cached-replay/a view nested in a replayed subtree still re-renders the cached view when notified
+cached-replay/cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree
+cached-replay/replay is skipped (kept tree laid out and painted again) in paint-only frames, after RefreshPaint, or when turned off; a11y on still replays
+cached-replay/rework: replayed children don't retain the buffers from 24 bulky sibling generations
+cached-replay/rework: replaying a child outside its old capture group releases the old group
+cached-replay/rework: warm replay preserves live path identity and evicts an unmounted path
+cached-replay/text shaped by a replayed subtree stays in the line cache, so its next render does not reshape
+cached-replay/with accessibility on, a replayed subtree keeps its accessibility nodes, focus and actions
+cached/an animation inside a cached view keeps advancing
+cached/cached view skips Render when its parent re-renders; notify, resize and refresh re-render it
+cached/paint-only frames and element state inside a cached view keep working
+closing in the first next-frame callback stops the frame
+container-query/its size comes from its style and parent only: larger content does not grow it
+container-query/renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin
+core-boundaries/Defer rejects the worker and preserves owner-thread FIFO order
+core-boundaries/DeferIn rejects the worker before adding an effect
+core-boundaries/Spawn can apply an awaited result with a fresh synchronous Update
+core-boundaries/a later close observer can replace the last window after a failure
+core-boundaries/background cancellation matches the delegate overload
+core-boundaries/callback-backed subscriptions are active until disposed
+core-boundaries/disposed new-entity observers release captures and skip queued delivery
+core-boundaries/disposed new-entity registrations do not enqueue effects
+core-boundaries/exceptional Run restores the caller context and keeps the original failure
+core-boundaries/handoff counts a completed worker until its UI post is delivered
+core-boundaries/normal Run restores the caller context and shuts down once
+core-boundaries/pump parks during a suspended background await
+core-boundaries/single pump completes nested context-free awaits
+core-boundaries/single pump completes nested context-free awaits followed by a yield
+core-boundaries/single pump resumes 400 fresh unseeded apps
+core-boundaries/window-close failures do not skip observers or auto-quit
+core-callback-regressions/activation delivers observers, updates last-active and retries a deferred frame after an error
+core-callback-regressions/deferred quit finishes when update throws and preserves the original error
+core-callback-regressions/keyboard layout delivers every observer each time and preserves the first error
+core-callback-regressions/quit inside a listener lets the handler finish
+core-callback-regressions/quit inside an entity update waits for the lease
+core-callback-regressions/raw headless input captures UI context and restores the caller's context
+core-callback-regressions/worker close leaves window and root intact until UI close
+core-callback-regressions/worker title change leaves platform title and subsequent tab notifications intact
+core-callback-regressions/worker window mutators and quit-hook registration reject before writing
+decoded image budget/explicit retain-all survives pressure until the caller drops it
+decoded image budget/preload deduplicates loads and evicts old decoded images
+decoded image budget/visible images over budget settle across refresh and can be dropped
+decoded image budget/zero cache budget still renders a deduplicated background load
+desktop renderer matrix: CPU aliases bypass the factory
+desktop renderer matrix: auto overrides explicit wgpu
+desktop renderer matrix: explicit Metal fallback reports the renderer on MetalLayer
+desktop renderer matrix: explicit Metal fallback reports the renderer on WaylandSurface
+desktop renderer matrix: explicit Metal fallback reports the renderer on Win32Hwnd
+desktop renderer matrix: explicit Metal fallback reports the renderer on XlibWindow
+desktop renderer matrix: explicit failures report the actual fallback on MetalLayer
+desktop renderer matrix: explicit failures report the actual fallback on WaylandSurface
+desktop renderer matrix: explicit failures report the actual fallback on Win32Hwnd
+desktop renderer matrix: explicit failures report the actual fallback on XlibWindow
+desktop renderer matrix: missing explicit wgpu falls back
+desktop renderer matrix: supported factory starts; unsupported and broken factories fall back
+desktop renderer: Software preference bypasses wgpu lookup and preflight
+desktop renderer: typed Direct3D11 rejects every desktop before factory lookup
+disk-assets/App.LoadAsset prefers its provider and falls back to disk on a miss
+disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
+disk-assets/FileAssetSource rejects sibling prefixes and parent traversal for Load and List
+displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
+displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
+elements/canvas gets its bounds in prepaint and paint
+elements/custom element + IRenderOnce component
+elements/element state retained across frames, dropped when not painted
+elements/emoji paints polychrome sprite
+elements/fully clipped primitives are culled
+elements/global element ids are paths; siblings distinct
+elements/nested views render as children
+elements/non-view entity as child gives a clear error
+elements/opacity multiplies alpha of descendants
+elements/overflow hidden clips children via content mask
+elements/paint order: shadow, background, children, border
+elements/rounded corners and gradient background
+elements/text center alignment
+elements/text layout hit testing in window coordinates
+elements/text paints one sprite per visible glyph with run colors
+elements/text style inheritance (size, color)
+elements/truncate shows ellipsis
+elements/uniform list renders only visible range; scroll to item
+entities/app quit releases everything in reverse creation order
+entities/defer runs after outermost update
+entities/emit/subscribe with typed events, FIFO effects
+entities/entity shared across windows notifies both
+entities/explicit release: OnRelease, ObserveRelease, Upgrade null, use throws
+entities/globals set/update/observe
+entities/listener updates entity, ignored after release
+entities/new/read/update
+entities/notify delivers observers after outermost update
+entities/owner release releases owned entities in reverse creation order
+entities/read during own update throws
+entities/reentrant update throws with clear message
+entities/subscription dispose stops delivery
+entities/subscriptions cancelled when subscriber released
+entities/window close releases root view tree
+entity Spawn and SpawnToken reject workers before creating a scope
+errors/actionable exceptions name the fix: re-entrant update, read during update, released entity, element phases called out of order
+executor-threads/App PRIMARY selection wrappers round-trip on the headless platform and stay apart from the clipboard
+executor-threads/a second background worker runs while the first is held
+executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
+executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
+executor-threads/unseeded headless app: background work runs on pool threads, awaits in Spawn resume on the main thread
+frame photo pages rehydrate a cached scene range after release
+frame photo pages rehydrate a retained scene copy with its original pixels
+frame photo pages release on window frame cleanup despite retained scene copies
+frame photo pages stay resident when removed and re-added in the same frame
+frame photo sources keep independent snapshots keyed by image id
+frame-throttle/App exposes thermal state and power mode with change observers on the main thread
+frame-throttle/Low Power Mode limits an active window to 33.333 ms, also during high-rate input (upstream: input lifts only the inactive limit)
+frame-throttle/a deferred frame is drawn at once when the limit lifts: activation, power-mode change; idle ticks arm nothing
+frame-throttle/a null interval in WindowOptions turns that limit off
+frame-throttle/a redraw the OS requires (ForceRender: live resize, uncovered window) is never limited and restarts the cadence
+frame-throttle/active window, nominal power and thermal state: no limit, every requested frame is drawn
+frame-throttle/headless default: no throttling (upstream test mode), inactive windows draw at once
+frame-throttle/inactive window with a high-rate input burst: not throttled while input is high-rate, throttled again 1 s after it stops
+frame-throttle/inactive window: frames on a steady 33.333 ms cadence under continuous demand (30 in 1 s), deferred frames wait on one timer
+frame-throttle/input rate: 6 inputs within 100 ms make it high-rate, which lasts 1 s after the last burst
+frame-throttle/pacer: 1 ms tolerance, cadence kept for frames up to a quarter interval late, restarted after a stall, reset by a mandatory frame
+frame-throttle/thermal: Serious and Critical limit to 16.667 ms, Fair does not; Critical + Low Power takes the longer 33.333 ms
+frames/first frame drawn on open; idle = no frames
+frames/hot reload handler refreshes windows
+frames/model read during render triggers redraw on notify
+frames/notify of an entity the window never read → no frame
+frames/notify of rendered view → exactly one frame
+frames/paint-only falls back to full frame after resize
+frames/paint-only refresh reuses layout (diagnostics counters)
+frames/refresh and next-frame callbacks
+frames/resize redraws at new viewport; scale factor change scales scene
+frames/software raster readback of a quad
+frames/text layouts reused across frames (cache hits)
+frames/uniform list scroll is a paint-only frame
+frames/window close via user close; veto
+grid/col_span(2), col_span_full, col_start/col_end
+grid/grid_cols(3) with gap places 4 items row-major
+grid/grid_cols_min_content in a content-sized parent keeps min-content columns
+grid/grid_rows(2) with definite height splits rows
+grid/items align within their row (center) and keep their own width
+grid/row_start places on a later row; auto items fill before it
+image-cache/Img inside Ui.ImageCache(entity) loads into that cache, not the app's; each cache loads once; Remove makes the next frame reload
+image-cache/the innermost ImageCache wins, Img.ImageCache overrides it; Ui.RetainAll keeps one cache per element id while the element is rendered
+image/animated frames follow the app clock; frames are requested only for animated images
+image/failed load shows the fallback and reports why; Path reads App.AssetSource; DropImage loads again
+image/img: decodes in the background, shows loading content first, then the image at its natural size; one load per source
+image/img: http(s) URLs load through App.HttpClient (string converts to Uri); no client → failed with a fix; errors become the image error
+image/object-fit geometry; width-only sizing keeps the aspect ratio; cover clips; grayscale; rounded corners
+image/svg: WithTransformation rotates, moves, scales and fades around the bounds center (default software path)
+image/svg: rasterized at device size, tinted with the text color, cached per size; no rasterizer draws nothing
+inspector/Diagnostics.Enabled: nodes, hit test, last invalidation, overlay paints on top
+inspector/app diagnostics count entities, windows, subscriptions back to baseline
+inspector/frame reports name the entity that notified and paint-only reasons
+inspector/inspector nodes link a Div's Interactivity (hover refinement visible); other elements have none
+inspector/per-node bounds, clip, layout style and root constraints
+inspector/refresh during input is reported as Input with the event type
+inspector/total frame time includes next-frame callbacks
+interactive-text/click inside a range calls the listener with the range index; outside does nothing
+layout id/out-of-range ids report the supplied id and active pass range
+layout node retention/oversized pool sheds backing storage after sustained shrink
+layout node retention/shrinking the full layout releases discarded measurement payloads
+layout node retention/truncating paint-only nodes releases style, measurement and reuse key
+layout rejects a foreign window's active index
+layout-reuse/a measured element without a reuse key (uniform list) always lays out
+layout-reuse/content-sized text in flex rows keeps one line when layout is reused (pixel-snapped widths, scale 1 and 2; E-B-text-wrap-regression)
+layout-reuse/theme switch re-renders but reuses layout: identical geometry, new colors; text change or resize lays out again
+layout/absolute children don't take flow space
+layout/absolute with insets
+layout/align items start/end/stretch, align-self
+layout/aspect ratio
+layout/auto-sized container fits content
+layout/block display stacks children full width
+layout/center both axes
+layout/default stretch in row fills cross axis
+layout/display none takes no space and is not painted
+layout/flex-1 splits evenly
+layout/flex-shrink-0 overflows
+layout/grow factors 1:3
+layout/grow fills remaining space
+layout/invisible takes space but is not painted
+layout/justify between/around/evenly/end
+layout/margin auto pushes right; mx-auto centers
+layout/margins offset and reserve space
+layout/max-width clamps grow and redistributes
+layout/min-width prevents shrink
+layout/nested flex: column with header/body/footer
+layout/padding + border; size-full child
+layout/percent width
+layout/rem spacing scale (P4 = 1rem = 16px)
+layout/row with gap
+layout/row-reverse and column-reverse
+layout/scale factor 2 rounds to device pixels
+layout/shrink proportional to basis + rounding
+layout/text min-content prevents shrinking below longest word
+layout/text wraps to container width
+layout/wrap
+layout/wrap with gap-x/gap-y
+lifecycle boundaries/a released context cannot lazily start a new scope
+lifecycle boundaries/close finishes disposal after a throwing element state
+lifecycle boundaries/closing a provisional first window cannot quit its owner
+lifecycle boundaries/closing inside a replacement builder does not publish its view
+lifecycle boundaries/construction rollback runs child cleanup and preserves the builder error
+lifecycle boundaries/disposed first visibility and tab observers collect before window close
+lifecycle boundaries/failed event subscriber does not repeat on its own emission
+lifecycle boundaries/failed global observer does not repeat on its own update
+lifecycle boundaries/failed observers do not strand queued notifications or retry forever
+lifecycle boundaries/foreign entity and window handles fail without side effects
+lifecycle boundaries/headless Send stops waiting at quit without running the delegate
+lifecycle boundaries/nested replacement roots stay with the target until close
+lifecycle boundaries/observer disposal, endpoint release and window close unlink captures
+lifecycle boundaries/off-thread guidance uses the public background executor
+lifecycle boundaries/paint redraw is pending without layout and PaintQuad requires paint
+lifecycle boundaries/quit is one-shot and completes teardown after a throwing callback
+lifecycle boundaries/throwing spawn cancellation cleans both entities and observers
+lifecycle/AnyWindowHandle downcast/update and active window tracking
+lifecycle/app tasks are cancelled at quit
+lifecycle/child entity task survives sibling release; entity tasks independent
+lifecycle/entity shared across windows redraws both
+lifecycle/globals: set/update/observe_global/clear
+lifecycle/min size clamps resize; bounds and activation observers
+lifecycle/observe_new sees entities with their window
+lifecycle/observe_self, subscribe_self, defer_in, on_release_in
+lifecycle/open/close N windows releases window-owned entities
+lifecycle/quit mode LastWindowClosed quits after last window; Default keeps running
+lifecycle/spawned task is cancelled when its entity is released
+list measurements/non-finite wheel deltas leave the scroll position unchanged
+list measurements/remeasure items preserves unrelated heights
+list measurements/wheel estimate reads no row heights
+list/ScrollBy moves the logical top across items with different heights (paint-only frame)
+list/bottom alignment: short content sits at the bottom; appended items are followed only while at the end
+list/only items around the viewport are rendered and measured
+list/scroll to reveal item puts it fully in view with minimal scrolling
+list/scrolling past the end clamps so the last item ends at the bottom
+list/splice above the viewport keeps the visible item in place
+list/wheel scroll over the list scrolls it
+list/width change remeasures (wrapped text gets taller)
+open-with-system/App.OpenWithSystem hands the path to the platform (headless records it, nothing opens); an empty path throws
+overlays/DeferDraw outside prepaint throws with a fix
+overlays/anchored attach flips a dropdown above its button when below overflows
+overlays/anchored local position mode is relative to its laid-out position
+overlays/anchored snap to window and snap with margin
+overlays/anchored switches anchor to stay inside the window
+overlays/deferred child keeps its layout position but paints after later siblings
+overlays/deferred overlay survives paint-only frames
+overlays/deferred priority orders overlays; nested deferred draws on top
+overlays/input overlays have no alternate frame hook
+overlays/occluding deferred overlay is on top for hit testing
+oversized images fit the atlas without changing aspect ratio
+paint-only text cache/disjoint scrolls age lines without losing adjacent-row reuse
+paragraph work/min-content visits logical clusters linearly
+paragraph work/paint visits only wrapped glyph ranges
+paragraph work/wrap visits logical clusters linearly
+path/fill: a quadratic curve bulges past its chord; cubic approximation passes near its midpoint
+path/fill: triangle covers its interior only; a reversed inner contour cuts a hole (non-zero winding)
+path/scene: Insert computes bounds, Batches interleave paths with quads in paint order, Clone keeps vertices, bad counts throw
+path/stroke caps (butt, square, round), dash arrays (odd repeated, invalid → solid, round dots) and closed outlines
+path/stroke covers the line and its joint; opacity, content mask and scale factor apply; z-order with quads
+path/stroke joins: miter fills the outer corner, bevel cuts it, round rounds it; miter limit falls back to bevel or clips
+platform-policy/headless: default policy enables throttling unless disabled process-wide
+platform-policy/headless: default policy requires recording consent
+platform-policy/headless: default policy uses desktop quit behavior
+platform-policy/headless: forwarding synthetic policies preserves headless behavior
+platform-policy/instrumented: default policy enables throttling unless disabled process-wide
+platform-policy/instrumented: default policy requires recording consent
+platform-policy/instrumented: default policy uses desktop quit behavior
+platform-policy/instrumented: forwarding synthetic policies preserves headless behavior
+prompt/a platform with a native prompt gets the request and answers it; no in-window prompt is drawn
+prompt/custom prompt builder renders its own view; its PromptResponse answers; a new prompt cancels the old one; closing the window cancels
+prompt/in-window prompt accessibility: a dialog (alert dialog for Critical) named by the message with one button per answer; the button action answers
+prompt/in-window prompt keys: Enter picks the first Ok button, Escape the Cancel button; no Cancel button ignores Escape
+prompt/window.Prompt without a native dialog draws the in-window prompt over the root, blocks the mouse behind it, takes focus, and a click answers and restores focus
+quitmode/Default on Headless: closing the last of two windows keeps running
+quitmode/Default on Linux: closing the last of two windows quits
+quitmode/Default on MacOS: closing the last of two windows keeps running
+quitmode/Default on Windows: closing the last of two windows quits
+quitmode/Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running
+quitmode/Explicit on Headless: closing the last of two windows keeps running
+quitmode/Explicit on Linux: closing the last of two windows keeps running
+quitmode/Explicit on MacOS: closing the last of two windows keeps running
+quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
+quitmode/Explicit on Windows: closing the last of two windows keeps running
+quitmode/LastWindowClosed on Headless: closing the last of two windows quits
+quitmode/LastWindowClosed on Linux: closing the last of two windows quits
+quitmode/LastWindowClosed on MacOS: closing the last of two windows quits
+quitmode/LastWindowClosed on Windows: closing the last of two windows quits
+quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
+quitmode/platform family: the headless platform is Headless; a new App starts in Default mode
+quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
+r6-async: a dispatched observer failure reaches the callback hook once
+r6-async: a timer retry loop parks after the first cancellation
+r6-async: advancing the clock starts queued spawns before moving time
+r6-async: an awaited Spawn fault reports only at the unobserved outer task
+r6-async: an awaited and handled Spawn fault is not reported
+r6-async: an unobserved generic Spawn fault reaches the hook once
+r6-async: app quit unwinds a spawn waiting on a timer
+r6-async: chained timers run at each deadline before the clock reaches its target
+r6-async: entity release unwinds a spawn waiting on a timer
+r6-async: fire-and-forget spawn faults reach stderr
+r6-async: quit drops foreign continuations without inline recursion
+r6-async: quit unwinds pending waits without running their continuations inline
+r6-async: releasing an entity cancels its wait for background work
+r6-text: full frame reuses shaped text after three paint-only frames
+r6-text: paint-only frames do not reshape after layout reuse or notify
+r6-text: shaped line and wrapped text cache hits allocate at most 64 bytes
+r6-text: shaped results honor style, wrap and clamp and age out with their frame
+r6-text: standalone shaped and wrapped caches evict without frame boundaries
+r6-text: unchanged wrapped paragraphs allocate at most 10 KB on notify
+renderer-registry/replaces a differently cased registration
+round5-frame/cached render tracks a scroll offset before its container attaches
+round5-frame/list scroll invalidates a cached render that reads logical scroll top
+round5-frame/list scroll invalidates a cached render that reads tail following
+round5-frame/mutable div refinement is applied on subsequent paint-only frames
+round5-frame/nested stack scopes unwind on throw and restore borrowed element state
+round5-frame/rem changes before root notify match a redraw without replay
+round5-frame/rem changes before tracked scrolling match a redraw without replay
+round5-frame/surface submission uploads the new pixels and replays a stable cached sibling
+round5-frame/tracked scroll replays a stable sibling and updates scrolled and notified content
+round6-core/application creation must run on the platform thread
+round6-core/entity release drops the quit callback capture even with a retained token
+round6-core/focus listener failure runs other listeners and presents the frame
+round6-core/next-frame failure does not stall an animation
+round6-core/next-frame failure does not stall coalesced refreshes
+round6-core/next-frame failure keeps a notified model dirty until it is drawn
+round6-core/next-frame failure runs other callbacks and leaves Refresh schedulable
+round6-core/presentation failure retains focus listener errors
+round6-core/public UI mutators reject a worker
+round6-core/quit and window-closed subscriptions can be disposed
+round6-core/throwing prepaint restores the previous absolute offset
+round6-core/tracked paint rejects a worker before requesting a frame
+round6-core/window snapshots support closing every window during enumeration
+round6-core/worker disposal cannot race UI callback delivery
+round7-input-frames/action bubbles before a synchronous frame can replace the input tree
+round7-input-frames/immediate action with direct paint bubbles before a synchronous frame can replace the input tree
+round7-input-frames/key bubbles before a synchronous frame can replace the input tree
+round7-input-frames/mouse bubbles before a synchronous frame can replace the input tree
+round7-platform-callbacks/a forced frame requested while rendering is preserved for the next tick
+round7-platform-callbacks/activation observes the view only after its update
+round7-platform-callbacks/forced resize frame waits for the update and presents the new size
+round7-platform-callbacks/resize and move observe the view only after its update
+round7-prompt-ownership/answering and closing leave a caller-owned prompt view alive
+round7-prompt-ownership/answering five prompts releases each fallback view
+round7-prompt-ownership/replacement and close release their fallback views
+round7-scroll-thread/entity, window and focus handles reject the worker calls from the affinity probe
+round7-scroll-thread/uniform-list worker request preserves the pending scroll (strict=False)
+round7-scroll-thread/uniform-list worker request preserves the pending scroll (strict=True)
+round7-scroll-thread/variable-list worker requests preserve layout and logical scroll state
+round7-scroll-thread/worker scroll writes leave attached and detached state unchanged
+scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
+scheduler/Iterations runs each seed on a fresh app and names the failing seed
+scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
+scheduler/seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic
+software image tiles follow the displayed size and leave the active atlas after replacement
+spawn cancellation/entity release frees a gate for another spawn
+spawn faults/headless pump reports a worker-thread update
+spawn faults/headless pump rethrows the original first fault once
+spawn lifetime/terminal spawns are collectible before quit
+state/Empty takes no space and paints nothing
+state/debug label: a hovered interactive element under debug shows its global id at its top-left (debug builds, S #13)
+state/debug outlines the element; debug_below outlines it and every element below (debug builds)
+state/entity and window calls off the main thread throw with a fix (DX2)
+state/use_keyed_state keeps one entity while rendered, notify re-renders the owner, released when no longer rendered
+state/use_state inside a cached view survives cache hits and its notify re-renders the cached view
+state/window_stack lists windows front to back by activation
+surface host recovery/one submission survives an unsupported renderer and draws on a fresh host
+surface/GPU target (phase 2): producer thread renders into a renderer-owned target, presents, paint-only frame, no CPU upload
+surface/GPU target: reasons when unavailable, replaced and disposed targets refuse presents, resize recreates
+surface/back-pressure: max frames in flight, overtaken frames dropped, only the newest generation shown
+surface/background producer at full speed, then dispose while it runs
+surface/clipped by overflow and rounded corners; drawn between background and border
+surface/new frame is shown through a paint-only frame; size reported in device px
+surface/renderer without ISurfaceHost reports Unsupported instead of drawing
+surface/surface element is interactive (click) and focusable
+surface/window resize reports the new device size; surface owned by an entity is disposed on release
+system/M2 chrome: title, document path, titlebar double-click per setting, traffic lights, titlebar visibility, controls, decorations
+system/M2 chrome: visibility observers, request_attention only while inactive, native tabs merge/move, native window state round-trip
+system/WindowBounds round-trips state and restore bounds; pixel snapping; WithRemSize; system bell
+system/WindowOptions start state, display, restore bounds and platform hints (GPUI WindowBounds, display_id, app_id, tabbing_identifier)
+system/appearance change re-renders windows, runs window observers then app observers; unchanged appearance does nothing
+system/lane M2/SS6: ClipboardItem follows upstream (text joining, path fallback, single-entry metadata, combined string, equality, JSON)
+system/lane M2/SS6: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error
+system/lane M2: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream
+system/lane M: Window-menu tab actions (merge, next/previous with wrap, tab bar toggle, move) reach ObserveSystemWindowTabActions
+system/lane M: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults
+system/menu validation follows the focused path / app listeners; dock menu; window background, edited flag, window move
+system/moving a window runs bounds observers (GPUI on_moved); no move, no callback; no re-render
+system/open_url validates, reveal_path, path prompts (answered and cancelled), keyboard layout observer, auto-hide scrollbars
+system/screen bounds, positioning, display lookup, minimize and zoom state
+text cache allocations/single font layout hits allocate nothing
+text cache allocations/warm glyph atlas hits allocate nothing
+text/CJK breaks between any characters
+text/bidi: caret x and hit test are direction-aware for right-to-left runs (L2-bidi-caret-for-B)
+text/combining marks and ZWJ sequences are single clusters
+text/emoji are one cluster and two advances; surrogates
+text/line clamp limits visual lines
+text/line layout cache reused across frames, evicted after two idle frames
+text/long word breaks at grapheme boundaries only
+text/newlines split paragraphs; runs sliced
+text/shape line metrics and index/x mapping
+text/truncate with ellipsis at grapheme boundary
+text/wrap after hyphen
+text/wrap at whitespace, trailing space hangs
+text/wrapped position/index mapping
+truncate/end, start and middle truncation keep the expected parts
+uniform-list-sizing/Infer (Gpx default): height = rows × row height, capped at the definite available height; Auto: only the list's own size
+uniform-list-sizing/horizontal sizing: FitList rows are as wide as the list; Unconstrained rows take the widest measured row and scroll sideways; WithWidthFromItem picks the row to measure
+visual/AddWindowView: find an element by id, click it, read the view
+visual/Draw renders one element standalone at an origin and returns its bounds
+visual/Update and Resize run until parked
+weak entity/pending external task does not retain a quit app, generic=False
+weak entity/pending external task does not retain a quit app, generic=True
+weak entity/pending spawn does not retain payload, app overload=False, generic=False
+weak entity/pending spawn does not retain payload, app overload=False, generic=True
+weak entity/pending spawn does not retain payload, app overload=True, generic=False
+weak entity/pending spawn does not retain payload, app overload=True, generic=True
+weak entity/registry roots a live entity but weak handle does not retain released payload
+window-helpers/ListenerFor / HandlerFor update the entity through its context; ReplaceRoot renders the new root view
+window-helpers/binding queries: highest precedence for the focused element, for another focus handle, and in a given key context
+window-tabs/Show Next/Previous Tab from the system menu: the platform switches, the model does not activate anything (no fight with AppKit)
+window-tabs/Window.SetTitle renames the tab; a window opened into an existing platform group joins its record
+window-tabs/activation re-syncs a grouping changed outside Gpx (platform merge without a menu action)
+window-tabs/every opened window is a group of one; closing a window removes its tab
+window-tabs/merge, move out, remove; merged group is group 0 with the acting window's tabs first
+window-tabs/next/previous tab group window: group-id order, wrapping, the group's most recently active tab
+window-tabs/next/previous tab wrap around; SelectNextTab/SelectPreviousTab activate that window (app-drawn tab bars)
+window-tabs/system Window menu actions (headless platform performs them, then reports): merge by tabbing identifier, move out, toggle bar
+window-tabs/upstream: add_tab after a sync keeps the existing groups
+window-tabs/upstream: sync keeps an order the app set (dragged tabs); windows joining take the platform's positions
+window-tabs/upstream: sync_tab_group follows the platform's grouping; an unchanged membership is left alone

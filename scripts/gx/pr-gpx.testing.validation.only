@@ -1,0 +1,54 @@
+# Required portable PASS ids. One exact id per line.
+OpenHeadless XML starter compiles and owns a view
+actionability/FINDING detached between locate and act (element removes itself on hover): Click must fail or retry, not silently miss
+actionability/FINDING non-blocking overlay with an id over the target: Gpx delivers the click to the target, so Click must succeed
+actionability/FINDING occluded by an anonymous blocking overlay inside the target's bounds: Click must not silently miss
+actionability/TimeoutFrames = 0 is rejected; TimeoutFrames = 1 gives exactly one retry
+actionability/a 30 s virtual timeout takes exactly 300 retry frames
+actionability/boundary: Click fails when the element appears at 945 ms, and names 'stable' (attached only on the last frame)
+actionability/boundary: Click succeeds when the element appears at 944 ms (attached at frame 59, stable at frame 60)
+actionability/boundary: Expect(...).ToBeVisible passes at 960 ms and fails at 961 ms (no stability needed)
+actionability/boundary: the virtual-time budget is exact: the last attempt lands on Timeout, never past it
+actionability/clipped by an overflow-hidden container and zero-size elements are not visible
+actionability/disabled ancestor: a button inside a disabled group is not actionable
+actionability/duplicates appearing while waiting fail at once (strict), not at the timeout
+actionability/enabled after N frames: waits exactly until enabled; a budget below N reports 'enabled' with the disabled element
+actionability/moves every frame forever: 'stable' with both bounds; a mover that stops is clicked at its final position
+actionability/occluded by a blocking overlay with an id: waits, then names the overlay; uncovered later: clicks the target
+actions/FINDING Press on a focusable button must not click it first (Press is a keyboard action)
+actions/Fill into a text field covered by a blocking overlay: documented as not a pointer action (focus falls back to accessibility)
+actions/Fill/Type/Clear go through the input handler; non-ASCII via IME commit; Fill on a non-text element fails at once
+actions/Focus on an element without a focus handle fails with a fix-it message
+actions/Focus() uses the accessibility Focus action (no click side effect) and is recorded as a focus event, not a replay note
+actions/Hover waits for pointer reachability; Mouse is raw and unchecked
+actions/Keyboard with nothing focused does not throw; key chords reach the focused key context
+actions/click modifiers, right button, double click counts, offset position
+actions/clipboard is private to the session's headless app (two sessions do not share it)
+artifacts/Always policy after an exception thrown outside Run records outcome no-failure-observed (documented: use Run)
+artifacts/FINDING artifact directories are scoped per test: two different test names must not share a directory
+artifacts/FINDING artifacts default: with no ArtifactsDirectory nothing is written and the failure says how to turn artifacts on
+artifacts/Run failure: every file, valid JSON, mode/outcome/doesNotProve, the recording replays to the same state
+artifacts/async-void body writes a failed outcome without running
+artifacts/stale files: a later passing write drops an earlier failure.txt; unknown files are left alone
+artifacts/test names cannot escape the artifacts root
+assertions/Not negation reads 'expected: not …'; strict assertions fail at once on duplicates; ToHaveCount is not strict
+assertions/ToHaveValue / ToBeFocused / ToHaveRole / ToHaveAccessibleName on a text field
+assertions/expect-with-retry: ToHaveCount and ToHaveText converge on the virtual clock
+assertions/failure text: expected vs actual, the locator, the budget, the element and a tree excerpt with the target marked
+boundary/Mac driver: the public constructor and Open refuse before touching anything when GPX_NO_ACTIVATE is not 1
+boundary/headless: RealWindow and Require(RealWindow) refuse; metadata says headless and lists what it does not prove
+boundary/sessions are independent: two headless sessions have separate clocks
+locator/Nth out of range during an action waits and then reports the Nth step in the locator
+locator/duplicate names in different scopes: unscoped is strict with distinct paths; scoping, Filter(has) and Nth resolve it
+locator/exact names are whole-string and case-sensitive; Contains ignores case; regex is unanchored
+locator/label, text (innermost, exact), placeholder and Where queries
+locator/missing role: names the role as absent and prints the top of the tree; missing name lists near misses of that role
+locator/regex ambiguity: an action on an ambiguous regex fails at once listing both candidates; anchoring fixes it
+locator/role-only duplicates: strict message counts every match and truncates past 12 candidates
+locator/stable test ids: GetByTestId keeps resolving while the accessible name changes every frame
+secrets/FINDING a failing ToHaveValue on a password field must not echo the expected secret
+secrets/FINDING a secret pre-filled by the app (not typed by the test) must not be written to capture.png
+secrets/Keyboard.InsertText and paste into a focused password field are redacted; tree shows only the length
+secrets/Press of single letters into a password field: no keystroke names or chars in the recording
+secrets/policy limit (documented): a password field labelled in another language is not detected unless MarkSecure/IsSecure is used
+secrets/word-boundary rule: 'Pin' / 'Token' fields are secure, 'Shipping' / 'Spinner' / 'Tokenizer' are not

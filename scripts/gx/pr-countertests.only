@@ -1,0 +1,8 @@
+# Required portable PASS ids. One exact id per line.
+counter/actions can be dispatched directly, like a menu would
+counter/clicking + twice counts 2
+counter/cmd-0 dispatches Reset
+counter/the label re-renders after a state change
+counter/up/down keys work inside the Counter key context
+todo-store/Add/Toggle/ClearDone notify observers and emit events
+todo-store/a released subscriber stops receiving events

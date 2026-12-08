@@ -1,0 +1,139 @@
+# Required portable PASS ids. One exact id per line.
+a11y-platform/adapter/IPlatformWindow.Accessibility gets an adapter: Active, Tree, TreeChanged and Perform map to the window
+a11y/actions/custom actions (Increment/Decrement) on a slider
+a11y/focus/AriaActiveDescendantFor: the highlighted option of a sibling list is focused while the query field has focus (C2)
+a11y/focus/focused node follows keyboard focus; AX Focus action focuses; active descendant inside a focused list
+a11y/metadata/url controls and live survive recording without exporting secure values
+a11y/textinput/AccessibleLabel, AccessibleDescription and AccessibleDisabled land on the TextInput node; null clears (C2)
+a11y/tree/a role on an element without an id is reported in AccessibilityWarnings once (C2, D-B-list-a11y)
+a11y/tree/only id+role elements are nodes; parents, labels, values, toggles, bounds; changes raise TreeChanged
+a11y/tree/switching collection off empties the tree and raises TreeChanged once with the empty tree
+actions/app-level/global OnAction is the fallback; menu actions route through the focused path
+actions/binding/dispatches to focused element, bubbles to ancestors, context predicate
+actions/diagnostics/unhandled action names the dispatch path
+actions/dispatch/unhandled key returns Unhandled; handled returns Handled
+actions/keymap json/LoadKeymap binds registered actions by name
+actions/multi-stroke/pending state then completion, timeout replays the prefix
+controls/button/click, Tab focus then Enter and Space activate; disabled ignores input
+controls/checkbox+switch/toggle by click and keyboard
+controls/theme/controls follow the app theme (cx.SetTheme); SetControlTheme wins; null goes back (C2, D-C-control-theme)
+drag-move/fires on every move during a drag of exactly that type, inside or outside the element, with its bounds and the value; not for other types or after the drop
+dragdrop/drag past the threshold starts a drag with a preview; drop delivers the typed value; drag-over style
+dragdrop/drop outside any target cancels the drag; click does not fire after a drag
+dragdrop2/group-drag-over/style applies while a matching value is dragged over the group; wrong type does nothing
+filedrop/os-files/dropped on an OnDrop<ExternalPaths> target; DragOver style while over; exit cancels; outside is refused
+focus/events/focus in and out fire after the frame; window deactivation blurs and restores
+focus/focus-visible/only after keyboard input; click focuses without the ring
+focus/tab/traversal follows tab index then document order, wraps, shift-tab reverses
+focus2/menus/key equivalent text for an action comes from the keymap (last binding wins)
+focus2/tab groups/TabGroup keeps its children together in tab order
+gestures/pressure+pinch/reach the hovered element (capture before bubble); pinch capture sees every pinch
+grid/copy-tsv/copies the selection through the app clipboard adapter (headless clipboard) with Excel quoting
+grid/errors/duplicate row keys and unknown rows say what to fix
+grid/keyboard-navigation/arrows, page keys, row edges and first/last over 100k rows (mac and windows bindings)
+grid/range/shift extends a rectangle from the anchor; shift-click; toggle click adds rows
+grid/selection-stable-on-refresh/selection follows row identity through sort, delete and insert
+inspector/InputSnapshot reports per-node hover/active/focus/focus-visible, key context and listeners
+inspector2/FocusPath lists ids and key contexts root to focus; InputInterceptor consumes events (pick mode)
+key-listeners/key down/up: capture root-to-focus then bubble focus-to-root, only on the focus path; StopPropagation ends each phase
+key-listeners/keystroke Parse/ToString (GPUI parse/unparse): aliases, canonical modifier order, named keys and the '-' key round-trip
+key-listeners/modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers
+keymap/binding/classify typed strokes
+keymap/binding/match prefix and complete
+keymap/binding/shifted char matches via KeyChar
+keymap/context/parse identifiers and pairs
+keymap/parse/secondary- is cmd on macOS and ctrl on Windows/Linux (GPUI keystroke.rs)
+keymap/predicate/depth_of picks deepest matching level
+keymap/predicate/descendant >
+keymap/predicate/identifier, ==, !=, !, &&, ||
+keymap/predicate/precedence and errors
+keymap/registry+json/keymap file with args, null and errors
+keymap/resolve/NoAction disables lower precedence
+keymap/resolve/deeper context wins, later binding wins at same depth
+keymap/resolve/later single-stroke binding beats older multi-stroke
+keymap/resolve/multi-stroke pending then complete
+mouse dispatch storage/outer and nested dispatch share the original frame and redraw before returning
+mouse dispatch storage/warm event allocations stay flat as listener counts rise
+mouse-down-out/fires for presses outside the element with any button, not inside, and not while an in-window prompt shows (upstream has_active_prompt)
+mouse/active/pressed style while mouse is down
+mouse/click/down and up on different hitboxes is not a click
+mouse/click/overlapping hitboxes all get the click (GPUI), Occlude makes the top one win; ClickCount
+mouse/cursor/per-hitbox cursor style reaches the platform
+mouse/errors/OnClick without Id says how to fix it
+mouse/hover/style applies while hovered and Occlude blocks what is below
+mouse/listeners/capture root-first then bubble leaf-first; stop propagation
+parity/B-C deferred/popover key context chains to its opener; its actions bubble to the opener
+parity/S-C group-hover/group hover text color reaches child text
+parity/S-C hover/text color from a hover refinement reaches child text in the frame after the move
+platform-keys/windows+linux/ctrl bindings select all, copy, paste, undo and move by words
+recorder/cross-app DispatchKeystroke rejects foreign App before dispatch
+recorder/cross-app HandleInput rejects its foreign explicit App
+recorder/cross-app SetFocusHandle rejects a foreign handle during paint
+recorder/focus/Window.Blur outside input is a blur event and replays; focus changes caused by recorded input are not recorded
+recorder/focus/a focus change outside input is a focus event; replay restores focus without a click
+recorder/focus/a focus event whose element is missing in the replayed window fails loudly
+recorder/replay/a recording with secure-redacted text is refused before any event is sent; SecureTextPlaceholder types placeholders
+recorder/secure/IncludeText = true still redacts a secure field: KeyDown/KeyUp text keys, IME marked + commit, paste and direct commits
+recorder/secure/a plain field reports IsSecure = false and records verbatim with IncludeText
+recorder/secure/an input handler that reports IsSecure counts without .AriaSecure(); IPlatformInputHandler.IsSecure says so
+recorder/secure/default recording (IncludeText off) marks secure-field text as secure too; plain-field text stays a plain redaction
+recorder/version/version-1 recordings still load and replay; versions newer than CurrentVersion are refused
+replay/errors/unknown event types and non-recordings fail with a clear message
+replay/fixture/dialog-focus-restore.json replays to the recorded final focus (./gx record dialog-focus-restore regenerates)
+replay/invalid replay candidate leaves the existing fixture untouched
+replay/record/dialog session records ids, virtual time, actions, resize; replay gives the same state and focus
+replay/redaction/typed text is stored as lengths unless IncludeText; replay types placeholders
+scroll-axis/gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture
+scroll-axis/gesture/without RestrictScrollToAxis each delta goes to its larger axis (control)
+scroll-axis/wheel/a vertical wheel scrolls a horizontal-only row unless the row restricts scrolling to the axis; then the outer list scrolls
+scroll/wheel/inner container consumes delta, outer gets it once inner is at its limit
+scroll/wheel/scrolls overflow container, clamps at both ends
+scroll2/line deltas use the line height; precise deltas are pixels; horizontal container takes vertical wheel
+scroll2/scrollbar thumb is painted for a scrollable container and hidden with ScrollbarHidden
+scroll3/items/ScrollToItem scrolls the minimum distance; TopItem/BottomItem; ScrollToBottomAfterLayout
+scroll3/phases/started, moved and ended (momentum) scroll events all apply their deltas
+secure-text/core/AriaSecure exports IsSecure and the grapheme length, never the value
+secure-text/core/AriaSecure(false) and an empty secure value: no flag / length 0
+secure-text/textinput/IME composition still works; the input method reads back only its own marked text
+secure-text/textinput/click maps bullet positions back to grapheme offsets
+secure-text/textinput/copy and cut never reach the clipboard; paste still works
+secure-text/textinput/display is one mask per grapheme: caret and IME geometry follow the bullets
+secure-text/textinput/non-secure fields are unchanged (value exported, copy works)
+secure-text/textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters
+secure-text/textinput/typed text reaches the app but the node shows only length and placeholder
+secure-text/textinput/word movement and word deletion jump to the ends; double click selects everything
+style identity/Active without Id names the feature and remedy
+style identity/hover paint without Id
+surface/focus/a focused surface receives keys and actions; Tab reaches it; occluding overlay blocks its pointer events
+surface/hit-test/pointer events arrive in surface-local device px; drags keep delivering outside; scroll in device px
+text-edit-ranges/clamped composition keeps mark and caret in bounds
+text-edit-ranges/edit ranges do not split surrogate pairs
+textinput/clipboard/cut, copy and paste use the (headless) clipboard
+textinput/editing/backspace removes whole emoji and combining clusters; alt-backspace deletes a word
+textinput/ime/marked text is underlined, replaced while composing and committed once
+textinput/mouse/click places caret, double click selects a word, drag selects
+textinput/scroll/long text scrolls horizontally to keep the caret visible
+textinput/selection/shift-arrows, cmd-a and typing over the selection; undo/redo
+textinput/submit/enter emits TextInputSubmitted and OnSubmit; placeholder shows when empty
+textinput/typing/keystrokes and SimulateInput insert at the caret; events fire
+textmodel/backspace/combining mark deletes whole cluster
+textmodel/backspace/emoji ZWJ family is one grapheme
+textmodel/cut/word delete/delete to start
+textmodel/delete forward/flag and surrogate pairs
+textmodel/ime/marked text replace, update and commit
+textmodel/insert/replace selection and undo coalescing
+textmodel/selection/shift extends, plain arrow collapses
+textmodel/single line/newlines become spaces
+textmodel/words/alt movement incl. CJK and punctuation
+tooltip-hoverable/hoverable/stays while the mouse moves into the tooltip, survives a click inside it, hides 500 ms after the mouse left both
+tooltip-hoverable/plain/a plain tooltip hides as soon as the mouse leaves the element, even into the tooltip; TooltipShowDelay sets the element's delay
+tooltip/shows after the hover delay, hides when the mouse leaves
+unbind/dispatch/a window dispatches the remaining binding after an Unbind (end to end)
+unbind/for-action/BindingsForAction keeps a binding under a narrower Unbind, drops it under a broader one or a covering NoAction (upstream bindings_for_action tests)
+unbind/json/keymap file: ["gpx::Unbind", name] builds Unbind without registering it; missing or extra arguments are errors
+unbind/pending/a later NoAction or Unbind for the same chord cancels its pending state; other chords keep it
+unbind/resolve/Unbind added before the binding, naming another action, or for other keystrokes removes nothing; NoAction removes everything
+unbind/resolve/Unbind removes only lower bindings of the named action; the target's context does not matter (upstream test_targeted_unbind_ignores_target_context)
+unfocused key dispatch/a window-wide root listener remains on the unfocused path
+unfocused key dispatch/replayed children update the unfocused target
+unfocused key dispatch/warm key-up allocation does not scale with the layout tree

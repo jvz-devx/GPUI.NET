@@ -1,0 +1,68 @@
+# Required portable PASS ids. One exact id per line.
+Workbench composition: Workbench uses the shared opener
+Workbench composition: WorkbenchLinux uses the shared opener
+Workbench composition: WorkbenchWin uses the shared opener
+a11y/button-checkbox-switch: roles, labels, toggled state, disabled, Click reaches app state
+a11y/command-palette: Dialog with query TextInput and a List of commands; highlight is selected and the active descendant; Click runs
+a11y/context-menu: labelled area, ShowMenu action opens the menu
+a11y/datagrid: Grid size counts all 100k rows, only visible Row/Cell nodes, cursor cell is the active descendant, Click selects
+a11y/dialog: Dialog/AlertDialog with title and description; footer buttons inside; Click closes and focus returns
+a11y/dropdown-menu: trigger expanded, Menu/MenuItem with shortcuts and positions, highlight is the focused node, Click chooses
+a11y/popover-tooltip-toast: popover is a labelled Dialog, tooltip a Tooltip node, toasts are labelled groups (errors: AlertDialog)
+a11y/select: ComboBox (label, value, expanded) + List/ListItem (selected); Click chooses
+a11y/tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects
+a11y/textfield: label, description/error and disabled on C's TextInput node itself (value, placeholder)
+a11y/tree: List/ListItem with level, expanded, position; Expand/Collapse/Click actions; selection is the focused node
+base/focusscope/trap cycles Tab inside, autofocus first stop, restore on unmount
+base/listnav/next/prev skip disabled and wrap; home/end
+base/listnav/typeahead matches prefixes, cycles same letter, resets after timeout
+base/overlay/without Kit.Root the error names the fix
+base/placement/below, flips above when no room, shifts into the viewport
+base/roving/arrow keys move focus, Home/End, one tab stop for the group
+base/state/duplicate ids in one view throw with the fix
+button/click, Tab then Enter/Space activate; disabled is skipped and ignores clicks
+button/focus-visible ring appears for keyboard focus only (paint only)
+button/variants paint their tokens (scene + pixels); sizes set heights
+datagrid/Tabs.Fill + DataGrid.Fill take the parent's height; DataGridState.Focus puts focus on the grid (D-K-workbench-gaps 1, 2)
+datagrid/column resize by dragging the header edge (layout only, rows follow)
+datagrid/copy-tsv
+datagrid/edit-commit-cancel-focus-restore
+datagrid/row separators span the full grid width when the columns are narrower than the grid
+datagrid/selection-stable-on-refresh
+datagrid/virtualization-bounded-node-count
+dialog/open moves focus in, Tab is trapped, Escape closes and focus returns to the opener
+dialog/scrim blocks clicks behind it and closes on click; alert dialogs ignore scrim clicks
+keys/Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written)
+keys/Os defaults to the host OS
+keys/Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for the platform key, strokes ', '
+keys/labels from the keymap per OS: ForAction and a Kit button's accessible name follow the bound chord
+keys/macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space
+keys/no macOS glyph is shown on Windows or Linux
+keys/secondary-: Format resolves it for the OS it formats for (⌘ on macOS, Ctrl on Windows, ctrl- on Linux)
+keys/secondary-: a KeyBinding resolves it per OS (host by default, explicit for other keymaps)
+keys/unrecognized shortcut text is shown as written
+menu/context menu opens at the mouse on right click
+menu/dropdown: keyboard open, arrows skip disabled, Enter chooses, focus returns
+menu/dropdown: opens below the trigger; mouse hover + click; outside click closes
+palette/non-matching keywords never rank a command (second open after running a command, D-K-palette-stale-list)
+palette/open by key binding, type, arrows, Enter runs and focus returns; Escape closes
+palette/ranking: prefix > word start > initials > substring > subsequence; no match is filtered out
+popover+tooltip+toast/popover toggles from its trigger; Escape closes and returns focus
+popover+tooltip+toast/toast shows bottom-right and auto-dismisses on the app clock
+popover+tooltip+toast/tooltip appears after the hover delay and hides on exit
+registry/registry.json matches the component sources (files, sha256, types, requires, aliases)
+replay/invalid replay candidate leaves the existing fixture untouched
+replay/kit-dialog-focus-restore fixture (Escape and Cancel return focus to the opener; ./gx record kit-dialog-focus-restore regenerates)
+secure-textfield/TextField without .Secure() leaves the input's own Secure setting alone
+secure-textfield/TextField.Secure(): the input node is secure (length only), copy is a no-op; Secure(false) turns it off
+secure-textfield/platform text changes report callback faults once per edit
+select/keyboard open highlights the value; typeahead + Enter changes; Escape keeps
+tabs/click and arrow keys select (automatic activation); Home/End; one tab stop
+textfield/typing edits the app's TextInput; ring while focused; disabled is not focusable
+theme/derived from S tokens; override changes the primary fill
+theme/light/dark switch changes paint only (same geometry, different colors)
+toggles/checkbox and switch toggle by click and Space; app owns the value
+tree/flatten follows expanded nodes depth-first
+tree/keyboard: down/up, right expands then enters, left collapses then goes to parent, typeahead, enter activates
+tree/keys handled before the next frame act on the current rows (D-K-workbench-gaps 5)
+tree/virtualized: 10,000 expanded children build only visible rows

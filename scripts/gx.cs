@@ -311,7 +311,7 @@ internal static class DevLoop
             var elapsed = Stopwatch.StartNew();
             string name = entry.Name, project = entry.Project;
             string json = Path.Combine(dir, name + ".json");
-            string? contract = required ? entry.PrContract : null;
+            string? contract = required ? entry.RequiredIds : null;
             string[] properties = required ? ["-p:GpxMacNative=false", "-p:GpxWgpu=false"] : entry.BuildProperties(runnerArgs);
             var build = await Execute(TestBuild(project, properties), capture: true, captureErrors: true);
             await File.WriteAllTextAsync(Path.Combine(dir, name + ".build.log"), build.Output);
@@ -327,7 +327,8 @@ internal static class DevLoop
                 {
                     if (list) run.Add("--list");
                     if (filter != null) run.AddRange(["--filter", filter]);
-                    if ((OperatingSystem.IsLinux() ? only : contract ?? only) is { } allowlist) run.AddRange(["--only", allowlist]);
+                    string? allowlist = required && !OperatingSystem.IsLinux() ? entry.PrContract : only;
+                    if (allowlist != null) run.AddRange(["--only", allowlist]);
                 }
                 var outcome = await Execute(TestRun(project, run), capture: true, timeout: timeout, captureErrors: wrapper || required);
                 rc = outcome.Code;
@@ -346,16 +347,11 @@ internal static class DevLoop
                 if (list) Console.Write(outcome.Output);
                 else Console.WriteLine(summary.Length > 0 ? summary : outcome.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
                 if (rc == 0 && !list && !File.Exists(json)) rc = 1;
-                if (rc == 0 && required)
+                if (contract != null && rc is 0 or 1 or 3 or 4 && File.Exists(json))
                 {
                     using var report = JsonDocument.Parse(File.ReadAllText(json));
-                    if (OperatingSystem.IsLinux() && contract != null) rc = CheckHeadlessContract(name, contract, report.RootElement);
-                    else if (report.RootElement.GetArrayLength() == 0) rc = 1;
-                    else if (report.RootElement.EnumerateArray().Any(test => test.GetProperty("status").GetString() != "pass"))
-                    {
-                        Console.Error.WriteLine($"{name}: all required tests must pass (see {log}).");
-                        rc = 4;
-                    }
+                    int contractExit = CheckHeadlessContract(name, contract, report.RootElement, allowUnlistedSkipped: entry.PrContract != null);
+                    if (rc == 0) rc = contractExit;
                 }
                 Console.WriteLine($"{name}: exit {rc}, {log}");
             }
@@ -378,21 +374,24 @@ internal static class DevLoop
         return ok ? 0 : overall == "skipped" ? 4 : summaries.Any(result => result.Status == "invalid") ? 2 : 1;
     }
 
-    static int CheckHeadlessContract(string suite, string contract, JsonElement report)
+    static int CheckHeadlessContract(string suite, string contract, JsonElement report, bool allowUnlistedSkipped)
     {
-        var required = File.ReadLines(contract).Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).ToArray();
+        var required = File.ReadLines(contract).Where(line => line.Length > 0 && !line.StartsWith('#')).ToArray();
         var requiredIds = required.ToHashSet(StringComparer.Ordinal);
         if (required.Length == 0 || requiredIds.Count != required.Length)
             throw new InvalidDataException($"{contract} must list distinct required test ids and cannot be empty.");
         var tests = report.EnumerateArray().ToDictionary(test => test.GetProperty("name").GetString()!, StringComparer.Ordinal);
-        var unlisted = tests.Where(test => test.Value.GetProperty("status").GetString() == "pass" && !requiredIds.Contains(test.Key)).ToArray();
+        var unlisted = tests.Where(test => !requiredIds.Contains(test.Key) &&
+            (!allowUnlistedSkipped || test.Value.GetProperty("status").GetString() == "pass")).ToArray();
         var nonPassing = required.Where(id => !tests.TryGetValue(id, out var test) || test.GetProperty("status").GetString() != "pass").ToArray();
         foreach (string id in nonPassing)
         {
-            string detail = tests.TryGetValue(id, out var test) && test.TryGetProperty("error", out var error) ? $" ({error.GetString()})" : "";
+            string detail = !tests.TryGetValue(id, out var test) ? " (not registered)"
+                : test.TryGetProperty("error", out var error) ? $" ({error.GetString()})" : "";
             Console.Error.WriteLine($"{suite}: required test did not pass: {id}{detail}");
         }
-        foreach (var test in unlisted) Console.Error.WriteLine($"{suite}: headless PASS id missing from {contract}: {test.Key}");
+        foreach (var test in unlisted)
+            Console.Error.WriteLine($"{suite}: {(allowUnlistedSkipped ? "headless PASS id" : "portable test id")} missing from {contract}: {test.Key}");
         return nonPassing.Length != 0 ? 4 : unlisted.Length != 0 ? 1 : 0;
     }
 
@@ -550,6 +549,7 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
     string? PrContract = null, bool PrLinuxOnly = false)
 {
     public string Project => $"{Folder}/{Name}/{Name}.csproj";
+    public string? RequiredIds => Group == "portable" ? $"scripts/gx/pr-{Name.ToLowerInvariant()}.only" : PrContract;
     public string[] BuildProperties(IEnumerable<string> args) =>
         MacShimForRealWindowOnly && !args.Contains("--real-window") ? ["-p:GpxMacNative=false"] : [];
 
