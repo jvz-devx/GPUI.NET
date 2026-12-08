@@ -25,6 +25,7 @@ static unsafe class NativeLifetimeTests
         group.Test("pipeline creation releases partial handles before retrying", PartialPipelines);
         group.Test("atlas emergency bounds unpaced churn above the pinned ceiling", EmergencyAtlasPressure);
         group.Test("atlas replaces a maximum-size page without an emergency collection", MaximumAtlasPage);
+        group.Test("atlas admits fitted images at a 4096 device limit", FittedAtlasImages);
         if (Environment.GetEnvironmentVariable("GPX_PROBE_BLOCKING_SURFACE_DISPOSE") == "1")
             group.Test("window dispose waits for swapchain release", BlockingSurfaceShutdown);
     });
@@ -370,6 +371,28 @@ static unsafe class NativeLifetimeTests
         renderer.Dispose();
         Assert.True(released.Wait(Limit));
         Assert.Equal(3, Volatile.Read(ref textureReleases));
+    }
+
+    static void FittedAtlasImages()
+    {
+        using var released = new ManualResetEventSlim();
+        var context = new WgpuContext(() => { }, released.Set);
+        DeviceLimits(context).MaxTextureDimension2D = 4096;
+        int nextTexture = 0;
+        using var renderer = new WgpuRenderer(context, null, (_, _) => ++nextTexture,
+            new(_ => 0, (_, _, _) => { }, _ => { }));
+        var atlas = renderer.Atlas;
+        Assert.Equal(4095, atlas.MaxTileSize);
+        var pixels = new byte[8000 * 6000 * 4];
+        var large = new RgbaImage(8000, 6000, pixels);
+        var square = new RgbaImage(4096, 4096, pixels);
+        var first = atlas.GetOrInsertWith(AtlasKey.ForImage(1), () => Window.BuildImageTile(large, atlas.MaxTileSize));
+        var second = atlas.GetOrInsertWith(AtlasKey.ForImage(2), () => Window.BuildImageTile(square, atlas.MaxTileSize));
+        Assert.Equal(new IntSize(4095, 3071), new IntSize(first!.Value.Bounds.Width, first.Value.Bounds.Height));
+        Assert.Equal(new IntSize(4095, 4095), new IntSize(second!.Value.Bounds.Width, second.Value.Bounds.Height));
+        Assert.Equal(2, nextTexture);
+        renderer.Dispose();
+        Assert.True(released.Wait(Limit));
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Limits>k__BackingField")]
