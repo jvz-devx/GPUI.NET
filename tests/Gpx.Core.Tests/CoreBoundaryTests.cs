@@ -238,8 +238,8 @@ static class CoreBoundaryTests
         var first = new InvalidOperationException("first close observer");
         var order = new List<string>();
         cx.App.OnQuit(_ => order.Add("quit"));
-        cx.App.OnWindowClosed((_, _) => { order.Add("first"); throw first; });
-        cx.App.OnWindowClosed((_, _) => { order.Add("second"); throw new InvalidOperationException("second close observer"); });
+        cx.App.OnWindowClosed((Action<App, WindowId>)((_, _) => { order.Add("first"); throw first; }));
+        cx.App.OnWindowClosed((Action<App, WindowId>)((_, _) => { order.Add("second"); throw new InvalidOperationException("second close observer"); }));
         cx.App.OnWindowClosed((app, _) =>
         {
             order.Add("third");

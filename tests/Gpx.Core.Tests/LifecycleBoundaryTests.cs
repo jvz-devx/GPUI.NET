@@ -164,7 +164,7 @@ static class LifecycleBoundaryTests
         var failure = new FormatException("OnQuit failed");
         int callbacks = 0, platformQuits = 0, released = 0;
         harness.Platform.OnQuit(() => platformQuits++);
-        harness.App.OnQuit(app => { callbacks++; if (callbacks == 1) app.Quit(); throw failure; });
+        harness.App.OnQuit((Action<App>)(app => { callbacks++; if (callbacks == 1) app.Quit(); throw failure; }));
         harness.App.OnQuit(app => { Assert.True(handle.IsOpen); callbacks++; });
         harness.App.New<Model>(context =>
         {
@@ -230,7 +230,7 @@ static class LifecycleBoundaryTests
             parentObserver = harness.App.ObserveRelease(context.Entity, (_, _) => partial++);
             var child = context.New<Model>(childContext =>
             {
-                childContext.OnRelease((_, _) => { released++; throw new InvalidOperationException("child cleanup failed"); });
+                childContext.OnRelease((Action<Model, App>)((_, _) => { released++; throw new InvalidOperationException("child cleanup failed"); }));
                 return new Model();
             });
             childObserver = harness.App.ObserveRelease(child, (_, _) => observed++);
@@ -392,14 +392,14 @@ static class LifecycleBoundaryTests
         var first = new FormatException("first");
         var second = new InvalidOperationException("second");
         harness.App.Observe(before, (_, _) => log.Add("before"));
-        var secondFailure = harness.App.Observe(after, (_, _) => { log.Add("after"); throw second; });
+        var secondFailure = harness.App.Observe(after, (Action<Entity<Model>, App>)((_, _) => { log.Add("after"); throw second; }));
         harness.App.Observe(source, (_, app) => { if (failures == 0) before.Notify(app); log.Add("healthy"); });
-        harness.App.Observe(source, (_, app) =>
+        harness.App.Observe(source, (Action<Entity<Model>, App>)((_, app) =>
         {
             log.Add("failure");
             if (++failures <= 32) { after.Notify(app); source.Notify(app); source.Notify(app); }
             throw first;
-        });
+        }));
         var error = Assert.Throws<AggregateException>(() => source.Notify(harness.App));
         Assert.SequenceEqual(new Exception[] { first, second }, error.InnerExceptions);
         Assert.SequenceEqual(["healthy", "failure", "before", "after", "healthy"], log);
@@ -417,11 +417,11 @@ static class LifecycleBoundaryTests
         var failure = new FormatException("global observer failed");
         int calls = 0;
         var delivered = new List<int>();
-        using var failing = app.ObserveGlobal<Model>(cx =>
+        using var failing = app.ObserveGlobal<Model>((Action<App>)(cx =>
         {
             if (++calls < 8) cx.UpdateGlobal<Model>((model, _) => model.Value++);
             throw failure;
-        });
+        }));
         using var healthy = app.ObserveGlobal<Model>(cx => delivered.Add(cx.Global<Model>().Value));
 
         var error = Assert.Throws<FormatException>(() => app.UpdateGlobal<Model>((model, _) => model.Value++));
@@ -439,11 +439,11 @@ static class LifecycleBoundaryTests
         var failure = new FormatException("event subscriber failed");
         int calls = 0;
         var delivered = new List<int>();
-        using var failing = app.Subscribe<Model, int>(source, (entity, value, cx) =>
+        using var failing = app.Subscribe<Model, int>(source, (Action<Entity<Model>, int, App>)((entity, value, cx) =>
         {
             if (++calls < 8) entity.Update(cx, (_, context) => context.Emit(value + 1));
             throw failure;
-        });
+        }));
         using var healthy = app.Subscribe<Model, int>(source, (_, value, _) => delivered.Add(value));
 
         var error = Assert.Throws<FormatException>(() => source.Update(app, (_, cx) => cx.Emit(1)));
