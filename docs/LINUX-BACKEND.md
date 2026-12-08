@@ -1,6 +1,6 @@
 # Linux desktop backends
 
-`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one. The default, `auto`, prefers Wayland when `WAYLAND_DISPLAY` is set and the client library loads. Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
+`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one, or use the default `auto` (see section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
 
 Private snapshots ran both JIT and Native AOT on native Wayland with `DISPLAY` unset and on X11 through XWayland. Native Wayland used GNOME Shell 50.4, Mutter 50.5 and Intel UHD 630 Vulkan. X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6).
 
