@@ -386,7 +386,7 @@ faster pipeline.
 
 ## 6. Desktop verification
 
-Linux examples use `LinuxWindowDiagnostics` with the public `IPlatformWindow` returned by `LinuxPlatform.LastOpenedPlatformWindow`. Workbench reads draw counts and device-pixel dimensions. Kit Gallery sends synthetic Gpx events to its own window and inserts text through the focused input handler. Both run these calls on the window's UI thread. Synthetic input does not test the compositor, X server, or system input method.
+Linux examples use `Gpx.Platform.Linux.Testing.LinuxWindowSimulation` with the public `IPlatformWindow` returned by `LinuxPlatform.LastOpenedPlatformWindow`. Workbench reads draw counts and device-pixel dimensions. Kit Gallery sends synthetic Gpx events to its own window and inserts text through the focused input handler. Both run these calls on the window's UI thread. Synthetic input does not test the compositor, X server, or system input method.
 
 On bare-metal Intel UHD 630 graphics, private XWayland runs passed 18 Workbench checks in JIT and Native AOT. On native Wayland, a private Native AOT run passed 14 Workbench checks. The two backends exercise different window-system assertions. On C4d, a second X11 client verified `WM_CLASS` and `_MOTIF_WM_HINTS` in JIT and Native AOT. Mutter confirmed fullscreen and maximize on both backends and minimize on X11. The C4d unsolicited X11 restore failed with exit 5. The window remained iconified for six seconds.
 

@@ -40,7 +40,7 @@ Gpx.Renderer.Wgpu (W)  wgpu-native: DX12 swap chain on the HWND, atlas textures,
 Renderer selection per window (`WindowsWindow.CreateRenderer` → `Rendering/RendererSelection.cs`): `GPX_RENDERER` env, else
 `WindowOptions.Renderer`; `auto`/`wgpu` → `Renderers.Find("wgpu")` with `Supports(Win32Hwnd)` → **swap-chain preflight** (section 6a)
 → `CreateForSurface`. If no factory is registered, the preflight fails or the factory throws, the window uses `software-gdi` and
-records why in `RendererFallbackReason` and `RendererInfo.Driver`; `RendererInfo.IsSoftware` is then true.
+records why in `IPlatformWindow.FallbackReason`; `RendererInfo.IsSoftware` is then true.
 
 ### What runs where (GPU vs compositor vs CPU)
 | Stage | Where | Notes |
@@ -190,7 +190,7 @@ These notes describe the initial backend. The platform guide records the later d
 - Cursors: all CursorStyle values map to system cursors (CursorId; Crosshair → IDC_CROSS, edge/column/row resizes → SIZEWE/SIZENS,
   diagonals → SIZENWSE/SIZENESW, vertical IBeam → IBEAM, DragLink → HAND; DragCopy and ContextualMenu fall back to the arrow, as upstream).
 - Renderer seam: `Renderers.Find("wgpu")` + `Supports(Win32Hwnd)` → `WgpuRenderer` on the HWND surface; otherwise the labelled
-  CPU fallback (`software-gdi`, RendererInfo.IsSoftware = true, reason in `RendererFallbackReason`). GPX_RENDERER=software forces it.
+  CPU fallback (`software-gdi`, `RendererInfo.IsSoftware` is true, reason in `IPlatformWindow.FallbackReason`). `GPX_RENDERER=software` selects it without a fallback.
 
 Gaps (not implemented):
 - TSF (Text Services Framework): only IMM32. Microsoft IMEs on Windows 10/11 serve IMM32 apps through the TSF↔IMM bridge, but TSF-only
@@ -233,19 +233,19 @@ so `WindowsWindow` predicts it before wgpu sees the HWND (`Rendering/SwapChainPr
    creates a hardware D3D11 device and a flip-model swap chain on a hidden 8x8 popup and releases both. Only
    DXGI_ERROR_NOT_CURRENTLY_AVAILABLE counts as a failure; any other result is inconclusive and wgpu is still tried.
    `GPX_WINDOWS_SURFACE_PROBE=0` skips the probe. The interactive console skips it by default (no start-up cost on the normal path).
-A failed preflight gives `software-gdi` with `RendererFallbackReason` = "swap-chain preflight failed: … (HRESULT 0x887A0022); wgpu was
+A failed preflight gives `software-gdi` with `FallbackReason` = "swap-chain preflight failed: … (HRESULT 0x887A0022); wgpu was
 not started because a failing wgpuSurfaceConfigure aborts the process". **Later reconfigures.** After creation, every wgpu surface configure and acquire is gated: WindowsWindow hands the renderer
 `WindowsPresentGate.Check` (Rendering/PresentGate.cs: window alive, window station visible, Remote Desktop session connect state,
 `GPX_WINDOWS_FORCE_PRESENT_BLOCK=1`; one DXGI probe before reopening). While it says no, frames are skipped and the surface is not
 configured; when it clears, the renderer reconfigures and presents. A block longer than 3 s (`GPX_WGPU_FALLBACK_AFTER_MS`) or a lost
-device switches the window to software-gdi (`RendererSwitches`, `RendererFallbackReason` "wgpu presenting stayed blocked: …").
+device switches the window to software-gdi (`RendererSwitches`, `FallbackReason` "wgpu presenting stayed blocked: …").
 Remaining risk: a driver that refuses the swap chain with no visible session change (wgpu-native v29 still aborts on any configure
 error). Details: docs/WGPU.md section 5a. Verified on macOS only (portable tests + fake surface); Windows run needed.
 
 **Switching back to wgpu.** After such a fallback the window polls the same present gate every 250 ms on a Win32 timer
 (WM_TIMER from the message loop, never inside Draw; Rendering/RendererSwitcher.cs). Once the gate has stayed open for 2 s without a
 single closed check (`GPX_WINDOWS_SWITCH_BACK_AFTER_MS`, `off` keeps the old one-way behaviour) it runs the swap-chain preflight and
-creates wgpu again, gated as before; `RendererSwitches` counts both directions and `RendererFallbackReason` is cleared. No flapping:
+creates wgpu again, gated as before; `RendererSwitches` counts both directions and `FallbackReason` is cleared. To limit repeated switches:
 a fallback within 60 s of a switch-back, or a failed creation, doubles the required open time (2, 4, 8 s, capped at 60 s); after three
 failures in a row, or 10 switch-backs in the window's life, the window stays on software-gdi and logs why. Stderr lines:
 "[gpx-windows] renderer switched back to wgpu: the present gate stayed open for … ms". Portable tests `portable/switch-back/*` drive
