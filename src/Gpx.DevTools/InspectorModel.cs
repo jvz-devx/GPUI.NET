@@ -1,6 +1,7 @@
 // DX10 inspector model: joins per-node frame data (InspectorNode, FrameReport) with input state
 // (InputSnapshot, FocusPath) and token provenance into rows an overlay or a test can read. Pure functions, no UI.
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Gpx.Styling;
 
 namespace Gpx.DevTools;
@@ -23,34 +24,76 @@ public static class InspectorModel
 
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    // FrameReport.Nodes is an array, and the loops below read it as one: no interface call per node. Another list is copied once.
+    static ReadOnlySpan<InspectorNode> NodeSpan(IReadOnlyList<InspectorNode> nodes) => nodes as InspectorNode[] ?? nodes.ToArray();
+
+    // Pick and Resolve are compiled optimized on the first call. Left to tiered compilation they were seen to stay in instrumented
+    // tier-0 code with an on-stack-replacement jump on every call, about 13 microseconds each, and never get a tier-1 compile.
+    const MethodImplOptions ScanLoop = MethodImplOptions.AggressiveOptimization;
+
     /// <summary>For each node, whether it belongs to the inspector's panel (parents come before children in prepaint order).</summary>
     public static bool[] DevToolsMask(IReadOnlyList<InspectorNode> nodes)
     {
-        var mask = new bool[nodes.Count];
-        for (int i = 0; i < nodes.Count; i++)
+        var all = NodeSpan(nodes);
+        var mask = new bool[all.Length];
+        for (int i = 0; i < all.Length; i++)
         {
-            var n = nodes[i];
-            bool own = n.Id is { } id && id.Path.Any(p => p.Name == PanelId);
-            mask[i] = own || (n.Parent >= 0 && n.Parent < i && mask[n.Parent]);
+            var n = all[i];
+            mask[i] = (n.Parent >= 0 && n.Parent < i && mask[n.Parent]) || HasPanelId(n);
         }
         return mask;
     }
 
+    static bool HasPanelId(InspectorNode node)
+    {
+        if (node.Id is not { } id) return false;
+        var path = id.Path;
+        // GlobalElementId hands out its array, which reads faster as one. Any other list goes through the interface below.
+        if (path.GetType() == typeof(ElementId[]))
+        {
+            foreach (ref readonly var e in Unsafe.As<ElementId[]>(path).AsSpan()) if (e.Name == PanelId) return true;
+            return false;
+        }
+        for (int i = 0; i < path.Count; i++) if (path[i].Name == PanelId) return true;
+        return false;
+    }
+
+    // DevToolsMask for one node: the node or one of its ancestors has the panel id.
+    static bool InPanel(ReadOnlySpan<InspectorNode> nodes, int index)
+    {
+        while (true)
+        {
+            var n = nodes[index];
+            if (HasPanelId(n)) return true;
+            if (n.Parent < 0 || n.Parent >= index) return false;
+            index = n.Parent;
+        }
+    }
+
     /// <summary>The innermost node (last in prepaint order) whose bounds and clip contain the point, skipping the inspector panel.</summary>
+    [MethodImpl(ScanLoop)]
     public static InspectorNode? Pick(IReadOnlyList<InspectorNode> nodes, Point p)
     {
-        var mask = DevToolsMask(nodes);
-        for (int i = nodes.Count - 1; i >= 0; i--)
-            if (!mask[i] && nodes[i].Bounds.Contains(p) && nodes[i].ContentMask.Contains(p)) return nodes[i];
+        // Runs on every pointer move in pick mode: only nodes under the point are checked against the panel.
+        var all = NodeSpan(nodes);
+        for (int i = all.Length - 1; i >= 0; i--)
+        {
+            var n = all[i];
+            if (n.Bounds.Contains(p) && n.ContentMask.Contains(p) && !InPanel(all, i)) return n;
+        }
         return null;
     }
 
     /// <summary>Finds the node with this element id in a (newer) frame; falls back to the same index and type for id-less nodes.</summary>
+    [MethodImpl(ScanLoop)]
     public static InspectorNode? Resolve(IReadOnlyList<InspectorNode> nodes, InspectorNode previous)
     {
         if (previous.Id is { } id)
         {
-            foreach (var n in nodes) if (id.Equals(n.Id)) return n;
+            // Runs on every inspected frame while a node is selected. Nearly every node fails on the hash, without a call to Equals.
+            int hash = id.GetHashCode();
+            foreach (var n in NodeSpan(nodes))
+                if (n.Id is { } other && other.GetHashCode() == hash && id.Equals(other)) return n;
             return null;
         }
         return previous.Index < nodes.Count && nodes[previous.Index].ElementType == previous.ElementType ? nodes[previous.Index] : null;

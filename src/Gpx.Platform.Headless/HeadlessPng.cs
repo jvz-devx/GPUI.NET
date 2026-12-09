@@ -15,21 +15,21 @@ public static class HeadlessPng
     {
         if (data.Length < 8 || !data[..8].SequenceEqual(Signature)) return null;
         int pos = 8, width = 0, height = 0, colorType = -1;
-        using var idat = new MemoryStream();
+        using var idat = new MemoryStream(data.Length);
         while (pos + 8 <= data.Length)
         {
             int len = BinaryPrimitives.ReadInt32BigEndian(data[pos..]);
-            var type = System.Text.Encoding.ASCII.GetString(data.Slice(pos + 4, 4));
+            uint type = BinaryPrimitives.ReadUInt32BigEndian(data[(pos + 4)..]);
             if (len < 0 || pos + 12 + len > data.Length) return null;
             var body = data.Slice(pos + 8, len);
-            if (type == "IHDR")
+            if (type == Ihdr)
             {
                 width = BinaryPrimitives.ReadInt32BigEndian(body); height = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
                 int depth = body[8]; colorType = body[9]; int interlace = body[12];
                 if (depth != 8 || interlace != 0 || colorType is not (0 or 2 or 4 or 6)) return null;
             }
-            else if (type == "IDAT") idat.Write(body);
-            else if (type == "IEND") break;
+            else if (type == Idat) idat.Write(body);
+            else if (type == Iend) break;
             pos += 12 + len;
         }
         if (width <= 0 || height <= 0 || colorType < 0) return null;
@@ -43,31 +43,48 @@ public static class HeadlessPng
             while (read < raw.Length && (n = z.Read(raw, read, raw.Length - read)) > 0) read += n;
             if (read != raw.Length) return null;
         }
-        var cur = new byte[stride]; var prev = new byte[stride];
         var rgba = new byte[width * height * 4];
+        ReadOnlySpan<byte> prev = new byte[stride];   // the row above the first one is all zero
         for (int y = 0; y < height; y++)
         {
-            int f = raw[y * (stride + 1)];
-            Array.Copy(raw, y * (stride + 1) + 1, cur, 0, stride);
-            for (int i = 0; i < stride; i++)
+            // Rows are unfiltered where they were inflated; each one is then the row above for the next.
+            var cur = raw.AsSpan(y * (stride + 1) + 1, stride);
+            Unfilter(raw[y * (stride + 1)], cur, prev, channels);
+            var row = rgba.AsSpan(y * width * 4, width * 4);
+            switch (colorType)
             {
-                int a = i >= channels ? cur[i - channels] : 0, b = prev[i], c = i >= channels ? prev[i - channels] : 0;
-                cur[i] = (byte)(cur[i] + f switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => Paeth(a, b, c), _ => 0 });
+                case 0: for (int x = 0, o = 0; x < width; x++, o += 4) { row[o] = row[o + 1] = row[o + 2] = cur[x]; row[o + 3] = 255; } break;
+                case 4: for (int s = 0, o = 0; s < stride; s += 2, o += 4) { row[o] = row[o + 1] = row[o + 2] = cur[s]; row[o + 3] = cur[s + 1]; } break;
+                case 2: for (int s = 0, o = 0; s < stride; s += 3, o += 4) { row[o] = cur[s]; row[o + 1] = cur[s + 1]; row[o + 2] = cur[s + 2]; row[o + 3] = 255; } break;
+                default: cur.CopyTo(row); break;
             }
-            for (int x = 0; x < width; x++)
-            {
-                int o = (y * width + x) * 4, s = x * channels;
-                switch (colorType)
-                {
-                    case 0: rgba[o] = rgba[o + 1] = rgba[o + 2] = cur[s]; rgba[o + 3] = 255; break;
-                    case 4: rgba[o] = rgba[o + 1] = rgba[o + 2] = cur[s]; rgba[o + 3] = cur[s + 1]; break;
-                    case 2: rgba[o] = cur[s]; rgba[o + 1] = cur[s + 1]; rgba[o + 2] = cur[s + 2]; rgba[o + 3] = 255; break;
-                    default: rgba[o] = cur[s]; rgba[o + 1] = cur[s + 1]; rgba[o + 2] = cur[s + 2]; rgba[o + 3] = cur[s + 3]; break;
-                }
-            }
-            (cur, prev) = (prev, cur);
+            prev = cur;
         }
         return new DecodedImage([new ImageFrame(new RgbaImage(width, height, rgba), TimeSpan.Zero)]);
+    }
+
+    const uint Ihdr = 0x49484452, Idat = 0x49444154, Iend = 0x49454E44;   // chunk types as big-endian ASCII
+
+    // Undoes one row's filter in place (PNG filters 1-4; 0 and unknown types leave the row as it is). bpp: bytes per pixel.
+    static void Unfilter(int filter, Span<byte> cur, ReadOnlySpan<byte> prev, int bpp)
+    {
+        switch (filter)
+        {
+            case 1:
+                for (int i = bpp; i < cur.Length; i++) cur[i] += cur[i - bpp];
+                break;
+            case 2:
+                for (int i = 0; i < cur.Length; i++) cur[i] += prev[i];
+                break;
+            case 3:
+                for (int i = 0; i < bpp; i++) cur[i] += (byte)(prev[i] >> 1);
+                for (int i = bpp; i < cur.Length; i++) cur[i] += (byte)((cur[i - bpp] + prev[i]) >> 1);
+                break;
+            case 4:
+                for (int i = 0; i < bpp; i++) cur[i] += prev[i];   // no pixel to the left: Paeth picks the one above
+                for (int i = bpp; i < cur.Length; i++) cur[i] += (byte)Paeth(cur[i - bpp], prev[i], prev[i - bpp]);
+                break;
+        }
     }
 
     static int Paeth(int a, int b, int c)
@@ -79,43 +96,68 @@ public static class HeadlessPng
     /// <summary>Encodes straight RGBA as an uncompressed-filter PNG (tests use it to make fixtures).</summary>
     public static byte[] Encode(RgbaImage image)
     {
-        using var ms = new MemoryStream();
+        using var ms = new MemoryStream(4096);
         ms.Write(Signature);
         Span<byte> hdr = stackalloc byte[13];
         BinaryPrimitives.WriteInt32BigEndian(hdr, image.Width); BinaryPrimitives.WriteInt32BigEndian(hdr[4..], image.Height);
         hdr[8] = 8; hdr[9] = 6; hdr[10] = 0; hdr[11] = 0; hdr[12] = 0;
-        Chunk(ms, "IHDR", hdr);
-        using var raw = new MemoryStream();
-        using (var z = new ZLibStream(raw, CompressionLevel.Fastest, leaveOpen: true))
+        Chunk(ms, Ihdr, hdr);
+        // IDAT is deflated straight into the output behind a placeholder header; its length is known only afterwards.
+        int idat = (int)ms.Position;
+        Span<byte> word = stackalloc byte[4];
+        ms.Write(word); ms.Write(word);
+        using (var z = new ZLibStream(ms, CompressionLevel.Fastest, leaveOpen: true))
             for (int y = 0; y < image.Height; y++) { z.WriteByte(0); z.Write(image.Pixels, y * image.Width * 4, image.Width * 4); }
-        Chunk(ms, "IDAT", raw.ToArray());
-        Chunk(ms, "IEND", []);
+        int end = (int)ms.Position;
+        var written = ms.GetBuffer().AsSpan(idat, end - idat);
+        BinaryPrimitives.WriteInt32BigEndian(written, end - idat - 8);
+        BinaryPrimitives.WriteUInt32BigEndian(written[4..], Idat);
+        BinaryPrimitives.WriteUInt32BigEndian(word, ~Crc(0xFFFFFFFF, written[4..]));
+        ms.Write(word);
+        Chunk(ms, Iend, []);
         return ms.ToArray();
     }
 
-    static void Chunk(Stream s, string type, ReadOnlySpan<byte> body)
+    static void Chunk(Stream s, uint type, ReadOnlySpan<byte> body)
     {
-        Span<byte> len = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(len, body.Length);
-        s.Write(len);
-        var t = System.Text.Encoding.ASCII.GetBytes(type);
-        s.Write(t); s.Write(body);
-        uint crc = Crc(t, body);
-        BinaryPrimitives.WriteUInt32BigEndian(len, crc);
-        s.Write(len);
+        Span<byte> word = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(word, body.Length);
+        s.Write(word);
+        BinaryPrimitives.WriteUInt32BigEndian(word, type);
+        s.Write(word); s.Write(body);
+        BinaryPrimitives.WriteUInt32BigEndian(word, ~Crc(Crc(0xFFFFFFFF, word), body));
+        s.Write(word);
     }
 
-    static uint Crc(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    // CRC-32 (PNG, zlib polynomial) eight bytes per step: table k holds the CRC of a byte followed by k zero bytes.
+    static readonly uint[] CrcTables = BuildCrcTables();
+
+    static uint[] BuildCrcTables()
     {
-        uint c = 0xFFFFFFFF;
-        foreach (var x in a) c = Step(c, x);
-        foreach (var x in b) c = Step(c, x);
-        return c ^ 0xFFFFFFFF;
-        static uint Step(uint c, byte x)
+        var t = new uint[8 * 256];
+        for (uint n = 0; n < 256; n++)
         {
-            c ^= x;
+            uint c = n;
             for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
-            return c;
+            t[n] = c;
         }
+        for (int k = 1; k < 8; k++)
+            for (int n = 0; n < 256; n++) t[k * 256 + n] = (t[(k - 1) * 256 + n] >> 8) ^ t[t[(k - 1) * 256 + n] & 0xFF];
+        return t;
+    }
+
+    // Continues a CRC over data. Start with 0xFFFFFFFF and invert the final value.
+    static uint Crc(uint crc, ReadOnlySpan<byte> data)
+    {
+        var t = CrcTables;
+        while (data.Length >= 8)
+        {
+            uint lo = BinaryPrimitives.ReadUInt32LittleEndian(data) ^ crc, hi = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+            crc = t[7 * 256 + (byte)lo] ^ t[6 * 256 + (byte)(lo >> 8)] ^ t[5 * 256 + (byte)(lo >> 16)] ^ t[4 * 256 + (byte)(lo >> 24)]
+                ^ t[3 * 256 + (byte)hi] ^ t[2 * 256 + (byte)(hi >> 8)] ^ t[256 + (byte)(hi >> 16)] ^ t[(byte)(hi >> 24)];
+            data = data[8..];
+        }
+        foreach (byte b in data) crc = t[(crc ^ b) & 0xFF] ^ (crc >> 8);
+        return crc;
     }
 }

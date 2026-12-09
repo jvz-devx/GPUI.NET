@@ -210,8 +210,12 @@ public sealed class HeadlessPlatform : IPlatform
         while (true)
         {
             int n = _dispatcher.RunQueued();
+            // A frame may open or close windows, so several are walked as a snapshot. One window needs none.
             if (processFrames)
-                foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
+            {
+                if (_windows.Count == 1) n += _windows[0].ProcessFrameRequest();
+                else foreach (var w in _windows.ToArray()) n += w.ProcessFrameRequest();
+            }
             total += n;
             if (n > 0) continue;
             bool hasRunnableWork = background is { HasRunnableWork: true };
