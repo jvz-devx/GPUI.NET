@@ -274,6 +274,15 @@ headless idle wake/idle Application.Run wakes for DispatchOnMainThread from anot
 headless idle wake/idle Application.Run wakes when background work completes
 headless idle wake/idle platform Run returns before an off-thread Quit finishes its OnQuit callbacks
 headless idle wake/idle platform Run wakes for Quit from another thread
+image element allocations/a cached image or svg repaints for what an interactive div repaints for, and a full frame stays bounded
+image element allocations/an image's natural size stays out of the styles it shares with other elements
+image element allocations/one image under several styles keeps each element's own size, also after the styles swap or the image is replaced
+image element allocations/the tile builder of a cached image is reused until the image or the tile size changes
+image tiles/an image whose pixel array is too short fails like the per-pixel loop
+image tiles/building a tile allocates its pixels and no source-sized scratch
+image tiles/downsampled tiles match the per-pixel reference for odd shapes, ratios and alpha
+image tiles/every color and alpha pair premultiplies to (c * a + 127) / 255
+image tiles/full-size tiles are ToPremultipliedBgra byte for byte, with every vector tail and stray trailing bytes
 image-cache/Img inside Ui.ImageCache(entity) loads into that cache, not the app's; each cache loads once; Remove makes the next frame reload
 image-cache/the innermost ImageCache wins, Img.ImageCache overrides it; Ui.RetainAll keeps one cache per element id while the element is rendered
 image/animated frames follow the app clock; frames are requested only for animated images

@@ -1,6 +1,11 @@
 // Images and SVG icons (PARITY 2.13; GPUI: elements/img.rs, elements/svg.rs, image_cache.rs, ObjectFit in style.rs).
 // Platforms decode images and rasterize SVGs. The core loads and caches images, lays them out and paints them.
 // SVGs are drawn as alpha masks tinted with the text color.
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Gpx;
 
 /// <summary>How an image fills its element (GPUI: ObjectFit). The default for Img is Contain.</summary>
@@ -122,6 +127,11 @@ internal sealed class ImageCache
         public LinkedListNode<string>? Recency;
         public long Bytes;
         public bool UsedByWindow;
+        // One atlas tile builder per frame of the image, kept so that painting a cached image does not allocate a closure each time.
+        public ImageTileBuild?[]? TileBuilds;
+        // The layout style of the last element that took this image's natural size, with the image and the style it was made for.
+        public DecodedImage? SizedImage;
+        public Style? SizedFrom, Sized;
     }
     readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     readonly Dictionary<string, WeakReference<Entry>> _evictedConsumers = new(StringComparer.Ordinal);
@@ -173,7 +183,7 @@ internal sealed class ImageCache
                 e.UsedByWindow = true;
                 if (e.State == ImageLoadState.Loading) e.AddWaiter(window);
             }
-            if (e.Recency is { } node) { _completed.Remove(node); _completed.AddLast(node); }
+            if (e.Recency is { Next: not null } node) { _completed.Remove(node); _completed.AddLast(node); }
             return e;
         }
         if (window?.CompletedImage(this, src.Key) is { } delivered) return delivered;
@@ -224,7 +234,10 @@ internal sealed class ImageCache
         entry.State = image is null ? ImageLoadState.Failed : ImageLoadState.Loaded;
         entry.LoadedAt = now;
         if (image is not null)
-            foreach (var frame in image.Frames) entry.Bytes += frame.Image.Pixels.LongLength;
+        {
+            var frames = image.Frames;
+            for (int index = 0; index < frames.Count; index++) entry.Bytes += frames[index].Image.Pixels.LongLength;
+        }
         if (entry.Bytes > _byteBudget)
         {
             Remove(key, dropped: false);
@@ -347,37 +360,53 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
-        state.Children.Clear();
+        state.SetChildren(null);
         var store = (_imageCache is { } own ? own.Read(cx) : window.CurrentImageCache)?.Cache ?? cx.Core.Images;
         var entry = _entry = store.Get(Source, window, cx.Core);
         if (entry.State == ImageLoadState.Loading && _loading is not null) state.Children.Add(_loading().IntoElement());
         else if (entry.State == ImageLoadState.Failed && _fallback is not null) state.Children.Add(_fallback().IntoElement());
-        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) =>
+        var layoutId = Interactivity.RequestLayout(id, window, cx, (state, entry), static (style, w, c, args) =>
         {
-            if (entry is { State: ImageLoadState.Loaded, Image: { } img })
-            {
-                var size = new Size(img.First.Width, img.First.Height);
-                if (style.Width.IsAuto && style.Height.IsAuto) { style.Width = Length.Px(size.Width); style.Height = Length.Px(size.Height); }
-                if (style.AspectRatio is null && size.Height > 0) style.AspectRatio = size.Width / size.Height;
-            }
+            var (state, entry) = args;
+            if (entry.State == ImageLoadState.Loaded && entry.Image is { } loaded) style = NaturalSizeStyle(entry, loaded, style);
             state.Style = style;
-            var ids = new LayoutId[state.Children.Count];
-            w.WithTextStyle(style.Text, () => { for (int i = 0; i < ids.Length; i++) ids[i] = state.Children[i].RequestLayout(w, c); });
+            var children = state.LayoutChildren;
+            var ids = children.Count == 0 ? [] : new LayoutId[children.Count];
+            using (w.PushTextStyleScope(style.Text))
+                for (int i = 0; i < ids.Length; i++) ids[i] = children[i].RequestLayout(w, c);
             return w.RequestLayout(style, ids, c);
-        });
+        }, frame: state);
         return (layoutId, state);
+    }
+
+    // A loaded image lays out at its natural size and aspect ratio unless the style sets them. The style passed in may be one the
+    // window shares between elements, so the natural size goes into a copy. The copy is kept with the image: the same image under
+    // the same style gets the same copy again, also in later frames.
+    static Style NaturalSizeStyle(Gpx.ImageCache.Entry entry, DecodedImage loaded, Style style)
+    {
+        var size = new Size(loaded.First.Width, loaded.First.Height);
+        bool sizes = style.Width.IsAuto && style.Height.IsAuto, ratio = style.AspectRatio is null && size.Height > 0;
+        if (!sizes && !ratio) return style;
+        if (ReferenceEquals(entry.SizedFrom, style) && ReferenceEquals(entry.SizedImage, loaded) && entry.Sized is { } kept) return kept;
+        var sized = style.Clone();
+        if (sizes) { sized.Width = Length.Px(size.Width); sized.Height = Length.Px(size.Height); }
+        if (ratio) sized.AspectRatio = size.Width / size.Height;
+        entry.SizedImage = loaded;
+        entry.SizedFrom = style;
+        return entry.Sized = sized;
     }
 
     /// <inheritdoc/>
     public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
-        Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, (style, scrollOffset, hitbox, w, c) =>
+        Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, st, static (style, scrollOffset, hitbox, w, c, frame) =>
         {
-            st.Hitbox = hitbox; st.Style = style;
+            frame.Hitbox = hitbox; frame.Style = style;
             using var opacity = w.PushElementOpacityScope(style.Opacity);
-            w.WithTextStyle(style.Text, () => { foreach (var child in st.Children) child.Prepaint(w, c); });
-        });
+            using var text = w.PushTextStyleScope(style.Text);
+            foreach (var child in frame.LayoutChildren) child.Prepaint(w, c);
+        }, frame: st);
         return st;
     }
 
@@ -386,33 +415,41 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
     {
         var st = state;
         if (st.Style is { Display: Display.None }) return;
-        var entry = _entry;
-        window.WithElementOpacity(st.Style?.Opacity, () =>
-            Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
-            {
-                if (entry is { State: ImageLoadState.Loaded, Image: { } img })
-                {
-                    var borders = style.ResolvedBorderWidths(w.RemSize);
-                    var inner = new Bounds(bounds.Left + borders.Left, bounds.Top + borders.Top,
-                        MathF.Max(0, bounds.Width - borders.Left - borders.Right), MathF.Max(0, bounds.Height - borders.Top - borders.Bottom));
-                    int frame = FrameAt(img, c.Now - entry.LoadedAt);
-                    if (img.Frames.Count > 1) w.RequestAnimationFrame();
-                    var radii = style.ResolvedCornerRadii(bounds.Size, w.RemSize);
-                    w.WithContentMask(inner, () => w.PaintImage(Fit.Fit(inner, new Size(img.First.Width, img.First.Height)), radii, img.Frames[frame].Image,
-                        entry.Id * 4096 + (ulong)frame, IsGrayscale));
-                }
-                w.WithTextStyle(style.Text, () => { foreach (var child in st.Children) child.Paint(w, c); });
-            }));
+        using var opacity = window.PushElementOpacityScope(st.Style?.Opacity);
+        Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (Image: this, Frame: st, bounds), static (style, w, c, args) =>
+            args.Image.PaintContent(style, args.bounds, args.Frame, w, c), frame: st);
     }
 
-    static int FrameAt(DecodedImage img, TimeSpan elapsed)
+    void PaintContent(Style style, Bounds bounds, DivFrameState st, Window w, App c)
     {
-        if (img.Frames.Count <= 1) return 0;
+        if (_entry is { State: ImageLoadState.Loaded, Image: { } img } entry)
+        {
+            var borders = style.ResolvedBorderWidths(w.RemSize);
+            var inner = new Bounds(bounds.Left + borders.Left, bounds.Top + borders.Top,
+                MathF.Max(0, bounds.Width - borders.Left - borders.Right), MathF.Max(0, bounds.Height - borders.Top - borders.Bottom));
+            var frames = img.Frames;
+            int frame = FrameAt(frames, c.Now - entry.LoadedAt);
+            if (frames.Count > 1) w.RequestAnimationFrame();
+            var radii = style.ResolvedCornerRadii(bounds.Size, w.RemSize);
+            var builds = entry.TileBuilds;
+            if (builds is null || builds.Length != frames.Count) builds = entry.TileBuilds = new ImageTileBuild?[frames.Count];
+            using (w.PushContentMaskScope(inner))
+                w.PaintImage(Fit.Fit(inner, new Size(img.First.Width, img.First.Height)), radii, frames[frame].Image,
+                    entry.Id * 4096 + (ulong)frame, IsGrayscale, ref builds[frame]);
+        }
+        using var text = w.PushTextStyleScope(style.Text);
+        foreach (var child in st.LayoutChildren) child.Paint(w, c);
+    }
+
+    static int FrameAt(IReadOnlyList<ImageFrame> frames, TimeSpan elapsed)
+    {
+        int count = frames.Count;
+        if (count <= 1) return 0;
         long total = 0;
-        foreach (var f in img.Frames) total += Math.Max(1, f.Delay.Ticks);
+        for (int i = 0; i < count; i++) total += Math.Max(1, frames[i].Delay.Ticks);
         long t = elapsed.Ticks % total;
-        for (int i = 0; i < img.Frames.Count; i++) { t -= Math.Max(1, img.Frames[i].Delay.Ticks); if (t < 0) return i; }
-        return img.Frames.Count - 1;
+        for (int i = 0; i < count; i++) { t -= Math.Max(1, frames[i].Delay.Ticks); if (t < 0) return i; }
+        return count - 1;
     }
 }
 
@@ -454,8 +491,9 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
-        state.Children.Clear();
-        var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) => { state.Style = style; return w.RequestLayout(style, [], c); });
+        state.SetChildren(null);
+        var layoutId = Interactivity.RequestLayout(id, window, cx, state, static (style, w, c, frame) => { frame.Style = style; return w.RequestLayout(style, [], c); },
+            frame: state);
         return (layoutId, state);
     }
 
@@ -463,7 +501,8 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
-        Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, (style, scrollOffset, hitbox, w, c) => { st.Hitbox = hitbox; st.Style = style; });
+        Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, st, static (style, scrollOffset, hitbox, w, c, frame) => { frame.Hitbox = hitbox; frame.Style = style; },
+            frame: st);
         return st;
     }
 
@@ -472,15 +511,17 @@ public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IState
     {
         var st = state;
         if (st.Style is { Display: Display.None }) return;
-        window.WithElementOpacity(st.Style?.Opacity, () =>
-            Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (style, w, c) =>
-            {
-                var data = _data;
-                if (data is null && _path is { } p)
-                    data = SvgSourceCache.Load(c.Core, p);
-                if (data is null) return;
-                w.WithTextStyle(style.Text, () => w.PaintSvg(bounds, _key, data, w.TextStyle().Color, Pose(w, c)));
-            }));
+        using var opacity = window.PushElementOpacityScope(st.Style?.Opacity);
+        Interactivity.Paint(id, bounds, st.Hitbox, window, cx, (Icon: this, bounds), static (style, w, c, args) =>
+        {
+            var (icon, bounds) = args;
+            var data = icon._data;
+            if (data is null && icon._path is { } p)
+                data = SvgSourceCache.Load(c.Core, p);
+            if (data is null) return;
+            using var text = w.PushTextStyleScope(style.Text);
+            w.PaintSvg(bounds, icon._key, data, w.TextStyle().Color, icon.Pose(w, c));
+        }, frame: st);
     }
 }
 
@@ -529,6 +570,159 @@ internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
     }
 }
 
+// Asks an atlas for the alpha tile of an SVG. An atlas runs the builder it is given before GetOrInsertWith returns, so the request
+// lives in the fields of one object per window instead of a closure per painted SVG. The fields are cleared after every call.
+internal sealed class SvgTileBuild
+{
+    readonly Func<(IntSize Size, byte[] Pixels)?> _build;
+    IPlatform? _platform;
+    byte[]? _svg;
+    IntSize _size;
+    TransformationMatrix? _unitToOutput;
+
+    internal SvgTileBuild() => _build = Rasterize;
+
+    internal AtlasTile? Tile(IPlatformAtlas atlas, ulong id, IPlatform platform, byte[] svg, IntSize size, TransformationMatrix? unitToOutput)
+    {
+        (_platform, _svg, _size, _unitToOutput) = (platform, svg, size, unitToOutput);
+        try { return atlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, _build); }
+        finally { (_platform, _svg) = (null, null); }
+    }
+
+    (IntSize Size, byte[] Pixels)? Rasterize()
+    {
+        var img = _unitToOutput is { } matrix ? _platform!.RasterizeSvg(_svg!, _size, matrix) : _platform!.RasterizeSvg(_svg!, _size);
+        if (img is null) return null;
+        var a8 = new byte[img.Width * img.Height];
+        for (int i = 0; i < a8.Length; i++) a8[i] = img.Pixels[i * 4 + 3];
+        return (new IntSize(img.Width, img.Height), a8);
+    }
+}
+
+/// <summary>The atlas tile builder of one image at one tile size. Immutable, so an atlas may keep it.</summary>
+internal sealed class ImageTileBuild(RgbaImage image, int maxTileSize)
+{
+    internal readonly RgbaImage Image = image;
+    internal readonly int MaxTileSize = maxTileSize;
+    Func<(IntSize Size, byte[] Pixels)?>? _build;
+    internal Func<(IntSize Size, byte[] Pixels)?> Build => _build ??= () => Window.BuildImageTile(Image, MaxTileSize);
+}
+
+/// <summary>
+/// Premultiplied BGRA8 tile pixels from straight RGBA8 images. Every color byte is (c * a + 127) / 255, the rounding of
+/// <see cref="RgbaImage.ToPremultipliedBgra"/>; the vector and scalar paths produce the same bytes.
+/// </summary>
+internal static class ImageTiles
+{
+    /// <summary>The bytes of <see cref="RgbaImage.ToPremultipliedBgra"/>: whole pixels converted, any trailing bytes zero.</summary>
+    internal static byte[] Premultiply(byte[] source)
+    {
+        var output = GC.AllocateUninitializedArray<byte>(source.Length);
+        int whole = source.Length & ~3;
+        Premultiply(ref MemoryMarshal.GetArrayDataReference(source), ref MemoryMarshal.GetArrayDataReference(output), whole >> 2);
+        output.AsSpan(whole).Clear();
+        return output;
+    }
+
+    /// <summary>
+    /// Scales image down to width x height by taking the source pixel under the centre of each output pixel, then premultiplies.
+    /// </summary>
+    internal static byte[] Downsample(RgbaImage image, int width, int height)
+    {
+        int sourceWidth = image.Width, sourceHeight = image.Height;
+        var source = image.Pixels;
+        int length = checked(width * height * 4);
+        // An image whose pixel array is shorter than its size says takes the checked loop, which throws where it always did.
+        if (sourceWidth <= 0 || sourceHeight <= 0 || (long)sourceWidth * sourceHeight * 4 > source.Length)
+            return DownsampleChecked(image, width, height, new byte[length]);
+
+        var output = GC.AllocateUninitializedArray<byte>(length);
+        int[] rented = ArrayPool<int>.Shared.Rent(width);
+        try
+        {
+            // The source column of every output column, computed once instead of one 64-bit division per pixel.
+            var columns = rented.AsSpan(0, width);
+            for (int col = 0; col < columns.Length; col++) columns[col] = (int)(((2L * col + 1) * sourceWidth) / (2L * width));
+            ref int column = ref MemoryMarshal.GetReference(columns);
+            ref uint from = ref Unsafe.As<byte, uint>(ref MemoryMarshal.GetArrayDataReference(source));
+            ref uint to = ref Unsafe.As<byte, uint>(ref MemoryMarshal.GetArrayDataReference(output));
+            for (int row = 0; row < height; row++)
+            {
+                int sourceRow = (int)(((2L * row + 1) * sourceHeight) / (2L * height));
+                ref uint line = ref Unsafe.Add(ref from, (nint)sourceRow * sourceWidth);
+                ref uint target = ref Unsafe.Add(ref to, (nint)row * width);
+                int col = 0;
+                for (; col <= width - 4; col += 4)
+                {
+                    uint a = Unsafe.Add(ref line, Unsafe.Add(ref column, col)), b = Unsafe.Add(ref line, Unsafe.Add(ref column, col + 1));
+                    uint c = Unsafe.Add(ref line, Unsafe.Add(ref column, col + 2)), d = Unsafe.Add(ref line, Unsafe.Add(ref column, col + 3));
+                    Unsafe.Add(ref target, col) = a; Unsafe.Add(ref target, col + 1) = b;
+                    Unsafe.Add(ref target, col + 2) = c; Unsafe.Add(ref target, col + 3) = d;
+                }
+                for (; col < width; col++) Unsafe.Add(ref target, col) = Unsafe.Add(ref line, Unsafe.Add(ref column, col));
+                ref byte pixels = ref Unsafe.As<uint, byte>(ref target);
+                Premultiply(ref pixels, ref pixels, width);
+            }
+        }
+        finally { ArrayPool<int>.Shared.Return(rented); }
+        return output;
+    }
+
+    static byte[] DownsampleChecked(RgbaImage image, int width, int height, byte[] pixels)
+    {
+        int dest = 0;
+        for (int row = 0; row < height; row++)
+        {
+            int sourceRow = (int)(((2L * row + 1) * image.Height) / (2L * height)) * image.Width;
+            for (int col = 0; col < width; col++)
+            {
+                int source = (sourceRow + (int)(((2L * col + 1) * image.Width) / (2L * width))) * 4;
+                int alpha = image.Pixels[source + 3];
+                pixels[dest++] = (byte)((image.Pixels[source + 2] * alpha + 127) / 255);
+                pixels[dest++] = (byte)((image.Pixels[source + 1] * alpha + 127) / 255);
+                pixels[dest++] = (byte)((image.Pixels[source] * alpha + 127) / 255);
+                pixels[dest++] = (byte)alpha;
+            }
+        }
+        return pixels;
+    }
+
+    // Converts count RGBA pixels at source to premultiplied BGRA at target. The two may be the same memory.
+    static void Premultiply(ref byte source, ref byte target, int count)
+    {
+        int index = 0;
+        if (Vector128.IsHardwareAccelerated && count >= 4)
+        {
+            // The alpha byte multiplies by 255, which leaves it unchanged after the division.
+            var keepAlpha = Vector128.Create((byte)0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255);
+            var half = Vector128.Create((ushort)127);
+            var one = Vector128<ushort>.One;
+            for (; index <= count - 4; index += 4)
+            {
+                var pixels = Vector128.LoadUnsafe(ref source, (nuint)index * 4);
+                var color = Vector128.Shuffle(pixels, Vector128.Create((byte)2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15));
+                var alpha = Vector128.Shuffle(pixels, Vector128.Create((byte)3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15)) | keepAlpha;
+                var low = Vector128.WidenLower(color) * Vector128.WidenLower(alpha) + half;
+                var high = Vector128.WidenUpper(color) * Vector128.WidenUpper(alpha) + half;
+                // x / 255 == (x + 1 + (x >> 8)) >> 8 for every x below 65,535; the products here stay under 65,153.
+                low = (low + one + (low >>> 8)) >>> 8;
+                high = (high + one + (high >>> 8)) >>> 8;
+                Vector128.Narrow(low, high).StoreUnsafe(ref target, (nuint)index * 4);
+            }
+        }
+        for (; index < count; index++)
+        {
+            nint offset = (nint)index * 4;
+            int red = Unsafe.Add(ref source, offset), green = Unsafe.Add(ref source, offset + 1), blue = Unsafe.Add(ref source, offset + 2);
+            int alpha = Unsafe.Add(ref source, offset + 3);
+            Unsafe.Add(ref target, offset) = (byte)((blue * alpha + 127) / 255);
+            Unsafe.Add(ref target, offset + 1) = (byte)((green * alpha + 127) / 255);
+            Unsafe.Add(ref target, offset + 2) = (byte)((red * alpha + 127) / 255);
+            Unsafe.Add(ref target, offset + 3) = (byte)alpha;
+        }
+    }
+}
+
 public sealed partial class Window
 {
     /// <summary>
@@ -536,6 +730,14 @@ public sealed partial class Window
     /// opacity (GPUI: paint_image). imageId must identify the pixels (same id = same pixels).
     /// </summary>
     public void PaintImage(Bounds bounds, Corners cornerRadii, RgbaImage image, ulong imageId, bool grayscale = false)
+    {
+        ImageTileBuild? build = null;
+        PaintImage(bounds, cornerRadii, image, imageId, grayscale, ref build);
+    }
+
+    // build keeps the tile builder of an earlier call for the same pixels and tile size, so a caller that holds on to it
+    // (Img, per cache entry and frame) paints a cached image without allocating one.
+    internal void PaintImage(Bounds bounds, Corners cornerRadii, RgbaImage image, ulong imageId, bool grayscale, ref ImageTileBuild? build)
     {
         _core.CheckThread("Window.PaintImage");
         if (_phase != FramePhase.Paint)
@@ -559,7 +761,7 @@ public sealed partial class Window
         }
         var tile = (long)image.Width * image.Height >= FrameAtlasImages.MinimumPixels && AtlasMaintenance.FrameImages(atlas) is { } frameImages
             ? frameImages.GetSource(imageId, image, maxTileSize)
-            : UploadImage(atlas, imageKey, image, maxTileSize);
+            : UploadImage(atlas, imageKey, image, maxTileSize, ref build);
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
         {
@@ -571,33 +773,23 @@ public sealed partial class Window
             Tile = t,
         });
 
-        static AtlasTile? UploadImage(IPlatformAtlas atlas, AtlasKey key, RgbaImage image, int maxTileSize) =>
-            atlas.GetOrInsertWith(key, () => BuildImageTile(image, maxTileSize));
+        static AtlasTile? UploadImage(IPlatformAtlas atlas, AtlasKey key, RgbaImage image, int maxTileSize, ref ImageTileBuild? build)
+        {
+            if (build is null || build.MaxTileSize != maxTileSize || !ReferenceEquals(build.Image, image)) build = new(image, maxTileSize);
+            return atlas.GetOrInsertWith(key, build.Build);
+        }
     }
+
+    SvgTileBuild? _svgTileBuild;
 
     internal static (IntSize Size, byte[] Pixels) BuildImageTile(RgbaImage image, int maxTileSize)
     {
         int edge = Math.Max(image.Width, image.Height);
-        if (edge <= maxTileSize) return (new(image.Width, image.Height), image.ToPremultipliedBgra());
+        if (edge <= maxTileSize) return (new(image.Width, image.Height), ImageTiles.Premultiply(image.Pixels));
 
         int width = Math.Max(1, (int)((long)image.Width * maxTileSize / edge));
         int height = Math.Max(1, (int)((long)image.Height * maxTileSize / edge));
-        var pixels = new byte[checked(width * height * 4)];
-        int dest = 0;
-        for (int row = 0; row < height; row++)
-        {
-            int sourceRow = (int)(((2L * row + 1) * image.Height) / (2L * height)) * image.Width;
-            for (int col = 0; col < width; col++)
-            {
-                int source = (sourceRow + (int)(((2L * col + 1) * image.Width) / (2L * width))) * 4;
-                int alpha = image.Pixels[source + 3];
-                pixels[dest++] = (byte)((image.Pixels[source + 2] * alpha + 127) / 255);
-                pixels[dest++] = (byte)((image.Pixels[source + 1] * alpha + 127) / 255);
-                pixels[dest++] = (byte)((image.Pixels[source] * alpha + 127) / 255);
-                pixels[dest++] = (byte)alpha;
-            }
-        }
-        return (new(width, height), pixels);
+        return (new(width, height), ImageTiles.Downsample(image, width, height));
     }
 
     /// <summary>
@@ -627,15 +819,7 @@ public sealed partial class Window
         var size = new IntSize((int)MathF.Round(device.Width), (int)MathF.Round(device.Height));
         if (size.Width <= 0 || size.Height <= 0) return;
         ulong id = SvgTileId(key, size);
-        var platform = _core.Platform;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, () =>
-        {
-            var img = platform.RasterizeSvg(svg, size);
-            if (img is null) return null;
-            var a8 = new byte[img.Width * img.Height];
-            for (int i = 0; i < a8.Length; i++) a8[i] = img.Pixels[i * 4 + 3];
-            return (new IntSize(img.Width, img.Height), a8);
-        });
+        var tile = (_svgTileBuild ??= new()).Tile(PlatformWindow.SpriteAtlas, id, _core.Platform, svg, size, null);
         if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
         {
@@ -664,15 +848,7 @@ public sealed partial class Window
         static float Q(float f) => MathF.Round(f * 16) / 16;
         var unitToOutput = new TransformationMatrix(Q(exact.M11), Q(exact.M12), Q(exact.M21), Q(exact.M22), Q(exact.Dx), Q(exact.Dy));
         ulong id = SvgTileId(key, size, unitToOutput);
-        var platform = _core.Platform;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, () =>
-        {
-            var img = platform.RasterizeSvg(svg, size, unitToOutput);
-            if (img is null) return null;
-            var a8 = new byte[img.Width * img.Height];
-            for (int i = 0; i < a8.Length; i++) a8[i] = img.Pixels[i * 4 + 3];
-            return (new IntSize(img.Width, img.Height), a8);
-        });
+        var tile = (_svgTileBuild ??= new()).Tile(PlatformWindow.SpriteAtlas, id, _core.Platform, svg, size, unitToOutput);
         if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
         {
