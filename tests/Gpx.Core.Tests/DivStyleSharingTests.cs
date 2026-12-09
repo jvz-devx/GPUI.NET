@@ -6,6 +6,8 @@ namespace Gpx.Core.Tests;
 
 static class DivStyleSharingTests
 {
+    static readonly Rgba Blue = Rgba.FromRgb(0x0000ff);
+
     public static void Register(TestRegistry tests) => tests.Group("div style sharing", tests =>
     {
         tests.Test("4000 distinct div styles stay within 2000 bytes per div on full frames",
@@ -51,6 +53,58 @@ static class DivStyleSharingTests
                 // Before shared presets a shadowed div built a Style (about 1 KB with its text refinement) on every full frame.
                 Assert.True(shadowed - plain <= 64, $"ShadowMd adds {shadowed - plain:F1} B/div per frame; budget 64");
             }
+        });
+
+        tests.Test("focus, hover and active layers refine a copy and leave the base style shared with a sibling unchanged", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 40));
+            FocusHandle focus = null!;
+            cx.Update(app => focus = app.FocusHandle());
+            var target = Ui.Div().Id("s").Size(20).Bg(Rgba.Black).TrackFocus(focus).OnClick((_, _, _) => { })
+                .Focus(s => s.Rounded(Units.Px(4))).Hover(s => s.Bg(Rgba.White)).Active(s => s.Bg(Blue));
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
+                .Child(target).Child(Ui.Div().Size(20).Bg(Rgba.Black)))).Window;
+            void Verify(Rgba color, float radius)
+            {
+                var quads = cx.Scene(window)!.Quads.AsSpan();
+                Assert.Equal(2, quads.Length);
+                Assert.Equal(color, quads[0].Background.Color0);
+                Assert.Equal(Corners.All(radius), quads[0].CornerRadii);
+                Assert.Equal(Rgba.Black, quads[1].Background.Color0, "the sibling keeps the shared base style");
+                Assert.Equal(Corners.Zero, quads[1].CornerRadii);
+            }
+
+            cx.SimulateMouseMove(new Point(90, 30));
+            Verify(Rgba.Black, 0);
+            cx.Update(_ => window.Focus(focus));
+            cx.RunUntilParked();
+            Verify(Rgba.Black, 4);
+            cx.SimulateMouseMove(new Point(10, 10));
+            Verify(Rgba.White, 4);
+            cx.SimulateMouseDown(new Point(10, 10));
+            Verify(Blue, 4);
+            cx.SimulateMouseUp(new Point(10, 10));
+            Verify(Rgba.White, 4);
+            cx.Update(_ => window.Blur());
+            cx.RunUntilParked();
+            Verify(Rgba.White, 0);
+            cx.SimulateMouseMove(new Point(90, 30));
+            Verify(Rgba.Black, 0);
+            cx.Draw(window);
+            Verify(Rgba.Black, 0);
+        });
+
+        tests.Test("state-styled divs allocate no style per frame while no state applies", () =>
+        {
+            // Paint-only frames keep the refinements, so the difference is what prepaint and paint allocate per div. Before,
+            // any div with an active, focus or group layer refined a new Style on each call.
+            static StyleRefinement Pressed(StyleRefinement s) => s.Bg(Blue);
+            static Div Cell(int index) => Ui.Div().Id(index).W(24).H(20).Bg(Rgba.FromRgb((uint)(index % 16) * 2654435761u & 0xffffffu))
+                .OnClick(static (_, _, _) => { });
+            double plain = BytesPerDiv(1000, Cell, paintOnly: true).Frame;
+            double styled = BytesPerDiv(1000, index => Cell(index).Hover(Pressed).Active(Pressed).GroupHover("g", Pressed), paintOnly: true).Frame;
+            Console.WriteLine($"state-styled div allocations (paint-only): {plain:F1} B/div without state styles, {styled:F1} B/div with them");
+            Assert.True(styled - plain <= 64, $"state styles add {styled - plain:F1} B/div per paint-only frame; budget 64");
         });
 
         tests.Test("a state style set again edits a copy, so a refinement shared with other divs keeps its values", () =>

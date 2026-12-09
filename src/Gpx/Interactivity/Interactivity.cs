@@ -309,10 +309,12 @@ public sealed partial class Interactivity
                       : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
                           call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
 
-    // shareStyle: a style without state refinements may be shared with other divs (Window.ResolveDivBaseStyle); frame, when
-    // given, keeps the div's base style checked once per frame. Hover, active, focus, group and drag state is decided per call.
+    // shareStyle: while no state refinement applies, the element may use the base style shared with other divs
+    // (Window.ResolveDivBaseStyle); frame, when given, keeps the div's base style checked once per frame. Hover, active, focus,
+    // group and drag state is decided per call, in upstream order, and a private Style is made only for the first layer that applies.
     Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, DivFrameState? frame = null)
     {
+        // Most interactive elements have no state layer but hover; they skip the walk below.
         if (shareStyle && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
             && (TrackedFocusHandle is null || (FocusStyle is null && InFocusStyle is null && FocusVisibleStyle is null))
             && (hitbox is null || window.ActiveDrag is null))
@@ -323,12 +325,12 @@ public sealed partial class Interactivity
             return frame is null ? window.ResolveDivBaseStyle(BaseStyle, null) : window.ResolveFrameDivBaseStyle(BaseStyle, frame);
         }
 
-        var style = new Style().Refine(BaseStyle);
-        if (TrackedFocusHandle is { } fh)
+        Style? style = shareStyle ? null : new Style().Refine(BaseStyle);
+        if (TrackedFocusHandle is { } fh && (InFocusStyle is not null || FocusStyle is not null || FocusVisibleStyle is not null))
         {
-            if (InFocusStyle is not null && fh.WithinFocused(window)) style.Refine(InFocusStyle);
-            if (FocusStyle is not null && fh.IsFocused(window)) style.Refine(FocusStyle);
-            if (FocusVisibleStyle is not null && fh.IsFocused(window) && window.LastInputWasKeyboard) style.Refine(FocusVisibleStyle);
+            if (InFocusStyle is not null && fh.WithinFocused(window)) Layer(ref style, InFocusStyle);
+            if (FocusStyle is not null && fh.IsFocused(window)) Layer(ref style, FocusStyle);
+            if (FocusVisibleStyle is not null && fh.IsFocused(window) && window.LastInputWasKeyboard) Layer(ref style, FocusVisibleStyle);
         }
         bool dragging = window.ActiveDrag is not null;
         if (!dragging)
@@ -337,12 +339,12 @@ public sealed partial class Interactivity
             {
                 // The group stack only exists while ancestors paint; layout/prepaint use the state the mouse-move listener stored.
                 bool groupHovered = window.GroupHitbox(gh.Group) is { } gid ? window.IsHitboxHovered(gid, false, track: false) : state?.GroupHovered ?? false;
-                if (groupHovered) style.Refine(gh.Style);
+                if (groupHovered) Layer(ref style, gh.Style);
             }
             if (HoverStyle is not null)
             {
                 bool hovered = hitbox is not null ? window.IsHitboxHovered(hitbox.Id, false, track: false) : state?.Hovered ?? false;
-                if (hovered) style.Refine(HoverStyle);
+                if (hovered) Layer(ref style, HoverStyle);
             }
         }
         else if (hitbox is not null && window.ActiveDrag is { } drag)
@@ -352,19 +354,22 @@ public sealed partial class Interactivity
             if (can)
             {
                 foreach (var (t, group, s) in OrEmpty(_groupDragOverStyles))
-                    if (t.IsInstanceOfType(drag.Value) && window.GroupHitbox(group) is { } gid && window.IsHitboxHovered(gid, false)) style.Refine(s);
+                    if (t.IsInstanceOfType(drag.Value) && window.GroupHitbox(group) is { } gid && window.IsHitboxHovered(gid, false)) Layer(ref style, s);
                 if (hitbox.IsHovered(window))
                     foreach (var (t, f) in OrEmpty(_dragOverStyles))
-                        if (t.IsInstanceOfType(drag.Value)) style.Refine(f(new StyleRefinement()));
+                        if (t.IsInstanceOfType(drag.Value)) Layer(ref style, f(new StyleRefinement()));
             }
         }
         if (state is not null)
         {
-            if (state.ClickedGroup && GroupActiveStyle is { } ga) style.Refine(ga.Style);
-            if (state.ClickedElement && ActiveStyle is not null) style.Refine(ActiveStyle);
+            if (state.ClickedGroup && GroupActiveStyle is { } ga) Layer(ref style, ga.Style);
+            if (state.ClickedElement && ActiveStyle is not null) Layer(ref style, ActiveStyle);
         }
-        return style;
+        return style ?? (frame is null ? window.ResolveDivBaseStyle(BaseStyle, null) : window.ResolveFrameDivBaseStyle(BaseStyle, frame));
     }
+
+    // Refines a private copy of the base style with one state layer; the shared base style is never written.
+    void Layer(ref Style? style, StyleRefinement refinement) => (style ??= new Style().Refine(BaseStyle)).Refine(refinement);
 
     // ------------------------------------------------------------------------------------------------ paint
 

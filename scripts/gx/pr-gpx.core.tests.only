@@ -181,6 +181,8 @@ div style sharing/a shadow preset adds no style allocation per div on full and p
 div style sharing/a state style set again edits a copy, so a refinement shared with other divs keeps its values
 div style sharing/div style refinements do not leak to siblings sharing a base style
 div style sharing/divs with the same shadow preset share one cached style across frames
+div style sharing/focus, hover and active layers refine a copy and leave the base style shared with a sibling unchanged
+div style sharing/state-styled divs allocate no style per frame while no state applies
 drag previews/does not release a preexisting preview from the caller
 drag previews/ends the drag on repaint after the caller has released its preview
 drag previews/keeps drops working when a lazy builder returns a released preview
