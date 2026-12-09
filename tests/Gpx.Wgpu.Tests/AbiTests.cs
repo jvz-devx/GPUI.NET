@@ -48,6 +48,7 @@ static class AbiTests
             Assert.Equal(88, System.Runtime.CompilerServices.Unsafe.SizeOf<MonochromeSpriteData>());
             Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<PolychromeSpriteData>());
             Assert.Equal(80, System.Runtime.CompilerServices.Unsafe.SizeOf<SurfaceSprite>());   // GSurface in gpx.wgsl: 20 scalars
+            Assert.Equal(104, System.Runtime.CompilerServices.Unsafe.SizeOf<InsetShadow>());    // GInsetShadow in gpx.wgsl: 26 scalars
         });
     });
 

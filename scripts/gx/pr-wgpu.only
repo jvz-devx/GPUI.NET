@@ -19,7 +19,6 @@ native-lifetime/atlas admits fitted images at a 4096 device limit
 native-lifetime/closed atlas diagnostics and maintenance do not drain pending retirements
 abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
-style/InsetShadow layout is the 104-byte GInsetShadow stride of gpx.wgsl
 gate/Windows present gate decision table
 context-lifetime/device loss replaces a shared context with live holders
 context-lifetime/replacement can be released before the lost context

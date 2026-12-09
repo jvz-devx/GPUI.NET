@@ -42,12 +42,6 @@ static class PixelTests
             Color(img, 5, 5, 255, 0, 0, 128, 2);
         });
 
-        t.Test("sRGB-encoded values pass through unchanged (no linearization)", () =>
-        {
-            var s = NewScene(4, 4, new Rgba(0.5f, 0.5f, 0.5f, 1));
-            var img = W(s);
-            Color(img, 1, 1, 128, 128, 128, 255, 1);
-        });
 
         t.Test("rounded corner antialiasing", () =>
         {

@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Gpx.Renderer.Wgpu;
 using Gpx.Testing;
 using static Gpx.Wgpu.Tests.H;
@@ -16,14 +15,7 @@ static class StyleTests
         HoleBounds = hole, HoleCornerRadii = Corners.All(holeRadius),
     };
 
-    public static void Register(TestRegistry t) => t.Group("style", t =>
-    {
-        t.Test("InsetShadow layout is the 104-byte GInsetShadow stride of gpx.wgsl", () =>
-        {
-            Assert.Equal(104, Unsafe.SizeOf<InsetShadow>());
-        });
-        WgpuChecks.Native.Register(t, false, null, Pixels);
-    });
+    public static void Register(TestRegistry t) => t.Group("style", t => WgpuChecks.Native.Register(t, false, null, Pixels));
 
     static void Pixels(TestRegistry t)
     {
