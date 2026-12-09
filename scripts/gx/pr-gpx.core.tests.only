@@ -405,6 +405,13 @@ scroll thread affinity/uniform-list worker request preserves the pending scroll 
 scroll thread affinity/variable-list worker requests preserve layout and logical scroll state
 scroll thread affinity/worker scroll writes leave attached and detached state unchanged
 software image tiles follow the displayed size and leave the active atlas after replacement
+software raster/a render that throws leaves the reused frame unchanged and the next render is exact
+software raster/a reused frame matches fresh renders across resizes and its snapshots stay unchanged
+software raster/every primitive kind matches the per-pixel reference byte for byte at nine sizes, in one band and in many
+software raster/float to byte conversion matches for NaN, infinities, ties and out-of-range values
+software raster/paths with fans, curves, slivers, overlaps and both windings match the reference
+software raster/random scenes with fractional, clipped, degenerate and non-finite inputs match the reference
+software raster/tiles and surface images smaller than their size fail as the reference does and leave the reused frame unchanged
 spawn cancellation/entity release frees a gate for another spawn
 spawn faults/headless pump reports a worker-thread update
 spawn faults/headless pump rethrows the original first fault once

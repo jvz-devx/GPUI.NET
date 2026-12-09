@@ -45,8 +45,11 @@ internal sealed class WaylandBufferSlots
 internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm) : IRenderer, IPresentationResult, ISurfaceTransparency
 {
     readonly SoftwareAtlas _atlas = new();
+    // Draw rasterizes into the frame that is not on screen, so a draw that fails before its commit leaves the shown frame for Capture.
+    readonly SoftwareFrame[] _frames = [new(), new()];
+    int _shown = -1;
+    RgbaImage? _capture;
     Buffers? _buffers;
-    RgbaImage? _last;
     IntSize _size;
     bool _disposed;
     internal bool Opaque { get; set; }
@@ -56,7 +59,7 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         "wl_shm");
     public IPlatformAtlas Atlas => _atlas;
     public void Resize(IntSize devicePixels, float scaleFactor) => _size = devicePixels;
-    public RgbaImage? Capture() => _last;
+    public RgbaImage? Capture() => _shown < 0 ? null : _capture ??= _frames[_shown].Snapshot();
 
     public void Draw(Scene scene)
     {
@@ -71,18 +74,21 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         int slot = _buffers.Slots.Acquire();
         if (slot < 0) return;
         var viewport = scene.ViewportSize;
+        int back = _shown == 0 ? 1 : 0;
+        var frame = _frames[back];
         try
         {
             scene.ViewportSize = _size;
-            var image = SoftwareRaster.Render(scene, _atlas);
-            WaylandPixels.Pack(image.Pixels, _buffers.Pixels(slot), Opaque);
+            SoftwareRaster.Render(scene, _atlas, frame);
+            WaylandPixels.Pack(frame.Pixels, _buffers.Pixels(slot), Opaque);
             surface.MarshalVoid(WlSurfaceOp.Attach, [FromObject(_buffers.Buffer(slot).Handle), FromInt(0), FromInt(0)]);
             if (surface.Version >= 4)
-                surface.MarshalVoid(WlSurfaceOp.DamageBuffer, [FromInt(0), FromInt(0), FromInt(image.Width), FromInt(image.Height)]);
+                surface.MarshalVoid(WlSurfaceOp.DamageBuffer, [FromInt(0), FromInt(0), FromInt(frame.Width), FromInt(frame.Height)]);
             else
                 surface.MarshalVoid(WlSurfaceOp.Damage, [FromInt(0), FromInt(0), FromInt(int.MaxValue), FromInt(int.MaxValue)]);
             surface.MarshalVoid(WlSurfaceOp.Commit);
-            _last = image;
+            _shown = back;
+            _capture = null;
             LastDrawPresented = true;
         }
         finally
@@ -97,7 +103,9 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         _disposed = true;
         _buffers?.Dispose();
         _buffers = null;
-        _last = null;
+        foreach (var frame in _frames) frame.Release();
+        _shown = -1;
+        _capture = null;
     }
 
     sealed class Buffers : IDisposable

@@ -184,6 +184,7 @@ wayland-window/multiple dialogs block the parent and children close topmost firs
 wayland-window/socketpair/toplevel configure, SHM presentation, resize, close veto and teardown
 wayland-window/socketpair/anchored popup grab, constrained resize and compositor dismissal
 wayland-window/socketpair/modal dialog, fractional scale and ordered parent close
+software-presenter/socketpair/wayland captures keep their pixels while later frames reuse the renderer's frames
 wayland-renderer/skipped draw schedules a retry without a compositor callback
 wayland-renderer/forwards opaque and transparent surface requests
 wayland-renderer-startup/rejects d3d11, unregistered and incompatible factories before creating a surface

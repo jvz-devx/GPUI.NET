@@ -15,7 +15,8 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
     readonly nint _display, _window, _gc, _visual;
     readonly int _depth;
     readonly SoftwareAtlas _atlas = new();
-    RgbaImage? _last;
+    readonly SoftwareFrame _frame = new(); // reused while the window keeps its size
+    RgbaImage? _capture;
     nint _image;
     byte* _pixels;
     int _imgW, _imgH;
@@ -42,25 +43,25 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
     /// presented; on others the frame is kept for <see cref="Capture"/> but not shown.</summary>
     public void Draw(Scene scene)
     {
-        _last = SoftwareRaster.Render(scene, _atlas);
+        SoftwareRaster.Render(scene, _atlas, _frame);
+        _capture = null;
         Present();
     }
 
     /// <summary>Re-puts the last frame (Expose without a new scene).</summary>
     public void Present()
     {
-        var img = _last;
-        if (img is null || _window == 0) return;
+        if (_frame.Width == 0 || _window == 0) return;
         if (_depth < 24) return; // only TrueColor 24/32-bit visuals are supported (Xvfb default: 24)
-        if (_image == 0 || _imgW != img.Width || _imgH != img.Height)
+        if (_image == 0 || _imgW != _frame.Width || _imgH != _frame.Height)
         {
             if (_image != 0) X.XDestroyImage(_image); // frees _pixels too (allocated with malloc)
-            _imgW = img.Width; _imgH = img.Height;
+            _imgW = _frame.Width; _imgH = _frame.Height;
             _pixels = (byte*)LibC.malloc((nuint)(_imgW * _imgH * 4));
             _image = X.XCreateImage(_display, _visual, (uint)_depth, X.ZPixmap, 0, _pixels, (uint)_imgW, (uint)_imgH, 32, 0);
             if (_image == 0) { LibC.free(_pixels); _pixels = null; return; }
         }
-        var src = img.Pixels;
+        var src = _frame.Pixels;
         uint* dst = (uint*)_pixels;
         for (int i = 0, n = _imgW * _imgH; i < n; i++)
         {
@@ -70,14 +71,16 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
         X.XPutImage(_display, _window, _gc, _image, 0, 0, 0, 0, (uint)_imgW, (uint)_imgH);
     }
 
-    /// <summary>The last rasterized frame (RGBA, device pixels), or null before the first <see cref="Draw"/>.</summary>
-    public RgbaImage? Capture() => _last;
+    /// <summary>A copy of the last rasterized frame (RGBA, device pixels), made once per frame on first request, or null before the first
+    /// <see cref="Draw"/>. Later frames reuse the renderer's pixels, so the copy keeps a capture unchanged.</summary>
+    public RgbaImage? Capture() => _frame.Width == 0 ? null : _capture ??= _frame.Snapshot();
 
     /// <summary>Frees the XImage and the graphics context. The X window itself belongs to <see cref="X11Window"/>.</summary>
     public void Dispose()
     {
         if (_image != 0) { X.XDestroyImage(_image); _image = 0; _pixels = null; }
         if (_gc != 0) X.XFreeGC(_display, _gc);
-        _last = null;
+        _frame.Release();
+        _capture = null;
     }
 }
