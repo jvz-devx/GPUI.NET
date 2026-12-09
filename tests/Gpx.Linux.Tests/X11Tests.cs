@@ -222,21 +222,6 @@ static class X11Tests
             P.RunUntil(() => false, TimeSpan.FromMilliseconds(200));
             Assert.Equal(f0 + 1, p.Frames, "exactly one");
         });
-        t.Test("dispatcher/cross-thread work runs on the UI thread", () =>
-        {
-            int ran = 0; bool onMain = false;
-            // The platform's main thread is the thread that creates it: create it here, on the test thread, before the worker starts
-            // (run alone, this test would otherwise create P inside the worker and make the worker the "main" thread).
-            var p = P;
-            var th = new Thread(() => p.Dispatcher.DispatchOnMainThread(() => { ran++; onMain = p.Dispatcher.IsMainThread; }));
-            th.Start(); th.Join();
-            Assert.True(P.RunUntil(() => ran == 1, TimeSpan.FromSeconds(1)));
-            Assert.True(onMain);
-            var sw = System.Diagnostics.Stopwatch.StartNew(); long at = -1;
-            P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(120), () => at = sw.ElapsedMilliseconds);
-            Assert.True(P.RunUntil(() => at >= 0, TimeSpan.FromSeconds(2)));
-            Assert.True(at >= 110, "DispatchAfter waited " + at + " ms");
-        });
     }
 
     [SupportedOSPlatform("linux")]

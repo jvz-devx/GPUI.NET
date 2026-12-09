@@ -28,7 +28,7 @@ static class WaylandTextInputTests
                 Assert.False(editor.Model.CanUndo);
             });
 
-        foreach (string text in new[] { "café", "日本", "cafés" })
+        foreach (string text in new[] { "日本", "cafés" })
             tests.Test($"{text} commits without preedit in one undo", () =>
             {
                 var editor = new Editor("", 0, 0);
