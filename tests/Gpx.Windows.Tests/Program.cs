@@ -63,7 +63,7 @@ static class Program
             WindowsRendererSelectionTests.Register, RendererFallbackTests.Register, UnsupportedRendererTests.Register, LifecycleTests.Register, PresentGateTests.Register, SwitchBackTests.Register,
             DispatcherStopTokenTests.Register,
             ServicesPortableTests.Register, ServicesTests.Register, DispatcherTests.Register, DispatcherDeadlineTests.Register, PlatformShutdownTests.Register, WindowKindTests.Register,
-            PresenterPackingTests.Register, KeyNameTableTests.Register, DispatcherTurnTests.Register);
+            SoftwareGdiPresenterTests.Register, KeyNameTableTests.Register, DispatcherTurnTests.Register);
 
         if (evidence is not null) Console.SetOut(original);
         if (code == 2) return code;

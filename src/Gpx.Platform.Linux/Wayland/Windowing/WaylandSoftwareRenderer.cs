@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics;
 using System.Runtime.Versioning;
 using Gpx.Rendering;
 using Gpx.Platform.Linux.Interop;
@@ -9,58 +8,6 @@ using Gpx.Platform.Linux.Wayland.Interop;
 using static Gpx.Platform.Linux.Wayland.Interop.WlArgument;
 
 namespace Gpx.Platform.Linux.Wayland.Windowing;
-
-internal static class WaylandPixels
-{
-    internal static void Pack(ReadOnlySpan<byte> rgba, Span<uint> destination, bool opaque)
-    {
-        if (rgba.Length != (long)destination.Length * 4) throw new ArgumentException("RGBA and buffer sizes differ.");
-        int i = 0;
-        // The shuffles write bytes and the scalar loop native words; they agree only on little-endian hosts.
-        if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
-        {
-            // Four pixels per step into bytes B, G, R, A. Index 0x80 is out of range, so Shuffle writes 0 there.
-            ref byte src = ref MemoryMarshal.GetReference(rgba);
-            ref uint dst = ref MemoryMarshal.GetReference(destination);
-            var alphaLanes = Vector128.Create(0xFF000000u).AsByte();
-            int last = destination.Length - 4;
-            if (opaque)
-            {
-                var bgr = Vector128.Create((byte)2, 1, 0, 0x80, 6, 5, 4, 0x80, 10, 9, 8, 0x80, 14, 13, 12, 0x80);
-                for (; i <= last; i += 4)
-                    (Vector128.Shuffle(Vector128.LoadUnsafe(ref src, (nuint)i * 4), bgr) | alphaLanes).AsUInt32().StoreUnsafe(ref dst, (nuint)i);
-            }
-            else
-            {
-                // Color lanes multiply by alpha and the alpha lane by 255. With t = c * a + 128, (t + (t >> 8)) >> 8 equals
-                // (c * a + 127) / 255 for every pair of bytes, and no step leaves 16 bits.
-                var bgra = Vector128.Create((byte)2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
-                var alpha = Vector128.Create((byte)3, 3, 3, 0x80, 7, 7, 7, 0x80, 11, 11, 11, 0x80, 15, 15, 15, 0x80);
-                var half = Vector128.Create((ushort)128);
-                for (; i <= last; i += 4)
-                {
-                    var v = Vector128.LoadUnsafe(ref src, (nuint)i * 4);
-                    var c = Vector128.Shuffle(v, bgra);
-                    var a = Vector128.Shuffle(v, alpha) | alphaLanes;
-                    var lo = Vector128.WidenLower(c) * Vector128.WidenLower(a) + half;
-                    var hi = Vector128.WidenUpper(c) * Vector128.WidenUpper(a) + half;
-                    lo = Vector128.ShiftRightLogical(lo + Vector128.ShiftRightLogical(lo, 8), 8);
-                    hi = Vector128.ShiftRightLogical(hi + Vector128.ShiftRightLogical(hi, 8), 8);
-                    Vector128.Narrow(lo, hi).AsUInt32().StoreUnsafe(ref dst, (nuint)i);
-                }
-            }
-        }
-        for (; i < destination.Length; i++)
-        {
-            int k = i * 4;
-            int a = opaque ? 255 : rgba[k + 3];
-            int r = (rgba[k] * a + 127) / 255;
-            int g = (rgba[k + 1] * a + 127) / 255;
-            int b = (rgba[k + 2] * a + 127) / 255;
-            destination[i] = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b;
-        }
-    }
-}
 
 internal sealed class WaylandBufferSlots
 {
@@ -80,24 +27,21 @@ internal sealed class WaylandBufferSlots
 [SupportedOSPlatform("linux")]
 internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, WaylandProxy shm) : IRenderer, IPresentationResult, ISurfaceTransparency
 {
-    readonly SoftwareAtlas _atlas = new();
-    // Draw rasterizes into the frame that is not on screen, so a draw that fails before its commit leaves the shown frame for Capture.
-    readonly SoftwareFrame[] _frames = [new(), new()];
-    int _shown = -1;
-    RgbaImage? _capture;
+    // Double-buffered: Draw rasterizes into the frame that is not on screen, so a draw that fails before its commit leaves the
+    // shown frame for Capture.
+    readonly SoftwarePresenterCore _core = new("software-wayland", "wl_shm", doubleBuffered: true);
     Buffers? _buffers;
     IntSize _size;
     bool _disposed;
     internal bool Opaque { get; set; }
     public void RequestTransparency(bool transparent) => Opaque = !transparent;
     public bool LastDrawPresented { get; private set; }
-    public RendererInfo Info { get; } = new("software-wayland", "None", "CPU: Gpx SoftwareRaster", "Cpu", true,
-        "wl_shm");
-    public IPlatformAtlas Atlas => _atlas;
+    public RendererInfo Info => _core.Info;
+    public IPlatformAtlas Atlas => _core.Atlas;
     public void Resize(IntSize devicePixels, float scaleFactor) => _size = devicePixels;
     /// <summary>A copy of the shown frame (RGBA, device pixels), or null before the first commit; call it on the window thread, because
     /// later draws reuse the frame it copies.</summary>
-    public RgbaImage? Capture() => _shown < 0 ? null : _capture ??= _frames[_shown].Snapshot();
+    public RgbaImage? Capture() => _core.Capture();
 
     public void Draw(Scene scene)
     {
@@ -112,21 +56,19 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         int slot = _buffers.Slots.Acquire();
         if (slot < 0) return;
         var viewport = scene.ViewportSize;
-        int back = _shown == 0 ? 1 : 0;
-        var frame = _frames[back];
         try
         {
             scene.ViewportSize = _size;
-            SoftwareRaster.Render(scene, _atlas, frame);
-            WaylandPixels.Pack(frame.Pixels, _buffers.Pixels(slot), Opaque);
+            var frame = _core.Render(scene);
+            if (Opaque) SoftwarePixels.PackBgrx(frame.Pixels, _buffers.Pixels(slot), 0xFF);
+            else SoftwarePixels.PackPremultipliedBgra(frame.Pixels, _buffers.Pixels(slot));
             surface.MarshalVoid(WlSurfaceOp.Attach, [FromObject(_buffers.Buffer(slot).Handle), FromInt(0), FromInt(0)]);
             if (surface.Version >= 4)
                 surface.MarshalVoid(WlSurfaceOp.DamageBuffer, [FromInt(0), FromInt(0), FromInt(frame.Width), FromInt(frame.Height)]);
             else
                 surface.MarshalVoid(WlSurfaceOp.Damage, [FromInt(0), FromInt(0), FromInt(int.MaxValue), FromInt(int.MaxValue)]);
             surface.MarshalVoid(WlSurfaceOp.Commit);
-            _shown = back;
-            _capture = null;
+            _core.Show();
             LastDrawPresented = true;
         }
         finally
@@ -141,9 +83,7 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         _disposed = true;
         _buffers?.Dispose();
         _buffers = null;
-        foreach (var frame in _frames) frame.Release();
-        _shown = -1;
-        _capture = null;
+        _core.Release();
     }
 
     sealed class Buffers : IDisposable

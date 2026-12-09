@@ -77,9 +77,7 @@ portable/window-kind/style: each kind maps to the upstream style, extended style
 portable/keyname/unmapped recording keys round-trip
 portable/keyname/secondary never combines with explicit control or platform
 portable/switch-back/throwing software fallback closes once without switch-back
-portable/presenter/packing/the scalar and 128-bit paths write B,G,R,255 byte for byte for every tail length and buffer offset
-portable/presenter/packing/source alpha never reaches the output and every colour byte keeps its value
-portable/presenter/packing/mismatched and partial-pixel lengths are rejected before any byte is written
+portable/presenter/gdi/captures keep their pixels while later frames reuse the renderer's frame
 portable/keytables/key names equal the per-call rules for every virtual key and every unshifted character
 portable/keytables/ASCII key names, function keys and typed ASCII characters are shared strings: a key press allocates none
 portable/dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one wake-up per burst

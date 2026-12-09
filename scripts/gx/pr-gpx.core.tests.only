@@ -497,6 +497,12 @@ scroll thread affinity/uniform-list worker request preserves the pending scroll 
 scroll thread affinity/variable-list worker requests preserve layout and logical scroll state
 scroll thread affinity/worker scroll writes leave attached and detached state unchanged
 software image tiles follow the displayed size and leave the active atlas after replacement
+software presenter/captures keep their pixels while later frames reuse the presenter's frames, single- and double-buffered
+software presenter/every path matches the scalar formulas at every tail length, source offset and destination offset, and writes only its destination
+software presenter/mismatched and partial-pixel lengths are rejected on every path before any byte is written
+software presenter/premultiply equals (c * a + 127) / 255 for all 65,536 channel and alpha pairs, and opaque packing keeps every channel
+software presenter/source alpha never reaches opaque output and every colour byte keeps its value at every position of a vector step
+software presenter/steady frames of one size reuse the presenter's pixels instead of allocating a frame each
 software raster/a render that throws leaves the reused frame unchanged and the next render is exact
 software raster/a reused frame matches fresh renders across resizes and its snapshots stay unchanged
 software raster/every primitive kind matches the per-pixel reference byte for byte at nine sizes, in one band and in many

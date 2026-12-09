@@ -6,6 +6,7 @@ using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Core;
 using Gpx.Platform.Linux.Wayland.Interop;
 using Gpx.Platform.Linux.Wayland.Windowing;
+using Gpx.Rendering;
 using Gpx.Testing;
 using Microsoft.Win32.SafeHandles;
 
@@ -131,9 +132,9 @@ internal static class WaylandWindowTests
         {
             byte[] rgba = [255, 19, 84, 0, 200, 101, 51, 128, 27, 38, 49, 255];
             uint[] packed = new uint[3];
-            WaylandPixels.Pack(rgba, packed, false);
+            SoftwarePixels.PackPremultipliedBgra(rgba, packed);
             Assert.SequenceEqual(new uint[] { 0, 0x8064331a, 0xff1b2631 }, packed);
-            WaylandPixels.Pack(rgba, packed, true);
+            SoftwarePixels.PackBgrx(rgba, packed, 0xFF);
             Assert.SequenceEqual(new uint[] { 0xffff1354, 0xffc86533, 0xff1b2631 }, packed);
         });
         t.Test("two busy buffers wait for the corresponding release", () =>

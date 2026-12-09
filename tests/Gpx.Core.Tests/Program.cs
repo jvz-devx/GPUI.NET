@@ -97,4 +97,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     ExecutorThreadTests.Register,
     ScrollThreadAffinityTests.Register,
     PlatformElementIntegrationTests.Register,
-    SoftwareRasterParityTests.Register);
+    SoftwareRasterParityTests.Register,
+    SoftwarePresenterTests.Register);
