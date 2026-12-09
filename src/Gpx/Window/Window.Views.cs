@@ -317,9 +317,9 @@ public sealed partial class Window
 /// Window.Refresh(), except that a paint-only scroll can move the kept tree without rendering. On a replay hit
 /// (Window.CachedViewReplay), the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
-/// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint, inspector
-/// on, deferred draws or surfaces in the subtree) the kept element tree is prepainted and painted again. Paint-only
-/// frames keep the previous layout unless its inputs changed.
+/// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint for a
+/// subtree with elements other than divs, text and empty elements, inspector on, deferred draws or surfaces in the subtree) the
+/// kept element tree is prepainted and painted again. Paint-only frames keep the previous layout unless its inputs changed.
 /// </summary>
 internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement style) : Element<bool, AnyElement?> where T : class
 {
@@ -333,6 +333,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public float Opacity, Scale, Rem;
         /// <summary>The kept element tree.</summary>
         public AnyElement? Element;
+        /// <summary>Whether Element paints only what the window tracks (see IsPaintPure); Unknown until first asked.</summary>
+        public Purity Purity;
         public required Window.AccessCapture RenderAccess, LayoutAccess;
         public Window.AccessCapture PrepaintAccess = new();
         public Window.AccessCapture PaintAccess = new();
@@ -345,6 +347,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         /// <summary>The state this one replaced, kept for the next hit that prepaints again to refill (see NextState).</summary>
         public CacheState? Spare;
     }
+
+    enum Purity : byte { Unknown, Pure, Impure }
 
     CacheState? _state;
     PaintRecord? _paintStorage;
@@ -400,6 +404,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             _state = st;
             bool reuseLayout = st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.LayoutAccess.PaintInputsAreCurrent();
             if (w.CanReplayCachedViews && reuseLayout && st.Bounds == bounds
+                && (!w.IsPaintRefreshFrame || IsPaintPure(st, kept, w))
                 && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
                 && w.CanReplayPrepaint(pre, paintRec) && w.CanReplayRecord(paintRec)
                 && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
@@ -441,6 +446,32 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         Rem = w.RemSize, Element = previous?.Element,
     };
 
+    // A frame after an explicit RefreshPaint may only replay a view whose paint depends on nothing the window does not track: the
+    // repaint is how untracked state (a canvas closure's captured variables, a custom element's fields) reaches the screen.
+    // Divs, text and empty elements paint from their kept style and text, element state and tracked inputs (hover, scroll,
+    // interaction), which the replay checks already cover. Drag-over styles call user code, so nothing replays during a drag.
+    static bool IsPaintPure(CacheState st, AnyElement kept, Window w)
+    {
+        if (w.ActiveDrag is not null) return false;
+        if (st.Purity == Purity.Unknown) st.Purity = IsPureTree(kept) ? Purity.Pure : Purity.Impure;
+        return st.Purity == Purity.Pure;
+    }
+
+    static bool IsPureTree(AnyElement element)
+    {
+        switch (element.Inner)
+        {
+            case Div div:
+                foreach (var child in div.ChildElements)
+                    if (!IsPureTree(child)) return false;
+                return true;
+            case StyledText or EmptyElement:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // The state for a hit that prepaints again. st is retired by this frame, so it drops its records and becomes the spare of
     // the new state; the next such hit refills it instead of allocating, and a view that keeps prepainting (scrolling,
     // RefreshPaint) alternates between two states. Prepaint and paint captures a parent capture holds are never refilled.
@@ -467,6 +498,7 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             fresh.Paint = null;
         }
         else fresh = NewState(st, st.RenderAccess, layout, bounds, mask, ts, op, w);
+        fresh.Purity = st.Purity;
         st.Prepaint = null;
         st.Paint = null;
         if (!st.PrepaintAccess.Attached && !st.PaintAccess.Attached) fresh.Spare = st;

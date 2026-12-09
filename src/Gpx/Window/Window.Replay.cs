@@ -62,6 +62,8 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
     public PlatformInputHandler? InputHandler;
     public int A11yFocus = -1, A11yActiveDescendant = -1;
     public bool Accessibility = accessibility;
+    /// <summary>Painted while the inspector or input-node collection was on (CanReplayRecord refuses it).</summary>
+    public bool Inspected;
     public List<PaintRecord>? Children;
     /// <summary>Group pushes up to this order happened outside the record (Window.PushGroupHitbox).</summary>
     public ulong GroupFloor;
@@ -87,6 +89,7 @@ internal sealed class PaintRecord(PaintBuffer buffer, PaintPosition start, bool 
         InputHandler = null;
         A11yFocus = A11yActiveDescendant = -1;
         Accessibility = accessibility;
+        Inspected = false;
         GroupFloor = groupFloor;
         GroupBinding = ulong.MaxValue;
     }
@@ -145,7 +148,7 @@ internal sealed class PaintBuffer(PaintPosition start)
 public sealed partial class Window
 {
     static readonly AccessibilityAction[] ReplayActions = Enum.GetValues<AccessibilityAction>();
-    bool _paintRequested, _replayAllowed;
+    bool _paintRequested, _paintRefreshFrame;
     bool _scrollPaintRequested, _scrollPaint;
     int _surfacePaints;
     PrepaintRecord? _activePrepaintRecord;
@@ -155,23 +158,27 @@ public sealed partial class Window
     /// Cached-view replay (default on): on a cache hit, a cached view copies the scene primitives, hitboxes, mouse listeners,
     /// cursors, dispatch nodes and tab stops its subtree registered when it was last painted, without layout, prepaint or paint
     /// of the subtree (GPUI: reuse_prepaint/reuse_paint). Off: a cache hit still skips Render but lays out and paints the kept
-    /// element tree. Replay is skipped automatically after an explicit RefreshPaint, while an inspector or input-node
-    /// collection is on, and for subtrees that defer draws or paint surfaces. With accessibility on, the subtree's accessibility
-    /// nodes, actions and focus are replayed too.
+    /// element tree. Replay is skipped automatically while an inspector or input-node collection is on, and for subtrees that
+    /// defer draws or paint surfaces. In a frame after an explicit RefreshPaint, only views whose subtree holds nothing but divs,
+    /// text and empty elements replay (outside a drag): other elements may paint state the window does not track. Changes made
+    /// directly to a replayed view's kept element objects show once the view renders again (notify it). With accessibility on,
+    /// the subtree's accessibility nodes, actions and focus are replayed too.
     /// </summary>
     public bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
     bool _cachedViewReplay = true;
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
     public int CachedViewReplays { get; private set; }
 
-    internal bool CanReplayCachedViews => CachedViewReplay && _replayAllowed && Inspector is null && !_collectInputNodes;
+    internal bool CanReplayCachedViews => CachedViewReplay && Inspector is null && !_collectInputNodes;
+    /// <summary>This frame absorbed an explicit RefreshPaint: replay only views whose paint reads tracked state alone.</summary>
+    internal bool IsPaintRefreshFrame => _paintRefreshFrame;
     internal bool IsScrollPaint => IsPaintOnlyViewFrame && _scrollPaint;
     internal bool HasPrepaintCapture => _activePrepaintRecord is not null;
     internal bool HasPaintCapture => _activePaintRecord is not null;
 
     void ReplayBeginFrame()
     {
-        _replayAllowed = !_paintRequested;
+        _paintRefreshFrame = _paintRequested;
         _scrollPaint = _scrollPaintRequested;
         _paintRequested = _scrollPaintRequested = false;
     }
@@ -286,6 +293,7 @@ public sealed partial class Window
             record.Restart(start, _accessibilityActive, _groupOrder);
         }
         else record = new PaintRecord(parent?.Buffer ?? new(start), start, _accessibilityActive) { GroupFloor = _groupOrder };
+        record.Inspected = CollectInputNodes;
         _activePaintRecord = record;
         return new(record, parent, _nextInput.InputHandler, _a11yFocusNext, _a11yActiveDescNext, reused);
     }
@@ -443,6 +451,6 @@ public sealed partial class Window
         }
     }
 
-    internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == _accessibilityActive &&
+    internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == _accessibilityActive && !record.Inspected &&
         (record.Atlas is null || ReferenceEquals(record.Atlas, PlatformWindow.SpriteAtlas));
 }

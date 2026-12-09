@@ -470,6 +470,10 @@ scene batch coalescing/the work budget counts grid inserts: hundreds of full-vie
 scheduler/Iterations runs each seed on a fresh app and names the failing seed
 scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
 scheduler/seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic
+scroll replay/a RefreshPaint frame during a drag paints cached views again
+scroll replay/a RefreshPaint frame paints a cached view with other elements again; its pure siblings replay
+scroll replay/a RefreshPaint frame replays cached views of divs and text and paints what a window without replay paints
+scroll replay/a view painted while input nodes were collected or an inspector was attached does not replay afterwards
 scroll thread affinity/entity, window and focus handles reject the worker calls from the affinity probe
 scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=False)
 scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=True)
