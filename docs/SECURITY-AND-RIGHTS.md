@@ -18,6 +18,35 @@ The project has no top-level licence file or package licence declaration. An ini
 
 The current build metadata contains an author and copyright string. The project licence, author attribution and source-header policy remain maintainer decisions. See the [support policy](SUPPORT-POLICY.md).
 
+## Upstream provenance scan (QA item P2)
+
+On 9 December 2026 the project ran a text-similarity scan against GPUI at commit `7c643f4538453dab53a963456a0eed06f12fc8c2`, reviewed each hit by hand and cleaned up what it found. That completes item P2 of the [QA checklist](history/QA-CHECKLIST.md) (similarity scan, then manual review of hits) with one gap: the project ran it itself, so it is not the independent review the item asked for.
+
+The scan compared 770 local `.cs`, `.m`, `.h`, `.c`, `.metal` and `.wgsl` files with 411 `.rs`, `.metal`, `.wgsl` and `.hlsl` files from 15 upstream crates: `gpui`, the `gpui_*` platform, renderer and helper crates, and `ui`. It skipped build output and the vendored wgpu headers. It ran two checks:
+
+| Check | Before cleanup | After cleanup |
+|---|---|---|
+| Comments: runs of 8 consecutive words also found in an upstream comment | 37 runs in 9 files | 0 |
+| String literals of 25 or more characters that occur verbatim upstream | 21 | 11, all D-Bus names and object paths |
+
+The 11 remaining strings are `org.freedesktop.DBus.Properties`, `org.freedesktop.UPower.PowerProfiles`, `/org/freedesktop/UPower/PowerProfiles`, `/net/hadess/PowerProfiles` and `org.gnome.desktop.interface`, repeated across the power-profile client, the AT-SPI bridge and the Linux tests. They name external interfaces and have to match. MIME types, cursor names and font names are interface facts in the same way and were left alone.
+
+The cleanup rewrote the matching comments from what the local code does. It replaced error messages that matched upstream text (key-context predicates, clipboard read errors, unsupported popups, the missing file-chooser portal), updated the tests and docs that quoted them, and renamed one Linux test whose name cited "upstream's message". It also replaced test inputs that matched upstream tests: keymap contexts and predicates in `Gpx.Input.Tests`, and the foreign-clipboard text in `MacClipboardTests`. The string check cannot see those inputs because they are shorter than 25 characters; they were found by reading the tests, and each replacement was checked with a fixed-string count against the upstream tree. The "clean-room" label was dropped from file headers and docs, except for the UAX #9 bidi code, which was written from the Unicode specification.
+
+A separate line comparison covered the shaders, which were not changed:
+
+- `native/shaders/gpx.metal` has 5 of its 260 lines of 20 or more characters in common with upstream `shaders.metal`: the include, `using namespace metal;` and three `float4 position [[position]];` declarations.
+- `src/Gpx.Renderer.Wgpu/Shaders/gpx.wgsl` has 4 of 290 in common with upstream `shaders.wgsl`: two `@builtin(position)` declarations and two rows of the Oklab matrix.
+- The Metal file shares entry-point names such as `quad_fragment` and `shadow_fragment` with upstream, and the WGSL file shares `vs_quad`, `fs_quad` and the other `vs_`/`fs_` names. Both share the helper names `srgb_to_linear` and `linear_to_srgb`, and the WGSL file shares `srgb_to_oklab` and `oklab_to_srgb` with upstream's HLSL.
+- Their shared numeric constants are the published Oklab matrices and the standard sRGB transfer and luma coefficients (see [Third-party notices](../THIRD_PARTY_NOTICES.md)).
+
+What the scan cannot show:
+
+- It compares text, not structure. A close Rust-to-C# translation keeps the control flow and changes every token, so it leaves no comment or string match. For example, `KeyContext.cs` parses binding predicates by precedence climbing and says that it follows `context.rs`. The scan cannot tell an independent design from a line-by-line translation there, and the same holds for every file that names the upstream function it mirrors.
+- A comment paraphrased with a few words changed in each 8-word run goes unnoticed.
+- Strings under 25 characters or with escape sequences, strings built at run time, and Markdown docs are not compared.
+- Only the 15 crates above at one commit were compared. GPUI Kit, shadcn/ui, AccessKit and the at-spi2 sources were not scanned.
+
 ## Runtime behavior
 
 | Area | Behavior and limits |
