@@ -98,19 +98,6 @@ internal sealed unsafe class WaylandProxy : IDisposable
         }
     }
 
-    /// <summary>Convenience helper for single nullable string requests.</summary>
-    public void MarshalOptionalString(uint opcode, string? value)
-    {
-        EnsureAlive();
-        if (value is null)
-        {
-            WlArgument arg = WlArgument.FromString(null);
-            WaylandNative.wl_proxy_marshal_array_flags(Handle, opcode, null, Version, 0, &arg);
-            return;
-        }
-        MarshalString(opcode, value);
-    }
-
     /// <summary>
     /// Sends a request that creates a new child proxy (e.g. <c>wl_compositor.create_surface</c>, <c>wl_registry.bind</c>).
     /// The caller includes a <see cref="WlArgument.FromNewId"/> slot at the <c>n</c> position in <paramref name="args"/>

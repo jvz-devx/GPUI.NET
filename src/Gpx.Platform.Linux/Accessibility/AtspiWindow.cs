@@ -333,9 +333,6 @@ internal sealed partial class AtspiWindow : IDisposable
     // ---- text of the focused field ----------------------------------------------------------------------------------------------
     internal sealed record TextSnapshot(string NodeId, AtspiText Text, int Caret, int SelStart, int SelEnd, bool Secure);
 
-    /// <summary>Snapshot of the focused text input (text, caret, selection in characters), refreshed after each frame.</summary>
-    internal TextSnapshot? FocusedText => _text;
-
     void RefreshText()
     {
         var s = _s;

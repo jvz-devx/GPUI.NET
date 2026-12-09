@@ -64,9 +64,6 @@ internal unsafe struct WlArgument
     public static WlArgument FromNewId(uint id = 0) => new() { N = id };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static WlArgument FromArray(WlArray* array) => new() { A = array };
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static WlArgument FromFd(int fd) => new() { H = fd };
 }
 
@@ -83,9 +80,6 @@ internal static class WlFixed
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FromDouble(double value) => (int)Math.Round(value * Scale, MidpointRounding.ToEven);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int FromSingle(float value) => FromDouble(value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ToInt(int f) => f / 256;

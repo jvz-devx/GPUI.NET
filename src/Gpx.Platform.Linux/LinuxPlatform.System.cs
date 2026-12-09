@@ -64,8 +64,6 @@ public sealed partial class LinuxPlatform
     /// <summary>Connects to the system bus (tests hand in a fake bus). Handlers must not be posted to the UI thread.</summary>
     internal Func<DBusConnection> SystemBusFactory { get; set; } =
         () => DBusConnection.Connect(PowerProfiles.SystemBusAddress(), post: null, timeout: TimeSpan.FromSeconds(2));
-    /// <summary>The background start of the power-profiles monitor (null until the first OnPowerModeChange).</summary>
-    internal Task? PowerMonitorStart => _powerStart;
     /// <summary>Where <see cref="IPlatform.PowerMode"/> comes from, for logs.</summary>
     internal string PowerModeSource => _powerMonitor?.ToString() ?? _powerStatus;
     string _powerStatus = "not watched (no OnPowerModeChange registered)";

@@ -161,13 +161,6 @@ internal sealed unsafe class WaylandConnection : IDisposable
         return WaylandNative.wl_display_flush(_display);
     }
 
-    /// <summary>Dispatches already-read pending events without blocking.</summary>
-    public int DispatchPending()
-    {
-        EnsureOpen();
-        return WaylandNative.wl_display_dispatch_pending(_display);
-    }
-
     /// <summary>Blocks until the compositor processes all previously sent requests.</summary>
     public int Roundtrip()
     {

@@ -24,9 +24,6 @@ internal readonly unsafe ref struct WlEventArgs
     public uint UInt(int index) => _args[index].U;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int FixedRaw(int index) => _args[index].F;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public double Fixed(int index) => WlFixed.ToDouble(_args[index].F);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

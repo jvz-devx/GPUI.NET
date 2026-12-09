@@ -44,7 +44,6 @@ internal sealed unsafe class WaylandSeat : IDisposable
     internal string? KeyboardLayout => _keys.Layout;
     internal bool CapsLock => _keys.CapsLock;
     internal Modifiers Modifiers => _keys.Modifiers;
-    internal Point PointerPosition => _position;
     internal nint PointerFocus => _pointerFocus;
     internal WaylandClipboard? Clipboard { get; private set; }
     internal WaylandClipboard? Primary { get; private set; }

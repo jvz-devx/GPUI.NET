@@ -71,7 +71,6 @@ internal static unsafe partial class X
     [LibraryImport(Lib)] public static partial int XDefaultDepth(nint display, int screen);
     [LibraryImport(Lib)] public static partial int XDisplayWidth(nint display, int screen);
     [LibraryImport(Lib)] public static partial int XDisplayHeight(nint display, int screen);
-    [LibraryImport(Lib)] public static partial byte* XDisplayString(nint display);
     [LibraryImport(Lib)] public static partial byte* XServerVendor(nint display);
     [LibraryImport(Lib)] public static partial int XVendorRelease(nint display);
     [LibraryImport(Lib)] public static partial nint XCreateWindow(nint display, nint parent, int x, int y, uint width, uint height, uint borderWidth,
@@ -79,7 +78,6 @@ internal static unsafe partial class X
     [LibraryImport(Lib)] public static partial int XDestroyWindow(nint display, nint window);
     [LibraryImport(Lib)] public static partial int XMapWindow(nint display, nint window);
     [LibraryImport(Lib)] public static partial int XMapRaised(nint display, nint window);
-    [LibraryImport(Lib)] public static partial int XUnmapWindow(nint display, nint window);
     [LibraryImport(Lib)] public static partial int XStoreName(nint display, nint window, byte* name);
     [LibraryImport(Lib)] public static partial int XSelectInput(nint display, nint window, nint mask);
     [LibraryImport(Lib)] public static partial nint XInternAtom(nint display, byte* name, int onlyIfExists);
@@ -92,7 +90,6 @@ internal static unsafe partial class X
     [LibraryImport(Lib)] public static partial int XSync(nint display, int discard);
     [LibraryImport(Lib)] public static partial int XResizeWindow(nint display, nint window, uint width, uint height);
     [LibraryImport(Lib)] public static partial int XMoveWindow(nint display, nint window, int x, int y);
-    [LibraryImport(Lib)] public static partial int XRaiseWindow(nint display, nint window);
     [LibraryImport(Lib)] public static partial int XIconifyWindow(nint display, nint window, int screen);
     [LibraryImport(Lib)] public static partial int XSetInputFocus(nint display, nint window, int revertTo, nint time);
     [LibraryImport(Lib)] public static partial int XGetWindowAttributes(nint display, nint window, void* attrs);
@@ -123,7 +120,6 @@ internal static unsafe partial class X
     [LibraryImport(Lib)] public static partial int XLookupString(void* keyEvent, byte* buffer, int bytes, nuint* keysym, void* status);
     [LibraryImport(Lib)] public static partial nuint XkbKeycodeToKeysym(nint display, byte keycode, int group, int level);
     [LibraryImport(Lib)] public static partial int XkbSetDetectableAutoRepeat(nint display, int detectable, int* supported);
-    [LibraryImport(Lib)] public static partial int XWarpPointer(nint display, nint src, nint dst, int srcX, int srcY, uint srcW, uint srcH, int dstX, int dstY);
     // Extensions / generic events (XInput2, XDND, RandR, EWMH)
     public const int GenericEvent = 35;
     public const long SubstructureNotifyMask = 1L << 19, SubstructureRedirectMask = 1L << 20;
@@ -166,7 +162,6 @@ internal static unsafe partial class Xkb
         ushort* majorOut, ushort* minorOut, byte* baseEvent, byte* baseError);
     [LibraryImport(LibX11)] public static partial int xkb_x11_get_core_keyboard_device_id(nint conn);
     [LibraryImport(LibX11)] public static partial nint xkb_x11_keymap_new_from_device(nint ctx, nint conn, int deviceId, int flags);
-    [LibraryImport(LibX11)] public static partial nint xkb_x11_state_new_from_device(nint keymap, nint conn, int deviceId);
 }
 
 [SupportedOSPlatform("linux")]
@@ -182,8 +177,6 @@ internal static unsafe partial class Fc
     [LibraryImport(Lib)] public static partial void FcPatternDestroy(nint p);
     [LibraryImport(Lib)] public static partial int FcPatternAddString(nint p, byte* obj, byte* s);
     [LibraryImport(Lib)] public static partial int FcPatternAddInteger(nint p, byte* obj, int i);
-    [LibraryImport(Lib)] public static partial int FcPatternAddDouble(nint p, byte* obj, double d);
-    [LibraryImport(Lib)] public static partial int FcPatternAddBool(nint p, byte* obj, int b);
     [LibraryImport(Lib)] public static partial int FcPatternAddCharSet(nint p, byte* obj, nint cs);
     [LibraryImport(Lib)] public static partial int FcPatternGetString(nint p, byte* obj, int n, byte** s);
     [LibraryImport(Lib)] public static partial int FcPatternGetInteger(nint p, byte* obj, int n, int* i);
@@ -224,12 +217,10 @@ internal static unsafe partial class FT
     [LibraryImport(Lib)] public static partial int FT_Done_FreeType(nint library);
     [LibraryImport(Lib)] public static partial void FT_Library_Version(nint library, int* major, int* minor, int* patch);
     [LibraryImport(Lib)] public static partial int FT_New_Face(nint library, byte* path, nint faceIndex, nint* face);
-    [LibraryImport(Lib)] public static partial int FT_New_Memory_Face(nint library, byte* data, nint size, nint faceIndex, nint* face);
     [LibraryImport(Lib)] public static partial int FT_Done_Face(nint face);
     [LibraryImport(Lib)] public static partial uint FT_Get_Char_Index(nint face, nuint charcode);
     [LibraryImport(Lib)] public static partial int FT_Get_Advance(nint face, uint glyph, int loadFlags, nint* advance);
     [LibraryImport(Lib)] public static partial int FT_Set_Char_Size(nint face, nint w, nint h, uint hres, uint vres);
-    [LibraryImport(Lib)] public static partial int FT_Set_Pixel_Sizes(nint face, uint w, uint h);
     [LibraryImport(Lib)] public static partial int FT_Select_Size(nint face, int strikeIndex);
     [LibraryImport(Lib)] public static partial void FT_Set_Transform(nint face, FT_Matrix* matrix, FT_Vector* delta);
     [LibraryImport(Lib)] public static partial int FT_Load_Glyph(nint face, uint glyph, int loadFlags);
@@ -271,7 +262,6 @@ internal static unsafe partial class XRandR
     [LibraryImport(Lib)] public static partial void XRRFreeOutputInfo(byte* info);
     [LibraryImport(Lib)] public static partial byte* XRRGetCrtcInfo(nint display, byte* resources, nint crtc);
     [LibraryImport(Lib)] public static partial void XRRFreeCrtcInfo(byte* info);
-    [LibraryImport(Lib)] public static partial nint XRRGetOutputPrimary(nint display, nint window);
     // RandR change notifications (RRScreenChangeNotify / RRNotify) for IPlatform.OnDisplaysChange.
     [LibraryImport(Lib)] public static partial void XRRSelectInput(nint display, nint window, int mask);
     [LibraryImport(Lib)] public static partial int XRRUpdateConfiguration(void* ev);

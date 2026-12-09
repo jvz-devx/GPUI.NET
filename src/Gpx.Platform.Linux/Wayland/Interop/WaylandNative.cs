@@ -27,7 +27,6 @@ internal static unsafe class WaylandNative
     static delegate* unmanaged[Cdecl]<int, nint> s_wl_display_connect_to_fd;
     static delegate* unmanaged[Cdecl]<nint, void> s_wl_display_disconnect;
     static delegate* unmanaged[Cdecl]<nint, int> s_wl_display_get_fd;
-    static delegate* unmanaged[Cdecl]<nint, int> s_wl_display_dispatch;
     static delegate* unmanaged[Cdecl]<nint, int> s_wl_display_dispatch_pending;
     static delegate* unmanaged[Cdecl]<nint, int> s_wl_display_prepare_read;
     static delegate* unmanaged[Cdecl]<nint, int> s_wl_display_read_events;
@@ -39,7 +38,6 @@ internal static unsafe class WaylandNative
     static delegate* unmanaged[Cdecl]<nint, uint, WlInterface*, uint, uint, WlArgument*, nint> s_wl_proxy_marshal_array_flags;
     static delegate* unmanaged[Cdecl]<nint, delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int>, nint, nint, int> s_wl_proxy_add_dispatcher;
     static delegate* unmanaged[Cdecl]<nint, void> s_wl_proxy_destroy;
-    static delegate* unmanaged[Cdecl]<nint, uint> s_wl_proxy_get_version;
     static delegate* unmanaged[Cdecl]<nint, uint> s_wl_proxy_get_id;
     static delegate* unmanaged[Cdecl]<nint, nint, void> s_wl_proxy_set_user_data;
     static delegate* unmanaged[Cdecl]<nint, nint> s_wl_proxy_get_user_data;
@@ -99,7 +97,6 @@ internal static unsafe class WaylandNative
                 s_wl_display_connect_to_fd = (delegate* unmanaged[Cdecl]<int, nint>)NativeLibrary.GetExport(lib, "wl_display_connect_to_fd");
                 s_wl_display_disconnect = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_display_disconnect");
                 s_wl_display_get_fd = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_get_fd");
-                s_wl_display_dispatch = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_dispatch");
                 s_wl_display_dispatch_pending = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_dispatch_pending");
                 s_wl_display_prepare_read = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_prepare_read");
                 s_wl_display_read_events = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_read_events");
@@ -111,7 +108,6 @@ internal static unsafe class WaylandNative
                 s_wl_proxy_marshal_array_flags = (delegate* unmanaged[Cdecl]<nint, uint, WlInterface*, uint, uint, WlArgument*, nint>)NativeLibrary.GetExport(lib, "wl_proxy_marshal_array_flags");
                 s_wl_proxy_add_dispatcher = (delegate* unmanaged[Cdecl]<nint, delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int>, nint, nint, int>)NativeLibrary.GetExport(lib, "wl_proxy_add_dispatcher");
                 s_wl_proxy_destroy = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_destroy");
-                s_wl_proxy_get_version = (delegate* unmanaged[Cdecl]<nint, uint>)NativeLibrary.GetExport(lib, "wl_proxy_get_version");
                 s_wl_proxy_get_id = (delegate* unmanaged[Cdecl]<nint, uint>)NativeLibrary.GetExport(lib, "wl_proxy_get_id");
                 s_wl_proxy_set_user_data = (delegate* unmanaged[Cdecl]<nint, nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_set_user_data");
                 s_wl_proxy_get_user_data = (delegate* unmanaged[Cdecl]<nint, nint>)NativeLibrary.GetExport(lib, "wl_proxy_get_user_data");
@@ -299,13 +295,6 @@ internal static unsafe class WaylandNative
     }
 
     [SupportedOSPlatform("linux")]
-    public static int wl_display_dispatch(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_dispatch(display);
-    }
-
-    [SupportedOSPlatform("linux")]
     public static int wl_display_dispatch_pending(nint display)
     {
         ThrowIfClientUnavailable();
@@ -384,13 +373,6 @@ internal static unsafe class WaylandNative
     {
         ThrowIfClientUnavailable();
         s_wl_proxy_destroy(proxy);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static uint wl_proxy_get_version(nint proxy)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_proxy_get_version(proxy);
     }
 
     [SupportedOSPlatform("linux")]
