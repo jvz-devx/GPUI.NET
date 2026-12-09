@@ -473,6 +473,14 @@ text line culling/glyphs offset far from the baseline paint like every line
 text line culling/lines partly inside a fractional clip paint like every line
 text line culling/scrolled lines paint like every line at every offset
 text line culling/wrapped paragraphs paint like every line
+text run paint/a deferred child resolves the text style around it
+text run paint/a long line scrolled sideways paints like every glyph
+text run paint/a refinement changed between pushes resolves to its new fields
+text run paint/a shaped line painted across a narrow clip paints like every glyph
+text run paint/glyph colors follow the decoration runs across empty runs and past the last run
+text run paint/nested text styles resolve like refining every level
+text run paint/text follows a color change across full and paint-only frames
+text run paint/the min content width of a line is computed once and matches the wrapper
 text shaping cache: full frame reuses shaped text after three paint-only frames
 text shaping cache: paint-only frames do not reshape after layout reuse or notify
 text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes

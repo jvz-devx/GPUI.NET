@@ -214,8 +214,7 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
         {
             int nl = _text.IndexOf('\n', start);
             string para = nl < 0 && start == 0 ? _text : _text[start..(nl < 0 ? _text.Length : nl)];
-            var line = ts.ShapeLine(para, fontSize, PlainRuns(style, para.Length));
-            m = MathF.Max(m, LineWrapper.MinContentWidth(para, line));
+            m = MathF.Max(m, ts.ShapeLine(para, fontSize, PlainRuns(style, para.Length)).MinContentWidth());
             if (nl < 0) return m;
             start = nl + 1;
         }

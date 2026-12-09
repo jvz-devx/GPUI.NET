@@ -40,7 +40,7 @@ public sealed partial class Window
     ElementPath? _elementPath;
     readonly List<Point> _offsetStack = new();
     readonly List<Bounds> _maskStack = new();
-    readonly List<TextStyleRefinement> _textStyleStack = new();
+    readonly TextStyleStack _textStyleStack = new();
     readonly List<float> _opacityStack = new();
     readonly List<EntityId> _viewStack = new();
     Dictionary<(GlobalElementId, Type), object?> _renderedState = new(), _nextState = new();
@@ -911,8 +911,85 @@ public sealed partial class Window
     internal FrameStackScope<Bounds> PushContentMaskScope(Bounds? mask) =>
         mask is { } clip ? PushFrameStack(_maskStack, ContentMask.Intersect(clip)) : default;
 
-    internal FrameStackScope<TextStyleRefinement> PushTextStyleScope(TextStyleRefinement? style) =>
-        style is not null && !style.IsEmpty ? PushFrameStack(_textStyleStack, style) : default;
+    internal TextStyleScope PushTextStyleScope(TextStyleRefinement? style)
+    {
+        if (style is null || style.IsEmpty) return default;
+        _textStyleStack.Push(style);
+        return new(_textStyleStack);
+    }
+
+    internal readonly ref struct TextStyleScope(TextStyleStack? stack)
+    {
+#if DEBUG
+        readonly int _pushedCount = stack?.Count ?? 0;
+#endif
+
+        public void Dispose()
+        {
+            if (stack is not null)
+            {
+#if DEBUG
+                System.Diagnostics.Debug.Assert(stack.Count == _pushedCount);
+#endif
+                stack.Pop();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The text style refinements of the elements being laid out, prepainted or painted, and the style each depth resolves to.
+    /// TextStyle() resolves the depths not resolved since a push at or below them, Clear or AddRange (deferred draws restore their
+    /// captured stack), so a lookup in an unchanged stack refines nothing. A refinement is read when its depth is resolved.
+    /// </summary>
+    internal sealed class TextStyleStack
+    {
+        TextStyleRefinement?[] _items = new TextStyleRefinement?[8];
+        // _resolved[d] is _resolved[0] (the base style) refined by _items[0..d), for d <= _valid.
+        TextStyle?[] _resolved = new TextStyle?[9];
+        int _count, _valid;
+
+        internal int Count => _count;
+
+        internal void Push(TextStyleRefinement style)
+        {
+            if (_count == _items.Length)
+            {
+                Array.Resize(ref _items, 2 * _count);
+                Array.Resize(ref _resolved, 2 * _count + 1);
+            }
+            _items[_count] = style;
+            _valid = Math.Min(_valid, _count);
+            _count++;
+        }
+
+        internal void Pop() => _items[--_count] = null;
+
+        internal void Clear()
+        {
+            Array.Clear(_items, 0, _count);
+            _count = 0;
+            _valid = 0;
+        }
+
+        internal void AddRange(TextStyleRefinement[] styles)
+        {
+            foreach (var style in styles) Push(style);
+        }
+
+        internal TextStyleRefinement[] ToArray() => _items.AsSpan(0, _count).ToArray()!;
+
+        internal TextStyle Resolve(TextStyle baseStyle)
+        {
+            if (!ReferenceEquals(_resolved[0], baseStyle))
+            {
+                _resolved[0] = baseStyle;
+                _valid = 0;
+            }
+            for (int depth = _valid; depth < _count; depth++) _resolved[depth + 1] = _resolved[depth]!.Refine(_items[depth]!);
+            _valid = Math.Max(_valid, _count);
+            return _resolved[_count]!;
+        }
+    }
 
     internal FrameStackScope<float> PushElementOpacityScope(float? opacity) =>
         opacity is { } alpha ? PushFrameStack(_opacityStack, ElementOpacity * Math.Clamp(alpha, 0, 1)) : default;
@@ -943,9 +1020,7 @@ public sealed partial class Window
     public TextStyle TextStyle()
     {
         _core.CheckThread("Window.TextStyle");
-        var s = _baseTextStyle ??= new TextStyle();
-        foreach (var r in _textStyleStack) s = s.Refine(r);
-        return s;
+        return _textStyleStack.Resolve(_baseTextStyle ??= new TextStyle());
     }
     /// <summary>Pushes a text style refinement for descendants while f runs.</summary>
     public void WithTextStyle(TextStyleRefinement? style, Action f)
@@ -1107,11 +1182,7 @@ public sealed partial class Window
     public const int SubpixelVariants = 4;
 
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
-    public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color) =>
-        PaintGlyph(origin, font, glyph, fontSize, color, out _, out _);
-
-    /// <summary>PaintGlyph that also gives the device-pixel top and bottom of the glyph's raster (top == bottom when it has none).</summary>
-    internal void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color, out float top, out float bottom)
+    public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
     {
         _core.CheckThread("Window.PaintGlyph");
         var o = origin * _scale;
@@ -1119,10 +1190,7 @@ public sealed partial class Window
         byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
         var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, _scale, false);
         var (rb, build) = _core.TextSystem.Raster(p);
-        top = bottom = 0;
         if (rb.Width <= 0 || rb.Height <= 0) return;
-        top = fy + rb.Y;
-        bottom = top + rb.Height;
         var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
@@ -1135,20 +1203,14 @@ public sealed partial class Window
     }
 
     /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
-    public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize) => PaintEmoji(origin, font, glyph, fontSize, out _, out _);
-
-    /// <summary>PaintEmoji that also gives the device-pixel top and bottom of the glyph's raster (top == bottom when it has none).</summary>
-    internal void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize, out float top, out float bottom)
+    public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
     {
         _core.CheckThread("Window.PaintEmoji");
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
         var (rb, build) = _core.TextSystem.Raster(p);
-        top = bottom = 0;
         if (rb.Width <= 0 || rb.Height <= 0) return;
-        top = fy + rb.Y;
-        bottom = top + rb.Height;
         var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite
@@ -1156,6 +1218,72 @@ public sealed partial class Window
             Bounds = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height),
             ContentMask = DeviceMask,
             Opacity = ElementOpacity,
+            Tile = t,
+        });
+    }
+
+    /// <summary>What PaintGlyph and PaintEmoji read from the window, read once for the glyphs of one text line segment.</summary>
+    internal readonly struct GlyphRun(TextSystem text, IPlatformAtlas atlas, Bounds mask, float opacity, float scale)
+    {
+        internal readonly TextSystem Text = text;
+        internal readonly IPlatformAtlas Atlas = atlas;
+        /// <summary>The content mask in device pixels.</summary>
+        internal readonly Bounds Mask = mask;
+        internal readonly float Opacity = opacity;
+        internal readonly float Scale = scale;
+    }
+
+    /// <summary>Starts painting the glyphs of a text line segment (one thread check for all of them).</summary>
+    internal GlyphRun BeginGlyphRun()
+    {
+        _core.CheckThread("Window.PaintGlyph");
+        return new(_core.TextSystem, PlatformWindow.SpriteAtlas, DeviceMask, ElementOpacity, _scale);
+    }
+
+    /// <summary>
+    /// PaintGlyph with the window state of run. A sprite the scene would drop (outside the mask) skips the atlas lookup.
+    /// raster is the glyph's raster in device pixels (empty when it has none), whether or not it was inserted.
+    /// </summary>
+    internal void PaintGlyph(in GlyphRun run, Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color, out Bounds raster)
+    {
+        var o = origin * run.Scale;
+        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
+        byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
+        var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, run.Scale, false);
+        var (rb, build) = run.Text.Raster(p);
+        raster = default;
+        if (rb.Width <= 0 || rb.Height <= 0) return;
+        raster = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height);
+        if (!raster.Intersects(run.Mask)) return;
+        var tile = run.Atlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), build);
+        if (tile is not { } t) return;
+        _scene.Insert(new MonochromeSprite
+        {
+            Bounds = raster,
+            ContentMask = run.Mask,
+            Color = run.Opacity >= 1 ? color : color with { A = color.A * run.Opacity },
+            Tile = t,
+        });
+    }
+
+    /// <summary>PaintEmoji with the window state of run; see the PaintGlyph overload with a run.</summary>
+    internal void PaintEmoji(in GlyphRun run, Point origin, FontId font, GlyphId glyph, float fontSize, out Bounds raster)
+    {
+        var o = origin * run.Scale;
+        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
+        var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, run.Scale, true);
+        var (rb, build) = run.Text.Raster(p);
+        raster = default;
+        if (rb.Width <= 0 || rb.Height <= 0) return;
+        raster = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height);
+        if (!raster.Intersects(run.Mask)) return;
+        var tile = run.Atlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), build);
+        if (tile is not { } t) return;
+        _scene.Insert(new PolychromeSprite
+        {
+            Bounds = raster,
+            ContentMask = run.Mask,
+            Opacity = run.Opacity,
             Tile = t,
         });
     }
