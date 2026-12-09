@@ -630,9 +630,10 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
 
 /// <summary>
 /// The line a <see cref="TextInput"/> paints and hit-tests: one <see cref="ShapedLine"/>, or a long line shaped as chunks that
-/// <see cref="TextInputShaper"/> has proven to reproduce the whole line's glyphs and positions bit for bit. Caret x, hit testing and the
-/// painted primitives equal those of the whole <see cref="ShapedLine"/>. When glyph x never decreases in logical order (always for
-/// chunks), painting skips glyphs whose origin lies far outside the content mask; the scene would cull them anyway.
+/// <see cref="TextInputShaper"/> has checked against the whole line's glyphs and positions, bit for bit, around every cut. Caret x, hit
+/// testing and the painted primitives equal those of the whole <see cref="ShapedLine"/>. When glyph x never decreases in logical order
+/// (always for chunks), painting skips glyphs whose origin lies further outside the content mask than the line's widest advance plus
+/// 6 em + 8 px; the scene would cull them anyway.
 /// </summary>
 internal sealed class TextInputLine
 {
@@ -641,10 +642,12 @@ internal sealed class TextInputLine
     readonly float[] _xs;             // x of each chunk's origin within the whole line (exact)
     readonly DecorationRun[] _decorations;
     readonly bool _chunked, _monotone;
+    readonly float _reach;            // widest glyph advance (x to the next glyph, or to the width for the last), at least 0
 
-    TextInputLine(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, bool chunked, bool monotone, int length, float width)
+    TextInputLine(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, bool chunked, bool monotone, float reach, int length,
+        float width)
     {
-        _lines = lines; _starts = starts; _xs = xs; _decorations = decorations; _chunked = chunked; _monotone = monotone;
+        _lines = lines; _starts = starts; _xs = xs; _decorations = decorations; _chunked = chunked; _monotone = monotone; _reach = reach;
         Length = length; Width = width;
     }
 
@@ -652,12 +655,19 @@ internal sealed class TextInputLine
     {
         var glyphs = line.Glyphs;
         bool monotone = true;
-        for (int i = 1; i < glyphs.Length && monotone; i++) monotone = glyphs[i].X >= glyphs[i - 1].X;
-        return new([line], [0], [0], line.Decorations, false, monotone, line.Length, line.Width);
+        float reach = glyphs.Length > 0 ? line.Width - glyphs[^1].X : 0;
+        for (int i = 1; i < glyphs.Length && monotone; i++)
+        {
+            monotone = glyphs[i].X >= glyphs[i - 1].X;
+            reach = MathF.Max(reach, glyphs[i].X - glyphs[i - 1].X);
+        }
+        return new([line], [0], [0], line.Decorations, false, monotone, MathF.Max(0, reach), line.Length, line.Width);
     }
 
-    internal static TextInputLine Chunked(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, int length, float width)
-        => new(lines, starts, xs, decorations, true, true, length, width);
+    /// <summary>A line of chunks; <paramref name="reach"/> is the widest glyph advance over all chunks.</summary>
+    internal static TextInputLine Chunked(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, float reach, int length,
+        float width)
+        => new(lines, starts, xs, decorations, true, true, reach, length, width);
 
     public int Length { get; }
     public float Width { get; }
@@ -731,9 +741,11 @@ internal sealed class TextInputLine
                 window.PaintStrikethrough(new Point(x0, baseline - ascent * 0.35f), x1 - x0, st, d.Color);
         }
 
-        // A glyph's ink stays within a few ems of its origin, so origins further than CullMargin outside the mask paint nothing.
+        // A glyph's ink spans about its advance and overhangs it by at most a few ems, so a glyph whose origin lies further outside the mask
+        // than the widest advance plus 6 em + 8 px paints nothing. Wide glyphs need the advance term: U+FDFD is 9.75 em wide in Noto Sans
+        // Arabic and 12.2 em in Noto Naskh Arabic.
         var mask = window.ContentMask;
-        float margin = 6 * fontSize + 8, lo = mask.Left - margin, hi = mask.Right + margin;
+        float margin = 6 * fontSize + 8 + _reach, lo = mask.Left - margin, hi = mask.Right + margin;
         var decorations = _decorations;
         int run = 0, runStart = 0;
         for (int c = 0; c < _lines.Length; c++)
@@ -769,10 +781,11 @@ internal sealed class TextInputLine
 /// <summary>
 /// Shapes a <see cref="TextInput"/>'s line. Long printable-ASCII text in one font is shaped as chunks of about
 /// <see cref="ChunkTarget"/> UTF-16 units cut after spaces, so an edit reshapes only the chunks it touches and the rest come from the
-/// text system's line cache. A chunked line is used only when it provably equals the whole line:
+/// text system's line cache. A chunked line is used only when these checks pass:
 /// <list type="bullet">
-/// <item>every cut is checked by shaping the text around it whole and in two halves (<see cref="SeamReach"/> units each side, a cut that
-/// changes any glyph, offset or width is dropped by merging its chunks); ASCII shaping does not reach further than that;</item>
+/// <item>every cut is verified by shaping <see cref="SeamReach"/> units each side of it whole and in two halves (a cut that changes any
+/// glyph, offset or width is dropped by merging its chunks). This equals the whole line only while no shaping rule of the font looks
+/// further than that across a cut, which the check cannot see;</item>
 /// <item>every chunk contains a letter (the same script guess as the whole line), starts at x 0 and keeps x non-decreasing;</item>
 /// <item>every x and width is a multiple of 2^-m (m ≤ <see cref="MaxBits"/>) and the line is narrower than 2^(24-m), so adding chunk
 /// offsets is exact and gives the whole line's float positions bit for bit;</item>
@@ -797,6 +810,7 @@ internal sealed class TextInputShaper
         public TextRun[]? Runs;
         public ShapedLine? Line;
         public int Bits;
+        public float Reach;
     }
 
     List<Chunk> _chunks = [], _spare = [];
@@ -820,7 +834,9 @@ internal sealed class TextInputShaper
     /// <summary>The line of text with runs, as <see cref="TextSystem.ShapeLine"/> would shape it.</summary>
     internal TextInputLine Shape(TextSystem ts, string text, float fontSize, List<TextRun> runs)
     {
-        if (Eligible(text, fontSize, runs) is { } font && ShapeChunked(ts, text, fontSize, font, runs) is { } line) return line;
+        // Text that cannot be chunked drops the chunks of earlier text at once instead of holding them until the field goes away.
+        if (Eligible(text, fontSize, runs) is not { } font) Reset();
+        else if (ShapeChunked(ts, text, fontSize, font, runs) is { } line) return line;
         var whole = ts.ShapeLine(text, fontSize, runs);
         if (!ReferenceEquals(whole, _wholeSource)) { _wholeSource = whole; _whole = TextInputLine.Whole(whole); }
         return _whole!;
@@ -888,7 +904,7 @@ internal sealed class TextInputShaper
             var ch = _chunks[i];
             if (ch.Runs is null || runsChanged && !SliceEquals(_runs, ch.Start, ch.End, ch.Runs)) ch.Runs = SliceRuns(_runs, ch.Start, ch.End);
             var line = ts.ShapeLine(ch.Text, fontSize, ch.Runs);
-            if (!ReferenceEquals(line, ch.Line)) { ch.Line = line; ch.Bits = Check(line); changed = true; }
+            if (!ReferenceEquals(line, ch.Line)) { ch.Line = line; ch.Bits = Check(line, out ch.Reach); changed = true; }
             if (ch.Bits == NotDyadic) return Reject(font, fontSize);
             if (ch.Bits == Unusable) return null;
             bits = Math.Max(bits, ch.Bits);
@@ -902,12 +918,13 @@ internal sealed class TextInputShaper
         var lines = new ShapedLine[_chunks.Count];
         var starts = new int[_chunks.Count];
         var xs = new float[_chunks.Count];
-        float x = 0;
+        float x = 0, reach = 0;
         for (int i = 0; i < _chunks.Count; i++)
         {
             var line = _chunks[i].Line!;
             if (!(line.Width < chunkLimit)) return null;
             lines[i] = line; starts[i] = _chunks[i].Start; xs[i] = x;
+            reach = MathF.Max(reach, _chunks[i].Reach);
             x += line.Width;
             if (!(x < totalLimit))
             {
@@ -922,7 +939,7 @@ internal sealed class TextInputShaper
             var r = _runs[i];
             decorations[i] = new DecorationRun(r.Length, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough);
         }
-        _line = TextInputLine.Chunked(lines, starts, xs, decorations, text.Length, x);
+        _line = TextInputLine.Chunked(lines, starts, xs, decorations, reach, text.Length, x);
         return _line;
     }
 
@@ -973,18 +990,22 @@ internal sealed class TextInputShaper
         return [.. res];
     }
 
-    // Structure every chunk needs, and the binary digits its positions use: Unusable, NotDyadic, or m.
-    static int Check(ShapedLine line)
+    // Structure every chunk needs, and the binary digits its positions use: Unusable, NotDyadic, or m. Also the chunk's widest advance (x to
+    // the next glyph, or to the width for the last glyph), which a usable chunk's non-decreasing x keeps at 0 or more.
+    static int Check(ShapedLine line, out float reach)
     {
         var glyphs = line.Glyphs;
+        reach = 0;
         if (glyphs.Length == 0 || glyphs[0].Index != 0 || glyphs[0].X != 0) return Unusable;
         float width = line.Width;
         int bits = Bits(width);
+        reach = width - glyphs[^1].X;
         for (int i = 0; i < glyphs.Length && bits != NotDyadic; i++)
         {
             var g = glyphs[i];
             if (!(g.X <= width) || (uint)g.Index >= (uint)line.Length) return Unusable;
             if (i > 0 && (g.X < glyphs[i - 1].X || g.X == glyphs[i - 1].X && g.Index == glyphs[i - 1].Index)) return Unusable;
+            if (i > 0) reach = MathF.Max(reach, g.X - glyphs[i - 1].X);
             int b = Bits(g.X);
             bits = b == NotDyadic ? NotDyadic : Math.Max(bits, b);
         }
@@ -1096,7 +1117,7 @@ internal sealed class TextInputShaper
     bool ShapesAlike(TextSystem ts, string text, float fontSize, Font font, int w0, int cut, int w1)
     {
         var whole = ts.ShapeLine(text.Substring(w0, w1 - w0), fontSize, [new TextRun(w1 - w0, font, Rgba.Black)]);
-        if (Check(whole) == NotDyadic) { _sawNotDyadic = true; return false; }
+        if (Check(whole, out _) == NotDyadic) { _sawNotDyadic = true; return false; }
         var left = ts.ShapeLine(text.Substring(w0, cut - w0), fontSize, [new TextRun(cut - w0, font, Rgba.Black)]);
         var right = ts.ShapeLine(text.Substring(cut, w1 - cut), fontSize, [new TextRun(w1 - cut, font, Rgba.Black)]);
         if (!whole.Ascent.Equals(left.Ascent) || !whole.Ascent.Equals(right.Ascent) || !whole.Descent.Equals(left.Descent) ||

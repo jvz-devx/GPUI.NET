@@ -14,7 +14,8 @@ namespace Gpx.Linux.Tests;
 /// chunks (kept only when they reproduce the whole line's float positions exactly) and paints only glyphs near its viewport. Every frame
 /// is compared with an oracle that shapes the whole display line and paints it the way the field did before: scroll, scene, caret x of
 /// every index and hit testing. Sizes cover chunked shaping (16 px), a line too wide for exact chunk offsets (14 px) and positions that
-/// are not dyadic (13 px), with HarfBuzz and the simple engine.
+/// are not dyadic (13 px), with HarfBuzz and the simple engine. A glyph wider than the paint skip's em margin (U+FDFD) needs an Arabic
+/// host font and skips without one.
 /// </summary>
 static class TextInputShapingTests
 {
@@ -70,6 +71,44 @@ static class TextInputShapingTests
             for (int i = 0; i < 7; i++) rig.Do($"backspace {i}", () => rig.Key("backspace"));
             rig.Check("ASCII again", full: true);
         });
+        t.Test("a glyph wider than 6 em (U+FDFD) paints while part of it shows in a 384 px field", () =>
+        {
+            // Painting skips glyphs whose origin lies far outside the field. U+FDFD is 9.75 em wide in Noto Sans Arabic and 12.2 em in Noto
+            // Naskh Arabic, so its origin passes 6 em + 8 px left of the field while part of it still shows. Typing at the end scrolls it
+            // out one 'x' at a time, and every frame must equal the whole-line oracle.
+            const float Size = 16, EmMargin = 6 * Size + 8;
+            const int Wide = 13;
+            using var rig = new RealLineRig("In the name: \uFDFD " + new string('x', 18), Size);
+            Assert.Equal(384f, rig.Bounds.Width, "field width");
+            var line = rig.OracleLine;
+            var wide = GlyphAt(line, Wide);
+            float step = GlyphAt(line, line.Length - 1).Advance;
+            // The glyph is past the em margin and still shows while its origin is in a range (advance - margin) wide; one typed 'x' must
+            // not step over that range.
+            if (!(wide.Advance > EmMargin + step))
+                throw new TestSkippedException($"no host font draws U+FDFD wider than 6 em + 8 px + one 'x' ({EmMargin + step} px): " +
+                    $"{RealLineRig.FamilyOf(wide.Font)} draws it {wide.Advance} px wide");
+            for (int i = 1; i < line.Glyphs.Length; i++)
+                Assert.True(line.Glyphs[i].X >= line.Glyphs[i - 1].X, $"glyph {i}: x never decreases, so the field paints through its skip");
+            rig.Do("end", () => rig.Key("end"));
+            int pastMargin = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                rig.Do($"type {i}", () => rig.Key("x"));
+                float origin = rig.Cx.Read(rig.Input).ScrollX + wide.X;
+                if (origin < -EmMargin && origin + wide.Advance > 0) pastMargin++;
+            }
+            Assert.True(pastMargin > 0, $"no frame put U+FDFD's origin more than {EmMargin} px left of the field while part of it showed");
+        });
+    }
+
+    // The glyph of a UTF-16 index: its x, its advance (x to the next glyph, or to the line's width for the last glyph) and its font.
+    static (float X, float Advance, FontId Font) GlyphAt(ShapedLine line, int index)
+    {
+        var glyphs = line.Glyphs;
+        int k = Array.FindIndex(glyphs, g => g.Index == index);
+        if (k < 0) throw new AssertionException($"no glyph for index {index}");
+        return (glyphs[k].X, (k + 1 < glyphs.Length ? glyphs[k + 1].X : line.Width) - glyphs[k].X, glyphs[k].FontId);
     }
 
     [SupportedOSPlatform("linux")]
@@ -160,6 +199,9 @@ sealed class RealLineRig : IDisposable
     }
 
     public Bounds Bounds => Cx.Read(Input).LastBounds!.Value;
+    /// <summary>The whole line the oracle shaped for the last check.</summary>
+    public ShapedLine OracleLine => _oracleLine ?? throw new AssertionException("the oracle shaped no line");
+    public static string FamilyOf(FontId font) => s_linux!.Describe(font).Family;
     public void Key(string keystrokes) => Cx.SimulateKeystrokes(keystrokes, Field);
     public void Click(Point p)
     {
