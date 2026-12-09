@@ -1,5 +1,13 @@
 # Required portable PASS ids. One exact id per line.
 SVG sources and glyph recipes stay bounded until the last window closes
+a11y incremental/AccessibilityValues covers every backing field of AccessibilityNode
+a11y incremental/a long-lived window exports exactly what a fresh window exports after every kind of change
+a11y incremental/a replayed cached view keeps the published tree and its handlers keep working
+a11y incremental/a secure field exports StringInfo.ParseCombiningCharacters' grapheme count and never its value
+a11y incremental/an unchanged frame keeps the tree, its nodes and handlers, and a changed node replaces only itself
+a11y incremental/built-in handlers follow their listeners, bounds and focus handle, and a custom Click handler still wins
+a11y incremental/paint-only and unchanged full frames allocate nothing for accessibility
+a11y incremental/switching collection off or closing the window releases nodes, keys and handlers
 align/flex-wrap: stretched items fill their line, not the container (S #15)
 align/items_baseline in a row aligns item bottoms (no text baselines, Taffy semantics); column acts as start
 align/row-reverse: default packs at the right; JustifyStart packs at the left (writing-mode start)

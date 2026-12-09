@@ -10,7 +10,8 @@ public interface IPlatformAccessibility
 {
     /// <summary>Turns tree collection on (off by default: no cost until an assistive client asks).</summary>
     bool Active { get; set; }
-    /// <summary>The tree of the last frame.</summary>
+    /// <summary>The tree of the last frame. A frame that changes nothing keeps the same instance, so a bridge that compares
+    /// references skips mirroring it again.</summary>
     AccessibilityTree Tree { get; }
     /// <summary>Raised after a frame whose tree differs from the previous one.</summary>
     event Action<AccessibilityTree>? TreeChanged;
