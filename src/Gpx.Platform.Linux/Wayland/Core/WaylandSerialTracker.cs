@@ -1,4 +1,4 @@
-// Clean-room Wayland input serial tracker (models per-kind serials and latest user-interaction serial for
+// Wayland input serial tracker (models per-kind serials and latest user-interaction serial for
 // xdg_toplevel.move/resize, xdg_popup.grab, xdg_activation_v1, wl_data_device.set_selection, and primary_selection).
 // Portable (no native calls) so it runs and is unit-tested on both macOS and Linux.
 namespace Gpx.Platform.Linux.Wayland.Core;

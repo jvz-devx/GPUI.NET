@@ -1,6 +1,6 @@
 // Action dispatch through the dispatch tree (behavior mirrors gpui/src/window.rs dispatch_action_on_node:
 // global capture → window capture (root→focused) → window bubble (focused→root, a bubble listener stops propagation
-// unless it calls cx.Propagate()) → global bubble). Clean-room implementation.
+// unless it calls cx.Propagate()) → global bubble).
 namespace Gpx;
 
 public sealed partial class Window

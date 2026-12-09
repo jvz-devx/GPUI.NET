@@ -1,8 +1,10 @@
 # Rendering on macOS
 
 How a Gpx frame becomes pixels on macOS: what runs as our own GPU commands, what runs on the CPU, and what the system compositor does.
-Clean-room: behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/platform/mac/metal_renderer.rs`, `shaders.metal`,
-`metal_atlas.rs`, `window.rs`); no upstream code or shaders are copied.
+Behaviour follows GPUI's `gpui_macos` renderer (`crates/gpui/src/platform/mac/metal_renderer.rs`, `shaders.metal`,
+`metal_atlas.rs`, `window.rs`), which was read as a reference. The Metal and WGSL shaders are written for this project; they share
+entry-point names, the published sRGB and Oklab constants and a few boilerplate lines with upstream's shaders (see
+[Security and rights](SECURITY-AND-RIGHTS.md)).
 
 ## Renderer lanes
 

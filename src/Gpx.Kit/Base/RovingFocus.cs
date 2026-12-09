@@ -1,5 +1,5 @@
 // Roving focus group: one tab stop for a group of items; arrow keys move focus between them
-// (tab lists, toolbars, radio groups, segmented controls). Clean-room; behavior follows common desktop/ARIA practice.
+// (tab lists, toolbars, radio groups, segmented controls). Behavior follows common desktop/ARIA practice.
 namespace Gpx.ComponentKit.Base;
 
 /// <summary>Which arrow keys move focus in a <see cref="RovingFocusGroup"/>.</summary>

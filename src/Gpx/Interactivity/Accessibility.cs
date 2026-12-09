@@ -2,7 +2,7 @@
 // (gpui/src/elements/div.rs StatefulInteractiveElement::role/aria_*, on_a11y_action; gpui/src/_accessibility.rs): only elements
 // with an id AND a role are reported; ids are stable across frames, so assistive technology sees the same node. Upstream uses
 // AccessKit; Gpx exports its own tree (AccessibilityTree) that the platform layer mirrors, and routes
-// actions back through Window.PerformAccessibilityAction. Clean-room implementation.
+// actions back through Window.PerformAccessibilityAction.
 namespace Gpx;
 
 /// <summary>What kind of control an accessibility node is (subset of the common AX/UIA/ARIA roles).</summary>

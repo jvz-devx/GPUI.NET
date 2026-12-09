@@ -1,5 +1,5 @@
 // Per-frame dispatch tree (behavior mirrors gpui/src/key_dispatch.rs DispatchTree: one node per painted
-// element, carrying key context, focus id, key/action/modifier listeners). Clean-room implementation.
+// element, carrying key context, focus id, key/action/modifier listeners).
 namespace Gpx;
 
 internal sealed class DispatchNode

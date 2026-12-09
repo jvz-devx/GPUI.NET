@@ -1,5 +1,5 @@
 // Small keyboard-operable controls built only on the public element API (GPUI has no built-in widgets; Zed's
-// ui crate has Button/Checkbox/Switch with similar behavior — clean-room). Each is an IRenderOnce component: the caller owns
+// ui crate has Button/Checkbox/Switch with similar behavior). Each is an IRenderOnce component: the caller owns
 // the state and passes it in every frame, like GPUI's RenderOnce components.
 namespace Gpx.Components;
 

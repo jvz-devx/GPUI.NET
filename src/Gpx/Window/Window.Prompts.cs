@@ -1,6 +1,6 @@
 // Window prompts (PARITY 3.3.4; GPUI: Window::prompt, App::set_prompt_builder, gpui/src/window/prompts.rs).
-// Clean-room: behaviour follows GPUI (native dialog first, else an in-window prompt drawn above the root; a custom builder
-// replaces both), the code and the fallback's look are Gpx's own.
+// Behaviour follows GPUI (native dialog first, else an in-window prompt drawn above the root; a custom builder
+// replaces both). The code and the fallback's look are Gpx's own.
 namespace Gpx;
 
 /// <summary>Emitted by a prompt view when the user picked an answer: the index into the answers (GPUI: PromptResponse).</summary>

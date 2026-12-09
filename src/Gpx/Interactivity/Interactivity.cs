@@ -1,6 +1,6 @@
 // Interactivity follows GPUI's behavior (gpui/src/elements/div.rs):
 // hitbox insertion, hover/active/focus/focus-visible/group style refinements, mouse/click/scroll/key/action listeners,
-// focus tracking + tab stops, key contexts, overflow scrolling with clamping. Clean-room implementation.
+// focus tracking + tab stops, key contexts, overflow scrolling with clamping.
 namespace Gpx;
 
 /// <summary>Elements that carry an <see cref="Gpx.Interactivity"/> (GPUI: InteractiveElement).</summary>

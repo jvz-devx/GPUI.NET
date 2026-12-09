@@ -1,4 +1,4 @@
-// Key bindings (GPUI: KeyBinding, gpui/src/keymap/binding.rs). Clean-room implementation.
+// Key bindings (GPUI: KeyBinding, gpui/src/keymap/binding.rs).
 namespace Gpx;
 
 /// <summary>How the typed keystrokes compare to a binding's sequence.</summary>

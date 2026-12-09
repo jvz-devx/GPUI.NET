@@ -5,7 +5,7 @@ Tests: `tests/Gpx.Kit.Tests`. Gallery: `examples/KitGallery`.
 
 Gpx.Kit is a **starter kit**. It borrows two ideas from GPUI Kit (gpui-kit.com) and shadcn/ui: a split between unstyled
 behavior (Base) and styled components, and source you own and can change. It does **not** cover all of GPUI Kit. The code is
-a clean-room C# implementation on Gpx: no CSS, React, markup or WebView, no code, styles, assets or text copied from GPUI Kit,
+a C# implementation on Gpx with no CSS, React, markup or WebView. No code, styles, assets or text were copied from GPUI Kit,
 shadcn/ui or Zed. Gpx core has no dependency on it.
 
 ## Use it

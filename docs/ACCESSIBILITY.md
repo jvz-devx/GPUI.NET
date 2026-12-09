@@ -3,7 +3,7 @@
 > Updated 2026-12-06 02:21. Every statement about what works is checked against the code/tests listed in
 > "How this was verified" at the end; anything not verified is marked as such.
 
-Gpx is an unofficial clean-room port of GPUI's programming model to .NET. Since 2026-12-06 Gpx exposes an accessibility tree
+Gpx is an unofficial port of GPUI's programming model to .NET. Since 2026-12-06 Gpx exposes an accessibility tree
 to macOS (NSAccessibility) for elements that declare a role. **It has not been tried with VoiceOver itself** (that needs a
 permission prompt this project does not request), so do not treat a Gpx app as screen-reader ready.
 This page says what exists, what is missing, and how it compares with upstream GPUI.

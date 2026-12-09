@@ -1,5 +1,5 @@
-// Single-line text field (behavior modeled on GPUI's examples/input.rs and the editor's single-line mode;
-// clean-room). Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
+// Single-line text field (behavior modeled on GPUI's examples/input.rs and the editor's single-line mode).
+// Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
 // Secure (password) mode: masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
 using System.Globalization;

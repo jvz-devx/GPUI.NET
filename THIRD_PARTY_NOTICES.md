@@ -39,9 +39,12 @@ of the color space are used; the shader code is written for this project.
 
 ## GPUI and component-kit references (reference only)
 
-GPUI (https://github.com/zed-industries/zed) was read as a reference for its public API shape and behavior. No GPUI source,
-shaders, comments, tests or assets are included. For `src/Gpx.Kit`, the documentation of GPUI Kit and shadcn/ui was read for
-component behavior and visual direction only; no source code from them is included.
+GPUI (https://github.com/zed-industries/zed, Apache-2.0) is not a dependency and none of its files are bundled. Its source at
+commit `7c643f4538453dab53a963456a0eed06f12fc8c2` was read as a reference for API shape and behavior, including its comments,
+shaders and tests; the implementation in this repository is original code. Many files name the upstream type, function or
+file they follow. [Security and rights](docs/SECURITY-AND-RIGHTS.md) records a text-similarity scan against that commit and
+what such a scan cannot detect. For `src/Gpx.Kit`, the documentation of GPUI Kit and shadcn/ui was read for component
+behavior and visual direction only; no source code from them is included.
 
 ## Optional OS runtime libraries (dynamically loaded, not bundled)
 

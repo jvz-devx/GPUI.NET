@@ -1,4 +1,4 @@
-// Focus handles (GPUI: FocusHandle / FocusId in gpui/src/window.rs). Clean-room implementation.
+// Focus handles (GPUI: FocusHandle / FocusId in gpui/src/window.rs).
 namespace Gpx;
 
 /// <summary>Identity of a focusable element.</summary>

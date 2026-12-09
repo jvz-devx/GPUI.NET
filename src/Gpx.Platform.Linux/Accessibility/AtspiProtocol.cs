@@ -1,6 +1,6 @@
 // AT-SPI2 protocol constants and the Gpx → AT-SPI mapping. Names, numbers and signatures come from the AT-SPI2 D-Bus
 // interface descriptions (at-spi2-core xml/*.xml: Accessible, Component, Action, Text, Value, Selection, Table, TableCell, Socket,
-// Application, Event) and the role/state enumerations (atspi-constants: AtspiRole, AtspiStateType). Clean-room: no code from
+// Application, Event) and the role/state enumerations (atspi-constants: AtspiRole, AtspiStateType). It uses no code from
 // at-spi2-core, at-spi2-atk or AccessKit. Pure managed code, runs on every OS (tested on macOS against a fake bus).
 using Gpx.Platform.Linux.DBus;
 

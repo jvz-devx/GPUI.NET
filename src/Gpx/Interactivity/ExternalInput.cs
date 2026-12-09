@@ -1,6 +1,5 @@
 // OS file drops, force-touch pressure and pinch (GPUI: FileDropEvent/ExternalPaths, MousePressureEvent, PinchEvent in
 // interactive.rs; translation of file drops into drags in window.rs dispatch_event; on_mouse_pressure/on_pinch in elements/div.rs).
-// Clean-room implementation.
 namespace Gpx;
 
 /// <summary>An invisible preview for a drag whose visuals are unavailable or drawn by the OS.</summary>

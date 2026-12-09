@@ -1,12 +1,12 @@
 # Native GPU UI for .NET
 
-GPUI.NET is an independent, unofficial clean-room reimplementation of the programming model of
+GPUI.NET is an independent, unofficial reimplementation of the programming model of
 [GPUI](https://www.gpui.rs/), the UI framework of the [Zed](https://github.com/zed-industries/zed) editor, in C# for
 .NET 11 with [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/). The toolkit's working name is Gpx.
 
-It is not affiliated with or endorsed by Zed Industries. No GPUI source code, shaders, comments, tests or assets are
-copied. The implementation is written from GPUI's public API shape and observable behavior; some comments name the
-upstream API or file they mirror.
+It is not affiliated with or endorsed by Zed Industries. GPUI's source (Apache-2.0) at commit 7c643f45 was read as a
+reference for API shape and behavior; the implementation is original code. Some comments name the upstream API or file
+they mirror. [Security and rights](docs/SECURITY-AND-RIGHTS.md) records the provenance scan and its limits.
 
 ## Platform status
 

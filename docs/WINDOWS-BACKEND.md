@@ -1,8 +1,8 @@
 # Windows backend (Gpx.Platform.Windows) — design, status, test lanes
 
-Unofficial clean-room port of GPUI's Windows platform behavior to C#; not affiliated with Zed Industries.
+Unofficial C# port of GPUI's Windows platform behavior; not affiliated with Zed Industries.
 Upstream reference: `zed-industries/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
-No upstream code, shaders, comments or tests were copied; files cite the upstream file whose *behavior* they mirror.
+Upstream source was read as a reference for behavior and the code here is original; files cite the upstream file whose *behavior* they mirror.
 
 On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. The Windows console had ten disabled CJK profiles, no installed CJK typing packages, one 640×480 mode and no audio playback endpoints. Both runtimes passed the extracted operator kit checks. Live CJK editing, larger hardware-DX12 desktop runs, audible Narrator and caller-attributed UIA reads remain open. [Platform evidence](PLATFORMS.md).
 

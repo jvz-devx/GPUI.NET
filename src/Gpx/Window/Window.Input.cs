@@ -1,6 +1,6 @@
 // Mouse/keyboard dispatch, hitboxes, cursor, IME bridge registration.
 // Behavior mirrors gpui/src/window.rs (dispatch_event, dispatch_mouse_event, dispatch_key_event, insert_hitbox,
-// set_cursor_style, handle_input) and gpui/src/key_dispatch.rs. Clean-room implementation.
+// set_cursor_style, handle_input) and gpui/src/key_dispatch.rs.
 namespace Gpx;
 
 internal readonly record struct MouseListener(Delegate Callback,
