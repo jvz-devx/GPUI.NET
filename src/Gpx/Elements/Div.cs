@@ -113,6 +113,9 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
 
     /// <summary>Listeners, state and style of the div.</summary>
     public Interactivity Interactivity => _interactivity ??= new(Style);
+    /// <summary>Overflows with Scroll on an axis or tracks a ScrollHandle (the same test Interactivity uses).</summary>
+    internal bool IsScrollContainer => _interactivity?.IsScrollable
+        ?? (Style.OverflowX == Overflow.Scroll || Style.OverflowY == Overflow.Scroll);
     /// <summary>Base style (same object as Interactivity.BaseStyle). A div resolves it once per frame, so restyle a div before its
     /// layout: a change made later in the same frame shows from the next frame.</summary>
     public StyleRefinement Style { get; } = new();
@@ -319,8 +322,11 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     // misses: an infinite edge or size makes the widened rect's far edge -inf + inf = NaN, which fails every comparison in
     // Intersects, while Scene.Visible tests the unwidened device bounds and keeps the primitive. LayoutEngine.Round turns a
     // large finite size (W(float.MaxValue) at scale 2) into an infinite one. NaN bounds are kept too; the scene drops them.
+    // A negative width or height (negative min sizes with negative padding) never misses either: Window.PaintShadows clamps
+    // the shadow box to a size of 0 and blurs it around the box's origin, which the negative extent can leave outside.
     static bool Misses(Bounds b, float by, Bounds mask)
     {
+        if (b.Width < 0 || b.Height < 0) return false;
         var widened = Widen(b, by);
         return IsFinite(widened) && IsFinite(mask) && !widened.Intersects(mask);
     }

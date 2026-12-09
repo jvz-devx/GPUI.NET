@@ -313,6 +313,8 @@ public sealed partial class Window
     /// Schedules a paint-only frame (.NET extension; GPUI always re-renders): the last frame's element tree and layout are
     /// reused and only prepaint + paint run again. Use it when only paint-affecting state changed (scroll offset, hover
     /// colors, opacity). Falls back to a full frame when the viewport, scale or rem size changed or a full refresh is pending.
+    /// Cached views whose subtree holds only divs, text and empty elements replay their last paint on that frame (see
+    /// CachedViewReplay), so a change made directly to such a view's kept element objects needs a notify of the view instead.
     /// </summary>
     public void RefreshPaint()
     {

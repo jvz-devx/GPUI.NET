@@ -357,8 +357,8 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public CacheState? Spare;
     }
 
-    // Impure < Pure < Movable: Pure subtrees (divs, text, empty elements) replay after RefreshPaint, Movable ones (no text) can
-    // also replay moved by a scroll.
+    // Impure < Pure < Movable: Pure subtrees (divs, text, empty elements) replay after RefreshPaint, Movable ones (no text or
+    // scroll containers) can also replay moved by a scroll.
     enum Purity : byte { Unknown, Impure, Pure, Movable }
 
     /// <summary>The laid-out boxes of the kept tree relative to its origin: their union per axis, and per axis whether every box
@@ -489,7 +489,9 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         switch (element.Inner)
         {
             case Div div:
-                var purity = Purity.Movable;
+                // A scroll container's prepaint writes its absolute bounds into its ScrollHandle even when it is hidden and so
+                // registers no wheel listener (Window.IsMovableRecord); a moved replay would skip that prepaint.
+                var purity = div.IsScrollContainer ? Purity.Pure : Purity.Movable;
                 foreach (var child in div.ChildElements)
                 {
                     var inner = Classify(child);
@@ -508,8 +510,9 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
 
     // Moved replay (Window.ReplayPrepaint/ReplayPaint with a delta). A paint-only scroll moved the view by delta; its records are
     // moved instead of painting the kept tree again, when that gives exactly what painting again gives:
-    //  - the tree is divs and empty elements (no text: glyphs snap to device pixels from their absolute position) without
-    //    shadows, at the top level (no parent capture), outside a drag; Window.IsMovableRecord and CanReplayMoved check the records;
+    //  - the tree is divs and empty elements (no text: glyphs snap to device pixels from their absolute position; no scroll
+    //    container: its prepaint writes its absolute bounds into its ScrollHandle) without shadows, at the top level (no
+    //    parent capture), outside a drag; Window.IsMovableRecord and CanReplayMoved check the records;
     //  - on each axis the view moved along, the move is whole device pixels, and the old and new origin, the mask and every
     //    laid-out box edge (and the border widths that inset a clip) lie on a 1/64 px grid within ±4096 px, with a scale factor
     //    that is a multiple of 1/4 up to 4: every position painting computes is then an exact float sum, so moving the old

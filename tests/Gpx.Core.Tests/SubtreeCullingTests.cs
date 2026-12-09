@@ -228,6 +228,25 @@ static class SubtreeCullingTests
                 HugeChild(2, wide, float.MaxValue);
         });
 
+        tests.Test("a row with a negative layout width and a blurred shadow that reaches into the mask is painted", () =>
+        {
+            // MinW(-200) lets the negative width and padding through layout: the row's box ends 100px left of its origin, outside
+            // the mask, while Window.PaintShadows clamps the shadow box to width 0 at the origin, so the blur shows in the mask.
+            var black = Rgba.FromRgb(0x000000);
+            using var twin = new Twin(new Size(140, 100), 1, (cx, side) => cx.OpenWindow(() => new FnView((_, _, _) =>
+                Ui.Div().SizeFull().P(8).Child(side.List = Ui.Div().Id("list").W(100).H(60).FlexCol().OverflowHidden()
+                    .Child(Row(0))
+                    .Child(Ui.Div().H(10).FlexNone().MinW(-200).W(-100).Px(-60).Shadow(new BoxShadow(black, new Point(0, 0), 5)))
+                    .Children(Rows(2, 10))))));
+            var row = twin.List(off: true).ChildElements[1].Bounds;
+            Assert.True(row.Width < 0, $"the row is laid out with a negative width ({row})");
+            Assert.True(twin.LastCulled > 0, $"rows past the mask are culled (culled {twin.LastCulled})");
+            Assert.False(twin.CulledRows(12).Contains(1), "the negative-width row is not culled");
+            Assert.True(twin.Scene(off: true).Shadows.Count >= 1, "the reference scene keeps the shadow");
+            twin.Step("paint-only frame", (cx, window, _) => RefreshPaint(cx, window));
+            Assert.False(twin.CulledRows(12).Contains(1), "a paint-only frame keeps the row too");
+        });
+
         tests.Test("a clipped list in a cached view records, replays and refreshes paint the same", () =>
         {
             using var twin = new Twin(new Size(140, 100), 1.25f, (cx, side) =>
@@ -505,6 +524,7 @@ static class SubtreeCullingTests
 
         /// <summary>The children of the culling side's list (Side.List) its last prepaint culled.</summary>
         public int[] CulledRows(int count) => Enumerable.Range(0, count).Where(Assert.NotNull(_side[0].List).ChildCulled).ToArray();
+        public Div List(bool off) => Assert.NotNull(_side[off ? 1 : 0].List);
         public Scene Scene(bool off) => Assert.NotNull(_cx[off ? 1 : 0].Scene(Window(off)));
 
         public void Step(string when, Action<TestAppContext, Window, Side> step) => Step(when, step, opening: false);

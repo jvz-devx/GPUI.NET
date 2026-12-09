@@ -150,7 +150,7 @@ public sealed partial class Interactivity
     bool InteractionAffectsLayout => HoverStyle?.AffectsLayout == true || GroupHoverStyle?.Style.AffectsLayout == true
         || ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true;
 
-    bool IsScrollable => BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll || TrackedScrollHandle is not null;
+    internal bool IsScrollable => BaseStyle.OverflowX == Overflow.Scroll || BaseStyle.OverflowY == Overflow.Scroll || TrackedScrollHandle is not null;
 
     R WithState<T, R>(GlobalElementId? id, Window window, T args, Func<InteractiveElementState?, Window, T, R> f)
     {

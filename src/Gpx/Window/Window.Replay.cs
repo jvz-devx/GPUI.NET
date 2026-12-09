@@ -164,8 +164,9 @@ public sealed partial class Window
     /// directly to a replayed view's kept element objects show once the view renders again (notify it). With accessibility on,
     /// the subtree's accessibility nodes, actions and focus are replayed too. When a scroll moves a cached view of divs and empty
     /// elements by whole device pixels, its recorded quads and hitboxes are replayed moved, as long as that gives exactly what
-    /// painting it again gives (no text, shadows, mouse, key or focus listeners, accessibility nodes, hovered hitbox or clip
-    /// edge crossing the view's content mask, on a geometry where the float math is exact); otherwise the view paints again.
+    /// painting it again gives (no text, shadows, scroll containers, mouse, key or focus listeners, accessibility nodes, hovered
+    /// hitbox or clip edge crossing the view's content mask, on a geometry where the float math is exact); otherwise the view
+    /// paints again.
     /// </summary>
     public bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
     bool _cachedViewReplay = true;

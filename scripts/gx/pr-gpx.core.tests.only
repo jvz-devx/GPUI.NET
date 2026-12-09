@@ -487,6 +487,8 @@ scroll replay/a view painted while input nodes were collected or an inspector wa
 scroll replay/a whole-pixel scroll at scale 1 replays cached div rows moved and paints what a window without replay paints
 scroll replay/a whole-pixel scroll at scale 1.5 replays cached div rows moved and paints what a window without replay paints
 scroll replay/a whole-pixel scroll at scale 2 replays cached div rows moved and paints what a window without replay paints
+scroll replay/cached rows holding a hidden or invisible scroll container paint again and keep its scroll handle current
+scroll replay/culling, moved replay and the incremental accessibility tree together match a window without culling or replay
 scroll replay/nested scrolls, a nested cached view and overlays paint what a window without replay paints
 scroll replay/rows with text, listeners, shadows or a hovered hitbox under the mouse paint again; their div siblings move
 scroll thread affinity/entity, window and focus handles reject the worker calls from the affinity probe
@@ -519,6 +521,7 @@ subtree culling/a clipped column culls rows below its mask and draws the same on
 subtree culling/a clipped list in a cached view records, replays and refreshes paint the same
 subtree culling/a culled row whose new shadow or listener needs painting paints again
 subtree culling/a pressed row scrolled out of view gets the same release as without culling
+subtree culling/a row with a negative layout width and a blurred shadow that reaches into the mask is painted
 subtree culling/a scroll view culls offscreen rows and reports the same item bounds while scrolling and after ScrollToItem
 subtree culling/a subtree under nested clips that miss each other draws the same primitives as without culling
 subtree culling/keystrokes reach the same listeners with nothing focused when culling leaves a single painted child

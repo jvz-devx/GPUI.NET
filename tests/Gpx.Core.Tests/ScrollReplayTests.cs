@@ -27,6 +27,7 @@ static class ScrollReplayTests
         public Entity<FnView> Root = null!;
         public readonly ScrollHandle Scroll = new();
         public readonly ScrollHandle InnerScroll = new();
+        public readonly ScrollHandle RowScroll = new();
         public readonly List<Entity<FnView>> Views = [];
         public Rgba CanvasColor = Palette[0];
         public int Drops;
@@ -46,12 +47,23 @@ static class ScrollReplayTests
     sealed class Pair : IDisposable
     {
         public readonly Arm On, Off;
+        readonly bool _offCulls;
 
-        public Pair(Size size, float scale, Action<Arm> setup, Func<Arm, IIntoElement> root)
+        // offCulls false: the Off window also skips offscreen subtree culling (Div.CullOffscreenChildren), so it paints everything.
+        public Pair(Size size, float scale, Action<Arm> setup, Func<Arm, IIntoElement> root, bool offCulls = true)
         {
+            _offCulls = offCulls;
             On = Open(size, scale, setup, root, replay: true);
-            Off = Open(size, scale, setup, root, replay: false);
+            Off = OnOff(() => Open(size, scale, setup, root, replay: false));
             Same("first frame");
+        }
+
+        T OnOff<T>(Func<T> action)
+        {
+            bool was = Div.CullOffscreenChildren;
+            Div.CullOffscreenChildren = _offCulls;
+            try { return action(); }
+            finally { Div.CullOffscreenChildren = was; }
         }
 
         static Arm Open(Size size, float scale, Action<Arm> setup, Func<Arm, IIntoElement> root, bool replay)
@@ -73,16 +85,24 @@ static class ScrollReplayTests
         {
             act(On);
             On.Cx.RunUntilParked();
-            act(Off);
-            Off.Cx.RunUntilParked();
+            long culled = Div.CulledChildren;
+            OnOff(() =>
+            {
+                act(Off);
+                Off.Cx.RunUntilParked();
+                return 0;
+            });
+            if (!_offCulls) Assert.Equal(culled, Div.CulledChildren, $"{label}: the Off window culls nothing");
             Same(label);
         }
 
         public void Same(string label)
         {
-            Assert.True(On.Cx.Capture(On.Window)!.Pixels.AsSpan().SequenceEqual(Off.Cx.Capture(Off.Window)!.Pixels), $"{label}: pixels differ");
-            Assert.Equal(SceneText(Off.Cx.Scene(Off.Window)!), SceneText(On.Cx.Scene(On.Window)!), $"{label}: scene");
-            Assert.Equal(InputText(Off.Window), InputText(On.Window), $"{label}: input");
+            var offPixels = OnOff(() => Off.Cx.Capture(Off.Window)!.Pixels);
+            Assert.True(On.Cx.Capture(On.Window)!.Pixels.AsSpan().SequenceEqual(offPixels), $"{label}: pixels differ");
+            Assert.Equal(OnOff(() => SceneText(Off.Cx.Scene(Off.Window)!)), SceneText(On.Cx.Scene(On.Window)!), $"{label}: scene");
+            // Culled subtrees register no bare dispatch nodes, so the count is compared only when both windows cull.
+            Assert.Equal(InputText(Off.Window, _offCulls), InputText(On.Window, _offCulls), $"{label}: input");
         }
 
         public void Dispose()
@@ -123,15 +143,22 @@ static class ScrollReplayTests
         }
     }
 
+    static void SameTree(Pair pair, string label)
+    {
+        AccessibilityTree on = pair.On.Window.AccessibilityTree, off = pair.Off.Window.AccessibilityTree;
+        Assert.True(on.Nodes.Count > 0, $"{label}: the tree has nodes");
+        Assert.True(on.SameAs(off), $"{label}: accessibility trees differ\non:\n{string.Join("\n", on.Nodes)}\noff:\n{string.Join("\n", off.Nodes)}");
+    }
+
     // Hitbox geometry in order (ids differ between the arms), registration counts and what the mouse hovers.
-    static string InputText(Window window)
+    static string InputText(Window window, bool dispatch = true)
     {
         var input = (InputFrame)RenderedInput.GetValue(window)!;
         var text = new StringBuilder();
         foreach (var hitbox in input.Hitboxes) text.Append(hitbox.Bounds).Append('|').Append(hitbox.ContentMask).Append('|').Append(hitbox.Behavior).Append(';');
         var snapshot = window.InputSnapshot();
         text.Append($"\nlisteners={input.MouseListeners.Count} cursors={input.Cursors.Count} watches={input.HoverWatches.Count}");
-        text.Append($" dispatch={input.Dispatch.Count} tabs={window.TabOrder.Count} hovered={snapshot.HoveredHitboxes.Count} cursor={snapshot.Cursor}");
+        text.Append($" dispatch={(dispatch ? input.Dispatch.Count : -1)} tabs={window.TabOrder.Count} hovered={snapshot.HoveredHitboxes.Count} cursor={snapshot.Cursor}");
         return text.ToString();
     }
 
@@ -345,6 +372,116 @@ static class ScrollReplayTests
             pair.Step("click after the scrolls", arm => arm.Cx.SimulateClick(new Point(150, 104), window: arm.Window));
             Assert.Equal("row2,row2", string.Join(",", pair.On.Clicks), "both clicks landed on the listener row");
             Assert.Equal(string.Join(",", pair.Off.Clicks), string.Join(",", pair.On.Clicks));
+        });
+
+        tests.Test("cached rows holding a hidden or invisible scroll container paint again and keep its scroll handle current", () =>
+        {
+            // A hidden scroll container registers no wheel listener, but its prepaint still writes its bounds into the handle.
+            foreach (var hidden in new[] { false, true })
+            {
+                string mode = hidden ? "display none" : "visibility hidden";
+                Div Container(Div div) => hidden ? div.Hidden() : div.Invisible();
+                using var pair = new Pair(new Size(300, 200), 1, arm =>
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int index = i;
+                        arm.View((view, _, _) => index switch
+                        {
+                            1 => DivRow(index, view.Value).Child(Container(Ui.Div().W(20).H(20).OverflowYScroll().TrackScroll(arm.RowScroll)
+                                .Child(Ui.Div().W(20).H(12).Bg(HoverColor)).Child(Ui.Div().W(20).H(12).Bg(HoverColor)))),
+                            3 => DivRow(index, view.Value).Child(Container(Ui.Div().Id("hidden-scroll").W(20).H(20).OverflowYScroll()
+                                .Child(Ui.Div().W(20).H(30).Bg(HoverColor)))),
+                            _ => DivRow(index, view.Value),
+                        });
+                    }
+                }, arm => Ui.Div().SizeFull().Child(Column(arm, arm.Scroll, CachedRows(arm))));
+
+                pair.Step("park the mouse outside the column", arm => arm.Cx.SimulateMouseMove(new Point(290, 190), window: arm.Window));
+                foreach (var y in new[] { -14f, -28f, -6f })
+                {
+                    int before = pair.Moves;
+                    Offset(pair, y);
+                    Assert.True(pair.Moves > before, $"{mode}, offset {y}: the plain rows move");
+                    Assert.Equal(pair.Off.RowScroll.Bounds, pair.On.RowScroll.Bounds, $"{mode}, offset {y}: scroll handle bounds");
+                    Assert.Equal(pair.Off.RowScroll.ChildrenCount, pair.On.RowScroll.ChildrenCount, $"{mode}, offset {y}: scroll handle items");
+                    for (int item = 0; item < pair.Off.RowScroll.ChildrenCount; item++)
+                        Assert.Equal(pair.Off.RowScroll.BoundsForItem(item), pair.On.RowScroll.BoundsForItem(item), $"{mode}, offset {y}: item {item} bounds");
+                }
+
+                // Every row holds an untracked one (its handle lives in element state): no row moves.
+                using var all = new Pair(new Size(300, 200), 1, arm =>
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int index = i;
+                        arm.View((view, _, _) => DivRow(index, view.Value).Child(Container(Ui.Div().Id("hidden-scroll").W(20).H(20).OverflowYScroll()
+                            .Child(Ui.Div().W(20).H(30).Bg(HoverColor)))));
+                    }
+                }, arm => Ui.Div().SizeFull().Child(Column(arm, arm.Scroll, CachedRows(arm))));
+                all.Step("park the mouse outside the column", arm => arm.Cx.SimulateMouseMove(new Point(290, 190), window: arm.Window));
+                int moves = all.Moves;
+                foreach (var y in new[] { -14f, -28f, -6f }) Offset(all, y);
+                Assert.Equal(moves, all.Moves, $"{mode}: rows with a scroll container paint again instead of moving");
+            }
+        });
+
+        tests.Test("culling, moved replay and the incremental accessibility tree together match a window without culling or replay", () =>
+        {
+            // One scrolling column holds a cached clipped list (culled rows, list items with nodes), plain rows the column culls,
+            // cached div rows that move, and a cached row with a button node. The Off window neither culls nor replays.
+            foreach (var scale in new[] { 1f, 2f })
+            {
+                string at = $"scale {scale}";
+                using var pair = new Pair(new Size(300, 200), scale, arm =>
+                {
+                    arm.View((view, _, _) => Ui.Div().Id("list").W(240).H(120).FlexCol().OverflowHidden().Role(AccessibilityRole.List)
+                        .AriaLabel($"list {view.Value}").Children(Enumerable.Range(0, 30).Select(i =>
+                        {
+                            var item = Ui.Div().Id(i).W(240).H(10).FlexNone().Bg(Palette[(i + view.Value) % Palette.Length]);
+                            return i % 5 == 0 ? item.Role(AccessibilityRole.ListItem).AriaLabel($"item {i}") : item;
+                        })));
+                    for (int i = 1; i <= 4; i++)
+                    {
+                        int index = i;
+                        arm.View((view, _, _) => DivRow(index, view.Value));
+                    }
+                    arm.View((view, _, _) => DivRow(5, view.Value).Id("button").Role(AccessibilityRole.Button).AriaLabel("row button")
+                        .OnClick((_, _, _) => arm.Clicks.Add("button")));
+                }, arm => Ui.Div().SizeFull().Child(Ui.Div().Id("column").W(280).H(180).OverflowYScroll().TrackScroll(arm.Scroll).FlexCol().Gap(4)
+                    .Child(arm.Views[0].ToAnyView().Cached(s => s.W(240).H(120).FlexNone()))
+                    .Children(Enumerable.Range(0, 12).Select(i => Ui.Div().W(240).H(10).FlexNone().Bg(Palette[i % Palette.Length])))
+                    .Children(CachedRows(arm).Skip(1))), offCulls: false);
+
+                pair.Step($"{at}: accessibility on", arm => arm.Window.AccessibilityActive = true);
+                pair.Step($"{at}: park the mouse outside the column", arm => arm.Cx.SimulateMouseMove(new Point(290, 190), window: arm.Window));
+                SameTree(pair, $"{at}: first tree");
+                long culled = Div.CulledChildren;
+                int moves = pair.Moves, replays = pair.Replays;
+                foreach (var y in new[] { -14f, -28f, -120f, -134f, -200f, -214f, -220f, -6f })
+                {
+                    Offset(pair, y);
+                    SameTree(pair, $"{at}, offset {y}");
+                }
+                Assert.True(Div.CulledChildren > culled, $"{at}: the On window culls");
+                Assert.True(pair.Moves > moves, $"{at}: div rows move");
+                Assert.True(pair.Replays > replays, $"{at}: cached views replay");
+                pair.Step($"{at}: RefreshPaint", arm => arm.Window.RefreshPaint());
+                SameTree(pair, $"{at}: RefreshPaint");
+                pair.Step($"{at}: relabel the list", arm => arm.Cx.Update(app => arm.Views[0].Update(app, (view, cx) => { view.Value++; cx.Notify(); })));
+                SameTree(pair, $"{at}: relabelled");
+                Offset(pair, -328);   // the bottom: the button row is in view
+                SameTree(pair, $"{at}: offset -328");
+                pair.Step($"{at}: click the button through its accessibility action", arm =>
+                {
+                    var node = Assert.NotNull(arm.Window.AccessibilityTree.Nodes.FirstOrDefault(n => n.Label == "row button"), $"{at}: button node");
+                    Assert.True(arm.Cx.Update(app => arm.Window.PerformAccessibilityAction(node.Id, AccessibilityAction.Click, app)), $"{at}: click action");
+                });
+                Assert.Equal("button", string.Join(",", pair.On.Clicks), $"{at}: the button's click action reaches its listener");
+                Assert.Equal(string.Join(",", pair.Off.Clicks), string.Join(",", pair.On.Clicks));
+                pair.Step($"{at}: wheel up", arm => arm.Cx.SimulateScroll(new Point(100, 100), new Point(0, 60), window: arm.Window));
+                SameTree(pair, $"{at}: wheel up");
+            }
         });
 
         tests.Test("nested scrolls, a nested cached view and overlays paint what a window without replay paints", () =>

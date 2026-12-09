@@ -76,7 +76,9 @@ public sealed class AnyElement : IIntoElement
     public IElement Inner => _element;
     /// <summary>The wrapped element's id.</summary>
     public ElementId? ElementId => _element.ElementId;
-    /// <summary>Bounds computed during prepaint (window coordinates, logical px).</summary>
+    /// <summary>Bounds computed during prepaint (window coordinates, logical px). A clipping div skips the prepaint of child
+    /// subtrees that can't show inside its content mask, so elements in such a subtree keep the bounds of the last frame they
+    /// were prepainted in.</summary>
     public Bounds Bounds => _bounds;
     /// <summary>Layout node requested in the last RequestLayout.</summary>
     public LayoutId LayoutId => _layoutId;
