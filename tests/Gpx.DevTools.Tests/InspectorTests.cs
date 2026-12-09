@@ -62,7 +62,7 @@ static class InspectorTests
             Assert.Equal(1, f.Clicks);
         });
 
-        t.Test("model: known tree -> bounds, style, constraints, scene, frame stats", () =>
+        t.Test("model: known tree -> bounds, style, theme token, constraints, scene, frame stats", () =>
         {
             var f = new Fixture();
             var ins = Inspector.Install(f.Window);
@@ -86,6 +86,9 @@ static class InspectorTests
             Assert.True(Row("frame", "scene").Contains("quads"), Row("frame", "scene"));
             Assert.True(Row("frame", "nodes").Contains("elements " + frame.Nodes.Count), Row("frame", "nodes"));
             Assert.True(Row("frame", "reason").Length > 0);
+            // S's provenance names the theme token of the card background.
+            var tokenRows = rows.Where(r => r.Section == "tokens").ToList();
+            Assert.True(tokenRows.Any(r => r.Value.Contains("Colors.Accent", StringComparison.Ordinal)), InspectorModel.Format(tokenRows));
         });
 
         t.Test("frame reason: a refresh with an explicit reason shows up", () =>
@@ -114,18 +117,6 @@ static class InspectorTests
             Assert.Equal("Card", rows.First(r => r.Key == "key context").Value);
             Assert.True(rows.First(r => r.Key == "listeners").Value.Contains("Click", StringComparison.OrdinalIgnoreCase), InspectorModel.Format(rows));
             Assert.True(rows.First(r => r.Section == "focus" && r.Key == "path").Value.Contains("card"), InspectorModel.Format(rows));
-        });
-
-        t.Test("tokens: S's provenance names the theme token of the card background", () =>
-        {
-            var f = new Fixture();
-            var ins = Inspector.Install(f.Window);
-            ins.Activate();
-            f.Frame();
-            ins.SelectById("card");
-            var rows = ins.Rows(f.Cx.App);
-            var tokenRows = rows.Where(r => r.Section == "tokens").ToList();
-            Assert.True(tokenRows.Any(r => r.Value.Contains("Colors.Accent", StringComparison.Ordinal)), InspectorModel.Format(tokenRows));
         });
 
         t.Test("tokens: Layer and Source come from the node's Interactivity (hover preset), and the disabled flag is reported", () =>

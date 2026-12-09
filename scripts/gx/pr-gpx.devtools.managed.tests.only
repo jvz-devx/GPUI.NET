@@ -4,13 +4,12 @@ inspector/deactivate detaches: no frames recorded afterwards
 inspector/frame reason: a refresh with an explicit reason shows up
 inspector/hotkey cmd-alt-i toggles pick mode; Escape leaves pick, then (with a selection) turns the inspector off
 inspector/installed but inactive: no inspector hook, no node capture, app input untouched
-inspector/model: known tree -> bounds, style, constraints, scene, frame stats
+inspector/model: known tree -> bounds, style, theme token, constraints, scene, frame stats
 inspector/overlay: selected bounds outlined in the frame; panel nodes are never picked
 inspector/panel placement never covers the node when a free corner or band exists
 inspector/pick mode: hover highlights, click selects and does not reach the app; next click does
 inspector/state + focus: C's per-node state and focus path join on the element id
 inspector/tokens: Layer and Source come from the node's Interactivity (hover preset), and the disabled flag is reported
-inspector/tokens: S's provenance names the theme token of the card background
 replay+inspector/dialog-focus-restore.json replays twice in fresh contexts with the inspector active: same final focus, same picked-node model, bounds = layout
 replay+inspector/dialog-focus-restore.json session with inspector use between the steps records the same JSON as without it (= the committed fixture)
 replay+inspector/redaction: with the inspector picking, typed keys are still redacted by default and no inspector event is recorded
