@@ -32,6 +32,7 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
         public FontMetrics Metrics;
         public nint SortedSet;          // FcFontSet* from FcFontSort, for fallback (lazy)
         public nint HbBlob, HbFace, HbFont; // HarfBuzz objects for this file (lazy; HarfBuzz path only)
+        public uint[]? AsciiGlyphs;     // cmap glyph of each code point below 128 (lazy; the face's charmap never changes)
     }
 
     readonly object _lock = new();
@@ -48,6 +49,12 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
     readonly List<string> _tempFiles = [];
     string? _tempDir;
     bool _disposed;
+    // Scratch for LayoutLine, used under _lock and cleared on entry. Nothing returned refers to them.
+    readonly List<(int Start, int Len, int Font, int Level)> _segs = [];
+    readonly List<Piece> _pieces = [];
+    readonly List<(int Cluster, float X0, float X1)> _hbClusters = [];
+    readonly List<(uint G, float X)> _simpleGlyphs = [];
+    readonly List<(int Start, int End, int First, int Count, float Advance)> _simpleGroups = [];
 
     /// <summary>Initializes FreeType and fontconfig (and HarfBuzz when libharfbuzz loads). Linux only; throws when FreeType or fontconfig
     /// cannot start. All members are thread-safe (one internal lock).</summary>
@@ -286,6 +293,30 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
 
     bool Covers(int id, int cp) => FT.FT_Get_Char_Index(_faces[id].Ptr, (nuint)cp) != 0;
 
+    /// <summary>FT_Get_Char_Index, with code points below 128 read from a per-face table filled on first use. Caller holds the lock.</summary>
+    static uint CharIndex(Face f, int cp)
+    {
+        if ((uint)cp >= 128) return FT.FT_Get_Char_Index(f.Ptr, (nuint)cp);
+        var ascii = f.AsciiGlyphs;
+        if (ascii is null)
+        {
+            ascii = new uint[128];
+            for (int c = 0; c < ascii.Length; c++) ascii[c] = FT.FT_Get_Char_Index(f.Ptr, (nuint)c);
+            f.AsciiGlyphs = ascii;
+        }
+        return ascii[cp];
+    }
+
+    /// <summary>Length of the text element (UAX #29 grapheme) at pos within [pos, end), at least 1. Two ASCII characters other than
+    /// CR LF always have a break between them, so that case skips StringInfo.</summary>
+    static int TextElementLength(string text, int pos, int end)
+    {
+        char c = text[pos];
+        if (c < 0x80 && (pos + 1 == end || text[pos + 1] < 0x80 && !(c == '\r' && text[pos + 1] == '\n'))) return 1;
+        int len = StringInfo.GetNextTextElementLength(text.AsSpan(pos, end - pos));
+        return len <= 0 ? 1 : len;
+    }
+
     static bool IsEmojiPresentation(int cp) => cp is >= 0x1F000 and <= 0x1FAFF || cp is >= 0x2600 and <= 0x27BF || cp == 0x2B50 || cp == 0x2B55;
 
     /// <summary>Font that has a glyph for cp: the primary if it does, else fontconfig's sorted fallback list for the primary's
@@ -294,7 +325,7 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
     {
         var pf = _faces[primary];
         bool wantColor = emojiPresentation && !pf.Color;
-        if (!wantColor && FT.FT_Get_Char_Index(pf.Ptr, (nuint)cp) != 0) return primary;
+        if (!wantColor && CharIndex(pf, cp) != 0) return primary;
         var key = (primary, emojiPresentation ? -cp : cp);
         if (_fallback.TryGetValue(key, out var hit)) return hit;
         int result = primary;
@@ -382,39 +413,51 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
                 var empty = runs.Length > 0 || _faces.Count > 0
                     ? LineLayout.Empty(fontSize, (runs.Length > 0 ? Get(runs[0].FontId) : _faces[0]).Metrics.AscentPx(fontSize), (runs.Length > 0 ? Get(runs[0].FontId) : _faces[0]).Metrics.DescentPx(fontSize))
                     : LineLayout.Empty(fontSize, 0, 0);
-                s_bidiLines.AddOrUpdate(empty, new BidiLine(text, bidi?.ParagraphLevel ?? 0, bidi?.Levels ?? new byte[text.Length], [], 0));
+                s_bidiLines.AddOrUpdate(empty, new BidiLine(text, bidi?.ParagraphLevel ?? 0, bidi?.Levels, [], 0));
                 return empty;
             }
             bool hb = UseHarfBuzz;
-            var pieces = new Piece[segs.Count];
+            var pieces = _pieces;
+            pieces.Clear();
             float ascent = 0, descent = 0;
+            bool anyRtl = false;
             for (int i = 0; i < segs.Count; i++)
             {
                 var (start, len, fid, level) = segs[i];
                 var face = _faces[fid];
                 ascent = MathF.Max(ascent, face.Metrics.AscentPx(fontSize));
                 descent = MathF.Max(descent, face.Metrics.DescentPx(fontSize));
-                pieces[i] = hb ? ShapeHarfBuzz(text, start, len, fid, level, fontSize) : ShapeSimple(text, start, len, fid, level, fontSize);
+                pieces.Add(hb ? ShapeHarfBuzz(text, start, len, fid, level, fontSize) : ShapeSimple(text, start, len, fid, level, fontSize));
+                anyRtl |= (level & 1) == 1;
             }
             // Rule L2 on whole segments: each segment has one level, and its glyphs already come in visual order (HarfBuzz returns
-            // RTL buffers right-to-left; ShapeSimple reverses RTL clusters), so only the segment order has to be reordered.
-            var pieceLevels = new int[pieces.Length];
-            for (int i = 0; i < pieces.Length; i++) pieceLevels[i] = pieces[i].Level;
-            var order = UnicodeBidi.ReorderByLevels(pieceLevels);
-            var shaped = new List<ShapedRun>(pieces.Length);
-            var clusters = new List<BidiCluster>();
-            float pen = 0;
-            foreach (int pi in order)
+            // RTL buffers right-to-left; ShapeSimple reverses RTL clusters), so only the segment order has to be reordered. Without an
+            // odd level the order is the logical one.
+            int[]? order = null;
+            if (anyRtl)
             {
-                var p = pieces[pi];
-                var glyphs = new ShapedGlyph[p.Glyphs.Count];
-                for (int g = 0; g < glyphs.Length; g++) { var sg = p.Glyphs[g]; glyphs[g] = sg with { Position = new Point(sg.Position.X + pen, sg.Position.Y) }; }
-                if (glyphs.Length > 0) shaped.Add(new ShapedRun(new FontId(p.Font), glyphs));
-                foreach (var c in p.Clusters) clusters.Add(c with { X0 = c.X0 + pen, X1 = c.X1 + pen });
+                var pieceLevels = new int[pieces.Count];
+                for (int i = 0; i < pieces.Count; i++) pieceLevels[i] = pieces[i].Level;
+                order = UnicodeBidi.ReorderByLevels(pieceLevels);
+            }
+            int runCount = 0;
+            foreach (var p in pieces) if (p.Glyphs.Length > 0) runCount++;
+            var shaped = new ShapedRun[runCount];
+            var placed = new (BidiCluster[] Clusters, float X)[pieces.Count];
+            float pen = 0;
+            for (int k = 0, r = 0; k < pieces.Count; k++)
+            {
+                var p = pieces[order is null ? k : order[k]];
+                // Each piece owns its glyph array; move it to the piece's place on the line.
+                var glyphs = p.Glyphs;
+                for (int g = 0; g < glyphs.Length; g++) { var sg = glyphs[g]; glyphs[g] = sg with { Position = new Point(sg.Position.X + pen, sg.Position.Y) }; }
+                if (glyphs.Length > 0) shaped[r++] = new ShapedRun(new FontId(p.Font), glyphs);
+                placed[k] = (p.Clusters, pen);
                 pen += p.Width;
             }
-            var layout = new LineLayout(fontSize, pen, ascent, descent, [.. shaped], text.Length);
-            s_bidiLines.AddOrUpdate(layout, new BidiLine(text, bidi?.ParagraphLevel ?? 0, bidi?.Levels ?? new byte[text.Length], clusters, pen));
+            pieces.Clear();
+            var layout = new LineLayout(fontSize, pen, ascent, descent, shaped, text.Length);
+            s_bidiLines.AddOrUpdate(layout, new BidiLine(text, bidi?.ParagraphLevel ?? 0, bidi?.Levels, placed, pen));
             return layout;
         }
     }
@@ -424,13 +467,16 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
     /// <summary>Bidi-aware caret/hit-test map of a line returned by <see cref="LayoutLine"/> (null for layouts from elsewhere).</summary>
     internal static BidiLine? GetBidiLine(LineLayout layout) => s_bidiLines.TryGetValue(layout, out var b) ? b : null;
 
-    /// <summary>A shaped segment (one font, one bidi level): glyphs relative to the segment origin, in visual order.</summary>
-    sealed record Piece(int Font, int Level, List<ShapedGlyph> Glyphs, float Width, List<BidiCluster> Clusters);
+    /// <summary>A shaped segment (one font, one bidi level): glyphs relative to the segment origin, in visual order, and its clusters in
+    /// logical order. Both arrays are the piece's own; LayoutLine hands them to the layout and its BidiLine.</summary>
+    readonly record struct Piece(int Font, int Level, ShapedGlyph[] Glyphs, float Width, BidiCluster[] Clusters);
 
-    /// <summary>Cuts the text into segments of one actual font (fallback per grapheme) and one bidi level. Caller holds the lock.</summary>
+    /// <summary>Cuts the text into segments of one actual font (fallback per grapheme) and one bidi level, into the scratch list it
+    /// returns. Caller holds the lock.</summary>
     List<(int Start, int Len, int Font, int Level)> Segment(string text, ReadOnlySpan<FontRun> runs, BidiParagraph? bidi)
     {
-        var segs = new List<(int Start, int Len, int Font, int Level)>();
+        var segs = _segs;
+        segs.Clear();
         int pos = 0;
         foreach (var run in runs)
         {
@@ -441,8 +487,7 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
             int currentAppFont = -1;
             while (pos < end)
             {
-                int len = StringInfo.GetNextTextElementLength(text.AsSpan(pos, end - pos));
-                if (len <= 0) len = 1;
+                int len = TextElementLength(text, pos, end);
                 int cp0 = CodePointAt(text, pos);
                 bool emojiPres = IsEmojiPresentation(cp0) || text.AsSpan(pos, len).Contains('️');
                 currentAppFont = AppFontCascade.Select(primary, currentAppFont, cp0, appFonts, _covers);
@@ -465,8 +510,8 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
         if (_hbBuffer == 0) _hbBuffer = HarfBuzz.buffer_create();
         float unit = fontSize / face.Metrics.UnitsPerEm;
         bool rtl = (level & 1) == 1;
-        var glyphs = new List<ShapedGlyph>();
-        var ext = new Dictionary<int, (float X0, float X1)>();
+        ShapedGlyph[] glyphs;
+        BidiCluster[] clusters;
         float pen = 0;
         fixed (char* chars = text)
         {
@@ -478,30 +523,84 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
             uint n, n2;
             var infos = HarfBuzz.buffer_get_glyph_infos(_hbBuffer, &n);
             var poss = HarfBuzz.buffer_get_glyph_positions(_hbBuffer, &n2);
+            glyphs = n == 0 ? [] : new ShapedGlyph[n];
+            // Extent of each cluster: from the leftmost pen position of its glyphs to the rightmost pen + advance. HarfBuzz keeps a
+            // cluster's glyphs together and its cluster values monotone, so the extents come from one pass over runs of equal
+            // values; when the values go both ways, or one comes back, the general per-cluster map below takes over.
+            var runs = _hbClusters;
+            runs.Clear();
+            int direction = 0;
+            bool monotone = true;
             for (int i = 0; i < n; i++)
             {
                 var p = poss[i];
                 int cluster = (int)infos[i].Cluster;
                 var ch = text[cluster];
-                glyphs.Add(new ShapedGlyph(new GlyphId(ch is '\t' or '\n' or '\r' ? FT.FT_Get_Char_Index(face.Ptr, ' ') : infos[i].Codepoint),
-                    new Point(pen + p.XOffset * unit, -p.YOffset * unit), cluster, face.Color));
+                glyphs[i] = new ShapedGlyph(new GlyphId(ch is '\t' or '\n' or '\r' ? CharIndex(face, ' ') : infos[i].Codepoint),
+                    new Point(pen + p.XOffset * unit, -p.YOffset * unit), cluster, face.Color);
                 float adv = p.XAdvance * unit;
-                ext[cluster] = ext.TryGetValue(cluster, out var e) ? (MathF.Min(e.X0, pen), MathF.Max(e.X1, pen + adv)) : (pen, pen + adv);
+                if (monotone)
+                {
+                    if (runs.Count > 0 && runs[^1].Cluster == cluster)
+                    {
+                        var e = runs[^1];
+                        runs[^1] = (cluster, MathF.Min(e.X0, pen), MathF.Max(e.X1, pen + adv));
+                    }
+                    else
+                    {
+                        if (runs.Count > 0)
+                        {
+                            int d = cluster > runs[^1].Cluster ? 1 : -1;
+                            if (direction == 0) direction = d;
+                            else if (d != direction) monotone = false;
+                        }
+                        runs.Add((cluster, pen, pen + adv));
+                    }
+                }
                 pen += adv;
             }
+            // Logical range of each cluster: from its start to the next cluster start of this segment (ligatures span several units).
+            if (monotone)
+            {
+                int m = runs.Count;
+                clusters = m == 0 ? [] : new BidiCluster[m];
+                for (int i = 0; i < m; i++)
+                {
+                    var (cs, x0, x1) = runs[direction < 0 ? m - 1 - i : i];
+                    int ce = i + 1 < m ? runs[direction < 0 ? m - 2 - i : i + 1].Cluster : start + len;
+                    clusters[i] = new BidiCluster(cs, ce, x0, x1, rtl);
+                }
+            }
+            else clusters = ClusterExtents(infos, poss, n, unit, start + len, rtl);
+            runs.Clear();
         }
-        // Logical range of each cluster: from its start to the next cluster start of this segment (ligatures span several units).
-        var startsSorted = ext.Keys.Order().ToArray();
-        var clusters = new List<BidiCluster>(startsSorted.Length);
-        for (int i = 0; i < startsSorted.Length; i++)
-        {
-            int cs = startsSorted[i], ce = i + 1 < startsSorted.Length ? startsSorted[i + 1] : start + len;
-            var (x0, x1) = ext[cs];
-            clusters.Add(new BidiCluster(cs, ce, x0, x1, rtl));
-        }
-        if (startsSorted.Length > 0 && startsSorted[0] > start) // units before the first glyph's cluster (should not happen): fold in
+        if (clusters.Length > 0 && clusters[0].Start > start) // units before the first glyph's cluster (should not happen): fold in
             clusters[0] = clusters[0] with { Start = start };
         return new Piece(fid, level, glyphs, pen, clusters);
+    }
+
+    /// <summary>Cluster extents for any order of cluster values: each cluster spans the leftmost pen position to the rightmost
+    /// pen + advance of its glyphs, and its logical range runs to the next larger cluster value (or end).</summary>
+    static BidiCluster[] ClusterExtents(HarfBuzz.GlyphInfo* infos, HarfBuzz.GlyphPosition* poss, uint n, float unit, int end, bool rtl)
+    {
+        var ext = new Dictionary<int, (float X0, float X1)>();
+        float pen = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int cluster = (int)infos[i].Cluster;
+            float adv = poss[i].XAdvance * unit;
+            ext[cluster] = ext.TryGetValue(cluster, out var e) ? (MathF.Min(e.X0, pen), MathF.Max(e.X1, pen + adv)) : (pen, pen + adv);
+            pen += adv;
+        }
+        var startsSorted = ext.Keys.Order().ToArray();
+        var clusters = new BidiCluster[startsSorted.Length];
+        for (int i = 0; i < startsSorted.Length; i++)
+        {
+            int cs = startsSorted[i], ce = i + 1 < startsSorted.Length ? startsSorted[i + 1] : end;
+            var (x0, x1) = ext[cs];
+            clusters[i] = new BidiCluster(cs, ce, x0, x1, rtl);
+        }
+        return clusters;
     }
 
     /// <summary>Simple engine: one glyph per code point from the cmap (+ combining marks), legacy kern pairs inside LTR segments;
@@ -512,24 +611,28 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
         float unit = fontSize / face.Metrics.UnitsPerEm;
         bool rtl = (level & 1) == 1;
         bool kern = !rtl && (*(long*)((byte*)face.Ptr + XOff.Face_face_flags) & FT.FT_FACE_FLAG_KERNING) != 0;
-        var groups = new List<(int Start, int End, List<(uint G, float X)> Glyphs, float Advance)>();
+        // Clusters in logical order, each with its glyphs as a slice of one flat list.
+        var groups = _simpleGroups;
+        var flat = _simpleGlyphs;
+        groups.Clear();
+        flat.Clear();
         int pos = start, end = start + len;
         uint prevGlyph = 0;
         while (pos < end)
         {
-            int glen = StringInfo.GetNextTextElementLength(text.AsSpan(pos, end - pos));
-            if (glen <= 0) glen = 1;
+            int glen = TextElementLength(text, pos, end);
             int cp0 = CodePointAt(text, pos);
             if (cp0 is '\t' or '\n' or '\r') cp0 = ' ';
-            if (rtl && UnicodeBidi.Mirror(cp0) is var mc && mc != cp0 && FT.FT_Get_Char_Index(face.Ptr, (nuint)mc) != 0) cp0 = mc;
-            uint g = FT.FT_Get_Char_Index(face.Ptr, (nuint)cp0);
+            if (rtl && UnicodeBidi.Mirror(cp0) is var mc && mc != cp0 && CharIndex(face, mc) != 0) cp0 = mc;
+            uint g = CharIndex(face, cp0);
             if (kern && prevGlyph != 0 && g != 0 && groups.Count > 0)
             {
                 FT.FT_Vector k;
                 if (FT.FT_Get_Kerning(face.Ptr, prevGlyph, g, FT.FT_KERNING_UNSCALED, &k) == 0 && k.x != 0)
                     groups[^1] = groups[^1] with { Advance = groups[^1].Advance + k.x * unit };
             }
-            var gl = new List<(uint, float)> { (g, 0) };
+            int first = flat.Count;
+            flat.Add((g, 0));
             float adv = AdvanceUnits(face, g) * unit;
             // Combining marks in the cluster: drawn from the same font at the pen after the base (fonts design marks with zero
             // advance and a negative bearing for this). ZWJ / variation selectors are not drawn.
@@ -539,28 +642,34 @@ public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
                 while (k2 < pos + glen)
                 {
                     int cp = CodePointAt(text, k2);
-                    if (IsMark(cp) && FT.FT_Get_Char_Index(face.Ptr, (nuint)cp) is var mg and not 0)
+                    if (IsMark(cp) && CharIndex(face, cp) is var mg and not 0)
                     {
-                        gl.Add((mg, adv));
+                        flat.Add((mg, adv));
                         adv += AdvanceUnits(face, mg) * unit;
                     }
                     k2 += cp > 0xFFFF ? 2 : 1;
                 }
             }
-            groups.Add((pos, pos + glen, gl, adv));
+            groups.Add((pos, pos + glen, first, flat.Count - first, adv));
             prevGlyph = g;
             pos += glen;
         }
-        var glyphs = new List<ShapedGlyph>(groups.Count);
-        var clusters = new List<BidiCluster>(groups.Count);
+        ShapedGlyph[] glyphs = flat.Count == 0 ? [] : new ShapedGlyph[flat.Count];
+        BidiCluster[] clusters = groups.Count == 0 ? [] : new BidiCluster[groups.Count];
         float pen = 0;
-        for (int i = 0; i < groups.Count; i++)
+        for (int i = 0, o = 0; i < groups.Count; i++)
         {
             var grp = groups[rtl ? groups.Count - 1 - i : i];
-            foreach (var (g, x) in grp.Glyphs) glyphs.Add(new ShapedGlyph(new GlyphId(g), new Point(pen + x, 0), grp.Start, face.Color));
-            clusters.Add(new BidiCluster(grp.Start, grp.End, pen, pen + grp.Advance, rtl));
+            for (int j = grp.First; j < grp.First + grp.Count; j++)
+            {
+                var (g, x) = flat[j];
+                glyphs[o++] = new ShapedGlyph(new GlyphId(g), new Point(pen + x, 0), grp.Start, face.Color);
+            }
+            clusters[i] = new BidiCluster(grp.Start, grp.End, pen, pen + grp.Advance, rtl);
             pen += grp.Advance;
         }
+        groups.Clear();
+        flat.Clear();
         return new Piece(fid, level, glyphs, pen, clusters);
     }
 

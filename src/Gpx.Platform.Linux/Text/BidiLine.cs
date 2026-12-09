@@ -12,26 +12,53 @@ namespace Gpx.Platform.Linux.Text;
 internal readonly record struct BidiCluster(int Start, int End, float X0, float X1, bool Rtl);
 
 /// <summary>Bidi-aware caret and hit-test mapping for a line laid out by <see cref="LinuxTextSystem.LayoutLine"/>.</summary>
+/// <remarks>Every shaped line records one, but only callers of <see cref="LinuxTextSystem.GetBidiLine"/> read it, so the logical cluster
+/// list, the visual order, the grapheme boundaries and all-zero levels are built on first use. Each is computed from immutable inputs
+/// and published once, so concurrent readers see the same arrays.</remarks>
 internal sealed class BidiLine
 {
-    readonly BidiCluster[] _clusters;   // logical order (by Start)
-    readonly int[] _visual;             // cluster indices sorted by X0
-    readonly bool[] _boundary;          // text-element (grapheme) boundaries, length Text.Length + 1
+    readonly (BidiCluster[] Clusters, float X)[] _pieces; // shaped segments in visual order: clusters relative to the segment, its x
+    byte[]? _levels;
+    BidiCluster[]? _clusters;   // logical order (by Start)
+    int[]? _visual;             // cluster indices sorted by X0
+    bool[]? _boundary;          // text-element (grapheme) boundaries, length Text.Length + 1
 
-    internal BidiLine(string text, int paragraphLevel, byte[] levels, List<BidiCluster> clusters, float width)
+    /// <summary>A line of segments in visual order, each with its clusters (logical order, x relative to the segment) and its x on the
+    /// line; levels null means all 0.</summary>
+    internal BidiLine(string text, int paragraphLevel, byte[]? levels, (BidiCluster[] Clusters, float X)[] pieces, float width)
     {
-        Text = text; ParagraphLevel = paragraphLevel; Levels = levels; Width = width;
+        Text = text; ParagraphLevel = paragraphLevel; _levels = levels; _pieces = pieces; Width = width;
+    }
+
+    static T Publish<T>(ref T? field, T value) where T : class => Interlocked.CompareExchange(ref field, value, null) ?? value;
+
+    BidiCluster[] Sorted => _clusters ?? Publish(ref _clusters, BuildClusters());
+    int[] Visual => _visual ?? Publish(ref _visual, BuildVisual(Sorted));
+    bool[] Boundary => _boundary ?? Publish(ref _boundary, BuildBoundary(Text));
+
+    BidiCluster[] BuildClusters()
+    {
+        var clusters = new List<BidiCluster>();
+        foreach (var (piece, x) in _pieces)
+            foreach (var c in piece) clusters.Add(c with { X0 = c.X0 + x, X1 = c.X1 + x });
         clusters.Sort((a, b) => a.Start.CompareTo(b.Start));
-        _clusters = [.. clusters];
-        _visual = Enumerable.Range(0, _clusters.Length).OrderBy(i => _clusters[i].X0).ThenBy(i => _clusters[i].X1).ToArray();
-        _boundary = new bool[text.Length + 1];
-        _boundary[0] = _boundary[text.Length] = true;
+        return [.. clusters];
+    }
+
+    static int[] BuildVisual(BidiCluster[] clusters) =>
+        Enumerable.Range(0, clusters.Length).OrderBy(i => clusters[i].X0).ThenBy(i => clusters[i].X1).ToArray();
+
+    static bool[] BuildBoundary(string text)
+    {
+        var boundary = new bool[text.Length + 1];
+        boundary[0] = boundary[text.Length] = true;
         for (int i = 0; i < text.Length;)
         {
             int len = StringInfo.GetNextTextElementLength(text.AsSpan(i));
             i += Math.Max(1, len);
-            if (i <= text.Length) _boundary[i] = true;
+            if (i <= text.Length) boundary[i] = true;
         }
+        return boundary;
     }
 
     /// <summary>The laid-out text.</summary>
@@ -39,21 +66,22 @@ internal sealed class BidiLine
     /// <summary>0 = LTR paragraph, 1 = RTL paragraph (rules P2/P3 of UAX #9).</summary>
     public int ParagraphLevel { get; }
     /// <summary>Resolved level per UTF-16 code unit (odd = RTL).</summary>
-    public byte[] Levels { get; }
+    public byte[] Levels => _levels ?? Publish(ref _levels, new byte[Text.Length]);
     /// <summary>Line width in logical px.</summary>
     public float Width { get; }
     /// <summary>Clusters in logical order.</summary>
-    public IReadOnlyList<BidiCluster> Clusters => _clusters;
+    public IReadOnlyList<BidiCluster> Clusters => Sorted;
     /// <summary>Cluster start indices in visual (left-to-right) order.</summary>
-    public int[] VisualClusterStarts() => _visual.Select(i => _clusters[i].Start).ToArray();
+    public int[] VisualClusterStarts() { var clusters = Sorted; return Visual.Select(i => clusters[i].Start).ToArray(); }
 
     int ClusterAt(int index)
     {
-        int lo = 0, hi = _clusters.Length - 1;
+        var clusters = Sorted;
+        int lo = 0, hi = clusters.Length - 1;
         while (lo <= hi)
         {
             int mid = (lo + hi) / 2;
-            var c = _clusters[mid];
+            var c = clusters[mid];
             if (index < c.Start) hi = mid - 1;
             else if (index >= c.End) lo = mid + 1;
             else return mid;
@@ -64,11 +92,12 @@ internal sealed class BidiLine
     /// <summary>Caret x for a UTF-16 index. See the file header for edge conventions.</summary>
     public float XForIndex(int index)
     {
-        if (_clusters.Length == 0) return 0;
-        if (index >= Text.Length) { var last = _clusters[^1]; return last.Rtl ? last.X0 : last.X1; }
+        var clusters = Sorted;
+        if (clusters.Length == 0) return 0;
+        if (index >= Text.Length) { var last = clusters[^1]; return last.Rtl ? last.X0 : last.X1; }
         int k = ClusterAt(Math.Max(0, index));
         if (k < 0) return 0;
-        var c = _clusters[k];
+        var c = clusters[k];
         float frac = c.End > c.Start ? (float)(index - c.Start) / (c.End - c.Start) : 0;
         float w = c.X1 - c.X0;
         return c.Rtl ? c.X1 - frac * w : c.X0 + frac * w;
@@ -78,7 +107,8 @@ internal sealed class BidiLine
     public int? IndexForX(float x)
     {
         if (x < 0 || x >= Width) return null;
-        foreach (var k in _visual) { var c = _clusters[k]; if (x >= c.X0 && x < c.X1) return c.Start; }
+        var clusters = Sorted;
+        foreach (var k in Visual) { var c = clusters[k]; if (x >= c.X0 && x < c.X1) return c.Start; }
         return null;
     }
 
@@ -86,19 +116,21 @@ internal sealed class BidiLine
     /// it to the visual right end; inside a cluster the nearer edge wins, in the cluster's own direction).</summary>
     public int ClosestIndexForX(float x)
     {
-        if (_clusters.Length == 0) return 0;
-        var left = _clusters[_visual[0]]; var right = _clusters[_visual[^1]];
+        var clusters = Sorted;
+        if (clusters.Length == 0) return 0;
+        var visual = Visual; var boundary = Boundary;
+        var left = clusters[visual[0]]; var right = clusters[visual[^1]];
         if (x <= left.X0) return left.Rtl ? left.End : left.Start;
         if (x >= right.X1) return right.Rtl ? right.Start : right.End;
-        foreach (var k in _visual)
+        foreach (var k in visual)
         {
-            var c = _clusters[k];
+            var c = clusters[k];
             if (!(x >= c.X0 && x < c.X1)) continue;
             // Candidate caret positions inside the cluster: its grapheme boundaries, spread evenly across the extent.
             int best = c.Start; float bestD = float.MaxValue;
             for (int i = c.Start; i <= c.End; i++)
             {
-                if (!_boundary[i]) continue;
+                if (!boundary[i]) continue;
                 float frac = c.End > c.Start ? (float)(i - c.Start) / (c.End - c.Start) : 0;
                 float cx = c.Rtl ? c.X1 - frac * (c.X1 - c.X0) : c.X0 + frac * (c.X1 - c.X0);
                 float d = MathF.Abs(cx - x);
@@ -108,7 +140,7 @@ internal sealed class BidiLine
         }
         // x fell into a gap between clusters (zero-width clusters only): nearest leading edge.
         int bi = 0; float bd = float.MaxValue;
-        for (int i = 0; i <= Text.Length; i++) { if (!_boundary[i]) continue; float d = MathF.Abs(XForIndex(i) - x); if (d < bd) { bd = d; bi = i; } }
+        for (int i = 0; i <= Text.Length; i++) { if (!boundary[i]) continue; float d = MathF.Abs(XForIndex(i) - x); if (d < bd) { bd = d; bi = i; } }
         return bi;
     }
 }

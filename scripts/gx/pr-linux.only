@@ -53,6 +53,9 @@ bidi/oracle/fribidi agrees
 text input/long line edits match whole-line shaping at 16, 14 and 13 px (harfbuzz)
 text input/long line edits match whole-line shaping at 16, 14 and 13 px (simple engine)
 text input/long line with kerning pairs, punctuation and non-ASCII matches whole-line shaping
+text shaping/a line shapes the same after other lines, failed calls and on other threads (harfbuzz)
+text shaping/a line shapes the same after other lines, failed calls and on other threads (simple engine)
+text shaping/simple engine clusters are the graphemes StringInfo finds (CR LF, controls, marks, emoji)
 portable/xi2/scroll valuators → fractional line deltas
 portable/dnd/text-uri-list round trip
 portable/displays/upstream dpi → scale rule
