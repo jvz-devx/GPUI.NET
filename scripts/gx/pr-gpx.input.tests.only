@@ -83,6 +83,9 @@ mouse/errors/OnClick and Active without Id name the feature and the fix
 mouse/hover/style applies while hovered and Occlude blocks what is below
 mouse/hover/style paints without an Id
 mouse/listeners/capture root-first then bubble leaf-first; stop propagation
+painted mouse handlers/element listeners, focus, click, hover and active state keep their capture and bubble order
+painted mouse handlers/hover moves over 1000 hoverable clickable divs allocate at most 300 bytes per div
+painted mouse handlers/hover moves over 1000 hoverable divs allocate at most 200 bytes per div
 parity/B-C deferred/popover key context chains to its opener; its actions bubble to the opener
 parity/S-C group-hover/group hover text color reaches child text
 parity/S-C hover/text color from a hover refinement reaches child text in the frame after the move

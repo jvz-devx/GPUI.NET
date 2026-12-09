@@ -411,143 +411,230 @@ public sealed partial class Interactivity
 
     void PaintMouseListeners(Hitbox hitbox, InteractiveElementState? state, Bounds bounds, Window window, App cx)
     {
+        // The fixed handlers (focus on press, OnHover, active state, click and drag) are static and read per-paint state objects;
+        // other closures are made only in the branches that register them. Registration order is unchanged.
+        var handlers = state is not null || TrackedFocusHandle is not null ? new MouseHandlers(this, hitbox, state) : null;
         if (TrackedFocusHandle is { } focusHandle)
         {
-            window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) =>
-            {
-                if (phase == DispatchPhase.Bubble && hitbox.IsHovered(w) && !w.DefaultPrevented)
-                {
-                    w.Focus(focusHandle);
-                    w.PreventDefault(); // a focusable ancestor must not steal focus back
-                }
-            });
+            handlers!.Focus = focusHandle;
+            window.OnMouseEvent<MouseDownEvent>(handlers, MouseHandlers.FocusOnPress);
         }
-        foreach (var l in OrEmpty(_mouseDownListeners)) window.OnMouseEvent<MouseDownEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in OrEmpty(_mouseUpListeners)) window.OnMouseEvent<MouseUpEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in OrEmpty(_mouseMoveListeners)) window.OnMouseEvent<MouseMoveEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in OrEmpty(_mouseExitListeners)) window.OnMouseEvent<MouseExitEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in OrEmpty(_scrollWheelListeners)) window.OnMouseEvent<ScrollWheelEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in MousePressureListeners) window.OnMouseEvent<MousePressureEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
-        foreach (var l in PinchListeners) window.OnMouseEvent<PinchEvent>((e, p, w, app) => l(e, p, hitbox, w, app));
+        RegisterHitboxListeners(_mouseDownListeners, hitbox, window);
+        RegisterHitboxListeners(_mouseUpListeners, hitbox, window);
+        RegisterHitboxListeners(_mouseMoveListeners, hitbox, window);
+        RegisterHitboxListeners(_mouseExitListeners, hitbox, window);
+        RegisterHitboxListeners(_scrollWheelListeners, hitbox, window);
+        RegisterHitboxListeners(MousePressureListeners, hitbox, window);
+        RegisterHitboxListeners(PinchListeners, hitbox, window);
 
-        if (_dropListeners is { Count: > 0 } dropListeners)
-        {
-            var drops = dropListeners.ToArray(); var canDrop = CanDrop;
-            window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
-            {
-                if (phase != DispatchPhase.Bubble || w.ActiveDrag is not { } drag || !hitbox.IsHovered(w)) return;
-                foreach (var (t, l) in drops)
-                {
-                    if (!t.IsInstanceOfType(drag.Value)) continue;
-                    if (canDrop is not null && !canDrop(drag.Value, w, app)) continue;
-                    w.EndActiveDrag();
-                    l(drag.Value, w, app);
-                    app.StopPropagation();
-                    return;
-                }
-            });
-        }
+        if (_dropListeners is { Count: > 0 } dropListeners) PaintDropListener(dropListeners.ToArray(), CanDrop, hitbox, window);
 
         if (state is null) return;
 
         if ((_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null)
         {
-            var clicks = _clickListeners?.ToArray() ?? []; var aux = _auxClickListeners?.ToArray() ?? []; var drag = DragListener;
-            window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) =>
-            {
-                if (phase == DispatchPhase.Bubble && (e.Button == MouseButton.Left || aux.Length > 0) && hitbox.IsHovered(w))
-                {
-                    state.PendingMouseDown = e;
-                }
-            });
-            if (drag is not null)
-            {
-                window.OnMouseEvent<MouseMoveEvent>((e, phase, w, app) =>
-                {
-                    if (phase != DispatchPhase.Bubble || state.PendingMouseDown is not { Button: MouseButton.Left } down || w.ActiveDrag is not null) return;
-                    var d = e.Position - down.Position;
-                    if (MathF.Sqrt(d.X * d.X + d.Y * d.Y) <= DragSource.Threshold) return;
-                    state.ClickedElement = state.ClickedGroup = false;
-                    state.PendingMouseDown = null;
-                    var cursorOffset = e.Position - hitbox.Bounds.Origin;
-                    ulong firstNewEntity = app.Core.NextEntityId;
-                    var preview = drag.Render(drag.Value, cursorOffset, w, app);
-                    var ownsPreview = ReferenceEquals(preview.Entity.Slot.Core, app.Core) && preview.EntityId.Value >= firstNewEntity;
-                    w.StartDrag(new ActiveDrag(drag.Value, preview, cursorOffset, drag.CursorStyle), ownsPreview);
-                    app.StopPropagation();
-                });
-            }
-            MouseDownEvent? captured = null;
-            window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
-            {
-                if (phase == DispatchPhase.Capture)
-                {
-                    // Cleared in capture so a listener that stops propagation can't leave a stale press behind.
-                    if (state.PendingMouseDown is { } pd) { captured = hitbox.IsHovered(w) ? pd : null; state.PendingMouseDown = null; }
-                }
-                else if (captured is { } down)
-                {
-                    captured = null;
-                    var click = new ClickEvent { Down = down, Up = e, Bounds = hitbox.Bounds };
-                    foreach (var l in down.Button == MouseButton.Left ? clicks : aux) l(click, w, app);
-                }
-            });
+            var click = new ClickHandlers(hitbox, state, _clickListeners?.ToArray() ?? [], _auxClickListeners?.ToArray() ?? [], DragListener);
+            window.OnMouseEvent<MouseDownEvent>(click, ClickHandlers.Press);
+            if (DragListener is not null) window.OnMouseEvent<MouseMoveEvent>(click, ClickHandlers.StartDrag);
+            window.OnMouseEvent<MouseUpEvent>(click, ClickHandlers.Release);
         }
 
         if (TooltipBuilder is { } tooltip) PaintTooltipListeners(tooltip, TooltipHoverable, TooltipShowDelay ?? Window.TooltipDelay, hitbox, state, window);
 
         if (HoverListener is { } hoverListener)
         {
-            void Update(bool hovered, Window w, App app)
-            {
-                if (state.HoverListenerState == hovered) return;
-                state.HoverListenerState = hovered;
-                hoverListener(hovered, w, app);
-            }
-            window.OnMouseEvent<MouseMoveEvent>((e, phase, w, app) =>
-            {
-                if (phase == DispatchPhase.Bubble) Update(state.PendingMouseDown is null && w.ActiveDrag is null && hitbox.IsHovered(w), w, app);
-            });
-            window.OnMouseEvent<MouseExitEvent>((e, phase, w, app) => { if (phase == DispatchPhase.Bubble) Update(false, w, app); });
+            handlers!.HoverListener = hoverListener;
+            window.OnMouseEvent<MouseMoveEvent>(handlers, MouseHandlers.HoverMove);
+            window.OnMouseEvent<MouseExitEvent>(handlers, MouseHandlers.HoverExit);
         }
 
         // Active (pressed) state: always registered so a mouse up arriving before the next frame still clears it.
-        bool styledActive = ActiveStyle is not null || GroupActiveStyle is not null;
-        if (styledActive) Window.TrackPaintInput(InteractionInput);
+        handlers!.StyledActive = ActiveStyle is not null || GroupActiveStyle is not null;
+        if (handlers.StyledActive) Window.TrackPaintInput(InteractionInput);
+        window.OnMouseEvent<MouseUpEvent>(handlers, MouseHandlers.ActiveRelease);
+        handlers.ActiveGroup = GroupActiveStyle is { } gas ? window.GroupHitbox(gas.Group) : null;
+        window.OnMouseEvent<MouseDownEvent>(handlers, MouseHandlers.ActivePress);
+    }
+
+    static void RegisterHitboxListeners<TEvent>(List<Action<TEvent, DispatchPhase, Hitbox, Window, App>>? listeners, Hitbox hitbox, Window window)
+        where TEvent : PlatformInput
+    {
+        if (listeners is null) return;
+        foreach (var listener in listeners) window.OnMouseEvent<TEvent>(new HitboxListener<TEvent>(listener, hitbox), HitboxListener<TEvent>.Dispatch);
+    }
+
+    static void PaintDropListener((Type Type, Action<object, Window, App> Listener)[] drops, Func<object, Window, App, bool>? canDrop, Hitbox hitbox, Window window)
+    {
+        window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
+        {
+            if (phase != DispatchPhase.Bubble || w.ActiveDrag is not { } drag || !hitbox.IsHovered(w)) return;
+            foreach (var (t, l) in drops)
+            {
+                if (!t.IsInstanceOfType(drag.Value)) continue;
+                if (canDrop is not null && !canDrop(drag.Value, w, app)) continue;
+                w.EndActiveDrag();
+                l(drag.Value, w, app);
+                app.StopPropagation();
+                return;
+            }
+        });
+    }
+
+    // An element's own mouse listener with the hitbox it was painted with.
+    sealed class HitboxListener<TEvent>(Action<TEvent, DispatchPhase, Hitbox, Window, App> listener, Hitbox hitbox) where TEvent : PlatformInput
+    {
+        readonly Action<TEvent, DispatchPhase, Hitbox, Window, App> _listener = listener;
+        readonly Hitbox _hitbox = hitbox;
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> Dispatch = static (self, input, phase, w, app) =>
+        {
+            if (input is not TEvent e) return;
+            var l = (HitboxListener<TEvent>)self;
+            l._listener(e, phase, l._hitbox, w, app);
+        };
+    }
+
+    // Per-paint state of the focus-on-press, OnHover and active-state handlers. A frame's listeners read the hitbox and group
+    // they were painted with while the next frame paints, so every paint makes its own.
+    sealed class MouseHandlers(Interactivity owner, Hitbox hitbox, InteractiveElementState? state)
+    {
+        readonly Interactivity _owner = owner;
+        readonly Hitbox _hitbox = hitbox;
+        readonly InteractiveElementState? _state = state;
+        public FocusHandle? Focus;
+        public Action<bool, Window, App>? HoverListener;
+        public HitboxId? ActiveGroup;
+        public bool StyledActive;
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> FocusOnPress = static (self, input, phase, w, app) =>
+        {
+            if (input is not MouseDownEvent) return;
+            var h = (MouseHandlers)self;
+            if (phase == DispatchPhase.Bubble && h._hitbox.IsHovered(w) && !w.DefaultPrevented)
+            {
+                w.Focus(h.Focus!);
+                w.PreventDefault(); // a focusable ancestor must not steal focus back
+            }
+        };
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> HoverMove = static (self, input, phase, w, app) =>
+        {
+            if (input is not MouseMoveEvent || phase != DispatchPhase.Bubble) return;
+            var h = (MouseHandlers)self;
+            h.UpdateHover(h._state!.PendingMouseDown is null && w.ActiveDrag is null && h._hitbox.IsHovered(w), w, app);
+        };
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> HoverExit = static (self, input, phase, w, app) =>
+        {
+            if (input is MouseExitEvent && phase == DispatchPhase.Bubble) ((MouseHandlers)self).UpdateHover(false, w, app);
+        };
+
+        void UpdateHover(bool hovered, Window w, App app)
+        {
+            var state = _state!;
+            if (state.HoverListenerState == hovered) return;
+            state.HoverListenerState = hovered;
+            HoverListener!(hovered, w, app);
+        }
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> ActiveRelease = static (self, input, phase, w, app) =>
+        {
+            if (input is not MouseUpEvent) return;
+            var h = (MouseHandlers)self;
+            var state = h._state!;
+            if (phase == DispatchPhase.Capture && (state.ClickedElement || state.ClickedGroup))
+            {
+                state.ClickedElement = state.ClickedGroup = false;
+                h._owner.Active = false;
+                h.RefreshActive(w);
+            }
+        };
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> ActivePress = static (self, input, phase, w, app) =>
+        {
+            if (input is not MouseDownEvent) return;
+            var h = (MouseHandlers)self;
+            if (phase != DispatchPhase.Bubble || w.DefaultPrevented && h._owner.TrackedFocusHandle is null) return;
+            var state = h._state!;
+            bool groupHovered = h.ActiveGroup is { } g && w.IsHitboxHovered(g, false);
+            bool hovered = h._hitbox.IsHovered(w);
+            if ((groupHovered || hovered) && (state.ClickedElement != hovered || state.ClickedGroup != groupHovered))
+            {
+                state.ClickedElement = hovered; state.ClickedGroup = groupHovered;
+                h._owner.Active = hovered;
+                h.RefreshActive(w);
+            }
+        };
+
         void RefreshActive(Window w)
         {
-            if (!styledActive)
+            if (!StyledActive)
             {
                 if (w.CollectInputNodes) w.RefreshTrackedPaint();
                 return;
             }
-            InteractionInput.Invalidate();
-            if (ActiveStyle?.AffectsLayout == true || GroupActiveStyle?.Style.AffectsLayout == true || w.InspectingInteractionLayout)
+            _owner.InteractionInput.Invalidate();
+            if (_owner.ActiveStyle?.AffectsLayout == true || _owner.GroupActiveStyle?.Style.AffectsLayout == true || w.InspectingInteractionLayout)
                 w.RefreshInteractionLayout();
             else w.RefreshTrackedPaint();
         }
-        window.OnMouseEvent<MouseUpEvent>((e, phase, w, app) =>
+    }
+
+    // Per-paint state of the click and drag handlers: the listeners as painted, and the press captured between capture and bubble.
+    sealed class ClickHandlers(Hitbox hitbox, InteractiveElementState state, Action<ClickEvent, Window, App>[] clicks,
+        Action<ClickEvent, Window, App>[] aux, DragSource? drag)
+    {
+        readonly Hitbox _hitbox = hitbox;
+        readonly InteractiveElementState _state = state;
+        readonly Action<ClickEvent, Window, App>[] _clicks = clicks, _aux = aux;
+        readonly DragSource? _drag = drag;
+        MouseDownEvent? _captured;
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> Press = static (self, input, phase, w, app) =>
         {
-            if (phase == DispatchPhase.Capture && (state.ClickedElement || state.ClickedGroup))
+            if (input is not MouseDownEvent e) return;
+            var c = (ClickHandlers)self;
+            if (phase == DispatchPhase.Bubble && (e.Button == MouseButton.Left || c._aux.Length > 0) && c._hitbox.IsHovered(w))
             {
-                state.ClickedElement = state.ClickedGroup = false;
-                Active = false;
-                RefreshActive(w);
+                c._state.PendingMouseDown = e;
             }
-        });
-        var activeGroup = GroupActiveStyle is { } gas ? window.GroupHitbox(gas.Group) : null;
-        window.OnMouseEvent<MouseDownEvent>((e, phase, w, app) =>
+        };
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> StartDrag = static (self, input, phase, w, app) =>
         {
-            if (phase != DispatchPhase.Bubble || w.DefaultPrevented && TrackedFocusHandle is null) return;
-            bool groupHovered = activeGroup is { } g && w.IsHitboxHovered(g, false);
-            bool hovered = hitbox.IsHovered(w);
-            if ((groupHovered || hovered) && (state.ClickedElement != hovered || state.ClickedGroup != groupHovered))
+            if (input is not MouseMoveEvent e) return;
+            var c = (ClickHandlers)self;
+            var state = c._state;
+            if (phase != DispatchPhase.Bubble || state.PendingMouseDown is not { Button: MouseButton.Left } down || w.ActiveDrag is not null) return;
+            var d = e.Position - down.Position;
+            if (MathF.Sqrt(d.X * d.X + d.Y * d.Y) <= DragSource.Threshold) return;
+            state.ClickedElement = state.ClickedGroup = false;
+            state.PendingMouseDown = null;
+            var drag = c._drag!;
+            var cursorOffset = e.Position - c._hitbox.Bounds.Origin;
+            ulong firstNewEntity = app.Core.NextEntityId;
+            var preview = drag.Render(drag.Value, cursorOffset, w, app);
+            var ownsPreview = ReferenceEquals(preview.Entity.Slot.Core, app.Core) && preview.EntityId.Value >= firstNewEntity;
+            w.StartDrag(new ActiveDrag(drag.Value, preview, cursorOffset, drag.CursorStyle), ownsPreview);
+            app.StopPropagation();
+        };
+
+        public static readonly Action<object, PlatformInput, DispatchPhase, Window, App> Release = static (self, input, phase, w, app) =>
+        {
+            if (input is not MouseUpEvent e) return;
+            var c = (ClickHandlers)self;
+            if (phase == DispatchPhase.Capture)
             {
-                state.ClickedElement = hovered; state.ClickedGroup = groupHovered;
-                Active = hovered;
-                RefreshActive(w);
+                // Cleared in capture so a listener that stops propagation can't leave a stale press behind.
+                if (c._state.PendingMouseDown is { } pd) { c._captured = c._hitbox.IsHovered(w) ? pd : null; c._state.PendingMouseDown = null; }
             }
-        });
+            else if (c._captured is { } down)
+            {
+                c._captured = null;
+                var click = new ClickEvent { Down = down, Up = e, Bounds = c._hitbox.Bounds };
+                foreach (var l in down.Button == MouseButton.Left ? c._clicks : c._aux) l(click, w, app);
+            }
+        };
     }
 
     // Tooltip: shown after the mouse rests on the hitbox for the show delay (Window.TooltipDelay unless .TooltipShowDelay); hidden when
@@ -616,38 +703,41 @@ public sealed partial class Interactivity
         // Keyboard activation: Enter/Space down then up on the focused element fires click listeners, unless focus moved
         // or another key was released in between (behavior mirrors div.rs keyboard click handling).
         if (state is not null && _clickListeners is { Count: > 0 } clickListeners && TrackedFocusHandle is { } fh && fh.IsFocused(window))
+            PaintKeyboardActivation(clickListeners.ToArray(), hitbox?.Bounds ?? default, state, window);
+    }
+
+    static void PaintKeyboardActivation(Action<ClickEvent, Window, App>[] clicks, Bounds bounds, InteractiveElementState state, Window window)
+    {
+        window.OnKeyEvent<KeyDownEvent>((e, phase, w, app) =>
         {
-            var clicks = clickListeners.ToArray();
-            var bounds = hitbox?.Bounds ?? default;
-            window.OnKeyEvent<KeyDownEvent>((e, phase, w, app) =>
+            if (phase != DispatchPhase.Bubble || w.DefaultPrevented) return;
+            var k = e.Keystroke;
+            bool activation = (k.Key is "enter" or "space") && !k.Modifiers.Any;
+            state.PendingKeyboardDown = activation ? w.FocusGeneration : null;
+        });
+        window.OnKeyEvent<KeyUpEvent>((e, phase, w, app) =>
+        {
+            if (phase != DispatchPhase.Bubble || w.DefaultPrevented) return;
+            var k = e.Keystroke;
+            if ((k.Key is "enter" or "space") && !k.Modifiers.Any)
             {
-                if (phase != DispatchPhase.Bubble || w.DefaultPrevented) return;
-                var k = e.Keystroke;
-                bool activation = (k.Key is "enter" or "space") && !k.Modifiers.Any;
-                state.PendingKeyboardDown = activation ? w.FocusGeneration : null;
-            });
-            window.OnKeyEvent<KeyUpEvent>((e, phase, w, app) =>
-            {
-                if (phase != DispatchPhase.Bubble || w.DefaultPrevented) return;
-                var k = e.Keystroke;
-                if ((k.Key is "enter" or "space") && !k.Modifiers.Any)
-                {
-                    var pending = state.PendingKeyboardDown; state.PendingKeyboardDown = null;
-                    if (pending != w.FocusGeneration) return;
-                    var click = new ClickEvent { Keyboard = k.Key == "enter" ? KeyboardButton.Enter : KeyboardButton.Space, Bounds = bounds };
-                    foreach (var l in clicks) l(click, w, app);
-                }
-                else state.PendingKeyboardDown = null;
-            });
-        }
+                var pending = state.PendingKeyboardDown; state.PendingKeyboardDown = null;
+                if (pending != w.FocusGeneration) return;
+                var click = new ClickEvent { Keyboard = k.Key == "enter" ? KeyboardButton.Enter : KeyboardButton.Space, Bounds = bounds };
+                foreach (var l in clicks) l(click, w, app);
+            }
+            else state.PendingKeyboardDown = null;
+        });
     }
 
     void PaintScrollListener(Hitbox hitbox, InteractiveElementState? state, Style style, Window window)
     {
         if (ScrollFor(state) is not { } scroll) return;
-        var ox = style.OverflowX; var oy = style.OverflowY;
-        bool restrict = style.RestrictScrollToAxis;
-        float lineHeight = window.TextStyle().LineHeightPx(window.RemSize);
+        PaintScrollWheel(hitbox, scroll, style.OverflowX, style.OverflowY, style.RestrictScrollToAxis, window.TextStyle().LineHeightPx(window.RemSize), window);
+    }
+
+    static void PaintScrollWheel(Hitbox hitbox, ScrollHandle scroll, Overflow ox, Overflow oy, bool restrict, float lineHeight, Window window)
+    {
         window.OnMouseEvent<ScrollWheelEvent>((e, phase, w, app) =>
         {
             if (phase != DispatchPhase.Bubble || !hitbox.ShouldHandleScroll(w)) return;

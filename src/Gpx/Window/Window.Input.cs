@@ -3,8 +3,9 @@
 // set_cursor_style, handle_input) and gpui/src/key_dispatch.rs.
 namespace Gpx;
 
-internal readonly record struct MouseListener(Delegate Callback,
-    Action<Delegate, PlatformInput, DispatchPhase, Window, App> Dispatch, bool Moves)
+// Callback is what Dispatch gets back: the user's delegate (OnMouseEvent), or the per-paint state of a static handler.
+internal readonly record struct MouseListener(object Callback,
+    Action<object, PlatformInput, DispatchPhase, Window, App> Dispatch, bool Moves)
 {
     public void Invoke(PlatformInput input, DispatchPhase phase, Window window, App app) => Dispatch(Callback, input, phase, window, app);
 }
@@ -585,6 +586,14 @@ public sealed partial class Window
         {
             if (input is TEvent matched) ((Action<TEvent, DispatchPhase, Window, App>)callback)(matched, phase, window, app);
         }, typeof(TEvent) == typeof(MouseMoveEvent) || typeof(TEvent) == typeof(PlatformInput)));
+    }
+
+    /// <summary>Registers a static mouse handler for the next frame: dispatch passes state back and the handler checks the
+    /// event type itself. TEvent only selects move-listener indexing, like <see cref="OnMouseEvent{TEvent}(Action{TEvent, DispatchPhase, Window, App})"/>.</summary>
+    internal void OnMouseEvent<TEvent>(object state, Action<object, PlatformInput, DispatchPhase, Window, App> handler) where TEvent : PlatformInput
+    {
+        _core.CheckThread("Window.OnMouseEvent");
+        _nextInput.MouseListeners.Add(new(state, handler, typeof(TEvent) == typeof(MouseMoveEvent) || typeof(TEvent) == typeof(PlatformInput)));
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>

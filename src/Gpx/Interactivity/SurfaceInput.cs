@@ -70,7 +70,12 @@ public sealed partial class Interactivity
     void PaintSurfacePointerListeners(Hitbox? hitbox, InteractiveElementState? state, Window window)
     {
         if (SurfacePointerListeners.Count == 0 || hitbox is null || state is null) return;
-        var listeners = SurfacePointerListeners.ToArray();
+        PaintSurfacePointerListeners(SurfacePointerListeners.ToArray(), hitbox, state, window);
+    }
+
+    // Separate from the check above so the closures over hitbox and state are made only for elements with surface listeners.
+    static void PaintSurfacePointerListeners(Action<SurfacePointerEvent, Window, App>[] listeners, Hitbox hitbox, InteractiveElementState state, Window window)
+    {
         void Emit(SurfacePointerKind kind, Point p, Window w, App cx, MouseButton? button = null, int clicks = 0, Modifiers mods = default,
                   Point delta = default, bool precise = false)
         {

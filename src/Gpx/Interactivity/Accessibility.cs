@@ -320,18 +320,13 @@ public sealed partial class Interactivity
         if (ClickListeners.Count > 0 && !a.Disabled)
         {
             actions |= AccessibilityActions.Click;
-            var clicks = ClickListeners.ToArray();
-            window.OnAccessibilityAction(key, AccessibilityAction.Click, (w, app) =>
-            {
-                var e = new ClickEvent { Bounds = bounds, IsAccessibility = true };
-                foreach (var l in clicks) l(e, w, app);
-            });
+            window.OnAccessibilityAction(key, AccessibilityAction.Click, AccessibilityClick(ClickListeners.ToArray(), bounds));
         }
         var focusHandle = TrackedFocusHandle ?? state?.FocusHandle;
         if (focusHandle is { } fh)
         {
             actions |= AccessibilityActions.Focus;
-            window.OnAccessibilityAction(key, AccessibilityAction.Focus, (w, app) => fh.Focus(w));
+            window.OnAccessibilityAction(key, AccessibilityAction.Focus, AccessibilityFocus(fh));
         }
         foreach (var (act, h) in AccessibilityActionListeners)
         {
@@ -351,6 +346,16 @@ public sealed partial class Interactivity
             { IsSecure = a.Secure, ValueLength = valueLength, Url = a.Url, Controls = a.Controls, Live = a.Live },
             activeDescendant: a.ActiveDescendant, activeDescendantFor: a.ActiveDescendantFor);
     }
+
+    // The action closures are made here rather than in RecordAccessibility, which would otherwise allocate their captures on
+    // every call, accessibility on or off.
+    static Action<Window, App> AccessibilityClick(Action<ClickEvent, Window, App>[] clicks, Bounds bounds) => (w, app) =>
+    {
+        var e = new ClickEvent { Bounds = bounds, IsAccessibility = true };
+        foreach (var l in clicks) l(e, w, app);
+    };
+
+    static Action<Window, App> AccessibilityFocus(FocusHandle focus) => (w, app) => focus.Focus(w);
 }
 
 public sealed partial class Window
