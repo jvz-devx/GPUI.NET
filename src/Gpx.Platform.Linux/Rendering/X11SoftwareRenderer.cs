@@ -2,6 +2,8 @@
 // SoftwareRaster rasterizes the Scene on the CPU and XPutImage copies it into the window.
 // Always reported as software (RendererInfo.IsSoftware = true, Backend "None"); never presented as GPU rendering.
 // Visual fidelity is SoftwareRaster's (coarse: no blur, no anti-aliased corners) — the wgpu lane is the real Linux renderer.
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Runtime.Versioning;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Rendering;
@@ -61,13 +63,7 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
             _image = X.XCreateImage(_display, _visual, (uint)_depth, X.ZPixmap, 0, _pixels, (uint)_imgW, (uint)_imgH, 32, 0);
             if (_image == 0) { LibC.free(_pixels); _pixels = null; return; }
         }
-        var src = _frame.Pixels;
-        uint* dst = (uint*)_pixels;
-        for (int i = 0, n = _imgW * _imgH; i < n; i++)
-        {
-            int k = i * 4;
-            dst[i] = (uint)(src[k] << 16 | src[k + 1] << 8 | src[k + 2]); // xRGB, little-endian ZPixmap
-        }
+        X11Pixels.Pack(_frame.Pixels, new Span<uint>(_pixels, _imgW * _imgH));
         X.XPutImage(_display, _window, _gc, _image, 0, 0, 0, 0, (uint)_imgW, (uint)_imgH);
     }
 
@@ -82,5 +78,29 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
         if (_gc != 0) X.XFreeGC(_display, _gc);
         _frame.Release();
         _capture = null;
+    }
+}
+
+internal static class X11Pixels
+{
+    /// <summary>Packs RGBA bytes into the 32-bit xRGB words of a little-endian ZPixmap: bytes B, G, R, 0.</summary>
+    internal static void Pack(ReadOnlySpan<byte> rgba, Span<uint> destination)
+    {
+        if (rgba.Length != (long)destination.Length * 4) throw new ArgumentException("RGBA and image sizes differ.");
+        int i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            // Index 0x80 is out of range, so Shuffle writes 0 there.
+            var bgrx = Vector128.Create((byte)2, 1, 0, 0x80, 6, 5, 4, 0x80, 10, 9, 8, 0x80, 14, 13, 12, 0x80);
+            ref byte src = ref MemoryMarshal.GetReference(rgba);
+            ref uint dst = ref MemoryMarshal.GetReference(destination);
+            for (int last = destination.Length - 4; i <= last; i += 4)
+                Vector128.Shuffle(Vector128.LoadUnsafe(ref src, (nuint)i * 4), bgrx).AsUInt32().StoreUnsafe(ref dst, (nuint)i);
+        }
+        for (; i < destination.Length; i++)
+        {
+            int k = i * 4;
+            destination[i] = (uint)(rgba[k] << 16 | rgba[k + 1] << 8 | rgba[k + 2]);
+        }
     }
 }

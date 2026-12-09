@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Runtime.Versioning;
 using Gpx.Rendering;
 using Gpx.Platform.Linux.Interop;
@@ -14,7 +15,41 @@ internal static class WaylandPixels
     internal static void Pack(ReadOnlySpan<byte> rgba, Span<uint> destination, bool opaque)
     {
         if (rgba.Length != (long)destination.Length * 4) throw new ArgumentException("RGBA and buffer sizes differ.");
-        for (int i = 0; i < destination.Length; i++)
+        int i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            // Four pixels per step into bytes B, G, R, A. Index 0x80 is out of range, so Shuffle writes 0 there.
+            ref byte src = ref MemoryMarshal.GetReference(rgba);
+            ref uint dst = ref MemoryMarshal.GetReference(destination);
+            var alphaLanes = Vector128.Create(0xFF000000u).AsByte();
+            int last = destination.Length - 4;
+            if (opaque)
+            {
+                var bgr = Vector128.Create((byte)2, 1, 0, 0x80, 6, 5, 4, 0x80, 10, 9, 8, 0x80, 14, 13, 12, 0x80);
+                for (; i <= last; i += 4)
+                    (Vector128.Shuffle(Vector128.LoadUnsafe(ref src, (nuint)i * 4), bgr) | alphaLanes).AsUInt32().StoreUnsafe(ref dst, (nuint)i);
+            }
+            else
+            {
+                // Color lanes multiply by alpha and the alpha lane by 255. With t = c * a + 128, (t + (t >> 8)) >> 8 equals
+                // (c * a + 127) / 255 for every pair of bytes, and no step leaves 16 bits.
+                var bgra = Vector128.Create((byte)2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
+                var alpha = Vector128.Create((byte)3, 3, 3, 0x80, 7, 7, 7, 0x80, 11, 11, 11, 0x80, 15, 15, 15, 0x80);
+                var half = Vector128.Create((ushort)128);
+                for (; i <= last; i += 4)
+                {
+                    var v = Vector128.LoadUnsafe(ref src, (nuint)i * 4);
+                    var c = Vector128.Shuffle(v, bgra);
+                    var a = Vector128.Shuffle(v, alpha) | alphaLanes;
+                    var lo = Vector128.WidenLower(c) * Vector128.WidenLower(a) + half;
+                    var hi = Vector128.WidenUpper(c) * Vector128.WidenUpper(a) + half;
+                    lo = Vector128.ShiftRightLogical(lo + Vector128.ShiftRightLogical(lo, 8), 8);
+                    hi = Vector128.ShiftRightLogical(hi + Vector128.ShiftRightLogical(hi, 8), 8);
+                    Vector128.Narrow(lo, hi).AsUInt32().StoreUnsafe(ref dst, (nuint)i);
+                }
+            }
+        }
+        for (; i < destination.Length; i++)
         {
             int k = i * 4;
             int a = opaque ? 255 : rgba[k + 3];
