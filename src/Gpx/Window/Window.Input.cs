@@ -120,12 +120,6 @@ public sealed partial class Window
     /// text input handler like an IME commit (GPUI: Window::show_character_palette).</summary>
     public void ShowCharacterPalette() { _core.CheckThread("Window.ShowCharacterPalette"); PlatformWindow.ShowCharacterPalette(); }
 
-    // The deferred-draw hook (Window.Deferred.cs): deferred content dispatches as a child of the node that deferred it, so a
-    // popover's key context chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node +
-    // dispatch_tree.set_active_node). Accurate when called during paint; in prepaint the active node is the root.
-    partial void GetActiveDispatchNode(ref int nodeId) => nodeId = _nextInput.Dispatch.ActiveId;
-    partial void EnterDeferredDispatchParent(int nodeId) => _nextInput.Dispatch.PushActive(nodeId);
-    partial void ExitDeferredDispatchParent() => _nextInput.Dispatch.PopActive();
     internal void SetDispatchNodeElementId(GlobalElementId id) => _nextInput.Dispatch.Active.ElementId ??= id;
 
     /// <summary>
@@ -1022,8 +1016,7 @@ public sealed partial class Window
     /// <summary>The key-context path and focus state used for dispatch, e.g. <c>Workspace &gt; Editor mode=full (focus #3)</c>.</summary>
     public string DescribeDispatchPath()
     {
-        var tree = _renderedInput.Dispatch;
-        var ctx = string.Join(" > ", tree.ContextStack(tree.DispatchPath(FocusNode())).Select(c => c.ToString()).Where(s => s.Length > 0));
+        var ctx = string.Join(" > ", ContextStack().Select(c => c.ToString()).Where(s => s.Length > 0));
         string focus = _focus is null ? "nothing focused"
             : IsFocusRendered(_focus) ? $"focus #{_focus.Id.Value}"
             : $"focus #{_focus.Id.Value} is not attached to any painted element";

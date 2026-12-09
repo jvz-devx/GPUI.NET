@@ -92,10 +92,6 @@ public partial class App
         return false;
     }
 
-    /// <summary>Routes a menu item's action: to the active window's focused element (then App listeners), or App listeners
-    /// when no window is active. B wires IPlatform.OnMenuAction to this.</summary>
-    partial void DispatchMenuActionPartial(IAction action) => DispatchMenuAction(action);
-
     /// <summary>
     /// The keystroke a menu item for this action should show as its key equivalent (GPUI: menus show the binding for their
     /// action): the most recently added single-keystroke binding that applies in the active window's focused context, or a
@@ -120,9 +116,7 @@ public partial class App
         return w is not null ? w.DispatchActionNow(action, this) : DispatchGlobalAction(action);
     }
 
-    // Clipboard: the typed-item App API (ReadFromClipboard, WriteToClipboard(ClipboardItem), ReadFromClipboardAsync, Find pasteboard,
-    // PRIMARY) lives in App.System.cs; the item types are in Clipboard.cs. The text-only
-    // ClipboardItem record that was here is replaced by those types (same name, Text property and string constructor kept).
+    // The typed clipboard API (ReadFromClipboard, WriteToClipboard(ClipboardItem), PRIMARY) is in App.System.cs.
     /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
     public void WriteToClipboard(string text) { Core.CheckThread(nameof(WriteToClipboard)); Platform.WriteClipboardText(text); }
 }

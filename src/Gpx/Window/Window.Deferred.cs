@@ -24,7 +24,8 @@ public sealed partial class Window
         public float Rem;
         /// <summary>Content mask at the point of deferral.</summary>
         public Bounds? Mask;
-        /// <summary>Hitbox dispatch parent at the point of deferral.</summary>
+        /// <summary>Dispatch node active at the point of deferral. The content dispatches as its child, so a popover's key context
+        /// chains to its opener and its actions bubble there (GPUI: DeferredDraw.parent_node + dispatch_tree.set_active_node).</summary>
         public int DispatchParent;
         public AccessScope Access;
     }
@@ -59,7 +60,7 @@ public sealed partial class Window
             Views = _viewStack.ToArray(),
             Rem = RemSize,
             Mask = contentMask,
-            DispatchParent = CurrentDispatchNodeForDefer(),
+            DispatchParent = _nextInput.Dispatch.ActiveId,
             Access = _accessScope,
         });
         return _deferred[^1];
@@ -69,7 +70,7 @@ public sealed partial class Window
     /// parent for key contexts and action bubbling (dispatch nodes only exist during paint).</summary>
     internal void RecordDeferredDispatchParent(object entry)
     {
-        if (entry is DeferredDraw d) d.DispatchParent = CurrentDispatchNodeForDefer();
+        if (entry is DeferredDraw d) d.DispatchParent = _nextInput.Dispatch.ActiveId;
     }
 
     /// <summary>Number of deferred draws in the last prepaint (tests, inspector).</summary>
@@ -92,8 +93,6 @@ public sealed partial class Window
         _maskStack.Clear(); _offsetStack.Clear(); _opacityStack.Clear();
     }
 
-    void ClearStacks() { _elementPath = null; _textStyleStack.Clear(); _viewStack.Clear(); _maskStack.Clear(); _offsetStack.Clear(); _opacityStack.Clear(); }
-
     void PrepaintDeferredDraws(App cx)
     {
         int start = 0, depth = 0;
@@ -113,7 +112,7 @@ public sealed partial class Window
             }
             start = end;
         }
-        ClearStacks();
+        ResetFrameStacks();
     }
 
     void PaintDeferredDraws(App cx)
@@ -125,25 +124,10 @@ public sealed partial class Window
             RestoreStacks(d);
             var previous = SetAccessScope(new(d.Access.DeferredPaint, null));
             float rem = RemSize; RemSize = d.Rem;
-            EnterDeferredDispatchParent(d.DispatchParent);
+            _nextInput.Dispatch.PushActive(d.DispatchParent);
             try { WithContentMask(d.Mask, () => d.Element.Paint(this, cx)); }
-            finally { ExitDeferredDispatchParent(); SetAccessScope(previous); RemSize = rem; }
+            finally { _nextInput.Dispatch.PopActive(); SetAccessScope(previous); RemSize = rem; }
         }
-        ClearStacks();
+        ResetFrameStacks();
     }
-
-    /// <summary>The input dispatch node active at the call site (dispatch tree); -1 when unknown.</summary>
-    int CurrentDispatchNodeForDefer()
-    {
-        int id = -1;
-        GetActiveDispatchNode(ref id);
-        return id;
-    }
-
-    // Window.Input.cs chains a deferred element's key contexts and action listeners to the
-    // node that deferred it (GPUI: DeferredDraw.parent_node + dispatch_tree.set_active_node). No-ops until then:
-    // deferred content then dispatches as a child of the root node.
-    partial void GetActiveDispatchNode(ref int nodeId);
-    partial void EnterDeferredDispatchParent(int nodeId);
-    partial void ExitDeferredDispatchParent();
 }

@@ -77,15 +77,6 @@ public sealed partial class Window
         errors.ThrowPrimary();
     }
 
-    internal List<(GlobalElementId, Type)>? BeginStateCapture() { var prev = _stateCapture; _stateCapture = new(); return prev; }
-    internal List<(GlobalElementId, Type)> EndStateCapture(List<(GlobalElementId, Type)>? prev)
-    {
-        var mine = _stateCapture!;
-        _stateCapture = prev;
-        prev?.AddRange(mine);
-        return mine;
-    }
-
     /// <summary>Keeps element states that a skipped Render would have touched (cached views).</summary>
     internal void RetainElementStates(List<(GlobalElementId, Type)> keys)
     {

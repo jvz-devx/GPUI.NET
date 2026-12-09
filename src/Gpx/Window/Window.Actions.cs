@@ -138,11 +138,7 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.BindingsForAction");
         CheckApp(cx);
-        var ctx = ContextStack();
-        var list = new List<KeyBinding>();
-        foreach (var b in cx.Keymap.BindingsForAction(action))
-            if (b.Predicate is null || b.Predicate.Eval(ctx)) list.Add(b);
-        return list;
+        return BindingsMatching(action, ContextStack(), cx);
     }
 
     /// <summary>Display text of the highest-precedence binding for the action, e.g. "cmd-shift-z", or the action name.</summary>

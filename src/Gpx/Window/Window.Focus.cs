@@ -24,7 +24,6 @@ public sealed partial class Window
     public FocusHandle? FocusedHandle => _focus;
     /// <summary>Incremented whenever focus moves (used by keyboard activation).</summary>
     public long FocusGeneration => _focusGeneration;
-    /// <summary>Whether the platform window is the key (active) window.</summary>
 
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
     public void Focus(FocusHandle handle)
@@ -97,11 +96,7 @@ public sealed partial class Window
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusIn");
-        CheckApp(cx);
-        CheckFocusOwner(handle);
-        var l = new FocusListener { Handle = handle, In = true, OnIn = listener };
-        _focusListeners.Add(l);
-        return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
+        return AddFocusListener(new FocusListener { Handle = handle, In = true, OnIn = listener }, cx);
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
@@ -113,9 +108,13 @@ public sealed partial class Window
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusOut");
+        return AddFocusListener(new FocusListener { Handle = handle, In = false, OnOut = listener }, cx);
+    }
+
+    Subscription AddFocusListener(FocusListener l, App cx)
+    {
         CheckApp(cx);
-        CheckFocusOwner(handle);
-        var l = new FocusListener { Handle = handle, In = false, OnOut = listener };
+        CheckFocusOwner(l.Handle);
         _focusListeners.Add(l);
         return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }

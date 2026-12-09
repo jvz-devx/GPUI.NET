@@ -35,11 +35,6 @@ public partial class App
     /// <summary>Owner used for entities created through this context (null = app-owned or window-owned).</summary>
     internal virtual EntitySlot? OwnerSlot => null;
 
-    /// <summary>Routes a platform menu selection (wired to IPlatform.OnMenuAction by the app core).</summary>
-    internal void HandleMenuAction(IAction action) => DispatchMenuActionPartial(action);
-    /// <summary>Receives actions dispatched through the platform menu.</summary>
-    partial void DispatchMenuActionPartial(IAction action);
-
     /// <summary>The platform this app runs on.</summary>
     public IPlatform Platform => Core.Platform;
     /// <summary>Monotonic time from the platform dispatcher (virtual in headless tests; advance it with

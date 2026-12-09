@@ -242,7 +242,7 @@ internal sealed class AppCore
         AppScope = new SpawnScope(SyncContext);
         AnimationEpoch = platform.Dispatcher.Now;
         HotReload.Register(this);
-        platform.OnMenuAction = a => Batch(() => Root.HandleMenuAction(a));
+        platform.OnMenuAction = a => Batch(() => Root.DispatchMenuAction(a));
         platform.OnAppearanceChange(() => Batch(AppearanceChanged));
         platform.OnValidateMenuAction = a => !ShutDown && Root.IsMenuActionAvailable(a);
         platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
