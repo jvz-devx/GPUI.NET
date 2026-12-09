@@ -337,8 +337,6 @@ public sealed partial class UiSession : IDisposable
         _ => e,
     };
 
-    internal bool SecureTextEntered => _secureTextEntered;
-
     /// <summary>Steps that changed app state without going through window input (accessibility actions, Window.Blur): a replay of
     /// the input recording does not repeat them. Listed in the artifacts' metadata as replayNotes.</summary>
     public IReadOnlyList<string> NotRecordedSteps => _notRecorded;
@@ -458,7 +456,7 @@ public sealed class UiMouse
     {
         var o = options ?? new ClickOptions();
         _s.Driver.MouseMove(p, null, o.Modifiers);
-        for (int i = 1; i <= Math.Max(1, o.ClickCount); i++) { _s.Driver.MouseDown(p, o.Button, o.Modifiers, i); _s.Driver.MouseUp(p, o.Button, o.Modifiers, i); }
+        _s.Driver.Click(p, o.Button, o.Modifiers, o.ClickCount);
         _s.Settle();
     }
     /// <summary>Wheel scroll at p; positive deltaY scrolls down.</summary>

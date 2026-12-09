@@ -177,14 +177,7 @@ public sealed partial class UiSession
     {
         var (el, p) = Actionable(loc, PointerAction, action, o);
         if (o.Force) Driver.MouseMove(p, null, o.Modifiers);
-        Input(el.Node, () =>
-        {
-            for (int i = 1; i <= Math.Max(1, o.ClickCount); i++)
-            {
-                Driver.MouseDown(p, o.Button, o.Modifiers, i);
-                Driver.MouseUp(p, o.Button, o.Modifiers, i);
-            }
-        });
+        Input(el.Node, () => Driver.Click(p, o.Button, o.Modifiers, o.ClickCount));
         Settle();
     }
 
@@ -221,7 +214,7 @@ public sealed partial class UiSession
             var p = PointIn(el, null);
             if (ProbePointer(loc, el, p, default).Ok)
             {
-                Input(el.Node, () => { Driver.MouseDown(p, MouseButton.Left, default, 1); Driver.MouseUp(p, MouseButton.Left, default, 1); });
+                Input(el.Node, () => Driver.Click(p, MouseButton.Left, default, 1));
                 Settle();
                 var f = Frame();
                 var m = loc.Resolve(f);

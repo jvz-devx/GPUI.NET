@@ -174,11 +174,7 @@ public sealed class Locator
                 }
                 if (q.Pred(f, nodes[i])) r.Add(i);
             }
-            if (q.Innermost && r.Count > 1)
-            {
-                var set = new HashSet<int>(r);
-                r = r.Where(i => !r.Any(j => j != i && f.IsDescendant(j, i))).ToList();
-            }
+            if (q.Innermost && r.Count > 1) r = r.Where(i => !r.Any(j => j != i && f.IsDescendant(j, i))).ToList();
             return r;
         }, testId);
 

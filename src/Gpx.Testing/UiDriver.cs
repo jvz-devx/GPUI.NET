@@ -52,6 +52,11 @@ public abstract class UiDriver : IDisposable
     public abstract void MouseDown(Point position, MouseButton button, Modifiers modifiers, int clickCount);
     /// <summary>Releases a button with an explicit click count.</summary>
     public abstract void MouseUp(Point position, MouseButton button, Modifiers modifiers, int clickCount);
+    /// <summary>Presses and releases button at position count times (at least once), with click counts 1, 2, ….</summary>
+    internal void Click(Point position, MouseButton button, Modifiers modifiers, int count)
+    {
+        for (int i = 1; i <= Math.Max(1, count); i++) { MouseDown(position, button, modifiers, i); MouseUp(position, button, modifiers, i); }
+    }
     /// <summary>Scrolls by a pixel delta at position.</summary>
     public abstract void Scroll(Point position, Point pixelDelta, Modifiers modifiers);
     /// <summary>Sends keystrokes in keymap syntax, space separated ("cmd-k", "shift-down shift-down").</summary>
