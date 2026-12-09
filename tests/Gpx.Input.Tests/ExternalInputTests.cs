@@ -1,5 +1,5 @@
 using Gpx;
-using Gpx.Components;
+using Gpx.ComponentKit;
 using Gpx.Headless;
 using Gpx.Testing;
 using static Gpx.Ui;
@@ -70,7 +70,7 @@ static class ExternalInputTests
             t.Test("adapter/IPlatformWindow.Accessibility gets an adapter: Active, Tree, TreeChanged and Perform map to the window", () =>
             {
                 int saves = 0;
-                var (cx, h) = Harness.Open((w, c) => Div().Id("root").Child(new Button("save", "Save").OnClick((_, _, _) => saves++)));
+                var (cx, h) = Harness.Open((w, c) => Div().Id("root").Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => saves++)));
                 var w = cx.Window!;
                 var ax = w.PlatformAccessibility;
                 Assert.True(ax is not null, "adapter created on the first frame");

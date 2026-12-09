@@ -135,56 +135,5 @@ static class ComponentTests
                 Assert.Near(0, cx.Read(input).ScrollX);
             });
         });
-
-        t.Group("controls", t =>
-        {
-            t.Test("button/click, Tab focus then Enter and Space activate; disabled ignores input", () =>
-            {
-                int clicks = 0;
-                var (cx, h) = Harness.Open((w, ctx) => Div().Flex().FlexCol()
-                    .Child(new Button("ok", "OK").OnClick((_, _, _) => clicks++))
-                    .Child(new Button("no", "No").Disabled().OnClick((_, _, _) => clicks += 100)));
-                cx.SimulateClick(new Point(5, 5));
-                Assert.Equal(1, clicks);
-                cx.Update(app => cx.Window!.Blur()); cx.RunUntilParked();
-                cx.SimulateKeystrokes("tab enter space");
-                Assert.Equal(3, clicks);
-                cx.SimulateKeystrokes("tab");
-                Assert.Equal(1, cx.Window!.TabOrder.Count, "disabled button is not a tab stop");
-            });
-            t.Test("checkbox+switch/toggle by click and keyboard", () =>
-            {
-                bool check = false, sw = false;
-                var (cx, h) = Harness.Open((w, ctx) => Div().Flex().FlexCol()
-                    .Child(new Checkbox("c", check).Label("Agree").OnToggle((v, _, app) => { check = v; w.Refresh(); }))
-                    .Child(new Switch("s", sw).Label("Wi-Fi").OnToggle((v, _, app) => { sw = v; w.Refresh(); })));
-                cx.SimulateClick(new Point(5, 5));
-                Assert.True(check);
-                cx.SimulateKeystrokes("tab space");
-                Assert.True(sw, "space toggles the focused switch");
-                cx.SimulateKeystrokes("shift-tab space");
-                Assert.False(check, "space toggles the focused checkbox back");
-            });
-
-            t.Test("theme/controls follow the app theme (cx.SetTheme); SetControlTheme wins; null goes back (C2, D-C-control-theme)", () =>
-            {
-                var (cx, h) = Harness.Open((w, c) => Div().P(4).Child(new Button("go", "Go")));
-                bool Painted(Rgba color) { foreach (var q in cx.Scene()!.Quads.AsSpan()) if (q.Background.Color0 == color) return true; return false; }
-                var dark = Gpx.Styling.Theme.Dark.Colors.Accent;
-                Assert.True(dark != ControlTheme.Light.Accent, "test needs distinct accents");
-                Assert.True(Painted(ControlTheme.Light.Accent), "no app theme: built-in light colors");
-                cx.Update(app => Gpx.Styling.ThemeExtensions.SetTheme(app, Gpx.Styling.Theme.Dark));
-                cx.RunUntilParked();
-                Assert.True(Painted(dark) && !Painted(ControlTheme.Light.Accent), "dark app theme restyles the button");
-                Assert.Equal(ControlTheme.FromTheme(Gpx.Styling.Theme.Dark), cx.Update(app => ControlTheme.For(app)));
-                var custom = ControlTheme.Light with { Accent = Rgba.FromRgb(0x12ab34) };
-                cx.Update(app => app.SetControlTheme(custom));
-                cx.RunUntilParked();
-                Assert.True(Painted(custom.Accent), "app-level control theme wins over the app theme");
-                cx.Update(app => app.SetControlTheme(null));
-                cx.RunUntilParked();
-                Assert.True(Painted(dark), "null follows the app theme again");
-            });
-        });
     }
 }

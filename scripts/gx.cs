@@ -253,7 +253,7 @@ internal static class DevLoop
     {
         const string directory = "tests/Gpx.Core.Tests/NegativeCompile";
         string[] required = ["Listener", "EntityUpdate", "OnClick", "OnAction", "Observe", "Subscribe", "Defer", "WindowHandleUpdate",
-            "ComponentsButtonClick", "KitButtonClick", "KitSwitchChange", "TextInputSubmit", "ContextSpawnArguments",
+            "KitButtonClick", "KitSwitchChange", "TextInputSubmit", "ContextSpawnArguments",
             "ContextSpawnResultArguments", "TypedWindowUpdateArguments", "WindowActionListeners", "WindowInputListeners",
             "WindowObservers", "PointerCallbacks", "OptionalControls"];
         string project = Path.Combine(directory, "NegativeCompile.csproj");

@@ -6,10 +6,6 @@ Gpx.Components.AppClipboard
   ctor public AppClipboard(Gpx.App app)
   method public string ReadText()
   method public void WriteText(string text)
-Gpx.Components.AppControlTheme
-  decl public sealed class
-  ctor public AppControlTheme()
-  property public Gpx.Components.ControlTheme Theme { get; }
 Gpx.Components.Backspace
   decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Backspace>
   ctor public Backspace()
@@ -19,53 +15,6 @@ Gpx.Components.Backspace
   method public override string ToString()
   method public static bool op_Equality(Gpx.Components.Backspace left, Gpx.Components.Backspace right)
   method public static bool op_Inequality(Gpx.Components.Backspace left, Gpx.Components.Backspace right)
-Gpx.Components.Button
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
-  ctor public Button(Gpx.ElementId id, string label)
-  method [Obsolete] public Gpx.Components.Button OnClick(System.Func<Gpx.ClickEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
-  method public Gpx.Components.Button Disabled(bool disabled = true)
-  method public Gpx.Components.Button OnClick(System.Action<Gpx.ClickEvent, Gpx.Window, Gpx.App> handler)
-  method public Gpx.Components.Button Style(Gpx.Components.ButtonStyle style)
-  method public Gpx.Components.Button TabIndex(int index)
-  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-Gpx.Components.ButtonStyle
-  decl public enum : int
-  value Filled = 0
-  value Outlined = 1
-Gpx.Components.Checkbox
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
-  ctor public Checkbox(Gpx.ElementId id, bool isChecked)
-  method [Obsolete] public Gpx.Components.Checkbox OnToggle(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
-  method public Gpx.Components.Checkbox Disabled(bool disabled = true)
-  method public Gpx.Components.Checkbox Label(string label)
-  method public Gpx.Components.Checkbox OnToggle(System.Action<bool, Gpx.Window, Gpx.App> handler)
-  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-Gpx.Components.ControlTheme
-  decl public sealed class : System.IEquatable<Gpx.Components.ControlTheme>
-  ctor public ControlTheme(Gpx.Rgba Accent, Gpx.Rgba AccentHover, Gpx.Rgba AccentActive, Gpx.Rgba Surface, Gpx.Rgba SurfaceHover, Gpx.Rgba SurfaceActive, Gpx.Rgba Border, Gpx.Rgba Text, Gpx.Rgba TextOnAccent, Gpx.Rgba FocusRing)
-  method public bool Equals(Gpx.Components.ControlTheme other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static Gpx.Components.ControlTheme For(Gpx.App cx)
-  method public static Gpx.Components.ControlTheme FromTheme(Gpx.Styling.Theme theme)
-  method public static bool op_Equality(Gpx.Components.ControlTheme left, Gpx.Components.ControlTheme right)
-  method public static bool op_Inequality(Gpx.Components.ControlTheme left, Gpx.Components.ControlTheme right)
-  method public void Deconstruct(out Gpx.Rgba Accent, out Gpx.Rgba AccentHover, out Gpx.Rgba AccentActive, out Gpx.Rgba Surface, out Gpx.Rgba SurfaceHover, out Gpx.Rgba SurfaceActive, out Gpx.Rgba Border, out Gpx.Rgba Text, out Gpx.Rgba TextOnAccent, out Gpx.Rgba FocusRing)
-  property public Gpx.Rgba Accent { get; init; }
-  property public Gpx.Rgba AccentActive { get; init; }
-  property public Gpx.Rgba AccentHover { get; init; }
-  property public Gpx.Rgba Border { get; init; }
-  property public Gpx.Rgba FocusRing { get; init; }
-  property public Gpx.Rgba Surface { get; init; }
-  property public Gpx.Rgba SurfaceActive { get; init; }
-  property public Gpx.Rgba SurfaceHover { get; init; }
-  property public Gpx.Rgba Text { get; init; }
-  property public Gpx.Rgba TextOnAccent { get; init; }
-  property public static Gpx.Components.ControlTheme Light { get; }
-Gpx.Components.ControlThemeExtensions
-  decl public static class
-  method public static void SetControlTheme(this Gpx.App cx, Gpx.Components.ControlTheme theme)
 Gpx.Components.Copy
   decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Copy>
   ctor public Copy()
@@ -517,14 +466,6 @@ Gpx.Components.Submit
   method public override string ToString()
   method public static bool op_Equality(Gpx.Components.Submit left, Gpx.Components.Submit right)
   method public static bool op_Inequality(Gpx.Components.Submit left, Gpx.Components.Submit right)
-Gpx.Components.Switch
-  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
-  ctor public Switch(Gpx.ElementId id, bool isOn)
-  method [Obsolete] public Gpx.Components.Switch OnToggle(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
-  method public Gpx.Components.Switch Disabled(bool disabled = true)
-  method public Gpx.Components.Switch Label(string label)
-  method public Gpx.Components.Switch OnToggle(System.Action<bool, Gpx.Window, Gpx.App> handler)
-  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.Components.TextEditModel
   decl public sealed class
   ctor public TextEditModel()

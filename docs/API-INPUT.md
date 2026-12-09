@@ -86,10 +86,6 @@ The field cannot see the label next to it, so its owner names it for assistive t
 .AriaDisabled` on the TextInput node; null means none. Set them before the frame renders (Kit's TextField does this in its own Render)
 or call `cx.Notify()` on the input.
 
-Built-in Button, Checkbox and Switch take their colors from `ControlTheme.For(cx)`: `cx.SetControlTheme(theme)` if set, else an explicit
-`ControlTheme.Current`, else `ControlTheme.FromTheme(cx.Theme())` when the app set a theme with `cx.SetTheme(..)` (Kit's appearance switch
-does), else `ControlTheme.Light`. One appearance switch restyles Kit and these controls together.
-
 ## Testing helpers (Gpx.Headless.TestAppContext)
 
 ```csharp
@@ -210,5 +206,5 @@ in a sibling list), use `.AriaActiveDescendantFor(queryFocusHandle, isHighlighte
 (`AccessibilityTree.Focused`, `Focused` on the node) while that handle has focus, wherever the handle's element is; the last claim
 painted wins and it overrides the ancestor rule. Typing still goes to the focused field. Elements with a role but no id produce no node;
 each such case is listed once in `Window.AccessibilityWarnings` and printed once as `[gpx] a11y: ...` on stderr (only while
-collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed the tree. Built-in Button, Checkbox,
-Switch and TextInput carry their roles, labels and toggle state. The window hands an `IPlatformAccessibility` adapter to `IPlatformWindow.Accessibility`; the macOS adapter exports the tree through NSAccessibility.
+collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed the tree. TextInput and the Gpx.Kit
+controls carry their roles, labels and toggle state. The window hands an `IPlatformAccessibility` adapter to `IPlatformWindow.Accessibility`; the macOS adapter exports the tree through NSAccessibility.

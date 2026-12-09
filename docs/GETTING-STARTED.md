@@ -237,13 +237,16 @@ references and the native shim), so the project file stays tiny.
   <PropertyGroup>
     <AssemblyName>Hello</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
 </Project>
 ```
 
 `examples/Hello/Program.cs`:
 ```csharp
 using Gpx;
-using Gpx.Components;
+using Gpx.ComponentKit;
 using Gpx.Platform.Mac;
 using Gpx.Renderer.Wgpu;
 
@@ -262,7 +265,7 @@ sealed class Hello : IRender<Hello>
     public IIntoElement Render(Window window, Context<Hello> cx) =>
         Ui.Div().SizeFull().Flex().FlexCol().Gap3().P6().Bg(Colors.Rgb(0xffffff))
             .Child(Ui.Div().TextXl().Child($"Hello from Gpx — clicked {_clicks} times"))
-            .Child(new Button("click", "Click me")
+            .Child(Kit.Button("Click me")
                 .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self._clicks++; cx.Notify(); })));
 }
 ```

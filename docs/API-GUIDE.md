@@ -47,7 +47,7 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | make something focusable / tabbable | `var focus = cx.FocusHandle().TabStop(true);` then `.TrackFocus(focus)` on its element | TodoListView |
 | move focus | `window.Focus(handle)`; check with `handle.IsFocused(window)` | TodoListView |
 | a text field | `var input = TextInput.New(cx, placeholder: "...")` (an `Entity<TextInput>`), render it as a child, subscribe to `TextInputChanged` / `TextInputSubmitted` | TodoListView |
-| buttons, checkboxes, switches | `new Gpx.Components.Button(id, label).OnClick(..)`, `new Gpx.Components.Checkbox(id, value).OnToggle(..)`, `new Gpx.Components.Switch(id, value).OnToggle(..)`. The `Gpx.Kit` package also defines these names in `Gpx.ComponentKit`. Use `Kit.Button(label)` or qualify the Kit types when both namespaces are imported. | TodoListView, [Kit source ownership](KIT.md#source-ownership) |
+| buttons, checkboxes, switches | `Kit.Button(label).OnClick(..)`, `Kit.Checkbox(id, value).OnChange(..)`, `Kit.Switch(id, value).OnChange(..)` from the `Gpx.Kit` package (`using Gpx.ComponentKit;`). Give same-label buttons in one view distinct ids with `.Id(..)`. | TodoListView, [Gpx.Kit](KIT.md) |
 | a long list (10k+ rows) | `Ui.UniformList("rows", count, (range, w, cx) => range.Select(ix => Row(ix)))` | ElementTests.cs |
 | a list whose rows have different heights (chat, log) | `var log = new ListState(count, ListAlignment.Bottom);` + `Ui.List(log, (ix, w, cx) => Message(ix))`; after adding items `log.Splice(at, 0, n)`; jump with `log.ScrollToRevealItem(ix)` | ListTests.cs |
 | a tree | `Kit.Tree(id, treeState, roots, key => children, key => label).Height(..).OnActivate((key, w, app) => ..)` | KitGallery/GalleryView.cs |
@@ -320,8 +320,8 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
 12. **`OnMouseMove` fires while the mouse is over the element.** Use `OnAnyMouseMove` to clear a hover marker after the pointer leaves. See the Canvas example's `chart:hover-leaves` step.
 13. **Give a grid the remaining height with `.Fill()`.** Use `Kit.Tabs(..).Fill()` and `Kit.DataGrid(..).Fill()`. Rows span the grid even
    when the columns do not. To focus a grid, call `DataGridState.FocusHandle.Focus(window)`.
-14. **Gpx.Components controls follow `cx.SetTheme(..)` unless a control theme overrides it.** Kit reads `KitTheme`, which derives from
-   `Gpx.Styling.Theme`. Switch the control theme with `cx.SetControlTheme(..)`, for example in a state observer.
+14. **Kit controls follow `cx.SetTheme(..)`.** Kit reads `KitTheme`, which derives from `Gpx.Styling.Theme`. Adjust Kit's tokens
+   with `cx.SetKitThemeOverride(..)`.
 15. **Native surface targets expose handles, not drawing bindings.** `WgpuSurfaceTarget` and `MetalSurfaceTarget` give you the device,
    queue and texture; bring your own wgpu or Objective-C declarations (Workbench's `WebGpuBinding.cs`, `MetalShaderRenderer.cs`).
    Resize and window close release targets on the main thread and targets have no lease, so encode GPU frames on the main thread.

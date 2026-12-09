@@ -1,6 +1,0 @@
-using Gpx.Components;
-
-static class Probe
-{
-    public static void Check() => new Button("save", "Save").OnClick(static async (_, _, _) => await Task.Yield());
-}

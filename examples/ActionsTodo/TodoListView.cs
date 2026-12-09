@@ -1,4 +1,5 @@
 using Gpx;
+using Gpx.ComponentKit;
 using Gpx.Components;
 using Gpx.Examples;
 
@@ -81,10 +82,10 @@ public sealed class TodoListView : IRender<TodoListView>
             .Id(("todo", item.Id))
             .Flex().ItemsCenter().Gap2().Px2().Py1().RoundedMd()
             .When(ix == Selected, d => d.Bg(listFocused ? Palette.SelectionFocused : Palette.Selection))
-            .Child(Probe.Wrap($"todo-check-{ix}", new Checkbox(("done", item.Id), item.Done)
-                .OnToggle(cx.Listener<bool>((self, _, _, cx) => self._store.Update(cx, (s, c) => s.Toggle(item.Id, c))))))
+            .Child(Probe.Wrap($"todo-check-{ix}", Kit.Checkbox(("done", item.Id), item.Done)
+                .OnChange(cx.Listener<bool>((self, _, _, cx) => self._store.Update(cx, (s, c) => s.Toggle(item.Id, c))))))
             .Child(Ui.Div().Flex1().When(item.Done, d => d.LineThrough().TextColor(Palette.Muted)).Child(item.Title))
-            .Child(new Button(("remove", item.Id), "×").Style(ButtonStyle.Outlined)
+            .Child(Kit.Button("×").Id(("remove", item.Id)).Outline().AriaLabel("Remove")
                 .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self._store.Update(cx, (s, c) => s.Remove(item.Id, c)))))));
 
         return Ui.Div()
@@ -117,8 +118,8 @@ public sealed class TodoListView : IRender<TodoListView>
                 .Children(rows)
                 .When(store.Items.Count == 0, d => d.Child(Ui.Div().TextColor(Palette.Muted).Child("Nothing yet. Type above and press enter.")))))
             .Child(Ui.Div().Flex().ItemsCenter().Gap2()
-                .Child(Probe.Wrap("add", new Button("add", "Add").OnClick(cx.Listener<ClickEvent>((self, _, w, cx) => self.AddFromInput(w, cx)))))
-                .Child(Probe.Wrap("open-summary", new Button("open-summary", "New summary window").Style(ButtonStyle.Outlined)
+                .Child(Probe.Wrap("add", Kit.Button("Add").Id("add").OnClick(cx.Listener<ClickEvent>((self, _, w, cx) => self.AddFromInput(w, cx)))))
+                .Child(Probe.Wrap("open-summary", Kit.Button("New summary window").Id("open-summary").Outline()
                     .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => SummaryView.Open(self._store, cx))))))
             .Child(Ui.Div().TextColor(Palette.Muted).Child(
                 $"{store.Items.Count} items · {store.DoneCount} done   —   tab: focus list · ↑/↓ select · space toggle · {Gpx.Examples.KeyHints.For(cx, new DeleteSelected())} delete · {Gpx.Examples.KeyHints.For(cx, new OpenSummary())} summary window · {Gpx.Examples.KeyHints.For(cx, new CloseWindow())} close"));

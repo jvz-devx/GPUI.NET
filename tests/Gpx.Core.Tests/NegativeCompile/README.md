@@ -7,14 +7,13 @@ does not pass the check.
 
 ```sh
 project=tests/Gpx.Core.Tests/NegativeCompile/NegativeCompile.csproj
-for case in Listener OnClick Observe Subscribe OnAction Defer KitButtonClick KitSwitchChange ComponentsButtonClick TextInputSubmit WindowHandleUpdate; do
+for case in Listener OnClick Observe Subscribe OnAction Defer KitButtonClick KitSwitchChange TextInputSubmit WindowHandleUpdate; do
     dotnet build "$project" -c Release -p:NegativeCompileCase="$case"
 done
 ```
 
 `OnClick`, `Observe`, `Subscribe`, `OnAction` and `Defer` correspond to P5 E,
 F, G, H and N. `Listener` covers the existing guard. `KitButtonClick`,
-`KitSwitchChange`, `ComponentsButtonClick` and `TextInputSubmit` exercise
-component callbacks. `WindowHandleUpdate` checks that an async lambda cannot
+`KitSwitchChange` and `TextInputSubmit` exercise component callbacks. `WindowHandleUpdate` checks that an async lambda cannot
 escape the guard by inferring `Update<Task>`. The `.cs.txt` files are not
 included in normal builds.

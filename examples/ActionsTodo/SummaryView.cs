@@ -1,5 +1,5 @@
 using Gpx;
-using Gpx.Components;
+using Gpx.ComponentKit;
 using Gpx.Examples;
 
 namespace ActionsTodoExample;
@@ -65,8 +65,8 @@ public sealed class SummaryView : IRender<SummaryView>
             .Child(Ui.Div().H(Length.Px(8)).WFull().RoundedFull().Bg(Palette.Border)
                 .Child(Ui.Div().H(Length.Px(8)).W(Length.Fraction(pct / 100f)).RoundedFull().Bg(Palette.Accent)))
             .Child(Ui.Div().Flex().Gap2()
-                .Child(Probe.Wrap($"all-done-{Number}", new Button("all-done", "Mark all done").OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self._store.Update(cx, (st, c) => st.SetAllDone(c))))))
-                .Child(Probe.Wrap($"clear-done-{Number}", new Button("clear-done", "Clear done").Style(ButtonStyle.Outlined)
+                .Child(Probe.Wrap($"all-done-{Number}", Kit.Button("Mark all done").Id("all-done").OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self._store.Update(cx, (st, c) => st.SetAllDone(c))))))
+                .Child(Probe.Wrap($"clear-done-{Number}", Kit.Button("Clear done").Id("clear-done").Outline()
                     .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => self._store.Update(cx, (st, c) => st.ClearDone(c)))))))
             .Child(Ui.Div().TextColor(Palette.Muted).Child("Events received by this window (cx.Subscribe):"))
             .Child(Ui.Div().Flex().FlexCol().Gap1().Children(_log.Select(l => (IIntoElement)Ui.Div().Child(l))))

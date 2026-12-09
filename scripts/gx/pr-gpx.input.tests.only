@@ -39,9 +39,6 @@ cached view interaction/cached opacity/parent-opacity/uniform-list matches uncac
 cached view interaction/hover enter, leave and active styles repaint only the affected cache
 cached view interaction/nested cached hover and press targets move with their scrolled pane
 cached view interaction/plain click and mouse moves do not render or miss replay caches
-controls/button/click, Tab focus then Enter and Space activate; disabled ignores input
-controls/checkbox+switch/toggle by click and keyboard
-controls/theme/controls follow the app theme (cx.SetTheme); SetControlTheme wins; null goes back (C2, D-C-control-theme)
 drag-move/fires on every move during a drag of exactly that type, inside or outside the element, with its bounds and the value; not for other types or after the drop
 dragdrop/drag past the threshold starts a drag with a preview; drop delivers the typed value; drag-over style
 dragdrop/drop outside any target cancels the drag; click does not fire after a drag

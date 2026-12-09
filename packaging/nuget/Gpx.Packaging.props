@@ -78,7 +78,7 @@
     <Description>Gpx core (GPUI.NET): entities, views, elements, layout, styling, window frame loop, input dispatch and scene. Platform-agnostic, trimmable and Native AOT compatible. Local prerelease build; not a released package.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Components'">
-    <Description>Gpx proof components on the core API (TextInput, Button, Checkbox/Switch, grid primitives). Local prerelease build.</Description>
+    <Description>Gpx proof components on the core API (TextInput, grid primitives). Local prerelease build.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Kit'">
     <Description>Gpx.Kit: starter component kit for Gpx (behaviour primitives + styled components: buttons, form controls, tabs, menus, dialog, command palette, tree, virtualized DataGrid). Local prerelease build.</Description>

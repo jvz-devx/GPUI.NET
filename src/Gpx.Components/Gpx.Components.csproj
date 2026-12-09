@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Proof components built on the core API: Button, Checkbox/Switch, TextInput,... -->
+  <!-- Proof components built on the core API: TextInput, grid primitives,... Styled controls live in Gpx.Kit. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

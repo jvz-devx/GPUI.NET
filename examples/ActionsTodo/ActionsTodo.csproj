@@ -5,4 +5,7 @@
     <RootNamespace>ActionsTodoExample</RootNamespace>
     <AssemblyName>ActionsTodo</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+  </ItemGroup>
 </Project>

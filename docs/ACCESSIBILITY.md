@@ -13,7 +13,7 @@ This page says what exists, what is missing, and how it compares with upstream G
 | Area | Gpx v0.1 (macOS arm64) | Upstream GPUI (zed main @ 7c643f45) |
 |---|---|---|
 | Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, in-process verified; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes are built per frame from elements that have an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
-| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components Button/Checkbox/Switch/TextInput set their roles. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | Implemented on `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
+| Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components TextInput sets its role. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | Implemented on `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
 | Keyboard focus model (`FocusHandle`, `TrackFocus`, `Focus/Blur`) | See "Keyboard access" | Yes |
 | Tab / Shift-Tab traversal, `TabIndex`, `TabStop` | See "Keyboard access" | Yes (`gpui/src/tab_stop.rs`) |
 | Actions + key bindings (every pointer command reachable by keyboard if the app binds it) | See "Keyboard access" | Yes |
@@ -32,14 +32,14 @@ This page says what exists, what is missing, and how it compares with upstream G
   (the examples in `examples/` do this; see below). There is no automatic keyboard access to arbitrary `OnClick` handlers.
 
 ## Keyboard access
-What exists (code: `src/Gpx/` focus and key dispatch, `src/Gpx.Components/Controls.cs`, `src/Gpx.Components/TextInput.cs`; reference
+What exists (code: `src/Gpx/` focus and key dispatch, `src/Gpx.Kit/Base/Behaviors.cs`, `src/Gpx.Components/TextInput.cs`; reference
 [API-INPUT.md](API-INPUT.md)):
 
 - **Focus handles.** `cx.FocusHandle().TabStop(true)` plus `.TrackFocus(handle)` makes an element focusable. `window.Focus(h)` and
   `h.IsFocused(window)` move and test focus.
 - **Tab / Shift-Tab.** When no key binding handles Tab, focus moves to the next/previous tab stop in element-tree order
   (`TabIndex(n)` changes the order). Verified through real AppKit key events in the ActionsTodo self-test (`tab:focus-moves-to-list`).
-- **Controls.** `Button`, `Checkbox` and `Switch` (Gpx.Components) are tab stops with a focus ring (`FocusVisible`). A focused
+- **Controls.** `Button`, `Checkbox` and `Switch` (Gpx.Kit) are tab stops with a focus ring (`FocusVisible`). A focused
   control is activated by Enter or Space like a click. This was seen in the ActionsTodo self-test: Space on a focused button
   opened a window. Disabled controls are not tab stops.
 - **Clicking focuses.** Clicking a focusable control moves keyboard focus to it, as in GPUI.
@@ -96,7 +96,7 @@ See the `a11y:*` steps at the end of [examples/Workbench/WorkbenchSelfTest.cs](.
 
 ## How this was verified
 - Code read on 2026-12-06: `native/src/gpx_ax.m` and `gpx_ax.h` (NSAccessibility elements, notifications), `src/Gpx.Platform.Mac/MacWindow.Accessibility.cs`
-  (role mapping, test hooks), `src/Gpx/Interactivity/Accessibility.cs` (builders), `src/Gpx.Components/Controls.cs` and `TextInput.cs`
+  (role mapping, test hooks), `src/Gpx/Interactivity/Accessibility.cs` (builders), `src/Gpx.Components/TextInput.cs`
   (roles), `native/src/gpx_window.m` (NSTextInputClient). Gpx.Kit components (component roles).
 - Workbench self-test (Gpx.Kit), real AppKit event path plus the NSAccessibility protocol in-process (no Accessibility permission), 40/40
   on metal and wgpu: `a11y:workbench-roles` (AXTextField "Dataset name" and "Filter customers", AXTable "Orders", AXTabGroup with the

@@ -1,4 +1,5 @@
 using Gpx;
+using Gpx.ComponentKit;
 using Gpx.Components;
 using Gpx.Headless;
 using Gpx.Testing;
@@ -53,9 +54,9 @@ static class AccessibilityTests
                 return Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile").Flex().FlexCol().Gap(4)
                     .Child(Div().Id("plain").Child("not a node: no role"))
                     .Child(Div().W(200).H(30).Child(name))
-                    .Child(new Checkbox("agree", agreed).Label("I agree").OnToggle((v, _, _) => agreed = v))
-                    .Child(new Button("save", "Save").OnClick((_, _, _) => saves++))
-                    .Child(new Button("off", "Disabled").Disabled());
+                    .Child(Kit.Checkbox("agree", agreed).Label("I agree").OnChange((v, _, _) => agreed = v))
+                    .Child(Kit.Button("Save").Id("save").OnClick((_, _, _) => saves++))
+                    .Child(Kit.Button("Disabled").Id("off").Disabled());
             });
             var w = cx.Window!;
             Assert.Equal(0, w.AccessibilityTree.Nodes.Count, "off by default");
@@ -92,7 +93,7 @@ static class AccessibilityTests
         t.Test("tree/switching collection off empties the tree and raises TreeChanged once with the empty tree", () =>
         {
             var (cx, _) = Harness.Open((w, c) => Div().Id("form").Role(AccessibilityRole.Group).AriaLabel("Profile")
-                .Child(new Button("save", "Save")));
+                .Child(Kit.Button("Save").Id("save")));
             var w = cx.Window!;
             var seen = new List<int>();
             w.AccessibilityTreeChanged += (_, tree) => seen.Add(tree.Nodes.Count);
@@ -116,7 +117,7 @@ static class AccessibilityTests
             {
                 list ??= c.FocusHandle().TabStop(true);
                 return Div().Id("root").Flex().FlexCol()
-                    .Child(new Button("a", "A"))
+                    .Child(Kit.Button("A").Id("a"))
                     .Child(Div().Id("list").Role(AccessibilityRole.List).TrackFocus(list).AriaLabel("Fruits")
                         .Children(new[] { "apple", "pear", "plum" }.Select((f, i) => (IIntoElement)Div().Id(f).Role(AccessibilityRole.ListItem)
                             .AriaLabel(f).AriaPositionInSet(i + 1, 3).AriaSelected(i == selected).AriaActiveDescendant(i == selected).Child(f))));
@@ -179,7 +180,7 @@ static class AccessibilityTests
                 query ??= TextInput.New(c, "", "Search");
                 var owner = query.Read(c).FocusHandle;
                 return Div().Id("root").Flex().FlexCol().W(240)
-                    .Child(new Button("other", "Other"))
+                    .Child(Kit.Button("Other").Id("other"))
                     .Child(Div().Id("combo").Role(AccessibilityRole.ComboBox).AriaLabel("Command").H(30).Child(query))
                     .Child(Div().Id("options").Role(AccessibilityRole.List).AriaLabel("Commands")
                         .Children(new[] { "open", "save", "quit" }.Select((f, i) => (IIntoElement)Div().Id(f).Role(AccessibilityRole.ListItem)
