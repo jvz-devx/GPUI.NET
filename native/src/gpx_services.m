@@ -22,9 +22,9 @@ static void appearance_maybe_changed(void) {
 - (void)observeValueForKeyPath:(NSString*)k ofObject:(id)o change:(NSDictionary*)c context:(void*)ctx { appearance_maybe_changed(); }
 - (void)themeChanged:(NSNotification*)n { appearance_maybe_changed(); }
 - (void)keyboardChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_KEYBOARD); }
-// Lane M4: AppKit delivers this notification synchronously, possibly while the app is mid-update (as upstream gpui_macos notes), so the
-// callback runs on the next main-queue turn, never inside the post. NSApplicationDidChangeScreenParametersNotification is posted when a
-// display is connected, disconnected, rearranged or changes mode (incl. refresh rate).
+// Lane M4: NSApplicationDidChangeScreenParametersNotification arrives for any change to the screen setup: plugging or unplugging a
+// monitor, moving it in the arrangement, or a new resolution or refresh rate. AppKit posts it synchronously and the app may be in
+// the middle of its own update at that moment, so the managed callback is queued with dispatch_async and runs on a later main-queue turn.
 - (void)screensChanged:(NSNotification*)n {
     dispatch_async(dispatch_get_main_queue(), ^{ if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_DISPLAYS); });
 }

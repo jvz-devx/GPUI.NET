@@ -47,43 +47,45 @@ static class KeymapTests
 
         t.Test("context/parse identifiers and pairs", () =>
         {
-            var c = KeyContext.Parse("Editor mode = full  vim");
-            Assert.True(c.Contains("Editor")); Assert.True(c.Contains("vim"));
-            Assert.Equal("full", c.Get("mode"));
-            Assert.Equal("Editor mode=full vim", c.ToString());
+            var c = KeyContext.Parse("Notes view = split  draft");
+            Assert.True(c.Contains("Notes")); Assert.True(c.Contains("draft"));
+            Assert.Equal("split", c.Get("view"));
+            Assert.Equal("Notes view=split draft", c.ToString());
         });
         t.Test("predicate/identifier, ==, !=, !, &&, ||, descendant >; DepthOf picks the deepest matching level", () =>
         {
-            var ed = Ctx("Workspace", "Pane", "Editor mode=full");
-            Assert.True(KeyBindingContextPredicate.Parse("Editor").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("Pane").Eval(ed), "identifier checks the innermost context only");
-            Assert.True(KeyBindingContextPredicate.Parse("mode == full").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("mode != full").Eval(ed));
-            Assert.True(KeyBindingContextPredicate.Parse("mode != auto").Eval(ed));
-            Assert.True(KeyBindingContextPredicate.Parse("Editor && mode == full").Eval(ed));
-            Assert.True(KeyBindingContextPredicate.Parse("Terminal || Editor").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("!Editor").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("!Workspace").Eval(ed), "! fails when an ancestor matches");
-            Assert.True(KeyBindingContextPredicate.Parse("!Terminal").Eval(ed));
-            Assert.True(KeyBindingContextPredicate.Parse("(Terminal || Editor) && !vim").Eval(ed));
+            var ed = Ctx("Shell", "Sidebar", "Notes view=split");
+            Assert.True(KeyBindingContextPredicate.Parse("Notes").Eval(ed));
+            Assert.False(KeyBindingContextPredicate.Parse("Sidebar").Eval(ed), "identifier checks the innermost context only");
+            Assert.True(KeyBindingContextPredicate.Parse("view == split").Eval(ed));
+            Assert.False(KeyBindingContextPredicate.Parse("view != split").Eval(ed));
+            Assert.True(KeyBindingContextPredicate.Parse("view != single").Eval(ed));
+            Assert.True(KeyBindingContextPredicate.Parse("Notes && view == split").Eval(ed));
+            Assert.True(KeyBindingContextPredicate.Parse("Browser || Notes").Eval(ed));
+            Assert.False(KeyBindingContextPredicate.Parse("!Notes").Eval(ed));
+            Assert.False(KeyBindingContextPredicate.Parse("!Shell").Eval(ed), "! fails when an ancestor matches");
+            Assert.True(KeyBindingContextPredicate.Parse("!Browser").Eval(ed));
+            Assert.True(KeyBindingContextPredicate.Parse("(Browser || Notes) && !draft").Eval(ed));
 
-            var path = Ctx("Workspace", "Pane", "Editor");
-            Assert.True(KeyBindingContextPredicate.Parse("Workspace > Editor").Eval(path));
-            Assert.True(KeyBindingContextPredicate.Parse("Pane > Editor").Eval(path));
-            Assert.False(KeyBindingContextPredicate.Parse("Editor > Pane").Eval(path));
-            Assert.False(KeyBindingContextPredicate.Parse("Terminal > Editor").Eval(path));
+            var path = Ctx("Shell", "Sidebar", "Notes");
+            Assert.True(KeyBindingContextPredicate.Parse("Shell > Notes").Eval(path));
+            Assert.True(KeyBindingContextPredicate.Parse("Sidebar > Notes").Eval(path));
+            Assert.False(KeyBindingContextPredicate.Parse("Notes > Sidebar").Eval(path));
+            Assert.False(KeyBindingContextPredicate.Parse("Browser > Notes").Eval(path));
 
-            Assert.Equal(2, KeyBindingContextPredicate.Parse("Pane").DepthOf(path));
-            Assert.Null(KeyBindingContextPredicate.Parse("Terminal").DepthOf(Ctx("Workspace")));
+            Assert.Equal(2, KeyBindingContextPredicate.Parse("Sidebar").DepthOf(path));
+            Assert.Null(KeyBindingContextPredicate.Parse("Browser").DepthOf(Ctx("Shell")));
         });
         t.Test("predicate/precedence and errors", () =>
         {
-            Assert.Equal("a > (b && c)", KeyBindingContextPredicate.Parse("a > b && c").ToString());
-            Assert.Equal("a || (b && c)", KeyBindingContextPredicate.Parse("a || b && c").ToString());
-            Assert.True(KeyBindingContextPredicate.Parse("a > b && c") is KeyBindingContextPredicate.Descendant, "> binds loosest");
-            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("a &&"));
-            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(a"));
-            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("a == (b)"));
+            Assert.Equal("row > (cell && editing)", KeyBindingContextPredicate.Parse("row > cell && editing").ToString());
+            Assert.Equal("menu || (cell && editing)", KeyBindingContextPredicate.Parse("menu || cell && editing").ToString());
+            Assert.True(KeyBindingContextPredicate.Parse("row > cell && editing") is KeyBindingContextPredicate.Descendant, "> binds loosest");
+            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("cell &&"));
+            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(cell"));
+            Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("view == (split)"));
+            var lhs = Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(cell && editing) == split"));
+            Assert.True(lhs.Message.Contains("left side of =="), lhs.Message);
         });
         t.Test("binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar", () =>
         {

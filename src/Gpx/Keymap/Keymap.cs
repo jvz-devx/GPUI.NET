@@ -1,4 +1,4 @@
-// Keymap resolution (GPUI: Keymap::bindings_for_input in gpui/src/keymap.rs). Clean-room implementation.
+// Keymap resolution (GPUI: Keymap::bindings_for_input in gpui/src/keymap.rs).
 // Precedence rules (observable behavior mirrored from GPUI):
 //  * a binding whose predicate matches deeper in the focused element's context path wins;
 //    bindings without a context count as matching at the deepest level;
@@ -17,7 +17,7 @@ public sealed class Keymap
     readonly List<KeyBinding> _bindings = [];
     /// <summary>Incremented on every change (caches compare it).</summary>
     public int Version { get; private set; }
-    /// <summary>All bindings in the order they were added.</summary>
+    /// <summary>Every binding, oldest first (insertion order).</summary>
     public IReadOnlyList<KeyBinding> Bindings => _bindings;
 
     /// <summary>Adds bindings (later ones win at equal context depth).</summary>
@@ -69,7 +69,7 @@ public sealed class Keymap
         return (result, pendingKeys is { Count: > 0 });
     }
 
-    /// <summary>Bindings whose action equals the given action, in the order they were added (last = highest precedence). A binding is
+    /// <summary>Bindings whose action equals <paramref name="action"/>, oldest first (the last one has the highest precedence). A binding is
     /// left out when a NoAction or a matching Unbind for the same keystrokes was added after it with no context or a context that
     /// covers the binding's context (GPUI: bindings_for_action).</summary>
     public IEnumerable<KeyBinding> BindingsForAction(IAction action)

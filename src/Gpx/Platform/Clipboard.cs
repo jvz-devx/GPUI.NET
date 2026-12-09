@@ -1,5 +1,5 @@
 // Clipboard items (GPUI: ClipboardItem / ClipboardEntry / ClipboardString / Image / ImageFormat / ClipboardReadError, gpui
-// platform.rs @7c643f45). Clean-room: shape and behavior read from upstream, the code is original.
+// platform.rs @7c643f45). Shape and behavior read from upstream.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -275,16 +275,16 @@ public enum ClipboardReadError
     UnsupportedContent,
 }
 
-/// <summary>The failure of <see cref="IPlatform.ReadFromClipboardAsync"/> (GPUI: Err(ClipboardReadError)). The messages follow upstream's
-/// Display text.</summary>
+/// <summary>The failure of <see cref="IPlatform.ReadFromClipboardAsync"/> (GPUI: Err(ClipboardReadError)). <see cref="ClipboardReadException.Error"/> says which
+/// kind it is; the message is for people, not for matching.</summary>
 public sealed class ClipboardReadException : Exception
 {
     /// <summary>Creates the exception for <paramref name="error"/>; <paramref name="detail"/> is the platform's reason for Denied.</summary>
     public ClipboardReadException(ClipboardReadError error, string? detail = null) : base(error switch
     {
-        ClipboardReadError.Unavailable => "the clipboard is unavailable",
-        ClipboardReadError.Denied => "clipboard access was denied: " + (detail ?? ""),
-        _ => "the clipboard contents are unsupported",
+        ClipboardReadError.Unavailable => "no clipboard is available to read from",
+        ClipboardReadError.Denied => "the platform refused to let the app read the clipboard: " + (detail ?? ""),
+        _ => "the clipboard holds data that cannot be turned into a ClipboardItem",
     })
     { Error = error; Detail = detail; }
 

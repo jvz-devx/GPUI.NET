@@ -104,7 +104,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// connection and the wakeup fd, translating X events and delivering frames until <see cref="Quit"/>; then runs the OnQuit callbacks.</summary>
     public void Run(Action onFinishLaunching)
     {
-        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run must be called on the thread that created the LinuxPlatform.");
+        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run is only allowed on the UI thread that constructed this LinuxPlatform.");
         try
         {
             try { onFinishLaunching(); }

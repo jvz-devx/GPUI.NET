@@ -213,11 +213,11 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
   `current_name`; parent window `x11:<xid hex>` of the keyboard-focused window (none when no Gpx window has focus). The client
   subscribes to the predicted Request path's Response before calling (no race with fast backends) and follows a different returned
   handle (old portals). Response 0 → paths from file:// uris; 1 (cancel) and 2 (other) → null, as upstream. No session bus, no portal,
-  or no FileChooser backend → the task fails with `Gpx.Platform.Linux.PortalNotFoundException` starting with upstream's text "Couldn't open file picker
-  due to missing xdg-desktop-portal implementation." The portal leaving the bus (NameOwnerChanged) or the bus closing while a dialog is
-  open also fails the task; there is no timeout on the user's answer itself. `ClosePortalDialogs` sends Request.Close and completes
-  open prompts with null. Tasks complete on the UI thread. Gpx addition: `current_folder` for OpenFile when `PathPromptOptions.Directory`
-  is set (upstream sends none).
+  or no FileChooser backend → the task fails with `Gpx.Platform.Linux.PortalNotFoundException` whose message starts with "Cannot
+  show a file dialog: no xdg-desktop-portal FileChooser is reachable on the D-Bus session bus." The portal leaving the bus
+  (NameOwnerChanged) or the bus closing while a dialog is open also fails the task; there is no timeout on the user's answer
+  itself. `ClosePortalDialogs` sends Request.Close and completes open prompts with null. Tasks complete on the UI thread. Gpx
+  addition: `current_folder` for OpenFile when `PathPromptOptions.Directory` is set (upstream sends none).
 - **Appearance** (`Appearance`, `OnAppearanceChange`, also `X11Window.Appearance`): Settings.ReadOne("org.freedesktop.appearance",
   "color-scheme"), falling back to the deprecated Read; 1 → Dark, 0/2/other → Light (as upstream); SettingChanged for that key fires
   the callbacks on the UI thread. The first read runs in the background; the getter waits at most 250 ms, then reports Light until the

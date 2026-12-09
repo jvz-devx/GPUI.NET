@@ -46,8 +46,8 @@ public partial class App
     /// TestAppContext.AdvanceClock). Animations read it.</summary>
     public TimeSpan Now => Core.Platform.Dispatcher.Now;
     /// <summary>
-    /// When true, animations render one static frame (the end state for one-shot animations, the start state for repeating
-    /// ones) and request no frames; springs jump to their target (GPUI: reduce_motion). Setting it refreshes all windows.
+    /// When true, an animation chain draws its last animation at a fixed progress, 1 if that animation is one-shot and 0 if it
+    /// loops, and schedules no further frames; springs jump to their target (GPUI: reduce_motion). Changing it refreshes every window.
     /// </summary>
     public bool ReduceMotion
     {

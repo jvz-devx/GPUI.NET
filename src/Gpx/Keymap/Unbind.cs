@@ -6,7 +6,7 @@ namespace Gpx;
 /// A binding target that removes bindings of lower precedence for the same keystrokes, but only those that dispatch the named action
 /// (GPUI: Unbind). Unlike <see cref="NoAction"/>, other actions bound to the same keystrokes still apply. The unbind's own context
 /// decides where it is active; the context of the binding it removes does not matter.
-/// <code>new KeyBinding("tab", new Unbind("editor::Indent"), "Editor &amp;&amp; showing_completions")</code>
+/// <code>new KeyBinding("tab", new Unbind("sheet::NextCell"), "Sheet &amp;&amp; picker_up")</code>
 /// In keymap JSON: <c>"tab": ["gpx::Unbind", "editor::Indent"]</c>. The name is compared with <see cref="IAction.Name"/> of the bound action.
 /// </summary>
 /// <param name="ActionName">Name of the action whose bindings are removed (<see cref="IAction.Name"/>).</param>

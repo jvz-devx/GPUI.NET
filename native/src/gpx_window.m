@@ -269,10 +269,10 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
     if (w) w->firstMouseNext = !w->window.isKeyWindow;
     return YES;
 }
-// Lane M5 (A3, GPUI app_owns_titlebar_drag; behaviour from gpui_macos window.rs, implementation original): AppKit asks the views under
-// the titlebar which part of them is app content rather than a window-move area. With app_owns_titlebar_drag the whole view is
-// claimed, so AppKit neither drags the window from the titlebar nor waits to tell single from double titlebar clicks; the app moves
-// the window itself (start_window_move). Otherwise nothing is claimed and AppKit's titlebar dragging works as usual.
+// Lane M5 (A3, GPUI app_owns_titlebar_drag; behaviour from gpui_macos window.rs, implementation original): AppKit calls this
+// private hook on views below the titlebar to learn which rectangle it should not treat as a window-move handle. When the option
+// is on we return the view's bounds, so a mouse-down anywhere there goes straight to the app with no AppKit move and no wait for
+// a second click; the app calls start_window_move to drag. When it is off we return NSZeroRect and AppKit drags as it normally does.
 - (NSRect)_opaqueRectForWindowMoveWhenInTitlebar {
     GpxWindowObj* w = self.owner;
     return w && w->appOwnsTitlebarDrag ? self.bounds : NSZeroRect;
@@ -1181,8 +1181,8 @@ void gpx_window_apply_style_frame(void* p, uint64_t mask, const GpxNSRect* r) { 
     NSWindow* win = w->window;
     win.styleMask = (NSWindowStyleMask)mask;
     [win setFrame:NSMakeRect(r->x, r->y, r->w, r->h) display:YES];
-    // A style-mask change makes AppKit resign the window's key status and first responder; upstream re-keys the window and restores
-    // the view. The no-activation modes keep their rule: background windows stay put, GPX_NO_ACTIVATE windows come front unkeyed.
+    // Assigning styleMask can leave the window no longer key and our view no longer first responder, so both are set again here.
+    // Background windows are not brought forward; with GPX_NO_ACTIVATE the window is ordered front without becoming key.
     if (!w->background) { if (g_gpx_front_regardless) [win orderFrontRegardless]; else [win makeKeyAndOrderFront:nil]; }
     [win makeFirstResponder:w->view];
     position_traffic_lights(w);

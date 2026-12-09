@@ -51,8 +51,8 @@ static class MacClipboardTests
 
         t.Test("M2/SS6: text written by another app reads without metadata; a stale metadata hash is dropped", () => WithPrivate(() =>
         {
-            MacPlatform.SimulateForeignWrite(MacPasteboard.StringType, Encoding.UTF8.GetBytes("text from other app"));
-            Assert.Equal(ClipboardItem.FromString("text from other app"), IP.ReadFromClipboard());
+            MacPlatform.SimulateForeignWrite(MacPasteboard.StringType, Encoding.UTF8.GetBytes("note copied in another program"));
+            Assert.Equal(ClipboardItem.FromString("note copied in another program"), IP.ReadFromClipboard());
 
             IP.WriteToClipboard(ClipboardItem.FromStringWithMetadata("mine", "{\"k\":1}"));
             // Another writer replaces only the text type (the hash/metadata types stay): the hash no longer matches.

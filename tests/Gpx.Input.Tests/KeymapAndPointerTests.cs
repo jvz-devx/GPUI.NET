@@ -36,14 +36,14 @@ static class KeymapAndPointerTests
         {
             var km = new Keymap();
             km.Add([
-                new KeyBinding("tab", new Alpha(), "Editor"),
-                new KeyBinding("tab", new Beta(), "Editor && showing_completions"),
-                new KeyBinding("tab", new Unbind(N(new Alpha())), "Editor && edit_prediction"),
+                new KeyBinding("tab", new Alpha(), "Sheet"),
+                new KeyBinding("tab", new Beta(), "Sheet && picker_up"),
+                new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet && hint_shown"),
             ]);
-            var (b, pending) = km.BindingsForInput(Ks("tab"), Ctx("Editor showing_completions edit_prediction"));
+            var (b, pending) = km.BindingsForInput(Ks("tab"), Ctx("Sheet picker_up hint_shown"));
             Assert.False(pending);
             Assert.SequenceEqual(new IAction[] { new Beta() }, b.Select(x => x.Action).ToArray(), "Alpha unbound, Beta kept");
-            var (b2, _) = km.BindingsForInput(Ks("tab"), Ctx("Editor"));
+            var (b2, _) = km.BindingsForInput(Ks("tab"), Ctx("Sheet"));
             Assert.SequenceEqual(new IAction[] { new Alpha() }, b2.Select(x => x.Action).ToArray(), "the Unbind's own context is not active: Alpha applies");
         });
         t.Test("resolve/Unbind added before the binding, naming another action, or for other keystrokes removes nothing; NoAction removes everything", () =>
@@ -64,17 +64,17 @@ static class KeymapAndPointerTests
         {
             var narrow = new Keymap();
             narrow.Add([
-                new KeyBinding("tab", new Alpha(), "Editor"),
-                new KeyBinding("tab", new Unbind(N(new Alpha())), "Editor && edit_prediction"),
-                new KeyBinding("tab", new Beta(), "Editor && showing_completions"),
+                new KeyBinding("tab", new Alpha(), "Sheet"),
+                new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet && hint_shown"),
+                new KeyBinding("tab", new Beta(), "Sheet && picker_up"),
             ]);
             Assert.Equal(1, narrow.BindingsForAction(new Alpha()).Count(), "narrower Unbind context: Alpha keeps tab");
             Assert.Equal(1, narrow.BindingsForAction(new Beta()).Count());
             var broad = new Keymap();
-            broad.Add([new KeyBinding("tab", new Alpha(), "Editor && edit_prediction"), new KeyBinding("tab", new Unbind(N(new Alpha())), "Editor")]);
+            broad.Add([new KeyBinding("tab", new Alpha(), "Sheet && hint_shown"), new KeyBinding("tab", new Unbind(N(new Alpha())), "Sheet")]);
             Assert.Equal(0, broad.BindingsForAction(new Alpha()).Count(), "broader Unbind context removes it");
             var global = new Keymap();
-            global.Add([new KeyBinding("tab", new Alpha(), "Editor"), new KeyBinding("tab", new Unbind(N(new Alpha())))]);
+            global.Add([new KeyBinding("tab", new Alpha(), "Sheet"), new KeyBinding("tab", new Unbind(N(new Alpha())))]);
             Assert.Equal(0, global.BindingsForAction(new Alpha()).Count(), "Unbind without a context covers every context");
             var nulled = new Keymap();
             nulled.Add([new KeyBinding("cmd-w", new Alpha(), "Editor"), new KeyBinding("cmd-w", new NoAction(), "Editor"), new KeyBinding("cmd-q", new Alpha())]);
@@ -86,14 +86,14 @@ static class KeymapAndPointerTests
         t.Test("pending/a later NoAction or Unbind for the same chord cancels its pending state; other chords keep it", () =>
         {
             var km = new Keymap();
-            km.Add([new KeyBinding("ctrl-k a", new Alpha(), "Editor"), new KeyBinding("ctrl-k a", new Unbind(N(new Alpha())), "Editor")]);
-            Assert.False(km.BindingsForInput(Ks("ctrl-k"), Ctx("Editor")).Pending, "only chord unbound: not pending");
-            km.Add(new KeyBinding("ctrl-k b", new Beta(), "Editor"));
-            Assert.True(km.BindingsForInput(Ks("ctrl-k"), Ctx("Editor")).Pending, "ctrl-k b still pending");
+            km.Add([new KeyBinding("ctrl-e x", new Alpha(), "Sheet"), new KeyBinding("ctrl-e x", new Unbind(N(new Alpha())), "Sheet")]);
+            Assert.False(km.BindingsForInput(Ks("ctrl-e"), Ctx("Sheet")).Pending, "only chord unbound: not pending");
+            km.Add(new KeyBinding("ctrl-e y", new Beta(), "Sheet"));
+            Assert.True(km.BindingsForInput(Ks("ctrl-e"), Ctx("Sheet")).Pending, "ctrl-e y still pending");
             var km2 = new Keymap();
-            km2.Add([new KeyBinding("space w w", new Alpha(), "Workspace"), new KeyBinding("space w w", new NoAction(), "AgentPanel")]);
-            Assert.False(km2.BindingsForInput(Ks("space w"), Ctx("Workspace", "AgentPanel")).Pending, "nulled in the deeper context");
-            Assert.True(km2.BindingsForInput(Ks("space w"), Ctx("Workspace")).Pending, "NoAction context not active");
+            km2.Add([new KeyBinding("f9 n n", new Alpha(), "Shell"), new KeyBinding("f9 n n", new NoAction(), "Overlay")]);
+            Assert.False(km2.BindingsForInput(Ks("f9 n"), Ctx("Shell", "Overlay")).Pending, "nulled in the deeper context");
+            Assert.True(km2.BindingsForInput(Ks("f9 n"), Ctx("Shell")).Pending, "NoAction context not active");
         });
         t.Test("json/keymap file: [\"gpx::Unbind\", name] builds Unbind without registering it; missing or extra arguments are errors", () =>
         {

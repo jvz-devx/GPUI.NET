@@ -378,7 +378,7 @@ static partial class DBusTests
             var r = new XdgFileChooser(c).OpenFileAsync("", new PathPromptOptions()).Wait5();
             Assert.SequenceEqual(new[] { "/x" }, r!);
         });
-        t.Test("portal/no portal on the bus: fails fast with upstream's message (no hang)", () =>
+        t.Test("portal/no portal on the bus: fails fast with the missing-portal message (no hang)", () =>
         {
             using var bus = FakeBus.Start(out var c);
             bus.OnCall = m => m.CreateError(DBusNames.ErrorServiceUnknown, "The name org.freedesktop.portal.Desktop was not provided by any .service files");

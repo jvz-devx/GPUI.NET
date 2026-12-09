@@ -261,8 +261,8 @@ public sealed record PopupOptions(AnyWindowHandle Parent, Bounds AnchorRect, Pop
 /// in-window overlay (<c>Ui.Deferred(Ui.Anchored()...)</c>).</summary>
 public sealed class PopupNotSupportedException : NotSupportedException
 {
-    /// <summary>Creates the exception with upstream's message.</summary>
-    public PopupNotSupportedException() : base("popups are not supported on this platform") { }
+    /// <summary>Creates the exception with a message that names the window kind and the overlay alternative.</summary>
+    public PopupNotSupportedException() : base("this platform cannot open WindowKind.AnchoredPopup windows; use an in-window overlay instead") { }
 }
 
 /// <summary>A native tab action from the system Window menu or its shortcuts (GPUI PlatformWindow on_move_tab_to_new_window,
@@ -338,9 +338,10 @@ public sealed record WindowOptions
     /// scene colors are read as P3 values). Default false (sRGB).</summary>
     public bool UseDisplayP3 { get; init; }
     /// <summary>The app drags the window from its own titlebar (GPUI: app_owns_titlebar_drag; macOS only, other platforms ignore it).
-    /// True marks the whole content view as app-owned titlebar content, so AppKit neither drags the window from the titlebar area nor
-    /// delays titlebar clicks while it tells single from double clicks; the app moves the window with <see cref="Window.StartWindowMove"/>
-    /// from its own mouse-down handler. Independent of <see cref="Movable"/>. Default false: AppKit handles titlebar dragging.</summary>
+    /// When true, the Mac view reports its full bounds as the rectangle AppKit must leave alone under the titlebar. Mouse-downs there
+    /// reach the app at once: AppKit starts no window move of its own and does not hold the click back to check for a double click.
+    /// Call <see cref="Window.StartWindowMove"/> from a mouse-down handler to move the window. Independent of <see cref="Movable"/>.
+    /// Default false: the view reports an empty rectangle and AppKit's own titlebar dragging applies.</summary>
     public bool AppOwnsTitlebarDrag { get; init; }
     /// <summary>Placement of a <see cref="WindowKind.AnchoredPopup"/> window (GPUI: the PopupOptions inside WindowKind::AnchoredPopup);
     /// ignored for other kinds.</summary>

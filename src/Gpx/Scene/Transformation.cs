@@ -92,8 +92,9 @@ public readonly record struct Transformation(Size Scale, Point Translate, float 
 }
 
 /// <summary>
-/// A transformation that repeatedly moves from one pose to another over Period (GPUI: TimedTransformation), for
-/// Svg.WithTimedTransformation. Each value (scale, translation, rotation, alpha) has its own easing. The clock is the app's
+/// A looping SVG animation (GPUI: TimedTransformation) for Svg.WithTimedTransformation. <see cref="TimedTransformation.At"/> takes the elapsed time
+/// modulo Period and interpolates From to To at that fraction, so the cycle restarts at From every Period (or runs back to From
+/// when Alternate is set). Scale, translation, rotation and alpha each go through their own easing. The clock is the app's
 /// animation clock, so all timed SVGs in an app run in step. With App.ReduceMotion on, the SVG is drawn at From and requests no frames.
 /// Gpx note: each animated frame re-renders the SVG's view (GPUI animates the sprite in the scene without re-rendering).
 /// </summary>

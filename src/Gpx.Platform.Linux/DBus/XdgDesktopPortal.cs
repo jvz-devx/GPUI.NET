@@ -20,8 +20,9 @@ internal static class Portal
     public const string Settings = "org.freedesktop.portal.Settings";
     /// <summary>Request interface (Response signal, Close method).</summary>
     public const string Request = "org.freedesktop.portal.Request";
-    /// <summary>Upstream's message when the file chooser portal is missing (gpui_linux platform.rs FILE_PICKER_PORTAL_MISSING).</summary>
-    public const string FilePickerMissing = "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
+    /// <summary>Start of the message when no file chooser portal can be reached (GPUI: FILE_PICKER_PORTAL_MISSING in gpui_linux
+    /// platform.rs). Callers append the specific reason in parentheses.</summary>
+    public const string FilePickerMissing = "Cannot show a file dialog: no xdg-desktop-portal FileChooser is reachable on the D-Bus session bus.";
 
     /// <summary>The Request object path the portal will use for a handle_token: /org/freedesktop/portal/desktop/request/SENDER/TOKEN,
     /// where SENDER is our unique name with its first ':' removed and '.' replaced by '_'.</summary>

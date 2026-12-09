@@ -91,11 +91,11 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     /// <summary>Called on the UI thread with the action of a clicked menu bar item (WM_COMMAND).</summary>
     public Action<IAction>? OnMenuAction { get; set; }
 
-    /// <summary>Calls <paramref name="onFinishLaunching"/>, then runs the Win32 message loop until <see cref="Quit"/>. Blocks; must be called on
-    /// the thread that created the platform. On exit runs OnQuit callbacks and disposes the remaining windows.</summary>
+    /// <summary>Calls <paramref name="onFinishLaunching"/>, then runs the Win32 message loop until <see cref="Quit"/>. Blocks. Throws
+    /// unless the caller is the UI thread, the one that constructed this platform. On exit runs OnQuit callbacks and disposes the remaining windows.</summary>
     public void Run(Action onFinishLaunching)
     {
-        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run must be called on the thread that created the platform");
+        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run is only allowed on the UI thread that constructed this WindowsPlatform");
         if (_running || _shutdown) throw new InvalidOperationException("The platform is already running or shut down");
         _running = true;
         try
@@ -119,7 +119,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
 
     internal int PumpMessages(int max = 1000)
     {
-        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("PumpEvents must be called on the thread that created the platform");
+        if (!_dispatcher.IsMainThread) throw new InvalidOperationException("PumpEvents is only allowed on the UI thread that constructed this WindowsPlatform");
         int dispatched = 0;
         while (!_quitting && dispatched < max)
         {

@@ -1,6 +1,6 @@
 // Key contexts and binding predicates.
 // Behavior mirrors gpui/src/keymap/context.rs (KeyContext / KeyBindingContextPredicate): identifiers, key=value entries,
-// predicate grammar with !, ==, !=, &&, ||, > (descendant) and parentheses. Clean-room implementation.
+// predicate grammar with !, ==, !=, &&, ||, > (descendant) and parentheses.
 using System.Text;
 
 namespace Gpx;
@@ -161,8 +161,8 @@ public abstract record KeyBindingContextPredicate
                     ">" => new Descendant(left, right),
                     "&&" => new And(left, right),
                     "||" => new Or(left, right),
-                    "==" => left is Identifier l && right is Identifier r ? new Equal(l.Name, r.Name) : throw new FormatException("operands of == must be identifiers"),
-                    _ => left is Identifier l2 && right is Identifier r2 ? new NotEqual(l2.Name, r2.Name) : throw new FormatException("operands of != must be identifiers"),
+                    "==" => left is Identifier l && right is Identifier r ? new Equal(l.Name, r.Name) : throw new FormatException($"the left side of == in context predicate '{s}' is not a key name"),
+                    _ => left is Identifier l2 && right is Identifier r2 ? new NotEqual(l2.Name, r2.Name) : throw new FormatException($"the left side of != in context predicate '{s}' is not a key name"),
                 };
             }
             return left;

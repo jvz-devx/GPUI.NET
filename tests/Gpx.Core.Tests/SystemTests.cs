@@ -228,7 +228,7 @@ static class SystemTests
             var opts = new WindowOptions { Kind = WindowKind.AnchoredPopup, Popup = popup, Bounds = new Bounds(0, 0, 120, 90) };
             int before = cx.App.WindowHandles.Count;
             var ex = Assert.Throws<PopupNotSupportedException>(() => cx.OpenWindow(() => new FnView((v, w, c) => Ui.Div().SizeFull()), opts));
-            Assert.Equal("popups are not supported on this platform", ex.Message, "upstream's message");
+            Assert.Equal("this platform cannot open WindowKind.AnchoredPopup windows; use an in-window overlay instead", ex.Message);
             Assert.Equal(before, cx.App.WindowHandles.Count, "no window was created");
             var d = new PopupOptions(parent.Window.Handle, new Bounds(0, 0, 1, 1));
             Assert.True(d.Anchor == PopupAnchor.Center && d.Gravity == PopupGravity.Center && d.ConstraintAdjustment == PopupConstraintAdjustment.None
@@ -358,8 +358,8 @@ static class SystemTests
             foreach (var f in ImageFormats.All) Assert.Equal(f, ImageFormats.FromMimeType(f.MimeType()), f.ToString());
             Assert.SequenceEqual(new[] { "png", "jpg", "webp", "gif", "svg", "bmp", "tiff", "ico", "pnm" }, ImageFormats.All.Select(f => f.Extension()));
             Assert.Equal(ImageFormat.Png, ImageFormats.All[0], "reading preference starts with PNG");
-            Assert.Equal("clipboard access was denied: nope", new ClipboardReadException(ClipboardReadError.Denied, "nope").Message);
-            Assert.Equal("the clipboard is unavailable", new ClipboardReadException(ClipboardReadError.Unavailable).Message);
+            Assert.Equal("the platform refused to let the app read the clipboard: nope", new ClipboardReadException(ClipboardReadError.Denied, "nope").Message);
+            Assert.Equal("no clipboard is available to read from", new ClipboardReadException(ClipboardReadError.Unavailable).Message);
         });
 
         t.Test("clipboard: headless clipboard, Find pasteboard and PRIMARY keep items as written; App wrappers; async read delay and error", () =>

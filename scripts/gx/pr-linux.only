@@ -74,7 +74,7 @@ dbus/portal/OpenFile: options on the wire, Response before the reply (fast backe
 dbus/portal/OpenFile for folders uses directory mode and 'Open Folder'; cancel gives null
 dbus/portal/SaveFile sends current_folder and current_name, returns the first uri
 dbus/portal/old portal picks its own request path: the client follows it
-dbus/portal/no portal on the bus: fails fast with upstream's message (no hang)
+dbus/portal/no portal on the bus: fails fast with the missing-portal message (no hang)
 dbus/portal/portal leaving the bus or the connection closing fails an open dialog
 dbus/portal/CloseAll sends Request.Close and completes the prompt with null
 dbus/settings/ReadOne color-scheme, Read fallback, SettingChanged watch

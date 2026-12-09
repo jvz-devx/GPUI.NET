@@ -235,8 +235,9 @@ public sealed class AnimationElement<E> : Element<AnyElement, bool> where E : II
 public readonly record struct SpringState(float Position, float Velocity);
 
 /// <summary>
-/// A damped harmonic oscillator (GPUI: SpringConfig). Stiffness and Mass must be finite and positive, Damping finite and
-/// non-negative. Steps are analytic, so results don't depend on the frame rate.
+/// A damped harmonic oscillator (GPUI: SpringConfig). The step math divides by Mass and takes square roots of Stiffness and Mass,
+/// so pass Stiffness above zero, Mass above zero and Damping of zero or more, all finite; the record does not check them.
+/// <see cref="SpringConfig.Step"/> solves the motion in closed form, so two steps of dt/2 land where one step of dt does, whatever the frame rate.
 /// </summary>
 public readonly record struct SpringConfig(float Stiffness, float Damping, float Mass)
 {

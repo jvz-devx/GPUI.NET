@@ -1,7 +1,7 @@
 # Window chrome, decorations and display options (macOS)
 
 Milestone 2 slice, lead, 2026-12-06. Reference: upstream zed @7c643f45 `crates/gpui/src/platform.rs` (PlatformWindow, WindowOptions),
-`crates/gpui/src/window.rs` (Window API) and `crates/gpui_macos/src/window.rs` (macOS behavior). Clean-room: behavior was read from upstream,
+`crates/gpui/src/window.rs` (Window API) and `crates/gpui_macos/src/window.rs` (macOS behavior). Behavior was read from upstream;
 the code is original. The titlebar drag rectangle uses the private AppKit selector described below.
 
 Everything here is in `IPlatformWindow` (src/Gpx/Platform/Platform.cs) as additive members with defaults, forwarded by `Window`
@@ -22,7 +22,7 @@ in the headless platform so app code is testable without a window server.
 | `Kind = Dialog` (new) | `WindowKind::Dialog` | titled, closable, no minimize button, no fullscreen. Attached as a sheet to `NSApp.mainWindow` (or its current sheet) when there is one, else a free-standing window. An NSPanel subclass (GpxNSPanel), as upstream | Render window-modes/A3 tests cover a main window, its attached sheet, hidden opens, detach on close and the free-standing case |
 | `Kind = PopUp` | `WindowKind::PopUp` | As upstream: a non-activating NSPanel (`NSWindowStyleMaskNonactivatingPanel`: clicking it does not activate the app) at the pop-up level (101), `CanJoinAllSpaces \| FullScreenAuxiliary`, utility-window animation, can become key. Differences: Gpx keeps it borderless (upstream: a titled full-size-content panel) | Render window-kinds/PopUp, Floating and Dialog are panels… (class, style, level, collection behavior, animation, key/main eligibility, shown without activating) |
 | `Kind = Floating` | `WindowKind::Floating` | NSPanel at the floating level. AppKit's NSPanel default `hidesOnDeactivate = YES` is kept, as upstream: floating panels and dialogs hide while the app is inactive (the non-activating pop-up does not) | same |
-| `Kind = AnchoredPopup` + `Popup` (`PopupOptions`: parent, anchor rect, anchor, gravity, constraint adjustment, offset, grab) | `WindowKind::AnchoredPopup(PopupOptions)` | **rejected** with `PopupNotSupportedException` ("popups are not supported on this platform"), exactly as upstream `MacPlatform::open_window` (upstream implements it on Wayland only). Use an in-window `Ui.Deferred(Ui.Anchored()…)` overlay instead | Render window-kinds/AnchoredPopup is rejected… (platform + core App path, no window created); The Core suite also checks that WindowKind.AnchoredPopup is rejected… (headless rejects too; option defaults and flag values as upstream) |
+| `Kind = AnchoredPopup` + `Popup` (`PopupOptions`: parent, anchor rect, anchor, gravity, constraint adjustment, offset, grab) | `WindowKind::AnchoredPopup(PopupOptions)` | **rejected** with `PopupNotSupportedException`, as upstream `MacPlatform::open_window` rejects it (upstream implements it on Wayland only). Use an in-window `Ui.Deferred(Ui.Anchored()…)` overlay instead | Render window-kinds/AnchoredPopup is rejected… (platform + core App path, no window created); The Core suite also checks that WindowKind.AnchoredPopup is rejected… (headless rejects too; option defaults and flag values as upstream) |
 | `UseDisplayP3` (new) | `use_display_p3` | the window's CAMetalLayer colorspace is Display P3 (scene colors are read as P3). Applies to the Metal and wgpu lanes (both draw to that layer) | Render chrome/M2: … Display P3 layer… |
 
 ## Window members
