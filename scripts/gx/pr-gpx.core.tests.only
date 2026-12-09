@@ -139,6 +139,13 @@ disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
 disk-assets/FileAssetSource rejects sibling prefixes and parent traversal for Load and List
 displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
 displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
+div frame style/a refinement changed between frames reaches plain and interactive divs on paint-only and full frames
+div frame style/an opacity changed between paint-only frames applies to plain and hovered divs
+div frame style/group hover restyles a member and a base color changed meanwhile shows when the group is left
+div frame style/hover and unhover on paint-only frames show a base color changed while hovered
+div frame style/outside a frame every base style lookup checks the refinement again
+div frame style/press and release show a base color changed while active
+div frame style/rem-sized divs follow rem size and refinement changes across full and paint-only frames
 div style sharing/4000 distinct div styles stay within 2000 bytes per div on full frames
 div style sharing/4000 distinct div styles stay within 250 bytes per div on paint-only frames
 div style sharing/div style refinements do not leak to siblings sharing a base style

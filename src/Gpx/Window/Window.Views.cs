@@ -108,6 +108,7 @@ public sealed partial class Window
     {
         IsPaintOnlyViewFrame = paintOnly;
         _viewFrame++;
+        _divStyleStamp = Interlocked.Increment(ref s_divStyleFrames);
         _frameRefreshing = !paintOnly && _refreshAll;
         _trackingFrame = true;
         _retirementWake = false;
@@ -161,9 +162,27 @@ public sealed partial class Window
         return _lastDivBaseStyle = style;
     }
 
+    // A div checks its base style against its refinement once per frame: layout resolves it (or a paint-only frame's prepaint
+    // does), and the later phases of the same frame reuse it. Each frame of any window takes a stamp no other frame used;
+    // between frames the stamp is 0 and nothing is reused, so a refinement changed between frames is always seen.
+    static long s_divStyleFrames;
+    long _divStyleStamp;
+
+    internal Style ResolveFrameDivBaseStyle(StyleRefinement refinement, DivFrameState frame)
+    {
+        if (InspectorActive) return ResolveDivBaseStyle(refinement, null);
+        long stamp = _divStyleStamp;
+        if (stamp != 0 && frame.BaseStyleStamp == stamp && frame.BaseStyle is { } style) return style;
+        style = ResolveDivBaseStyle(refinement, frame.BaseStyle);
+        frame.BaseStyle = style;
+        frame.BaseStyleStamp = stamp;
+        return style;
+    }
+
     void EndViewFrame(bool committed)
     {
         _trackingFrame = false;
+        _divStyleStamp = 0;
         _lastDivBaseStyle = null;
         if (IsClosed) _divBaseStyles.Clear();
         _nextRenderedEntities.Clear();

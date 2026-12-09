@@ -41,6 +41,10 @@ public sealed class DivFrameState
     internal List<AnyElement> LayoutChildren => _children ?? EmptyChildren;
     internal Hitbox? Hitbox;
     internal Style? Style;
+    // The base style (refinement without state styles) and the frame stamp it was last checked in
+    // (Window.ResolveFrameDivBaseStyle).
+    internal Style? BaseStyle;
+    internal long BaseStyleStamp;
 
     internal void SetChildren(List<AnyElement>? children)
     {
@@ -76,8 +80,8 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         var state = _state;
         state.SetChildren(_children);
         var layoutId = (InteractivityForFrame ?? (id is null ? null : Interactivity)) is { } interactivity
-            ? interactivity.RequestLayout(id, window, cx, state, LayoutChildren)
-            : LayoutChildren(window.ResolveDivBaseStyle(Style, state.Style), window, cx, state);
+            ? interactivity.RequestLayout(id, window, cx, state, LayoutChildren, frame: state)
+            : LayoutChildren(window.ResolveFrameDivBaseStyle(Style, state), window, cx, state);
         return (layoutId, state);
     }
 
@@ -97,7 +101,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         var st = state;
         if ((InteractivityForFrame ?? (id is null ? null : Interactivity)) is not { } interaction)
         {
-            var style = st.Style = window.ResolveDivBaseStyle(Style, st.Style);
+            var style = st.Style = window.ResolveFrameDivBaseStyle(Style, st);
             st.Hitbox = null;
             using var mask = window.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));
             PrepaintChildren(style, bounds, Point.Zero, window, cx, st);
@@ -131,7 +135,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
                 for (int i = 0; i < childBounds.Length; i++) childBounds[i] = children[i].Bounds;
                 interactivity.RecordChildBounds(childBounds);
             }
-        }, previous: st.Style);
+        }, frame: st);
         return st;
     }
 
@@ -154,11 +158,11 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         if ((InteractivityForFrame ?? (window.CollectInputNodes || id is not null ? Interactivity : null)) is { } interaction)
         {
             interaction.Paint(id, bounds, st.Hitbox, window, cx, (st, bounds, id), static (style, w, c, args) =>
-                PaintChildren(style, args.bounds, w, c, args.st, args.id), previous: st.Style);
+                PaintChildren(style, args.bounds, w, c, args.st, args.id), frame: st);
         }
         else
         {
-            var style = window.ResolveDivBaseStyle(Style, st.Style);
+            var style = window.ResolveFrameDivBaseStyle(Style, st);
             style.Paint(bounds, window, cx, st, static (style, bounds, w, c, frame) =>
             {
                 using var mask = w.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));

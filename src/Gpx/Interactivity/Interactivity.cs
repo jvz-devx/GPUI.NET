@@ -184,11 +184,12 @@ public sealed partial class Interactivity
     public LayoutId RequestLayout(GlobalElementId? id, Window window, App cx, Func<Style, Window, App, LayoutId> f)
         => RequestLayout(id, window, cx, f, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
 
-    internal LayoutId RequestLayout<T>(GlobalElementId? id, Window window, App cx, T args, Func<Style, Window, App, T, LayoutId> f, bool shareStyle = true)
+    internal LayoutId RequestLayout<T>(GlobalElementId? id, Window window, App cx, T args, Func<Style, Window, App, T, LayoutId> f, bool shareStyle = true,
+        DivFrameState? frame = null)
     {
-        return WithState(id, window, (Owner: this, App: cx, args, f, shareStyle), static (state, w, call) =>
+        return WithState(id, window, (Owner: this, App: cx, args, f, shareStyle, frame), static (state, w, call) =>
         {
-            var (owner, app, args, callback, shareStyle) = call;
+            var (owner, app, args, callback, shareStyle, frame) = call;
             if (owner.InteractionAffectsLayout) Window.TrackPaintInput(owner.InteractionInput);
             if (state is not null)
             {
@@ -202,7 +203,7 @@ public sealed partial class Interactivity
                 if (owner.TabIndex is { } ti) h.TabIndex(ti).TabStop(owner.TabStop ?? true);
                 else if (owner.TabStop is { } ts) h.TabStop(ts);
             }
-            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle);
+            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
             return callback(style, w, app, args);
         });
     }
@@ -215,14 +216,14 @@ public sealed partial class Interactivity
         => Prepaint(id, bounds, contentSize, window, cx, f, static (style, offset, hitbox, w, app, callback) => callback(style, offset, hitbox, w, app), shareStyle: false);
 
     internal void Prepaint<T>(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx, T args,
-        Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true, Style? previous = null)
+        Action<Style, Point, Hitbox?, Window, App, T> f, bool shareStyle = true, DivFrameState? frame = null)
     {
         _contentSize = contentSize;
         if (GroupHoverStyle is not null || (_groupDragOverStyles?.Count ?? 0) != 0) window.TrackGroupHover();
-        WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, previous), static (state, w, call) =>
+        WithState(id, window, (Owner: this, id, bounds, App: cx, args, f, shareStyle, frame), static (state, w, call) =>
         {
-            var (owner, elementId, bounds, app, args, callback, shareStyle, previous) = call;
-            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, previous);
+            var (owner, elementId, bounds, app, args, callback, shareStyle, frame) = call;
+            var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
             if (state is not null) owner.Active = state.ClickedElement;
             using var text = w.PushTextStyleScope(style.Text);
             using var mask = w.PushContentMaskScope(OverflowMask(style, bounds));
@@ -275,7 +276,9 @@ public sealed partial class Interactivity
                       : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
                           call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
 
-    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, Style? previous = null)
+    // shareStyle: a style without state refinements may be shared with other divs (Window.ResolveDivBaseStyle); frame, when
+    // given, keeps the div's base style checked once per frame. Hover, active, focus, group and drag state is decided per call.
+    Style ComputeStyleInternal(Hitbox? hitbox, InteractiveElementState? state, Window window, App cx, bool shareStyle = false, DivFrameState? frame = null)
     {
         if (shareStyle && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
             && (TrackedFocusHandle is null || (FocusStyle is null && InFocusStyle is null && FocusVisibleStyle is null))
@@ -284,7 +287,7 @@ public sealed partial class Interactivity
             if (HoverStyle is { } hover && window.ActiveDrag is null &&
                 (hitbox is not null ? window.IsHitboxHovered(hitbox.Id, false, track: false) : state?.Hovered == true))
                 return new Style().Refine(BaseStyle).Refine(hover);
-            return window.ResolveDivBaseStyle(BaseStyle, previous);
+            return frame is null ? window.ResolveDivBaseStyle(BaseStyle, null) : window.ResolveFrameDivBaseStyle(BaseStyle, frame);
         }
 
         var style = new Style().Refine(BaseStyle);
@@ -337,13 +340,13 @@ public sealed partial class Interactivity
         => Paint(id, bounds, hitbox, window, cx, paintChildren, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
 
     internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,
-        Action<Style, Window, App, T> paintChildren, bool shareStyle = true, Style? previous = null)
+        Action<Style, Window, App, T> paintChildren, bool shareStyle = true, DivFrameState? frame = null)
     {
         Hovered = hitbox is null ? null : window.IsHitboxHovered(hitbox.Id, ignoreKeyboardModality: false, track: false);
-        WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle, previous), static (state, w, call) =>
+        WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle, frame), static (state, w, call) =>
         {
-            var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle, previous) = call;
-            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle, previous);
+            var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle, frame) = call;
+            var style = owner.ComputeStyleInternal(hitbox, state, w, app, shareStyle, frame);
             owner.WatchHover(hitbox, state, w);
             owner.PaintSurfacePointerListeners(hitbox, state, w);
             if (w.CollectInputNodes) w.RecordInputNode(owner.DescribeNode(elementId, bounds, hitbox, state, style, w));

@@ -258,64 +258,68 @@ public sealed class Style
 
     static readonly Style BaseDefaults = new();
 
-    internal bool MatchesBase(StyleRefinement refinement) =>
-        Display == (refinement.Display ?? BaseDefaults.Display) &&
-        Visibility == (refinement.Visibility ?? BaseDefaults.Visibility) &&
-        OverflowX == (refinement.OverflowX ?? BaseDefaults.OverflowX) &&
-        OverflowY == (refinement.OverflowY ?? BaseDefaults.OverflowY) &&
-        Position == (refinement.Position ?? BaseDefaults.Position) &&
-        InsetTop == (refinement.InsetTop ?? BaseDefaults.InsetTop) &&
-        InsetRight == (refinement.InsetRight ?? BaseDefaults.InsetRight) &&
-        InsetBottom == (refinement.InsetBottom ?? BaseDefaults.InsetBottom) &&
-        InsetLeft == (refinement.InsetLeft ?? BaseDefaults.InsetLeft) &&
-        Width == (refinement.Width ?? BaseDefaults.Width) &&
-        Height == (refinement.Height ?? BaseDefaults.Height) &&
-        MinWidth == (refinement.MinWidth ?? BaseDefaults.MinWidth) &&
-        MinHeight == (refinement.MinHeight ?? BaseDefaults.MinHeight) &&
-        MaxWidth == (refinement.MaxWidth ?? BaseDefaults.MaxWidth) &&
-        MaxHeight == (refinement.MaxHeight ?? BaseDefaults.MaxHeight) &&
-        AspectRatio == (refinement.AspectRatio ?? BaseDefaults.AspectRatio) &&
-        Debug == (refinement.Debug ?? BaseDefaults.Debug) &&
-        DebugBelow == (refinement.DebugBelow ?? BaseDefaults.DebugBelow) &&
-        MarginTop == (refinement.MarginTop ?? BaseDefaults.MarginTop) &&
-        MarginRight == (refinement.MarginRight ?? BaseDefaults.MarginRight) &&
-        MarginBottom == (refinement.MarginBottom ?? BaseDefaults.MarginBottom) &&
-        MarginLeft == (refinement.MarginLeft ?? BaseDefaults.MarginLeft) &&
-        PaddingTop == (refinement.PaddingTop ?? BaseDefaults.PaddingTop) &&
-        PaddingRight == (refinement.PaddingRight ?? BaseDefaults.PaddingRight) &&
-        PaddingBottom == (refinement.PaddingBottom ?? BaseDefaults.PaddingBottom) &&
-        PaddingLeft == (refinement.PaddingLeft ?? BaseDefaults.PaddingLeft) &&
-        BorderTop == (refinement.BorderTop ?? BaseDefaults.BorderTop) &&
-        BorderRight == (refinement.BorderRight ?? BaseDefaults.BorderRight) &&
-        BorderBottom == (refinement.BorderBottom ?? BaseDefaults.BorderBottom) &&
-        BorderLeft == (refinement.BorderLeft ?? BaseDefaults.BorderLeft) &&
-        AlignItems == (refinement.AlignItems ?? BaseDefaults.AlignItems) &&
-        AlignSelf == (refinement.AlignSelf ?? BaseDefaults.AlignSelf) &&
-        JustifyContent == (refinement.JustifyContent ?? BaseDefaults.JustifyContent) &&
-        AlignContent == (refinement.AlignContent ?? BaseDefaults.AlignContent) &&
-        GapX == (refinement.GapX ?? BaseDefaults.GapX) &&
-        GapY == (refinement.GapY ?? BaseDefaults.GapY) &&
-        FlexDirection == (refinement.FlexDirection ?? BaseDefaults.FlexDirection) &&
-        FlexWrap == (refinement.FlexWrap ?? BaseDefaults.FlexWrap) &&
-        FlexBasis == (refinement.FlexBasis ?? BaseDefaults.FlexBasis) &&
-        FlexGrow == (refinement.FlexGrow ?? BaseDefaults.FlexGrow) &&
-        FlexShrink == (refinement.FlexShrink ?? BaseDefaults.FlexShrink) &&
-        Background == (refinement.Background ?? BaseDefaults.Background) &&
-        BorderColor == (refinement.BorderColor ?? BaseDefaults.BorderColor) &&
-        BorderStyle == (refinement.BorderStyle ?? BaseDefaults.BorderStyle) &&
-        RadiusTopLeft == (refinement.RadiusTopLeft ?? BaseDefaults.RadiusTopLeft) &&
-        RadiusTopRight == (refinement.RadiusTopRight ?? BaseDefaults.RadiusTopRight) &&
-        RadiusBottomRight == (refinement.RadiusBottomRight ?? BaseDefaults.RadiusBottomRight) &&
-        RadiusBottomLeft == (refinement.RadiusBottomLeft ?? BaseDefaults.RadiusBottomLeft) &&
+    // Runs for every div whose base style is checked (Window.ResolveDivBaseStyle). The defaults are passed in once: Native AOT
+    // checks the static base on every BaseDefaults access otherwise.
+    internal bool MatchesBase(StyleRefinement refinement) => MatchesBase(refinement, BaseDefaults);
+
+    bool MatchesBase(StyleRefinement refinement, Style d) =>
+        Display == (refinement.Display ?? d.Display) &&
+        Visibility == (refinement.Visibility ?? d.Visibility) &&
+        OverflowX == (refinement.OverflowX ?? d.OverflowX) &&
+        OverflowY == (refinement.OverflowY ?? d.OverflowY) &&
+        Position == (refinement.Position ?? d.Position) &&
+        InsetTop == (refinement.InsetTop ?? d.InsetTop) &&
+        InsetRight == (refinement.InsetRight ?? d.InsetRight) &&
+        InsetBottom == (refinement.InsetBottom ?? d.InsetBottom) &&
+        InsetLeft == (refinement.InsetLeft ?? d.InsetLeft) &&
+        Width == (refinement.Width ?? d.Width) &&
+        Height == (refinement.Height ?? d.Height) &&
+        MinWidth == (refinement.MinWidth ?? d.MinWidth) &&
+        MinHeight == (refinement.MinHeight ?? d.MinHeight) &&
+        MaxWidth == (refinement.MaxWidth ?? d.MaxWidth) &&
+        MaxHeight == (refinement.MaxHeight ?? d.MaxHeight) &&
+        AspectRatio == (refinement.AspectRatio ?? d.AspectRatio) &&
+        Debug == (refinement.Debug ?? d.Debug) &&
+        DebugBelow == (refinement.DebugBelow ?? d.DebugBelow) &&
+        MarginTop == (refinement.MarginTop ?? d.MarginTop) &&
+        MarginRight == (refinement.MarginRight ?? d.MarginRight) &&
+        MarginBottom == (refinement.MarginBottom ?? d.MarginBottom) &&
+        MarginLeft == (refinement.MarginLeft ?? d.MarginLeft) &&
+        PaddingTop == (refinement.PaddingTop ?? d.PaddingTop) &&
+        PaddingRight == (refinement.PaddingRight ?? d.PaddingRight) &&
+        PaddingBottom == (refinement.PaddingBottom ?? d.PaddingBottom) &&
+        PaddingLeft == (refinement.PaddingLeft ?? d.PaddingLeft) &&
+        BorderTop == (refinement.BorderTop ?? d.BorderTop) &&
+        BorderRight == (refinement.BorderRight ?? d.BorderRight) &&
+        BorderBottom == (refinement.BorderBottom ?? d.BorderBottom) &&
+        BorderLeft == (refinement.BorderLeft ?? d.BorderLeft) &&
+        AlignItems == (refinement.AlignItems ?? d.AlignItems) &&
+        AlignSelf == (refinement.AlignSelf ?? d.AlignSelf) &&
+        JustifyContent == (refinement.JustifyContent ?? d.JustifyContent) &&
+        AlignContent == (refinement.AlignContent ?? d.AlignContent) &&
+        GapX == (refinement.GapX ?? d.GapX) &&
+        GapY == (refinement.GapY ?? d.GapY) &&
+        FlexDirection == (refinement.FlexDirection ?? d.FlexDirection) &&
+        FlexWrap == (refinement.FlexWrap ?? d.FlexWrap) &&
+        FlexBasis == (refinement.FlexBasis ?? d.FlexBasis) &&
+        FlexGrow == (refinement.FlexGrow ?? d.FlexGrow) &&
+        FlexShrink == (refinement.FlexShrink ?? d.FlexShrink) &&
+        Background == (refinement.Background ?? d.Background) &&
+        BorderColor == (refinement.BorderColor ?? d.BorderColor) &&
+        BorderStyle == (refinement.BorderStyle ?? d.BorderStyle) &&
+        RadiusTopLeft == (refinement.RadiusTopLeft ?? d.RadiusTopLeft) &&
+        RadiusTopRight == (refinement.RadiusTopRight ?? d.RadiusTopRight) &&
+        RadiusBottomRight == (refinement.RadiusBottomRight ?? d.RadiusBottomRight) &&
+        RadiusBottomLeft == (refinement.RadiusBottomLeft ?? d.RadiusBottomLeft) &&
         ReferenceEquals(BoxShadows, refinement.BoxShadows) &&
-        Cursor == (refinement.Cursor ?? BaseDefaults.Cursor) &&
-        Opacity == (refinement.Opacity ?? BaseDefaults.Opacity) &&
-        ScrollbarHidden == (refinement.ScrollbarHidden ?? BaseDefaults.ScrollbarHidden) &&
-        RestrictScrollToAxis == (refinement.RestrictScrollToAxis ?? BaseDefaults.RestrictScrollToAxis) &&
-        ScrollbarWidth == (refinement.ScrollbarWidth ?? BaseDefaults.ScrollbarWidth) &&
-        GridCols == (refinement.GridCols ?? BaseDefaults.GridCols) &&
-        GridRows == (refinement.GridRows ?? BaseDefaults.GridRows) &&
-        GridLocation == (refinement.GridLocation ?? BaseDefaults.GridLocation) &&
+        Cursor == (refinement.Cursor ?? d.Cursor) &&
+        Opacity == (refinement.Opacity ?? d.Opacity) &&
+        ScrollbarHidden == (refinement.ScrollbarHidden ?? d.ScrollbarHidden) &&
+        RestrictScrollToAxis == (refinement.RestrictScrollToAxis ?? d.RestrictScrollToAxis) &&
+        ScrollbarWidth == (refinement.ScrollbarWidth ?? d.ScrollbarWidth) &&
+        GridCols == (refinement.GridCols ?? d.GridCols) &&
+        GridRows == (refinement.GridRows ?? d.GridRows) &&
+        GridLocation == (refinement.GridLocation ?? d.GridLocation) &&
         EqualityComparer<Rgba?>.Default.Equals(Text.Color, refinement.Text.Color) &&
         EqualityComparer<string?>.Default.Equals(Text.FontFamily, refinement.Text.FontFamily) &&
         EqualityComparer<Length?>.Default.Equals(Text.FontSize, refinement.Text.FontSize) &&
