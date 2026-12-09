@@ -5,8 +5,10 @@ namespace Gpx.HeadlessBench.Suites;
 /// <summary>
 /// Display-list work without a window: building a scene of 1,000 interleaved quads, shadows and glyph sprites, merging it into
 /// draw batches (Scene.Batches) and copying it (Scene.Clone, which the headless window does on every present). One step repeats
-/// the operation 16 times so it lands well above timer resolution. The checksum covers the scene and the batch sequence. The
-/// clone row takes both from the copy, so it shares a checksum with the build row only while Clone copies everything.
+/// the operation 16 times so it lands well above timer resolution. The checksum is the scene hash and the pixels the software
+/// raster makes of the scene, as for frame scenarios. It leaves out the batch sequence, so a tree that merges batches keeps the
+/// checksum, while one that breaks paint order changes the pixels. The batch count is in the detail only. The clone row takes
+/// both halves from the copy, so it shares a checksum with the build row only while Clone copies everything.
 /// </summary>
 static class SceneSuite
 {
@@ -50,6 +52,8 @@ static class SceneSuite
         readonly HeadlessAtlas _atlas = new();
         readonly List<AtlasTile> _tiles = new();
         static readonly Bounds Mask = new(0, 0, 1280, 720);
+        Scene? _checked;
+        ulong _sceneHash, _pixelHash;
 
         public World() => RasterSuite.GlyphTiles(_atlas, _tiles, 64);
 
@@ -97,12 +101,20 @@ static class SceneSuite
             Checksum = () =>
             {
                 var scene = output is null ? Scene : output() ?? throw new ScenarioShapeException("the step made no scene");
+                _checked = scene;
+                _sceneHash = SceneHash.Of(scene);
+                var image = SoftwareRaster.Render(scene, _atlas);
+                var px = Fnv64.New();
+                px.Add(image.Width); px.Add(image.Height);
+                px.Add(image.Pixels);
+                _pixelHash = px.Value;
                 var h = Fnv64.New();
-                h.Add(SceneHash.Of(scene));
-                foreach (var batch in scene.Batches()) { h.Add((int)batch.Kind); h.Add(batch.Count); }
+                h.Add(_sceneHash);
+                h.Add(_pixelHash);
                 return h.Value;
             },
-            Detail = () => $"batches={CountBatches()} {SceneHash.Counts(Scene)}",
+            Detail = () => $"batches={CountBatches()} {SceneHash.Counts(Scene)} scene={_sceneHash:x16} px={_pixelHash:x16}",
+            Picture = () => _checked is null ? null : SoftwareRaster.Render(_checked, _atlas),
             Cleanup = () => { keepAlive?.Invoke(); GC.KeepAlive(_tiles); },
         };
     }

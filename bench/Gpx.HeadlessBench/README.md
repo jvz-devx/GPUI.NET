@@ -97,6 +97,8 @@ A checksum is 64-bit FNV-1a over the scenario's output, read as little-endian by
   every primitive's bounds, clip, colours, radii and border widths, and the count of each primitive kind. It leaves out
   paint order numbers, atlas tile ids and atlas positions, so a change in batching or atlas packing keeps the checksum.
   A change in geometry, colour or pixels does not.
+- Scene scenarios hash the same two halves as frame scenarios: the scene hash, then the software raster of the scene. The
+  batch sequence is left out, so a tree that merges batches keeps the checksum, and the batch count is in the detail only.
 - Raster scenarios hash the RGBA output. PNG scenarios hash the pixels a decode gives back, not the encoded bytes.
 - The other scenarios hash their results. For example the keymap row hashes match counts and matched actions.
 

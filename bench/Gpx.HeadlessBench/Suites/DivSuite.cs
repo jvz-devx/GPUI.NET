@@ -60,19 +60,28 @@ static class DivSuite
 
         yield return new Scenario("div", "inspector-1000-frame", () =>
         {
-            bool provenance = StyleProvenance.Enabled;
+            bool provenance = StyleProvenance.Enabled;   // Inspector.Activate turns it on
             var stage = Stage.Open(WindowSize, static (_, _, _) => HoverGrid(1000));
-            var inspector = Inspector.Install(stage.Window);
-            inspector.ShowPanel = false;   // the panel prints frame times, which would make the picture differ run to run
-            stage.Update(_ => inspector.Activate());
-            stage.Refresh();
-            stage.Update(_ => inspector.SelectAt(new Point(36, 30)));
-            if (inspector.Selected is null) { stage.Dispose(); throw new ScenarioShapeException("the inspector selected no node at (36, 30)"); }
-            return stage.Run(stage.Refresh, detail: () => $"nodes={inspector.LastFrame?.Nodes.Count ?? 0}", cleanup: () =>
+            try
             {
-                inspector.Deactivate();
+                var inspector = Inspector.Install(stage.Window);
+                inspector.ShowPanel = false;   // the panel prints frame times, which would make the picture differ run to run
+                stage.Update(_ => inspector.Activate());
+                stage.Refresh();
+                stage.Update(_ => inspector.SelectAt(new Point(36, 30)));
+                if (inspector.Selected is null) throw new ScenarioShapeException("the inspector selected no node at (36, 30)");
+                return stage.Run(stage.Refresh, detail: () => $"nodes={inspector.LastFrame?.Nodes.Count ?? 0}", cleanup: () =>
+                {
+                    try { inspector.Deactivate(); }
+                    finally { StyleProvenance.Enabled = provenance; }
+                });
+            }
+            catch
+            {
                 StyleProvenance.Enabled = provenance;
-            });
+                stage.Dispose();
+                throw;
+            }
         });
     }
 

@@ -100,6 +100,9 @@ done
 [ -n "$head" ] || die "--head <binary> is required (see --help)"
 [ -f "$base" ] || die "base binary not found: $base"
 [ -f "$head" ] || die "head binary not found: $head"
+# [ -f ] reads a bare name relative to the current directory, but running it would search PATH.
+case "$base" in */*) ;; *) base="./$base" ;; esac
+case "$head" in */*) ;; *) head="./$head" ;; esac
 case "$rounds" in ''|*[!0-9]*|0) die "--rounds needs an integer >= 1" ;; esac
 case "$inner" in ''|*[!0-9]*|0) die "--inner-rounds needs an integer >= 1" ;; esac
 case "$base_label$head_label" in *'|'*) die "labels cannot contain |" ;; esac
@@ -261,7 +264,7 @@ END {
   if (mismatched + bad == 0) printf "Checksums: all %d compared scenarios match%s.\n", compared, (skipped ? sprintf(", %d skipped on both sides", skipped) : "")
   else printf "Checksums: **%d mismatched**, %d failed, missing or unstable, out of %d scenarios.\n", mismatched, bad, total
   if (mismatched > 0) {
-    # Frame rows carry scene= and px= in their detail, which tells a changed scene from a changed raster.
+    # Frame and scene rows carry scene= and px= in their detail, which tells a changed scene from a changed raster.
     printf "\n### Mismatched scenarios\n\n"
     for (k = 1; k <= mismatched; k++) {
       id = wrong[k]; a = detail["base", id]; b = detail["head", id]

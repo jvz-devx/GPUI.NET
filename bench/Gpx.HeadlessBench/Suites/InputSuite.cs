@@ -70,10 +70,10 @@ static class InputSuite
         public static Field Open(int caret)
         {
             var blink = TextInput.DefaultBlinkInterval;
-            TextInput.DefaultBlinkInterval = null;
             var cx = TestAppContext.New(new Size(800, 200), seed: Stage.Seed);
             try
             {
+                TextInput.DefaultBlinkInterval = null;
                 string text = Sample.Latin(1, Chars);
                 var input = cx.Update(app => TextInput.New(app, text));
                 var stage = Stage.Open(cx, (_, _, _) => Div().P(8).TextSize(14).Child(input));

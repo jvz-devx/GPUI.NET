@@ -97,11 +97,11 @@ static class KitSuite
         {
             var clock = KitClock.Source;
             var blink = TextInput.DefaultBlinkInterval;
-            TextInput.DefaultBlinkInterval = null;
             var cx = TestAppContext.New(WindowSize, seed: Stage.Seed);
-            KitClock.Source = () => cx.Dispatcher.Now;
             try
             {
+                TextInput.DefaultBlinkInterval = null;
+                KitClock.Source = () => cx.Dispatcher.Now;
                 cx.Update(app => app.SetKitTheme(KitTheme.Light));
                 var stage = Stage.Open(cx, build(cx));
                 cx.SimulateWindowActivation(true);
