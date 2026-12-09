@@ -155,9 +155,6 @@ Gpx.AccessibilityTree
 Gpx.ActionBuildException
   decl public sealed class : System.Exception
   ctor public ActionBuildException(string message)
-Gpx.ActionExtensions
-  decl public static class
-  method public static string ActionName(this Gpx.IAction action)
 Gpx.ActionRegistry
   decl public sealed class
   ctor public ActionRegistry()
@@ -784,9 +781,6 @@ Gpx.Colors
   method public static Gpx.Hsla Hsla(float h, float s, float l, float a)
   method public static Gpx.Rgba Rgb(uint hex)
   method public static Gpx.Rgba RgbaHex(uint hex)
-  property public static Gpx.Rgba Black { get; }
-  property public static Gpx.Rgba Transparent { get; }
-  property public static Gpx.Rgba White { get; }
 Gpx.ContainerQuery
   decl public sealed class : Gpx.Element<bool, Gpx.AnyElement>, Gpx.IStyled
   ctor public ContainerQuery(System.Func<Gpx.Size, Gpx.Window, Gpx.App, Gpx.IIntoElement> render)
@@ -961,10 +955,6 @@ Gpx.DispatchPhase
   decl public enum : int
   value Bubble = 0
   value Capture = 1
-Gpx.DispatchPhaseExtensions
-  decl public static class
-  method public static bool IsBubble(this Gpx.DispatchPhase p)
-  method public static bool IsCapture(this Gpx.DispatchPhase p)
 Gpx.Display
   decl public enum : int
   value Block = 0
@@ -1210,12 +1200,10 @@ Gpx.FocusHandle
   method public Gpx.FocusHandle TabIndex(int index)
   method public Gpx.FocusHandle TabStop(bool tabStop)
   method public bool ContainsFocused(Gpx.Window window)
-  method public bool ContainsFocused(Gpx.Window window, Gpx.App cx)
   method public bool Equals(Gpx.FocusHandle other)
   method public bool IsFocused(Gpx.Window window)
   method public bool IsRendered(Gpx.Window window)
   method public bool WithinFocused(Gpx.Window window)
-  method public bool WithinFocused(Gpx.Window window, Gpx.App cx)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
@@ -2224,7 +2212,6 @@ Gpx.KeyBinding
   ctor public KeyBinding(string keystrokes, Gpx.IAction action, string context = null)
   ctor public KeyBinding(string keystrokes, Gpx.IAction action, string context, bool secondaryIsPlatform)
   method public Gpx.KeySequenceMatch Classify(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> typed)
-  method public bool? Match(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> typed)
   method public override string ToString()
   property public Gpx.IAction Action { get; }
   property public Gpx.KeyBindingContextPredicate Predicate { get; }
@@ -2429,7 +2416,6 @@ Gpx.Keystroke
   property public string KeyChar { get; init; }
 Gpx.KeystrokeMatching
   decl public static class
-  method public static bool IsModifierKey(this Gpx.Keystroke k)
   method public static bool Matches(Gpx.Keystroke typed, Gpx.Keystroke target)
 Gpx.KnownSize
   decl public readonly struct : System.IEquatable<Gpx.KnownSize>
@@ -5311,8 +5297,7 @@ Gpx.TextSystem
   method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public Gpx.ShapedLine ShapeLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs)
   method public Gpx.WrappedLine[] ShapeText(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float? wrapWidth, int? maxLines = null)
-  method public System.ValueTuple<string, System.Collections.Generic.List<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis)
-  method public System.ValueTuple<string, System.Collections.Generic.List<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis, Gpx.TruncateSide side)
+  method public System.ValueTuple<string, System.Collections.Generic.List<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis, Gpx.TruncateSide side = (Gpx.TruncateSide)0)
   method public float Ascent(Gpx.FontId font, float fontSize)
   method public float Descent(Gpx.FontId font, float fontSize)
   method public void FinishFrame()
@@ -5349,8 +5334,6 @@ Gpx.TimedTransformation
   ctor public TimedTransformation(System.TimeSpan Period)
   method public Gpx.TimedTransformation WithAlternate(bool alternate = true)
   method public Gpx.TimedTransformation WithEasing(System.Func<float, float> easing)
-  method public Gpx.TimedTransformation WithFrom(Gpx.Transformation start)
-  method public Gpx.TimedTransformation WithTo(Gpx.Transformation end)
   method public Gpx.Transformation At(System.TimeSpan elapsed)
   method public bool Equals(Gpx.TimedTransformation other)
   method public override bool Equals(object obj)
@@ -5390,10 +5373,6 @@ Gpx.TouchPhase
 Gpx.Transformation
   decl public readonly struct : System.IEquatable<Gpx.Transformation>
   ctor public Transformation(Gpx.Size Scale, Gpx.Point Translate, float Rotate, float Alpha)
-  method public Gpx.Transformation WithAlpha(float alpha)
-  method public Gpx.Transformation WithRotation(float radians)
-  method public Gpx.Transformation WithScaling(Gpx.Size scale)
-  method public Gpx.Transformation WithTranslation(Gpx.Point offset)
   method public Gpx.TransformationMatrix ToMatrix(Gpx.Point center, float scaleFactor)
   method public bool Equals(Gpx.Transformation other)
   method public override bool Equals(object obj)
@@ -5429,7 +5408,6 @@ Gpx.TransformationMatrix
   method public static bool op_Equality(Gpx.TransformationMatrix left, Gpx.TransformationMatrix right)
   method public static bool op_Inequality(Gpx.TransformationMatrix left, Gpx.TransformationMatrix right)
   method public void Deconstruct(out float M11, out float M12, out float M21, out float M22, out float Dx, out float Dy)
-  property public bool IsIdentity { get; }
   property public float Dx { get; init; }
   property public float Dy { get; init; }
   property public float M11 { get; init; }
@@ -5964,7 +5942,7 @@ Gpx.WindowVisibility
   value Visible = 0
 Gpx.WrappedLine
   decl public sealed class
-  ctor public WrappedLine(Gpx.ShapedLine unwrapped, int[] boundaries, int? truncatedAtLine = null)
+  ctor public WrappedLine(Gpx.ShapedLine unwrapped, int[] boundaries)
   method public Gpx.Point? PositionForIndex(int index, float lineHeight)
   method public Gpx.Size Size(float lineHeight)
   method public System.ValueTuple<int, int, float, float> Segment(int i)
