@@ -58,6 +58,8 @@ public sealed class Scene
     internal const int DefaultCoalesceMinBatches = 16;
     /// <summary>Fewest batches in insertion order worth coalescing (tests lower it; int.MaxValue turns coalescing off).</summary>
     internal int CoalesceMinBatches { get; set; } = DefaultCoalesceMinBatches;
+    /// <summary>The coalescer of the last Finish that searched (diagnostics and tests).</summary>
+    internal BatchCoalescer? Coalescer => _coalescer;
     /// <summary>Shadows, sorted by Order (see remarks).</summary>
     public PrimitiveList<Shadow> Shadows { get; } = new();
     /// <summary>Quads, sorted by Order (see remarks).</summary>
@@ -254,7 +256,7 @@ public sealed class Scene
         if (_finished) return;
         _finished = true;
         if (_runBound < CoalesceMinBatches) return;
-        (_coalescer ??= new()).Coalesce(this);
+        (_coalescer ??= new()).Coalesce(this, _runBound);
     }
 
     /// <summary>Batches of a scene: the per-kind lists merged by Order, a batch ending at a kind or texture change.</summary>
@@ -355,8 +357,10 @@ internal sealed class SceneRange
 /// and CoreGraphics lanes stay inside (their quads, sprites, underlines, inset shadows, surfaces and path regions are drawn over
 /// Bounds and clipped to the mask). Drop shadows add their blur margin (GPU: 1.5 × blur + 1 px; taken as 3 × blur + 2 px).
 /// Overlap is tested exactly on those rectangles through a grid of 32 px cells.</para>
-/// <para>Bounded work: the scene is left as it was when the result saves no batch, or when the overlap search exceeds its budget
-/// (many large overlapping primitives). All scratch arrays live as long as the scene, so a steady frame allocates nothing.</para>
+/// <para>Bounded work: the scene is left as it was when the result saves no batch, when the overlap search exceeds its budget
+/// (many large overlapping primitives) or when the first quarter or half of the scene is one long chain of overlaps; similar scenes
+/// after such a one skip the search for up to 60 frames. All scratch arrays live as long as the scene, so a steady frame allocates
+/// nothing.</para>
 /// </summary>
 internal sealed class BatchCoalescer
 {
@@ -371,8 +375,8 @@ internal sealed class BatchCoalescer
     // Per primitive, indexed by flat id = _start[kind] + index in that kind's list.
     readonly int[] _start = new int[Kinds + 1];
     byte[] _kind = [];
-    uint[] _order = [];                      // Order before coalescing; Apply reuses it for the new Order
-    AtlasTextureId[] _texture = [];          // sprites only; default for other kinds
+    uint[] _order = [];                      // Order before coalescing; reused for the new Order
+    int[] _group = [];                       // equal = same batch: the kind, plus 8 × (1 + texture slot) for sprites
     PixelRect[] _rect = [];
     int[] _layer = [];
     int[] _dest = [];                        // index in its kind list after coalescing
@@ -380,12 +384,22 @@ internal sealed class BatchCoalescer
     int[] _seq = [], _byLayer = [], _emit = [], _tmp = [];
     int[] _layerStart = [];
     byte[] _layerKinds = [];
-    // Grid: per cell a newest-first list of entries; _maxBelow = highest layer of the entry and every older entry in its cell.
-    int[] _head = [], _next = [], _entry = [], _maxBelow = [];
-    readonly List<AtlasTextureId> _textures = new();
+    // Grid: per cell the newest entry of a newest-first list. MaxBelow = highest layer of the entry and every older one in its cell;
+    // TopGroup = the group all of those at that layer share, or -1.
+    int[] _head = [];
+    Entry[] _entries = [];
+    readonly List<AtlasTextureId> _textures = new();   // sprite textures of this scene, by slot
+    readonly List<int> _groups = new();
     // Reordered kind lists are built here and swapped in; the previous backing arrays become the next frame's scratch.
     Shadow[] _shadows = []; Quad[] _quads = []; Underline[] _underlines = []; MonochromeSprite[] _monos = [];
     PolychromeSprite[] _polys = []; SurfaceSprite[] _surfaces = []; PathPrimitive[] _paths = []; InsetShadow[] _insets = [];
+
+    struct Entry { public PixelRect Rect; public int Layer, Group, Next, MaxBelow, TopGroup; }
+
+    // After a scene the search could not improve, scenes like it (primitive count and insertion-order batch bound within 1/8) skip
+    // the search for up to RetrySkipped frames, so a scene that coalescing cannot help pays for it about once a second.
+    const int RetrySkipped = 60;
+    int _declinedCount = -1, _declinedRuns, _skipped;
 
     /// <summary>Batches the last Coalesce saw in paint order and produced (diagnostics and tests); equal when it changed nothing.</summary>
     internal int LastRuns { get; private set; }
@@ -394,15 +408,26 @@ internal sealed class BatchCoalescer
     internal int LastMaxLayer { get; private set; }
     /// <summary>Overlap-search steps (cells visited + entries scanned) of the last call.</summary>
     internal long LastWork { get; private set; }
+    /// <summary>The last call skipped the search: a similar scene before it saved nothing.</summary>
+    internal bool LastSkipped { get; private set; }
 
-    internal void Coalesce(Scene scene)
+    internal void Coalesce(Scene scene, int runBound)
     {
-        LastRuns = LastBatches = LastMaxLayer = 0; LastWork = 0;
+        LastRuns = LastBatches = LastMaxLayer = 0; LastWork = 0; LastSkipped = false;
         int n = scene.PrimitiveCount;
         if (n < 2) return;
-        Grow(ref _kind, n); Grow(ref _order, n); Grow(ref _texture, n); Grow(ref _rect, n); Grow(ref _layer, n); Grow(ref _dest, n);
+        if (_declinedCount >= 0 && _skipped < RetrySkipped && Near(n, _declinedCount) && Near(runBound, _declinedRuns))
+        {
+            _skipped++;
+            LastSkipped = true;
+            return;
+        }
+        // Until this scene is applied, assume it saves nothing (every early return below).
+        _declinedCount = n; _declinedRuns = runBound; _skipped = 0;
+        Grow(ref _kind, n); Grow(ref _order, n); Grow(ref _group, n); Grow(ref _rect, n); Grow(ref _layer, n); Grow(ref _dest, n);
         Grow(ref _seq, n); Grow(ref _byLayer, n); Grow(ref _emit, n);
 
+        _textures.Clear();
         int f = 0;
         f = Gather<Shadow, ShadowAccess>(scene.Shadows, PrimitiveKind.Shadow, f);
         f = Gather<Quad, QuadAccess>(scene.Quads, PrimitiveKind.Quad, f);
@@ -417,21 +442,13 @@ internal sealed class BatchCoalescer
         int runs = Merge(n);
         LastRuns = LastBatches = runs;
         if (runs == 0 || runs < scene.CoalesceMinBatches) return;   // 0: no usable paint order (see Merge)
-
-        Footprints<Shadow, ShadowAccess>(scene.Shadows, PrimitiveKind.Shadow);
-        Footprints<Quad, QuadAccess>(scene.Quads, PrimitiveKind.Quad);
-        Footprints<Underline, UnderlineAccess>(scene.Underlines, PrimitiveKind.Underline);
-        Footprints<MonochromeSprite, MonochromeAccess>(scene.MonochromeSprites, PrimitiveKind.MonochromeSprite);
-        Footprints<PolychromeSprite, PolychromeAccess>(scene.PolychromeSprites, PrimitiveKind.PolychromeSprite);
-        Footprints<SurfaceSprite, SurfaceAccess>(scene.Surfaces, PrimitiveKind.Surface);
-        Footprints<PathPrimitive, PathAccess>(scene.Paths, PrimitiveKind.Path);
-        Footprints<InsetShadow, InsetShadowAccess>(scene.InsetShadows, PrimitiveKind.InsetShadow);
         if (!AssignLayers(n, scene.ViewportSize, out int maxLayer)) return;
         LastMaxLayer = maxLayer;
 
-        int batches = Emit(n, maxLayer);
+        int batches = Emit(n, maxLayer, runs);
         if (batches >= runs) return;
         LastBatches = batches;
+        _declinedCount = -1;
 
         Span<int> fill = stackalloc int[Kinds];
         for (int pos = 0; pos < n; pos++)
@@ -450,24 +467,34 @@ internal sealed class BatchCoalescer
         Permute<InsetShadow, InsetShadowAccess>(scene.InsetShadows, ref _insets, PrimitiveKind.InsetShadow);
     }
 
+    // Order, batch group and pixel footprint of one kind list, read in one pass.
     int Gather<T, TAccess>(PrimitiveList<T> list, PrimitiveKind kind, int f) where T : struct where TAccess : IPrimitiveAccess<T>
     {
         _start[(int)kind] = f;
         var items = list.AsSpan();
+        bool sprite = kind is PrimitiveKind.MonochromeSprite or PrimitiveKind.PolychromeSprite;
+        AtlasTextureId lastTexture = default;
+        int lastGroup = -1;
         for (int i = 0; i < items.Length; i++, f++)
         {
+            ref readonly T p = ref items[i];
             _kind[f] = (byte)kind;
-            _order[f] = TAccess.Order(in items[i]);
-            _texture[f] = TAccess.Texture(in items[i]);
+            _order[f] = TAccess.Order(in p);
+            _rect[f] = TAccess.Footprint(in p);
+            if (!sprite) { _group[f] = (int)kind; continue; }
+            var texture = TAccess.Texture(in p);
+            if (lastGroup < 0 || texture != lastTexture) { lastGroup = (int)kind + Kinds * (1 + TextureSlot(texture)); lastTexture = texture; }
+            _group[f] = lastGroup;
         }
         return f;
     }
 
-    void Footprints<T, TAccess>(PrimitiveList<T> list, PrimitiveKind kind) where T : struct where TAccess : IPrimitiveAccess<T>
+    int TextureSlot(AtlasTextureId texture)
     {
-        var items = list.AsSpan();
-        int b = _start[(int)kind];
-        for (int i = 0; i < items.Length; i++) _rect[b + i] = TAccess.Footprint(in items[i]);
+        int slot = _textures.IndexOf(texture);
+        if (slot >= 0) return slot;
+        _textures.Add(texture);
+        return _textures.Count - 1;
     }
 
     // Paint order: the kind lists merged by Order exactly like Scene.BatchCursor; returns its batch count (0 = do not coalesce).
@@ -475,9 +502,8 @@ internal sealed class BatchCoalescer
     {
         Span<int> cur = stackalloc int[Kinds], end = stackalloc int[Kinds];
         for (int k = 0; k < Kinds; k++) { cur[k] = _start[k]; end[k] = _start[k + 1]; }
-        var order = _order; var seq = _seq; var texture = _texture;
-        int s = 0, runs = 0, lastKind = -1;
-        AtlasTextureId lastTexture = default;
+        var order = _order; var seq = _seq; var group = _group;
+        int s = 0, runs = 0, lastGroup = -1;
         while (true)
         {
             uint best = uint.MaxValue; int bk = -1;
@@ -490,14 +516,15 @@ internal sealed class BatchCoalescer
             for (; i < e && order[i] < limit; i++)
             {
                 seq[s++] = i;
-                if (bk != lastKind || texture[i] != lastTexture) { runs++; lastKind = bk; lastTexture = texture[i]; }
+                if (group[i] != lastGroup) { runs++; lastGroup = group[i]; }
             }
             cur[bk] = i;
         }
         return s == n ? runs : 0;            // an Order of uint.MaxValue is never drawn by BatchCursor either
     }
 
-    // Layer of every primitive, in paint order (see the type summary). False when the search exceeded its budget.
+    // Layer of every primitive, in paint order (see the type summary). False when the search exceeded its budget or the scene
+    // is one long chain: at a quarter and at half of the primitives, layers ≥ 15/16 of the batches so far.
     bool AssignLayers(int n, IntSize viewport, out int maxLayer)
     {
         maxLayer = 0;
@@ -516,63 +543,76 @@ internal sealed class BatchCoalescer
             ox = x0; oy = y0; w = x1 - x0; h = y1 - y0;
         }
         int shift = CellShift;
-        long cols = 1, rows = 1;
+        long colsL, rowsL;
         while (true)
         {
-            cols = Math.Max(1, (w + (1L << shift) - 1) >> shift);
-            rows = Math.Max(1, (h + (1L << shift) - 1) >> shift);
-            if (cols * rows <= MaxCells) break;
+            colsL = Math.Max(1, (w + (1L << shift) - 1) >> shift);
+            rowsL = Math.Max(1, (h + (1L << shift) - 1) >> shift);
+            if (colsL * rowsL <= MaxCells) break;
             shift++;
         }
-        int cells = (int)(cols * rows), lastCol = (int)cols - 1, lastRow = (int)rows - 1;
+        int cols = (int)colsL, cells = (int)(colsL * rowsL), lastCol = cols - 1, lastRow = (int)rowsL - 1;
         Grow(ref _head, cells);
         var head = _head.AsSpan(0, cells);
         head.Fill(-1);
-        int entries = 0;
+        int count = 0;
         long work = 0, budget = WorkPerPrimitive * n + WorkBase;
-        var rect = _rect; var layer = _layer; var kind = _kind; var texture = _texture;
+        var rect = _rect; var layer = _layer; var group = _group; var seq = _seq;
+        var entries = _entries;
         maxLayer = 1;
+        int runs = 0, lastGroup = -1, quarter = n / 4, half = n / 2;
         for (int si = 0; si < n; si++)
         {
-            int f = _seq[si];
+            if ((si == quarter || si == half) && runs >= 32 && maxLayer >= runs - runs / 16) { LastWork = work; return false; }
+            int f = seq[si], g = group[f];
+            if (g != lastGroup) { runs++; lastGroup = g; }
             var r = rect[f];
             if (r.IsEmpty) { layer[f] = 1; continue; }     // writes no pixel
             int cx0 = Cell(r.X0 - ox, shift, lastCol), cx1 = Cell(r.X1 - 1 - ox, shift, lastCol);
             int cy0 = Cell(r.Y0 - oy, shift, lastRow), cy1 = Cell(r.Y1 - 1 - oy, shift, lastRow);
-            byte k = kind[f];
-            var tex = texture[f];
             int best = 1;
             for (int cy = cy0; cy <= cy1; cy++)
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
                     work++;
-                    for (int e = head[cy * (int)cols + cx]; e >= 0; e = _next[e])
+                    for (int e = head[cy * cols + cx]; e >= 0;)
                     {
+                        ref readonly Entry en = ref entries[e];
+                        // No older entry here can raise best: all below it, or at it in this primitive's group.
+                        if (en.MaxBelow < best || (en.MaxBelow == best && en.TopGroup == g)) break;
                         work++;
-                        if (_maxBelow[e] < best) break;       // no older entry here can raise best
-                        int g = _entry[e];
-                        if (!r.Overlaps(rect[g])) continue;
-                        int l = layer[g] + (kind[g] == k && texture[g] == tex ? 0 : 1);
-                        if (l > best) best = l;
+                        if (en.Rect.X0 < r.X1 && r.X0 < en.Rect.X1 && en.Rect.Y0 < r.Y1 && r.Y0 < en.Rect.Y1)
+                        {
+                            int l = en.Layer + (en.Group == g ? 0 : 1);
+                            if (l > best) { best = l; if (best > maxLayer) goto Found; }   // above every layer so far: final
+                        }
+                        e = en.Next;
                     }
                 }
+            Found:
             if (work > budget) { LastWork = work; return false; }
             layer[f] = best;
             if (best > maxLayer) maxLayer = best;
             int add = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
-            if (entries + add > _entry.Length)
+            if (count + add > entries.Length)
             {
-                int cap = Math.Max(entries + add, Math.Max(1024, _entry.Length * 2));
-                Array.Resize(ref _entry, cap); Array.Resize(ref _next, cap); Array.Resize(ref _maxBelow, cap);
+                Array.Resize(ref _entries, Math.Max(count + add, Math.Max(1024, _entries.Length * 2)));
+                entries = _entries;
             }
             for (int cy = cy0; cy <= cy1; cy++)
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
-                    int c = cy * (int)cols + cx, top = head[c], e = entries++;
-                    _entry[e] = f;
-                    _next[e] = top;
-                    _maxBelow[e] = top >= 0 ? Math.Max(best, _maxBelow[top]) : best;
-                    head[c] = e;
+                    int c = cy * cols + cx, top = head[c];
+                    ref Entry en = ref entries[count];
+                    en.Rect = r; en.Layer = best; en.Group = g; en.Next = top;
+                    if (top < 0 || best > entries[top].MaxBelow) { en.MaxBelow = best; en.TopGroup = g; }
+                    else
+                    {
+                        ref readonly Entry below = ref entries[top];
+                        en.MaxBelow = below.MaxBelow;
+                        en.TopGroup = best < below.MaxBelow || below.TopGroup == g ? below.TopGroup : -1;
+                    }
+                    head[c] = count++;
                 }
         }
         LastWork = work;
@@ -582,75 +622,90 @@ internal sealed class BatchCoalescer
     }
 
     // Draw order: by layer, then kind (continuing the previous layer's last kind, and ending on a kind the next layer has), then
-    // texture for sprites, paint order within each group. Fills _emit and returns its batch count.
-    int Emit(int n, int maxLayer)
+    // texture for sprites, paint order within each group. Fills _emit and returns its batch count, or runs as soon as it reaches it.
+    int Emit(int n, int maxLayer, int runs)
     {
         Grow(ref _layerStart, maxLayer + 2); Grow(ref _layerKinds, maxLayer + 2);
         var start = _layerStart.AsSpan(0, maxLayer + 2);
         var kinds = _layerKinds.AsSpan(0, maxLayer + 2);
         start.Clear(); kinds.Clear();
+        var layer = _layer; var kind = _kind; var group = _group; var seq = _seq; var byLayer = _byLayer; var emit = _emit;
         for (int si = 0; si < n; si++)
         {
-            int g = _seq[si], l = _layer[g];
+            int g = seq[si], l = layer[g];
             start[l + 1]++;
-            kinds[l] |= (byte)(1 << _kind[g]);
+            kinds[l] |= (byte)(1 << kind[g]);
         }
         for (int l = 1; l < start.Length; l++) start[l] += start[l - 1];
-        for (int si = 0; si < n; si++) { int g = _seq[si]; _byLayer[start[_layer[g]]++] = g; }
+        for (int si = 0; si < n; si++) { int g = seq[si]; byLayer[start[layer[g]]++] = g; }
         // start[l] is now the end of layer l.
 
         Span<int> count = stackalloc int[Kinds], offset = stackalloc int[Kinds], order = stackalloc int[Kinds];
-        int prevKind = -1, batches = 0, s = 0;
-        AtlasTextureId prevTexture = default;
+        int prevKind = -1, prevGroup = -1, batches = 0, s = 0;
         for (int l = 1; l <= maxLayer; l++)
         {
             int e = start[l];
             if (e == s) continue;
-            int mask = kinds[l], next = l < maxLayer ? kinds[l + 1] : 0, no = 0;
-            if (prevKind >= 0 && (mask & (1 << prevKind)) != 0) order[no++] = prevKind;
-            foreach (byte k in Rank) if (k != prevKind && (mask & (1 << k)) != 0 && (next & (1 << k)) == 0) order[no++] = k;
-            foreach (byte k in Rank) if (k != prevKind && (mask & (1 << k)) != 0 && (next & (1 << k)) != 0) order[no++] = k;
-            count.Clear();
-            for (int i = s; i < e; i++) count[_kind[_byLayer[i]]]++;
-            int o = s;
-            for (int j = 0; j < no; j++) { offset[order[j]] = o; o += count[order[j]]; }
-            for (int i = s; i < e; i++) { int g = _byLayer[i]; _emit[offset[_kind[g]]++] = g; }
-            o = s;
-            for (int j = 0; j < no; j++)
+            int mask = kinds[l];
+            if ((mask & (mask - 1)) == 0)
             {
-                int k = order[j], c = count[k];
-                if (c > 1 && k is (int)PrimitiveKind.MonochromeSprite or (int)PrimitiveKind.PolychromeSprite)
-                    GroupByTexture(o, o + c, j == 0 && k == prevKind, prevTexture);
-                o += c;
+                // One kind: the layer is already in paint order.
+                int k = System.Numerics.BitOperations.TrailingZeroCount(mask);
+                byLayer.AsSpan(s, e - s).CopyTo(emit.AsSpan(s));
+                if (e - s > 1 && k is (int)PrimitiveKind.MonochromeSprite or (int)PrimitiveKind.PolychromeSprite)
+                    GroupByTexture(s, e, k == prevKind ? prevGroup : -1);
+            }
+            else
+            {
+                int next = l < maxLayer ? kinds[l + 1] : 0, no = 0;
+                if (prevKind >= 0 && (mask & (1 << prevKind)) != 0) order[no++] = prevKind;
+                foreach (byte k in Rank) if (k != prevKind && (mask & (1 << k)) != 0 && (next & (1 << k)) == 0) order[no++] = k;
+                foreach (byte k in Rank) if (k != prevKind && (mask & (1 << k)) != 0 && (next & (1 << k)) != 0) order[no++] = k;
+                count.Clear();
+                for (int i = s; i < e; i++) count[kind[byLayer[i]]]++;
+                int o = s;
+                for (int j = 0; j < no; j++) { offset[order[j]] = o; o += count[order[j]]; }
+                for (int i = s; i < e; i++) { int g = byLayer[i]; emit[offset[kind[g]]++] = g; }
+                o = s;
+                for (int j = 0; j < no; j++)
+                {
+                    int k = order[j], c = count[k];
+                    if (c > 1 && k is (int)PrimitiveKind.MonochromeSprite or (int)PrimitiveKind.PolychromeSprite)
+                        GroupByTexture(o, o + c, j == 0 && k == prevKind ? prevGroup : -1);
+                    o += c;
+                }
             }
             for (int i = s; i < e; i++)
             {
-                int g = _emit[i];
-                if (_kind[g] != prevKind || _texture[g] != prevTexture) { batches++; prevKind = _kind[g]; prevTexture = _texture[g]; }
+                int g = group[emit[i]];
+                if (g != prevGroup) { batches++; prevGroup = g; }
             }
+            prevKind = kind[emit[e - 1]];
+            if (batches >= runs) return batches;   // cannot save a batch any more
             s = e;
         }
         return batches;
     }
 
-    // Sprites of one kind and layer from several textures: stable grouping by texture, the texture that continues the previous batch
-    // first, then by first appearance. Same-layer sprites of different textures never overlap, so any grouping draws the same pixels.
-    void GroupByTexture(int a, int b, bool continues, AtlasTextureId previous)
+    // Sprites of one kind and layer from several textures: stable grouping by texture, the group that continues the previous batch
+    // (if any) first, then by first appearance. Same-layer sprites of different textures never overlap, so any grouping draws the
+    // same pixels.
+    void GroupByTexture(int a, int b, int continues)
     {
-        var first = _texture[_emit[a]];
-        int i = a + 1;
-        while (i < b && _texture[_emit[i]] == first) i++;
+        var emit = _emit; var group = _group;
+        int first = group[emit[a]], i = a + 1;
+        while (i < b && group[emit[i]] == first) i++;
         if (i == b) return;
-        _textures.Clear();
-        if (continues) _textures.Add(previous);
-        for (int j = a; j < b; j++) { var t = _texture[_emit[j]]; if (!_textures.Contains(t)) _textures.Add(t); }
+        _groups.Clear();
+        if (continues >= 0) _groups.Add(continues);
+        for (int j = a; j < b; j++) { int t = group[emit[j]]; if (!_groups.Contains(t)) _groups.Add(t); }
         int len = b - a;
         Grow(ref _tmp, len);
-        _emit.AsSpan(a, len).CopyTo(_tmp);
+        emit.AsSpan(a, len).CopyTo(_tmp);
         int o = a;
-        foreach (var t in _textures)
+        foreach (int t in _groups)
             for (int j = 0; j < len; j++)
-                if (_texture[_tmp[j]] == t) _emit[o++] = _tmp[j];
+                if (group[_tmp[j]] == t) emit[o++] = _tmp[j];
     }
 
     // Moves each primitive of one kind to its draw position and gives it its new Order (the draw index).
@@ -677,6 +732,8 @@ internal sealed class BatchCoalescer
         list.SwapItems(ref scratch);
     }
 
+    static bool Near(int value, int reference) => Math.Abs((long)value - reference) <= reference / 8;
+
     static void Grow<T>(ref T[] array, int n) { if (array.Length < n) array = new T[Math.Max(n, array.Length * 2)]; }
 }
 
@@ -691,19 +748,21 @@ internal readonly record struct PixelRect(int X0, int Y0, int X1, int Y1)
 
     /// <summary>Pixels of bounds ∩ mask rounded out (SoftwareRaster.Fill). An empty intersection keeps the hull of its edges, which
     /// still covers the pixel a fractional degenerate clip rounds out to.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal static PixelRect Of(in Bounds b, in Bounds mask)
     {
-        float l = MathF.Max(b.Left, mask.Left), r = MathF.Min(b.Right, mask.Right);
-        float t = MathF.Max(b.Top, mask.Top), bt = MathF.Min(b.Bottom, mask.Bottom);
-        if (float.IsNaN(l) || float.IsNaN(r) || float.IsNaN(t) || float.IsNaN(bt)) return Everything;
-        return new(Floor(MathF.Min(l, r)), Floor(MathF.Min(t, bt)), Ceil(MathF.Max(l, r)), Ceil(MathF.Max(t, bt)));
+        float bl = b.Origin.X, bt = b.Origin.Y, br = bl + b.Size.Width, bb = bt + b.Size.Height;
+        float ml = mask.Origin.X, mt = mask.Origin.Y, mr = ml + mask.Size.Width, mb = mt + mask.Size.Height;
+        if (float.IsNaN(bl + bt + br + bb + ml + mt + mr + mb)) return Everything;   // any NaN (or +∞ with −∞)
+        float l = bl > ml ? bl : ml, r = br < mr ? br : mr, t = bt > mt ? bt : mt, bo = bb < mb ? bb : mb;
+        return new(Floor(l < r ? l : r), Floor(t < bo ? t : bo), Ceil(l > r ? l : r), Ceil(t > bo ? t : bo));
     }
 
     internal static PixelRect Union(in PixelRect a, in PixelRect b) =>
         a.IsEmpty ? b : b.IsEmpty ? a : new(Math.Min(a.X0, b.X0), Math.Min(a.Y0, b.Y0), Math.Max(a.X1, b.X1), Math.Max(a.Y1, b.Y1));
 
-    static int Floor(float v) => (int)Math.Clamp(MathF.Floor(v), -Limit, Limit);
-    static int Ceil(float v) => (int)Math.Clamp(MathF.Ceiling(v), -Limit, Limit);
+    static int Floor(float v) { v = MathF.Floor(v); return (int)(v < -Limit ? -Limit : v > Limit ? Limit : v); }
+    static int Ceil(float v) { v = MathF.Ceiling(v); return (int)(v < -Limit ? -Limit : v > Limit ? Limit : v); }
 }
 
 /// <summary>Order, texture and pixel footprint of one primitive kind, without boxing (BatchCoalescer).</summary>

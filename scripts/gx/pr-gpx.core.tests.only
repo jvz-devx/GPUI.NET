@@ -436,6 +436,7 @@ root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
 scene batch coalescing/500 bordered cards with labels: 1,001 batches become 3 with identical pixels
 scene batch coalescing/Insert, Replay and Clone after Finish keep painter's order
+scene batch coalescing/a scene coalescing cannot help skips the search on similar frames and retries after 60
 scene batch coalescing/fractional 1.5x layout: siblings that share an edge pixel stay ordered, pixels identical
 scene batch coalescing/modal, tooltip and translucent scrim over a card grid stay on top, pixels identical
 scene batch coalescing/pixel footprint: NaN geometry overlaps everything; an empty clip keeps its rounded-out pixel

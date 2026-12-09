@@ -147,6 +147,45 @@ static class SceneBatchCoalescingTests
             Assert.SequenceEqual(new[] { (PrimitiveKind.Quad, 2), (PrimitiveKind.Path, 2) }, forced.Batches().Select(b => (b.Kind, b.Count)).ToArray());
         });
 
+        t.Test("a scene coalescing cannot help skips the search on similar frames and retries after 60", () =>
+        {
+            var s = new Scene { ViewportSize = new IntSize(300, 200) };
+            var all = new Bounds(0, 0, 300, 200);
+            void Stack(int count)
+            {
+                // Each quad covers the previous underline and each underline its quad: one chain, nothing to coalesce.
+                s.Clear();
+                for (int i = 0; i < count; i++)
+                {
+                    s.Insert(new Quad { Bounds = new Bounds(10 + i % 3, 10, 80, 30), ContentMask = all, Background = Palette[i & 3] });
+                    s.Insert(new Underline { Bounds = new Bounds(12 + i % 5, 20, 60, 2), ContentMask = all, Color = Ink, Thickness = 1 });
+                }
+            }
+            Stack(100);
+            Assert.Equal(200, s.Batches().Count(), "a chain keeps its insertion order");
+            var co = s.Coalescer!;
+            Assert.False(co.LastSkipped, "the first frame searches");
+            for (int frame = 1; frame <= 60; frame++)
+            {
+                Stack(100 + frame % 3);
+                Assert.Equal(2 * (100 + frame % 3), s.Batches().Count());
+                Assert.True(co.LastSkipped, $"similar frame {frame} skips the search");
+            }
+            Stack(100);
+            s.Batches().Count();
+            Assert.False(co.LastSkipped, "the search runs again after 60 skipped frames");
+            s.Clear();
+            for (int i = 0; i < 150; i++)
+            {
+                // A different scene (150 separate quads with an underline each) searches at once and coalesces.
+                float x = i % 15 * 20, y = i / 15 * 20;
+                s.Insert(new Quad { Bounds = new Bounds(x, y, 18, 18), ContentMask = all, Background = Palette[i & 3] });
+                s.Insert(new Underline { Bounds = new Bounds(x + 2, y + 14, 12, 2), ContentMask = all, Color = Ink, Thickness = 1 });
+            }
+            Assert.Equal(2, s.Batches().Count(), "quads, then underlines");
+            Assert.False(co.LastSkipped);
+        });
+
         t.Test("Insert, Replay and Clone after Finish keep painter's order", () =>
         {
             var (cx, _) = H.Window((v, w, c) => Cards(120, 60, 22), 640, 400);
