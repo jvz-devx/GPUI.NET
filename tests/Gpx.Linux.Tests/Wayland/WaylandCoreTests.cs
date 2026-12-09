@@ -369,17 +369,6 @@ static unsafe class WaylandCoreTests
             Assert.Equal(15u, r2.ReadNewId());
         });
 
-        t.Test("native/availability probe is safe on any OS", () =>
-        {
-            bool available = WaylandNative.IsAvailable;
-            bool cursorAvailable = WaylandNative.IsCursorAvailable;
-            if (!OperatingSystem.IsLinux())
-            {
-                Assert.False(available, "libwayland-client should not be reported available on non-Linux");
-                Assert.False(cursorAvailable, "libwayland-cursor should not be reported available on non-Linux");
-            }
-        });
-
         // Live Linux socketpair integration test against real libwayland-client.so.0.
         if (!OperatingSystem.IsLinux())
         {

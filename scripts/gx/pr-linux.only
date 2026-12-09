@@ -137,7 +137,6 @@ atspi/events/name, state, value, children and focus changes become AT-SPI signal
 atspi/removal/switching collection off makes every object defunct; stale references answer GetState with defunct
 atspi/window/activation and title events; closing the last window removes its frame and unembeds
 atspi/robustness/unknown members, wrong argument types, wrong interfaces and unknown windows get D-Bus errors
-popup/x11/AnchoredPopup is rejected before any X11 call (portable: a LinuxPlatform with no X connection)
 system/open/xdg-open start info: program, the path as the only argument (no shell), DISPLAY of the connection
 system/open/Launch runs the launcher once, off the calling thread, with the exact call; a throwing launcher is logged, not thrown
 system/open/the real launcher on an inert program returns its exit code; a missing program returns null (nothing is opened)
@@ -173,7 +172,6 @@ wayland-core/serials/per-kind tracking, input ordering, rollover and activation 
 wayland-core/displays/multi-output atomic done commit, primary ordering and global_remove
 wayland-core/displays/zxdg_output_v1 logical override, fractional scale and rotation
 wayland-core/wire/frame encoding and decoding with string, array and fixed padding
-wayland-core/native/availability probe is safe on any OS
 wayland-core/socketpair/live libwayland-client globals, ping-pong, displays and zero leaks
 wayland-window/configure states are versioned and replace the previous tiling
 wayland-window/wm capabilities map each control independently

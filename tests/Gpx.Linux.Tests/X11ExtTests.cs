@@ -450,7 +450,6 @@ static class X11ExtTests
             SetAtoms(wm, w.W.XWindow, a.WM_STATE, a.WM_STATE, [1, 0]);
             Assert.True(Pump(() => !w.W.IsMaximized && !w.W.IsMinimized && !w.W.IsFullscreen), "normal again");
         });
-        t.Skip("real window manager applies fullscreen / maximize / minimize", "no window manager runs on the headless test host (Xvfb only); installing one is out of bounds");
     }
 
     /// <summary>A window manager runs when the root window carries _NET_SUPPORTING_WM_CHECK (EWMH); Xvfb alone has none.</summary>

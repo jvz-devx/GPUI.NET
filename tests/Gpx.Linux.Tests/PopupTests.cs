@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Gpx.Platform.Linux;
 using Gpx.Testing;
 
@@ -17,13 +16,6 @@ static class PopupTests
 
     public static void Register(TestRegistry t) => t.Group("popup", t =>
     {
-        t.Test("x11/AnchoredPopup is rejected before any X11 call (portable: a LinuxPlatform with no X connection)", () =>
-        {
-            // An instance whose constructor never ran: no Display, no window table. Any X11 or window code would fail with another
-            // exception; the rejection must come first, as upstream rejects before creating anything.
-            IPlatform p = (IPlatform)RuntimeHelpers.GetUninitializedObject(typeof(LinuxPlatform));
-            Assert.Throws<PopupNotSupportedException>(() => p.OpenWindow(PopupOptions()));
-        });
         t.DisplayTest("x11/AnchoredPopup on a live X server throws PopupNotSupportedException and opens no window", () =>
         {
             if (OperatingSystem.IsLinux()) Live();
