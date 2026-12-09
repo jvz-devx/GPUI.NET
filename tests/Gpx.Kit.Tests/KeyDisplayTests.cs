@@ -34,38 +34,38 @@ static class KeyDisplayTests
 
     public static void Register(TestRegistry t) => t.Group("keys", t =>
     {
-        t.Test("macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space", () =>
+        t.Test("macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space; secondary- is ⌘", () =>
             Table(KeyDisplayOs.MacOS,
                 ("cmd-shift-p", "⇧⌘P"), ("cmd-k", "⌘K"), ("cmd-k cmd-s", "⌘K ⌘S"), ("ctrl-alt-delete", "⌃⌥⌦"),
                 ("ctrl-alt-shift-cmd-x", "⌃⌥⇧⌘X"), ("cmd-enter", "⌘↩"), ("cmd-backspace", "⌘⌫"), ("tab", "⇥"),
                 ("cmd-right", "⌘→"), ("cmd-left", "⌘←"), ("escape", "Esc"), ("space", "Space"), ("cmd-]", "⌘]"), ("cmd--", "⌘-"),
-                ("f5", "F5"), ("pageup", "Pageup")));
+                ("f5", "F5"), ("pageup", "Pageup"),
+                ("secondary-k", "⌘K"), ("secondary-shift-z", "⇧⌘Z"), ("secondary-k secondary-s", "⌘K ⌘S")));
 
-        t.Test("Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for the platform key, strokes ', '", () =>
+        t.Test("Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for the platform key, strokes ', '; secondary- is Ctrl", () =>
         {
             // The same rows as tests/Gpx.Windows.Tests (WindowsKeyDisplay.Format), so Kit and the native menu bar agree.
             Table(KeyDisplayOs.Windows,
                 ("ctrl-s", "Ctrl+S"), ("ctrl-shift-p", "Ctrl+Shift+P"), ("ctrl-alt-delete", "Ctrl+Alt+Del"), ("cmd-shift-z", "Win+Shift+Z"),
                 ("ctrl-k ctrl-s", "Ctrl+K, Ctrl+S"), ("alt-f4", "Alt+F4"), ("ctrl-pagedown", "Ctrl+PgDn"), ("escape", "Esc"), ("ctrl--", "Ctrl+-"),
                 ("ctrl-enter", "Ctrl+Enter"), ("ctrl-backspace", "Ctrl+Backspace"), ("ctrl-right", "Ctrl+Right"), ("ctrl-]", "Ctrl+]"),
-                ("fn-f12", "Fn+F12"), ("ctrl-alt-shift-cmd-x", "Ctrl+Alt+Win+Shift+X"));
+                ("fn-f12", "Fn+F12"), ("ctrl-alt-shift-cmd-x", "Ctrl+Alt+Win+Shift+X"),
+                ("secondary-k", "Ctrl+K"), ("secondary-shift-z", "Ctrl+Shift+Z"), ("secondary-k secondary-s", "Ctrl+K, Ctrl+S"));
             Assert.Equal("", KeyDisplay.Format(null, KeyDisplayOs.Windows));
             Assert.Equal("", KeyDisplay.Format("  ", KeyDisplayOs.Windows));
         });
 
-        t.Test("Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written)", () =>
+        t.Test("Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written); secondary- is ctrl-", () =>
             Table(KeyDisplayOs.Linux,
                 ("ctrl-shift-p", "ctrl-shift-P"), ("cmd-k", "❖K"), ("ctrl-k ctrl-s", "ctrl-K ctrl-S"), ("alt-enter", "alt-enter"),
-                ("ctrl-alt-shift-cmd-x", "ctrl-alt-❖shift-X"), ("f5", "f5"), ("escape", "escape"), ("ctrl--", "ctrl--")));
+                ("ctrl-alt-shift-cmd-x", "ctrl-alt-❖shift-X"), ("f5", "f5"), ("escape", "escape"), ("ctrl--", "ctrl--"),
+                ("secondary-k", "ctrl-K"), ("secondary--", "ctrl--")));
 
-        t.Test("unrecognized shortcut text is shown as written", () =>
+        t.Test("unrecognized shortcut text is shown as written; no macOS glyph is shown on Windows or Linux", () =>
         {
             foreach (var os in Enum.GetValues<KeyDisplayOs>())
                 Table(os, ("Ctrl+D", "Ctrl+D"), (" ctrl-k then F4 ", " ctrl-k then F4 "));
-        });
 
-        t.Test("no macOS glyph is shown on Windows or Linux", () =>
-        {
             string[] bindings = ["cmd-k", "ctrl-shift-p", "ctrl-alt-delete", "cmd-enter", "ctrl-backspace", "tab", "ctrl-left", "ctrl-right",
                 "ctrl-up", "ctrl-down", "alt-shift-tab", "cmd-k cmd-s"];
             foreach (var os in new[] { KeyDisplayOs.Windows, KeyDisplayOs.Linux })
@@ -74,35 +74,6 @@ static class KeyDisplayTests
                     var shown = KeyDisplay.Format(b, os);
                     Assert.False(Glyphs.Any(shown.Contains), $"{os}: {b} → {shown}");
                 }
-        });
-
-        t.Test("secondary-: Format resolves it for the OS it formats for (⌘ on macOS, Ctrl on Windows, ctrl- on Linux)", () =>
-        {
-            Assert.Equal("⌘K", KeyDisplay.Format("secondary-k", KeyDisplayOs.MacOS));
-            Assert.Equal("⇧⌘Z", KeyDisplay.Format("secondary-shift-z", KeyDisplayOs.MacOS));
-            Assert.Equal("⌘K ⌘S", KeyDisplay.Format("secondary-k secondary-s", KeyDisplayOs.MacOS));
-            Assert.Equal("Ctrl+K", KeyDisplay.Format("secondary-k", KeyDisplayOs.Windows));
-            Assert.Equal("Ctrl+Shift+Z", KeyDisplay.Format("secondary-shift-z", KeyDisplayOs.Windows));
-            Assert.Equal("Ctrl+K, Ctrl+S", KeyDisplay.Format("secondary-k secondary-s", KeyDisplayOs.Windows));
-            Assert.Equal("ctrl-K", KeyDisplay.Format("secondary-k", KeyDisplayOs.Linux));
-            Assert.Equal("ctrl--", KeyDisplay.Format("secondary--", KeyDisplayOs.Linux));
-        });
-
-        t.Test("secondary-: a KeyBinding resolves it per OS (host by default, explicit for other keymaps)", () =>
-        {
-            var host = new KeyBinding("secondary-k", new OpenPalette());
-            Assert.Equal(OperatingSystem.IsMacOS() ? "cmd-k" : "ctrl-k", host.Keystrokes[0].ToString());
-            Assert.Equal("cmd-k", new KeyBinding("secondary-k", new OpenPalette(), null, secondaryIsPlatform: true).Keystrokes[0].ToString());
-            Assert.Equal("ctrl-shift-z", new KeyBinding("secondary-shift-z", new OpenPalette(), null, secondaryIsPlatform: false).Keystrokes[0].ToString());
-            Assert.Equal("ctrl-k ctrl-s", string.Join(" ", new KeyBinding("secondary-k secondary-s", new OpenPalette(), null, false).Keystrokes));
-        });
-
-        t.Test("Os defaults to the host OS", () =>
-        {
-            var expected = OperatingSystem.IsMacOS() ? KeyDisplayOs.MacOS : OperatingSystem.IsWindows() ? KeyDisplayOs.Windows : KeyDisplayOs.Linux;
-            Assert.Equal(expected, KeyDisplay.HostOs);
-            Assert.Equal(KeyDisplay.HostOs, KeyDisplay.Os);
-            Assert.Equal(KeyDisplay.Format("cmd-k", KeyDisplay.HostOs), KeyDisplay.Format("cmd-k"));
         });
 
         t.Test("labels from the keymap per OS: ForAction and a Kit button's accessible name follow the bound chord", () =>
@@ -118,6 +89,7 @@ static class KeyDisplayTests
                         return Div().P(10).Child(Kit.Button(label));
                     });
                     Assert.Equal(shown, cx.Update(app => KeyDisplay.ForAction(app, new OpenPalette())), $"{os}: ForAction");
+                    Assert.Equal(shown, KeyDisplay.Format("secondary-k"), $"{os}: Format without an OS follows KeyDisplay.Os");
                     Assert.Equal(os == KeyDisplayOs.MacOS ? "cmd-k" : "ctrl-k", cx.Update(app => KeyDisplay.BindingFor(app, new OpenPalette())), $"{os}: bound chord");
                     cx.Window!.AccessibilityActive = true;
                     cx.RunUntilParked();

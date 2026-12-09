@@ -1,7 +1,5 @@
 # Required portable PASS ids. One exact id per line.
-Workbench composition: Workbench uses the shared opener
-Workbench composition: WorkbenchLinux uses the shared opener
-Workbench composition: WorkbenchWin uses the shared opener
+Workbench composition: every launcher uses the shared opener
 a11y/button-checkbox-switch: roles, labels, toggled state, disabled, Click reaches app state
 a11y/command-palette: Dialog with query TextInput and a List of commands; highlight is selected and the active descendant; Click runs
 a11y/context-menu: labelled area, ShowMenu action opens the menu
@@ -13,13 +11,12 @@ a11y/select: ComboBox (label, value, expanded) + List/ListItem (selected); Click
 a11y/tabs: TabList / Tab (selected, position, disabled) / TabPanel; Click selects
 a11y/textfield: label, description/error and disabled on C's TextInput node itself (value, placeholder)
 a11y/tree: List/ListItem with level, expanded, position; Expand/Collapse/Click actions; selection is the focused node
+base/errors/an overlay without Kit.Root and duplicate ids in one view throw with the fix
 base/focusscope/trap cycles Tab inside, autofocus first stop, restore on unmount
 base/listnav/next/prev skip disabled and wrap; home/end
 base/listnav/typeahead matches prefixes, cycles same letter, resets after timeout
-base/overlay/without Kit.Root the error names the fix
 base/placement/below, flips above when no room, shifts into the viewport
 base/roving/arrow keys move focus, Home/End, one tab stop for the group
-base/state/duplicate ids in one view throw with the fix
 button/click, Tab then Enter/Space activate; disabled is skipped and ignores clicks
 button/focus-visible ring appears for keyboard focus only (paint only)
 button/variants paint their tokens (scene + pixels); sizes set heights
@@ -32,15 +29,11 @@ datagrid/selection-stable-on-refresh
 datagrid/virtualization-bounded-node-count
 dialog/open moves focus in, Tab is trapped, Escape closes and focus returns to the opener
 dialog/scrim blocks clicks behind it and closes on click; alert dialogs ignore scrim clicks
-keys/Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written)
-keys/Os defaults to the host OS
-keys/Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for the platform key, strokes ', '
+keys/Linux: upstream display (ctrl-/alt-/shift- words, super as ❖, one-character keys upper-cased, named keys as written); secondary- is ctrl-
+keys/Windows: words like the native Win32 menu text (WindowsKeyDisplay), Win for the platform key, strokes ', '; secondary- is Ctrl
 keys/labels from the keymap per OS: ForAction and a Kit button's accessible name follow the bound chord
-keys/macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space
-keys/no macOS glyph is shown on Windows or Linux
-keys/secondary-: Format resolves it for the OS it formats for (⌘ on macOS, Ctrl on Windows, ctrl- on Linux)
-keys/secondary-: a KeyBinding resolves it per OS (host by default, explicit for other keymaps)
-keys/unrecognized shortcut text is shown as written
+keys/macOS: modifier glyphs in AppKit menu order (⌃⌥⇧⌘), key glyphs, strokes separated by a space; secondary- is ⌘
+keys/unrecognized shortcut text is shown as written; no macOS glyph is shown on Windows or Linux
 menu/context menu opens at the mouse on right click
 menu/dropdown: keyboard open, arrows skip disabled, Enter chooses, focus returns
 menu/dropdown: opens below the trigger; mouse hover + click; outside click closes
