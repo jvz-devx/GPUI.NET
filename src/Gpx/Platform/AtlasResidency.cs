@@ -381,13 +381,30 @@ internal sealed class AtlasResidency
         return true;
     }
 
-    internal bool CollectYoungLeases()
+    // Collects the generations below the oldest: frees leases dropped before they were promoted, without a full GC.
+    // Returns false when no such collection ran, so the caller tries again on its next admission. A non-blocking request
+    // returns at once while a background GC runs. Once the oldest generation's budget is spent, the runtime turns either
+    // kind of request into a background GC, which frees nothing until it finishes.
+    internal bool CollectYoungLeases(bool wait)
     {
         if (_live.Count == 0) return true;
         if (GC.MaxGeneration == 0 || GCSettings.LatencyMode == GCLatencyMode.NoGCRegion) return false;
-        GC.Collect(GC.MaxGeneration - 1, GCCollectionMode.Forced, blocking: true);
+        bool swept = SweepYoung(blocking: false);
+        // A blocking request first waits for the running background GC; the second waits for one the first started.
+        for (int attempt = 0; wait && !swept && attempt < 2; attempt++) swept = SweepYoung(blocking: true);
         ReclaimCollectedLeases();
-        return true;
+        return swept;
+    }
+
+    // True when a young or blocking full collection finished. Starting a background GC also counts as a collection of every
+    // generation.
+    static bool SweepYoung(bool blocking)
+    {
+        int young = GC.MaxGeneration - 1, sweeps = GC.CollectionCount(young), full = GC.CollectionCount(GC.MaxGeneration);
+        long blockingFull = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+        GC.Collect(young, GCCollectionMode.Forced, blocking);
+        return GC.CollectionCount(young) != sweeps
+            && (GC.CollectionCount(GC.MaxGeneration) == full || GC.GetGCMemoryInfo(GCKind.FullBlocking).Index != blockingFull);
     }
 
     void ReclaimCollectedLeases()

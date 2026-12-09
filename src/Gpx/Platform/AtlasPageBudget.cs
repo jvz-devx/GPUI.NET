@@ -9,9 +9,12 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
     internal const int WgpuMaxPageSize = 4096;
     const long LargestWgpuPageBytes = (long)WgpuMaxPageSize * WgpuMaxPageSize * 4;
     const string NativeCeilingSetting = "Gpx.Atlas.NativeEmergencyBudgetBytes";
+    // Native growth, in emergency steps (4 × limit each), that young sweeps may leave unreclaimed before a full collection
+    // runs again. A permanently leased set this far past the ceiling costs one full collection.
+    const int FullCollectionSteps = 16;
     static readonly Lazy<AtlasCollection> s_nativeCollection = new(static () => new(50, 50, 50));
     readonly long _emergencyCeiling = NativeCeiling(LargestWgpuPageBytes + limit);
-    long _emergencyFloor = -1;
+    long _emergencyFloor = -1, _fullCollectionFloor = -1;
 
     internal long Bytes { get; private set; }
     internal int Count { get; private set; }
@@ -32,15 +35,22 @@ internal sealed class AtlasPageBudget(long limit = 16 * 1024 * 1024)
         residency.Collect();
         if (!nativePage) return;
         // Past a floor established by a full collection, sweep young leases under unpaced churn.
-        // OnNativePageAdded signals background collection for older leases.
+        // OnNativePageAdded signals background collection for older leases. A lease promoted before it was
+        // dropped needs a full collection, so one runs again once growth outpaces the background collector.
         if (_emergencyFloor >= 0)
         {
             _emergencyFloor = Math.Min(_emergencyFloor, Bytes);
+            _fullCollectionFloor = Math.Min(_fullCollectionFloor, Bytes);
             if (Bytes - _emergencyFloor < 4 * limit) return;
         }
         if (Bytes <= EmergencyCeiling) return;
-        bool collected = _emergencyFloor > EmergencyCeiling ? residency.CollectYoungLeases() : residency.EmergencyCollect();
-        if (collected) _emergencyFloor = Bytes;
+        bool full = _emergencyFloor <= EmergencyCeiling || Bytes - _fullCollectionFloor >= FullCollectionSteps * 4 * limit;
+        // A sweep deferred by a running background GC is retried on later admissions only while the page fits within the
+        // ceiling above the floor.
+        bool wait = Bytes + Size(kind, size) - _emergencyFloor > EmergencyCeiling;
+        if (!(full ? residency.EmergencyCollect() : residency.CollectYoungLeases(wait))) return;
+        _emergencyFloor = Bytes;
+        if (full) _fullCollectionFloor = Bytes;
     }
 
     static long NativeCeiling(long minimum) =>
