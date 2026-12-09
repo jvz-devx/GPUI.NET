@@ -81,8 +81,5 @@ portable/presenter/gdi/captures keep their pixels while later frames reuse the r
 portable/keytables/key names equal the per-call rules for every virtual key and every unshifted character
 portable/keytables/ASCII key names, function keys and typed ASCII characters are shared strings: a key press allocates none
 portable/dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one wake-up per burst
-portable/dispatcher/turn/pending counts work that has not started: the rest of the turn plus work submitted meanwhile
-portable/dispatcher/turn/a drain inside a running item finishes the outer turn first, then newer work, each item once
 portable/dispatcher/turn/shutdown from a running item drops the rest of the turn and later submissions, and releases them
 portable/dispatcher/turn/shutdown from another thread stops the turn before its next item
-portable/dispatcher/turn/producers on four threads racing the draining thread lose nothing and keep their own order

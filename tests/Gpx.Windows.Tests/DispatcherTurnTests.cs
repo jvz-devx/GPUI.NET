@@ -5,8 +5,8 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 #pragma warning disable CA1416
-/// <summary>What one Drain turn of the Windows dispatcher runs, in which order, and what shutdown drops (no Win32 call: the wake-up
-/// is injected).</summary>
+/// <summary>What one Drain turn of the Windows dispatcher runs, which wake-ups it requests, and what shutdown drops (no Win32 call: the
+/// wake-up is injected). The shared turn queue's own ordering is tested in tests/Gpx.Core.Tests/DispatchTurnsTests.cs.</summary>
 static class DispatcherTurnTests
 {
     public static void Register(TestRegistry suite) => suite.Group("portable/dispatcher/turn", tests =>
@@ -29,48 +29,6 @@ static class DispatcherTurnTests
             Assert.Equal(next, ran.Count);
             dispatcher.Drain();
             Assert.Equal(wakes, dispatcher.WakeRequests, "an idle turn requests no wake-up");
-            dispatcher.Shutdown();
-        });
-
-        tests.Test("pending counts work that has not started: the rest of the turn plus work submitted meanwhile", () =>
-        {
-            var dispatcher = New();
-            var seen = new List<int>();
-            dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-            dispatcher.DispatchOnMainThread(() =>
-            {
-                dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-                dispatcher.DispatchOnMainThread(() => { });
-                seen.Add(dispatcher.Pending);
-            });
-            dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-            Assert.Equal(3, dispatcher.Pending);
-            dispatcher.Drain();
-            Assert.SequenceEqual(new[] { 2, 3, 2 }, seen, "inside the first turn");
-            Assert.Equal(2, dispatcher.Pending, "work submitted during the turn waits for the next one");
-            dispatcher.Drain();
-            Assert.SequenceEqual(new[] { 2, 3, 2, 1 }, seen);
-            Assert.Equal(0, dispatcher.Pending);
-            dispatcher.Shutdown();
-        });
-
-        tests.Test("a drain inside a running item finishes the outer turn first, then newer work, each item once", () =>
-        {
-            var dispatcher = New();
-            var log = new List<string>();
-            dispatcher.DispatchOnMainThread(() =>
-            {
-                log.Add("a:start");
-                dispatcher.DispatchOnMainThread(() => log.Add("d"));
-                dispatcher.Drain();
-                log.Add("a:end");
-            });
-            dispatcher.DispatchOnMainThread(() => log.Add("b"));
-            dispatcher.DispatchOnMainThread(() => { log.Add("c"); dispatcher.DispatchOnMainThread(() => log.Add("e")); });
-            dispatcher.Drain();
-            Assert.SequenceEqual(new[] { "a:start", "b", "c", "d", "a:end" }, log.Take(5));
-            while (dispatcher.Pending > 0) dispatcher.Drain();
-            Assert.SequenceEqual(new[] { "a:start", "b", "c", "d", "a:end", "e" }, log);
             dispatcher.Shutdown();
         });
 
@@ -122,33 +80,6 @@ static class DispatcherTurnTests
             GC.KeepAlive(dispatcher);
         });
 
-        tests.Test("producers on four threads racing the draining thread lose nothing and keep their own order", () =>
-        {
-            var dispatcher = New();
-            const int producers = 4, each = 20_000;
-            var last = new int[producers];
-            Array.Fill(last, -1);
-            int ran = 0, outOfOrder = 0;
-            using var start = new ManualResetEventSlim();
-            var threads = Enumerable.Range(0, producers).Select(producer => new Thread(() =>
-            {
-                start.Wait();
-                for (int i = 0; i < each; i++)
-                {
-                    int item = i;
-                    dispatcher.DispatchOnMainThread(() => { if (last[producer] != item - 1) outOfOrder++; last[producer] = item; ran++; });
-                }
-            }) { IsBackground = true }).ToArray();
-            foreach (var thread in threads) thread.Start();
-            start.Set();
-            var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (ran < producers * each && DateTime.UtcNow < deadline) dispatcher.Drain();
-            foreach (var thread in threads) Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
-            while (dispatcher.Pending > 0) dispatcher.Drain();
-            Assert.Equal(producers * each, ran);
-            Assert.Equal(0, outOfOrder);
-            dispatcher.Shutdown();
-        });
     });
 
     static WindowsDispatcher New() => new(postWake: static _ => { }) { MessageWindow = 1 };

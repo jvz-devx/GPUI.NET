@@ -159,6 +159,13 @@ dispatch node pool/a closed window releases its dispatch nodes and their pools
 dispatch node pool/a recycled dispatch node has every field cleared and its old listener lists stay intact
 dispatch node pool/an exception mid-frame keeps the aborted frame's key and action listeners out of dispatch
 dispatch node pool/the dispatch node pool sheds after sustained small frames and keeps what a steady frame uses
+dispatch turns/a drain inside a running item finishes the outer turn first, then newer work, each item once
+dispatch turns/a throwing item is reported and the rest of the turn still runs
+dispatch turns/bursts of every size around the buffer growth points run once each in submission order
+dispatch turns/closing from a running item drops the rest of the turn and the waiting work, and releases them
+dispatch turns/closing from another thread stops the turn before its next item
+dispatch turns/pending counts work that has not started: the rest of the turn plus work submitted meanwhile
+dispatch turns/producers on four threads racing the draining thread lose nothing and keep their own order
 displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
 displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
 div frame style/a div restyled before its layout shows the change in that frame and one restyled after it from the next frame

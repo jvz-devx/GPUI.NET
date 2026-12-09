@@ -6,8 +6,9 @@ using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
-/// <summary>What one Drain turn of the Linux dispatcher runs, in which order, what Dispose drops, and which eventfd calls it makes
-/// (counted through an injected descriptor; the last test uses the real eventfd under poll).</summary>
+/// <summary>What one Drain turn of the Linux dispatcher runs, what Dispose drops, and which eventfd calls it makes (counted through an
+/// injected descriptor; the last test uses the real eventfd under poll). The shared turn queue's own ordering is tested in
+/// tests/Gpx.Core.Tests/DispatchTurnsTests.cs.</summary>
 static class DispatcherTurnTests
 {
     public static void Register(TestRegistry suite) => suite.Group("dispatcher/turn", tests =>
@@ -16,8 +17,6 @@ static class DispatcherTurnTests
             () => { if (OperatingSystem.IsLinux()) Bursts(); });
         tests.LinuxTest("a turn with nothing queued and no wakeup pending makes no eventfd call",
             () => { if (OperatingSystem.IsLinux()) IdleTurn(); });
-        tests.LinuxTest("pending counts work that has not started: the rest of the turn plus work submitted meanwhile",
-            () => { if (OperatingSystem.IsLinux()) PendingCount(); });
         tests.LinuxTest("a drain inside a running item finishes the outer turn first, then newer work, each item once",
             () => { if (OperatingSystem.IsLinux()) NestedDrain(); });
         tests.LinuxTest("dispose from a running item drops the rest of the turn and later submissions, releases them and closes the eventfd once",
@@ -78,28 +77,6 @@ static class DispatcherTurnTests
         for (int i = 0; i < 100; i++) dispatcher.Drain();
         Assert.Equal(3, wake.Reads);
         Assert.Equal(0, wake.ReadsWhileEmpty);
-    }
-
-    [SupportedOSPlatform("linux")]
-    static void PendingCount()
-    {
-        using var dispatcher = new LinuxDispatcher(wake: new CountingWakeFd());
-        var seen = new List<int>();
-        dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-        dispatcher.DispatchOnMainThread(() =>
-        {
-            dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-            dispatcher.DispatchOnMainThread(() => { });
-            seen.Add(dispatcher.Pending);
-        });
-        dispatcher.DispatchOnMainThread(() => seen.Add(dispatcher.Pending));
-        Assert.Equal(3, dispatcher.Pending);
-        dispatcher.Drain();
-        Assert.SequenceEqual(new[] { 2, 3, 2 }, seen, "inside the first turn");
-        Assert.Equal(2, dispatcher.Pending, "work submitted during the turn waits for the next one");
-        dispatcher.Drain();
-        Assert.SequenceEqual(new[] { 2, 3, 2, 1 }, seen);
-        Assert.Equal(0, dispatcher.Pending);
     }
 
     [SupportedOSPlatform("linux")]
