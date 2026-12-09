@@ -205,6 +205,8 @@ public sealed partial class Window
         if (!IsClosed || _inputWalks != 0 || _phase != FramePhase.Idle || _inFrame) return;
         _renderedInput.Clear();
         _nextInput.Clear();
+        _renderedInput.Dispatch.ReleasePool();
+        _nextInput.Dispatch.ReleasePool();
         _recycledMouseListeners.Clear();
         _groupHitboxes.Clear();
         _focusListeners.Clear();

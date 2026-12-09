@@ -13,6 +13,15 @@ internal sealed class DispatchNode
     public List<Action<PlatformInput, DispatchPhase, Window, App>>? KeyListeners;
     public List<(Type Type, Action<IAction, DispatchPhase, Window, App> Listener)>? ActionListeners;
     public List<Action<ModifiersChangedEvent, Window, App>>? ModifiersListeners;
+
+    /// <summary>Back to a new node's state for the next frame. Listener lists may be shared with cached-view captures, so they are
+    /// dropped, never cleared.</summary>
+    public void Reset()
+    {
+        Parent = -1; OnlyChild = NoChild;
+        Context = null; ElementId = null; Focus = null;
+        KeyListeners = null; ActionListeners = null; ModifiersListeners = null;
+    }
 }
 
 internal sealed class DispatchTree
@@ -21,22 +30,74 @@ internal sealed class DispatchTree
     readonly List<int> _stack = [];
     readonly Dictionary<FocusId, int> _focusable = [];
     int _unfocusedTarget = -1;
+    // Every painted element pushes a node per frame. Clear() resets the frame's nodes and keeps them for this tree's next frame
+    // (the window's two input frames alternate, so a tree never hands out a node the rendered frame still uses). The pool keeps
+    // at least what the last frame used; after PoolShrinkFrames frames that used a quarter of it or less, it sheds to twice the
+    // last frame's count (at least PoolReserve). ReleasePool empties it when the window closes.
+    const int PoolReserve = 256, PoolShrinkFrames = 8;
+    readonly List<DispatchNode> _pool = [];
+    int _underusedFrames;
 
     public int Count => _nodes.Count;
     public DispatchNode Node(int id) => _nodes[id];
 
-    public void Clear() { _nodes.Clear(); _stack.Clear(); _focusable.Clear(); _unfocusedTarget = -1; }
+    public void Clear()
+    {
+        int used = _nodes.Count;
+        foreach (var node in _nodes)
+        {
+            node.Reset();
+            _pool.Add(node);
+        }
+        _nodes.Clear(); _stack.Clear(); _focusable.Clear(); _unfocusedTarget = -1;
+        if (used > 0) ShrinkPool(used);
+    }
+
+    void ShrinkPool(int used)
+    {
+        if (_pool.Count <= PoolReserve || used > _pool.Count / 4)
+        {
+            _underusedFrames = 0;
+            return;
+        }
+        if (++_underusedFrames < PoolShrinkFrames) return;
+        _underusedFrames = 0;
+        int reserve = Math.Max(PoolReserve, used * 2);
+        if (_pool.Count > reserve) _pool.RemoveRange(reserve, _pool.Count - reserve);
+        _pool.Capacity = reserve;
+    }
+
+    /// <summary>Drops the pooled nodes (the window closed).</summary>
+    public void ReleasePool()
+    {
+        _pool.Clear();
+        _pool.TrimExcess();
+        _underusedFrames = 0;
+    }
+
+    internal int PooledNodes => _pool.Count;
+
+    DispatchNode RentNode()
+    {
+        int last = _pool.Count - 1;
+        if (last < 0) return new DispatchNode();
+        var node = _pool[last];
+        _pool.RemoveAt(last);
+        return node;
+    }
 
     /// <summary>The root node exists implicitly so window-level listeners have a home.</summary>
     void EnsureRoot()
     {
-        if (_nodes.Count == 0) { _nodes.Add(new DispatchNode()); _stack.Add(0); }
+        if (_nodes.Count == 0) { _nodes.Add(RentNode()); _stack.Add(0); }
     }
 
     public int PushNode()
     {
         EnsureRoot();
-        int id = AddNode(new DispatchNode { Parent = _stack[^1] });
+        var node = RentNode();
+        node.Parent = _stack[^1];
+        int id = AddNode(node);
         _stack.Add(id);
         return id;
     }
@@ -115,11 +176,11 @@ internal sealed class DispatchTree
         int start = _nodes.Count, attach = _stack[^1];
         foreach (var n in range)
         {
-            int id = AddNode(new DispatchNode
-            {
-                Parent = n.Parent < 0 ? attach : start + n.Parent, Context = n.Context, ElementId = n.ElementId, Focus = n.Focus,
-                KeyListeners = n.KeyListeners, ActionListeners = n.ActionListeners, ModifiersListeners = n.ModifiersListeners,
-            });
+            var node = RentNode();
+            node.Parent = n.Parent < 0 ? attach : start + n.Parent;
+            node.Context = n.Context; node.ElementId = n.ElementId; node.Focus = n.Focus;
+            node.KeyListeners = n.KeyListeners; node.ActionListeners = n.ActionListeners; node.ModifiersListeners = n.ModifiersListeners;
+            int id = AddNode(node);
             if (n.Focus is { } f) _focusable[f.Id] = id;
         }
     }

@@ -137,6 +137,10 @@ desktop renderer: typed Direct3D11 rejects every desktop before factory lookup
 disk-assets/App.LoadAsset prefers its provider and falls back to disk on a miss
 disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
 disk-assets/FileAssetSource rejects sibling prefixes and parent traversal for Load and List
+dispatch node pool/a closed window releases its dispatch nodes and their pools
+dispatch node pool/a recycled dispatch node has every field cleared and its old listener lists stay intact
+dispatch node pool/an exception mid-frame keeps the aborted frame's key and action listeners out of dispatch
+dispatch node pool/the dispatch node pool sheds after sustained small frames and keeps what a steady frame uses
 displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
 displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
 div frame style/a refinement changed between frames reaches plain and interactive divs on paint-only and full frames
