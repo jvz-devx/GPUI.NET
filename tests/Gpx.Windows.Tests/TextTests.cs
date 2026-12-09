@@ -10,11 +10,7 @@ static class TextTests
 #pragma warning disable CA1416 // guarded: every body runs only when OperatingSystem.IsWindows()
     static DirectWriteTextSystem Ts => s_ts ??= new DirectWriteTextSystem();
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (DirectWrite)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (DirectWrite)", body);
 
     static FontId Ui(FontWeight w = default, FontStyle s = FontStyle.Normal) => Ts.ResolveFont(new Font(Font.SystemUi, w, s));
 

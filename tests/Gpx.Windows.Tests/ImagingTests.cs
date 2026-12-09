@@ -23,11 +23,7 @@ static class ImagingTests
         "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect x='0' y='0' width='5' height='10' fill='#ff0000'/>" +
         "<rect x='5' y='0' width='5' height='10' fill='#0000ff'/></svg>");
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (WIC / Direct2D)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (WIC / Direct2D)", body);
 
     static byte[] Px(RgbaImage img, int x, int y) => img.Pixels.AsSpan((y * img.Width + x) * 4, 4).ToArray();
     static string S(byte[] p) => "[" + string.Join(",", p) + "]";

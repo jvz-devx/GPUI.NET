@@ -30,11 +30,7 @@ static class RendererFallbackTests
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
     }
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (Win32 window, DXGI)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 window, DXGI)", body);
 
     const int NotAvailable = unchecked((int)0x887A0022);
 

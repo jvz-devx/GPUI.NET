@@ -36,11 +36,7 @@ static unsafe class AccessibilityBoundaryTests
 {
     const BindingFlags All = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (UI Automation)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (UI Automation)", body);
 
     /// <summary>Every [UnmanagedCallersOnly] method of the bridge (reflection over the two COM classes).</summary>
     static List<MethodInfo> UnmanagedEntryMethods() =>

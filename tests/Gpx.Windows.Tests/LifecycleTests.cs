@@ -12,11 +12,7 @@ namespace Gpx.Windows.Tests;
 #pragma warning disable CA1416 // Windows-only bodies are guarded by W()
 static class LifecycleTests
 {
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (child process with a Win32 message loop)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (child process with a Win32 message loop)", body);
 
     static string Show((int? Exit, string Stdout, string Stderr) r) =>
         $"exit={(r.Exit?.ToString() ?? "TIMEOUT (killed)")}\n--- stdout\n{r.Stdout.Trim()}\n--- stderr\n{r.Stderr.Trim()}";

@@ -39,11 +39,7 @@ static unsafe class WindowTests
 {
     static WindowsPlatform P => Shared.Platform;
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (Win32 window/message loop)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 window/message loop)", body);
 
     sealed class Harness : IDisposable
     {

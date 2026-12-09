@@ -17,11 +17,7 @@ static unsafe class ServicesTests
 {
     static WindowsPlatform P => Shared.Platform;
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (Win32 platform services)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 platform services)", body);
 
     static void PumpUntil(Func<bool> done, string what, int ms = 5000)
     {

@@ -36,11 +36,7 @@ static unsafe class WindowKindTests
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
     }
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (reads style, extended style and owner back from a Win32 HWND)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (reads style, extended style and owner back from a Win32 HWND)", body);
 
     static uint Style(nint hwnd) => (uint)User32.GetWindowLongPtrW(hwnd, User32.GWL_STYLE);
     static uint ExStyle(nint hwnd) => (uint)User32.GetWindowLongPtrW(hwnd, User32.GWL_EXSTYLE);

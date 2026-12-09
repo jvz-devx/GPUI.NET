@@ -74,11 +74,7 @@ sealed class WidgetForm : IRender<WidgetForm>
 #pragma warning disable CA1416 // every body runs only on Windows
 static unsafe class AccessibilityTests
 {
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (UI Automation)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (UI Automation)", body);
 
     sealed class Form : IDisposable
     {

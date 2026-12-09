@@ -1,4 +1,5 @@
 using Gpx.Platform.Windows;
+using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
@@ -41,5 +42,13 @@ static class Shared
 
     /// <summary>Drains posted dispatcher work and window messages a few times (deferred effects post more work).</summary>
     public static void Pump(int rounds = 4) { for (int i = 0; i < rounds; i++) Platform.PumpMessages(); }
+
+    /// <summary>Registers body as a test on Windows and as a skip with reason elsewhere, under the same id, so Windows-only tests
+    /// still list (as skips) on the Linux PR lane.</summary>
+    public static void WindowsOnly(this TestRegistry t, string name, string reason, Action body)
+    {
+        if (OperatingSystem.IsWindows()) t.Test(name, body);
+        else t.Skip(name, reason);
+    }
 }
 #pragma warning restore CA1416

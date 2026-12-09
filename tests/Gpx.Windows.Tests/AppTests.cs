@@ -66,11 +66,7 @@ static class AppTests
         public void Dispose() { Native.Close(); Shared.Pump(); }
     }
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (core App on the Win32 platform)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (core App on the Win32 platform)", body);
 
     /// <summary>Pixels that differ from white by more than a small tolerance inside a logical rectangle.</summary>
     static int InkPixels(RgbaImage img, float scale, Bounds logical)

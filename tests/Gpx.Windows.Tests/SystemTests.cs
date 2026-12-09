@@ -15,11 +15,7 @@ static unsafe class SystemTests
 {
     static WindowsPlatform P => Shared.Platform;
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (Win32 system integration)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 system integration)", body);
 
     static WindowsWindow Open() => (WindowsWindow)P.OpenWindow(new WindowOptions
         { Title = "gpx-system-test", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(300, 200)) });
