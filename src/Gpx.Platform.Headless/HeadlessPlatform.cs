@@ -606,8 +606,17 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     public bool IsClosed => _closed;
     /// <summary>True after Dispose.</summary>
     public bool IsDisposed { get; private set; }
-    /// <summary>Copy of the last scene handed to Draw (device px).</summary>
-    public Scene? LastScene { get; private set; }
+    /// <summary>Copy of the last scene handed to Draw (device px). A copy that was read is left as it is: later frames go to a new one.</summary>
+    public Scene? LastScene
+    {
+        get
+        {
+            // The caller may keep the copy, so the next Draw fills a new one instead of this one.
+            lock (_surfaceGate) { _presentedShared = _presented is not null; return _presented; }
+        }
+    }
+    Scene? _presented;        // the window's copy of the last frame; holds that frame's atlas tiles until the next Draw
+    bool _presentedShared;    // LastScene handed _presented out
     /// <summary>Number of Draw calls (frames presented).</summary>
     public int DrawCount { get; private set; }
     /// <summary>Number of RequestFrame calls.</summary>
@@ -674,11 +683,40 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
         _platform.HeadlessDispatcher.DispatchAfter(FrameInterval, () => { _animationTimerArmed = false; if (!_closed) RequestFrame(); });
     }
     /// <inheritdoc/>
-    public void Draw(Scene scene) { LastScene = scene.Clone(); DrawCount++; }
+    public void Draw(Scene scene)
+    {
+        lock (_surfaceGate)
+        {
+            // A copy nobody read is refilled in place, so frames in a row allocate nothing. One that was read stays as it is.
+            if (_presented is null || _presentedShared) { _presented = new Scene(); _presentedShared = false; }
+            CopyScene(scene, _presented);
+        }
+        DrawCount++;
+    }
+
+    // Copies through the lists' public members. Each primitive keeps its Order. The copy's own order counter stays at zero,
+    // which matters only to code that inserts into the copy.
+    static void CopyScene(Scene from, Scene to)
+    {
+        to.ScaleFactor = from.ScaleFactor; to.ViewportSize = from.ViewportSize; to.ClearColor = from.ClearColor;
+        Copy(from.Shadows, to.Shadows); Copy(from.Quads, to.Quads); Copy(from.Underlines, to.Underlines);
+        Copy(from.MonochromeSprites, to.MonochromeSprites); Copy(from.PolychromeSprites, to.PolychromeSprites);
+        Copy(from.Surfaces, to.Surfaces); Copy(from.Paths, to.Paths); Copy(from.PathVertices, to.PathVertices);
+        Copy(from.InsetShadows, to.InsetShadows);
+
+        static void Copy<T>(PrimitiveList<T> from, PrimitiveList<T> to) where T : struct
+        {
+            var items = from.AsSpan();
+            if (to.Count > items.Length) to.Clear();   // a list gets shorter only by clearing
+            int kept = to.Count;
+            items[..kept].CopyTo(to.AsSpan());
+            for (int i = kept; i < items.Length; i++) to.Add(in items[i]);
+        }
+    }
     /// <inheritdoc/>
     public void SetInputHandler(IPlatformInputHandler? handler) => InputHandler = handler;
     /// <summary>Rasterizes the last drawn scene, or null before the first frame.</summary>
-    public RgbaImage? CaptureFrame() { lock (_surfaceGate) return LastScene is null ? null : SoftwareRaster.Render(LastScene, Atlas, _surfaces); }
+    public RgbaImage? CaptureFrame() { lock (_surfaceGate) return _presented is null ? null : SoftwareRaster.Render(_presented, Atlas, _surfaces); }
 
     // ---- ISurfaceHost (DX13): keeps a copy of the latest upload per surface for the software raster ----
     readonly Dictionary<SurfaceId, SoftwareRaster.SurfaceImage> _surfaces = new();
@@ -753,7 +791,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     public void Dispose()
     {
         IsDisposed = true;
-        LastScene = null;
+        lock (_surfaceGate) _presented = null;
         Atlas.ClearCache();
         lock (_surfaceGate) { foreach (var t in _targets.Values) t.Invalidate(); _targets.Clear(); }
     }

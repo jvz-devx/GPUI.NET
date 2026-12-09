@@ -37,6 +37,14 @@ findings/a secure field pre-filled by the app (not typed by the test) suppresses
 findings/artifact directories: names that differ only in punctuation get different directories; clean names stay as they are
 findings/outside Run the metadata says the outcome is unknown (outcomeNote), also when the Always policy writes after a failed expectation
 findings/recorder: IncludeText = true must still redact text typed into a secure field
+headless scene copy/CaptureFrame draws the last frame without taking the copy
+headless scene copy/a LastScene a test holds keeps its frame while later frames are drawn
+headless scene copy/a closed window drops its copy and the tiles the copy held
+headless scene copy/a closed window, its atlas and the copies it handed out can be collected
+headless scene copy/a copy follows the scene through growing, shrinking and emptying
+headless scene copy/a frame with fewer glyphs lets go of the tiles only the last copy held
+headless scene copy/frames nobody reads refill one copy and allocate nothing
+headless scene copy/the copy keeps more glyph tiles alive than the atlas does, through a collection inside the next frame
 locator/scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible
 locator/strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion
 mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts
