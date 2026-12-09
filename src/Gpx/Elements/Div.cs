@@ -173,7 +173,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         {
             var style = st.Style = window.ResolveFrameDivBaseStyle(Style, st);
             st.Hitbox = null;
-            using var mask = window.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));
+            using var mask = window.PushContentMaskScope(style.OverflowMask(bounds));
             PrepaintChildren(style, bounds, Point.Zero, window, cx, st);
             return st;
         }
@@ -198,7 +198,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             if (style.Display == Display.None) return;
             PrepaintChildren(style, bounds, scrollOffset, w, c, frame);
             // Scroll containers report child bounds for ScrollHandle item queries and ScrollToItem.
-            if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || interactivity.TrackedScrollHandle is not null)
+            if (interactivity.IsScrollable)
             {
                 var childBounds = new Bounds[frame.LayoutChildren.Count];
                 for (int i = 0; i < childBounds.Length; i++) childBounds[i] = frame.ChildBounds(i);
@@ -305,7 +305,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         {
             if (style is not null)
             {
-                if (Gpx.Interactivity.OverflowMask(style, bounds) is { } overflow) mask = mask.Intersect(overflow);
+                if (style.OverflowMask(bounds) is { } overflow) mask = mask.Intersect(overflow);
                 if (ClipMask(style, bounds, window.RemSize) is { } clip) mask = mask.Intersect(clip);
             }
             foreach (var child in children)
@@ -358,7 +358,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             var style = window.ResolveFrameDivBaseStyle(Style, st);
             style.Paint(bounds, window, cx, st, static (style, bounds, w, c, frame) =>
             {
-                using var mask = w.PushContentMaskScope(Gpx.Interactivity.OverflowMask(style, bounds));
+                using var mask = w.PushContentMaskScope(style.OverflowMask(bounds));
                 PaintChildren(style, bounds, w, c, frame, null);
             });
         }
@@ -406,16 +406,8 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     }
 #endif
 
-    /// <summary>Clip rectangle for overflow (null when both axes are visible).</summary>
-    internal static Bounds? ClipMask(Style style, Bounds bounds, float remSize = 16)
-    {
-        bool cx = style.OverflowX != Overflow.Visible, cy = style.OverflowY != Overflow.Visible;
-        if (!cx && !cy) return null;
-        // Children are clipped inside a visible border (gpui/src/style.rs Style::overflow_mask).
-        if (style.BorderColor is { A: > 0 }) bounds = bounds.Inset(style.ResolvedBorderWidths(remSize));
-        const float Big = 1e7f;
-        float l = cx ? bounds.Left : -Big, r = cx ? bounds.Right : Big;
-        float t = cy ? bounds.Top : -Big, b = cy ? bounds.Bottom : Big;
-        return Bounds.FromCorners(new Point(l, t), new Point(r, b));
-    }
+    /// <summary>Clip for children (Style.OverflowMask with the border inset), null when both axes are visible. Checks overflow
+    /// first, so a bordered div that doesn't clip resolves no border widths.</summary>
+    internal static Bounds? ClipMask(Style style, Bounds bounds, float remSize)
+        => style.OverflowX == Overflow.Visible && style.OverflowY == Overflow.Visible ? null : style.OverflowMask(bounds, remSize);
 }

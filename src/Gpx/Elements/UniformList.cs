@@ -68,10 +68,9 @@ public sealed class UniformListScrollHandle
     public int LogicalScrollTop => ItemHeight > 0 ? (int)MathF.Floor(-Offset.Y / ItemHeight) : 0;
 }
 
-/// <summary>Per-frame layout state of a UniformList (item size, visible range).</summary>
+/// <summary>Per-frame layout state of a UniformList (the rendered rows, hitbox and style).</summary>
 public sealed class UniformListState
 {
-    internal Size ItemSize;
     internal readonly List<AnyElement> Items = new();
     internal Hitbox? Hitbox;
     internal Style? Style;
@@ -126,6 +125,11 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
     /// <summary>Measures row index (default 0) for the row height and the Unconstrained width (GPUI: with_width_from_item).</summary>
     public UniformList WithWidthFromItem(int? index) { _measureIndex = Math.Max(0, index ?? 0); return this; }
 
+    // Padding plus border: the inset from a list's bounds to its rows (List and UniformList prepaint).
+    internal static Edges ContentInsets(Style s, float rem) => new(
+        s.PaddingTop.ResolveAbsolute(rem) + s.BorderTop.ResolveAbsolute(rem), s.PaddingRight.ResolveAbsolute(rem) + s.BorderRight.ResolveAbsolute(rem),
+        s.PaddingBottom.ResolveAbsolute(rem) + s.BorderBottom.ResolveAbsolute(rem), s.PaddingLeft.ResolveAbsolute(rem) + s.BorderLeft.ResolveAbsolute(rem));
+
     Size MeasureItem(float? width, Window window, App cx)
     {
         if (_count == 0) return Size.Zero;
@@ -165,13 +169,10 @@ public sealed class UniformList : Element<UniformListState, UniformListState>, I
         var st = state;
         st.Items.Clear();
         var style0 = st.Style ?? new Style();
-        float rem = window.RemSize;
-        var pad = new Edges(style0.PaddingTop.ResolveAbsolute(rem) + style0.BorderTop.ResolveAbsolute(rem), style0.PaddingRight.ResolveAbsolute(rem) + style0.BorderRight.ResolveAbsolute(rem),
-                            style0.PaddingBottom.ResolveAbsolute(rem) + style0.BorderBottom.ResolveAbsolute(rem), style0.PaddingLeft.ResolveAbsolute(rem) + style0.BorderLeft.ResolveAbsolute(rem));
+        var pad = ContentInsets(style0, window.RemSize);
         var inner = bounds.Inset(pad);
         bool unconstrained = _horizontal == ListHorizontalSizingBehavior.Unconstrained;
         var itemSize = window.WithTextStyle(style0.Text, () => MeasureItem(unconstrained ? null : inner.Width, window, cx));
-        st.ItemSize = itemSize;
         float itemH = itemSize.Height;
         float rowW = unconstrained ? MathF.Max(inner.Width, itemSize.Width) : inner.Width;
         var contentSize = new Size(rowW + pad.Left + pad.Right, itemH * _count + pad.Top + pad.Bottom);

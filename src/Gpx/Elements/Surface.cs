@@ -23,7 +23,6 @@ public sealed class SurfaceElement : Element<DivFrameState, DivFrameState>, ISty
     public override (LayoutId, DivFrameState) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
         var state = _state;
-        state.Children.Clear();
         var layoutId = Interactivity.RequestLayout(id, window, cx, (style, w, c) => { state.Style = style; return w.RequestLayout(style, Array.Empty<LayoutId>(), c); });
         return (layoutId, state);
     }

@@ -217,14 +217,6 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         return (layoutId, st);
     }
 
-    (AnyElement El, float H) Measure(int ix, float width, Window w, App c)
-    {
-        var el = _render(ix, w, c).IntoElement();
-        var size = el.LayoutAsRoot(new AvailableSize(AvailableSpace.Definite(width), AvailableSpace.MaxContent), w, c);
-        _list.SetHeight(ix, size.Height);
-        return (el, size.Height);
-    }
-
     /// <inheritdoc/>
     public override ListFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref ListFrameState state, Window window, App cx)
     {
@@ -235,9 +227,7 @@ public sealed class ListElement : Element<ListFrameState, ListFrameState>, IStyl
         Window.TrackPaintInput(list.PaintInput);
         list.ItemBounds.Clear();
         var style0 = st.Style ?? new Style();
-        float rem = window.RemSize;
-        var pad = new Edges(style0.PaddingTop.ResolveAbsolute(rem) + style0.BorderTop.ResolveAbsolute(rem), style0.PaddingRight.ResolveAbsolute(rem) + style0.BorderRight.ResolveAbsolute(rem),
-                            style0.PaddingBottom.ResolveAbsolute(rem) + style0.BorderBottom.ResolveAbsolute(rem), style0.PaddingLeft.ResolveAbsolute(rem) + style0.BorderLeft.ResolveAbsolute(rem));
+        var pad = UniformList.ContentInsets(style0, window.RemSize);
         var inner = bounds.Inset(pad);
         Interactivity.Prepaint(id, bounds, bounds.Size, window, cx, (style, _, hitbox, w, c) =>
         {

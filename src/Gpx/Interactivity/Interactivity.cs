@@ -24,18 +24,11 @@ internal sealed class InteractiveElementState
     public MouseDownEvent? PendingMouseDown;
     public long? PendingKeyboardDown;
     public ScrollHandle? Scroll;
-    public DragState? Drag;
     public HitboxId TooltipHitbox;
     public int TooltipGeneration;
     public bool TooltipScheduled;
     public int TooltipHideGeneration; // hoverable tooltips: pending delayed hide
     public bool TooltipHidePending;
-}
-
-internal sealed class DragState
-{
-    public Point Start;
-    public bool Active;
 }
 
 /// <summary>Per-element interaction configuration and state composition used by Div (GPUI: Interactivity).</summary>
@@ -227,7 +220,7 @@ public sealed partial class Interactivity
             var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
             if (state is not null) owner.Active = state.ClickedElement;
             using var text = w.PushTextStyleScope(style.Text);
-            using var mask = w.PushContentMaskScope(OverflowMask(style, bounds));
+            using var mask = w.PushContentMaskScope(style.OverflowMask(bounds));
             Hitbox? hitbox = owner.ShouldInsertHitbox(style) ? w.InsertHitbox(bounds, owner.HitboxBehavior) : null;
             if (hitbox is not null && elementId is not null) w.SetHitboxOwner(hitbox.Id, elementId);
             var offset = owner.ClampScroll(owner.ScrollFor(state), bounds, style, w);
@@ -235,16 +228,6 @@ public sealed partial class Interactivity
             callback(style, offset, hitbox, w, app, args);
             return true;
         });
-    }
-
-    internal static Bounds? OverflowMask(Style style, Bounds bounds)
-    {
-        bool clipX = style.OverflowX != Overflow.Visible, clipY = style.OverflowY != Overflow.Visible;
-        if (!clipX && !clipY) return null;
-        const float Big = 1e7f;
-        float l = clipX ? bounds.Left : -Big, r = clipX ? bounds.Right : Big;
-        float t = clipY ? bounds.Top : -Big, b = clipY ? bounds.Bottom : Big;
-        return Bounds.FromCorners(new Point(l, t), new Point(r, b));
     }
 
     // The state RequestLayout last saw; prepaint and paint of the same frame get the same object from WithState.
@@ -395,7 +378,7 @@ public sealed partial class Interactivity
             {
                 var (owner, elementId, hitbox, state, a11y, args, callback) = call;
                 using var text = window.PushTextStyleScope(style.Text);
-                using var mask = window.PushContentMaskScope(OverflowMask(style, bounds));
+                using var mask = window.PushContentMaskScope(style.OverflowMask(bounds));
                 if (owner.TabGroup) window.BeginTabGroup(owner.TabIndex ?? 0);
                 if (owner.TrackedFocusHandle is { } fh)
                 {
