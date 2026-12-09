@@ -183,7 +183,7 @@ static class TextTests
         t.Test("add font from bytes", () =>
         {
             var path = "/System/Library/Fonts/Supplemental/Courier New.ttf";
-            if (!File.Exists(path)) { Console.WriteLine("  (Courier New not installed; skipped body)"); return; }
+            if (!File.Exists(path)) throw new TestSkippedException("Courier New is not installed at " + path);
             var ts = new MacTextSystem();
             ts.AddFonts([File.ReadAllBytes(path)]);
             var id = ts.ResolveFont(new Font("Courier New"));

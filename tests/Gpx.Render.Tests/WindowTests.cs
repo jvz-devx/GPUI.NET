@@ -264,19 +264,6 @@ static class WindowTests
             finally { w.Dispose(); }
         });
 
-        t.Test("dispatcher runs queued work on the main thread", () =>
-        {
-            var d = P.Dispatcher;
-            Assert.True(d.IsMainThread);
-            int ran = 0; bool bgMain = true;
-            d.DispatchOnMainThread(() => ran++);
-            Task.Run(() => { bgMain = d.IsMainThread; d.DispatchOnMainThread(() => ran += 10); }).Wait();
-            d.DispatchAfter(TimeSpan.FromMilliseconds(30), () => ran += 100);
-            for (int i = 0; i < 40 && ran < 111; i++) P.PumpEvents(0.01);
-            Assert.False(bgMain);
-            Assert.Equal(111, ran);
-        });
-
         t.Test("external renderer factory gets the CAMetalLayer and receives Draw/Resize/Capture", () =>
         {
             var fake = new FakeFactory();

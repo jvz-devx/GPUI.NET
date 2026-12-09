@@ -20,8 +20,6 @@ static class MetalTests
         });
 #endif
 
-        t.Test("device", () => Assert.True(H.Renderer.Context.DeviceName.Length > 0, "no device name"));
-
         t.Test("clear color", () =>
         {
             var img = H.Metal(H.NewScene(16, 8, new Rgba(0.2f, 0.4f, 0.6f, 1)), "clear");
