@@ -44,12 +44,6 @@ static class H
         throw new AssertionException($"no quad with color #{i}");
     }
 
-    public static Quad QuadOf(Scene s, int i)
-    {
-        foreach (var q in s.Quads.AsSpan()) if (q.Background.Kind == BackgroundKind.Solid && q.Background.Color0 == C(i)) return q;
-        throw new AssertionException($"no quad with color #{i}");
-    }
-
     public static bool HasQuad(Scene s, int i)
     {
         foreach (var q in s.Quads.AsSpan()) if (q.Background.Color0 == C(i)) return true;
