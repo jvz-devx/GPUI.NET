@@ -7,7 +7,8 @@ namespace Gpx.Wgpu.Tests;
 
 /// <summary>
 /// GPU frame timing (agent W2): TIMESTAMP_QUERY pass timestamps per frame, read back by the renderer's timing thread, reported as
-/// WgpuFrameTiming and in E's GPX_FRAME trace line. Also the no-timestamp path (GPX_WGPU_TIMESTAMPS=0): gpu_ms null with a reason.
+/// WgpuFrameTiming and in E's GPX_FRAME trace line. Timing is opt-in (GPX_WGPU_TIMESTAMPS=1, which Program sets for this suite). Also
+/// the no-timestamp paths (variable unset, GPX_WGPU_TIMESTAMPS=0): gpu_ms null with a reason.
 /// </summary>
 static class TimingTests
 {
@@ -104,31 +105,38 @@ static class TimingTests
         });
 
         t.Test("without TIMESTAMP_QUERY (GPX_WGPU_TIMESTAMPS=0): gpu_ms is null with the reason; frames still numbered in order", () =>
-        {
-            ResetWgpu();
-            Assert.Equal(0, WgpuContext.References, "no other wgpu renderer alive (the context is recreated with the env set)");
-            Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", "0");
-            try
-            {
-                using var r = WgpuRenderer.CreateOffscreen(new IntSize(32, 32), 1);
-                Assert.False(r.Context.TimestampsSupported);
-                Assert.Equal("disabled by GPX_WGPU_TIMESTAMPS=0", r.Context.TimestampsUnavailableReason);
-                Assert.False(r.GpuTimingSupported);
-                Assert.Equal("disabled by GPX_WGPU_TIMESTAMPS=0", r.GpuTimingUnavailableReason);
-                var frames = Frames(r, NewScene(32, 32, Red), 5);
-                Assert.Equal(5, frames.Count);
-                for (int i = 0; i < frames.Count; i++)
-                {
-                    Assert.Equal(null, frames[i].GpuMs);
-                    Assert.Equal("disabled by GPX_WGPU_TIMESTAMPS=0", frames[i].GpuMsUnavailableReason);
-                    if (i > 0) Assert.True(frames[i].Frame > frames[i - 1].Frame && frames[i].SubmitUptimeNs >= frames[i - 1].SubmitUptimeNs, "monotonic");
-                }
-                Assert.Equal(null, r.LastGpuMs);
-                Color(r.Render(NewScene(32, 32, Red)), 16, 16, 255, 0, 0, what: "renders normally without timestamps");
-            }
-            finally { Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", null); }
-            Assert.Equal(0, WgpuContext.References);
-            Assert.True(WR.GpuTimingSupported, "a fresh context has timestamps again");
-        });
+            WithoutTimestamps("0", "disabled by GPX_WGPU_TIMESTAMPS=0"));
+
+        t.Test("GPU timestamps are off unless GPX_WGPU_TIMESTAMPS=1: unset, gpu_ms is null with the reason; frames still numbered in order", () =>
+            WithoutTimestamps(null, "off by default (set GPX_WGPU_TIMESTAMPS=1)"));
     });
+
+    static void WithoutTimestamps(string? setting, string reason)
+    {
+        ResetWgpu();
+        Assert.Equal(0, WgpuContext.References, "no other wgpu renderer alive (the context is recreated with the env set)");
+        string? previous = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS");
+        Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", setting);
+        try
+        {
+            using var r = WgpuRenderer.CreateOffscreen(new IntSize(32, 32), 1);
+            Assert.False(r.Context.TimestampsSupported);
+            Assert.Equal(reason, r.Context.TimestampsUnavailableReason);
+            Assert.False(r.GpuTimingSupported);
+            Assert.Equal(reason, r.GpuTimingUnavailableReason);
+            var frames = Frames(r, NewScene(32, 32, Red), 5);
+            Assert.Equal(5, frames.Count);
+            for (int i = 0; i < frames.Count; i++)
+            {
+                Assert.Equal(null, frames[i].GpuMs);
+                Assert.Equal(reason, frames[i].GpuMsUnavailableReason);
+                if (i > 0) Assert.True(frames[i].Frame > frames[i - 1].Frame && frames[i].SubmitUptimeNs >= frames[i - 1].SubmitUptimeNs, "monotonic");
+            }
+            Assert.Equal(null, r.LastGpuMs);
+            Color(r.Render(NewScene(32, 32, Red)), 16, 16, 255, 0, 0, what: "renders normally without timestamps");
+        }
+        finally { Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", previous); }
+        Assert.Equal(0, WgpuContext.References);
+        Assert.True(WR.GpuTimingSupported, "a fresh context with GPX_WGPU_TIMESTAMPS=1 has timestamps again");
+    }
 }

@@ -60,10 +60,11 @@ public sealed unsafe class WgpuContext
     public uint MaxTextureDimension2D => Limits.MaxTextureDimension2D;
     /// <summary>Time to create instance + adapter + device + shader module (ms).</summary>
     public double StartupMs { get; }
-    /// <summary>True when the device was created with TIMESTAMP_QUERY, so renderers measure GPU time per frame with pass timestamps.</summary>
+    /// <summary>True when the device was created with TIMESTAMP_QUERY, so renderers measure GPU time per frame with pass timestamps.
+    /// Opt-in: only with GPX_WGPU_TIMESTAMPS=1 and an adapter that offers the feature.</summary>
     public bool TimestampsSupported { get; private set; }
-    /// <summary>Why GPU timestamps are unavailable (null when <see cref="TimestampsSupported"/>): adapter lacks TIMESTAMP_QUERY,
-    /// or GPX_WGPU_TIMESTAMPS=0.</summary>
+    /// <summary>Why GPU timestamps are unavailable (null when <see cref="TimestampsSupported"/>): GPX_WGPU_TIMESTAMPS is not 1, or the
+    /// adapter lacks TIMESTAMP_QUERY.</summary>
     public string? TimestampsUnavailableReason { get; private set; }
     /// <summary>Nanoseconds per timestamp tick (wgpuQueueGetTimestampPeriod); 0 when timestamps are unavailable.</summary>
     public double TimestampPeriodNs { get; private set; }
@@ -201,14 +202,17 @@ public sealed unsafe class WgpuContext
             WGPULimits limits = default;
             if (wgpuAdapterGetLimits(Adapter, &limits) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetLimits failed");
             limits.NextInChain = null;
-            // GPU frame timing: request TIMESTAMP_QUERY when the adapter offers it (pass begin/end timestamps per frame).
+            // GPU frame timing (pass begin/end timestamps per frame) is opt-in: each renderer then keeps a query set, readback buffers
+            // and a polling thread, and every frame writes, resolves and copies timestamps. GPX_WGPU_TIMESTAMPS=1 requests
+            // TIMESTAMP_QUERY when the adapter offers it.
             bool adapterTs = wgpuAdapterHasFeature(Adapter, WGPUFeatureName.TimestampQuery) != 0;
-            bool tsDisabled = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS") == "0";
+            string? tsSetting = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS");
+            bool tsDisabled = tsSetting != "1";
             _deviceLossToken = ++s_nextDeviceLossToken;
             s_deviceLossContexts[_deviceLossToken] = this;
             Device = RequestDevice(Instance, Adapter, &limits, adapterTs && !tsDisabled, _deviceLossToken);
             Queue = wgpuDeviceGetQueue(Device);
-            if (tsDisabled) TimestampsUnavailableReason = "disabled by GPX_WGPU_TIMESTAMPS=0";
+            if (tsDisabled) TimestampsUnavailableReason = tsSetting == "0" ? "disabled by GPX_WGPU_TIMESTAMPS=0" : "off by default (set GPX_WGPU_TIMESTAMPS=1)";
             else if (!adapterTs) TimestampsUnavailableReason = $"adapter '{(device.Length > 0 ? device : vendor)}' ({BackendName(backend)}) does not support TIMESTAMP_QUERY";
             else if (wgpuDeviceHasFeature(Device, WGPUFeatureName.TimestampQuery) == 0) TimestampsUnavailableReason = "device created without TIMESTAMP_QUERY";
             else

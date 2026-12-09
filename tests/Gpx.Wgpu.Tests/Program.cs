@@ -2,6 +2,8 @@ using Gpx.Testing;
 using Gpx.Wgpu.Tests;
 
 bool selected = args.Contains("--filter") || args.Contains("--only");
+// GPU frame timing is opt-in; the suite measures it (timing, path and window tests), so the shared contexts are created with it.
+if (Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS") is null) Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", "1");
 string? windowSkip = Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1" ? "GPX_SKIP_WINDOW=1" : null;
 return TestRunner.Run("Gpx.Wgpu.Tests", args, NativeLifetimeTests.Register, AbiTests.Register, AtlasTests.Register, StyleTests.Register, SurfaceGateTests.RegisterManaged,
     ContextLifetimeTests.Register,
