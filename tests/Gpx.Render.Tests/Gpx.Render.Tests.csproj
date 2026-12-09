@@ -7,10 +7,6 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Standalone/**" />
-    <None Remove="Standalone/**" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
     <ProjectReference Include="../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />   <!-- Kit secure TextField drives secure event input -->

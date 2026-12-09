@@ -7,7 +7,7 @@ namespace Gpx.Render.Tests;
 
 /// <summary>DX13 phase 2 end to end on the real core (A2): a Ui.Surface in a Gpx window on MacPlatform (Metal lane),
 /// SurfaceSource.TryCreateNativeTarget → MetalSurfaceTarget, a producer renders on the renderer's queue, PresentNative schedules a
-/// paint-only frame and the presented pixels appear in the window's frame. Not in the Standalone harness (needs the core).</summary>
+/// paint-only frame and the presented pixels appear in the window's frame.</summary>
 static class SurfaceCoreTests
 {
     sealed class View(SurfaceSource src) : IRender<View>

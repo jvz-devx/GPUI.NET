@@ -5,8 +5,7 @@ using static Gpx.Ui;
 namespace Gpx.Render.Tests;
 
 /// <summary>PARITY 3.4 end to end on the real core: Div().Role()/Aria*() elements in a Gpx window on MacPlatform → C's
-/// WindowAccessibility adapter → NSAccessibility elements; a press through NSAccessibility runs the element's OnClick.
-/// Not in the Standalone harness (needs the core).</summary>
+/// WindowAccessibility adapter → NSAccessibility elements; a press through NSAccessibility runs the element's OnClick.</summary>
 static class AccessibilityCoreTests
 {
     sealed class Form : IRender<Form>

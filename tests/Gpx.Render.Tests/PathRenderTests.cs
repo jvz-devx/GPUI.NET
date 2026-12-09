@@ -5,8 +5,8 @@ using Gpx.Testing;
 namespace Gpx.Render.Tests;
 
 /// <summary>PARITY 2.13 (A part): PathPrimitive rendering on the Metal lane (4x MSAA winding pre-pass + composite) and the
-/// CoreGraphics lane (CPU winding at the same sample positions). Vertices are built here (fan + Loop-Blinn curve triangles) so the
-/// standalone harness needs no core; PathCoreTests covers PathBuilder output.</summary>
+/// CoreGraphics lane (CPU winding at the same sample positions). Vertices are built here (fan + Loop-Blinn curve triangles);
+/// PathCoreTests covers PathBuilder output.</summary>
 static class PathRenderTests
 {
     internal static readonly Rgba Red = new(1, 0, 0, 1), Blue = new(0, 0, 1, 1), Green = new(0, 1, 0, 1);

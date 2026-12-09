@@ -3,7 +3,7 @@ using static Gpx.Render.Tests.PathRenderTests;
 
 namespace Gpx.Render.Tests;
 
-/// <summary>PARITY 2.13: real core PathBuilder output (B) through both Mac renderers. Not in the standalone harness (needs the core).</summary>
+/// <summary>PARITY 2.13: real core PathBuilder output (B) through both Mac renderers.</summary>
 static class PathCoreTests
 {
     static Scene Paint(PathBuilder pb, Rgba color)
