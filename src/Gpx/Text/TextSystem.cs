@@ -135,7 +135,9 @@ public sealed class TextSystem
         public override int GetHashCode()
         {
             var hash = new HashCode();
-            hash.Add(Text); hash.Add(FontSize); hash.Add(First);
+            // GetValueOrDefault: HashCode.Add<FontRun?> boxes the FontRun in Dynamic PGO code. null and default hash alike;
+            // Equals tells them apart.
+            hash.Add(Text); hash.Add(FontSize); hash.Add(First.GetValueOrDefault().GetHashCode());
             if (Rest is not null) foreach (var run in Rest) hash.Add(run);
             return hash.ToHashCode();
         }
@@ -242,15 +244,22 @@ public sealed class TextSystem
         return previous;
     }
 
+    // Open captures that ended empty, reused by the next BeginLineCapture. Most capture scopes (cached view prepaint and paint)
+    // shape no lines, so this keeps them from allocating a capture per scope per frame.
+    readonly Stack<LineCapture> _spareCaptures = new();
+    const int MaxSpareCaptures = 16;
+
     internal LineCapture? BeginLineCapture()
     {
         var frame = ActiveLines;
         var outer = frame.Capture;
-        frame.Capture = new();
+        frame.Capture = _spareCaptures.TryPop(out var spare) ? spare : new();
         return outer;
     }
 
-    internal LineCapture EndLineCapture(LineCapture? outer, LineCapture? kept = null)
+    /// <summary>Closes the capture BeginLineCapture opened. Returns null when it recorded no lines and kept none: an empty
+    /// capture retains nothing and is not attached to the outer one, so null stands for it.</summary>
+    internal LineCapture? EndLineCapture(LineCapture? outer, LineCapture? kept = null)
     {
         var frame = ActiveLines;
         var mine = frame.Capture!;
@@ -258,6 +267,11 @@ public sealed class TextSystem
             foreach (var key in keys)
                 if (RetainLine(frame, key)) (mine.Keys ??= []).Add(key);
         frame.Capture = outer;
+        if (mine is { Keys: null, Children: null })
+        {
+            if (_spareCaptures.Count < MaxSpareCaptures) _spareCaptures.Push(mine);
+            return null;
+        }
         outer?.Attach(mine);
         return mine;
     }
