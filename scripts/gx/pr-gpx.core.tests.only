@@ -434,6 +434,17 @@ quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
+scene batch coalescing/500 bordered cards with labels: 1,001 batches become 3 with identical pixels
+scene batch coalescing/Insert, Replay and Clone after Finish keep painter's order
+scene batch coalescing/fractional 1.5x layout: siblings that share an edge pixel stay ordered, pixels identical
+scene batch coalescing/modal, tooltip and translucent scrim over a card grid stay on top, pixels identical
+scene batch coalescing/pixel footprint: NaN geometry overlaps everything; an empty clip keeps its rounded-out pixel
+scene batch coalescing/randomized overlapping scenes of every kind render byte-identical and keep every overlapping pair in order
+scene batch coalescing/rows clipped by a scrolled container coalesce without leaking past the clip
+scene batch coalescing/scenes below the batch threshold keep their insertion order and lists untouched
+scene batch coalescing/shadow blur margins, paths and surfaces keep their place against what they overlap
+scene batch coalescing/sprites from two atlas textures in one layer are grouped by texture
+scene batch coalescing/steady-state Finish and batch walk allocate nothing
 scheduler/Iterations runs each seed on a fresh app and names the failing seed
 scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
 scheduler/seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic

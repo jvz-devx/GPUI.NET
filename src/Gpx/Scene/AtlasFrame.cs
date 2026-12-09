@@ -30,6 +30,7 @@ internal sealed class AtlasFrame
 
     internal void Update(Scene scene, FrameAtlasImages? imageCache = null)
     {
+        scene.Finish();   // settle the draw order first: renderers that merge by Order (Mac SceneSubmit) read the lists after this
         var monos = scene.MonochromeSprites.AsSpan();
         var polys = scene.PolychromeSprites.AsSpan();
         _monoCount = monos.Length;

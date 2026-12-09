@@ -612,6 +612,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
 
     void Upload(Scene scene)
     {
+        scene.Finish();   // settle the draw order before any kind list is uploaded (batch coalescing reorders the lists)
         float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
         wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
         UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
@@ -670,8 +671,10 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     void CollectBatches(Scene scene)
     {
         _batchCount = 0;
-        foreach (var b in scene.Batches())
+        var batches = scene.EnumerateBatches();
+        while (batches.MoveNext())
         {
+            var b = batches.Current;
             if (b.Kind != PrimitiveKind.PolychromeSprite || b.TextureId.Index != FrameAtlasImageLease.TextureIndex)
             {
                 Add(b);
