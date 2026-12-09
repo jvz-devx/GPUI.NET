@@ -30,9 +30,7 @@
   </Folder>
   <Folder Name="/bench/">
     <Project Path="bench/Gpx.BenchRunner/Gpx.BenchRunner.csproj" />
-    <Project Path="bench/Gpx.BaselineHello/Gpx.BaselineHello.csproj" />
-    <Project Path="bench/Gpx.DevLoopApp/Gpx.DevLoopApp.csproj" />
-    <Project Path="bench/Gpx.SurfaceBench/Gpx.SurfaceBench.csproj" />
+    <Project Path="bench/Gpx.HeadlessBench/Gpx.HeadlessBench.csproj" />
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Counter/Counter.csproj" />

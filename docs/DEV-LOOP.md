@@ -33,7 +33,7 @@ For Linux desktop launch commands, see [Run on Linux x64](../README.md#run-on-li
 
 ## From a clean checkout on macOS arm64
 
-`./gx` builds, signs and packages the macOS app and DMG. For measurements see [BENCHMARKS.md](BENCHMARKS.md).
+`./gx` builds, signs and packages the macOS app and DMG. For performance checks see [BENCHMARKS.md](BENCHMARKS.md).
 
 ```sh
 ./gx bootstrap          # pinned .NET SDK -> .tools/, restore, build examples/Counter, open its window
@@ -72,27 +72,21 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 | `./gx smoke [Example] [--renderer metal\|wgpu]` | package, then launch the .app in the background in self-test mode and check its evidence | `results/smoke/<stamp>/` |
 | `./gx replay <fixture>` / `./gx record <fixture>` | replay or re-record an input fixture through its owning tests (DX11) | `results/replay/` |
 | `./gx add <component...>` | copy Gpx.Kit component source into your app (K6) | files in your app |
-| `./gx bench datagrid` | DX12 DataGrid scroll (KitGallery, 100k rows, metal + wgpu) | `results/bench/datagrid-<stamp>.json` |
-| `./gx bench surface` | DX13 surface frame pacing (bench/Gpx.SurfaceBench, producer 60 Hz and max, metal + wgpu) | `results/bench/surface-<stamp>.json` |
-| `./gx bench [suite]` | benchmarks (see BENCHMARKS.md) | `results/bench/` |
 | `./gx doctor` | environment report (SDK + SHA record, NuGet, Xcode/clang/Metal toolchain, GPU, native shim state, disk, lock, renderer probe) | `results/doctor/` |
-| `./gx milestone freeze|verify|list` | reproducible frozen milestones (below) | `milestones/<name>/`, `results/milestones/` |
 | `./gx clean [--dry-run]` | deletes `artifacts/` and stray `bin/ obj/` only (never `results/ .tools/ .cache/`) | |
-| `./gx disk [name]` | disk usage record incl. per-folder footprint | `results/disk-<name>.txt` |
 
-Heavy commands (build, test, publish, package, smoke, bench, milestone, dev) run under a shared lock (`scripts/locked.sh`, one at a
+Heavy commands (build, test, publish, package, smoke, dev) run under a shared lock (`scripts/locked.sh`, one at a
 time, `-m:4`), because this Mac is shared. `GPX_AGENT=<name>` labels your lock requests.
 
 ### Renderer variants (Metal baseline, wgpu)
 `--wgpu on|off` on publish/package builds with or without the wgpu-native static library (MSBuild property `GpxWgpu`, name
 overridable with `GPX_WGPU_MSBUILD_PROP`; output dirs `-wgpu` / `-nowgpu`). At run time `GPX_RENDERER=metal|wgpu` (and `cg`
-for the CoreGraphics fallback) picks the renderer; `./gx doctor` and every benchmark record what actually ran (`GPX_DIAG` line).
+for the CoreGraphics fallback) picks the renderer; `./gx doctor` and `./gx smoke` record what actually ran (`GPX_DIAG` line).
 wgpu is the default renderer when wgpu-native is present (`native/wgpu/fetch.sh`); without it the build is Metal-only.
 
 ## Hot reload (`./gx dev`)
 
-`./gx dev Counter` runs `dotnet watch` on the JIT (Debug) build. What happens on save, as measured with this .NET 11 SDK (H's
-fresh-export runs in results/dx/run-20261206T002129Z/devloop-dev/ and E's dev-loop bench):
+`./gx dev Counter` runs `dotnet watch` on the JIT (Debug) build. What happens on save with this .NET 11 SDK:
 
 - **Applied in place** (no restart, window state kept): changes inside method bodies: `Render` bodies (element tree, styles, text,
   colors, layout), event-handler and action-handler bodies, helper methods. Gpx's `MetadataUpdateHandler` (`src/Gpx/App/HotReload.cs`)
@@ -104,16 +98,14 @@ fresh-export runs in results/dx/run-20261206T002129Z/devloop-dev/ and E's dev-lo
     The new code only runs at the next start.
 
   Gpx says so: in Debug builds the hot-reload handler compares each updated type with what it looked like before the update and
-  prints one `GPX_HOT_RELOAD_HINT` line on stderr (it shows up in the `./gx dev` terminal) when an edit was applied but cannot show:
+  prints one `GPX_HOT_RELOAD_HINT` line on stderr (it shows up in the `./gx dev` terminal) when an edit was applied but cannot show.
+  For the three cases the lines look like this (type names illustrative):
   ```
-  GPX_HOT_RELOAD_HINT DevLoopApp.DevLoopView gained field(s) _extra; existing instances keep default values (field initializers and constructors do not re-run); press Ctrl+R in the dotnet watch terminal to restart
-  GPX_HOT_RELOAD_HINT DevLoopApp.DevLoopView: constructor or field initializer changed; existing instances were built with the old code (only new instances use it); press Ctrl+R in the dotnet watch terminal to restart
-  GPX_HOT_RELOAD_HINT DevLoopApp.Program: Main / Application.Run setup changed; that code already ran and does not run again (windows, key bindings, startup state stay as they were); press Ctrl+R in the dotnet watch terminal to restart
+  GPX_HOT_RELOAD_HINT CounterExample.Counter gained field(s) _extra; existing instances keep default values (field initializers and constructors do not re-run); press Ctrl+R in the dotnet watch terminal to restart
+  GPX_HOT_RELOAD_HINT CounterExample.Counter: constructor or field initializer changed; existing instances were built with the old code (only new instances use it); press Ctrl+R in the dotnet watch terminal to restart
+  GPX_HOT_RELOAD_HINT CounterExample.Program: Main / Application.Run setup changed; that code already ran and does not run again (windows, key bindings, startup state stay as they were); press Ctrl+R in the dotnet watch terminal to restart
   ```
-  Measured 2026-12-06 08:26 (worker R, `bench/devloop-hot-hints.sh`, fresh export, `./gx dev Gpx.DevLoopApp`, Metal, background window;
-  results/dx/hot-hints-20261206T072642Z/): each of the three edits above was applied in place (no restart; save → update applied in
-  211–327 ms) and printed exactly that one line; the live view really showed `extra=0`, and the line added to the setup lambda never
-  ran. A label edit inside `Edit.Label()` (method body) printed no hint. The hints cover types in the app's assemblies loaded at
+  Each of these edits is applied in place (no restart) and prints exactly one line; a method-body edit prints no hint. The hints cover types in the app's assemblies loaded at
   startup (baselined only under `dotnet watch`, so normal runs pay nothing); they do not check whether instances of the type are
   alive, and they are not in Release or Native AOT builds (`src/Gpx/App/HotReload.cs` compiles them only into Debug builds of Gpx).
 - **Rude edits → automatic rebuild + restart** (`DOTNET_WATCH_RESTART_ON_RUDE_EDIT=1`; app state is lost): edits hot reload rejects,
@@ -130,7 +122,7 @@ fresh-export runs in results/dx/run-20261206T002129Z/devloop-dev/ and E's dev-lo
 To restart by hand: press Ctrl+R in the `./gx dev` terminal (`dotnet watch` prints "Press Ctrl+R to restart"). When it is not running in an
 interactive terminal, quit it and run `./gx dev` again.
 
-Measured edit-to-visible times for both paths are in BENCHMARKS.md ("Dev loop"). `./gx dev` holds the shared lock while it runs
+`./gx dev` holds the shared lock while it runs
 (it rebuilds on every save); quit it with Ctrl-C.
 
 ## Packaging details
@@ -161,8 +153,7 @@ exit code 0, a `GPX_FIRST_PRESENT` line, the renderer (the `GPX_DIAG` renderer m
 given, and be the one that presented and the one in `selftest.json`), `selftest.json` with all steps ok, the PNG captures (decoded:
 size, more than one colour), the frontmost app unchanged, and no leftover process. Result: `results/smoke/<stamp>/smoke.json`.
 Without `--renderer` it runs two passes: the app's default lane (wgpu when linked) and a `GPX_RENDERER=metal` baseline; it
-passes only if both pass. Benchmarks (`./gx bench`), `./gx doctor`'s renderer probe and `./gx bootstrap --exit-after-first-frame` launch the same way;
-`./gx bench … --background` uses a covered window instead (Metal only).
+passes only if both pass. `./gx doctor`'s renderer probe and `./gx bootstrap --exit-after-first-frame` launch the same way.
 
 ## Input recordings (`./gx replay`, `./gx record`)
 
@@ -240,18 +231,3 @@ click on the same spot right after a pick click arrives (and is recorded) as a d
 
 Inspector verification:
 - `tests/Gpx.DevTools.Tests`: headless; checks model rows, pick and selection, the hotkey, the overlay pixels and panel placement.
-- `bench/devtools/selftest-mac.sh`: runs the Debug DevLoopApp with input injected as real NSEvents. It checks the highlight pixels on all
-  four edges and writes `results/dx/devtools-selftest-<stamp>/`.
-- `bench/devtools/release-proof.sh`: Native AOT publishes with and without DevTools and compares strings, dSYM `nm` and size. Results
-  go to `results/dx/devtools-release-<stamp>/`.
-
-## Frozen milestones
-
-`./gx milestone freeze M1` stores `milestones/M1/`: `source/` (a source export), `source.sha256`, `commands.sh` (the exact
-build/verify commands: `./gx test`, `./gx package` per example, `./gx smoke`), `toolchain.txt`, `binaries.sha256` (hashes of the
-executables built from that snapshot) and `evidence/`. It only freezes when the snapshot builds and its tests and smoke pass.
-`./gx milestone verify M1` checks the source manifest, rebuilds the snapshot in the same path with the same commands and compares.
-
-Reproducibility, measured: two Native AOT builds of the same source differ only in `LC_UUID` (ld64 gives every link a fresh UUID) and
-in the linker signature, which hashes that UUID. `verify` therefore reports `bit_identical` (whole files; expected false) and
-`exe_content_identical` (UUID zeroed, signature cut, via `scripts/gx/macho-norm-hash.pl`; expected true).

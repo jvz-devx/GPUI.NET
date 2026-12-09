@@ -6,7 +6,7 @@ namespace Gpx.BenchRunner;
 /// <summary>One output line of a launched process, stamped on receipt with the shared monotonic clock.</summary>
 sealed record OutLine(long RecvNs, bool IsErr, string Text)
 {
-    /// <summary>"TAG {json}" lines (GPX_FIRST_PRESENT, GPX_FRAME, GPX_BENCH_RESULT, GPX_HOT_RELOAD, GPX_DEVLOOP ...).</summary>
+    /// <summary>"TAG {json}" lines (GPX_FIRST_PRESENT, GPX_DIAG ...).</summary>
     public bool TryTag(string tag, out JsonObject? payload)
     {
         payload = null;

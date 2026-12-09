@@ -18,8 +18,8 @@ public sealed class GalleryView : IRender<GalleryView>
     /// <summary>The palette button text (and accessible name), with the OpenPalette binding read from the keymap ("Search commands  ⌘K" on macOS).</summary>
     public static string PaletteButtonLabel(App cx) => KeyDisplay.ForAction(cx, new OpenPalette()) is { } k ? "Search commands  " + k : "Search commands";
 
-    /// <summary>Grid rows: 10,000 normally, 100,000 for GPX_BENCH=datagrid-scroll.</summary>
-    public static readonly int RowCount = Environment.GetEnvironmentVariable("GPX_BENCH") == "datagrid-scroll" ? 100_000 : 10_000;
+    /// <summary>Grid rows.</summary>
+    public const int RowCount = 10_000;
     static readonly string[] s_first = ["Ada", "Grace", "Alan", "Edsger", "Barbara", "Donald", "Margaret", "Ken", "Frances", "John"];
     static readonly string[] s_roles = ["Engineer", "Designer", "Researcher", "Manager", "Writer"];
 

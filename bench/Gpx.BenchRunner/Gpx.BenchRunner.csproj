@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Benchmark + smoke driver (agent E). No project references: it only launches built apps/tools and parses their output,
-       so it builds even while the framework tree is mid-change. Run through ./gx bench / ./gx smoke (under the lock). -->
+  <!-- Smoke driver for ./gx smoke (macOS). No project references: it only launches the packaged app and parses its output,
+       so it builds even while the framework tree is mid-change. Run through ./gx smoke (under the lock). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Gpx.BenchRunner</RootNamespace>

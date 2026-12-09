@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# gx — one entry point for the Gpx dev loop, tests, Native AOT publish, .app/DMG packaging, smoke launch and benchmarks.
-# Owner: agent E. Heavy subcommands run under the shared lock (scripts/locked.sh; re-entrant via GPX_IN_LOCK).
-# Run ./gx help for the list. Details: docs/DEV-LOOP.md, docs/BENCHMARKS.md.
+# gx — one entry point for the Gpx dev loop, tests, Native AOT publish, .app/DMG packaging and smoke launch.
+# Heavy subcommands run under the shared lock (scripts/locked.sh; re-entrant via GPX_IN_LOCK).
+# Run ./gx help for the list. Details: docs/DEV-LOOP.md.
 set -euo pipefail
 if [[ "$OSTYPE" != darwin* ]]; then
   printf '%s\n' './gx is the macOS wrapper. On Linux, put the .NET SDK pinned in global.json on PATH and run from the checkout root:' \
@@ -30,9 +30,6 @@ usage: ./gx <command> [args]
                               copy Gpx.Kit component source into your app (local files only; provenance header with
                               version + sha256; refuses to overwrite without --force; default --to ./Ui)
   export <dir>                copy the source checkout without build/tool/cache/result dirs (clean start for a new user)
-  milestone freeze <name> [--examples "Counter Workbench"] | verify <name> | list
-                              freeze = source snapshot + commands + hashes of the binaries built from it (milestones/<name>/);
-                              verify = rebuild the snapshot in the same path, compare hashes and test/smoke outcomes
 
   build [msbuild args]        dotnet build Gpx.slnx (Debug, -m:$GPX_MAXCPU)
   test [--group GROUP | --suite NAME] [runner args]
@@ -53,12 +50,8 @@ usage: ./gx <command> [args]
   replay <fixture>            DX11: run the tests that replay tests/fixtures/input/<fixture>.json (C's recorder, headless)
   record <fixture>            DX11: re-record that fixture through its owning test (--record-fixture) and print the diff
                               -> results/replay/<stamp>-<mode>-<fixture>/
-  bench [suite] [opts]        benchmarks (suites: size startup idle scroll datagrid surface devloop baseline all; opts --app X --runs N
-                              --variant wgpu|nowgpu --renderer metal|wgpu --variants; see docs/BENCHMARKS.md)
-                              -> results/bench/<suite>-<stamp>.json
   clean [--dry-run]           remove regenerable output only: artifacts/ and stray bin/ obj/ dirs in the project
                               (never results/, .tools/, .cache/; add --nuget-cache to also clear .cache/nuget*)
-  disk [name]                 record disk usage of the project (results/disk-<name>.txt, default a timestamp)
   dotnet <args>               the project-local dotnet (not locked)
 Env: GPX_AGENT (your agent letter, shown in lock logs), GPX_MAXCPU (default 4), GPX_TEST_TIMEOUT (seconds per suite, default 600).
 EOF
@@ -76,14 +69,11 @@ case "$cmd" in
   smoke)   "$L" "$S/smoke.sh" "$@" ;;
   replay)  "$L" "$S/replay.sh" replay "$@" ;;
   record)  "$L" "$S/replay.sh" record "$@" ;;
-  bench)   GPX_LOCK_NICE="${GPX_LOCK_NICE:-0}" "$L" "$S/bench.sh" "$@" ;;
   clean)   "$L" "$S/clean.sh" "$@" ;;
-  disk)    "$S/disk.sh" "$@" ;;
   bootstrap) "$S/bootstrap.sh" "$@" ;;
   doctor)  "$S/doctor.sh" "$@" ;;
   export)  "$S/export.sh" "$@" ;;
-  add)     "$S/add.sh" "$@" ;;                       # K6 (agent K's script): file copy only, unlocked, keeps your cwd
-  milestone) "$L" "$S/milestone.sh" "$@" ;;
+  add)     "$S/add.sh" "$@" ;;                       # file copy only, unlocked, keeps your cwd
   dotnet)  "$D" "$@" ;;
   help|-h|--help) usage ;;
   *)       echo "gx: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
