@@ -1,4 +1,6 @@
 // Key bindings (GPUI: KeyBinding, gpui/src/keymap/binding.rs).
+using System.Runtime.CompilerServices;
+
 namespace Gpx;
 
 /// <summary>How the typed keystrokes compare to a binding's sequence.</summary>
@@ -18,8 +20,9 @@ public enum KeySequenceMatch
 /// </summary>
 public sealed class KeyBinding
 {
+    readonly Keystroke[] _keystrokes;
     /// <summary>The keystrokes, one per step ("cmd-k cmd-s" has two).</summary>
-    public IReadOnlyList<Keystroke> Keystrokes { get; }
+    public IReadOnlyList<Keystroke> Keystrokes => _keystrokes;
     /// <summary>The action dispatched when the keystrokes match.</summary>
     public IAction Action { get; }
     /// <summary>The predicate source text, or null for a global binding.</summary>
@@ -44,7 +47,7 @@ public sealed class KeyBinding
         if (parts.Length == 0) throw Keystroke.InvalidSyntax(keystrokes, "empty keystroke sequence");
         var list = new Keystroke[parts.Length];
         for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i], secondaryIsPlatform);
-        Keystrokes = list;
+        _keystrokes = list;
         Action = action;
         Context = string.IsNullOrWhiteSpace(context) ? null : context;
         Predicate = Context is null ? null : KeyBindingContextPredicate.Parse(Context);
@@ -53,11 +56,16 @@ public sealed class KeyBinding
     /// <summary>Classifies the typed sequence without considering the binding's key context.</summary>
     public KeySequenceMatch Classify(IReadOnlyList<Keystroke> typed)
     {
-        if (typed.Count > Keystrokes.Count) return KeySequenceMatch.None;
-        for (int i = 0; i < typed.Count; i++)
-            if (!KeystrokeMatching.Matches(typed[i], Keystrokes[i])) return KeySequenceMatch.None;
-        return Keystrokes.Count > typed.Count ? KeySequenceMatch.Partial : KeySequenceMatch.Complete;
+        var strokes = _keystrokes;
+        int count = typed.Count;
+        if (count > strokes.Length) return KeySequenceMatch.None;
+        for (int i = 0; i < count; i++)
+            if (!KeystrokeMatching.Matches(typed[i], strokes[i])) return KeySequenceMatch.None;
+        return strokes.Length > count ? KeySequenceMatch.Partial : KeySequenceMatch.Complete;
     }
+
+    /// <summary>The key of the first keystroke, which <see cref="Keymap"/> indexes bindings by.</summary>
+    internal string? FirstKey => _keystrokes[0].Key;
 
     /// <summary>Compatibility adapter for <see cref="Classify"/>: null means no match, true means more input
     /// is needed, and false means a complete match. Prefer <see cref="Classify"/> in new code.</summary>
@@ -79,14 +87,12 @@ public static class KeystrokeMatching
     /// A typed keystroke matches a binding keystroke when key and modifiers are equal, or when the character the typed key
     /// produced equals the binding key with shift ignored (so "?" matches a shift-/ press whose KeyChar is "?").
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Matches(Keystroke typed, Keystroke target)
     {
-        if (typed.Modifiers == target.Modifiers && string.Equals(typed.Key, target.Key, StringComparison.Ordinal)) return true;
+        if (typed.Modifiers.Equals(target.Modifiers) && string.Equals(typed.Key, target.Key, StringComparison.Ordinal)) return true;
         if (typed.KeyChar is { Length: > 0 } ch && ch == target.Key && !target.Modifiers.Shift)
-        {
-            var m = typed.Modifiers with { Shift = false };
-            return m == target.Modifiers;
-        }
+            return (typed.Modifiers with { Shift = false }).Equals(target.Modifiers);
         return false;
     }
 

@@ -62,6 +62,16 @@ inspector/InputSnapshot reports per-node hover/active/focus/focus-visible, key c
 inspector2/FocusPath lists ids and key contexts root to focus; InputInterceptor consumes events (pick mode)
 key-listeners/key down/up: capture root-to-focus then bubble focus-to-root, only on the focus path; StopPropagation ends each phase
 key-listeners/modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers
+keymap index/NoAction and Unbind reach across the key and character buckets only as far as precedence and keystrokes allow
+keymap index/a binding with shift does not take the shifted character, and alt with the character still matches
+keymap index/a chord that stops matching replays its bound prefix, sends the unbound stroke to key listeners, then matches the rest
+keymap index/chords pend through the typed character, complete on the next stroke and yield to later bindings
+keymap index/empty input, input longer than any binding and a keystroke without a key give the full-scan answer
+keymap index/keystroke matching agrees with the key, character and shift rule for every modifier set
+keymap index/lookups see bindings added or cleared after an earlier lookup
+keymap index/modifier equality and hash follow the five flags and keep the record hash value
+keymap index/seeded random keymaps give the same bindings and pending state as a full scan
+keymap index/the typed key and the typed character merge by context depth, then by binding order
 keymap/binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar
 keymap/context/parse identifiers and pairs
 keymap/parse/keystrokes: aliases, canonical modifier order, named keys and the '-' key round-trip; secondary- is cmd on macOS and ctrl on Windows/Linux, in Keystroke.Parse and KeyBinding (GPUI keystroke.rs)

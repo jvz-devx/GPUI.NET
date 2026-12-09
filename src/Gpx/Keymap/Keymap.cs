@@ -15,6 +15,7 @@ public sealed record NoAction : IAction;
 public sealed class Keymap
 {
     readonly List<KeyBinding> _bindings = [];
+    FirstKeyIndex? _index;
     /// <summary>Incremented on every change (caches compare it).</summary>
     public int Version { get; private set; }
     /// <summary>Every binding, oldest first (insertion order).</summary>
@@ -31,30 +32,43 @@ public sealed class Keymap
     /// whether a longer binding could still match (pending).</summary>
     public (List<KeyBinding> Bindings, bool Pending) BindingsForInput(IReadOnlyList<Keystroke> input, IReadOnlyList<KeyContext> contexts)
     {
-        var matched = new List<(int Depth, int Index, KeyBinding Binding)>();
-        var pending = new List<(int Index, KeyBinding Binding)>();
-        for (int i = _bindings.Count - 1; i >= 0; i--)
+        List<(int Depth, int Index, KeyBinding Binding)>? matched = null;
+        List<(int Index, KeyBinding Binding)>? pending = null;
+        if (input.Count > 0 && input[0] is { Key: { } typedKey } typed)
         {
-            var b = _bindings[i];
-            var match = b.Classify(input);
-            if (match == KeySequenceMatch.None) continue;
-            int? depth = b.Predicate is null ? contexts.Count : b.Predicate.DepthOf(contexts);
-            if (depth is null) continue;
-            if (match == KeySequenceMatch.Complete) matched.Add((depth.Value, i, b));
-            else pending.Add((i, b));
+            // Only bindings whose first keystroke has the typed key, or the typed character (the shift rule in KeystrokeMatching), can
+            // match. Visit both buckets newest first, as the full scan does.
+            var buckets = Index().Buckets;
+            buckets.TryGetValue(typedKey, out var byKey);
+            int[]? byChar = null;
+            if (typed.KeyChar is { Length: > 0 } ch && ch != typedKey) buckets.TryGetValue(ch, out byChar);
+            int k = (byKey?.Length ?? 0) - 1, c = (byChar?.Length ?? 0) - 1;
+            while (k >= 0 || c >= 0)
+            {
+                int i = c < 0 || (k >= 0 && byKey![k] > byChar![c]) ? byKey![k--] : byChar![c--];
+                Collect(i, input, contexts, ref matched, ref pending);
+            }
         }
-        matched.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : b.Index.CompareTo(a.Index));
+        else
+        {
+            for (int i = _bindings.Count - 1; i >= 0; i--) Collect(i, input, contexts, ref matched, ref pending);
+        }
         var result = new List<KeyBinding>();
         int? firstIndex = null;
-        List<KeyBinding>? unbinds = null;
-        foreach (var (_, ix, b) in matched)
+        if (matched is not null)
         {
-            if (b.Action is NoAction) break; // disables everything of lower precedence
-            if (b.Action is Unbind) { (unbinds ??= []).Add(b); continue; } // disables lower ones that dispatch the named action
-            if (unbinds is not null && unbinds.Exists(u => u.Unbinds(b))) continue;
-            result.Add(b);
-            firstIndex ??= ix;
+            matched.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : b.Index.CompareTo(a.Index));
+            List<KeyBinding>? unbinds = null;
+            foreach (var (_, ix, b) in matched)
+            {
+                if (b.Action is NoAction) break; // disables everything of lower precedence
+                if (b.Action is Unbind) { (unbinds ??= []).Add(b); continue; } // disables lower ones that dispatch the named action
+                if (unbinds is not null && AnyUnbinds(unbinds, b)) continue;
+                result.Add(b);
+                firstIndex ??= ix;
+            }
         }
+        if (pending is null) return (result, false);
         // Pending multi-stroke bindings in the order they were added: a later NoAction/Unbind for the same keystrokes cancels the
         // pending state of earlier ones (GPUI: resolve_bindings_for_input).
         HashSet<string>? pendingKeys = null;
@@ -67,6 +81,51 @@ public sealed class Keymap
             (pendingKeys ??= new(StringComparer.Ordinal)).Add(key);
         }
         return (result, pendingKeys is { Count: > 0 });
+    }
+
+    void Collect(int i, IReadOnlyList<Keystroke> input, IReadOnlyList<KeyContext> contexts,
+        ref List<(int Depth, int Index, KeyBinding Binding)>? matched, ref List<(int Index, KeyBinding Binding)>? pending)
+    {
+        var b = _bindings[i];
+        var match = b.Classify(input);
+        if (match == KeySequenceMatch.None) return;
+        int? depth = b.Predicate is null ? contexts.Count : b.Predicate.DepthOf(contexts);
+        if (depth is null) return;
+        if (match == KeySequenceMatch.Complete) (matched ??= []).Add((depth.Value, i, b));
+        else (pending ??= []).Add((i, b));
+    }
+
+    static bool AnyUnbinds(List<KeyBinding> unbinds, KeyBinding binding)
+    {
+        foreach (var u in unbinds) if (u.Unbinds(binding)) return true;
+        return false;
+    }
+
+    // Binding indexes by the key of their first keystroke, each bucket ascending. Rebuilt on first use after the keymap changes.
+    sealed class FirstKeyIndex(int version, int count, Dictionary<string, int[]> buckets)
+    {
+        public readonly int Version = version;
+        public readonly int Count = count;
+        public readonly Dictionary<string, int[]> Buckets = buckets;
+    }
+
+    FirstKeyIndex Index()
+    {
+        var index = _index;
+        if (index is not null && index.Version == Version && index.Count == _bindings.Count) return index;
+        var lists = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (int i = 0; i < _bindings.Count; i++)
+        {
+            // A binding whose first key is null matches only typed input without a key, which takes the full scan.
+            if (_bindings[i].FirstKey is not { } key) continue;
+            if (!lists.TryGetValue(key, out var bucket)) lists.Add(key, bucket = []);
+            bucket.Add(i);
+        }
+        var buckets = new Dictionary<string, int[]>(lists.Count, StringComparer.Ordinal);
+        foreach (var (key, bucket) in lists) buckets.Add(key, bucket.ToArray());
+        index = new FirstKeyIndex(Version, _bindings.Count, buckets);
+        _index = index;
+        return index;
     }
 
     /// <summary>Bindings whose action equals <paramref name="action"/>, oldest first (the last one has the highest precedence). A binding is

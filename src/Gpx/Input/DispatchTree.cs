@@ -204,8 +204,10 @@ internal sealed class DispatchTree
     /// <summary>Node ids from the root to target (inclusive).</summary>
     public List<int> DispatchPath(int target)
     {
-        var path = new List<int>();
-        if (_nodes.Count == 0) return path;
+        if (_nodes.Count == 0) return [];
+        int depth = 0;
+        for (int n = target; n >= 0; n = _nodes[n].Parent) depth++;
+        var path = new List<int>(depth);
         for (int n = target; n >= 0; n = _nodes[n].Parent) path.Add(n);
         path.Reverse();
         return path;
@@ -213,7 +215,9 @@ internal sealed class DispatchTree
 
     public List<KeyContext> ContextStack(List<int> path)
     {
-        var list = new List<KeyContext>();
+        int count = 0;
+        foreach (var n in path) if (_nodes[n].Context is not null) count++;
+        var list = new List<KeyContext>(count);
         foreach (var n in path) if (_nodes[n].Context is { } c) list.Add(c);
         return list;
     }

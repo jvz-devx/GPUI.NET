@@ -834,19 +834,19 @@ public sealed partial class Window
         var pending = _pending;
         _pending = null;
         if (pending is not null && pending.Focus != _focus?.Id) pending = null;
-        var input = pending?.Keystrokes ?? [];
+        var input = pending?.Keystrokes;
         var result = MatchKeys(input, keystroke, path);
 
-        if (result.Replay.Count > 0)
+        if (result.Replay is { Count: > 0 } replay)
         {
-            ReplayKeys(result.Replay, cx);
+            ReplayKeys(replay, cx);
             if (IsClosed) return;
             cx.PropagateEvent = true;
         }
 
-        if (result.Pending.Count > 0)
+        if (result.Pending is { Count: > 0 } pendingInput)
         {
-            _pending = new PendingKeystrokes { Keystrokes = result.Pending, Focus = _focus?.Id };
+            _pending = new PendingKeystrokes { Keystrokes = pendingInput, Focus = _focus?.Id };
             int gen = ++_pendingGeneration;
             cx.Platform.Dispatcher.DispatchAfter(PendingInputTimeout, () => { if (gen == _pendingGeneration) FlushPendingInput(_core.Root); });
             cx.PropagateEvent = false;
@@ -854,14 +854,15 @@ public sealed partial class Window
         }
         _pendingGeneration++;
 
-        foreach (var b in result.Bindings)
-        {
-            if (DispatchActionOnNode(node, b.Action, cx)) return;
-            ReportUnhandledAction(b.Action);
-            if (!cx.PropagateEvent) return;
-        }
-        if (result.Bindings.Count == 0 && result.Replay.Count == 0 && input.Count == 0)
-            ReportUnmatchedKeystroke(keystroke, tree.ContextStack(path));
+        if (result.Bindings is { } bindings)
+            foreach (var b in bindings)
+            {
+                if (DispatchActionOnNode(node, b.Action, cx)) return;
+                ReportUnhandledAction(b.Action);
+                if (!cx.PropagateEvent) return;
+            }
+        if (result.Bindings is not { Count: > 0 } && result.Replay is not { Count: > 0 } && input is not { Count: > 0 })
+            ReportUnmatchedKeystroke(keystroke);
         FinishKeyDispatch(e, path, cx);
         if (!IsClosed && cx.PropagateEvent && e is KeyDownEvent kdown) TabFallback(kdown.Keystroke, cx);
     }
@@ -874,18 +875,21 @@ public sealed partial class Window
         cx.PropagateEvent = false;
     }
 
+    // A null part is empty.
     sealed class MatchResult
     {
-        public List<Keystroke> Pending = [];
-        public List<KeyBinding> Bindings = [];
-        public List<(Keystroke Keystroke, List<KeyBinding> Bindings)> Replay = [];
+        public List<Keystroke>? Pending;
+        public List<KeyBinding>? Bindings;
+        public List<(Keystroke Keystroke, List<KeyBinding> Bindings)>? Replay;
     }
 
     // Behavior mirrors gpui/src/key_dispatch.rs dispatch_key/replay_prefix: when a pending prefix stops matching,
     // the longest prefix that is itself bound is replayed and the rest is re-matched.
-    MatchResult MatchKeys(List<Keystroke> pendingInput, Keystroke keystroke, List<int> path)
+    MatchResult MatchKeys(List<Keystroke>? pendingInput, Keystroke keystroke, List<int> path)
     {
-        var input = new List<Keystroke>(pendingInput) { keystroke };
+        var input = new List<Keystroke>((pendingInput?.Count ?? 0) + 1);
+        if (pendingInput is not null) input.AddRange(pendingInput);
+        input.Add(keystroke);
         var contexts = _renderedInput.Dispatch.ContextStack(path);
         var (bindings, isPending) = _core.Root.Keymap.BindingsForInput(input, contexts);
         if (isPending) return new MatchResult { Pending = input };
@@ -894,7 +898,7 @@ public sealed partial class Window
         input.RemoveAt(input.Count - 1);
         var (suffix, replay) = ReplayPrefix(input, contexts);
         var r = MatchKeys(suffix, keystroke, path);
-        replay.AddRange(r.Replay);
+        if (r.Replay is not null) replay.AddRange(r.Replay);
         r.Replay = replay;
         return r;
     }
@@ -1034,7 +1038,7 @@ public sealed partial class Window
                        $"Handle it with .OnAction<{name}>(...) on the focused element or one of its ancestors, or app-wide with cx.OnAction<{name}>(...).");
     }
 
-    void ReportUnmatchedKeystroke(Keystroke k, List<KeyContext> contexts)
+    void ReportUnmatchedKeystroke(Keystroke k)
     {
         if (!DebugInput) return;
         var candidates = _core.Root.Keymap.Bindings.Where(b => b.Classify([k]) != KeySequenceMatch.None && b.Action is not (NoAction or Unbind)).Take(4).ToList();

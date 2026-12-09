@@ -1,5 +1,6 @@
 // Platform input events (GPUI: PlatformInput). Platforms produce events for the core dispatch tree.
 // Positions are logical pixels in window content coordinates (top-left origin).
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Gpx;
@@ -13,6 +14,24 @@ public readonly record struct Modifiers(bool Control = false, bool Alt = false, 
     public bool Any => Control || Alt || Shift || Platform || Function;
     /// <summary>Only the platform key (Cmd on macOS).</summary>
     public static Modifiers Command => new(Platform: true);
+
+    // Written out so key matching inlines it: the generated member compares each flag through EqualityComparer<bool>.
+    /// <inheritdoc/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool Equals(Modifiers other) =>
+        Control == other.Control && Alt == other.Alt && Shift == other.Shift && Platform == other.Platform && Function == other.Function;
+
+    // Same value as the generated record hash.
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        const int Factor = -1521134295;
+        unchecked
+        {
+            return (((Control.GetHashCode() * Factor + Alt.GetHashCode()) * Factor + Shift.GetHashCode()) * Factor + Platform.GetHashCode()) * Factor
+                + Function.GetHashCode();
+        }
+    }
 }
 
 /// <summary>A mouse button.</summary>
