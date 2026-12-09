@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless performance benchmark harness. One console app, public Gpx API only, so the same source builds against the
+       base commit and every later tree: run it as JIT (dotnet build) and as Native AOT (dotnet publish -r linux-x64) and compare
+       two builds with bench/run-headless-bench.sh. Usage and scenario list: README.md next to this file.
+       The assembly name is deliberately not on any InternalsVisibleTo list in src/, so the compiler keeps it on public API.
+       No RuntimeIdentifier here: the JIT build uses the host, the AOT publish passes -r. To build against another checkout pass
+       -p:GpxRoot=<tree>/ -p:ArtifactsPath=<out> (run-headless-bench.sh build does this). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Gpx.HeadlessBench</RootNamespace>
+    <AssemblyName>Gpx.HeadlessBench</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Same collector for JIT and AOT, and no background GC thread moving work off the measured thread. -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- A Native AOT executable never loads the referenced projects' XML docs or PDBs: keep them out of the publish folder. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(GpxRoot)src/Gpx/Gpx.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Components/Gpx.Components.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="$(GpxRoot)src/Gpx.DevTools/Gpx.DevTools.csproj" />
+  </ItemGroup>
+</Project>
