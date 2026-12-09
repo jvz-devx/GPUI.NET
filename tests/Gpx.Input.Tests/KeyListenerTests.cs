@@ -43,18 +43,6 @@ static class KeyListenerTests
                 "StopPropagation in the root's capture listener stops the rest of key down: " + string.Join(",", log));
         });
 
-        t.Test("keystroke Parse/ToString (GPUI parse/unparse): aliases, canonical modifier order, named keys and the '-' key round-trip", () =>
-        {
-            var k = Keystroke.Parse("cmd-shift-z");
-            Assert.True(k.Modifiers.Platform && k.Modifiers.Shift && !k.Modifiers.Control && k.Key == "z", "cmd-shift-z");
-            Assert.Equal("shift-cmd-z", k.ToString(), "canonical order ctrl, alt, shift, cmd, fn");
-            Assert.Equal(Keystroke.Parse("super-option-control-left"), Keystroke.Parse("ctrl-alt-cmd-left"), "aliases super/option/control");
-            Assert.Equal("-", Keystroke.Parse("ctrl--").Key, "the minus key");
-            foreach (var s in new[] { "enter", "ctrl-a", "alt-left", "shift-tab", "ctrl-alt-shift-cmd-fn-f12", "cmd--", "pageup", "space" })
-                Assert.Equal(s, Keystroke.Parse(s).ToString(), "round trip " + s);
-            Assert.Null(Keystroke.Parse("ctrl-a").KeyChar, "parsed keystrokes carry no KeyChar (bindings match on Key)");
-        });
-
         t.Test("modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers", () =>
         {
             var seen = new List<string>();

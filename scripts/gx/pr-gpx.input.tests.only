@@ -61,16 +61,11 @@ grid/selection-stable-on-refresh/selection follows row identity through sort, de
 inspector/InputSnapshot reports per-node hover/active/focus/focus-visible, key context and listeners
 inspector2/FocusPath lists ids and key contexts root to focus; InputInterceptor consumes events (pick mode)
 key-listeners/key down/up: capture root-to-focus then bubble focus-to-root, only on the focus path; StopPropagation ends each phase
-key-listeners/keystroke Parse/ToString (GPUI parse/unparse): aliases, canonical modifier order, named keys and the '-' key round-trip
 key-listeners/modifiers changed reaches OnModifiersChanged listeners on the focus path with the new modifiers
-keymap/binding/classify typed strokes
-keymap/binding/match prefix and complete
-keymap/binding/shifted char matches via KeyChar
+keymap/binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar
 keymap/context/parse identifiers and pairs
-keymap/parse/secondary- is cmd on macOS and ctrl on Windows/Linux (GPUI keystroke.rs)
-keymap/predicate/depth_of picks deepest matching level
-keymap/predicate/descendant >
-keymap/predicate/identifier, ==, !=, !, &&, ||
+keymap/parse/keystrokes: aliases, canonical modifier order, named keys and the '-' key round-trip; secondary- is cmd on macOS and ctrl on Windows/Linux, in Keystroke.Parse and KeyBinding (GPUI keystroke.rs)
+keymap/predicate/identifier, ==, !=, !, &&, ||, descendant >; DepthOf picks the deepest matching level
 keymap/predicate/precedence and errors
 keymap/registry+json/keymap file with args, null and errors
 keymap/resolve/NoAction disables lower precedence
@@ -84,16 +79,15 @@ mouse/active/pressed style while mouse is down
 mouse/click/down and up on different hitboxes is not a click
 mouse/click/overlapping hitboxes all get the click (GPUI), Occlude makes the top one win; ClickCount
 mouse/cursor/per-hitbox cursor style reaches the platform
-mouse/errors/OnClick without Id says how to fix it
+mouse/errors/OnClick and Active without Id name the feature and the fix
 mouse/hover/style applies while hovered and Occlude blocks what is below
+mouse/hover/style paints without an Id
 mouse/listeners/capture root-first then bubble leaf-first; stop propagation
 parity/B-C deferred/popover key context chains to its opener; its actions bubble to the opener
 parity/S-C group-hover/group hover text color reaches child text
 parity/S-C hover/text color from a hover refinement reaches child text in the frame after the move
 platform-keys/windows+linux/ctrl bindings select all, copy, paste, undo and move by words
-recorder/cross-app DispatchKeystroke rejects foreign App before dispatch
-recorder/cross-app HandleInput rejects its foreign explicit App
-recorder/cross-app SetFocusHandle rejects a foreign handle during paint
+recorder/cross-app SetFocusHandle, HandleInput and DispatchKeystroke reject a foreign handle or App
 recorder/focus/Window.Blur outside input is a blur event and replays; focus changes caused by recorded input are not recorded
 recorder/focus/a focus change outside input is a focus event; replay restores focus without a click
 recorder/focus/a focus event whose element is missing in the replayed window fails loudly
@@ -108,8 +102,7 @@ replay/fixture/dialog-focus-restore.json replays to the recorded final focus (./
 replay/invalid replay candidate leaves the existing fixture untouched
 replay/record/dialog session records ids, virtual time, actions, resize; replay gives the same state and focus
 replay/redaction/typed text is stored as lengths unless IncludeText; replay types placeholders
-scroll-axis/gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture
-scroll-axis/gesture/without RestrictScrollToAxis each delta goes to its larger axis (control)
+scroll-axis/gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture; unrestricted, each delta goes to its larger axis
 scroll-axis/wheel/a vertical wheel scrolls a horizontal-only row unless the row restricts scrolling to the axis; then the outer list scrolls
 scroll/wheel/inner container consumes delta, outer gets it once inner is at its limit
 scroll/wheel/scrolls overflow container, clamps at both ends
@@ -117,18 +110,13 @@ scroll2/line deltas use the line height; precise deltas are pixels; horizontal c
 scroll2/scrollbar thumb is painted for a scrollable container and hidden with ScrollbarHidden
 scroll3/items/ScrollToItem scrolls the minimum distance; TopItem/BottomItem; ScrollToBottomAfterLayout
 scroll3/phases/started, moved and ended (momentum) scroll events all apply their deltas
-secure-text/core/AriaSecure exports IsSecure and the grapheme length, never the value
-secure-text/core/AriaSecure(false) and an empty secure value: no flag / length 0
+secure-text/core/AriaSecure exports IsSecure and the grapheme length, never the value; AriaSecure(false) exports the value; an empty secure value has length 0
 secure-text/textinput/IME composition still works; the input method reads back only its own marked text
-secure-text/textinput/click maps bullet positions back to grapheme offsets
 secure-text/textinput/copy and cut never reach the clipboard; paste still works
-secure-text/textinput/display is one mask per grapheme: caret and IME geometry follow the bullets
-secure-text/textinput/non-secure fields are unchanged (value exported, copy works)
-secure-text/textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters
+secure-text/textinput/display is one mask per grapheme: IME geometry follows the bullets and clicks map back to grapheme offsets
+secure-text/textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters and exports the value again
 secure-text/textinput/typed text reaches the app but the node shows only length and placeholder
 secure-text/textinput/word movement and word deletion jump to the ends; double click selects everything
-style identity/Active without Id names the feature and remedy
-style identity/hover paint without Id
 surface/focus/a focused surface receives keys and actions; Tab reaches it; occluding overlay blocks its pointer events
 surface/hit-test/pointer events arrive in surface-local device px; drags keep delivering outside; scroll in device px
 text-edit-ranges/clamped composition keeps mark and caret in bounds
@@ -141,10 +129,8 @@ textinput/scroll/long text scrolls horizontally to keep the caret visible
 textinput/selection/shift-arrows, cmd-a and typing over the selection; undo/redo
 textinput/submit/enter emits TextInputSubmitted and OnSubmit; placeholder shows when empty
 textinput/typing/keystrokes and SimulateInput insert at the caret; events fire
-textmodel/backspace/combining mark deletes whole cluster
-textmodel/backspace/emoji ZWJ family is one grapheme
 textmodel/cut/word delete/delete to start
-textmodel/delete forward/flag and surrogate pairs
+textmodel/graphemes/backspace, delete forward and arrows treat a combining mark, a ZWJ family and a flag as one cluster
 textmodel/ime/marked text replace, update and commit
 textmodel/insert/replace selection and undo coalescing
 textmodel/selection/shift extends, plain arrow collapses

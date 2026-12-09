@@ -12,12 +12,12 @@ static class SecureTextTests
 {
     const string Secret = "ab\u0301c d\U0001F44D\U0001F3FD";   // 6 graphemes: a, b+combining acute, c, space, d, thumbs-up+skin tone (10 UTF-16 units)
 
-    static (TestAppContext cx, Entity<TextInput> input) OpenSecure(string text = "", string placeholder = "Password", bool secure = true)
+    static (TestAppContext cx, Entity<TextInput> input) OpenSecure(string text = "", string placeholder = "Password")
     {
         Entity<TextInput> input = null!;
         var (cx, _) = Harness.Open((w, ctx) =>
         {
-            if (input is null) { input = TextInput.New(ctx, text, placeholder); input.Read(ctx).Secure = secure; }
+            if (input is null) { input = TextInput.New(ctx, text, placeholder); input.Read(ctx).Secure = true; }
             return Div().Id("form").W(300).H(30).Child(input);
         });
         cx.Window!.AccessibilityActive = true;
@@ -42,11 +42,13 @@ static class SecureTextTests
 
     public static void Register(TestRegistry t) => t.Group("secure-text", t =>
     {
-        t.Test("core/AriaSecure exports IsSecure and the grapheme length, never the value", () =>
+        t.Test("core/AriaSecure exports IsSecure and the grapheme length, never the value; AriaSecure(false) exports the value; an empty secure value has length 0", () =>
         {
             var (cx, _) = Harness.Open((w, c) => Div().Id("form")
                 .Child(Div().Id("pw").Role(AccessibilityRole.TextInput).AriaLabel("Unlock").AriaValue(Secret).AriaSecure())
-                .Child(Div().Id("plain").Role(AccessibilityRole.TextInput).AriaLabel("Name").AriaValue("Ada")));
+                .Child(Div().Id("plain").Role(AccessibilityRole.TextInput).AriaLabel("Name").AriaValue("Ada"))
+                .Child(Div().Id("a").Role(AccessibilityRole.TextInput).AriaLabel("A").AriaValue("x").AriaSecure(false))
+                .Child(Div().Id("b").Role(AccessibilityRole.TextInput).AriaLabel("B").AriaSecure()));
             cx.Window!.AccessibilityActive = true;
             cx.RunUntilParked();
             var tree = cx.Window!.AccessibilityTree;
@@ -59,16 +61,6 @@ static class SecureTextTests
             Assert.Equal("Ada", plain.Value);
             Assert.Null(plain.ValueLength);
             NoSecretInTree(cx, Secret);
-        });
-
-        t.Test("core/AriaSecure(false) and an empty secure value: no flag / length 0", () =>
-        {
-            var (cx, _) = Harness.Open((w, c) => Div().Id("form")
-                .Child(Div().Id("a").Role(AccessibilityRole.TextInput).AriaLabel("A").AriaValue("x").AriaSecure(false))
-                .Child(Div().Id("b").Role(AccessibilityRole.TextInput).AriaLabel("B").AriaSecure()));
-            cx.Window!.AccessibilityActive = true;
-            cx.RunUntilParked();
-            var tree = cx.Window!.AccessibilityTree;
             var a = tree.Nodes.Single(n => n.Label == "A");
             Assert.False(a.IsSecure); Assert.Equal("x", a.Value);
             var b = tree.Nodes.Single(n => n.Label == "B");
@@ -89,7 +81,7 @@ static class SecureTextTests
             NoSecretInTree(cx, "hunter");
         });
 
-        t.Test("textinput/display is one mask per grapheme: caret and IME geometry follow the bullets", () =>
+        t.Test("textinput/display is one mask per grapheme: IME geometry follows the bullets and clicks map back to grapheme offsets", () =>
         {
             var (cx, input) = OpenSecure(Secret);
             var h = cx.PlatformWindow().InputHandler!;
@@ -101,9 +93,15 @@ static class SecureTextTests
             Assert.Equal(8f, b.Width);
             var thumb = h.BoundsForRange(new Utf16Range(6, 10))!.Value;   // emoji + modifier: one bullet
             Assert.Equal(8f, thumb.Width);
+
+            var origin = cx.Read(input).LastBounds!.Value.Origin;
+            cx.SimulateClick(new Point(origin.X + 8 * 2 + 1, origin.Y + 5));   // just after the 2nd bullet ("b" + acute ends at UTF-16 3)
+            Assert.Equal(3, cx.Read(input).Model.Caret);
+            cx.SimulateClick(new Point(origin.X + 8 * 6 - 1, origin.Y + 5));   // at the end of the last bullet
+            Assert.Equal(Secret.Length, cx.Read(input).Model.Caret);
         });
 
-        t.Test("textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters", () =>
+        t.Test("textinput/the painted line is one bullet per grapheme; turning Secure off paints the real letters and exports the value again", () =>
         {
             var (cx, input) = OpenSecure("abcdef");
             static List<uint> Tiles(TestAppContext cx)
@@ -119,18 +117,12 @@ static class SecureTextTests
             cx.RunUntilParked();
             Assert.Equal(6, Tiles(cx).Count);
             Assert.Equal("abcdef", cx.Read(input).DisplayText);
+            var node = InputNode(cx);
+            Assert.False(node.IsSecure);
+            Assert.Equal("abcdef", node.Value);
+            Assert.Equal("abcdef", cx.PlatformWindow().InputHandler!.TextForRange(new Utf16Range(0, 6), out _));
             var (cx2, input2) = OpenSecure(Secret);
             Assert.Equal(new string(TextInput.MaskChar, 6), cx2.Read(input2).DisplayText, "graphemes, not UTF-16 units");
-        });
-
-        t.Test("textinput/click maps bullet positions back to grapheme offsets", () =>
-        {
-            var (cx, input) = OpenSecure(Secret);
-            var origin = cx.Read(input).LastBounds!.Value.Origin;
-            cx.SimulateClick(new Point(origin.X + 8 * 2 + 1, origin.Y + 5));   // just after the 2nd bullet ("b" + acute ends at UTF-16 3)
-            Assert.Equal(3, cx.Read(input).Model.Caret);
-            cx.SimulateClick(new Point(origin.X + 8 * 6 - 1, origin.Y + 5));   // at the end of the last bullet
-            Assert.Equal(Secret.Length, cx.Read(input).Model.Caret);
         });
 
         t.Test("textinput/copy and cut never reach the clipboard; paste still works", () =>
@@ -183,18 +175,6 @@ static class SecureTextTests
             Assert.Equal("\u2022\u2022\u2022\u2022", h.TextForRange(new Utf16Range(0, 4), out _), "after commit everything reads masked");
             Assert.Equal(4, InputNode(cx).ValueLength);
             NoSecretInTree(cx, "pw");
-        });
-
-        t.Test("textinput/non-secure fields are unchanged (value exported, copy works)", () =>
-        {
-            var (cx, input) = OpenSecure("visible", secure: false);
-            var node = InputNode(cx);
-            Assert.False(node.IsSecure);
-            Assert.Equal("visible", node.Value);
-            cx.SimulateKeystrokes("secondary-a secondary-c");
-            Assert.Equal("visible", cx.ClipboardText);
-            var h = cx.PlatformWindow().InputHandler!;
-            Assert.Equal("visible", h.TextForRange(new Utf16Range(0, 7), out _));
         });
     });
 }

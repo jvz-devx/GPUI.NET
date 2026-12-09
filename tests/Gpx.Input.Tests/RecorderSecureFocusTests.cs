@@ -137,24 +137,25 @@ static class RecorderSecureFocusTests
             Assert.True(json.Contains("\"secure\": true", StringComparison.Ordinal), json);
         });
 
-        t.Test("cross-app SetFocusHandle rejects a foreign handle during paint", () =>
+        t.Test("cross-app SetFocusHandle, HandleInput and DispatchKeystroke reject a foreign handle or App", () =>
         {
             using var foreign = TestAppContext.New();
-            var handle = foreign.New<FocusHandle>(ctx => ctx.FocusHandle().TabStop(true)).Read(foreign.App);
-            bool register = false;
-            var (owner, _) = Harness.Open((_, _) => Canvas((_, _, _) => false, (_, _, window, app) =>
-            {
-                if (register) window.SetFocusHandle(handle, app);
-            }).SizeFull());
-            using var lifetime = owner;
-            register = true;
-            Assert.Throws<InvalidOperationException>(() => owner.Draw());
-            Assert.False(owner.Window!.TabOrder.Contains(handle));
-        });
 
-        t.Test("cross-app HandleInput rejects its foreign explicit App", () =>
-        {
-            using var foreign = TestAppContext.New();
+            // SetFocusHandle during paint with another app's handle.
+            var foreignHandle = foreign.New<FocusHandle>(ctx => ctx.FocusHandle().TabStop(true)).Read(foreign.App);
+            bool register = false;
+            var (painter, _) = Harness.Open((_, _) => Canvas((_, _, _) => false, (_, _, painting, app) =>
+            {
+                if (register) painting.SetFocusHandle(foreignHandle, app);
+            }).SizeFull());
+            using (painter)
+            {
+                register = true;
+                Assert.Throws<InvalidOperationException>(() => painter.Draw());
+                Assert.False(painter.Window!.TabOrder.Contains(foreignHandle));
+            }
+
+            // HandleInput with an explicit foreign App, and DispatchKeystroke with one.
             var pin = new PinHandler();
             FocusHandle? handle = null;
             var (owner, _) = Harness.Open((_, ctx) => Div().TrackFocus(handle ??= ctx.FocusHandle()).SizeFull());
@@ -164,14 +165,7 @@ static class RecorderSecureFocusTests
             owner.RunUntilParked();
             Assert.True(handle.IsFocused(window));
             Assert.Throws<InvalidOperationException>(() => window.HandleInput(handle, pin, foreign.App));
-        });
-
-        t.Test("cross-app DispatchKeystroke rejects foreign App before dispatch", () =>
-        {
-            using var foreign = TestAppContext.New();
-            var (owner, _) = Harness.Open((_, _) => Div());
-            using var lifetime = owner;
-            Assert.Throws<InvalidOperationException>(() => owner.Window!.DispatchKeystroke(Keystroke.Parse("x"), foreign.App));
+            Assert.Throws<InvalidOperationException>(() => window.DispatchKeystroke(Keystroke.Parse("x"), foreign.App));
         });
 
         t.Test("secure/a plain field reports IsSecure = false and records verbatim with IncludeText", () =>

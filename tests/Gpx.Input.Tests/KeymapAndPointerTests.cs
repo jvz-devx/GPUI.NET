@@ -155,7 +155,7 @@ static class KeymapAndPointerTests
             Assert.Near(0, row.Offset.X, 0.01f, "restricted: the row ignores the vertical wheel");
             Assert.True(outer.Offset.Y < 0, $"the outer vertical list gets it, y={outer.Offset.Y}");
         });
-        t.Test("gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture", () =>
+        t.Test("gesture/a trackpad gesture keeps its starting axis, unlocks on a clear turn; Ended or a 28 ms pause starts a new gesture; unrestricted, each delta goes to its larger axis", () =>
         {
             var (cx, h) = ScrollBox(true);
             Gesture(cx, 0, -10, TouchPhase.Started);
@@ -174,13 +174,12 @@ static class KeymapAndPointerTests
             cx.AdvanceClock(TimeSpan.FromMilliseconds(50));
             Gesture(cx, -3, -5, TouchPhase.Moved);
             Assert.Equal(new Point(-29, -24), h.Offset, "after a 50 ms pause a new gesture starts: vertical");
-        });
-        t.Test("gesture/without RestrictScrollToAxis each delta goes to its larger axis (control)", () =>
-        {
-            var (cx, h) = ScrollBox(false);
-            Gesture(cx, 0, -10, TouchPhase.Started);
-            Gesture(cx, -6, -5, TouchPhase.Moved);
-            Assert.Equal(new Point(-6, -10), h.Offset);
+
+            // Control: the same first two deltas without RestrictScrollToAxis.
+            var (plainCx, plain) = ScrollBox(false);
+            Gesture(plainCx, 0, -10, TouchPhase.Started);
+            Gesture(plainCx, -6, -5, TouchPhase.Moved);
+            Assert.Equal(new Point(-6, -10), plain.Offset, "unrestricted: each delta goes to its larger axis");
         });
     }
 

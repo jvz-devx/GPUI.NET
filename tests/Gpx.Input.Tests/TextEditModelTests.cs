@@ -21,28 +21,24 @@ static class TextEditModelTests
             Assert.True(m.Undo()); Assert.Equal("", m.Text, "typing 'h','i' coalesced into one step");
             Assert.True(m.Redo()); Assert.Equal("hi", m.Text);
         });
-        t.Test("backspace/combining mark deletes whole cluster", () =>
+        t.Test("graphemes/backspace, delete forward and arrows treat a combining mark, a ZWJ family and a flag as one cluster", () =>
         {
             var m = M("cafe\u0301!"); // e + combining acute
             m.MoveLeft(false);         // before '!'
             Assert.Equal(5, m.Caret);
             m.Backspace();
             Assert.Equal("caf!", m.Text);
-        });
-        t.Test("backspace/emoji ZWJ family is one grapheme", () =>
-        {
+
             var fam = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
-            var m = M("a" + fam);
+            m = M("a" + fam);
             Assert.Equal(1 + fam.Length, m.Caret);
             m.MoveLeft(false);
             Assert.Equal(1, m.Caret, "left arrow skips the whole ZWJ sequence");
             m.MoveRight(false);
             m.Backspace();
             Assert.Equal("a", m.Text);
-        });
-        t.Test("delete forward/flag and surrogate pairs", () =>
-        {
-            var m = M("\U0001F1F3\U0001F1F1x"); // NL flag (2 regional indicators = 4 UTF-16 units)
+
+            m = M("\U0001F1F3\U0001F1F1x"); // NL flag (2 regional indicators = 4 UTF-16 units)
             m.MoveHome(false);
             m.DeleteForward();
             Assert.Equal("x", m.Text);

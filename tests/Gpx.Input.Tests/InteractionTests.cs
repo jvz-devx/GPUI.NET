@@ -91,6 +91,18 @@ static class InteractionTests
             Assert.Equal<bool?>(false, hovered);
             Assert.False(HasQuad(cx, red), "occluded: no hover color");
         });
+        t.Test("hover/style paints without an Id", () =>
+        {
+            var color = Rgba.FromRgb(0x00ff00);
+            var (context, _) = Harness.Open((_, _) => Div().W(40).H(40).Hover(style => style.Bg(color)));
+            using (context)
+            {
+                context.SimulateMouseMove(new Point(80, 80));
+                context.SimulateMouseMove(new Point(10, 10));
+                context.Draw();
+                Assert.True(HasQuad(context, color));
+            }
+        });
         t.Test("active/pressed style while mouse is down", () =>
         {
             var green = Rgba.FromRgb(0x00ff00);
@@ -112,11 +124,14 @@ static class InteractionTests
             cx.SimulateMouseMove(new Point(300, 200));
             Assert.Equal(CursorStyle.Arrow, cx.Platform.CursorStyle);
         });
-        t.Test("errors/OnClick without Id says how to fix it", () =>
+        t.Test("errors/OnClick and Active without Id name the feature and the fix", () =>
         {
             var ex = Assert.Throws<InvalidOperationException>(() =>
                 Harness.Open((w, c) => Div().W(10).H(10).OnClick((_, _, _) => { })));
             Assert.True(ex.Message.Contains(".OnClick") && ex.Message.Contains(".Id(\""), ex.Message);
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                Harness.Open((_, _) => Div().Active(style => style.Bg(Rgba.White))));
+            Assert.True(error.Message.Contains(".Active") && error.Message.Contains(".Id(\""), error.Message);
         });
     });
 

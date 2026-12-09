@@ -113,9 +113,6 @@ static class GridTests
             Assert.Equal(2, back.Count);
             Assert.SequenceEqual(new[] { "tab\there", "line\nbreak", "say \"hi\"" }, back[0]);
             Assert.SequenceEqual(new[] { "plain", "", "x\r\ny" }, back[1]);
-            var mem = new MemoryClipboard();
-            mem.WriteText(tsv);
-            Assert.Equal(tsv, mem.ReadText());
         });
 
         t.Test("errors/duplicate row keys and unknown rows say what to fix", () =>

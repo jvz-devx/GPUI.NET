@@ -4,7 +4,6 @@ using Gpx.Testing;
 namespace Gpx.Input.Tests;
 
 sealed record Undo : IAction;
-sealed record Redo : IAction;
 sealed record Alpha : IAction;
 sealed record Beta : IAction;
 sealed record Gamma : IAction;
@@ -18,8 +17,17 @@ static class KeymapTests
 
     public static void Register(TestRegistry t) => t.Group("keymap", t =>
     {
-        t.Test("parse/secondary- is cmd on macOS and ctrl on Windows/Linux (GPUI keystroke.rs)", () =>
+        t.Test("parse/keystrokes: aliases, canonical modifier order, named keys and the '-' key round-trip; secondary- is cmd on macOS and ctrl on Windows/Linux, in Keystroke.Parse and KeyBinding (GPUI keystroke.rs)", () =>
         {
+            var k = Keystroke.Parse("cmd-shift-z");
+            Assert.True(k.Modifiers.Platform && k.Modifiers.Shift && !k.Modifiers.Control && k.Key == "z", "cmd-shift-z");
+            Assert.Equal("shift-cmd-z", k.ToString(), "canonical order ctrl, alt, shift, cmd, fn");
+            Assert.Equal(Keystroke.Parse("super-option-control-left"), Keystroke.Parse("ctrl-alt-cmd-left"), "aliases super/option/control");
+            Assert.Equal("-", Keystroke.Parse("ctrl--").Key, "the minus key");
+            foreach (var s in new[] { "enter", "ctrl-a", "alt-left", "shift-tab", "ctrl-alt-shift-cmd-fn-f12", "cmd--", "pageup", "space" })
+                Assert.Equal(s, Keystroke.Parse(s).ToString(), "round trip " + s);
+            Assert.Null(Keystroke.Parse("ctrl-a").KeyChar, "parsed keystrokes carry no KeyChar (bindings match on Key)");
+
             var mac = Keystroke.Parse("secondary-shift-p", secondaryIsPlatform: true);
             Assert.True(mac.Modifiers.Platform && mac.Modifiers.Shift && !mac.Modifiers.Control, "mac: cmd-shift-p, got " + mac);
             Assert.Equal("shift-cmd-p", mac.ToString());
@@ -28,6 +36,13 @@ static class KeymapTests
             Assert.Equal("ctrl-k", other.ToString());
             Assert.Equal(OperatingSystem.IsMacOS(), Keystroke.Parse("secondary-a").Modifiers.Platform, "default follows the host OS");
             Assert.Equal("secondary", Keystroke.Parse("secondary").Key, "a lone 'secondary' is a key name, not a modifier");
+
+            // A KeyBinding resolves secondary- per OS: the host by default, explicitly for another OS's keymap.
+            var host = new KeyBinding("secondary-k", new Alpha());
+            Assert.Equal(OperatingSystem.IsMacOS() ? "cmd-k" : "ctrl-k", host.Keystrokes[0].ToString());
+            Assert.Equal("cmd-k", new KeyBinding("secondary-k", new Alpha(), null, secondaryIsPlatform: true).Keystrokes[0].ToString());
+            Assert.Equal("ctrl-shift-z", new KeyBinding("secondary-shift-z", new Alpha(), null, secondaryIsPlatform: false).Keystrokes[0].ToString());
+            Assert.Equal("ctrl-k ctrl-s", string.Join(" ", new KeyBinding("secondary-k secondary-s", new Alpha(), null, false).Keystrokes));
         });
 
         t.Test("context/parse identifiers and pairs", () =>
@@ -37,7 +52,7 @@ static class KeymapTests
             Assert.Equal("full", c.Get("mode"));
             Assert.Equal("Editor mode=full vim", c.ToString());
         });
-        t.Test("predicate/identifier, ==, !=, !, &&, ||", () =>
+        t.Test("predicate/identifier, ==, !=, !, &&, ||, descendant >; DepthOf picks the deepest matching level", () =>
         {
             var ed = Ctx("Workspace", "Pane", "Editor mode=full");
             Assert.True(KeyBindingContextPredicate.Parse("Editor").Eval(ed));
@@ -51,14 +66,15 @@ static class KeymapTests
             Assert.False(KeyBindingContextPredicate.Parse("!Workspace").Eval(ed), "! fails when an ancestor matches");
             Assert.True(KeyBindingContextPredicate.Parse("!Terminal").Eval(ed));
             Assert.True(KeyBindingContextPredicate.Parse("(Terminal || Editor) && !vim").Eval(ed));
-        });
-        t.Test("predicate/descendant >", () =>
-        {
-            var ed = Ctx("Workspace", "Pane", "Editor");
-            Assert.True(KeyBindingContextPredicate.Parse("Workspace > Editor").Eval(ed));
-            Assert.True(KeyBindingContextPredicate.Parse("Pane > Editor").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("Editor > Pane").Eval(ed));
-            Assert.False(KeyBindingContextPredicate.Parse("Terminal > Editor").Eval(ed));
+
+            var path = Ctx("Workspace", "Pane", "Editor");
+            Assert.True(KeyBindingContextPredicate.Parse("Workspace > Editor").Eval(path));
+            Assert.True(KeyBindingContextPredicate.Parse("Pane > Editor").Eval(path));
+            Assert.False(KeyBindingContextPredicate.Parse("Editor > Pane").Eval(path));
+            Assert.False(KeyBindingContextPredicate.Parse("Terminal > Editor").Eval(path));
+
+            Assert.Equal(2, KeyBindingContextPredicate.Parse("Pane").DepthOf(path));
+            Assert.Null(KeyBindingContextPredicate.Parse("Terminal").DepthOf(Ctx("Workspace")));
         });
         t.Test("predicate/precedence and errors", () =>
         {
@@ -69,24 +85,27 @@ static class KeymapTests
             Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(a"));
             Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("a == (b)"));
         });
-        t.Test("predicate/depth_of picks deepest matching level", () =>
+        t.Test("binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar", () =>
         {
-            var p = KeyBindingContextPredicate.Parse("Pane");
-            Assert.Equal(2, p.DepthOf(Ctx("Workspace", "Pane", "Editor")));
-            Assert.Null(KeyBindingContextPredicate.Parse("Terminal").DepthOf(Ctx("Workspace")));
-        });
-        t.Test("binding/match prefix and complete", () =>
-        {
+            var binding = new KeyBinding("g g", new Alpha());
+            var stroke = Keystroke.Parse("g");
+            var other = Keystroke.Parse("x");
+            Assert.Equal(KeySequenceMatch.None, binding.Classify([other]));
+            Assert.Equal(KeySequenceMatch.Partial, binding.Classify([]));
+            Assert.Equal(KeySequenceMatch.Partial, binding.Classify([stroke]));
+            Assert.Equal(KeySequenceMatch.Complete, binding.Classify([stroke, stroke]));
+            Assert.Equal(KeySequenceMatch.None, binding.Classify([stroke, other]));
+            Assert.Equal(KeySequenceMatch.None, binding.Classify([stroke, stroke, stroke]));
+
+            // Match is the nullable-bool adapter over Classify: true = more input needed, false = complete, null = no match.
             var b = new KeyBinding("cmd-k left", new Alpha());
             Assert.Equal<bool?>(true, b.Match(Ks("cmd-k")));
             Assert.Equal<bool?>(false, b.Match(Ks("cmd-k left")));
             Assert.Equal<bool?>(null, b.Match(Ks("cmd-j")));
             Assert.Equal<bool?>(null, b.Match(Ks("cmd-k left right")));
-        });
-        t.Test("binding/shifted char matches via KeyChar", () =>
-        {
-            var b = new KeyBinding("?", new Alpha());
-            Assert.Equal<bool?>(false, b.Match([new Keystroke(new Modifiers(Shift: true), "/", "?")]));
+
+            var shifted = new KeyBinding("?", new Alpha());
+            Assert.Equal<bool?>(false, shifted.Match([new Keystroke(new Modifiers(Shift: true), "/", "?")]));
         });
         t.Test("resolve/deeper context wins, later binding wins at same depth", () =>
         {
