@@ -14,6 +14,9 @@
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
+    <!-- ILC's default (blended) inlining budget leaves small hot helpers as calls. Speed trades about 7% more executable
+         size for roughly 10% less CPU time per frame on the headless frame benchmarks. -->
+    <OptimizationPreference>Speed</OptimizationPreference>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx/Gpx.csproj" />
