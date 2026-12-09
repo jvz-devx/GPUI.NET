@@ -52,7 +52,7 @@ typedef struct {
     void (*app_will_terminate)(void);
     void (*app_reopen)(void);
     void (*app_menu_action)(int32_t tag);
-    void (*dispatch)(void* ctx);                                   // gpx_dispatch_main / gpx_dispatch_after trampoline
+    void (*dispatch)(void* ctx);                                   // gpx_dispatch_main trampoline
     // window (ctx = the value given to gpx_window_create)
     int32_t (*win_event)(void* ctx, const GpxEvent* ev);         // 1 = handled
     void (*win_frame)(void* ctx, int32_t force);
@@ -122,7 +122,6 @@ void gpx_app_hide(void);
 int32_t gpx_app_pump(double seconds);
 int32_t gpx_is_main_thread(void);
 void gpx_dispatch_main(void* ctx);
-void gpx_dispatch_after(double seconds, void* ctx);
 
 // menus: begin, then (menu, items...)*, end. key = key equivalent character(s) (lowercase), keymods = GPX_MOD_*.
 enum {
@@ -220,7 +219,6 @@ int32_t gpx_surface_count(void* host);
 void* gpx_surface_native_create(void* host, uint64_t id, int32_t w, int32_t h);   // NULL without a GPU or for size 0
 int32_t gpx_surface_native_present(void* target, uint64_t generation);
 int32_t gpx_surface_native_valid(void* target);
-void gpx_surface_native_invalidate(void* target);
 void gpx_surface_native_release(void* target);
 void gpx_surface_native_handles(void* target, void** device, void** queue, void** texture);   // id<MTLDevice>, id<MTLCommandQueue>, id<MTLTexture>
 int32_t gpx_surface_native_debug_clear(void* target, float r, float g, float b, float a, int32_t wait);   // test producer
@@ -241,7 +239,6 @@ int32_t gpx_gpu_atlas_add_texture(void* gpu, int32_t kind, int32_t index, int32_
 void gpx_gpu_atlas_remove_texture(void* gpu, int32_t kind, int32_t index);
 void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int32_t y, int32_t w, int32_t h,
                           const uint8_t* pixels, int32_t bytes_per_row);
-int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind);
 // Offscreen: render into a new texture and read back straight-alpha RGBA8 (width*height*4). Returns 1 on success.
 int32_t gpx_gpu_render_offscreen(void* gpu, const GpxFrame* frame, uint8_t* out_rgba, GpxFrameStats* stats);
 // CoreGraphics CPU fallback replaying the same frame (atlas pixels are read from the gpu's atlas textures).
@@ -347,8 +344,6 @@ void gpx_window_request_frame(void* window);
 int32_t gpx_window_draw(void* window, const GpxFrame* frame);
 void gpx_window_set_ime_enabled(void* window, int32_t enabled);
 void gpx_window_frame_stats(void* window, GpxFrameStats* out);
-// Readback of presented frames: enable makes every following frame blit its drawable into a CPU-visible buffer.
-void gpx_window_set_capture(void* window, int32_t enabled);
 // Re-presents the last frame (same instance data) with capture on, waits, and copies it out (RGBA8 straight).
 // Returns 1 on success; w/h receive the size. Call with out_rgba NULL to query the size.
 int32_t gpx_window_capture(void* window, uint8_t* out_rgba, int32_t cap_bytes, int32_t* w, int32_t* h);
@@ -382,7 +377,6 @@ void* gpx_text_create(void);
 void gpx_text_destroy(void* ts);
 int32_t gpx_text_add_font(void* ts, const uint8_t* data, int32_t len);        // faces added
 int32_t gpx_text_font_family_names(void* ts, uint16_t** out, int32_t* len);  // '\n'-separated, malloc'd → gpx_free
-int32_t gpx_text_resolve(void* ts, const uint16_t* family, int32_t len, float weight, int32_t italic);
 int32_t gpx_text_font_name(void* ts, int32_t font, uint16_t* buf, int32_t cap); // PostScript name
 void gpx_text_metrics(void* ts, int32_t font, GpxFontMetrics* out);
 float gpx_text_advance(void* ts, int32_t font, uint32_t glyph, float size);

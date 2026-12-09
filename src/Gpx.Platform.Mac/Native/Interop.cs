@@ -249,7 +249,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_app_pump(double seconds);
     [LibraryImport(Lib)] public static partial int gpx_is_main_thread();
     [LibraryImport(Lib)] public static partial void gpx_dispatch_main(nint ctx);
-    [LibraryImport(Lib)] public static partial void gpx_dispatch_after(double seconds, nint ctx);
 
     [LibraryImport(Lib)] public static partial void gpx_menu_begin();
     [LibraryImport(Lib)] public static partial void gpx_menu_add_menu(char* title, int len);
@@ -289,7 +288,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_add_texture(nint gpu, int kind, int index, int w, int h);
     [LibraryImport(Lib)] public static partial void gpx_gpu_atlas_remove_texture(nint gpu, int kind, int index);
     [LibraryImport(Lib)] public static partial void gpx_gpu_atlas_upload(nint gpu, int kind, int index, int x, int y, int w, int h, byte* pixels, int bytesPerRow);
-    [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_texture_count(nint gpu, int kind);
     [LibraryImport(Lib)] public static partial int gpx_gpu_render_offscreen(nint gpu, GpxFrame* frame, byte* outRgba, FrameStats* stats);
     [LibraryImport(Lib)] public static partial int gpx_cg_render(nint gpu, GpxFrame* frame, byte* outRgba);
 
@@ -324,7 +322,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial nint gpx_surface_native_create(nint host, ulong id, int w, int h);
     [LibraryImport(Lib)] public static partial int gpx_surface_native_present(nint target, ulong generation);
     [LibraryImport(Lib)] public static partial int gpx_surface_native_valid(nint target);
-    [LibraryImport(Lib)] public static partial void gpx_surface_native_invalidate(nint target);
     [LibraryImport(Lib)] public static partial void gpx_surface_native_release(nint target);
     [LibraryImport(Lib)] public static partial void gpx_surface_native_handles(nint target, nint* device, nint* queue, nint* texture);
     [LibraryImport(Lib)] public static partial int gpx_surface_native_debug_clear(nint target, float r, float g, float b, float a, int wait);
@@ -382,7 +379,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_window_draw(nint w, GpxFrame* frame);
     [LibraryImport(Lib)] public static partial void gpx_window_set_ime_enabled(nint w, int enabled);
     [LibraryImport(Lib)] public static partial void gpx_window_frame_stats(nint w, FrameStats* stats);
-    [LibraryImport(Lib)] public static partial void gpx_window_set_capture(nint w, int enabled);
     [LibraryImport(Lib)] public static partial int gpx_window_capture(nint w, byte* outRgba, int capBytes, int* width, int* height);
     [LibraryImport(Lib)] public static partial void gpx_window_post_key(nint w, int down, ushort keyCode, uint mods, int isRepeat, char* chars, int charsLen, char* unmod, int unmodLen);
     [LibraryImport(Lib)] public static partial void gpx_window_post_mouse(nint w, int type, int button, float x, float y, uint mods, int clickCount);
@@ -396,7 +392,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_text_destroy(nint ts);
     [LibraryImport(Lib)] public static partial int gpx_text_add_font(nint ts, byte* data, int len);
     [LibraryImport(Lib)] public static partial int gpx_text_font_family_names(nint ts, ushort** outText, int* len);
-    [LibraryImport(Lib)] public static partial int gpx_text_resolve(nint ts, char* family, int len, float weight, int italic);
     [LibraryImport(Lib)] public static partial int gpx_text_resolve_ex(nint ts, char* family, int len, float weight, int italic, char* features, int flen, char* fallbacks, int fblen);
     [LibraryImport(Lib)] public static partial int gpx_text_font_name(nint ts, int font, char* buf, int cap);
     [LibraryImport(Lib)] public static partial void gpx_text_metrics(nint ts, int font, GpxFontMetrics* m);

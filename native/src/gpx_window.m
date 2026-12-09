@@ -800,7 +800,8 @@ void gpx_window_set_ime_enabled(void* p, int32_t e) { @autoreleasepool {
     if (!en) [[NSTextInputContext currentInputContext] discardMarkedText];
 }}
 void gpx_window_frame_stats(void* p, GpxFrameStats* out) { GpxWindowObj* w = (__bridge GpxWindowObj*)p; *out = w->stats; }
-void gpx_window_set_capture(void* p, int32_t en) {
+// Readback of presented frames: enable makes every following frame blit its drawable into a CPU-visible buffer.
+static void gpx_window_set_capture(void* p, int32_t en) {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     w->captureEnabled = en != 0;
     if (w->metalLayer) w->metalLayer.framebufferOnly = !w->captureEnabled;

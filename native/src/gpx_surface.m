@@ -131,7 +131,6 @@ int32_t gpx_surface_native_present(void* tp, uint64_t generation) { @autorelease
 }}
 
 int32_t gpx_surface_native_valid(void* tp) { GpxNativeTarget* t = (__bridge GpxNativeTarget*)tp; return t && t.valid && t.host ? 1 : 0; }
-void gpx_surface_native_invalidate(void* tp) { GpxNativeTarget* t = (__bridge GpxNativeTarget*)tp; if (t) t.valid = NO; }
 void gpx_surface_native_release(void* tp) { @autoreleasepool { if (tp) { GpxNativeTarget* t = (__bridge_transfer GpxNativeTarget*)tp; t.valid = NO; } } }
 void gpx_surface_native_handles(void* tp, void** device, void** queue, void** texture) {
     GpxNativeTarget* t = (__bridge GpxNativeTarget*)tp;

@@ -150,9 +150,6 @@ int32_t gpx_is_main_thread(void) { return pthread_main_np() ? 1 : 0; }
 
 static void dispatch_tramp(void* ctx) { if (g_gpx_cb.dispatch) g_gpx_cb.dispatch(ctx); }
 void gpx_dispatch_main(void* ctx) { dispatch_async_f(dispatch_get_main_queue(), ctx, dispatch_tramp); }
-void gpx_dispatch_after(double seconds, void* ctx) {
-    dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * 1e9)), dispatch_get_main_queue(), ctx, dispatch_tramp);
-}
 
 // ------------------------------------------------------------------------------------------------ menus
 static NSMenu* g_building;

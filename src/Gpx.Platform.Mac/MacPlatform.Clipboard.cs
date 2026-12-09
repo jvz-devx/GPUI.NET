@@ -70,8 +70,6 @@ public sealed unsafe partial class MacPlatform
     }
     /// <summary>Tests: the pasteboard's types (UTIs), in the order AppKit reports them.</summary>
     internal static IReadOnlyList<string> PasteboardTypes(bool find = false) => MacPasteboard.Types(Which(find));
-    /// <summary>Tests: raw bytes stored for a type, or null.</summary>
-    internal static byte[]? PasteboardData(string type, bool find = false) => MacPasteboard.Data(Which(find), type);
     /// <summary>Tests: NSPasteboard.changeCount.</summary>
     internal static long PasteboardChangeCount(bool find = false) => N.gpx_pasteboard_change_count(Which(find));
     /// <summary>Tests: what another app does — clears the private pasteboard and writes raw data for one type.</summary>

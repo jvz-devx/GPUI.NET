@@ -26,18 +26,14 @@ internal static unsafe partial class User32
 
     [LibraryImport("user32.dll", SetLastError = true)] public static partial uint RegisterClipboardFormatW(char* name);
     [LibraryImport("user32.dll")] public static partial int GetClipboardFormatNameW(uint format, char* name, int max);
-    [LibraryImport("user32.dll")] public static partial int CountClipboardFormats();
     [LibraryImport("user32.dll")] public static partial uint EnumClipboardFormats(uint format);
     [LibraryImport("user32.dll")] public static partial uint GetClipboardSequenceNumber();
-    [LibraryImport("user32.dll")] public static partial nint GetClipboardOwner();
 
     [LibraryImport("user32.dll", SetLastError = true)] public static partial nint CreateWindowStationW(char* name, uint flags, uint access, void* security);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial int SetProcessWindowStation(nint winsta);
-    [LibraryImport("user32.dll")] public static partial int CloseWindowStation(nint winsta);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial nint CreateDesktopW(char* name, char* device, void* devmode, uint flags, uint access, void* security);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial int SetThreadDesktop(nint desktop);
     [LibraryImport("user32.dll")] public static partial nint GetThreadDesktop(uint threadId);
-    [LibraryImport("user32.dll")] public static partial int CloseDesktop(nint desktop);
 
     /// <summary>The name of a window station or desktop handle (GetUserObjectInformationW UOI_NAME), or null.</summary>
     public static string? ObjectName(nint obj)

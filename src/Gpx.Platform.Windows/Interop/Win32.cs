@@ -121,7 +121,6 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")] public static partial int ReleaseCapture();
     [LibraryImport("user32.dll")] public static partial int SetForegroundWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial nint SetFocus(nint hwnd);
-    [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] public static partial int IsIconic(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int IsZoomed(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int ClientToScreen(nint hwnd, POINT* p);
@@ -129,9 +128,7 @@ internal static unsafe partial class User32
     [LibraryImport("user32.dll")] public static partial int IsWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial nint GetProcessWindowStation();
     [LibraryImport("user32.dll")] public static partial int GetUserObjectInformationW(nint obj, int index, void* info, uint length, uint* needed);
-    [LibraryImport("user32.dll")] public static partial uint MsgWaitForMultipleObjectsEx(uint count, nint* handles, uint ms, uint wakeMask, uint flags);
     [LibraryImport("user32.dll")] public static partial int ValidateRect(nint hwnd, RECT* r);
-    [LibraryImport("user32.dll")] public static partial int InvalidateRect(nint hwnd, RECT* r, int erase);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial int OpenClipboard(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int CloseClipboard();
     [LibraryImport("user32.dll")] public static partial int EmptyClipboard();

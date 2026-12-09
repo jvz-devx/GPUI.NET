@@ -134,7 +134,7 @@ static CTFontDescriptorRef best_match(NSArray* candidates, CGFloat weight, BOOL 
     return best;
 }
 
-int32_t gpx_text_resolve(void* p, const uint16_t* family, int32_t len, float weight, int32_t italic) { @autoreleasepool {
+static int32_t gpx_text_resolve(void* p, const uint16_t* family, int32_t len, float weight, int32_t italic) { @autoreleasepool {
     GpxTextSystem* ts = (__bridge GpxTextSystem*)p;
     NSString* fam = gpx_str(family, len);
     if (weight <= 0) weight = 400;
