@@ -9,9 +9,7 @@ public sealed record SaveAction : IAction;
 sealed class Host : IRender<Host>
 {
     public Func<Host, Window, Context<Host>, IIntoElement> Body = (_, _, _) => Ui.Empty();
-    public int Clicks, LastClickCount;
-    public Modifiers LastModifiers;
-    public bool Hovered;
+    public int Clicks;
     public float ScrollY;
     public readonly List<string> Log = [];
     public readonly Dictionary<string, object> State = [];
@@ -53,20 +51,6 @@ sealed class Rig : IDisposable
             host.Update(app, (h, c) => { change(h); c.Notify(); return true; });
         });
     }
-
-    /// <summary>Changes the host every period, count times (count &lt; 0: forever).</summary>
-    public void Every(TimeSpan period, int count, Action<Host> change)
-    {
-        var host = Host;
-        Cx.App.Spawn(async app =>
-        {
-            for (int i = 0; count < 0 || i < count; i++)
-            {
-                await app.BackgroundExecutor.Timer(period);
-                host.Update(app, (h, c) => { change(h); c.Notify(); return true; });
-            }
-        });
-    }
 }
 
 static class V
@@ -77,5 +61,5 @@ static class V
     public static Div Button(Host h, string id, string label, float x, float y, float w = 80, float hgt = 24) =>
         Ui.Div().Id(id).Role(AccessibilityRole.Button).AriaLabel(label).Absolute().Left(Length.Px(x)).Top(Length.Px(y))
             .W(Length.Px(w)).H(Length.Px(hgt))
-            .OnClick((e, win, _) => { h.Clicks++; h.LastClickCount = e.Down?.ClickCount ?? 0; h.LastModifiers = e.Down?.Modifiers ?? default; h.Log.Add("click " + id); win.Refresh(); });
+            .OnClick((_, win, _) => { h.Clicks++; h.Log.Add("click " + id); win.Refresh(); });
 }

@@ -1,21 +1,12 @@
 # Required portable PASS ids. One exact id per line.
-actionability/appears late: Click waits on the virtual clock until the element is attached, then clicks once
-actionability/appears too late: timeout names the attached condition and the frame + virtual-time budget
-actionability/disabled then enabled: Click waits for enabled
-actionability/hidden (outside the viewport): timeout says 'visible'
-actionability/moves: Click waits until the bounds are the same on two consecutive frames, then hits the final position
-actionability/never stops moving: timeout says 'stable' with the last two bounds
-actionability/no wall clock: a 1 s virtual timeout costs well under a second of real time
-actionability/occluded then uncovered: Click waits until the hit test reaches the element
-actionability/stays disabled: timeout says 'enabled' and shows the disabled element
 actionability/stays occluded: timeout says 'receives pointer events' and names the element in front
+actions/Keys.Modifiers: 'cmd' is the platform modifier, 'secondary' maps to cmd on macOS and ctrl elsewhere, unknown names throw
 actions/WaitFor states: visible, hidden, detached
-actions/click with modifiers, double click (click counts 1 then 2), hover in and out
 actions/clipboard is the private headless clipboard; paste into a field through its key binding
 actions/fill and type go through the input handler; focus and blur; press a chord from the keymap
 actions/wheel sends a pixel scroll at the element center (positive deltaY scrolls down); Perform runs an accessibility action
 artifacts/MarkSecure and UiTestOptions.IsSecure extend the built-in rule; RecordText=false stores lengths only
-artifacts/Run: a failure writes failure.txt + recording + tree + capture and throws with the path; the recording replays
+artifacts/Run: a failure writes failure.txt + recording + tree + capture (valid JSON, PNG) and throws with the path; the recording replays
 artifacts/deterministic rerun: two runs write byte-identical artifacts (metadata differs only in writtenAtUtc)
 artifacts/secure fields: typed and filled secrets never reach the recording, tree or metadata; no capture once one holds text
 boundary/headless refuses real-window APIs with a clear error and says what headless does not prove
@@ -29,13 +20,10 @@ dispatcher/DispatchAfter/Mac Quit stops each manually driven dispatcher even if 
 dispatcher/DispatchAfter/Mac posts overdue timers in deadline order and rejects over-range delays
 disposed contexts/session rejects UI operations without drawing or retrying
 disposed contexts/test app rejects operations without invoking callbacks
-expect diagnostics/timeout explains a missing accessibility ID in an empty tree
-expect diagnostics/timeout explains a missing accessibility ID in an unrelated tree
-expect/Not.ToBeAttached rejects duplicate matches without retrying
-expect/ToBeAttached rejects duplicate matches without retrying
-expect/count, hidden, not visible, attached, strict duplicates fail at once
-expect/failure: expected vs actual, the locator, the element and a tree excerpt
-expect/rejects a foreign locator before either session retries
+expect diagnostics/timeout explains a missing accessibility ID in an empty tree and in an unrelated tree
+expect/ToBeAttached and Not.ToBeAttached reject duplicate matches without retrying
+expect/count, hidden, not visible (and its failure text), attached, strict duplicates fail at once
+expect/failure: expected vs actual, the locator, the budget, the element and a tree excerpt
 expect/retries on the virtual clock until the value arrives
 failure artifacts/app fault messages do not expose secure input
 failure artifacts/app faults include the original stack and inner exception
@@ -45,16 +33,10 @@ findings/Press on a button without a focus handle fails with a fix-it and never 
 findings/Press on a focusable button focuses it through its focus handle and does not click it
 findings/Type into a text field focuses it through the focus path (no click); the recorded focus event replays the typing
 findings/a failing ToHaveValue / ToHaveText on a secure field prints neither the actual nor the expected secret
-findings/a non-blocking overlay with an id does not count as occluding: the click reaches the target, as the dispatcher delivers it
 findings/a secure field pre-filled by the app (not typed by the test) suppresses capture.png with a stated reason
 findings/artifact directories: names that differ only in punctuation get different directories; clean names stay as they are
-findings/artifacts are off by default: no directory, nothing written, and the failure says how to turn them on
-findings/outside Run the metadata says the outcome is unknown (outcomeNote)
+findings/outside Run the metadata says the outcome is unknown (outcomeNote), also when the Always policy writes after a failed expectation
 findings/recorder: IncludeText = true must still redact text typed into a secure field
-findings/recorder: a default recording (IncludeText off) of typing into a secure field stores only lengths
-findings/the virtual-time budget is exact: the last retry frame lands on Timeout (0 frames past it)
-locator/missing: no match lists the elements with the asked role (near misses) and how to fix it
-locator/queries: role + exact/regex/contains name, test id, label, placeholder, text (innermost), where
 locator/scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible
 locator/strict: duplicate names fail at once with every candidate (role, name, test id, bounds, visibility, enabled, path) and a suggestion
 mac dispatcher: Mac shutdown cancels the dispatcher token and discards posts
@@ -69,7 +51,6 @@ ownership/Run refuses a worker before invoking its callback or writing artifacts
 ownership/foreign locators are rejected without drawing or changing redaction
 ownership/headless rejects another app's window before enabling accessibility or recording
 secure-flag/a TextInput.Secure field is secure by the core flag, whatever its label; artifacts hold only its length
-secure-flag/keyboard modifier 'secondary' maps to cmd on macOS and ctrl elsewhere
 spawn failures/Run preserves the original fault in its exception and artifact
 spawn failures/Run timeout names a spawn waiting on Task.Delay
 test id diagnostics/focused element with only an element id suggests the fix

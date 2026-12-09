@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Gpx.Components;
 
 namespace Gpx.Testing.Tests;
@@ -17,31 +16,6 @@ static class LocatorTests
 
     public static void Register(TestRegistry t) => t.Group("locator", t =>
     {
-        t.Test("queries: role + exact/regex/contains name, test id, label, placeholder, text (innermost), where", () =>
-        {
-            using var r = Rig.Open((h, w, c) => V.Root(h)
-                .Child(V.Button(h, "save", "Save", 10, 10).AccessibilityId("save-btn"))
-                .Child(V.Button(h, "save-as", "Save as…", 100, 10))
-                .Child(Field(h, "name", 10, 60))
-                .Child(Ui.Div().Id("team").Role(AccessibilityRole.Group).AriaLabel("Team Ada").Absolute().Left(Length.Px(10)).Top(Length.Px(100)).W(Length.Px(200)).H(Length.Px(60))
-                    .Child(Ui.Div().Id("p1").Role(AccessibilityRole.ListItem).AriaLabel("Ada Lovelace").H(Length.Px(20)))
-                    .Child(Ui.Div().Id("p2").Role(AccessibilityRole.ListItem).AriaLabel("Alan Turing").H(Length.Px(20)))),
-                init: (h, w, c) => Input(h, c, "name", "Name", "Your name"));
-            var ui = r.Ui;
-            Assert.Equal(1, ui.GetByRole(AccessibilityRole.Button, "Save").Count(), "exact name");
-            Assert.Equal(2, ui.GetByRole(AccessibilityRole.Button, new Regex("^Save")).Count(), "regex");
-            Assert.Equal(2, ui.GetByRole(AccessibilityRole.Button, TextMatch.Contains("SAVE")).Count(), "contains, ignore case");
-            Assert.Equal(3, ui.GetByRole(AccessibilityRole.Button).Count() + ui.GetByRole(AccessibilityRole.TextInput).Count(), "role only");
-            Assert.Equal("Save", ui.GetByTestId("save-btn").Element().Name);
-            Assert.Equal(AccessibilityRole.TextInput, ui.GetByLabel("Name").Element().Role);
-            Assert.Equal(AccessibilityRole.TextInput, ui.GetByPlaceholder("Your name").Element().Role);
-            // GetByText returns the innermost match: the list item, not the group whose label also contains "Ada".
-            var ada = ui.GetByText("ada").Element();
-            Assert.Equal("Ada Lovelace", ada.Name);
-            Assert.Equal(1, ui.GetByText(new Regex("Ada")).Count(), "regex text: the group 'Team Ada' contains the matching item, so only the item (innermost) is kept");
-            Assert.Equal(2, ui.Where(n => n.Label?.Contains("Ada", StringComparison.Ordinal) == true, "label has Ada").Count(), "Where keeps every match");
-        });
-
         t.Test("scoping, nth/first/last (negative from the end), filter by text, has, hasNot, visible", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h)
@@ -83,21 +57,9 @@ static class LocatorTests
                          "visible", "disabled", "enabled", "path=Button \"Save\"", "/root/s1", "/root/s2", "Suggestion:", ".First()", "GetByTestId" })
                 Assert.True(m.Contains(s, StringComparison.Ordinal), $"missing '{s}' in:\n{m}");
             Assert.Equal(0, r.H.Clicks, "nothing was clicked");
+            Assert.Equal(0, r.Ui.RetryFrames, "a strict failure is immediate (no waiting)");
             r.Ui.GetByRole(AccessibilityRole.Button, "Save").First().Click();
             Assert.Equal(1, r.H.Clicks);
-        });
-
-        t.Test("missing: no match lists the elements with the asked role (near misses) and how to fix it", () =>
-        {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "ok", "OK", 10, 10)).Child(V.Button(h, "cancel", "Cancel", 100, 10)),
-                new UiTestOptions { TimeoutFrames = 3 });
-            var ex = Assert.Throws<ActionabilityTimeoutException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Submit").Click());
-            var m = ex.Message;
-            foreach (var s in new[] { "Click on GetByRole(Button, \"Submit\") timed out after 3 retry frames", "attached: no element matches",
-                         "Elements with role Button (2)", "Button \"OK\"", "Button \"Cancel\"", ".Id(...) and .Role(...)", ".AccessibilityId" })
-                Assert.True(m.Contains(s, StringComparison.Ordinal), $"missing '{s}' in:\n{m}");
-            var ex2 = Assert.Throws<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Slider).Element());
-            Assert.True(ex2.Message.Contains("No element has role Slider", StringComparison.Ordinal) && ex2.Message.Contains("The tree has", StringComparison.Ordinal), ex2.Message);
         });
     });
 }

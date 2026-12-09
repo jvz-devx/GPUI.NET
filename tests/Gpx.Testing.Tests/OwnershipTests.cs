@@ -88,5 +88,6 @@ static class OwnershipTests
         Assert.Equal(parameter, error.ParamName);
         Assert.True(error.Message.Contains("different UiSession", StringComparison.Ordinal));
         Assert.True(error.Message.Contains("Create the locator on this session", StringComparison.Ordinal));
+        Assert.True(error.Message.Contains("GetByRole(Button)", StringComparison.Ordinal), "names the foreign locator: " + error.Message);
     }
 }

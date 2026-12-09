@@ -4,9 +4,9 @@ static class ExpectDiagnosticsTests
 {
     public static void Register(TestRegistry tests) => tests.Group("expect diagnostics", tests =>
     {
-        foreach (bool emptyTree in new[] { true, false })
+        tests.Test("timeout explains a missing accessibility ID in an empty tree and in an unrelated tree", () =>
         {
-            tests.Test($"timeout explains a missing accessibility ID in an {(emptyTree ? "empty" : "unrelated")} tree", () =>
+            foreach (bool emptyTree in new[] { true, false })
             {
                 using var rig = Rig.Open((host, _, _) =>
                 {
@@ -18,9 +18,10 @@ static class ExpectDiagnosticsTests
                 var ui = rig.Ui;
                 var error = Assert.Throws<ExpectationFailedException>(() =>
                     ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Save")).WithTimeoutFrames(3).ToBeVisible());
-                Assert.True(error.Message.Contains("dropped: the element has no id", StringComparison.Ordinal), error.Message);
-                Assert.True(error.Message.Contains("both .Id(...) and .Role(...)", StringComparison.Ordinal), error.Message);
-            });
-        }
+                string tree = emptyTree ? "empty tree" : "unrelated tree";
+                Assert.True(error.Message.Contains("dropped: the element has no id", StringComparison.Ordinal), tree + ": " + error.Message);
+                Assert.True(error.Message.Contains("both .Id(...) and .Role(...)", StringComparison.Ordinal), tree + ": " + error.Message);
+            }
+        });
     });
 }

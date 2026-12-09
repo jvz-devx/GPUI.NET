@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Gpx.Headless;
 
 namespace Gpx.Testing.Tests;
@@ -58,7 +59,7 @@ static class ArtifactTests
             Assert.True(meta.Contains("\"mode\": \"headless\"", StringComparison.Ordinal) && meta.Contains("\"outcome\": \"no-failure-observed\"", StringComparison.Ordinal), meta);
         });
 
-        t.Test("Run: a failure writes failure.txt + recording + tree + capture and throws with the path; the recording replays", () =>
+        t.Test("Run: a failure writes failure.txt + recording + tree + capture (valid JSON, PNG) and throws with the path; the recording replays", () =>
         {
             string root = Root("fail");
             string? dir = null;
@@ -79,9 +80,20 @@ static class ArtifactTests
             var meta = File.ReadAllText(Path.Combine(dir!, "metadata.json"));
             foreach (var s in new[] { "\"outcome\": \"failed\"", "ExpectationFailedException", "\"doesNotProve\"", "OS keyboard focus and window activation", "real screen readers" })
                 Assert.True(meta.Contains(s, StringComparison.Ordinal), $"missing {s} in {meta}");
+            using (var json = JsonDocument.Parse(meta))
+            {
+                Assert.Equal("headless", json.RootElement.GetProperty("mode").GetString());
+                Assert.Equal("failed", json.RootElement.GetProperty("outcome").GetString());
+                Assert.True(json.RootElement.GetProperty("doesNotProve").GetArrayLength() >= 5, meta);
+            }
+            using (var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!, "semantic-tree.json"))))
+                Assert.Equal("gpx-semantic-tree", json.RootElement.GetProperty("format").GetString());
+            var png = File.ReadAllBytes(Path.Combine(dir!, "capture.png"));
+            Assert.True(png.Length > 8 && png[1] == (byte)'P' && png[2] == (byte)'N' && png[3] == (byte)'G', "PNG signature");
             var tree = File.ReadAllText(Path.Combine(dir!, "semantic-tree.txt"));
             Assert.True(tree.Contains("TextInput \"Name\" value=\"Ada L\"", StringComparison.Ordinal), tree);
-            Assert.True(File.ReadAllText(Path.Combine(dir!, "failure.txt")).Contains("expected: value \"Grace\"", StringComparison.Ordinal));
+            var failure = File.ReadAllText(Path.Combine(dir!, "failure.txt"));
+            Assert.True(failure.Contains("expected: value \"Grace\"", StringComparison.Ordinal) && failure.Contains("actual:   value \"Ada L\"", StringComparison.Ordinal), failure);
 
             // The recording is the DX11 format: replay it into a fresh app and get the same field value.
             var rec = InputRecording.Parse(File.ReadAllText(Path.Combine(dir!, "input-recording.json")));

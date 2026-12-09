@@ -8,7 +8,7 @@ static class LocatorChecks
 
     public static void Register(TestRegistry t) => t.Group("locator", t =>
     {
-        t.Test("exact names are whole-string and case-sensitive; Contains ignores case; regex is unanchored", () =>
+        t.Test("exact names are whole-string and case-sensitive; Contains ignores case; regex is unanchored and strict when ambiguous", () =>
         {
             using var b = Bench.Open("exact-regex", (p, w, c) => El.Root(p)
                 .Child(El.Button(p, "s", "Save", 10, 10)).Child(El.Button(p, "sa", "Save as…", 100, 10)).Child(El.Button(p, "auto", "Autosave", 190, 10)));
@@ -19,17 +19,10 @@ static class LocatorChecks
             Assert.Equal(3, ui.GetByRole(AccessibilityRole.Button, TextMatch.Contains("SAVE")).Count());
             Assert.Equal(2, ui.GetByRole(AccessibilityRole.Button, new Regex("Save")).Count(), "regex is unanchored and case-sensitive");
             Assert.Equal(1, ui.GetByRole(AccessibilityRole.Button, new Regex("^Save$")).Count());
-        });
-
-        t.Test("regex ambiguity: an action on an ambiguous regex fails at once listing both candidates; anchoring fixes it", () =>
-        {
-            using var b = Bench.Open("regex-ambiguity", (p, w, c) => El.Root(p)
-                .Child(El.Button(p, "s", "Save", 10, 10)).Child(El.Button(p, "sa", "Save as…", 100, 10)));
-            var ex = Assert.Throws<LocatorException>(() => b.Ui.GetByRole(AccessibilityRole.Button, new Regex("Save")).Click());
-            Has.All(ex.Message, "GetByRole(Button, /Save/) resolved to 2 elements", "strict mode", "Button \"Save\"", "Button \"Save as…\"", "Suggestion:");
+            var ex = Assert.Throws<LocatorException>(() => ui.GetByRole(AccessibilityRole.Button, new Regex("Save")).Click());
+            Has.All(ex.Message, "GetByRole(Button, /Save/) resolved to 2 elements", "Button \"Save\"", "Button \"Save as…\"");
             Assert.Equal(0, b.P.Count("click"), "nothing clicked");
-            Assert.Equal(0, b.Ui.RetryFrames, "strict failure is immediate (no waiting)");
-            b.Ui.GetByRole(AccessibilityRole.Button, new Regex("^Save$")).Click();
+            ui.GetByRole(AccessibilityRole.Button, new Regex("^Save$")).Click();
             Assert.Equal(1, b.P.Count("click s"));
         });
 
@@ -62,7 +55,11 @@ static class LocatorChecks
             var ex = Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.CheckBox, "Remember me").Click());
             Has.All(ex.Message, "No element has role CheckBox", "The tree has", "Button \"Apply\"", "attached: no element matches");
             var ex2 = Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "OK").Click());
-            Has.All(ex2.Message, "Elements with role Button (2)", "Button \"Apply\"", "Button \"Cancel\"", ".Id(...) and .Role(...)");
+            Has.All(ex2.Message, "Click on GetByRole(Button, \"OK\") timed out after 2 retry frames", "Elements with role Button (2)", "Button \"Apply\"", "Button \"Cancel\"",
+                ".Id(...) and .Role(...)", ".AccessibilityId");
+            // Reading an element (no waiting) reports the same absence at once.
+            var ex3 = Assert.Throws<LocatorException>(() => b.Ui.GetByRole(AccessibilityRole.Slider).Element());
+            Has.All(ex3.Message, "No element has role Slider", "The tree has");
         });
 
         t.Test("role-only duplicates: strict message counts every match and truncates past 12 candidates", () =>
@@ -104,6 +101,7 @@ static class LocatorChecks
             Assert.Equal(1, ui.GetByRole(AccessibilityRole.TextInput, "Search orders").Count(), "unlabeled field: placeholder is the accessible name");
             Assert.Equal("Ada", ui.GetByText("ada").Element().Name, "innermost only");
             Assert.Equal(1, ui.GetByText("Ada", exact: true).Count());
+            Assert.Equal(1, ui.GetByText(new Regex("Ada")).Count(), "regex text keeps only the innermost match, not the group that contains it");
             Assert.Equal(2, ui.Where(n => n.Label?.Contains("Ada", StringComparison.Ordinal) == true, "label has Ada").Count());
         });
 

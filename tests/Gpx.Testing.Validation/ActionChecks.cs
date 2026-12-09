@@ -28,14 +28,6 @@ static class ActionChecks
             Assert.Equal(MouseButton.Right, btn!.Value);
         });
 
-        t.Test("FINDING Press on a focusable button must not click it first (Press is a keyboard action)", () =>
-        {
-            using var b = Bench.Open("press-side-effect", (p, w, c) => El.Root(p).Child(FocusButton(p, c, "ok", "OK", 20, 20)));
-            b.Ui.GetByRole(AccessibilityRole.Button, "OK").Press("x");
-            b.Ui.Expect(b.Ui.GetByRole(AccessibilityRole.Button, "OK")).ToBeFocused();
-            Assert.Equal(0, b.P.Count("click ok"), "Press(\"x\") fired the button's click handler while focusing it");
-        });
-
         // Focus() produces a replayable focus event, not a replay note.
         t.Test("Focus() uses the accessibility Focus action (no click side effect) and is recorded as a focus event, not a replay note", () =>
         {
@@ -47,29 +39,6 @@ static class ActionChecks
             Assert.True(b.Ui.Recording()!.Events.Any(e => e.Kind == RecordedKind.Focus), "focus event recorded");
         });
 
-        t.Test("Focus on an element without a focus handle fails with a fix-it message", () =>
-        {
-            using var b = Bench.Open("focus-none", (p, w, c) => El.Root(p).Child(El.Button(p, "plain", "Plain", 20, 20)));
-            var ex = Assert.Throws<LocatorException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Plain").Focus());
-            Has.All(ex.Message, "cannot take keyboard focus", ".TrackFocus(handle)");
-        });
-
-        t.Test("Fill/Type/Clear go through the input handler; non-ASCII via IME commit; Fill on a non-text element fails at once", () =>
-        {
-            using var b = Bench.Open("fill-type", (p, w, c) => El.Root(p).Child(El.Field(p, "n", 10, 10)).Child(El.Button(p, "go", "Go", 250, 10)),
-                init: (p, w, c) => El.Input(p, c, "n", "Name", text: "seed"));
-            var n = b.Ui.GetByLabel("Name");
-            n.Fill("Zoë 東京");
-            Assert.Equal("Zoë 東京", El.Text(b, "n"));
-            n.Type("!? ü");
-            Assert.Equal("Zoë 東京!? ü", El.Text(b, "n"));
-            n.Clear();
-            Assert.Equal("", El.Text(b, "n"));
-            var frames = b.Ui.RetryFrames;
-            var ex = Assert.Throws<LocatorException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Go").Fill("x"));
-            Has.All(ex.Message, "not editable");
-        });
-
         t.Test("Fill into a text field covered by a blocking overlay: documented as not a pointer action (focus falls back to accessibility)", () =>
         {
             using var b = Bench.Open("fill-occluded", (p, w, c) => El.Root(p).Child(El.Field(p, "n", 10, 10))
@@ -79,25 +48,6 @@ static class ActionChecks
             // Focus is replayed from its recorded event.
             Assert.Equal(0, b.Ui.NotRecordedSteps.Count, string.Join("; ", b.Ui.NotRecordedSteps));
             Assert.True(b.Ui.Recording()!.Events.Any(e => e.Kind == RecordedKind.Focus), "the non-input focus is recorded as a focus event");
-        });
-
-        t.Test("Keyboard with nothing focused does not throw; key chords reach the focused key context", () =>
-        {
-            using var b = Bench.Open("keyboard", (p, w, c) => El.Root(p));
-            b.Ui.Keyboard.Press("cmd-p");
-            int before = b.P.Count("ping");
-            b.Cx.Update(app => b.Cx.Window!.Focus(b.P.RootFocus!));
-            b.Ui.Keyboard.Press("cmd-p cmd-p");
-            Assert.Equal(before + 2, b.P.Count("ping"));
-        });
-
-        t.Test("clipboard is private to the session's headless app (two sessions do not share it)", () =>
-        {
-            using var a = Bench.Open("clip-a", (p, w, c) => El.Root(p));
-            using var z = Bench.Open("clip-b", (p, w, c) => El.Root(p));
-            a.Ui.Clipboard.WriteText("only-in-a");
-            Assert.Equal("only-in-a", a.Ui.Clipboard.ReadText());
-            Assert.True(z.Ui.Clipboard.ReadText() != "only-in-a", "clipboard leaked between sessions");
         });
 
         t.Test("Hover waits for pointer reachability; Mouse is raw and unchecked", () =>

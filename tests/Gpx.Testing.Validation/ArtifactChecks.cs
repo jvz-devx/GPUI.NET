@@ -56,40 +56,6 @@ static class ArtifactChecks
     public static void Register(TestRegistry t) => t.Group("artifacts", t =>
     {
         t.Test("async-void body writes a failed outcome without running", CheckAsyncVoid);
-        t.Test("Run failure: every file, valid JSON, mode/outcome/doesNotProve, the recording replays to the same state", () =>
-        {
-            var dir = Dir("run-fail");
-            string outDir;
-            using (var b = Scene("run-fail", new UiTestOptions { ArtifactsDirectory = dir, TimeoutFrames = 2 }))
-            {
-                var ex = Assert.Throws<UiTestFailedException>(() => b.Ui.Run(() =>
-                {
-                    b.Ui.GetByRole(AccessibilityRole.Button, "Go").Click();
-                    b.Ui.GetByLabel("Name").Type("Ada");
-                    b.Ui.Expect(b.Ui.GetByRole(AccessibilityRole.Button, "Stop")).ToBeVisible();
-                }));
-                outDir = ex.ArtifactsDirectory!;
-                Has.All(ex.Message, "mode=headless; artifacts: " + outDir);
-                Assert.True(ex.InnerException is ExpectationFailedException);
-            }
-            foreach (var f in new[] { "failure.txt", "metadata.json", "input-recording.json", "semantic-tree.txt", "semantic-tree.json", "capture.png" })
-                Assert.True(File.Exists(Path.Combine(outDir, f)), f);
-            using var meta = JsonDocument.Parse(File.ReadAllText(Path.Combine(outDir, "metadata.json")));
-            var m = meta.RootElement;
-            Assert.Equal("headless", m.GetProperty("mode").GetString());
-            Assert.Equal("failed", m.GetProperty("outcome").GetString());
-            Assert.True(m.GetProperty("doesNotProve").GetArrayLength() >= 5);
-            using var tree = JsonDocument.Parse(File.ReadAllText(Path.Combine(outDir, "semantic-tree.json")));
-            Assert.Equal("gpx-semantic-tree", tree.RootElement.GetProperty("format").GetString());
-            var png = File.ReadAllBytes(Path.Combine(outDir, "capture.png"));
-            Assert.True(png.Length > 8 && png[1] == (byte)'P' && png[2] == (byte)'N' && png[3] == (byte)'G', "PNG signature");
-            var rec = InputRecording.Parse(File.ReadAllText(Path.Combine(outDir, "input-recording.json")));
-            using var again = Scene("run-fail-replay", new UiTestOptions());
-            again.Cx.Replay(rec, again.Ui.Window);
-            Assert.Equal("Ada", El.Text(again, "n"));
-            Assert.Equal(1, again.P.Count("click go"));
-        });
-
         // Open the session directly so GPX_TESTING_ARTIFACTS cannot supply an artifact directory through the harness.
         t.Test("FINDING artifacts default: with no ArtifactsDirectory nothing is written and the failure says how to turn artifacts on", () =>
         {
@@ -106,13 +72,6 @@ static class ArtifactChecks
                 Has.All(ex.Message, "artifacts: off (set UiTestOptions.ArtifactsDirectory");
             }
             finally { cx.Dispose(); }
-        });
-
-        t.Test("FINDING artifact directories are scoped per test: two different test names must not share a directory", () =>
-        {
-            var dir = Dir("collide");
-            string a = Raw("login: ok", dir), z = Raw("login/ ok", dir);
-            Assert.True(a != z, $"'login: ok' and 'login/ ok' both write to {a}");
         });
 
         t.Test("stale files: a later passing write drops an earlier failure.txt; unknown files are left alone", () =>
@@ -135,21 +94,6 @@ static class ArtifactChecks
                 var d = Path.GetFullPath(Raw(name, dir));
                 Assert.True(d.StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.Ordinal), $"{name} -> {d}");
             }
-        });
-
-        t.Test("Always policy after an exception thrown outside Run records outcome no-failure-observed (documented: use Run)", () =>
-        {
-            var dir = Dir("outside-run");
-            string? outDir = null;
-            try
-            {
-                using var b = Scene("outside-run", new UiTestOptions { ArtifactsDirectory = dir, Artifacts = ArtifactPolicy.Always, TimeoutFrames = 1 });
-                outDir = Path.Combine(dir, "tv-outside-run");
-                b.Ui.Expect(b.Ui.GetByRole(AccessibilityRole.Button, "Nope")).ToBeVisible();
-            }
-            catch (ExpectationFailedException) { }
-            var meta = File.ReadAllText(Path.Combine(outDir!, "metadata.json"));
-            Has.All(meta, "\"outcome\": \"no-failure-observed\"");
         });
     });
 }

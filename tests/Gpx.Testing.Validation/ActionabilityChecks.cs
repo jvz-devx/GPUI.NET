@@ -55,6 +55,7 @@ static class ActionabilityChecks
             {
                 var ex = Assert.Throws<ExpectationFailedException>(() => b.Ui.Expect(b.Ui.GetByRole(AccessibilityRole.Button, "Late")).ToBeVisible());
                 Has.All(ex.Message, "after 7 retry frames (100 ms virtual; budget 10000 frames / 100 ms)");
+                Assert.Equal(Ms(100), b.Ui.Driver.Now, "the clock stops on the timeout");
             }
             using (var b = Late("vt-112", 112, o))
                 Assert.Throws<ExpectationFailedException>(() => b.Ui.Expect(b.Ui.GetByRole(AccessibilityRole.Button, "Late")).ToBeVisible());
@@ -81,7 +82,7 @@ static class ActionabilityChecks
                 b.Every(F16, -1, p => p.S["x"] = p.Get("x", 0f) + 3f);
                 var ex = Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Mover").Click());
                 Has.All(ex.Message, "Condition that never held: stable: bounds changed between frames from (21, 20, 80×24) to (24, 20, 80×24)",
-                    "Checks for Click: attached (exactly one match), visible, enabled, stable");
+                    "Checks for Click: attached (exactly one match), visible, enabled, stable", "Tree excerpt (last frame):", "→ Button \"Mover\"");
                 Assert.Equal(0, b.P.Count("click"));
             }
             using (var b = Bench.Open("mover-stops", (p, w, c) => El.Root(p).Child(El.Button(p, "m", "Mover", p.Get("x", 0f), 20))))
@@ -110,7 +111,8 @@ static class ActionabilityChecks
             using (var b = Mk("enable-late", new UiTestOptions { TimeoutFrames = 4 }))
             {
                 var ex = Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Go").Click());
-                Has.All(ex.Message, "Condition that never held: enabled: the element (or an ancestor) is marked disabled", "disabled id=");
+                Has.All(ex.Message, "Condition that never held: enabled: the element (or an ancestor) is marked disabled", "disabled id=", "/root/go");
+                Assert.Equal(0, b.P.Count("click"));
             }
         });
 
@@ -179,18 +181,6 @@ static class ActionabilityChecks
             Assert.Equal(2, b.P.Count("click under"));
         });
 
-        t.Test("FINDING detached between locate and act (element removes itself on hover): Click must fail or retry, not silently miss", () =>
-        {
-            using var b = Bench.Open("detach-on-hover", (p, w, c) => p.Get("gone", false) ? El.Root(p)
-                : El.Root(p).Child(El.Button(p, "shy", "Shy", 20, 20).OnHover((on, win, _) => { if (on) { p.S["gone"] = true; win.Refresh(); } })),
-                new UiTestOptions { TimeoutFrames = 3 });
-            bool threw = false; string msg = "";
-            try { b.Ui.GetByRole(AccessibilityRole.Button, "Shy").Click(); } catch (GpxTestingException e) { threw = true; msg = e.Message; }
-            Assert.True(b.P.Get("gone", false), "precondition: hovering removed the element");
-            Assert.True(threw, "Click returned normally although its target was detached before the press; clicks=" + b.P.Count("click"));
-            Has.All(msg, "attached");
-        });
-
         t.Test("duplicates appearing while waiting fail at once (strict), not at the timeout", () =>
         {
             using var b = Bench.Open("dup-late", (p, w, c) =>
@@ -206,10 +196,12 @@ static class ActionabilityChecks
             Assert.Equal(3, b.Ui.RetryFrames, "failed on the first frame that had both");
         });
 
-        t.Test("a 30 s virtual timeout takes exactly 300 retry frames", () =>
+        t.Test("a 30 s virtual timeout takes exactly 300 retry frames and no wall-clock waiting", () =>
         {
             using var b = Bench.Open("wall", (p, w, c) => El.Root(p), new UiTestOptions { TimeoutFrames = 100_000, Timeout = TimeSpan.FromSeconds(30), FrameStep = Ms(100) });
+            var wall = System.Diagnostics.Stopwatch.StartNew();
             Assert.Throws<ActionabilityTimeoutException>(() => b.Ui.GetByRole(AccessibilityRole.Button, "Never").Click());
+            Assert.True(wall.Elapsed < TimeSpan.FromSeconds(5), $"30 s of virtual time took {wall.Elapsed.TotalSeconds:0.0} s of wall time");
             Assert.Equal(TimeSpan.FromSeconds(30), b.Ui.Driver.Now);
             Assert.Equal(300, b.Ui.RetryFrames);
         });

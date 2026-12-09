@@ -50,13 +50,5 @@ static class SecureFlagTests
             Assert.True(tree.Contains("\"secure\": true", StringComparison.Ordinal) && tree.Contains("[redacted: 11 chars]", StringComparison.Ordinal), tree);
             Assert.False(File.Exists(Path.Combine(dir, "capture.png")), "no capture with a secret on screen");
         });
-
-        t.Test("keyboard modifier 'secondary' maps to cmd on macOS and ctrl elsewhere", () =>
-        {
-            var m = Keys.Modifiers("secondary-shift");
-            Assert.True(m.Shift);
-            Assert.Equal(OperatingSystem.IsMacOS(), m.Platform);
-            Assert.Equal(!OperatingSystem.IsMacOS(), m.Control);
-        });
     });
 }

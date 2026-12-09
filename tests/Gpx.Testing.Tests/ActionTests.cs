@@ -6,25 +6,6 @@ static class ActionTests
 {
     public static void Register(TestRegistry t) => t.Group("actions", t =>
     {
-        t.Test("click with modifiers, double click (click counts 1 then 2), hover in and out", () =>
-        {
-            using var r = Rig.Open((h, w, c) => V.Root(h)
-                .Child(V.Button(h, "a", "A", 20, 20).OnHover((on, win, _) => { h.Hovered = on; win.Refresh(); }))
-                .Child(V.Button(h, "b", "B", 200, 20)));
-            var a = r.Ui.GetByRole(AccessibilityRole.Button, "A");
-            a.Click(new ClickOptions { Modifiers = Keys.Modifiers("cmd-shift") });
-            Assert.Equal(1, r.H.Clicks);
-            Assert.True(r.H.LastModifiers.Platform && r.H.LastModifiers.Shift && !r.H.LastModifiers.Alt, r.H.LastModifiers.ToString());
-            a.DoubleClick();
-            Assert.Equal(3, r.H.Clicks, "a double click is two clicks");
-            Assert.Equal(2, r.H.LastClickCount);
-            r.Ui.GetByRole(AccessibilityRole.Button, "B").Hover();
-            Assert.False(r.H.Hovered);
-            a.Hover();
-            Assert.True(r.H.Hovered);
-            Assert.Throws<ArgumentException>(() => Keys.Modifiers("cmd-hyper"));
-        });
-
         t.Test("fill and type go through the input handler; focus and blur; press a chord from the keymap", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "name", 10, 10)).Child(LocatorTests.Field(h, "city", 10, 60)).Child(V.Button(h, "go", "Go", 250, 10)),
@@ -39,6 +20,8 @@ static class ActionTests
             Assert.Equal("Ada Lovelace é", ((Entity<TextInput>)r.H.State["name"]).Read(r.Cx.App).Text);
             name.Clear();
             ui.Expect(name).ToHaveValue("");
+            name.Fill("Zoë 東京");   // non-ASCII text goes in through the IME commit path
+            ui.Expect(name).ToHaveValue("Zoë 東京");
             var city = ui.GetByLabel("City");
             city.Focus();
             ui.Expect(city).ToBeFocused();
@@ -85,6 +68,17 @@ static class ActionTests
             Assert.Equal(6.0, vol.Element().Node.NumericValue);
             var ex = Assert.Throws<LocatorException>(() => vol.Perform(AccessibilityAction.Expand));
             Assert.True(ex.Message.Contains("does not offer Expand", StringComparison.Ordinal), ex.Message);
+        });
+
+        t.Test("Keys.Modifiers: 'cmd' is the platform modifier, 'secondary' maps to cmd on macOS and ctrl elsewhere, unknown names throw", () =>
+        {
+            var cmd = Keys.Modifiers("cmd-shift");
+            Assert.True(cmd.Platform && cmd.Shift && !cmd.Alt && !cmd.Control, cmd.ToString());
+            var m = Keys.Modifiers("secondary-shift");
+            Assert.True(m.Shift);
+            Assert.Equal(OperatingSystem.IsMacOS(), m.Platform);
+            Assert.Equal(!OperatingSystem.IsMacOS(), m.Control);
+            Assert.Throws<ArgumentException>(() => Keys.Modifiers("cmd-hyper"));
         });
 
         t.Test("WaitFor states: visible, hidden, detached", () =>

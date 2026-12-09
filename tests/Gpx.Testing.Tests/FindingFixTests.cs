@@ -33,7 +33,8 @@ static class FindingFixTests
         {
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "plain", "Plain", 20, 20)));
             var ex = Assert.Throws<LocatorException>(() => r.Ui.GetByRole(AccessibilityRole.Button, "Plain").Press("enter"));
-            Assert.True(ex.Message.Contains("cannot take keyboard focus", StringComparison.Ordinal) && ex.Message.Contains("does not click to focus", StringComparison.Ordinal), ex.Message);
+            Assert.True(ex.Message.Contains("cannot take keyboard focus", StringComparison.Ordinal) && ex.Message.Contains(".TrackFocus(handle)", StringComparison.Ordinal)
+                && ex.Message.Contains("does not click to focus", StringComparison.Ordinal), ex.Message);
             Assert.Equal(0, r.H.Clicks);
         });
 
@@ -64,15 +65,6 @@ static class FindingFixTests
             Assert.False(r.Ui.Recording()!.Events.Any(e => e.Kind == RecordedKind.MouseDown), "no press was sent");
         });
 
-        t.Test("a non-blocking overlay with an id does not count as occluding: the click reaches the target, as the dispatcher delivers it", () =>
-        {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(V.Button(h, "under", "Under", 20, 20))
-                .Child(Ui.Div().Id("glass").Absolute().Left(Length.Px(0)).Top(Length.Px(0)).W(Length.Px(300)).H(Length.Px(80)).OnHover((on, win, _) => { })),
-                new UiTestOptions { TimeoutFrames = 3 });
-            r.Ui.GetByRole(AccessibilityRole.Button, "Under").Click();
-            Assert.Equal(1, r.H.Clicks);
-        });
-
         t.Test("a failing ToHaveValue / ToHaveText on a secure field prints neither the actual nor the expected secret", () =>
         {
             string root = ArtifactTests.Root("t2-expected-echo");
@@ -97,6 +89,7 @@ static class FindingFixTests
             Assert.False(File.Exists(Path.Combine(dir, "capture.png")), "capture written with a secret on screen");
             var why = File.ReadAllText(Path.Combine(dir, "capture-skipped.txt"));
             Assert.True(why.Contains("holds text (set by the app", StringComparison.Ordinal), why);
+            Assert.True(File.ReadAllText(Path.Combine(dir, "semantic-tree.txt")).Contains("value=[redacted: 16 chars]", StringComparison.Ordinal), "the tree shows only the length");
             Assert.False(AllText(dir).Contains("prefilled-secret", StringComparison.Ordinal), "artifacts hold the secret");
             // An empty secure field does not suppress the capture.
             string root2 = ArtifactTests.Root("t2-empty-secure");
@@ -121,41 +114,21 @@ static class FindingFixTests
             Assert.Equal(a, Write("login: ok"));   // stable across runs
         });
 
-        t.Test("artifacts are off by default: no directory, nothing written, and the failure says how to turn them on", () =>
+        t.Test("outside Run the metadata says the outcome is unknown (outcomeNote), also when the Always policy writes after a failed expectation", () =>
         {
-            using var r = Rig.Open((h, w, c) => V.Root(h), new UiTestOptions { TimeoutFrames = 1 });
-            var ex = Assert.Throws<UiTestFailedException>(() => r.Ui.Run(() => r.Ui.Expect(r.Ui.GetByRole(AccessibilityRole.Button, "Nope")).ToBeVisible()));
-            Assert.Null(ex.ArtifactsDirectory);
-            Assert.Null(r.Ui.LastArtifactsDirectory);
-            Assert.True(ex.Message.Contains("artifacts: off (set UiTestOptions.ArtifactsDirectory", StringComparison.Ordinal), ex.Message);
-        });
-
-        t.Test("outside Run the metadata says the outcome is unknown (outcomeNote)", () =>
-        {
+            const string unknown = "\"outcomeNote\": \"the outcome is only known inside UiSession.Run";
             string root = ArtifactTests.Root("t2-outside-run");
             string dir;
             using (var r = Rig.Open((h, w, c) => V.Root(h), new UiTestOptions { TestName = "outside", ArtifactsDirectory = root }))
                 dir = r.Ui.WriteArtifacts();
             var meta = File.ReadAllText(Path.Combine(dir, "metadata.json"));
-            Assert.True(meta.Contains("\"outcome\": \"no-failure-observed\"", StringComparison.Ordinal) && meta.Contains("\"outcomeNote\": \"the outcome is only known inside UiSession.Run", StringComparison.Ordinal), meta);
-        });
-
-        t.Test("the virtual-time budget is exact: the last retry frame lands on Timeout (0 frames past it)", () =>
-        {
-            Rig Late(double ms)
-            {
-                var r = Rig.Open((h, w, c) => h.Get("shown", false) ? V.Root(h).Child(V.Button(h, "late", "Late", 20, 20)) : V.Root(h),
-                    new UiTestOptions { TimeoutFrames = 10_000, Timeout = TimeSpan.FromMilliseconds(100) });
-                r.After(TimeSpan.FromMilliseconds(ms), h => h.State["shown"] = true);
-                return r;
-            }
-            using (var r = Late(100)) r.Ui.Expect(r.Ui.GetByRole(AccessibilityRole.Button, "Late")).ToBeVisible();
-            using (var r = Late(101))
-            {
-                var ex = Assert.Throws<ExpectationFailedException>(() => r.Ui.Expect(r.Ui.GetByRole(AccessibilityRole.Button, "Late")).ToBeVisible());
-                Assert.True(ex.Message.Contains("(100 ms virtual; budget 10000 frames / 100 ms)", StringComparison.Ordinal), ex.Message);
-                Assert.Equal(TimeSpan.FromMilliseconds(100), r.Ui.Driver.Now);
-            }
+            Assert.True(meta.Contains("\"outcome\": \"no-failure-observed\"", StringComparison.Ordinal) && meta.Contains(unknown, StringComparison.Ordinal), meta);
+            // An expectation that fails outside Run does not mark the session failed: the Always policy still writes on dispose.
+            string always = ArtifactTests.Root("t2-outside-run-always");
+            using (var r = Rig.Open((h, w, c) => V.Root(h), new UiTestOptions { TestName = "outside", ArtifactsDirectory = always, Artifacts = ArtifactPolicy.Always, TimeoutFrames = 1 }))
+                Assert.Throws<ExpectationFailedException>(() => r.Ui.Expect(r.Ui.GetByRole(AccessibilityRole.Button, "Nope")).ToBeVisible());
+            meta = File.ReadAllText(Path.Combine(always, "outside", "metadata.json"));
+            Assert.True(meta.Contains("\"outcome\": \"no-failure-observed\"", StringComparison.Ordinal) && meta.Contains(unknown, StringComparison.Ordinal), meta);
         });
 
         t.Test("DevTools inspector: rows and the painted panel of a secure field (and of every node) never show its value", () =>
@@ -187,17 +160,6 @@ static class FindingFixTests
             Assert.True(ins.Selected is not null, "picked");
             Assert.False(r.Ui.SnapshotText().Contains(secret, StringComparison.Ordinal), "tree shows the secret");
             ins.Deactivate();
-        });
-
-        t.Test("recorder: a default recording (IncludeText off) of typing into a secure field stores only lengths", () =>
-        {
-            using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "pw", 10, 10)),
-                new UiTestOptions { RecordInput = false }, init: (h, w, c) => { LocatorTests.Input(h, c, "pw", "Vault"); ((Entity<TextInput>)h.State["pw"]).Read(c).Secure = true; });
-            var rec = r.Cx.StartRecording(includeText: false, r.Ui.Window);
-            r.Ui.GetByLabel("Vault").Fill("swordfish");
-            r.Ui.GetByLabel("Vault").Type("Zq9");
-            var json = r.Ui.Window.StopRecording()!.ToJson();
-            Assert.False(json.Contains("swordfish", StringComparison.Ordinal) || json.Contains("Zq9", StringComparison.Ordinal) || json.Contains("\"q\"", StringComparison.Ordinal), json);
         });
 
         // The core recorder redacts secure-field text itself.

@@ -42,6 +42,7 @@ static class BoundaryTests
                 Assert.True(ex.Message.Contains(s, StringComparison.Ordinal), $"missing '{s}' in {ex.Message}");
             var ex2 = Assert.Throws<ModeBoundaryException>(() => r.Ui.Require(UiTestMode.RealWindow, "OS focus"));
             Assert.True(ex2.Message.Contains("needs RealWindow mode", StringComparison.Ordinal), ex2.Message);
+            r.Ui.Require(UiTestMode.Headless, "fine");
             r.Ui.AdvanceClock(TimeSpan.FromMilliseconds(5));   // fine in headless
         });
 
@@ -76,9 +77,15 @@ static class BoundaryTests
             var old = Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE");
             try
             {
-                Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", null);
-                var ex = Assert.Throws<ModeBoundaryException>(() => _ = MacRealWindowDriver.SharedPlatform);
-                Assert.True(ex.Message.Contains("set GPX_NO_ACTIVATE=1", StringComparison.Ordinal) && ex.Message.Contains("never takes keyboard focus", StringComparison.Ordinal), ex.Message);
+                // Unset or anything but "1": the shared platform, the public constructor and Open all refuse before touching anything.
+                foreach (var value in new string?[] { null, "0", "true", "" })
+                {
+                    Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", value);
+                    var ex = Assert.Throws<ModeBoundaryException>(() => _ = MacRealWindowDriver.SharedPlatform);
+                    Assert.True(ex.Message.Contains("set GPX_NO_ACTIVATE=1", StringComparison.Ordinal) && ex.Message.Contains("never takes keyboard focus", StringComparison.Ordinal), ex.Message);
+                    Assert.Throws<ModeBoundaryException>(() => new MacRealWindowDriver(null!, null!, null!, null!));
+                    Assert.Throws<ModeBoundaryException>(() => MacRealWindowDriver.Open<Host>(null, (w, c) => new Host(), out _));
+                }
             }
             finally { Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", old); }
         });
