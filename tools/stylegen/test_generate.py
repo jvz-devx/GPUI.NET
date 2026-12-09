@@ -8,7 +8,7 @@ from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
 ROOT = TOOL.parents[1]
-OUTPUTS = (Path('src/Gpx/Style/Styled.cs'),)
+OUTPUTS = (Path('src/Gpx/Style/Styled.cs'), Path('src/Gpx/Style/StyleFields.g.cs'))
 
 
 class StyleGenerationTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class StyleGenerationTests(unittest.TestCase):
             checkout = Path(directory)
             shutil.copytree(TOOL, checkout / 'tools/stylegen')
             for output in OUTPUTS:
-                (checkout / output.parent).mkdir(parents=True)
+                (checkout / output.parent).mkdir(parents=True, exist_ok=True)
             for _ in range(2):
                 subprocess.run([sys.executable, 'tools/stylegen/generate.py'], cwd=checkout, check=True)
                 for output in OUTPUTS:

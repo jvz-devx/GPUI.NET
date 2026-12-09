@@ -71,188 +71,17 @@ public readonly record struct BoxShadow(Rgba Color, Point Offset, float BlurRadi
 /// Fully resolved style of an element (GPUI: Style). Defaults mirror GPUI: display block, flex row/no-wrap,
 /// grow 0, shrink 1, sizes auto, no padding/margin/border.
 /// </summary>
-public sealed class Style
+public sealed partial class Style
 {
-    /// <summary>Box generation: Block, Flex, Grid or None (not laid out, not painted).</summary>
-    public Display Display = Display.Block;
-    /// <summary>Hidden keeps the layout space but paints nothing.</summary>
-    public Visibility Visibility = Visibility.Visible;
-    /// <summary>Horizontal overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).</summary>
-    public Overflow OverflowX = Overflow.Visible;
-    /// <summary>Vertical overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).</summary>
-    public Overflow OverflowY = Overflow.Visible;
-    /// <summary>Relative (in flow; insets shift it) or Absolute (out of flow; placed by insets in the parent padding box).</summary>
-    public Position Position = Position.Relative;
-    /// <summary>Top inset for positioned elements (CSS top).</summary>
-    public Length InsetTop = Length.Auto;
-    /// <summary>Right inset (CSS right).</summary>
-    public Length InsetRight = Length.Auto;
-    /// <summary>Bottom inset (CSS bottom).</summary>
-    public Length InsetBottom = Length.Auto;
-    /// <summary>Left inset (CSS left).</summary>
-    public Length InsetLeft = Length.Auto;
-    /// <summary>Preferred width (auto = from content / flex).</summary>
-    public Length Width = Length.Auto;
-    /// <summary>Preferred height.</summary>
-    public Length Height = Length.Auto;
-    /// <summary>Minimum width (auto = content-based minimum for flex items).</summary>
-    public Length MinWidth = Length.Auto;
-    /// <summary>Minimum height.</summary>
-    public Length MinHeight = Length.Auto;
-    /// <summary>Maximum width.</summary>
-    public Length MaxWidth = Length.Auto;
-    /// <summary>Maximum height.</summary>
-    public Length MaxHeight = Length.Auto;
-    /// <summary>Width / height ratio used when one of the two is auto.</summary>
-    public float? AspectRatio = null;
-    /// <summary>Debug builds: paint a red outline around this element (GPUI: debug). Ignored in Release builds.</summary>
-    public bool Debug;
-    /// <summary>Debug builds: paint a red outline around this element and every element below it (GPUI: debug_below).</summary>
-    public bool DebugBelow;
-    /// <summary>Top margin (auto margins absorb free space).</summary>
-    public Length MarginTop = Length.Zero;
-    /// <summary>Right margin.</summary>
-    public Length MarginRight = Length.Zero;
-    /// <summary>Bottom margin.</summary>
-    public Length MarginBottom = Length.Zero;
-    /// <summary>Left margin.</summary>
-    public Length MarginLeft = Length.Zero;
-    /// <summary>Top padding.</summary>
-    public Length PaddingTop = Length.Zero;
-    /// <summary>Right padding.</summary>
-    public Length PaddingRight = Length.Zero;
-    /// <summary>Bottom padding.</summary>
-    public Length PaddingBottom = Length.Zero;
-    /// <summary>Left padding.</summary>
-    public Length PaddingLeft = Length.Zero;
-    /// <summary>Top border width.</summary>
-    public Length BorderTop = Length.Zero;
-    /// <summary>Right border width.</summary>
-    public Length BorderRight = Length.Zero;
-    /// <summary>Bottom border width.</summary>
-    public Length BorderBottom = Length.Zero;
-    /// <summary>Left border width.</summary>
-    public Length BorderLeft = Length.Zero;
-    /// <summary>Cross-axis alignment of children (null = Stretch).</summary>
-    public AlignItems? AlignItems = null;
-    /// <summary>Overrides the parent AlignItems for this element.</summary>
-    public AlignItems? AlignSelf = null;
-    /// <summary>Main-axis distribution of children (null = FlexStart).</summary>
-    public JustifyContent? JustifyContent = null;
-    /// <summary>Distribution of flex lines / grid tracks on the cross axis (null = Stretch).</summary>
-    public JustifyContent? AlignContent = null;
-    /// <summary>Gap between columns.</summary>
-    public Length GapX = Length.Zero;
-    /// <summary>Gap between rows.</summary>
-    public Length GapY = Length.Zero;
-    /// <summary>Main axis of a flex container.</summary>
-    public FlexDirection FlexDirection = FlexDirection.Row;
-    /// <summary>Whether flex items wrap onto new lines.</summary>
-    public FlexWrap FlexWrap = FlexWrap.NoWrap;
-    /// <summary>Initial main size of a flex item before growing/shrinking.</summary>
-    public Length FlexBasis = Length.Auto;
-    /// <summary>Share of positive free space this item takes.</summary>
-    public float FlexGrow = 0;
-    /// <summary>Share of negative free space this item gives up.</summary>
-    public float FlexShrink = 1;
-    /// <summary>Fill painted inside the border box (solid or gradient).</summary>
-    public Background? Background = null;
-    /// <summary>Border color (transparent or null = no border painted).</summary>
-    public Rgba? BorderColor = null;
-    /// <summary>Solid or dashed border.</summary>
-    public BorderStyle BorderStyle = BorderStyle.Solid;
-    /// <summary>Top-left corner radius.</summary>
-    public Length RadiusTopLeft = Length.Zero;
-    /// <summary>Top-right corner radius.</summary>
-    public Length RadiusTopRight = Length.Zero;
-    /// <summary>Bottom-right corner radius.</summary>
-    public Length RadiusBottomRight = Length.Zero;
-    /// <summary>Bottom-left corner radius.</summary>
-    public Length RadiusBottomLeft = Length.Zero;
-    /// <summary>Drop shadows painted below the background.</summary>
-    public List<BoxShadow>? BoxShadows = null;
-    /// <summary>Mouse cursor while hovering the element.</summary>
-    public CursorStyle? Cursor = null;
-    /// <summary>Opacity multiplied into this element and its children (0..1).</summary>
-    public float? Opacity = null;
-    /// <summary>Hides scrollbars of a scroll container.</summary>
-    public bool ScrollbarHidden = false;
-    /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel does not scroll a horizontal-only
-    /// container, and a trackpad gesture stays on the axis it started on unless it clearly turns. Off by default, as upstream.</summary>
-    public bool RestrictScrollToAxis = false;
-    /// <summary>Space reserved for scrollbars on scrolling axes (GPUI: scrollbar_width): the right edge when OverflowY is Scroll,
-    /// the bottom edge when OverflowX is Scroll. Null = 0.</summary>
-    public Length? ScrollbarWidth = null;
-    /// <summary>Column template of a grid container (GPUI: grid_cols).</summary>
-    public GridTemplate? GridCols = null;
-    /// <summary>Row template of a grid container (GPUI: grid_rows).</summary>
-    public GridTemplate? GridRows = null;
-    /// <summary>Placement of this item in its parent grid (GPUI: grid_location).</summary>
-    public GridLocation? GridLocation = null;
+    // The field list is generated from tools/stylegen/style-fields.tsv (StyleFields.g.cs).
+
     /// <summary>Text style refinement inherited by descendants (GPUI: Style.text).</summary>
     public TextStyleRefinement Text = new();
 
     /// <summary>Applies the set fields of r on top of this style.</summary>
     public Style Refine(StyleRefinement r)
     {
-        if (r.Display is { } v_Display) Display = v_Display;
-        if (r.Visibility is { } v_Visibility) Visibility = v_Visibility;
-        if (r.OverflowX is { } v_OverflowX) OverflowX = v_OverflowX;
-        if (r.OverflowY is { } v_OverflowY) OverflowY = v_OverflowY;
-        if (r.Position is { } v_Position) Position = v_Position;
-        if (r.InsetTop is { } v_InsetTop) InsetTop = v_InsetTop;
-        if (r.InsetRight is { } v_InsetRight) InsetRight = v_InsetRight;
-        if (r.InsetBottom is { } v_InsetBottom) InsetBottom = v_InsetBottom;
-        if (r.InsetLeft is { } v_InsetLeft) InsetLeft = v_InsetLeft;
-        if (r.Width is { } v_Width) Width = v_Width;
-        if (r.Height is { } v_Height) Height = v_Height;
-        if (r.MinWidth is { } v_MinWidth) MinWidth = v_MinWidth;
-        if (r.MinHeight is { } v_MinHeight) MinHeight = v_MinHeight;
-        if (r.MaxWidth is { } v_MaxWidth) MaxWidth = v_MaxWidth;
-        if (r.MaxHeight is { } v_MaxHeight) MaxHeight = v_MaxHeight;
-        if (r.AspectRatio is { } v_AspectRatio) AspectRatio = v_AspectRatio;
-        if (r.Debug is { } v_Debug) Debug = v_Debug;
-        if (r.DebugBelow is { } v_DebugBelow) DebugBelow = v_DebugBelow;
-        if (r.MarginTop is { } v_MarginTop) MarginTop = v_MarginTop;
-        if (r.MarginRight is { } v_MarginRight) MarginRight = v_MarginRight;
-        if (r.MarginBottom is { } v_MarginBottom) MarginBottom = v_MarginBottom;
-        if (r.MarginLeft is { } v_MarginLeft) MarginLeft = v_MarginLeft;
-        if (r.PaddingTop is { } v_PaddingTop) PaddingTop = v_PaddingTop;
-        if (r.PaddingRight is { } v_PaddingRight) PaddingRight = v_PaddingRight;
-        if (r.PaddingBottom is { } v_PaddingBottom) PaddingBottom = v_PaddingBottom;
-        if (r.PaddingLeft is { } v_PaddingLeft) PaddingLeft = v_PaddingLeft;
-        if (r.BorderTop is { } v_BorderTop) BorderTop = v_BorderTop;
-        if (r.BorderRight is { } v_BorderRight) BorderRight = v_BorderRight;
-        if (r.BorderBottom is { } v_BorderBottom) BorderBottom = v_BorderBottom;
-        if (r.BorderLeft is { } v_BorderLeft) BorderLeft = v_BorderLeft;
-        if (r.AlignItems is { } v_AlignItems) AlignItems = v_AlignItems;
-        if (r.AlignSelf is { } v_AlignSelf) AlignSelf = v_AlignSelf;
-        if (r.JustifyContent is { } v_JustifyContent) JustifyContent = v_JustifyContent;
-        if (r.AlignContent is { } v_AlignContent) AlignContent = v_AlignContent;
-        if (r.GapX is { } v_GapX) GapX = v_GapX;
-        if (r.GapY is { } v_GapY) GapY = v_GapY;
-        if (r.FlexDirection is { } v_FlexDirection) FlexDirection = v_FlexDirection;
-        if (r.FlexWrap is { } v_FlexWrap) FlexWrap = v_FlexWrap;
-        if (r.FlexBasis is { } v_FlexBasis) FlexBasis = v_FlexBasis;
-        if (r.FlexGrow is { } v_FlexGrow) FlexGrow = v_FlexGrow;
-        if (r.FlexShrink is { } v_FlexShrink) FlexShrink = v_FlexShrink;
-        if (r.Background is { } v_Background) Background = v_Background;
-        if (r.BorderColor is { } v_BorderColor) BorderColor = v_BorderColor;
-        if (r.BorderStyle is { } v_BorderStyle) BorderStyle = v_BorderStyle;
-        if (r.RadiusTopLeft is { } v_RadiusTopLeft) RadiusTopLeft = v_RadiusTopLeft;
-        if (r.RadiusTopRight is { } v_RadiusTopRight) RadiusTopRight = v_RadiusTopRight;
-        if (r.RadiusBottomRight is { } v_RadiusBottomRight) RadiusBottomRight = v_RadiusBottomRight;
-        if (r.RadiusBottomLeft is { } v_RadiusBottomLeft) RadiusBottomLeft = v_RadiusBottomLeft;
-        if (r.BoxShadows is { } v_BoxShadows) BoxShadows = v_BoxShadows;
-        if (r.Cursor is { } v_Cursor) Cursor = v_Cursor;
-        if (r.Opacity is { } v_Opacity) Opacity = v_Opacity;
-        if (r.ScrollbarHidden is { } v_ScrollbarHidden) ScrollbarHidden = v_ScrollbarHidden;
-        if (r.RestrictScrollToAxis is { } v_RestrictScrollToAxis) RestrictScrollToAxis = v_RestrictScrollToAxis;
-        if (r.ScrollbarWidth is { } v_ScrollbarWidth) ScrollbarWidth = v_ScrollbarWidth;
-        if (r.GridCols is { } v_GridCols) GridCols = v_GridCols;
-        if (r.GridRows is { } v_GridRows) GridRows = v_GridRows;
-        if (r.GridLocation is { } v_GridLocation) GridLocation = v_GridLocation;
-        Text.Refine(r.Text);
+        r.ApplyTo(this);
         return this;
     }
 
@@ -260,140 +89,12 @@ public sealed class Style
 
     // Runs for every div whose base style is checked (Window.ResolveDivBaseStyle). The defaults are passed in once: Native AOT
     // checks the static base on every BaseDefaults access otherwise.
-    internal bool MatchesBase(StyleRefinement refinement) => MatchesBase(refinement, BaseDefaults);
-
-    bool MatchesBase(StyleRefinement refinement, Style d) =>
-        Display == (refinement.Display ?? d.Display) &&
-        Visibility == (refinement.Visibility ?? d.Visibility) &&
-        OverflowX == (refinement.OverflowX ?? d.OverflowX) &&
-        OverflowY == (refinement.OverflowY ?? d.OverflowY) &&
-        Position == (refinement.Position ?? d.Position) &&
-        InsetTop == (refinement.InsetTop ?? d.InsetTop) &&
-        InsetRight == (refinement.InsetRight ?? d.InsetRight) &&
-        InsetBottom == (refinement.InsetBottom ?? d.InsetBottom) &&
-        InsetLeft == (refinement.InsetLeft ?? d.InsetLeft) &&
-        Width == (refinement.Width ?? d.Width) &&
-        Height == (refinement.Height ?? d.Height) &&
-        MinWidth == (refinement.MinWidth ?? d.MinWidth) &&
-        MinHeight == (refinement.MinHeight ?? d.MinHeight) &&
-        MaxWidth == (refinement.MaxWidth ?? d.MaxWidth) &&
-        MaxHeight == (refinement.MaxHeight ?? d.MaxHeight) &&
-        AspectRatio == (refinement.AspectRatio ?? d.AspectRatio) &&
-        Debug == (refinement.Debug ?? d.Debug) &&
-        DebugBelow == (refinement.DebugBelow ?? d.DebugBelow) &&
-        MarginTop == (refinement.MarginTop ?? d.MarginTop) &&
-        MarginRight == (refinement.MarginRight ?? d.MarginRight) &&
-        MarginBottom == (refinement.MarginBottom ?? d.MarginBottom) &&
-        MarginLeft == (refinement.MarginLeft ?? d.MarginLeft) &&
-        PaddingTop == (refinement.PaddingTop ?? d.PaddingTop) &&
-        PaddingRight == (refinement.PaddingRight ?? d.PaddingRight) &&
-        PaddingBottom == (refinement.PaddingBottom ?? d.PaddingBottom) &&
-        PaddingLeft == (refinement.PaddingLeft ?? d.PaddingLeft) &&
-        BorderTop == (refinement.BorderTop ?? d.BorderTop) &&
-        BorderRight == (refinement.BorderRight ?? d.BorderRight) &&
-        BorderBottom == (refinement.BorderBottom ?? d.BorderBottom) &&
-        BorderLeft == (refinement.BorderLeft ?? d.BorderLeft) &&
-        AlignItems == (refinement.AlignItems ?? d.AlignItems) &&
-        AlignSelf == (refinement.AlignSelf ?? d.AlignSelf) &&
-        JustifyContent == (refinement.JustifyContent ?? d.JustifyContent) &&
-        AlignContent == (refinement.AlignContent ?? d.AlignContent) &&
-        GapX == (refinement.GapX ?? d.GapX) &&
-        GapY == (refinement.GapY ?? d.GapY) &&
-        FlexDirection == (refinement.FlexDirection ?? d.FlexDirection) &&
-        FlexWrap == (refinement.FlexWrap ?? d.FlexWrap) &&
-        FlexBasis == (refinement.FlexBasis ?? d.FlexBasis) &&
-        FlexGrow == (refinement.FlexGrow ?? d.FlexGrow) &&
-        FlexShrink == (refinement.FlexShrink ?? d.FlexShrink) &&
-        Background == (refinement.Background ?? d.Background) &&
-        BorderColor == (refinement.BorderColor ?? d.BorderColor) &&
-        BorderStyle == (refinement.BorderStyle ?? d.BorderStyle) &&
-        RadiusTopLeft == (refinement.RadiusTopLeft ?? d.RadiusTopLeft) &&
-        RadiusTopRight == (refinement.RadiusTopRight ?? d.RadiusTopRight) &&
-        RadiusBottomRight == (refinement.RadiusBottomRight ?? d.RadiusBottomRight) &&
-        RadiusBottomLeft == (refinement.RadiusBottomLeft ?? d.RadiusBottomLeft) &&
-        ReferenceEquals(BoxShadows, refinement.BoxShadows) &&
-        Cursor == (refinement.Cursor ?? d.Cursor) &&
-        Opacity == (refinement.Opacity ?? d.Opacity) &&
-        ScrollbarHidden == (refinement.ScrollbarHidden ?? d.ScrollbarHidden) &&
-        RestrictScrollToAxis == (refinement.RestrictScrollToAxis ?? d.RestrictScrollToAxis) &&
-        ScrollbarWidth == (refinement.ScrollbarWidth ?? d.ScrollbarWidth) &&
-        GridCols == (refinement.GridCols ?? d.GridCols) &&
-        GridRows == (refinement.GridRows ?? d.GridRows) &&
-        GridLocation == (refinement.GridLocation ?? d.GridLocation) &&
-        EqualityComparer<Rgba?>.Default.Equals(Text.Color, refinement.Text.Color) &&
-        EqualityComparer<string?>.Default.Equals(Text.FontFamily, refinement.Text.FontFamily) &&
-        EqualityComparer<Length?>.Default.Equals(Text.FontSize, refinement.Text.FontSize) &&
-        EqualityComparer<FontWeight?>.Default.Equals(Text.FontWeight, refinement.Text.FontWeight) &&
-        EqualityComparer<FontStyle?>.Default.Equals(Text.FontStyle, refinement.Text.FontStyle) &&
-        EqualityComparer<FontFeatures?>.Default.Equals(Text.FontFeatures, refinement.Text.FontFeatures) &&
-        EqualityComparer<FontFallbacks?>.Default.Equals(Text.FontFallbacks, refinement.Text.FontFallbacks) &&
-        EqualityComparer<Length?>.Default.Equals(Text.LineHeight, refinement.Text.LineHeight) &&
-        EqualityComparer<Rgba?>.Default.Equals(Text.BackgroundColor, refinement.Text.BackgroundColor) &&
-        EqualityComparer<UnderlineStyle?>.Default.Equals(Text.Underline, refinement.Text.Underline) &&
-        EqualityComparer<StrikethroughStyle?>.Default.Equals(Text.Strikethrough, refinement.Text.Strikethrough) &&
-        EqualityComparer<WhiteSpace?>.Default.Equals(Text.WhiteSpace, refinement.Text.WhiteSpace) &&
-        EqualityComparer<TextOverflow?>.Default.Equals(Text.TextOverflow, refinement.Text.TextOverflow) &&
-        EqualityComparer<TextAlign?>.Default.Equals(Text.TextAlign, refinement.Text.TextAlign) &&
-        EqualityComparer<int?>.Default.Equals(Text.LineClamp, refinement.Text.LineClamp);
+    internal bool MatchesBase(StyleRefinement refinement) => refinement.ResolvesTo(this, BaseDefaults);
 
     /// <summary>A deep copy (shadows list and text style copied).</summary>
     public Style Clone()
     {
-        var s = new Style();
-        s.Display = Display;
-        s.Visibility = Visibility;
-        s.OverflowX = OverflowX;
-        s.OverflowY = OverflowY;
-        s.Position = Position;
-        s.InsetTop = InsetTop;
-        s.InsetRight = InsetRight;
-        s.InsetBottom = InsetBottom;
-        s.InsetLeft = InsetLeft;
-        s.Width = Width;
-        s.Height = Height;
-        s.MinWidth = MinWidth;
-        s.MinHeight = MinHeight;
-        s.MaxWidth = MaxWidth;
-        s.MaxHeight = MaxHeight;
-        s.AspectRatio = AspectRatio;
-        s.Debug = Debug; s.DebugBelow = DebugBelow;
-        s.MarginTop = MarginTop;
-        s.MarginRight = MarginRight;
-        s.MarginBottom = MarginBottom;
-        s.MarginLeft = MarginLeft;
-        s.PaddingTop = PaddingTop;
-        s.PaddingRight = PaddingRight;
-        s.PaddingBottom = PaddingBottom;
-        s.PaddingLeft = PaddingLeft;
-        s.BorderTop = BorderTop;
-        s.BorderRight = BorderRight;
-        s.BorderBottom = BorderBottom;
-        s.BorderLeft = BorderLeft;
-        s.AlignItems = AlignItems;
-        s.AlignSelf = AlignSelf;
-        s.JustifyContent = JustifyContent;
-        s.AlignContent = AlignContent;
-        s.GapX = GapX;
-        s.GapY = GapY;
-        s.FlexDirection = FlexDirection;
-        s.FlexWrap = FlexWrap;
-        s.FlexBasis = FlexBasis;
-        s.FlexGrow = FlexGrow;
-        s.FlexShrink = FlexShrink;
-        s.Background = Background;
-        s.BorderColor = BorderColor;
-        s.BorderStyle = BorderStyle;
-        s.RadiusTopLeft = RadiusTopLeft;
-        s.RadiusTopRight = RadiusTopRight;
-        s.RadiusBottomRight = RadiusBottomRight;
-        s.RadiusBottomLeft = RadiusBottomLeft;
-        s.BoxShadows = BoxShadows;
-        s.Cursor = Cursor;
-        s.Opacity = Opacity;
-        s.ScrollbarHidden = ScrollbarHidden;
-        s.RestrictScrollToAxis = RestrictScrollToAxis;
-        s.ScrollbarWidth = ScrollbarWidth;
-        s.GridCols = GridCols; s.GridRows = GridRows; s.GridLocation = GridLocation;
+        var s = (Style)MemberwiseClone();
         s.Text = Text.Clone();
         if (BoxShadows is not null) s.BoxShadows = new(BoxShadows);
         return s;
@@ -414,7 +115,6 @@ public sealed class Style
     public Edges ResolvedPadding(float remSize, float percentBase = 0)
         => new(PaddingTop.ResolveAbsolute(remSize, percentBase), PaddingRight.ResolveAbsolute(remSize, percentBase), PaddingBottom.ResolveAbsolute(remSize, percentBase), PaddingLeft.ResolveAbsolute(remSize, percentBase));
 
-    /// <summary>Clip rectangle implied by overflow (null when both axes are Visible). Non-clipped axes extend far beyond bounds.</summary>
     /// <summary>Clip for children: like <see cref="OverflowMask(Bounds)"/>, inset by the border widths when the border is visible (gpui/src/style.rs overflow_mask).</summary>
     public Bounds? OverflowMask(Bounds bounds, float remSize)
         => OverflowMask(BorderColor is { A: > 0 } ? bounds.Inset(ResolvedBorderWidths(remSize)) : bounds);
@@ -472,211 +172,40 @@ public sealed class Style
 }
 
 /// <summary>A partial style: only set (non-null) fields override (GPUI: StyleRefinement). Styled fluent methods write here.</summary>
-public sealed class StyleRefinement : IStyled
+public sealed partial class StyleRefinement : IStyled
 {
-    /// <summary>Box generation: Block, Flex, Grid or None (not laid out, not painted). Null = not set.</summary>
-    public Display? Display;
-    /// <summary>Hidden keeps the layout space but paints nothing. Null = not set.</summary>
-    public Visibility? Visibility;
-    /// <summary>Horizontal overflow: Visible, Hidden (clip) or Scroll (clip + scrollable). Null = not set.</summary>
-    public Overflow? OverflowX;
-    /// <summary>Vertical overflow: Visible, Hidden (clip) or Scroll (clip + scrollable). Null = not set.</summary>
-    public Overflow? OverflowY;
-    /// <summary>Relative (in flow; insets shift it) or Absolute (out of flow; placed by insets in the parent padding box). Null = not set.</summary>
-    public Position? Position;
-    /// <summary>Top inset for positioned elements (CSS top). Null = not set.</summary>
-    public Length? InsetTop;
-    /// <summary>Right inset (CSS right). Null = not set.</summary>
-    public Length? InsetRight;
-    /// <summary>Bottom inset (CSS bottom). Null = not set.</summary>
-    public Length? InsetBottom;
-    /// <summary>Left inset (CSS left). Null = not set.</summary>
-    public Length? InsetLeft;
-    /// <summary>Preferred width (auto = from content / flex). Null = not set.</summary>
-    public Length? Width;
-    /// <summary>Preferred height. Null = not set.</summary>
-    public Length? Height;
-    /// <summary>Minimum width (auto = content-based minimum for flex items). Null = not set.</summary>
-    public Length? MinWidth;
-    /// <summary>Minimum height. Null = not set.</summary>
-    public Length? MinHeight;
-    /// <summary>Maximum width. Null = not set.</summary>
-    public Length? MaxWidth;
-    /// <summary>Maximum height. Null = not set.</summary>
-    public Length? MaxHeight;
-    /// <summary>Width / height ratio used when one of the two is auto. Null = not set.</summary>
-    public float? AspectRatio;
-    /// <summary>Debug outline on this element. Null = not set.</summary>
-    public bool? Debug;
-    /// <summary>Debug outline on this element and all below it. Null = not set.</summary>
-    public bool? DebugBelow;
-    /// <summary>Top margin (auto margins absorb free space). Null = not set.</summary>
-    public Length? MarginTop;
-    /// <summary>Right margin. Null = not set.</summary>
-    public Length? MarginRight;
-    /// <summary>Bottom margin. Null = not set.</summary>
-    public Length? MarginBottom;
-    /// <summary>Left margin. Null = not set.</summary>
-    public Length? MarginLeft;
-    /// <summary>Top padding. Null = not set.</summary>
-    public Length? PaddingTop;
-    /// <summary>Right padding. Null = not set.</summary>
-    public Length? PaddingRight;
-    /// <summary>Bottom padding. Null = not set.</summary>
-    public Length? PaddingBottom;
-    /// <summary>Left padding. Null = not set.</summary>
-    public Length? PaddingLeft;
-    /// <summary>Top border width. Null = not set.</summary>
-    public Length? BorderTop;
-    /// <summary>Right border width. Null = not set.</summary>
-    public Length? BorderRight;
-    /// <summary>Bottom border width. Null = not set.</summary>
-    public Length? BorderBottom;
-    /// <summary>Left border width. Null = not set.</summary>
-    public Length? BorderLeft;
-    /// <summary>Cross-axis alignment of children (null = Stretch). Null = not set.</summary>
-    public AlignItems? AlignItems;
-    /// <summary>Overrides the parent AlignItems for this element. Null = not set.</summary>
-    public AlignItems? AlignSelf;
-    /// <summary>Main-axis distribution of children (null = FlexStart). Null = not set.</summary>
-    public JustifyContent? JustifyContent;
-    /// <summary>Distribution of flex lines / grid tracks on the cross axis (null = Stretch). Null = not set.</summary>
-    public JustifyContent? AlignContent;
-    /// <summary>Gap between columns. Null = not set.</summary>
-    public Length? GapX;
-    /// <summary>Gap between rows. Null = not set.</summary>
-    public Length? GapY;
-    /// <summary>Main axis of a flex container. Null = not set.</summary>
-    public FlexDirection? FlexDirection;
-    /// <summary>Whether flex items wrap onto new lines. Null = not set.</summary>
-    public FlexWrap? FlexWrap;
-    /// <summary>Initial main size of a flex item before growing/shrinking. Null = not set.</summary>
-    public Length? FlexBasis;
-    /// <summary>Share of positive free space this item takes. Null = not set.</summary>
-    public float? FlexGrow;
-    /// <summary>Share of negative free space this item gives up. Null = not set.</summary>
-    public float? FlexShrink;
-    /// <summary>Fill painted inside the border box (solid or gradient). Null = not set.</summary>
-    public Background? Background;
-    /// <summary>Border color (transparent or null = no border painted). Null = not set.</summary>
-    public Rgba? BorderColor;
-    /// <summary>Solid or dashed border. Null = not set.</summary>
-    public BorderStyle? BorderStyle;
-    /// <summary>Top-left corner radius. Null = not set.</summary>
-    public Length? RadiusTopLeft;
-    /// <summary>Top-right corner radius. Null = not set.</summary>
-    public Length? RadiusTopRight;
-    /// <summary>Bottom-right corner radius. Null = not set.</summary>
-    public Length? RadiusBottomRight;
-    /// <summary>Bottom-left corner radius. Null = not set.</summary>
-    public Length? RadiusBottomLeft;
-    /// <summary>Drop shadows painted below the background. Null = not set.</summary>
-    public List<BoxShadow>? BoxShadows;
-    /// <summary>Mouse cursor while hovering the element. Null = not set.</summary>
-    public CursorStyle? Cursor;
-    /// <summary>Opacity multiplied into this element and its children (0..1). Null = not set.</summary>
-    public float? Opacity;
-    /// <summary>Hides scrollbars of a scroll container. Null = not set.</summary>
-    public bool? ScrollbarHidden;
-    /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis). Null = not set.</summary>
-    public bool? RestrictScrollToAxis;
-    /// <summary>Space reserved for scrollbars on scrolling axes. Null = not set.</summary>
-    public Length? ScrollbarWidth;
-    /// <summary>Column template of a grid container. Null = not set.</summary>
-    public GridTemplate? GridCols;
-    /// <summary>Row template of a grid container. Null = not set.</summary>
-    public GridTemplate? GridRows;
-    /// <summary>Placement in the parent grid. Null = not set.</summary>
-    public GridLocation? GridLocation;
-    /// <summary>Text style refinements inherited by descendants.</summary>
-    public TextStyleRefinement Text = new();
+    // The properties, the presence mask behind them and the per-field loops are generated from tools/stylegen/style-fields.tsv
+    // (StyleFields.g.cs). Writing null to a property clears its bit.
+
+    TextStyleRefinement? _text;
+
+    /// <summary>Text style refinements inherited by descendants. Created on first access, so a refinement without text settings
+    /// allocates none.</summary>
+    public TextStyleRefinement Text { get => _text ??= new(); set => _text = value; }
+
+    // Internal readers use this so that reading does not allocate the text refinement.
+    internal TextStyleRefinement? TextOrNull => _text;
 
     StyleRefinement IStyled.Style => this;
 
-    internal bool AffectsLayout =>
-        Display is not null || OverflowX is not null || OverflowY is not null || Position is not null ||
-        InsetTop is not null || InsetRight is not null || InsetBottom is not null || InsetLeft is not null ||
-        Width is not null || Height is not null || MinWidth is not null || MinHeight is not null ||
-        MaxWidth is not null || MaxHeight is not null || AspectRatio is not null || MarginTop is not null ||
-        MarginRight is not null || MarginBottom is not null || MarginLeft is not null || PaddingTop is not null ||
-        PaddingRight is not null || PaddingBottom is not null || PaddingLeft is not null || BorderTop is not null ||
-        BorderRight is not null || BorderBottom is not null || BorderLeft is not null || AlignItems is not null ||
-        AlignSelf is not null || JustifyContent is not null || AlignContent is not null || GapX is not null ||
-        GapY is not null || FlexDirection is not null || FlexWrap is not null || FlexBasis is not null ||
-        FlexGrow is not null || FlexShrink is not null || ScrollbarWidth is not null || GridCols is not null ||
-        GridRows is not null || GridLocation is not null ||
-        Text.FontFamily is not null || Text.FontSize is not null || Text.FontWeight is not null || Text.FontStyle is not null ||
-        Text.FontFeatures is not null || Text.FontFallbacks is not null || Text.LineHeight is not null || Text.WhiteSpace is not null ||
-        Text.TextOverflow is not null || Text.TextAlign is not null || Text.LineClamp is not null;
-
-    internal int BaseStyleBucket() => HashCode.Combine(Width, Height, Background, BorderColor, PaddingTop, FlexDirection, Text.FontSize, Text.Color);
+    internal int BaseStyleBucket() => HashCode.Combine(Width, Height, Background, BorderColor, PaddingTop, FlexDirection, _text?.FontSize, _text?.Color);
 
     /// <summary>Merges r into this refinement (r wins where set).</summary>
     public StyleRefinement Refine(StyleRefinement r)
     {
-        if (r.Display is { } v_Display) Display = v_Display;
-        if (r.Visibility is { } v_Visibility) Visibility = v_Visibility;
-        if (r.OverflowX is { } v_OverflowX) OverflowX = v_OverflowX;
-        if (r.OverflowY is { } v_OverflowY) OverflowY = v_OverflowY;
-        if (r.Position is { } v_Position) Position = v_Position;
-        if (r.InsetTop is { } v_InsetTop) InsetTop = v_InsetTop;
-        if (r.InsetRight is { } v_InsetRight) InsetRight = v_InsetRight;
-        if (r.InsetBottom is { } v_InsetBottom) InsetBottom = v_InsetBottom;
-        if (r.InsetLeft is { } v_InsetLeft) InsetLeft = v_InsetLeft;
-        if (r.Width is { } v_Width) Width = v_Width;
-        if (r.Height is { } v_Height) Height = v_Height;
-        if (r.MinWidth is { } v_MinWidth) MinWidth = v_MinWidth;
-        if (r.MinHeight is { } v_MinHeight) MinHeight = v_MinHeight;
-        if (r.MaxWidth is { } v_MaxWidth) MaxWidth = v_MaxWidth;
-        if (r.MaxHeight is { } v_MaxHeight) MaxHeight = v_MaxHeight;
-        if (r.AspectRatio is { } v_AspectRatio) AspectRatio = v_AspectRatio;
-        if (r.Debug is { } v_Debug) Debug = v_Debug;
-        if (r.DebugBelow is { } v_DebugBelow) DebugBelow = v_DebugBelow;
-        if (r.MarginTop is { } v_MarginTop) MarginTop = v_MarginTop;
-        if (r.MarginRight is { } v_MarginRight) MarginRight = v_MarginRight;
-        if (r.MarginBottom is { } v_MarginBottom) MarginBottom = v_MarginBottom;
-        if (r.MarginLeft is { } v_MarginLeft) MarginLeft = v_MarginLeft;
-        if (r.PaddingTop is { } v_PaddingTop) PaddingTop = v_PaddingTop;
-        if (r.PaddingRight is { } v_PaddingRight) PaddingRight = v_PaddingRight;
-        if (r.PaddingBottom is { } v_PaddingBottom) PaddingBottom = v_PaddingBottom;
-        if (r.PaddingLeft is { } v_PaddingLeft) PaddingLeft = v_PaddingLeft;
-        if (r.BorderTop is { } v_BorderTop) BorderTop = v_BorderTop;
-        if (r.BorderRight is { } v_BorderRight) BorderRight = v_BorderRight;
-        if (r.BorderBottom is { } v_BorderBottom) BorderBottom = v_BorderBottom;
-        if (r.BorderLeft is { } v_BorderLeft) BorderLeft = v_BorderLeft;
-        if (r.AlignItems is { } v_AlignItems) AlignItems = v_AlignItems;
-        if (r.AlignSelf is { } v_AlignSelf) AlignSelf = v_AlignSelf;
-        if (r.JustifyContent is { } v_JustifyContent) JustifyContent = v_JustifyContent;
-        if (r.AlignContent is { } v_AlignContent) AlignContent = v_AlignContent;
-        if (r.GapX is { } v_GapX) GapX = v_GapX;
-        if (r.GapY is { } v_GapY) GapY = v_GapY;
-        if (r.FlexDirection is { } v_FlexDirection) FlexDirection = v_FlexDirection;
-        if (r.FlexWrap is { } v_FlexWrap) FlexWrap = v_FlexWrap;
-        if (r.FlexBasis is { } v_FlexBasis) FlexBasis = v_FlexBasis;
-        if (r.FlexGrow is { } v_FlexGrow) FlexGrow = v_FlexGrow;
-        if (r.FlexShrink is { } v_FlexShrink) FlexShrink = v_FlexShrink;
-        if (r.Background is { } v_Background) Background = v_Background;
-        if (r.BorderColor is { } v_BorderColor) BorderColor = v_BorderColor;
-        if (r.BorderStyle is { } v_BorderStyle) BorderStyle = v_BorderStyle;
-        if (r.RadiusTopLeft is { } v_RadiusTopLeft) RadiusTopLeft = v_RadiusTopLeft;
-        if (r.RadiusTopRight is { } v_RadiusTopRight) RadiusTopRight = v_RadiusTopRight;
-        if (r.RadiusBottomRight is { } v_RadiusBottomRight) RadiusBottomRight = v_RadiusBottomRight;
-        if (r.RadiusBottomLeft is { } v_RadiusBottomLeft) RadiusBottomLeft = v_RadiusBottomLeft;
-        if (r.BoxShadows is { } v_BoxShadows) BoxShadows = v_BoxShadows;
-        if (r.Cursor is { } v_Cursor) Cursor = v_Cursor;
-        if (r.Opacity is { } v_Opacity) Opacity = v_Opacity;
-        if (r.ScrollbarHidden is { } v_ScrollbarHidden) ScrollbarHidden = v_ScrollbarHidden;
-        if (r.RestrictScrollToAxis is { } v_RestrictScrollToAxis) RestrictScrollToAxis = v_RestrictScrollToAxis;
-        if (r.ScrollbarWidth is { } v_ScrollbarWidth) ScrollbarWidth = v_ScrollbarWidth;
-        if (r.GridCols is { } v_GridCols) GridCols = v_GridCols;
-        if (r.GridRows is { } v_GridRows) GridRows = v_GridRows;
-        if (r.GridLocation is { } v_GridLocation) GridLocation = v_GridLocation;
-        Text.Refine(r.Text);
+        CopySetFields(r);
+        if (r._text is { IsEmpty: false } text) Text.Refine(text);
         return this;
     }
 
     /// <summary>A copy of this refinement.</summary>
-    public StyleRefinement Clone() { var c = new StyleRefinement(); c.Refine(this); return c; }
+    public StyleRefinement Clone()
+    {
+        var c = (StyleRefinement)MemberwiseClone();
+        c._text = _text is { IsEmpty: false } text ? text.Clone() : null;
+        return c;
+    }
+
     /// <summary>The default style with this refinement applied.</summary>
     public Style ToStyle() => new Style().Refine(this);
 }

@@ -129,55 +129,11 @@ public sealed record TextStyle
 }
 
 /// <summary>Partial text style; set fields override (GPUI: TextStyleRefinement).</summary>
-public sealed class TextStyleRefinement
+public sealed partial class TextStyleRefinement
 {
-    /// <summary>Text color, or null to inherit.</summary>
-    public Rgba? Color;
-    /// <summary>Font family, or null to inherit.</summary>
-    public string? FontFamily;
-    /// <summary>Font size, or null to inherit.</summary>
-    public Length? FontSize;
-    /// <summary>Font weight, or null to inherit.</summary>
-    public FontWeight? FontWeight;
-    /// <summary>Font style, or null to inherit.</summary>
-    public FontStyle? FontStyle;
-    /// <summary>OpenType feature settings, or null to inherit.</summary>
-    public FontFeatures? FontFeatures;
-    /// <summary>Fallback families, or null to inherit.</summary>
-    public FontFallbacks? FontFallbacks;
-    /// <summary>Line height, or null to inherit.</summary>
-    public Length? LineHeight;
-    /// <summary>Text background color, or null to inherit.</summary>
-    public Rgba? BackgroundColor;
-    /// <summary>Underline, or null to inherit.</summary>
-    public UnderlineStyle? Underline;
-    /// <summary>Strikethrough, or null to inherit.</summary>
-    public StrikethroughStyle? Strikethrough;
-    /// <summary>White-space mode, or null to inherit.</summary>
-    public WhiteSpace? WhiteSpace;
-    /// <summary>Overflow (ellipsis) mode, or null to inherit.</summary>
-    public TextOverflow? TextOverflow;
-    /// <summary>Text alignment, or null to inherit.</summary>
-    public TextAlign? TextAlign;
-    /// <summary>Maximum number of lines, or null for no limit.</summary>
-    public int? LineClamp;
+    // The properties, the presence mask behind them, IsEmpty and Refine are generated from tools/stylegen/text-fields.tsv
+    // (src/Gpx/Style/StyleFields.g.cs). Writing null to a property clears its bit.
 
-    /// <summary>True when no field is set.</summary>
-    public bool IsEmpty => Color is null && FontFamily is null && FontSize is null && FontWeight is null && FontStyle is null
-        && FontFeatures is null && FontFallbacks is null && LineHeight is null && BackgroundColor is null && Underline is null && Strikethrough is null && WhiteSpace is null
-        && TextOverflow is null && TextAlign is null && LineClamp is null;
-
-    /// <summary>Applies the set fields of another refinement on top of this one (mutates and returns this).</summary>
-    public TextStyleRefinement Refine(TextStyleRefinement r)
-    {
-        Color = r.Color ?? Color; FontFamily = r.FontFamily ?? FontFamily; FontSize = r.FontSize ?? FontSize;
-        FontWeight = r.FontWeight ?? FontWeight; FontStyle = r.FontStyle ?? FontStyle; LineHeight = r.LineHeight ?? LineHeight;
-        FontFeatures = r.FontFeatures ?? FontFeatures; FontFallbacks = r.FontFallbacks ?? FontFallbacks;
-        BackgroundColor = r.BackgroundColor ?? BackgroundColor; Underline = r.Underline ?? Underline;
-        Strikethrough = r.Strikethrough ?? Strikethrough; WhiteSpace = r.WhiteSpace ?? WhiteSpace;
-        TextOverflow = r.TextOverflow ?? TextOverflow; TextAlign = r.TextAlign ?? TextAlign; LineClamp = r.LineClamp ?? LineClamp;
-        return this;
-    }
     /// <summary>A copy of this refinement.</summary>
     public TextStyleRefinement Clone() => new TextStyleRefinement().Refine(this);
 }

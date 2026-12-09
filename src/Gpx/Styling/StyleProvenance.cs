@@ -55,7 +55,7 @@ public sealed record ProvenanceRow(string Field, object? Value, StyleLayers Laye
 /// Off by default. Turn on with <see cref="Enabled"/> (or <c>GPX_STYLE_PROVENANCE=1</c>) before the views render. Release builds can
 /// remove it with <c>&lt;RuntimeHostConfigurationOption Include="Gpx.Styling.StyleProvenance.IsSupported" Value="false" Trim="true" /&gt;</c>.
 /// </summary>
-public static class StyleProvenance
+public static partial class StyleProvenance
 {
     /// <summary>Feature switch; false in builds that trim provenance out (then <see cref="Enabled"/> stays false).</summary>
     [FeatureSwitchDefinition("Gpx.Styling.StyleProvenance.IsSupported")]
@@ -234,78 +234,5 @@ public static class StyleProvenance
 
     readonly record struct Field(string Name, Func<StyleRefinement, object?> Get, Func<Style, object?> Resolved);
 
-    // Every StyleRefinement / Style field (src/Gpx/Style/Style.cs; TextStyleRefinement in src/Gpx/Text/TextStyle.cs).
-    static readonly Field[] Fields =
-    [
-        new("Display", r => r.Display, s => s.Display),
-        new("Visibility", r => r.Visibility, s => s.Visibility),
-        new("OverflowX", r => r.OverflowX, s => s.OverflowX),
-        new("OverflowY", r => r.OverflowY, s => s.OverflowY),
-        new("Position", r => r.Position, s => s.Position),
-        new("InsetTop", r => r.InsetTop, s => s.InsetTop),
-        new("InsetRight", r => r.InsetRight, s => s.InsetRight),
-        new("InsetBottom", r => r.InsetBottom, s => s.InsetBottom),
-        new("InsetLeft", r => r.InsetLeft, s => s.InsetLeft),
-        new("Width", r => r.Width, s => s.Width),
-        new("Height", r => r.Height, s => s.Height),
-        new("MinWidth", r => r.MinWidth, s => s.MinWidth),
-        new("MinHeight", r => r.MinHeight, s => s.MinHeight),
-        new("MaxWidth", r => r.MaxWidth, s => s.MaxWidth),
-        new("MaxHeight", r => r.MaxHeight, s => s.MaxHeight),
-        new("AspectRatio", r => r.AspectRatio, s => s.AspectRatio),
-        new("MarginTop", r => r.MarginTop, s => s.MarginTop),
-        new("MarginRight", r => r.MarginRight, s => s.MarginRight),
-        new("MarginBottom", r => r.MarginBottom, s => s.MarginBottom),
-        new("MarginLeft", r => r.MarginLeft, s => s.MarginLeft),
-        new("PaddingTop", r => r.PaddingTop, s => s.PaddingTop),
-        new("PaddingRight", r => r.PaddingRight, s => s.PaddingRight),
-        new("PaddingBottom", r => r.PaddingBottom, s => s.PaddingBottom),
-        new("PaddingLeft", r => r.PaddingLeft, s => s.PaddingLeft),
-        new("BorderTop", r => r.BorderTop, s => s.BorderTop),
-        new("BorderRight", r => r.BorderRight, s => s.BorderRight),
-        new("BorderBottom", r => r.BorderBottom, s => s.BorderBottom),
-        new("BorderLeft", r => r.BorderLeft, s => s.BorderLeft),
-        new("AlignItems", r => r.AlignItems, s => s.AlignItems),
-        new("AlignSelf", r => r.AlignSelf, s => s.AlignSelf),
-        new("JustifyContent", r => r.JustifyContent, s => s.JustifyContent),
-        new("AlignContent", r => r.AlignContent, s => s.AlignContent),
-        new("GapX", r => r.GapX, s => s.GapX),
-        new("GapY", r => r.GapY, s => s.GapY),
-        new("FlexDirection", r => r.FlexDirection, s => s.FlexDirection),
-        new("FlexWrap", r => r.FlexWrap, s => s.FlexWrap),
-        new("FlexBasis", r => r.FlexBasis, s => s.FlexBasis),
-        new("FlexGrow", r => r.FlexGrow, s => s.FlexGrow),
-        new("FlexShrink", r => r.FlexShrink, s => s.FlexShrink),
-        new("Background", r => r.Background, s => s.Background),
-        new("BorderColor", r => r.BorderColor, s => s.BorderColor),
-        new("BorderStyle", r => r.BorderStyle, s => s.BorderStyle),
-        new("RadiusTopLeft", r => r.RadiusTopLeft, s => s.RadiusTopLeft),
-        new("RadiusTopRight", r => r.RadiusTopRight, s => s.RadiusTopRight),
-        new("RadiusBottomRight", r => r.RadiusBottomRight, s => s.RadiusBottomRight),
-        new("RadiusBottomLeft", r => r.RadiusBottomLeft, s => s.RadiusBottomLeft),
-        new("BoxShadows", r => r.BoxShadows, s => s.BoxShadows),
-        new("Cursor", r => r.Cursor, s => s.Cursor),
-        new("Opacity", r => r.Opacity, s => s.Opacity),
-        new("ScrollbarHidden", r => r.ScrollbarHidden, s => s.ScrollbarHidden),
-        new("RestrictScrollToAxis", r => r.RestrictScrollToAxis, s => s.RestrictScrollToAxis),
-        new("ScrollbarWidth", r => r.ScrollbarWidth, s => s.ScrollbarWidth),
-        new("GridCols", r => r.GridCols, s => s.GridCols),
-        new("GridRows", r => r.GridRows, s => s.GridRows),
-        new("GridLocation", r => r.GridLocation, s => s.GridLocation),
-        new("Text.Color", r => r.Text.Color, s => s.Text.Color),
-        new("Text.FontFamily", r => r.Text.FontFamily, s => s.Text.FontFamily),
-        new("Text.FontSize", r => r.Text.FontSize, s => s.Text.FontSize),
-        new("Text.FontWeight", r => r.Text.FontWeight, s => s.Text.FontWeight),
-        new("Text.FontStyle", r => r.Text.FontStyle, s => s.Text.FontStyle),
-        new("Text.FontFeatures", r => r.Text.FontFeatures, s => s.Text.FontFeatures),
-        new("Text.FontFallbacks", r => r.Text.FontFallbacks, s => s.Text.FontFallbacks),
-        new("Text.LineHeight", r => r.Text.LineHeight, s => s.Text.LineHeight),
-        new("Text.BackgroundColor", r => r.Text.BackgroundColor, s => s.Text.BackgroundColor),
-        new("Text.Underline", r => r.Text.Underline, s => s.Text.Underline),
-        new("Text.Strikethrough", r => r.Text.Strikethrough, s => s.Text.Strikethrough),
-        new("Text.WhiteSpace", r => r.Text.WhiteSpace, s => s.Text.WhiteSpace),
-        new("Text.TextOverflow", r => r.Text.TextOverflow, s => s.Text.TextOverflow),
-        new("Text.TextAlign", r => r.Text.TextAlign, s => s.Text.TextAlign),
-        new("Text.LineClamp", r => r.Text.LineClamp, s => s.Text.LineClamp),
-    ];
+    // The field table (Fields) is generated from tools/stylegen/style-fields.tsv and text-fields.tsv (src/Gpx/Style/StyleFields.g.cs).
 }

@@ -1,0 +1,16 @@
+name	type	flags	doc
+Color	Rgba		Text color, or null to inherit.
+FontFamily	string	layout ref	Font family, or null to inherit.
+FontSize	Length	layout	Font size, or null to inherit.
+FontWeight	FontWeight	layout	Font weight, or null to inherit.
+FontStyle	FontStyle	layout	Font style, or null to inherit.
+FontFeatures	FontFeatures	layout ref	OpenType feature settings, or null to inherit.
+FontFallbacks	FontFallbacks	layout ref	Fallback families, or null to inherit.
+LineHeight	Length	layout	Line height, or null to inherit.
+BackgroundColor	Rgba		Text background color, or null to inherit.
+Underline	UnderlineStyle		Underline, or null to inherit.
+Strikethrough	StrikethroughStyle		Strikethrough, or null to inherit.
+WhiteSpace	WhiteSpace	layout	White-space mode, or null to inherit.
+TextOverflow	TextOverflow	layout ref	Overflow (ellipsis) mode, or null to inherit.
+TextAlign	TextAlign	layout	Text alignment, or null to inherit.
+LineClamp	int	layout	Maximum number of lines, or null for no limit.
