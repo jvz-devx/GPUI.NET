@@ -23,7 +23,8 @@ Ui.Div().Flex().FlexCol().Gap2().P4().RoundedMd().Bg(theme.Colors.Surface).Borde
 Naming: upstream snake_case becomes PascalCase, and Tailwind suffixes keep their meaning: `p_4` → `P4()`, `rounded_md` →
 `RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `size_full` → `SizeFull()`.
 Spacing scale: one unit = 0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px1` = 1px. Fractions (`1_2`, `1_3`, `2_3`, `1_4`,
-`3_4`, `Full`) are relative to the parent and exist for width, height, size, min and max. `Auto` exists for margin, width,
+`3_4`, `Full`) are relative to the parent and exist for width, height, size, min width, min height, max width and max height
+(`MinSize` and `MaxSize` take only a `Length`). `Auto` exists for margin, width,
 height and size.
 
 Gpx generates the base scale only. Upstream's negative helpers (`m_neg_4`), other fractions (`w_1_5`, `pl_1_4`), extra steps

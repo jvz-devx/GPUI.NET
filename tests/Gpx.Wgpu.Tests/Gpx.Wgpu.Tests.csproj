@@ -23,15 +23,23 @@
   <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
 
   <!-- ABI probe: compile native/wgpu/abi_probe.c with clang against the pinned release headers (fetched and SHA-256 checked by
-       native/wgpu/fetch.sh into .tools/wgpu-native/<tag>/<rid>/include) and store its output next to the test exe. -->
+       native/wgpu/fetch.sh into .tools/wgpu-native/<tag>/<rid>/include) and store its output next to the test exe.
+       Without the fetched headers, or with -p:GpxWgpu=false, a macOS build skips the probe with a note and the abi test skips,
+       so a Metal-only checkout still builds (QUICKSTART: "Without it: every build is Metal-only"). -->
   <PropertyGroup>
     <_GpxAbiInclude>$(_GpxWgpuRoot)$(_GpxWgpuRid)/include</_GpxAbiInclude>
+    <_GpxAbiHeaders Condition="Exists('$(_GpxAbiInclude)/webgpu/webgpu.h') and Exists('$(_GpxAbiInclude)/webgpu/wgpu.h')">true</_GpxAbiHeaders>
+    <_GpxAbiProbe Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(GpxWgpu)' != 'false' and '$(_GpxAbiHeaders)' == 'true'">true</_GpxAbiProbe>
   </PropertyGroup>
-  <Target Name="GpxWgpuAbiProbeHeaders" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
-    <Error Condition="!Exists('$(_GpxAbiInclude)/webgpu/webgpu.h') or !Exists('$(_GpxAbiInclude)/webgpu/wgpu.h')"
-           Text="The ABI probe needs the wgpu-native $(GpxWgpuTag) headers in $(_GpxAbiInclude)/webgpu. Run: native/wgpu/fetch.sh $(_GpxWgpuRid)" />
+  <Target Name="GpxWgpuAbiProbeSkipped" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX')) and '$(_GpxAbiProbe)' != 'true'">
+    <Message Importance="high" Condition="'$(_GpxAbiHeaders)' != 'true'"
+             Text="wgpu ABI probe skipped: no wgpu-native $(GpxWgpuTag) headers in $(_GpxAbiInclude)/webgpu, so the abi layout test skips. Run native/wgpu/fetch.sh $(_GpxWgpuRid) to enable it." />
+    <Message Importance="high" Condition="'$(_GpxAbiHeaders)' == 'true'"
+             Text="wgpu ABI probe skipped (GpxWgpu=false): the abi layout test skips." />
+    <!-- A probe output left by an earlier build must not stand in for this one. -->
+    <Delete Files="$(TargetDir)abi_probe.txt" />
   </Target>
-  <Target Name="GpxWgpuAbiProbe" AfterTargets="Build" DependsOnTargets="GpxWgpuAbiProbeHeaders" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+  <Target Name="GpxWgpuAbiProbe" AfterTargets="Build" Condition="'$(_GpxAbiProbe)' == 'true'"
           Inputs="$(GpxRoot)native/wgpu/abi_probe.c;$(_GpxAbiInclude)/webgpu/webgpu.h;$(_GpxAbiInclude)/webgpu/wgpu.h" Outputs="$(TargetDir)abi_probe.txt">
     <PropertyGroup>
       <_GpxAbiSrc>$(GpxRoot)native/wgpu/abi_probe.c</_GpxAbiSrc>
@@ -43,7 +51,8 @@
     <Exec Command="xcrun clang -std=c11 -Wall -Werror -I &quot;$(_GpxAbiInclude)&quot; &quot;$(_GpxAbiSrc)&quot; -o &quot;$(_GpxAbiExe)&quot; &amp;&amp; &quot;$(_GpxAbiExe)&quot; &gt; &quot;$(_GpxAbiOut)&quot;" />
   </Target>
   <!-- W2: publish (AOT) output gets the probe output of the same build, so the AOT abi test never reads a stale copy. -->
-  <Target Name="GpxWgpuAbiProbePublish" AfterTargets="Publish" Condition="Exists('$(TargetDir)abi_probe.txt')">
-    <Copy SourceFiles="$(TargetDir)abi_probe.txt" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="false" />
+  <Target Name="GpxWgpuAbiProbePublish" AfterTargets="Publish">
+    <Copy Condition="Exists('$(TargetDir)abi_probe.txt')" SourceFiles="$(TargetDir)abi_probe.txt" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="false" />
+    <Delete Condition="!Exists('$(TargetDir)abi_probe.txt')" Files="$(PublishDir)abi_probe.txt" />
   </Target>
 </Project>

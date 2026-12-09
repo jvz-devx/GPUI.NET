@@ -174,10 +174,10 @@ reconfigure on recovery at the new size; a window covered by another and uncover
   `interval_ns` = the display interval derived from the window screen's `maximumFramesPerSecond` (omitted offscreen), `present_call_ns` = when
   `wgpuSurfacePresent` returned, `gpu_done_ns` = when the timing thread saw the frame complete.
 - **presented_ns stays null**: wgpu-native has no presentation-time callback (no CAMetalDrawable addPresentedHandler equivalent).
-  The benchmark therefore measures wgpu frame intervals from commit-side `uptime_ns` and Metal intervals from `GPX_PRESENTED`.
+  wgpu frame intervals therefore come from commit-side `uptime_ns`; Metal intervals come from `GPX_PRESENTED`.
 - API: `DrainFrameTimings(List<WgpuFrameTiming>)`, `WaitForFrameTimings(timeout)`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`,
   `DisplayIntervalNs`. `MacWindow.FrameStats` and `DrainFrameTimings` report Metal timing only, so apps' `gpu_samples_ms` stay empty on
-  wgpu. The benchmark driver reads `GPX_FRAME`'s `gpu_ms` field for both renderers.
+  wgpu; read `GPX_FRAME`'s `gpu_ms` field for wgpu GPU time.
 
 ## 7. Build integration
 Apps reference `src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj`, import `src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets`, and
@@ -214,11 +214,12 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
 
 ## 9. Measuring wgpu and Metal
 
-On macOS, run `./gx bench scroll --package --renderer wgpu` and repeat with `--renderer metal` to compare packaged scroll runs.
-`./gx bench datagrid --package` runs both renderers by default.
-Use `./gx publish Showcase --wgpu on` and `./gx publish Showcase --wgpu off` to compare executable sizes.
-The missed-frame counts are not directly comparable. wgpu measures time between submissions, while Metal measures time between actual presentations.
-See the [historical macOS measurements](history/WGPU-MEASUREMENTS.md) for a past run.
+The packaged macOS scroll and datagrid benches are retired; [BENCHMARKS.md](BENCHMARKS.md) lists what is no longer measured,
+including GPU time and present pacing on a real window. On macOS, `./gx smoke Workbench --renderer wgpu` and
+`./gx smoke Workbench --renderer metal` launch the packaged app on each renderer and record which one ran.
+Use `./gx publish Workbench --wgpu on` and `./gx publish Workbench --wgpu off` to compare executable sizes.
+Frame intervals from the two renderers are not directly comparable: wgpu's come from submission times (`GPX_FRAME`
+`uptime_ns`), while Metal's come from actual presentations (`GPX_PRESENTED`).
 
 ## 10. Known gaps and limitations (vs the Metal lane)
 1. **Occluded windows get no frames.** wgpu-native checks the NSWindow's `occlusionState` and returns `Occluded` instead of a
@@ -272,7 +273,7 @@ dotnet run --project tests/Gpx.Wgpu.Tests -r osx-arm64 -- --results artifacts/wg
 dotnet publish tests/Gpx.Wgpu.Tests -c Release -r osx-arm64 -o artifacts/wgpu/aot-tests
 ./artifacts/wgpu/aot-tests/Gpx.Wgpu.Tests --results artifacts/wgpu/tests-aot.json
 dotnet run --project tests/Gpx.Style.Tests -r osx-arm64 -- --filter style-model-gpu
-./gx smoke Showcase --renderer wgpu
+./gx smoke Workbench --renderer wgpu
 ```
 
 On macOS, the path tests compare matching scenes against Metal. The timing tests check `GPX_FRAME` JSON and the reason field when

@@ -36,7 +36,7 @@ static class SurfaceTests
                 }
             }
             if (errors.Count > 0) Assert.Fail($"{errors.Count} mismatches:\n  " + string.Join("\n  ", errors.Take(40)));
-            Assert.True(SurfaceTable.Rows.Length > 1000, "table should cover every generated box/border/corner helper");
+            Assert.Equal(1009, SurfaceTable.Rows.Length, "table should cover every generated box/border/corner helper");
         });
 
         t.Test("flex shorthands (flex_1 / flex_auto / flex_initial / flex_none)", () =>

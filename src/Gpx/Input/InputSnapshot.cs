@@ -1,4 +1,4 @@
-// Input/focus state exported for inspectors (PARITY-PLAN DX10, C part). Plain records, no reflection.
+// Input/focus state exported for inspectors. Plain records, no reflection.
 namespace Gpx;
 
 /// <summary>Input state of one interactive element in the last drawn frame (DX10).</summary>

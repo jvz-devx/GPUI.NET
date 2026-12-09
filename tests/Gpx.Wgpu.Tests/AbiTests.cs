@@ -11,12 +11,15 @@ static class AbiTests
     {
         // The probe is compiled by clang on a macOS build host only (GpxWgpuAbiProbe); a Windows/Linux build has no probe of its own,
         // and a Mac probe says nothing about another target's layout. Off macOS the check stays unverified instead of failing as "missing".
+        // On macOS the build skips the probe (with a build message) when the wgpu-native headers are not fetched or GpxWgpu=false.
+        const string abiName = "struct sizes and field offsets match clang probe of pinned headers";
+        var path = Path.Combine(AppContext.BaseDirectory, "abi_probe.txt");
         if (!OperatingSystem.IsMacOS())
-            t.Skip("struct sizes and field offsets match clang probe of pinned headers", "probe is built with clang on macOS hosts only; layout on this OS is unverified");
-        else t.Test("struct sizes and field offsets match clang probe of pinned headers", () =>
+            t.Skip(abiName, "probe is built with clang on macOS hosts only; layout on this OS is unverified");
+        else if (!File.Exists(path))
+            t.Skip(abiName, $"abi_probe.txt was not built: fetch the headers with native/wgpu/fetch.sh osx-{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()} and build without -p:GpxWgpu=false");
+        else t.Test(abiName, () =>
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "abi_probe.txt");
-            Assert.True(File.Exists(path), $"{path} missing (built by the GpxWgpuAbiProbe target)");
             var probe = new Dictionary<string, long>();
             foreach (var line in File.ReadAllLines(path))
             {

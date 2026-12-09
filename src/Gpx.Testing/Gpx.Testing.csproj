@@ -14,7 +14,7 @@
     <None Remove="Mac/**" />
   </ItemGroup>
   <!-- Used only by packaging/pack.sh (-p:GpxPack=true); normal builds ignore it.
-       Dev/test-only package: test projects reference it, apps never do (pack.sh, verify-packages.sh and verify-consumer.sh check that no
+       Dev/test-only package: test projects reference it, apps never do (pack.sh, verify-packages.sh and verify-consumer.cs check that no
        other package depends on it and that a consumer app's Native AOT binary contains none of it). -->
   <PropertyGroup Condition="'$(GpxPack)' == 'true'">
     <PackageTags>$(PackageTags);testing;ui-testing;test-only</PackageTags>

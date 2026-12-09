@@ -20,7 +20,7 @@ The current build metadata contains an author and copyright string. The project 
 
 ## Upstream provenance scan (QA item P2)
 
-On 9 December 2026 the project ran a text-similarity scan against GPUI at commit `7c643f4538453dab53a963456a0eed06f12fc8c2`, reviewed each hit by hand and cleaned up what it found. That completes item P2 of the [QA checklist](history/QA-CHECKLIST.md) (similarity scan, then manual review of hits) with one gap: the project ran it itself, so it is not the independent review the item asked for.
+On 9 December 2026 the project ran a text-similarity scan against GPUI at commit `7c643f4538453dab53a963456a0eed06f12fc8c2`, reviewed each hit by hand and cleaned up what it found. That completes item P2 of the QA checklist (similarity scan, then manual review of hits) with one gap: the project ran it itself, so it is not the independent review the item asked for.
 
 The scan compared 770 local `.cs`, `.m`, `.h`, `.c`, `.metal` and `.wgsl` files with 411 `.rs`, `.metal`, `.wgsl` and `.hlsl` files from 15 upstream crates: `gpui`, the `gpui_*` platform, renderer and helper crates, and `ui`. It skipped build output and the vendored wgpu headers. It ran two checks:
 

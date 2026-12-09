@@ -1,4 +1,4 @@
-// Opt-in, deterministic input record/replay (PARITY-PLAN DX11, C part). Records only what reaches this
+// Opt-in, deterministic input record/replay. Records only what reaches this
 // window's own input dispatch (platform callbacks or synthetic test input): no global hooks, no screen or clipboard capture.
 // Typed text is redacted to lengths unless RecordingOptions.IncludeText (fixture/demo mode) is set. Mouse events carry the
 // GlobalElementId path of the element under the pointer plus the offset inside it, so replays survive layout shifts.

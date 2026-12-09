@@ -1,5 +1,5 @@
 // Keyboard grid navigation and range selection keyed by row identity, plus TSV copy through an app clipboard
-// adapter (PARITY-PLAN DX12, C part; Gpx.Kit's DataGrid builds on these). Not an upstream GPUI API: Zed's tables build this per
+// adapter (Gpx.Kit's DataGrid builds on these). Not an upstream GPUI API: Zed's tables build this per
 // view. Behavior follows spreadsheet conventions (Excel/Numbers): arrows move the active cell, shift extends from the anchor,
 // page keys move by the visible row count, home/end go to the row edges, ctrl/cmd + home/end (or cmd-up/down on macOS) go to
 // the first/last row. Rows are identified by key, so selection survives sorting, filtering, inserts and deletes.

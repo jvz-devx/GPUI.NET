@@ -1,4 +1,4 @@
-// Accessibility semantics on elements (PARITY-PLAN 3.4, C part). The builder shape follows upstream GPUI
+// Accessibility semantics on elements. The builder shape follows upstream GPUI
 // (gpui/src/elements/div.rs StatefulInteractiveElement::role/aria_*, on_a11y_action; gpui/src/_accessibility.rs): only elements
 // with an id AND a role are reported; ids are stable across frames, so assistive technology sees the same node. Upstream uses
 // AccessKit; Gpx exports its own tree (AccessibilityTree) that the platform layer mirrors, and routes
