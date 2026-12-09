@@ -38,22 +38,6 @@ static class LifecycleTests
             Assert.Equal(2, cx.Platform.OpenWindows.Count, "platform windows closed");
         });
 
-        t.Test("quit mode LastWindowClosed quits after last window; Default keeps running", () =>
-        {
-            using var cx = TestAppContext.New();
-            var a = cx.OpenWindow(() => new FnView(Empty));
-            a.Window.Close();
-            Assert.False(cx.Platform.IsQuit, "default mode keeps the app running (macOS)");
-            cx.App.SetQuitMode(QuitMode.LastWindowClosed);
-            var b = cx.OpenWindow(() => new FnView(Empty));
-            var c = cx.OpenWindow(() => new FnView(Empty));
-            b.Window.Close();
-            Assert.False(cx.Platform.IsQuit);
-            cx.PlatformWindow(c.Window).SimulateUserClose();
-            Assert.True(cx.Platform.IsQuit, "quit after last window closed");
-            Assert.Equal(0, cx.App.EntityCount);
-        });
-
         t.Test("AnyWindowHandle downcast/update and active window tracking", () =>
         {
             using var cx = TestAppContext.New();

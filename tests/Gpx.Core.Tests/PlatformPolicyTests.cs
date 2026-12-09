@@ -32,22 +32,28 @@ static class PlatformPolicyTests
         public bool ThrottlesFramesByDefault => Inner.ThrottlesFramesByDefault;
     }
 
+    // The policies must not depend on the platform's name: every check runs under both names.
+    static readonly string[] Names = ["headless", "instrumented"];
+
     public static void Register(TestRegistry tests) => tests.Group("platform-policy", group =>
     {
-        foreach (var name in new[] { "headless", "instrumented" })
+        group.Test("forwarding synthetic policies preserves headless behavior under either platform name", () =>
         {
-            group.Test($"{name}: forwarding synthetic policies preserves headless behavior", () =>
+            foreach (var name in Names)
             {
                 var platform = new SyntheticPlatform(name);
                 var app = Application.New(platform).App;
-                Assert.False(app.Core.FrameThrottling);
+                Assert.False(app.Core.FrameThrottling, name);
                 var window = app.OpenWindow(new(), (_, cx) => cx.New(() => new FnView((_, _, _) => Ui.Div()))).Window;
                 window.StartRecording();
                 window.StopRecording();
                 window.Close();
-                Assert.False(platform.Inner.IsQuit);
-            });
-            group.Test($"{name}: default policy requires recording consent", () =>
+                Assert.False(platform.Inner.IsQuit, name);
+            }
+        });
+        group.Test("default policy requires recording consent under either platform name", () =>
+        {
+            foreach (var name in Names)
             {
                 var app = Application.New(new Platform(name)).App;
                 var window = app.OpenWindow(new(), (_, cx) => cx.New(() => new FnView((_, _, _) => Ui.Div()))).Window;
@@ -55,19 +61,25 @@ static class PlatformPolicyTests
                 window.StartRecording(new() { AllowRealInput = true });
                 window.StopRecording();
                 window.Close();
-            });
-            group.Test($"{name}: default policy uses desktop quit behavior", () =>
+            }
+        });
+        group.Test("default policy uses desktop quit behavior under either platform name", () =>
+        {
+            foreach (var name in Names)
             {
                 var platform = new Platform(name);
                 var app = Application.New(platform).App;
                 app.OpenWindow(new(), (_, cx) => cx.New(() => new FnView((_, _, _) => Ui.Div()))).Window.Close();
-                Assert.Equal(!OperatingSystem.IsMacOS(), platform.Inner.IsQuit);
-            });
-            group.Test($"{name}: default policy enables throttling unless disabled process-wide", () =>
+                Assert.Equal(!OperatingSystem.IsMacOS(), platform.Inner.IsQuit, name);
+            }
+        });
+        group.Test("default policy enables throttling unless disabled process-wide, under either platform name", () =>
+        {
+            foreach (var name in Names)
             {
                 var app = Application.New(new Platform(name)).App;
-                Assert.Equal(Environment.GetEnvironmentVariable("GPX_FRAME_THROTTLE") != "0", app.Core.FrameThrottling);
-            });
-        }
+                Assert.Equal(Environment.GetEnvironmentVariable("GPX_FRAME_THROTTLE") != "0", app.Core.FrameThrottling, name);
+            }
+        });
     });
 }

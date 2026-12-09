@@ -125,14 +125,8 @@ decoded image budget/visible images over budget settle across refresh and can be
 decoded image budget/zero cache budget still renders a deduplicated background load
 desktop renderer matrix: CPU aliases bypass the factory
 desktop renderer matrix: auto overrides explicit wgpu
-desktop renderer matrix: explicit Metal fallback reports the renderer on MetalLayer
-desktop renderer matrix: explicit Metal fallback reports the renderer on WaylandSurface
-desktop renderer matrix: explicit Metal fallback reports the renderer on Win32Hwnd
-desktop renderer matrix: explicit Metal fallback reports the renderer on XlibWindow
-desktop renderer matrix: explicit failures report the actual fallback on MetalLayer
-desktop renderer matrix: explicit failures report the actual fallback on WaylandSurface
-desktop renderer matrix: explicit failures report the actual fallback on Win32Hwnd
-desktop renderer matrix: explicit failures report the actual fallback on XlibWindow
+desktop renderer matrix: explicit Metal fallback reports the renderer
+desktop renderer matrix: explicit failures report the actual fallback
 desktop renderer matrix: missing explicit wgpu falls back
 desktop renderer matrix: supported factory starts; unsupported and broken factories fall back
 desktop renderer: Software preference bypasses wgpu lookup and preflight
@@ -342,7 +336,6 @@ lifecycle/min size clamps resize; bounds and activation observers
 lifecycle/observe_new sees entities with their window
 lifecycle/observe_self, subscribe_self, defer_in, on_release_in
 lifecycle/open/close N windows releases window-owned entities
-lifecycle/quit mode LastWindowClosed quits after last window; Default keeps running
 list measurements/non-finite wheel deltas leave the scroll position unchanged
 list measurements/remeasure items preserves unrelated heights
 list measurements/wheel estimate reads no row heights
@@ -385,14 +378,10 @@ platform callback ordering/a forced frame requested while rendering is preserved
 platform callback ordering/activation observes the view only after its update
 platform callback ordering/forced resize frame waits for the update and presents the new size
 platform callback ordering/resize and move observe the view only after its update
-platform-policy/headless: default policy enables throttling unless disabled process-wide
-platform-policy/headless: default policy requires recording consent
-platform-policy/headless: default policy uses desktop quit behavior
-platform-policy/headless: forwarding synthetic policies preserves headless behavior
-platform-policy/instrumented: default policy enables throttling unless disabled process-wide
-platform-policy/instrumented: default policy requires recording consent
-platform-policy/instrumented: default policy uses desktop quit behavior
-platform-policy/instrumented: forwarding synthetic policies preserves headless behavior
+platform-policy/default policy enables throttling unless disabled process-wide, under either platform name
+platform-policy/default policy requires recording consent under either platform name
+platform-policy/default policy uses desktop quit behavior under either platform name
+platform-policy/forwarding synthetic policies preserves headless behavior under either platform name
 prompt ownership/answering and closing leave a caller-owned prompt view alive
 prompt ownership/answering five prompts releases each fallback view
 prompt ownership/replacement and close release their fallback views
@@ -401,22 +390,10 @@ prompt/custom prompt builder renders its own view; its PromptResponse answers; a
 prompt/in-window prompt accessibility: a dialog (alert dialog for Critical) named by the message with one button per answer; the button action answers
 prompt/in-window prompt keys: Enter picks the first Ok button, Escape the Cancel button; no Cancel button ignores Escape
 prompt/window.Prompt without a native dialog draws the in-window prompt over the root, blocks the mouse behind it, takes focus, and a click answers and restores focus
-quitmode/Default on Headless: closing the last of two windows keeps running
-quitmode/Default on Linux: closing the last of two windows quits
-quitmode/Default on MacOS: closing the last of two windows keeps running
-quitmode/Default on Windows: closing the last of two windows quits
 quitmode/Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running
-quitmode/Explicit on Headless: closing the last of two windows keeps running
-quitmode/Explicit on Linux: closing the last of two windows keeps running
-quitmode/Explicit on MacOS: closing the last of two windows keeps running
 quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
-quitmode/Explicit on Windows: closing the last of two windows keeps running
-quitmode/LastWindowClosed on Headless: closing the last of two windows quits
-quitmode/LastWindowClosed on Linux: closing the last of two windows quits
-quitmode/LastWindowClosed on MacOS: closing the last of two windows quits
-quitmode/LastWindowClosed on Windows: closing the last of two windows quits
+quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
-quitmode/platform family: the headless platform is Headless; a new App starts in Default mode
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers

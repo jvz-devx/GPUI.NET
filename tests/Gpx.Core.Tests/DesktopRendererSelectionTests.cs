@@ -8,32 +8,33 @@ static class DesktopRendererSelectionTests
 
     public static void Register(TestRegistry tests)
     {
-        foreach (var surface in Surfaces)
-            tests.Test($"desktop renderer matrix: explicit failures report the actual fallback on {surface}", () =>
+        tests.Test("desktop renderer matrix: explicit failures report the actual fallback", () =>
+        {
+            foreach (var surface in Surfaces)
+            foreach (var (factory, cause) in new (FakeFactory?, string)[]
             {
-                foreach (var (factory, cause) in new (FakeFactory?, string)[]
-                {
-                    (null, "IRendererFactory registered"),
-                    (new FakeFactory(SurfaceKind.None), $"does not support {surface}"),
-                    (new FakeFactory(surface, "startup error"), "startup error"),
-                })
-                {
-                    var output = CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
-                        factory, out _)));
-                    AssertWarning(output, cause, FallbackName(surface));
-                }
+                (null, "IRendererFactory registered"),
+                (new FakeFactory(SurfaceKind.None), $"does not support {surface}"),
+                (new FakeFactory(surface, "startup error"), "startup error"),
+            })
+            {
+                var output = CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
+                    factory, out _)));
+                AssertWarning(output, cause, FallbackName(surface));
+            }
+        });
 
-            });
-
-        foreach (var surface in Surfaces)
-            tests.Test($"desktop renderer matrix: explicit Metal fallback reports the renderer on {surface}", () =>
+        tests.Test("desktop renderer matrix: explicit Metal fallback reports the renderer", () =>
+        {
+            foreach (var surface in Surfaces)
             {
                 var factory = new FakeFactory(surface);
                 var output = CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Metal,
                     factory, out _)));
                 AssertWarning(output, "not available", FallbackName(surface), "metal");
-                Assert.Equal(0, factory.SupportChecks);
-            });
+                Assert.Equal(0, factory.SupportChecks, surface.ToString());
+            }
+        });
 
         tests.Test("desktop renderer matrix: auto overrides explicit wgpu", () =>
         {

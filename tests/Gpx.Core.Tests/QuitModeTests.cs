@@ -32,19 +32,17 @@ static class QuitModeTests
             Assert.True(QuitPolicy.QuitsWhenLastWindowCloses(QuitMode.Default, QuitPlatformKind.Linux), "Linux Default quits");
         });
 
-        t.Test("platform family: the headless platform is Headless; a new App starts in Default mode", () =>
+        t.Test("a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family", () =>
         {
-            using var cx = TestAppContext.New();
-            Assert.Equal(QuitPlatformKind.Headless, cx.App.Core.QuitPlatform);
-            Assert.Equal(QuitMode.Default, cx.App.Core.QuitMode);
-        });
-
-        foreach (var mode in Modes)
-            foreach (var kind in Kinds)
+            using (var fresh = TestAppContext.New())
             {
-                var m = mode; var k = kind;
-                t.Test($"{m} on {k}: closing the last of two windows {(Expected(m, k) ? "quits" : "keeps running")}", () =>
+                Assert.Equal(QuitPlatformKind.Headless, fresh.App.Core.QuitPlatform, "the headless platform is the Headless family");
+                Assert.Equal(QuitMode.Default, fresh.App.Core.QuitMode, "a new App starts in Default mode");
+            }
+            foreach (var m in Modes)
+                foreach (var k in Kinds)
                 {
+                    string on = $"{m} on {k}";
                     using var cx = TestAppContext.New();
                     cx.App.Core.QuitPlatform = k;   // simulate this platform family on the headless platform
                     cx.App.SetQuitMode(m);
@@ -53,19 +51,19 @@ static class QuitModeTests
                     var a = cx.OpenWindow(() => new FnView(Empty));
                     var b = cx.OpenWindow(() => new FnView(Empty));
                     a.Window.Close();
-                    Assert.False(cx.Platform.IsQuit, "one window still open: never quits");
-                    Assert.Equal(1, closed.Count);
+                    Assert.False(cx.Platform.IsQuit, $"{on}: one window still open, never quits");
+                    Assert.Equal(1, closed.Count, on);
                     cx.PlatformWindow(b.Window).SimulateUserClose();   // the user closes the last window
-                    Assert.Equal(2, closed.Count, "on_window_closed ran for both windows");
-                    Assert.Equal(Expected(m, k), cx.Platform.IsQuit, $"quit after last window ({m} on {k})");
-                    if (Expected(m, k)) Assert.Equal(0, cx.App.EntityCount, "quit released every entity");
+                    Assert.Equal(2, closed.Count, $"{on}: on_window_closed ran for both windows");
+                    Assert.Equal(Expected(m, k), cx.Platform.IsQuit, $"{on}: quit after last window");
+                    if (Expected(m, k)) Assert.Equal(0, cx.App.EntityCount, $"{on}: quit released every entity");
                     else
                     {
                         var c = cx.OpenWindow(() => new FnView(Empty));   // the app is still usable
-                        Assert.True(c.IsOpen);
+                        Assert.True(c.IsOpen, $"{on}: the app is still usable");
                     }
-                });
-            }
+                }
+        });
 
         t.Test("Default on Windows: window-closed observers run before the quit, and one that opens a window keeps the app running", () =>
         {
