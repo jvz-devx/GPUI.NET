@@ -24,7 +24,7 @@ project's own files; see the License section of the README.
   wgpu-native `v29.0.1.1` uses).
 - License: BSD-3-Clause, Copyright (c) 2019, "WebGPU native" developers. Full text:
   [native/wgpu/licenses/LICENSE.webgpu-headers](native/wgpu/licenses/LICENSE.webgpu-headers) (identical to the file in that commit).
-- This checkout includes the release's [webgpu.h](native/wgpu/include/webgpu/webgpu.h) and [WebGPU schema](native/wgpu/include/webgpu.yml), both marked BSD-3-Clause, and the wgpu-native extension header [wgpu.h](native/wgpu/include/webgpu/wgpu.h) under the wgpu-native terms above. The managed binding mirrors declarations. These three inputs are absent from the inspected NuGet archives.
+- This checkout carries no copy of these files. The pinned wgpu-native release archives, which `native/wgpu/fetch.sh` downloads and checks by SHA-256, contain `include/webgpu/webgpu.h` and the WebGPU schema `wgpu-native-meta/webgpu.yml`, both marked BSD-3-Clause, and the wgpu-native extension header `include/webgpu/wgpu.h` under the wgpu-native terms above. The managed binding mirrors declarations, and the macOS ABI probe compiles against the fetched headers. These three inputs are absent from the inspected NuGet archives.
 
 ## .NET runtime
 

@@ -1,5 +1,6 @@
 // ABI probe for the Gpx wgpu binding (agent W): prints sizeof/offsetof of every struct mirrored in
-// src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs, compiled with clang against the pinned headers in native/wgpu/include.
+// src/Gpx.Renderer.Wgpu/Native/WgpuNative.cs, compiled with clang against the pinned release headers that
+// native/wgpu/fetch.sh extracts to .tools/wgpu-native/<tag>/<rid>/include.
 // Output lines: "<Struct> size <n> align <n>" and "<Struct>.<field> <offset>". Also prints enum sanity values.
 // Generated together with tests/Gpx.Wgpu.Tests/AbiLayout.cs (same field list); do not edit one without the other.
 #include <stdio.h>

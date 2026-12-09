@@ -25,9 +25,9 @@ with a stderr line.
 | linux-x64 | wgpu-linux-x86_64-release.zip | 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a |
 
 - `native/wgpu/fetch.sh [rid…]` (default: host rid): disk guard (≥ 30 GiB free), `curl --proto =https --tlsv1.2`, SHA-256 check,
-  unzip into `.tools/wgpu-native/v29.0.1.1/<rid>/`, a `.verified` marker, and a check that the release headers equal the pinned
-  copies in `native/wgpu/include/webgpu/{webgpu.h,wgpu.h}` (CRLF-insensitive). `./gx bootstrap` runs it and `./gx doctor`
-  reports it.
+  unzip into `.tools/wgpu-native/v29.0.1.1/<rid>/`, a check that the release contains `include/webgpu/{webgpu.h,wgpu.h}`, and a
+  `.verified` marker. The checkout has no copy of these headers; the zip's SHA-256 pins them. `./gx bootstrap` runs it and
+  `./gx doctor` reports it.
 - macOS arm64 files: `libwgpu_native.a` (34,356,312 B, sha256 7d8b688a…; statically linked into AOT apps) and
   `libwgpu_native.dylib` (6,933,424 B, sha256 e72e8f17…; JIT/dev runs only).
 - Not built from source: no Rust toolchain on this machine, by rule.
@@ -40,8 +40,9 @@ static library are all permissive (MIT, Apache-2.0, BSD-2/3, ISC, Zlib, CC0, Unl
 
 ## 4. ABI validation
 `native/wgpu/abi_probe.c` prints the size and alignment of about 60 C structs used by the binding, every field offset, and the enum
-values the binding uses, compiled with `xcrun clang -std=c11 -Wall -Werror` against the pinned headers. The test project builds and runs
-it (target `GpxWgpuAbiProbe`; `GpxWgpuAbiProbePublish` copies the output into AOT publish dirs), and test `abi/struct sizes and field offsets match clang probe` compares all **393** values with the C#
+values the binding uses, compiled with `xcrun clang -std=c11 -Wall -Werror` against the pinned release headers in
+`.tools/wgpu-native/<tag>/<rid>/include`. On macOS the test project builds and runs it (target `GpxWgpuAbiProbe`; the build stops
+with a `native/wgpu/fetch.sh <rid>` hint when the headers are not fetched; `GpxWgpuAbiProbePublish` copies the output into AOT publish dirs), and test `abi/struct sizes and field offsets match clang probe` compares all **393** values with the C#
 layouts (`Unsafe.SizeOf` and field-address differences on blittable structs). Further checks: `wgpuGetVersion()` must equal the
 pin (29.0.1.1), and scene primitive sizes must match the WGSL storage layouts (Quad 136 B, Shadow 72, Underline 64, Mono 88, Poly 96,
 Surface 80, InsetShadow 104; the renderer-built GPath is 112).

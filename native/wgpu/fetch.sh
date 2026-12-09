@@ -62,16 +62,11 @@ for rid in "${rids[@]}"; do
   echo "fetch.sh: $name sha256 $sha OK"
   rm -rf "$out.tmp"; mkdir -p "$out.tmp"
   (cd "$out.tmp" && unzip -q "$zip")
+  # The release's C headers (pinned by the zip's SHA-256) are what abi_probe.c compiles against: include/webgpu/{webgpu.h,wgpu.h}.
+  for h in webgpu.h wgpu.h; do
+    if [ ! -f "$out.tmp/include/webgpu/$h" ]; then echo "fetch.sh: include/webgpu/$h missing from $name" >&2; exit 5; fi
+  done
   rm -rf "$out"; mv "$out.tmp" "$out"
   echo "$sha" > "$out/.verified"
-  # The checked-in headers (native/wgpu/include) must be byte-identical to the release's headers.
-  for h in webgpu.h wgpu.h; do
-    rel="$(find "$out" -name "$h" -type f | head -n1)"
-    if [ -z "$rel" ]; then echo "fetch.sh: $h missing from $name" >&2; exit 5; fi
-    # Windows assets ship the same headers with CRLF line endings, so compare ignoring trailing CR.
-    if [ -f "$HERE/include/webgpu/$h" ] && ! diff -q --strip-trailing-cr "$rel" "$HERE/include/webgpu/$h" >/dev/null; then
-      echo "fetch.sh: WARNING $h in $name differs from native/wgpu/include/webgpu/$h (pin drift)" >&2; exit 6
-    fi
-  done
   echo "fetch.sh: $rid -> $out"; find "$out" -type f ! -name .verified | sed "s|$out/|  |"
 done
