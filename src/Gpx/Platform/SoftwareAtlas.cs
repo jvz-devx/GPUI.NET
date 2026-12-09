@@ -10,7 +10,10 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
     readonly long _emergencyTileLimit = AtlasPageBudget.EmergencyLimit("Gpx.Atlas.ManagedEmergencyTileLimit", 65_536, 8192);
     readonly int[] _shelfX = new int[2], _shelfY = new int[2], _shelfH = new int[2];
     readonly uint[] _page = new uint[2];
-    HashSet<uint> _presented = new(), _nextPresented = new();
+    // Leases of the tiles of the last presented scene, and of earlier ones still warm, by tile id. The window clears its scene
+    // before it paints the next one, and the residency holds tiles past its warm budget only weakly: without these leases a GC
+    // between two frames, or during paint, dropped tiles the next frame draws again, which then rasterized them anew.
+    Dictionary<uint, AtlasTileLease> _presented = new(), _nextPresented = new();
     uint _nextTile;
 
     internal SoftwareAtlas() : this(new()) { }
@@ -69,11 +72,11 @@ internal sealed class SoftwareAtlas : IPlatformAtlas
         {
             _residency.Collect();
             foreach (ref readonly var sprite in scene.MonochromeSprites.AsSpan())
-                if (_residency.IsTracked(sprite.Tile)) _nextPresented.Add(sprite.Tile.TileId);
+                if (_residency.IsTracked(sprite.Tile)) _nextPresented.TryAdd(sprite.Tile.TileId, sprite.Tile.Lease!);
             foreach (ref readonly var sprite in scene.PolychromeSprites.AsSpan())
-                if (_residency.IsTracked(sprite.Tile)) _nextPresented.Add(sprite.Tile.TileId);
-            foreach (uint id in _presented)
-                if (!_nextPresented.Contains(id) && !_residency.TryRetireSoftwareTile(id)) _nextPresented.Add(id);
+                if (_residency.IsTracked(sprite.Tile)) _nextPresented.TryAdd(sprite.Tile.TileId, sprite.Tile.Lease!);
+            foreach (var (id, lease) in _presented)
+                if (!_nextPresented.ContainsKey(id) && !_residency.TryRetireSoftwareTile(id)) _nextPresented.Add(id, lease);
             (_presented, _nextPresented) = (_nextPresented, _presented);
             _nextPresented.Clear();
         }

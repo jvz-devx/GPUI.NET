@@ -389,6 +389,62 @@ static class AtlasResidencyTests
             GC.KeepAlive(retained);
         });
 
+        t.Test("atlas residency keeps glyph tiles past the warm budget across a GC between frames", () =>
+        {
+            foreach (int count in new[] { 1000, 3000 })
+            {
+                var atlas = new HeadlessAtlas();
+                var keys = GlyphKeys(count);
+                var scene = new Scene { ViewportSize = new IntSize(4000, 4000) };
+                PresentTiles(atlas, scene, keys, collect: false);
+                int builds = atlas.BuildCount;
+                // The window clears its scene before painting; a GC during paint must not drop tiles the last frame presented.
+                for (int frame = 0; frame < 10; frame++) PresentTiles(atlas, scene, keys, collect: true);
+                Assert.Equal(builds, atlas.BuildCount, $"{count} tiles: tiles rebuilt after a GC between frames");
+                Assert.Equal(count, atlas.TileCount, $"{count} tiles: live tiles");
+            }
+        });
+
+        t.Test("atlas residency lookups past the warm budget allocate nothing", () =>
+        {
+            var atlas = new HeadlessAtlas();
+            var keys = GlyphKeys(2000);
+            var held = new AtlasTile[keys.Length];
+            for (int index = 0; index < keys.Length; index++) held[index] = atlas.GetOrInsertWith(in keys[index], s_glyphTile)!.Value;
+            long bytes = -1;
+            for (int attempt = 0; attempt < 8 && bytes != 0; attempt++)
+            {
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                LookUp(atlas, keys);
+                bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            }
+            Assert.Equal(keys.Length, atlas.BuildCount);
+            Assert.Equal(0L, bytes, "bytes allocated by 2,000 lookups cycling past 1,024 warm entries");
+            GC.KeepAlive(held);
+        });
+
+        t.Test("atlas residency releases the glyph tiles of the last presented scene after the window closes", () =>
+        {
+            using var cx = TestAppContext.New(new Size(800, 600));
+            var font = cx.App.TextSystem.ResolveFont(new Font(Font.SystemUi));
+            var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Canvas(static (_, _, _) => false, (_, _, window, _) =>
+            {
+                for (int index = 0; index < 3000; index++)
+                    window.PaintGlyph(new Point(10 + index % 700, 10 + index / 700 * 20), font, new GlyphId((uint)(65 + index % 26)), 8f + index * 0.01f, Rgba.Black);
+            }).SizeFull()));
+            var atlas = cx.PlatformWindow().Atlas;
+            for (int frame = 0; frame < 3; frame++)
+            {
+                handle.Window.RefreshPaint();
+                cx.RunUntilParked();
+            }
+            Assert.Equal(3000, atlas.BuildCount);
+            handle.Window.Close();
+            cx.RunUntilParked();
+            Collect();
+            Assert.True(SpinWait.SpinUntil(() => atlas.TileCount == 0, TimeSpan.FromSeconds(5)), $"{atlas.TileCount} tiles still live after close");
+        });
+
         t.Test("SVG sources and glyph recipes stay bounded until the last window closes", () =>
         {
             using var cx = TestAppContext.New(new Size(80, 80));
@@ -588,6 +644,40 @@ static class AtlasResidencyTests
         lock (sync)
             residency.Remember(new AtlasKey(AtlasTextureKind.Polychrome,
                 new RenderGlyphParams(new FontId(1), new GlyphId(id), 12, 0, 0, 1, true)), tile, 4);
+    }
+
+    static readonly Func<(IntSize Size, byte[] Pixels)?> s_glyphTile = static () => (new IntSize(8, 12), new byte[96]);
+
+    static AtlasKey[] GlyphKeys(int count) => Enumerable.Range(0, count).Select(index => new AtlasKey(AtlasTextureKind.Monochrome,
+        new RenderGlyphParams(new FontId(3), new GlyphId((uint)index + 1), 16, 0, 0, 1, false))).ToArray();
+
+    // One frame: clear the scene, look up and insert every tile (with a full GC halfway when collect), then present it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void PresentTiles(HeadlessAtlas atlas, Scene scene, AtlasKey[] keys, bool collect)
+    {
+        scene.Clear();
+        InsertTiles(atlas, scene, keys, 0, keys.Length / 2);
+        if (collect) Collect();
+        InsertTiles(atlas, scene, keys, keys.Length / 2, keys.Length);
+        AtlasMaintenance.Collect(atlas, scene);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void InsertTiles(HeadlessAtlas atlas, Scene scene, AtlasKey[] keys, int start, int end)
+    {
+        var mask = new Bounds(0, 0, 4000, 4000);
+        for (int index = start; index < end; index++)
+            scene.Insert(new MonochromeSprite
+            {
+                Bounds = new Bounds(index % 400 * 10, index / 400 * 12, 8, 12), ContentMask = mask, Color = Rgba.Black,
+                Tile = atlas.GetOrInsertWith(in keys[index], s_glyphTile)!.Value,
+            });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void LookUp(HeadlessAtlas atlas, AtlasKey[] keys)
+    {
+        foreach (ref readonly var key in keys.AsSpan()) atlas.GetOrInsertWith(in key, s_glyphTile);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

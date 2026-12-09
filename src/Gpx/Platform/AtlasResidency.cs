@@ -157,6 +157,10 @@ internal sealed class AtlasResidency
         internal WeakReference<AtlasTileLease>? Weak;
         internal uint? TileId;
         internal LinkedListNode<AtlasKey>? Node;
+        // The warm-list node of this entry, kept while cold so warming it again allocates nothing.
+        internal LinkedListNode<AtlasKey>? Link;
+        // _stamp when this entry last moved to the warm list's end.
+        internal int Stamp;
         internal long Bytes;
     }
 
@@ -170,6 +174,9 @@ internal sealed class AtlasResidency
     readonly LinkedList<AtlasKey> _warm = new();
     readonly Dictionary<AtlasTextureId, int> _warmPages = new();
     ulong _nextTicket;
+    // Advances on each Collect (every presented frame): a warm entry moves to the end of the warm list once per stamp, not on
+    // every lookup of a glyph that a frame draws many times.
+    int _stamp;
     long _warmBytes;
     int _nextManagedExtent;
     long _managedEmergencyRetry;
@@ -288,8 +295,12 @@ internal sealed class AtlasResidency
         if (!_keys.TryGetValue(key, out var entry)) return false;
         if (entry.Node is { } node)
         {
-            _warm.Remove(node);
-            _warm.AddLast(node);
+            if (entry.Stamp != _stamp)
+            {
+                entry.Stamp = _stamp;
+                _warm.Remove(node);
+                _warm.AddLast(node);
+            }
             tile = entry.Tile;
         }
         else if (entry.Weak is { } weak)
@@ -320,7 +331,10 @@ internal sealed class AtlasResidency
     {
         if (IsImage(key) || entry.Bytes > ByteBudget || EntryBudget <= 0) return;
         entry.Tile = tile;
-        entry.Node = _warm.AddLast(key);
+        var node = entry.Link ??= new(key);
+        _warm.AddLast(node);
+        entry.Node = node;
+        entry.Stamp = _stamp;
         _warmBytes += entry.Bytes;
         if (tile is { } glyph) _warmPages[glyph.TextureId] = _warmPages.GetValueOrDefault(glyph.TextureId) + 1;
         Trim();
@@ -330,6 +344,7 @@ internal sealed class AtlasResidency
 
     internal void Collect()
     {
+        _stamp++;
         Trim();
         int previous = LiveCount;
         while (_retired.TryDequeue(out var tile)) Retire(tile);

@@ -40,8 +40,11 @@ atlas residency bounds a thousand paint-only glyph sizes
 atlas residency budgets backing pages, not tile rectangles
 atlas residency idle callback releases backing bytes off the finalizer thread
 atlas residency keeps a cached-view image after its decoded entry is dropped
+atlas residency keeps glyph tiles past the warm budget across a GC between frames
 atlas residency leases packed renderer frames until replaced
+atlas residency lookups past the warm budget allocate nothing
 atlas residency preserves public scene copies through image replacement
+atlas residency releases the glyph tiles of the last presented scene after the window closes
 atlas residency releases the last tile while idle without a draw or lookup
 atlas residency releases unmounted scoped images without DropImage
 cached dependencies/a draw inside an observer cannot validate output before later observers run
