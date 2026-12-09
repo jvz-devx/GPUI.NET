@@ -97,6 +97,12 @@ public static class StyleProvenance
         };
     }
 
+    /// <summary>Gives a copy of a refinement the entries recorded on the original (state styles are copied before a second edit).</summary>
+    internal static void CopyRecords(StyleRefinement from, StyleRefinement to)
+    {
+        if (s_records.TryGetValue(from, out var list)) s_records.AddOrUpdate(to, new List<ProvenanceEntry>(list));
+    }
+
     /// <summary>Provenance entries recorded on a refinement (empty when nothing was recorded).</summary>
     public static IReadOnlyList<ProvenanceEntry> Of(StyleRefinement refinement)
         => s_records.TryGetValue(refinement, out var l) ? l : [];

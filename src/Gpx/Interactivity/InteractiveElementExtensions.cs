@@ -11,7 +11,14 @@ public static class InteractiveElementExtensions
     public static T Group<T>(this T e, string name) where T : IInteractiveElement { e.Interactivity.Group = name; return e; }
 
     // ---- style refinements
-    static StyleRefinement Apply(StyleRefinement? existing, Func<StyleRefinement, StyleRefinement> f) => f(existing ?? new StyleRefinement());
+    // A refinement already set may be shared by other elements (Gpx.Kit shares its state styles per theme), so a second call edits a copy.
+    static StyleRefinement Apply(StyleRefinement? existing, Func<StyleRefinement, StyleRefinement> f)
+    {
+        if (existing is null) return f(new StyleRefinement());
+        var copy = existing.Clone();
+        Styling.StyleProvenance.CopyRecords(existing, copy);
+        return f(copy);
+    }
     /// <summary>Style while the pointer is over the element (not while a drag is active or in keyboard modality).</summary>
     public static T Hover<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.HoverStyle = Apply(i.HoverStyle, f); return e; }
     /// <summary>Style while the element is pressed (mouse down on it, until release). Needs .Id(...).</summary>

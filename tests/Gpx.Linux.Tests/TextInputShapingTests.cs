@@ -76,6 +76,10 @@ static class TextInputShapingTests
             // Painting skips glyphs whose origin lies far outside the field. U+FDFD is 9.75 em wide in Noto Sans Arabic and 12.2 em in Noto
             // Naskh Arabic, so its origin passes 6 em + 8 px left of the field while part of it still shows. Typing at the end scrolls it
             // out one 'x' at a time, and every frame must equal the whole-line oracle.
+            // Whether it can run depends on the host's fonts, and pr-check fails an unlisted pass, so it runs only when asked for. The
+            // synthetic 12 em glyph in Gpx.Core.Tests ("text input long line") guards the same cull on every host.
+            if (Environment.GetEnvironmentVariable("GPX_TEST_HOST_FONTS") != "1")
+                throw new TestSkippedException("depends on host fonts; set GPX_TEST_HOST_FONTS=1 with a font that draws U+FDFD wider than 6 em");
             const float Size = 16, EmMargin = 6 * Size + 8;
             const int Wide = 13;
             using var rig = new RealLineRig("In the name: \uFDFD " + new string('x', 18), Size);

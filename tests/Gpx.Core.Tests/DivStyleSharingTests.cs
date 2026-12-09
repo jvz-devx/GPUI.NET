@@ -1,4 +1,5 @@
 using Gpx.Headless;
+using Gpx.Styling;
 using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
@@ -11,6 +12,37 @@ static class DivStyleSharingTests
             () => VerifyAllocations(paintOnly: false, limit: 2000));
         tests.Test("4000 distinct div styles stay within 250 bytes per div on paint-only frames",
             () => VerifyAllocations(paintOnly: true, limit: 250));
+        tests.Test("a state style set again edits a copy, so a refinement shared with other divs keeps its values", () =>
+        {
+            var red = Rgba.FromRgb(0xFF0000);
+            var blue = Rgba.FromRgb(0x0000FF);
+            var shared = new StyleRefinement().Bg(red);
+            var a = Ui.Div();
+            var other = Ui.Div();
+            var i = a.Interactivity;
+            i.HoverStyle = i.ActiveStyle = i.FocusStyle = i.InFocusStyle = i.FocusVisibleStyle = other.Interactivity.HoverStyle = shared;
+            a.Hover(s => s.Opacity(0.5f)).Active(s => s.Bg(blue)).Focus(s => s.Opacity(0.25f)).InFocus(s => s.Opacity(0.75f))
+                .FocusVisible(s => s.Bg(blue));
+            Assert.Equal(red, shared.Background?.Color0, "the shared refinement keeps its background");
+            Assert.Null(shared.Opacity, "the shared refinement gets no opacity");
+            Assert.True(ReferenceEquals(shared, other.Interactivity.HoverStyle), "another div's state style is untouched");
+            foreach (var (name, style) in new[] { ("hover", i.HoverStyle), ("active", i.ActiveStyle), ("focus", i.FocusStyle), ("in-focus", i.InFocusStyle), ("focus-visible", i.FocusVisibleStyle) })
+                Assert.False(ReferenceEquals(shared, style), $"{name}: edited on a copy");
+            Assert.Equal(red, i.HoverStyle!.Background?.Color0, "a copy keeps the values set before");
+            Assert.Equal(0.5f, i.HoverStyle.Opacity);
+            Assert.Equal(blue, i.ActiveStyle!.Background?.Color0, "and takes the new ones");
+
+            bool was = StyleProvenance.Enabled;
+            StyleProvenance.Enabled = true;
+            try
+            {
+                var card = Ui.Div().Hover(Theme.Light.CardHover()).Hover(s => s.Opacity(0.5f));
+                var bg = StyleProvenance.Of(card.Interactivity.HoverStyle!).Single(e => e.Field == "Background");
+                Assert.Equal("ThemeStyles.CardHover", bg.Source, "the copy keeps the provenance recorded on the first refinement");
+            }
+            finally { StyleProvenance.Enabled = was; }
+        });
+
         tests.Test("div style refinements do not leak to siblings sharing a base style", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));

@@ -162,6 +162,7 @@ div frame style/press and release show a base color changed while active
 div frame style/rem-sized divs follow rem size and refinement changes across full and paint-only frames
 div style sharing/4000 distinct div styles stay within 2000 bytes per div on full frames
 div style sharing/4000 distinct div styles stay within 250 bytes per div on paint-only frames
+div style sharing/a state style set again edits a copy, so a refinement shared with other divs keeps its values
 div style sharing/div style refinements do not leak to siblings sharing a base style
 drag previews/does not release a preexisting preview from the caller
 drag previews/ends the drag on repaint after the caller has released its preview
@@ -454,6 +455,7 @@ root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
 scene batch coalescing/500 bordered cards with labels: 1,001 batches become 3 with identical pixels
 scene batch coalescing/Insert, Replay and Clone after Finish keep painter's order
+scene batch coalescing/a clip that starts left of the viewport keeps the edge column SoftwareRaster fills, pixels identical
 scene batch coalescing/a scene coalescing cannot help skips the search on similar frames and retries after 60
 scene batch coalescing/fractional 1.5x layout: siblings that share an edge pixel stay ordered, pixels identical
 scene batch coalescing/modal, tooltip and translucent scrim over a card grid stay on top, pixels identical
@@ -464,6 +466,7 @@ scene batch coalescing/scenes below the batch threshold keep their insertion ord
 scene batch coalescing/shadow blur margins, paths and surfaces keep their place against what they overlap
 scene batch coalescing/sprites from two atlas textures in one layer are grouped by texture
 scene batch coalescing/steady-state Finish and batch walk allocate nothing
+scene batch coalescing/the work budget counts grid inserts: hundreds of full-viewport layers decline, a few still coalesce
 scheduler/Iterations runs each seed on a fresh app and names the failing seed
 scheduler/same seed gives the same interleaving; seeds explore different orders; main-thread items stay FIFO
 scheduler/seeded background work runs on the test thread but counts as off the main thread; async awaits stay deterministic
@@ -529,6 +532,7 @@ text element allocations/plain text elements allocate little per full frame and 
 text element allocations/truncation that fits keeps the caller's runs
 text input long line/40-character field keeps whole-line parity
 text input long line/IME composition in Latin and CJK keeps whole-line parity
+text input long line/a glyph wider than 6 em paints while part of it shows (synthetic 12 em glyph, no host fonts)
 text input long line/a keystroke in a long line reshapes only the text near the edit
 text input long line/backspace, delete, undo and redo keep whole-line parity
 text input long line/caret and selection scroll across the viewport edges

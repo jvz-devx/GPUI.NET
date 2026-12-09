@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Gpx.Components;
 using Gpx.Headless;
@@ -185,6 +186,38 @@ static class TextInputLongLineTests
                 Assert.True(perKey < 1_500_000, $"{perKey:N0} bytes allocated per keystroke");
                 rig.Check("after timing", full: true);
             });
+
+            group.Test("a glyph wider than 6 em paints while part of it shows (synthetic 12 em glyph, no host fonts)", () =>
+            {
+                // Painting skips glyphs whose origin lies far outside the field, so the margin must include the widest advance. Real
+                // fonts draw U+FDFD up to 12.2 em wide; here the headless text system draws it 12 em wide, with ink over the whole advance.
+                // Typing at the end scrolls it out one 'x' (0.5 em) at a time, and every frame must equal the whole-line oracle.
+                const float Size = 16, Em = 12, EmMargin = 6 * Size + 8;
+                const int Wide = 13;
+                using var rig = new LongLineRig("In the name: \uFDFD " + new string('x', 18), Size,
+                    wrapText: inner => new WideGlyphTextSystem(inner, 0xFDFD, Em));
+                Assert.Equal(384f, rig.Bounds.Width, "field width");
+                var glyphs = rig.OracleLine.Glyphs;
+                int k = Array.FindIndex(glyphs, g => g.Index == Wide);
+                Assert.True(k >= 0 && k + 1 < glyphs.Length, "U+FDFD has a glyph followed by another");
+                float wideX = glyphs[k].X, wideAdvance = glyphs[k + 1].X - wideX;
+                Assert.Equal(Em * Size, wideAdvance, "the synthetic glyph's advance");
+                rig.Do("end", () => rig.Key("end"));
+                int pastMargin = 0;
+                for (int i = 0; i < 40; i++)
+                {
+                    rig.Do($"type {i}", () => rig.Key("x"));
+                    float origin = rig.Cx.Read(rig.Input).ScrollX + wideX;
+                    if (!(origin < -EmMargin && origin + wideAdvance > 0)) continue;
+                    pastMargin++;
+                    // The field painted the glyph's visible part (the oracle check above compared every sprite with the whole line).
+                    bool painted = false;
+                    foreach (var sprite in rig.Cx.Scene(rig.Field)!.MonochromeSprites.AsSpan())
+                        if (sprite.Bounds.Size.Width > EmMargin) painted = true;
+                    Assert.True(painted, $"type {i}: the field painted no sprite wider than 6 em + 8 px while the wide glyph showed");
+                }
+                Assert.True(pastMargin > 0, $"no frame put the wide glyph's origin more than {EmMargin} px left of the field while part of it showed");
+            });
         });
 
         tests.Group("text edit model", group =>
@@ -289,10 +322,20 @@ sealed class LongLineRig : IDisposable
     ShapedLine? _oracleLine;
     bool _oracleReady;
 
-    public LongLineRig(string text, float fontSize, float width = 400, Action<TextInput>? configure = null)
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_platform")]
+    static extern ref IPlatformTextSystem PlatformField(TextSystem ts);
+
+    public LongLineRig(string text, float fontSize, float width = 400, Action<TextInput>? configure = null,
+        Func<IPlatformTextSystem, IPlatformTextSystem>? wrapText = null)
     {
         TextInput.DefaultBlinkInterval = null;
         Cx = TestAppContext.New(new Size(width, 100));
+        if (wrapText is not null)
+        {
+            // Before any window opens, so no font, metrics or line was cached from the unwrapped text system.
+            ref var platform = ref PlatformField(Cx.App.TextSystem);
+            platform = wrapText(platform);
+        }
         TextInput.UseBindings(Cx.App, TextInput.WindowsLinuxBindings);
         Entity<TextInput>? input = null;
         var field = Cx.OpenWindow((_, app) =>
@@ -319,6 +362,8 @@ sealed class LongLineRig : IDisposable
     }
 
     public string Text => Cx.Read(Input).Model.Text;
+    /// <summary>The whole line the oracle shaped for the last check.</summary>
+    public ShapedLine OracleLine => _oracleLine ?? throw new AssertionException("the oracle shaped no line");
     public Bounds Bounds => Cx.Read(Input).LastBounds!.Value;
 
     public void Key(string keystrokes) => Cx.SimulateKeystrokes(keystrokes, Field);
@@ -505,5 +550,46 @@ sealed class LongLineRig : IDisposable
         var list = new List<string>(underlines.Length);
         foreach (var u in underlines) list.Add($"{u.Order}|{u.Bounds}|{u.ContentMask}|{u.Color}|{u.Thickness}|{u.Wavy}");
         return list;
+    }
+}
+
+/// <summary>
+/// The headless text system with one code point drawn <c>em</c> ems wide and inked over its whole advance, like U+FDFD in an Arabic
+/// font, so a test of wide glyphs does not depend on the fonts the host has installed.
+/// </summary>
+sealed class WideGlyphTextSystem(IPlatformTextSystem inner, int codePoint, float em) : IPlatformTextSystem
+{
+    bool IsWide(GlyphId glyph) => glyph.Value == (uint)codePoint;
+    public void AddFonts(IEnumerable<byte[]> fonts) => inner.AddFonts(fonts);
+    public IReadOnlyList<string> AllFontNames() => inner.AllFontNames();
+    public FontId ResolveFont(Font font) => inner.ResolveFont(font);
+    public FontMetrics GetFontMetrics(FontId font) => inner.GetFontMetrics(font);
+    public float Advance(FontId font, GlyphId glyph, float fontSize) => IsWide(glyph) ? em * fontSize : inner.Advance(font, glyph, fontSize);
+    public GlyphId? GlyphForChar(FontId font, int cp) => inner.GlyphForChar(font, cp);
+    public IntBounds GlyphRasterBounds(in RenderGlyphParams p)
+    {
+        var b = inner.GlyphRasterBounds(p);
+        return IsWide(p.GlyphId) ? b with { Width = (int)MathF.Ceiling(em * p.FontSize * p.ScaleFactor) } : b;
+    }
+    public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds) => inner.RasterizeGlyph(p, rasterBounds);
+
+    public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
+    {
+        var line = inner.LayoutLine(text, fontSize, runs);
+        float extra = 0;
+        var shifted = new ShapedRun[line.Runs.Length];
+        for (int r = 0; r < shifted.Length; r++)
+        {
+            var run = line.Runs[r];
+            var glyphs = new ShapedGlyph[run.Glyphs.Length];
+            for (int i = 0; i < glyphs.Length; i++)
+            {
+                var g = run.Glyphs[i];
+                glyphs[i] = g with { Position = g.Position with { X = g.Position.X + extra } };
+                if (IsWide(g.Id)) extra += em * fontSize - inner.Advance(run.FontId, g.Id, fontSize);
+            }
+            shifted[r] = run with { Glyphs = glyphs };
+        }
+        return line with { Width = line.Width + extra, Runs = shifted };
     }
 }

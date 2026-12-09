@@ -53,9 +53,8 @@ public static class KitState
         public static S Resolve(Window window, GlobalElementId key, Func<S> create)
         {
             t_create = create;
-            var state = window.WithElementState(key, s_resolve);
-            t_create = null;
-            return state;
+            try { return window.WithElementState(key, s_resolve); }
+            finally { t_create = null; }   // also when create or WithElementState throws, so the thread keeps nothing create captured
         }
     }
 

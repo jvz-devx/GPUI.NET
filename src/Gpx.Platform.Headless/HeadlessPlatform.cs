@@ -698,8 +698,8 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
         DrawCount++;
     }
 
-    // Copies through the lists' public members. Each primitive keeps its Order. The copy's own order counter stays at zero,
-    // which matters only to code that inserts into the copy.
+    // Copies the lists through their public members, then the order counter and batch-coalescing state, so the copy (and a Clone
+    // of it) batches like the scene it copies. Each primitive keeps its Order.
     static void CopyScene(Scene from, Scene to)
     {
         to.ScaleFactor = from.ScaleFactor; to.ViewportSize = from.ViewportSize; to.ClearColor = from.ClearColor;
@@ -707,6 +707,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
         Copy(from.MonochromeSprites, to.MonochromeSprites); Copy(from.PolychromeSprites, to.PolychromeSprites);
         Copy(from.Surfaces, to.Surfaces); Copy(from.Paths, to.Paths); Copy(from.PathVertices, to.PathVertices);
         Copy(from.InsetShadows, to.InsetShadows);
+        to.CopyBatchStateFrom(from);
 
         static void Copy<T>(PrimitiveList<T> from, PrimitiveList<T> to) where T : struct
         {

@@ -185,13 +185,7 @@ static class ImageElementAllocationTests
             for (int index = 0; index < frames; index++) { cx.Update(_ => frame()); cx.RunUntilParked(); }
             return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
         }
-        long full = PerFrame(window.Refresh);
-        long paint = PerFrame(window.RefreshPaint);
-        // The headless window clones every drawn scene; that copy is not part of the frame.
-        var scene = cx.Scene(window)!;
-        long beforeClone = GC.GetAllocatedBytesForCurrentThread();
-        scene.Clone();
-        long clone = GC.GetAllocatedBytesForCurrentThread() - beforeClone;
-        return (full - clone, paint - clone);
+        // The headless window refills one scene copy in place while nobody reads it, so the frames measure the elements alone.
+        return (PerFrame(window.Refresh), PerFrame(window.RefreshPaint));
     }
 }

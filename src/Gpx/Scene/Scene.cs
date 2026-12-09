@@ -88,11 +88,8 @@ public sealed class Scene
     /// <summary>Deep copy (used by test/headless platforms to keep a presented frame).</summary>
     public Scene Clone()
     {
-        var s = new Scene
-        {
-            ScaleFactor = ScaleFactor, ViewportSize = ViewportSize, ClearColor = ClearColor, _nextOrder = _nextOrder,
-            _finished = _finished, _runBound = _runBound, _lastKind = _lastKind, _lastTexture = _lastTexture, CoalesceMinBatches = CoalesceMinBatches,
-        };
+        var s = new Scene { ScaleFactor = ScaleFactor, ViewportSize = ViewportSize, ClearColor = ClearColor };
+        s.CopyBatchStateFrom(this);
         foreach (var p in Shadows.AsSpan()) s.Shadows.Add(p);
         foreach (var p in Quads.AsSpan()) s.Quads.Add(p);
         foreach (var p in Underlines.AsSpan()) s.Underlines.Add(p);
@@ -103,6 +100,18 @@ public sealed class Scene
         foreach (var v in PathVertices.AsSpan()) s.PathVertices.Add(v);
         foreach (var p in InsetShadows.AsSpan()) s.InsetShadows.Add(p);
         return s;
+    }
+
+    /// <summary>
+    /// Copies the order counter and the batch-coalescing state (Finish) from <paramref name="source"/>, for a scene whose lists were
+    /// just filled with a copy of the source's lists. Clone and the headless copy both go through here, so a field added to that
+    /// state needs adding only once.
+    /// </summary>
+    internal void CopyBatchStateFrom(Scene source)
+    {
+        _nextOrder = source._nextOrder;
+        _finished = source._finished; _runBound = source._runBound; _lastKind = source._lastKind; _lastTexture = source._lastTexture;
+        CoalesceMinBatches = source.CoalesceMinBatches;
     }
 
     /// <summary>Total number of primitives.</summary>
@@ -233,6 +242,13 @@ public sealed class Scene
     }
 
     /// <summary>Merges the per-kind lists by Order into batches of consecutive same-kind (and same-texture) primitives.</summary>
+    /// <remarks>
+    /// The first <c>MoveNext</c> after a change settles the draw order (see the class remarks), which can reorder every kind list and
+    /// rewrite Order. A renderer that copies or indexes the lists must therefore start the walk first and read the lists after it.
+    /// Two threads must not start the first walk of one scene at once. The sequence is cached per scene, and a walk disposed by
+    /// <c>foreach</c> (or LINQ) hands its enumerator back for the next walk, so steady frames allocate nothing. Dispose each
+    /// enumerator once and do not use it afterwards: it may already be serving the next walk.
+    /// </remarks>
     public IEnumerable<PrimitiveBatch> Batches() => _batchSequence ??= new BatchSequence(this);
 
     // Batches(): one stateless sequence per scene, and one enumerator that a finished foreach hands back on Dispose, so a steady
@@ -622,10 +638,11 @@ internal sealed class BatchCoalescer
                     }
                 }
             Found:
+            int add = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+            work += add;   // the grid insert below is one step per cell, also when the scan above stopped early
             if (work > budget) { LastWork = work; return false; }
             layer[f] = best;
             if (best > maxLayer) maxLayer = best;
-            int add = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
             if (count + add > entries.Length)
             {
                 Array.Resize(ref _entries, Math.Max(count + add, Math.Max(1024, _entries.Length * 2)));
@@ -787,7 +804,11 @@ internal readonly record struct PixelRect(int X0, int Y0, int X1, int Y1)
         float ml = mask.Origin.X, mt = mask.Origin.Y, mr = ml + mask.Size.Width, mb = mt + mask.Size.Height;
         if (float.IsNaN(bl + bt + br + bb + ml + mt + mr + mb)) return Everything;   // any NaN (or +∞ with −∞)
         float l = bl > ml ? bl : ml, r = br < mr ? br : mr, t = bt > mt ? bt : mt, bo = bb < mb ? bb : mb;
-        return new(Floor(l < r ? l : r), Floor(t < bo ? t : bo), Ceil(l > r ? l : r), Ceil(t > bo ? t : bo));
+        // SoftwareRaster.Fill reads the right/bottom edge back from Bounds.Intersect as origin + size; l + (r - l) can round above r.
+        float hr = l > r ? l : r, hb = t > bo ? t : bo;
+        if (r > l && l + (r - l) > hr) hr = l + (r - l);
+        if (bo > t && t + (bo - t) > hb) hb = t + (bo - t);
+        return new(Floor(l < r ? l : r), Floor(t < bo ? t : bo), Ceil(hr), Ceil(hb));
     }
 
     internal static PixelRect Union(in PixelRect a, in PixelRect b) =>

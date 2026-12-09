@@ -247,6 +247,53 @@ static class SceneBatchCoalescingTests
             var shadow = ShadowAccess.Footprint(new Shadow { Bounds = new Bounds(20, 20, 10, 10), BlurRadius = 4, ContentMask = new Bounds(0, 0, 100, 100) });
             Assert.Equal(new PixelRect(6, 6, 44, 44), shadow, "drop shadow: bounds + 3 x blur + 2 px");
         });
+
+        t.Test("a clip that starts left of the viewport keeps the edge column SoftwareRaster fills, pixels identical", () =>
+        {
+            // SoftwareRaster reads the clipped right edge back as left + (right - left), which in float32 rounds above 508 here.
+            var mask = new Bounds(-1000.3f, 0, 1e6f, 64);
+            var wide = new Bounds(-1362.3274f, 0, 1870.3274f, 40);
+            Assert.Equal(508f, wide.Right, "the quad's own right edge is exactly 508");
+            Assert.Equal(509, PixelRect.Of(wide, mask).X1, "footprint includes column 508");
+            var s = new Scene { ViewportSize = new IntSize(700, 64), ClearColor = Rgba.White };
+            s.Insert(new Underline { Bounds = new Bounds(508, 10, 4, 20), ContentMask = mask, Color = new Rgba(0, 0, 1, 1), Thickness = 20 });
+            s.Insert(new Quad { Bounds = wide, ContentMask = mask, Background = new Rgba(1, 0, 0, 0.5f) });
+            for (int i = 0; i < 20; i++)
+            {
+                s.Insert(new Quad { Bounds = new Bounds(520 + i * 8, 44, 6, 6), ContentMask = mask, Background = Palette[i & 3] });
+                s.Insert(new Underline { Bounds = new Bounds(520 + i * 8, 48, 6, 1), ContentMask = mask, Color = Ink, Thickness = 1 });
+            }
+            var (before, after) = Pair(s, minBatches: 0);
+            Assert.True(after.Batches().Count() < before.Batches().Count(), "coalescing runs");
+            Verify(before, after, new HeadlessAtlas());
+        });
+
+        t.Test("the work budget counts grid inserts: hundreds of full-viewport layers decline, a few still coalesce", () =>
+        {
+            var view = new Bounds(0, 0, 3840, 2160);
+            Scene Layers(int large)
+            {
+                var s = new Scene { ViewportSize = new IntSize(3840, 2160) };
+                for (int i = 0; i < 2000; i++)
+                {
+                    float x = i % 64 * 60, y = i / 64 * 40;
+                    s.Insert(new Quad { Bounds = new Bounds(x, y, 56, 36), ContentMask = view, Background = Palette[i & 3] });
+                    s.Insert(new Underline { Bounds = new Bounds(x + 4, y + 30, 40, 2), ContentMask = view, Color = Ink, Thickness = 1 });
+                }
+                for (int i = 0; i < large; i++)
+                    if ((i & 1) == 0) s.Insert(new Quad { Bounds = view, ContentMask = view, Background = new Rgba(0, 0, 0, 0.05f) });
+                    else s.Insert(new Underline { Bounds = view, ContentMask = view, Color = new Rgba(1, 1, 1, 0.05f), Thickness = 1 });
+                return s;
+            }
+            var heavy = Layers(200);
+            heavy.Batches().Count();
+            var co = heavy.Coalescer!;
+            Assert.Equal(co.LastRuns, co.LastBatches, $"200 full-viewport layers keep insertion order (work {co.LastWork})");
+            Assert.Equal(0, co.LastMaxLayer, "the search stopped on its budget before assigning every layer");
+            var light = Layers(10);
+            int batches = light.Batches().Count();
+            Assert.True(batches <= 12, $"10 full-viewport layers still coalesce: {light.Coalescer!.LastRuns} -> {batches} batches");
+        });
     });
 
     // Paints a frame like the window does (Clear, Insert in paint order), settles it and walks its batches without allocating.
