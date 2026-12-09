@@ -76,24 +76,26 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     public override SynchronizationContext CreateCopy() => this;
 
     /// <summary>Runs f with this context installed and effects flushed afterwards.</summary>
-    public void RunInside(Action f)
+    public void RunInside(Action f) => RunInside(this, core, f);
+
+    /// <summary>Runs f with context installed as the current SynchronizationContext, inside a batch of core.</summary>
+    internal static void RunInside(SynchronizationContext context, AppCore core, Action f)
     {
         var prev = Current;
-        SetSynchronizationContext(this);
+        SetSynchronizationContext(context);
         try { core.Batch(f); }
         finally { SetSynchronizationContext(prev); }
     }
 
     /// <summary>Runs async work on the main thread; cancelled with the scope.</summary>
-    public Task Spawn(Func<Task> f, SpawnScope? scope = null) => SpawnCore<Task, bool>(f, static _ => true, scope);
+    public Task Spawn(Func<Task> f, SpawnScope scope) => SpawnCore<Task, bool>(f, static _ => true, scope);
 
     /// <summary>Starts f on the next dispatcher turn inside scope (a cancellable SynchronizationContext). When the scope is
     /// cancelled (owner entity released, app quit), the returned task is cancelled and cooperative awaits unwind.</summary>
-    public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope? scope = null) => SpawnCore<Task<R>, R>(f, static task => task.Result, scope);
+    public Task<R> Spawn<R>(Func<Task<R>> f, SpawnScope scope) => SpawnCore<Task<R>, R>(f, static task => task.Result, scope);
 
-    Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope? scope) where TTask : Task
+    Task<R> SpawnCore<TTask, R>(Func<TTask> start, Func<TTask, R> result, SpawnScope scope) where TTask : Task
     {
-        scope ??= new SpawnScope(this);
         var completion = new SpawnCompletion<TTask, R>(scope.Token, result, _completionContext, FailOnSpawnFault);
         try
         {
@@ -303,13 +305,7 @@ public sealed class SpawnScope : SynchronizationContext
     internal static CancellationToken CurrentToken(IPlatformDispatcher dispatcher)
         => Current is SpawnScope scope && ReferenceEquals(dispatcher, scope._main.Dispatcher) ? scope.Token : default;
 
-    internal void RunInside(Action f)
-    {
-        var prev = Current;
-        SetSynchronizationContext(this);
-        try { _main.Core.Batch(f); }
-        finally { SetSynchronizationContext(prev); }
-    }
+    internal void RunInside(Action f) => MainThreadSynchronizationContext.RunInside(this, _main.Core, f);
 }
 
 /// <summary>Runs work off the main thread (GPUI: BackgroundExecutor). Results are awaited back on the main thread

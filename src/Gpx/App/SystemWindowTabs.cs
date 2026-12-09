@@ -70,9 +70,7 @@ public sealed class SystemWindowTabController
     /// <summary>Moves window id's tab to index within its group; an index past the end is ignored (GPUI: update_tab_position).</summary>
     public void UpdateTabPosition(WindowId id, int index)
     {
-        if (GroupOf(id) is not { } g) return;
-        var tabs = _groups[g];
-        int cur = IndexIn(tabs, id);
+        if (!TryFind(id, out _, out var tabs, out int cur)) return;
         if (index < 0 || index >= tabs.Count || cur == index) return;
         var tab = tabs[cur];
         tabs.RemoveAt(cur);
@@ -83,9 +81,7 @@ public sealed class SystemWindowTabController
     /// <summary>Renames window id's tab (GPUI: update_tab_title). Window.SetTitle calls it.</summary>
     public void UpdateTabTitle(WindowId id, string title)
     {
-        if (GroupOf(id) is not { } g) return;
-        var tabs = _groups[g];
-        int i = IndexIn(tabs, id);
+        if (!TryFind(id, out _, out var tabs, out int i)) return;
         if (tabs[i].Title == title) return;
         tabs[i] = tabs[i] with { Title = title };
         Changed();
@@ -154,9 +150,7 @@ public sealed class SystemWindowTabController
     /// <summary>Forgets window id (GPUI: remove_tab); an emptied group goes away. Returns the removed tab, or null.</summary>
     public SystemWindowTab? RemoveTab(WindowId id)
     {
-        if (GroupOf(id) is not { } g) return null;
-        var tabs = _groups[g];
-        int i = IndexIn(tabs, id);
+        if (!TryFind(id, out int g, out var tabs, out int i)) return null;
         var tab = tabs[i];
         tabs.RemoveAt(i);
         if (tabs.Count == 0) _groups.Remove(g);
@@ -231,10 +225,14 @@ public sealed class SystemWindowTabController
     }
 
     // ---------------- helpers ----------------
-    int? GroupOf(WindowId id)
+    int? GroupOf(WindowId id) => TryFind(id, out int g, out _, out _) ? g : null;
+    // The group holding window id, its tab list and the tab's index in it.
+    bool TryFind(WindowId id, out int group, out List<SystemWindowTab> tabs, out int index)
     {
-        foreach (var (gid, tabs) in _groups) if (IndexIn(tabs, id) >= 0) return gid;
-        return null;
+        foreach (var (gid, list) in _groups)
+            if ((index = IndexIn(list, id)) >= 0) { group = gid; tabs = list; return true; }
+        (group, tabs, index) = (-1, null!, -1);
+        return false;
     }
     static int IndexIn(List<SystemWindowTab> tabs, WindowId id) => tabs.FindIndex(t => t.Handle.Id == id);
     static List<ulong> SortedIds(IEnumerable<SystemWindowTab> tabs, WindowId? except) =>
@@ -271,9 +269,8 @@ public sealed class SystemWindowTabController
 
     SystemWindowTab? Neighbour(WindowId id, int step)
     {
-        if (GroupOf(id) is not { } g) return null;
-        var tabs = _groups[g];
-        int i = IndexIn(tabs, id), n = tabs.Count;
+        if (!TryFind(id, out _, out var tabs, out int i)) return null;
+        int n = tabs.Count;
         return tabs[((i + step) % n + n) % n];
     }
 

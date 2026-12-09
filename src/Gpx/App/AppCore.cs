@@ -243,21 +243,21 @@ internal sealed class AppCore
         AnimationEpoch = platform.Dispatcher.Now;
         HotReload.Register(this);
         platform.OnMenuAction = a => Batch(() => Root.DispatchMenuAction(a));
-        platform.OnAppearanceChange(() => Batch(AppearanceChanged));
+        platform.OnAppearanceChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.PlatformAppearanceChanged(), AppearanceObservers)));
         platform.OnValidateMenuAction = a => !ShutDown && Root.IsMenuActionAvailable(a);
         platform.OnKeyboardLayoutChange(() => Batch(() => RunListObservers(KeyboardLayoutObservers)));
-        platform.OnThermalStateChange(() => Batch(() => PowerStateChanged(ThermalStateObservers)));
-        platform.OnPowerModeChange(() => Batch(() => PowerStateChanged(PowerModeObservers)));
+        platform.OnThermalStateChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), ThermalStateObservers)));
+        platform.OnPowerModeChange(() => Batch(() => NotifyWindowsThenObservers(static w => w.RetryDeferredFrameNow(), PowerModeObservers)));
         _displays = ReadDisplays(platform);
         platform.OnDisplaysChange(() => Batch(DisplaysChanged));
     }
 
-    /// <summary>A thermal or power-mode change: frames waiting out a limit are re-checked at once (a lifted limit must not delay them),
-    /// then the app's observers run.</summary>
-    void PowerStateChanged(List<SubEntry> observers)
+    /// <summary>An app-wide platform change: each window handles it, then the app's observers run. On a thermal or power-mode
+    /// change, frames waiting out a limit are re-checked at once (a lifted limit must not delay them).</summary>
+    void NotifyWindowsThenObservers(Action<Window> notify, List<SubEntry> observers)
     {
         var errors = new CallbackErrors();
-        foreach (var window in Windows.ToArray()) errors.Run(window.RetryDeferredFrameNow);
+        foreach (var window in Windows.ToArray()) errors.Run(() => notify(window));
         RunListObservers(observers, null, ref errors);
         errors.ThrowPrimary();
     }
@@ -335,13 +335,6 @@ internal sealed class AppCore
             try { entry.Fn(payload, Root); }
             catch (Exception error) { errors.Add(error); }
         }
-    }
-    void AppearanceChanged()
-    {
-        var errors = new CallbackErrors();
-        foreach (var window in Windows.ToArray()) errors.Run(window.PlatformAppearanceChanged);
-        RunListObservers(AppearanceObservers, null, ref errors);
-        errors.ThrowPrimary();
     }
 
     public ulong NextWindowId() => _nextWindowId++;
