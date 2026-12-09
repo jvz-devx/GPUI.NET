@@ -56,6 +56,9 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
     /// <inheritdoc/>
     public void DispatchOnMainThread(Action action) { _queue.Enqueue(action); _signal.Release(); }
 
+    /// <summary>Wakes a blocked <see cref="Wait"/> without queueing work (the platform's Quit uses it).</summary>
+    internal void Wake() => _signal.Release();
+
     /// <inheritdoc/>
     public void DispatchAfter(TimeSpan delay, Action action)
     {

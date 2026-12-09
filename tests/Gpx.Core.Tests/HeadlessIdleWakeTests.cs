@@ -73,6 +73,42 @@ static class HeadlessIdleWakeTests
                 Assert.Equal(1, Volatile.Read(ref quitCallbacks));
             }
         }));
+
+        t.Test("idle platform Run returns before an off-thread Quit finishes its OnQuit callbacks", () => OnLoopThread(() =>
+        {
+            var platform = new HeadlessPlatform();
+            using var runReturned = new ManualResetEventSlim();
+            bool sawReturn = false;
+            // A callback that waits for Run would deadlock if Run woke only after the callbacks; cap the wait so a regression
+            // fails here instead of at the loop deadline.
+            platform.OnQuit(() => sawReturn = runReturned.Wait(TimeSpan.FromSeconds(5)));
+            Thread? worker = null;
+            platform.Run(() => worker = Worker(() => { Thread.Sleep(IdleMs); platform.Quit(); }));
+            runReturned.Set();
+            Assert.True(worker!.Join(Deadline), "the worker's Quit returned");
+            Assert.True(sawReturn, "Run returned while the OnQuit callback was still waiting for it");
+        }));
+
+        t.Test("concurrent Quit calls run the OnQuit callbacks once", () =>
+        {
+            const int Threads = 8;
+            for (int i = 0; i < 200; i++)
+            {
+                var platform = new HeadlessPlatform();
+                int quitCallbacks = 0;
+                platform.OnQuit(() => Interlocked.Increment(ref quitCallbacks));
+                using var start = new Barrier(Threads);
+                var callers = new Thread[Threads];
+                for (int k = 0; k < Threads; k++)
+                {
+                    callers[k] = new Thread(() => { start.SignalAndWait(); platform.Quit(); }) { IsBackground = true };
+                    callers[k].Start();
+                }
+                foreach (var caller in callers) Assert.True(caller.Join(Deadline), "a Quit caller returned");
+                Assert.True(platform.IsQuit);
+                Assert.Equal(1, Volatile.Read(ref quitCallbacks));
+            }
+        });
     });
 
     static Thread Worker(Action body)

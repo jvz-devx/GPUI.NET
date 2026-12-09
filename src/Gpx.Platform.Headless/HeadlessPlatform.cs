@@ -13,7 +13,7 @@ public sealed class HeadlessPlatform : IPlatform
     readonly HeadlessTextSystem _textSystem = new();
     readonly List<Action> _onQuit = new(), _onReopen = new();
     readonly List<HeadlessWindow> _windows = new();
-    bool _quit;
+    int _quit; // 1 once Quit ran; set with Interlocked so concurrent Quit calls run the OnQuit callbacks once
     ClipboardItem? _clipboard, _findPasteboard, _primary;
 
     /// <summary>Creates the platform; new windows get the default size and scale unless WindowOptions says otherwise.
@@ -164,7 +164,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>Cursor style last set by the app.</summary>
     public CursorStyle CursorStyle { get; private set; }
     /// <summary>True after Quit.</summary>
-    public bool IsQuit => _quit;
+    public bool IsQuit => Volatile.Read(ref _quit) != 0;
     /// <summary>Number of Activate calls.</summary>
     public int ActivateCount { get; private set; }
 
@@ -175,10 +175,10 @@ public sealed class HeadlessPlatform : IPlatform
         try
         {
             onFinishLaunching();
-            while (!_quit)
+            while (!IsQuit)
             {
                 if (RunUntilParked() > 0) continue;
-                if (_quit) break;
+                if (IsQuit) break;
                 if (_dispatcher.AdvanceToNextTimer()) continue;
                 // Nothing queued, no timer, no frame: block until another thread dispatches. Every input to this loop from
                 // another thread (DispatchOnMainThread, DispatchAfter, DispatchBackground, Quit) releases the dispatcher's
@@ -245,10 +245,12 @@ public sealed class HeadlessPlatform : IPlatform
     }
 
     /// <inheritdoc/>
+    /// <remarks>Only the first call runs the OnQuit callbacks, on the calling thread. An idle <see cref="Run"/> is woken as soon as
+    /// the flag is set, so when Quit comes from another thread Run can return while the callbacks are still running.</remarks>
     public void Quit()
     {
-        if (_quit) return;
-        _quit = true;
+        if (Interlocked.Exchange(ref _quit, 1) != 0) return;
+        _dispatcher.Wake();
         var errors = new CallbackErrors();
         foreach (var cb in _onQuit.ToArray()) errors.Run(cb);
         _dispatcher.DispatchOnMainThread(() => { });
