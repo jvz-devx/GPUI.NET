@@ -20,7 +20,7 @@ public readonly record struct ListOffset(int ItemIndex, float OffsetInItem);
 public sealed class ListState
 {
     readonly ThreadAffinity _affinity = new(null);
-    readonly List<float?> _heights = new();
+    readonly List<float?> _heights;
     double _measuredSum;
     ListOffset _top;
     bool _followTail;
@@ -32,7 +32,8 @@ public sealed class ListState
     /// <summary>Creates state for itemCount items. overdraw: extra pixels rendered above and below the viewport.</summary>
     public ListState(int itemCount, ListAlignment alignment = ListAlignment.Top, float overdraw = 0)
     {
-        for (int i = 0; i < itemCount; i++) _heights.Add(null);
+        _heights = new(Math.Max(0, itemCount));
+        SetUnmeasured(itemCount);
         Alignment = alignment; Overdraw = overdraw;
         _followTail = alignment == ListAlignment.Bottom;
     }
@@ -72,11 +73,17 @@ public sealed class ListState
     public void Reset(int count)
     {
         CheckThread("ListState.Reset");
-        _heights.Clear();
+        SetUnmeasured(count);
         _measuredSum = 0; MeasuredCount = 0;
-        for (int i = 0; i < count; i++) _heights.Add(null);
         _top = default; _followTail = Alignment == ListAlignment.Bottom; _reveal = null;
         Changed();
+    }
+
+    // Makes the list count unmeasured items (none for a negative count) in one pass instead of one Add per item.
+    void SetUnmeasured(int count)
+    {
+        System.Runtime.InteropServices.CollectionsMarshal.SetCount(_heights, Math.Max(0, count));
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_heights).Clear();
     }
 
     /// <summary>Replaces items [start, start+removed) with inserted new (unmeasured) items (GPUI: splice). The scroll

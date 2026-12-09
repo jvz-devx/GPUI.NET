@@ -348,6 +348,9 @@ lifecycle/open/close N windows releases window-owned entities
 list measurements/non-finite wheel deltas leave the scroll position unchanged
 list measurements/remeasure items preserves unrelated heights
 list measurements/wheel estimate reads no row heights
+list state bulk/a list over a new state of 100,000 items scrolls, jumps and splices like one built by splicing
+list state bulk/a new state of 100,000 items holds 100,000 unmeasured items
+list state bulk/reset forgets measured heights whether it shrinks, keeps or grows the count
 list/ScrollBy moves the logical top across items with different heights (paint-only frame)
 list/bottom alignment: short content sits at the bottom; appended items are followed only while at the end
 list/only items around the viewport are rendered and measured
