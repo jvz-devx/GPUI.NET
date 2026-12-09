@@ -1,8 +1,8 @@
-// GPUI.NET clean-consumer UI tests (lane N2). packaging/verify-consumer.sh creates a fresh "dotnet new console" test project next to the
+// GPUI.NET clean-consumer UI tests (lane N2). packaging/verify-consumer.cs creates a fresh "dotnet new console" test project next to the
 // consumer app, adds ONLY the local Gpx.Testing package plus a project reference to the app (dotnet add package / dotnet add reference),
 // copies this file in, builds and runs it. Runner-agnostic like Gpx.Testing itself: each test is a method, a failure is an exception, the
 // exit code is the number of failed tests. Headless (Gpx.Platform.Headless, virtual clock): no window, no GPU, no pasteboard.
-// The app project never references Gpx.Testing; verify-consumer.sh checks that its Native AOT binary contains none of it.
+// The app project never references Gpx.Testing; verify-consumer.cs checks that its Native AOT binary contains none of it.
 using Gpx;
 using Gpx.Testing;
 using GpxConsumer;

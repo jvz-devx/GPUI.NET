@@ -7,7 +7,7 @@ set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 watchopts=()
 if [ "${1:-}" = "--no-hot-reload" ]; then watchopts+=(--no-hot-reload); shift; fi
-ex="${1:-Showcase}"; shift || true
+ex="${1:-Workbench}"; shift || true
 [ "${1:-}" = "--" ] && shift
 resolve_project "$ex"
 export DOTNET_WATCH_RESTART_ON_RUDE_EDIT=1 DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER=1

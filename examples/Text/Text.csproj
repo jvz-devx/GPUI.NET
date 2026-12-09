@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Text: wrapping that follows the container width, truncation at the end,
-       start and middle, line clamp, mixed scripts, and text with clickable ranges (InteractiveText). GPX_SELFTEST=1 checks layout
-       and clicks through real AppKit events. Shared settings come from examples/Directory.Build.*. -->
-  <PropertyGroup>
-    <RootNamespace>TextExample</RootNamespace>
-    <AssemblyName>Text</AssemblyName>
-  </PropertyGroup>
-</Project>

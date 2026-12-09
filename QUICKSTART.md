@@ -5,7 +5,7 @@ This gets a clean checkout from nothing to a running example, the test suites an
 `native/wgpu/fetch.sh`, installs nothing and changes no global settings. Everything it builds stays inside the checkout
 (`artifacts/`, `out/`, `.tools/`).
 
-Sections 1 through 8 use the Apple silicon helper `scripts/dev.sh` and macOS-only desktop apps such as `Counter` and `Showcase`. On Linux, skip to [Linux x64 launch](#linux-x64-launch) for WorkbenchLinux and KitGalleryLinux on X11 or native Wayland. On Windows, use `gx.cmd`, `examples/WorkbenchWin` and `examples/KitGalleryWin`. See the [Windows developer commands](docs/DEV-LOOP-WINDOWS.md).
+Sections 1 through 8 use the Apple silicon helper `scripts/dev.sh` and macOS-only desktop apps such as `Counter` and `Workbench`. On Linux, skip to [Linux x64 launch](#linux-x64-launch) for WorkbenchLinux and KitGalleryLinux on X11 or native Wayland. On Windows, use `gx.cmd`, `examples/WorkbenchWin` and `examples/KitGalleryWin`. See the [Windows developer commands](docs/DEV-LOOP-WINDOWS.md).
 
 The checkout also includes the macOS `./gx` wrapper and the cross-platform developer commands in `dotnet run --file scripts/gx.cs -- <command>`. On Windows, `gx.cmd` runs the same C# entry point.
 
@@ -68,8 +68,7 @@ Workbench is the largest example: a sidebar, a 100,000-row data grid, a command 
 Its key bindings: `cmd-k` command palette, `cmd-1` orders grid, `cmd-2` live surface panel, `cmd-b` toggle the sidebar,
 `cmd-[` / `cmd-]` narrow or widen it, `cmd-f` focus the filter field.
 
-Other examples: `Counter` (the smallest), `Showcase`, `KitGallery`, `ActionsTodo`, `Board`, `Canvas`,
-`CustomElementList`, `Lists`, `Motion`, `StyleGallery`, `Text` (see `examples/`).
+Other examples: `Counter` (the smallest), `ActionsTodo`, `KitGallery`, `StyleGallery`, `Canvas` (see `examples/`).
 
 For a Native AOT build (one executable, no .NET runtime needed to run it):
 

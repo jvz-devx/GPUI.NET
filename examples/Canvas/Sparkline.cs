@@ -1,6 +1,6 @@
 using Gpx;
 
-namespace CustomElementListExample;
+namespace CanvasExample;
 
 /// <summary>
 /// A custom low-level element: a bar chart painted imperatively.

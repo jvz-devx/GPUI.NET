@@ -7,6 +7,7 @@ namespace CanvasExample;
 /// <summary>
 /// Drawing with paths, images and SVG (PARITY 2.13). GPUI equivalents: canvas(), PathBuilder and window.paint_path
 /// (gpui/src/path_builder.rs, gpui/src/window.rs), img() and svg() (gpui/src/elements/img.rs, svg.rs), examples/painting.rs.
+/// The bar chart at the bottom is <see cref="Sparkline"/>, a hand-written Element with its own layout, prepaint and paint.
 /// </summary>
 public sealed class CanvasView : IRender<CanvasView>
 {
@@ -19,10 +20,13 @@ public sealed class CanvasView : IRender<CanvasView>
     public float[] Data { get; private set; } = NewData(1);
     public int Seed { get; private set; } = 1;
     public int? Hover { get; private set; }
+    /// <summary>The sparkline bar under the mouse, reported by the Sparkline element.</summary>
+    public int? SparkHover { get; private set; }
     public bool Gray { get; private set; }
     /// <summary>The chart's bounds from its last prepaint (window coordinates), for mouse hit testing.</summary>
     public Bounds ChartBounds { get; private set; }
 
+    static readonly float[] SparkValues = [.. Enumerable.Range(0, 32).Select(i => 0.5f + 0.4f * MathF.Sin(i * 0.45f))];
     static readonly ImageSource Checker = ImageSource.Image(MakeChecker(), "checker-4x4");
     static readonly byte[] CircleSvg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#000\"/></svg>");
     static readonly byte[] SquareSvg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" fill=\"#000\"/></svg>");
@@ -156,6 +160,7 @@ public sealed class CanvasView : IRender<CanvasView>
                         .Child(Probe.Wrap("svg-circle", Ui.Svg().Source("circle", CircleSvg).Id("svg-circle").Size(IconSize)))
                         .Child(Probe.Wrap("svg-square", Ui.Svg().Source("square", SquareSvg).Id("svg-square").Size(IconSize)))
                         .Child(Probe.Wrap("svg-rotated", Ui.Svg().Source("square", SquareSvg).Id("svg-rotated").Size(IconSize).WithTransformation(Transformation.Rotated(MathF.PI / 4)))))
-                    .Child(Ui.Div().TextXs().TextColor(Colors.Rgb(Muted)).Child("SVG, tinted with the text colour; the last one rotated 45°"))));
+                    .Child(Ui.Div().TextXs().TextColor(Colors.Rgb(Muted)).Child("SVG, tinted with the text colour; the last one rotated 45°"))))
+            .Child(Probe.Wrap("sparkline", new Sparkline(SparkValues, SparkHover, (ix, _, app) => Do(app, v => v.SparkHover = ix), height: 80)));
     }
 }

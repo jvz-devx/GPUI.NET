@@ -83,7 +83,7 @@ else chk INFO lock "busy: $(echo "$holders" | wc -l | tr -d ' ') lockf process(e
 
 # Renderer probe
 exe=""
-for ex in Counter Showcase; do e="$(ls -d "$ROOT/artifacts/bin/$ex"/debug*/"$ex" 2>/dev/null | head -n1)"; [ -x "$e" ] && { exe="$e"; break; }; done
+for ex in Counter Workbench; do e="$(ls -d "$ROOT/artifacts/bin/$ex"/debug*/"$ex" 2>/dev/null | head -n1)"; [ -x "$e" ] && { exe="$e"; break; }; done
 if [ "$probe" = no ]; then chk INFO renderer "probe skipped (--no-probe)"
 elif [ -z "$exe" ]; then chk WARN renderer "no built example to probe (./gx build first)"
 else

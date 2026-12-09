@@ -109,19 +109,14 @@ Gpx.DevTools removed): 3 failures as expected (`results/N2/verify-packages-negat
 
 ## Clean-consumer check
 
-Two implementations of the same check, with the same check names and the same `result.json` / `summary.txt` / `summary.json`
-layout, so their results can be diffed:
-
-| Script | Needs | Hosts |
-|---|---|---|
-| [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) | the .NET SDK only (a .NET 11 file-based app, `dotnet run --file`) | **macOS, Windows, Linux**. The one to use on Windows and Linux |
-| [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh) | bash + perl + coreutils | macOS (its Linux/Windows branches were never run and are superseded by the .NET verifier) |
+[`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) needs only the .NET SDK (a .NET 11 file-based app) and runs on
+macOS, Windows and Linux. Each run writes `result.json`, `summary.txt` and `summary.json`.
 
 ```sh
-# in the checkout (both take the shared heavy-work lock; --net runs the .NET verifier through the same wrapper)
-packaging/verify-consumer.sh [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--forbid PATH]... [--no-window] [--no-uitests]
-packaging/verify-consumer.sh --net [the same options] [--window auto|on|off] [--min-free-gib N] [--app-timeout S] [--clean-work]
-# compare two result directories (either implementation): exit 0 only when every verdict key and value matches
+# in the checkout: take the shared heavy-work lock (or set GPX_NO_LOCK=1)
+scripts/locked.sh dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] \
+  [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--min-free-gib N] [--app-timeout S] [--clean-work]
+# compare two result directories: exit 0 only when every verdict key and value matches
 dotnet run --file packaging/verify-consumer.cs -- --compare <results A> <results B> [--out FILE]
 ```
 
@@ -163,16 +158,11 @@ the app restore graph and AOT executable hash (info). Before the first run the .
 asset and `buildTransitive` file per package, package hashes) and stops with exit 2 when a package in the feed lacks the RID's native
 assets. Exit codes: 0 all passed, 1 a step or check failed, 2 usage/setup error, 3 disk gate (default 30 GiB free, `--min-free-gib`).
 
-**Equivalence and negative controls (macOS arm64, feed = pack `results/N3/pack-20261206T103727Z`, snapshot hashes
-`results/N3/feed-snapshot-sha256.txt`):** `verify-consumer.sh --runs 2` and `verify-consumer.cs --runs 2` on the same feed: both OK,
-**89/89 verdict keys identical** (`results/N3/gate-compare.txt`; runs `results/N3/gate-bash`, `results/N3/gate-net`). A feed without
-Gpx.Testing fails in both (6 failures, 43/43 identical verdicts: `results/N3/neg-noTesting-compare.txt`). An app that references
-Gpx.Testing (`--negative-app-package Gpx.Testing`) fails "app restore graph … has no Gpx.DevTools / Gpx.Testing"
-(`results/N3/neg-appRefsTesting-net`); its AOT binary is still clean because the unused package is trimmed, which is why the restore
-graph check exists.
+**Negative controls:** a feed without Gpx.Testing fails. An app that references Gpx.Testing (`--negative-app-package Gpx.Testing`)
+fails "app restore graph … has no Gpx.DevTools / Gpx.Testing"; its AOT binary is still clean because the unused package is trimmed,
+which is why the restore graph check exists.
 
-Latest bash result before that (round 2, N2): `results/N2/consumer-20261206T095952Z/summary.txt`. Known noise, listed and not failed:
-`dsymutil` prints one uncoded "skipping debug map object with duplicate name" warning about an object inside Microsoft's NativeAOT runtime
+Known noise, listed and not failed: `dsymutil` prints one uncoded "skipping debug map object with duplicate name" warning about an object inside Microsoft's NativeAOT runtime
 archive. The AOT executable itself is not byte-identical across runs (each run has a different work directory); reported as info.
 
 ### Paths with spaces
@@ -252,7 +242,7 @@ NuGet author signing, Apple Developer ID / notarization and Windows Authenticode
 ## Files
 
 - [`packaging/pack.sh`](../packaging/pack.sh), [`packaging/verify-packages.sh`](../packaging/verify-packages.sh),
-  [`packaging/verify-consumer.sh`](../packaging/verify-consumer.sh), [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (.NET-only verifier)
+  [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (clean-consumer verifier)
 - [`packaging/api-check.sh`](../packaging/api-check.sh), [`packaging/api-tool/`](../packaging/api-tool) (public API listing + compare),
   [`api/`](../api) (reviewed baselines), [`packaging/source-hash.sh`](../packaging/source-hash.sh) (package input hashes)
 - [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props): pack settings incl. package validation (imported only with `GpxPack=true`)

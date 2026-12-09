@@ -15,7 +15,7 @@ Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support
   mixing versions is not supported. Inter-package dependencies use an exact range such as `[0.1.0-local]`.
   A direct reference to a newer `Gpx` can still restore with only NuGet warning `NU1608`.
 - **Local builds:** `packaging/pack.sh` refuses any version without `-local` (`0.1.0-local`, `0.1.0-local.2`, ...).
-  `verify-consumer.sh` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
+  `verify-consumer.cs` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
   release decisions, not something these scripts pick.
 - **0.x:** SemVer gives 0.x no compatibility promise. The API baseline check still fails on every change so that each break is a
   visible, reviewed choice rather than an accident.

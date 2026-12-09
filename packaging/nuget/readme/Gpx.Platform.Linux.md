@@ -8,4 +8,4 @@ The software fallback uses `Gpx`. If your project also uses `Gpx.Headless` types
 
 Target framework: `net11.0`. Trimming and Native AOT compatible. Full package matrix and per-RID claims: `docs/PACKAGING.md` in the source tree.
 
-**Not verified from this package.** It was packed on macOS. Run `packaging/verify-consumer.sh` on a Linux host before relying on it.
+**Not verified from this package.** It was packed on macOS. Run `packaging/verify-consumer.cs` on a Linux host before relying on it.

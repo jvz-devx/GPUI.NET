@@ -38,8 +38,7 @@ What exists (code: `src/Gpx/` focus and key dispatch, `src/Gpx.Components/Contro
 - **Focus handles.** `cx.FocusHandle().TabStop(true)` plus `.TrackFocus(handle)` makes an element focusable. `window.Focus(h)` and
   `h.IsFocused(window)` move and test focus.
 - **Tab / Shift-Tab.** When no key binding handles Tab, focus moves to the next/previous tab stop in element-tree order
-  (`TabIndex(n)` changes the order). Verified through real AppKit key events in the Showcase self-test (steps `tab:note→list`, `shift-tab:list→note`) and
-  the ActionsTodo self-test (`tab:focus-moves-to-list`).
+  (`TabIndex(n)` changes the order). Verified through real AppKit key events in the ActionsTodo self-test (`tab:focus-moves-to-list`).
 - **Controls.** `Button`, `Checkbox` and `Switch` (Gpx.Components) are tab stops with a focus ring (`FocusVisible`). A focused
   control is activated by Enter or Space like a click. This was seen in the ActionsTodo self-test: Space on a focused button
   opened a window. Disabled controls are not tab stops.
@@ -47,8 +46,8 @@ What exists (code: `src/Gpx/` focus and key dispatch, `src/Gpx.Components/Contro
 - **Actions and key bindings.** Any command can have a key binding (`cx.BindKeys(new KeyBinding("cmd-n", new OpenSummary(), "TodoList"))`).
   Gpx does **not** make arbitrary `OnClick` handlers keyboard-reachable: the app author has to make the element focusable
   or bind an action. All examples in `examples/` can be driven entirely from the keyboard; their key help is on screen.
-- **Lists.** Arrow keys, Home/End and PageUp/PageDown in the examples' lists are app-level bindings (Showcase `RowsPanel`,
-  CustomElementList `DataView`), not built into `UniformList`.
+- **Lists.** Arrow keys in the examples' lists are app-level bindings (ActionsTodo `TodoListView`), not built into `UniformList`.
+  Kit's DataGrid binds its own navigation keys (Workbench steps `grid:cmd-down-last-row`, `grid:cmd-up-first-row`).
 - Not implemented: focus restoration after a window closes (the app does it), and macOS Full Keyboard Access integration.
 
 ## Text input and IME
@@ -60,9 +59,9 @@ What exists (code: `src/Gpx/` focus and key dispatch, `src/Gpx.Components/Contro
 - `TextInput` (Gpx.Components) keeps a marked (composition) range, renders it underlined and reports the caret rectangle so the
   candidate window is placed next to the text. Default macOS bindings: arrows, option-arrows (words), cmd-arrows (line),
   shift variants (selection), cmd-a/c/x/v/z, cmd-shift-z, cmd-backspace, enter (submit).
-- Verified in the Showcase self-test through AppKit's own entry points: `type:non-ascii via insertText` (é, CJK,
-  emoji ZWJ, Arabic, Hebrew), `ime:marked text` (setMarkedText) and `ime:commit replaces marked` (insertText over the marked range). The candidate window
-  itself is AppKit UI and was not screenshot-tested.
+- Verified through AppKit's own `insertText` entry point in the ActionsTodo self-test (`ime-text+cmd-enter:adds-item`: umlauts, CJK,
+  emoji). Marked text (setMarkedText, commit over the marked range) is covered by `tests/Gpx.Render.Tests/WindowTests.cs`. The candidate
+  window itself is AppKit UI and was not screenshot-tested.
 - Accessibility of text: a `TextInput` is an `AXTextField` with its value, placeholder and, since 02:15, a label (`TextInput.AccessibleLabel`,
   plus `AccessibleDescription`; Kit.TextField passes its `.Label(..)` through). It has no selected range or insertion point for assistive clients. Not implemented either: spell checking, dictation
   integration beyond what insertText delivers, and bidi-aware caret movement (the caret moves in logical UTF-16 order).
@@ -77,16 +76,18 @@ Ui.Div().Id("rows").TrackFocus(focus)
         .AriaActiveDescendant(selected)                                   // focus on the list reports the selected row
         .OnClick(...));
 ```
-This is the Showcase list ([examples/Showcase/RowsPanel.cs](../examples/Showcase/RowsPanel.cs)). **Every element with a role needs an
-`.Id(..)`**: without one the role is dropped silently (no node, no error). `Ui.List(..)` takes a role the same way (examples/Lists, step `a11y:log-visible-messages-only`). Only the rows a `UniformList` renders
-exist in the tree (17 of 10,000 in the self-test), like everything else in the frame.
+**Every element with a role needs an `.Id(..)`**: without one the role is dropped silently (no node, no error). `Ui.List(..)` takes a
+role the same way. Only the rows a list renders exist in the tree (24 of 99,997 grid rows in the Workbench self-test), like everything
+else in the frame. [examples/Gpx.Testing.Sample/SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) shows roles and labels on plain
+elements.
 
 ## Testing it in-process (no permission prompt)
 `MacWindow` has test hooks that call the NSAccessibility protocol on your own view, as an assistive client would
 ([src/Gpx.Platform.Mac/MacWindow.Accessibility.cs](../src/Gpx.Platform.Mac/MacWindow.Accessibility.cs)):
 `AccessibilityDump()` (the tree as text; the first call activates collection), `AccessibilityPerform(label, action)`
 (1 handled, 0 refused, -1 not allowed, -2 no such element), `AccessibilityHitTest(point)` and `AccessibilityNotifications`.
-See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../examples/Showcase/ShowcaseSelfTest.cs).
+See the `a11y:*` steps at the end of [examples/Workbench/WorkbenchSelfTest.cs](../examples/Workbench/WorkbenchSelfTest.cs) and
+`tests/Gpx.Render.Tests/AccessibilityTests.cs`.
 
 ## Still missing vs upstream GPUI (zed main @ 7c643f45: gpui/src/window/a11y.rs, gpui/src/_accessibility.rs via AccessKit)
 1. Text-field details for assistive clients: selected range, insertion point, line/character queries.
@@ -97,17 +98,12 @@ See the `a11y:*` steps at the end of [examples/Showcase/ShowcaseSelfTest.cs](../
 - Code read on 2026-12-06: `native/src/gpx_ax.m` and `gpx_ax.h` (NSAccessibility elements, notifications), `src/Gpx.Platform.Mac/MacWindow.Accessibility.cs`
   (role mapping, test hooks), `src/Gpx/Interactivity/Accessibility.cs` (builders), `src/Gpx.Components/Controls.cs` and `TextInput.cs`
   (roles), `native/src/gpx_window.m` (NSTextInputClient). Gpx.Kit components (component roles).
-- Showcase self-test, real AppKit event path plus the NSAccessibility protocol in-process (no Accessibility permission), 36/36 on
-  `GPX_RENDERER=metal` and on `wgpu`, 2026-12-06 01:00. Accessibility steps: `a11y:off-until-asked`, `a11y:tree-roles-and-labels`
-  (buttons −1/+1/Reset, checkboxes, the Dark theme switch as AXCheckBox/AXSwitch, the note AXTextField with label "Note"), `a11y:press-button`,
-  `a11y:toggle-checkbox`, `a11y:hit-test`, `a11y:unknown-element`, `a11y:list-visible-rows-only`, `a11y:focus-follows-selection`.
-  Dumps: `artifacts/selftest-d/Showcase-{metal,wgpu}/a11y-dump.txt` and `a11y-dump-list.txt`. See the [historical checklist](history/QA-CHECKLIST.md) for the commands used.
-- Workbench self-test (Gpx.Kit), 40/40 on metal and wgpu, 2026-12-06 02:20: `a11y:workbench-roles` (AXTextField "Dataset name" and "Filter customers", AXTable "Orders", AXTabGroup with the
+- Workbench self-test (Gpx.Kit), real AppKit event path plus the NSAccessibility protocol in-process (no Accessibility permission), 40/40
+  on metal and wgpu: `a11y:workbench-roles` (AXTextField "Dataset name" and "Filter customers", AXTable "Orders", AXTabGroup with the
   "Orders"/"Live surface" tab buttons, column header cells, AXButton "Commands ⌘K"), `a11y:grid-visible-rows-only` (24 AXRow for 99,997 rows),
   `a11y:press-tab` (AXPress on "Live surface" switches the tab, "Orders" switches back). The focused element reported is the grid's cursor
-  cell. Dump: `artifacts/selftest-d/Workbench-{metal,wgpu}/a11y-dump.txt`.
-- Keyboard and IME steps: Showcase (`tab:note→list`, `shift-tab:list→note`, `type:non-ascii via insertText`, `ime:marked text`,
-  `ime:commit replaces marked`) and ActionsTodo (`tab:focus-moves-to-list`), on both renderers.
+  cell.
+- Keyboard and IME steps: ActionsTodo (`tab:focus-moves-to-list`, `ime-text+cmd-enter:adds-item`, `key:space-toggles`), on both renderers.
 - Not verified: VoiceOver itself, the IME candidate window's placement on screen.
 
 ## Secure (password) fields on macOS
@@ -311,7 +307,7 @@ and closing windows sends a root `ChildrenChanged` and `Window:Create`/`Destroy`
 
 ### What Orca testing still has to prove
 Nobody has tried Orca. A person on a Linux desktop (GNOME or another with at-spi2-core) would have to check that:
-1. Orca announces the Workbench and Showcase windows, and Tab/Shift-Tab focus changes read the focused control's name and role.
+1. Orca announces the Workbench and KitGallery windows, and Tab/Shift-Tab focus changes read the focused control's name and role.
 2. Buttons, checkboxes and switches can be pressed from Orca, and the new state is read.
 3. In a text input, Orca reads characters, words and lines while moving the caret, and reads the selection. A secure input reads "bullet" or nothing, never the text.
 4. In the 100,000-row DataGrid, Orca's table navigation reads "row N of 100000", the column header and the cell. Watch how Orca behaves when

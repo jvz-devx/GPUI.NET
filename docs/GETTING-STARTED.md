@@ -286,4 +286,4 @@ checks `publish`/`package` run.
 - [API-GUIDE.md](API-GUIDE.md): "to do X, write Y" for entities, views, elements, styling, actions, focus, lists, custom elements and tests.
 - [STYLING.md](STYLING.md): the styling methods.
 - On Linux, run [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) or [CounterTests](../examples/CounterTests) headlessly. For a desktop example, use [WorkbenchLinux](../examples/WorkbenchLinux) for the data grid or [KitGalleryLinux](../examples/KitGalleryLinux) for the component gallery.
-- [ActionsTodo](../examples/ActionsTodo), [CustomElementList](../examples/CustomElementList) and [Showcase](../examples/Showcase) are macOS-only apps. Read their source on Linux for examples of shared state across windows, custom rendering and a larger UI.
+- [ActionsTodo](../examples/ActionsTodo) and [Canvas](../examples/Canvas) are macOS-only apps. Read their source on Linux for examples of shared state across windows, paths and a hand-written custom element.

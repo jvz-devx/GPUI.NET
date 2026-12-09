@@ -46,15 +46,13 @@ Latest result: 40/40 on metal and on wgpu, JIT Debug and the Native AOT binary (
 between two readbacks 250 ms apart, a click puts the shader's crosshair (rgb 255,219,0) under the pointer, a sidebar toggle gives a
 new target at the new size (1192×1328 → 2004×1328 device px) that keeps rendering, and switching off resumes CPU frames.
 
-See the [historical QA checklist](history/QA-CHECKLIST.md) and [reliability report](RELIABILITY.md) for the commands and results from those runs.
-
 ## API behavior and workarounds
 
 | Area | Behavior | What the sample does |
 |---|---|---|
 | Grid layout | Use `Kit.Tabs(..).Fill()` and `Kit.DataGrid(..).Fill()` to give the grid the remaining height. Rows span the grid, even when the columns do not. | `layout:grid-fills-tab` checks that the grid ends just above the status bar and follows a resize. |
 | Grid focus | `DataGridState.FocusHandle` exposes the handle; `.Focus(window)` focuses it. | The self-test compares `window.FocusedHandle` with `Grid.FocusHandle`. |
-| Theme | Gpx.Components controls follow `cx.SetTheme(..)` unless a control theme overrides it. Kit reads `KitTheme`, which derives from `Gpx.Styling.Theme`. | Showcase sets its control theme with `cx.SetControlTheme(..)` in its state observer. |
+| Theme | Gpx.Components controls follow `cx.SetTheme(..)` unless a control theme overrides it. Kit reads `KitTheme`, which derives from `Gpx.Styling.Theme`. | `cx.SetControlTheme(..)` in a state observer switches the Gpx.Components control theme. |
 | GPU bindings | `WgpuSurfaceTarget` and `MetalSurfaceTarget` expose handles, not drawing bindings. The wgpu P/Invoke declarations and structs are internal, and there is no public Objective-C/Metal helper or zero-copy path for external decoders. | `WebGpuBinding.cs` declares 24 wgpu-native functions and the `webgpu.h` structs they take. JIT and AOT bind to the same library as the renderer. `MetalShaderRenderer.cs` calls `objc_msgSend` directly. |
 | GPU target lifetime | Resize and window close release targets on the main thread. Targets expose no lease, so a producer thread cannot safely keep encoding while a target is replaced. | The sample encodes GPU frames on the main thread. |
 | Command palette | The command list follows the current query, including when the palette is reopened. Enter runs the selected result. | The `palette:dark-theme` step exercises the palette on reuse. |

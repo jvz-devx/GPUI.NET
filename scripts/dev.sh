@@ -43,7 +43,7 @@ need_mac() {
   [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] || die "this command needs macOS on Apple silicon (arm64)"
 }
 example_dir() {
-  [ -n "${1:-}" ] || die "name an example (folders under examples/, e.g. Counter, Showcase, Workbench)"
+  [ -n "${1:-}" ] || die "name an example (folders under examples/, e.g. Counter, ActionsTodo, Workbench)"
   [ -f "$ROOT/examples/$1/$1.csproj" ] || die "no example named '$1' (see examples/)"
 }
 doctor() {

@@ -38,13 +38,7 @@
     <Project Path="examples/Counter/Counter.csproj" />
     <Project Path="examples/CounterTests/CounterTests.csproj" />
     <Project Path="examples/ActionsTodo/ActionsTodo.csproj" />
-    <Project Path="examples/CustomElementList/CustomElementList.csproj" />
-    <Project Path="examples/Showcase/Showcase.csproj" />
     <Project Path="examples/Workbench/Workbench.csproj" />
-    <Project Path="examples/Lists/Lists.csproj" />
-    <Project Path="examples/Motion/Motion.csproj" />
-    <Project Path="examples/Board/Board.csproj" />
-    <Project Path="examples/Text/Text.csproj" />
     <Project Path="examples/Canvas/Canvas.csproj" />
     <Project Path="examples/StyleGallery/StyleGallery.csproj" />
     <Project Path="examples/KitGallery/KitGallery.csproj" />

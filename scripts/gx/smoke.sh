@@ -5,7 +5,7 @@
 # frontmost app unchanged, no leftover process. Evidence: results/smoke/<stamp>/ (smoke.json, process.log, app outputs).
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
-ex="Showcase"; pkg=1; extra=()
+ex="Workbench"; pkg=1; extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-package) pkg=0 ;;

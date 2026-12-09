@@ -1,4 +1,4 @@
-// GPUI.NET clean-consumer app (lane N packaging). packaging/verify-consumer.sh copies this folder into a fresh "dotnet new console"
+// GPUI.NET clean-consumer app (lane N packaging). packaging/verify-consumer.cs copies this folder into a fresh "dotnet new console"
 // project outside the source tree that references ONLY the local Gpx NuGet packages, then builds (JIT), runs, Native AOT publishes and
 // runs it again. Self-test modes (exit code 0 only when every check passed; JSON evidence with --out <file>):
 //   --self-test --headless   Gpx.Platform.Headless: layout, Kit components, simulated input, CPU-raster pixel probes. Any OS.

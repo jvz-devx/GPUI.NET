@@ -1,9 +1,7 @@
 #:property PublishAot=false
 #:property InvariantGlobalization=true
-// packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages, needing nothing but the .NET SDK (lane N3).
-//
-// The cross-platform twin of packaging/verify-consumer.sh (bash + perl, which Windows hosts without Git Bash cannot run). Same checks,
-// same check names, same per-run result.json and summary.txt/summary.json layout, so the two can be diffed (--compare).
+// packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages, needing nothing but the .NET SDK.
+// Runs on macOS, Windows and Linux. Each run writes result.json and summary.txt/summary.json; --compare diffs two result dirs.
 //
 //   dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V]
 //        [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--results DIR] [--min-free-gib N]
@@ -123,9 +121,9 @@ static class Verifier
 
         if (root is not null)
         {
-            // In the checkout: same defaults as verify-consumer.sh, and heavy work only under the shared lock.
+            // In the checkout: checkout-relative defaults, and heavy work only under the shared lock.
             if (Environment.GetEnvironmentVariable("GPX_IN_LOCK") != "1" && Environment.GetEnvironmentVariable("GPX_NO_LOCK") != "1")
-                throw new Usage("run through scripts/locked.sh or 'packaging/verify-consumer.sh --net' (shared heavy-work lock), or set GPX_NO_LOCK=1");
+                throw new Usage("run through scripts/locked.sh (shared heavy-work lock), or set GPX_NO_LOCK=1");
             if (feed.Length == 0) feed = Path.Combine(root, "artifacts", "packages");
             if (sdk.Length == 0) sdk = Path.Combine(root, ".tools", "dotnet-sdk-11.0.100");
             if (work.Length == 0) work = Path.Combine(Path.GetDirectoryName(root)!, "work");
@@ -268,7 +266,7 @@ static class Verifier
         foreach (var p in Directory.GetFiles(feed, "Gpx*.nupkg")) File.Copy(p, Path.Combine(W, "feed", Path.GetFileName(p)), true);
 
         // The SDK must not live under a forbidden path (its own files would point back there): macOS always uses an APFS clone (no extra
-        // disk, as verify-consumer.sh does); elsewhere it is copied only when it sits under a forbidden path.
+        // disk); elsewhere it is copied only when it sits under a forbidden path.
         string DN = sdk;
         if (os == "mac") { RunTool("/bin/cp", ["-cR", sdk, Path.Combine(W, "sdk")], W, Path.Combine(L, "sdk-copy.log")); DN = Path.Combine(W, "sdk"); }
         else if (forbid.Any(f => IsUnder(sdk, f)))
@@ -619,7 +617,7 @@ static class Verifier
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
-    // --compare: verdict maps of two results dirs (this verifier or verify-consumer.sh): per-run steps/checks, repro, overall.
+    // --compare: verdict maps of two results dirs: per-run steps/checks, repro, overall.
     static int Compare(string a, string b, string? outPath)
     {
         var va = Verdicts(Full(a)); var vb = Verdicts(Full(b));
@@ -664,7 +662,7 @@ static class Verifier
             v["overall"] = doc.RootElement.GetProperty("failures").GetInt32() == 0 ? "OK" : "FAIL";
         }
         var st = Path.Combine(dir, "summary.txt");
-        if (!haveRepro && File.Exists(st))   // results of verify-consumer.sh from before it wrote "repro" into summary.json
+        if (!haveRepro && File.Exists(st))   // older results without "repro" in summary.json
             foreach (var l in File.ReadLines(st))
                 if (Regex.Match(l, @"repro: (\S+) identical across [0-9]+ runs: (true|false)") is { Success: true } m) v[$"repro {m.Groups[1].Value}"] = m.Groups[2].Value == "true" ? "pass" : "fail";
         return v;

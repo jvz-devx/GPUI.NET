@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Gpx.BenchRunner;
 
 // Gpx benchmark + smoke driver (agent E). Usage (normally via ./gx bench / ./gx smoke, which hold the shared lock):
-//   Gpx.BenchRunner <suite> [--app Showcase] [--runs N] [--cold N] [--frames N] [--package] [--no-package] [--label s]
+//   Gpx.BenchRunner <suite> [--app Workbench] [--runs N] [--cold N] [--frames N] [--package] [--no-package] [--label s]
 //   [--variant wgpu|nowgpu] [--renderer metal|wgpu] [--variants (size: both wgpu variants)] [--background (covered window; Metal only)]
 // Suites: size startup idle scroll datagrid surface devloop smoke all clock
 // Output: results/bench/<suite>-<stamp>.json (+ raw logs in results/bench/raw/<suite>-<stamp>/), smoke: results/smoke/<stamp>/.
@@ -39,7 +39,7 @@ static int Usage()
 sealed class Options
 {
     public string Suite = "help";
-    public string App = "Showcase";
+    public string App = "Workbench";
     public int Runs = 10, Cold = 3, Frames = 600, IdleRuns = 3, ScrollRuns = 3;
     public bool? Package;            // null: package only if the .app is missing
     public string? Label;

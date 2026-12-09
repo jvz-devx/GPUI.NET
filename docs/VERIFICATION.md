@@ -24,7 +24,7 @@ On 2026-12-08, at commit `b524443840a58d2666b658cc25f9d79ca275a7f8`, all command
 
 The Boat-only `~/bin/gpx-verify` also passed: 0 build warnings and 13 suites with 1,491 passed, 0 failed, and 283 skipped.
 
-The headless checks do not verify native desktop behavior, assistive technology or GPU hardware. [Platform verification](PLATFORMS.md) records separate desktop runs and their limits. The [December 6 verification report](history/VERIFICATION-2026-12-06.md) is historical.
+The headless checks do not verify native desktop behavior, assistive technology or GPU hardware. [Platform verification](PLATFORMS.md) records separate desktop runs and their limits.
 
 ## Atlas pressure diagnostics
 
@@ -42,4 +42,4 @@ The software atlas limits each `Window.PaintImage` upload to 8 MiB and avoids ke
 
 ## Native AOT
 
-On December 7, 2026, the Linux x64 Native AOT publish of the Core suite generated native code, but six Core retention and lifecycle tests failed. They inspect window state, accessibility actions and cached replay buffers through private reflection metadata that AOT can trim. The JIT suite is unaffected. The JIT and AOT parity in the [December 6 report](history/VERIFICATION-2026-12-06.md) describes that macOS snapshot only.
+On December 7, 2026, the Linux x64 Native AOT publish of the Core suite generated native code, but six Core retention and lifecycle tests failed. They inspect window state, accessibility actions and cached replay buffers through private reflection metadata that AOT can trim. The JIT suite is unaffected.

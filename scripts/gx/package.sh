@@ -10,7 +10,7 @@
 # Record: results/package/<Example>-<stamp>.json.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
-ex="Showcase"; fast=(); publish=1; dmg=1; wgpu=(); suffix=""; seal="${GPX_PACKAGE_SEAL:-1}"
+ex="Workbench"; fast=(); publish=1; dmg=1; wgpu=(); suffix=""; seal="${GPX_PACKAGE_SEAL:-1}"
 while [ $# -gt 0 ]; do case "$1" in
   --fast) fast=(--fast) ;; --no-publish) publish=0 ;; --no-dmg) dmg=0 ;; --seal) seal=1 ;; --no-seal) seal=0 ;;
   --wgpu) wgpu=(--wgpu "$2"); case "$2" in on) suffix="-wgpu" ;; off) suffix="-nowgpu" ;; *) die "package: --wgpu on|off" ;; esac; shift ;;
@@ -70,7 +70,7 @@ if [ $dmg = 1 ]; then
   cp -R "$app" "$stage/"
   ln -s /Applications "$stage/Applications"
   # Direct UDZO first. On macOS 26.5 hdiutil sometimes writes a UDZO image without its trailer for some bundles ("corrupt
-  # image" on verify, seen on Showcase 2026-12-06 01:09, reproducible); then build an uncompressed UDRW image and convert it.
+  # image" on verify, seen on one bundle on 2026-12-06, reproducible); then build an uncompressed UDRW image and convert it.
   dmg_method="create-udzo"
   if ! { hdiutil create -volname "$ex $GPX_VERSION" -srcfolder "$stage" -fs HFS+ -format UDZO -ov -quiet -o "$dmgfile" \
          && hdiutil verify -quiet "$dmgfile"; }; then

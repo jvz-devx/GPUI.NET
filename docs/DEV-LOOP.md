@@ -63,7 +63,7 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 | Command | What it does | Output |
 |---|---|---|
 | `./gx build` | build the full solution (Debug, JIT) | `artifacts/bin/<Project>/` |
-| `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Showcase) | a window |
+| `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Workbench) | a window |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | watch without hot reload: rebuild + restart on every change, including `native/` | a restarted window after each save |
 | `./gx test` | runs portable and desktop suites; choose `--group portable` for headless tests or `--group soak` for the reliability suite | `results/tests/<stamp>/<Suite>.json`, `summary.json`; see [test exit codes](TESTING.md#verification) |
@@ -135,9 +135,9 @@ Measured edit-to-visible times for both paths are in BENCHMARKS.md ("Dev loop").
 
 ## Packaging details
 
-`./gx package Showcase` produces `artifacts/gx/package/Showcase.app`:
+`./gx package Workbench` produces `artifacts/gx/package/Workbench.app`:
 
-- `Contents/MacOS/Showcase`: the single Native AOT executable (no .dll, no `libcoreclr`/`libclrjit`, no bundled dylib; the native shim
+- `Contents/MacOS/Workbench`: the single Native AOT executable (no .dll, no `libcoreclr`/`libclrjit`, no bundled dylib; the native shim
   is statically linked). Only `/usr/lib` and `/System/Library` dylibs may be linked (checked with `otool -L`).
 - `Contents/Info.plist` from [`packaging/Info.plist.in`](../packaging/Info.plist.in): bundle id `dev.scratch.gpx.<example>`,
   version from `Directory.Build.props`, `NSHighResolutionCapable`, `LSMinimumSystemVersion` read from the executable's
@@ -147,13 +147,13 @@ Measured edit-to-visible times for both paths are in BENCHMARKS.md ("Dev loop").
   the linker's ad-hoc signature (`adhoc,linker-signed`; `codesign -v` of the bundle then fails). No signing identity, keychain,
   timestamp server or notarization, no Gatekeeper/TCC changes. A downloaded copy of this DMG would be quarantined and blocked by Gatekeeper; it is meant
   for local use.
-- `Showcase-<version>-osx-arm64.dmg`: `hdiutil create -format UDZO` with the .app and an `/Applications` link, then
+- `Workbench-<version>-osx-arm64.dmg`: `hdiutil create -format UDZO` with the .app and an `/Applications` link, then
   `hdiutil verify` (if that image fails verification, as hdiutil on macOS 26.5 does for some bundles, the script builds a UDRW
   image and converts it to UDZO; `dmg_method` in the package JSON says which path ran), then mounted read-only (`-nobrowse`) to compare the executable byte for byte.
 
 ## Smoke test
 
-`./gx smoke` launches `Showcase.app/Contents/MacOS/Showcase` directly (to get its exit code) with `GPX_SELFTEST=1`,
+`./gx smoke` launches `Workbench.app/Contents/MacOS/Workbench` directly (to get its exit code) with `GPX_SELFTEST=1`,
 `GPX_SELFTEST_OUT=results/smoke/<stamp>`, a private `GPX_PASTEBOARD_NAME` (the general clipboard is never touched) and
 `GPX_NO_ACTIVATE=1 GPX_BACKGROUND=0`: the window is on screen (`orderFrontRegardless`) but the app is not activated, so focus
 and the frontmost app do not change. wgpu needs this: it gets no drawable for a covered (`GPX_BACKGROUND=1`, `orderBack`) window. It waits up to `GPX_SMOKE_TIMEOUT` (90 s), kills the app if needed, and checks:

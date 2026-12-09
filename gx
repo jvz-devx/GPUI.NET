@@ -30,14 +30,14 @@ usage: ./gx <command> [args]
                               copy Gpx.Kit component source into your app (local files only; provenance header with
                               version + sha256; refuses to overwrite without --force; default --to ./Ui)
   export <dir>                copy the source checkout without build/tool/cache/result dirs (clean start for a new user)
-  milestone freeze <name> [--examples "Counter Showcase"] | verify <name> | list
+  milestone freeze <name> [--examples "Counter Workbench"] | verify <name> | list
                               freeze = source snapshot + commands + hashes of the binaries built from it (milestones/<name>/);
                               verify = rebuild the snapshot in the same path, compare hashes and test/smoke outcomes
 
   build [msbuild args]        dotnet build Gpx.slnx (Debug, -m:$GPX_MAXCPU)
   test [--group GROUP | --suite NAME] [runner args]
                               run catalog suites; pass --results FILE to the runner or --results-dir DIR for all logs and JSON
-  run [Example] [-- args]     dotnet run examples/<Example> (JIT, Debug; default Showcase)
+  run [Example] [-- args]     dotnet run examples/<Example> (JIT, Debug; default Workbench)
   dev [--no-hot-reload] [Ex]  dotnet watch hot-reload loop for examples/<Ex> (holds the lock until you quit it);
                               --no-hot-reload: rebuild + restart on every change (use for native/ work)
   publish [Example] [--fast] [--wgpu on|off]
@@ -67,7 +67,7 @@ EOF
 case "$cmd" in
   build)   "$L" "$D" build "$ROOT/Gpx.slnx" -m:"$GPX_MAXCPU" -nodeReuse:false "$@" ;;
   test)    "$L" "$S/test.sh" "$@" ;;
-  run)     ex="${1:-Showcase}"; shift || true
+  run)     ex="${1:-Workbench}"; shift || true
            [ "${1:-}" = "--" ] && shift
            "$L" "$D" run --project "$ROOT/examples/$ex" -m:"$GPX_MAXCPU" -nodeReuse:false -- "$@" ;;
   dev)     "$L" "$S/dev.sh" "$@" ;;

@@ -13,7 +13,7 @@ For backend coverage and limitations, see [platform status](PLATFORMS.md).
 
 ## To do X, write Y
 
-`Counter`, `ActionsTodo`, `CustomElementList`, `Showcase`, `Lists`, `Board`, `Canvas`, `Motion`, `Text` and `Workbench` in the Example column target `osx-arm64` by default and only run on macOS. You can read their source on
+`Counter`, `ActionsTodo`, `Canvas`, `KitGallery`, `StyleGallery` and `Workbench` in the Example column target `osx-arm64` by default and only run on macOS. Entries ending in `Tests.cs` are in `tests/`. You can read their source on
 Linux. For runnable Linux examples, see [WorkbenchLinux](../examples/WorkbenchLinux), [KitGalleryLinux](../examples/KitGalleryLinux)
 and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests](../examples/CounterTests).
 
@@ -44,30 +44,30 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | format a shortcut for another OS | `KeyDisplay.Format("secondary-s", KeyDisplayOs.Windows)` in `Gpx.ComponentKit`. Omit the OS to use `KeyDisplay.Os`, which defaults to `HostOs`. | [Kit API](../api/Gpx.Kit.txt) |
 | disable one lower-priority binding | `cx.BindKeys(new KeyBinding("tab", new Unbind("editor::Indent"), "Editor"))` uses the registered action name and the matching keystrokes. | [Keymap](API-INPUT.md) |
 | handle an action | `.KeyContext("Counter").TrackFocus(focus).OnAction(cx.Listener<Increment>((self, a, w, cx) => ...))` | Counter |
-| make something focusable / tabbable | `var focus = cx.FocusHandle().TabStop(true);` then `.TrackFocus(focus)` on its element | RowsPanel |
+| make something focusable / tabbable | `var focus = cx.FocusHandle().TabStop(true);` then `.TrackFocus(focus)` on its element | TodoListView |
 | move focus | `window.Focus(handle)`; check with `handle.IsFocused(window)` | TodoListView |
-| a text field | `var input = TextInput.New(cx, placeholder: "...")` (an `Entity<TextInput>`), render it as a child, subscribe to `TextInputChanged` / `TextInputSubmitted` | TodoListView, ControlsPanel |
-| buttons, checkboxes, switches | `new Gpx.Components.Button(id, label).OnClick(..)`, `new Gpx.Components.Checkbox(id, value).OnToggle(..)`, `new Gpx.Components.Switch(id, value).OnToggle(..)`. The `Gpx.Kit` package also defines these names in `Gpx.ComponentKit`. Use `Kit.Button(label)` or qualify the Kit types when both namespaces are imported. | Showcase/ControlsPanel, [Kit source ownership](KIT.md#source-ownership) |
-| a long list (10k+ rows) | `Ui.UniformList("rows", count, (range, w, cx) => range.Select(ix => Row(ix)))` | Showcase/RowsPanel |
-| a list whose rows have different heights (chat, log) | `var log = new ListState(count, ListAlignment.Bottom);` + `Ui.List(log, (ix, w, cx) => Message(ix))`; after adding items `log.Splice(at, 0, n)`; jump with `log.ScrollToRevealItem(ix)` | Lists/ListsView.cs |
-| a tree | `Kit.Tree(id, treeState, roots, key => children, key => label).Height(..).OnActivate((key, w, app) => ..)` | Lists/ListsView.cs |
+| a text field | `var input = TextInput.New(cx, placeholder: "...")` (an `Entity<TextInput>`), render it as a child, subscribe to `TextInputChanged` / `TextInputSubmitted` | TodoListView |
+| buttons, checkboxes, switches | `new Gpx.Components.Button(id, label).OnClick(..)`, `new Gpx.Components.Checkbox(id, value).OnToggle(..)`, `new Gpx.Components.Switch(id, value).OnToggle(..)`. The `Gpx.Kit` package also defines these names in `Gpx.ComponentKit`. Use `Kit.Button(label)` or qualify the Kit types when both namespaces are imported. | TodoListView, [Kit source ownership](KIT.md#source-ownership) |
+| a long list (10k+ rows) | `Ui.UniformList("rows", count, (range, w, cx) => range.Select(ix => Row(ix)))` | ElementTests.cs |
+| a list whose rows have different heights (chat, log) | `var log = new ListState(count, ListAlignment.Bottom);` + `Ui.List(log, (ix, w, cx) => Message(ix))`; after adding items `log.Splice(at, 0, n)`; jump with `log.ScrollToRevealItem(ix)` | ListTests.cs |
+| a tree | `Kit.Tree(id, treeState, roots, key => children, key => label).Height(..).OnActivate((key, w, app) => ..)` | KitGallery/GalleryView.cs |
 | a big editable table | `Kit.DataGrid(id, gridState, GridRows.From(keys)).Column("Customer", key => names[key], col => col.Width(220).Editable((key, text, w, app) => ..))`: rows are row keys, columns turn a key into text | Workbench/WorkbenchView.cs |
-| drag something inside the window | source: `.Id(..).OnDrag(value, (v, offset, w, app) => app.New<Preview>(_ => new Preview(v)))`; target: `.DragOver<T>(s => s.Bg(..)).OnDrop<T>((v, w, app) => ..)` (matched by the value's type). Give people who cannot drag a key binding too | Board/BoardView.cs |
-| animate a property once | `el.WithAnimation(("fill", run), new Animation(TimeSpan.FromMilliseconds(300)).WithEasing(Easing.EaseOutQuint()), (d, t) => d.W(Length.Px(400 * t)))`; a new id restarts it | Motion/MotionView.cs |
-| animate while a flag is on | render `.WithAnimation(id, anim.Repeat(), ..)` only while the flag is set; frames stop when it is gone | Motion/MotionView.cs |
-| move toward a target with a spring | `el.WithSpring("knob", new SpringAnimation(SpringConfig.Default).To(target), (d, x) => d.W(Length.Px(x)))` | Motion/MotionView.cs |
+| drag something inside the window | source: `.Id(..).OnDrag(value, (v, offset, w, app) => app.New<Preview>(_ => new Preview(v)))`; target: `.DragOver<T>(s => s.Bg(..)).OnDrop<T>((v, w, app) => ..)` (matched by the value's type). Give people who cannot drag a key binding too | DragPreviewTests.cs |
+| animate a property once | `el.WithAnimation(("fill", run), new Animation(TimeSpan.FromMilliseconds(300)).WithEasing(Easing.EaseOutQuint()), (d, t) => d.W(Length.Px(400 * t)))`; a new id restarts it | AnimationTests.cs |
+| animate while a flag is on | render `.WithAnimation(id, anim.Repeat(), ..)` only while the flag is set; frames stop when it is gone | AnimationTests.cs |
+| move toward a target with a spring | `el.WithSpring("knob", new SpringAnimation(SpringConfig.Default).To(target), (d, x) => d.W(Length.Px(x)))` | AnimationTests.cs |
 | show app-drawn pixels (video, chart) | `var src = SurfaceSource.Create(cx);` produce frames with `src.TryBeginFrame()` / `frame.Submit()` (any thread), render `Ui.Surface(src)` | Workbench/SurfacePanel.cs |
 | draw lines, shapes, a chart | `Ui.Canvas((bounds, w, app) => state, (bounds, state, w, app) => w.PaintPath(new PathBuilder(p0).LineTo(p1).CurveTo(p2, ctrl).Close(), color))`; strokes: `PathBuilder.Stroke(points, new StrokeOptions { Width = 4, Join = LineJoin.Round })`; fills take a `Background` (solid or `Background.LinearGradient`) | Canvas/CanvasView.cs |
 | show an image or icon | `Ui.Img(ImageSource.Path(..) / .Uri(..) / .Image(rgbaImage, key)).ObjectFit(..).Grayscale()`; `Ui.Svg().Source(key, bytes).Size(24).TextColor(..)` (tinted), `.WithTransformation(Transformation.Rotated(rad))` | Canvas/CanvasView.cs |
 | draw a surface with your own shader | after the first paint (main thread): `var t = src.TryCreateNativeTarget(out var why);` cast to `WgpuSurfaceTarget` or `MetalSurfaceTarget`, render into its texture on its queue, then `src.PresentNative(t)`; acquire or recreate targets from `src.Resized` after size changes and from `src.NativeHostChanged` when the renderer changes or recovers at the same size. You bring the wgpu or Metal declarations yourself | Workbench/GpuSurfaceRenderer.cs, MetalShaderRenderer.cs |
-| make an element visible to VoiceOver | `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3").AriaSelected(sel)` (see ACCESSIBILITY.md) | Showcase/RowsPanel.cs |
-| scroll a list to an item | `var scroll = new UniformListScrollHandle();` + `.TrackScroll(scroll)` + `scroll.ScrollToItem(ix, ScrollStrategy.Nearest)` | RowsPanel |
-| a scrollable div | `.Id("panel").OverflowYScroll()` | InspectorPanel |
-| styled text runs | `new StyledText(text).WithHighlights([(start, end, new HighlightStyle(FontWeight: FontWeight.Bold))])` | InspectorPanel |
-| cut long text with "…" | `.TruncateText()` (end), add `.TextOverflow(TextOverflow.TruncateStart)` or `TruncateMiddle` for paths | Text/TextView.cs |
-| show at most N lines | `.LineClamp(2)` | Text/TextView.cs |
-| make words in a sentence clickable | `Ui.InteractiveText(id, new StyledText(s).WithHighlights(..)).OnClick([(0, 13), (17, 30)], (rangeIndex, w, app) => ..)` | Text/TextView.cs |
-| paint something yourself | subclass `Element<TLayout, TPrepaint>` | CustomElementList/Sparkline.cs |
+| make an element visible to VoiceOver | `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3").AriaSelected(sel)` (see ACCESSIBILITY.md) | Gpx.Testing.Sample/SignUp.cs |
+| scroll a list to an item | `var scroll = new UniformListScrollHandle();` + `.TrackScroll(scroll)` + `scroll.ScrollToItem(ix, ScrollStrategy.Nearest)` | ScrollThreadAffinityTests.cs |
+| a scrollable div | `.Id("panel").OverflowYScroll()` | TodoListView |
+| styled text runs | `new StyledText(text).WithHighlights([(start, end, new HighlightStyle(FontWeight: FontWeight.Bold))])` | ElementTests.cs |
+| cut long text with "…" | `.TruncateText()` (end), add `.TextOverflow(TextOverflow.TruncateStart)` or `TruncateMiddle` for paths | TruncateTests.cs |
+| show at most N lines | `.LineClamp(2)` | StyleGallery/Gallery.cs |
+| make words in a sentence clickable | `Ui.InteractiveText(id, new StyledText(s).WithHighlights(..)).OnClick([(0, 13), (17, 30)], (rangeIndex, w, app) => ..)` | InteractiveTextTests.cs |
+| paint something yourself | subclass `Element<TLayout, TPrepaint>` | Canvas/Sparkline.cs |
 | open a second window | `cx.OpenWindow(options, (w, cx) => cx.New<Other>(...))`; it returns a `WindowHandle<Other>` | ActionsTodo/SummaryView.Open |
 | enter or leave simple fullscreen on macOS | `window.ToggleSimpleFullscreen()` and `window.IsSimpleFullscreen`. Set `WindowOptions.AppOwnsTitlebarDrag` when the app handles titlebar drags itself. | [Mac window behavior](WINDOW-CHROME.md) |
 | open a file with the system application | `cx.OpenWithSystem(path)` | [System services](../src/Gpx/App/App.Displays.cs) |
@@ -223,7 +223,7 @@ sealed class Sparkline : Element<Sparkline.LayoutState, Sparkline.PrepaintState>
 ```
 
 The working version, with text shaping (`window.TextSystem.ShapeLine`) and a cursor style, is
-[examples/CustomElementList/Sparkline.cs](../examples/CustomElementList/Sparkline.cs).
+[examples/Canvas/Sparkline.cs](../examples/Canvas/Sparkline.cs).
 
 ## Frame rate limits
 

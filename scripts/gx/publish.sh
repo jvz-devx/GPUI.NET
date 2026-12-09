@@ -5,7 +5,7 @@
 # (a warning from an up-to-date project is then not re-printed, so --fast is not a gate). Record: results/publish/<Example>-<stamp>.json.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
-ex="Showcase"; fast=0; wgpu=""
+ex="Workbench"; fast=0; wgpu=""
 while [ $# -gt 0 ]; do case "$1" in
   --fast) fast=1 ;;
   --wgpu) wgpu="$2"; shift ;;           # on|off: link the wgpu-native static lib or not (MSBuild property, see below)

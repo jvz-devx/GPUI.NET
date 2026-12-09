@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./gx milestone freeze <name> [--examples "Counter Showcase"] [--no-tests] | verify <name> | list
+# ./gx milestone freeze <name> [--examples "Counter Workbench"] [--no-tests] | verify <name> | list
 # freeze: stores milestones/<name>/ = source/ (source export, same exclusions as ./gx export), source.sha256 (manifest),
 #   commands.sh (the exact build + verify commands), toolchain.txt, binaries.sha256 (hashes of the Native AOT executables and
 #   .app executables built FROM THAT SNAPSHOT), evidence/ (test summary, package/publish records, smoke), milestone.json.
@@ -56,14 +56,14 @@ case "$sub" in
     for d in "$MS"/*/; do [ -f "$d/milestone.json" ] && echo "$(basename "$d"): $(sed -n 's/.*"frozen_utc":"\([^"]*\)".*/\1/p' "$d/milestone.json")"; done; true ;;
   freeze)
     name="${1:-}"; shift || true
-    [ -n "$name" ] || die "usage: ./gx milestone freeze <name> [--examples \"Counter Showcase\"]"
-    examples="${GPX_MILESTONE_EXAMPLES:-Counter Showcase}"
+    [ -n "$name" ] || die "usage: ./gx milestone freeze <name> [--examples \"Counter Workbench\"]"
+    examples="${GPX_MILESTONE_EXAMPLES:-Counter Workbench}"
     tests=1
     while [ $# -gt 0 ]; do case "$1" in --examples) examples="$2"; shift ;; --no-tests) tests=0 ;; *) die "freeze: unknown option $1" ;; esac; shift; done
     [ ! -e "$MS/$name" ] || die "milestones/$name exists (frozen milestones are never overwritten)"
     stage="$MS/.staging-$name"; rm -rf "$stage"; mkdir -p "$stage/evidence"
     "$S/export.sh" "$stage/source" >&2 || die "export failed"
-    smoke_ex=""; for ex in $examples; do [ "$ex" = Showcase ] && smoke_ex=Showcase; done
+    smoke_ex=""; for ex in $examples; do [ "$ex" = Workbench ] && smoke_ex=Workbench; done
     {
       echo "#!/usr/bin/env bash"
       echo "# Milestone $name: exact build + verify commands (run from the snapshot root by ./gx milestone freeze|verify)."

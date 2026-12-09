@@ -16,7 +16,7 @@ public static class Program
         Application.New(platform).Run(cx =>
         {
             var handle = cx.OpenWindow(
-                new WindowOptions { Title = "Gpx Canvas", Bounds = new Bounds(160, 90, 940, 720) },
+                new WindowOptions { Title = "Gpx Canvas", Bounds = new Bounds(160, 90, 940, 800) },
                 (window, cx) => cx.New<CanvasView>(_ => new CanvasView()));
             var native = platform.Windows[^1];
             if (selfTest is not null) CanvasSelfTest.Run(selfTest, cx, handle, native);
