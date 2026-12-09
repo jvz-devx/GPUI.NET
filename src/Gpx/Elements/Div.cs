@@ -48,9 +48,60 @@ public sealed class DivFrameState
 
     internal void SetChildren(List<AnyElement>? children)
     {
+        ClearCulled();
         _children?.Clear();
         if (children is { Count: > 0 }) (_children ??= new()).AddRange(children);
     }
+
+    // Culling state (Div.CanCull): the children the last prepaint skipped and the bounds they had then (paint skips the same
+    // children), and whether this div's subtree held something that can never be culled as of its last layout. Null while
+    // neither applies, the shared instance while only the latter does, so a div carries one field.
+    CullState? _cull;
+
+    sealed class CullState
+    {
+        internal bool[] Flags = [];
+        internal Bounds[] Bounds = [];
+        internal int Count;
+        internal bool Uncullable;
+    }
+
+    // Uncullable with nothing culled. Shared, so never written.
+    static readonly CullState UncullableOnly = new() { Uncullable = true };
+
+    internal int CulledCount => _cull?.Count ?? 0;
+
+    internal bool Uncullable
+    {
+        get => _cull is { Uncullable: true };
+        set
+        {
+            if (_cull is null || ReferenceEquals(_cull, UncullableOnly)) _cull = value ? UncullableOnly : null;
+            else _cull.Uncullable = value;
+        }
+    }
+
+    internal void ClearCulled()
+    {
+        if (_cull is not { Count: > 0 } cull) return;
+        Array.Clear(cull.Flags);
+        cull.Count = 0;
+    }
+
+    internal void Cull(int index, int childCount, Bounds bounds)
+    {
+        var cull = _cull;
+        if (cull is null || ReferenceEquals(cull, UncullableOnly)) _cull = cull = new() { Uncullable = cull is not null };
+        if (cull.Flags.Length < childCount) { cull.Flags = new bool[childCount]; cull.Bounds = new Bounds[childCount]; }
+        cull.Flags[index] = true;
+        cull.Bounds[index] = bounds;
+        cull.Count++;
+    }
+
+    internal bool IsCulled(int index) => _cull is { Count: > 0 } cull && cull.Flags[index];
+
+    /// <summary>Bounds of child index as of the last prepaint (window coordinates), culled or not.</summary>
+    internal Bounds ChildBounds(int index) => IsCulled(index) ? _cull!.Bounds[index] : LayoutChildren[index].Bounds;
 }
 
 /// <summary>A flex/block container with style, children and interactivity (GPUI: Div).</summary>
@@ -83,7 +134,21 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         var layoutId = (InteractivityForFrame ?? (id is null ? null : Interactivity)) is { } interactivity
             ? interactivity.RequestLayout(id, window, cx, state, LayoutChildren, frame: state)
             : LayoutChildren(window.ResolveFrameDivBaseStyle(Style, state), window, cx, state);
+        state.Uncullable = HoldsUncullable(state);
         return (layoutId, state);
+    }
+
+    // True when this div or a descendant can never be culled as of this layout: a non-div element, or a div that isn't
+    // paint-inert. Children had their layout requested first, so their flags are current. Prepaint skips the cull check for
+    // such subtrees; it is only used to refuse, since listeners can change between layout and a paint-only frame.
+    bool HoldsUncullable(DivFrameState state)
+    {
+        if (_interactivity is { } interactivity ? !interactivity.IsPaintInert
+            : Style.Cursor is not null || Style.OverflowX == Overflow.Scroll || Style.OverflowY == Overflow.Scroll)
+            return true;
+        foreach (var child in state.LayoutChildren)
+            if (child.Inner is not Div div || div._state.Uncullable) return true;
+        return false;
     }
 
     static LayoutId LayoutChildren(Style style, Window window, App cx, DivFrameState frame)
@@ -100,6 +165,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     public override DivFrameState Prepaint(GlobalElementId? id, Bounds bounds, ref DivFrameState state, Window window, App cx)
     {
         var st = state;
+        st.ClearCulled();
         if ((InteractivityForFrame ?? (id is null ? null : Interactivity)) is not { } interaction)
         {
             var style = st.Style = window.ResolveFrameDivBaseStyle(Style, st);
@@ -131,23 +197,124 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             // Scroll containers report child bounds for ScrollHandle item queries and ScrollToItem.
             if (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll || interactivity.TrackedScrollHandle is not null)
             {
-                var children = frame.LayoutChildren;
-                var childBounds = new Bounds[children.Count];
-                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = children[i].Bounds;
+                var childBounds = new Bounds[frame.LayoutChildren.Count];
+                for (int i = 0; i < childBounds.Length; i++) childBounds[i] = frame.ChildBounds(i);
                 interactivity.RecordChildBounds(childBounds);
             }
         }, frame: st);
         return st;
     }
 
+    /// <summary>Skips the prepaint and paint of child subtrees that can't show inside the content mask (see CanCull). On by
+    /// default; tests and benchmarks turn it off to compare.</summary>
+    internal static bool CullOffscreenChildren = true;
+
+    // How many clipping divs this thread is prepainting children of. Children are culled only inside a clipping div.
+    [ThreadStatic] static int t_clipDepth;
+
+    // Children this thread has culled so far; tests and benchmarks read it.
+    [ThreadStatic] static long t_culledChildren;
+    internal static long CulledChildren => t_culledChildren;
+
+    /// <summary>True when the last prepaint culled child index of this div.</summary>
+    internal bool ChildCulled(int index) => _state.IsCulled(index);
+
     static void PrepaintChildren(Style style, Bounds bounds, Point scrollOffset, Window window, App cx, DivFrameState frame)
     {
         if (style.Display == Display.None) return;
+        var clip = ClipMask(style, bounds, window.RemSize);
         using (window.PushElementOpacityScope(style.Opacity))
         using (window.PushTextStyleScope(style.Text))
-        using (window.PushContentMaskScope(ClipMask(style, bounds, window.RemSize)))
+        using (window.PushContentMaskScope(clip))
         using (window.PushElementOffsetScope(scrollOffset))
-            foreach (var child in frame.LayoutChildren) child.Prepaint(window, cx);
+        {
+            if (clip is null)
+            {
+                PrepaintChildren(window, cx, frame);
+                return;
+            }
+            t_clipDepth++;
+            try { PrepaintChildren(window, cx, frame); }
+            finally { t_clipDepth--; }
+        }
+    }
+
+    static void PrepaintChildren(Window window, App cx, DivFrameState frame)
+    {
+        var children = frame.LayoutChildren;
+        // Two or more children, so the dispatch node keeps its shape (PaintChildren).
+        if (children.Count < 2 || t_clipDepth == 0 || !CullOffscreenChildren || window.CollectInputNodes || window.InspectingInteractionLayout)
+        {
+            foreach (var child in children) child.Prepaint(window, cx);
+            return;
+        }
+        var mask = window.ContentMask;
+        float margin = CullMargin(window);
+        for (int index = 0; index < children.Count; index++)
+        {
+            var child = children[index];
+            if (child.Inner is Div { _state.Uncullable: false })
+            {
+                var childBounds = window.LayoutBounds(child.LayoutId);
+                if (!Widen(childBounds, margin).Intersects(mask) && CanCull(child, childBounds, mask, margin, window))
+                {
+                    frame.Cull(index, children.Count, childBounds);
+                    t_culledChildren++;
+                    continue;
+                }
+            }
+            child.Prepaint(window, cx);
+        }
+    }
+
+    // True when skipping the prepaint and paint of element changes nothing but the work done. element must be a div whose
+    // subtree is all divs that register only scene primitives and bare dispatch nodes (Interactivity.IsPaintInert), and the
+    // scene must drop every primitive the subtree paints (Scene.Visible): no shadow, background or border extent meets the
+    // content mask it is painted under. Masks follow the subtree's own clips as prepaint and paint push them (an intersection
+    // of disjoint clips is an empty box that need not lie inside the outer mask). Element states are not lost: divs touch
+    // theirs in layout, which still runs.
+    static bool CanCull(AnyElement element, Bounds bounds, Bounds mask, float margin, Window window)
+    {
+        if (element.Inner is not Div div || div._state.Uncullable) return false;
+        var refinement = div.Style;
+        if (div._interactivity is { } interactivity)
+        {
+            if (!interactivity.IsPaintInert) return false;
+        }
+        else if (refinement.Cursor is not null || refinement.OverflowX == Overflow.Scroll || refinement.OverflowY == Overflow.Scroll)
+            return false;
+        if (Widen(bounds, margin).Intersects(mask)) return false;
+        // Only shadows paint outside the bounds and only clips change the children's mask. Both read the style this frame's
+        // prepaint and paint resolve.
+        bool clips = refinement.OverflowX is { } ox && ox != Overflow.Visible || refinement.OverflowY is { } oy && oy != Overflow.Visible;
+        var style = clips || refinement.BoxShadows is { Count: > 0 } ? window.ResolveFrameDivBaseStyle(refinement, div._state) : null;
+        if (style?.BoxShadows is { } shadows)
+            foreach (var shadow in shadows)
+                if (!shadow.Inset && Widen(bounds.Offset(shadow.Offset), margin + MathF.Abs(shadow.SpreadRadius) + 2 * MathF.Abs(shadow.BlurRadius)).Intersects(mask))
+                    return false;
+        var children = div._state.LayoutChildren;
+        if (children.Count > 0)
+        {
+            if (style is not null)
+            {
+                if (Gpx.Interactivity.OverflowMask(style, bounds) is { } overflow) mask = mask.Intersect(overflow);
+                if (ClipMask(style, bounds, window.RemSize) is { } clip) mask = mask.Intersect(clip);
+            }
+            foreach (var child in children)
+                if (!CanCull(child, window.LayoutBounds(child.LayoutId), mask, margin, window)) return false;
+        }
+        div._interactivity?.SkipPrepaintAndPaint();
+        return true;
+    }
+
+    // Scene.Visible compares device-pixel bounds with the device-pixel mask. Two device pixels, plus slack relative to the
+    // coordinates, keep float rounding in that transform from turning a gap into an overlap.
+    static float CullMargin(Window window) => 2f / (window.ScaleFactor > 0 ? window.ScaleFactor : 1f);
+
+    static Bounds Widen(Bounds b, float by)
+    {
+        by += 1e-5f * MathF.Max(MathF.Max(MathF.Abs(b.Left), MathF.Abs(b.Right)), MathF.Max(MathF.Abs(b.Top), MathF.Abs(b.Bottom)));
+        return new Bounds(b.Left - by, b.Top - by, b.Width + 2 * by, b.Height + 2 * by);
     }
 
     /// <inheritdoc/>
@@ -179,7 +346,26 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
 #if DEBUG
         PaintDebugLabel(id, frame.Hitbox, style, window, cx);
 #endif
-        foreach (var child in frame.LayoutChildren) child.Paint(window, cx);
+        if (frame.CulledCount == 0)
+        {
+            foreach (var child in frame.LayoutChildren) child.Paint(window, cx);
+            return;
+        }
+        var children = frame.LayoutChildren;
+        int painted = 0;
+        for (int index = 0; index < children.Count; index++)
+        {
+            if (frame.IsCulled(index)) continue;
+            children[index].Paint(window, cx);
+            painted++;
+        }
+        // Painted in full, this div's dispatch node would have two or more children (culling needs two). Bare nodes keep it so:
+        // the key target when nothing is focused descends only through single children (DispatchTree.UnfocusedTarget).
+        for (; painted < 2; painted++)
+        {
+            window.PushDispatchNode();
+            window.PopDispatchNode();
+        }
     }
 
 #if DEBUG

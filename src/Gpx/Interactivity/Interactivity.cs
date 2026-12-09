@@ -203,6 +203,7 @@ public sealed partial class Interactivity
                 if (owner.TabIndex is { } ti) h.TabIndex(ti).TabStop(owner.TabStop ?? true);
                 else if (owner.TabStop is { } ts) h.TabStop(ts);
             }
+            owner._layoutState = state;
             var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
             return callback(style, w, app, args);
         });
@@ -244,6 +245,38 @@ public sealed partial class Interactivity
         float l = clipX ? bounds.Left : -Big, r = clipX ? bounds.Right : Big;
         float t = clipY ? bounds.Top : -Big, b = clipY ? bounds.Bottom : Big;
         return Bounds.FromCorners(new Point(l, t), new Point(r, b));
+    }
+
+    // The state RequestLayout last saw; prepaint and paint of the same frame get the same object from WithState.
+    InteractiveElementState? _layoutState;
+
+    static bool IsEmpty<T>(List<T>? list) => list is not { Count: > 0 };
+
+    /// <summary>
+    /// True when this element's prepaint and paint register nothing but its scene primitives and a bare dispatch node (with
+    /// its element id): no hitbox (so no cursor, hover, press, click, drag, drop, group or surface input), no key context or
+    /// key, action or modifier listener, no focus handle or tab group, no scroll handle, no tooltip and no accessibility node.
+    /// Keep it in step with ShouldInsertHitbox, Prepaint and Paint: Div skips the prepaint and paint of such subtrees when
+    /// nothing they paint can show inside the content mask (Div.CanCull).
+    /// </summary>
+    internal bool IsPaintInert =>
+        HitboxBehavior == HitboxBehavior.Normal && BaseStyle.Cursor is null && Group is null && !IsScrollable
+        && TrackedFocusHandle is null && !Focusable && !TabGroup && KeyContext is null && Aria is null
+        && HoverStyle is null && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
+        && HoverListener is null && TooltipBuilder is null && DragListener is null
+        && SurfacePointerListeners.Count == 0 && MousePressureListeners.Count == 0 && PinchListeners.Count == 0
+        && IsEmpty(_mouseDownListeners) && IsEmpty(_mouseUpListeners) && IsEmpty(_mouseMoveListeners) && IsEmpty(_mouseExitListeners)
+        && IsEmpty(_scrollWheelListeners) && IsEmpty(_clickListeners) && IsEmpty(_auxClickListeners)
+        && IsEmpty(_keyDownListeners) && IsEmpty(_keyUpListeners) && IsEmpty(_modifiersChangedListeners) && IsEmpty(_actionListeners)
+        && IsEmpty(_dropListeners) && IsEmpty(_dragOverStyles) && IsEmpty(_groupDragOverStyles)
+        && _layoutState?.Scroll is null;
+
+    /// <summary>Sets what prepaint and paint of a paint-inert element (IsPaintInert) would have set, for a frame that skips
+    /// them: the pressed state from the element state, and no hover since there is no hitbox.</summary>
+    internal void SkipPrepaintAndPaint()
+    {
+        if (_layoutState is { } state) Active = state.ClickedElement;
+        Hovered = null;
     }
 
     bool ShouldInsertHitbox(Style style) =>

@@ -493,6 +493,20 @@ state/debug outlines the element; debug_below outlines it and every element belo
 state/use_keyed_state keeps one entity while rendered, notify re-renders the owner, released when no longer rendered
 state/use_state inside a cached view survives cache hits and its notify re-renders the cached view
 state/window_stack lists windows front to back by activation
+subtree culling/a cached view moved by its scroll parent culls and replays the same as without culling
+subtree culling/a clipped column culls rows below its mask and draws the same on full and paint-only frames
+subtree culling/a clipped list in a cached view records, replays and refreshes paint the same
+subtree culling/a culled row whose new shadow or listener needs painting paints again
+subtree culling/a pressed row scrolled out of view gets the same release as without culling
+subtree culling/a scroll view culls offscreen rows and reports the same item bounds while scrolling and after ScrollToItem
+subtree culling/a subtree under nested clips that miss each other draws the same primitives as without culling
+subtree culling/keystrokes reach the same listeners with nothing focused when culling leaves a single painted child
+subtree culling/offscreen rows with accessibility nodes are kept and the tree matches
+subtree culling/random clipped trees draw the same with and without culling at fractional scales and offsets
+subtree culling/rows with input, focus, text, views, deferred or cached content are never culled
+subtree culling/rows wrapped in a non-clipping div inside a scroll view are culled
+subtree culling/shadows, negative margins and absolute children that reach into the mask keep their rows painted
+subtree culling/the inspector, diagnostics and input node collection turn culling off
 surface host recovery/one submission survives an unsupported renderer and draws on a fresh host
 surface lifecycle/close during first resize releases the pending native target
 surface lifecycle/dispose during resize leaves Disposed final
