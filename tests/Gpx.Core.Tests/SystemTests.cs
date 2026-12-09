@@ -398,7 +398,7 @@ static class SystemTests
             cx.Platform.SimulatedClipboardReadError = new ClipboardReadException(ClipboardReadError.Denied, "user declined");
             var denied = app.ReadFromClipboardAsync();
             Assert.True(denied.IsFaulted && denied.Exception!.InnerException is ClipboardReadException { Error: ClipboardReadError.Denied } e
-                && e.Message == "clipboard access was denied: user declined", "permission-gated read fails with ClipboardReadError.Denied");
+                && e.Message == "the platform refused to let the app read the clipboard: user declined", "permission-gated read fails with ClipboardReadError.Denied");
         });
 
         t.Test("system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
