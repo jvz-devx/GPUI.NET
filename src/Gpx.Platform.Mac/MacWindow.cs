@@ -495,14 +495,15 @@ public sealed unsafe partial class MacWindow : IPlatformWindow
             {
                 var unmod = new ReadOnlySpan<char>(e->CharsUnmod, e->CharsUnmodLen);
                 var chars = new ReadOnlySpan<char>(e->Chars, e->CharsLen);
-                var mods = Mods(e->Modifiers, KeyMap.IsFunctionKey(e->KeyCode));
+                bool functionKey = KeyMap.IsFunctionKey(e->KeyCode);
+                var mods = Mods(e->Modifiers, functionKey);
                 var key = KeyMap.KeyName(e->KeyCode, unmod);
                 string? keyChar = null;
                 if (!mods.Control && !mods.Platform)
                 {
                     if (key == "space") keyChar = " ";
-                    else if (key.Length > 0 && !KeyMap.IsFunctionKey(e->KeyCode) && key is not ("enter" or "tab" or "escape" or "backspace")
-                             && KeyMap.IsPrintable(chars)) keyChar = chars.ToString();
+                    else if (key.Length > 0 && !functionKey && key is not ("enter" or "tab" or "escape" or "backspace")
+                             && KeyMap.IsPrintable(chars)) keyChar = KeyMap.Text(chars);
                 }
                 var ks = new Keystroke(mods, key, keyChar);
                 return e->Type == Ev.KeyDown ? new KeyDownEvent(ks, e->IsRepeat != 0) : new KeyUpEvent(ks);

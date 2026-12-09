@@ -37,23 +37,48 @@ internal static class KeyMap
         ["f7"] = '', ["f8"] = '', ["f9"] = '', ["f10"] = '', ["f11"] = '', ["f12"] = '',
     };
 
+    // What key events look up, indexed by key code or character, so a key press does no hashing and builds no string: the names of
+    // s_named, which of them are function keys, the unshifted US ANSI character of s_us, the one-character strings of U+0000..U+00FF
+    // and their lower-case forms. Every entry comes from the expression the event path used before.
+    static readonly string?[] s_nameForCode = new string?[128];
+    static readonly bool[] s_functionKey = new bool[128];
+    static readonly string?[] s_usBaseForCode = new string?[128];
+    static readonly string[] s_chars = new string[256];
+    static readonly string[] s_lowerChars = new string[256];
+
     static KeyMap()
     {
         s_codeForName = new();
         foreach (var (code, name) in s_named) s_codeForName.TryAdd(name, code);
         s_codeForChar = new();
         foreach (var (code, (b, s)) in s_us) { s_codeForChar.TryAdd(b, code); s_codeForChar.TryAdd(s, code); }
+        for (int c = 0; c < s_chars.Length; c++) s_chars[c] = ((char)c).ToString();
+        for (int c = 0; c < s_lowerChars.Length; c++)
+        {
+            string lower = s_chars[c].ToLowerInvariant();
+            s_lowerChars[c] = lower.Length == 1 && lower[0] < s_chars.Length ? s_chars[lower[0]] : lower;
+        }
+        foreach (var (code, name) in s_named)
+        {
+            s_nameForCode[code] = name;
+            s_functionKey[code] = name is not ("enter" or "tab" or "escape" or "backspace" or "space");
+        }
+        foreach (var (code, (b, _)) in s_us) s_usBaseForCode[code] = b < s_chars.Length ? s_chars[b] : b.ToString();
     }
 
     /// <summary>Keys whose AppKit events always carry the Function flag; it is not reported as a modifier for them.</summary>
-    public static bool IsFunctionKey(ushort code) => s_named.TryGetValue(code, out var n) && n is not ("enter" or "tab" or "escape" or "backspace" or "space");
+    public static bool IsFunctionKey(ushort code) => code < s_functionKey.Length && s_functionKey[code];
+
+    /// <summary>The characters of a key event as a string. One character up to U+00FF is a shared string.</summary>
+    public static string Text(ReadOnlySpan<char> characters) =>
+        characters.Length == 1 && characters[0] < s_chars.Length ? s_chars[characters[0]] : characters.ToString();
 
     public static string KeyName(ushort code, ReadOnlySpan<char> unmodified)
     {
-        if (s_named.TryGetValue(code, out var named)) return named;
+        if (code < s_nameForCode.Length && s_nameForCode[code] is { } named) return named;
         if (unmodified.Length > 0 && !char.IsControl(unmodified[0]) && !(unmodified[0] >= '' && unmodified[0] <= ''))
-            return unmodified.ToString().ToLowerInvariant();
-        if (s_us.TryGetValue(code, out var us)) return us.Base.ToString();
+            return unmodified.Length == 1 && unmodified[0] < s_lowerChars.Length ? s_lowerChars[unmodified[0]] : unmodified.ToString().ToLowerInvariant();
+        if (code < s_usBaseForCode.Length && s_usBaseForCode[code] is { } us) return us;
         return "unknown-" + code;
     }
 
