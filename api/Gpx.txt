@@ -2152,8 +2152,6 @@ Gpx.Interactivity
   method public void RecordChildBounds(System.Collections.Generic.IReadOnlyList<Gpx.Bounds> childBounds)
   property public Gpx.ElementId? ElementId { get; set; }
   property public Gpx.StyleRefinement BaseStyle { get; }
-  property public bool? Active { get; }
-  property public bool? Hovered { get; }
 Gpx.InvalidationKind
   decl public enum : int
   value Activation = 6

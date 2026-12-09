@@ -123,11 +123,6 @@ public sealed partial class Interactivity
     internal List<(Type Type, string Group, StyleRefinement Style)> GroupDragOverStyles => _groupDragOverStyles ??= [];
     internal Func<object, Window, App, bool>? CanDrop;
 
-    /// <summary>Set after paint: whether the element's hitbox was hovered (GPUI: Interactivity.hovered).</summary>
-    public bool? Hovered { get; private set; }
-    /// <summary>Set after prepaint: whether the element is pressed (GPUI: Interactivity.active).</summary>
-    public bool? Active { get; private set; }
-
     Point _scrollOffset;
     Size _contentSize;
 
@@ -218,7 +213,6 @@ public sealed partial class Interactivity
         {
             var (owner, elementId, bounds, app, args, callback, shareStyle, frame) = call;
             var style = owner.ComputeStyleInternal(null, state, w, app, shareStyle, frame);
-            if (state is not null) owner.Active = state.ClickedElement;
             using var text = w.PushTextStyleScope(style.Text);
             using var mask = w.PushContentMaskScope(style.OverflowMask(bounds));
             Hitbox? hitbox = owner.ShouldInsertHitbox(style) ? w.InsertHitbox(bounds, owner.HitboxBehavior) : null;
@@ -253,14 +247,6 @@ public sealed partial class Interactivity
         && IsEmpty(_keyDownListeners) && IsEmpty(_keyUpListeners) && IsEmpty(_modifiersChangedListeners) && IsEmpty(_actionListeners)
         && IsEmpty(_dropListeners) && IsEmpty(_dragOverStyles) && IsEmpty(_groupDragOverStyles)
         && _layoutState?.Scroll is null;
-
-    /// <summary>Sets what prepaint and paint of a paint-inert element (IsPaintInert) would have set, for a frame that skips
-    /// them: the pressed state from the element state, and no hover since there is no hitbox.</summary>
-    internal void SkipPrepaintAndPaint()
-    {
-        if (_layoutState is { } state) Active = state.ClickedElement;
-        Hovered = null;
-    }
 
     bool ShouldInsertHitbox(Style style) =>
         HitboxBehavior != HitboxBehavior.Normal || style.Cursor is not null || Group is not null || IsScrollable
@@ -363,7 +349,6 @@ public sealed partial class Interactivity
     internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,
         Action<Style, Window, App, T> paintChildren, bool shareStyle = true, DivFrameState? frame = null)
     {
-        Hovered = hitbox is null ? null : window.IsHitboxHovered(hitbox.Id, ignoreKeyboardModality: false, track: false);
         WithState(id, window, (Owner: this, id, bounds, hitbox, App: cx, args, paintChildren, shareStyle, frame), static (state, w, call) =>
         {
             var (owner, elementId, bounds, hitbox, app, args, callback, shareStyle, frame) = call;
@@ -566,7 +551,6 @@ public sealed partial class Interactivity
             if (phase == DispatchPhase.Capture && (state.ClickedElement || state.ClickedGroup))
             {
                 state.ClickedElement = state.ClickedGroup = false;
-                h._owner.Active = false;
                 h.RefreshActive(w);
             }
         };
@@ -582,7 +566,6 @@ public sealed partial class Interactivity
             if ((groupHovered || hovered) && (state.ClickedElement != hovered || state.ClickedGroup != groupHovered))
             {
                 state.ClickedElement = hovered; state.ClickedGroup = groupHovered;
-                h._owner.Active = hovered;
                 h.RefreshActive(w);
             }
         };

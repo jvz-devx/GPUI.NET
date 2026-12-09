@@ -311,7 +311,6 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             foreach (var child in children)
                 if (!CanCull(child, window.LayoutBounds(child.LayoutId), mask, margin, window)) return false;
         }
-        div._interactivity?.SkipPrepaintAndPaint();
         return true;
     }
 

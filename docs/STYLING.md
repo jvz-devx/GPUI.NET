@@ -99,8 +99,8 @@ the Python standard library and needs no network or upstream checkout.
 Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
 `base-values.tsv` lists each scale's method suffixes, C# values and descriptions in emission order. In `Styled.cs.tmpl`,
 `@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
-`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref`) and
-doc comment. Style rows also carry the field's default and an optional `refinement_doc` that replaces the refinement property's
+`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref`,
+`noprovenance`) and doc comment. `noprovenance` leaves a field out of the style provenance table (`Debug` and `DebugBelow` use it). Style rows also carry the field's default and an optional `refinement_doc` that replaces the refinement property's
 doc. Adding a row adds the field, its refinement property and its presence bit.
 
 `python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both outputs against the
