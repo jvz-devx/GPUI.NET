@@ -12,9 +12,21 @@ public sealed class TextSystem
     readonly ThreadAffinity _affinity;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
-    readonly Dictionary<RenderGlyphParams, (GlyphRaster Raster, LinkedListNode<RenderGlyphParams> Recency)> _rasters = new();
-    readonly LinkedList<RenderGlyphParams> _rasterRecency = new();
-    internal int RasterCacheLimit { get; set; } = 8192;
+    // Glyph raster recipes in a CLOCK cache (slot index per key). A hit stamps its slot with the current raster epoch. A miss in a
+    // full cache takes the first slot within RasterSweep steps of the hand that was not used in this epoch or the last one. When
+    // there is none, the working set is larger than the cache and the recipe is returned uncached: the cache keeps most of a
+    // working set that is too large instead of evicting each key just before it is used again. The epoch advances once per
+    // round of line frames (see FinishFrame), so windows that each draw once per app frame age their glyphs together.
+    const int RasterSweep = 8;
+    readonly Dictionary<RenderGlyphParams, int> _rasters = new();
+    RasterSlot[] _rasterSlots = [];
+    int _rasterHand, _rasterLimit = 8192;
+    long _rasterFrame;
+    internal int RasterCacheLimit
+    {
+        get => _rasterLimit;
+        set { _rasterLimit = value; ClearRasterCache(); }
+    }
     readonly Dictionary<LineKey, LineEntry> _current = new(), _previous = new();
     readonly LineFrame _standaloneLines = new(StandaloneShapeCacheCapacity);
     LineFrame? _activeLines;
@@ -57,38 +69,56 @@ public sealed class TextSystem
 
     internal readonly record struct GlyphRaster(IntBounds Bounds, Func<(IntSize Size, byte[] Pixels)?> Build);
 
+    struct RasterSlot
+    {
+        internal RenderGlyphParams Key;
+        internal GlyphRaster Raster;
+        internal long Frame;
+    }
+
     internal GlyphRaster Raster(in RenderGlyphParams glyph)
     {
-        if (_rasters.TryGetValue(glyph, out var entry))
+        if (_rasters.TryGetValue(glyph, out int index))
         {
-            if (entry.Recency != _rasterRecency.Last)
-            {
-                _rasterRecency.Remove(entry.Recency);
-                _rasterRecency.AddLast(entry.Recency);
-            }
-            return entry.Raster;
+            ref var slot = ref _rasterSlots[index];
+            slot.Frame = _rasterFrame;
+            return slot.Raster;
         }
-
         var raster = CreateRaster(glyph);
-        if (RasterCacheLimit <= 0) return raster;
-        LinkedListNode<RenderGlyphParams>? slot = null;
-        while (_rasters.Count >= RasterCacheLimit && _rasterRecency.First is { } oldest)
+        if (FreeRasterSlot() is int free)
         {
-            _rasters.Remove(oldest.Value);
-            _rasterRecency.RemoveFirst();
-            slot = oldest;
+            _rasterSlots[free] = new() { Key = glyph, Raster = raster, Frame = _rasterFrame };
+            _rasters.Add(glyph, free);
         }
-        if (slot is null) slot = new(glyph);
-        else slot.Value = glyph;
-        _rasterRecency.AddLast(slot);
-        _rasters.Add(glyph, (raster, slot));
         return raster;
+    }
+
+    int? FreeRasterSlot()
+    {
+        int count = _rasters.Count;
+        if (count < _rasterLimit)
+        {
+            if (count == _rasterSlots.Length)
+                Array.Resize(ref _rasterSlots, (int)Math.Min(_rasterLimit, Math.Max(64L, 2L * count)));
+            return count;
+        }
+        for (int step = 0; step < RasterSweep && count > 0; step++)
+        {
+            int index = _rasterHand;
+            _rasterHand = index + 1 == count ? 0 : index + 1;
+            if (_rasterFrame - _rasterSlots[index].Frame <= 1) continue;
+            _rasters.Remove(_rasterSlots[index].Key);
+            _rasterSlots[index] = default;
+            return index;
+        }
+        return null;
     }
 
     internal void ClearRasterCache()
     {
         _rasters.Clear();
-        _rasterRecency.Clear();
+        _rasterSlots = [];
+        _rasterHand = 0;
     }
 
     GlyphRaster CreateRaster(RenderGlyphParams glyph)
@@ -190,6 +220,8 @@ public sealed class TextSystem
         internal readonly HashSet<LineCapture> Replayed = [];
         internal LineCapture? Capture;
         internal bool Released;
+        /// <summary>The glyph raster epoch in which this frame last finished (-1: never).</summary>
+        internal long RasterEpoch = -1;
     }
 
     internal sealed class LineCapture
@@ -322,6 +354,11 @@ public sealed class TextSystem
     internal void FinishFrame(bool paintOnly)
     {
         var frame = ActiveLines;
+        // The raster epoch advances when a line frame (a window, or standalone use) finishes a second time in the current epoch.
+        // Windows that each draw once per app frame therefore share one tick per app frame, and every window's glyphs are at
+        // most one epoch old when it draws again; a single window or standalone use advances it once per frame.
+        if (frame.RasterEpoch == _rasterFrame) _rasterFrame++;
+        frame.RasterEpoch = _rasterFrame;
         FinishLineFrame(frame, paintOnly);
         if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines, paintOnly: false);
     }
