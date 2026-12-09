@@ -233,12 +233,19 @@ glyph raster cache/a window drawing 3 frames per frame of another keeps both liv
 glyph raster cache/a window drawing 3 frames per frame of another keeps both live sets (100 new glyphs per frame of window B)
 glyph raster cache/a window drawing 5 frames per frame of another keeps both live sets (10 new glyphs per frame of window A)
 glyph raster cache/a window drawing 5 frames per frame of another keeps both live sets (100 new glyphs per frame of window B)
+glyph raster cache/a window keeps its live glyphs after another window closes (2 windows of 4000 glyphs)
+glyph raster cache/a window keeps its live glyphs after another window closes (3 windows of 2000 glyphs)
+glyph raster cache/a window keeps its live glyphs after another window stops drawing (2 windows of 4000 glyphs)
+glyph raster cache/a window keeps its live glyphs after another window stops drawing (3 windows of 2000 glyphs)
+glyph raster cache/closing a window that never drew or closing one twice leaves the rounds alone
+glyph raster cache/closing a window whose draw ended a round early and then threw drops the text system's reference to it
 glyph raster cache/glyphs of a window that stops drawing age out while another window draws
 glyph raster cache/keeps most of a working set larger than the cache
 glyph raster cache/never holds more recipes than its limit
 glyph raster cache/replaces recipes unused for two frames
 glyph raster cache/retains a frequently used recipe through 30000 new keys
 glyph raster cache/reuses all recipes in a 3000-glyph working set
+glyph raster cache/short-lived windows keep their glyphs while they draw
 glyph raster cache/three windows whose glyphs overflow the cache miss only the overflow
 glyph raster cache/two windows drawing every frame keep each other's live glyphs (new glyphs in window A)
 glyph raster cache/two windows drawing every frame keep each other's live glyphs (new glyphs in window B)

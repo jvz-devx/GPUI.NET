@@ -201,6 +201,119 @@ static class GlyphRasterCacheTests
             Assert.SequenceEqual(new long[] { 32, 32, 32, 4, 0, 0 }, misses);
             Assert.Equal(64, RasterCount(text));
         });
+
+        // Window A keeps drawing its live glyphs plus 100 new ones per frame, each new set reused for 20 frames (more than the
+        // cache holds with both live sets), while window B stops drawing or closes; a third window keeps drawing when present.
+        // Ending the round that waited on B must not age out the glyphs A painted before it ended (on main, A missed all its
+        // live glyphs in one frame: 3,872 of 4,000, or 1,872 of 2,000 with three windows).
+        foreach (var (windows, own, closes) in new[] { (2, 4000, false), (2, 4000, true), (3, 2000, false), (3, 2000, true) })
+            tests.Test($"a window keeps its live glyphs after another window {(closes ? "closes" : "stops drawing")} ({windows} windows of {own} glyphs)", () =>
+            {
+                var platform = new CountingText();
+                var text = new TextSystem(platform);
+                var font = text.ResolveFont(new Font(Font.SystemUi));
+                var lines = Enumerable.Range(0, windows).Select(_ => new TextSystem.LineFrame()).ToArray();
+                void Live(int window) { for (int index = 0; index < own; index++) text.Raster(Glyph(font, window * 10_000 + index)); }
+                for (int app = 0; app < 5; app++)
+                    for (int window = 0; window < windows; window++) DrawWindow(text, lines[window], () => Live(window));
+                if (closes) text.ReleaseLineFrame(lines[1]);
+                var liveMisses = new List<long>();
+                for (int frame = 0; frame < 60; frame++)
+                {
+                    void New() { for (int set = Math.Max(0, frame - 19); set <= frame; set++) for (int index = 0; index < 100; index++) text.Raster(Glyph(font, 600_000 + set * 100 + index)); }
+                    DrawWindow(text, lines[0], () =>
+                    {
+                        if (frame % 2 == 0) New();
+                        long before = platform.Bounds;
+                        Live(0);
+                        liveMisses.Add(platform.Bounds - before);
+                        if (frame % 2 == 1) New();
+                    });
+                    for (int window = 2; window < windows; window++) DrawWindow(text, lines[window], () => Live(window));
+                }
+                Assert.SequenceEqual(Enumerable.Repeat(0L, liveMisses.Count), liveMisses);
+            });
+
+        // Twenty windows open one after another, each drawing its own 2,000 glyphs for five frames before it closes. A closed
+        // window must not hold the round open: on main the rounds waited on closed windows until the cache turned misses away,
+        // and later windows missed their own glyphs again in their second to fifth frames (16,384 misses in all).
+        tests.Test("short-lived windows keep their glyphs while they draw", () =>
+        {
+            var platform = new CountingText();
+            var text = new TextSystem(platform);
+            var font = text.ResolveFont(new Font(Font.SystemUi));
+            var repeated = new List<long>();
+            for (int window = 0; window < 20; window++)
+            {
+                var lines = new TextSystem.LineFrame();
+                for (int frame = 0; frame < 5; frame++)
+                {
+                    long before = platform.Bounds;
+                    DrawWindow(text, lines, () => { for (int index = 0; index < 2000; index++) text.Raster(Glyph(font, (1 + window) * 10_000 + index)); });
+                    if (frame > 0) repeated.Add(platform.Bounds - before);
+                }
+                text.ReleaseLineFrame(lines);
+            }
+            Assert.SequenceEqual(Enumerable.Repeat(0L, repeated.Count), repeated);
+        });
+
+        tests.Test("closing a window that never drew or closing one twice leaves the rounds alone", () =>
+        {
+            long[] Run(bool extraCloses)
+            {
+                var platform = new CountingText();
+                var text = new TextSystem(platform) { RasterCacheLimit = 64 };
+                var font = text.ResolveFont(new Font(Font.SystemUi));
+                var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
+                for (int app = 0; app < 3; app++)
+                {
+                    DrawWindow(text, a, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, index)); });
+                    DrawWindow(text, b, () => { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, 100 + index)); });
+                }
+                if (extraCloses) text.ReleaseLineFrame(new TextSystem.LineFrame());
+                text.ReleaseLineFrame(b);
+                if (extraCloses) text.ReleaseLineFrame(b);
+                var misses = new List<long>();
+                for (int app = 0; app < 5; app++)
+                {
+                    long before = platform.Bounds;
+                    DrawWindow(text, a, () => { for (int index = 0; index < 64; index++) text.Raster(Glyph(font, index < 32 ? index : 1000 + index)); });
+                    misses.Add(platform.Bounds - before);
+                }
+                return misses.ToArray();
+            }
+            // The new glyphs miss uncached until B's glyphs are two epochs old, then replace them, except the first 4, whose
+            // sweeps meet only A's slots (as when B stops drawing, above).
+            Assert.SequenceEqual(new long[] { 32, 32, 32, 4, 0 }, Run(extraCloses: false));
+            Assert.SequenceEqual(Run(extraCloses: false), Run(extraCloses: true));
+        });
+
+        // The line frame whose draw ends a round early is remembered until that draw finishes; a draw that throws never finishes,
+        // so closing the window must drop the reference (or the closed window's line frame stays reachable from the text system).
+        tests.Test("closing a window whose draw ended a round early and then threw drops the text system's reference to it", () =>
+        {
+            var text = new TextSystem(new CountingText()) { RasterCacheLimit = 64 };
+            var font = text.ResolveFont(new Font(Font.SystemUi));
+            var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
+            void Own(int first) { for (int index = 0; index < 32; index++) text.Raster(Glyph(font, first + index)); }
+            for (int app = 0; app < 3; app++)
+            {
+                DrawWindow(text, a, () => Own(0));
+                DrawWindow(text, b, () => Own(100));
+            }
+            // B stops drawing; A draws its glyphs and 32 new ones, which miss uncached while B's glyphs are recent.
+            for (int app = 0; app < 2; app++) DrawWindow(text, a, () => { Own(0); Own(1000 + app * 100); });
+            Assert.Null(RasterReleased(text), "no round has ended early yet");
+            Assert.Throws<InvalidOperationException>(() => DrawWindow(text, a, () =>
+            {
+                Own(0);
+                Own(1200);
+                throw new InvalidOperationException("paint failed");
+            }));
+            Assert.True(ReferenceEquals(a, RasterReleased(text)), "the failed draw ended the round that waited on B");
+            text.ReleaseLineFrame(a);
+            Assert.Null(RasterReleased(text), "closing A drops the reference");
+        });
     });
 
     /// <summary>Draws like Window.DrawFrame: the window's line frame is active while it paints and finishes.</summary>
@@ -220,6 +333,9 @@ static class GlyphRasterCacheTests
     }
 
     static RenderGlyphParams Glyph(FontId font, int index) => new(font, new GlyphId((uint)index), 12, 0, 0, 1, false);
+
+    static object? RasterReleased(TextSystem text) => typeof(TextSystem)
+        .GetField("_rasterReleased", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(text);
 
     static int RasterCount(TextSystem text) => ((System.Collections.IDictionary)typeof(TextSystem)
         .GetField("_rasters", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(text)!).Count;

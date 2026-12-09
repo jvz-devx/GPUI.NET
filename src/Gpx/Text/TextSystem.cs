@@ -24,6 +24,8 @@ public sealed class TextSystem
     long _rasterFrame;
     // Line frames of the previous epoch not yet finished in this one; line frames finished in this one; misses not cached in it.
     int _rasterRound, _rasterFinished, _rasterUncached;
+    // The line frame whose draw ended the last round early (see Raster); the finish of that draw does not count (see FinishFrame).
+    LineFrame? _rasterReleased;
     internal int RasterCacheLimit
     {
         get => _rasterLimit;
@@ -97,8 +99,12 @@ public sealed class TextSystem
         }
         // A line frame that draws again in this epoch while the round waits on other line frames, and meets a cache that has
         // turned away an eighth of its size this epoch, ends the round: glyphs of windows that stopped drawing then age out.
+        // The new round waits on the line frames that finished in the old epoch, this one among them.
         else if (++_rasterUncached >= Math.Max(1, _rasterLimit / 8) && ActiveLines.RasterEpoch == _rasterFrame)
+        {
             AdvanceRasterEpoch();
+            _rasterReleased = ActiveLines;
+        }
         return raster;
     }
 
@@ -390,7 +396,12 @@ public sealed class TextSystem
         // again however often other windows draw in between. A single window or standalone use advances it once per frame. A
         // window that stops drawing holds the round open; Raster releases it when the cache turns misses away (see there).
         // Before any round (startup), a line frame that finishes a second time closes the first round.
-        if (frame.RasterEpoch == _rasterFrame)
+        // The draw that ended a round early does not finish in the new round: it painted glyphs of the old epoch before it ended
+        // the round, and closing the new round at its finish (when the round is that line frame alone) would age them out while
+        // it still paints them. Its next finish counts.
+        if (ReferenceEquals(frame, _rasterReleased))
+            _rasterReleased = null;
+        else if (frame.RasterEpoch == _rasterFrame)
         {
             if (_rasterRound == 0) AdvanceRasterEpoch();
         }
@@ -432,6 +443,11 @@ public sealed class TextSystem
     internal void ReleaseLineFrame(LineFrame frame)
     {
         frame.Released = true;
+        // A closed window leaves the rounds: it no longer counts as finished in this epoch, and the round no longer waits on it.
+        if (ReferenceEquals(_rasterReleased, frame)) _rasterReleased = null;
+        if (frame.RasterEpoch == _rasterFrame) _rasterFinished--;
+        else if (_rasterRound > 0 && frame.RasterEpoch == _rasterFrame - 1 && --_rasterRound == 0) AdvanceRasterEpoch();
+        frame.RasterEpoch = -1;
         DiscardCurrentLines(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);
         frame.Previous.Clear();
