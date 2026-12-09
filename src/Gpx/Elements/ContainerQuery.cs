@@ -26,7 +26,7 @@ public sealed class ContainerQuery : Element<bool, AnyElement?>, IStyled
 
     /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
-        => (window.RequestLayout(new Style().Refine(Style), [], cx), true);
+        => (window.RequestLayout(window.ResolveDivBaseStyle(Style, null), [], cx), true);
 
     /// <inheritdoc/>
     public override AnyElement? Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)

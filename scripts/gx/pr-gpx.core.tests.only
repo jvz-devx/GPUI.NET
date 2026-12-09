@@ -5,6 +5,10 @@ align/items_baseline in a row aligns item bottoms (no text baselines, Taffy sema
 align/row-reverse: default packs at the right; JustifyStart packs at the left (writing-mode start)
 align/scrollbar width reserves space only on scrolling axes (S #11)
 align/wrap-reverse: ItemsStart (flex-start) aligns to the bottom of the line, SelfStart to the top
+animation allocations/a canvas paints inside its own text style and leaves the one outside untouched
+animation allocations/a moving spring adds its wrapper element to a frame, not a closure per step
+animation allocations/a running animation adds its wrapper element to a frame, not a closure or an array per tick
+animation allocations/canvas, empty, container query and anchored elements allocate no style and no closure per frame
 animation/a chain hands off to the next animation and reports its index
 animation/max fps caps re-renders
 animation/progress follows the virtual clock; frames stop when a one-shot animation ends
@@ -95,6 +99,11 @@ cached-replay/with accessibility on, a replayed subtree keeps its accessibility 
 cached/an animation inside a cached view keeps advancing
 cached/cached view skips Render when its parent re-renders; notify, resize and refresh re-render it
 closing in the first next-frame callback stops the frame
+color math/FromRgb and FromRgba divide every byte by 255, and the Colors helpers agree
+color math/Hsla.ToRgba gives the bits of the scalar formula on a dense grid, at every sector edge and outside 0..1
+color math/Rgba.ToHsla gives the bits of the scalar formula for 8-bit colors, ties between channels and special values
+color math/conversions, comparisons and hashes allocate nothing
+color math/equality and hashing are what a record struct of four floats generates, with NaN and signed zero
 container-query/its size comes from its style and parent only: larger content does not grow it
 container-query/renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin
 core-boundaries/Defer rejects the worker and preserves owner-thread FIFO order

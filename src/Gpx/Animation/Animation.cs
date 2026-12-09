@@ -86,7 +86,7 @@ public static class AnimationExtensions
     public static AnimationElement<E> WithAnimation<E>(this E element, ElementId id, Animation animation, Func<E, float, E> animator) where E : IIntoElement
     {
         ArgumentNullException.ThrowIfNull(animator);
-        return new AnimationElement<E>(id, element, [animation ?? throw new ArgumentNullException(nameof(animation))], (e, _, t) => animator(e, t));
+        return new AnimationElement<E>(id, element, animation ?? throw new ArgumentNullException(nameof(animation)), animator);
     }
 
     /// <summary>Runs animations one after another; animator gets the index of the running one (GPUI: with_animations).</summary>
@@ -126,11 +126,20 @@ public sealed class AnimationElement<E> : Element<AnyElement, bool> where E : II
 
     readonly ElementId _id;
     E _element;
-    readonly Animation[] _animations;
-    readonly Func<E, int, float, E> _animator;
+    // One animation with its animator as passed in, or a chain: a single animation needs no array and no adapter around its animator.
+    readonly Animation? _single;
+    readonly Func<E, float, E>? _singleAnimator;
+    readonly Animation[]? _chain;
+    readonly Func<E, int, float, E>? _chainAnimator;
+
+    internal AnimationElement(ElementId id, E element, Animation animation, Func<E, float, E> animator)
+    { _id = id; _element = element; _single = animation; _singleAnimator = animator; }
 
     internal AnimationElement(ElementId id, E element, Animation[] animations, Func<E, int, float, E> animator)
-    { _id = id; _element = element; _animations = animations; _animator = animator; }
+    { _id = id; _element = element; _chain = animations; _chainAnimator = animator; }
+
+    int Count => _chain is { } chain ? chain.Length : 1;
+    Animation At(int index) => _chain is { } chain ? chain[index] : _single!;
 
     /// <inheritdoc/>
     public override ElementId? ElementId => _id;
@@ -141,68 +150,72 @@ public sealed class AnimationElement<E> : Element<AnyElement, bool> where E : II
     /// <inheritdoc/>
     public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
-        var (ix, value) = window.WithElementState<Run, (int, float)>(id!, (state, w) =>
-        {
-            var now = cx.Now;
-            state ??= new Run { Start = now };
-            int ix; float delta; bool done; TimeSpan? nextStep = null;
-            if (cx.ReduceMotion)
-            {
-                ix = _animations.Length - 1;
-                delta = _animations[ix].Oneshot ? 1f : 0f;
-                done = true;
-            }
-            else
-            {
-                // The chain may have become shorter since the frame that advanced the index.
-                state.Index = Math.Min(state.Index, _animations.Length - 1);
-                ix = state.Index;
-                var anim = _animations[ix];
-                long durTicks = anim.Duration.Ticks;
-                long elapsedTicks = anim.Synced && durTicks > 0
-                    ? (now - cx.Core.AnimationEpoch).Ticks % durTicks // reduce first: f32 loses sub-second precision after long uptimes
-                    : (now - state.Start).Ticks;
-                if (elapsedTicks < 0) elapsedTicks = 0;
-                delta = durTicks == 0 ? float.PositiveInfinity : (float)((double)elapsedTicks / durTicks);
-                bool finished = delta > 1f || durTicks == 0;
-                if (anim.Steps is int steps && durTicks > 0)
-                {
-                    // Integer step arithmetic so step boundaries land exactly.
-                    Int128 step = (Int128)elapsedTicks * steps / durTicks;
-                    delta = (float)(int)(step % steps) / steps;
-                    finished = anim.Oneshot && step >= steps;
-                    if (!finished)
-                    {
-                        Int128 boundary = ((step + 1) * durTicks + steps - 1) / steps; // ceil
-                        nextStep = now + TimeSpan.FromTicks((long)(boundary - elapsedTicks));
-                    }
-                }
-                done = false;
-                if (finished)
-                {
-                    if (anim.Oneshot)
-                    {
-                        if (ix >= _animations.Length - 1) done = true;
-                        else { state.Start = now; state.Index++; state.WakeDue = null; state.WakeToken++; }
-                        delta = 1f;
-                    }
-                    else delta %= 1f;
-                }
-            }
-
-            if (nextStep is { } at) RenderAt(state, at, now, w, cx);
-            else if (!done)
-            {
-                // After a hand-off the next animation's fps cap counts from its first render.
-                var anim = _animations[ix];
-                bool handedOff = state.Index != ix;
-                if (anim.MaxFps is float fps && anim.Steps is null && !handedOff) RenderAt(state, now + TimeSpan.FromSeconds(1.0 / fps), now, w, cx);
-                else w.RequestAnimationFrame();
-            }
-            return ((ix, _animations[ix].Easing(delta)), state);
-        });
-        var child = _animator(_element, ix, value).IntoElement();
+        cx.Core.CheckThread("Window.WithElementState");
+        var (ix, value) = window.WithElementState<Run, (AnimationElement<E> Element, App Cx), (int, float)>(id!, (this, cx),
+            static (state, w, args) => args.Element.Advance(state, w, args.Cx));
+        var child = (_chainAnimator is { } animator ? animator(_element, ix, value) : _singleAnimator!(_element, value)).IntoElement();
         return (child.RequestLayout(window, cx), child);
+    }
+
+    ((int Index, float Value) Result, Run State) Advance(Run? state, Window w, App cx)
+    {
+        var now = cx.Now;
+        state ??= new Run { Start = now };
+        int ix; float delta; bool done; TimeSpan? nextStep = null;
+        if (cx.ReduceMotion)
+        {
+            ix = Count - 1;
+            delta = At(ix).Oneshot ? 1f : 0f;
+            done = true;
+        }
+        else
+        {
+            // The chain may have become shorter since the frame that advanced the index.
+            state.Index = Math.Min(state.Index, Count - 1);
+            ix = state.Index;
+            var anim = At(ix);
+            long durTicks = anim.Duration.Ticks;
+            long elapsedTicks = anim.Synced && durTicks > 0
+                ? (now - cx.Core.AnimationEpoch).Ticks % durTicks // reduce first: f32 loses sub-second precision after long uptimes
+                : (now - state.Start).Ticks;
+            if (elapsedTicks < 0) elapsedTicks = 0;
+            delta = durTicks == 0 ? float.PositiveInfinity : (float)((double)elapsedTicks / durTicks);
+            bool finished = delta > 1f || durTicks == 0;
+            if (anim.Steps is int steps && durTicks > 0)
+            {
+                // Integer step arithmetic so step boundaries land exactly.
+                Int128 step = (Int128)elapsedTicks * steps / durTicks;
+                delta = (float)(int)(step % steps) / steps;
+                finished = anim.Oneshot && step >= steps;
+                if (!finished)
+                {
+                    Int128 boundary = ((step + 1) * durTicks + steps - 1) / steps; // ceil
+                    nextStep = now + TimeSpan.FromTicks((long)(boundary - elapsedTicks));
+                }
+            }
+            done = false;
+            if (finished)
+            {
+                if (anim.Oneshot)
+                {
+                    if (ix >= Count - 1) done = true;
+                    else { state.Start = now; state.Index++; state.WakeDue = null; state.WakeToken++; }
+                    delta = 1f;
+                }
+                else delta %= 1f;
+            }
+        }
+
+        if (nextStep is { } at) RenderAt(state, at, now, w, cx);
+        else if (!done)
+        {
+            // After a hand-off the next animation's fps cap counts from its first render.
+            var anim = At(ix);
+            bool handedOff = state.Index != ix;
+            if (anim.MaxFps is float fps && anim.Steps is null && !handedOff) RenderAt(state, now + TimeSpan.FromSeconds(1.0 / fps), now, w, cx);
+            else w.RequestAnimationFrame();
+        }
+        return ((ix, At(ix).Easing(delta)), state);
     }
 
     // Schedules a full frame at instant unless an earlier (still pending) wake already covers it.
@@ -285,7 +298,7 @@ public readonly record struct SpringConfig(float Stiffness, float Damping, float
     /// <summary>True when both the distance to target and the velocity are within epsilon (velocity scaled by ω₀).</summary>
     public bool IsSettled(SpringState state, float target, float epsilon)
         => float.IsFinite(epsilon) && epsilon >= 0 && MathF.Abs(state.Position - target) <= epsilon
-           && MathF.Abs(state.Velocity) <= epsilon * Canonical().NaturalFrequency;
+           && MathF.Abs(state.Velocity) <= epsilon * MathF.Sqrt(Stiffness / Mass);
 }
 
 /// <summary>What a spring does this frame (GPUI: SpringPlayback).</summary>
@@ -362,34 +375,38 @@ public sealed class SpringAnimationElement<E> : Element<AnyElement, bool> where 
     /// <inheritdoc/>
     public override (LayoutId, AnyElement) RequestLayout(GlobalElementId? id, Window window, App cx)
     {
-        float value = window.WithElementState<Run, float>(id!, (s, w) =>
-        {
-            var now = cx.Now;
-            float initial = _anim.Initial ?? _anim.Target;
-            s ??= new Run { Spring = new SpringState(initial, 0), Target = _anim.Target, Config = _anim.Config, Initial = initial, Playback = _anim.Playback, UpdatedAt = now };
-            float dt = (float)(now - s.UpdatedAt).TotalSeconds;
-            if (s.Playback == SpringPlayback.Running && dt > 0) s.Spring = s.Config.Step(s.Spring, s.Target, dt);
-            s.Config = _anim.Config;
-            s.Target = _anim.Target;
-            bool done;
-            switch (_anim.Playback)
-            {
-                case SpringPlayback.Running:
-                    done = cx.ReduceMotion || s.Config.IsSettled(s.Spring, s.Target, _anim.Epsilon);
-                    if (done) s.Spring = new SpringState(s.Target, 0);
-                    break;
-                case SpringPlayback.Stopped: s.Spring = s.Spring with { Velocity = 0 }; done = true; break;
-                case SpringPlayback.Completed: s.Spring = new SpringState(s.Target, 0); done = true; break;
-                case SpringPlayback.Cancelled: s.Spring = new SpringState(s.Initial, 0); done = true; break;
-                default: done = true; break; // Paused
-            }
-            s.Playback = _anim.Playback;
-            s.UpdatedAt = now;
-            if (!done) w.RequestAnimationFrame();
-            return (s.Spring.Position, s);
-        });
+        cx.Core.CheckThread("Window.WithElementState");
+        float value = window.WithElementState<Run, (SpringAnimationElement<E> Element, App Cx), float>(id!, (this, cx),
+            static (state, w, args) => args.Element.Advance(state, w, args.Cx));
         var child = _animator(_element, value).IntoElement();
         return (child.RequestLayout(window, cx), child);
+    }
+
+    (float Result, Run State) Advance(Run? s, Window w, App cx)
+    {
+        var now = cx.Now;
+        float initial = _anim.Initial ?? _anim.Target;
+        s ??= new Run { Spring = new SpringState(initial, 0), Target = _anim.Target, Config = _anim.Config, Initial = initial, Playback = _anim.Playback, UpdatedAt = now };
+        float dt = (float)(now - s.UpdatedAt).TotalSeconds;
+        if (s.Playback == SpringPlayback.Running && dt > 0) s.Spring = s.Config.Step(s.Spring, s.Target, dt);
+        s.Config = _anim.Config;
+        s.Target = _anim.Target;
+        bool done;
+        switch (_anim.Playback)
+        {
+            case SpringPlayback.Running:
+                done = cx.ReduceMotion || s.Config.IsSettled(s.Spring, s.Target, _anim.Epsilon);
+                if (done) s.Spring = new SpringState(s.Target, 0);
+                break;
+            case SpringPlayback.Stopped: s.Spring = s.Spring with { Velocity = 0 }; done = true; break;
+            case SpringPlayback.Completed: s.Spring = new SpringState(s.Target, 0); done = true; break;
+            case SpringPlayback.Cancelled: s.Spring = new SpringState(s.Initial, 0); done = true; break;
+            default: done = true; break; // Paused
+        }
+        s.Playback = _anim.Playback;
+        s.UpdatedAt = now;
+        if (!done) w.RequestAnimationFrame();
+        return (s.Spring.Position, s);
     }
 
     /// <inheritdoc/>

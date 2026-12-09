@@ -13,24 +13,27 @@ public sealed class Canvas<T> : Element<bool, T>, IStyled
 
     /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
-        => (window.RequestLayout(new Style().Refine(Style), [], cx), true);
+        => (window.RequestLayout(window.ResolveDivBaseStyle(Style, null), [], cx), true);
     /// <inheritdoc/>
     public override T Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) => _prepaint(bounds, window, cx);
     /// <inheritdoc/>
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref T prepaint, Window window, App cx)
     {
-        var style = new Style().Refine(Style);
-        var state = prepaint;
-        window.WithTextStyle(style.Text, () => _paint(bounds, state, window, cx));
+        cx.Core.CheckThread("Window.WithTextStyle");
+        using var text = window.PushTextStyleScope(Style.Text);
+        _paint(bounds, prepaint, window, cx);
     }
 }
 
 /// <summary>An element that renders nothing and takes no space.</summary>
 public sealed class EmptyElement : Element<bool, bool>
 {
+    // Never written to: resolving it gives every empty element of a window one default style.
+    static readonly StyleRefinement s_unstyled = new();
+
     /// <inheritdoc/>
     public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App cx)
-        => (window.RequestLayout(new Style(), [], cx), true);
+        => (window.RequestLayout(window.ResolveDivBaseStyle(s_unstyled, null), [], cx), true);
     /// <inheritdoc/>
     public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx) => true;
     /// <inheritdoc/>

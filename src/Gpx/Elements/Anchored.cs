@@ -77,6 +77,8 @@ public static class AnchorExtensions
 public sealed class Anchored : Element<List<LayoutId>, bool>, IParentElement
 {
     enum Placement { InPlace, At, Attached }
+    // Never written to: resolving it gives every anchored element of a window one absolute flex style.
+    static readonly StyleRefinement s_absoluteFlex = new() { Position = Gpx.Position.Absolute, Display = Display.Flex };
     readonly List<AnyElement> _children = new();
     Gpx.Anchor _anchor = Gpx.Anchor.TopLeft;
     AnchoredFitMode _fit = AnchoredFitMode.SwitchAnchor;
@@ -111,8 +113,7 @@ public sealed class Anchored : Element<List<LayoutId>, bool>, IParentElement
     {
         var ids = new List<LayoutId>(_children.Count);
         foreach (var c in _children) ids.Add(c.RequestLayout(window, cx));
-        var style = new Style { Position = Gpx.Position.Absolute, Display = Display.Flex };
-        return (window.RequestLayout(style, ids, cx), ids);
+        return (window.RequestLayout(window.ResolveDivBaseStyle(s_absoluteFlex, null), ids, cx), ids);
     }
 
     (Point Origin, Bounds Desired) Place(Point? anchorPos, Gpx.Anchor anchor, Size size, Bounds bounds, Point offset)
@@ -147,8 +148,9 @@ public sealed class Anchored : Element<List<LayoutId>, bool>, IParentElement
                 ? MathF.Max(0, limits.Left - b.Left) + MathF.Max(0, b.Right - limits.Right)
                 : MathF.Max(0, limits.Top - b.Top) + MathF.Max(0, b.Bottom - limits.Bottom);
             var anchor = _anchor; var corner = _corner; var offset = _offset ?? Point.Zero;
-            foreach (bool h in new[] { true, false })
+            for (int axis = 0; axis < 2; axis++)
             {
+                bool h = axis == 0;
                 int cs = corner.SideAlong(h);
                 bool outside = cs != 0 && anchor.SideAlong(h) == -cs;
                 float over = Overflow(desired, h);
@@ -182,7 +184,9 @@ public sealed class Anchored : Element<List<LayoutId>, bool>, IParentElement
         if (y < limits.Top) y = limits.Top + m.Top;
 
         var shift = new Point(MathF.Round(x - bounds.Left), MathF.Round(y - bounds.Top));
-        window.WithElementOffset(shift, () => { foreach (var c in _children) c.Prepaint(window, cx); });
+        cx.Core.CheckThread("Window.WithElementOffset");
+        using var moved = window.PushElementOffsetScope(shift);
+        foreach (var c in _children) c.Prepaint(window, cx);
         return true;
     }
 
