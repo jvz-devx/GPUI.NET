@@ -1,6 +1,7 @@
 # Required portable PASS ids. One exact id per line.
 SVG sources and glyph recipes stay bounded until the last window closes
 a11y incremental/AccessibilityValues covers every backing field of AccessibilityNode
+a11y incremental/a culture switch whose first frame throws re-keys the nodes on the next frame and announces it once
 a11y incremental/a long-lived window exports exactly what a fresh window exports after every kind of change
 a11y incremental/a replayed cached view keeps the published tree and its handlers keep working
 a11y incremental/a secure field exports StringInfo.ParseCombiningCharacters' grapheme count and never its value

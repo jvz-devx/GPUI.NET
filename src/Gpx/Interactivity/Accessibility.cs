@@ -504,7 +504,9 @@ public sealed partial class Window
     // Last frame's node index by id path, built on the first id this frame finds at another index (nodes inserted or removed).
     readonly Dictionary<GlobalElementId, int> _a11yPreviousIndex = [];
     bool _a11yPreviousIndexBuilt, _a11yKeysReusable;
-    System.Globalization.CultureInfo? _a11yKeyCulture;
+    // _a11yKeyCulture: the culture the published keys were formatted with. _a11yFrameCulture: the culture of the frame being
+    // drawn, committed to _a11yKeyCulture only when that frame publishes (a frame that throws never reaches AccessibilityEndFrame).
+    System.Globalization.CultureInfo? _a11yKeyCulture, _a11yFrameCulture;
     IPlatformAccessibility? _platformA11y;
     /// <summary>The adapter handed to IPlatformWindow.Accessibility (set on the first frame).</summary>
     internal IPlatformAccessibility? PlatformAccessibility => _platformA11y;
@@ -639,7 +641,7 @@ public sealed partial class Window
         ReleaseAccessibilityStorage();
         _a11yNodes = [];
         _a11yTree = new(_a11yNodes, -1);
-        _a11yKeyCulture = null;
+        _a11yKeyCulture = _a11yFrameCulture = null;
         _accessibilityTreeChanged = null;
     }
 
@@ -652,10 +654,10 @@ public sealed partial class Window
         if (_a11ySlotsNextUsed > 0) { Array.Clear(_a11ySlotsNext, 0, _a11ySlotsNextUsed); _a11ySlotsNextUsed = 0; }
         if (_a11yPreviousIndexBuilt) { _a11yPreviousIndex.Clear(); _a11yPreviousIndexBuilt = false; }
         // A key is GlobalElementId.ToString(), which formats numbers with the current culture: last frame's keys are reused only
-        // under the culture they were made with.
+        // under the culture they were made with, which becomes the published one only when this frame publishes.
         var culture = System.Globalization.CultureInfo.CurrentCulture;
         _a11yKeysReusable = ReferenceEquals(culture, _a11yKeyCulture);
-        _a11yKeyCulture = culture;
+        _a11yFrameCulture = culture;
     }
 
     void AccessibilityEndFrame()
@@ -664,6 +666,7 @@ public sealed partial class Window
         {
             ClearAccessibilityActions();
             if (_a11ySlots.Length > 0 || _a11ySlotsNext.Length > 0) ReleaseAccessibilityStorage();
+            _a11yKeyCulture = _a11yFrameCulture = null;
             // Switching collection off empties the tree; tell the platform bridges so they disconnect the old nodes
             // (UIA providers, NSAccessibility elements, AT-SPI objects) instead of serving stale ones.
             if (_a11yTree.Nodes.Count > 0) { _a11yNodes = []; _a11yTree = new(_a11yNodes, -1); _accessibilityTreeChanged?.Invoke(this, _a11yTree); }
@@ -703,6 +706,9 @@ public sealed partial class Window
         }
         (_a11yActions, _a11yActionsNext) = (_a11yActionsNext, _a11yActions);
         _a11yActionsNext.Clear();
+        // The published nodes now carry keys formatted under this frame's culture.
+        _a11yKeyCulture = _a11yFrameCulture;
+        _a11yFrameCulture = null;
         _a11yActiveDescForNext.Clear();
         // This frame's slots become the ones the next frame reads; the frame before's are dropped with what they hold.
         (_a11ySlots, _a11ySlotsNext) = (_a11ySlotsNext, _a11ySlots);
