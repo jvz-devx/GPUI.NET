@@ -187,6 +187,15 @@ entities/subscription dispose stops delivery
 entities/subscriptions cancelled when subscriber released
 entities/window close releases root view tree
 entity Spawn and SpawnToken reject workers before creating a scope
+entity hot path/closed window retains no entities, windows or callback state
+entity hot path/events reach subscribers in order and skip released subscribers
+entity hot path/listener, DeferIn and OnNextFrame pass their arguments and stop after release
+entity hot path/nested observer notify chains run in FIFO order after the outermost update
+entity hot path/observers unsubscribed or added mid-notify follow snapshot semantics
+entity hot path/re-entrant update throws on every overload and leaves the entity usable
+entity hot path/released entity throws on every overload
+entity hot path/throwing update unwinds the lease and still flushes its effects
+entity hot path/update overloads share the entity context and keep ownership
 errors/actionable exceptions name the fix: re-entrant update, read during update, released entity, element phases called out of order
 executor-threads/App PRIMARY selection wrappers round-trip on the headless platform and stay apart from the clipboard
 executor-threads/a second background worker runs while the first is held
@@ -233,14 +242,27 @@ frames/software raster readback of a quad
 frames/text layouts reused across frames (cache hits)
 frames/uniform list scroll is a paint-only frame
 frames/window close via user close; veto
+glyph raster cache/glyphs of a window that stops drawing age out while another window draws
+glyph raster cache/keeps most of a working set larger than the cache
+glyph raster cache/never holds more recipes than its limit
+glyph raster cache/replaces recipes unused for two frames
 glyph raster cache/retains a frequently used recipe through 30000 new keys
 glyph raster cache/reuses all recipes in a 3000-glyph working set
+glyph raster cache/three windows whose glyphs overflow the cache miss only the overflow
+glyph raster cache/two windows drawing every frame keep each other's live glyphs (new glyphs in window A)
+glyph raster cache/two windows drawing every frame keep each other's live glyphs (new glyphs in window B)
 grid/col_span(2), col_span_full, col_start/col_end
 grid/grid_cols(3) with gap places 4 items row-major
 grid/grid_cols_min_content in a content-sized parent keeps min-content columns
 grid/grid_rows(2) with definite height splits rows
 grid/items align within their row (center) and keep their own width
 grid/row_start places on a later row; auto items fill before it
+headless idle wake/concurrent Quit calls run the OnQuit callbacks once
+headless idle wake/idle Application.Run wakes for DispatchAfter from another thread
+headless idle wake/idle Application.Run wakes for DispatchOnMainThread from another thread, then quits
+headless idle wake/idle Application.Run wakes when background work completes
+headless idle wake/idle platform Run returns before an off-thread Quit finishes its OnQuit callbacks
+headless idle wake/idle platform Run wakes for Quit from another thread
 image-cache/Img inside Ui.ImageCache(entity) loads into that cache, not the app's; each cache loads once; Remove makes the next frame reload
 image-cache/the innermost ImageCache wins, Img.ImageCache overrides it; Ui.RetainAll keeps one cache per element id while the element is rendered
 image/animated frames follow the app clock; frames are requested only for animated images
@@ -340,6 +362,11 @@ list/scrolling past the end clamps so the last item ends at the bottom
 list/splice above the viewport keeps the visible item in place
 list/wheel scroll over the list scrolls it
 list/width change remeasures (wrapped text gets taller)
+native atlas pressure/pinned native atlas pages use background collection past the ceiling
+native atlas pressure/unpaced native admissions during a background GC keep dropped pages within the ceiling
+native atlas pressure/unpaced native admissions with 0-page leases stay bounded
+native atlas pressure/unpaced native admissions with 16-page leases stay bounded
+native atlas pressure/unpaced native admissions with 40-page leases stay bounded
 open-with-system/App.OpenWithSystem hands the path to the platform (headless records it, nothing opens); an empty path throws
 overlays/DeferDraw outside prepaint throws with a fix
 overlays/anchored attach flips a dropdown above its button when below overflows
@@ -362,7 +389,6 @@ path/scene: Insert computes bounds, Batches interleave paths with quads in paint
 path/stroke caps (butt, square, round), dash arrays (odd repeated, invalid → solid, round dots) and closed outlines
 path/stroke covers the line and its joint; opacity, content mask and scale factor apply; z-order with quads
 path/stroke joins: miter fills the outer corner, bevel cuts it, round rounds it; miter limit falls back to bevel or clips
-pinned native atlas pages use background collection past the ceiling
 platform callback ordering/a forced frame requested while rendering is preserved for the next tick
 platform callback ordering/activation observes the view only after its update
 platform callback ordering/forced resize frame waits for the update and presents the new size
@@ -454,6 +480,16 @@ system/system tabs: Window-menu tab actions (merge, next/previous with wrap, tab
 system/window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults
 text cache allocations/single font layout hits allocate nothing
 text cache allocations/warm glyph atlas hits allocate nothing
+text element allocations/equal refinements of one style share an immutable result
+text element allocations/inspected text leaves get private layout styles
+text element allocations/min-content width walks the same grapheme clusters as ParseCombiningCharacters
+text element allocations/plain text elements allocate little per full frame and only their dispatch node per paint-only frame
+text element allocations/truncation that fits keeps the caller's runs
+text line captures/a capture that shapes nothing keeps the cached lines of the capture it replaces
+text line captures/empty capture scopes allocate nothing once warm
+text line captures/nested captures keep the lines shaped inside them while retained
+text line captures/nested empty captures end as null and attach nothing
+text line captures/retaining a capture inside an open capture attaches it
 text shaping cache: full frame reuses shaped text after three paint-only frames
 text shaping cache: paint-only frames do not reshape after layout reuse or notify
 text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes
