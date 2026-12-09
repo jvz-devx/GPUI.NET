@@ -5,7 +5,8 @@ namespace Gpx.HeadlessBench.Suites;
 /// <summary>
 /// Display-list work without a window: building a scene of 1,000 interleaved quads, shadows and glyph sprites, merging it into
 /// draw batches (Scene.Batches) and copying it (Scene.Clone, which the headless window does on every present). One step repeats
-/// the operation 16 times so it lands well above timer resolution. The checksum covers the scene and the batch sequence.
+/// the operation 16 times so it lands well above timer resolution. The checksum covers the scene and the batch sequence. The
+/// clone row takes both from the copy, so it shares a checksum with the build row only while Clone copies everything.
 /// </summary>
 static class SceneSuite
 {
@@ -32,7 +33,7 @@ static class SceneSuite
             var world = new World();
             world.Build(1000);
             Scene? copy = null;
-            return world.Run(() => { for (int r = 0; r < Repeats; r++) copy = world.Scene.Clone(); }, () => GC.KeepAlive(copy));
+            return world.Run(() => { for (int r = 0; r < Repeats; r++) copy = world.Scene.Clone(); }, output: () => copy);
         });
 
         yield return new Scenario("scene", "build-batches-10000-mixed", () =>
@@ -86,15 +87,19 @@ static class SceneSuite
             return batches;
         }
 
-        public ScenarioRun Run(Action step, Action? keepAlive = null) => new()
+        /// <param name="step">The timed operation.</param>
+        /// <param name="keepAlive">Reads the step's result at cleanup, so the step cannot be optimised away.</param>
+        /// <param name="output">The scene the step made, when that is not the world's own scene.</param>
+        public ScenarioRun Run(Action step, Action? keepAlive = null, Func<Scene?>? output = null) => new()
         {
             Step = step,
             CanonicalSteps = 1,
             Checksum = () =>
             {
+                var scene = output is null ? Scene : output() ?? throw new ScenarioShapeException("the step made no scene");
                 var h = Fnv64.New();
-                h.Add(SceneHash.Of(Scene));
-                foreach (var batch in Scene.Batches()) { h.Add((int)batch.Kind); h.Add(batch.Count); }
+                h.Add(SceneHash.Of(scene));
+                foreach (var batch in scene.Batches()) { h.Add((int)batch.Kind); h.Add(batch.Count); }
                 return h.Value;
             },
             Detail = () => $"batches={CountBatches()} {SceneHash.Counts(Scene)}",

@@ -157,7 +157,7 @@ shapes needs the three `real-*` rows, which hash shaped glyph ids and rasterised
 `scene`
 
 - `build-1000-mixed`, `batches-1000-mixed`, `clone-1000-mixed`: insert 1,000 interleaved shadows, quads and glyph
-  sprites, walk `Scene.Batches()`, or clone the scene, 16 times per step
+  sprites, walk `Scene.Batches()`, or clone the scene, 16 times per step. The clone row hashes the copy
 - `build-batches-10000-mixed`: build and batch a 10,000-primitive scene once per step
 
 `input` drives a focused `TextInput` holding 10,000 characters through window key and mouse events.
