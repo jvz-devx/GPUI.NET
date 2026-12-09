@@ -89,12 +89,14 @@ internal sealed partial class LayoutEngine
         int reserve = Math.Max(PoolReserve, retained * 2);
         if (_nodes.Count > reserve) _nodes.RemoveRange(reserve, _nodes.Count - reserve);
         _nodes.Capacity = reserve;
+        foreach (var scratch in _flexScratch) scratch.Trim(reserve);
+        foreach (var scratch in _gridScratch) scratch.Trim(reserve);
     }
 
     static void Reset(Node n)
     {
         n.PrevRel = n.Rel; n.PrevAbs = n.Abs;
-        n.Rel = default; n.Abs = default; n.Cache?.Clear();
+        n.Rel = default; n.Abs = default; n.CacheCount = 0;
     }
 
     bool SameAsLastFrame(int id, Node n, in LayoutSig sig, float rem, int[]? children, object? measureKey, bool measured)

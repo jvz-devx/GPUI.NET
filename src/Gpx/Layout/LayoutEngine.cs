@@ -51,18 +51,90 @@ internal sealed partial class LayoutEngine
         public Func<KnownSize, AvailableSize, Size>? Measure;
         public Bounds Rel;     // relative to parent border box
         public Bounds Abs;     // relative to the layout root, rounded to device pixels
-        public Dictionary<CacheKey, Size>? Cache;
+        public CacheEntry[]? Cache;  // measure results of this layout pass by normalized key; a few entries, searched linearly
+        public int CacheCount;
         public LayoutSig Sig;
         public object? MeasureKey;
         public Bounds PrevRel, PrevAbs;
+        public NodeFlags Flags;
     }
-    readonly record struct CacheKey(float? Kw, float? Kh, AvailableSpace Aw, AvailableSpace Ah, float? Pw, float? Ph, int Ignore);
+
+    /// <summary>What a node's measure result can depend on, fixed when the node is requested (see <see cref="CacheKey"/>).</summary>
+    [Flags]
+    enum NodeFlags : byte
+    {
+        None = 0,
+        UsesPw = 1,      // own padding, width, min or max width is a percentage: the width percentage base reaches the result
+        UsesPh = 2,      // own height, min or max height is a percentage
+        NoAspect = 4,    // no positive aspect ratio
+        WidthAuto = 8,
+        HeightAuto = 16,
+        Plain = 32,      // no children and no measure function: the size comes from the style alone
+        Sensitive = 64,  // a measure function or wrapping flex container in the subtree: min- and max-content can differ
+    }
+
+    /// <summary>
+    /// A measure-cache key: <see cref="Compute"/>'s arguments, minus the ones that cannot change this node's result.
+    /// <list type="bullet">
+    /// <item>A known width replaces the available width (<c>ComputeUncached</c> derives the inner space from <c>sw = kw ?? …</c>),
+    /// and a plain leaf never reads available space.</item>
+    /// <item>Percentage bases only reach a node's own padding, width and height (children resolve against its content box).</item>
+    /// <item>Ignoring the specified width or height (the automatic minimum size pass) changes nothing when that size is auto
+    /// or already known and there is no aspect ratio.</item>
+    /// <item>Min-content and max-content differ only through measure functions (they read the kind) and wrapping flex containers
+    /// (the line limit); everything else treats both as indefinite.</item>
+    /// </list>
+    /// Floats compare with ==, so +0 and -0 match (as the Dictionary key's float.Equals did) and NaN never matches.
+    /// </summary>
+    readonly struct CacheKey
+    {
+        readonly float _kw, _kh, _aw, _ah, _pw, _ph;
+        readonly int _bits;
+
+        public CacheKey(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, int ignore)
+        {
+            var f = n.Flags;
+            bool plain = (f & NodeFlags.Plain) != 0, noAspect = (f & NodeFlags.NoAspect) != 0;
+            int bits = 0;
+            if (kw is { } w) { bits |= 1; _kw = w; }
+            else if (!plain) bits |= Space(aw, f, out _aw) << 4;
+            if (kh is { } h) { bits |= 2; _kh = h; }
+            else if (!plain) bits |= Space(ah, f, out _ah) << 6;
+            if ((f & NodeFlags.UsesPw) != 0 && pw is { } p) { bits |= 4; _pw = p; }
+            if ((f & NodeFlags.UsesPh) != 0 && ph is { } q) { bits |= 8; _ph = q; }
+            if (ignore == 1 && noAspect && (kw is not null || (f & NodeFlags.WidthAuto) != 0)) ignore = 0;
+            if (ignore == 2 && noAspect && (kh is not null || (f & NodeFlags.HeightAuto) != 0)) ignore = 0;
+            _bits = bits | ignore << 8;
+        }
+
+        static int Space(AvailableSpace a, NodeFlags f, out float value)
+        {
+            if (a.Kind == AvailableSpaceKind.Definite) { value = a.Value; return 1; }
+            value = 0;
+            if ((f & NodeFlags.Sensitive) == 0) return 3;
+            value = a.Value;
+            return a.Kind == AvailableSpaceKind.MinContent ? 2 : 3;
+        }
+
+        public bool Equals(in CacheKey o) =>
+            _bits == o._bits && _kw == o._kw && _kh == o._kh && _aw == o._aw && _ah == o._ah && _pw == o._pw && _ph == o._ph;
+    }
+
+    struct CacheEntry
+    {
+        public CacheKey Key;
+        public Size Size;
+    }
+
+    const int CacheLimit = 32;
 
     static long s_nextOrigin;
     readonly long _origin = Interlocked.Increment(ref s_nextOrigin);
     readonly List<Node> _nodes = new();
     readonly Func<LayoutId, int> _activeIndex;
-    readonly Stack<FlexScratch> _flexScratch = new();
+    readonly List<FlexScratch> _flexScratch = new();
+    readonly List<GridScratch> _gridScratch = new();
+    int _flexDepth, _gridDepth;
     Dictionary<long, RetainedLayout>? _retainedLayouts;
     RetainedLayout? _readingRetained;
     LayoutEngine? _requestTarget;
@@ -110,37 +182,71 @@ internal sealed partial class LayoutEngine
         public void Dispose() => owner._readingRetained = previous;
     }
 
+    /// <summary>Per-call flex working set. Calls nest (a child's measure runs inside its parent's flex pass), so each nesting
+    /// depth owns one scratch; items are reused objects, and release drops their node references.</summary>
     sealed class FlexScratch
     {
-        public readonly List<Item> Items = [];
-        public readonly List<Node> Absolutes = [];
-        public readonly List<List<Item>> Lines = [];
-        readonly Stack<List<Item>> _wrapLines = new();
+        public Item[] Items = new Item[8];
+        public int Count;
+        public Node[] Absolutes = new Node[4];
+        public int AbsCount;
+        public int[] LineEnds = new int[4];   // exclusive end index of each line in Items
+        public float[] LineCross = new float[4], LineBaseline = new float[4];
 
-        public List<Item> RentLine() => _wrapLines.TryPop(out var line) ? line : [];
-
-        public bool Clear()
+        public Item Add(Node node)
         {
-            foreach (var line in Lines)
-            {
-                if (ReferenceEquals(line, Items)) continue;
-                line.Clear();
-                if (line.Capacity <= 128 && _wrapLines.Count < 8) _wrapLines.Push(line);
-            }
-            Items.Clear();
-            Absolutes.Clear();
-            Lines.Clear();
-            return Items.Capacity <= 512 && Absolutes.Capacity <= 128 && Lines.Capacity <= 128;
+            if (Count == Items.Length) Array.Resize(ref Items, Count * 2);
+            var item = Items[Count] ??= new Item();
+            Count++;
+            item.Reset(node);
+            return item;
+        }
+
+        public void AddAbsolute(Node node)
+        {
+            if (AbsCount == Absolutes.Length) Array.Resize(ref Absolutes, AbsCount * 2);
+            Absolutes[AbsCount++] = node;
+        }
+
+        public void EnsureLines(int lines)
+        {
+            if (LineEnds.Length >= lines) return;
+            int size = Math.Max(lines, LineEnds.Length * 2);
+            LineEnds = new int[size]; LineCross = new float[size]; LineBaseline = new float[size];
+        }
+
+        public void Release()
+        {
+            for (int index = 0; index < Count; index++) Items[index].Node = null!;
+            Array.Clear(Absolutes, 0, AbsCount);
+            Count = 0; AbsCount = 0;
+        }
+
+        public void Trim(int reserve)
+        {
+            if (Items.Length > reserve) Array.Resize(ref Items, reserve);
+            if (Absolutes.Length > reserve) Absolutes = new Node[reserve];
+            if (LineEnds.Length > reserve) { LineEnds = new int[reserve]; LineCross = new float[reserve]; LineBaseline = new float[reserve]; }
         }
     }
 
-    readonly ref struct FlexScratchLease(Stack<FlexScratch> pool)
+    readonly ref struct FlexLease
     {
-        public readonly FlexScratch Scratch = pool.TryPop(out var scratch) ? scratch : new();
+        readonly LayoutEngine _owner;
+        public readonly FlexScratch Scratch;
+
+        public FlexLease(LayoutEngine owner)
+        {
+            _owner = owner;
+            int depth = owner._flexDepth++;
+            if (depth == owner._flexScratch.Count) owner._flexScratch.Add(new());
+            Scratch = owner._flexScratch[depth];
+        }
 
         public void Dispose()
         {
-            if (Scratch.Clear() && pool.Count < 8) pool.Push(Scratch);
+            Scratch.Release();
+            _owner._flexDepth--;
         }
     }
 
@@ -186,7 +292,9 @@ internal sealed partial class LayoutEngine
             node.Measure = null;
             node.MeasureKey = null;
             node.Cache = null;
+            node.CacheCount = 0;
             node.Sig = default;
+            node.Flags = NodeFlags.None;
         }
     }
 
@@ -199,6 +307,7 @@ internal sealed partial class LayoutEngine
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, kids, null, measured: false)) _changed = true;
         Reset(n);
         n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = null; n.MeasureKey = null; n.Sig = sig;
+        n.Flags = FlagsOf(style, kids, measured: false);
         return new LayoutId(id, _origin);
     }
 
@@ -210,7 +319,23 @@ internal sealed partial class LayoutEngine
         if (!_changed && !SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true)) _changed = true;
         Reset(n);
         n.Style = style; n.Rem = rem; n.Children = []; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
+        n.Flags = FlagsOf(style, [], measured: true);
         return new LayoutId(id, _origin);
+    }
+
+    NodeFlags FlagsOf(Style s, int[] kids, bool measured)
+    {
+        var flags = NodeFlags.None;
+        if (s.PaddingLeft.IsFraction || s.PaddingRight.IsFraction || s.PaddingTop.IsFraction || s.PaddingBottom.IsFraction
+            || s.Width.IsFraction || s.MinWidth.IsFraction || s.MaxWidth.IsFraction) flags |= NodeFlags.UsesPw;
+        if (s.Height.IsFraction || s.MinHeight.IsFraction || s.MaxHeight.IsFraction) flags |= NodeFlags.UsesPh;
+        if (!(s.AspectRatio is { } ar && ar > 0)) flags |= NodeFlags.NoAspect;
+        if (s.Width.IsAuto) flags |= NodeFlags.WidthAuto;
+        if (s.Height.IsAuto) flags |= NodeFlags.HeightAuto;
+        if (!measured && kids.Length == 0) flags |= NodeFlags.Plain;
+        if (measured || (s.Display == Display.Flex && s.FlexWrap != FlexWrap.NoWrap)) flags |= NodeFlags.Sensitive;
+        foreach (var kid in kids) flags |= _nodes[kid].Flags & NodeFlags.Sensitive;
+        return flags;
     }
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
@@ -271,7 +396,7 @@ internal sealed partial class LayoutEngine
 
     void ClearCaches(Node n)
     {
-        n.Cache?.Clear();
+        n.CacheCount = 0;
         foreach (var c in n.Children) ClearCaches(_nodes[c]);
     }
 
@@ -305,6 +430,18 @@ internal sealed partial class LayoutEngine
         public float OuterHypo => Hypo + MMainS + MMainE;
         public float OuterTarget => Target + MMainS + MMainE;
         public float OuterCross => Cross + MCrossS + MCrossE;
+
+        public void Reset(Node node)
+        {
+            Node = node;
+            Basis = Hypo = MinMain = MaxMain = Target = Cross = MinCross = MaxCross = 0;
+            MMainS = MMainE = MCrossS = MCrossE = 0;
+            AutoMainS = AutoMainE = AutoCrossS = AutoCrossE = Frozen = false;
+            Grow = Shrink = 0;
+            CrossStyle = null;
+            Align = default;
+            PosMain = PosCross = 0;
+        }
     }
 
     /// <summary>Computes a node's border-box size. kw/kh: border-box sizes fixed by the parent. pw/ph: percentage bases.</summary>
@@ -312,13 +449,29 @@ internal sealed partial class LayoutEngine
     {
         if (!perform)
         {
-            var key = new CacheKey(kw, kh, aw, ah, pw, ph, ignore);
-            if (n.Cache is not null && n.Cache.TryGetValue(key, out var cached)) return cached;
+            var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore);
+            var cache = n.Cache;
+            for (int index = 0, count = n.CacheCount; index < count; index++)
+                if (cache![index].Key.Equals(key)) return cache[index].Size;
             var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore);
-            (n.Cache ??= new())[key] = r;
+            Store(n, key, r);
             return r;
         }
         return ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0);
+    }
+
+    static void Store(Node n, in CacheKey key, Size size)
+    {
+        var cache = n.Cache ??= new CacheEntry[4];
+        int index = n.CacheCount;
+        if (index == cache.Length)
+        {
+            if (index < CacheLimit) Array.Resize(ref n.Cache, index * 2);
+            else index = 0; // a node asked under this many constraints in one pass: start over rather than grow
+            cache = n.Cache!;
+        }
+        cache[index] = new CacheEntry { Key = key, Size = size };
+        n.CacheCount = index + 1;
     }
 
     // ignore = 1/2: ignore the node's own specified width/height (content-based minimum size, CSS flexbox §4.5).
@@ -368,6 +521,8 @@ internal sealed partial class LayoutEngine
             float h = sh ?? Clamp(content.Height + pbh, minH, maxH);
             return new Size(w, h);
         }
+        // Flex and Grid measure passes return (sw, sh) when both are known; their children only matter when placing them.
+        if (!perform && sw is { } knownW && sh is { } knownH) return new Size(knownW, knownH);
         if (s.Display == Display.Grid) return Grid(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
         return Flex(n, s, rem, sw, sh, iaw, iah, pl, pt, bl, bt, pbw, pbh, minW, maxW, minH, maxH, perform);
     }
@@ -394,17 +549,15 @@ internal sealed partial class LayoutEngine
         float? cph = innerH;
         if (block && cpw is null && iaw.IsDefinite) cpw = iaw.Value; // block children stretch to the available width
 
-        using var lease = new FlexScratchLease(_flexScratch);
+        using var lease = new FlexLease(this);
         var scratch = lease.Scratch;
-        var items = scratch.Items;
-        var absolutes = scratch.Absolutes;
         foreach (var ci in n.Children)
         {
             var c = _nodes[ci];
             var cs = c.Style;
             if (cs.Display == Display.None) { if (perform) Hide(c); continue; }
-            if (cs.Position == Position.Absolute) { absolutes.Add(c); continue; }
-            var it = new Item { Node = c };
+            if (cs.Position == Position.Absolute) { scratch.AddAbsolute(c); continue; }
+            var it = scratch.Add(c);
             float crem = c.Rem;
             float ml = cs.MarginLeft.Resolve(crem, cpw) ?? 0, mr = cs.MarginRight.Resolve(crem, cpw) ?? 0;
             float mt = cs.MarginTop.Resolve(crem, cpw) ?? 0, mb = cs.MarginBottom.Resolve(crem, cpw) ?? 0;
@@ -469,47 +622,57 @@ internal sealed partial class LayoutEngine
             it.MaxMain = (row ? cs.MaxWidth : cs.MaxHeight).Resolve(crem, pMain) ?? float.PositiveInfinity;
             if (it.MinMain > it.MaxMain) it.MaxMain = it.MinMain;
             it.Hypo = Clamp(it.Basis, it.MinMain, it.MaxMain);
-            items.Add(it);
         }
+        var items = scratch.Items;
+        int count = scratch.Count;
 
-        // Collect lines.
+        // Collect lines: consecutive runs of items, each ending at LineEnds[line].
         float? lineLimit = innerMainDef ?? (mainAvail.IsDefinite ? mainAvail.Value : mainAvail.Kind == AvailableSpaceKind.MinContent ? 0 : null);
-        var lines = scratch.Lines;
-        if (wrap == FlexWrap.NoWrap || lineLimit is null) lines.Add(items);
+        scratch.EnsureLines(Math.Max(1, count));
+        var lineEnds = scratch.LineEnds;
+        int lineCount = 0;
+        if (wrap == FlexWrap.NoWrap || lineLimit is null) lineEnds[lineCount++] = count;
         else
         {
-            var cur = scratch.RentLine(); float acc = 0;
-            foreach (var it in items)
+            int lineStart = 0; float acc = 0;
+            for (int i = 0; i < count; i++)
             {
-                float add = it.OuterHypo + (cur.Count > 0 ? gapMain : 0);
-                if (cur.Count > 0 && acc + add > lineLimit.Value + 0.001f) { lines.Add(cur); cur = scratch.RentLine(); acc = 0; add = it.OuterHypo; }
-                cur.Add(it); acc += add;
+                var it = items[i];
+                bool started = i > lineStart;
+                float add = it.OuterHypo + (started ? gapMain : 0);
+                if (started && acc + add > lineLimit.Value + 0.001f) { lineEnds[lineCount++] = i; lineStart = i; acc = 0; add = it.OuterHypo; }
+                acc += add;
             }
-            if (cur.Count > 0 || lines.Count == 0) lines.Add(cur);
+            if (count > lineStart || lineCount == 0) lineEnds[lineCount++] = count;
         }
 
         // Resolve flexible lengths per line.
         float usedMain = 0;
-        foreach (var line in lines)
+        for (int li = 0, from = 0; li < lineCount; from = lineEnds[li++])
         {
-            float gaps = gapMain * Math.Max(0, line.Count - 1);
-            float sumHypo = gaps; foreach (var it in line) sumHypo += it.OuterHypo;
+            int to = lineEnds[li];
+            float gaps = gapMain * Math.Max(0, to - from - 1);
+            float sumHypo = gaps; for (int i = from; i < to; i++) sumHypo += items[i].OuterHypo;
             float? lineMain = innerMainDef ?? (mainAvail.IsDefinite ? MathF.Min(sumHypo, mainAvail.Value) : null);
-            if (lineMain is null) { foreach (var it in line) it.Target = it.Hypo; }
-            else ResolveFlexible(line, lineMain.Value, gaps);
-            float sum = gaps; foreach (var it in line) sum += it.OuterTarget;
+            if (lineMain is null) { for (int i = from; i < to; i++) items[i].Target = items[i].Hypo; }
+            else ResolveFlexible(items, from, to, lineMain.Value, gaps);
+            float sum = gaps; for (int i = from; i < to; i++) sum += items[i].OuterTarget;
             usedMain = MathF.Max(usedMain, sum);
         }
         float innerMain = innerMainDef ?? Clamp(usedMain, MathF.Max(0, (row ? minW : minH) - (row ? pbw : pbh)), MathF.Max(0, (row ? maxW : maxH) - (row ? pbw : pbh)));
 
         // Cross sizes of items (before stretch) and lines.
-        var lineCross = new float[lines.Count];
-        var lineBaseline = new float[lines.Count];
-        for (int li = 0; li < lines.Count; li++)
+        var lineCross = scratch.LineCross;
+        var lineBaseline = scratch.LineBaseline;
+        Array.Clear(lineCross, 0, lineCount);
+        Array.Clear(lineBaseline, 0, lineCount);
+        for (int li = 0, from = 0; li < lineCount; from = lineEnds[li++])
         {
+            int to = lineEnds[li];
             float lc = 0;
-            foreach (var it in lines[li])
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 if (it.CrossStyle is { } cs0) it.Cross = cs0;
                 else
                 {
@@ -532,15 +695,18 @@ internal sealed partial class LayoutEngine
             if (row)
             {
                 float mb = 0, below = 0; bool anyB = false;
-                foreach (var it in lines[li])
+                for (int i = from; i < to; i++)
+                {
+                    var it = items[i];
                     if (it.Align == AlignItems.Baseline && !it.AutoCrossS && !it.AutoCrossE)
                     { anyB = true; mb = MathF.Max(mb, it.MCrossS + it.Cross); below = MathF.Max(below, it.MCrossE); }
+                }
                 if (anyB) { lc = MathF.Max(lc, mb + below); lineBaseline[li] = mb; }
             }
             lineCross[li] = lc;
         }
         if (wrap == FlexWrap.NoWrap && innerCrossDef is { } single) lineCross[0] = single;
-        float sumCross = gapCross * Math.Max(0, lines.Count - 1); foreach (var lc in lineCross) sumCross += lc;
+        float sumCross = gapCross * Math.Max(0, lineCount - 1); for (int li = 0; li < lineCount; li++) sumCross += lineCross[li];
         float innerCross = innerCrossDef ?? Clamp(sumCross, MathF.Max(0, (row ? minH : minW) - (row ? pbh : pbw)), MathF.Max(0, (row ? maxH : maxW) - (row ? pbh : pbw)));
         if (innerCrossDef is null && wrap == FlexWrap.NoWrap) lineCross[0] = innerCross;
 
@@ -554,24 +720,27 @@ internal sealed partial class LayoutEngine
         };
         float crossFree = innerCross - sumCross;
         float crossStart = 0, crossBetween = gapCross;
-        if (lines.Count > 1 || wrap != FlexWrap.NoWrap)
+        if (lineCount > 1 || wrap != FlexWrap.NoWrap)
         {
             switch (ac)
             {
-                case JustifyContent.Stretch when crossFree > 0: for (int i = 0; i < lineCross.Length; i++) lineCross[i] += crossFree / lineCross.Length; break;
+                case JustifyContent.Stretch when crossFree > 0: for (int i = 0; i < lineCount; i++) lineCross[i] += crossFree / lineCount; break;
                 case JustifyContent.FlexEnd: crossStart = crossFree; break;
                 case JustifyContent.Center: crossStart = crossFree / 2; break;
-                case JustifyContent.SpaceBetween when crossFree > 0 && lines.Count > 1: crossBetween += crossFree / (lines.Count - 1); break;
-                case JustifyContent.SpaceAround when crossFree > 0: crossStart = crossFree / lines.Count / 2; crossBetween += crossFree / lines.Count; break;
-                case JustifyContent.SpaceEvenly when crossFree > 0: crossStart = crossFree / (lines.Count + 1); crossBetween += crossFree / (lines.Count + 1); break;
+                case JustifyContent.SpaceBetween when crossFree > 0 && lineCount > 1: crossBetween += crossFree / (lineCount - 1); break;
+                case JustifyContent.SpaceAround when crossFree > 0: crossStart = crossFree / lineCount / 2; crossBetween += crossFree / lineCount; break;
+                case JustifyContent.SpaceEvenly when crossFree > 0: crossStart = crossFree / (lineCount + 1); crossBetween += crossFree / (lineCount + 1); break;
             }
         }
 
         // Stretch.
-        for (int li = 0; li < lines.Count; li++)
-            foreach (var it in lines[li])
+        for (int li = 0, from = 0; li < lineCount; from = lineEnds[li++])
+            for (int i = from, to = lineEnds[li]; i < to; i++)
+            {
+                var it = items[i];
                 if (it.Align == AlignItems.Stretch && it.CrossStyle is null && !it.AutoCrossS && !it.AutoCrossE)
                     it.Cross = Clamp(MathF.Max(0, lineCross[li] - it.MCrossS - it.MCrossE), it.MinCross, it.MaxCross);
+            }
 
         float width = sw ?? Clamp((row ? innerMain : innerCross) + pbw, minW, maxW);
         float height = sh ?? Clamp((row ? innerCross : innerMain) + pbh, minH, maxH);
@@ -583,13 +752,14 @@ internal sealed partial class LayoutEngine
 
         // Main-axis placement.
         float crossPos = crossStart;
-        for (int li = 0; li < lines.Count; li++)
+        for (int li = 0, from = 0; li < lineCount; from = lineEnds[li++])
         {
-            var line = lines[li];
-            float gaps = gapMain * Math.Max(0, line.Count - 1);
-            float used = gaps; foreach (var it in line) used += it.OuterTarget;
+            int to = lineEnds[li], lineItems = to - from;
+            float gaps = gapMain * Math.Max(0, lineItems - 1);
+            float used = gaps; for (int i = from; i < to; i++) used += items[i].OuterTarget;
             float free = contentMain - used;
-            int autoMargins = 0; foreach (var it in line) { if (it.AutoMainS) autoMargins++; if (it.AutoMainE) autoMargins++; }
+            int autoMargins = 0;
+            for (int i = from; i < to; i++) { if (items[i].AutoMainS) autoMargins++; if (items[i].AutoMainE) autoMargins++; }
             float start = 0, between = gapMain, autoShare = 0;
             if (autoMargins > 0 && free > 0) { autoShare = free / autoMargins; free = 0; }
             // Positions are computed flex-relative and mirrored for reverse directions, so writing-mode Start/End swap there.
@@ -603,21 +773,23 @@ internal sealed partial class LayoutEngine
             {
                 case JustifyContent.FlexEnd: start = free; break;
                 case JustifyContent.Center: start = free / 2; break;
-                case JustifyContent.SpaceBetween when free > 0 && line.Count > 1: between += free / (line.Count - 1); break;
-                case JustifyContent.SpaceAround when free > 0 && line.Count > 0: start = free / line.Count / 2; between += free / line.Count; break;
-                case JustifyContent.SpaceEvenly when free > 0: start = free / (line.Count + 1); between += free / (line.Count + 1); break;
+                case JustifyContent.SpaceBetween when free > 0 && lineItems > 1: between += free / (lineItems - 1); break;
+                case JustifyContent.SpaceAround when free > 0 && lineItems > 0: start = free / lineItems / 2; between += free / lineItems; break;
+                case JustifyContent.SpaceEvenly when free > 0: start = free / (lineItems + 1); between += free / (lineItems + 1); break;
             }
             float pos = start;
-            foreach (var it in line)
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 pos += it.MMainS + (it.AutoMainS ? autoShare : 0);
                 it.PosMain = pos;
                 pos += it.Target + it.MMainE + (it.AutoMainE ? autoShare : 0) + between;
             }
             // Cross-axis placement within the line.
             float lc = lineCross[li];
-            foreach (var it in line)
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 float freeC = lc - it.OuterCross;
                 float off;
                 if (it.AutoCrossS || it.AutoCrossE)
@@ -638,70 +810,57 @@ internal sealed partial class LayoutEngine
             crossPos += lc + crossBetween;
         }
 
-        foreach (var line in lines)
-            foreach (var it in line)
+        // Lines are consecutive runs of items, so this visits every item in line order.
+        for (int i = 0; i < count; i++)
+        {
+            var it = items[i];
+            float m = reverse ? contentMain - it.PosMain - it.Target : it.PosMain;
+            float cw = row ? it.Target : it.Cross, ch = row ? it.Cross : it.Target;
+            var size = Compute(it.Node, cw, ch, AvailableSpace.Definite(cw), AvailableSpace.Definite(ch), cpw, cph, true);
+            float x = row ? m : it.PosCross, y = row ? it.PosCross : m;
+            // Relative positioning: insets shift the box after layout without moving siblings (left wins over right,
+            // top over bottom; Taffy semantics, gpui/src/taffy.rs maps Position::Relative + inset straight through).
+            var ns = it.Node.Style;
+            if (ns.Position == Position.Relative)
             {
-                float m = reverse ? contentMain - it.PosMain - it.Target : it.PosMain;
-                float cw = row ? it.Target : it.Cross, ch = row ? it.Cross : it.Target;
-                var size = Compute(it.Node, cw, ch, AvailableSpace.Definite(cw), AvailableSpace.Definite(ch), cpw, cph, true);
-                float x = row ? m : it.PosCross, y = row ? it.PosCross : m;
-                // Relative positioning: insets shift the box after layout without moving siblings (left wins over right,
-                // top over bottom; Taffy semantics, gpui/src/taffy.rs maps Position::Relative + inset straight through).
-                var ns = it.Node.Style;
-                if (ns.Position == Position.Relative)
-                {
-                    float nr = it.Node.Rem;
-                    if (ns.InsetLeft.Resolve(nr, cpw) is { } il) x += il; else if (ns.InsetRight.Resolve(nr, cpw) is { } ir) x -= ir;
-                    if (ns.InsetTop.Resolve(nr, cph) is { } it0) y += it0; else if (ns.InsetBottom.Resolve(nr, cph) is { } ib) y -= ib;
-                }
-                it.Node.Rel = new Bounds(originX + x, originY + y, size.Width, size.Height);
+                float nr = it.Node.Rem;
+                if (ns.InsetLeft.Resolve(nr, cpw) is { } il) x += il; else if (ns.InsetRight.Resolve(nr, cpw) is { } ir) x -= ir;
+                if (ns.InsetTop.Resolve(nr, cph) is { } it0) y += it0; else if (ns.InsetBottom.Resolve(nr, cph) is { } ib) y -= ib;
             }
+            it.Node.Rel = new Bounds(originX + x, originY + y, size.Width, size.Height);
+        }
 
         // Absolutely positioned children: containing block is the padding box.
-        if (absolutes.Count > 0)
-        {
-            float cbw = width - bl - (s.BorderRight.ResolveAbsolute(rem)), cbh = height - bt - (s.BorderBottom.ResolveAbsolute(rem));
-            foreach (var c in absolutes)
-            {
-                var cs = c.Style; float crem = c.Rem;
-                float? l = cs.InsetLeft.Resolve(crem, cbw), r = cs.InsetRight.Resolve(crem, cbw);
-                float? t = cs.InsetTop.Resolve(crem, cbh), b = cs.InsetBottom.Resolve(crem, cbh);
-                float ml = cs.MarginLeft.Resolve(crem, cbw) ?? 0, mr = cs.MarginRight.Resolve(crem, cbw) ?? 0;
-                float mt = cs.MarginTop.Resolve(crem, cbw) ?? 0, mb = cs.MarginBottom.Resolve(crem, cbw) ?? 0;
-                float? w = cs.Width.Resolve(crem, cbw), h = cs.Height.Resolve(crem, cbh);
-                if (w is null && l is { } l0 && r is { } r0) w = MathF.Max(0, cbw - l0 - r0 - ml - mr);
-                if (h is null && t is { } t0 && b is { } b0) h = MathF.Max(0, cbh - t0 - b0 - mt - mb);
-                var aW = w is { } ww ? AvailableSpace.Definite(ww) : AvailableSpace.Definite(MathF.Max(0, cbw - (l ?? 0) - (r ?? 0) - ml - mr));
-                var aH = h is { } hh ? AvailableSpace.Definite(hh) : AvailableSpace.Definite(MathF.Max(0, cbh - (t ?? 0) - (b ?? 0) - mt - mb));
-                var size = Compute(c, w, h, aW, aH, cbw, cbh, true);
-                float x = l is { } lx ? bl + lx + ml : r is { } rx ? bl + cbw - rx - size.Width - mr : originX + ml;
-                float y = t is { } ty ? bt + ty + mt : b is { } by ? bt + cbh - by - size.Height - mb : originY + mt;
-                c.Rel = new Bounds(x, y, size.Width, size.Height);
-            }
-        }
+        PlaceAbsolutes(scratch.Absolutes, scratch.AbsCount, s, rem, width, height, pl, pt, bl, bt);
         return new Size(width, height);
     }
 
-    /// <summary>CSS flexbox §9.7 "Resolving Flexible Lengths".</summary>
-    static void ResolveFlexible(List<Item> line, float containerMain, float gaps)
+    /// <summary>CSS flexbox §9.7 "Resolving Flexible Lengths" for the line items[from..to).</summary>
+    static void ResolveFlexible(Item[] items, int from, int to, float containerMain, float gaps)
     {
-        float sumHypo = gaps; foreach (var it in line) sumHypo += it.OuterHypo;
+        float sumHypo = gaps; for (int i = from; i < to; i++) sumHypo += items[i].OuterHypo;
         bool growing = sumHypo < containerMain;
         float initialFree = containerMain - gaps;
-        foreach (var it in line) initialFree -= (it.Grow == 0 && growing) || (it.Shrink == 0 && !growing) ? it.OuterHypo : it.Basis + it.MMainS + it.MMainE;
-        foreach (var it in line)
+        for (int i = from; i < to; i++)
         {
+            var it = items[i];
+            initialFree -= (it.Grow == 0 && growing) || (it.Shrink == 0 && !growing) ? it.OuterHypo : it.Basis + it.MMainS + it.MMainE;
+        }
+        for (int i = from; i < to; i++)
+        {
+            var it = items[i];
             it.Target = it.Hypo;
             float factor = growing ? it.Grow : it.Shrink;
             it.Frozen = factor == 0 || (growing && it.Basis > it.Hypo) || (!growing && it.Basis < it.Hypo);
         }
-        for (int iter = 0; iter <= line.Count; iter++)
+        for (int iter = 0; iter <= to - from; iter++)
         {
-            bool anyUnfrozen = false; foreach (var it in line) if (!it.Frozen) { anyUnfrozen = true; break; }
+            bool anyUnfrozen = false; for (int i = from; i < to; i++) if (!items[i].Frozen) { anyUnfrozen = true; break; }
             if (!anyUnfrozen) break;
             float used = gaps, sumFactor = 0, sumScaled = 0;
-            foreach (var it in line)
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 if (it.Frozen) used += it.OuterTarget;
                 else { used += it.Basis + it.MMainS + it.MMainE; sumFactor += growing ? it.Grow : it.Shrink; sumScaled += it.Shrink * it.Basis; }
             }
@@ -713,8 +872,9 @@ internal sealed partial class LayoutEngine
                 if (MathF.Abs(scaled) < MathF.Abs(free)) free = scaled;
             }
             float totalViolation = 0;
-            foreach (var it in line)
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 if (it.Frozen) continue;
                 float t;
                 if (growing) t = it.Basis + (sumFactor > 0 ? free * it.Grow / sumFactor : 0);
@@ -723,8 +883,9 @@ internal sealed partial class LayoutEngine
                 totalViolation += c - t;
                 it.Target = c;
             }
-            foreach (var it in line)
+            for (int i = from; i < to; i++)
             {
+                var it = items[i];
                 if (it.Frozen) continue;
                 float raw = it.Target;
                 if (totalViolation == 0) it.Frozen = true;
