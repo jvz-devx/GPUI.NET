@@ -44,6 +44,13 @@ popover+tooltip+toast/popover toggles from its trigger; Escape closes and return
 popover+tooltip+toast/toast shows bottom-right and auto-dismisses on the app clock
 popover+tooltip+toast/tooltip appears after the hover delay and hides on exit
 registry/registry.json matches the component sources (files, sha256, types, requires, aliases)
+render-cost/an enabled button or checkbox allocates no state styles of its own
+render-cost/buttons of one variant and checkboxes share one hover, pressed and focus-ring style per theme
+render-cost/retained state: created once per id and type, nested creates work, no closure per call
+render-cost/roving: the tab stop is the focused item, else the current item, else the first enabled one
+render-cost/shared state styles repaint with the theme and stay on their own control (hover, pressed, focus ring)
+render-cost/state key: gpx-kit, the view, the overlay scope, then the id; one array per key
+render-cost/theme: an explicit theme with an override resolves once and stays one instance until either changes
 replay/invalid replay candidate leaves the existing fixture untouched
 replay/kit-dialog-focus-restore fixture (Escape and Cancel return focus to the opener; ./gx record kit-dialog-focus-restore regenerates)
 secure-textfield/TextField without .Secure() leaves the input's own Secure setting alone
