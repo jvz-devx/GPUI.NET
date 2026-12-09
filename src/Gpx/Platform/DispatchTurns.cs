@@ -1,6 +1,8 @@
 // The main-thread work queue of the Linux and Windows dispatchers. Work waits in submission order; a drain moves it into the turn
 // under the gate once, then the UI thread runs the turn without locking. The platform keeps its wake-up (eventfd, posted message)
 // and its drain and shutdown protocol around this queue.
+using System.Runtime.CompilerServices;
+
 namespace Gpx;
 
 /// <summary>Waiting work and the running turn of one dispatcher. <paramref name="gate"/> is the dispatcher's lock (its timers' gate);
@@ -23,36 +25,55 @@ internal sealed class DispatchTurns(Lock gate, Action<Exception> report)
     /// <summary>Submitted work that has not started yet: the rest of the turn plus the waiting work. Gate held.</summary>
     internal int Count => _pendingCount + (_turnEnd - _turnNext);
 
-    /// <summary>Queues <paramref name="action"/> behind the waiting work. Gate held, any thread.</summary>
+    /// <summary>Queues <paramref name="action"/> behind the waiting work. Gate held, any thread. Inlined into each submission, so the
+    /// dispatchers pay no call per item; growing the array is the out-of-line case.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void Add(Action action)
     {
-        if (_pendingCount == _pending.Length) Array.Resize(ref _pending, _pendingCount * 2);
+        var pending = _pending;
+        int count = _pendingCount;
+        if ((uint)count < (uint)pending.Length)
+        {
+            pending[count] = action;
+            _pendingCount = count + 1;
+        }
+        else Grow(action);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void Grow(Action action)
+    {
+        Array.Resize(ref _pending, _pendingCount * 2);
         _pending[_pendingCount++] = action;
     }
 
-    /// <summary>Moves the waiting work into the turn and returns whether the turn has work to run. Gate held, UI thread.</summary>
+    /// <summary>Moves the waiting work into the turn and returns whether the turn has work to run. Gate held, UI thread. Inlined, so an
+    /// idle drain costs two field reads.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool Take()
     {
-        if (_pendingCount != 0)
-        {
-            if (_turnNext == _turnEnd)
-            {
-                // Every slot of a finished turn is null again, so the two arrays just trade places.
-                (_turn, _pending) = (_pending, _turn);
-                _turnNext = 0;
-                _turnEnd = _pendingCount;
-            }
-            else
-            {
-                // A drain inside a running item (a nested event or message loop): the rest of the outer turn runs first.
-                if (_turnEnd + _pendingCount > _turn.Length) Array.Resize(ref _turn, Math.Max(_turn.Length * 2, _turnEnd + _pendingCount));
-                Array.Copy(_pending, 0, _turn, _turnEnd, _pendingCount);
-                Array.Clear(_pending, 0, _pendingCount);
-                _turnEnd += _pendingCount;
-            }
-            _pendingCount = 0;
-        }
+        if (_pendingCount != 0) MoveWaiting();
         return _turnNext != _turnEnd;
+    }
+
+    void MoveWaiting()
+    {
+        if (_turnNext == _turnEnd)
+        {
+            // Every slot of a finished turn is null again, so the two arrays just trade places.
+            (_turn, _pending) = (_pending, _turn);
+            _turnNext = 0;
+            _turnEnd = _pendingCount;
+        }
+        else
+        {
+            // A drain inside a running item (a nested event or message loop): the rest of the outer turn runs first.
+            if (_turnEnd + _pendingCount > _turn.Length) Array.Resize(ref _turn, Math.Max(_turn.Length * 2, _turnEnd + _pendingCount));
+            Array.Copy(_pending, 0, _turn, _turnEnd, _pendingCount);
+            Array.Clear(_pending, 0, _pendingCount);
+            _turnEnd += _pendingCount;
+        }
+        _pendingCount = 0;
     }
 
     /// <summary>Runs the turn item by item, without the gate, until it ends or <see cref="Close"/> stops it. UI thread.</summary>
