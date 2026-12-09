@@ -142,8 +142,6 @@ internal sealed class DispatchTree
     public void OnAction(Type t, Action<IAction, DispatchPhase, Window, App> l) => (Active.ActionListeners ??= []).Add((t, l));
     public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> l) => (Active.ModifiersListeners ??= []).Add(l);
 
-    public int RootId { get { EnsureRoot(); return 0; } }
-
     // Cached-view replay (GPUI: DispatchTree::reuse_subtree).
 
     /// <summary>Start of a node range (the root node always exists before it).</summary>
@@ -167,22 +165,6 @@ internal sealed class DispatchTree
             node.ModifiersListeners = n.ModifiersListeners;
         }
         return list;
-    }
-
-    /// <summary>Appends captured nodes under the active node (listeners shared; focusable map updated).</summary>
-    public void ReplayRange(DispatchNode[] range)
-    {
-        EnsureRoot();
-        int start = _nodes.Count, attach = _stack[^1];
-        foreach (var n in range)
-        {
-            var node = RentNode();
-            node.Parent = n.Parent < 0 ? attach : start + n.Parent;
-            node.Context = n.Context; node.ElementId = n.ElementId; node.Focus = n.Focus;
-            node.KeyListeners = n.KeyListeners; node.ActionListeners = n.ActionListeners; node.ModifiersListeners = n.ModifiersListeners;
-            int id = AddNode(node);
-            if (n.Focus is { } f) _focusable[f.Id] = id;
-        }
     }
 
     /// <summary>

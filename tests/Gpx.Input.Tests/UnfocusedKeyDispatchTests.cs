@@ -47,10 +47,16 @@ static class UnfocusedKeyDispatchTests
             int child = tree.PushNode();
             tree.PopNode();
             Assert.Equal(child, tree.UnfocusedTarget());
-            tree.ReplayRange(tree.CaptureRange(start));
+            // Replay the captured child under the same parent, the way Window.ReplayDispatch does.
+            var range = tree.CaptureRange(start);
+            Assert.Equal(-1, range[0].Parent);
+            tree.PushActive(parent);
+            tree.PushNode();
+            tree.PopNode();
+            tree.PopActive();
             Assert.Equal(parent, tree.UnfocusedTarget());
             tree.Clear();
-            Assert.Equal(tree.RootId, tree.UnfocusedTarget());
+            Assert.Equal(0, tree.UnfocusedTarget()); // the root
         });
     });
 

@@ -147,18 +147,6 @@ public sealed record ClipboardExternalPaths(ExternalPaths Paths) : ClipboardEntr
 {
     /// <summary>Creates the entry from a list of paths.</summary>
     public ClipboardExternalPaths(IReadOnlyList<string> paths) : this(new ExternalPaths(paths)) { }
-
-    /// <inheritdoc/>
-    public bool Equals(ClipboardExternalPaths? other) =>
-        other is not null && (ReferenceEquals(this, other) || Paths.Paths.SequenceEqual(other.Paths.Paths));
-
-    /// <inheritdoc/>
-    public override int GetHashCode()
-    {
-        var h = new HashCode();
-        foreach (var p in Paths.Paths) h.Add(p);
-        return h.ToHashCode();
-    }
 }
 
 /// <summary>

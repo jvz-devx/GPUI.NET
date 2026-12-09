@@ -67,15 +67,6 @@ public sealed class KeyBinding
     /// <summary>The key of the first keystroke, which <see cref="Keymap"/> indexes bindings by.</summary>
     internal string? FirstKey => _keystrokes[0].Key;
 
-    /// <summary>Compatibility adapter for <see cref="Classify"/>: null means no match, true means more input
-    /// is needed, and false means a complete match. Prefer <see cref="Classify"/> in new code.</summary>
-    public bool? Match(IReadOnlyList<Keystroke> typed) => Classify(typed) switch
-    {
-        KeySequenceMatch.Partial => true,
-        KeySequenceMatch.Complete => false,
-        _ => null
-    };
-
     /// <summary>Debug text.</summary>
     public override string ToString() => $"{string.Join(" ", Keystrokes)} -> {Action.Name}{(Context is null ? "" : $" in ({Context})")}";
 }
@@ -95,7 +86,4 @@ public static class KeystrokeMatching
             return (typed.Modifiers with { Shift = false }).Equals(target.Modifiers);
         return false;
     }
-
-    /// <summary>True for keystrokes that are only a modifier key ("shift", "control", "alt", "platform", "function").</summary>
-    public static bool IsModifierKey(this Keystroke k) => k.Key is "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn";
 }

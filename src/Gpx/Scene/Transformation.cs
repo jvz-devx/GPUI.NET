@@ -21,10 +21,6 @@ public readonly record struct TransformationMatrix(float M11, float M12, float M
         return new(c, -s, s, c, 0, 0);
     }
 
-    /// <summary>True when this is the identity (within 1e-6).</summary>
-    public bool IsIdentity => MathF.Abs(M11 - 1) < 1e-6f && MathF.Abs(M12) < 1e-6f && MathF.Abs(M21) < 1e-6f && MathF.Abs(M22 - 1) < 1e-6f
-        && MathF.Abs(Dx) < 1e-6f && MathF.Abs(Dy) < 1e-6f;
-
     /// <summary>This transform followed by next.</summary>
     public TransformationMatrix Then(TransformationMatrix next) => new(
         next.M11 * M11 + next.M12 * M21, next.M11 * M12 + next.M12 * M22,
@@ -74,14 +70,6 @@ public readonly record struct Transformation(Size Scale, Point Translate, float 
     public static Transformation Rotated(float radians) => None with { Rotate = radians };
     /// <summary>Multiplies the SVG's alpha by alpha.</summary>
     public static Transformation Faded(float alpha) => None with { Alpha = alpha };
-    /// <summary>Same transformation with another scale.</summary>
-    public Transformation WithScaling(Size scale) => this with { Scale = scale };
-    /// <summary>Same transformation with another translation.</summary>
-    public Transformation WithTranslation(Point offset) => this with { Translate = offset };
-    /// <summary>Same transformation with another rotation.</summary>
-    public Transformation WithRotation(float radians) => this with { Rotate = radians };
-    /// <summary>Same transformation with another alpha factor.</summary>
-    public Transformation WithAlpha(float alpha) => this with { Alpha = alpha };
 
     /// <summary>The device-space matrix for bounds whose center is center (device px): scale, then rotate, around the center, then translate.</summary>
     public TransformationMatrix ToMatrix(Point center, float scaleFactor) =>
@@ -122,10 +110,6 @@ public sealed record TimedTransformation(TimeSpan Period)
     public static implicit operator TimedTransformation(Transformation transformation) =>
         new(TimeSpan.Zero) { From = transformation, To = transformation };
 
-    /// <summary>Same, starting each period at start.</summary>
-    public TimedTransformation WithFrom(Transformation start) => this with { From = start };
-    /// <summary>Same, ending each period at end.</summary>
-    public TimedTransformation WithTo(Transformation end) => this with { To = end };
     /// <summary>Same with one easing for every value.</summary>
     public TimedTransformation WithEasing(Func<float, float> easing) =>
         this with { ScaleEasing = easing, TranslationEasing = easing, RotationEasing = easing, AlphaEasing = easing };

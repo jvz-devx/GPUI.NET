@@ -579,7 +579,7 @@ public sealed class TextSystem
             dependencies.Add((lineKey, shaped.Layout));
             var boundaries = wrapWidth is { } ww ? LineWrapper.WrapBoundaries(paragraph, shaped, ww) : [];
             var wl = new WrappedLine(shaped, boundaries);
-            if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray(), truncatedAtLine: linesLeft);
+            if (wl.LineCount > linesLeft) wl = new WrappedLine(shaped, boundaries.Take(linesLeft - 1).ToArray());
             result.Add(wl);
             linesLeft -= wl.LineCount;
             if (nl < 0 || linesLeft <= 0) break;
@@ -596,7 +596,7 @@ public sealed class TextSystem
     /// Truncates text so that its shaped width plus the ellipsis fits maxWidth (GPUI: LineWrapper::truncate_line).
     /// Truncation happens at grapheme-cluster boundaries. Returns the input when it already fits.
     /// </summary>
-    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side)
+    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side = TruncateSide.End)
     {
         var (cut, cutRuns) = TruncateIfWider(text, fontSize, runs, maxWidth, ellipsis, side);
         return (cut, cutRuns ?? runs.ToList());
@@ -648,10 +648,6 @@ public sealed class TextSystem
         }
         return res;
     }
-
-    /// <summary>Cuts the end of a single line so it fits maxWidth, appending ellipsis (GPUI: TextOverflow::Truncate).</summary>
-    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis)
-        => TruncateLine(text, fontSize, runs, maxWidth, ellipsis, TruncateSide.End);
 
     (string Text, List<TextRun> Runs) TruncateEnd(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, ShapedLine shaped)
     {
@@ -990,12 +986,11 @@ public sealed class ShapedLine
 public sealed class WrappedLine
 {
     readonly int[] _boundaries; // UTF-16 index where each wrapped visual line (after the first) starts
-    readonly int? _truncatedAt;
 
     /// <summary>Creates a wrapped line from an unwrapped shaped line and the indices where it wraps.</summary>
-    public WrappedLine(ShapedLine unwrapped, int[] boundaries, int? truncatedAtLine = null)
+    public WrappedLine(ShapedLine unwrapped, int[] boundaries)
     {
-        Unwrapped = unwrapped; _boundaries = boundaries; _truncatedAt = truncatedAtLine;
+        Unwrapped = unwrapped; _boundaries = boundaries;
     }
     /// <summary>The line before wrapping.</summary>
     public ShapedLine Unwrapped { get; }
@@ -1012,12 +1007,11 @@ public sealed class WrappedLine
     public (int Start, int End, float StartX, float EndX) Segment(int i)
     {
         int s = i == 0 ? 0 : _boundaries[i - 1];
-        int e = i < _boundaries.Length ? _boundaries[i] : (_truncatedAt is not null && i == LineCount - 1 ? NextEnd(s) : Length);
+        int e = i < _boundaries.Length ? _boundaries[i] : Length;
         float sx = Unwrapped.XForIndex(s);
         float ex = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
         return (s, e, sx, ex);
     }
-    int NextEnd(int s) => Length;
 
     /// <summary>Visual width of segment i without trailing whitespace.</summary>
     public float SegmentWidth(int i)

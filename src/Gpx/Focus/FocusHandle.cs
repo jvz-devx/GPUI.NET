@@ -40,16 +40,12 @@ public sealed class FocusHandle : IEquatable<FocusHandle>
     public bool IsFocused(Window window) { window.CheckFocusOwner(this); return window.FocusedHandle?.Id == Id; }
     /// <summary>True when this element or one of its descendants (last rendered frame) has focus.</summary>
     public bool ContainsFocused(Window window) => window.FocusContains(this, window.FocusedHandle);
-    /// <summary>True when the handle's element or a descendant is focused.</summary>
-    public bool ContainsFocused(Window window, App cx) { window.CheckApp(cx); return ContainsFocused(window); }
     /// <summary>True when this element is the focused element or inside it.</summary>
     public bool WithinFocused(Window window)
     {
         window.CheckFocusOwner(this);
         return window.FocusedHandle is { } focused && window.FocusContains(focused, this);
     }
-    /// <summary>True when the handle's element is focused or contains the focused element.</summary>
-    public bool WithinFocused(Window window, App cx) { window.CheckApp(cx); return WithinFocused(window); }
     /// <summary>True when this handle was attached to an element in the last rendered frame.</summary>
     public bool IsRendered(Window window) => window.IsFocusRendered(this);
     /// <summary>Dispatches an action as if it was triggered with this element focused.</summary>

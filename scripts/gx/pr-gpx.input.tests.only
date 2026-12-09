@@ -69,7 +69,7 @@ keymap index/lookups see bindings added or cleared after an earlier lookup
 keymap index/modifier equality and hash follow the five flags and keep the record hash value
 keymap index/seeded random keymaps give the same bindings and pending state as a full scan
 keymap index/the typed key and the typed character merge by context depth, then by binding order
-keymap/binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar
+keymap/binding/Classify: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar
 keymap/context/parse identifiers and pairs
 keymap/parse/keystrokes: aliases, canonical modifier order, named keys and the '-' key round-trip; secondary- is cmd on macOS and ctrl on Windows/Linux, in Keystroke.Parse and KeyBinding (GPUI keystroke.rs)
 keymap/predicate/identifier, ==, !=, !, &&, ||, descendant >; DepthOf picks the deepest matching level

@@ -87,7 +87,7 @@ static class KeymapTests
             var lhs = Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(cell && editing) == split"));
             Assert.True(lhs.Message.Contains("left side of =="), lhs.Message);
         });
-        t.Test("binding/Classify and its Match adapter: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar", () =>
+        t.Test("binding/Classify: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar", () =>
         {
             var binding = new KeyBinding("g g", new Alpha());
             var stroke = Keystroke.Parse("g");
@@ -99,15 +99,14 @@ static class KeymapTests
             Assert.Equal(KeySequenceMatch.None, binding.Classify([stroke, other]));
             Assert.Equal(KeySequenceMatch.None, binding.Classify([stroke, stroke, stroke]));
 
-            // Match is the nullable-bool adapter over Classify: true = more input needed, false = complete, null = no match.
             var b = new KeyBinding("cmd-k left", new Alpha());
-            Assert.Equal<bool?>(true, b.Match(Ks("cmd-k")));
-            Assert.Equal<bool?>(false, b.Match(Ks("cmd-k left")));
-            Assert.Equal<bool?>(null, b.Match(Ks("cmd-j")));
-            Assert.Equal<bool?>(null, b.Match(Ks("cmd-k left right")));
+            Assert.Equal(KeySequenceMatch.Partial, b.Classify(Ks("cmd-k")));
+            Assert.Equal(KeySequenceMatch.Complete, b.Classify(Ks("cmd-k left")));
+            Assert.Equal(KeySequenceMatch.None, b.Classify(Ks("cmd-j")));
+            Assert.Equal(KeySequenceMatch.None, b.Classify(Ks("cmd-k left right")));
 
             var shifted = new KeyBinding("?", new Alpha());
-            Assert.Equal<bool?>(false, shifted.Match([new Keystroke(new Modifiers(Shift: true), "/", "?")]));
+            Assert.Equal(KeySequenceMatch.Complete, shifted.Classify([new Keystroke(new Modifiers(Shift: true), "/", "?")]));
         });
         t.Test("resolve/deeper context wins, later binding wins at same depth", () =>
         {

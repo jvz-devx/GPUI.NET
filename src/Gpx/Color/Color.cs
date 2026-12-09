@@ -145,10 +145,4 @@ public static class Colors
     /// <summary>Color from hue, saturation, lightness and alpha (all 0–1).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Hsla Hsla(float h, float s, float l, float a) => new(h, s, l, a);
-    /// <summary>Opaque white.</summary>
-    public static Rgba White => Rgba.White;
-    /// <summary>Opaque black.</summary>
-    public static Rgba Black => Rgba.Black;
-    /// <summary>Fully transparent.</summary>
-    public static Rgba Transparent => Rgba.Transparent;
 }
