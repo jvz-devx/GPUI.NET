@@ -16,7 +16,8 @@ internal static class WaylandPixels
     {
         if (rgba.Length != (long)destination.Length * 4) throw new ArgumentException("RGBA and buffer sizes differ.");
         int i = 0;
-        if (Vector128.IsHardwareAccelerated)
+        // The shuffles write bytes and the scalar loop native words; they agree only on little-endian hosts.
+        if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
         {
             // Four pixels per step into bytes B, G, R, A. Index 0x80 is out of range, so Shuffle writes 0 there.
             ref byte src = ref MemoryMarshal.GetReference(rgba);
@@ -94,6 +95,8 @@ internal sealed unsafe class WaylandSoftwareRenderer(WaylandProxy surface, Wayla
         "wl_shm");
     public IPlatformAtlas Atlas => _atlas;
     public void Resize(IntSize devicePixels, float scaleFactor) => _size = devicePixels;
+    /// <summary>A copy of the shown frame (RGBA, device pixels), or null before the first commit; call it on the window thread, because
+    /// later draws reuse the frame it copies.</summary>
     public RgbaImage? Capture() => _shown < 0 ? null : _capture ??= _frames[_shown].Snapshot();
 
     public void Draw(Scene scene)

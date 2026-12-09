@@ -172,12 +172,31 @@ public sealed partial class Window
     {
         if (InspectorActive) return ResolveDivBaseStyle(refinement, null);
         long stamp = _divStyleStamp;
-        if (stamp != 0 && frame.BaseStyleStamp == stamp && frame.BaseStyle is { } style) return style;
+        if (stamp != 0 && frame.BaseStyleStamp == stamp && frame.BaseStyle is { } style)
+        {
+#if DEBUG
+            WarnStaleDivStyle(style, refinement);
+#endif
+            return style;
+        }
         style = ResolveDivBaseStyle(refinement, frame.BaseStyle);
         frame.BaseStyle = style;
         frame.BaseStyleStamp = stamp;
         return style;
     }
+
+#if DEBUG
+    static bool s_staleDivStyleWarned;
+
+    // Debug builds only: says once per process that a div's Style changed after the div resolved it in this frame.
+    static void WarnStaleDivStyle(Style style, StyleRefinement refinement)
+    {
+        if (s_staleDivStyleWarned || style.MatchesBase(refinement)) return;
+        s_staleDivStyleWarned = true;
+        Console.Error.WriteLine("[gpx] a div's Style changed after its layout in this frame; the change shows from the next frame. " +
+            "Restyle a div before it lays out.");
+    }
+#endif
 
     void EndViewFrame(bool committed)
     {

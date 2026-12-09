@@ -62,7 +62,8 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
 
     /// <summary>Listeners, state and style of the div.</summary>
     public Interactivity Interactivity => _interactivity ??= new(Style);
-    /// <summary>Base style (same object as Interactivity.BaseStyle).</summary>
+    /// <summary>Base style (same object as Interactivity.BaseStyle). A div resolves it once per frame, so restyle a div before its
+    /// layout: a change made later in the same frame shows from the next frame.</summary>
     public StyleRefinement Style { get; } = new();
     /// <inheritdoc/>
     public override ElementId? ElementId => _interactivity?.ElementId;

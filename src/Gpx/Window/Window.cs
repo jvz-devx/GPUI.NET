@@ -1022,14 +1022,16 @@ public sealed partial class Window
         _core.CheckThread("Window.TextStyle");
         return _textStyleStack.Resolve(_baseTextStyle ??= new TextStyle());
     }
-    /// <summary>Pushes a text style refinement for descendants while f runs.</summary>
+    /// <summary>Pushes a text style refinement for descendants while f runs. A pushed refinement changed in place after a
+    /// <see cref="TextStyle()"/> call is not seen until the next push at or below its depth.</summary>
     public void WithTextStyle(TextStyleRefinement? style, Action f)
     {
         _core.CheckThread("Window.WithTextStyle");
         using var scope = PushTextStyleScope(style);
         f();
     }
-    /// <summary>Runs f with the text style refined by style for the elements inside.</summary>
+    /// <summary>Runs f with the text style refined by style for the elements inside. A pushed refinement changed in place after a
+    /// <see cref="TextStyle()"/> call is not seen until the next push at or below its depth.</summary>
     public R WithTextStyle<R>(TextStyleRefinement? style, Func<R> f)
     {
         _core.CheckThread("Window.WithTextStyle");

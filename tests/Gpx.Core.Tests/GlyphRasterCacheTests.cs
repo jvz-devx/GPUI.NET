@@ -234,6 +234,43 @@ static class GlyphRasterCacheTests
                 Assert.SequenceEqual(Enumerable.Repeat(0L, liveMisses.Count), liveMisses);
             });
 
+        // As above, but B closes inside one of A's draws, before or after A paints its live glyphs. When the close ends the round
+        // after A painted them, A's finish of that draw must not end the next round too: that aged them out at once, and A missed
+        // 1,408 of its 4,000 live glyphs in its next frame.
+        tests.Test("a window keeps its live glyphs when another window closes inside its draw", () =>
+        {
+            foreach (bool afterLive in new[] { false, true })
+                for (int closeFrame = 0; closeFrame < 6; closeFrame++)
+                {
+                    var platform = new CountingText();
+                    var text = new TextSystem(platform);
+                    var font = text.ResolveFont(new Font(Font.SystemUi));
+                    var (a, b) = (new TextSystem.LineFrame(), new TextSystem.LineFrame());
+                    void Live(int window) { for (int index = 0; index < 4000; index++) text.Raster(Glyph(font, window * 10_000 + index)); }
+                    for (int app = 0; app < 5; app++)
+                    {
+                        DrawWindow(text, a, () => Live(0));
+                        DrawWindow(text, b, () => Live(1));
+                    }
+                    var liveMisses = new List<long>();
+                    for (int frame = 0; frame < 30; frame++)
+                    {
+                        void New() { for (int set = Math.Max(0, frame - 19); set <= frame; set++) for (int index = 0; index < 100; index++) text.Raster(Glyph(font, 600_000 + set * 100 + index)); }
+                        DrawWindow(text, a, () =>
+                        {
+                            if (frame % 2 == 0) New();
+                            if (frame == closeFrame && !afterLive) text.ReleaseLineFrame(b);
+                            long before = platform.Bounds;
+                            Live(0);
+                            liveMisses.Add(platform.Bounds - before);
+                            if (frame == closeFrame && afterLive) text.ReleaseLineFrame(b);
+                            if (frame % 2 == 1) New();
+                        });
+                    }
+                    Assert.SequenceEqual(Enumerable.Repeat(0L, liveMisses.Count), liveMisses, $"B closed in frame {closeFrame} {(afterLive ? "after" : "before")} A's live glyphs");
+                }
+        });
+
         // Twenty windows open one after another, each drawing its own 2,000 glyphs for five frames before it closes. A closed
         // window must not hold the round open: on main the rounds waited on closed windows until the cache turned misses away,
         // and later windows missed their own glyphs again in their second to fifth frames (16,384 misses in all).

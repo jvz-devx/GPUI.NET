@@ -175,6 +175,34 @@ static class DivFrameStyleTests
             }
         });
 
+        // The rule Div.Style documents: a div resolves its base style once per frame. A parent that restyles it before forwarding
+        // its layout shows the change in that frame; one that restyles it after its layout (here in prepaint) shows it from the
+        // next frame, full or paint-only, which resolves the style again.
+        tests.Test("a div restyled before its layout shows the change in that frame and one restyled after it from the next frame", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 40));
+            var target = Ui.Div().Size(20).Bg(Black);
+            Rgba? beforeLayout = null, afterLayout = null;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().FlexRow().SizeFull()
+                .Child(new Restyle(target, () => beforeLayout, () => afterLayout)).Child(Ui.Div().Size(20).Bg(Black)))).Window;
+            AssertColors(cx, window, Black, Black);
+            afterLayout = Blue;
+            cx.Draw(window);
+            AssertColors(cx, window, Black, Black);
+            afterLayout = null;
+            cx.Draw(window);
+            AssertColors(cx, window, Blue, Black);
+            beforeLayout = Green;
+            cx.Draw(window);
+            AssertColors(cx, window, Green, Black);
+            beforeLayout = null;
+            afterLayout = White;
+            cx.Draw(window);
+            AssertColors(cx, window, Green, Black);
+            RefreshPaint(cx, window);
+            AssertColors(cx, window, White, Black);
+        });
+
         tests.Test("outside a frame every base style lookup checks the refinement again", () =>
         {
             using var cx = TestAppContext.New(new Size(40, 40));
@@ -188,6 +216,27 @@ static class DivFrameStyleTests
             Assert.Equal<Background?>(Background.Solid(Blue), window.ResolveFrameDivBaseStyle(refinement, frame).Background);
         });
     });
+
+    // Forwards every phase to the div, setting its background before it lays out and when it prepaints.
+    sealed class Restyle(Div target, Func<Rgba?> beforeLayout, Func<Rgba?> afterLayout) : Element<AnyElement, bool>
+    {
+        public override (LayoutId LayoutId, AnyElement State) RequestLayout(GlobalElementId? id, Window window, App cx)
+        {
+            if (beforeLayout() is { } color) target.Style.Background = Background.Solid(color);
+            var child = target.IntoElement();
+            return (child.RequestLayout(window, cx), child);
+        }
+
+        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref AnyElement child, Window window, App cx)
+        {
+            if (afterLayout() is { } color) target.Style.Background = Background.Solid(color);
+            child.Prepaint(window, cx);
+            return true;
+        }
+
+        public override void Paint(GlobalElementId? id, Bounds bounds, ref AnyElement child, ref bool prepaint, Window window, App cx) =>
+            child.Paint(window, cx);
+    }
 
     static void RefreshPaint(TestAppContext cx, Window window)
     {

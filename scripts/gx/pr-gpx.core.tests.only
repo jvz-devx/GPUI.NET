@@ -143,6 +143,7 @@ dispatch node pool/an exception mid-frame keeps the aborted frame's key and acti
 dispatch node pool/the dispatch node pool sheds after sustained small frames and keeps what a steady frame uses
 displays-observe/Application.Run re-reads the displays before the launch callback (upstream Application::run calls displays_changed)
 displays-observe/hot-plug: observers see Added, Changed (bounds, refresh rate) and Removed after the platform reports; removed first; no-difference reports and disposed observers see nothing
+div frame style/a div restyled before its layout shows the change in that frame and one restyled after it from the next frame
 div frame style/a refinement changed between frames reaches plain and interactive divs on paint-only and full frames
 div frame style/an opacity changed between paint-only frames applies to plain and hovered divs
 div frame style/group hover restyles a member and a base color changed meanwhile shows when the group is left
@@ -248,6 +249,7 @@ glyph raster cache/a window keeps its live glyphs after another window closes (2
 glyph raster cache/a window keeps its live glyphs after another window closes (3 windows of 2000 glyphs)
 glyph raster cache/a window keeps its live glyphs after another window stops drawing (2 windows of 4000 glyphs)
 glyph raster cache/a window keeps its live glyphs after another window stops drawing (3 windows of 2000 glyphs)
+glyph raster cache/a window keeps its live glyphs when another window closes inside its draw
 glyph raster cache/closing a window that never drew or closing one twice leaves the rounds alone
 glyph raster cache/closing a window whose draw ended a round early and then threw drops the text system's reference to it
 glyph raster cache/glyphs of a window that stops drawing age out while another window draws

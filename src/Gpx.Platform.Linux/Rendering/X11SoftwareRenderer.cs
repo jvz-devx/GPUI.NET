@@ -68,7 +68,8 @@ internal sealed unsafe class X11SoftwareRenderer : IRenderer
     }
 
     /// <summary>A copy of the last rasterized frame (RGBA, device pixels), made once per frame on first request, or null before the first
-    /// <see cref="Draw"/>. Later frames reuse the renderer's pixels, so the copy keeps a capture unchanged.</summary>
+    /// <see cref="Draw"/>. Later frames reuse the renderer's pixels, so the copy keeps a capture unchanged. Call it on the window
+    /// thread, because the next <see cref="Draw"/> overwrites the pixels it copies.</summary>
     public RgbaImage? Capture() => _frame.Width == 0 ? null : _capture ??= _frame.Snapshot();
 
     /// <summary>Frees the XImage and the graphics context. The X window itself belongs to <see cref="X11Window"/>.</summary>
@@ -88,7 +89,8 @@ internal static class X11Pixels
     {
         if (rgba.Length != (long)destination.Length * 4) throw new ArgumentException("RGBA and image sizes differ.");
         int i = 0;
-        if (Vector128.IsHardwareAccelerated)
+        // The shuffle writes bytes and the scalar loop native words; they agree only on little-endian hosts.
+        if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian)
         {
             // Index 0x80 is out of range, so Shuffle writes 0 there.
             var bgrx = Vector128.Create((byte)2, 1, 0, 0x80, 6, 5, 4, 0x80, 10, 9, 8, 0x80, 14, 13, 12, 0x80);

@@ -446,7 +446,14 @@ public sealed class TextSystem
         // A closed window leaves the rounds: it no longer counts as finished in this epoch, and the round no longer waits on it.
         if (ReferenceEquals(_rasterReleased, frame)) _rasterReleased = null;
         if (frame.RasterEpoch == _rasterFrame) _rasterFinished--;
-        else if (_rasterRound > 0 && frame.RasterEpoch == _rasterFrame - 1 && --_rasterRound == 0) AdvanceRasterEpoch();
+        else if (_rasterRound > 0 && frame.RasterEpoch == _rasterFrame - 1 && --_rasterRound == 0)
+        {
+            AdvanceRasterEpoch();
+            // Closed inside another window's draw that already finished in the old epoch: that draw painted glyphs of the old
+            // epoch, so its finish must not close the new round (as when its draw ends a round early, see Raster).
+            if (_activeLines is { Released: false } active && !ReferenceEquals(active, frame) && active.RasterEpoch == _rasterFrame - 1)
+                _rasterReleased = active;
+        }
         frame.RasterEpoch = -1;
         DiscardCurrentLines(frame);
         foreach (var key in frame.Previous) DropOwner(_previous, key);

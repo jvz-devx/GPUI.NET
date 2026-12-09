@@ -167,6 +167,10 @@ static class KeymapIndexTests
 
         tests.Test("modifier equality and hash follow the five flags and keep the record hash value", () =>
         {
+            // Equals and GetHashCode are written out by hand, so a sixth field has to be added to both.
+            const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic;
+            Assert.Equal(5, typeof(Modifiers).GetFields(Fields).Length, "Modifiers has exactly the five flags Equals and GetHashCode compare");
             var all = new Modifiers[32];
             for (int i = 0; i < 32; i++) all[i] = new((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0, (i & 16) != 0);
             const int Factor = -1521134295;
