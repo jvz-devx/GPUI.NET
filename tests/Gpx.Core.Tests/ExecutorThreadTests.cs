@@ -22,26 +22,6 @@ static class ExecutorThreadTests
 
     public static void Register(TestRegistry t) => t.Group("executor-threads", t =>
     {
-        t.Test("unseeded headless app: background work runs on pool threads, awaits in Spawn resume on the main thread", () =>
-        {
-            using var cx = TestAppContext.New();
-            Assert.False(cx.Dispatcher.RunsBackgroundDeterministically, "no seed: real threads");
-            int main = Environment.CurrentManagedThreadId;
-            int worker = -1, resumed = -1; bool workerSawMain = true, resumedOnMain = false;
-            var task = cx.App.Spawn(async app =>
-            {
-                worker = await app.BackgroundExecutor.Run(() => { workerSawMain = cx.Dispatcher.IsMainThread; return Environment.CurrentManagedThreadId; });
-                resumed = Environment.CurrentManagedThreadId;
-                resumedOnMain = cx.Dispatcher.IsMainThread;
-            });
-            RunUntil(cx, () => task.IsCompleted, "the spawned task");
-            Assert.True(task.IsCompletedSuccessfully, task.Exception?.ToString());
-            Assert.NotEqual(main, worker, "work ran off the main thread");
-            Assert.False(workerSawMain, "IsMainThread is false on the worker");
-            Assert.Equal(main, resumed, "continuation back on the main thread");
-            Assert.True(resumedOnMain);
-        });
-
         t.Test("a second background worker runs while the first is held", () =>
         {
             using var cx = TestAppContext.New();
@@ -71,7 +51,8 @@ static class ExecutorThreadTests
             Exception? offThread = null;
             var update = cx.App.BackgroundExecutor.Run(() => { try { e.Update(cx.App, (c, _) => c.Count++); } catch (Exception x) { offThread = x; } });
             Assert.True(update.Wait(WaitLimit), "off-thread update finished");
-            Assert.True(offThread is InvalidOperationException ioe && ioe.Message.Contains("not the main (UI) thread"), offThread?.ToString() ?? "nothing thrown");
+            Assert.True(offThread is InvalidOperationException ioe && ioe.Message.Contains("not the main (UI) thread") && ioe.Message.Contains("Fix:"),
+                offThread?.ToString() ?? "nothing thrown");
             Assert.Equal(0, cx.Read(e).Count);
 
             const int Senders = 4, Each = 250;

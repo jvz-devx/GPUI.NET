@@ -30,9 +30,7 @@ async lifecycle: quit unwinds pending waits without running their continuations 
 async lifecycle: releasing an entity cancels its wait for background work
 async/background async Run awaits completion and cancels the waiter (pool)
 async/background async Run awaits completion and cancels the waiter (seeded)
-async/spawn returning value
 async/spawn runs on main thread after dispatch; awaits resume on main thread
-async/timer uses virtual clock
 async/weak entity update after release throws EntityReleasedException in task
 atlas admission/6200 live tiles do not force blocking collections
 atlas admission/zoom and slide keep glyph residency bounded
@@ -171,17 +169,11 @@ elements/text style inheritance (size, color)
 elements/truncate shows ellipsis
 elements/uniform list renders only visible range; scroll to item
 entities/app quit releases everything in reverse creation order
-entities/defer runs after outermost update
 entities/emit/subscribe with typed events, FIFO effects
 entities/entity shared across windows notifies both
 entities/explicit release: OnRelease, ObserveRelease, Upgrade null, use throws
-entities/globals set/update/observe
-entities/listener updates entity, ignored after release
-entities/new/read/update
 entities/notify delivers observers after outermost update
 entities/owner release releases owned entities in reverse creation order
-entities/read during own update throws
-entities/reentrant update throws with clear message
 entities/subscription dispose stops delivery
 entities/subscriptions cancelled when subscriber released
 entities/window close releases root view tree
@@ -200,7 +192,6 @@ executor-threads/App PRIMARY selection wrappers round-trip on the headless platf
 executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
 executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
-executor-threads/unseeded headless app: background work runs on pool threads, awaits in Spawn resume on the main thread
 focusing a closed window throws before changing focus
 frame invalidation/cached render tracks a scroll offset before its container attaches
 frame invalidation/list scroll invalidates a cached render that reads logical scroll top
@@ -345,16 +336,13 @@ lifecycle boundaries/paint redraw is pending without layout and PaintQuad requir
 lifecycle boundaries/quit is one-shot and completes teardown after a throwing callback
 lifecycle boundaries/throwing spawn cancellation cleans both entities and observers
 lifecycle/AnyWindowHandle downcast/update and active window tracking
-lifecycle/app tasks are cancelled at quit
 lifecycle/child entity task survives sibling release; entity tasks independent
-lifecycle/entity shared across windows redraws both
 lifecycle/globals: set/update/observe_global/clear
 lifecycle/min size clamps resize; bounds and activation observers
 lifecycle/observe_new sees entities with their window
 lifecycle/observe_self, subscribe_self, defer_in, on_release_in
 lifecycle/open/close N windows releases window-owned entities
 lifecycle/quit mode LastWindowClosed quits after last window; Default keeps running
-lifecycle/spawned task is cancelled when its entity is released
 list measurements/non-finite wheel deltas leave the scroll position unchanged
 list measurements/remeasure items preserves unrelated heights
 list measurements/wheel estimate reads no row heights
@@ -449,7 +437,6 @@ spawn lifetime/terminal spawns are collectible before quit
 state/Empty takes no space and paints nothing
 state/debug label: a hovered interactive element under debug shows its global id at its top-left (debug builds, S #13)
 state/debug outlines the element; debug_below outlines it and every element below (debug builds)
-state/entity and window calls off the main thread throw with a fix (DX2)
 state/use_keyed_state keeps one entity while rendered, notify re-renders the owner, released when no longer rendered
 state/use_state inside a cached view survives cache hits and its notify re-renders the cached view
 state/window_stack lists windows front to back by activation

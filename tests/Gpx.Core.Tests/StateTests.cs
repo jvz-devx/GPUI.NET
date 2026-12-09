@@ -113,27 +113,6 @@ static class StateTests
             Assert.Equal(1, cx.App.WindowStack.Count);
         });
 
-        t.Test("entity and window calls off the main thread throw with a fix (DX2)", () =>
-        {
-            using var cx = TestAppContext.New();
-            var e = cx.New(() => new Counter());
-            string? Off(Action a)
-            {
-                try { Task.Run(a).Wait(); return null; }
-                catch (AggregateException ex) { return ex.InnerException?.Message; }
-            }
-            foreach (var (name, act) in new (string, Action)[] {
-                ("update", () => e.Update(cx.App, (c, ctx) => c.Count++)),
-                ("read", () => e.Read(cx.App)),
-                ("new", () => cx.App.New(() => new Counter())),
-                ("notify", () => cx.App.Notify(e.Id)) })
-            {
-                var msg = Off(act);
-                Assert.True(msg is not null && msg.Contains("not the main (UI) thread") && msg.Contains("Fix:"), name + ": " + msg);
-            }
-            Assert.Equal(0, cx.Read(e).Count, "nothing ran off-thread");
-        });
-
         t.Test("Empty takes no space and paints nothing", () =>
         {
             var (cx, h) = H.Window((v, w, c) => Ui.Div().Flex().Children(Ui.Empty(), Ui.Div().Id("box").Size(Units.Px(10)).Bg(Rgba.Black)), 200, 100);

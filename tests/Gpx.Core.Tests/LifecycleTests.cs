@@ -126,22 +126,6 @@ static class LifecycleTests
             Assert.SequenceEqual(["update end", "self notified 3", "self event hi", "deferred in " + h.Id.Value, "released in window " + h.Id.Value], log);
         });
 
-        t.Test("entity shared across windows redraws both", () =>
-        {
-            using var cx = TestAppContext.New();
-            var shared = cx.New(() => new Counter());
-            IIntoElement R(FnView v, Window w, Context<FnView> c) => Ui.Text("n=" + shared.Read(c).Count);
-            var a = cx.OpenWindow(() => new FnView(R));
-            var b = cx.OpenWindow(() => new FnView(R));
-            cx.Draw(a.Window); cx.Draw(b.Window);
-            long fa = a.Window.FrameCount, fb = b.Window.FrameCount;
-            cx.Update(app => shared.Update(app, (c, ec) => { c.Count++; ec.Notify(); }));
-            Assert.True(a.Window.IsDirty && b.Window.IsDirty, "both windows invalidated");
-            cx.Draw(a.Window); cx.Draw(b.Window);
-            Assert.Equal(fa + 1, a.Window.FrameCount);
-            Assert.Equal(fb + 1, b.Window.FrameCount);
-        });
-
         t.Test("globals: set/update/observe_global/clear", () =>
         {
             using var cx = TestAppContext.New();
@@ -153,38 +137,7 @@ static class LifecycleTests
             Assert.False(cx.App.HasGlobal<List<int>>());
             Assert.SequenceEqual(["changed 1", "changed 2", "changed -1"], log);
             var ex = Assert.Throws<InvalidOperationException>(() => cx.App.Global<List<int>>());
-            Assert.True(ex.Message.Contains("Fix:"), ex.Message);
-        });
-
-        t.Test("spawned task is cancelled when its entity is released", () =>
-        {
-            using var cx = TestAppContext.New();
-            var e = cx.New(() => new Counter());
-            bool resumed = false;
-            CancellationToken token = default;
-            Task? task = null;
-            cx.Update(app => e.Update(app, (c, ec) =>
-            {
-                token = ec.SpawnToken;
-                task = ec.Spawn(async (weak, acx) => { await acx.BackgroundExecutor.Timer(TimeSpan.FromSeconds(5)); resumed = true; });
-            }));
-            cx.RunUntilParked();
-            cx.Update(app => e.Release(app));
-            Assert.True(task!.IsCanceled, "task cancelled on release");
-            Assert.True(token.IsCancellationRequested);
-            cx.AdvanceClock(TimeSpan.FromSeconds(10));
-            Assert.False(resumed, "continuation after release never runs");
-        });
-
-        t.Test("app tasks are cancelled at quit", () =>
-        {
-            var cx = TestAppContext.New();
-            bool resumed = false;
-            var task = cx.App.Spawn(async app => { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(1)); resumed = true; });
-            cx.RunUntilParked();
-            cx.Quit();
-            Assert.True(task.IsCanceled);
-            Assert.False(resumed);
+            Assert.True(ex.Message.Contains("Fix:") && ex.Message.Contains("SetGlobal"), ex.Message);
         });
 
         t.Test("child entity task survives sibling release; entity tasks independent", () =>

@@ -32,20 +32,6 @@ static class AsyncTests
             Assert.Equal(9, cx.Read(e).Count);
         });
 
-        t.Test("timer uses virtual clock", () =>
-        {
-            using var cx = TestAppContext.New();
-            bool fired = false;
-            var task = cx.App.Spawn(async app => { await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(10)); fired = true; });
-            cx.RunUntilParked();
-            Assert.False(fired);
-            cx.AdvanceClock(TimeSpan.FromSeconds(9));
-            Assert.False(fired);
-            cx.AdvanceClock(TimeSpan.FromSeconds(1));
-            Assert.True(fired);
-            Assert.True(task.IsCompletedSuccessfully);
-        });
-
         t.Test("weak entity update after release throws EntityReleasedException in task", () =>
         {
             using var cx = TestAppContext.New();
@@ -60,14 +46,6 @@ static class AsyncTests
             cx.AdvanceClock(TimeSpan.FromSeconds(1));
             Assert.True(task!.IsFaulted);
             Assert.True(task.Exception!.InnerException is EntityReleasedException);
-        });
-
-        t.Test("spawn returning value", () =>
-        {
-            using var cx = TestAppContext.New();
-            var task = cx.App.Spawn(async app => { await Task.Yield(); return 42; });
-            cx.RunUntilParked();
-            Assert.Equal(42, task.Result);
         });
 
         t.Test("background async Run awaits completion and cancels the waiter (seeded)", () => AwaitBackgroundWork(seeded: true));

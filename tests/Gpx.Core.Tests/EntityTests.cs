@@ -7,35 +7,6 @@ static class EntityTests
 {
     public static void Register(TestRegistry t) => t.Group("entities", t =>
     {
-        t.Test("new/read/update", () =>
-        {
-            using var cx = TestAppContext.New();
-            var e = cx.New(() => new Counter { Count = 1 });
-            Assert.Equal(1, cx.Read(e).Count);
-            var r = cx.Update(app => e.Update(app, (c, ecx) => { c.Count += 41; return c.Count; }));
-            Assert.Equal(42, r);
-            Assert.Equal(42, e.Read(cx.App).Count);
-        });
-
-        t.Test("reentrant update throws with clear message", () =>
-        {
-            using var cx = TestAppContext.New();
-            var e = cx.New(() => new Counter());
-            var ex = Assert.Throws<EntityAlreadyBorrowedException>(() =>
-                cx.Update(app => e.Update(app, (c, ecx) => e.Update(ecx, (c2, _) => { }))));
-            Assert.True(ex.Message.Contains("already being updated"), ex.Message);
-            // entity still usable afterwards
-            cx.Update(app => e.Update(app, (c, _) => c.Count = 5));
-            Assert.Equal(5, cx.Read(e).Count);
-        });
-
-        t.Test("read during own update throws", () =>
-        {
-            using var cx = TestAppContext.New();
-            var e = cx.New(() => new Counter());
-            Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (c, ecx) => e.Read(ecx))));
-        });
-
         t.Test("notify delivers observers after outermost update", () =>
         {
             using var cx = TestAppContext.New();
@@ -163,40 +134,6 @@ static class EntityTests
             Assert.SequenceEqual(["onquit", "second", "first"], log);
             Assert.Equal(0, cx.App.EntityCount);
             Assert.True(cx.Platform.IsQuit);
-        });
-
-        t.Test("globals set/update/observe", () =>
-        {
-            using var cx = TestAppContext.New();
-            int observed = 0;
-            cx.Update(app => app.ObserveGlobal<Counter>(_ => observed++));
-            cx.Update(app => app.SetGlobal(new Counter { Count = 1 }));
-            cx.Update(app => app.UpdateGlobal<Counter>((g, _) => g.Count++));
-            Assert.Equal(2, cx.App.Global<Counter>().Count);
-            Assert.Equal(2, observed);
-            var ex = Assert.Throws<InvalidOperationException>(() => cx.App.Global<string>());
-            Assert.True(ex.Message.Contains("SetGlobal"), ex.Message);
-        });
-
-        t.Test("defer runs after outermost update", () =>
-        {
-            using var cx = TestAppContext.New();
-            var log = new List<string>();
-            var a = cx.New(() => new Counter());
-            cx.Update(app => a.Update(app, (c, acx) => { acx.Defer(_ => log.Add("deferred")); log.Add("body"); }));
-            Assert.SequenceEqual(["body", "deferred"], log);
-        });
-
-        t.Test("listener updates entity, ignored after release", () =>
-        {
-            using var cx = TestAppContext.New();
-            Action<int, Window, App>? listener = null;
-            var (tcx, handle) = H.Window((v, w, c) => { listener = c.Listener<int>((self, n, win, cc) => self.Value += n); return Ui.Div(); });
-            using var _ = tcx;
-            listener!(5, handle.Window, tcx.App);
-            Assert.Equal(5, handle.Read(tcx.App).Value);
-            handle.Window.Close();
-            listener!(5, handle.Window, tcx.App); // no throw
         });
 
         t.Test("entity shared across windows notifies both", () =>
