@@ -242,6 +242,11 @@ frames/software raster readback of a quad
 frames/text layouts reused across frames (cache hits)
 frames/uniform list scroll is a paint-only frame
 frames/window close via user close; veto
+glyph raster cache/a window drawing 2 frames per frame of another keeps both live sets (100 new glyphs per frame of window B)
+glyph raster cache/a window drawing 3 frames per frame of another keeps both live sets (10 new glyphs per frame of window A)
+glyph raster cache/a window drawing 3 frames per frame of another keeps both live sets (100 new glyphs per frame of window B)
+glyph raster cache/a window drawing 5 frames per frame of another keeps both live sets (10 new glyphs per frame of window A)
+glyph raster cache/a window drawing 5 frames per frame of another keeps both live sets (100 new glyphs per frame of window B)
 glyph raster cache/glyphs of a window that stops drawing age out while another window draws
 glyph raster cache/keeps most of a working set larger than the cache
 glyph raster cache/never holds more recipes than its limit

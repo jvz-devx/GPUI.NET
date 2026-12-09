@@ -16,12 +16,14 @@ public sealed class TextSystem
     // full cache takes the first slot within RasterSweep steps of the hand that was not used in this epoch or the last one. When
     // there is none, the working set is larger than the cache and the recipe is returned uncached: the cache keeps most of a
     // working set that is too large instead of evicting each key just before it is used again. The epoch advances once per
-    // round of line frames (see FinishFrame), so windows that each draw once per app frame age their glyphs together.
+    // round of line frames (see FinishFrame), so windows age their glyphs together however often each one draws.
     const int RasterSweep = 8;
     readonly Dictionary<RenderGlyphParams, int> _rasters = new();
     RasterSlot[] _rasterSlots = [];
     int _rasterHand, _rasterLimit = 8192;
     long _rasterFrame;
+    // Line frames of the previous epoch not yet finished in this one; line frames finished in this one; misses not cached in it.
+    int _rasterRound, _rasterFinished, _rasterUncached;
     internal int RasterCacheLimit
     {
         get => _rasterLimit;
@@ -90,7 +92,19 @@ public sealed class TextSystem
             _rasterSlots[free] = new() { Key = glyph, Raster = raster, Frame = _rasterFrame };
             _rasters.Add(glyph, free);
         }
+        // A line frame that draws again in this epoch while the round waits on other line frames, and meets a cache that has
+        // turned away an eighth of its size this epoch, ends the round: glyphs of windows that stopped drawing then age out.
+        else if (++_rasterUncached >= Math.Max(1, _rasterLimit / 8) && ActiveLines.RasterEpoch == _rasterFrame)
+            AdvanceRasterEpoch();
         return raster;
+    }
+
+    void AdvanceRasterEpoch()
+    {
+        _rasterFrame++;
+        _rasterRound = _rasterFinished;
+        _rasterFinished = 0;
+        _rasterUncached = 0;
     }
 
     int? FreeRasterSlot()
@@ -368,11 +382,22 @@ public sealed class TextSystem
     internal void FinishFrame(bool paintOnly)
     {
         var frame = ActiveLines;
-        // The raster epoch advances when a line frame (a window, or standalone use) finishes a second time in the current epoch.
-        // Windows that each draw once per app frame therefore share one tick per app frame, and every window's glyphs are at
-        // most one epoch old when it draws again; a single window or standalone use advances it once per frame.
-        if (frame.RasterEpoch == _rasterFrame) _rasterFrame++;
-        frame.RasterEpoch = _rasterFrame;
+        // The raster epoch is one round of line frames (windows, or standalone use): it advances once every line frame that
+        // finished in the previous epoch has finished in this one, so a window's glyphs are at most one epoch old when it draws
+        // again however often other windows draw in between. A single window or standalone use advances it once per frame. A
+        // window that stops drawing holds the round open; Raster releases it when the cache turns misses away (see there).
+        // Before any round (startup), a line frame that finishes a second time closes the first round.
+        if (frame.RasterEpoch == _rasterFrame)
+        {
+            if (_rasterRound == 0) AdvanceRasterEpoch();
+        }
+        else
+        {
+            bool inRound = _rasterRound > 0 && frame.RasterEpoch == _rasterFrame - 1;
+            frame.RasterEpoch = _rasterFrame;
+            _rasterFinished++;
+            if (inRound && --_rasterRound == 0) AdvanceRasterEpoch();
+        }
         FinishLineFrame(frame, paintOnly);
         if (!ReferenceEquals(frame, _standaloneLines)) FinishLineFrame(_standaloneLines, paintOnly: false);
     }

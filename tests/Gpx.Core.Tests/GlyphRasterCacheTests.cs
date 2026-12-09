@@ -122,6 +122,40 @@ static class GlyphRasterCacheTests
                 Assert.SequenceEqual(Enumerable.Repeat(100L, misses.Count - 1), misses.Skip(1));
             });
 
+        // Window A draws several frames for each frame of window B (hover, animation), with the same full cache as above. The
+        // epoch must not age B's live glyphs between B's frames, wherever the new glyphs are painted. (Ageing once per frame of
+        // either window, or once per repeated frame, evicted all 4,000 of B's glyphs in some rounds of each of these cases.)
+        foreach (var (ratio, newIn, perDraw) in new[] { (2, 1, 100), (3, 1, 100), (5, 1, 100), (3, 0, 10), (5, 0, 10) })
+            tests.Test($"a window drawing {ratio} frames per frame of another keeps both live sets ({perDraw} new glyphs per frame of window {(newIn == 0 ? "A" : "B")})", () =>
+            {
+                var platform = new CountingText();
+                var text = new TextSystem(platform);
+                var font = text.ResolveFont(new Font(Font.SystemUi));
+                var windows = new[] { new TextSystem.LineFrame(), new TextSystem.LineFrame() };
+                for (int index = 0; index < 8192; index++) text.Raster(Glyph(font, 900_000 + index));
+                for (int frame = 0; frame < 3; frame++) text.FinishFrame();
+                int fresh = 500_000;
+                var misses = new List<long>();
+                for (int round = 0; round < 30; round++)
+                {
+                    long before = platform.Bounds;
+                    for (int draw = 0; draw <= ratio; draw++)
+                    {
+                        int window = draw < ratio ? 0 : 1;
+                        DrawWindow(text, windows[window], () =>
+                        {
+                            if (window == newIn)
+                                for (int index = 0; index < perDraw; index++) text.Raster(Glyph(font, fresh++));
+                            for (int index = 0; index < 4000; index++) text.Raster(Glyph(font, window * 10_000 + index));
+                        });
+                    }
+                    misses.Add(platform.Bounds - before);
+                }
+                long perRound = newIn == 0 ? (long)perDraw * ratio : perDraw;
+                Assert.Equal(8000L + perRound, misses[0]);
+                Assert.SequenceEqual(Enumerable.Repeat(perRound, misses.Count - 1), misses.Skip(1));
+            });
+
         tests.Test("three windows whose glyphs overflow the cache miss only the overflow", () =>
         {
             var platform = new CountingText();
