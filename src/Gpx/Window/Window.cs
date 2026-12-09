@@ -977,6 +977,8 @@ public sealed partial class Window
 
     // ---------------- paint APIs (emit device-pixel primitives) ----------------
     Bounds DeviceMask => ContentMask.Scale(_scale);
+    /// <summary>The content mask in device pixels, for text paint that skips lines outside it.</summary>
+    internal Bounds TextDeviceMask() { _core.CheckThread("Window.PaintGlyph"); return DeviceMask; }
     Rgba Fade(Rgba c) { var o = ElementOpacity; return o >= 1 ? c : c with { A = c.A * o }; }
     // Device form of a background: element opacity applied, pattern sizes (Stop0/Stop1 of PatternSlash/Checkerboard) scaled to device px.
     Background Fade(Background b)
@@ -1105,7 +1107,11 @@ public sealed partial class Window
     public const int SubpixelVariants = 4;
 
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
-    public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
+    public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color) =>
+        PaintGlyph(origin, font, glyph, fontSize, color, out _, out _);
+
+    /// <summary>PaintGlyph that also gives the device-pixel top and bottom of the glyph's raster (top == bottom when it has none).</summary>
+    internal void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color, out float top, out float bottom)
     {
         _core.CheckThread("Window.PaintGlyph");
         var o = origin * _scale;
@@ -1113,7 +1119,10 @@ public sealed partial class Window
         byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
         var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, _scale, false);
         var (rb, build) = _core.TextSystem.Raster(p);
+        top = bottom = 0;
         if (rb.Width <= 0 || rb.Height <= 0) return;
+        top = fy + rb.Y;
+        bottom = top + rb.Height;
         var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new MonochromeSprite
@@ -1126,14 +1135,20 @@ public sealed partial class Window
     }
 
     /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
-    public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
+    public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize) => PaintEmoji(origin, font, glyph, fontSize, out _, out _);
+
+    /// <summary>PaintEmoji that also gives the device-pixel top and bottom of the glyph's raster (top == bottom when it has none).</summary>
+    internal void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize, out float top, out float bottom)
     {
         _core.CheckThread("Window.PaintEmoji");
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
         var (rb, build) = _core.TextSystem.Raster(p);
+        top = bottom = 0;
         if (rb.Width <= 0 || rb.Height <= 0) return;
+        top = fy + rb.Y;
+        bottom = top + rb.Height;
         var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), build);
         if (tile is not { } t) return;
         _scene.Insert(new PolychromeSprite

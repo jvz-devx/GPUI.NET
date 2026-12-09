@@ -274,9 +274,11 @@ public sealed class StyledText : Element<TextLayout, TextLayout>
     {
         var align = layout.Align;
         float y = bounds.Top;
+        // Lines outside the content mask insert nothing the scene keeps: skip them (long text in a scrolled or clipped box).
+        var mask = window.TextDeviceMask();
         foreach (var line in layout.Lines)
         {
-            line.Paint(new Point(bounds.Left, y), layout.LineHeight, align, bounds.Width, window, cx);
+            line.PaintVisible(new Point(bounds.Left, y), layout.LineHeight, align, bounds.Width, window, mask);
             y += line.LineCount * layout.LineHeight;
         }
     }

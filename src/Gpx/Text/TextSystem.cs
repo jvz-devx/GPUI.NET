@@ -41,6 +41,9 @@ public sealed class TextSystem
     /// <summary>The platform text system used for shaping and rasterizing.</summary>
     public IPlatformTextSystem Platform => _platform;
 
+    /// <summary>False paints every line of a text element, also lines outside the content mask (the parity oracle of the tests).</summary>
+    internal bool CullOffscreenLines = true;
+
     /// <summary>Number of LineLayout cache hits/misses since creation (tests, benchmarks).</summary>
     public long CacheHits { get; private set; }
     /// <summary>Line layout cache misses since startup.</summary>
@@ -700,6 +703,23 @@ public sealed class ShapedLine
 
     readonly float[] _right;
     readonly Cluster[] _clusters;
+    // Vertical device-pixel extent of the glyph sprites that the last full paint of this line inserted, relative to the device
+    // baseline, for one text system and scale (WrappedLine.PaintVisible skips visual lines outside the content mask with it).
+    TextSystem? _extentText;
+    float _extentScale;
+    Extent _glyphExtent;
+
+    /// <summary>A vertical device-pixel range (Top > Bottom when empty).</summary>
+    internal struct Extent
+    {
+        internal float Top, Bottom;
+        internal static Extent Empty => new() { Top = float.PositiveInfinity, Bottom = float.NegativeInfinity };
+        internal void Add(float top, float bottom)
+        {
+            Top = MathF.Min(Top, MathF.Min(top, bottom));
+            Bottom = MathF.Max(Bottom, MathF.Max(top, bottom));
+        }
+    }
     internal long ClusterVisits { get; private set; }
     internal long PaintGlyphVisits { get; private set; }
     // A cluster's caret edges: its logical start is the left edge in LTR text and the right edge in RTL text.
@@ -722,7 +742,7 @@ public sealed class ShapedLine
         if (first.Index != last.Index) return first.Index > last.Index;
         int i = first.Index;
         if ((uint)i >= (uint)text.Length) return false;
-        int cp = char.IsHighSurrogate(text[i]) && i + 1 < text.Length ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+        int cp = i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]) ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
         return cp is >= 0x0590 and <= 0x08FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF or >= 0x10800 and <= 0x10FFF or >= 0x1E800 and <= 0x1EFFF;
     }
     /// <summary>The text of the line.</summary>
@@ -824,6 +844,13 @@ public sealed class ShapedLine
     /// <summary>Paints the glyphs with indices in [start, end) shifted left by startX.</summary>
     internal void PaintSegment(Point origin, float lineHeight, int start, int end, float startX, Window window)
     {
+        var glyphs = Extent.Empty;
+        PaintSegment(origin, lineHeight, start, end, startX, window, ref glyphs);
+    }
+
+    /// <summary>Paints like PaintSegment and adds the device extent of each glyph sprite, relative to the device baseline, to glyphs.</summary>
+    internal void PaintSegment(Point origin, float lineHeight, int start, int end, float startX, Window window, ref Extent glyphs)
+    {
         float padTop = (lineHeight - Layout.Ascent - Layout.Descent) / 2;
         float baseline = origin.Y + padTop + Layout.Ascent;
         float fontSize = Layout.FontSize;
@@ -845,12 +872,53 @@ public sealed class ShapedLine
         }
         int first = start == 0 ? 0 : FirstGlyph(start), last = end == Length ? Glyphs.Length : FirstGlyph(end);
         PaintGlyphVisits += last - first;
+        float deviceBaseline = baseline * window.ScaleFactor;
         foreach (var g in Glyphs.AsSpan(first, last - first))
         {
             var p = new Point(origin.X + g.X - startX, baseline + g.Y);
-            if (g.IsEmoji) window.PaintEmoji(p, g.FontId, g.GlyphId, fontSize);
-            else window.PaintGlyph(p, g.FontId, g.GlyphId, fontSize, DecorationAt(g.Index, out _, out _).Color);
+            float top, bottom;
+            if (g.IsEmoji) window.PaintEmoji(p, g.FontId, g.GlyphId, fontSize, out top, out bottom);
+            else window.PaintGlyph(p, g.FontId, g.GlyphId, fontSize, DecorationAt(g.Index, out _, out _).Color, out top, out bottom);
+            if (top < bottom) glyphs.Add(top - deviceBaseline, bottom - deviceBaseline);
         }
+    }
+
+    /// <summary>
+    /// The vertical device extent, relative to the device baseline, that a paint of any part of this line at lineHeight can insert
+    /// primitives in: glyph sprites as recorded by the last full paint through text at scale (false when there is none), widened by
+    /// two device pixels for baseline rounding, and every decoration's background, underline and strikethrough.
+    /// </summary>
+    internal bool TryGetPaintExtent(TextSystem text, float scale, float lineHeight, out Extent extent)
+    {
+        extent = default;
+        if (!ReferenceEquals(_extentText, text) || !_extentScale.Equals(scale)) return false;
+        const float Slack = 2;
+        extent = Extent.Empty;
+        if (_glyphExtent.Top <= _glyphExtent.Bottom) extent.Add(_glyphExtent.Top - Slack, _glyphExtent.Bottom + Slack);
+        float above = (lineHeight - Layout.Ascent - Layout.Descent) / 2 + Layout.Ascent;
+        foreach (var d in Decorations)
+        {
+            if (d.BackgroundColor is { } bg && !bg.IsTransparent) extent.Add(-above * scale - Slack, (lineHeight - above) * scale + Slack);
+            if (d.Underline is { } u)
+            {
+                float top = Layout.Descent * 0.618f * scale;
+                extent.Add(top - Slack, top + (u.Wavy ? u.Thickness * 3 : u.Thickness) * scale + Slack);
+            }
+            if (d.Strikethrough is { } st)
+            {
+                float top = -Layout.Ascent * 0.35f * scale;
+                extent.Add(top - Slack, top + st.Thickness * scale + Slack);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Records the glyph extent of a full paint of this line through text at scale (see TryGetPaintExtent).</summary>
+    internal void SetGlyphExtent(TextSystem text, float scale, Extent glyphs)
+    {
+        _extentText = text;
+        _extentScale = scale;
+        _glyphExtent = glyphs;
     }
 }
 
@@ -958,16 +1026,47 @@ public sealed class WrappedLine
     /// <summary>Paints all visual lines. alignWidth is the box width used for center/right alignment.</summary>
     public void Paint(Point origin, float lineHeight, TextAlign align, float? alignWidth, Window window, App cx)
     {
+        var glyphs = ShapedLine.Extent.Empty;
+        for (int i = 0; i < LineCount; i++) PaintLine(i, origin, lineHeight, align, alignWidth, window, ref glyphs);
+    }
+
+    void PaintLine(int i, Point origin, float lineHeight, TextAlign align, float? alignWidth, Window window, ref ShapedLine.Extent glyphs)
+    {
+        var (s, e, sx, _) = Segment(i);
+        float dx = 0;
+        if (align != TextAlign.Left && alignWidth is { } aw)
+        {
+            float w = SegmentWidth(i);
+            dx = align == TextAlign.Center ? (aw - w) / 2 : aw - w;
+        }
+        Unwrapped.PaintSegment(new Point(origin.X + dx, origin.Y + i * lineHeight), lineHeight, s, e, sx, window, ref glyphs);
+    }
+
+    /// <summary>
+    /// Paints like <see cref="Paint"/>, but skips the visual lines whose primitives all lie above or below deviceMask (the content
+    /// mask in device pixels), which the scene would drop: the scene is the same as after Paint. The first paint of a line through a
+    /// text system and scale paints every visual line and records the extent of its glyph sprites; later paints use that extent.
+    /// </summary>
+    internal void PaintVisible(Point origin, float lineHeight, TextAlign align, float? alignWidth, Window window, in Bounds deviceMask)
+    {
+        var line = Unwrapped;
+        float scale = window.ScaleFactor;
+        var text = window.TextSystem;
+        if (!text.CullOffscreenLines || !line.TryGetPaintExtent(text, scale, lineHeight, out var extent))
+        {
+            var glyphs = ShapedLine.Extent.Empty;
+            for (int i = 0; i < LineCount; i++) PaintLine(i, origin, lineHeight, align, alignWidth, window, ref glyphs);
+            line.SetGlyphExtent(text, scale, glyphs);
+            return;
+        }
+        float above = (lineHeight - line.Ascent - line.Descent) / 2 + line.Ascent;
+        var unused = ShapedLine.Extent.Empty;
         for (int i = 0; i < LineCount; i++)
         {
-            var (s, e, sx, _) = Segment(i);
-            float dx = 0;
-            if (align != TextAlign.Left && alignWidth is { } aw)
-            {
-                float w = SegmentWidth(i);
-                dx = align == TextAlign.Center ? (aw - w) / 2 : aw - w;
-            }
-            Unwrapped.PaintSegment(new Point(origin.X + dx, origin.Y + i * lineHeight), lineHeight, s, e, sx, window);
+            // Scene.Visible keeps a primitive only when Top < mask.Bottom and mask.Top < Bottom.
+            float baseline = (origin.Y + i * lineHeight + above) * scale;
+            if (baseline + extent.Bottom <= deviceMask.Top || baseline + extent.Top >= deviceMask.Bottom) continue;
+            PaintLine(i, origin, lineHeight, align, alignWidth, window, ref unused);
         }
     }
 }

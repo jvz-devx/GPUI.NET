@@ -463,6 +463,13 @@ text line captures/empty capture scopes allocate nothing once warm
 text line captures/nested captures keep the lines shaped inside them while retained
 text line captures/nested empty captures end as null and attach nothing
 text line captures/retaining a capture inside an open capture attaches it
+text line culling/a lone high surrogate does not break run direction
+text line culling/an empty or zero-height clip paints like every line
+text line culling/decorations and glyphs taller than the line height paint like every line
+text line culling/glyphs offset far from the baseline paint like every line
+text line culling/lines partly inside a fractional clip paint like every line
+text line culling/scrolled lines paint like every line at every offset
+text line culling/wrapped paragraphs paint like every line
 text shaping cache: full frame reuses shaped text after three paint-only frames
 text shaping cache: paint-only frames do not reshape after layout reuse or notify
 text shaping cache: shaped line and wrapped text cache hits allocate at most 64 bytes
