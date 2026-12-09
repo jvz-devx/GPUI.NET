@@ -35,7 +35,7 @@ def selected(selector, status, reason='', **settings):
     assert results.exists(), (result.returncode, result.stdout, result.stderr)
     rows = json.loads(results.read_text())
     evidence = (result.returncode, [(row['status'], row.get('error')) for row in rows])
-    assert result.returncode == (1 if status == 'fail' else 0), evidence
+    assert result.returncode == {'pass': 0, 'fail': 1, 'skip': 4}[status], evidence
     assert len(rows) == 1 and rows[0]['status'] == status and reason in rows[0].get('error', ''), evidence
 
 
