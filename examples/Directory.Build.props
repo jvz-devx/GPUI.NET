@@ -8,6 +8,13 @@
     <SelfContained>true</SelfContained>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <!-- A Native AOT executable never loads the referenced projects' XML docs or PDBs: keep them out of every example's publish
+       folder. Publish-only switches, evaluated after PublishAot is set above; build output and JIT publishes
+       (-p:PublishAot=false) still get them. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(GpxRoot)src/Gpx/Gpx.csproj" />
   </ItemGroup>
