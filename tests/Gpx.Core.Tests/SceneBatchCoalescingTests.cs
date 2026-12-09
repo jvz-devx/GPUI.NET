@@ -220,6 +220,21 @@ static class SceneBatchCoalescingTests
             for (int frame = 0; frame < 20; frame++) batches += Frame(scene, source, sequence);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             Assert.Equal(0L, allocated, "bytes allocated by 20 frames of Clear, Insert, Finish and batch walk");
+
+            // The public walk shares one enumerator per scene; a walk started inside another, or a sequence enumerated again after
+            // its first walk handed the enumerator back, still sees every batch.
+            var held = scene.Batches();
+            var once = held.ToList();
+            Assert.Equal(once.Count, held.Count());
+            int outer = 0, inner = 0;
+            foreach (var b in scene.Batches())
+            {
+                outer++;
+                foreach (var c in held) inner++;
+            }
+            Assert.Equal(once.Count, outer);
+            Assert.Equal(once.Count * once.Count, inner);
+            Assert.True(held.SequenceEqual(once), "a held sequence repeats the same batches");
         });
 
         t.Test("pixel footprint: NaN geometry overlaps everything; an empty clip keeps its rounded-out pixel", () =>
@@ -255,9 +270,11 @@ static class SceneBatchCoalescingTests
                     break;
             }
         }
-        int batches = 0;
+        int batches = 0, walked = 0;
         var cursor = scene.EnumerateBatches();
         while (cursor.MoveNext()) batches++;
+        foreach (var b in scene.Batches()) walked++;   // the public walk SoftwareRaster uses
+        Assert.Equal(batches, walked);
         return batches;
     }
 

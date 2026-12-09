@@ -233,10 +233,42 @@ public sealed class Scene
     }
 
     /// <summary>Merges the per-kind lists by Order into batches of consecutive same-kind (and same-texture) primitives.</summary>
-    public IEnumerable<PrimitiveBatch> Batches()
+    public IEnumerable<PrimitiveBatch> Batches() => _batchSequence ??= new BatchSequence(this);
+
+    // Batches(): one stateless sequence per scene, and one enumerator that a finished foreach hands back on Dispose, so a steady
+    // frame walks its batches without allocating. A walk that starts while another is open gets an enumerator of its own.
+    BatchSequence? _batchSequence;
+    BatchEnumerator? _freeBatchEnumerator;
+
+    sealed class BatchSequence(Scene scene) : IEnumerable<PrimitiveBatch>
     {
-        var cursor = EnumerateBatches();
-        while (cursor.MoveNext()) yield return cursor.Current;
+        public IEnumerator<PrimitiveBatch> GetEnumerator() =>
+            (Interlocked.Exchange(ref scene._freeBatchEnumerator, null) ?? new BatchEnumerator(scene)).Open();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // Settles the order (Finish) on the first MoveNext, like the iterator it replaces. Must not be used after Dispose: it may
+    // already be serving another walk.
+    sealed class BatchEnumerator(Scene scene) : IEnumerator<PrimitiveBatch>
+    {
+        BatchCursor _cursor;
+        bool _open, _started;
+        internal BatchEnumerator Open() { _cursor = default; _open = true; _started = false; return this; }
+        public PrimitiveBatch Current => _cursor.Current;
+        object System.Collections.IEnumerator.Current => Current;
+        public bool MoveNext()
+        {
+            if (!_open) return false;
+            if (!_started) { _started = true; _cursor = scene.EnumerateBatches(); }
+            return _cursor.MoveNext();
+        }
+        public void Reset() => throw new NotSupportedException();
+        public void Dispose()
+        {
+            if (!_open) return;
+            _open = false;
+            Volatile.Write(ref scene._freeBatchEnumerator, this);
+        }
     }
 
     /// <summary>Settles the draw order (once per change), then walks the batches without allocating.</summary>
