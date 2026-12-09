@@ -53,11 +53,23 @@ public sealed class TextEditModel
 
     // ------------------------------------------------------------------ grapheme / word boundaries
 
+    // Grapheme walks start at a boundary at or before the offset instead of at 0. UAX #29 breaks between any two printable ASCII
+    // characters (no rule joins them), so such a position is a cluster start of the walk from 0 and the walk from it finds the same
+    // boundaries. Looks back at most SafeStartReach units, else starts at 0.
+    const int SafeStartReach = 256;
+
+    int SafeStart(int limit)
+    {
+        for (int j = Math.Min(limit, _text.Length - 1), stop = Math.Max(1, limit - SafeStartReach); j >= stop; j--)
+            if (char.IsBetween(_text[j], ' ', '~') && char.IsBetween(_text[j - 1], ' ', '~')) return j;
+        return 0;
+    }
+
     /// <summary>Offset of the grapheme boundary before offset (0 at start).</summary>
     public int PrevBoundary(int offset)
     {
         if (offset <= 0) return 0;
-        int prev = 0, i = 0;
+        int i = SafeStart(offset - 1), prev = i;
         while (i < offset)
         {
             int len = StringInfo.GetNextTextElementLength(_text, i);
@@ -82,7 +94,7 @@ public sealed class TextEditModel
     public int SnapToBoundary(int offset)
     {
         offset = Math.Clamp(offset, 0, _text.Length);
-        int i = 0;
+        int i = SafeStart(offset);
         while (i < offset)
         {
             int len = StringInfo.GetNextTextElementLength(_text, i);

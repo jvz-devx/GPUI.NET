@@ -50,6 +50,9 @@ bidi/shaped/caret x for index: RTL decreases, LTR and digits increase
 bidi/shaped/hit test: closest index round-trips and halves pick the nearer edge
 bidi/shaped/mirrored brackets in an RTL run
 bidi/oracle/fribidi agrees
+text input/long line edits match whole-line shaping at 16, 14 and 13 px (harfbuzz)
+text input/long line edits match whole-line shaping at 16, 14 and 13 px (simple engine)
+text input/long line with kerning pairs, punctuation and non-ASCII matches whole-line shaping
 portable/xi2/scroll valuators → fractional line deltas
 portable/dnd/text-uri-list round trip
 portable/displays/upstream dpi → scale rule

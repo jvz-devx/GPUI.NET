@@ -142,7 +142,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public string Text => Model.Text;
 
     // Layout of the last frame, used for mouse hit testing and IME geometry.
-    internal ShapedLine? LastLine;
+    internal TextInputLine? LastLine;
+    internal readonly TextInputShaper Shaper = new();
     /// <summary>Bounds of the text line in the last frame (window logical px), or null before the first paint.</summary>
     public Bounds? LastBounds { get; internal set; }
     /// <summary>Horizontal scroll of the text in the last frame (≤ 0; negative when the start is scrolled out of view).</summary>
@@ -552,7 +553,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
 {
     internal sealed class Frame
     {
-        public ShapedLine Line = null!;
+        public TextInputLine Line = null!;
         public float LineHeight;
         public Bounds? Selection;
         public Bounds? Caret;
@@ -584,7 +585,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
             if (mr.End < display.Length) runs.Add(baseRun with { Length = display.Length - mr.End });
         }
         else runs.Add(baseRun);
-        var line = window.TextSystem.ShapeLine(display, fontSize, runs);
+        var line = t.Shaper.Shape(window.TextSystem, display, fontSize, runs);
 
         float caretX = placeholder ? 0 : line.XForIndex(t.ToDisplay(m.Caret));
         const float CaretWidth = 1.5f;
@@ -594,7 +595,7 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         if (caretX + scroll < 0) scroll = -caretX;
         float minScroll = MathF.Min(0, avail - (placeholder ? 0 : line.Width));
         scroll = Math.Clamp(scroll, minScroll, 0);
-        t.ScrollX = scroll; t.LastLine = placeholder ? window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }]) : line;
+        t.ScrollX = scroll; t.LastLine = placeholder ? t.Shaper.Empty(window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }])) : line;
         t.LastBounds = bounds; t.LastLineHeight = lh;
 
         float top = bounds.Top + (bounds.Height - lh) / 2;
@@ -624,5 +625,490 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
             if (focused && t.CaretVisible && f.Selection is null && f.Caret is { } caret)
                 window.PaintQuad(new PaintQuad(caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
         });
+    }
+}
+
+/// <summary>
+/// The line a <see cref="TextInput"/> paints and hit-tests: one <see cref="ShapedLine"/>, or a long line shaped as chunks that
+/// <see cref="TextInputShaper"/> has proven to reproduce the whole line's glyphs and positions bit for bit. Caret x, hit testing and the
+/// painted primitives equal those of the whole <see cref="ShapedLine"/>. When glyph x never decreases in logical order (always for
+/// chunks), painting skips glyphs whose origin lies far outside the content mask; the scene would cull them anyway.
+/// </summary>
+internal sealed class TextInputLine
+{
+    readonly ShapedLine[] _lines;     // the whole line, or the chunks in logical order
+    readonly int[] _starts;           // UTF-16 start of each chunk
+    readonly float[] _xs;             // x of each chunk's origin within the whole line (exact)
+    readonly DecorationRun[] _decorations;
+    readonly bool _chunked, _monotone;
+
+    TextInputLine(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, bool chunked, bool monotone, int length, float width)
+    {
+        _lines = lines; _starts = starts; _xs = xs; _decorations = decorations; _chunked = chunked; _monotone = monotone;
+        Length = length; Width = width;
+    }
+
+    internal static TextInputLine Whole(ShapedLine line)
+    {
+        var glyphs = line.Glyphs;
+        bool monotone = true;
+        for (int i = 1; i < glyphs.Length && monotone; i++) monotone = glyphs[i].X >= glyphs[i - 1].X;
+        return new([line], [0], [0], line.Decorations, false, monotone, line.Length, line.Width);
+    }
+
+    internal static TextInputLine Chunked(ShapedLine[] lines, int[] starts, float[] xs, DecorationRun[] decorations, int length, float width)
+        => new(lines, starts, xs, decorations, true, true, length, width);
+
+    public int Length { get; }
+    public float Width { get; }
+    public float Ascent => _lines[0].Ascent;
+    public float Descent => _lines[0].Descent;
+    float FontSize => _lines[0].Layout.FontSize;
+
+    // Chunk c starts at _xs[c]; chunk 0 adds nothing, so its values keep their exact bits (signed zeros included).
+    float ChunkX(int c, float x) => c == 0 ? x : _xs[c] + x;
+
+    int ChunkAt(int index)
+    {
+        int lo = 0, hi = _starts.Length - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (_starts[mid] <= index) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
+
+    /// <summary><see cref="ShapedLine.XForIndex"/> of the whole line.</summary>
+    public float XForIndex(int index)
+    {
+        if (!_chunked) return _lines[0].XForIndex(index);
+        int c = ChunkAt(index);
+        return ChunkX(c, _lines[c].XForIndex(index - _starts[c]));
+    }
+
+    /// <summary><see cref="ShapedLine.ClosestIndexForX"/> of the whole line. Chunk glyphs run left to right, so each cluster's end caret is
+    /// the next cluster's start caret and only the starts need visiting, in the same order and with the same tie rule.</summary>
+    public int ClosestIndexForX(float x)
+    {
+        if (!_chunked) return _lines[0].ClosestIndexForX(x);
+        int best = Length;
+        float bestD = MathF.Abs(XForIndex(Length) - x);
+        for (int c = 0; c < _lines.Length; c++)
+        {
+            var glyphs = _lines[c].Glyphs;
+            for (int i = 0; i < glyphs.Length; i++)
+            {
+                if (i > 0 && glyphs[i].Index == glyphs[i - 1].Index) continue;
+                float d = MathF.Abs(ChunkX(c, glyphs[i].X) - x);
+                if (d < bestD) { bestD = d; best = _starts[c] + glyphs[i].Index; }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Paints like <see cref="ShapedLine.Paint"/> of the whole line, minus glyphs the content mask would cull.</summary>
+    public void Paint(Point origin, float lineHeight, Window window, App cx)
+    {
+        if (!_monotone) { _lines[0].Paint(origin, lineHeight, window, cx); return; }
+        float ascent = Ascent, descent = Descent;
+        float padTop = (lineHeight - ascent - descent) / 2;
+        float baseline = origin.Y + padTop + ascent;
+        float fontSize = FontSize;
+        int ds = 0;
+        foreach (var d in _decorations)
+        {
+            int rs = Math.Max(ds, 0), re = Math.Min(ds + d.Length, Length);
+            ds += d.Length;
+            if (rs >= re) continue;
+            float x0 = origin.X + XForIndex(rs), x1 = origin.X + XForIndex(re);
+            if (re == Length) x1 = origin.X + Width;
+            if (d.BackgroundColor is { } bg && !bg.IsTransparent)
+                window.PaintQuad(new PaintQuad(new Bounds(x0, origin.Y, x1 - x0, lineHeight), Corners.Zero, bg, Edges.Zero, Rgba.Transparent));
+            if (d.Underline is { } u)
+                window.PaintUnderline(new Point(x0, baseline + descent * 0.618f), x1 - x0, u, d.Color);
+            if (d.Strikethrough is { } st)
+                window.PaintStrikethrough(new Point(x0, baseline - ascent * 0.35f), x1 - x0, st, d.Color);
+        }
+
+        // A glyph's ink stays within a few ems of its origin, so origins further than CullMargin outside the mask paint nothing.
+        var mask = window.ContentMask;
+        float margin = 6 * fontSize + 8, lo = mask.Left - margin, hi = mask.Right + margin;
+        var decorations = _decorations;
+        int run = 0, runStart = 0;
+        for (int c = 0; c < _lines.Length; c++)
+        {
+            var glyphs = _lines[c].Glyphs;
+            if (glyphs.Length == 0) continue;
+            if (origin.X + ChunkX(c, glyphs[0].X) > hi) break;
+            if (origin.X + ChunkX(c, glyphs[^1].X) < lo) continue;
+            int first = 0, last = glyphs.Length;
+            while (first < last)
+            {
+                int mid = (first + last) >> 1;
+                if (origin.X + ChunkX(c, glyphs[mid].X) < lo) first = mid + 1; else last = mid;
+            }
+            int start = _starts[c];
+            for (int i = first; i < glyphs.Length; i++)
+            {
+                var g = glyphs[i];
+                float px = origin.X + ChunkX(c, g.X);
+                if (px > hi) return;
+                var p = new Point(px, baseline + g.Y);
+                if (g.IsEmoji) { window.PaintEmoji(p, g.FontId, g.GlyphId, fontSize); continue; }
+                // ShapedLine.DecorationAt: the first run that ends after the index, else the last run (black without runs).
+                int index = start + g.Index;
+                while (run < decorations.Length && index >= runStart + decorations[run].Length) { runStart += decorations[run].Length; run++; }
+                var color = run < decorations.Length ? decorations[run].Color : decorations.Length > 0 ? decorations[^1].Color : Rgba.Black;
+                window.PaintGlyph(p, g.FontId, g.GlyphId, fontSize, color);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Shapes a <see cref="TextInput"/>'s line. Long printable-ASCII text in one font is shaped as chunks of about
+/// <see cref="ChunkTarget"/> UTF-16 units cut after spaces, so an edit reshapes only the chunks it touches and the rest come from the
+/// text system's line cache. A chunked line is used only when it provably equals the whole line:
+/// <list type="bullet">
+/// <item>every cut is checked by shaping the text around it whole and in two halves (<see cref="SeamReach"/> units each side, a cut that
+/// changes any glyph, offset or width is dropped by merging its chunks); ASCII shaping does not reach further than that;</item>
+/// <item>every chunk contains a letter (the same script guess as the whole line), starts at x 0 and keeps x non-decreasing;</item>
+/// <item>every x and width is a multiple of 2^-m (m ≤ <see cref="MaxBits"/>) and the line is narrower than 2^(24-m), so adding chunk
+/// offsets is exact and gives the whole line's float positions bit for bit;</item>
+/// <item>all chunks have the same ascent and descent.</item>
+/// </list>
+/// Anything else (RTL, combining marks, emoji, non-ASCII, several fonts, a non-dyadic size, a very wide line) shapes the whole line.
+/// </summary>
+internal sealed class TextInputShaper
+{
+    internal const int MinChunkedLength = 1024;
+    internal const int ChunkTarget = 256;
+    internal const int SeamReach = 32;
+    const int MaxBits = 10;
+    const int SeamCacheLimit = 4096;
+    const int Unusable = -1, NotDyadic = -2;
+
+    sealed class Chunk(int start, string text)
+    {
+        public int Start = start;
+        public readonly string Text = text;
+        public int End => Start + Text.Length;
+        public TextRun[]? Runs;
+        public ShapedLine? Line;
+        public int Bits;
+    }
+
+    List<Chunk> _chunks = [], _spare = [];
+    string? _text;
+    Font? _font;
+    float _fontSize = float.NaN;
+    int _tooWide;                          // text length at which this font and size last exceeded the exact width
+    bool _sawNotDyadic;                    // a seam check found positions that are not dyadic
+    Font? _rejectedFont;                   // font and size whose positions are not dyadic
+    float _rejectedSize = float.NaN;
+    TextRun[] _runs = [];
+    TextInputLine? _line;
+    ShapedLine? _wholeSource, _emptySource;
+    TextInputLine? _whole, _empty;
+    readonly Dictionary<string, bool> _seams = new(StringComparer.Ordinal);
+    readonly Dictionary<string, bool>.AlternateLookup<ReadOnlySpan<char>> _seamLookup;
+    readonly char[] _seamKey = new char[2 * SeamReach + 1];
+
+    internal TextInputShaper() => _seamLookup = _seams.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    /// <summary>The line of text with runs, as <see cref="TextSystem.ShapeLine"/> would shape it.</summary>
+    internal TextInputLine Shape(TextSystem ts, string text, float fontSize, List<TextRun> runs)
+    {
+        if (Eligible(text, fontSize, runs) is { } font && ShapeChunked(ts, text, fontSize, font, runs) is { } line) return line;
+        var whole = ts.ShapeLine(text, fontSize, runs);
+        if (!ReferenceEquals(whole, _wholeSource)) { _wholeSource = whole; _whole = TextInputLine.Whole(whole); }
+        return _whole!;
+    }
+
+    /// <summary>Wraps the empty line used for hit testing while the placeholder shows.</summary>
+    internal TextInputLine Empty(ShapedLine line)
+    {
+        if (!ReferenceEquals(line, _emptySource)) { _emptySource = line; _empty = TextInputLine.Whole(line); }
+        return _empty!;
+    }
+
+    Font? Eligible(string text, float fontSize, List<TextRun> runs)
+    {
+        if (text.Length < MinChunkedLength || runs.Count == 0) return null;
+        if (text.AsSpan().IndexOfAnyExceptInRange(' ', '~') >= 0) return null;
+        var font = runs[0].Font;
+        long total = 0;
+        foreach (var r in runs)
+        {
+            if (r.Length <= 0 || !Equals(r.Font, font)) return null;
+            total += r.Length;
+        }
+        if (total != text.Length) return null;
+        if (fontSize.Equals(_rejectedSize) && Equals(font, _rejectedFont)) return null;
+        return font;
+    }
+
+    void Reset()
+    {
+        _chunks.Clear();
+        _text = null;
+        _runs = [];
+        _line = null;
+    }
+
+    TextInputLine? ShapeChunked(TextSystem ts, string text, float fontSize, Font font, List<TextRun> runs)
+    {
+        if (!fontSize.Equals(_fontSize) || !Equals(font, _font))
+        {
+            Reset();
+            _seams.Clear();
+            _font = font; _fontSize = fontSize; _tooWide = 0;
+        }
+        if (_tooWide > 0 && text.Length * 4L >= _tooWide * 3L) return null;
+        bool changed = false;
+        if (!ReferenceEquals(text, _text) && !string.Equals(text, _text, StringComparison.Ordinal))
+        {
+            _sawNotDyadic = false;
+            Rechunk(ts, text, fontSize, font);
+            if (_sawNotDyadic) return Reject(font, fontSize);
+            changed = true;
+        }
+        bool runsChanged = !RunsEqual(runs, _runs);
+        if (runsChanged)
+        {
+            _runs = [.. runs];
+            changed = true;
+        }
+
+        int bits = 0;
+        float ascent = 0, descent = 0;
+        for (int i = 0; i < _chunks.Count; i++)
+        {
+            var ch = _chunks[i];
+            if (ch.Runs is null || runsChanged && !SliceEquals(_runs, ch.Start, ch.End, ch.Runs)) ch.Runs = SliceRuns(_runs, ch.Start, ch.End);
+            var line = ts.ShapeLine(ch.Text, fontSize, ch.Runs);
+            if (!ReferenceEquals(line, ch.Line)) { ch.Line = line; ch.Bits = Check(line); changed = true; }
+            if (ch.Bits == NotDyadic) return Reject(font, fontSize);
+            if (ch.Bits == Unusable) return null;
+            bits = Math.Max(bits, ch.Bits);
+            if (i == 0) { ascent = line.Ascent; descent = line.Descent; }
+            else if (!line.Ascent.Equals(ascent) || !line.Descent.Equals(descent)) return null;
+        }
+        if (!changed && _line is not null) return _line;
+        _line = null;
+
+        float chunkLimit = MathF.ScaleB(1f, 23 - bits), totalLimit = MathF.ScaleB(1f, 24 - bits);
+        var lines = new ShapedLine[_chunks.Count];
+        var starts = new int[_chunks.Count];
+        var xs = new float[_chunks.Count];
+        float x = 0;
+        for (int i = 0; i < _chunks.Count; i++)
+        {
+            var line = _chunks[i].Line!;
+            if (!(line.Width < chunkLimit)) return null;
+            lines[i] = line; starts[i] = _chunks[i].Start; xs[i] = x;
+            x += line.Width;
+            if (!(x < totalLimit))
+            {
+                _tooWide = text.Length;
+                Reset();
+                return null;
+            }
+        }
+        var decorations = new DecorationRun[_runs.Length];
+        for (int i = 0; i < _runs.Length; i++)
+        {
+            var r = _runs[i];
+            decorations[i] = new DecorationRun(r.Length, r.Color, r.BackgroundColor, r.Underline, r.Strikethrough);
+        }
+        _line = TextInputLine.Chunked(lines, starts, xs, decorations, text.Length, x);
+        return _line;
+    }
+
+    TextInputLine? Reject(Font font, float fontSize)
+    {
+        _rejectedFont = font; _rejectedSize = fontSize;
+        Reset();
+        return null;
+    }
+
+    static bool RunsEqual(List<TextRun> runs, TextRun[] previous)
+    {
+        if (runs.Count != previous.Length) return false;
+        for (int i = 0; i < previous.Length; i++)
+            if (runs[i] != previous[i]) return false;
+        return true;
+    }
+
+    static bool SliceEquals(TextRun[] runs, int start, int end, TextRun[] slice)
+    {
+        int k = 0, pos = 0;
+        foreach (var r in runs)
+        {
+            int s = Math.Max(pos, start), e = Math.Min(pos + r.Length, end);
+            if (e > s)
+            {
+                if (k >= slice.Length || slice[k] != r with { Length = e - s }) return false;
+                k++;
+            }
+            pos += r.Length;
+            if (pos >= end) break;
+        }
+        return k == slice.Length;
+    }
+
+    static TextRun[] SliceRuns(TextRun[] runs, int start, int end)
+    {
+        if (runs.Length == 1) return [runs[0] with { Length = end - start }];
+        var res = new List<TextRun>(2);
+        int pos = 0;
+        foreach (var r in runs)
+        {
+            int s = Math.Max(pos, start), e = Math.Min(pos + r.Length, end);
+            if (e > s) res.Add(r with { Length = e - s });
+            pos += r.Length;
+            if (pos >= end) break;
+        }
+        return [.. res];
+    }
+
+    // Structure every chunk needs, and the binary digits its positions use: Unusable, NotDyadic, or m.
+    static int Check(ShapedLine line)
+    {
+        var glyphs = line.Glyphs;
+        if (glyphs.Length == 0 || glyphs[0].Index != 0 || glyphs[0].X != 0) return Unusable;
+        float width = line.Width;
+        int bits = Bits(width);
+        for (int i = 0; i < glyphs.Length && bits != NotDyadic; i++)
+        {
+            var g = glyphs[i];
+            if (!(g.X <= width) || (uint)g.Index >= (uint)line.Length) return Unusable;
+            if (i > 0 && (g.X < glyphs[i - 1].X || g.X == glyphs[i - 1].X && g.Index == glyphs[i - 1].Index)) return Unusable;
+            int b = Bits(g.X);
+            bits = b == NotDyadic ? NotDyadic : Math.Max(bits, b);
+        }
+        return bits;
+    }
+
+    static int Bits(float v)
+    {
+        if (!float.IsFinite(v)) return NotDyadic;
+        for (int m = 0; m <= MaxBits; m++)
+        {
+            float scaled = MathF.ScaleB(v, m);
+            if (scaled == MathF.Truncate(scaled)) return m;
+        }
+        return NotDyadic;
+    }
+
+    // ------------------------------------------------------------------------------------------------ chunking
+
+    void Rechunk(TextSystem ts, string text, float fontSize, Font font)
+    {
+        var old = _text;
+        int keepHead = 0, keepTail = 0, delta = 0;
+        if (old is not null && _chunks.Count > 0)
+        {
+            int p = text.AsSpan().CommonPrefixLength(old);
+            int max = Math.Min(text.Length, old.Length) - p, s = 0;
+            while (s < max && text[text.Length - 1 - s] == old[old.Length - 1 - s]) s++;
+            delta = text.Length - old.Length;
+            // Head chunks wholly before the edit (and not touching it) keep their text and line; so do tail chunks wholly after it whose
+            // preceding character is unchanged too.
+            while (keepHead < _chunks.Count - 1 && _chunks[keepHead].End < p) keepHead++;
+            while (keepTail < _chunks.Count - keepHead && _chunks[_chunks.Count - 1 - keepTail].Start >= old.Length - s + 1) keepTail++;
+        }
+        (_spare, _chunks) = (_chunks, _spare);
+        _chunks.Clear();
+        for (int i = 0; i < keepHead; i++) _chunks.Add(_spare[i]);
+        int from = keepHead > 0 ? _chunks[^1].End : 0;
+        int to = keepTail > 0 ? _spare[_spare.Count - keepTail].Start + delta : text.Length;
+        Split(text, from, to);
+        for (int i = _spare.Count - keepTail; i < _spare.Count; i++)
+        {
+            var ch = _spare[i];
+            ch.Start += delta;
+            ch.Runs = null;
+            _chunks.Add(ch);
+        }
+        _spare.Clear();
+        _text = text;
+        Normalize(ts, text, fontSize, font);
+    }
+
+    // Greedy cuts in [from, to): after a space before a non-space, no earlier than ChunkTarget into the chunk, leaving at least half a
+    // chunk behind.
+    void Split(string text, int from, int to)
+    {
+        int start = from;
+        while (to - start >= ChunkTarget + ChunkTarget / 2)
+        {
+            int cut = -1;
+            for (int q = start + ChunkTarget; q <= to - ChunkTarget / 2; q++)
+                if (text[q - 1] == ' ' && text[q] != ' ') { cut = q; break; }
+            if (cut < 0) break;
+            _chunks.Add(new Chunk(start, text.Substring(start, cut - start)));
+            start = cut;
+        }
+        if (to > start) _chunks.Add(new Chunk(start, text.Substring(start, to - start)));
+    }
+
+    // Merges chunks without a letter into a neighbor and chunks whose cut changes the shaping.
+    void Normalize(TextSystem ts, string text, float fontSize, Font font)
+    {
+        for (int i = 0; i < _chunks.Count && _chunks.Count > 1;)
+        {
+            if (_chunks[i].Text.AsSpan().IndexOfAnyInRange('A', 'Z') >= 0 || _chunks[i].Text.AsSpan().IndexOfAnyInRange('a', 'z') >= 0) { i++; continue; }
+            if (i > 0) { Merge(text, i - 1); i--; } else Merge(text, 0);
+        }
+        for (int i = 0; i + 1 < _chunks.Count && !_sawNotDyadic;)
+        {
+            if (SeamOk(ts, text, fontSize, font, _chunks[i].Start, _chunks[i + 1].Start, _chunks[i + 1].End)) { i++; continue; }
+            Merge(text, i);
+            if (i > 0) i--;   // the previous cut's check may have ended at the merged chunk's old end
+        }
+    }
+
+    void Merge(string text, int i)
+    {
+        var a = _chunks[i];
+        var b = _chunks[i + 1];
+        _chunks[i] = new Chunk(a.Start, text.Substring(a.Start, b.End - a.Start));
+        _chunks.RemoveAt(i + 1);
+    }
+
+    // The cut at `cut` (chunk [left, cut) then [cut, right)) leaves shaping unchanged: the text within SeamReach of the cut, shaped whole,
+    // equals its halves shaped apart and placed side by side.
+    bool SeamOk(TextSystem ts, string text, float fontSize, Font font, int left, int cut, int right)
+    {
+        int w0 = Math.Max(left, cut - SeamReach), w1 = Math.Min(right, cut + SeamReach);
+        var key = _seamKey.AsSpan(0, 1 + w1 - w0);
+        key[0] = (char)(cut - w0);
+        text.AsSpan(w0, w1 - w0).CopyTo(key[1..]);
+        if (_seamLookup.TryGetValue(key, out bool ok)) return ok;
+        ok = ShapesAlike(ts, text, fontSize, font, w0, cut, w1);
+        if (_seams.Count >= SeamCacheLimit) _seams.Clear();
+        _seams[new string(key)] = ok;
+        return ok;
+    }
+
+    bool ShapesAlike(TextSystem ts, string text, float fontSize, Font font, int w0, int cut, int w1)
+    {
+        var whole = ts.ShapeLine(text.Substring(w0, w1 - w0), fontSize, [new TextRun(w1 - w0, font, Rgba.Black)]);
+        if (Check(whole) == NotDyadic) { _sawNotDyadic = true; return false; }
+        var left = ts.ShapeLine(text.Substring(w0, cut - w0), fontSize, [new TextRun(cut - w0, font, Rgba.Black)]);
+        var right = ts.ShapeLine(text.Substring(cut, w1 - cut), fontSize, [new TextRun(w1 - cut, font, Rgba.Black)]);
+        if (!whole.Ascent.Equals(left.Ascent) || !whole.Ascent.Equals(right.Ascent) || !whole.Descent.Equals(left.Descent) ||
+            !whole.Descent.Equals(right.Descent)) return false;
+        if (!(left.Width + right.Width).Equals(whole.Width)) return false;
+        var g = whole.Glyphs; var l = left.Glyphs; var r = right.Glyphs;
+        if (g.Length != l.Length + r.Length) return false;
+        for (int i = 0; i < l.Length; i++)
+            if (g[i] != l[i]) return false;
+        int shift = cut - w0;
+        for (int i = 0; i < r.Length; i++)
+            if (g[l.Length + i] != r[i] with { X = left.Width + r[i].X, Index = r[i].Index + shift }) return false;
+        return true;
     }
 }

@@ -503,11 +503,23 @@ system/system tabs: Window-menu tab actions (merge, next/previous with wrap, tab
 system/window kind: WindowKind.AnchoredPopup is rejected like upstream (PopupNotSupportedException); PopupOptions defaults
 text cache allocations/single font layout hits allocate nothing
 text cache allocations/warm glyph atlas hits allocate nothing
+text edit model/grapheme boundaries match a walk from the start of the text
 text element allocations/equal refinements of one style share an immutable result
 text element allocations/inspected text leaves get private layout styles
 text element allocations/min-content width walks the same grapheme clusters as ParseCombiningCharacters
 text element allocations/plain text elements allocate little per full frame and only their dispatch node per paint-only frame
 text element allocations/truncation that fits keeps the caller's runs
+text input long line/40-character field keeps whole-line parity
+text input long line/IME composition in Latin and CJK keeps whole-line parity
+text input long line/a keystroke in a long line reshapes only the text near the edit
+text input long line/backspace, delete, undo and redo keep whole-line parity
+text input long line/caret and selection scroll across the viewport edges
+text input long line/emoji, RTL and combining marks shape the whole line
+text input long line/font sizes with non-dyadic positions keep whole-line parity
+text input long line/long placeholder paints like the whole line
+text input long line/mouse click and drag selection hit-test like the whole line
+text input long line/secure field masks a long password like the whole line
+text input long line/typing at the end, middle and start paints and hit-tests like the whole line
 text line captures/a capture that shapes nothing keeps the cached lines of the capture it replaces
 text line captures/empty capture scopes allocate nothing once warm
 text line captures/nested captures keep the lines shaped inside them while retained
