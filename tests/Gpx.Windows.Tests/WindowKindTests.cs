@@ -73,38 +73,31 @@ static unsafe class WindowKindTests
     {
         t.Group("portable", t =>
         {
-            t.Test("window-kind/style: Dialog = WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX + WS_EX_DLGMODALFRAME, no WS_EX_APPWINDOW (upstream window.rs)", () =>
+            // Dialog is the only owned, modal kind: WS_POPUP|WS_CAPTION|WS_SYSMENU + WS_EX_DLGMODALFRAME, no WS_EX_APPWINDOW; not resizable
+            // drops WS_THICKFRAME|WS_MAXIMIZEBOX, not minimizable drops WS_MINIMIZEBOX. Floating = Normal at the pin (no owner, no
+            // WS_EX_TOPMOST). PopUp keeps its taskbar window style.
+            t.Test("window-kind/style: each kind maps to the upstream style, extended style and modal ownership (window.rs)", () =>
             {
-                var (s, ex) = WindowKindStyle.For(WindowKind.Dialog, resizable: true, minimizable: true);
-                Assert.Equal(Hex(Popup | Caption | SysMenu | Thick | Max | Min), Hex(s));
-                Assert.Equal(Hex(ModalFrame), Hex(ex));
-                Assert.True(WindowKindStyle.IsModalOwned(WindowKind.Dialog), "Dialog is owned + modal");
-            });
-            t.Test("window-kind/style: Dialog not resizable drops WS_THICKFRAME|WS_MAXIMIZEBOX, not minimizable drops WS_MINIMIZEBOX", () =>
-            {
-                var (s1, _) = WindowKindStyle.For(WindowKind.Dialog, resizable: false, minimizable: true);
-                Assert.Equal(Hex(Popup | Caption | SysMenu | Min), Hex(s1));
-                var (s2, _) = WindowKindStyle.For(WindowKind.Dialog, resizable: true, minimizable: false);
-                Assert.Equal(Hex(Popup | Caption | SysMenu | Thick | Max), Hex(s2));
-                var (s3, _) = WindowKindStyle.For(WindowKind.Dialog, resizable: false, minimizable: false);
-                Assert.Equal(Hex(Popup | Caption | SysMenu), Hex(s3));
-            });
-            t.Test("window-kind/style: Floating = Normal (WS_OVERLAPPEDWINDOW + WS_EX_APPWINDOW, no owner, no WS_EX_TOPMOST), as upstream at the pin", () =>
-            {
+                const uint Dialog = Popup | Caption | SysMenu;
+                foreach (var (kind, resizable, minimizable, style, exStyle, modalOwned) in new (WindowKind, bool, bool, uint, uint, bool)[]
+                {
+                    (WindowKind.Dialog, true, true, Dialog | Thick | Max | Min, ModalFrame, true),
+                    (WindowKind.Dialog, false, true, Dialog | Min, ModalFrame, true),
+                    (WindowKind.Dialog, true, false, Dialog | Thick | Max, ModalFrame, true),
+                    (WindowKind.Dialog, false, false, Dialog, ModalFrame, true),
+                    (WindowKind.Normal, true, true, Overlapped, AppWindow, false),
+                    (WindowKind.Floating, true, true, Overlapped, AppWindow, false),
+                    (WindowKind.PopUp, true, true, Popup, AppWindow, false),
+                })
+                {
+                    string what = $"{kind} resizable={resizable} minimizable={minimizable}";
+                    var (s, ex) = WindowKindStyle.For(kind, resizable, minimizable);
+                    Assert.Equal(Hex(style), Hex(s), what + ": style");
+                    Assert.Equal(Hex(exStyle), Hex(ex), what + ": extended style");
+                    Assert.Equal(modalOwned, WindowKindStyle.IsModalOwned(kind), what + ": owned + modal");
+                }
                 foreach (var (r, m) in new[] { (true, true), (false, true), (true, false), (false, false) })
-                    Assert.Equal(WindowKindStyle.For(WindowKind.Normal, r, m), WindowKindStyle.For(WindowKind.Floating, r, m));
-                var (s, ex) = WindowKindStyle.For(WindowKind.Floating, true, true);
-                Assert.Equal(Hex(Overlapped), Hex(s));
-                Assert.Equal(Hex(AppWindow), Hex(ex));
-                Assert.False(WindowKindStyle.IsModalOwned(WindowKind.Floating), "Floating is not owned");
-                Assert.False(WindowKindStyle.IsModalOwned(WindowKind.Normal), "Normal is not owned");
-            });
-            t.Test("window-kind/style: PopUp keeps its taskbar window style (WS_POPUP + WS_EX_APPWINDOW, not owned)", () =>
-            {
-                var (s, ex) = WindowKindStyle.For(WindowKind.PopUp, true, true);
-                Assert.Equal(Hex(Popup), Hex(s));
-                Assert.Equal(Hex(AppWindow), Hex(ex));
-                Assert.False(WindowKindStyle.IsModalOwned(WindowKind.PopUp), "PopUp is not owned");
+                    Assert.Equal(WindowKindStyle.For(WindowKind.Normal, r, m), WindowKindStyle.For(WindowKind.Floating, r, m), $"Floating = Normal (resizable={r} minimizable={m})");
             });
         });
 

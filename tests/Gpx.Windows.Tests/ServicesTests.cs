@@ -177,6 +177,8 @@ static unsafe class ServicesTests
             Assert.Equal("a\nb", P.ReadClipboardText());
             P.WriteClipboardText("plain");
             Assert.Equal(ClipboardItem.FromString("plain"), ip.ReadFromClipboard());
+            P.WriteClipboardText("hello π 😀");
+            Assert.Equal("hello π 😀", P.ReadClipboardText(), "non-ASCII and surrogate-pair text round-trips");
             ip.WriteToClipboard(new ClipboardItem());
             Assert.Null(ip.ReadFromClipboard(), "an empty item clears it");
             Assert.Equal(seq, User32.GetClipboardSequenceNumber(), "system clipboard untouched");

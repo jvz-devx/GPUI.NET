@@ -150,7 +150,7 @@ static class RendererFallbackTests
 
             t.Test("renderer/DXGI_SWAP_CHAIN_DESC matches dxgi.h on 64-bit: 72 bytes, OutputWindow at 48, Flags at 64", () =>
             {
-                if (IntPtr.Size != 8) { Console.WriteLine("   32-bit process: layout differs, not checked"); return; }
+                if (IntPtr.Size != 8) throw new TestSkippedException("32-bit process: the layout differs");
                 Assert.Equal(72, Marshal.SizeOf<DXGI_SWAP_CHAIN_DESC>());
                 Assert.Equal(48, (int)Marshal.OffsetOf<DXGI_SWAP_CHAIN_DESC>(nameof(DXGI_SWAP_CHAIN_DESC.OutputWindow)));
                 Assert.Equal(56, (int)Marshal.OffsetOf<DXGI_SWAP_CHAIN_DESC>(nameof(DXGI_SWAP_CHAIN_DESC.Windowed)));
@@ -169,6 +169,8 @@ static class RendererFallbackTests
                 Assert.Equal("Esc", WindowsKeyDisplay.Format("escape"));
                 Assert.Equal("Ctrl+-", WindowsKeyDisplay.Format("ctrl--"));
                 Assert.Equal("", WindowsKeyDisplay.Format(null));
+                foreach (var asWritten in new[] { "Ctrl+D", " ctrl-k then F4 " })
+                    Assert.Equal(asWritten, WindowsKeyDisplay.Format(asWritten), "unrecognized shortcut text is shown as written");
                 foreach (var s in new[] { "cmd-s", "ctrl-alt-shift-cmd-k", "alt-enter", "shift-tab" })
                 {
                     var text = WindowsKeyDisplay.Format(s);

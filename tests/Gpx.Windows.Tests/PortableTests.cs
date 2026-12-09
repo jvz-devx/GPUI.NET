@@ -70,11 +70,6 @@ static class PortableTests
                     Keystroke.Parse("secondary-s", secondaryIsPlatform).Modifiers);
             }
         });
-        t.Test("menu display/unrecognized shortcut text is shown as written", () =>
-        {
-            Assert.Equal("Ctrl+D", WindowsKeyDisplay.Format("Ctrl+D"));
-            Assert.Equal(" ctrl-k then F4 ", WindowsKeyDisplay.Format(" ctrl-k then F4 "));
-        });
         t.Test("keychar/ctrl suppresses, altgr types, platform suppresses", () =>
         {
             Assert.Equal("a", Win32InputMapping.KeyChar("a", Modifiers.None));

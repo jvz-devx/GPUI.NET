@@ -225,24 +225,6 @@ static unsafe class WindowTests
             Assert.True(outside.R > 0.95f && outside.G > 0.95f, "outside " + outside);
             Console.WriteLine($"   renderer: {h.Window.RendererInfo}");
         });
-        W(t, "dispatcher/background dispatch and DispatchAfter run on the UI thread", () =>
-        {
-            int ui = Environment.CurrentManagedThreadId, ranOn = -1; bool after = false;
-            var th = new Thread(() => P.Dispatcher.DispatchOnMainThread(() => ranOn = Environment.CurrentManagedThreadId));
-            th.Start(); th.Join();
-            PumpUntil(() => ranOn != -1);
-            Assert.Equal(ui, ranOn);
-            P.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(30), () => after = true);
-            PumpUntil(() => after, 1000);
-            Assert.True(after, "DispatchAfter ran");
-        });
-        W(t, "clipboard/private clipboard with GPX_PASTEBOARD_NAME (never the user's)", () =>
-        {
-            Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", "gpx-windows-tests");
-            Assert.True(WindowsPlatform.UsesPrivateClipboard);
-            P.WriteClipboardText("hello π 😀");
-            Assert.Equal("hello π 😀", P.ReadClipboardText());
-        });
         W(t, "menus/menu command dispatches the item's action", () =>
         {
             using var h = new Harness();

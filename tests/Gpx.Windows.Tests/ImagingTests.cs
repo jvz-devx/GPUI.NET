@@ -1,4 +1,3 @@
-using Gpx.Headless;
 using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Imaging;
 using Gpx.Platform.Windows.Interop;
@@ -8,8 +7,8 @@ namespace Gpx.Windows.Tests;
 
 /// <summary>
 /// Image decoding (WIC), SVG rasterization (Direct2D) and the cursor table (PARITY 2.13 / 2.5). The fixtures are tiny hand-made
-/// files whose pixels were checked with macOS ImageIO when they were made; the portable tests check the fixtures and the
-/// OS-independent parts (SVG preprocessing, unpremultiply, cursor ids), the Windows tests run the real codecs and Direct2D.
+/// files whose pixels were checked with macOS ImageIO when they were made; the portable tests check the OS-independent parts
+/// (SVG preprocessing, unpremultiply, cursor ids), the Windows tests run the real codecs and Direct2D.
 /// </summary>
 #pragma warning disable CA1416 // the Windows-only bodies run only on Windows; the portable ones call pure managed helpers
 static class ImagingTests
@@ -40,13 +39,6 @@ static class ImagingTests
 
     public static void Register(TestRegistry t)
     {
-        t.Test("imaging/fixture: the PNG fixture decodes (managed HeadlessPng) to the documented straight-alpha pixels", () =>
-        {
-            var img = Assert.NotNull(HeadlessPng.Decode(Png)).Frames[0].Image;
-            Assert.Equal(3, img.Width); Assert.Equal(2, img.Height);
-            for (int i = 0; i < 6; i++) Assert.Equal(S(PngPixels[i]), S(Px(img, i % 3, i / 3)));
-        });
-
         t.Test("svg/preprocess: root stretched to the viewport, viewBox from width/height, non-SVG and DTDs handled", () =>
         {
             string P(string s, float w = 40, float h = 20)

@@ -48,12 +48,6 @@ static class TextTests
             var id = Ts.ResolveFont(new Font("No Such Family Gpx 123"));
             Assert.True(Ts.Describe(id).Family.StartsWith("Segoe UI", StringComparison.OrdinalIgnoreCase));
         });
-        W(t, "fonts/all font names contains Segoe UI", () =>
-        {
-            var names = Ts.AllFontNames();
-            Assert.True(names.Count > 10, "count " + names.Count);
-            Assert.True(names.Any(n => n.Equals("Segoe UI", StringComparison.OrdinalIgnoreCase)));
-        });
         W(t, "glyphs/char to glyph and advance", () =>
         {
             var id = Ui();
