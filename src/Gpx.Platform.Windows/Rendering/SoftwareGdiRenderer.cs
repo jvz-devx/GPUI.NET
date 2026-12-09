@@ -45,8 +45,7 @@ internal sealed unsafe class SoftwareGdiRenderer : IRenderer
         if (img is null || _hwnd == 0) return;
         int n = img.Width * img.Height * 4;
         if (_bgra.Length != n) _bgra = new byte[n];
-        var src = img.Pixels;
-        for (int i = 0; i < n; i += 4) { _bgra[i] = src[i + 2]; _bgra[i + 1] = src[i + 1]; _bgra[i + 2] = src[i]; _bgra[i + 3] = 255; }
+        BgrxPacker.Pack(img.Pixels.AsSpan(0, n), _bgra);
         var bmi = new BITMAPINFOHEADER { biSize = (uint)sizeof(BITMAPINFOHEADER), biWidth = img.Width, biHeight = -img.Height, biPlanes = 1, biBitCount = 32, biCompression = Gdi32.BI_RGB };
         nint dc = Gdi32.GetDC(_hwnd);
         if (dc == 0) return;

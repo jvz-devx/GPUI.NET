@@ -165,7 +165,7 @@ public sealed unsafe partial class WindowsWindow
             uint scan = (uint)((lParam >> 16) & 0xFF);
             // flags 0x4: do not change the keyboard state (dead keys stay pending for TranslateMessage) — Windows 10 1607+
             int n = User32.ToUnicode((uint)vk, scan, state, buf, 8, 0x4);
-            if (n > 0) typed = new string(buf, 0, n);
+            if (n > 0) typed = n == 1 ? Win32InputMapping.CharString(buf[0]) : new string(buf, 0, n);
         }
         bool held = (lParam & (1 << 30)) != 0;
         KeyDownCount++;
@@ -181,7 +181,7 @@ public sealed unsafe partial class WindowsWindow
         if (char.IsHighSurrogate(c)) { _highSurrogate = c; return true; }
         string text;
         if (char.IsLowSurrogate(c) && _highSurrogate != '\0') { text = new string([_highSurrogate, c]); _highSurrogate = '\0'; }
-        else text = c.ToString();
+        else text = Win32InputMapping.CharString(c);
         if (text.Length == 1 && char.IsControl(text[0])) return true;       // enter/tab/backspace/escape arrive as keystrokes
         var m = CurrentModifiers();
         if (m.Control && !m.Alt) return true;

@@ -77,3 +77,14 @@ portable/window-kind/style: each kind maps to the upstream style, extended style
 portable/keyname/unmapped recording keys round-trip
 portable/keyname/secondary never combines with explicit control or platform
 portable/switch-back/throwing software fallback closes once without switch-back
+portable/presenter/packing/the scalar and 128-bit paths write B,G,R,255 byte for byte for every tail length and buffer offset
+portable/presenter/packing/source alpha never reaches the output and every colour byte keeps its value
+portable/presenter/packing/mismatched and partial-pixel lengths are rejected before any byte is written
+portable/keytables/key names equal the per-call rules for every virtual key and every unshifted character
+portable/keytables/ASCII key names, function keys and typed ASCII characters are shared strings: a key press allocates none
+portable/dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one wake-up per burst
+portable/dispatcher/turn/pending counts work that has not started: the rest of the turn plus work submitted meanwhile
+portable/dispatcher/turn/a drain inside a running item finishes the outer turn first, then newer work, each item once
+portable/dispatcher/turn/shutdown from a running item drops the rest of the turn and later submissions, and releases them
+portable/dispatcher/turn/shutdown from another thread stops the turn before its next item
+portable/dispatcher/turn/producers on four threads racing the draining thread lose nothing and keep their own order
