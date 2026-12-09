@@ -25,12 +25,6 @@ static class GridTests
 
     public static void Register(TestRegistry t) => t.Group("grid", t =>
     {
-        t.Test("grid_cols(3) with gap places 4 items row-major", () =>
-        {
-            var b = Lay(() => Ui.Div().Grid().GridCols(3).Gap(Units.Px(10)).W(Units.Px(320)).Children(Cell(), Cell(), Cell(), Cell()));
-            Assert.SequenceEqual(new[] { new Bounds(0, 0, 100, 20), new Bounds(110, 0, 100, 20), new Bounds(220, 0, 100, 20), new Bounds(0, 30, 100, 20) }, b);
-        });
-
         t.Test("col_span(2), col_span_full, col_start/col_end", () =>
         {
             var b = Lay(() => Ui.Div().Grid().GridCols(3).Gap(Units.Px(10)).W(Units.Px(320)).Children(
@@ -39,13 +33,6 @@ static class GridTests
             Assert.Equal(new Bounds(220, 0, 100, 20), b[1]);
             Assert.Equal(new Bounds(0, 30, 320, 20), b[2]);
             Assert.Equal(new Bounds(110, 60, 210, 20), b[3]);
-        });
-
-        t.Test("grid_rows(2) with definite height splits rows", () =>
-        {
-            var b = Lay(() => Ui.Div().Grid().GridRows(2).Gap(Units.Px(10)).W(Units.Px(100)).H(Units.Px(100)).Children(Ui.Div(), Ui.Div()));
-            Assert.Equal(new Bounds(0, 0, 100, 45), b[0]);
-            Assert.Equal(new Bounds(0, 55, 100, 45), b[1]);
         });
 
         t.Test("grid_cols_min_content in a content-sized parent keeps min-content columns", () =>

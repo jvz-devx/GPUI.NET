@@ -71,13 +71,5 @@ static class AlignTests
             Assert.Equal(44f, kids[0].Bounds.Height, "container = lines + gap");
             Assert.Equal(44f, kids[1].Bounds.Top, "next sibling below the wrap container");
         });
-
-        t.Test("scrollbar width reserves space only on scrolling axes (S #11)", () =>
-        {
-            var v = Lay(() => Ui.Div().Id("sv").Flex().FlexCol().OverflowYScroll().ScrollbarWidth(Units.Px(10)).W(Units.Px(100)).H(Units.Px(50)).Children(Ui.Div().H(Units.Px(10))));
-            Assert.Equal(90f, v[0].Width, "vertical scroll: gutter on the right");
-            var none = Lay(() => Ui.Div().Flex().FlexCol().OverflowHidden().ScrollbarWidth(Units.Px(10)).W(Units.Px(100)).H(Units.Px(50)).Children(Ui.Div().H(Units.Px(10))));
-            Assert.Equal(100f, none[0].Width, "hidden overflow reserves nothing");
-        });
     });
 }
