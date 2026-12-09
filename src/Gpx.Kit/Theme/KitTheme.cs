@@ -171,6 +171,9 @@ public static class KitThemeExtensions
         public KitTheme? Cached;
         public Func<KitTheme, KitTheme>? Override;
         public KitTheme? Explicit;
+        // The override applied to Explicit. Components key their per-theme style caches on the theme instance, so the
+        // explicit path must return one instance per theme like the derived path does.
+        public KitTheme? ExplicitCached;
     }
 
     /// <summary>
@@ -180,7 +183,7 @@ public static class KitThemeExtensions
     public static KitTheme KitTheme(this App cx)
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
-        if (st.Explicit is { } ex) return st.Override is { } o0 ? o0(ex) : ex;
+        if (st.Explicit is { } ex) return st.Override is { } o0 ? st.ExplicitCached ??= o0(ex) : ex;
         var src = cx.Theme();
         if (st.Cached is null || !ReferenceEquals(st.Source, src))
         {
@@ -201,6 +204,7 @@ public static class KitThemeExtensions
         var st = cx.GlobalOrDefault(() => new KitThemeState());
         st.Override = customize;
         st.Cached = null;
+        st.ExplicitCached = null;
         cx.Refresh();
     }
 
@@ -210,6 +214,7 @@ public static class KitThemeExtensions
         var st = cx.GlobalOrDefault(() => new KitThemeState());
         st.Explicit = theme;
         st.Cached = null;
+        st.ExplicitCached = null;
         cx.Refresh();
     }
 
@@ -218,6 +223,7 @@ public static class KitThemeExtensions
     {
         var st = cx.GlobalOrDefault(() => new KitThemeState());
         st.Cached = null;
+        st.ExplicitCached = null;
         cx.SetTheme(appearance == ThemeAppearance.Dark ? Theme.Dark : Theme.Light);
     }
 }
