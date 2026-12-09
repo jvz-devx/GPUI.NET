@@ -246,7 +246,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     {
         var children = frame.LayoutChildren;
         // Two or more children, so the dispatch node keeps its shape (PaintChildren).
-        if (children.Count < 2 || t_clipDepth == 0 || !CullOffscreenChildren || window.CollectInputNodes || window.InspectingInteractionLayout)
+        if (children.Count < 2 || t_clipDepth == 0 || !CullOffscreenChildren || window.CollectInputNodes || window.InspectorActive)
         {
             foreach (var child in children) child.Prepaint(window, cx);
             return;

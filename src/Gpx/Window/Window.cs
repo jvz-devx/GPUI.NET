@@ -74,18 +74,19 @@ public sealed partial class Window
         _appearance = platformWindow.Appearance;
         platformWindow.OnRequestFrame = OnPlatformRequestFrame;
         platformWindow.OnInput = DispatchInputThrottled;
-        platformWindow.OnActiveStatusChange = OnPlatformActivationChanged;
-        platformWindow.OnMoved = OnPlatformMoved;
-        platformWindow.OnResize = OnPlatformResize;
+        platformWindow.OnActiveStatusChange = active => OnPlatformEvent(() => ApplyPlatformActivation(active));
+        platformWindow.OnMoved = () => OnPlatformEvent(ApplyPlatformMove);
+        platformWindow.OnResize = (size, scale) => OnPlatformEvent(() => ApplyPlatformResize(size, scale));
         platformWindow.OnShouldClose = () => core.Batch(() => _shouldClose?.Invoke(this, core.Root) ?? true);
         platformWindow.OnClose = () => core.Batch(() => CloseInternal(fromPlatform: true));
     }
 
-    void OnPlatformActivationChanged(bool active)
+    // Activation, move and resize: run now in a batch, or after the update that is running (platform events are rare).
+    void OnPlatformEvent(Action apply)
     {
         if (IsClosed) return;
-        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformActivation(active));
-        else _core.Batch(() => ApplyPlatformActivation(active));
+        if (_core.UpdateDepth != 0) _core.Defer(_ => apply());
+        else _core.Batch(apply);
     }
 
     void ApplyPlatformActivation(bool active)
@@ -105,23 +106,9 @@ public sealed partial class Window
         errors.ThrowPrimary();
     }
 
-    void OnPlatformMoved()
-    {
-        if (IsClosed) return;
-        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformMove());
-        else _core.Batch(ApplyPlatformMove);
-    }
-
     void ApplyPlatformMove()
     {
         if (!IsClosed) RunObservers(_boundsObservers);
-    }
-
-    void OnPlatformResize(Size size, float scale)
-    {
-        if (IsClosed) return;
-        if (_core.UpdateDepth != 0) _core.Defer(_ => ApplyPlatformResize(size, scale));
-        else _core.Batch(() => ApplyPlatformResize(size, scale));
     }
 
     void ApplyPlatformResize(Size size, float scale)

@@ -113,7 +113,7 @@ public sealed partial class Window
 {
     IWindowInspector? _inspector;
     List<int>? _paintFirst, _paintCount;
-    bool InspectorActive => _inspector is not null || Diagnostics.Enabled;
+    internal bool InspectorActive => _inspector is not null || Diagnostics.Enabled;
     internal void DiagnosticsEnabledChanged() { if (InspectorActive) _reasons ??= new(); else { _reasons = null; _nodes = null; } }
     List<InvalidationReason>? _reasons;
     List<InspectorNode>? _nodes;
@@ -162,8 +162,6 @@ public sealed partial class Window
     }
 
     // ---- per-frame capture ----
-    bool CapturingNodes => _nodes is not null;
-
     long _t0, _tLayout, _hits0, _miss0;
     long _tDraw;
     void InspectorBeginFrame()

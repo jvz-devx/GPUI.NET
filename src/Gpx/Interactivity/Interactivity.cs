@@ -595,7 +595,7 @@ public sealed partial class Interactivity
                 return;
             }
             _owner.InteractionInput.Invalidate();
-            if (_owner.ActiveStyle?.AffectsLayout == true || _owner.GroupActiveStyle?.Style.AffectsLayout == true || w.InspectingInteractionLayout)
+            if (_owner.ActiveStyle?.AffectsLayout == true || _owner.GroupActiveStyle?.Style.AffectsLayout == true || w.InspectorActive)
                 w.RefreshInteractionLayout();
             else w.RefreshTrackedPaint();
         }

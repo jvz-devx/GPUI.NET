@@ -136,13 +136,16 @@ public sealed partial class Window
     public Subscription ObserveWindowVisibility(Action<WindowVisibility, Window, App> f)
     {
         _core.CheckThread("Window.ObserveWindowVisibility");
+        return AddPlatformObs(ref _visibilityWired, () => PlatformWindow.OnVisibilityChange = OnPlatformVisibilityChanged,
+            _visibilityObservers, (w, app) => f(w.Visibility, w, app));
+    }
+
+    // Wires the platform callback on the first observer, then adds this one.
+    Subscription AddPlatformObs(ref bool wired, Action wire, List<SubEntry> list, Action<Window, App> f)
+    {
         if (IsClosed) return _core.InactiveSubscription;
-        if (!_visibilityWired)
-        {
-            _visibilityWired = true;
-            PlatformWindow.OnVisibilityChange = OnPlatformVisibilityChanged;
-        }
-        return AddObs(_visibilityObservers, (w, app) => f(w.Visibility, w, app));
+        if (!wired) { wired = true; wire(); }
+        return AddObs(list, f);
     }
 
     void OnPlatformVisibilityChanged(WindowVisibility visibility)
@@ -186,13 +189,8 @@ public sealed partial class Window
     public Subscription ObserveSystemWindowTabActions(Action<SystemWindowTabAction, Window, App> f)
     {
         _core.CheckThread("Window.ObserveSystemWindowTabActions");
-        if (IsClosed) return _core.InactiveSubscription;
-        if (!_tabActionWired)
-        {
-            _tabActionWired = true;
-            PlatformWindow.OnSystemWindowTabAction = OnPlatformSystemWindowTabAction;
-        }
-        return AddObs(_tabActionObservers, (w, app) => f(w._lastTabAction, w, app));
+        return AddPlatformObs(ref _tabActionWired, () => PlatformWindow.OnSystemWindowTabAction = OnPlatformSystemWindowTabAction,
+            _tabActionObservers, (w, app) => f(w._lastTabAction, w, app));
     }
 
     void OnPlatformSystemWindowTabAction(SystemWindowTabAction action)
