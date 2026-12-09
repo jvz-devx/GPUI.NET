@@ -19,19 +19,49 @@ public static class KitState
     internal static void PushScope(KitFocusScopeState s) => (t_scopes ??= []).Add(s);
     internal static void PopScope() => t_scopes!.RemoveAt(t_scopes.Count - 1);
 
+    static readonly ElementId s_root = "gpx-kit";
+
     /// <summary>The state key for id in the current view/overlay scope.</summary>
     public static GlobalElementId Key(Window window, ElementId id)
     {
-        var parts = new List<ElementId>(6) { "gpx-kit" };
-        if (window.CurrentView is { } v) parts.Add(new ElementId("view", (long)v.Value));
-        if (t_prefix is { Count: > 0 } p) parts.AddRange(p);
-        parts.Add(id);
-        return new GlobalElementId(parts.ToArray());
+        // Every Kit control builds at least one key per frame, so the path goes straight into one exact-size array.
+        var prefix = t_prefix;
+        int prefixCount = prefix?.Count ?? 0;
+        var view = window.CurrentView;
+        var parts = new ElementId[(view is null ? 2 : 3) + prefixCount];
+        int n = 0;
+        parts[n++] = s_root;
+        if (view is { } v) parts[n++] = new ElementId("view", (long)v.Value);
+        for (int i = 0; i < prefixCount; i++) parts[n++] = prefix![i];
+        parts[n] = id;
+        return new GlobalElementId(parts);
+    }
+
+    // Get and Claim run once or more per control per frame. The public Window.WithElementState takes no argument, so a
+    // lambda that captures create would cost a closure and a delegate each time; one delegate per state type reads the
+    // pending create from a thread-static instead.
+    static class Slot<S> where S : class
+    {
+        [ThreadStatic] static Func<S>? t_create;
+
+        static readonly Func<S?, Window, (S, S)> s_resolve = static (s, _) =>
+        {
+            s ??= t_create!();
+            return (s, s);
+        };
+
+        public static S Resolve(Window window, GlobalElementId key, Func<S> create)
+        {
+            t_create = create;
+            var state = window.WithElementState(key, s_resolve);
+            t_create = null;
+            return state;
+        }
     }
 
     /// <summary>Returns the retained state of type S for id, creating it with create on first use.</summary>
     public static S Get<S>(Window window, ElementId id, Func<S> create) where S : class
-        => window.WithElementState<S, S>(Key(window, id), (s, _) => { s ??= create(); return (s, s); });
+        => Slot<S>.Resolve(window, Key(window, id), create);
 
     /// <summary>
     /// Like <see cref="Get{S}"/>, but throws when two Kit controls of the same view claim the same id in one frame (their
@@ -46,7 +76,7 @@ public static class KitState
             throw new InvalidOperationException(
                 $"Two Kit controls in the same view use the id '{id}' ({what}). Kit keeps focus and press state per id, so they would share it. " +
                 $"Fix: give one of them a unique id, e.g. Kit.Button(\"Save\").Id(\"save-draft\").");
-        return window.WithElementState<S, S>(key, (s, _) => { s ??= create(); return (s, s); });
+        return Slot<S>.Resolve(window, key, create);
     }
 
     sealed class FocusHolder { public FocusHandle? Handle; }
@@ -57,7 +87,7 @@ public static class KitState
     /// </summary>
     public static FocusHandle FocusHandle(Window window, App cx, ElementId id, string what = "focusable")
     {
-        var h = Claim(window, id, () => new FocusHolder(), what);
+        var h = Claim(window, id, static () => new FocusHolder(), what);
         h.Handle ??= cx.FocusHandle();
         RegisterFocusable(h.Handle);
         return h.Handle;
