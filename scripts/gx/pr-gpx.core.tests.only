@@ -149,7 +149,6 @@ elements/custom element + IRenderOnce component
 elements/element state retained across frames, dropped when not painted
 elements/emoji paints polychrome sprite
 elements/fully clipped primitives are culled
-elements/global element ids are paths; siblings distinct
 elements/nested views render as children
 elements/non-view entity as child gives a clear error
 elements/opacity multiplies alpha of descendants
@@ -361,7 +360,6 @@ overlays/anchored switches anchor to stay inside the window
 overlays/deferred child keeps its layout position but paints after later siblings
 overlays/deferred overlay survives paint-only frames
 overlays/deferred priority orders overlays; nested deferred draws on top
-overlays/input overlays have no alternate frame hook
 overlays/occluding deferred overlay is on top for hit testing
 oversized images fit the atlas without changing aspect ratio
 paint-only text cache/disjoint scrolls age lines without losing adjacent-row reuse

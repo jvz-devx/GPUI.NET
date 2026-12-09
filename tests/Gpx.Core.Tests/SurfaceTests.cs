@@ -143,7 +143,6 @@ static class SurfaceTests
         {
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             var src = SurfaceSource.Create(cx.App);
-            cx.Platform.OpenWindows.ToList().ForEach(_ => { });
             var h = cx.OpenWindow((w, app) => { cx.PlatformWindow(w).SupportsSurfaces = false; return app.New(() => new FnView((v, ww, c) => Ui.Surface(src).Size(10))); });
             var f = src.TryBeginFrame()!; FillFrame(f, 9, 9, 9); f.Submit();
             cx.RunUntilParked();

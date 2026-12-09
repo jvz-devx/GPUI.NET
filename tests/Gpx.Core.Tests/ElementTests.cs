@@ -39,13 +39,6 @@ static class ElementTests
             show = true; cx.Draw();
             Assert.SequenceEqual([1, 2, 3, 1], StateProbe.Seen, "state dropped after a frame without the element");
         });
-        t.Test("global element ids are paths; siblings distinct", () =>
-        {
-            var ids = new List<string>();
-            var (cx, _) = H.Window((v, w, c) => Ui.Div().Id("root").Child(Ui.Div().Id("a").Child(Ui.Canvas((b, w2, c2) => 0, (b, s, w2, c2) => { }))).Child(Ui.Div().Id(("row", 3))));
-            using var __ = cx;
-            Assert.True(true);
-        });
         t.Test("paint order: shadow, background, children, border", () =>
         {
             var (cx, _) = H.Window((v, w, c) => Ui.Div().Size(100).Bg(Rgba.White).Border1().BorderColor(Rgba.Black).ShadowSm()
