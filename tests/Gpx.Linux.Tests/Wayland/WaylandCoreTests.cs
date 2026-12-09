@@ -1,6 +1,8 @@
 // Portable + Linux socketpair tests for the WL1 native Wayland core protocol engine.
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 using Gpx.Linux.Tests.Wayland;
 using Gpx.Platform.Linux.Interop;
 using Gpx.Platform.Linux.Wayland.Core;
@@ -74,6 +76,23 @@ static unsafe class WaylandCoreTests
                 ValidateMessages(entry.Name, "request", iface->Methods, iface->MethodCount, validPointers);
                 ValidateMessages(entry.Name, "event", iface->Events, iface->EventCount, validPointers);
             }
+
+            // Fingerprint of every descriptor in All order: name and version, then each request (>) and event (<) with its
+            // signature and type slots as indexes into All (-1 for none). Change it only with an intended protocol table change.
+            var index = new Dictionary<nint, int>();
+            for (int i = 0; i < all.Length; i++) index.Add(all[i].Pointer, i);
+            var canon = new StringBuilder();
+            foreach (var entry in all)
+            {
+                WlInterface* iface = entry.Interface;
+                canon.Append(CultureInfo.InvariantCulture, $"{entry.Name} {iface->Version}\n");
+                AppendMessages(canon, '>', iface->Methods, iface->MethodCount, index);
+                AppendMessages(canon, '<', iface->Events, iface->EventCount, index);
+            }
+            Assert.Equal(44, all.Length, "interface count");
+            ulong fingerprint = 0xcbf29ce484222325;
+            foreach (char c in canon.ToString()) fingerprint = (fingerprint ^ c) * 0x100000001b3;
+            Assert.True(fingerprint == 0xdcaa28ccbc792114, $"interface table fingerprint 0x{fingerprint:x16}, expected 0xdcaa28ccbc792114");
         });
 
         t.Test("interfaces/opcodes and signatures for core, xdg, seat, pointer, keyboard and text-input", () =>
@@ -506,6 +525,21 @@ static unsafe class WaylandCoreTests
                 if (typePtr != 0)
                     Assert.True(validPointers.Contains(typePtr), $"{ifaceName}.{msgName} types[{a}] points to unregistered WlInterface");
             }
+        }
+    }
+
+    static void AppendMessages(StringBuilder canon, char kind, WlMessage* messages, int count, Dictionary<nint, int> index)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            string sig = Utf8Z.Read(messages[i].Signature)!;
+            canon.Append(kind).Append(' ').Append(Utf8Z.Read(messages[i].Name)).Append(' ').Append(sig);
+            for (int a = 0, n = WaylandInterfaces.CountSignatureArgs(sig); a < n; a++)
+            {
+                nint type = (nint)messages[i].Types[a];
+                canon.Append(CultureInfo.InvariantCulture, $" {(type == 0 ? -1 : index[type])}");
+            }
+            canon.Append('\n');
         }
     }
 

@@ -22,116 +22,69 @@ internal static unsafe class WaylandInterfaces
         }
     }
 
+    // Every descriptor is allocated here, before the static constructor fills them in, so any message can point at any
+    // interface. Each Init call in the constructor registers its interface in All, in call order.
+
     // Core Wayland (wayland.xml)
-    public static readonly WlInterface* WlDisplay;
-    public static readonly WlInterface* WlRegistry;
-    public static readonly WlInterface* WlCallback;
-    public static readonly WlInterface* WlCompositor;
-    public static readonly WlInterface* WlShmPool;
-    public static readonly WlInterface* WlShm;
-    public static readonly WlInterface* WlBuffer;
-    public static readonly WlInterface* WlSurface;
-    public static readonly WlInterface* WlRegion;
-    public static readonly WlInterface* WlSeat;
-    public static readonly WlInterface* WlPointer;
-    public static readonly WlInterface* WlKeyboard;
-    public static readonly WlInterface* WlTouch;
-    public static readonly WlInterface* WlOutput;
-    public static readonly WlInterface* WlDataDeviceManager;
-    public static readonly WlInterface* WlDataDevice;
-    public static readonly WlInterface* WlDataSource;
-    public static readonly WlInterface* WlDataOffer;
+    public static readonly WlInterface* WlDisplay = AllocInterface();
+    public static readonly WlInterface* WlRegistry = AllocInterface();
+    public static readonly WlInterface* WlCallback = AllocInterface();
+    public static readonly WlInterface* WlCompositor = AllocInterface();
+    public static readonly WlInterface* WlShmPool = AllocInterface();
+    public static readonly WlInterface* WlShm = AllocInterface();
+    public static readonly WlInterface* WlBuffer = AllocInterface();
+    public static readonly WlInterface* WlSurface = AllocInterface();
+    public static readonly WlInterface* WlRegion = AllocInterface();
+    public static readonly WlInterface* WlSeat = AllocInterface();
+    public static readonly WlInterface* WlPointer = AllocInterface();
+    public static readonly WlInterface* WlKeyboard = AllocInterface();
+    public static readonly WlInterface* WlTouch = AllocInterface();
+    public static readonly WlInterface* WlOutput = AllocInterface();
+    public static readonly WlInterface* WlDataDeviceManager = AllocInterface();
+    public static readonly WlInterface* WlDataDevice = AllocInterface();
+    public static readonly WlInterface* WlDataSource = AllocInterface();
+    public static readonly WlInterface* WlDataOffer = AllocInterface();
 
     // XDG Shell & Dialogs
-    public static readonly WlInterface* XdgWmBase;
-    public static readonly WlInterface* XdgPositioner;
-    public static readonly WlInterface* XdgSurface;
-    public static readonly WlInterface* XdgToplevel;
-    public static readonly WlInterface* XdgPopup;
-    public static readonly WlInterface* XdgWmDialogV1;
-    public static readonly WlInterface* XdgDialogV1;
+    public static readonly WlInterface* XdgWmBase = AllocInterface();
+    public static readonly WlInterface* XdgPositioner = AllocInterface();
+    public static readonly WlInterface* XdgSurface = AllocInterface();
+    public static readonly WlInterface* XdgToplevel = AllocInterface();
+    public static readonly WlInterface* XdgPopup = AllocInterface();
+    public static readonly WlInterface* XdgWmDialogV1 = AllocInterface();
+    public static readonly WlInterface* XdgDialogV1 = AllocInterface();
 
     // Extensions
-    public static readonly WlInterface* WpFractionalScaleManagerV1;
-    public static readonly WlInterface* WpFractionalScaleV1;
-    public static readonly WlInterface* WpViewporter;
-    public static readonly WlInterface* WpViewport;
-    public static readonly WlInterface* ZwpTabletToolV2;
-    public static readonly WlInterface* WpCursorShapeManagerV1;
-    public static readonly WlInterface* WpCursorShapeDeviceV1;
-    public static readonly WlInterface* ZxdgDecorationManagerV1;
-    public static readonly WlInterface* ZxdgToplevelDecorationV1;
-    public static readonly WlInterface* XdgActivationV1;
-    public static readonly WlInterface* XdgActivationTokenV1;
-    public static readonly WlInterface* ZxdgOutputManagerV1;
-    public static readonly WlInterface* ZxdgOutputV1;
-    public static readonly WlInterface* ZwpPrimarySelectionDeviceManagerV1;
-    public static readonly WlInterface* ZwpPrimarySelectionDeviceV1;
-    public static readonly WlInterface* ZwpPrimarySelectionSourceV1;
-    public static readonly WlInterface* ZwpPrimarySelectionOfferV1;
-    public static readonly WlInterface* ZwpTextInputManagerV3;
-    public static readonly WlInterface* ZwpTextInputV3;
+    public static readonly WlInterface* WpFractionalScaleManagerV1 = AllocInterface();
+    public static readonly WlInterface* WpFractionalScaleV1 = AllocInterface();
+    public static readonly WlInterface* WpViewporter = AllocInterface();
+    public static readonly WlInterface* WpViewport = AllocInterface();
+    public static readonly WlInterface* ZwpTabletToolV2 = AllocInterface();
+    public static readonly WlInterface* WpCursorShapeManagerV1 = AllocInterface();
+    public static readonly WlInterface* WpCursorShapeDeviceV1 = AllocInterface();
+    public static readonly WlInterface* ZxdgDecorationManagerV1 = AllocInterface();
+    public static readonly WlInterface* ZxdgToplevelDecorationV1 = AllocInterface();
+    public static readonly WlInterface* XdgActivationV1 = AllocInterface();
+    public static readonly WlInterface* XdgActivationTokenV1 = AllocInterface();
+    public static readonly WlInterface* ZxdgOutputManagerV1 = AllocInterface();
+    public static readonly WlInterface* ZxdgOutputV1 = AllocInterface();
+    public static readonly WlInterface* ZwpPrimarySelectionDeviceManagerV1 = AllocInterface();
+    public static readonly WlInterface* ZwpPrimarySelectionDeviceV1 = AllocInterface();
+    public static readonly WlInterface* ZwpPrimarySelectionSourceV1 = AllocInterface();
+    public static readonly WlInterface* ZwpPrimarySelectionOfferV1 = AllocInterface();
+    public static readonly WlInterface* ZwpTextInputManagerV3 = AllocInterface();
+    public static readonly WlInterface* ZwpTextInputV3 = AllocInterface();
 
-    static readonly InterfaceEntry[] s_all;
-    static readonly Dictionary<string, nint> s_byName;
+    static readonly List<InterfaceEntry> s_all = new(64);
+    static readonly Dictionary<string, nint> s_byName = new(64, StringComparer.Ordinal);
 
-    public static ReadOnlySpan<InterfaceEntry> All => s_all;
+    public static ReadOnlySpan<InterfaceEntry> All => CollectionsMarshal.AsSpan(s_all);
 
     public static WlInterface* FindByName(string name) =>
         s_byName.TryGetValue(name, out var ptr) ? (WlInterface*)ptr : null;
 
     static WaylandInterfaces()
     {
-        // Phase 1: allocate all WlInterface structs first so cross-references are valid pointers.
-        WlDisplay = AllocInterface();
-        WlRegistry = AllocInterface();
-        WlCallback = AllocInterface();
-        WlCompositor = AllocInterface();
-        WlShmPool = AllocInterface();
-        WlShm = AllocInterface();
-        WlBuffer = AllocInterface();
-        WlSurface = AllocInterface();
-        WlRegion = AllocInterface();
-        WlSeat = AllocInterface();
-        WlPointer = AllocInterface();
-        WlKeyboard = AllocInterface();
-        WlTouch = AllocInterface();
-        WlOutput = AllocInterface();
-        WlDataDeviceManager = AllocInterface();
-        WlDataDevice = AllocInterface();
-        WlDataSource = AllocInterface();
-        WlDataOffer = AllocInterface();
-
-        XdgWmBase = AllocInterface();
-        XdgPositioner = AllocInterface();
-        XdgSurface = AllocInterface();
-        XdgToplevel = AllocInterface();
-        XdgPopup = AllocInterface();
-        XdgWmDialogV1 = AllocInterface();
-        XdgDialogV1 = AllocInterface();
-
-        WpFractionalScaleManagerV1 = AllocInterface();
-        WpFractionalScaleV1 = AllocInterface();
-        WpViewporter = AllocInterface();
-        WpViewport = AllocInterface();
-        ZwpTabletToolV2 = AllocInterface();
-        WpCursorShapeManagerV1 = AllocInterface();
-        WpCursorShapeDeviceV1 = AllocInterface();
-        ZxdgDecorationManagerV1 = AllocInterface();
-        ZxdgToplevelDecorationV1 = AllocInterface();
-        XdgActivationV1 = AllocInterface();
-        XdgActivationTokenV1 = AllocInterface();
-        ZxdgOutputManagerV1 = AllocInterface();
-        ZxdgOutputV1 = AllocInterface();
-        ZwpPrimarySelectionDeviceManagerV1 = AllocInterface();
-        ZwpPrimarySelectionDeviceV1 = AllocInterface();
-        ZwpPrimarySelectionSourceV1 = AllocInterface();
-        ZwpPrimarySelectionOfferV1 = AllocInterface();
-        ZwpTextInputManagerV3 = AllocInterface();
-        ZwpTextInputV3 = AllocInterface();
-
-        // Phase 2: populate exact official Wayland XML definitions.
-
         // ---- Core Wayland (wayland.xml) ----
         Init(WlDisplay, "wl_display", 1,
             [
@@ -599,60 +552,8 @@ internal static unsafe class WaylandInterfaces
                 Msg("delete_surrounding_text", "uu", [0, 0]),
                 Msg("done", "u", [0]),
             ]);
-
-        s_all =
-        [
-            Entry("wl_display", WlDisplay),
-            Entry("wl_registry", WlRegistry),
-            Entry("wl_callback", WlCallback),
-            Entry("wl_compositor", WlCompositor),
-            Entry("wl_shm_pool", WlShmPool),
-            Entry("wl_shm", WlShm),
-            Entry("wl_buffer", WlBuffer),
-            Entry("wl_surface", WlSurface),
-            Entry("wl_region", WlRegion),
-            Entry("wl_seat", WlSeat),
-            Entry("wl_pointer", WlPointer),
-            Entry("wl_keyboard", WlKeyboard),
-            Entry("wl_touch", WlTouch),
-            Entry("wl_output", WlOutput),
-            Entry("wl_data_device_manager", WlDataDeviceManager),
-            Entry("wl_data_device", WlDataDevice),
-            Entry("wl_data_source", WlDataSource),
-            Entry("wl_data_offer", WlDataOffer),
-            Entry("xdg_wm_base", XdgWmBase),
-            Entry("xdg_positioner", XdgPositioner),
-            Entry("xdg_surface", XdgSurface),
-            Entry("xdg_toplevel", XdgToplevel),
-            Entry("xdg_popup", XdgPopup),
-            Entry("xdg_wm_dialog_v1", XdgWmDialogV1),
-            Entry("xdg_dialog_v1", XdgDialogV1),
-            Entry("wp_fractional_scale_manager_v1", WpFractionalScaleManagerV1),
-            Entry("wp_fractional_scale_v1", WpFractionalScaleV1),
-            Entry("wp_viewporter", WpViewporter),
-            Entry("wp_viewport", WpViewport),
-            Entry("zwp_tablet_tool_v2", ZwpTabletToolV2),
-            Entry("wp_cursor_shape_manager_v1", WpCursorShapeManagerV1),
-            Entry("wp_cursor_shape_device_v1", WpCursorShapeDeviceV1),
-            Entry("zxdg_decoration_manager_v1", ZxdgDecorationManagerV1),
-            Entry("zxdg_toplevel_decoration_v1", ZxdgToplevelDecorationV1),
-            Entry("xdg_activation_v1", XdgActivationV1),
-            Entry("xdg_activation_token_v1", XdgActivationTokenV1),
-            Entry("zxdg_output_manager_v1", ZxdgOutputManagerV1),
-            Entry("zxdg_output_v1", ZxdgOutputV1),
-            Entry("zwp_primary_selection_device_manager_v1", ZwpPrimarySelectionDeviceManagerV1),
-            Entry("zwp_primary_selection_device_v1", ZwpPrimarySelectionDeviceV1),
-            Entry("zwp_primary_selection_source_v1", ZwpPrimarySelectionSourceV1),
-            Entry("zwp_primary_selection_offer_v1", ZwpPrimarySelectionOfferV1),
-            Entry("zwp_text_input_manager_v3", ZwpTextInputManagerV3),
-            Entry("zwp_text_input_v3", ZwpTextInputV3),
-        ];
-
-        s_byName = new Dictionary<string, nint>(s_all.Length, StringComparer.Ordinal);
-        foreach (var e in s_all) s_byName.Add(e.Name, e.Pointer);
     }
 
-    static InterfaceEntry Entry(string name, WlInterface* iface) => new(name, (nint)iface);
     static nint P(WlInterface* iface) => (nint)iface;
 
     readonly record struct MsgSpec(string Name, string Signature, nint[] Types);
@@ -718,5 +619,7 @@ internal static unsafe class WaylandInterfaces
         target->Methods = AllocMessages(requests);
         target->EventCount = events.Length;
         target->Events = AllocMessages(events);
+        s_all.Add(new InterfaceEntry(name, (nint)target));
+        s_byName.Add(name, (nint)target);
     }
 }
