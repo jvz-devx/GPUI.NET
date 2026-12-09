@@ -51,6 +51,40 @@ static class StyleRefinementTests
             Assert.Equal(Length.Auto, r.ToStyle().Width);
         });
 
+        tests.Test("the base-style bucket hashes field values without allocating, also after tiering", () =>
+        {
+            // The fields it hashes, set the way bench rows and cards set them. Under Dynamic PGO the old HashCode.Combine over
+            // nullable structs boxed some of them; field bits can't box at any tier.
+            var rows = new StyleRefinement[64];
+            for (int i = 0; i < rows.Length; i++)
+                rows[i] = new StyleRefinement().W(i).H(20).Pt(i % 3).FlexCol().BorderColor(Red).TextSize(12 + i % 2).TextColor(Blue);
+            rows[1].Background = Background.LinearGradient(90, Red, Blue);
+            rows[2].Bg(Black);
+            Assert.Equal(new StyleRefinement().W(5).Bg(Red).BaseStyleBucket(), new StyleRefinement().W(5).Bg(Red).BaseStyleBucket(), "equal fields, equal bucket");
+            Assert.Equal(new StyleRefinement { Width = Length.Px(0) }.BaseStyleBucket(), new StyleRefinement { Width = Length.Px(-0f) }.BaseStyleBucket(), "-0 and +0");
+            Assert.NotEqual(new StyleRefinement().W(5).BaseStyleBucket(), new StyleRefinement().W(6).BaseStyleBucket(), "a hashed field changes the bucket");
+            // Rows and their two children, every div with its own color (n/255 channels), as in a 10,000-row list: a colliding
+            // pair takes turns evicting each other from the cache.
+            var buckets = new HashSet<int>();
+            for (int i = 0; i < 10_000; i++)
+            {
+                buckets.Add(new StyleRefinement().H(20).FlexRow().Bg(Rgba.FromRgb((uint)i * 2654435761u & 0xffffffu)).BaseStyleBucket());
+                buckets.Add(new StyleRefinement().W(16).H(16).Bg(Rgba.FromRgb((uint)(i + 1) * 2654435761u & 0xffffffu)).BaseStyleBucket());
+                buckets.Add(new StyleRefinement().W(200).H(12).Bg(Rgba.FromRgb((uint)(i + 2) * 2654435761u & 0xffffffu)).BaseStyleBucket());
+            }
+            Assert.True(buckets.Count >= 29_990, $"30,000 distinct styles fell into {buckets.Count} buckets");
+
+            int sink = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 300)   // past tier-0, instrumentation and the tier-1 rejit
+                foreach (var r in rows) sink += r.BaseStyleBucket();
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int round = 0; round < 1000; round++)
+                foreach (var r in rows) sink += r.BaseStyleBucket();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal(0L, bytes, $"64,000 bucket hashes allocated {bytes} B (sink {sink})");
+        });
+
         tests.Test("refine copies set fields only and never shares the text refinement", () =>
         {
             var a = new StyleRefinement().W(10).Bg(Black).TextColor(Red);

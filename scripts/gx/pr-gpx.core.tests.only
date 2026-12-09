@@ -516,6 +516,7 @@ style refinement/only layout fields and layout text fields affect layout
 style refinement/provenance explains table fields except the debug outlines
 style refinement/refine copies set fields only and never shares the text refinement
 style refinement/style clone copies the fields and deep-copies shadows and text
+style refinement/the base-style bucket hashes field values without allocating, also after tiering
 style refinement/the base-style match keeps explicit defaults, signed zeros and NaN as before
 subtree culling/a cached view moved by its scroll parent culls and replays the same as without culling
 subtree culling/a child whose float.MaxValue width or height rounds to infinity at scale 2 is painted as without culling

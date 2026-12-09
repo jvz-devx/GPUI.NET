@@ -188,7 +188,34 @@ public sealed partial class StyleRefinement : IStyled
 
     StyleRefinement IStyled.Style => this;
 
-    internal int BaseStyleBucket() => HashCode.Combine(Width, Height, Background, BorderColor, PaddingTop, FlexDirection, _text?.FontSize, _text?.Color);
+    // Hashes field bits only, never a struct's GetHashCode: under Dynamic PGO, HashCode.Combine over the nullable structs boxed
+    // Background, Length and FlexDirection values in some JIT processes (112 B per div on a full frame). Unset hashes as 0,
+    // floats hash with float.GetHashCode (equal for -0 and +0).
+    internal int BaseStyleBucket()
+    {
+        var m = _set;
+        uint h = (m & WidthBit) != 0 ? Hash(_width) : 0;
+        h = Mix(h, (m & HeightBit) != 0 ? Hash(_height) : 0);
+        h = Mix(h, (m & BackgroundBit) != 0 ? Hash(_background) : 0);
+        h = Mix(h, (m & BorderColorBit) != 0 ? Hash(_borderColor) : 0);
+        h = Mix(h, (m & PaddingTopBit) != 0 ? Hash(_paddingTop) : 0);
+        h = Mix(h, (m & FlexDirectionBit) != 0 ? (uint)_flexDirection + 1 : 0);
+        h = Mix(h, _text?.FontSize is { } size ? Hash(size) : 0);
+        h = Mix(h, _text?.Color is { } color ? Hash(color) : 0);
+        h ^= h >> 15;   // xxHash32's avalanche. A plain xor-rotate-multiply put 3% of 30,000 rows with n/255 colors in shared buckets.
+        h *= 2246822519u;
+        h ^= h >> 13;
+        h *= 3266489917u;
+        return (int)(h ^ h >> 16);
+    }
+
+    // One xxHash32 round.
+    static uint Mix(uint h, uint v) => System.Numerics.BitOperations.RotateLeft(h + v * 2246822519u, 13) * 2654435761u;
+    static uint Hash(float f) => (uint)f.GetHashCode();
+    static uint Hash(Length l) => Mix(Hash(l.Value), (uint)l.Kind + 1);
+    static uint Hash(Rgba c) => Mix(Mix(Mix(Hash(c.R), Hash(c.G)), Hash(c.B)), Hash(c.A));
+    static uint Hash(Background b) =>
+        Mix(Mix(Mix(Mix(Mix((uint)b.Kind + 1, Hash(b.Angle)), Hash(b.Color0)), Hash(b.Stop0)), Hash(b.Color1)), Hash(b.Stop1));
 
     /// <summary>Merges r into this refinement (r wins where set).</summary>
     public StyleRefinement Refine(StyleRefinement r)
