@@ -162,7 +162,10 @@ public sealed partial class Window
     /// defer draws or paint surfaces. In a frame after an explicit RefreshPaint, only views whose subtree holds nothing but divs,
     /// text and empty elements replay (outside a drag): other elements may paint state the window does not track. Changes made
     /// directly to a replayed view's kept element objects show once the view renders again (notify it). With accessibility on,
-    /// the subtree's accessibility nodes, actions and focus are replayed too.
+    /// the subtree's accessibility nodes, actions and focus are replayed too. When a scroll moves a cached view of divs and empty
+    /// elements by whole device pixels, its recorded quads and hitboxes are replayed moved, as long as that gives exactly what
+    /// painting it again gives (no text, shadows, mouse, key or focus listeners, accessibility nodes, hovered hitbox or clip
+    /// edge crossing the view's content mask, on a geometry where the float math is exact); otherwise the view paints again.
     /// </summary>
     public bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
     bool _cachedViewReplay = true;
@@ -453,4 +456,122 @@ public sealed partial class Window
 
     internal bool CanReplayRecord(PaintRecord record) => record.Replayable && record.Accessibility == _accessibilityActive && !record.Inspected &&
         (record.Atlas is null || ReferenceEquals(record.Atlas, PlatformWindow.SpriteAtlas));
+
+    // ---------------- moved replay: a cached view a scroll moved by whole device pixels (CachedViewElement.CanMove) ----------------
+
+    /// <summary>Cache hits replayed moved by a scroll (counted in <see cref="CachedViewReplays"/> too).</summary>
+    internal int CachedViewTranslations { get; private set; }
+
+    /// <summary>
+    /// Whether what a paint record holds can be replayed moved (CachedViewElement.CanMove checks the geometry): quads only, no mouse
+    /// listeners (they may keep the bounds they were painted at), no key, action or focus registrations, tab stops, accessibility
+    /// nodes, input handler or nested records.
+    /// </summary>
+    internal static bool IsMovableRecord(PaintRecord paint)
+    {
+        if (paint.Children is not null || paint.InputHandler is not null) return false;
+        var start = paint.Start;
+        var end = paint.End;
+        if (start.MouseListeners != end.MouseListeners || start.TabStops != end.TabStops || start.A11yNodes != end.A11yNodes ||
+            start.A11yActiveDescendantFor != end.A11yActiveDescendantFor) return false;
+        SceneMark from = start.Scene, to = end.Scene;
+        if (from.Shadows != to.Shadows || from.InsetShadows != to.InsetShadows || from.Underlines != to.Underlines || from.Paths != to.Paths ||
+            from.MonochromeSprites != to.MonochromeSprites || from.PolychromeSprites != to.PolychromeSprites || from.Surfaces != to.Surfaces)
+            return false;
+        var buffer = paint.Buffer;
+        for (int index = start.DispatchNodes; index < end.DispatchNodes; index++)
+        {
+            var node = buffer.DispatchNodes[index - buffer.Start.DispatchNodes];
+            if (node.Focus is not null || node.KeyListeners is { Count: > 0 } || node.ActionListeners is { Count: > 0 } ||
+                node.ModifiersListeners is { Count: > 0 }) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether a movable record (IsMovableRecord) can be replayed moved by delta (logical px) inside mask, the cached view's
+    /// content mask, in this frame: at the top level, outside a drag, and, when the record watches hover, with the mouse over none of
+    /// the moved hitboxes (CanReplayPrepaint checked the old ones).</summary>
+    internal bool CanReplayMoved(PrepaintRecord prepaint, PaintRecord paint, Point delta, Bounds mask)
+    {
+        if (_activePrepaintRecord is not null || ActiveDrag is not null) return false;
+        if (paint.Start.HoverWatches == paint.End.HoverWatches) return true;
+        var hitboxes = prepaint.Buffer;
+        int first = prepaint.Start - hitboxes.Start;
+        for (int index = first; index < first + prepaint.Count; index++)
+        {
+            var hitbox = hitboxes.Hitboxes[index];
+            if (hitbox.Bounds.Offset(delta).Intersect(MoveMask(hitbox.ContentMask, mask, delta)).Contains(_mousePosition)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>ReplayPrepaint with every hitbox moved by delta; the record keeps the moved hitboxes, so later frames replay or move
+    /// them from the new position.</summary>
+    internal void ReplayPrepaint(PrepaintRecord record, Point delta, Bounds mask)
+    {
+        int target = _nextInput.Hitboxes.Count;
+        ReplayPrepaint(record);
+        bool nested = _activePrepaintRecord is not null;
+        var buffer = record.Buffer;
+        int first = record.Start - buffer.Start;
+        for (int index = 0; index < record.Count; index++)
+        {
+            var hitbox = _nextInput.Hitboxes[target + index];
+            var moved = hitbox with { Bounds = hitbox.Bounds.Offset(delta), ContentMask = MoveMask(hitbox.ContentMask, mask, delta) };
+            _nextInput.Hitboxes[target + index] = moved;
+            // A record rebased into a parent capture lives in the parent's buffer, which snapshots the moved hitboxes itself.
+            if (!nested) buffer.Hitboxes[first + index] = moved;
+        }
+        CachedViewTranslations++;
+    }
+
+    /// <summary>ReplayPaint with every quad moved by delta (logical px, a whole number of device pixels); the record keeps the moved
+    /// quads. Only quads: IsMovableRecord refuses records with other primitives.</summary>
+    internal void ReplayPaint(PaintRecord record, Point delta, Bounds mask)
+    {
+        int target = _scene.Quads.Count, count = record.End.Scene.Quads - record.Start.Scene.Quads;
+        bool nested = _activePaintRecord is not null;
+        ReplayPaint(record);
+        var device = new Point(delta.X * _scale, delta.Y * _scale);
+        var outer = mask.Scale(_scale);
+        for (int index = 0; index < count; index++)
+        {
+            ref var quad = ref _scene.Quads[target + index];
+            quad.Bounds = quad.Bounds.Offset(device);
+            quad.ContentMask = MoveMask(quad.ContentMask, outer, device);
+        }
+        if (nested) return;
+        var range = record.Buffer.Scene;
+        int first = record.Start.Scene.Quads - record.Buffer.Start.Scene.Quads;
+        for (int index = 0; index < count; index++)
+        {
+            ref var kept = ref range.Quads[first + index];
+            var moved = _scene.Quads[target + index];
+            kept.Bounds = moved.Bounds;
+            kept.ContentMask = moved.ContentMask;
+        }
+    }
+
+    /// <summary>
+    /// A content mask painted inside outer (the cached view's mask, which a scroll does not move), as painting it again after the
+    /// view moved by delta gives: each edge the view's own clipping set moves along (clamped to outer), an edge that was outer's
+    /// stays, and an empty mask stays empty. Exact only for the geometry CachedViewElement.CanMove admits: every clip edge strictly
+    /// inside outer before and after the move, or the whole view on one side of outer both times.
+    /// </summary>
+    internal static Bounds MoveMask(Bounds mask, Bounds outer, Point delta)
+    {
+        var (x, width) = MoveEdges(mask.Left, mask.Size.Width, outer.Left, outer.Right, delta.X);
+        var (y, height) = MoveEdges(mask.Top, mask.Size.Height, outer.Top, outer.Bottom, delta.Y);
+        return new Bounds(x, y, width, height);
+    }
+
+    static (float Start, float Size) MoveEdges(float start, float size, float outerStart, float outerEnd, float delta)
+    {
+        if (delta == 0) return (start, size);
+        float from = start == outerStart ? outerStart : MathF.Max(outerStart, start + delta);
+        if (size <= 0) return (from, size);
+        float end = start + size;
+        float to = end == outerEnd ? outerEnd : MathF.Min(outerEnd, end + delta);
+        return (from, MathF.Max(0, to - from));
+    }
 }

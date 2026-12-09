@@ -473,7 +473,13 @@ scheduler/seeded background work runs on the test thread but counts as off the m
 scroll replay/a RefreshPaint frame during a drag paints cached views again
 scroll replay/a RefreshPaint frame paints a cached view with other elements again; its pure siblings replay
 scroll replay/a RefreshPaint frame replays cached views of divs and text and paints what a window without replay paints
+scroll replay/a scroll by part of a device pixel, or of rows off the exact pixel grid, paints moved rows again
 scroll replay/a view painted while input nodes were collected or an inspector was attached does not replay afterwards
+scroll replay/a whole-pixel scroll at scale 1 replays cached div rows moved and paints what a window without replay paints
+scroll replay/a whole-pixel scroll at scale 1.5 replays cached div rows moved and paints what a window without replay paints
+scroll replay/a whole-pixel scroll at scale 2 replays cached div rows moved and paints what a window without replay paints
+scroll replay/nested scrolls, a nested cached view and overlays paint what a window without replay paints
+scroll replay/rows with text, listeners, shadows or a hovered hitbox under the mouse paint again; their div siblings move
 scroll thread affinity/entity, window and focus handles reject the worker calls from the affinity probe
 scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=False)
 scroll thread affinity/uniform-list worker request preserves the pending scroll (strict=True)

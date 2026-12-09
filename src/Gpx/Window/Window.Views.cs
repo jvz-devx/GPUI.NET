@@ -317,7 +317,8 @@ public sealed partial class Window
 /// Window.Refresh(), except that a paint-only scroll can move the kept tree without rendering. On a replay hit
 /// (Window.CachedViewReplay), the hitboxes, listeners,
 /// cursors, dispatch nodes, tab stops and scene primitives it registered when last painted are copied into this frame, and
-/// its layout, prepaint and paint do not run. Where replay is not possible (changed paint inputs, after RefreshPaint for a
+/// its layout, prepaint and paint do not run. A scroll that moves a view of divs and empty elements by whole device pixels
+/// replays it moved (see CanMove). Where replay is not possible (changed paint inputs, after RefreshPaint for a
 /// subtree with elements other than divs, text and empty elements, inspector on, deferred draws or surfaces in the subtree) the
 /// kept element tree is prepainted and painted again. Paint-only frames keep the previous layout unless its inputs changed.
 /// </summary>
@@ -335,6 +336,14 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public AnyElement? Element;
         /// <summary>Whether Element paints only what the window tracks (see IsPaintPure); Unknown until first asked.</summary>
         public Purity Purity;
+        /// <summary>The kept layout Extent was measured from (see CanMove).</summary>
+        public LayoutEngine.RetainedLayout? Measured;
+        public Extent Extent;
+        /// <summary>The records hold something a move cannot carry (Window.IsMovableRecord); kept until the view renders again.</summary>
+        public bool NoMove;
+        /// <summary>Origin the quads in Paint are at. A moved replay moves the hitboxes in prepaint and the quads in paint; any replay
+        /// needs both at Bounds, so a frame that stopped between the two cannot replay a half-moved view.</summary>
+        public Point PaintOrigin;
         public required Window.AccessCapture RenderAccess, LayoutAccess;
         public Window.AccessCapture PrepaintAccess = new();
         public Window.AccessCapture PaintAccess = new();
@@ -348,7 +357,13 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         public CacheState? Spare;
     }
 
-    enum Purity : byte { Unknown, Pure, Impure }
+    // Impure < Pure < Movable: Pure subtrees (divs, text, empty elements) replay after RefreshPaint, Movable ones (no text) can
+    // also replay moved by a scroll.
+    enum Purity : byte { Unknown, Impure, Pure, Movable }
+
+    /// <summary>The laid-out boxes of the kept tree relative to its origin: their union per axis, and per axis whether every box
+    /// edge and clipping border width is exact on the grid CanMove needs and no box paints a shadow.</summary>
+    readonly record struct Extent(float Left, float Top, float Right, float Bottom, bool ExactX, bool ExactY);
 
     CacheState? _state;
     PaintRecord? _paintStorage;
@@ -403,24 +418,35 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             cx.Core.TextSystem.RetainLines(st.RenderLines);
             _state = st;
             bool reuseLayout = st.Scale == w.ScaleFactor && st.Rem == w.RemSize && st.LayoutAccess.PaintInputsAreCurrent();
-            if (w.CanReplayCachedViews && reuseLayout && st.Bounds == bounds
+            bool moved = st.Bounds != bounds;
+            if (w.CanReplayCachedViews && reuseLayout
                 && (!w.IsPaintRefreshFrame || IsPaintPure(st, kept, w))
-                && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec
+                && st.Prepaint is { Replayable: true } pre && st.Paint is { } paintRec && st.PaintOrigin == st.Bounds.Origin
+                && (!moved || CanMove(st, kept, paintRec, bounds, w))
                 && w.CanReplayPrepaint(pre, paintRec) && w.CanReplayRecord(paintRec)
-                && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent())
+                && st.PrepaintAccess.PaintInputsAreCurrent() && st.PaintAccess.PaintInputsAreCurrent()
+                && (!moved || w.CanReplayMoved(pre, paintRec, bounds.Origin - st.Bounds.Origin, st.Mask)))
             {
-                // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint).
+                // Replay: no layout, prepaint or paint of the subtree (GPUI reuse_prepaint); moved by a scroll, the records move with it.
                 w.RetainAccess(st.LayoutAccess);
                 w.RetainAccess(st.PrepaintAccess);
                 cx.Core.TextSystem.RetainLines(st.TextLines);
-                w.ReplayPrepaint(pre);
+                if (moved)
+                {
+                    w.ReplayPrepaint(pre, bounds.Origin - st.Bounds.Origin, st.Mask);
+                    st.Bounds = bounds;   // Paint moves the quads after it (PaintOrigin)
+                }
+                else w.ReplayPrepaint(pre);
                 _replaying = true;
                 return (kept, st);
             }
             bool keepLayout = reuseLayout && w.IsPaintOnlyViewFrame;
             var previousPaint = st.Paint;
+            // A view that could replay moved by this frame's delta keeps recording while it scrolls, so the next scroll frame can
+            // move it; one that cannot (listeners, a fractional delta, an inexact layout) skips the records as before.
+            bool recordMoved = moved && w.CanReplayCachedViews && IsExactMove(st, kept, bounds, w);
             var fresh = NextState(st, keepLayout ? st.LayoutAccess : new(), bounds, mask, ts, op, w);
-            fresh.MovedByScroll = st.Bounds != bounds;
+            fresh.MovedByScroll = moved && !recordMoved;
             fresh.RenderLines = st.RenderLines;
             if (keepLayout) fresh.LayoutLines = st.LayoutLines;
             fresh.PrepaintLines = st.PrepaintLines;
@@ -450,26 +476,117 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
     // repaint is how untracked state (a canvas closure's captured variables, a custom element's fields) reaches the screen.
     // Divs, text and empty elements paint from their kept style and text, element state and tracked inputs (hover, scroll,
     // interaction), which the replay checks already cover. Drag-over styles call user code, so nothing replays during a drag.
-    static bool IsPaintPure(CacheState st, AnyElement kept, Window w)
+    static bool IsPaintPure(CacheState st, AnyElement kept, Window w) => w.ActiveDrag is null && Classify(st, kept) >= Purity.Pure;
+
+    static Purity Classify(CacheState st, AnyElement kept)
     {
-        if (w.ActiveDrag is not null) return false;
-        if (st.Purity == Purity.Unknown) st.Purity = IsPureTree(kept) ? Purity.Pure : Purity.Impure;
-        return st.Purity == Purity.Pure;
+        if (st.Purity == Purity.Unknown) st.Purity = Classify(kept);
+        return st.Purity;
     }
 
-    static bool IsPureTree(AnyElement element)
+    static Purity Classify(AnyElement element)
     {
         switch (element.Inner)
         {
             case Div div:
+                var purity = Purity.Movable;
                 foreach (var child in div.ChildElements)
-                    if (!IsPureTree(child)) return false;
-                return true;
-            case StyledText or EmptyElement:
-                return true;
+                {
+                    var inner = Classify(child);
+                    if (inner < purity) purity = inner;
+                    if (purity == Purity.Impure) break;
+                }
+                return purity;
+            case EmptyElement:
+                return Purity.Movable;
+            case StyledText:
+                return Purity.Pure;
             default:
-                return false;
+                return Purity.Impure;
         }
+    }
+
+    // Moved replay (Window.ReplayPrepaint/ReplayPaint with a delta). A paint-only scroll moved the view by delta; its records are
+    // moved instead of painting the kept tree again, when that gives exactly what painting again gives:
+    //  - the tree is divs and empty elements (no text: glyphs snap to device pixels from their absolute position) without
+    //    shadows, at the top level (no parent capture), outside a drag; Window.IsMovableRecord and CanReplayMoved check the records;
+    //  - on each axis the view moved along, the move is whole device pixels, and the old and new origin, the mask and every
+    //    laid-out box edge (and the border widths that inset a clip) lie on a 1/64 px grid within ±4096 px, with a scale factor
+    //    that is a multiple of 1/4 up to 4: every position painting computes is then an exact float sum, so moving the old
+    //    values by delta equals computing them again;
+    //  - the boxes are strictly inside the mask before and after the move (no clip edge meets the mask edge), or all of them are
+    //    on the same side outside it both times (nothing becomes visible). Otherwise a mask edge could hide a clip edge or
+    //    revealed content that was culled.
+    bool CanMove(CacheState st, AnyElement kept, PaintRecord paint, Bounds bounds, Window w)
+    {
+        if (w.HasPrepaintCapture || !IsExactMove(st, kept, bounds, w)) return false;
+        if (!Window.IsMovableRecord(paint))
+        {
+            st.NoMove = true;
+            return false;
+        }
+        var extent = st.Extent;
+        Point from = st.Bounds.Origin, to = bounds.Origin;
+        var mask = st.Mask;
+        return StaysClear(from.X, to.X, mask.Left, mask.Right, extent.Left, extent.Right)
+            && StaysClear(from.Y, to.Y, mask.Top, mask.Bottom, extent.Top, extent.Bottom);
+    }
+
+    // The tree and the grid half of CanMove: a movable tree, and on each axis it moved along an exact layout, origins, mask and a
+    // whole device pixel delta.
+    bool IsExactMove(CacheState st, AnyElement kept, Bounds bounds, Window w)
+    {
+        if (st.NoMove || w.ActiveDrag is not null || Classify(st, kept) != Purity.Movable || st.LayoutAccess.Layout is not { } layout) return false;
+        float scale = w.ScaleFactor;
+        if (!(scale > 0 && scale <= 4 && scale * 4 == MathF.Round(scale * 4))) return false;
+        if (!ReferenceEquals(st.Measured, layout))
+        {
+            st.Extent = Measure(layout, st.Rem);
+            st.Measured = layout;
+        }
+        Point from = st.Bounds.Origin, to = bounds.Origin;
+        var mask = st.Mask;
+        return ExactAxis(from.X, to.X, mask.Left, mask.Size.Width, st.Extent.ExactX, scale)
+            && ExactAxis(from.Y, to.Y, mask.Top, mask.Size.Height, st.Extent.ExactY, scale);
+    }
+
+    static bool ExactAxis(float from, float to, float maskStart, float maskSize, bool exact, float scale)
+    {
+        if (from == to) return true;
+        float device = (to - from) * scale;
+        return exact && OnGrid(from) && OnGrid(to) && OnGrid(maskStart) && OnGrid(maskSize) && maskSize > 0 && device == MathF.Round(device);
+    }
+
+    // Inside the mask before and after the move, or past the same edge of it both times.
+    static bool StaysClear(float from, float to, float maskStart, float maskEnd, float low, float high) => from == to
+        || (maskStart < from + low && from + high < maskEnd && maskStart < to + low && to + high < maskEnd)
+        || (from + high <= maskStart && to + high <= maskStart)
+        || (from + low >= maskEnd && to + low >= maskEnd);
+
+    static bool OnGrid(float value) => MathF.Abs(value) <= 4096 && value * 64 == MathF.Round(value * 64);
+
+    static Extent Measure(LayoutEngine.RetainedLayout layout, float rem)
+    {
+        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        bool exactX = true, exactY = true;
+        for (int index = 0; index < layout.Bounds.Length; index++)
+        {
+            var box = layout.Bounds[index];
+            var style = layout.Styles[index];
+            if (style.BoxShadows is { Count: > 0 }) return default;
+            left = MathF.Min(left, box.Left);
+            top = MathF.Min(top, box.Top);
+            right = MathF.Max(right, box.Right);
+            bottom = MathF.Max(bottom, box.Bottom);
+            exactX &= OnGrid(box.Left) && OnGrid(box.Size.Width) && (style.OverflowX == Overflow.Visible ||
+                ClipBorderFits(style.BorderLeft.ResolveAbsolute(rem), style.BorderRight.ResolveAbsolute(rem), box.Size.Width));
+            exactY &= OnGrid(box.Top) && OnGrid(box.Size.Height) && (style.OverflowY == Overflow.Visible ||
+                ClipBorderFits(style.BorderTop.ResolveAbsolute(rem), style.BorderBottom.ResolveAbsolute(rem), box.Size.Height));
+        }
+        return new(left, top, right, bottom, exactX, exactY);
+
+        // A clip inset by its border stays inside its box when the leading border fits in the box.
+        static bool ClipBorderFits(float start, float end, float size) => OnGrid(start) && OnGrid(end) && start >= 0 && end >= 0 && start <= size;
     }
 
     // The state for a hit that prepaints again. st is retired by this frame, so it drops its records and becomes the spare of
@@ -499,6 +616,9 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
         }
         else fresh = NewState(st, st.RenderAccess, layout, bounds, mask, ts, op, w);
         fresh.Purity = st.Purity;
+        fresh.Measured = st.Measured;
+        fresh.Extent = st.Extent;
+        fresh.NoMove = st.NoMove;
         st.Prepaint = null;
         st.Paint = null;
         if (!st.PrepaintAccess.Attached && !st.PaintAccess.Attached) fresh.Spare = st;
@@ -589,7 +709,12 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             {
                 window.RetainAccess(st.PaintAccess);
                 cx.Core.TextSystem.RetainLines(st.PaintLines);
-                window.ReplayPaint(st.Paint!);
+                if (st.PaintOrigin != st.Bounds.Origin)
+                {
+                    window.ReplayPaint(st.Paint!, st.Bounds.Origin - st.PaintOrigin, st.Mask);
+                    st.PaintOrigin = st.Bounds.Origin;
+                }
+                else window.ReplayPaint(st.Paint!);
                 return;
             }
             var storage = _paintStorage;
@@ -601,7 +726,11 @@ internal sealed class CachedViewElement<T>(Entity<T> entity, StyleRefinement sty
             try
             {
                 element.Paint(window, cx);
-                if (mark is { } capture) st.Paint = window.CapturePaint(capture, null);
+                if (mark is { } capture)
+                {
+                    st.Paint = window.CapturePaint(capture, null);
+                    st.PaintOrigin = st.Bounds.Origin;
+                }
             }
             finally
             {
