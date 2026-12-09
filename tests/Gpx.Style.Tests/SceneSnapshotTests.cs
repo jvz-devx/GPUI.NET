@@ -78,7 +78,7 @@ static class SceneSnapshotTests
                 quad [100,0 200x100] bg={X(2)} clip=[100,0 100x300]
                 """);
         });
-        t.Gap("overflow mask is inset by visible border widths (Style::overflow_mask)", "overflow-mask-border", () =>
+        t.Test("overflow mask is inset by visible border widths (Style::overflow_mask)", () =>
         {
             var s = Scene(() => Ui.Div().W(100).H(50).Border4().BorderColor(Rgba.Black).OverflowHidden().Child(Box(1, 200, 100)));
             Snapshot.Assert(s, $"""

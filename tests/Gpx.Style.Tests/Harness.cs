@@ -137,33 +137,3 @@ static class Snapshot
             throw new AssertionException("scene snapshot differs\n--- expected\n" + string.Join("\n", exp) + "\n--- actual\n" + string.Join("\n", act));
     }
 }
-
-/// <summary>
-/// Style cases tagged with an issue run as ordinary tests unless they name an exact expected assertion failure.
-/// GPX_STYLE_STRICT=1 also reports explicitly quarantined assertions as failures.
-/// </summary>
-static class Gaps
-{
-    static bool _strict;
-
-    public static void Configure(string[] _) => _strict = Environment.GetEnvironmentVariable("GPX_STYLE_STRICT") == "1";
-
-    public static void Gap(this TestRegistry tests, string name, string issue, Action body, string? expectedFailure = null)
-    {
-        tests.Test(name, () => Check(issue, body, expectedFailure, _strict));
-    }
-
-    public static void CheckPixels(string issue, Func<RgbaImage?> capture, Action<RgbaImage> check,
-        string? expectedFailure = null, bool? strict = null)
-    {
-        var image = capture() ?? throw new AssertionException("no frame presented");
-        Check(issue, () => check(image), expectedFailure, strict ?? _strict);
-    }
-
-    static void Check(string issue, Action check, string? expectedFailure, bool strict)
-    {
-        try { check(); }
-        catch (AssertionException error) when (!strict && error.Message == expectedFailure)
-        { throw new TestSkippedException($"KNOWN GAP ({issue}): {error.Message.Replace('\n', ' ')}"); }
-    }
-}

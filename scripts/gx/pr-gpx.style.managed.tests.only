@@ -1,7 +1,4 @@
 # Required portable PASS ids. One exact id per line.
-gpu gap boundary/both pixel mismatches fail in strict mode
-gpu gap boundary/gpu gap boundary preserves setup failures
-gpu gap boundary/only the exact pixel mismatch skips in default mode
 grid/col_span(2) covers two tracks and the gap between them
 grid/col_span_full spans every column; the next item starts a new row
 grid/col_start(2) + col_end(4) places the item on lines 2..4

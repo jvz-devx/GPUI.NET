@@ -110,8 +110,6 @@ def gpu_cases():
            lambda: selected('Style', 'wgpu: checkerboard background', 'skip', 'not found'))
     expect('Style incompatible wgpu is not a known gap',
            lambda: selected('Style', 'wgpu: checkerboard background', 'fail', 'wgpuGetVersion', **no_export))
-    expect('Style missing frame remains a failure',
-           lambda: selected('Style', 'gpu gap boundary preserves setup failures', 'pass'))
 
     def aggregate(selector, status, code, suite_status, console, *options, **settings):
         directory = scratch / f'gx-{status}'

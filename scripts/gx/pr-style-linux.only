@@ -114,6 +114,3 @@ style-model-fonts/Font identity includes features and fallbacks (core font cache
 style-model-fonts/text style: features and fallbacks inherit to text, a nearer div overrides, highlights keep them
 style-model-fonts/Styled.Font(font) sets features and fallbacks too (upstream font())
 style-model-fonts/headless fallback simulation: a missing family resolves to its first installed fallback, else the UI font
-gpu gap boundary/only the exact pixel mismatch skips in default mode
-gpu gap boundary/both pixel mismatches fail in strict mode
-gpu gap boundary/gpu gap boundary preserves setup failures

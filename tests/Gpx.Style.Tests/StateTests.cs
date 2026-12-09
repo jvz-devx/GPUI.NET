@@ -148,7 +148,7 @@ static class StateTests
             cx.SimulateMouseUp(new Point(60, 10)); Settle(cx);
             cx.Dispose();
         });
-        t.Gap("state text style cascades: hover text color reaches child text", "hover-text-inheritance", () =>
+        t.Test("state text style cascades: hover text color reaches child text", () =>
         {
             var cx = OpenAway((v, w, c) => Ui.Div().Flex().Child(Ui.Div().Id("b").W(100).H(30).TextColor(Rgba.Black)
                 .Hover(s => s.TextColor(Rgba.FromRgb(0xFF0000))).Child("ab")));
