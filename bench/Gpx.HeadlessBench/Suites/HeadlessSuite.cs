@@ -40,6 +40,7 @@ static class HeadlessSuite
                 CanonicalSteps = 1,
                 Checksum = stage.Checksum,
                 Detail = stage.Detail,
+                Picture = () => last,
                 Cleanup = () => { GC.KeepAlive(last); stage.Dispose(); },
             };
         }, divisor: 5);
@@ -143,7 +144,7 @@ static class HeadlessSuite
                     .Child(Div().FontWeight(FontWeight.Bold).Child(Titles[i]))
                     .Child(Div().Size(10).RoundedFull().Bg(Sample.Color(i))))
                 .Child(Div().TextColor(Rgba.FromRgb(0x5c6370)).Child(Sample.Latin(i + 60_000, 14)))
-                .Child(Div().H(6).WFull().Rounded(3).Bg(Rgba.FromRgb(0xe5e9f0)).Child(Div().H(6).W(20 + i * 2).Rounded(3).Bg(Sample.Color(i + 7, 0.8f)))));
+                .Child(Div().H(6).WFull().Rounded(3).Bg(Rgba.FromRgb(0xe5e9f0)).Child(Div().H(6).W(8 + i * 3 / 2).Rounded(3).Bg(Sample.Color(i + 7, 0.8f)))));
 
         return Div().Flex().SizeFull().Bg(Rgba.FromRgb(0xf5f6f8)).TextSize(12)
             .Child(sidebar)

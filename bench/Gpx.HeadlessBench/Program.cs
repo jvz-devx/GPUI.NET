@@ -31,12 +31,14 @@ static class Program
           --format <table|jsonl>  default table (stdout); progress and errors go to stderr
           --filter <text>       only scenarios whose id contains text
           --min-warmup-ms <N>   wall-time floor of each scenario's first warmup, default 300 under JIT and 0 under AOT
+          --dump <dir>          write the frame behind each checksum as <suite>-<name>.png (to look at a mismatch)
           --list                print the scenario ids and exit
           --quiet               no progress lines on stderr
 
         Exit code: 0 ok, 1 a scenario failed or its checksum changed between rounds, 2 bad arguments.
-        Heavy scenarios (the raster suite and a few 10 ms frames) divide --warmup and --iters by a fixed factor; the iters
-        field of the jsonl output is what ran. Compare two builds with bench/run-headless-bench.sh.
+        Scenarios slower than about 30 ms per step (the raster suite, the two 10,000-line text rows, layout/deep-dirty-5461
+        and the two capture rows) divide --warmup and --iters by a fixed factor; the iters field of the jsonl output is what
+        ran. Compare two builds with bench/run-headless-bench.sh.
         """;
 
     static int Main(string[] args)
@@ -125,6 +127,7 @@ static class Program
                     options.Format = value;
                     break;
                 case "--filter": options.Filter = value; break;
+                case "--dump": options.DumpDir = value; break;
                 default: problem = $"unknown option '{arg}'"; return false;
             }
         }

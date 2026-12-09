@@ -28,6 +28,8 @@ sealed class ScenarioRun : IDisposable
     public int CanonicalSteps { get; init; } = 2;
     /// <summary>Counters behind the checksum (primitive counts, the scene and pixel halves), for the jsonl detail field.</summary>
     public Func<string>? Detail { get; init; }
+    /// <summary>The picture behind the checksum, for --dump. Null for scenarios whose output is not an image.</summary>
+    public Func<RgbaImage?>? Picture { get; init; }
     public Action? Cleanup { get; init; }
 
     public void Dispose() => Cleanup?.Invoke();

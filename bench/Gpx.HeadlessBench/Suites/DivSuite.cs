@@ -37,7 +37,8 @@ static class DivSuite
 
         yield return new Scenario("div", "wide-4000-notify-root", () =>
         {
-            var stage = Stage.Open(WindowSize, static (_, _, _) => Wide(4000));
+            // The tick picks one div to paint black, so the frame after a notify differs from the frame before it.
+            var stage = Stage.Open(WindowSize, static (view, _, _) => Wide(4000, view.Tick % 4000));
             Expect.AtLeast(stage.Scene.Quads.Count, 4000, "wide tree quads");
             return stage.Run(stage.NotifyRoot);
         });
@@ -75,10 +76,10 @@ static class DivSuite
         });
     }
 
-    internal static IIntoElement Wide(int count)
+    internal static IIntoElement Wide(int count, int marked = -1)
     {
         var children = new IIntoElement[count];
-        for (int i = 0; i < count; i++) children[i] = Div().W(12).H(10).Bg(Sample.Color(i));
+        for (int i = 0; i < count; i++) children[i] = Div().W(12).H(10).Bg(i == marked ? Rgba.Black : Sample.Color(i));
         return Div().Flex().FlexWrap().SizeFull().Children(children);
     }
 
@@ -201,6 +202,7 @@ static class DivSuite
                 return h.Value;
             },
             Detail = () => $"bindings={bindings.Count} depth=13 hits_after_64={hits} {stage.Detail()}",
+            Picture = () => cx.Capture(stage.Window),
             Cleanup = stage.Dispose,
         };
     }

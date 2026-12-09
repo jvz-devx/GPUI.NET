@@ -5,6 +5,7 @@ namespace Gpx.HeadlessBench.Suites;
 /// <summary>
 /// Layout cost. Each step notifies the root view, which rebuilds the element tree with exactly one node changed, so the
 /// frame pays for render, the layout pass over a mostly clean tree, prepaint and paint. The resize row lays out everything.
+/// Every dirty row takes its checksum with the change applied (one step for the rows that toggle).
 /// </summary>
 static class LayoutSuite
 {
@@ -17,7 +18,7 @@ static class LayoutSuite
         {
             var stage = Stage.Open(WindowSize, static (view, _, _) => { int leaf = 0; return DivSuite.Deep(6, 4, view.Tick, true, ref leaf); });
             Expect.AtLeast(stage.Scene.Quads.Count, 4096, "deep tree leaf quads");
-            return stage.Run(stage.NotifyRoot, detail: () => Counters(stage));
+            return stage.Run(stage.NotifyRoot, canonicalSteps: 1, detail: () => Counters(stage));
         }, divisor: 2);
 
         yield return new Scenario("layout", "deep-5461-full-frame", () =>
@@ -42,12 +43,12 @@ static class LayoutSuite
             var cx = stage.Cx;
             Size narrow = new(1040, 800);
             int step = 0;
-            // Odd steps go narrow, even steps come back, so the two canonical steps end at the opening size.
+            // Odd steps go narrow, even steps come back. The checksum is the narrow frame.
             return stage.Run(() =>
             {
                 platform.SimulateResize((++step & 1) == 1 ? narrow : WindowSize, 1);
                 cx.RunUntilParked();
-            }, detail: () => Counters(stage));
+            }, canonicalSteps: 1, detail: () => Counters(stage));
         });
 
         // 36 panels of 40 cells: a 6-column grid of 8-column grids, every ninth cell spanning two columns.
@@ -55,7 +56,7 @@ static class LayoutSuite
         {
             var stage = Stage.Open(WindowSize, static (view, _, _) => NestedGrid(36, 40, view.Tick));
             Expect.AtLeast(stage.Scene.Quads.Count, 36 + 36 * 40, "grid panels and cells");
-            return stage.Run(stage.NotifyRoot, detail: () => Counters(stage));
+            return stage.Run(stage.NotifyRoot, canonicalSteps: 1, detail: () => Counters(stage));
         });
     }
 

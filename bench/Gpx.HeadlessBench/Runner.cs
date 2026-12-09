@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Gpx.Headless;
 
 namespace Gpx.HeadlessBench;
 
@@ -11,6 +12,8 @@ sealed class Options
     public double MinWarmupMs = RuntimeInfo.IsJit ? 300 : 0;
     public readonly List<string> Suites = new();
     public string? Filter;
+    /// <summary>Directory for one PNG per scenario that has a picture: the frame its checksum was taken from.</summary>
+    public string? DumpDir;
     public bool List, Quiet;
 }
 
@@ -53,6 +56,11 @@ static class Runner
             {
                 result.Checksum = checksum;
                 result.Detail = run.Detail?.Invoke() ?? "";
+                if (options.DumpDir is { } dir && run.Picture?.Invoke() is { } picture)
+                {
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllBytes(Path.Combine(dir, scenario.Id.Replace('/', '-') + ".png"), HeadlessPng.Encode(picture));
+                }
             }
             else if (checksum != result.Checksum) result.ChecksumStable = false;
 

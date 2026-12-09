@@ -71,18 +71,21 @@ static class TextSuite
         yield return new Scenario("text", "atlas-1600-glyphs-paint", () =>
         {
             string[] page = GlyphPage(0x4E00, 1600);
-            var stage = Stage.Open(WindowSize, (_, _, _) => GlyphView(page));
+            var stage = Stage.Open(WindowSize, (_, _, _) => GlyphView(page, Rgba.Black));
             Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 1600, "distinct glyph sprites");
             return stage.Run(stage.RefreshPaint, detail: () => AtlasCounters(stage));
         });
 
         // Two pages of 1,600 glyphs shown in turn: every frame asks the atlas for 1,600 glyphs the last frame did not use.
+        // The checksum is the second page. The headless text system draws every glyph as the same box, so the pages differ
+        // in colour to make the swap visible to the checksum.
         yield return new Scenario("text", "atlas-1600-glyphs-swap", () =>
         {
             string[] even = GlyphPage(0x4E00, 1600), odd = GlyphPage(0x5600, 1600);
-            var stage = Stage.Open(WindowSize, (view, _, _) => GlyphView((view.Tick & 1) == 0 ? even : odd));
+            var blue = Rgba.FromRgb(0x2f6feb);
+            var stage = Stage.Open(WindowSize, (view, _, _) => (view.Tick & 1) == 0 ? GlyphView(even, Rgba.Black) : GlyphView(odd, blue));
             Expect.AtLeast(stage.Scene.MonochromeSprites.Count, 1600, "distinct glyph sprites");
-            return stage.Run(stage.NotifyRoot, detail: () => AtlasCounters(stage));
+            return stage.Run(stage.NotifyRoot, canonicalSteps: 1, detail: () => AtlasCounters(stage));
         });
 
         yield return new Scenario("text", "uniform-list-10k-scroll", () =>
@@ -177,9 +180,9 @@ static class TextSuite
         return page;
     }
 
-    static IIntoElement GlyphView(string[] page)
+    static IIntoElement GlyphView(string[] page, Rgba color)
     {
-        var view = Div().Flex().FlexCol().SizeFull().TextSize(16);
+        var view = Div().Flex().FlexCol().SizeFull().TextSize(16).TextColor(color);
         foreach (string line in page) view.Child(Div().H(22).FlexShrink0().Child(line));
         return view;
     }

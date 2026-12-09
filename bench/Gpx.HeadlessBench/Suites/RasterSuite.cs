@@ -45,6 +45,7 @@ static class RasterSuite
                     return hash.Value;
                 },
                 Detail = () => $"prims={primitives} {SceneHash.Counts(scene)}",
+                Picture = () => last,
                 Cleanup = () => { GC.KeepAlive(last); GC.KeepAlive(tiles); },
             };
         }, divisor);

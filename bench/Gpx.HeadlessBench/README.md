@@ -33,6 +33,7 @@ artifacts/publish/Gpx.HeadlessBench/release_linux-x64/Gpx.HeadlessBench --suite 
 | `--format <table\|jsonl>` | `table` | results on stdout. Progress and errors go to stderr |
 | `--filter <text>` | | only scenarios whose id contains the text |
 | `--min-warmup-ms <N>` | 300 JIT, 0 AOT | wall-time floor of each scenario's first warmup |
+| `--dump <dir>` | | write the frame behind each checksum as `<suite>-<name>.png` |
 | `--list` | | print the scenario ids and exit |
 | `--quiet` | | no progress lines |
 
@@ -43,6 +44,7 @@ Columns: `scenario`, `p50_ms`, `p95_ms`, `mean_ms`, `alloc_bytes_per_iter`, `gc0
 format adds `suite`, `runtime` (`jit` or `aot`), `status`, `rounds`, `iters`, `min_ms`, `checksum_stable`,
 `round_p50_ms`, `detail` and `message`. `detail` carries the counts behind the checksum, for example
 `layout_nodes=5461 quads=4096 scene=... px=...`, so a mismatch report shows whether the scene changed or only the raster.
+To see a mismatch, run both builds with `--filter <scenario> --dump <dir>` and compare the two PNGs.
 
 ## Compare two builds
 
@@ -53,7 +55,9 @@ bench/run-headless-bench.sh --base <binA> --head <binB> [--suite div,layout] [--
 The script starts each binary once per round with `--rounds 1 --format jsonl`, in the order A B B A A B B A, so drift
 on the machine hits both sides alike. It prints a Markdown table with the median of the per-round p50 for each side,
 the speedup, a noise figure, allocations per iteration and the checksum verdict. It exits 1 if any scenario's checksum
-differs between the sides or between runs of one side, or if a scenario failed. A `.dll` path runs through `dotnet`.
+differs between the sides or between runs of one side, or if a scenario failed. After the table it lists every
+mismatched scenario with both detail strings and says whether the scene differs or only the pixels. A `.dll` path runs
+through `dotnet`.
 `--base-label` and `--head-label` rename the columns, which is handy for a JIT against AOT table. `--keep <dir>` keeps
 the raw jsonl and logs.
 
@@ -79,6 +83,8 @@ This passes `-p:GpxRoot=<tree>/ -p:ArtifactsPath=<dir>` to the same project file
 - Under JIT the first warmup of a scenario lasts at least 300 ms. Tiered compilation needs call counts plus a quiet
   period before it optimizes a method, and 10 short iterations would otherwise time tier-0 code.
 - The project pins the workstation, non-concurrent GC for both runtimes.
+- Every app runs with a seeded headless dispatcher (`Stage.Seed`), so background work runs on the measuring thread in
+  a fixed order and both the time and the allocation column include it.
 - Scenarios slower than about 30 ms per step divide `--warmup` and `--iters` by a fixed factor. That is 5 for the
   1280x720 raster rows, the two 10,000-line text rows and the two capture rows, 10 for the 2560x1600 raster rows and
   2 for `layout/deep-dirty-5461`. The `iters` field of the jsonl output shows what ran.
@@ -94,8 +100,19 @@ A checksum is 64-bit FNV-1a over the scenario's output, read as little-endian by
 - Raster scenarios hash the RGBA output. PNG scenarios hash the pixels a decode gives back, not the encoded bytes.
 - The other scenarios hash their results. For example the keymap row hashes match counts and matched actions.
 
-Frame scenarios also assert their own shape. Each checks its primitive counts and that every canonical step drew a
-frame, so a row cannot quietly turn into a no-op. A failed assertion reports the scenario as an error.
+Frame scenarios also assert their own shape. Each checks a lower bound on its primitive counts and that every canonical
+step drew a frame, so a row cannot turn into a no-op unnoticed. A failed assertion reports the scenario as an error.
+
+A row whose steps change something takes its checksum with the change applied. The dirty-leaf row hashes the frame with
+the wider leaf, the theme row the dark frame, the atlas swap row the second page, the edit rows the edited text. A
+build that skips an invalidation shows the opening frame there and fails the checksum. Rows that share a checksum, such
+as the paint-only and full-frame row of the same tree, show the same frame on purpose.
+
+The headless text system draws every glyph as a filled box at a fixed advance of half an em. Two strings of the same
+length therefore make the same frame, and frame checksums cannot tell which glyph the atlas holds at a position. Rows
+that swap text make the swap visible another way: the atlas swap row colours the second page, the Kit notify row
+lengthens a badge label, and the edit rows hash the text itself. A change that should show up as different glyph
+shapes needs the three `real-*` rows, which hash shaped glyph ids and rasterised coverage from the Linux text system.
 
 ## Scenarios
 
@@ -121,7 +138,8 @@ frame, so a row cannot quietly turn into a no-op. A failed assertion reports the
 
 `div`
 
-- `wide-4000-paint`, `wide-4000-notify-root`: 4,000 divs in a wrapping flex row, paint-only frame or root notify
+- `wide-4000-paint`, `wide-4000-notify-root`: 4,000 divs in a wrapping flex row, paint-only frame or root notify.
+  The notify moves a black marker to the next div
 - `deep-5461-paint`: the 5,461-node tree, paint-only
 - `hover-1000-interactive`: a mouse move per step over 1,000 divs with hover style and click handler
 - `keymap-lookup-x192`: `Keymap.BindingsForInput` against 348 bindings, 192 lookups per step
@@ -144,14 +162,16 @@ frame, so a row cannot quietly turn into a no-op. A failed assertion reports the
 
 `input` drives a focused `TextInput` holding 10,000 characters through window key and mouse events.
 
-- `type-backspace-mid-10k`, `type-backspace-end-10k`: type a character and delete it
-- `caret-left-right-mid-10k`, `click-caret-10k`, `paint-10k`
+- `backspace-type-mid-10k`, `backspace-type-end-10k`: delete the character before the caret and type another
+- `caret-left-right-mid-10k`: one caret move per step, left and right in turn
+- `click-caret-10k`, `paint-10k`
 
 `kit` uses a 1920x1400 window.
 
 - `dense-panel-full-frame`, `dense-panel-paint`, `dense-panel-notify`, `dense-panel-theme-switch`: 476 widgets, that
   is 140 buttons, 60 checkboxes, 60 switches, 40 text fields, 16 tab lists, 30 selects, 20 dropdown menus, 20 tooltips,
-  20 popovers, 30 cards and 40 badges. Kit has no badge type, so the badges are pills built from theme tokens
+  20 popovers, 30 cards and 40 badges. Kit has no badge type, so the badges are pills built from theme tokens. The
+  first badge's label grows with the root view's tick, which is what the notify row's checksum sees
 - `data-grid-10k-rows-scroll`, `trees-10x120-full-frame`: Kit has no plain list type. These two are its list widgets
 
 `img`
@@ -173,6 +193,11 @@ frame, so a row cannot quietly turn into a no-op. A failed assertion reports the
 - `--suite all --rounds 2` takes about 100 s under JIT and 80 s under AOT on the base commit `8949e7e0`. Most of
   that goes to the raster rows, the two 10,000-line text rows and the software raster every frame scenario runs once
   per round for its checksum. One suite takes seconds.
+- A compare run starts 2 x `--rounds` processes of about 45 s each for `--suite all` on the base commit, so the default
+  5 rounds take 7 to 8 minutes. Pass `--suite` with the suites your change touches. Three rounds of `div,scene,layout`
+  took 30 s.
+- Build both sides of a comparison from the same harness source. A scenario that exists on one side only shows up as
+  `MISSING` and fails the run.
 - The JIT build of this project runs with `IsDynamicCodeSupported` off, because `PublishAot=true` sets that switch in
   the runtimeconfig. The harness tells JIT from AOT by `JitInfo.GetCompiledMethodCount()` instead.
 - Adding a scenario: add a `Scenario` to the suite's `Scenarios()` list. Give it deterministic input, a `Step` that

@@ -33,9 +33,14 @@ sealed class Stage : IDisposable
         _notify = app => root.Update(app, static (view, context) => { view.Tick++; context.Notify(); });
     }
 
+    /// <summary>Dispatcher seed of every scenario's app. With a seed the headless dispatcher runs background work on the
+    /// calling thread in a fixed order, so the time and the allocation columns cover all of a step's work. Without one that
+    /// work goes to the thread pool, where neither column sees it.</summary>
+    public const int Seed = 1;
+
     public static Stage Open(Size size, Func<FnView, Window, Context<FnView>, IIntoElement> render, float scale = 1)
     {
-        var cx = TestAppContext.New(size, scale);
+        var cx = TestAppContext.New(size, scale, Seed);
         try { return Open(cx, render); }
         catch { cx.Dispose(); throw; }
     }
@@ -97,7 +102,9 @@ sealed class Stage : IDisposable
 
     /// <summary>A run whose checksum is the presented frame after the canonical steps. Every step has to present a frame,
     /// or the row would time a no-op: the checksum throws if the canonical steps drew fewer frames than steps. The extra
-    /// function hashes state the frame does not show (a caret index, a counter) into the checksum.</summary>
+    /// function hashes state the frame does not show (a caret index, a counter) into the checksum.
+    /// A scenario whose steps change something picks canonicalSteps so that this frame differs from the one the window
+    /// opened with. A build that skips the invalidation then shows the opening frame and fails the checksum.</summary>
     public ScenarioRun Run(Action step, int canonicalSteps = 2, Func<string>? detail = null, Action? cleanup = null, Func<ulong>? extra = null)
     {
         int draws = Draws;
@@ -115,6 +122,7 @@ sealed class Stage : IDisposable
                 return h.Value;
             },
             Detail = detail is null ? Detail : () => detail() + " " + Detail(),
+            Picture = () => Cx.Capture(Window),
             Cleanup = () => { try { cleanup?.Invoke(); } finally { Dispose(); } },
         };
     }

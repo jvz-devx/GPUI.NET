@@ -167,6 +167,12 @@ function median(v, n,   i, j, t) {
   for (i = 2; i <= n; i++) { t = v[i]; for (j = i - 1; j >= 1 && v[j] > t; j--) v[j + 1] = v[j]; v[j + 1] = t }
   return n % 2 ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
 }
+# The value of key=... in a detail string, or "" when it has none.
+function token(s, key,   t) {
+  if (!match(s, "(^| )" key "=[^ ]*")) return ""
+  t = substr(s, RSTART, RLENGTH); sub("^ ?" key "=", "", t)
+  return t
+}
 function ms(x) { return x >= 100 ? sprintf("%.1f", x) : x >= 1 ? sprintf("%.3f", x) : sprintf("%.4f", x) }
 function bytes(x) { return sprintf("%d", x) }
 function side_stats(side, id,   n, i, v, lo, hi, med) {
@@ -194,6 +200,7 @@ function side_stats(side, id,   n, i, v, lo, hi, med) {
   n = ++count[side, id]
   time[side, id, n] = num("p50_ms"); mem[side, id, n] = num("alloc_bytes_per_iter")
   sum = str("checksum")
+  if (!((side, id) in detail)) detail[side, id] = str("detail")
   if (!((side, id) in check)) check[side, id] = sum
   else if (check[side, id] != sum) unstable[side, id] = 1
   if (index($0, "\"checksum_stable\":false")) unstable[side, id] = 1
@@ -234,7 +241,7 @@ END {
     if (unstable["base", id] || unstable["head", id]) {
       verdict = "UNSTABLE within " (unstable["base", id] ? base_label : head_label); bad++
     } else if (check["base", id] != check["head", id]) {
-      verdict = sprintf("MISMATCH %s != %s", check["base", id], check["head", id]); mismatched++
+      verdict = sprintf("MISMATCH %s != %s", check["base", id], check["head", id]); wrong[++mismatched] = id
     } else verdict = "ok " check["base", id]
     printf "| %s | %s | %s | %.2fx | %.0f%% | %s | %s | %s | %s |\n", id, ms(p50["base"]), ms(p50["head"]), speed, noise * 100, bytes(alloc["base"]), bytes(alloc["head"]), delta, verdict
     compared++
@@ -253,6 +260,17 @@ END {
   }
   if (mismatched + bad == 0) printf "Checksums: all %d compared scenarios match%s.\n", compared, (skipped ? sprintf(", %d skipped on both sides", skipped) : "")
   else printf "Checksums: **%d mismatched**, %d failed, missing or unstable, out of %d scenarios.\n", mismatched, bad, total
+  if (mismatched > 0) {
+    # Frame rows carry scene= and px= in their detail, which tells a changed scene from a changed raster.
+    printf "\n### Mismatched scenarios\n\n"
+    for (k = 1; k <= mismatched; k++) {
+      id = wrong[k]; a = detail["base", id]; b = detail["head", id]
+      sa = token(a, "scene"); sb = token(b, "scene")
+      what = (sa == "" || sb == "") ? "" : (sa == sb ? ": same scene, different pixels" : ": the scene differs")
+      printf "- `%s`%s\n  - %s: %s\n  - %s: %s\n", id, what, base_label, a, head_label, b
+    }
+    printf "\nTo look at one, run both binaries with `--filter <scenario> --dump <dir>` and compare the PNGs.\n"
+  }
   exit (mismatched + bad > 0) ? 1 : 0
 }' || status=$?
 

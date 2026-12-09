@@ -14,33 +14,20 @@ static class InputSuite
 
     public static IEnumerable<Scenario> Scenarios()
     {
-        // Type one character in the middle of the text, then delete it: two edits and two frames per step.
-        yield return new Scenario("input", "type-backspace-mid-10k", () =>
-        {
-            var field = Field.Open(Chars / 2);
-            var cx = field.Stage.Cx;
-            var type = new Keystroke(default, "z", "z");
-            var backspace = Keystroke.Parse("backspace");
-            return field.Run(() => { cx.SimulateKeystroke(type); cx.SimulateKeystroke(backspace); });
-        });
+        // Delete the character before the caret in the middle of the text, then type a Z in its place: two edits and two
+        // frames per step. The text has no capitals, so the checksum sees an edited line, and later steps swap Z for Z.
+        yield return new Scenario("input", "backspace-type-mid-10k", () => BackspaceType(Chars / 2));
+        yield return new Scenario("input", "backspace-type-end-10k", () => BackspaceType(Chars));
 
-        yield return new Scenario("input", "type-backspace-end-10k", () =>
-        {
-            var field = Field.Open(Chars);
-            var cx = field.Stage.Cx;
-            var type = new Keystroke(default, "z", "z");
-            var backspace = Keystroke.Parse("backspace");
-            return field.Run(() => { cx.SimulateKeystroke(type); cx.SimulateKeystroke(backspace); });
-        });
-
-        // Left then right from the middle: two caret moves and two frames per step, no text change.
+        // One caret move per step from the middle, left on odd steps and right on even ones. No text change.
         yield return new Scenario("input", "caret-left-right-mid-10k", () =>
         {
             var field = Field.Open(Chars / 2);
             var cx = field.Stage.Cx;
             var left = Keystroke.Parse("left");
             var right = Keystroke.Parse("right");
-            return field.Run(() => { cx.SimulateKeystroke(left); cx.SimulateKeystroke(right); });
+            int step = 0;
+            return field.Run(() => cx.SimulateKeystroke((++step & 1) == 1 ? left : right));
         });
 
         // A click at a different x each step: hit test into the visible text, caret move, frame.
@@ -65,6 +52,15 @@ static class InputSuite
         });
     }
 
+    static ScenarioRun BackspaceType(int caret)
+    {
+        var field = Field.Open(caret);
+        var cx = field.Stage.Cx;
+        var backspace = Keystroke.Parse("backspace");
+        var type = new Keystroke(new Modifiers(Shift: true), "z", "Z");
+        return field.Run(() => { cx.SimulateKeystroke(backspace); cx.SimulateKeystroke(type); });
+    }
+
     sealed class Field
     {
         public required Stage Stage { get; init; }
@@ -75,7 +71,7 @@ static class InputSuite
         {
             var blink = TextInput.DefaultBlinkInterval;
             TextInput.DefaultBlinkInterval = null;
-            var cx = TestAppContext.New(new Size(800, 200));
+            var cx = TestAppContext.New(new Size(800, 200), seed: Stage.Seed);
             try
             {
                 string text = Sample.Latin(1, Chars);

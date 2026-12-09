@@ -17,6 +17,9 @@ static class KitSuite
     static readonly Size WindowSize = new(1920, 1400);
     const int Max = 1200;
     static readonly string[] Labels = Sample.Labels("Item ", Max);
+    // The first badge's label by tick. The lengths differ because the headless text system draws every glyph as the same
+    // box at a fixed advance: two labels of one length make the same frame.
+    static readonly string[] TickLabels = ["Item 1100", "Item 1100 +", "Item 1100 ++", "Item 1100 +++"];
     static readonly ElementId[] Ids = MakeIds();
     static readonly Action<ClickEvent, Window, App> NoClick = static (_, _, _) => { };
     static readonly Action<bool, Window, App> NoToggle = static (_, _, _) => { };
@@ -52,13 +55,14 @@ static class KitSuite
         });
 
         // Dark on odd steps, light on even: every widget resolves its tokens against the other theme and repaints.
+        // The checksum is the dark frame.
         yield return new Scenario("kit", "dense-panel-theme-switch", () =>
         {
             var host = Host.Open(Panel, quads: 400, glyphs: 2000);
             var window = host.Stage.Window;
             int step = 0;
             Action<App> swap = app => { app.SetKitTheme((++step & 1) == 1 ? KitTheme.Dark : KitTheme.Light); window.Refresh(); };
-            return host.Run(() => host.Stage.Update(swap));
+            return host.Run(() => host.Stage.Update(swap), canonicalSteps: 1);
         });
 
         yield return new Scenario("kit", "data-grid-10k-rows-scroll", () =>
@@ -94,7 +98,7 @@ static class KitSuite
             var clock = KitClock.Source;
             var blink = TextInput.DefaultBlinkInterval;
             TextInput.DefaultBlinkInterval = null;
-            var cx = TestAppContext.New(WindowSize);
+            var cx = TestAppContext.New(WindowSize, seed: Stage.Seed);
             KitClock.Source = () => cx.Dispatcher.Now;
             try
             {
@@ -116,7 +120,7 @@ static class KitSuite
             }
         }
 
-        public ScenarioRun Run(Action step) => Stage.Run(step, cleanup: () =>
+        public ScenarioRun Run(Action step, int canonicalSteps = 2) => Stage.Run(step, canonicalSteps, cleanup: () =>
         {
             KitClock.Source = _clock;
             TextInput.DefaultBlinkInterval = _blink;
@@ -138,10 +142,16 @@ static class KitSuite
             Kit.MenuLabel("Section"), Kit.MenuItem("First").Shortcut("secondary-n").OnSelect(NoSelect), Kit.MenuItem("Second").OnSelect(NoSelect),
             Kit.MenuSeparator(), Kit.MenuItem("Delete").Destructive().OnSelect(NoSelect),
         };
-        return (_, _, context) =>
+        return (view, _, context) =>
         {
             var theme = context.KitTheme();
             var root = Wrap();
+            for (int i = 1100; i < 1140; i++)
+                root.Child(Div().Flex().ItemsCenter().H(20).Px(8).RoundedFull()
+                    .Bg(i % 2 == 0 ? theme.Colors.Secondary : theme.Colors.Primary)
+                    .TextColor(i % 2 == 0 ? theme.Colors.SecondaryForeground : theme.Colors.PrimaryForeground)
+                    // The first badge's label grows with the tick, so a root notify changes the frame.
+                    .TextSize(theme.Typography.Xs).FontWeight(theme.Typography.Medium).Child(i == 1100 ? TickLabels[view.Tick & 3] : Labels[i]));
             for (int i = 0; i < 140; i++)
                 root.Child(Kit.Button(Labels[i]).Variant((ButtonVariant)(i % 6)).Size((KitSize)(i % 3)).Disabled(i % 10 == 9).OnClick(NoClick));
             for (int i = 200; i < 260; i++)
@@ -171,11 +181,6 @@ static class KitSuite
                 root.Child(KitStyle.PopoverSurface(Div(), theme).P(8).Flex().FlexCol().Gap(2).W(120)
                     .Child(KitStyle.Label(Labels[i]))
                     .Child(KitStyle.Muted(Div(), theme).Child("Muted detail")));
-            for (int i = 1100; i < 1140; i++)
-                root.Child(Div().Flex().ItemsCenter().H(20).Px(8).RoundedFull()
-                    .Bg(i % 2 == 0 ? theme.Colors.Secondary : theme.Colors.Primary)
-                    .TextColor(i % 2 == 0 ? theme.Colors.SecondaryForeground : theme.Colors.PrimaryForeground)
-                    .TextSize(theme.Typography.Xs).FontWeight(theme.Typography.Medium).Child(Labels[i]));
             return Kit.Root(root);
         };
     }
