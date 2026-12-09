@@ -71,11 +71,19 @@ public sealed class RovingFocusGroup
     /// <summary>Index of the item Tab lands on: the focused item, else the last focused, else the current, else the first enabled.</summary>
     public int TabStopIndex()
     {
-        int ix = _items.FindIndex(e => e.Handle.IsFocused(_window) && !e.Disabled);
-        if (ix < 0 && _state.LastFocused is { } lf) ix = _items.FindIndex(e => e.Handle.Id == lf && !e.Disabled && e.Current);
-        if (ix < 0) ix = _items.FindIndex(e => e.Current && !e.Disabled);
-        if (ix < 0) ix = _items.FindIndex(e => !e.Disabled);
-        return ix;
+        // Plain loops: this runs for every group on every render, and predicates over _window or the last focus id
+        // would allocate delegates.
+        var items = _items;
+        for (int i = 0; i < items.Count; i++)
+            if (!items[i].Disabled && items[i].Handle.IsFocused(_window)) return i;
+        if (_state.LastFocused is { } lf)
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].Handle.Id == lf && !items[i].Disabled && items[i].Current) return i;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Current && !items[i].Disabled) return i;
+        for (int i = 0; i < items.Count; i++)
+            if (!items[i].Disabled) return i;
+        return -1;
     }
 
     /// <summary>Finishes the group: sets tab stops and adds the arrow-key handling to container (which must contain the items).</summary>
