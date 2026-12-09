@@ -82,7 +82,7 @@ cached view reuse/a paint record that owns its buffer is not refilled while anot
 cached view reuse/a refilled paint record keeps no input, focus or accessibility state from its previous paint
 cached view reuse/a top-level paint record that owns its buffer is refilled in place, one with children is not
 cached view reuse/after RefreshPaint frames, a clean frame replays what the last one painted
-cached-replay/CPU per frame for a large unchanged cached subtree (1600 cells): replay vs re-layout/paint of the kept tree
+cached-replay/a large unchanged cached subtree (1600 cells) replays every cell's text without rendering, like a re-layout/paint of the kept tree
 cached-replay/a view nested in a replayed subtree still re-renders the cached view when notified
 cached-replay/cache hit replays hit testing, listeners, cursor, focus/tab stops, key dispatch and the scene with no Render, layout, prepaint or paint of the subtree
 cached-replay/replay is skipped (kept tree laid out and painted again) in paint-only frames, after RefreshPaint, or when turned off; a11y on still replays
@@ -93,7 +93,6 @@ cached-replay/text shaped by a replayed subtree stays in the line cache, so its 
 cached-replay/with accessibility on, a replayed subtree keeps its accessibility nodes, focus and actions
 cached/an animation inside a cached view keeps advancing
 cached/cached view skips Render when its parent re-renders; notify, resize and refresh re-render it
-cached/paint-only frames and element state inside a cached view keep working
 closing in the first next-frame callback stops the frame
 container-query/its size comes from its style and parent only: larger content does not grow it
 container-query/renders from its laid-out size, fills its parent by default, follows a resize; the content is placed at its origin

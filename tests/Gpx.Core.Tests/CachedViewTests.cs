@@ -64,25 +64,6 @@ static class CachedViewTests
             Assert.Equal(4, cx.Read(pane).Renders, "refresh");
         });
 
-        t.Test("paint-only frames and element state inside a cached view keep working", () =>
-        {
-            using var cx = TestAppContext.New(new Size(300, 100));
-            int clicks = 0;
-            Entity<FnView> inner = null!;
-            var h = cx.OpenWindow((w, app) =>
-            {
-                inner = app.New(() => new FnView((v, ww, c) => Ui.Div().Id("btn").Size(Units.Px(30)).OnClick((e, w2, a) => clicks++)));
-                return app.New(() => new FnView((v, ww, c) => Ui.Div().SizeFull().Child(inner.ToAnyView().Cached(s => s.Size(Units.Px(60))))));
-            });
-            int renders = cx.Read(inner).Renders;
-            h.Window.RefreshPaint();
-            cx.RunUntilParked();
-            Assert.Equal(renders, cx.Read(inner).Renders, "paint-only frame does not render");
-            cx.SimulateClick(new Point(10, 10));
-            cx.RunUntilParked();
-            Assert.Equal(1, clicks, "input inside a reused cached subtree reaches its listener");
-        });
-
         t.Test("an animation inside a cached view keeps advancing", () =>
         {
             using var cx = TestAppContext.New(new Size(300, 100));

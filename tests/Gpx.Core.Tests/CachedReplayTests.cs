@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -323,26 +322,23 @@ static class CachedReplayTests
             Assert.Equal(misses, cx.App.Core.TextSystem.CacheMisses, "re-render after replays reuses the shaped lines");
         });
 
-        t.Test("CPU per frame for a large unchanged cached subtree (1600 cells): replay vs re-layout/paint of the kept tree", () =>
+        t.Test("a large unchanged cached subtree (1600 cells) replays every cell's text without rendering, like a re-layout/paint of the kept tree", () =>
         {
             using var cx = TestAppContext.New(new Size(800, 600));
             Entity<Grid> grid = null!;
             var h = cx.OpenWindow((w, app) => { grid = app.New(() => new Grid()); return app.New(() => new Shell { Cached = grid.ToAnyView().Cached(s => s.SizeFull()) }); });
             var w = h.Window;
-            double Measure(bool replay, int frames)
-            {
-                w.CachedViewReplay = replay;
-                for (int i = 0; i < 5; i++) Tick(cx, h.RootView); // warm up
-                long t0 = Stopwatch.GetTimestamp();
-                for (int i = 0; i < frames; i++) Tick(cx, h.RootView);
-                return Stopwatch.GetElapsedTime(t0).TotalMilliseconds / frames;
-            }
-            Measure(true, 5); Measure(false, 5);
-            double off = Measure(false, 40), on = Measure(true, 40);
-            Console.WriteLine($"[cached-replay] 1600-cell cached subtree, parent re-renders each frame: replay {on:F3} ms/frame, re-layout+paint {off:F3} ms/frame ({off / on:F1}x)");
-            Assert.Equal(1, cx.Read(grid).Renders, "the grid rendered once");
-            int sprites = cx.Scene()!.MonochromeSprites.Count;
+            int replays = w.CachedViewReplays;
+            for (int i = 0; i < 3; i++) Tick(cx, h.RootView);
+            Assert.Equal(replays + 3, w.CachedViewReplays, "every parent re-render replayed the grid");
+            var replayed = cx.Scene()!;
+            int sprites = replayed.MonochromeSprites.Count, prims = replayed.PrimitiveCount;
             Assert.True(sprites > 1600, $"replayed frame still has every cell's text ({sprites} glyph sprites)");
+            w.CachedViewReplay = false;
+            Tick(cx, h.RootView);
+            Assert.Equal(replays + 3, w.CachedViewReplays, "replay off: the kept tree is laid out and painted again");
+            Assert.Equal(prims, cx.Scene()!.PrimitiveCount, "replay and re-layout/paint of the kept tree build the same scene");
+            Assert.Equal(1, cx.Read(grid).Renders, "the grid rendered once");
         });
     });
 }
