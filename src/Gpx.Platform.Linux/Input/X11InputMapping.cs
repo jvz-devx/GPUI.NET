@@ -35,6 +35,51 @@ internal static class X11InputMapping
         _ => before,
     };
 
+    // Key events hand out strings from these tables instead of building one per event. Each entry is made with the expression the
+    // event path used before, so the names are the same strings by value.
+    static readonly string[] s_chars = CreateChars();                 // one-character strings for U+0000..U+00FF
+    static readonly string[] s_functionKeys = CreateFunctionKeys();   // "f1".."f35"
+    static readonly string?[] s_printableNames = CreatePrintableNames();
+
+    static string[] CreateChars()
+    {
+        var chars = new string[256];
+        for (int i = 0; i < chars.Length; i++) chars[i] = ((char)i).ToString();
+        return chars;
+    }
+
+    static string[] CreateFunctionKeys()
+    {
+        var names = new string[35];
+        for (uint i = 0; i < names.Length; i++) names[i] = "f" + (i + 1);
+        return names;
+    }
+
+    static string?[] CreatePrintableNames()
+    {
+        var names = new string?[256];
+        for (int c = 0x20; c < names.Length; c++)
+        {
+            if (c is >= 0x7f and < 0xa0) continue;
+            string name = char.ConvertFromUtf32(c).ToLowerInvariant();
+            names[c] = name.Length == 1 && name[0] < 256 ? s_chars[name[0]] : name;
+        }
+        return names;
+    }
+
+    /// <summary>Text typed by a key, from the UTF-8 bytes the keymap gives for it. One character up to U+00FF is a shared string.</summary>
+    public static string TypedUtf8(ReadOnlySpan<byte> utf8)
+    {
+        if (utf8.Length == 1 && utf8[0] < 0x80) return s_chars[utf8[0]];
+        // U+0080..U+00FF is the lead byte C2 or C3 and one continuation byte.
+        if (utf8.Length == 2 && (utf8[0] is 0xc2 or 0xc3) && (utf8[1] & 0xc0) == 0x80) return s_chars[((utf8[0] & 0x1f) << 6) | (utf8[1] & 0x3f)];
+        return System.Text.Encoding.UTF8.GetString(utf8);
+    }
+
+    /// <summary>Text typed by a key, from the Latin-1 bytes XLookupString gives for it. One character is a shared string.</summary>
+    public static string TypedLatin1(ReadOnlySpan<byte> latin1) =>
+        latin1.Length == 1 ? s_chars[latin1[0]] : System.Text.Encoding.Latin1.GetString(latin1);
+
     /// <summary>Gpx key name for a keysym. levelZeroKeysym is the key's unshifted keysym (layout level 0), levelZeroChar its
     /// Unicode value (0 when none). Returns null for keys Gpx does not name (modifiers, dead keys without a character).</summary>
     public static string? KeyName(uint keysym, uint levelZeroKeysym, uint levelZeroChar)
@@ -63,13 +108,13 @@ internal static class X11InputMapping
             case 0xffae: case 0xffac: return ".";              // KP_Decimal, KP_Separator
             case 0xffaf: return "/";
         }
-        if (keysym is >= 0xffbe and <= 0xffe0) return "f" + (keysym - 0xffbe + 1);        // F1..F35
-        if (keysym is >= 0xffb0 and <= 0xffb9) return ((char)('0' + keysym - 0xffb0)).ToString(); // KP_0..KP_9
+        if (keysym is >= 0xffbe and <= 0xffe0) return s_functionKeys[keysym - 0xffbe];   // F1..F35
+        if (keysym is >= 0xffb0 and <= 0xffb9) return s_chars['0' + keysym - 0xffb0];     // KP_0..KP_9
         if (ModifierOf(keysym) is not null) return null;
         // Printable keys: the unshifted character of the key (contract: punctuation as the unshifted character).
         uint c = levelZeroChar != 0 ? levelZeroChar : (levelZeroKeysym is >= 0x20 and <= 0x7e or >= 0xa0 and <= 0xff ? levelZeroKeysym : 0);
-        if (c >= 0x20 && c != 0x7f && !(c is >= 0x80 and < 0xa0) && c <= 0x10ffff)
-            return char.ConvertFromUtf32((int)c).ToLowerInvariant();
+        if (c < (uint)s_printableNames.Length) return s_printableNames[c];
+        if (c <= 0x10ffff) return char.ConvertFromUtf32((int)c).ToLowerInvariant();
         return null;
     }
 

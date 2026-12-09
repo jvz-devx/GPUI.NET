@@ -3,7 +3,6 @@
 // Typed text comes from the keymap; input methods (XIM/IBus) are in Input/Ime. Dead keys and compose sequences without an input
 // method go through xkbcommon compose (Input/X11Compose.cs).
 using System.Runtime.Versioning;
-using System.Text;
 using Gpx.Platform.Linux.Input;
 using Gpx.Platform.Linux.Interop;
 
@@ -54,7 +53,7 @@ internal sealed unsafe class X11Keyboard : IDisposable
             uint sym = Xkb.xkb_state_key_get_one_sym(_state, keycode);
             byte* buf = stackalloc byte[64];
             int n = Xkb.xkb_state_key_get_utf8(_state, keycode, buf, 64);
-            string? typed = n > 0 ? Encoding.UTF8.GetString(buf, Math.Min(n, 63)) : null;
+            string? typed = n > 0 ? X11InputMapping.TypedUtf8(new ReadOnlySpan<byte>(buf, Math.Min(n, 63))) : null;
             uint* syms; uint level0 = 0;
             if (Xkb.xkb_keymap_key_get_syms_by_level(_keymap, keycode, group, 0, &syms) > 0) level0 = syms[0];
             uint level0Char = level0 != 0 ? Xkb.xkb_keysym_to_utf32(level0) : 0;
@@ -65,7 +64,7 @@ internal sealed unsafe class X11Keyboard : IDisposable
             byte* buf = stackalloc byte[64];
             nuint sym;
             int n = X.XLookupString(Unsafe.AsPointer(ref ev), buf, 63, &sym, null);
-            string? typed = n > 0 ? Encoding.Latin1.GetString(buf, n) : null;
+            string? typed = n > 0 ? X11InputMapping.TypedLatin1(new ReadOnlySpan<byte>(buf, n)) : null;
             uint level0 = (uint)X.XkbKeycodeToKeysym(_display, (byte)keycode, (int)((state >> 13) & 3), 0);
             return ((uint)sym, X11InputMapping.KeyName((uint)sym, level0, level0 is >= 0x20 and <= 0xff ? level0 : 0), typed);
         }

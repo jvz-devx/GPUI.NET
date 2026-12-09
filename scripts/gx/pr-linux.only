@@ -246,3 +246,13 @@ wayland-integration/socketpair-counter
 x11 renderer: X11 ignores stale fallback and closes once on replacement failure
 wayland-renderer-startup/missing SHM during deferred fallback closes once
 linux-backend-dispatch/Wayland opens and minimizes through the compositor without X11 state
+dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one eventfd write and one read per burst
+dispatcher/turn/a turn with nothing queued and no wakeup pending makes no eventfd call
+dispatcher/turn/pending counts work that has not started: the rest of the turn plus work submitted meanwhile
+dispatcher/turn/a drain inside a running item finishes the outer turn first, then newer work, each item once
+dispatcher/turn/dispose from a running item drops the rest of the turn and later submissions, releases them and closes the eventfd once
+dispatcher/turn/dispose from another thread stops the turn before its next item
+dispatcher/turn/the eventfd is readable exactly while work waits: four producers and a poll loop miss no wakeup and keep each producer's order
+portable/keytables/key names equal the per-call rules for every keysym below 0x10000 and every unshifted character
+portable/keytables/typed text equals the UTF-8 and Latin-1 decoding of every one- and two-byte sequence
+portable/keytables/ASCII and Latin-1 key names, function keys, keypad digits and single typed characters are shared strings: a key press allocates none
