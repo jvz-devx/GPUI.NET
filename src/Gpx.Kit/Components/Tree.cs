@@ -129,6 +129,8 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
         nav.Loop = false;
         nav.Highlighted = selIx;
 
+        // One hover refinement for all unselected rows of this render instead of one per row. The rows only read it.
+        var rowHover = new StyleRefinement().Bg(KitColor.Fade(c.Accent, 0.5f));
         var list = Ui.UniformList("rows", rows.Count, (range, w, app) =>
         {
             var items = new List<IIntoElement>(range.Count);
@@ -166,7 +168,7 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                        .OnAccessibilityAction(AccessibilityAction.Collapse, (w2, _) => { if (st.Expanded.Contains(key)) Toggle(ix, w2); });
                 }
                 if (selected) row.Bg(focus.IsFocused(w) ? c.Accent : KitColor.Fade(c.Accent, 0.6f)).TextColor(c.AccentForeground);
-                else row.Hover(s => s.Bg(KitColor.Fade(c.Accent, 0.5f)));
+                else row.Interactivity.HoverStyle = rowHover;
                 items.Add(row);
             }
             return items;

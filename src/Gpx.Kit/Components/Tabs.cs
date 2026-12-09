@@ -44,11 +44,26 @@ public sealed class Tabs : IRenderOnce
     /// <summary>Name of the tab list read by screen readers ("Settings sections").</summary>
     public Tabs AriaLabel(string label) { _ariaLabel = label; return this; }
 
+    // Hover and focus-ring refinements depend only on the theme: one set per theme is shared by every tab instead of built
+    // per tab per frame. They are handed to elements as they are, so nothing may modify them after the constructor.
+    sealed class ThemeStyles(KitTheme theme)
+    {
+        public readonly KitTheme Theme = theme;
+        public readonly StyleRefinement Hover = new StyleRefinement().TextColor(theme.Colors.Foreground);
+        public readonly StyleRefinement FocusRing = KitStyle.FocusRing(theme)(new StyleRefinement());
+    }
+
+    [ThreadStatic] static ThemeStyles? t_styles;
+
+    // The selected tab's shadow is the same for every tab list (elements only read it; never modify it).
+    static readonly List<BoxShadow> s_selectedShadow = [new BoxShadow(new Rgba(0, 0, 0, 0.08f), new Point(0, 1), 2, 0)];
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
         var t = cx.KitTheme();
         var c = t.Colors;
+        var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
         var group = RovingFocusGroup.Begin(window, cx, _id).Orientation(RovingOrientation.Horizontal);
         var tabs = _tabs.ToArray();
         var onChange = _onChange;
@@ -73,13 +88,13 @@ public sealed class Tabs : IRenderOnce
                 .Role(AccessibilityRole.Tab).AriaLabel(label).AriaSelected(sel).AriaPositionInSet(position, tabs.Length).AriaDisabled(disabled);
             if (sel) selectedLabel = label;
             if (_fullWidth) trigger.Flex1();
-            if (sel) trigger.Bg(c.Background).TextColor(c.Foreground).Shadow(new BoxShadow(new Rgba(0, 0, 0, 0.08f), new Point(0, 1), 2, 0));
+            if (sel) trigger.Bg(c.Background).TextColor(c.Foreground).Style.BoxShadows = s_selectedShadow;
             if (disabled) { trigger.Opacity(0.5f).CursorNotAllowed(); }
             else
             {
                 trigger.OnClick((_, w, app) => { if (!sel) onChange?.Invoke(v, w, app); });
-                if (!sel) trigger.Hover(s => s.TextColor(c.Foreground));
-                trigger.FocusVisible(KitStyle.FocusRing(t));
+                if (!sel) trigger.Interactivity.HoverStyle = styles.Hover;
+                trigger.Interactivity.FocusVisibleStyle = styles.FocusRing;
             }
             list.Child(trigger);
         }

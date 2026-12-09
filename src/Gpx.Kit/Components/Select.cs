@@ -40,6 +40,16 @@ public sealed class Select : IRenderOnce
     /// <summary>Name read by screen readers ("Plan"); the selected option is announced as the value.</summary>
     public Select AriaLabel(string label) { _ariaLabel = label; return this; }
 
+    // One focus-ring refinement per theme, shared by every select trigger instead of built per select per frame. It is
+    // handed to elements as it is, so nothing may modify it after the constructor.
+    sealed class ThemeStyles(KitTheme theme)
+    {
+        public readonly KitTheme Theme = theme;
+        public readonly StyleRefinement FocusRing = KitStyle.FocusRing(theme)(new StyleRefinement());
+    }
+
+    [ThreadStatic] static ThemeStyles? t_styles;
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
@@ -49,7 +59,9 @@ public sealed class Select : IRenderOnce
         var options = _options.ToArray();
         var onChange = _onChange;
         var value = _value;
-        int selectedIx = Array.FindIndex(options, o => o.Value == value);
+        int selectedIx = -1;
+        for (int i = 0; i < options.Length; i++)
+            if (options[i].Value == value) { selectedIx = i; break; }
         var label = selectedIx >= 0 ? options[selectedIx].Label : _placeholder;
         void Open(Window w, bool byKeyboard)
         {
@@ -78,7 +90,11 @@ public sealed class Select : IRenderOnce
         if (_ariaLabel is not null) trigger.AriaLabel(_ariaLabel);
         if (selectedIx < 0) trigger.AriaPlaceholder(_placeholder);
         if (_disabled) trigger.Opacity(0.5f).CursorNotAllowed();
-        else trigger.FocusVisible(KitStyle.FocusRing(t));
+        else
+        {
+            var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
+            trigger.Interactivity.FocusVisibleStyle = styles.FocusRing;
+        }
         if (st.Open)
         {
             var items = options.Select((o, i) =>

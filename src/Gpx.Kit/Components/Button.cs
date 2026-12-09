@@ -90,20 +90,50 @@ public sealed class Button : IRenderOnce
     /// <summary>The effective id.</summary>
     public ElementId EffectiveId => _id ?? new ElementId("button:" + _label);
 
+    // Colors and state styles that depend only on the theme and the variant. One set per theme is shared by every button,
+    // instead of mixing the colors and building hover, pressed and focus-ring refinements per button per frame. The
+    // refinements are handed to elements as they are, so nothing may modify them after the constructor.
+    sealed class ThemeStyles
+    {
+        public const int Variants = (int)ButtonVariant.Link + 1;
+        public readonly KitTheme Theme;
+        public readonly (Rgba Bg, Rgba Fg, Rgba Border, Rgba Hover, Rgba Active)[] Palette = new (Rgba, Rgba, Rgba, Rgba, Rgba)[Variants];
+        public readonly StyleRefinement[] Hover = new StyleRefinement[Variants], Active = new StyleRefinement[Variants];
+        public readonly StyleRefinement FocusRing;
+
+        public ThemeStyles(KitTheme t)
+        {
+            Theme = t;
+            var c = t.Colors;
+            for (int v = 0; v < Variants; v++)
+            {
+                var p = Palette[v] = (ButtonVariant)v switch
+                {
+                    ButtonVariant.Secondary => (c.Secondary, c.SecondaryForeground, c.Secondary, KitColor.Mix(c.Secondary, c.Foreground, 0.06f), KitColor.Mix(c.Secondary, c.Foreground, 0.12f)),
+                    ButtonVariant.Outline => (Rgba.Transparent, c.Foreground, c.Input, c.Accent, KitColor.Mix(c.Accent, c.Foreground, 0.06f)),
+                    ButtonVariant.Ghost => (Rgba.Transparent, c.Foreground, Rgba.Transparent, c.Accent, KitColor.Mix(c.Accent, c.Foreground, 0.06f)),
+                    ButtonVariant.Destructive => (c.Destructive, c.DestructiveForeground, c.Destructive, KitColor.Mix(c.Destructive, c.Background, 0.12f), KitColor.Mix(c.Destructive, c.Foreground, 0.15f)),
+                    ButtonVariant.Link => (Rgba.Transparent, c.Primary, Rgba.Transparent, Rgba.Transparent, Rgba.Transparent),
+                    _ => (c.Primary, c.PrimaryForeground, c.Primary, KitColor.Mix(c.Primary, c.Background, 0.12f), KitColor.Mix(c.Primary, c.Foreground, 0.15f)),
+                };
+                // A link underlines on hover and has no pressed style; every other variant changes its fill.
+                Hover[v] = v == (int)ButtonVariant.Link ? new StyleRefinement().Underline() : new StyleRefinement().Bg(p.Hover);
+                Active[v] = new StyleRefinement().Bg(p.Active);
+            }
+            FocusRing = KitStyle.FocusRing(t)(new StyleRefinement());
+        }
+    }
+
+    [ThreadStatic] static ThemeStyles? t_styles;
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
         var t = cx.KitTheme();
-        var c = t.Colors;
-        var (bg, fg, border, hover, active) = _variant switch
-        {
-            ButtonVariant.Secondary => (c.Secondary, c.SecondaryForeground, c.Secondary, KitColor.Mix(c.Secondary, c.Foreground, 0.06f), KitColor.Mix(c.Secondary, c.Foreground, 0.12f)),
-            ButtonVariant.Outline => (Rgba.Transparent, c.Foreground, c.Input, c.Accent, KitColor.Mix(c.Accent, c.Foreground, 0.06f)),
-            ButtonVariant.Ghost => (Rgba.Transparent, c.Foreground, Rgba.Transparent, c.Accent, KitColor.Mix(c.Accent, c.Foreground, 0.06f)),
-            ButtonVariant.Destructive => (c.Destructive, c.DestructiveForeground, c.Destructive, KitColor.Mix(c.Destructive, c.Background, 0.12f), KitColor.Mix(c.Destructive, c.Foreground, 0.15f)),
-            ButtonVariant.Link => (Rgba.Transparent, c.Primary, Rgba.Transparent, Rgba.Transparent, Rgba.Transparent),
-            _ => (c.Primary, c.PrimaryForeground, c.Primary, KitColor.Mix(c.Primary, c.Background, 0.12f), KitColor.Mix(c.Primary, c.Foreground, 0.15f)),
-        };
+        var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
+        // An undefined variant value renders as Primary.
+        int variant = (uint)_variant < ThemeStyles.Variants ? (int)_variant : (int)ButtonVariant.Primary;
+        var (bg, fg, border, _, active) = styles.Palette[variant];
         if (_pressed && !_disabled) bg = active;
         var div = Ui.Div()
             .Pressable(window, cx, EffectiveId, _onClick, _disabled, _tabIndex)
@@ -118,8 +148,11 @@ public sealed class Button : IRenderOnce
         div.Child(_label);
         if (_trailing is not null) div.Child(_trailing);
         if (_disabled) return div.Opacity(0.5f).CursorNotAllowed();
-        div.FocusVisible(KitStyle.FocusRing(t));
-        if (_variant == ButtonVariant.Link) return div.Hover(s => s.Underline()).CursorPointer();
-        return div.Hover(s => s.Bg(hover)).Active(s => s.Bg(active));
+        var state = div.Interactivity;
+        state.FocusVisibleStyle = styles.FocusRing;
+        state.HoverStyle = styles.Hover[variant];
+        if (_variant == ButtonVariant.Link) return div.CursorPointer();
+        state.ActiveStyle = styles.Active[variant];
+        return div;
     }
 }

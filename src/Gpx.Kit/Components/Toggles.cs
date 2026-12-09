@@ -33,6 +33,16 @@ public sealed class Checkbox : IRenderOnce
     /// <summary>Called with the new value.</summary>
     public Checkbox OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 
+    // One focus-ring refinement per theme, shared by every checkbox instead of built per checkbox per frame. It is handed
+    // to elements as it is, so nothing may modify it after the constructor.
+    sealed class ThemeStyles(KitTheme theme)
+    {
+        public readonly KitTheme Theme = theme;
+        public readonly StyleRefinement FocusRing = KitStyle.FocusRing(theme)(new StyleRefinement());
+    }
+
+    [ThreadStatic] static ThemeStyles? t_styles;
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
@@ -57,7 +67,9 @@ public sealed class Checkbox : IRenderOnce
             row.Child(text);
         }
         if (_disabled) return row.Opacity(0.5f).CursorNotAllowed();
-        return row.FocusVisible(KitStyle.FocusRing(t));
+        var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
+        row.Interactivity.FocusVisibleStyle = styles.FocusRing;
+        return row;
     }
 }
 
@@ -90,6 +102,10 @@ public sealed class Switch : IRenderOnce
     /// <summary>Called with the new value.</summary>
     public Switch OnChange(Action<bool, Window, App> handler) { _onChange = handler; return this; }
 
+    // The knob shadow is the same for every switch: one shared list instead of a list and two arrays per switch per
+    // frame. Elements only read it; never modify it.
+    static readonly List<BoxShadow> s_knobShadow = [new BoxShadow(new Rgba(0, 0, 0, 0.2f), new Point(0, 1), 2, 0)];
+
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
@@ -99,8 +115,9 @@ public sealed class Switch : IRenderOnce
         var track = Ui.Div().W(w).H(h).FlexShrink0().RoundedFull().P(2).Flex().FlexRow().ItemsCenter()
             .Bg(_on ? c.Primary : c.Input).Border(1).BorderColor(Rgba.Transparent);
         if (_on) track.JustifyEnd(); else track.JustifyStart();
-        track.Child(Ui.Div().Size(knob - 2).RoundedFull().Bg(_on ? c.PrimaryForeground : c.Background)
-            .Shadow(new BoxShadow(new Rgba(0, 0, 0, 0.2f), new Point(0, 1), 2, 0)));
+        var thumb = Ui.Div().Size(knob - 2).RoundedFull().Bg(_on ? c.PrimaryForeground : c.Background);
+        thumb.Style.BoxShadows = s_knobShadow;
+        track.Child(thumb);
         var onChange = _onChange; bool on = _on;
         var row = Ui.Div().Pressable(window, cx, _id, onChange is null ? null : (_, w2, app) => onChange(!on, w2, app), out var focus, _disabled)
             .Flex().FlexRow().ItemsCenter().Gap(Length.Rems(0.5f)).Child(track)
