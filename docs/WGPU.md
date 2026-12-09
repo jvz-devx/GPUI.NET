@@ -154,15 +154,17 @@ reconfigure on recovery at the new size; a window covered by another and uncover
   string "wgpu-native 29.0.1.1 (…)".
 - Startup log on stderr (`GPX_QUIET=1` hides it): `[gpx] renderer: wgpu (Metal, Apple M5 Pro, IntegratedGpu, wgpu-native 29.0.1.1) — context ready in N ms`.
   `GPX_DIAG=1`: one JSON line `GPX_DIAG {"renderer":"wgpu","backend":"metal",…,"startup_ms":…,"gpu_timestamps":true,"timestamp_period_ns":1,
-  "presented_ns":"unavailable: …"}` (without timestamps: `"gpu_timestamps":false,"gpu_timestamps_reason":"…"`) plus one line per capture
-  (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: `GPX_FIRST_PRESENT` / `GPX_FRAME` lines
-  (section 6.1). `GPX_WGPU_LOG=warn|info|debug|trace`, `GPX_WGPU_VALIDATION=1`.
+  "presented_ns":"unavailable: …"}` (that is with `GPX_WGPU_TIMESTAMPS=1`; by default `"gpu_timestamps":false,"gpu_timestamps_reason":"…"`)
+  plus one line per capture (source, presented and skipped frames). `GPX_TRACE_STARTUP=1` / `GPX_TRACE_FRAMES=1`: `GPX_FIRST_PRESENT` /
+  `GPX_FRAME` lines (section 6.1). `GPX_WGPU_LOG=warn|info|debug|trace`, `GPX_WGPU_VALIDATION=1`.
 
 ### 6.1 Frame timing
-- **GPU time** per frame from `TIMESTAMP_QUERY` when the adapter has it (Apple M5 Pro: yes, period 1 ns/tick): the frame's render pass
-  writes begin/end timestamps (`WGPUPassTimestampWrites`), `gpu_ms = (end − begin) × period`. `GPX_WGPU_TIMESTAMPS=0` turns it off.
-  Without the feature every frame reports `gpu_ms: null` plus `gpu_ms_reason` (e.g. `adapter 'X' (Vulkan) does not support
-  TIMESTAMP_QUERY`, `disabled by GPX_WGPU_TIMESTAMPS=0`); `WgpuRenderer.GpuTimingSupported` / `GpuTimingUnavailableReason`.
+- **GPU time** per frame is opt-in: set `GPX_WGPU_TIMESTAMPS=1` (default off). Any other value, or leaving it unset, requests no
+  `TIMESTAMP_QUERY` feature, so no query set, readback buffers or timing thread exist. With `=1` and an adapter that has the feature
+  (Apple M5 Pro: yes, period 1 ns/tick), the frame's render pass writes begin/end timestamps (`WGPUPassTimestampWrites`), and
+  `gpu_ms = (end − begin) × period`. Otherwise every frame reports `gpu_ms: null` plus `gpu_ms_reason`: `off by default (set
+  GPX_WGPU_TIMESTAMPS=1)`, `disabled by GPX_WGPU_TIMESTAMPS=0`, or e.g. `adapter 'X' (Vulkan) does not support TIMESTAMP_QUERY`.
+  `WgpuRenderer.GpuTimingSupported` / `GpuTimingUnavailableReason` report the same.
 - **Late resolve.** Resolving before the frame's GPU work completes can return a zero end-of-pass timestamp on Apple GPUs.
   The default waits for `wgpuQueueOnSubmittedWorkDone`. A `gpx-wgpu-timing` thread polls the device, submits the resolve and copy
   into the slot's mappable buffer, maps it, and completes the timing result.

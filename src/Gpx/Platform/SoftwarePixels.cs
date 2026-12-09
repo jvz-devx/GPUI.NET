@@ -1,6 +1,6 @@
 // Pixel packing for the CPU presenters: SoftwareRaster's straight R,G,B,A frame becomes the 32-bit pixels that X11 (XPutImage
 // ZPixmap: B,G,R,0), Wayland (wl_shm XRGB8888: B,G,R,FF; ARGB8888: premultiplied B,G,R,A) and GDI (BI_RGB DIB: B,G,R,FF) read.
-// Pure and OS-independent; tests/Gpx.Core.Tests/SoftwarePixelsTests.cs holds every path to the scalar formulas byte for byte.
+// Pure and OS-independent; tests/Gpx.Core.Tests/SoftwarePresenterTests.cs holds every path to the scalar formulas byte for byte.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;

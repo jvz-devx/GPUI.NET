@@ -347,6 +347,7 @@ layout rejects a foreign window's active index
 layout-reuse/a measured element without a reuse key (uniform list) always lays out
 layout-reuse/content-sized text in flex rows keeps one line when layout is reused (pixel-snapped widths, scale 1 and 2; E-B-text-wrap-regression)
 layout-reuse/theme switch re-renders but reuses layout: identical geometry, new colors; text change or resize lays out again
+layout/absolute with insets
 layout/align items start/end/stretch, align-self
 layout/auto-sized container fits content
 layout/center both axes

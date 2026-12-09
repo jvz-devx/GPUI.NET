@@ -10,7 +10,7 @@ the packages live in a local folder feed, and no licence has been chosen (see [O
 | Package | Contents | Depends on | Use |
 |---|---|---|---|
 | `Gpx` | core: entities, views, elements, layout, styling, frame loop, input dispatch, scene, shared CPU rasterizer | none | every app |
-| `Gpx.Components` | TextInput, buttons, checkbox/switch, grid primitives | Gpx | apps, Gpx.Kit |
+| `Gpx.Components` | TextInput, grid primitives | Gpx | apps, Gpx.Kit |
 | `Gpx.Kit` | component kit (namespace `Gpx.ComponentKit`) | Gpx, Gpx.Components | apps |
 | `Gpx.Platform.Mac` | AppKit/CoreText/Metal platform + native shim for **osx-arm64** (dylib for JIT, static lib for Native AOT) + `buildTransitive` targets | Gpx | macOS apps |
 | `Gpx.Renderer.Wgpu` | wgpu renderer + official wgpu-native v29.0.1.1 libraries for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |

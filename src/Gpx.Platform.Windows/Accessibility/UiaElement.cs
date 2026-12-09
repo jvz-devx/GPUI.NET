@@ -280,7 +280,7 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
         if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
         if ((n.Actions & AccessibilityActions.Click) == 0) return UIA_E_NOTSUPPORTED;
-        owner.Perform(n.Id, AccessibilityAction.Click); // Gpx toggles flip on click (Checkbox/Switch in Gpx.Components)
+        owner.Perform(n.Id, AccessibilityAction.Click); // Gpx toggles flip on click (Kit Checkbox/Switch in Gpx.Kit)
         return UiaCom.S_OK;
     }
 

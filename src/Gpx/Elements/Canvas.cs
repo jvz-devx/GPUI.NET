@@ -20,7 +20,8 @@ public sealed class Canvas<T> : Element<bool, T>, IStyled
     public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref T prepaint, Window window, App cx)
     {
         cx.Core.CheckThread("Window.WithTextStyle");
-        using var text = window.PushTextStyleScope(Style.Text);
+        // TextOrNull: reading Style.Text would allocate an empty text refinement per canvas and frame.
+        using var text = window.PushTextStyleScope(Style.TextOrNull);
         _paint(bounds, prepaint, window, cx);
     }
 }

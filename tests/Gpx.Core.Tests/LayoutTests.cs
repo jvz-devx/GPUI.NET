@@ -52,6 +52,12 @@ static class LayoutTests
             var b = Layout(() => Ui.Div().SizeFull().P(10).Border(2).Child(Ui.Div().SizeFull().Bg(C(1))));
             Eq(new(12, 12, 376, 276), b(1));
         });
+        t.Test("absolute with insets", () =>
+        {
+            var b = Layout(() => Ui.Div().Relative().SizeFull().Child(Ui.Div().Absolute().Top(5).Right(10).W(20).H(20).Bg(C(1)))
+                .Child(Ui.Div().Absolute().Left(0).Right(0).Bottom(0).H(30).Bg(C(2))));
+            Eq(new(370, 5, 20, 20), b(1)); Eq(new(0, 270, 400, 30), b(2));
+        });
         t.Test("wrap", () =>
         {
             var b = Layout(() => Ui.Div().Flex().FlexWrap().W(100).Child(Box(1, 40, 10)).Child(Box(2, 40, 15)).Child(Box(3, 40, 10)));

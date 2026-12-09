@@ -91,14 +91,19 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | DX10 | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on B's InspectorNode.Interactivity) | PASS (used by E's DevTools inspector) |
 
 ### Generated surface
-From the repository root, run `python3 tools/stylegen/generate.py` to regenerate `src/Gpx/Style/Styled.cs`. It uses
+From the repository root, run `python3 tools/stylegen/generate.py` to regenerate both generated files:
+`src/Gpx/Style/Styled.cs` (the fluent setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` fields, the `StyleRefinement`
+and `TextStyleRefinement` properties with their presence masks and per-field loops, and the provenance field table). It uses
 the Python standard library and needs no network or upstream checkout.
 
 Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
 `base-values.tsv` lists each scale's method suffixes, C# values and descriptions in emission order. In `Styled.cs.tmpl`,
 `@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
+`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref`) and
+doc comment. Style rows also carry the field's default and an optional `refinement_doc` that replaces the refinement property's
+doc. Adding a row adds the field, its refinement property and its presence bit.
 
-`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares the output against the
+`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both outputs against the
 checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers
 field by field against upstream (`gpui_macros/src/styles.rs` at Zed commit `7c643f45`). The generator does not read or
 write those expectations.
