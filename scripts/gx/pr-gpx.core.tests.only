@@ -494,6 +494,8 @@ state/use_keyed_state keeps one entity while rendered, notify re-renders the own
 state/use_state inside a cached view survives cache hits and its notify re-renders the cached view
 state/window_stack lists windows front to back by activation
 subtree culling/a cached view moved by its scroll parent culls and replays the same as without culling
+subtree culling/a child whose float.MaxValue width or height rounds to infinity at scale 2 is painted as without culling
+subtree culling/a child with an infinite width or height inside the mask is painted as without culling at scales 1 and 1.5
 subtree culling/a clipped column culls rows below its mask and draws the same on full and paint-only frames
 subtree culling/a clipped list in a cached view records, replays and refreshes paint the same
 subtree culling/a culled row whose new shadow or listener needs painting paints again

@@ -215,6 +215,19 @@ static class SubtreeCullingTests
             Assert.True(culled > 1000, $"the random trees exercise culling (culled {culled})");
         });
 
+        tests.Test("a child with an infinite width or height inside the mask is painted as without culling at scales 1 and 1.5", () =>
+        {
+            foreach (float scale in new[] { 1f, 1.5f })
+                foreach (bool wide in new[] { true, false })
+                    HugeChild(scale, wide, float.PositiveInfinity);
+        });
+
+        tests.Test("a child whose float.MaxValue width or height rounds to infinity at scale 2 is painted as without culling", () =>
+        {
+            foreach (bool wide in new[] { true, false })
+                HugeChild(2, wide, float.MaxValue);
+        });
+
         tests.Test("a clipped list in a cached view records, replays and refreshes paint the same", () =>
         {
             using var twin = new Twin(new Size(140, 100), 1.25f, (cx, side) =>
@@ -374,6 +387,31 @@ static class SubtreeCullingTests
             Assert.True(twin.LastCulled > 180, "rows on both sides of the viewport are culled");
         });
     });
+
+    // A clipping column (wide) or row whose second child has the given width (or height) and starts inside the mask, followed
+    // by children past the mask. Layout bounds of size infinity, or of float.MaxValue once LayoutEngine.Round scales them,
+    // reach the culling test as infinite, and the reference scene keeps the child's quad because it crosses the mask.
+    static void HugeChild(float scale, bool wide, float size)
+    {
+        string at = $"{(wide ? "width" : "height")} {size} at scale {scale}:";
+        using var twin = new Twin(new Size(140, 100), scale, (cx, side) => cx.OpenWindow(() => new FnView((_, _, _) =>
+        {
+            var list = side.List = Ui.Div().Id("list").W(100).H(60).OverflowHidden().Bg(Color(7));
+            if (wide)
+                list.FlexCol().Child(Ui.Div().H(10).FlexNone().Bg(Color(2))).Child(Ui.Div().H(10).W(size).FlexNone().Bg(Color(3)))
+                    .Children(Rows(0, 12).Select(row => row.W(100)));
+            else
+                list.FlexRow().Child(Ui.Div().W(10).H(10).FlexNone().Bg(Color(2))).Child(Ui.Div().W(10).H(size).FlexNone().Bg(Color(3)))
+                    .Children(Enumerable.Range(0, 20).Select(i => Ui.Div().W(10).H(10).FlexNone().Bg(Color(i))));
+            return Ui.Div().SizeFull().P(8).Child(list);
+        })), at);
+        Assert.True(twin.LastCulled > 0, $"{at} children past the mask are culled (culled {twin.LastCulled})");
+        Assert.False(twin.CulledRows(2).Contains(1), $"{at} the huge child is not culled");
+        Assert.True(twin.Scene(off: true).Quads.AsSpan().ToArray().Any(quad =>
+            float.IsPositiveInfinity(wide ? quad.Bounds.Width : quad.Bounds.Height)), $"{at} the reference scene keeps the infinite quad");
+        twin.Step($"{at} paint-only frame", (cx, window, _) => RefreshPaint(cx, window));
+        twin.Step($"{at} full frame", (cx, _, side) => Notify(cx, side));
+    }
 
     // A random tree of divs under a few clipping containers: fractional sizes, negative margins, absolute children, shadows,
     // borders and nested clips and scroll views.

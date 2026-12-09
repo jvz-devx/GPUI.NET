@@ -256,7 +256,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
             if (child.Inner is Div { _state.Uncullable: false })
             {
                 var childBounds = window.LayoutBounds(child.LayoutId);
-                if (!Widen(childBounds, margin).Intersects(mask) && CanCull(child, childBounds, mask, margin, window))
+                if (Misses(childBounds, margin, mask) && CanCull(child, childBounds, mask, margin, window))
                 {
                     frame.Cull(index, children.Count, childBounds);
                     t_culledChildren++;
@@ -273,6 +273,10 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     // content mask it is painted under. Masks follow the subtree's own clips as prepaint and paint push them (an intersection
     // of disjoint clips is an empty box that need not lie inside the outer mask). Element states are not lost: divs touch
     // theirs in layout, which still runs.
+    // The masks come from prepaint, but the scene filters with the masks paint pushes. The two agree as long as the clipping
+    // ancestors resolve the same style in both phases. Hover and group-hover styles can lag a hit test by one frame, and
+    // drag-over styles apply only in paint: one that loosens a clip (overflow made visible, or a border that goes transparent
+    // or narrower) would show a child that was culled against the tighter prepaint mask. Hitbox masks make the same assumption.
     static bool CanCull(AnyElement element, Bounds bounds, Bounds mask, float margin, Window window)
     {
         if (element.Inner is not Div div || div._state.Uncullable) return false;
@@ -283,14 +287,14 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         }
         else if (refinement.Cursor is not null || refinement.OverflowX == Overflow.Scroll || refinement.OverflowY == Overflow.Scroll)
             return false;
-        if (Widen(bounds, margin).Intersects(mask)) return false;
+        if (!Misses(bounds, margin, mask)) return false;
         // Only shadows paint outside the bounds and only clips change the children's mask. Both read the style this frame's
         // prepaint and paint resolve.
         bool clips = refinement.OverflowX is { } ox && ox != Overflow.Visible || refinement.OverflowY is { } oy && oy != Overflow.Visible;
         var style = clips || refinement.BoxShadows is { Count: > 0 } ? window.ResolveFrameDivBaseStyle(refinement, div._state) : null;
         if (style?.BoxShadows is { } shadows)
             foreach (var shadow in shadows)
-                if (!shadow.Inset && Widen(bounds.Offset(shadow.Offset), margin + MathF.Abs(shadow.SpreadRadius) + 2 * MathF.Abs(shadow.BlurRadius)).Intersects(mask))
+                if (!shadow.Inset && !Misses(bounds.Offset(shadow.Offset), margin + MathF.Abs(shadow.SpreadRadius) + 2 * MathF.Abs(shadow.BlurRadius), mask))
                     return false;
         var children = div._state.LayoutChildren;
         if (children.Count > 0)
@@ -310,6 +314,20 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     // Scene.Visible compares device-pixel bounds with the device-pixel mask. Two device pixels, plus slack relative to the
     // coordinates, keep float rounding in that transform from turning a gap into an overlap.
     static float CullMargin(Window window) => 2f / (window.ScaleFactor > 0 ? window.ScaleFactor : 1f);
+
+    // True when nothing painted within b, widened by `by`, can reach mask. A rect or mask with a non-finite coordinate never
+    // misses: an infinite edge or size makes the widened rect's far edge -inf + inf = NaN, which fails every comparison in
+    // Intersects, while Scene.Visible tests the unwidened device bounds and keeps the primitive. LayoutEngine.Round turns a
+    // large finite size (W(float.MaxValue) at scale 2) into an infinite one. NaN bounds are kept too; the scene drops them.
+    static bool Misses(Bounds b, float by, Bounds mask)
+    {
+        var widened = Widen(b, by);
+        return IsFinite(widened) && IsFinite(mask) && !widened.Intersects(mask);
+    }
+
+    static bool IsFinite(Bounds b) =>
+        float.IsFinite(b.Left) && float.IsFinite(b.Top) && float.IsFinite(b.Width) && float.IsFinite(b.Height)
+        && float.IsFinite(b.Right) && float.IsFinite(b.Bottom);
 
     static Bounds Widen(Bounds b, float by)
     {
