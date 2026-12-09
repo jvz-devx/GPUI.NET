@@ -152,7 +152,6 @@ public sealed partial class Window
     {
         if (InspectorActive) return new Style().Refine(refinement);
         if (previous is not null && previous.MatchesBase(refinement)) return previous;
-        if (refinement.BoxShadows is not null) return new Style().Refine(refinement);
         if (_lastDivBaseStyle is { } style && style.MatchesBase(refinement)) return style;
         var hash = refinement.BaseStyleBucket();
         if (_divBaseStyles.TryGetValue(hash, out style) && style.MatchesBase(refinement)) return _lastDivBaseStyle = style;

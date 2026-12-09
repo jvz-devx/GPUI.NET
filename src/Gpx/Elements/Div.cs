@@ -296,8 +296,9 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
         bool clips = refinement.OverflowX is { } ox && ox != Overflow.Visible || refinement.OverflowY is { } oy && oy != Overflow.Visible;
         var style = clips || refinement.BoxShadows is { Count: > 0 } ? window.ResolveFrameDivBaseStyle(refinement, div._state) : null;
         if (style?.BoxShadows is { } shadows)
-            foreach (var shadow in shadows)
-                if (!shadow.Inset && !Misses(bounds.Offset(shadow.Offset), margin + MathF.Abs(shadow.SpreadRadius) + 2 * MathF.Abs(shadow.BlurRadius), mask))
+            for (int i = 0; i < shadows.Count; i++)
+                if (shadows[i] is { Inset: false } shadow
+                    && !Misses(bounds.Offset(shadow.Offset), margin + MathF.Abs(shadow.SpreadRadius) + 2 * MathF.Abs(shadow.BlurRadius), mask))
                     return false;
         var children = div._state.LayoutChildren;
         if (children.Count > 0)

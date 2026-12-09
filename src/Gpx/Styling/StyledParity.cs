@@ -4,18 +4,20 @@ namespace Gpx;
 public static partial class StyledExtensions
 {
     static readonly Rgba Black5 = new(0, 0, 0, 0.05f);
+    static readonly IReadOnlyList<BoxShadow> Shadows2xs = [new BoxShadow(Black5, new Point(0, 1), 0)];
+    static readonly IReadOnlyList<BoxShadow> ShadowsXs = [new BoxShadow(Black5, new Point(0, 1), 2)];
 
     /// <summary>Smallest drop shadow: 0×1px offset, no blur, black at 5% (upstream <c>shadow_2xs</c>).</summary>
     public static T Shadow2xs<T>(this T e) where T : IStyled
     {
-        e.Style.BoxShadows = [new BoxShadow(Black5, new Point(0, 1), 0)];
+        e.Style.BoxShadows = Shadows2xs;
         return e;
     }
 
     /// <summary>Extra-small drop shadow: 0×1px offset, 2px blur, black at 5% (upstream <c>shadow_xs</c>).</summary>
     public static T ShadowXs<T>(this T e) where T : IStyled
     {
-        e.Style.BoxShadows = [new BoxShadow(Black5, new Point(0, 1), 2)];
+        e.Style.BoxShadows = ShadowsXs;
         return e;
     }
 

@@ -187,7 +187,7 @@ public sealed partial class Style
     /// <summary>Bottom-left corner radius.</summary>
     public Length RadiusBottomLeft = Length.Zero;
     /// <summary>Drop shadows painted below the background.</summary>
-    public List<BoxShadow>? BoxShadows = null;
+    public IReadOnlyList<BoxShadow>? BoxShadows = null;
     /// <summary>Mouse cursor while hovering the element.</summary>
     public CursorStyle? Cursor = null;
     /// <summary>Opacity multiplied into this element and its children (0..1).</summary>
@@ -317,7 +317,7 @@ public sealed partial class StyleRefinement
     Length _radiusTopRight;
     Length _radiusBottomRight;
     Length _radiusBottomLeft;
-    List<BoxShadow>? _boxShadows;
+    IReadOnlyList<BoxShadow>? _boxShadows;
     CursorStyle _cursor;
     float _opacity;
     bool _scrollbarHidden;
@@ -424,7 +424,7 @@ public sealed partial class StyleRefinement
     /// <summary>Bottom-left corner radius. Null = not set.</summary>
     public Length? RadiusBottomLeft { get => (_set & RadiusBottomLeftBit) != 0 ? _radiusBottomLeft : null; set { if (value is { } v) { _radiusBottomLeft = v; _set |= RadiusBottomLeftBit; } else _set &= ~RadiusBottomLeftBit; } }
     /// <summary>Drop shadows painted below the background. Null = not set.</summary>
-    public List<BoxShadow>? BoxShadows { get => _boxShadows; set { _boxShadows = value; _set = value is null ? _set & ~BoxShadowsBit : _set | BoxShadowsBit; } }
+    public IReadOnlyList<BoxShadow>? BoxShadows { get => _boxShadows; set { _boxShadows = value; _set = value is null ? _set & ~BoxShadowsBit : _set | BoxShadowsBit; } }
     /// <summary>Mouse cursor while hovering the element. Null = not set.</summary>
     public CursorStyle? Cursor { get => (_set & CursorBit) != 0 ? _cursor : null; set { if (value is { } v) { _cursor = v; _set |= CursorBit; } else _set &= ~CursorBit; } }
     /// <summary>Opacity multiplied into this element and its children (0..1). Null = not set.</summary>

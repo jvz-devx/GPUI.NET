@@ -47,7 +47,7 @@ RadiusTopLeft	Length	Length.Zero			Top-left corner radius.
 RadiusTopRight	Length	Length.Zero			Top-right corner radius.
 RadiusBottomRight	Length	Length.Zero			Bottom-right corner radius.
 RadiusBottomLeft	Length	Length.Zero			Bottom-left corner radius.
-BoxShadows	List<BoxShadow>?	null	ref		Drop shadows painted below the background.
+BoxShadows	IReadOnlyList<BoxShadow>?	null	ref		Drop shadows painted below the background.
 Cursor	CursorStyle?	null			Mouse cursor while hovering the element.
 Opacity	float?	null			Opacity multiplied into this element and its children (0..1).
 ScrollbarHidden	bool	false			Hides scrollbars of a scroll container.

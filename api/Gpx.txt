@@ -3521,7 +3521,7 @@ Gpx.Style
   field public Gpx.Rgba? BorderColor
   field public Gpx.TextStyleRefinement Text
   field public Gpx.Visibility Visibility
-  field public System.Collections.Generic.List<Gpx.BoxShadow> BoxShadows
+  field public System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> BoxShadows
   field public bool Debug
   field public bool DebugBelow
   field public bool RestrictScrollToAxis
@@ -3594,7 +3594,7 @@ Gpx.StyleRefinement
   property public Gpx.Rgba? BorderColor { get; set; }
   property public Gpx.TextStyleRefinement Text { get; set; }
   property public Gpx.Visibility? Visibility { get; set; }
-  property public System.Collections.Generic.List<Gpx.BoxShadow> BoxShadows { get; set; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> BoxShadows { get; set; }
   property public bool? Debug { get; set; }
   property public bool? DebugBelow { get; set; }
   property public bool? RestrictScrollToAxis { get; set; }

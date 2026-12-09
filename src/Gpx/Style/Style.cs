@@ -91,12 +91,12 @@ public sealed partial class Style
     // checks the static base on every BaseDefaults access otherwise.
     internal bool MatchesBase(StyleRefinement refinement) => refinement.ResolvesTo(this, BaseDefaults);
 
-    /// <summary>A deep copy (shadows list and text style copied).</summary>
+    /// <summary>A deep copy (shadow list and text style copied).</summary>
     public Style Clone()
     {
         var s = (Style)MemberwiseClone();
         s.Text = Text.Clone();
-        if (BoxShadows is not null) s.BoxShadows = new(BoxShadows);
+        if (BoxShadows is not null) s.BoxShadows = [.. BoxShadows];
         return s;
     }
 
@@ -200,6 +200,7 @@ public sealed partial class StyleRefinement : IStyled
         h = Mix(h, (m & BorderColorBit) != 0 ? Hash(_borderColor) : 0);
         h = Mix(h, (m & PaddingTopBit) != 0 ? Hash(_paddingTop) : 0);
         h = Mix(h, (m & FlexDirectionBit) != 0 ? (uint)_flexDirection + 1 : 0);
+        h = Mix(h, _boxShadows is { } shadows ? Hash(shadows) : 0);
         h = Mix(h, _text?.FontSize is { } size ? Hash(size) : 0);
         h = Mix(h, _text?.Color is { } color ? Hash(color) : 0);
         h ^= h >> 15;   // xxHash32's avalanche. A plain xor-rotate-multiply put 3% of 30,000 rows with n/255 colors in shared buckets.
@@ -214,6 +215,14 @@ public sealed partial class StyleRefinement : IStyled
     static uint Hash(float f) => (uint)f.GetHashCode();
     static uint Hash(Length l) => Mix(Hash(l.Value), (uint)l.Kind + 1);
     static uint Hash(Rgba c) => Mix(Mix(Mix(Hash(c.R), Hash(c.G)), Hash(c.B)), Hash(c.A));
+    // Shadows match by reference, but hash by count and first layer, so a shadowed div, a plain div and a div with other
+    // shadows that share the other fields don't take turns evicting each other's style from one bucket.
+    static uint Hash(IReadOnlyList<BoxShadow> shadows)
+    {
+        if (shadows.Count == 0) return 1;
+        var s = shadows[0];
+        return Mix(Mix(Mix(Mix((uint)shadows.Count + 1, Hash(s.Offset.X)), Hash(s.Offset.Y)), Hash(s.BlurRadius)), Hash(s.SpreadRadius));
+    }
     static uint Hash(Background b) =>
         Mix(Mix(Mix(Mix(Mix((uint)b.Kind + 1, Hash(b.Angle)), Hash(b.Color0)), Hash(b.Stop0)), Hash(b.Color1)), Hash(b.Stop1));
 

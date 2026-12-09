@@ -177,8 +177,10 @@ div frame style/press and release show a base color changed while active
 div frame style/rem-sized divs follow rem size and refinement changes across full and paint-only frames
 div style sharing/4000 distinct div styles stay within 2000 bytes per div on full frames
 div style sharing/4000 distinct div styles stay within 250 bytes per div on paint-only frames
+div style sharing/a shadow preset adds no style allocation per div on full and paint-only frames
 div style sharing/a state style set again edits a copy, so a refinement shared with other divs keeps its values
 div style sharing/div style refinements do not leak to siblings sharing a base style
+div style sharing/divs with the same shadow preset share one cached style across frames
 drag previews/does not release a preexisting preview from the caller
 drag previews/ends the drag on repaint after the caller has released its preview
 drag previews/keeps drops working when a lazy builder returns a released preview

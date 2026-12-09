@@ -1109,8 +1109,9 @@ public sealed partial class Window
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintShadows");
-        foreach (var s in shadows)
+        for (int i = 0; i < shadows.Count; i++)   // an index loop: foreach over the interface allocates an enumerator
         {
+            var s = shadows[i];
             if (s.Inset) continue; // painted after the background by PaintInsetShadows
             var b = bounds.Offset(s.Offset);
             b = new Bounds(b.Left - s.SpreadRadius, b.Top - s.SpreadRadius, MathF.Max(0, b.Width + 2 * s.SpreadRadius), MathF.Max(0, b.Height + 2 * s.SpreadRadius));
@@ -1133,8 +1134,9 @@ public sealed partial class Window
     public void PaintInsetShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintInsetShadows");
-        foreach (var s in shadows)
+        for (int i = 0; i < shadows.Count; i++)
         {
+            var s = shadows[i];
             if (!s.Inset || s.Color.A <= 0) continue;
             var h = bounds.Offset(s.Offset);
             h = new Bounds(h.Left + s.SpreadRadius, h.Top + s.SpreadRadius, MathF.Max(0, h.Width - 2 * s.SpreadRadius), MathF.Max(0, h.Height - 2 * s.SpreadRadius));

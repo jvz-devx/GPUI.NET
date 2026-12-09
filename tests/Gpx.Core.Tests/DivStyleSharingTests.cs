@@ -12,6 +12,47 @@ static class DivStyleSharingTests
             () => VerifyAllocations(paintOnly: false, limit: 2000));
         tests.Test("4000 distinct div styles stay within 250 bytes per div on paint-only frames",
             () => VerifyAllocations(paintOnly: true, limit: 250));
+        tests.Test("divs with the same shadow preset share one cached style across frames", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 40));
+            Div a = null!, b = null!, plain = null!, custom = null!;
+            var window = cx.OpenWindow(() => new FnView((_, _, _) =>
+            {
+                a = Ui.Div().Size(20).Bg(Rgba.Black).ShadowMd();
+                b = Ui.Div().Size(20).Bg(Rgba.Black).ShadowMd();
+                plain = Ui.Div().Size(20).Bg(Rgba.Black);
+                custom = Ui.Div().Size(20).Bg(Rgba.Black).Shadow(new BoxShadow(Rgba.Black, new Point(0, 1), 2));
+                return Ui.Div().FlexRow().SizeFull().Child(a).Child(b).Child(plain).Child(custom);
+            })).Window;
+            // Outside a frame every lookup checks the refinement against the cache the frames filled.
+            Style Resolve(Div div) => window.ResolveDivBaseStyle(div.Style, null);
+            var first = Resolve(a);
+            Assert.True(ReferenceEquals(first, Resolve(b)), "same preset, same fields: one style");
+            Assert.False(ReferenceEquals(first, Resolve(plain)), "a plain div keeps its own style");
+            Assert.False(ReferenceEquals(first, Resolve(custom)), "a different shadow list misses");
+            Assert.True(ReferenceEquals(new StyleRefinement().ShadowMd().BoxShadows, a.Style.BoxShadows), "presets are one shared list");
+            Assert.Equal(5, cx.Scene(window)!.Shadows.Count, "2 + 2 preset layers, 1 custom; the plain div has none");
+
+            cx.Update(_ => window.Refresh());
+            cx.RunUntilParked();
+            Assert.True(ReferenceEquals(first, Resolve(a)), "rebuilt divs find the style cached on the first frame");
+            Assert.True(ReferenceEquals(first, Resolve(b)));
+            Assert.Equal(5, cx.Scene(window)!.Shadows.Count);
+            Assert.False(first.BoxShadows is BoxShadow[] or List<BoxShadow>, "a shared preset is not a mutable array or list");
+        });
+
+        tests.Test("a shadow preset adds no style allocation per div on full and paint-only frames", () =>
+        {
+            static Div Card(int index) => Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)(index % 16) * 2654435761u & 0xffffffu));
+            foreach (bool paintOnly in new[] { false, true })
+            {
+                double plain = BytesPerDiv(2000, Card, paintOnly).Frame, shadowed = BytesPerDiv(2000, index => Card(index).ShadowMd(), paintOnly).Frame;
+                Console.WriteLine($"shadowed div allocations ({(paintOnly ? "paint-only" : "full")}): {plain:F1} B/div plain, {shadowed:F1} B/div with ShadowMd");
+                // Before shared presets a shadowed div built a Style (about 1 KB with its text refinement) on every full frame.
+                Assert.True(shadowed - plain <= 64, $"ShadowMd adds {shadowed - plain:F1} B/div per frame; budget 64");
+            }
+        });
+
         tests.Test("a state style set again edits a copy, so a refinement shared with other divs keeps its values", () =>
         {
             var red = Rgba.FromRgb(0xFF0000);
@@ -77,13 +118,22 @@ static class DivStyleSharingTests
 
     static void VerifyAllocations(bool paintOnly, int limit)
     {
-        const int count = 4000, sampleFrames = 20;
+        var (bytes, sceneCopy) = BytesPerDiv(4000, static index => Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)index * 2654435761u & 0xffffffu)), paintOnly);
+        double perDiv = bytes - sceneCopy;
+        Console.WriteLine($"div style allocations ({(paintOnly ? "paint-only" : "full")}): {perDiv:F1} B/div");
+        Assert.True(perDiv <= limit, $"allocated {perDiv:F1} B/div; budget {limit} B/div");
+    }
+
+    // Bytes allocated per child div per frame for a wrapping flex root with count children, and the bytes per div of one copy
+    // of the frame's scene.
+    static (double Frame, double SceneCopy) BytesPerDiv(int count, Func<int, Div> child, bool paintOnly)
+    {
+        const int sampleFrames = 20;
         using var cx = TestAppContext.New(new Size(1280, 800));
-        var window = cx.OpenWindow(() => new FnView(static (_, _, _) =>
+        var window = cx.OpenWindow(() => new FnView((_, _, _) =>
         {
             var children = new IIntoElement[count];
-            for (int index = 0; index < count; index++)
-                children[index] = Ui.Div().W(12).H(10).Bg(Rgba.FromRgb((uint)index * 2654435761u & 0xffffffu));
+            for (int index = 0; index < count; index++) children[index] = child(index);
             return Ui.Div().Flex().FlexWrap().SizeFull().Children(children);
         })).Window;
         Action<App> invalidate = paintOnly ? _ => window.RefreshPaint() : _ => window.Refresh();
@@ -102,11 +152,10 @@ static class DivStyleSharingTests
         long frames = window.Diagnostics.Frames, paintFrames = window.Diagnostics.PaintOnlyFrames;
         start = GC.GetAllocatedBytesForCurrentThread();
         for (int frame = 0; frame < sampleFrames; frame++) Draw();
-        double perDiv = (GC.GetAllocatedBytesForCurrentThread() - start - cloneBytes) / (double)(sampleFrames * count);
+        long frameBytes = GC.GetAllocatedBytesForCurrentThread() - start;
 
         Assert.Equal((long)sampleFrames, window.Diagnostics.Frames - frames);
         Assert.Equal(paintOnly ? sampleFrames : 0L, window.Diagnostics.PaintOnlyFrames - paintFrames);
-        Console.WriteLine($"div style allocations ({(paintOnly ? "paint-only" : "full")}): {perDiv:F1} B/div");
-        Assert.True(perDiv <= limit, $"allocated {perDiv:F1} B/div; budget {limit} B/div");
+        return (frameBytes / (double)(sampleFrames * count), cloneBytes / (double)(sampleFrames * count));
     }
 }

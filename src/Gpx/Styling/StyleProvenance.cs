@@ -217,7 +217,7 @@ public static partial class StyleProvenance
     static bool ValueEquals(object? a, object? b)
     {
         if (a is null || b is null) return a is null && b is null;
-        if (a is List<BoxShadow> la && b is List<BoxShadow> lb) return la.SequenceEqual(lb);
+        if (a is IReadOnlyList<BoxShadow> la && b is IReadOnlyList<BoxShadow> lb) return la.SequenceEqual(lb);
         return a.Equals(b);
     }
 
@@ -227,7 +227,7 @@ public static partial class StyleProvenance
         for (int i = 0; i < Fields.Length; i++)
         {
             var v = Fields[i].Get(r);
-            values[i] = v is List<BoxShadow> l ? new List<BoxShadow>(l) : v;
+            values[i] = v is IReadOnlyList<BoxShadow> l ? l.ToArray() : v;
         }
         return values;
     }
