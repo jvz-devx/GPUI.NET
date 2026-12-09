@@ -296,6 +296,18 @@ inspector/refresh during input is reported as Input with the event type
 inspector/total frame time includes next-frame callbacks
 interactive-text/click inside a range calls the listener with the range index; outside does nothing
 layout id/out-of-range ids report the supplied id and active pass range
+layout incremental/a child laid out again as its own root
+layout incremental/a child listed by two parents
+layout incremental/a measure that throws, then a normal frame
+layout incremental/a new reuse key measures the leaf again; a missing key always does
+layout incremental/a paint-only frame between full frames
+layout incremental/a parent size change moves percent, grow, shrink and absolute children
+layout incremental/a style change deep in the tree, then the original style again
+layout incremental/available space, rem and scale changes
+layout incremental/children inserted, removed and reordered
+layout incremental/display none hides a kept subtree and shows it again
+layout incremental/randomized frames match a fresh engine (flex, grid, wrap, absolute, measured leaves)
+layout incremental/unchanged measured leaves still get their placement call every frame
 layout node retention/oversized pool sheds backing storage after sustained shrink
 layout node retention/shrinking the full layout releases discarded measurement payloads
 layout node retention/truncating paint-only nodes releases style, measurement and reuse key

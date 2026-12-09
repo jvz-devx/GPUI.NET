@@ -57,11 +57,19 @@ internal sealed partial class LayoutEngine
         public object? MeasureKey;
         public Bounds PrevRel, PrevAbs;
         public NodeFlags Flags;
+        public int Parent = -1;     // index of the node that listed this one as a child in this frame, or -1
+        public int TopFrame;        // last frame whose top-level layout included this node (see RequestLayout)
+        public int RootFrame;       // last frame in which this node was laid out as a root
+        // The last placement pass over this node: its normalized inputs and result. Valid while PerfEpoch == _perfEpoch; the
+        // children's Rel then still holds what that pass set (see Compute).
+        public CacheKey PerfKey;
+        public Size PerfSize;
+        public int PerfEpoch;
     }
 
     /// <summary>What a node's measure result can depend on, fixed when the node is requested (see <see cref="CacheKey"/>).</summary>
     [Flags]
-    enum NodeFlags : byte
+    enum NodeFlags : ushort
     {
         None = 0,
         UsesPw = 1,      // own padding, width, min or max width is a percentage: the width percentage base reaches the result
@@ -71,6 +79,8 @@ internal sealed partial class LayoutEngine
         HeightAuto = 16,
         Plain = 32,      // no children and no measure function: the size comes from the style alone
         Sensitive = 64,  // a measure function or wrapping flex container in the subtree: min- and max-content can differ
+        HasMeasure = 128, // a measure function in the subtree
+        Clean = 256,     // this node and its subtree were requested exactly as in the previous frame's top-level layout
     }
 
     /// <summary>
@@ -124,6 +134,7 @@ internal sealed partial class LayoutEngine
     {
         public CacheKey Key;
         public Size Size;
+        public int Frame;  // last frame that stored or read this entry
     }
 
     const int CacheLimit = 32;
@@ -135,6 +146,10 @@ internal sealed partial class LayoutEngine
     readonly List<FlexScratch> _flexScratch = new();
     readonly List<GridScratch> _gridScratch = new();
     int _flexDepth, _gridDepth;
+    int _frame = 1;        // advanced by Clear
+    int _perfEpoch = 1;    // advanced to drop every kept placement at once (see Hazard)
+    bool _hazard;          // this frame broke the tree shape kept placements rely on; drop them again at the next Clear
+    bool _incremental;     // the running pass reuses clean subtrees (top-level pass only)
     Dictionary<long, RetainedLayout>? _retainedLayouts;
     RetainedLayout? _readingRetained;
     LayoutEngine? _requestTarget;
@@ -256,6 +271,8 @@ internal sealed partial class LayoutEngine
 
     public void Clear()
     {
+        _frame++;
+        if (_hazard) { _hazard = false; _perfEpoch++; }
         _retainedLayouts?.Clear();
         if (_computes == 0 && _count != 0)
         {
@@ -295,6 +312,10 @@ internal sealed partial class LayoutEngine
             node.CacheCount = 0;
             node.Sig = default;
             node.Flags = NodeFlags.None;
+            node.Parent = -1;
+            node.TopFrame = 0;
+            node.RootFrame = 0;
+            node.PerfEpoch = 0;
         }
     }
 
@@ -304,10 +325,13 @@ internal sealed partial class LayoutEngine
         var kids = children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray();
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
-        if (!_changed && !SameAsLastFrame(id, n, sig, rem, kids, null, measured: false)) _changed = true;
-        Reset(n);
+        bool same = SameAsLastFrame(id, n, sig, rem, kids, null, measured: false);
+        if (!same) _changed = true;
+        var flags = FlagsOf(style, kids, id, measured: false, ref same);
+        bool clean = same && n.TopFrame != 0 && n.TopFrame == _frame - 1;
+        Reset(n, clean);
         n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = null; n.MeasureKey = null; n.Sig = sig;
-        n.Flags = FlagsOf(style, kids, measured: false);
+        n.Flags = clean ? flags | NodeFlags.Clean : flags;
         return new LayoutId(id, _origin);
     }
 
@@ -316,14 +340,21 @@ internal sealed partial class LayoutEngine
         if (_requestTarget is { } target) return target.RequestMeasuredLayout(style, rem, measure, reuseKey);
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
-        if (!_changed && !SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true)) _changed = true;
-        Reset(n);
+        bool same = SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true);
+        if (!same) _changed = true;
+        var flags = FlagsOf(style, [], id, measured: true, ref same);
+        bool clean = same && n.TopFrame != 0 && n.TopFrame == _frame - 1;
+        Reset(n, clean);
         n.Style = style; n.Rem = rem; n.Children = []; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
-        n.Flags = FlagsOf(style, [], measured: true);
+        n.Flags = clean ? flags | NodeFlags.Clean : flags;
         return new LayoutId(id, _origin);
     }
 
-    NodeFlags FlagsOf(Style s, int[] kids, bool measured)
+    /// <summary>
+    /// Flags for a node being requested as index id; also links its children to it. clean is cleared when a child is not
+    /// clean or was laid out as a root this frame (its Rel no longer holds what this node's last placement pass set).
+    /// </summary>
+    NodeFlags FlagsOf(Style s, int[] kids, int id, bool measured, ref bool clean)
     {
         var flags = NodeFlags.None;
         if (s.PaddingLeft.IsFraction || s.PaddingRight.IsFraction || s.PaddingTop.IsFraction || s.PaddingBottom.IsFraction
@@ -334,8 +365,24 @@ internal sealed partial class LayoutEngine
         if (s.Height.IsAuto) flags |= NodeFlags.HeightAuto;
         if (!measured && kids.Length == 0) flags |= NodeFlags.Plain;
         if (measured || (s.Display == Display.Flex && s.FlexWrap != FlexWrap.NoWrap)) flags |= NodeFlags.Sensitive;
-        foreach (var kid in kids) flags |= _nodes[kid].Flags & NodeFlags.Sensitive;
+        if (measured) flags |= NodeFlags.HasMeasure;
+        foreach (var kid in kids)
+        {
+            var c = _nodes[kid];
+            flags |= c.Flags & (NodeFlags.Sensitive | NodeFlags.HasMeasure);
+            if ((c.Flags & NodeFlags.Clean) == 0 || c.RootFrame == _frame) clean = false;
+            if (c.Parent >= 0) Hazard(); // a second parent (or the same child listed twice): placements no longer form a tree
+            c.Parent = id;
+        }
         return flags;
+    }
+
+    /// <summary>Drops every kept placement (perform-pass results), now and again at the next Clear, and makes this frame's
+    /// top-level pass a full one. Measure-cache entries stay valid: they depend only on a subtree's requests.</summary>
+    void Hazard()
+    {
+        _hazard = true;
+        _perfEpoch++;
     }
 
     public void ComputeLayout(LayoutId root, AvailableSize available, float scale)
@@ -353,17 +400,31 @@ internal sealed partial class LayoutEngine
             DiscardNodes(_count, _lastCount);
             _lastCount = -1;
         }
-        ComputeLayoutCore(node, available, scale);
+        ComputeLayoutCore(node, available, scale, isTop);
         if (isTop) RecordTop(root, available, scale);
     }
 
-    void ComputeLayoutCore(Node n, AvailableSize available, float scale)
+    /// <summary>
+    /// The top-level pass of a frame is incremental: clean subtrees (see RequestLayout) keep their measure-cache entries from
+    /// earlier frames, and a clean subtree without measure functions whose placement inputs match its last placement pass
+    /// keeps that pass's placements. Other passes (nested, paint-time, a changed scale, a blocked or hazardous frame) start
+    /// from empty caches and place every node, as before.
+    /// </summary>
+    void ComputeLayoutCore(Node n, AvailableSize available, float scale, bool isTop)
     {
-        ClearCaches(n);
-        float? kw = null, kh = null;
-        var size = Compute(n, kw, kh, available.Width, available.Height, available.Width.AsDefinite, available.Height.AsDefinite, perform: true);
-        n.Rel = new Bounds(Point.Zero, size);
-        Round(n, 0, 0, scale <= 0 ? 1 : scale);
+        if (n.Parent >= 0) Hazard(); // laying out a child as a root moves it: its ancestors' kept placements are stale
+        n.RootFrame = _frame;
+        bool saved = _incremental;
+        _incremental = isTop && !BlockTopReuse && !_hazard && scale == _lastScale;
+        try
+        {
+            if (!_incremental) ClearCaches(n);
+            float? kw = null, kh = null;
+            var size = Compute(n, kw, kh, available.Width, available.Height, available.Width.AsDefinite, available.Height.AsDefinite, perform: true);
+            n.Rel = new Bounds(Point.Zero, size);
+            Round(n, 0, 0, scale <= 0 ? 1 : scale, isTop ? _frame : 0);
+        }
+        finally { _incremental = saved; }
     }
 
     /// <summary>
@@ -400,18 +461,21 @@ internal sealed partial class LayoutEngine
         foreach (var c in n.Children) ClearCaches(_nodes[c]);
     }
 
-    void Round(Node n, float parentX, float parentY, float scale)
+    // topFrame: nonzero for the top-level pass, which marks the nodes it laid out.
+    void Round(Node n, float parentX, float parentY, float scale, int topFrame)
     {
         float x = parentX + n.Rel.Left, y = parentY + n.Rel.Top;
         float l = MathF.Round(x * scale) / scale, t = MathF.Round(y * scale) / scale;
         float r = MathF.Round((x + n.Rel.Width) * scale) / scale, b = MathF.Round((y + n.Rel.Height) * scale) / scale;
         n.Abs = new Bounds(l, t, r - l, b - t);
-        foreach (var c in n.Children) Round(_nodes[c], x, y, scale);
+        if (topFrame != 0) n.TopFrame = topFrame;
+        foreach (var c in n.Children) Round(_nodes[c], x, y, scale, topFrame);
     }
 
     void Hide(Node n)
     {
         n.Rel = default;
+        n.PerfEpoch = 0;
         foreach (var c in n.Children) Hide(_nodes[c]);
     }
 
@@ -452,25 +516,43 @@ internal sealed partial class LayoutEngine
             var key = new CacheKey(n, kw, kh, aw, ah, pw, ph, ignore);
             var cache = n.Cache;
             for (int index = 0, count = n.CacheCount; index < count; index++)
-                if (cache![index].Key.Equals(key)) return cache[index].Size;
+            {
+                ref var entry = ref cache![index];
+                if (entry.Key.Equals(key)) { entry.Frame = _frame; return entry.Size; }
+            }
             var r = ComputeUncached(n, kw, kh, aw, ah, pw, ph, false, ignore);
-            Store(n, key, r);
+            Store(n, key, r, _frame);
             return r;
         }
-        return ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0);
+        var placed = new CacheKey(n, kw, kh, aw, ah, pw, ph, 0);
+        // A clean subtree placed before with the same inputs: its children's Rel still holds that pass's result. Subtrees
+        // with measure functions are placed again, because measuring text also shapes it for paint.
+        if (_incremental && n.PerfEpoch == _perfEpoch && (n.Flags & NodeFlags.HasMeasure) == 0 && n.PerfKey.Equals(placed))
+            return n.PerfSize;
+        n.PerfEpoch = 0;
+        var size = ComputeUncached(n, kw, kh, aw, ah, pw, ph, true, 0);
+        n.PerfKey = placed; n.PerfSize = size; n.PerfEpoch = _perfEpoch;
+        return size;
     }
 
-    static void Store(Node n, in CacheKey key, Size size)
+    static void Store(Node n, in CacheKey key, Size size, int frame)
     {
         var cache = n.Cache ??= new CacheEntry[4];
         int index = n.CacheCount;
         if (index == cache.Length)
         {
-            if (index < CacheLimit) Array.Resize(ref n.Cache, index * 2);
-            else index = 0; // a node asked under this many constraints in one pass: start over rather than grow
-            cache = n.Cache!;
+            // Drop entries no pass used this frame or the last (a clean node keeps its entries across frames).
+            int kept = 0;
+            for (int i = 0; i < index; i++) if (cache[i].Frame >= frame - 1) cache[kept++] = cache[i];
+            index = kept;
+            if (index == cache.Length)
+            {
+                if (index < CacheLimit) Array.Resize(ref n.Cache, index * 2);
+                else index = 0; // a node asked under this many constraints at once: start over rather than grow
+                cache = n.Cache!;
+            }
         }
-        cache[index] = new CacheEntry { Key = key, Size = size };
+        cache[index] = new CacheEntry { Key = key, Size = size, Frame = frame };
         n.CacheCount = index + 1;
     }
 

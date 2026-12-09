@@ -93,10 +93,14 @@ internal sealed partial class LayoutEngine
         foreach (var scratch in _gridScratch) scratch.Trim(reserve);
     }
 
-    static void Reset(Node n)
+    // A clean node (see RequestLayout) keeps its Rel, measure-cache entries and last placement pass for the incremental pass.
+    static void Reset(Node n, bool clean)
     {
         n.PrevRel = n.Rel; n.PrevAbs = n.Abs;
-        n.Rel = default; n.Abs = default; n.CacheCount = 0;
+        n.Abs = default;
+        n.Parent = -1;
+        if (clean) return;
+        n.Rel = default; n.CacheCount = 0; n.PerfEpoch = 0;
     }
 
     bool SameAsLastFrame(int id, Node n, in LayoutSig sig, float rem, int[]? children, object? measureKey, bool measured)
@@ -114,7 +118,12 @@ internal sealed partial class LayoutEngine
         if (!first) return false;
         LastComputeReused = false;
         if (!isTop || BlockTopReuse || _changed || _count != _lastCount || root.Value != _lastRoot || available != _lastAvail || scale != _lastScale) return false;
-        for (int i = 0; i < _count; i++) { var n = _nodes[i]; n.Rel = n.PrevRel; n.Abs = n.PrevAbs; }
+        for (int i = 0; i < _count; i++)
+        {
+            var n = _nodes[i];
+            n.Rel = n.PrevRel; n.Abs = n.PrevAbs;
+            if (n.TopFrame != 0 && n.TopFrame == _frame - 1) n.TopFrame = _frame; // still part of the top-level layout
+        }
         LastComputeReused = true;
         return true;
     }
