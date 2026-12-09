@@ -13,6 +13,7 @@
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../../packaging/api-tool/Signatures.cs" Link="TypeNames.cs" />
+    <Compile Include="../Shared/StubRenderers.cs" Link="Shared/StubRenderers.cs" />
     <EmbeddedResource Include="NegativeCompile/ActionAllowlist.txt" LogicalName="ActionAllowlist" />
   </ItemGroup>
   <Target Name="EmbedCallbackMetadata" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">

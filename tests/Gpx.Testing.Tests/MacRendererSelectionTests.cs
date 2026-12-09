@@ -1,6 +1,7 @@
 using Gpx.Headless;
 using Gpx.Platform.Mac;
 using Gpx.Testing;
+using Gpx.TestShared;
 
 namespace Gpx.Testing.Tests;
 
@@ -10,7 +11,7 @@ static class MacRendererSelectionTests
     {
         tests.Test("desktop renderer matrix: explicit Mac wgpu does not need the built-in Metal context", () =>
         {
-            var factory = new FakeFactory(SurfaceKind.MetalLayer);
+            var factory = new StubFactory(SurfaceKind.MetalLayer);
             var request = DesktopRendererRequest.Parse("wgpu", RendererPreference.Auto);
             Assert.Equal(MacWindow.Lane.External, MacWindow.ChooseLane(true, false, request,
                 _ => factory, out var selected, out var reason));
@@ -34,13 +35,13 @@ static class MacRendererSelectionTests
             })
             {
                 var original = new NotSupportedException("original adapter error");
-                var factory = new FakeFactory(SurfaceKind.MetalLayer) { StartupFailure = original };
+                var factory = new StubFactory(SurfaceKind.MetalLayer) { StartupFailure = original };
                 var output = CaptureError(() =>
                 {
                     var error = Assert.Throws<NotSupportedException>(() => MacWindow.StartRenderer(request, factory,
                         fallback, null, CreateFor(SurfaceKind.MetalLayer), install, out _));
                     Assert.True(ReferenceEquals(original, error));
-                    Assert.True(error.StackTrace?.Contains(nameof(FakeFactory.CreateForSurface)) == true);
+                    Assert.True(error.StackTrace?.Contains(nameof(StubFactory.CreateForSurface)) == true);
                 });
                 Assert.Equal("", output);
                 Assert.Equal(1, factory.Created);
@@ -131,15 +132,7 @@ static class MacRendererSelectionTests
         });
 
         tests.Test("mac renderer: Mac honors a registered explicit renderer and rejects an unknown name", () =>
-        {
-            const string name = "r4-external-renderer";
-            var factory = new NamedFactory(name);
-            Renderers.Register(factory);
-            using var renderer = SelectNamed(" R4-EXTERNAL-RENDERER ");
-            Assert.Equal(name, renderer.Info.Renderer);
-            var error = Assert.Throws<InvalidOperationException>(() => SelectNamed("r4-not-registered"));
-            Assert.True(error.Message.Contains("IRendererFactory registered", StringComparison.Ordinal));
-        });
+            RendererSelectionConformance.HonorsExplicit("r4", SelectNamed));
 
         tests.Test("mac renderer: Direct3D11 rejects selection before Mac factory lookup", () =>
         {
@@ -176,14 +169,6 @@ static class MacRendererSelectionTests
         return output.ToString();
     }
 
-    sealed class NamedFactory(string name) : IRendererFactory
-    {
-        public string Name => name;
-        public bool Supports(SurfaceKind kind) => true;
-        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor) => new FakeRenderer(name);
-        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-    }
-
     sealed class FakeRenderer(string name) : IRenderer, IPresentGatedRenderer
     {
         bool _drawing;
@@ -210,32 +195,5 @@ static class MacRendererSelectionTests
             Assert.False(_drawing, "renderer disposed inside Draw");
             Disposals++;
         }
-    }
-
-    sealed class FakeFactory(SurfaceKind supportedSurface, string? failure = null) : IRendererFactory
-    {
-        public string Name => "wgpu";
-        public readonly IRenderer Renderer = new MatrixRenderer();
-        public int SupportChecks, Created;
-        public Exception? StartupFailure { get; init; }
-        public bool Supports(SurfaceKind kind) { SupportChecks++; return kind == supportedSurface; }
-        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
-        {
-            Assert.Equal(supportedSurface, surface.Kind);
-            Created++;
-            if (StartupFailure is not null) throw StartupFailure;
-            return failure is null ? Renderer : throw new InvalidOperationException(failure);
-        }
-        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-    }
-
-    sealed class MatrixRenderer(string name = "wgpu", bool software = false) : IRenderer
-    {
-        public RendererInfo Info { get; } = new(name, "Fake", "Fake", "Unknown", software, "");
-        public IPlatformAtlas Atlas => throw new NotSupportedException();
-        public void Resize(IntSize devicePixels, float scaleFactor) { }
-        public void Draw(Scene scene) { }
-        public RgbaImage? Capture() => null;
-        public void Dispose() { }
     }
 }

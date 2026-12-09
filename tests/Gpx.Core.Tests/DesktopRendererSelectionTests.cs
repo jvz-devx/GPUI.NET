@@ -1,4 +1,5 @@
 using Gpx.Testing;
+using Gpx.TestShared;
 
 namespace Gpx.Core.Tests;
 
@@ -11,11 +12,11 @@ static class DesktopRendererSelectionTests
         tests.Test("desktop renderer matrix: explicit failures report the actual fallback", () =>
         {
             foreach (var surface in Surfaces)
-            foreach (var (factory, cause) in new (FakeFactory?, string)[]
+            foreach (var (factory, cause) in new (StubFactory?, string)[]
             {
                 (null, "IRendererFactory registered"),
-                (new FakeFactory(SurfaceKind.None), $"does not support {surface}"),
-                (new FakeFactory(surface, "startup error"), "startup error"),
+                (new StubFactory(SurfaceKind.None), $"does not support {surface}"),
+                (new StubFactory(surface, "startup error"), "startup error"),
             })
             {
                 var output = CaptureError(() => Assert.Null(Select(surface, "wgpu", RendererPreference.Auto,
@@ -28,7 +29,7 @@ static class DesktopRendererSelectionTests
         {
             foreach (var surface in Surfaces)
             {
-                var factory = new FakeFactory(surface);
+                var factory = new StubFactory(surface);
                 var output = CaptureError(() => Assert.Null(Select(surface, null, RendererPreference.Metal,
                     factory, out _)));
                 AssertWarning(output, "not available", FallbackName(surface), "metal");
@@ -40,7 +41,7 @@ static class DesktopRendererSelectionTests
         {
             foreach (var surface in Surfaces)
             {
-                var factory = new FakeFactory(surface, "startup error");
+                var factory = new StubFactory(surface, "startup error");
                 string? reason = null;
                 var output = CaptureError(() => Assert.Null(Select(surface, " AuTo ", RendererPreference.Wgpu, factory, out reason)));
                 Assert.True(reason?.Contains("startup error") == true, surface.ToString());
@@ -65,18 +66,18 @@ static class DesktopRendererSelectionTests
             foreach (var surface in Surfaces)
             foreach (var preference in new[] { RendererPreference.Auto, RendererPreference.Wgpu })
             {
-                var supported = new FakeFactory(surface);
+                var supported = new StubFactory(surface);
                 using var renderer = Select(surface, null, preference, supported, out var success);
                 Assert.Equal(supported.Renderer, renderer);
                 Assert.Null(success);
                 Assert.Equal(1, supported.Created);
 
-                var unsupported = new FakeFactory(SurfaceKind.None);
+                var unsupported = new StubFactory(SurfaceKind.None);
                 Assert.Null(Select(surface, null, preference, unsupported, out var unsupportedReason));
                 Assert.True(unsupportedReason?.Contains($"does not support {surface}") == true, surface.ToString());
                 Assert.Equal(0, unsupported.Created);
 
-                var broken = new FakeFactory(surface, "startup error");
+                var broken = new StubFactory(surface, "startup error");
                 Assert.Null(Select(surface, null, preference, broken, out var failure));
                 Assert.True(failure?.Contains("startup error") == true, surface.ToString());
                 Assert.Equal(1, broken.Created);
@@ -88,7 +89,7 @@ static class DesktopRendererSelectionTests
             foreach (var surface in Surfaces)
             foreach (var choice in new[] { " cg ", "COREGRAPHICS", "software", "CPU" })
             {
-                var factory = new FakeFactory(surface);
+                var factory = new StubFactory(surface);
                 Assert.Equal("", CaptureError(() =>
                 {
                     Assert.Null(Select(surface, choice, RendererPreference.Wgpu, factory, out var reason));
@@ -152,39 +153,14 @@ static class DesktopRendererSelectionTests
     static Func<IRendererFactory, IRenderer> CreateFor(SurfaceKind surface) =>
         selected => selected.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(8, 8), 1);
 
-    static IRenderer? Select(SurfaceKind surface, string? environmentOverride, RendererPreference preference, FakeFactory? factory,
+    static IRenderer? Select(SurfaceKind surface, string? environmentOverride, RendererPreference preference, StubFactory? factory,
         out string? reason)
     {
         var request = DesktopRendererRequest.Parse(environmentOverride, preference);
         var selection = request.Select(surface, "Metal not available", factory);
-        var renderer = selection.Create(CreateFor(surface), _ => new FakeRenderer(FallbackName(surface), true), out reason);
+        var renderer = selection.Create(CreateFor(surface), _ => new StubRenderer(FallbackName(surface), true), out reason);
         if (!renderer.Info.IsSoftware) return renderer;
         renderer.Dispose();
         return null;
-    }
-
-    sealed class FakeFactory(SurfaceKind supportedSurface, string? failure = null) : IRendererFactory
-    {
-        public string Name => "wgpu";
-        public readonly IRenderer Renderer = new FakeRenderer();
-        public int SupportChecks, Created;
-        public bool Supports(SurfaceKind kind) { SupportChecks++; return kind == supportedSurface; }
-        public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
-        {
-            Assert.Equal(supportedSurface, surface.Kind);
-            Created++;
-            return failure is null ? Renderer : throw new InvalidOperationException(failure);
-        }
-        public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-    }
-
-    sealed class FakeRenderer(string name = "wgpu", bool software = false) : IRenderer
-    {
-        public RendererInfo Info { get; } = new(name, "Fake", "Fake", "Unknown", software, "");
-        public IPlatformAtlas Atlas => throw new NotSupportedException();
-        public void Resize(IntSize devicePixels, float scaleFactor) { }
-        public void Draw(Scene scene) { }
-        public RgbaImage? Capture() => null;
-        public void Dispose() { }
     }
 }

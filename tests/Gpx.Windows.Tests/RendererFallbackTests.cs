@@ -4,6 +4,7 @@ using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
 using Gpx.Testing;
+using Gpx.TestShared;
 
 namespace Gpx.Windows.Tests;
 
@@ -27,17 +28,6 @@ static class RendererFallbackTests
             throw fail ?? new InvalidOperationException("the fake factory must not be called after a failed preflight");
         }
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
-    }
-
-    /// <summary>Stands in for a created renderer in the portable tests.</summary>
-    sealed class FakeRenderer : IRenderer
-    {
-        public RendererInfo Info { get; } = new("wgpu", "Dx12", "fake", "IntegratedGpu", false, "fake");
-        public IPlatformAtlas Atlas => throw new NotSupportedException();
-        public void Resize(IntSize devicePixels, float scaleFactor) { }
-        public void Draw(Scene scene) { }
-        public RgbaImage? Capture() => null;
-        public void Dispose() { }
     }
 
     static void W(TestRegistry t, string name, Action body)
@@ -79,8 +69,8 @@ static class RendererFallbackTests
 
             t.Test("renderer/preflight passes: wgpu is created; a throwing factory becomes the reason", () =>
             {
-                var ok = RendererSelection.TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new FakeRenderer(), out var none);
-                Assert.True(ok is FakeRenderer); Assert.Null(none);
+                var ok = RendererSelection.TryCreateWgpu(new DesktopRendererRequest("auto"), new CountingFactory(), () => SurfacePreflight.Passed(), _ => new StubRenderer(), out var none);
+                Assert.True(ok is StubRenderer); Assert.Null(none);
                 foreach (var choice in new[] { "auto", "wgpu" })
                 {
                     var f = new CountingFactory(fail: new InvalidOperationException("adapter lost"));
