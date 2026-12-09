@@ -42,19 +42,11 @@ static class WaylandRendererStartupTests
 
     public static void Register(TestRegistry tests) => tests.Group("wayland-renderer-startup", group =>
     {
-        group.Test("rejects d3d11 before creating a surface", () =>
+        group.Test("rejects d3d11, unregistered and incompatible factories before creating a surface", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             Reject<PlatformNotSupportedException>("d3d11", "Direct3D11");
-        });
-        group.Test("rejects unregistered factory before creating a surface", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             Reject<InvalidOperationException>("wayland-test-unregistered", "IRendererFactory registered");
-        });
-        group.Test("rejects incompatible factory before creating a surface", () =>
-        {
-            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             var factory = new Factory("wayland-test-incompatible", compatible: false);
             Renderers.Register(factory);
             Reject<InvalidOperationException>(factory.Name, "does not support WaylandSurface");

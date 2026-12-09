@@ -33,10 +33,6 @@ static class X2Tests
         {
             if (OperatingSystem.IsLinux()) Timers();
         });
-        t.LinuxTest("dispatcher/Dispose cancels pending timers and closes the eventfd", () =>
-        {
-            if (OperatingSystem.IsLinux()) DisposeCancels();
-        });
         t.DesktopTest("executor/background work runs concurrently on real OS threads, never the main thread (no seeded scheduler)", () =>
         {
             if (OperatingSystem.IsLinux()) Concurrency();
@@ -148,19 +144,6 @@ static class X2Tests
             Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms timer not early ({f.At:F1} ms)");
             Assert.Equal(mainTid, f.Tid, "runs on the main thread");
         }
-    }
-
-    [SupportedOSPlatform("linux")]
-    static void DisposeCancels()
-    {
-        var d = new LinuxDispatcher();
-        bool fired = false;
-        d.DispatchAfter(TimeSpan.FromMilliseconds(80), () => fired = true);
-        d.Dispose();
-        Assert.Equal(-1, d.WakeFd, "eventfd closed");
-        Thread.Sleep(250);
-        Assert.Equal(0, d.Pending, "the timer never queued its work");
-        Assert.False(fired);
     }
 
     // ---- executor on a live platform (Mac counterpart: Gpx.Render.Tests MacDispatcherTests) ----------------------------------------

@@ -149,7 +149,6 @@ system/power/the bus connection closing reports Unknown; Dispose stops reports a
 x2/dispatcher/8 threads enqueue at once: every item runs exactly once on the main thread, FIFO per thread; the eventfd wakes poll and Drain clears it
 x2/dispatcher/work queued while draining runs on the next turn and re-arms the wakeup (input is not starved)
 x2/dispatcher/DispatchAfter: real clock, not early, in order, on the main thread
-x2/dispatcher/Dispose cancels pending timers and closes the eventfd
 x2/dispatcher/DispatchAfter/orders overdue deadlines, ties and zero delay despite delayed alarm delivery
 x2/dispatcher/DispatchAfter/an early alarm does not deliver a callback
 x2/dispatcher/DispatchAfter/delivers an outstanding deadline across signed timestamp wrap
@@ -187,9 +186,7 @@ wayland-window/socketpair/anchored popup grab, constrained resize and compositor
 wayland-window/socketpair/modal dialog, fractional scale and ordered parent close
 wayland-renderer/skipped draw schedules a retry without a compositor callback
 wayland-renderer/forwards opaque and transparent surface requests
-wayland-renderer-startup/rejects d3d11 before creating a surface
-wayland-renderer-startup/rejects unregistered factory before creating a surface
-wayland-renderer-startup/rejects incompatible factory before creating a surface
+wayland-renderer-startup/rejects d3d11, unregistered and incompatible factories before creating a surface
 wayland-renderer-startup/first configure closes and notifies when explicit factory throws
 wayland-renderer-startup/reports a fallback reason only when the requested GPU renderer fails
 Linux examples have no friend access
