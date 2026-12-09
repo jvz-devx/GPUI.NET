@@ -23,12 +23,7 @@ layout/border widths offset content like padding
 layout/display none takes no space; invisible keeps its space
 layout/flex col + items_center
 layout/flex row: cross-axis stretch by default
-layout/flex row: justify_around
-layout/flex row: justify_between
-layout/flex row: justify_center
-layout/flex row: justify_end
-layout/flex row: justify_evenly
-layout/flex row: justify_start
+layout/flex row: justify_start / end / center / between / around / evenly
 layout/flex: align_self end/center override items
 layout/flex: basis + grow share free space
 layout/flex: flex_1 ignores content size (basis 0)
@@ -97,20 +92,15 @@ style-model/pattern and color-space constructors reuse the Background fields (no
 style-model/pattern sizes are scaled to device px; opacity fades the pattern color
 surface/alignment helpers
 surface/box/border/corner helpers set upstream fields+values (generated table)
-surface/color/border/background/opacity/cursor helpers
 surface/cursor helpers cover every upstream cursor_* method (21 CursorStyle members)
-surface/display/visibility/position/overflow helpers
 surface/flex shorthands (flex_1 / flex_auto / flex_initial / flex_none)
+surface/overflow helpers: per-axis helpers leave the other axis unset
 surface/presets: Apply / Compose / Then / Build (.NET convenience)
 surface/refinement merge: later set fields win, unset fields keep earlier values
-surface/rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)
 surface/shadow presets match upstream values (2xs..2xl)
-surface/shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)
 surface/text decoration helpers follow upstream defaults
 surface/text helpers (italic, whitespace, ellipsis, align, truncate, line clamp, font)
 surface/text size scale matches upstream rems
-surface/text: line_clamp clips both axes like upstream (overflow_hidden)
-surface/text_ellipsis_start / middle, self_flex_end, scrollbar_width helpers
 text/a nearer refinement overrides only the fields it sets
 text/color and size inherit through nested divs
 text/decoration helpers: wavy 2px with decoration color
@@ -125,6 +115,4 @@ text/whitespace_nowrap keeps one line; normal wraps at the width
 theme/ObserveTheme fires with the new theme; setting the same theme is a no-op
 theme/a spacing token change relayouts (card padding 1rem → 2rem moves the text)
 theme/default theme is Light; SetTheme re-renders every window with the new tokens
-theme/switching light → dark changes paint only: identical geometry, different colors
 theme/theme presets resolve to the documented tokens
-theme/themes are immutable records: with-expressions derive variants

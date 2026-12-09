@@ -1,18 +1,13 @@
 # Required PASS ids for the full Style suite on headless Linux. Every id is exact.
 surface/box/border/corner helpers set upstream fields+values (generated table)
-surface/rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)
 surface/flex shorthands (flex_1 / flex_auto / flex_initial / flex_none)
-surface/display/visibility/position/overflow helpers
+surface/overflow helpers: per-axis helpers leave the other axis unset
 surface/alignment helpers
 surface/shadow presets match upstream values (2xs..2xl)
-surface/shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)
 surface/text size scale matches upstream rems
 surface/text helpers (italic, whitespace, ellipsis, align, truncate, line clamp, font)
-surface/text: line_clamp clips both axes like upstream (overflow_hidden)
-surface/text_ellipsis_start / middle, self_flex_end, scrollbar_width helpers
 surface/text decoration helpers follow upstream defaults
 surface/cursor helpers cover every upstream cursor_* method (21 CursorStyle members)
-surface/color/border/background/opacity/cursor helpers
 surface/refinement merge: later set fields win, unset fields keep earlier values
 surface/presets: Apply / Compose / Then / Build (.NET convenience)
 layout/sizing: px, rems, fractions of a definite parent
@@ -23,12 +18,7 @@ layout/sizing: rem size change rescales rem-based lengths
 layout/block: children stack and stretch to the parent width
 layout/flex row: cross-axis stretch by default
 layout/flex col + items_center
-layout/flex row: justify_start
-layout/flex row: justify_end
-layout/flex row: justify_center
-layout/flex row: justify_between
-layout/flex row: justify_around
-layout/flex row: justify_evenly
+layout/flex row: justify_start / end / center / between / around / evenly
 layout/flex: row_reverse and col_reverse
 layout/flex: wrap with gap_x/gap_y
 layout/flex: wrap: text chips size to their text; the second line is inside the container height
@@ -75,10 +65,8 @@ text/whitespace_nowrap keeps one line; normal wraps at the width
 text/truncate: one line, ellipsis, glyphs stay inside the width
 text/line_clamp(2) limits the text height to two lines
 theme/default theme is Light; SetTheme re-renders every window with the new tokens
-theme/switching light → dark changes paint only: identical geometry, different colors
 theme/a spacing token change relayouts (card padding 1rem → 2rem moves the text)
 theme/ObserveTheme fires with the new theme; setting the same theme is a no-op
-theme/themes are immutable records: with-expressions derive variants
 theme/theme presets resolve to the documented tokens
 invalidation/entity notify → full frame (render + layout + paint)
 invalidation/scroll offset change → paint-only frame: no render, no layout, content moved

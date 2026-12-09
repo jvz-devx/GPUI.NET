@@ -65,20 +65,22 @@ static class LayoutMatrixTests
             var b = Layout(() => Ui.Div().Flex().FlexCol().W(200).H(100).ItemsCenter().Child(Box(1, 50, 10)));
             Eq(new(75, 0, 50, 10), b(1));
         });
-        foreach (var (name, apply, xs) in new (string, Func<Div, Div>, float[])[]
+        t.Test("flex row: justify_start / end / center / between / around / evenly", () =>
         {
-            ("justify_start", d => d.JustifyStart(), [0, 50, 100]),
-            ("justify_end", d => d.JustifyEnd(), [180, 230, 280]),
-            ("justify_center", d => d.JustifyCenter(), [90, 140, 190]),
-            ("justify_between", d => d.JustifyBetween(), [0, 140, 280]),
-            ("justify_around", d => d.JustifyAround(), [30, 140, 250]),
-            ("justify_evenly", d => d.JustifyEvenly(), [45, 140, 235]),
-        })
-            t.Test($"flex row: {name}", () =>
+            foreach (var (name, apply, xs) in new (string, Func<Div, Div>, float[])[]
+            {
+                ("justify_start", d => d.JustifyStart(), [0, 50, 100]),
+                ("justify_end", d => d.JustifyEnd(), [180, 230, 280]),
+                ("justify_center", d => d.JustifyCenter(), [90, 140, 190]),
+                ("justify_between", d => d.JustifyBetween(), [0, 140, 280]),
+                ("justify_around", d => d.JustifyAround(), [30, 140, 250]),
+                ("justify_evenly", d => d.JustifyEvenly(), [45, 140, 235]),
+            })
             {
                 var b = Layout(() => apply(Row(330, 10)).Child(Box(1, 50, 10)).Child(Box(2, 50, 10)).Child(Box(3, 50, 10)));
-                for (int i = 0; i < 3; i++) Eq(new(xs[i], 0, 50, 10), b(i + 1), $"child {i + 1}");
-            });
+                for (int i = 0; i < 3; i++) Eq(new(xs[i], 0, 50, 10), b(i + 1), $"{name} child {i + 1}");
+            }
+        });
         t.Test("flex: row_reverse and col_reverse", () =>
         {
             var b = Layout(() => Row(300, 10).FlexRowReverse().Child(Box(1, 50, 10)).Child(Box(2, 50, 10)));

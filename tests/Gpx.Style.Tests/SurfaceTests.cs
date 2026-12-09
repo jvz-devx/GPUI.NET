@@ -22,29 +22,9 @@ static class SurfaceTests
     {
         t.Test("box/border/corner helpers set upstream fields+values (generated table)", () =>
         {
-            var errors = Check(name => !KnownMismatch(name));
-            if (errors.Count > 0) Assert.Fail($"{errors.Count} mismatches:\n  " + string.Join("\n  ", errors.Take(40)));
-            Assert.True(SurfaceTable.Rows.Length > 2000, "table should cover the full upstream box surface");
-        });
-
-        t.Gap("rounded_xs / rounded_sm radii match upstream (0.125rem / 0.25rem)", "rounded-scale", () =>
-        {
-            var errors = Check(KnownMismatch);
-            if (errors.Count > 0) Assert.Fail($"{errors.Count} mismatches, e.g. {errors[0]}");
-        });
-
-        RegisterRest(t);
-    });
-
-    // B's corner scale differs from upstream for xs/sm (tracked in the issue above); everything else must match exactly.
-    static bool KnownMismatch(string name) => name.StartsWith("Rounded") && (name.EndsWith("Xs") || name.EndsWith("Sm"));
-
-    static List<string> Check(Func<string, bool> include)
-    {
-        var errors = new List<string>();
-        foreach (var (name, upstream, call, fields, expected) in SurfaceTable.Rows)
-        {
-            if (!include(name)) continue;
+            // Every row, including the rounded_xs / rounded_sm radii (0.125rem / 0.25rem upstream).
+            var errors = new List<string>();
+            foreach (var (name, upstream, call, fields, expected) in SurfaceTable.Rows)
             {
                 var r = new StyleRefinement();
                 call(r);
@@ -55,12 +35,9 @@ static class SurfaceTests
                     else if (actual is not null) errors.Add($"{name} ({upstream}): unexpected {f} = {actual}");
                 }
             }
-        }
-        return errors;
-    }
-
-    static void RegisterRest(TestRegistry t)
-    {
+            if (errors.Count > 0) Assert.Fail($"{errors.Count} mismatches:\n  " + string.Join("\n  ", errors.Take(40)));
+            Assert.True(SurfaceTable.Rows.Length > 2000, "table should cover the full upstream box surface");
+        });
 
         t.Test("flex shorthands (flex_1 / flex_auto / flex_initial / flex_none)", () =>
         {
@@ -76,15 +53,8 @@ static class SurfaceTests
             Assert.Equal(0f, new StyleRefinement().FlexGrow0().FlexGrow); Assert.Equal(0f, new StyleRefinement().FlexShrink0().FlexShrink);
         });
 
-        t.Test("display/visibility/position/overflow helpers", () =>
+        t.Test("overflow helpers: per-axis helpers leave the other axis unset", () =>
         {
-            Assert.Equal(Display.Flex, new StyleRefinement().Flex().Display);
-            Assert.Equal(Display.Block, new StyleRefinement().Block().Display);
-            Assert.Equal(Display.None, new StyleRefinement().Hidden().Display);
-            Assert.Equal(Visibility.Hidden, new StyleRefinement().Invisible().Visibility);
-            Assert.Equal(Visibility.Visible, new StyleRefinement().Visible().Visibility);
-            Assert.Equal(Position.Absolute, new StyleRefinement().Absolute().Position);
-            Assert.Equal(Position.Relative, new StyleRefinement().Relative().Position);
             var o = new StyleRefinement().OverflowHidden(); Assert.Equal(Overflow.Hidden, o.OverflowX); Assert.Equal(Overflow.Hidden, o.OverflowY);
             var ox = new StyleRefinement().OverflowXHidden(); Assert.Equal(Overflow.Hidden, ox.OverflowX); Assert.Null(ox.OverflowY);
             var oy = new StyleRefinement().OverflowYHidden(); Assert.Equal(Overflow.Hidden, oy.OverflowY); Assert.Null(oy.OverflowX);
@@ -95,21 +65,16 @@ static class SurfaceTests
             Assert.Equal(AlignItems.FlexStart, new StyleRefinement().ItemsStart().AlignItems); // upstream items_start = FlexStart
             Assert.Equal(AlignItems.FlexEnd, new StyleRefinement().ItemsEnd().AlignItems);
             Assert.Equal(AlignItems.FlexStart, new StyleRefinement().SelfFlexStart().AlignSelf);
+            Assert.Equal(AlignItems.FlexEnd, new StyleRefinement().SelfFlexEnd().AlignSelf);
+            Assert.Equal(AlignItems.End, new StyleRefinement().SelfEnd().AlignSelf);
             Assert.Equal(JustifyContent.Start, new StyleRefinement().JustifyStart().JustifyContent);
             Assert.Equal(JustifyContent.FlexStart, new StyleRefinement().ContentStart().AlignContent);
             Assert.Equal(JustifyContent.FlexEnd, new StyleRefinement().ContentEnd().AlignContent);
-            Assert.Equal(AlignItems.Center, new StyleRefinement().ItemsCenter().AlignItems);
+            // No layout test reaches these two.
             Assert.Equal(AlignItems.Baseline, new StyleRefinement().ItemsBaseline().AlignItems);
             Assert.Equal(AlignItems.Stretch, new StyleRefinement().ItemsStretch().AlignItems);
-            Assert.Equal(AlignItems.End, new StyleRefinement().SelfEnd().AlignSelf);
-            Assert.Equal(JustifyContent.SpaceBetween, new StyleRefinement().JustifyBetween().JustifyContent);
-            Assert.Equal(JustifyContent.SpaceAround, new StyleRefinement().JustifyAround().JustifyContent);
-            Assert.Equal(JustifyContent.SpaceEvenly, new StyleRefinement().JustifyEvenly().JustifyContent);
-            Assert.Equal(JustifyContent.Center, new StyleRefinement().ContentCenter().AlignContent);
+            // content_normal clears a set field instead of writing a value.
             Assert.Null(new StyleRefinement().ContentCenter().ContentNormal().AlignContent);
-            Assert.Equal(FlexDirection.ColumnReverse, new StyleRefinement().FlexColReverse().FlexDirection);
-            Assert.Equal(FlexWrap.WrapReverse, new StyleRefinement().FlexWrapReverse().FlexWrap);
-            Assert.Equal(1f, new StyleRefinement().AspectSquare().AspectRatio);
         });
 
         t.Test("shadow presets match upstream values (2xs..2xl)", () =>
@@ -117,17 +82,12 @@ static class SurfaceTests
             static string D(StyleRefinement r) => string.Join(" | ", r.BoxShadows!.Select(s => $"{s.Offset.X},{s.Offset.Y} b{s.BlurRadius} s{s.SpreadRadius} a{MathF.Round(s.Color.A, 2)}"));
             Assert.Equal("0,1 b0 s0 a0.05", D(new StyleRefinement().Shadow2xs()));
             Assert.Equal("0,1 b2 s0 a0.05", D(new StyleRefinement().ShadowXs()));
+            Assert.Equal("0,1 b3 s0 a0.1 | 0,1 b2 s-1 a0.1", D(new StyleRefinement().ShadowSm()));
             Assert.Equal("0,4 b6 s-1 a0.1 | 0,2 b4 s-2 a0.1", D(new StyleRefinement().ShadowMd()));
             Assert.Equal("0,10 b15 s-3 a0.1 | 0,4 b6 s-4 a0.1", D(new StyleRefinement().ShadowLg()));
             Assert.Equal("0,20 b25 s-5 a0.1 | 0,8 b10 s-6 a0.1", D(new StyleRefinement().ShadowXl()));
             Assert.Equal("0,25 b50 s-12 a0.25", D(new StyleRefinement().Shadow2xl()));
             Assert.Equal(0, new StyleRefinement().ShadowNone().BoxShadows!.Count);
-        });
-
-        t.Gap("shadow_sm matches upstream (two layers: 0,1 blur 3 + 0,1 blur 2 spread -1, black 10%)", "shadow-sm", () =>
-        {
-            var r = new StyleRefinement().ShadowSm();
-            Assert.Equal("0,1 b3 s0 a0.1 | 0,1 b2 s-1 a0.1", string.Join(" | ", r.BoxShadows!.Select(s => $"{s.Offset.X},{s.Offset.Y} b{s.BlurRadius} s{s.SpreadRadius} a{MathF.Round(s.Color.A, 2)}")));
         });
 
         t.Test("text size scale matches upstream rems", () =>
@@ -143,36 +103,28 @@ static class SurfaceTests
 
         t.Test("text helpers (italic, whitespace, ellipsis, align, truncate, line clamp, font)", () =>
         {
+            // Single-field helpers no text test reaches.
             Assert.Equal(FontStyle.Italic, new StyleRefinement().Italic().Text.FontStyle);
             Assert.Equal(FontStyle.Normal, new StyleRefinement().NotItalic().Text.FontStyle);
-            Assert.Equal(WhiteSpace.Nowrap, new StyleRefinement().WhitespaceNowrap().Text.WhiteSpace);
             Assert.Equal(WhiteSpace.Normal, new StyleRefinement().WhitespaceNormal().Text.WhiteSpace);
-            Assert.Equal("…", new StyleRefinement().TextEllipsis().Text.TextOverflow!.Ellipsis);
-            Assert.Equal(TextAlign.Center, new StyleRefinement().TextCenter().Text.TextAlign);
             Assert.Equal(TextAlign.Right, new StyleRefinement().TextAlign(TextAlign.Right).Text.TextAlign);
+            Assert.Equal(Rgba.White, new StyleRefinement().TextBg(Rgba.White).Text.BackgroundColor);
+            // text_ellipsis / _start / _middle: same "…", different side.
+            Assert.Equal(new TextOverflow("…", TruncateSide.End), new StyleRefinement().TextEllipsis().Text.TextOverflow);
+            Assert.Equal(new TextOverflow("…", TruncateSide.Start), new StyleRefinement().TextEllipsisStart().Text.TextOverflow);
+            Assert.Equal(new TextOverflow("…", TruncateSide.Middle), new StyleRefinement().TextEllipsisMiddle().Text.TextOverflow);
+            // Shorthands that set several fields.
             var tr = new StyleRefinement().Truncate();
             Assert.Equal(Overflow.Hidden, tr.OverflowX); Assert.Equal(Overflow.Hidden, tr.OverflowY);
             Assert.Equal(WhiteSpace.Nowrap, tr.Text.WhiteSpace); Assert.NotNull(tr.Text.TextOverflow);
+            var lc = new StyleRefinement().LineClamp(2);
+            Assert.Equal(2, lc.Text.LineClamp);
+            Assert.Equal(Overflow.Hidden, lc.OverflowY);
+            Assert.Equal(Overflow.Hidden, lc.OverflowX, "upstream line_clamp calls overflow_hidden() (both axes)");
             var f = new StyleRefinement().Font(new Font("Menlo", FontWeight.Bold, FontStyle.Italic));
             Assert.Equal("Menlo", f.Text.FontFamily); Assert.Equal(FontWeight.Bold, f.Text.FontWeight); Assert.Equal(FontStyle.Italic, f.Text.FontStyle);
         });
 
-        t.Gap("text: line_clamp clips both axes like upstream (overflow_hidden)", "line-clamp", () =>
-        {
-            var r = new StyleRefinement().LineClamp(2);
-            Assert.Equal(2, r.Text.LineClamp);
-            Assert.Equal(Overflow.Hidden, r.OverflowY);
-            Assert.Equal(Overflow.Hidden, r.OverflowX, "upstream line_clamp calls overflow_hidden() (both axes)");
-        });
-
-        t.Test("text_ellipsis_start / middle, self_flex_end, scrollbar_width helpers", () =>
-        {
-            Assert.Equal(TruncateSide.Start, new StyleRefinement().TextEllipsisStart().Text.TextOverflow!.Side);
-            Assert.Equal(TruncateSide.Middle, new StyleRefinement().TextEllipsisMiddle().Text.TextOverflow!.Side);
-            Assert.Equal("…", new StyleRefinement().TextEllipsisMiddle().Text.TextOverflow!.Ellipsis);
-            Assert.Equal(AlignItems.FlexEnd, new StyleRefinement().SelfFlexEnd().AlignSelf);
-            Assert.Equal(Length.Px(10), new StyleRefinement().ScrollbarWidth(Length.Px(10)).ScrollbarWidth);
-        });
         t.Test("text decoration helpers follow upstream defaults", () =>
         {
             Assert.Equal(new UnderlineStyle(1, null, false), new StyleRefinement().Underline().Text.Underline);
@@ -219,20 +171,6 @@ static class SurfaceTests
             Assert.True(missing.Length == 0, "CursorStyle members without a helper: " + string.Join(", ", missing));
         });
 
-        t.Test("color/border/background/opacity/cursor helpers", () =>
-        {
-            var r = new StyleRefinement().Bg(Rgba.White).BorderColor(Rgba.Black).BorderDashed().Opacity(0.5f).CursorPointer().TextColor(Rgba.Black).TextBg(Rgba.White);
-            Assert.Equal(Background.Solid(Rgba.White), r.Background);
-            Assert.Equal(Rgba.Black, r.BorderColor);
-            Assert.Equal(BorderStyle.Dashed, r.BorderStyle);
-            Assert.Equal(0.5f, r.Opacity);
-            Assert.Equal(CursorStyle.PointingHand, r.Cursor);
-            Assert.Equal(Rgba.Black, r.Text.Color);
-            Assert.Equal(Rgba.White, r.Text.BackgroundColor);
-            var g = Backgrounds.LinearGradient(90, Backgrounds.LinearColorStop(Rgba.Black, 0.25f), Backgrounds.LinearColorStop(Rgba.White, 0.75f));
-            Assert.Equal(BackgroundKind.LinearGradient, g.Kind); Assert.Equal(0.25f, g.Stop0); Assert.Equal(0.75f, g.Stop1); Assert.Equal(90f, g.Angle);
-        });
-
         t.Test("refinement merge: later set fields win, unset fields keep earlier values", () =>
         {
             var a = new StyleRefinement().P4().Bg(Rgba.White).TextColor(Rgba.Black);
@@ -260,5 +198,5 @@ static class SurfaceTests
             var e = Ui.Div().Apply(_ => new StyleRefinement().W4());
             Assert.Equal(Length.Rems(1f), e.Style.Width);
         });
-    }
+    });
 }

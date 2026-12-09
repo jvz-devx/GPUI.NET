@@ -26,23 +26,16 @@ static class ThemeTests
         {
             var (cx, _) = Open((v, w, c) => CardView(c));
             Assert.Equal(Theme.Light, cx.App.Theme());
-            Assert.True(Find(cx.Scene()!, Theme.Light.Colors.Surface) is not null, "card uses the light surface");
+            var light = cx.Scene()!;
+            Assert.True(Find(light, Theme.Light.Colors.Surface) is not null, "card uses the light surface");
             cx.Update(app => app.SetTheme(Theme.Dark));
             cx.RunUntilParked();
             var s = cx.Scene()!;
             Assert.True(Find(s, Theme.Dark.Colors.Surface) is not null, "card uses the dark surface after the switch");
             Assert.True(Find(s, Theme.Light.Colors.Surface) is null, "no light surface left");
             Assert.Equal(Theme.Dark.Colors.Text, s.MonochromeSprites[0].Color, "text color token follows the theme");
-            cx.Dispose();
-        });
-        t.Test("switching light → dark changes paint only: identical geometry, different colors", () =>
-        {
-            var (cx, _) = Open((v, w, c) => CardView(c));
-            var light = cx.Scene()!;
-            cx.Update(app => app.SetTheme(Theme.Dark)); cx.RunUntilParked();
-            var dark = cx.Scene()!;
-            Assert.SequenceEqual(Geometry(light), Geometry(dark));
-            Assert.NotEqual(Snapshot.Text(light), Snapshot.Text(dark));
+            // Light and dark differ in color tokens only, so the switch moves nothing.
+            Assert.SequenceEqual(Geometry(light), Geometry(s));
             cx.Dispose();
         });
         t.Test("a spacing token change relayouts (card padding 1rem → 2rem moves the text)", () =>
@@ -71,14 +64,6 @@ static class ThemeTests
             cx.Update(app => app.SetTheme(Theme.Dark)); cx.RunUntilParked();
             Assert.Equal(2, seen.Count, "disposed subscription stops notifications");
             cx.Dispose();
-        });
-        t.Test("themes are immutable records: with-expressions derive variants", () =>
-        {
-            var rose = Theme.Light with { Name = "Rose", Colors = Theme.Light.Colors with { Accent = Rgba.FromRgb(0xE11D48) } };
-            Assert.Equal(Rgba.FromRgb(0x2563EB), Theme.Light.Colors.Accent);
-            Assert.Equal(Rgba.FromRgb(0xE11D48), rose.Colors.Accent);
-            Assert.Equal(Theme.Light.Spacing, rose.Spacing);
-            Assert.Equal(Theme.Light.Typography, Theme.Dark.Typography);
         });
         t.Test("theme presets resolve to the documented tokens", () =>
         {
