@@ -1,6 +1,7 @@
 // Metal GPU context: device, pipelines, atlas textures, frame encoding, offscreen render + readback (agent A).
 #import "gpx_internal.h"
 #include <mach/mach_time.h>
+#include <os/lock.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -21,13 +22,150 @@ NSString* gpx_str(const uint16_t* s, int32_t len) {
 
 typedef struct { float viewport[2]; float atlas_size[2]; } GpxUniforms;
 
-@implementation GpxGpu
+// Path pre-pass scratch kept across frames (gpx_paths_prepass): a frame's instance buffer and 4x MSAA coverage texture go back to a
+// free list when its command buffer completes, and later frames take the smallest free one that fits instead of allocating.
+// Bounded: per list at most kPathPoolKeep entries and kPathPoolBytes, entries unused for kPathPoolIdle pre-pass calls are released,
+// and gpx_gpu_destroy releases the rest.
+static const NSUInteger kPathPoolKeep = 2 * GPX_FRAMES_IN_FLIGHT;   // two windows drawing paths, each with every frame in flight
+static const NSUInteger kPathPoolBytes = 128u << 20;
+static const uint64_t kPathPoolIdle = 240;
+static const NSUInteger kPathSamples = 4;                           // pathRaster's rasterSampleCount
+
+// One pooled resource (id<MTLBuffer> or id<MTLTexture>) and the pre-pass call that last returned it.
+@interface GpxPathScratch : NSObject
+@property(nonatomic, strong) id resource;
+@property(nonatomic, assign) uint64_t freedAt;
+@end
+@implementation GpxPathScratch
+@end
+
+@interface GpxGpu ()
+- (void)tickPathPool;
+- (GpxPathScratch*)takePathInstances:(NSUInteger)length;
+- (GpxPathScratch*)takePathCoverageWidth:(NSUInteger)width height:(NSUInteger)height;
+- (void)recyclePathInstances:(GpxPathScratch*)instances coverage:(GpxPathScratch*)coverage;
+- (void)closePathPool;
+@end
+
+@implementation GpxGpu {
+    os_unfair_lock _pathPoolLock;                         // guards the fields below; held only for list updates
+    NSMutableArray<GpxPathScratch*>* _freePathInstances;  // oldest-freed first; none is referenced by a pending command buffer
+    NSMutableArray<GpxPathScratch*>* _freePathCoverage;
+    uint64_t _pathPoolTick;                               // pre-pass calls so far (frames with and without paths)
+    BOOL _pathPoolClosed;                                 // gpx_gpu_destroy ran: scratch returned later is released
+}
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        _pathPoolLock = OS_UNFAIR_LOCK_INIT;
+        _freePathInstances = [NSMutableArray array];
+        _freePathCoverage = [NSMutableArray array];
+    }
+    return self;
+}
+
 - (id<MTLTexture>)atlasTexture:(uint32_t)kind index:(uint32_t)index {
     @synchronized (self) {
         NSMutableArray* arr = kind == 0 ? self.monoTextures : self.polyTextures;
         id texture = index < arr.count ? arr[index] : nil;
         return texture == NSNull.null ? nil : texture;
     }
+}
+
+static NSUInteger scratch_bytes(GpxPathScratch* s) { return ((id<MTLResource>)s.resource).allocatedSize; }
+
+// Caller holds _pathPoolLock.
+static void drop_idle(NSMutableArray<GpxPathScratch*>* list, uint64_t now) {
+    for (NSUInteger i = list.count; i > 0; i--)
+        if (now - list[i - 1].freedAt > kPathPoolIdle) [list removeObjectAtIndex:i - 1];
+}
+
+// Caller holds _pathPoolLock. Keeps s as the newest entry, then drops the longest-free ones past the count or byte budget.
+static void keep_scratch(NSMutableArray<GpxPathScratch*>* list, GpxPathScratch* s, uint64_t now) {
+    if (!s) return;
+    NSUInteger bytes = scratch_bytes(s);
+    if (bytes > kPathPoolBytes) return;
+    s.freedAt = now;
+    [list addObject:s];
+    for (GpxPathScratch* e in list) if (e != s) bytes += scratch_bytes(e);
+    while (list.count > kPathPoolKeep || bytes > kPathPoolBytes) {
+        bytes -= scratch_bytes(list[0]);
+        [list removeObjectAtIndex:0];
+    }
+}
+
+- (void)tickPathPool {
+    os_unfair_lock_lock(&_pathPoolLock);
+    uint64_t now = ++_pathPoolTick;
+    drop_idle(_freePathInstances, now);
+    drop_idle(_freePathCoverage, now);
+    os_unfair_lock_unlock(&_pathPoolLock);
+}
+
+// The smallest free buffer of at least length bytes, else a new one (power-of-two size, so a growing path count reallocates rarely).
+- (GpxPathScratch*)takePathInstances:(NSUInteger)length {
+    GpxPathScratch* best = nil;
+    os_unfair_lock_lock(&_pathPoolLock);
+    for (GpxPathScratch* s in _freePathInstances) {
+        NSUInteger have = ((id<MTLBuffer>)s.resource).length;
+        if (have >= length && (!best || have < ((id<MTLBuffer>)best.resource).length)) best = s;
+    }
+    if (best) [_freePathInstances removeObjectIdenticalTo:best];
+    os_unfair_lock_unlock(&_pathPoolLock);
+    if (best) return best;
+    NSUInteger size = 4096;
+    while (size < length) size <<= 1;
+    id<MTLBuffer> buffer = [self.device newBufferWithLength:size options:MTLResourceStorageModeShared];
+    if (!buffer) return nil;
+    GpxPathScratch* made = [GpxPathScratch new];
+    made.resource = buffer;
+    return made;
+}
+
+// The smallest free coverage texture covering width x height, else a new one: that width, the height rounded up to 64 rows.
+- (GpxPathScratch*)takePathCoverageWidth:(NSUInteger)width height:(NSUInteger)height {
+    GpxPathScratch* best = nil;
+    NSUInteger bestArea = 0;
+    os_unfair_lock_lock(&_pathPoolLock);
+    for (GpxPathScratch* s in _freePathCoverage) {
+        id<MTLTexture> t = s.resource;
+        if (t.sampleCount != kPathSamples || t.width < width || t.height < height) continue;
+        NSUInteger area = t.width * t.height;
+        if (!best || area < bestArea) { best = s; bestArea = area; }
+    }
+    if (best) [_freePathCoverage removeObjectIdenticalTo:best];
+    os_unfair_lock_unlock(&_pathPoolLock);
+    if (best) return best;
+    MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
+        width:width height:MIN((height + 63) & ~(NSUInteger)63, (NSUInteger)16384) mipmapped:NO];
+    d.textureType = MTLTextureType2DMultisample;
+    d.sampleCount = kPathSamples;
+    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    d.storageMode = MTLStorageModePrivate;
+    id<MTLTexture> texture = [self.device newTextureWithDescriptor:d];
+    if (!texture) return nil;
+    GpxPathScratch* made = [GpxPathScratch new];
+    made.resource = texture;
+    return made;
+}
+
+// Command buffer completion: the GPU no longer reads them.
+- (void)recyclePathInstances:(GpxPathScratch*)instances coverage:(GpxPathScratch*)coverage {
+    os_unfair_lock_lock(&_pathPoolLock);
+    if (!_pathPoolClosed) {
+        keep_scratch(_freePathInstances, instances, _pathPoolTick);
+        keep_scratch(_freePathCoverage, coverage, _pathPoolTick);
+    }
+    os_unfair_lock_unlock(&_pathPoolLock);
+}
+
+// gpx_gpu_destroy: releases the free scratch now (a GpxSurfaceHost may keep this object alive) and every later return.
+- (void)closePathPool {
+    os_unfair_lock_lock(&_pathPoolLock);
+    _pathPoolClosed = YES;
+    [_freePathInstances removeAllObjects];
+    [_freePathCoverage removeAllObjects];
+    os_unfair_lock_unlock(&_pathPoolLock);
 }
 @end
 
@@ -111,6 +249,7 @@ void gpx_gpu_destroy(void* gpu) { @autoreleasepool {
     if (!gpu) return;
     GpxGpu* g = (__bridge_transfer GpxGpu*)gpu;
     void* handle = (__bridge void*)g;
+    [g closePathPool];   // path pre-pass scratch: released now, and by in-flight frames as they complete
     GPX_COUNT(atlas_textures_live, -(int64_t)(gpx_gpu_atlas_texture_count(handle, 0) + gpx_gpu_atlas_texture_count(handle, 1)));
     GPX_COUNT(gpu_contexts_live, -1);
 }}
@@ -226,12 +365,16 @@ typedef struct { float off[2]; float size[2]; uint32_t base, pad[3]; } GPathRast
 @end
 
 GpxPathPass* gpx_paths_prepass(GpxGpu* gpu, id<MTLCommandBuffer> cb, id<MTLBuffer> buf, const GpxFrameLayout* l, int32_t width, int32_t height) {
+    [gpu tickPathPool];
     int32_t n = l->counts[GPX_PRIM_PATH];
     if (n <= 0 || !gpu.pathRaster) return nil;
     const GPath* paths = (const GPath*)((const uint8_t*)buf.contents + l->offsets[GPX_PRIM_PATH]);
+    GpxPathScratch* instances = [gpu takePathInstances:(NSUInteger)n * sizeof(GPathInst)];
+    if (!instances) return nil;
     GpxPathPass* pass = [GpxPathPass new];
-    NSMutableData* instData = [NSMutableData dataWithLength:(size_t)n * sizeof(GPathInst)];
-    GPathInst* inst = (GPathInst*)instData.mutableBytes;
+    pass.instances = instances.resource;
+    GPathInst* inst = (GPathInst*)pass.instances.contents;
+    memset(inst, 0, (size_t)n * sizeof(GPathInst));   // reused memory: skipped and clipped paths must read as empty (dst.z == 0)
     const int32_t maxDim = 16384;
     int32_t atlasW = MIN(MAX(width, 1), maxDim), x = 0, y = 0, shelf = 0;
     for (int32_t i = 0; i < n; i++) {
@@ -249,17 +392,18 @@ GpxPathPass* gpx_paths_prepass(GpxGpu* gpu, id<MTLCommandBuffer> cb, id<MTLBuffe
         x += rw; shelf = MAX(shelf, rh);
     }
     int32_t atlasH = y + shelf;
-    pass.instances = [gpu.device newBufferWithBytes:instData.bytes length:instData.length options:MTLResourceStorageModeShared];
-    if (atlasH <= 0) return pass;
-    MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
-        width:(NSUInteger)atlasW height:(NSUInteger)atlasH mipmapped:NO];
-    d.textureType = MTLTextureType2DMultisample;
-    d.sampleCount = 4;
-    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    d.storageMode = MTLStorageModePrivate;
-    pass.coverage = [gpu.device newTextureWithDescriptor:d];
+    GpxPathScratch* coverage = atlasH > 0 ? [gpu takePathCoverageWidth:(NSUInteger)atlasW height:(NSUInteger)atlasH] : nil;
+    // Both go back to the pool when the GPU is done with this frame. Weak: a destroyed context does not wait for in-flight
+    // frames; their scratch is then released with this block.
+    __weak GpxGpu* owner = gpu;
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { [owner recyclePathInstances:instances coverage:coverage]; }];
+    if (atlasH <= 0 || !coverage) return pass;   // no coverage: gpx_encode_frame skips the path batches
+    pass.coverage = coverage.resource;
     MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = pass.coverage;
+    // A reused texture can be larger than this frame's regions: limit the pass (clear, raster, store) to them.
+    rp.renderTargetWidth = (NSUInteger)atlasW;
+    rp.renderTargetHeight = (NSUInteger)atlasH;
     rp.colorAttachments[0].loadAction = MTLLoadActionClear;
     rp.colorAttachments[0].storeAction = MTLStoreActionStore;
     rp.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
