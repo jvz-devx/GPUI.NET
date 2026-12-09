@@ -17,13 +17,16 @@ static class ActionChecks
             Modifiers mods = default; MouseButton? btn = null; int count = 0; Point? at = null;
             using var b = Bench.Open("click-opts", (p, w, c) => El.Root(p).Child(El.Box("t", 20, 20, 100, 40).Role(AccessibilityRole.Button).AriaLabel("T")
                 .OnMouseDown(MouseButton.Left, (e, win, _) => { mods = e.Modifiers; btn = e.Button; count = e.ClickCount; at = e.Position; })
-                .OnMouseDown(MouseButton.Right, (e, win, _) => { btn = e.Button; })));
+                .OnMouseDown(MouseButton.Right, (e, win, _) => { btn = e.Button; }))
+                .Child(El.Button(p, "plain", "Plain", 200, 20)));
             var tgt = b.Ui.GetByRole(AccessibilityRole.Button, "T");
             tgt.Click(new ClickOptions { Modifiers = Keys.Modifiers("alt-shift"), Position = new Point(5, 6) });
             Assert.True(mods.Alt && mods.Shift && !mods.Platform, mods.ToString());
             Assert.Equal(new Point(25, 26), at!.Value);
             tgt.DoubleClick();
             Assert.Equal(2, count);
+            b.Ui.GetByRole(AccessibilityRole.Button, "Plain").DoubleClick();
+            Assert.Equal(2, b.P.Count("click plain"), "a double click delivers two click events");
             tgt.Click(new ClickOptions { Button = MouseButton.Right });
             Assert.Equal(MouseButton.Right, btn!.Value);
         });
