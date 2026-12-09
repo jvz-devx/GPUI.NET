@@ -21,11 +21,14 @@ Ui.Div().Flex().FlexCol().Gap2().P4().RoundedMd().Bg(theme.Colors.Surface).Borde
 ```
 
 Naming: upstream snake_case becomes PascalCase, and Tailwind suffixes keep their meaning: `p_4` → `P4()`, `rounded_md` →
-`RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `m_neg_4` → `MNeg4()`, `size_full` → `SizeFull()`.
-Spacing scale: one unit = 0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px` = 1px, fractions are relative to the parent,
-`Auto` exists only for margin, inset and size prefixes, exactly as upstream generates them.
+`RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `size_full` → `SizeFull()`.
+Spacing scale: one unit = 0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px1` = 1px. Fractions (`1_2`, `1_3`, `2_3`, `1_4`,
+`3_4`, `Full`) are relative to the parent and exist for width, height, size, min and max. `Auto` exists for margin, width,
+height and size.
 
-If you called these methods through `StyledParityExtensions`, use `StyledExtensions` and rebuild. Extension calls such as `element.MNeg4()` need no source changes.
+Gpx generates the base scale only. Upstream's negative helpers (`m_neg_4`), other fractions (`w_1_5`, `pl_1_4`), extra steps
+(`p_112`, `border_7`) and inset, min and max `auto` take a `Length` argument instead: `M(-Length.Rems(1))`,
+`W(Length.Fraction(0.2f))`, `P(Length.Rems(28))`, `Border(7)`, `Left(Length.Auto)`. Unary minus on `Length` flips the sign.
 
 ## Parity matrix
 
@@ -37,7 +40,7 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | Area | Upstream API | Gpx API | Kind | Test | Status |
 |---|---|---|---|---|---|
 | Sizing | `w_*`, `h_*`, `size_*` (scale, px, rems, fractions, full, auto) | `W4()`, `H(Length)`, `W1_2()`, `SizeFull()`, `WAuto()`… | exact | surface/box/border/corner helpers (generated table); layout/sizing: px, rems, fractions…; layout/sizing: nested fractions and size_full | PASS |
-| Sizing | `min_w_*`, `max_w_*`, `min_h_*`, `max_h_*`, `min_size_*`, `max_size_*` | `MinW4()`, `MaxW(Length)`, `MinSize(Length)`, `MaxSizeFull()`… | exact | layout/sizing: min/max clamp | PASS |
+| Sizing | `min_w_*`, `max_w_*`, `min_h_*`, `max_h_*`, `min_size_*`, `max_size_*` | `MinW4()`, `MaxW(Length)`, `MaxWFull()`, `MinSize(Length)`, `MaxSize(Length)`… | exact (`min_size_*`/`max_size_*` scale helpers are `MinSize(Length)`/`MaxSize(Length)`) | layout/sizing: min/max clamp | PASS |
 | Sizing | `aspect_ratio`, `aspect_square` | `AspectRatio(f)`, `AspectSquare()` | exact | layout/sizing: aspect ratio… | PASS |
 | Sizing | rem-relative lengths follow `window.rem_size` | `Length.Rems`, `Window.RemSize` | exact | layout/sizing: rem size change…; text/rem-based text size… | PASS |
 | Flex | `flex`, `flex_row/col`, `*_reverse`, `flex_wrap`, `flex_wrap_reverse`, `flex_nowrap` | same names | exact | layout/flex: row_reverse…; layout/flex: wrap…; layout/flex: wrap_reverse… | PASS |
@@ -45,22 +48,22 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | Alignment | `items_*`, `justify_*`, `content_*`, `self_*` | same names | exact | surface/alignment helpers; layout/flex col + items_center; layout/flex: align_self… | PASS |
 | Alignment | `items_start/end` and `content_start/end` → FlexStart/FlexEnd (flex-relative), `justify_start/end`, `self_start/end` → Start/End, `self_flex_start/end` | same names | exact | surface/alignment helpers (+ B's `align/*` reverse-direction tests in Gpx.Core.Tests) | PASS |
 | Grid | `grid`, `grid_cols(_min/max_content)`, `grid_rows*`, `col_start/end(_auto)`, `col_span(_full)`, `row_*` | same names | exact | grid/* (8 hand-computed cases: tracks + gap, spans, lines, minmax(0,1fr), implicit auto column stretch) | PASS |
-| Gaps | `gap_*`, `gap_x_*`, `gap_y_*` incl. fractions | `Gap2()`, `GapX1_4()`… | exact | layout/gap: fixed and fractional; layout/flex: wrap with gap_x/gap_y | PASS |
+| Gaps | `gap_*`, `gap_x_*`, `gap_y_*` incl. fractions | `Gap2()`, `GapX(Length.Fraction(0.25f))`… | exact | layout/gap: fixed and fractional; layout/flex: wrap with gap_x/gap_y | PASS |
 | Flex wrap | stretched items fill their **line** (not the container) in multi-line containers | same API | exact | layout/flex: wrap: text chips size to their text… | PASS |
-| Padding | `p_*`, `px_*`, `py_*`, `pt/pr/pb/pl_*`, fractions, percentages | `P4()`, `Pl1_4()`, `P(Length)`… | exact | layout/padding: spacing scale, per side, and % of the containing block width | PASS |
-| Margins | `m_*` incl. `_neg_` variants and `auto` | `M4()`, `MNeg4()`, `MxAuto()`… | exact | layout/margin: fixed, negative, percentage; layout/margin: auto… | PASS (negatives generated for margin and inset only; upstream also generates `_neg_` for padding/gap/size, which have no effect in Taffy and are omitted) |
-| Position | `relative`, `absolute`, `top/right/bottom/left/inset_*` incl. negative, auto, fractions | `Absolute()`, `Top4()`, `InsetNeg2()`, `LeftAuto()`… | exact | layout/absolute: insets resolve against the padding box; …border…; …does not take part in flex flow | PASS |
+| Padding | `p_*`, `px_*`, `py_*`, `pt/pr/pb/pl_*`, fractions, percentages | `P4()`, `Pl(Length.Fraction(0.25f))`, `P(Length)`… | exact | layout/padding: spacing scale, per side, and % of the containing block width | PASS |
+| Margins | `m_*` incl. `_neg_` variants and `auto` | `M4()`, `M(-Length.Rems(1))`, `MxAuto()`… | exact | layout/margin: fixed, negative, percentage; layout/margin: auto… | PASS (negative values are `Length` arguments, not `Neg` helpers) |
+| Position | `relative`, `absolute`, `top/right/bottom/left/inset_*` incl. negative, auto, fractions | `Absolute()`, `Top4()`, `Left(-Length.Rems(0.5f))`, `Left(Length.Auto)`… | exact | layout/absolute: insets resolve against the padding box; …border…; …does not take part in flex flow | PASS |
 | Position | insets on `relative` elements shift after layout | same API | exact | layout/relative: insets shift the element… | PASS |
 | Display | `block`, `flex`, `hidden` (display none), `visible`, `invisible` | same names | exact | layout/display none takes no space; invisible keeps its space; scene/visibility hidden… | PASS |
 | Overflow | `overflow_hidden`, `overflow_x/y_hidden`; scroll via `overflow_*_scroll` (+ `.TrackScroll`) | same names | exact | scene/overflow hidden clips…; scene/nested clipping…; layout/flex: overflow_hidden lets an item shrink… | PASS |
 | Overflow | clip rect inset by visible border widths (`Style::overflow_mask`) | same API | exact | scene/overflow mask is inset by visible border widths | PASS |
 | Overflow | scrollbar painting | `ScrollbarHidden()` | .NET | scene/nested clipping (uses it) | PASS (Gpx paints an overlay thumb; upstream div paints none) |
 | Overflow | `scrollbar_width` (gutter only on scrolling axes) | `ScrollbarWidth(Length)` | exact | layout/scrollbar_width reserves a gutter only on scrolling axes | PASS |
-| Borders | `border_*` widths (0,1,2,3,4,5,6,7,8,9–12,16,20,24,32,px) per side/axis, `border_color`, `border_dashed` | `Border2()`, `BorderT4()`, `BorderX16()`, `BorderDashed()`… | exact | surface/table; scene/border: per side widths, dashed style…; pixels/metal: dashed border has gaps | PASS |
+| Borders | `border_*` widths (0,1,2,3,4,5,6,7,8,9–12,16,20,24,32,px) per side/axis, `border_color`, `border_dashed` | `Border2()`, `BorderT4()`, `BorderX(16)`, `BorderDashed()`… (0,1,2,4,8 generated; other widths via `Border*(Length)`) | exact | surface/table; scene/border: per side widths, dashed style…; pixels/metal: dashed border has gaps | PASS |
 | Radii | `rounded_*` scale (xs 0.125rem … full) and per side/corner | `RoundedMd()`, `RoundedTlLg()`, `Rounded(Length)` | exact | surface/table; surface/rounded_xs / rounded_sm…; scene/corner radii… | PASS |
 | Shadows | `shadow_2xs`, `shadow_xs`, `shadow_sm` (two layers), `shadow_md/lg/xl/2xl`, `shadow_none`, `shadow(Vec<BoxShadow>)` | same names | exact | surface/shadow presets…; surface/shadow_sm matches upstream; scene/shadow presets emit one primitive per layer | PASS |
 | Shadows | inset shadows (`BoxShadow { inset: true }`) | `new BoxShadow(..) { Inset = true }`, `.AsInset()` | exact (own `InsetShadow` primitive) | style-model/inset shadow: painted after the background…; …hole radii never go below 0…; headless raster: inset shadow…; style-model-gpu/* (Metal + wgpu) | PASS |
-| Backgrounds | `bg(color)`, `linear_gradient(angle, from, to)`, `linear_color_stop` | `Bg(Rgba/Hsla/Background)`, `Backgrounds.LinearGradient`, `Backgrounds.LinearColorStop` | exact | scene/linear gradient background; pixels/{metal,wgpu}: linear gradient 90°…; …180° | PASS |
+| Backgrounds | `bg(color)`, `linear_gradient(angle, from, to)`, `linear_color_stop` | `Bg(Rgba/Background)` (`Hsla` converts to `Rgba`), `Backgrounds.LinearGradient`, `Backgrounds.LinearColorStop` | exact | scene/linear gradient background; pixels/{metal,wgpu}: linear gradient 90°…; …180° | PASS |
 | Backgrounds | `pattern_slash`, `checkerboard`, gradient color space (Oklab) | `Backgrounds.PatternSlash`, `Backgrounds.Checkerboard`, `.WithColorSpace(ColorSpace.Oklab)` | exact | style-model/pattern and color-space constructors…; headless raster: checkerboard…, slash pattern…, Oklab gradient…; style-model-gpu/* (Metal + wgpu) | PASS |
 | Opacity | `opacity(f)` multiplies through descendants | `Opacity(f)` | exact | scene/opacity multiplies…; pixels/metal: opacity 0.5 blends… | PASS |
 | Paint order | drop shadows → background → children → border | — | exact | scene/shadow, background, children, border in paint order | PASS |
@@ -87,17 +90,17 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | DX10 | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on B's InspectorNode.Interactivity) | PASS (used by E's DevTools inspector) |
 
 ### Generated surface
-From the repository root, run `python3 tools/stylegen/generate.py` to regenerate `src/Gpx/Style/Styled.cs` and
-`src/Gpx/Styling/StyledParity.g.cs`. It uses the Python standard library and needs no network or upstream checkout.
-The parity table follows `gpui/src/styled.rs` and `gpui_macros/src/styles.rs` at Zed commit `7c643f45`.
+From the repository root, run `python3 tools/stylegen/generate.py` to regenerate `src/Gpx/Style/Styled.cs`. It uses
+the Python standard library and needs no network or upstream checkout.
 
 Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
-`base-values.tsv` and `parity-values.tsv` list each scale's method suffixes, C# values and descriptions in emission order.
-In each `.tmpl`, `@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
+`base-values.tsv` lists each scale's method suffixes, C# values and descriptions in emission order. In `Styled.cs.tmpl`,
+`@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
 
-`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both files against the
-checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 2156 box, border and corner helpers
-field by field. The generator does not read or write those expectations.
+`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares the output against the
+checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers
+field by field against upstream (`gpui_macros/src/styles.rs` at Zed commit `7c643f45`). The generator does not read or
+write those expectations.
 
 ## State precedence (C's Interactivity, mirrors div.rs compute_style)
 

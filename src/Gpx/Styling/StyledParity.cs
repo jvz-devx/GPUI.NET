@@ -59,8 +59,6 @@ public static partial class StyledExtensions
 
     /// <summary>Sets the underline color, creating a default (0px) underline when none is set (upstream <c>text_decoration_color</c>).</summary>
     public static T TextDecorationColor<T>(this T e, Rgba color) where T : IStyled { e.Style.Text.Underline = CurrentUnderline(e.Style) with { Color = color }; return e; }
-    /// <summary>Sets the underline color from an HSLA color (upstream <c>text_decoration_color</c>).</summary>
-    public static T TextDecorationColor<T>(this T e, Hsla color) where T : IStyled => e.TextDecorationColor(color.ToRgba());
     /// <summary>Makes the underline a straight line (upstream <c>text_decoration_solid</c>).</summary>
     public static T TextDecorationSolid<T>(this T e) where T : IStyled { e.Style.Text.Underline = CurrentUnderline(e.Style) with { Wavy = false }; return e; }
     /// <summary>Makes the underline wavy (upstream <c>text_decoration_wavy</c>).</summary>

@@ -43,8 +43,8 @@ public readonly record struct Length(LengthKind Kind, float Value)
     /// <summary>Resolves to px treating Auto as 0 and Fraction relative to percentBase (default 0).</summary>
     public float ResolveAbsolute(float remSize, float percentBase = 0) => Resolve(remSize, percentBase) ?? 0;
 
-    /// <summary>The same length with the sign flipped.</summary>
-    public Length Negate() => this with { Value = -Value };
+    /// <summary>The same length with the sign flipped, e.g. <c>Ml(-Length.Rems(0.5f))</c> for a negative margin.</summary>
+    public static Length operator -(Length l) => l with { Value = -l.Value };
 
     /// <inheritdoc/>
     public override string ToString() => Kind switch

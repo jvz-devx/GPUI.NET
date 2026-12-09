@@ -1856,6 +1856,10 @@ public static partial class StyledExtensions
     public static T HAuto<T>(this T e) where T : IStyled { var s = e.Style; s.Height = Length.Auto; return e; }
     /// <summary>Sets Width, Height to auto.</summary>
     public static T SizeAuto<T>(this T e) where T : IStyled { var s = e.Style; s.Width = Length.Auto; s.Height = Length.Auto; return e; }
+    /// <summary>Sets MinWidth, MinHeight.</summary>
+    public static T MinSize<T>(this T e, Length v) where T : IStyled { var s = e.Style; s.MinWidth = v; s.MinHeight = v; return e; }
+    /// <summary>Sets MaxWidth, MaxHeight.</summary>
+    public static T MaxSize<T>(this T e, Length v) where T : IStyled { var s = e.Style; s.MaxWidth = v; s.MaxHeight = v; return e; }
     /// <summary>display: flex.</summary>
     public static T Flex<T>(this T e) where T : IStyled { var s = e.Style; s.Display = Display.Flex; return e; }
     /// <summary>Sets Display to Display.Block.</summary>
@@ -1987,14 +1991,10 @@ public static partial class StyledExtensions
     public static T OverflowYClip<T>(this T e) where T : IStyled { var s = e.Style; s.OverflowY = Overflow.Clip; return e; }
     /// <summary>Solid background color.</summary>
     public static T Bg<T>(this T e, Rgba c) where T : IStyled { var s = e.Style; s.Background = Gpx.Background.Solid(c); return e; }
-    /// <summary>Sets Background from c.</summary>
-    public static T Bg<T>(this T e, Hsla c) where T : IStyled { var s = e.Style; s.Background = Gpx.Background.Solid(c.ToRgba()); return e; }
     /// <summary>Sets Background from b.</summary>
     public static T Bg<T>(this T e, Background b) where T : IStyled { var s = e.Style; s.Background = b; return e; }
     /// <summary>Sets BorderColor from c.</summary>
     public static T BorderColor<T>(this T e, Rgba c) where T : IStyled { var s = e.Style; s.BorderColor = c; return e; }
-    /// <summary>Sets BorderColor from c.</summary>
-    public static T BorderColor<T>(this T e, Hsla c) where T : IStyled { var s = e.Style; s.BorderColor = c.ToRgba(); return e; }
     /// <summary>Debug builds: red outline around this element (GPUI: debug). No effect in Release builds.</summary>
     public static T Debug<T>(this T e) where T : IStyled { e.Style.Debug = true; return e; }
     /// <summary>Debug builds: red outline around this element and every element below it (GPUI: debug_below). No effect in Release builds.</summary>
@@ -2299,8 +2299,6 @@ public static partial class StyledExtensions
     public static T Shadow2xl<T>(this T e) where T : IStyled { var s = e.Style; s.BoxShadows = [new(new Rgba(0,0,0,0.25f), new Point(0,25), 50, -12)]; return e; }
     /// <summary>Sets text Color from c.</summary>
     public static T TextColor<T>(this T e, Rgba c) where T : IStyled { var s = e.Style; s.Text.Color = c; return e; }
-    /// <summary>Sets text Color from c.</summary>
-    public static T TextColor<T>(this T e, Hsla c) where T : IStyled { var s = e.Style; s.Text.Color = c.ToRgba(); return e; }
     /// <summary>Sets text BackgroundColor from c.</summary>
     public static T TextBg<T>(this T e, Rgba c) where T : IStyled { var s = e.Style; s.Text.BackgroundColor = c; return e; }
     /// <summary>Sets text FontSize from v.</summary>

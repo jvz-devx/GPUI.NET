@@ -112,7 +112,7 @@ public sealed class Gallery : IRender<Gallery>
     static Div Avatar(Theme th, Rgba color, int i)
     {
         var a = Ui.Div().W(28).H(28).RoundedFull().Bg(color).Border2().BorderColor(th.Colors.Surface);
-        return i == 0 ? a : a.MlNeg2();
+        return i == 0 ? a : a.Ml(-Length.Rems(0.5f));
     }
 
     static Div TypographyDemo(Theme th) =>

@@ -605,8 +605,6 @@ Gpx.Backgrounds
   method public static Gpx.Background Checkerboard(Gpx.Rgba color, float size)
   method public static Gpx.Background LinearGradient(float angle, Gpx.LinearColorStop from, Gpx.LinearColorStop to)
   method public static Gpx.Background PatternSlash(Gpx.Rgba color, float width, float interval)
-  method public static Gpx.Background SolidBackground(Gpx.Rgba color)
-  method public static Gpx.Background WithColorSpace(this Gpx.Background g, Gpx.ColorSpace space)
   method public static Gpx.LinearColorStop LinearColorStop(Gpx.Rgba color, float percentage)
 Gpx.BorderStyle
   decl public enum : uint
@@ -2462,7 +2460,6 @@ Gpx.Length
   field public static readonly Gpx.Length Auto
   field public static readonly Gpx.Length Full
   field public static readonly Gpx.Length Zero
-  method public Gpx.Length Negate()
   method public bool Equals(Gpx.Length other)
   method public float ResolveAbsolute(float remSize, float percentBase = 0)
   method public float? Resolve(float remSize, float? percentBase)
@@ -2474,6 +2471,7 @@ Gpx.Length
   method public static Gpx.Length Rems(float rems)
   method public static Gpx.Length op_Implicit(float px)
   method public static Gpx.Length op_Implicit(int px)
+  method public static Gpx.Length op_UnaryNegation(Gpx.Length l)
   method public static bool op_Equality(Gpx.Length left, Gpx.Length right)
   method public static bool op_Inequality(Gpx.Length left, Gpx.Length right)
   method public void Deconstruct(out Gpx.LengthKind Kind, out float Value)
@@ -3625,173 +3623,72 @@ Gpx.StyledExtensions
   method public static T AspectRatio<T>(this T e, float ratio) where T : Gpx.IStyled
   method public static T AspectSquare<T>(this T e) where T : Gpx.IStyled
   method public static T Bg<T>(this T e, Gpx.Background b) where T : Gpx.IStyled
-  method public static T Bg<T>(this T e, Gpx.Hsla c) where T : Gpx.IStyled
   method public static T Bg<T>(this T e, Gpx.Rgba c) where T : Gpx.IStyled
   method public static T Block<T>(this T e) where T : Gpx.IStyled
   method public static T Border0<T>(this T e) where T : Gpx.IStyled
-  method public static T Border10<T>(this T e) where T : Gpx.IStyled
-  method public static T Border11<T>(this T e) where T : Gpx.IStyled
-  method public static T Border12<T>(this T e) where T : Gpx.IStyled
-  method public static T Border16<T>(this T e) where T : Gpx.IStyled
   method public static T Border1<T>(this T e) where T : Gpx.IStyled
-  method public static T Border20<T>(this T e) where T : Gpx.IStyled
-  method public static T Border24<T>(this T e) where T : Gpx.IStyled
   method public static T Border2<T>(this T e) where T : Gpx.IStyled
-  method public static T Border32<T>(this T e) where T : Gpx.IStyled
-  method public static T Border3<T>(this T e) where T : Gpx.IStyled
   method public static T Border4<T>(this T e) where T : Gpx.IStyled
-  method public static T Border5<T>(this T e) where T : Gpx.IStyled
-  method public static T Border6<T>(this T e) where T : Gpx.IStyled
-  method public static T Border7<T>(this T e) where T : Gpx.IStyled
   method public static T Border8<T>(this T e) where T : Gpx.IStyled
-  method public static T Border9<T>(this T e) where T : Gpx.IStyled
   method public static T Border<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T BorderB0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderB1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderB2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderB4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderB8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderB9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderB<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T BorderColor<T>(this T e, Gpx.Hsla c) where T : Gpx.IStyled
   method public static T BorderColor<T>(this T e, Gpx.Rgba c) where T : Gpx.IStyled
   method public static T BorderDashed<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderL9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderL<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T BorderR0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderR1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderR2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderR4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderR8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderR9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderR<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T BorderT0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderT1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderT2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderT4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderT8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderT9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderT<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T BorderX0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderX1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderX2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderX4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderX8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderX9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderX<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T BorderY0<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY10<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY11<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY12<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY16<T>(this T e) where T : Gpx.IStyled
   method public static T BorderY1<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY20<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY24<T>(this T e) where T : Gpx.IStyled
   method public static T BorderY2<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY32<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY3<T>(this T e) where T : Gpx.IStyled
   method public static T BorderY4<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY5<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY6<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY7<T>(this T e) where T : Gpx.IStyled
   method public static T BorderY8<T>(this T e) where T : Gpx.IStyled
-  method public static T BorderY9<T>(this T e) where T : Gpx.IStyled
   method public static T BorderY<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T Bottom0<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom10<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom112<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom11<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom128<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom12<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom16<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom1<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom20<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom24<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom2<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom32<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom3<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom40<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom48<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom4<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom56<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom5<T>(this T e) where T : Gpx.IStyled
-  method public static T Bottom5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom64<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom6<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom72<T>(this T e) where T : Gpx.IStyled
@@ -3801,53 +3698,6 @@ Gpx.StyledExtensions
   method public static T Bottom96<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom9<T>(this T e) where T : Gpx.IStyled
   method public static T Bottom<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T BottomAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomFull<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T BottomNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T BottomPx1<T>(this T e) where T : Gpx.IStyled
   method public static T ContentAround<T>(this T e) where T : Gpx.IStyled
   method public static T ContentBetween<T>(this T e) where T : Gpx.IStyled
@@ -3912,38 +3762,23 @@ Gpx.StyledExtensions
   method public static T Gap0<T>(this T e) where T : Gpx.IStyled
   method public static T Gap0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap10<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap112<T>(this T e) where T : Gpx.IStyled
   method public static T Gap11<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap128<T>(this T e) where T : Gpx.IStyled
   method public static T Gap12<T>(this T e) where T : Gpx.IStyled
   method public static T Gap16<T>(this T e) where T : Gpx.IStyled
   method public static T Gap1<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Gap1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap20<T>(this T e) where T : Gpx.IStyled
   method public static T Gap24<T>(this T e) where T : Gpx.IStyled
   method public static T Gap2<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap32<T>(this T e) where T : Gpx.IStyled
   method public static T Gap3<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap40<T>(this T e) where T : Gpx.IStyled
   method public static T Gap48<T>(this T e) where T : Gpx.IStyled
   method public static T Gap4<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Gap56<T>(this T e) where T : Gpx.IStyled
   method public static T Gap5<T>(this T e) where T : Gpx.IStyled
-  method public static T Gap5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Gap64<T>(this T e) where T : Gpx.IStyled
   method public static T Gap6<T>(this T e) where T : Gpx.IStyled
   method public static T Gap72<T>(this T e) where T : Gpx.IStyled
@@ -3953,43 +3788,27 @@ Gpx.StyledExtensions
   method public static T Gap96<T>(this T e) where T : Gpx.IStyled
   method public static T Gap9<T>(this T e) where T : Gpx.IStyled
   method public static T Gap<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T GapFull<T>(this T e) where T : Gpx.IStyled
   method public static T GapPx1<T>(this T e) where T : Gpx.IStyled
   method public static T GapX0<T>(this T e) where T : Gpx.IStyled
   method public static T GapX0p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX10<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX112<T>(this T e) where T : Gpx.IStyled
   method public static T GapX11<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX128<T>(this T e) where T : Gpx.IStyled
   method public static T GapX12<T>(this T e) where T : Gpx.IStyled
   method public static T GapX16<T>(this T e) where T : Gpx.IStyled
   method public static T GapX1<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX1_6<T>(this T e) where T : Gpx.IStyled
   method public static T GapX1p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX20<T>(this T e) where T : Gpx.IStyled
   method public static T GapX24<T>(this T e) where T : Gpx.IStyled
   method public static T GapX2<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX2_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX2p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX32<T>(this T e) where T : Gpx.IStyled
   method public static T GapX3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX3_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX3p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX40<T>(this T e) where T : Gpx.IStyled
   method public static T GapX48<T>(this T e) where T : Gpx.IStyled
   method public static T GapX4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX4_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapX56<T>(this T e) where T : Gpx.IStyled
   method public static T GapX5<T>(this T e) where T : Gpx.IStyled
-  method public static T GapX5_6<T>(this T e) where T : Gpx.IStyled
   method public static T GapX64<T>(this T e) where T : Gpx.IStyled
   method public static T GapX6<T>(this T e) where T : Gpx.IStyled
   method public static T GapX72<T>(this T e) where T : Gpx.IStyled
@@ -3999,43 +3818,27 @@ Gpx.StyledExtensions
   method public static T GapX96<T>(this T e) where T : Gpx.IStyled
   method public static T GapX9<T>(this T e) where T : Gpx.IStyled
   method public static T GapX<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T GapXFull<T>(this T e) where T : Gpx.IStyled
   method public static T GapXPx1<T>(this T e) where T : Gpx.IStyled
   method public static T GapY0<T>(this T e) where T : Gpx.IStyled
   method public static T GapY0p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY10<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY112<T>(this T e) where T : Gpx.IStyled
   method public static T GapY11<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY128<T>(this T e) where T : Gpx.IStyled
   method public static T GapY12<T>(this T e) where T : Gpx.IStyled
   method public static T GapY16<T>(this T e) where T : Gpx.IStyled
   method public static T GapY1<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY1_6<T>(this T e) where T : Gpx.IStyled
   method public static T GapY1p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY20<T>(this T e) where T : Gpx.IStyled
   method public static T GapY24<T>(this T e) where T : Gpx.IStyled
   method public static T GapY2<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY2_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY2p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY32<T>(this T e) where T : Gpx.IStyled
   method public static T GapY3<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY3_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY3p5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY40<T>(this T e) where T : Gpx.IStyled
   method public static T GapY48<T>(this T e) where T : Gpx.IStyled
   method public static T GapY4<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY4_5<T>(this T e) where T : Gpx.IStyled
   method public static T GapY56<T>(this T e) where T : Gpx.IStyled
   method public static T GapY5<T>(this T e) where T : Gpx.IStyled
-  method public static T GapY5_6<T>(this T e) where T : Gpx.IStyled
   method public static T GapY64<T>(this T e) where T : Gpx.IStyled
   method public static T GapY6<T>(this T e) where T : Gpx.IStyled
   method public static T GapY72<T>(this T e) where T : Gpx.IStyled
@@ -4045,43 +3848,32 @@ Gpx.StyledExtensions
   method public static T GapY96<T>(this T e) where T : Gpx.IStyled
   method public static T GapY9<T>(this T e) where T : Gpx.IStyled
   method public static T GapY<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T GapYFull<T>(this T e) where T : Gpx.IStyled
   method public static T GapYPx1<T>(this T e) where T : Gpx.IStyled
   method public static T H0<T>(this T e) where T : Gpx.IStyled
   method public static T H0p5<T>(this T e) where T : Gpx.IStyled
   method public static T H10<T>(this T e) where T : Gpx.IStyled
-  method public static T H112<T>(this T e) where T : Gpx.IStyled
   method public static T H11<T>(this T e) where T : Gpx.IStyled
-  method public static T H128<T>(this T e) where T : Gpx.IStyled
   method public static T H12<T>(this T e) where T : Gpx.IStyled
   method public static T H16<T>(this T e) where T : Gpx.IStyled
   method public static T H1<T>(this T e) where T : Gpx.IStyled
-  method public static T H1_12<T>(this T e) where T : Gpx.IStyled
   method public static T H1_2<T>(this T e) where T : Gpx.IStyled
   method public static T H1_3<T>(this T e) where T : Gpx.IStyled
   method public static T H1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T H1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T H1_6<T>(this T e) where T : Gpx.IStyled
   method public static T H1p5<T>(this T e) where T : Gpx.IStyled
   method public static T H20<T>(this T e) where T : Gpx.IStyled
   method public static T H24<T>(this T e) where T : Gpx.IStyled
   method public static T H2<T>(this T e) where T : Gpx.IStyled
   method public static T H2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T H2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T H2_5<T>(this T e) where T : Gpx.IStyled
   method public static T H2p5<T>(this T e) where T : Gpx.IStyled
   method public static T H32<T>(this T e) where T : Gpx.IStyled
   method public static T H3<T>(this T e) where T : Gpx.IStyled
   method public static T H3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T H3_5<T>(this T e) where T : Gpx.IStyled
   method public static T H3p5<T>(this T e) where T : Gpx.IStyled
   method public static T H40<T>(this T e) where T : Gpx.IStyled
   method public static T H48<T>(this T e) where T : Gpx.IStyled
   method public static T H4<T>(this T e) where T : Gpx.IStyled
-  method public static T H4_5<T>(this T e) where T : Gpx.IStyled
   method public static T H56<T>(this T e) where T : Gpx.IStyled
   method public static T H5<T>(this T e) where T : Gpx.IStyled
-  method public static T H5_6<T>(this T e) where T : Gpx.IStyled
   method public static T H64<T>(this T e) where T : Gpx.IStyled
   method public static T H6<T>(this T e) where T : Gpx.IStyled
   method public static T H72<T>(this T e) where T : Gpx.IStyled
@@ -4098,38 +3890,23 @@ Gpx.StyledExtensions
   method public static T Inset0<T>(this T e) where T : Gpx.IStyled
   method public static T Inset0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset10<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset112<T>(this T e) where T : Gpx.IStyled
   method public static T Inset11<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset128<T>(this T e) where T : Gpx.IStyled
   method public static T Inset12<T>(this T e) where T : Gpx.IStyled
   method public static T Inset16<T>(this T e) where T : Gpx.IStyled
   method public static T Inset1<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Inset1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset20<T>(this T e) where T : Gpx.IStyled
   method public static T Inset24<T>(this T e) where T : Gpx.IStyled
   method public static T Inset2<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset32<T>(this T e) where T : Gpx.IStyled
   method public static T Inset3<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset40<T>(this T e) where T : Gpx.IStyled
   method public static T Inset48<T>(this T e) where T : Gpx.IStyled
   method public static T Inset4<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Inset56<T>(this T e) where T : Gpx.IStyled
   method public static T Inset5<T>(this T e) where T : Gpx.IStyled
-  method public static T Inset5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Inset64<T>(this T e) where T : Gpx.IStyled
   method public static T Inset6<T>(this T e) where T : Gpx.IStyled
   method public static T Inset72<T>(this T e) where T : Gpx.IStyled
@@ -4139,53 +3916,6 @@ Gpx.StyledExtensions
   method public static T Inset96<T>(this T e) where T : Gpx.IStyled
   method public static T Inset9<T>(this T e) where T : Gpx.IStyled
   method public static T Inset<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T InsetAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetFull<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T InsetNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T InsetPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Invisible<T>(this T e) where T : Gpx.IStyled
   method public static T Italic<T>(this T e) where T : Gpx.IStyled
@@ -4204,38 +3934,23 @@ Gpx.StyledExtensions
   method public static T Left0<T>(this T e) where T : Gpx.IStyled
   method public static T Left0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Left10<T>(this T e) where T : Gpx.IStyled
-  method public static T Left112<T>(this T e) where T : Gpx.IStyled
   method public static T Left11<T>(this T e) where T : Gpx.IStyled
-  method public static T Left128<T>(this T e) where T : Gpx.IStyled
   method public static T Left12<T>(this T e) where T : Gpx.IStyled
   method public static T Left16<T>(this T e) where T : Gpx.IStyled
   method public static T Left1<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Left1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Left1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Left20<T>(this T e) where T : Gpx.IStyled
   method public static T Left24<T>(this T e) where T : Gpx.IStyled
   method public static T Left2<T>(this T e) where T : Gpx.IStyled
-  method public static T Left2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Left2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Left2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Left2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Left32<T>(this T e) where T : Gpx.IStyled
   method public static T Left3<T>(this T e) where T : Gpx.IStyled
-  method public static T Left3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Left3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Left3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Left40<T>(this T e) where T : Gpx.IStyled
   method public static T Left48<T>(this T e) where T : Gpx.IStyled
   method public static T Left4<T>(this T e) where T : Gpx.IStyled
-  method public static T Left4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Left56<T>(this T e) where T : Gpx.IStyled
   method public static T Left5<T>(this T e) where T : Gpx.IStyled
-  method public static T Left5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Left64<T>(this T e) where T : Gpx.IStyled
   method public static T Left6<T>(this T e) where T : Gpx.IStyled
   method public static T Left72<T>(this T e) where T : Gpx.IStyled
@@ -4245,53 +3960,6 @@ Gpx.StyledExtensions
   method public static T Left96<T>(this T e) where T : Gpx.IStyled
   method public static T Left9<T>(this T e) where T : Gpx.IStyled
   method public static T Left<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T LeftAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftFull<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T LeftNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T LeftPx1<T>(this T e) where T : Gpx.IStyled
   method public static T LineClamp<T>(this T e, int lines) where T : Gpx.IStyled
   method public static T LineHeight<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
@@ -4299,38 +3967,23 @@ Gpx.StyledExtensions
   method public static T M0<T>(this T e) where T : Gpx.IStyled
   method public static T M0p5<T>(this T e) where T : Gpx.IStyled
   method public static T M10<T>(this T e) where T : Gpx.IStyled
-  method public static T M112<T>(this T e) where T : Gpx.IStyled
   method public static T M11<T>(this T e) where T : Gpx.IStyled
-  method public static T M128<T>(this T e) where T : Gpx.IStyled
   method public static T M12<T>(this T e) where T : Gpx.IStyled
   method public static T M16<T>(this T e) where T : Gpx.IStyled
   method public static T M1<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T M1_6<T>(this T e) where T : Gpx.IStyled
   method public static T M1p5<T>(this T e) where T : Gpx.IStyled
   method public static T M20<T>(this T e) where T : Gpx.IStyled
   method public static T M24<T>(this T e) where T : Gpx.IStyled
   method public static T M2<T>(this T e) where T : Gpx.IStyled
-  method public static T M2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T M2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T M2_5<T>(this T e) where T : Gpx.IStyled
   method public static T M2p5<T>(this T e) where T : Gpx.IStyled
   method public static T M32<T>(this T e) where T : Gpx.IStyled
   method public static T M3<T>(this T e) where T : Gpx.IStyled
-  method public static T M3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T M3_5<T>(this T e) where T : Gpx.IStyled
   method public static T M3p5<T>(this T e) where T : Gpx.IStyled
   method public static T M40<T>(this T e) where T : Gpx.IStyled
   method public static T M48<T>(this T e) where T : Gpx.IStyled
   method public static T M4<T>(this T e) where T : Gpx.IStyled
-  method public static T M4_5<T>(this T e) where T : Gpx.IStyled
   method public static T M56<T>(this T e) where T : Gpx.IStyled
   method public static T M5<T>(this T e) where T : Gpx.IStyled
-  method public static T M5_6<T>(this T e) where T : Gpx.IStyled
   method public static T M64<T>(this T e) where T : Gpx.IStyled
   method public static T M6<T>(this T e) where T : Gpx.IStyled
   method public static T M72<T>(this T e) where T : Gpx.IStyled
@@ -4341,88 +3994,32 @@ Gpx.StyledExtensions
   method public static T M9<T>(this T e) where T : Gpx.IStyled
   method public static T M<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH0<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH0p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH10<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH112<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH11<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH128<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH12<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH16<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH1<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH1_12<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH1_2<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH1_3<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH1_6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH1p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH20<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH24<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH2<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH2_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH2p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH32<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH3<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH3_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH3p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH40<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH48<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH4_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH56<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxH5_6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH64<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH72<T>(this T e) where T : Gpx.IStyled
@@ -4432,91 +4029,34 @@ Gpx.StyledExtensions
   method public static T MaxH96<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH9<T>(this T e) where T : Gpx.IStyled
   method public static T MaxH<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MaxHAuto<T>(this T e) where T : Gpx.IStyled
   method public static T MaxHFull<T>(this T e) where T : Gpx.IStyled
   method public static T MaxHPx1<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize0<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize10<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize112<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize11<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize128<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize12<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize16<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize20<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize24<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize2<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize32<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize3<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize40<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize48<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize56<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize64<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize6<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize72<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize7<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize80<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize8<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize96<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSize9<T>(this T e) where T : Gpx.IStyled
   method public static T MaxSize<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MaxSizeAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSizeFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxSizePx1<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW0<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW0p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW10<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW112<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW11<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW128<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW12<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW16<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW1<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW1_12<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW1_2<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW1_3<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW1_6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW1p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW20<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW24<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW2<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW2_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW2p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW32<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW3<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW3_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW3p5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW40<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW48<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW4<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW4_5<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW56<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW5<T>(this T e) where T : Gpx.IStyled
-  method public static T MaxW5_6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW64<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW6<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW72<T>(this T e) where T : Gpx.IStyled
@@ -4526,44 +4066,28 @@ Gpx.StyledExtensions
   method public static T MaxW96<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW9<T>(this T e) where T : Gpx.IStyled
   method public static T MaxW<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MaxWAuto<T>(this T e) where T : Gpx.IStyled
   method public static T MaxWFull<T>(this T e) where T : Gpx.IStyled
   method public static T MaxWPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Mb0<T>(this T e) where T : Gpx.IStyled
   method public static T Mb0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb10<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb112<T>(this T e) where T : Gpx.IStyled
   method public static T Mb11<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb128<T>(this T e) where T : Gpx.IStyled
   method public static T Mb12<T>(this T e) where T : Gpx.IStyled
   method public static T Mb16<T>(this T e) where T : Gpx.IStyled
   method public static T Mb1<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mb1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb20<T>(this T e) where T : Gpx.IStyled
   method public static T Mb24<T>(this T e) where T : Gpx.IStyled
   method public static T Mb2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb32<T>(this T e) where T : Gpx.IStyled
   method public static T Mb3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb40<T>(this T e) where T : Gpx.IStyled
   method public static T Mb48<T>(this T e) where T : Gpx.IStyled
   method public static T Mb4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mb56<T>(this T e) where T : Gpx.IStyled
   method public static T Mb5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mb5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mb64<T>(this T e) where T : Gpx.IStyled
   method public static T Mb6<T>(this T e) where T : Gpx.IStyled
   method public static T Mb72<T>(this T e) where T : Gpx.IStyled
@@ -4574,88 +4098,32 @@ Gpx.StyledExtensions
   method public static T Mb9<T>(this T e) where T : Gpx.IStyled
   method public static T Mb<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MbAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MbFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MbNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MbPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MinH0<T>(this T e) where T : Gpx.IStyled
   method public static T MinH0p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH10<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH112<T>(this T e) where T : Gpx.IStyled
   method public static T MinH11<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH128<T>(this T e) where T : Gpx.IStyled
   method public static T MinH12<T>(this T e) where T : Gpx.IStyled
   method public static T MinH16<T>(this T e) where T : Gpx.IStyled
   method public static T MinH1<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH1_12<T>(this T e) where T : Gpx.IStyled
   method public static T MinH1_2<T>(this T e) where T : Gpx.IStyled
   method public static T MinH1_3<T>(this T e) where T : Gpx.IStyled
   method public static T MinH1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH1_6<T>(this T e) where T : Gpx.IStyled
   method public static T MinH1p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH20<T>(this T e) where T : Gpx.IStyled
   method public static T MinH24<T>(this T e) where T : Gpx.IStyled
   method public static T MinH2<T>(this T e) where T : Gpx.IStyled
   method public static T MinH2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH2_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH2p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH32<T>(this T e) where T : Gpx.IStyled
   method public static T MinH3<T>(this T e) where T : Gpx.IStyled
   method public static T MinH3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH3_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH3p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH40<T>(this T e) where T : Gpx.IStyled
   method public static T MinH48<T>(this T e) where T : Gpx.IStyled
   method public static T MinH4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH4_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinH56<T>(this T e) where T : Gpx.IStyled
   method public static T MinH5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinH5_6<T>(this T e) where T : Gpx.IStyled
   method public static T MinH64<T>(this T e) where T : Gpx.IStyled
   method public static T MinH6<T>(this T e) where T : Gpx.IStyled
   method public static T MinH72<T>(this T e) where T : Gpx.IStyled
@@ -4665,91 +4133,34 @@ Gpx.StyledExtensions
   method public static T MinH96<T>(this T e) where T : Gpx.IStyled
   method public static T MinH9<T>(this T e) where T : Gpx.IStyled
   method public static T MinH<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MinHAuto<T>(this T e) where T : Gpx.IStyled
   method public static T MinHFull<T>(this T e) where T : Gpx.IStyled
   method public static T MinHPx1<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize0<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize10<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize112<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize11<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize128<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize12<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize16<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize20<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize24<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize2<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize32<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize3<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize40<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize48<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize56<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize64<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize6<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize72<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize7<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize80<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize8<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize96<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSize9<T>(this T e) where T : Gpx.IStyled
   method public static T MinSize<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MinSizeAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSizeFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MinSizePx1<T>(this T e) where T : Gpx.IStyled
   method public static T MinW0<T>(this T e) where T : Gpx.IStyled
   method public static T MinW0p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW10<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW112<T>(this T e) where T : Gpx.IStyled
   method public static T MinW11<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW128<T>(this T e) where T : Gpx.IStyled
   method public static T MinW12<T>(this T e) where T : Gpx.IStyled
   method public static T MinW16<T>(this T e) where T : Gpx.IStyled
   method public static T MinW1<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW1_12<T>(this T e) where T : Gpx.IStyled
   method public static T MinW1_2<T>(this T e) where T : Gpx.IStyled
   method public static T MinW1_3<T>(this T e) where T : Gpx.IStyled
   method public static T MinW1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW1_6<T>(this T e) where T : Gpx.IStyled
   method public static T MinW1p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW20<T>(this T e) where T : Gpx.IStyled
   method public static T MinW24<T>(this T e) where T : Gpx.IStyled
   method public static T MinW2<T>(this T e) where T : Gpx.IStyled
   method public static T MinW2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW2_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW2p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW32<T>(this T e) where T : Gpx.IStyled
   method public static T MinW3<T>(this T e) where T : Gpx.IStyled
   method public static T MinW3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW3_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW3p5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW40<T>(this T e) where T : Gpx.IStyled
   method public static T MinW48<T>(this T e) where T : Gpx.IStyled
   method public static T MinW4<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW4_5<T>(this T e) where T : Gpx.IStyled
   method public static T MinW56<T>(this T e) where T : Gpx.IStyled
   method public static T MinW5<T>(this T e) where T : Gpx.IStyled
-  method public static T MinW5_6<T>(this T e) where T : Gpx.IStyled
   method public static T MinW64<T>(this T e) where T : Gpx.IStyled
   method public static T MinW6<T>(this T e) where T : Gpx.IStyled
   method public static T MinW72<T>(this T e) where T : Gpx.IStyled
@@ -4759,44 +4170,28 @@ Gpx.StyledExtensions
   method public static T MinW96<T>(this T e) where T : Gpx.IStyled
   method public static T MinW9<T>(this T e) where T : Gpx.IStyled
   method public static T MinW<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T MinWAuto<T>(this T e) where T : Gpx.IStyled
   method public static T MinWFull<T>(this T e) where T : Gpx.IStyled
   method public static T MinWPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Ml0<T>(this T e) where T : Gpx.IStyled
   method public static T Ml0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml10<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml112<T>(this T e) where T : Gpx.IStyled
   method public static T Ml11<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml128<T>(this T e) where T : Gpx.IStyled
   method public static T Ml12<T>(this T e) where T : Gpx.IStyled
   method public static T Ml16<T>(this T e) where T : Gpx.IStyled
   method public static T Ml1<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Ml1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml20<T>(this T e) where T : Gpx.IStyled
   method public static T Ml24<T>(this T e) where T : Gpx.IStyled
   method public static T Ml2<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml32<T>(this T e) where T : Gpx.IStyled
   method public static T Ml3<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml40<T>(this T e) where T : Gpx.IStyled
   method public static T Ml48<T>(this T e) where T : Gpx.IStyled
   method public static T Ml4<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Ml56<T>(this T e) where T : Gpx.IStyled
   method public static T Ml5<T>(this T e) where T : Gpx.IStyled
-  method public static T Ml5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Ml64<T>(this T e) where T : Gpx.IStyled
   method public static T Ml6<T>(this T e) where T : Gpx.IStyled
   method public static T Ml72<T>(this T e) where T : Gpx.IStyled
@@ -4807,88 +4202,27 @@ Gpx.StyledExtensions
   method public static T Ml9<T>(this T e) where T : Gpx.IStyled
   method public static T Ml<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MlAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MlFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MlNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MlPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Mr0<T>(this T e) where T : Gpx.IStyled
   method public static T Mr0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr10<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr112<T>(this T e) where T : Gpx.IStyled
   method public static T Mr11<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr128<T>(this T e) where T : Gpx.IStyled
   method public static T Mr12<T>(this T e) where T : Gpx.IStyled
   method public static T Mr16<T>(this T e) where T : Gpx.IStyled
   method public static T Mr1<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mr1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr20<T>(this T e) where T : Gpx.IStyled
   method public static T Mr24<T>(this T e) where T : Gpx.IStyled
   method public static T Mr2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr32<T>(this T e) where T : Gpx.IStyled
   method public static T Mr3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr40<T>(this T e) where T : Gpx.IStyled
   method public static T Mr48<T>(this T e) where T : Gpx.IStyled
   method public static T Mr4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mr56<T>(this T e) where T : Gpx.IStyled
   method public static T Mr5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mr5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mr64<T>(this T e) where T : Gpx.IStyled
   method public static T Mr6<T>(this T e) where T : Gpx.IStyled
   method public static T Mr72<T>(this T e) where T : Gpx.IStyled
@@ -4899,88 +4233,27 @@ Gpx.StyledExtensions
   method public static T Mr9<T>(this T e) where T : Gpx.IStyled
   method public static T Mr<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MrAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MrFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MrNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MrPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Mt0<T>(this T e) where T : Gpx.IStyled
   method public static T Mt0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt10<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt112<T>(this T e) where T : Gpx.IStyled
   method public static T Mt11<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt128<T>(this T e) where T : Gpx.IStyled
   method public static T Mt12<T>(this T e) where T : Gpx.IStyled
   method public static T Mt16<T>(this T e) where T : Gpx.IStyled
   method public static T Mt1<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mt1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt20<T>(this T e) where T : Gpx.IStyled
   method public static T Mt24<T>(this T e) where T : Gpx.IStyled
   method public static T Mt2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt32<T>(this T e) where T : Gpx.IStyled
   method public static T Mt3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt40<T>(this T e) where T : Gpx.IStyled
   method public static T Mt48<T>(this T e) where T : Gpx.IStyled
   method public static T Mt4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mt56<T>(this T e) where T : Gpx.IStyled
   method public static T Mt5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mt5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mt64<T>(this T e) where T : Gpx.IStyled
   method public static T Mt6<T>(this T e) where T : Gpx.IStyled
   method public static T Mt72<T>(this T e) where T : Gpx.IStyled
@@ -4991,88 +4264,27 @@ Gpx.StyledExtensions
   method public static T Mt9<T>(this T e) where T : Gpx.IStyled
   method public static T Mt<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MtAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MtFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MtNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MtPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Mx0<T>(this T e) where T : Gpx.IStyled
   method public static T Mx0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx10<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx112<T>(this T e) where T : Gpx.IStyled
   method public static T Mx11<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx128<T>(this T e) where T : Gpx.IStyled
   method public static T Mx12<T>(this T e) where T : Gpx.IStyled
   method public static T Mx16<T>(this T e) where T : Gpx.IStyled
   method public static T Mx1<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mx1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx20<T>(this T e) where T : Gpx.IStyled
   method public static T Mx24<T>(this T e) where T : Gpx.IStyled
   method public static T Mx2<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx32<T>(this T e) where T : Gpx.IStyled
   method public static T Mx3<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx40<T>(this T e) where T : Gpx.IStyled
   method public static T Mx48<T>(this T e) where T : Gpx.IStyled
   method public static T Mx4<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Mx56<T>(this T e) where T : Gpx.IStyled
   method public static T Mx5<T>(this T e) where T : Gpx.IStyled
-  method public static T Mx5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Mx64<T>(this T e) where T : Gpx.IStyled
   method public static T Mx6<T>(this T e) where T : Gpx.IStyled
   method public static T Mx72<T>(this T e) where T : Gpx.IStyled
@@ -5083,88 +4295,27 @@ Gpx.StyledExtensions
   method public static T Mx9<T>(this T e) where T : Gpx.IStyled
   method public static T Mx<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MxAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MxFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MxNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MxPx1<T>(this T e) where T : Gpx.IStyled
   method public static T My0<T>(this T e) where T : Gpx.IStyled
   method public static T My0p5<T>(this T e) where T : Gpx.IStyled
   method public static T My10<T>(this T e) where T : Gpx.IStyled
-  method public static T My112<T>(this T e) where T : Gpx.IStyled
   method public static T My11<T>(this T e) where T : Gpx.IStyled
-  method public static T My128<T>(this T e) where T : Gpx.IStyled
   method public static T My12<T>(this T e) where T : Gpx.IStyled
   method public static T My16<T>(this T e) where T : Gpx.IStyled
   method public static T My1<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T My1_6<T>(this T e) where T : Gpx.IStyled
   method public static T My1p5<T>(this T e) where T : Gpx.IStyled
   method public static T My20<T>(this T e) where T : Gpx.IStyled
   method public static T My24<T>(this T e) where T : Gpx.IStyled
   method public static T My2<T>(this T e) where T : Gpx.IStyled
-  method public static T My2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T My2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T My2_5<T>(this T e) where T : Gpx.IStyled
   method public static T My2p5<T>(this T e) where T : Gpx.IStyled
   method public static T My32<T>(this T e) where T : Gpx.IStyled
   method public static T My3<T>(this T e) where T : Gpx.IStyled
-  method public static T My3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T My3_5<T>(this T e) where T : Gpx.IStyled
   method public static T My3p5<T>(this T e) where T : Gpx.IStyled
   method public static T My40<T>(this T e) where T : Gpx.IStyled
   method public static T My48<T>(this T e) where T : Gpx.IStyled
   method public static T My4<T>(this T e) where T : Gpx.IStyled
-  method public static T My4_5<T>(this T e) where T : Gpx.IStyled
   method public static T My56<T>(this T e) where T : Gpx.IStyled
   method public static T My5<T>(this T e) where T : Gpx.IStyled
-  method public static T My5_6<T>(this T e) where T : Gpx.IStyled
   method public static T My64<T>(this T e) where T : Gpx.IStyled
   method public static T My6<T>(this T e) where T : Gpx.IStyled
   method public static T My72<T>(this T e) where T : Gpx.IStyled
@@ -5175,52 +4326,6 @@ Gpx.StyledExtensions
   method public static T My9<T>(this T e) where T : Gpx.IStyled
   method public static T My<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
   method public static T MyAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T MyFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T MyNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T MyPx1<T>(this T e) where T : Gpx.IStyled
   method public static T NotItalic<T>(this T e) where T : Gpx.IStyled
   method public static T Opacity<T>(this T e, float opacity) where T : Gpx.IStyled
@@ -5239,38 +4344,23 @@ Gpx.StyledExtensions
   method public static T P0<T>(this T e) where T : Gpx.IStyled
   method public static T P0p5<T>(this T e) where T : Gpx.IStyled
   method public static T P10<T>(this T e) where T : Gpx.IStyled
-  method public static T P112<T>(this T e) where T : Gpx.IStyled
   method public static T P11<T>(this T e) where T : Gpx.IStyled
-  method public static T P128<T>(this T e) where T : Gpx.IStyled
   method public static T P12<T>(this T e) where T : Gpx.IStyled
   method public static T P16<T>(this T e) where T : Gpx.IStyled
   method public static T P1<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T P1_6<T>(this T e) where T : Gpx.IStyled
   method public static T P1p5<T>(this T e) where T : Gpx.IStyled
   method public static T P20<T>(this T e) where T : Gpx.IStyled
   method public static T P24<T>(this T e) where T : Gpx.IStyled
   method public static T P2<T>(this T e) where T : Gpx.IStyled
-  method public static T P2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T P2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T P2_5<T>(this T e) where T : Gpx.IStyled
   method public static T P2p5<T>(this T e) where T : Gpx.IStyled
   method public static T P32<T>(this T e) where T : Gpx.IStyled
   method public static T P3<T>(this T e) where T : Gpx.IStyled
-  method public static T P3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T P3_5<T>(this T e) where T : Gpx.IStyled
   method public static T P3p5<T>(this T e) where T : Gpx.IStyled
   method public static T P40<T>(this T e) where T : Gpx.IStyled
   method public static T P48<T>(this T e) where T : Gpx.IStyled
   method public static T P4<T>(this T e) where T : Gpx.IStyled
-  method public static T P4_5<T>(this T e) where T : Gpx.IStyled
   method public static T P56<T>(this T e) where T : Gpx.IStyled
   method public static T P5<T>(this T e) where T : Gpx.IStyled
-  method public static T P5_6<T>(this T e) where T : Gpx.IStyled
   method public static T P64<T>(this T e) where T : Gpx.IStyled
   method public static T P6<T>(this T e) where T : Gpx.IStyled
   method public static T P72<T>(this T e) where T : Gpx.IStyled
@@ -5280,43 +4370,27 @@ Gpx.StyledExtensions
   method public static T P96<T>(this T e) where T : Gpx.IStyled
   method public static T P9<T>(this T e) where T : Gpx.IStyled
   method public static T P<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PFull<T>(this T e) where T : Gpx.IStyled
   method public static T PPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Pb0<T>(this T e) where T : Gpx.IStyled
   method public static T Pb0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb10<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb112<T>(this T e) where T : Gpx.IStyled
   method public static T Pb11<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb128<T>(this T e) where T : Gpx.IStyled
   method public static T Pb12<T>(this T e) where T : Gpx.IStyled
   method public static T Pb16<T>(this T e) where T : Gpx.IStyled
   method public static T Pb1<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pb1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb20<T>(this T e) where T : Gpx.IStyled
   method public static T Pb24<T>(this T e) where T : Gpx.IStyled
   method public static T Pb2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb32<T>(this T e) where T : Gpx.IStyled
   method public static T Pb3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb40<T>(this T e) where T : Gpx.IStyled
   method public static T Pb48<T>(this T e) where T : Gpx.IStyled
   method public static T Pb4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pb56<T>(this T e) where T : Gpx.IStyled
   method public static T Pb5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pb5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pb64<T>(this T e) where T : Gpx.IStyled
   method public static T Pb6<T>(this T e) where T : Gpx.IStyled
   method public static T Pb72<T>(this T e) where T : Gpx.IStyled
@@ -5326,43 +4400,27 @@ Gpx.StyledExtensions
   method public static T Pb96<T>(this T e) where T : Gpx.IStyled
   method public static T Pb9<T>(this T e) where T : Gpx.IStyled
   method public static T Pb<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PbFull<T>(this T e) where T : Gpx.IStyled
   method public static T PbPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Pl0<T>(this T e) where T : Gpx.IStyled
   method public static T Pl0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl10<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl112<T>(this T e) where T : Gpx.IStyled
   method public static T Pl11<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl128<T>(this T e) where T : Gpx.IStyled
   method public static T Pl12<T>(this T e) where T : Gpx.IStyled
   method public static T Pl16<T>(this T e) where T : Gpx.IStyled
   method public static T Pl1<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pl1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl20<T>(this T e) where T : Gpx.IStyled
   method public static T Pl24<T>(this T e) where T : Gpx.IStyled
   method public static T Pl2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl32<T>(this T e) where T : Gpx.IStyled
   method public static T Pl3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl40<T>(this T e) where T : Gpx.IStyled
   method public static T Pl48<T>(this T e) where T : Gpx.IStyled
   method public static T Pl4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pl56<T>(this T e) where T : Gpx.IStyled
   method public static T Pl5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pl5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pl64<T>(this T e) where T : Gpx.IStyled
   method public static T Pl6<T>(this T e) where T : Gpx.IStyled
   method public static T Pl72<T>(this T e) where T : Gpx.IStyled
@@ -5372,43 +4430,27 @@ Gpx.StyledExtensions
   method public static T Pl96<T>(this T e) where T : Gpx.IStyled
   method public static T Pl9<T>(this T e) where T : Gpx.IStyled
   method public static T Pl<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PlFull<T>(this T e) where T : Gpx.IStyled
   method public static T PlPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Pr0<T>(this T e) where T : Gpx.IStyled
   method public static T Pr0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr10<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr112<T>(this T e) where T : Gpx.IStyled
   method public static T Pr11<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr128<T>(this T e) where T : Gpx.IStyled
   method public static T Pr12<T>(this T e) where T : Gpx.IStyled
   method public static T Pr16<T>(this T e) where T : Gpx.IStyled
   method public static T Pr1<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pr1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr20<T>(this T e) where T : Gpx.IStyled
   method public static T Pr24<T>(this T e) where T : Gpx.IStyled
   method public static T Pr2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr32<T>(this T e) where T : Gpx.IStyled
   method public static T Pr3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr40<T>(this T e) where T : Gpx.IStyled
   method public static T Pr48<T>(this T e) where T : Gpx.IStyled
   method public static T Pr4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pr56<T>(this T e) where T : Gpx.IStyled
   method public static T Pr5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pr5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pr64<T>(this T e) where T : Gpx.IStyled
   method public static T Pr6<T>(this T e) where T : Gpx.IStyled
   method public static T Pr72<T>(this T e) where T : Gpx.IStyled
@@ -5418,43 +4460,27 @@ Gpx.StyledExtensions
   method public static T Pr96<T>(this T e) where T : Gpx.IStyled
   method public static T Pr9<T>(this T e) where T : Gpx.IStyled
   method public static T Pr<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PrFull<T>(this T e) where T : Gpx.IStyled
   method public static T PrPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Pt0<T>(this T e) where T : Gpx.IStyled
   method public static T Pt0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt10<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt112<T>(this T e) where T : Gpx.IStyled
   method public static T Pt11<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt128<T>(this T e) where T : Gpx.IStyled
   method public static T Pt12<T>(this T e) where T : Gpx.IStyled
   method public static T Pt16<T>(this T e) where T : Gpx.IStyled
   method public static T Pt1<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pt1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt20<T>(this T e) where T : Gpx.IStyled
   method public static T Pt24<T>(this T e) where T : Gpx.IStyled
   method public static T Pt2<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt32<T>(this T e) where T : Gpx.IStyled
   method public static T Pt3<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt40<T>(this T e) where T : Gpx.IStyled
   method public static T Pt48<T>(this T e) where T : Gpx.IStyled
   method public static T Pt4<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Pt56<T>(this T e) where T : Gpx.IStyled
   method public static T Pt5<T>(this T e) where T : Gpx.IStyled
-  method public static T Pt5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Pt64<T>(this T e) where T : Gpx.IStyled
   method public static T Pt6<T>(this T e) where T : Gpx.IStyled
   method public static T Pt72<T>(this T e) where T : Gpx.IStyled
@@ -5464,43 +4490,27 @@ Gpx.StyledExtensions
   method public static T Pt96<T>(this T e) where T : Gpx.IStyled
   method public static T Pt9<T>(this T e) where T : Gpx.IStyled
   method public static T Pt<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PtFull<T>(this T e) where T : Gpx.IStyled
   method public static T PtPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Px0<T>(this T e) where T : Gpx.IStyled
   method public static T Px0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Px10<T>(this T e) where T : Gpx.IStyled
-  method public static T Px112<T>(this T e) where T : Gpx.IStyled
   method public static T Px11<T>(this T e) where T : Gpx.IStyled
-  method public static T Px128<T>(this T e) where T : Gpx.IStyled
   method public static T Px12<T>(this T e) where T : Gpx.IStyled
   method public static T Px16<T>(this T e) where T : Gpx.IStyled
   method public static T Px1<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Px1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Px1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Px20<T>(this T e) where T : Gpx.IStyled
   method public static T Px24<T>(this T e) where T : Gpx.IStyled
   method public static T Px2<T>(this T e) where T : Gpx.IStyled
-  method public static T Px2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Px2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Px2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Px2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Px32<T>(this T e) where T : Gpx.IStyled
   method public static T Px3<T>(this T e) where T : Gpx.IStyled
-  method public static T Px3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Px3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Px3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Px40<T>(this T e) where T : Gpx.IStyled
   method public static T Px48<T>(this T e) where T : Gpx.IStyled
   method public static T Px4<T>(this T e) where T : Gpx.IStyled
-  method public static T Px4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Px56<T>(this T e) where T : Gpx.IStyled
   method public static T Px5<T>(this T e) where T : Gpx.IStyled
-  method public static T Px5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Px64<T>(this T e) where T : Gpx.IStyled
   method public static T Px6<T>(this T e) where T : Gpx.IStyled
   method public static T Px72<T>(this T e) where T : Gpx.IStyled
@@ -5510,43 +4520,27 @@ Gpx.StyledExtensions
   method public static T Px96<T>(this T e) where T : Gpx.IStyled
   method public static T Px9<T>(this T e) where T : Gpx.IStyled
   method public static T Px<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PxFull<T>(this T e) where T : Gpx.IStyled
   method public static T PxPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Py0<T>(this T e) where T : Gpx.IStyled
   method public static T Py0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Py10<T>(this T e) where T : Gpx.IStyled
-  method public static T Py112<T>(this T e) where T : Gpx.IStyled
   method public static T Py11<T>(this T e) where T : Gpx.IStyled
-  method public static T Py128<T>(this T e) where T : Gpx.IStyled
   method public static T Py12<T>(this T e) where T : Gpx.IStyled
   method public static T Py16<T>(this T e) where T : Gpx.IStyled
   method public static T Py1<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Py1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Py1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Py20<T>(this T e) where T : Gpx.IStyled
   method public static T Py24<T>(this T e) where T : Gpx.IStyled
   method public static T Py2<T>(this T e) where T : Gpx.IStyled
-  method public static T Py2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Py2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Py2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Py2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Py32<T>(this T e) where T : Gpx.IStyled
   method public static T Py3<T>(this T e) where T : Gpx.IStyled
-  method public static T Py3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Py3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Py3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Py40<T>(this T e) where T : Gpx.IStyled
   method public static T Py48<T>(this T e) where T : Gpx.IStyled
   method public static T Py4<T>(this T e) where T : Gpx.IStyled
-  method public static T Py4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Py56<T>(this T e) where T : Gpx.IStyled
   method public static T Py5<T>(this T e) where T : Gpx.IStyled
-  method public static T Py5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Py64<T>(this T e) where T : Gpx.IStyled
   method public static T Py6<T>(this T e) where T : Gpx.IStyled
   method public static T Py72<T>(this T e) where T : Gpx.IStyled
@@ -5556,44 +4550,28 @@ Gpx.StyledExtensions
   method public static T Py96<T>(this T e) where T : Gpx.IStyled
   method public static T Py9<T>(this T e) where T : Gpx.IStyled
   method public static T Py<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T PyFull<T>(this T e) where T : Gpx.IStyled
   method public static T PyPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Relative<T>(this T e) where T : Gpx.IStyled
   method public static T Right0<T>(this T e) where T : Gpx.IStyled
   method public static T Right0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Right10<T>(this T e) where T : Gpx.IStyled
-  method public static T Right112<T>(this T e) where T : Gpx.IStyled
   method public static T Right11<T>(this T e) where T : Gpx.IStyled
-  method public static T Right128<T>(this T e) where T : Gpx.IStyled
   method public static T Right12<T>(this T e) where T : Gpx.IStyled
   method public static T Right16<T>(this T e) where T : Gpx.IStyled
   method public static T Right1<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Right1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Right1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Right20<T>(this T e) where T : Gpx.IStyled
   method public static T Right24<T>(this T e) where T : Gpx.IStyled
   method public static T Right2<T>(this T e) where T : Gpx.IStyled
-  method public static T Right2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Right2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Right2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Right2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Right32<T>(this T e) where T : Gpx.IStyled
   method public static T Right3<T>(this T e) where T : Gpx.IStyled
-  method public static T Right3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Right3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Right3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Right40<T>(this T e) where T : Gpx.IStyled
   method public static T Right48<T>(this T e) where T : Gpx.IStyled
   method public static T Right4<T>(this T e) where T : Gpx.IStyled
-  method public static T Right4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Right56<T>(this T e) where T : Gpx.IStyled
   method public static T Right5<T>(this T e) where T : Gpx.IStyled
-  method public static T Right5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Right64<T>(this T e) where T : Gpx.IStyled
   method public static T Right6<T>(this T e) where T : Gpx.IStyled
   method public static T Right72<T>(this T e) where T : Gpx.IStyled
@@ -5603,53 +4581,6 @@ Gpx.StyledExtensions
   method public static T Right96<T>(this T e) where T : Gpx.IStyled
   method public static T Right9<T>(this T e) where T : Gpx.IStyled
   method public static T Right<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T RightAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T RightFull<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T RightNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T RightPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Rounded2xl<T>(this T e) where T : Gpx.IStyled
   method public static T Rounded3xl<T>(this T e) where T : Gpx.IStyled
@@ -5771,38 +4702,28 @@ Gpx.StyledExtensions
   method public static T Size0<T>(this T e) where T : Gpx.IStyled
   method public static T Size0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Size10<T>(this T e) where T : Gpx.IStyled
-  method public static T Size112<T>(this T e) where T : Gpx.IStyled
   method public static T Size11<T>(this T e) where T : Gpx.IStyled
-  method public static T Size128<T>(this T e) where T : Gpx.IStyled
   method public static T Size12<T>(this T e) where T : Gpx.IStyled
   method public static T Size16<T>(this T e) where T : Gpx.IStyled
   method public static T Size1<T>(this T e) where T : Gpx.IStyled
-  method public static T Size1_12<T>(this T e) where T : Gpx.IStyled
   method public static T Size1_2<T>(this T e) where T : Gpx.IStyled
   method public static T Size1_3<T>(this T e) where T : Gpx.IStyled
   method public static T Size1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Size1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Size1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Size1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Size20<T>(this T e) where T : Gpx.IStyled
   method public static T Size24<T>(this T e) where T : Gpx.IStyled
   method public static T Size2<T>(this T e) where T : Gpx.IStyled
   method public static T Size2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Size2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Size2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Size2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Size32<T>(this T e) where T : Gpx.IStyled
   method public static T Size3<T>(this T e) where T : Gpx.IStyled
   method public static T Size3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Size3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Size3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Size40<T>(this T e) where T : Gpx.IStyled
   method public static T Size48<T>(this T e) where T : Gpx.IStyled
   method public static T Size4<T>(this T e) where T : Gpx.IStyled
-  method public static T Size4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Size56<T>(this T e) where T : Gpx.IStyled
   method public static T Size5<T>(this T e) where T : Gpx.IStyled
-  method public static T Size5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Size64<T>(this T e) where T : Gpx.IStyled
   method public static T Size6<T>(this T e) where T : Gpx.IStyled
   method public static T Size72<T>(this T e) where T : Gpx.IStyled
@@ -5821,14 +4742,12 @@ Gpx.StyledExtensions
   method public static T TextBase<T>(this T e) where T : Gpx.IStyled
   method public static T TextBg<T>(this T e, Gpx.Rgba c) where T : Gpx.IStyled
   method public static T TextCenter<T>(this T e) where T : Gpx.IStyled
-  method public static T TextColor<T>(this T e, Gpx.Hsla c) where T : Gpx.IStyled
   method public static T TextColor<T>(this T e, Gpx.Rgba c) where T : Gpx.IStyled
   method public static T TextDecoration0<T>(this T e) where T : Gpx.IStyled
   method public static T TextDecoration1<T>(this T e) where T : Gpx.IStyled
   method public static T TextDecoration2<T>(this T e) where T : Gpx.IStyled
   method public static T TextDecoration4<T>(this T e) where T : Gpx.IStyled
   method public static T TextDecoration8<T>(this T e) where T : Gpx.IStyled
-  method public static T TextDecorationColor<T>(this T e, Gpx.Hsla color) where T : Gpx.IStyled
   method public static T TextDecorationColor<T>(this T e, Gpx.Rgba color) where T : Gpx.IStyled
   method public static T TextDecorationNone<T>(this T e) where T : Gpx.IStyled
   method public static T TextDecorationSolid<T>(this T e) where T : Gpx.IStyled
@@ -5848,38 +4767,23 @@ Gpx.StyledExtensions
   method public static T Top0<T>(this T e) where T : Gpx.IStyled
   method public static T Top0p5<T>(this T e) where T : Gpx.IStyled
   method public static T Top10<T>(this T e) where T : Gpx.IStyled
-  method public static T Top112<T>(this T e) where T : Gpx.IStyled
   method public static T Top11<T>(this T e) where T : Gpx.IStyled
-  method public static T Top128<T>(this T e) where T : Gpx.IStyled
   method public static T Top12<T>(this T e) where T : Gpx.IStyled
   method public static T Top16<T>(this T e) where T : Gpx.IStyled
   method public static T Top1<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T Top1_6<T>(this T e) where T : Gpx.IStyled
   method public static T Top1p5<T>(this T e) where T : Gpx.IStyled
   method public static T Top20<T>(this T e) where T : Gpx.IStyled
   method public static T Top24<T>(this T e) where T : Gpx.IStyled
   method public static T Top2<T>(this T e) where T : Gpx.IStyled
-  method public static T Top2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T Top2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Top2_5<T>(this T e) where T : Gpx.IStyled
   method public static T Top2p5<T>(this T e) where T : Gpx.IStyled
   method public static T Top32<T>(this T e) where T : Gpx.IStyled
   method public static T Top3<T>(this T e) where T : Gpx.IStyled
-  method public static T Top3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T Top3_5<T>(this T e) where T : Gpx.IStyled
   method public static T Top3p5<T>(this T e) where T : Gpx.IStyled
   method public static T Top40<T>(this T e) where T : Gpx.IStyled
   method public static T Top48<T>(this T e) where T : Gpx.IStyled
   method public static T Top4<T>(this T e) where T : Gpx.IStyled
-  method public static T Top4_5<T>(this T e) where T : Gpx.IStyled
   method public static T Top56<T>(this T e) where T : Gpx.IStyled
   method public static T Top5<T>(this T e) where T : Gpx.IStyled
-  method public static T Top5_6<T>(this T e) where T : Gpx.IStyled
   method public static T Top64<T>(this T e) where T : Gpx.IStyled
   method public static T Top6<T>(this T e) where T : Gpx.IStyled
   method public static T Top72<T>(this T e) where T : Gpx.IStyled
@@ -5889,53 +4793,6 @@ Gpx.StyledExtensions
   method public static T Top96<T>(this T e) where T : Gpx.IStyled
   method public static T Top9<T>(this T e) where T : Gpx.IStyled
   method public static T Top<T>(this T e, Gpx.Length v) where T : Gpx.IStyled
-  method public static T TopAuto<T>(this T e) where T : Gpx.IStyled
-  method public static T TopFull<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg0<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg0p5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg10<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg112<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg11<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg128<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg12<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg16<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_12<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_2<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_3<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1_6<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg1p5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg20<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg24<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg2<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg2_5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg2p5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg32<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg3<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg3_5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg3p5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg40<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg48<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg4<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg4_5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg56<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg5<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg5_6<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg64<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg6<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg72<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg7<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg80<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg8<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg96<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNeg9<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNegFull<T>(this T e) where T : Gpx.IStyled
-  method public static T TopNegPx1<T>(this T e) where T : Gpx.IStyled
   method public static T TopPx1<T>(this T e) where T : Gpx.IStyled
   method public static T Truncate<T>(this T e) where T : Gpx.IStyled
   method public static T TruncateText<T>(this T e) where T : Gpx.IStyled
@@ -5945,38 +4802,28 @@ Gpx.StyledExtensions
   method public static T W0<T>(this T e) where T : Gpx.IStyled
   method public static T W0p5<T>(this T e) where T : Gpx.IStyled
   method public static T W10<T>(this T e) where T : Gpx.IStyled
-  method public static T W112<T>(this T e) where T : Gpx.IStyled
   method public static T W11<T>(this T e) where T : Gpx.IStyled
-  method public static T W128<T>(this T e) where T : Gpx.IStyled
   method public static T W12<T>(this T e) where T : Gpx.IStyled
   method public static T W16<T>(this T e) where T : Gpx.IStyled
   method public static T W1<T>(this T e) where T : Gpx.IStyled
-  method public static T W1_12<T>(this T e) where T : Gpx.IStyled
   method public static T W1_2<T>(this T e) where T : Gpx.IStyled
   method public static T W1_3<T>(this T e) where T : Gpx.IStyled
   method public static T W1_4<T>(this T e) where T : Gpx.IStyled
-  method public static T W1_5<T>(this T e) where T : Gpx.IStyled
-  method public static T W1_6<T>(this T e) where T : Gpx.IStyled
   method public static T W1p5<T>(this T e) where T : Gpx.IStyled
   method public static T W20<T>(this T e) where T : Gpx.IStyled
   method public static T W24<T>(this T e) where T : Gpx.IStyled
   method public static T W2<T>(this T e) where T : Gpx.IStyled
   method public static T W2_3<T>(this T e) where T : Gpx.IStyled
-  method public static T W2_4<T>(this T e) where T : Gpx.IStyled
-  method public static T W2_5<T>(this T e) where T : Gpx.IStyled
   method public static T W2p5<T>(this T e) where T : Gpx.IStyled
   method public static T W32<T>(this T e) where T : Gpx.IStyled
   method public static T W3<T>(this T e) where T : Gpx.IStyled
   method public static T W3_4<T>(this T e) where T : Gpx.IStyled
-  method public static T W3_5<T>(this T e) where T : Gpx.IStyled
   method public static T W3p5<T>(this T e) where T : Gpx.IStyled
   method public static T W40<T>(this T e) where T : Gpx.IStyled
   method public static T W48<T>(this T e) where T : Gpx.IStyled
   method public static T W4<T>(this T e) where T : Gpx.IStyled
-  method public static T W4_5<T>(this T e) where T : Gpx.IStyled
   method public static T W56<T>(this T e) where T : Gpx.IStyled
   method public static T W5<T>(this T e) where T : Gpx.IStyled
-  method public static T W5_6<T>(this T e) where T : Gpx.IStyled
   method public static T W64<T>(this T e) where T : Gpx.IStyled
   method public static T W6<T>(this T e) where T : Gpx.IStyled
   method public static T W72<T>(this T e) where T : Gpx.IStyled

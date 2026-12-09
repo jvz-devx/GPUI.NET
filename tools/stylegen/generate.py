@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Expand the base and upstream scales into partial StyledExtensions declarations."""
+"""Expand the base scales into the generated StyledExtensions setters."""
 
 import csv
-import re
 from pathlib import Path
 
 
@@ -15,20 +14,11 @@ def read_table(filename):
         return list(csv.DictReader(source, delimiter='\t'))
 
 
-def upstream_name(prefix, suffix):
-    family = re.sub(r'([a-z])([A-Z])', r'\1_\2', prefix).lower()
-    variant = suffix.replace('Neg', 'neg_').replace('Px1', 'px').lower()
-    return family + ('_' + variant if variant else '(length)')
-
-
-def setter(family, variant, parity):
+def setter(family, variant):
     prefix, fields = family['prefix'], family['fields'].split()
     suffix, value = variant['suffix'], variant['value']
-    label = 'the ' + family['label'] if parity else ', '.join(fields)
     description = variant['description']
-    summary = 'Sets ' + label + (' ' + description if description else '')
-    if parity:
-        summary += f' (upstream `{upstream_name(prefix, suffix)}`)'
+    summary = 'Sets ' + ', '.join(fields) + (' ' + description if description else '')
     parameter = ', Length v' if value == 'v' else ''
     assignments = ' '.join(f's.{field} = {value};' for field in fields)
     return (f'    /// <summary>{summary}.</summary>\n'
@@ -36,7 +26,7 @@ def setter(family, variant, parity):
             f'{{ var s = e.Style; {assignments} return e; }}')
 
 
-def generate(output, families, table, parity=False):
+def generate(output, families, table):
     scales = {}
     for variant in read_table(table):
         for scale in variant['scales'].split(','):
@@ -47,7 +37,7 @@ def generate(output, families, table, parity=False):
         if line.startswith('@expand '):
             _, scale, *prefixes = line.split()
             for prefix in prefixes:
-                lines.extend(setter(families[prefix], variant, parity) for variant in scales[scale])
+                lines.extend(setter(families[prefix], variant) for variant in scales[scale])
         else:
             lines.append(line)
     output.write_bytes(('\n'.join(lines) + '\n').encode('utf-8'))
@@ -56,4 +46,3 @@ def generate(output, families, table, parity=False):
 if __name__ == '__main__':
     families = {family['prefix']: family for family in read_table('families.tsv')}
     generate(ROOT / 'src/Gpx/Style/Styled.cs', families, 'base-values.tsv')
-    generate(ROOT / 'src/Gpx/Styling/StyledParity.g.cs', families, 'parity-values.tsv', parity=True)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
 ROOT = TOOL.parents[1]
-OUTPUTS = (Path('src/Gpx/Style/Styled.cs'), Path('src/Gpx/Styling/StyledParity.g.cs'))
+OUTPUTS = (Path('src/Gpx/Style/Styled.cs'),)
 
 
 class StyleGenerationTests(unittest.TestCase):

@@ -1,5 +1,5 @@
 scales	suffix	description	value
-spacing			v
+spacing,length			v
 spacing	0	to 0	Length.Rems(0f)
 spacing	0p5	to 0.125rem (2px at a 16px rem)	Length.Rems(0.125f)
 spacing	1	to 0.25rem (4px at a 16px rem)	Length.Rems(0.25f)

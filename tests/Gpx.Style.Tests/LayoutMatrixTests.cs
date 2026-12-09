@@ -19,7 +19,7 @@ static class LayoutMatrixTests
             var b = Layout(() => Ui.Div().Flex().W(400).H(300).ItemsStart()
                 .Child(Ui.Div().W1_2().H1_4().Bg(C(1)))
                 .Child(Ui.Div().W(Length.Rems(2)).H8().Bg(C(2)))
-                .Child(Ui.Div().W1_5().H3_5().Bg(C(3))));
+                .Child(Ui.Div().W(Length.Fraction(0.2f)).H(Length.Fraction(0.6f)).Bg(C(3))));
             Eq(new(0, 0, 200, 75), b(1)); Eq(new(200, 0, 32, 32), b(2)); Eq(new(232, 0, 80, 180), b(3));
         });
         t.Test("sizing: nested fractions and size_full", () =>
@@ -168,7 +168,7 @@ static class LayoutMatrixTests
         {
             var b = Layout(() => Row(400, 10).Gap2().Child(Box(1, 50, 10)).Child(Box(2, 50, 10)));
             Eq(new(58, 0, 50, 10), b(2));
-            var c = Layout(() => Row(400, 10).GapX1_4().Child(Box(1, 50, 10)).Child(Box(2, 50, 10)));
+            var c = Layout(() => Row(400, 10).GapX(Length.Fraction(0.25f)).Child(Box(1, 50, 10)).Child(Box(2, 50, 10)));
             Eq(new(150, 0, 50, 10), c(2));
         });
         t.Test("padding: spacing scale, per side, and % of the containing block width (also vertical)", () =>
@@ -177,7 +177,7 @@ static class LayoutMatrixTests
             Eq(new(16, 16, 10, 10), b(1));
             var c = Layout(() => Ui.Div().Flex().Pl(Length.Px(7)).Pt1().Child(Box(1, 10, 10)));
             Eq(new(7, 4, 10, 10), c(1));
-            var d = Layout(() => Ui.Div().W(400).H(300).Child(Ui.Div().Flex().W(200).H(250).Pl1_4().Pt1_4().Child(Box(1, 10, 10))));
+            var d = Layout(() => Ui.Div().W(400).H(300).Child(Ui.Div().Flex().W(200).H(250).Pl(Length.Fraction(0.25f)).Pt(Length.Fraction(0.25f)).Child(Box(1, 10, 10))));
             Eq(new(100, 100, 10, 10), d(1));
         });
         t.Test("border widths offset content like padding", () =>
@@ -187,9 +187,9 @@ static class LayoutMatrixTests
         });
         t.Test("margin: fixed, negative, percentage", () =>
         {
-            var b = Layout(() => Row(300, 50).ItemsStart().Child(Box(1, 50, 10)).Child(Box(2, 50, 10).MlNeg2()).Child(Box(3, 50, 10).Mt2()));
+            var b = Layout(() => Row(300, 50).ItemsStart().Child(Box(1, 50, 10)).Child(Box(2, 50, 10).Ml(-Length.Rems(0.5f))).Child(Box(3, 50, 10).Mt2()));
             Eq(new(42, 0, 50, 10), b(2)); Eq(new(92, 8, 50, 10), b(3));
-            var c = Layout(() => Row(400, 10).Child(Box(1, 50, 10).Ml1_4()));
+            var c = Layout(() => Row(400, 10).Child(Box(1, 50, 10).Ml(Length.Fraction(0.25f))));
             Eq(new(100, 0, 50, 10), c(1));
         });
         t.Test("margin: auto pushes in a flex row; mx_auto centers in a block", () =>
@@ -207,8 +207,8 @@ static class LayoutMatrixTests
                 .Child(Box(1, 20, 20).Absolute().Top(5).Left(7))
                 .Child(Box(2, 20, 20).Absolute().Right0().Bottom0())
                 .Child(Ui.Div().Absolute().Inset0().Bg(C(3)))
-                .Child(Box(4, 20, 20).Absolute().LeftNeg2().Top0())
-                .Child(Box(5, 20, 20).Absolute().Left1_2().Top0()));
+                .Child(Box(4, 20, 20).Absolute().Left(-Length.Rems(0.5f)).Top0())
+                .Child(Box(5, 20, 20).Absolute().Left(Length.Fraction(0.5f)).Top0()));
             Eq(new(7, 5, 20, 20), b(1)); Eq(new(180, 80, 20, 20), b(2)); Eq(new(0, 0, 200, 100), b(3));
             Eq(new(-8, 0, 20, 20), b(4)); Eq(new(100, 0, 20, 20), b(5));
         });

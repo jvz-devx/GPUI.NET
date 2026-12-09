@@ -1,5 +1,5 @@
-// Background constructors mirroring GPUI's free functions linear_gradient(), linear_color_stop(), solid_background()
-// (gpui/src/color.rs) and pattern_slash() / checkerboard() / Background::color_space.
+// Background constructors mirroring GPUI's free functions linear_gradient(), linear_color_stop() (gpui/src/color.rs) and
+// pattern_slash() / checkerboard(). Solid fills and color spaces live on Background itself.
 namespace Gpx;
 
 /// <summary>One stop of a two-stop linear gradient: a color at a position 0..1 along the gradient line (GPUI: LinearColorStop).</summary>
@@ -7,12 +7,9 @@ namespace Gpx;
 /// <param name="Percentage">Position along the gradient line, 0 = start, 1 = end.</param>
 public readonly record struct LinearColorStop(Rgba Color, float Percentage);
 
-/// <summary>Background constructors with GPUI's names (GPUI: linear_gradient / linear_color_stop / solid_background).</summary>
+/// <summary>Background constructors with GPUI's names (GPUI: linear_gradient / linear_color_stop).</summary>
 public static class Backgrounds
 {
-    /// <summary>A solid fill (GPUI: solid_background).</summary>
-    public static Background SolidBackground(Rgba color) => Background.Solid(color);
-
     /// <summary>A color stop at percentage (0..1) along the gradient line (GPUI: linear_color_stop).</summary>
     public static LinearColorStop LinearColorStop(Rgba color, float percentage) => new(color, percentage);
 
@@ -31,7 +28,4 @@ public static class Backgrounds
 
     /// <summary>Checkerboard of color and transparent cells, size logical px each (GPUI: checkerboard).</summary>
     public static Background Checkerboard(Rgba color, float size) => Background.Checkerboard(color, size);
-
-    /// <summary>The gradient g interpolated in space (GPUI: Background::color_space). Non-gradients are returned unchanged.</summary>
-    public static Background WithColorSpace(this Background g, ColorSpace space) => g.WithColorSpace(space);
 }
