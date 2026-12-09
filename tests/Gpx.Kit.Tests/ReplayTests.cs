@@ -3,7 +3,7 @@ using Gpx.ComponentKit;
 using Gpx.ComponentKit.Base;
 using Gpx.Headless;
 using Gpx.Testing;
-using System.Security.Cryptography;
+using Gpx.TestShared;
 using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
@@ -27,10 +27,6 @@ static class ReplayTests
                 .OnOpenChange((v, w2, _) => { Open = v; Log.Add(v ? "open" : "dismiss"); w2.Refresh(); })), new Size(480, 360));
     }
 
-    // The committed fixture: the copy next to the test binary (the csproj copies tests/fixtures/input/ to testdata/), else the
-    // source checkout. Regenerating (--record-fixture) writes the checkout's file.
-    static string FixturePath(string name) => TestFiles.Find("tests/fixtures/input/" + name);
-
     static void ValidateReplay(string text, Scene recorded)
     {
         var rec = InputRecording.Parse(text);
@@ -42,18 +38,7 @@ static class ReplayTests
         Assert.False(scene.Open);
     }
 
-    static void RecordFixture(string path, string text, Scene recorded)
-    {
-        ValidateReplay(text, recorded);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, text);
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally { File.Delete(temporary); }
-    }
+    static void RecordFixture(string path, string text, Scene recorded) => ReplayFixture.Write(path, text, t => ValidateReplay(t, recorded));
 
     static (InputRecording Rec, Scene Scene, TestAppContext Cx) Record()
     {
@@ -85,10 +70,10 @@ static class ReplayTests
 
                 const string Name = "kit-dialog-focus-restore.json";
                 var fresh = rec.ToJson().Replace("\r\n", "\n");
-                if (t.RecordFixture) RecordFixture(TestFiles.InSourceTree("tests/fixtures/input/" + Name), fresh + "\n", scene);
+                if (t.RecordFixture) RecordFixture(ReplayFixture.SourcePath(Name), fresh + "\n", scene);
                 else
                 {
-                    var text = File.ReadAllText(FixturePath(Name)).Replace("\r\n", "\n");
+                    var text = File.ReadAllText(ReplayFixture.Find(Name)).Replace("\r\n", "\n");
                     Assert.Equal(fresh, text.TrimEnd('\n'), "recording drifted from the committed fixture; run ./gx record kit-dialog-focus-restore if intended");
                     ValidateReplay(text, scene);
                 }
@@ -96,22 +81,10 @@ static class ReplayTests
 
             t.Test("invalid replay candidate leaves the existing fixture untouched", () =>
             {
-                var scratch = Directory.CreateTempSubdirectory("gpx-kit-replay-");
-                try
-                {
-                    var original = FixturePath("kit-dialog-focus-restore.json");
-                    var path = Path.Combine(scratch.FullName, Path.GetFileName(original));
-                    File.Copy(original, path);
-                    var hash = SHA256.HashData(File.ReadAllBytes(path));
-                    var (candidate, scene, cx) = Record();
-                    using var recordedContext = cx;
-                    candidate.FinalFocus = "wrong-focus";
-                    var failure = Assert.Throws<AssertionException>(() => RecordFixture(path, candidate.ToJson() + "\n", scene));
-                    Assert.True(failure.Message.Contains("replay ends on the recorded focus", StringComparison.Ordinal));
-                    Assert.SequenceEqual(hash, SHA256.HashData(File.ReadAllBytes(path)));
-                    Assert.Equal(1, scratch.GetFiles().Length);
-                }
-                finally { scratch.Delete(recursive: true); }
+                var (candidate, scene, cx) = Record();
+                using var recordedContext = cx;
+                ReplayFixture.InvalidCandidateLeavesFixture("kit-dialog-focus-restore.json", candidate,
+                    (path, text) => RecordFixture(path, text, scene), "replay ends on the recorded focus");
             });
         });
     }

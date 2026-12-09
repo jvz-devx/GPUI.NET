@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Compile Include="../Shared/ReplayFixture.cs" Link="Shared/ReplayFixture.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Lane TX1: the committed replay fixture and the ./gx add registry with the component sources it hashes, next to the binary

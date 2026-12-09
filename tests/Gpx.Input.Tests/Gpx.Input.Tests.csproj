@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Gpx.Components/Gpx.Components.csproj" />
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Compile Include="../Shared/ReplayFixture.cs" Link="Shared/ReplayFixture.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Lane TX1: the committed replay fixtures next to the binary (build and publish output), so a published test binary on another
