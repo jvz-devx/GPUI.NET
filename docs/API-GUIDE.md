@@ -30,7 +30,7 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | send typed events from a model | `class TodoStore : IEventEmitter<TodoEvent>` + `cx.Emit<TodoStore, TodoEvent>(new ItemAdded(...))`. Specify both type arguments so the event uses the declared `TodoEvent` type. | TodoStore.cs |
 | listen for events | `cx.Subscribe<TodoStore, TodoEvent>(store, (self, s, e, cx) => ...)`. Specify both type arguments for an implicitly typed handler. | SummaryView |
 | listen and get the window too | `cx.SubscribeIn<TextInput, TextInputSubmitted>(input, window, (self, input, e, w, cx) => ...)` | TodoListView |
-| control a subscription's lifetime | the app retains the registration; keep the `Subscription` handle only if you need to call `Dispose()` early. `.Detach()` is a no-op | TodoListView, RowsPanel |
+| control a subscription's lifetime | the app retains the registration; keep the `Subscription` handle only if you need to call `Dispose()` early. `.Detach()` is a no-op | TodoListView |
 | run code when an entity is released | `cx.OnRelease(...)` | SummaryView |
 | a click handler that changes the view | `.Id("save").OnClick(cx.Listener<ClickEvent>((self, e, w, cx) => ...))` | Counter |
 | do async work from a handler | Keep the handler synchronous and call `cx.Spawn(async (weak, app) => { var result = await LoadAsync(); weak.TryUpdate(app, (self, cx) => { self.Result = result; cx.Notify(); }); })` inside it. `TryUpdate` skips the result if the entity was released. Click, action, observer, subscriber and defer registration methods reject `async` lambdas, including click and change methods in Kit and Components. If a synchronous lambda always throws, cast it to the matching `Action<...>` delegate. Delegate property assignments (such as `TextInput.OnChange` and `TextInput.OnSubmit`) are not guarded; use `SetOnChange` and `SetOnSubmit` for the compile-time check. | `Context<T>.Spawn` |
@@ -318,6 +318,15 @@ For a real macOS window with synthetic NSEvents and frame readback, see the [Cou
    time acts on stale data (Kit.Tree had this bug until 01:48). Look the data up inside the handler (pitfall 2).
 11. **Accessibility roles need an element id.** Use `.Id("item-3").Role(AccessibilityRole.ListItem).AriaLabel("Item 3")` so the node appears in the accessibility tree.
 12. **`OnMouseMove` fires while the mouse is over the element.** Use `OnAnyMouseMove` to clear a hover marker after the pointer leaves. See the Canvas example's `chart:hover-leaves` step.
+13. **Give a grid the remaining height with `.Fill()`.** Use `Kit.Tabs(..).Fill()` and `Kit.DataGrid(..).Fill()`. Rows span the grid even
+   when the columns do not. To focus a grid, call `DataGridState.FocusHandle.Focus(window)`.
+14. **Gpx.Components controls follow `cx.SetTheme(..)` unless a control theme overrides it.** Kit reads `KitTheme`, which derives from
+   `Gpx.Styling.Theme`. Switch the control theme with `cx.SetControlTheme(..)`, for example in a state observer.
+15. **Native surface targets expose handles, not drawing bindings.** `WgpuSurfaceTarget` and `MetalSurfaceTarget` give you the device,
+   queue and texture; bring your own wgpu or Objective-C declarations (Workbench's `WebGpuBinding.cs`, `MetalShaderRenderer.cs`).
+   Resize and window close release targets on the main thread and targets have no lease, so encode GPU frames on the main thread.
+16. **`Window.OnNextFrame` runs before the next frame's tree is current.** Focus checks inside it still see the old tree; check the
+   current tree before you change the UI.
 
 ## Renderers
 

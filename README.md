@@ -83,29 +83,11 @@ Workbench's evidence command checks for a hardware Vulkan adapter, records the b
 
 ## Run on macOS or Windows
 
-On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [macOS quickstart](QUICKSTART.md), [Windows developer commands](docs/DEV-LOOP-WINDOWS.md).
+On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [macOS quickstart](QUICKSTART.md), [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
 
-## Public checkout verification
+## Verification
 
-The Vulkan JIT examples previously built Linux x64 executables from a clean source export of public commit `fc21994` on Apple silicon with SDK 11.0.100. The build used cached NuGet packages and a cached wgpu archive verified by `native/wgpu/fetch.sh linux-x64`. Desktop execution and Linux Native AOT validation used private snapshots.
-
-On an Apple silicon Mac with .NET SDK 11.0.100 and Xcode, from a clean copy of the public source at `0b2f999`, with wgpu-native fetched
-by `native/wgpu/fetch.sh`:
-
-| Check | Result |
-|---|---|
-| `dotnet build Gpx.slnx` (Debug) | succeeds with 0 warnings |
-| Test suites (`dotnet run --project tests/<suite>`, Debug, JIT) | Gpx.Core.Tests 215/215, Gpx.Input.Tests 89/89, Gpx.Style.Tests 149/149, Gpx.Kit.Tests 50/50, Gpx.DevTools.Tests 16/16, Gpx.Render.Tests 124/124, CounterTests 7/7 |
-| The same 7 suites published with Native AOT (Release) | 0 trim/AOT warnings; the same counts, all passing |
-| Hot reload (`dotnet watch` on Counter) | an edit to a string in the view was applied to the running app; adding a field printed the restart hint |
-| Native AOT publish (`osx-arm64`) of all 12 example apps, and of Counter without wgpu (`-p:GpxWgpu=false`) | all succeed with 0 trim/AOT warnings; each executable links only libraries and frameworks that ship with macOS |
-| Counter self-test (clicks, key bindings, pixel probes on a captured frame) | 7/7 steps on wgpu, 7/7 on Metal, 7/7 on Metal in the build without wgpu |
-| Showcase self-test (shared state, keyboard, text input incl. IME marked text, private-pasteboard copy/paste, Tab focus, 10,000-row list, scrolling, resize, opening and closing windows, in-process accessibility queries) | 36/36 steps on wgpu, 36/36 on Metal |
-| KitGallery self-test (dialog focus trap and restore, menu and palette by keyboard, grid range selection, copy and sort, theme switch, in-process accessibility queries) | 22/22 steps on wgpu, 22/22 on Metal |
-| ActionsTodo 18, Board 8, Canvas 14, CustomElementList 9, Lists 19, Motion 11, StyleGallery 17, Text 8 self-test steps | all pass on wgpu and on Metal |
-| Workbench self-test (100,000-row grid: scrolling, jump to last row, range selection, copy, inline edit commit and cancel; filter and name fields; dialog focus restore; split view resize; command palette; dark theme; app-drawn panel: pixels change, pointer input reaches the app, pause; GPU mode with a WGSL shader on wgpu or an MSL shader on Metal, checked by pixel probes, including after a resize) | 40/40 steps on wgpu, 40/40 on Metal |
-
-These macOS self-tests sent synthetic AppKit events within the process. The macOS quickstart records the clean environment and command results for `0b2f999`.
+[docs/VERIFICATION.md](docs/VERIFICATION.md) lists the headless checks every change must pass and their latest results. [Platform verification](docs/PLATFORMS.md) records desktop runs on macOS, Windows and Linux and their limits.
 
 ## Third-party components
 

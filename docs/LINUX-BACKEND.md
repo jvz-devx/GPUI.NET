@@ -1,26 +1,10 @@
 # Linux desktop backends
 
-`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one, or use the default `auto` (see section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
+`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one, or use the default `auto` (see section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../README.md#run-on-linux-x64), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
 
 Private snapshots ran both JIT and Native AOT on native Wayland with `DISPLAY` unset and on X11 through XWayland. Native Wayland used GNOME Shell 50.4, Mutter 50.5 and Intel UHD 630 Vulkan. X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6).
 
-The RC SDK and lavapipe measurements below are from the initial Xvfb test VM. The implementation uses Zed's public behavior at `7c643f45` as its reference.
-
-## 1. Initial X11 test environment
-
-- Test VM: NixOS 26.11, kernel 6.18.59, x86_64, 8 vCPU, 31 GiB. Display adapter QEMU/Bochs stdvga (PCI 1234:1111), `/dev/dri/card0`
-  only, no render node → no GPU acceleration of any kind.
-- X11: Xvfb via `xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten tcp"` (our own private server per run; no TCP listener).
-  No window manager runs on it. Wayland: libraries present, compositor absent.
-- Vulkan: loader 1.4.363; the only usable device is `llvmpipe (LLVM 21.1.8, 256 bits)`, type CPU (Mesa 26.2.5 lavapipe).
-- Native libraries are reached through `lab-run` (prepends the nix-ld library dir to LD_LIBRARY_PATH): libX11, libX11-xcb,
-  xkbcommon(-x11), fontconfig 2.18.3, FreeType 2.14.3 (with libpng → CBDT color emoji), libvulkan. **No libharfbuzz in that path, no libXtst,
-  no XIM/IBus/fcitx.** A libharfbuzz 14.5.1 exists in the Nix store (dependency of pango/gtk, rooted by the system profile); the
-  HarfBuzz test lane loads it by absolute path (read-only use, nothing installed).
-- .NET: only SDK 11.0.100-rc.1.26425.128. The repo pins 11.0.100 GA; the workspace on the test VM gets a local `global.json` override
-  (`allowPrerelease: true`) and an offline `nuget.config` that reads the host's pre-populated NuGet cache as a local feed
-  (it already holds the RC linux-x64 runtime + ILCompiler packages). **Everything the RC SDK builds is labelled "RC SDK, test-only,
-  not for distribution" and stays on the test VM** (only text/JSON results come back).
+The implementation uses Zed's public behavior at `7c643f45` as its reference.
 
 ## 2. Linux backend selection
 
@@ -326,62 +310,6 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
   macOS Render "dispatcher/" tests: 4 background items meet a barrier on 4 distinct non-main threads, awaits resume on the main thread,
   releasing the owning entity cancels the task (token seen by running work; Gpx timers and `BackgroundExecutor.Run` cancel their await, and awaits that ignore `SpawnToken` never resume), executor timers use the real clock.
   Difference kept from before: background work runs on the .NET thread pool (`BackgroundExecutor`), not on dedicated worker threads.
-
-## 4. Initial X11 test configuration
-
-The initial tests used an isolated Xvfb display. They ran the wgpu/lavapipe and CPU renderers, enabled HarfBuzz for shaping tests, and compared bidi output with FriBidi. Separate runs exercised core pointer input with `GPX_X11_XINPUT2=0`, two X screens with RandR, and a forced scale factor of 2. Use the [Linux x64 launch instructions](../QUICKSTART.md#linux-x64-launch) to run the examples on a desktop.
-
-Suites (tests/Gpx.Linux.Tests, 75 tests in the HarfBuzz lane): `portable/*` (11, any OS: keys, modifiers, mouse, scale parsing, XI2
-valuator math, uri-list, RandR dpi rule), `abi/*` (1 test: C probe vs C# offsets, 201 fields incl. XI2 and RandR structs), `text/*`
-(15 + 3 HarfBuzz tests that skip when it is not loaded), `bidi/*` (13: classes, levels, visual order, numbers, brackets, L1, caret
-monotonicity and hit-test round trip per shaping engine, mirrored glyphs, the fribidi oracle), `x11/*` (17: map/focus/surface,
-server-readback pixels, resize, close protocol, xdotool click/double/right/wheel/motion/leave/keys/text, clipboard, cursors, idle frames,
-dispatcher, + `x11/input/xi2/*` backend/devices, XTEST input through XI2, synthetic smooth scroll), `dnd/*` (2), `displays/*` (2),
-`wm/*` (4 + 1 explicit SKIP: no WM), `app/*` (1 end-to-end app), `wgpu/*` (5: library, offscreen quad, FreeType glyph through the wgpu
-atlas, Xlib Vulkan surface presented + resized, open/close cycles).
-Synthetic input uses xdotool (XTEST) aimed at our own window id on our own Xvfb display only; second X clients in the dnd/wm tests
-are extra connections of the test process to that same Xvfb.
-
-## 5. Initial Xvfb results (RC SDK, CPU rendering)
-
-The expanded X11 suite recorded these results with lavapipe and the software renderer.
-
-| Suite | JIT | Native AOT |
-|---|---|---|
-| auto (wgpu) / software | 71 passed + 2 skipped (HarfBuzz group; real-WM test) each | same |
-| harfbuzz (HarfBuzz 14.5.1) | 74 passed + 1 skipped (real-WM test) | same |
-| core-input (`GPX_X11_XINPUT2=0`, x11/input) | 8/8 | 8/8 |
-| two-screens (displays/) | 3/3 | 3/3 |
-| launch ×3 per renderer, hidpi2 ×2 | — | 1/1 each |
-
-AOT publish 0 IL warnings, test exe 4,249,608 bytes, libcoreclr/libclrjit not mapped; JIT build 0 warning lines. Launch → first
-frame (AOT): wgpu/lavapipe 96.1 / 88.3 / 99.3 ms, software 20.5 / 25.2 / 24.2 ms. Key reports (report-aot-auto.json):
-`bidi.oracle` = fribidi 1.0.17: 412/412 identical; `xi2.pointer_backend` = xinput2 2.2, 0 devices with scroll valuators;
-`dnd.same_app` phases Entered,Pending,Submit (1 SelectionRequest, XdndFinished accepted); `dnd.external_client` Entered,Exited,Entered,Submit;
-`displays.list` (two screens) id=1 1280×1024 339×271 mm primary, id=257 800×600 212×159 mm, both randr_scale 1, refresh 0;
-`wm.requests` _NET_WM_STATE add FULLSCREEN, _NET_WM_STATE add MAXIMIZED_VERT+HORZ, WM_CHANGE_STATE 3. Earlier L2 run
-run-20261206-012138-all failed only `portable/displays/upstream dpi → scale rule` on a wrong test expectation (my 27"-4K numbers were
-really ≈230 dpi → 29/12); the test was fixed, the code was not changed.
-
-The first Xvfb suite recorded the following measurements before the later XI2, RandR and bidi tests.
-
-| What | Value | File in the run dir |
-|---|---|---|
-| Tests, JIT (RC runtime), default renderer = wgpu / `GPX_RENDERER=software` | 44 passed + 1 skipped (HarfBuzz group), both | tests-jit-auto.json, tests-jit-software.json |
-| Tests, Native AOT, wgpu / software | 44 passed + 1 skipped, both | tests-aot-auto.json, tests-aot-software.json |
-| Tests with HarfBuzz 14.5.1 (`GPX_HARFBUZZ_LIB`), JIT / AOT, wgpu | 47/47, 47/47 | tests-jit-harfbuzz.json, tests-aot-harfbuzz.json |
-| AOT publish | 0 IL warnings; test exe 3,770,152 bytes (+ libwgpu_native.so 9,330,952 bytes next to it, + separate .dbg) | build-aot.txt, aot-size-bytes.txt |
-| AOT binary | ELF64 PIE x86-64; NEEDED libm, libpthread, libc, ld-linux only; libcoreclr/libclrjit **not mapped** at runtime (/proc/self/maps) | aot-elf.txt, report-aot-auto.json |
-| Launch → first frame (AOT, app alone, 3 runs) | wgpu/lavapipe 89.0 / 88.0 / 100.2 ms; software-x11 20.9 / 23.9 / 19.0 ms | report-aot-launch-*.json |
-| of which Application.Run → first frame | wgpu 74.9 / 75.1 / 81.1 ms (wgpu instance/adapter/device + pipelines on lavapipe); software 4.1 / 3.7 / 3.6 ms | same |
-| HiDPI `GPX_X11_SCALE_FACTOR=2` | 360×220 window → 720×440 device px; every pixel probe scaled; both renderers pass | report-aot-hidpi2-*.json |
-| Idle | 0 draws in 500 ms after the last change | report-aot-auto.json |
-| Renderer info | `wgpu (Vulkan, llvmpipe (LLVM 21.1.8, 256 bits), Cpu, software, wgpu-native 29.0.1.1 (Mesa 26.2.5 (LLVM 21.1.8)))` | report-*.json app.renderer |
-
-Launch = process start time (Linux reports it in 10 ms clock ticks) → end of the window's first `Draw`, measured inside the
-process; it excludes xvfb-run's server start (a fixed ~3 s sleep in xvfb-run). lavapipe draws on the CPU, so the wgpu numbers
-are CPU numbers: **no GPU performance claim.** The software renderer's lower number reflects a much simpler rasterizer, not a
-faster pipeline.
 
 ## 6. Desktop verification
 

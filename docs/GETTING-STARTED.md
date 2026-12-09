@@ -92,7 +92,7 @@ dotnet run --project CounterCheck
 ## Workbench on Linux x64
 
 For a larger example, build [WorkbenchLinux](../examples/WorkbenchLinux) or [KitGalleryLinux](../examples/KitGalleryLinux) on Linux.
-Follow the [Linux launch instructions](../QUICKSTART.md#linux-x64-launch) to publish with CPU rendering or Vulkan. You only need a
+Follow the [Linux launch instructions](../README.md#run-on-linux-x64) to publish with CPU rendering or Vulkan. You only need a
 desktop session to launch the published app. The commands below are for cross-publishing Workbench from an Apple silicon Mac instead.
 
 ```sh
@@ -139,6 +139,20 @@ GPX_RENDERER=metal ./gx run Workbench
 ```
 
 The smoke test checks the app's self-test report and frames. Native AOT and both renderers ran on earlier private snapshots. [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
+
+What the sample shows, and where:
+
+| Feature | Code |
+|---|---|
+| One `WorkbenchState` entity observed by the root view and the surface panel; every change emits a `WorkbenchEvent` | `WorkbenchState.cs` |
+| Resizable split view (drag, cmd-[ / cmd-], cmd-b hides the sidebar), `Kit.Tabs` (cmd-1 / cmd-2), `Kit.CommandPalette` (cmd-k) | `WorkbenchView.cs` |
+| `Kit.DataGrid` over 100,000 orders: scrolling, range selection, cmd-c copies TSV, inline edits; fields that drive the header and filter the rows; a `Kit.Dialog` that restores focus | `WorkbenchView.cs` |
+| An app-drawn `SurfaceSource` fed by a background thread, with pointer input, pause and speed controls | `SurfacePanel.cs` |
+| The same picture drawn by a WGSL (wgpu) or MSL (Metal) shader into the renderer's own texture through `TryCreateNativeTarget` and `PresentNative` | `GpuSurfaceRenderer.cs`, `MetalShaderRenderer.cs`, `WebGpuBinding.cs` |
+
+`GPX_SELFTEST=1` (or `--self-test`) runs `WorkbenchSelfTest.cs`: synthetic NSEvents, state and focus assertions and frame readback on
+both renderers. Steps a renderer cannot support are recorded as BLOCKED, never as passed, and `complete` in `selftest.json` is then
+false. Copy is checked only when `GPX_PASTEBOARD_NAME` names a private pasteboard.
 
 ## How the Counter view works
 

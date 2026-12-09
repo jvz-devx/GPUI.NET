@@ -6,7 +6,7 @@ Upstream source was read as a reference for behavior and the code here is origin
 
 On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. The Windows console had ten disabled CJK profiles, no installed CJK typing packages, one 640×480 mode and no audio playback endpoints. Both runtimes passed the extracted operator kit checks. Live CJK editing, larger hardware-DX12 desktop runs, audible Narrator and caller-attributed UIA reads remain open. [Platform evidence](PLATFORMS.md).
 
-## 1. Direction (2026-12-05)
+## 1. Direction
 - Rendering on Windows is **wgpu (DX12 backend)** (`src/Gpx.Renderer.Wgpu`), attached to the window through
   `IPlatformWindow.Surface = (SurfaceKind.Win32Hwnd, HWND, HINSTANCE)` (src/Gpx/Platform/Renderer.cs). There is no separate
   D3D11 renderer.
@@ -80,8 +80,9 @@ records why in `IPlatformWindow.FallbackReason`; `RendererInfo.IsSoftware` is th
 | (gpui: image crate + resvg) | Imaging/WicImageDecoder.cs, Imaging/D2DSvgRasterizer.cs | native codecs instead, as the Mac backend uses ImageIO/NSImage (see §6) |
 | display.rs, platform.rs (open_url, reveal_path, keyboard_layout, appearance), events.rs (WM_SETTINGCHANGE, WM_INPUTLANGCHANGE), window.rs (toggle_fullscreen, dark title bar) | WindowsPlatform.System.cs, WindowsWindow.System.cs | displays, appearance, keyboard layout, shell, screen position, fullscreen |
 
-## 5. The test VM and what can be measured there
-On C4d, `EnumDisplaySettingsW` exposed one console mode at 640×480, 32 bpp and 64 Hz. The desktop used 96 DPI and a 640×432 work area. Index 1 returned false in both readings. The run stopped before a mode switch. WorkbenchWin, KitGalleryWin and the focused Windows tests still need JIT and Native AOT runs on a GPU-backed desktop larger than 640×480. The interactive console and session 0 exercise different Win32 behavior.
+## 5. Test lanes
+WorkbenchWin, KitGalleryWin and the focused Windows tests still need JIT and Native AOT runs on a GPU-backed desktop larger than 640×480.
+The interactive console and session 0 exercise different Win32 behavior.
 
 Test lanes (every result says which lane produced it):
 | Lane | How | Can show | Cannot show |
@@ -94,10 +95,8 @@ Test lanes (every result says which lane produced it):
 - From macOS: impossible. `dotnet publish -r win-x64 -p:PublishAot=true` fails with
   `error : Cross-OS native compilation is not supported.`. Native AOT for win-x64 needs
   a Windows host with the .NET SDK, the MSVC linker and the Windows SDK libraries.
-- On the VM: the installed toolchain built and ran the Native AOT probes.
-- Fallback used for the VM lane: `scripts/windows/publish-tests.sh` → self-contained **JIT** win-x64 build made on the Mac
-  (PE32+ x86-64 console exe, 206 files, 84 MB, verified 2026-12-05 23:31). Results from it carry `"mode": "jit"` (from
-  `RuntimeFeature.IsDynamicCodeSupported`) and are never presented as Native AOT.
+- Fallback for a Windows host without that toolchain: `scripts/windows/publish-tests.sh` makes a self-contained **JIT** win-x64 build
+  on the Mac. Results from it carry `"mode": "jit"` (from `RuntimeFeature.IsDynamicCodeSupported`) and are never presented as Native AOT.
 
 ### Portable suites that reference Gpx.Platform.Mac
 Gpx.Style.Tests, Gpx.DevTools.Tests, Gpx.Testing.Tests, Gpx.Testing.Validation and Gpx.Wgpu.Tests reference Gpx.Platform.Mac (directly,
@@ -279,8 +278,7 @@ Windows test ids for the next authorized Windows run (JIT and Native AOT; intera
 `window/dragdrop/OLE IDropTarget…` (must run, not skip), `portable/renderer/…`, `portable/keys/…`, `portable/ole/…`, and the whole
 suite with the default renderer over OpenSSH (session 0), which must finish without a wgpu panic.
 
-## 6b. Fixes from the first Windows VM run
-The initial Windows run exposed problems with COM out-parameters and the forced-software tests. The changes below were first checked on macOS.
+## 6b. COM guards, UIA elements, window size, fullscreen and power mode
 
 **COM out-parameters under Native AOT (P1).** The AOT run died with 0xC0000409 in `a11y/regression`. Two things are involved, and they are
 separate:
