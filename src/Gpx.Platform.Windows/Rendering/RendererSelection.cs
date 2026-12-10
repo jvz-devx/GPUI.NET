@@ -1,30 +1,20 @@
-// Renderer choice for a Win32 window, as pure logic: which renderer the window asked for, whether the wgpu factory may be
-// used, and the swap-chain preflight that must pass BEFORE a wgpu surface is created. wgpu-native aborts the process when
-// wgpuSurfaceConfigure fails (a Rust panic in an extern "C" function cannot unwind into .NET), so a failure must be predicted up front
-// and answered with the labelled software fallback instead. No P/Invoke here: the portable tests drive this on every OS.
+// Win32 renderer choice as pure logic (portable tests drive it on every OS). The swap-chain preflight must pass BEFORE a wgpu
+// surface exists: wgpu-native aborts the process when wgpuSurfaceConfigure fails (a Rust panic in an extern "C" function cannot
+// unwind into .NET), so a failure must be predicted up front and answered with the labelled software fallback.
 namespace Gpx.Platform.Windows.Rendering;
 
-/// <summary>Outcome of the swap-chain preflight run before a wgpu surface is created on a window.</summary>
-/// <param name="Ok">True when a GPU swap chain is expected to work here.</param>
-/// <param name="Problem">Why it will not work (null when <paramref name="Ok"/>).</param>
-/// <param name="HResult">The HRESULT the failure maps to (0 when unknown or Ok), e.g. DXGI_ERROR_NOT_CURRENTLY_AVAILABLE.</param>
-/// <param name="Note">Extra evidence (which checks ran, an inconclusive probe result), for diagnostics.</param>
 internal readonly record struct SurfacePreflight(bool Ok, string? Problem, int HResult = 0, string? Note = null)
 {
-    /// <summary>DXGI_ERROR_NOT_CURRENTLY_AVAILABLE: what CreateSwapChain returns without an interactive desktop (Windows evidence: session 0).</summary>
+    // What CreateSwapChain returns without an interactive desktop (session 0).
     public const int DxgiNotCurrentlyAvailable = unchecked((int)0x887A0022);
-    /// <summary>A passed preflight.</summary>
     public static SurfacePreflight Passed(string? note = null) => new(true, null, 0, note);
-    /// <summary>A failed preflight.</summary>
     public static SurfacePreflight Fail(string problem, int hresult = 0, string? note = null) => new(false, problem, hresult, note);
 }
 
-/// <summary>Picks the Win32 renderer. Auto and Wgpu require a supported factory and a successful swap-chain preflight;
-/// a named external factory is responsible for its own HWND presentation. Built-in software fallback records the reason.</summary>
+// Auto and Wgpu need a supported factory and a passing preflight; a named external factory owns its HWND presentation.
 internal static class RendererSelection
 {
-    /// <summary>The environment variable that forces a preflight failure (tests and evidence runs): "1" means
-    /// DXGI_ERROR_NOT_CURRENTLY_AVAILABLE; "0x887A0022" (any hex HRESULT) names the code. Empty or "0" means no forced failure.</summary>
+    // "1" = DXGI_ERROR_NOT_CURRENTLY_AVAILABLE, "0x887A0022" (any hex HRESULT) names the code; empty or "0" = no forced failure.
     public const string ForceFailureVariable = "GPX_WINDOWS_FORCE_SURFACE_FAILURE";
 
     public static DesktopRendererRequest Choice(string? environmentOverride, RendererPreference preference) =>
@@ -34,8 +24,7 @@ internal static class RendererSelection
         Func<IRendererFactoryBackend, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
         Select(request, factory, preflight).Create(create, createFallback, out reason);
 
-    /// <summary>Creates the requested external renderer, or returns null with the built-in fallback reason. For Auto and Wgpu,
-    /// <paramref name="preflight"/> must pass before creation and startup errors become fallback reasons.</summary>
+    // Null = built-in fallback with the reason. For Auto and Wgpu the preflight must pass and startup errors become fallback reasons.
     public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
         Func<IRendererFactoryBackend, IRenderer> create, out string? reason) =>
         Select(request, factory, preflight).TryCreate(create, out reason, out _);
@@ -49,8 +38,7 @@ internal static class RendererSelection
             + (result.HResult != 0 ? $" (HRESULT 0x{result.HResult:X8})" : "")
             + "; wgpu was not started because a failing wgpuSurfaceConfigure aborts the process";
 
-    /// <summary>Parses <see cref="ForceFailureVariable"/>: null when unset, empty or "0"; "1"/"true" map to
-    /// <see cref="SurfacePreflight.DxgiNotCurrentlyAvailable"/>; "0x…" or decimal give that HRESULT; anything else maps to the DXGI code.</summary>
+    // Unset, empty or "0": null; "1"/"true": the DXGI code; hex or decimal: that HRESULT; anything else: the DXGI code.
     public static int? ParseForcedFailure(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
@@ -64,13 +52,11 @@ internal static class RendererSelection
         return SurfacePreflight.DxgiNotCurrentlyAvailable;
     }
 
-    /// <summary>The preflight decision from environment facts (pure): a forced failure wins; a window station that is not visible
-    /// (session 0, OpenSSH, services) fails with DXGI_ERROR_NOT_CURRENTLY_AVAILABLE, as on the Windows VM; otherwise
-    /// <paramref name="probe"/> (the DXGI swap-chain probe, or null when it was skipped) decides, and an inconclusive probe passes.</summary>
+    // A forced failure wins; an invisible window station (session 0, OpenSSH, services) fails; otherwise the probe decides
+    // (null = skipped) and an inconclusive probe passes.
     public static SurfacePreflight Decide(int? forcedFailure, bool windowStationVisible, uint sessionId, DxgiProbeResult? probe)
     {
-        if (forcedFailure is { } hr)
-            return SurfacePreflight.Fail($"forced by {ForceFailureVariable}", hr);
+        if (forcedFailure is { } hr) return SurfacePreflight.Fail($"forced by {ForceFailureVariable}", hr);
         if (!windowStationVisible)
             return SurfacePreflight.Fail($"no interactive desktop: this process's window station is not visible (session {sessionId}, e.g. "
                 + "OpenSSH or a service), where DXGI cannot create swap chains", SurfacePreflight.DxgiNotCurrentlyAvailable);
@@ -83,26 +69,14 @@ internal static class RendererSelection
         };
     }
 
-    /// <summary>True for the HRESULTs that mean "no swap chain is possible in this session" (fall back) rather than "the probe itself
-    /// could not run" (inconclusive): DXGI_ERROR_NOT_CURRENTLY_AVAILABLE.</summary>
+    // "No swap chain is possible in this session" (fall back), not "the probe itself could not run" (inconclusive).
     public static bool IsSwapChainUnavailable(int hresult) => hresult == SurfacePreflight.DxgiNotCurrentlyAvailable;
 }
 
-/// <summary>What the DXGI swap-chain probe found.</summary>
-internal enum DxgiProbeOutcome
-{
-    /// <summary>A D3D11 device and a flip-model swap chain were created (and released).</summary>
-    SwapChainCreated,
-    /// <summary>Swap-chain creation failed with an HRESULT that means no swap chain is possible here.</summary>
-    SwapChainUnavailable,
-    /// <summary>The probe could not decide (d3d11 missing, no hardware device, unexpected HRESULT).</summary>
-    Inconclusive,
-}
+internal enum DxgiProbeOutcome { SwapChainCreated, SwapChainUnavailable, Inconclusive }
 
-/// <summary>Result of the DXGI swap-chain probe.</summary>
 internal readonly record struct DxgiProbeResult(DxgiProbeOutcome Outcome, int HResult, string Detail)
 {
-    /// <summary>Classifies the HRESULT of D3D11CreateDeviceAndSwapChain.</summary>
     public static DxgiProbeResult FromHResult(int hr) =>
         hr >= 0 ? new(DxgiProbeOutcome.SwapChainCreated, hr, "S_OK")
         : RendererSelection.IsSwapChainUnavailable(hr) ? new(DxgiProbeOutcome.SwapChainUnavailable, hr, $"0x{hr:X8}")

@@ -4,31 +4,26 @@ using Gpx;
 
 namespace KitGalleryExample;
 
-/// <summary>Window input, frame readback and optional native accessibility for the gallery checks.</summary>
 interface IKitDriver
 {
-    /// <summary>Short id of the driver for evidence.</summary>
     string Name { get; }
-    /// <summary>One sentence for the evidence: how input is injected and what that does and does not prove.</summary>
+    // One sentence for the evidence: how input is injected and what that does and does not prove.
     string Injection { get; }
-    /// <summary>Left click at a window-logical point (move, press, release).</summary>
     void Click(Point logical);
-    /// <summary>Space-separated keystrokes in keymap form ("tab", "shift-down", "secondary-k"); "secondary" is control here.</summary>
+    // Keymap form ("tab", "shift-down", "secondary-k"); "secondary" is control here.
     void Keys(string keystrokes);
-    /// <summary>Types text as character input (ASCII only in this self-test).</summary>
+    // ASCII only in this self-test.
     void Text(string text);
-    /// <summary>True when the app's clipboard is private to this run (GPX_PASTEBOARD_NAME honoured by the backend), so a copy
-    /// step cannot touch the user's clipboard. The copy step is skipped (and listed as not checked) otherwise.</summary>
+    // True when the clipboard is private to this run (GPX_PASTEBOARD_NAME); otherwise the copy step is skipped (not checked).
     bool PrivateClipboard { get; }
-    /// <summary>Walks the window's native accessibility export with an in-process client, or returns null when this driver has
-    /// none (the Gpx-level tree is still checked).</summary>
+    // Null when this driver has no native accessibility client (the Gpx-level tree is still checked).
     Task<NativeA11ySnapshot?> NativeAccessibility(TimeSpan timeout);
 }
 
-/// <summary>What a native accessibility client saw: one "ControlType:Name" string per element.</summary>
+// One "ControlType:Name" string per element.
 sealed record NativeA11ySnapshot(string Client, IReadOnlyList<string> Items, string? Error, string Json);
 
-/// <summary>Keystroke text as the drivers read it: uses the same host mapping as KeyBinding.</summary>
+// Same host mapping as KeyBinding.
 static class KitKeys
 {
     public static IEnumerable<Keystroke> Parse(string keystrokes) =>

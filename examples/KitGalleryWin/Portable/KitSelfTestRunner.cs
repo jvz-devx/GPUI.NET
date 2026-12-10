@@ -1,6 +1,5 @@
-// KitGallery self-test on Windows, Linux and headless: evidence + exit codes. Platform-neutral counterpart of
-// examples/Shared/SelfTestRunner.cs (that one is macOS-only: AppKit injection, MacPlatform counters). Shared by KitGalleryWin,
-// KitGalleryLinux and the headless host (linked).
+// KitGallery self-test evidence and exit codes on Windows, Linux and headless (linked into each host); the platform-neutral
+// counterpart of the macOS-only examples/Shared/SelfTestRunner.cs.
 // Exit codes: 0 every check passed; 1 a check failed or the soft deadline hit; 3 fatal error (platform or window could not start);
 // 4 hard watchdog (the UI thread stopped responding: partial evidence written, process exited).
 using System.Diagnostics;
@@ -15,10 +14,7 @@ sealed class KitSelfTestRunner
 {
     public sealed record Step(string Name, bool Ok, string Detail, double AtMs);
     public sealed record PixelProbe(string Name, int X, int Y, uint ExpectRgb, int Tolerance)
-    {
-        public Rgba Actual { get; set; }
-        public bool Ok { get; set; }
-    }
+    { public Rgba Actual { get; set; } public bool Ok { get; set; } }
     sealed record CaptureRecord(string Name, string File, int Width, int Height, int DistinctColors, IReadOnlyList<PixelProbe> Probes);
 
     readonly object _gate = new();
@@ -30,20 +26,18 @@ sealed class KitSelfTestRunner
     readonly List<CaptureRecord> _captures = [];
     readonly List<(string Key, string Value)> _facts = [];
     string _driver = "", _injection = "";
-    string? _fatal;
-    bool _finished;
+    string? _fatal; bool _finished;
 
     public string OutDir { get; }
     public TimeSpan Timeout { get; }
     public int ExitCode { get; private set; } = 1;
     bool AllOk => _steps.Count > 0 && _steps.TrueForAll(s => s.Ok) && _fatal is null;
 
-    public static bool Requested(string[] args) =>
-        Environment.GetEnvironmentVariable("GPX_SELFTEST") == "1" || args.Contains("--self-test");
+    public static bool Requested(string[] args) => Environment.GetEnvironmentVariable("GPX_SELFTEST") == "1" || args.Contains("--self-test");
     public static bool NoActivate => Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1";
 
-    /// <summary>--out DIR (or GPX_SELFTEST_OUT; default artifacts/selftest/&lt;app&gt;), --timeout SECONDS (default 90, 20..600).
-    /// Starts a hard watchdog thread right away: Timeout + 20 s after start it writes what it has and exits with 4.</summary>
+    // --out DIR (or GPX_SELFTEST_OUT; default artifacts/selftest/<app>), --timeout SECONDS (default 90, 20..600). A hard watchdog
+    // starts right away: Timeout + 20 s after start it writes what it has and exits with 4.
     public KitSelfTestRunner(string app, string platform, string[] args)
     {
         _app = app; _platform = platform;
@@ -61,13 +55,12 @@ sealed class KitSelfTestRunner
         Fact("process", $"pid {Environment.ProcessId}, {(RuntimeFeature() ? "Native AOT" : "JIT")}, .NET {Environment.Version}");
         foreach (var k in new[] { "GPX_RENDERER", "GPX_NO_ACTIVATE", "GPX_LINUX_IME", "GPX_X11_SCALE_FACTOR", "DISPLAY", "WAYLAND_DISPLAY" })
             if (Environment.GetEnvironmentVariable(k) is { } v) Fact("env_" + k, v);
-        var hard = new Thread(() =>
+        new Thread(() =>
         {
             Thread.Sleep(Timeout + TimeSpan.FromSeconds(20));
             lock (_gate) { if (_finished) return; _fatal ??= $"hard watchdog: the self-test did not finish within {(Timeout + TimeSpan.FromSeconds(20)).TotalSeconds:F0} s"; _finished = true; ExitCode = 4; }
             TryWrite(); Console.Error.WriteLine("[selftest] " + _fatal); Environment.Exit(4);
-        }) { IsBackground = true, Name = "kitgallery-selftest-watchdog" };
-        hard.Start();
+        }) { IsBackground = true, Name = "kitgallery-selftest-watchdog" }.Start();
     }
 
     static bool RuntimeFeature() => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
@@ -82,15 +75,14 @@ sealed class KitSelfTestRunner
         return ok;
     }
 
-    /// <summary>A step this platform or run cannot check (no private clipboard, no native accessibility client). Listed under
-    /// "not_checked"; it is neither a pass nor a failure.</summary>
+    // Listed under "not_checked"; neither a pass nor a failure.
     public void NotChecked(string name, string reason)
     {
         lock (_gate) _notChecked.Add((name, reason));
         Console.Error.WriteLine($"[selftest] NOT CHECKED {name}: {reason}");
     }
 
-    /// <summary>Fatal error before or outside the steps: evidence is written with exit code 3.</summary>
+    // Evidence is written with exit code 3.
     public void Fatal(string where, Exception? e)
     {
         lock (_gate) { if (_finished) return; _fatal = $"{where}: {e?.GetType().Name}: {e?.Message}"; }
@@ -99,13 +91,13 @@ sealed class KitSelfTestRunner
         TryWrite();
     }
 
-    /// <summary>Runs body on the UI thread (continuations resume there). A real-time soft deadline (Timeout) records a failed
-    /// "timeout" step and quits; the hard watchdog (Timeout + 20 s) covers a blocked UI thread.</summary>
+    // Runs body on the UI thread. A soft deadline (Timeout) records a failed "timeout" step and quits; the hard watchdog covers
+    // a blocked UI thread.
     public void Start(App cx, Func<App, Task> body)
     {
         // Called on the UI thread inside Application.Run, whose SynchronizationContext posts to the main thread.
         var main = SynchronizationContext.Current ?? throw new InvalidOperationException("Start must run on the UI thread");
-        var soft = new Thread(() =>
+        new Thread(() =>
         {
             Thread.Sleep(Timeout);
             main.Post(_ =>
@@ -114,8 +106,7 @@ sealed class KitSelfTestRunner
                 Check("timeout", false, $"self-test did not finish within {Timeout.TotalSeconds:F0} s");
                 Finish(cx);
             }, null);
-        }) { IsBackground = true, Name = "kitgallery-selftest-deadline" };
-        soft.Start();
+        }) { IsBackground = true, Name = "kitgallery-selftest-deadline" }.Start();
         cx.Spawn(async app =>
         {
             try { await body(app); }
@@ -124,7 +115,7 @@ sealed class KitSelfTestRunner
         });
     }
 
-    /// <summary>Waits until the window has drawn n more frames (or ~1 s per frame passes: an unfocused window may not tick).</summary>
+    // Or ~1 s per frame passes: an unfocused window may not tick.
     public static async Task Frames(Window window, int n = 1)
     {
         for (int i = 0; i < n; i++)
@@ -135,7 +126,7 @@ sealed class KitSelfTestRunner
         }
     }
 
-    /// <summary>Reads back the last presented frame (Window.CaptureFrame), writes a PNG and evaluates pixel probes (device px).</summary>
+    // Writes a PNG and evaluates pixel probes (device px).
     public void Capture(string name, Window window, params PixelProbe[] probes)
     {
         var img = window.CaptureFrame();
@@ -167,21 +158,13 @@ sealed class KitSelfTestRunner
         var set = new HashSet<uint>();
         int step = Math.Max(1, img.Width * img.Height / 20000);
         for (int i = 0; i < img.Width * img.Height && set.Count < 4096; i += step)
-        {
-            int o = i * 4;
-            set.Add((uint)(img.Pixels[o] << 16 | img.Pixels[o + 1] << 8 | img.Pixels[o + 2]));
-        }
+            set.Add((uint)(img.Pixels[i * 4] << 16 | img.Pixels[i * 4 + 1] << 8 | img.Pixels[i * 4 + 2]));
         return set.Count;
     }
 
     void Finish(App cx)
     {
-        lock (_gate)
-        {
-            if (_finished) return;
-            _finished = true;
-            ExitCode = AllOk ? 0 : 1;
-        }
+        lock (_gate) { if (_finished) return; _finished = true; ExitCode = AllOk ? 0 : 1; }
         TryWrite();
         int pass, total; lock (_gate) { pass = _steps.Count(s => s.Ok); total = _steps.Count; }
         string nc = _notChecked.Count == 0 ? "" : $", {_notChecked.Count} not checked ({string.Join(", ", _notChecked.Select(n => n.Name))})";
@@ -202,12 +185,8 @@ sealed class KitSelfTestRunner
         {
             using var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true });
             w.WriteStartObject();
-            w.WriteString("app", _app);
-            w.WriteBoolean("ok", AllOk && ExitCode == 0);
-            w.WriteNumber("exit_code", ExitCode);
-            w.WriteString("platform", _platform);
-            w.WriteString("driver", _driver);
-            w.WriteString("injection", _injection);
+            w.WriteString("app", _app); w.WriteBoolean("ok", AllOk && ExitCode == 0); w.WriteNumber("exit_code", ExitCode);
+            w.WriteString("platform", _platform); w.WriteString("driver", _driver); w.WriteString("injection", _injection);
             w.WriteString("pasteboard", Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") ?? "(none)");
             w.WriteString("startedUtc", _startedUtc.ToString("O"));
             w.WriteNumber("elapsedMs", Math.Round(_clock.Elapsed.TotalMilliseconds, 1));
@@ -215,8 +194,7 @@ sealed class KitSelfTestRunner
             w.WriteStartObject("facts");
             foreach (var (k, v) in _facts) w.WriteString(k, v);
             w.WriteEndObject();
-            w.WriteNumber("passed", _steps.Count(s => s.Ok));
-            w.WriteNumber("failed", _steps.Count(s => !s.Ok));
+            w.WriteNumber("passed", _steps.Count(s => s.Ok)); w.WriteNumber("failed", _steps.Count(s => !s.Ok));
             w.WriteStartArray("steps");
             foreach (var s in _steps)
             {

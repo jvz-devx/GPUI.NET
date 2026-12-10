@@ -1,13 +1,12 @@
-// A minimal IDWriteTextRenderer COM object built by hand (vtable of [UnmanagedCallersOnly] functions in native memory), so
-// IDWriteTextLayout.Draw hands us its shaped, fallback-resolved, bidi-ordered glyph runs. No ComWrappers, no reflection:
-// AOT-safe. The object is a process-wide singleton with a static lifetime (AddRef/Release are no-ops by design).
+// Hand-built IDWriteTextRenderer (vtable of [UnmanagedCallersOnly] functions in native memory; no ComWrappers, AOT-safe) through
+// which IDWriteTextLayout.Draw hands us its glyph runs. A process-wide singleton: AddRef/Release are no-ops by design.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows.Text;
 
-/// <summary>Receives glyph runs from IDWriteTextLayout.Draw (the drawing context is a GCHandle to this object).</summary>
+// The drawing context of IDWriteTextLayout.Draw is a GCHandle to the sink.
 internal interface IGlyphRunSink
 {
     unsafe void OnGlyphRun(float baselineX, float baselineY, DWRITE_GLYPH_RUN* run, DWRITE_GLYPH_RUN_DESCRIPTION* desc);
@@ -20,7 +19,6 @@ internal static unsafe class TextRendererShim
     static Unk* s_instance;
     static readonly object s_lock = new();
 
-    /// <summary>The singleton IDWriteTextRenderer*.</summary>
     public static Unk* Instance
     {
         get
@@ -41,8 +39,7 @@ internal static unsafe class TextRendererShim
                 vtbl[Vt.IDWriteTextRenderer.DrawInlineObject] = (delegate* unmanaged<Unk*, void*, float, float, Unk*, int, int, Unk*, int>)&DrawInlineObject;
                 var obj = (Unk*)NativeMemory.AllocZeroed((nuint)sizeof(Unk));
                 obj->Vtbl = (nint)vtbl;
-                s_instance = obj;
-                return obj;
+                return s_instance = obj;
             }
         }
     }
@@ -55,8 +52,7 @@ internal static unsafe class TextRendererShim
         if (ppv == null) return E_POINTER;
         if (iid == null) { *ppv = null; return E_POINTER; }
         if (*iid == Iid.IID_IUnknown || *iid == Iid.IID_IDWritePixelSnapping || *iid == Iid.IID_IDWriteTextRenderer) { *ppv = self; return 0; }
-        *ppv = null;
-        return E_NOINTERFACE;
+        *ppv = null; return E_NOINTERFACE;
     }
 
     [UnmanagedCallersOnly] static uint AddRef(Unk* self) => 1;
@@ -64,21 +60,15 @@ internal static unsafe class TextRendererShim
 
     [UnmanagedCallersOnly]
     static int IsPixelSnappingDisabled(Unk* self, void* ctx, int* disabled) { if (disabled == null) return E_POINTER; *disabled = 1; return 0; }
-
     [UnmanagedCallersOnly]
     static int GetCurrentTransform(Unk* self, void* ctx, DWRITE_MATRIX* m) { if (m == null) return E_POINTER; *m = new DWRITE_MATRIX { m11 = 1, m22 = 1 }; return 0; }
-
     [UnmanagedCallersOnly]
     static int GetPixelsPerDip(Unk* self, void* ctx, float* ppd) { if (ppd == null) return E_POINTER; *ppd = 1; return 0; }
 
     [UnmanagedCallersOnly]
     static int DrawGlyphRun(Unk* self, void* ctx, float x, float y, uint measuringMode, DWRITE_GLYPH_RUN* run, DWRITE_GLYPH_RUN_DESCRIPTION* desc, Unk* effect)
     {
-        try
-        {
-            if (GCHandle.FromIntPtr((nint)ctx).Target is IGlyphRunSink sink) sink.OnGlyphRun(x, y, run, desc);
-            return 0;
-        }
+        try { if (GCHandle.FromIntPtr((nint)ctx).Target is IGlyphRunSink sink) sink.OnGlyphRun(x, y, run, desc); return 0; }
         catch { return E_FAIL; } // the sink records the exception; never let it cross into DirectWrite
     }
 

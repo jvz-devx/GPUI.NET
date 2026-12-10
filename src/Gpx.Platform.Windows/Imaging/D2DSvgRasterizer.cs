@@ -1,11 +1,7 @@
-// IPlatformBackend.RasterizeSvg on Windows: Direct2D's SVG renderer (ID2D1DeviceContext5::CreateSvgDocument / DrawSvgDocument, Windows 10
-// 1703+), drawn into a software WIC-bitmap render target and read back as straight-alpha RGBA. GPUI rasterizes with resvg on every
-// platform; the native renderer is used here the way the Mac backend uses NSImage. Direct2D supports the static SVG 1.1 subset
-// (shapes, paths, gradients, clipping, opacity, CSS style attributes); text, filters, masks and scripting are not drawn.
-//
-// Sizing matches the Mac backend (NSImage drawInRect, stretched): the root <svg> element gets width/height equal to the viewport,
-// preserveAspectRatio="none", and a viewBox taken from its original width/height when it had none, so the drawing fills the
-// requested box on both axes. Own implementation.
+// IPlatformBackend.RasterizeSvg: Direct2D's SVG renderer (ID2D1DeviceContext5, Windows 10 1703+) into a software WIC-bitmap target,
+// read back as straight-alpha RGBA. Static SVG 1.1 subset only: text, filters, masks and scripting are not drawn. Sizing matches
+// the Mac backend (stretched): the root gets width/height = viewport, preserveAspectRatio="none", and a viewBox from its original
+// width/height when it had none. Own implementation.
 using System.Globalization;
 using System.Runtime.Versioning;
 using System.Text;
@@ -18,8 +14,7 @@ namespace Gpx.Platform.Windows.Imaging;
 [SupportedOSPlatform("windows")]
 internal static unsafe class D2DSvgRasterizer
 {
-    /// <summary>Rasterizes <paramref name="svg"/> stretched to <paramref name="size"/> pixels; null when the XML is not an SVG
-    /// document, Direct2D cannot parse it, or this Windows has no ID2D1DeviceContext5. Any thread.</summary>
+    // Null when the XML is not an SVG document, Direct2D cannot parse it, or there is no ID2D1DeviceContext5. Any thread.
     public static RgbaImage? Rasterize(ReadOnlySpan<byte> svg, IntSize size)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
@@ -27,12 +22,9 @@ internal static unsafe class D2DSvgRasterizer
         return Render(svg, size, size.Width, size.Height, identity);
     }
 
-    /// <summary>
-    /// Rasterizes through <paramref name="unitToOutput"/>, which maps the unit box (the box the two-argument overload fills) to pixels
-    /// of the size-sized output: X = M11 u + M12 v + Dx, Y = M21 u + M22 v + Dy. The document is laid out in a viewport as large as
-    /// the unit axes become in pixels and drawn with the remaining transform as Direct2D's world transform, so rotated and scaled
-    /// edges are antialiased at output resolution. A degenerate (non-invertible) transform yields a transparent image.
-    /// </summary>
+    // unitToOutput maps the unit box to output pixels. The document is laid out in a viewport as large as the unit axes become in
+    // pixels and drawn with the remaining transform as world transform, so edges are antialiased at output resolution.
+    // A non-invertible transform yields a transparent image.
     public static RgbaImage? Rasterize(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         var m = unitToOutput;
@@ -45,15 +37,14 @@ internal static unsafe class D2DSvgRasterizer
         return Render(svg, size, sx, sy, d2d);
     }
 
-    /// <summary>The document with its root sized to the viewport and stretched (see the file comment), as UTF-8; null when it is
-    /// not well-formed XML with an svg root. DTDs are ignored and never fetched.</summary>
+    // Null when not well-formed XML with an svg root. DTDs are ignored and never fetched.
     internal static byte[]? Parse(ReadOnlySpan<byte> svg, float viewportWidth, float viewportHeight)
     {
         XDocument doc;
         try
         {
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, IgnoreComments = true };
-            using var reader = XmlReader.Create(new MemoryStream(svg.ToArray(), writable: false), settings);
+            using var reader = XmlReader.Create(new MemoryStream(svg.ToArray(), writable: false),
+                new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, IgnoreComments = true });
             doc = XDocument.Load(reader);
         }
         catch (XmlException) { return null; }
@@ -67,7 +58,7 @@ internal static unsafe class D2DSvgRasterizer
         return Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting));
     }
 
-    /// <summary>An absolute SVG length in user units (unitless or px); null for percentages, other units or junk.</summary>
+    // Unitless or px; null for percentages, other units or junk.
     static float? Length(string? s)
     {
         if (s is null) return null;
@@ -95,11 +86,10 @@ internal static unsafe class D2DSvgRasterizer
             if (Wic.CreateBitmap(wic, (uint)size.Width, (uint)size.Height, &pbgra, &bitmap) < 0) return null;
             var iid = Iid.IID_ID2D1Factory1;
             if (D2D.D2D1CreateFactory(D2D.D2D1_FACTORY_TYPE_SINGLE_THREADED, &iid, null, (void**)&factory) < 0) return null;
-            var props = new D2D1_RENDER_TARGET_PROPERTIES
+            var props = new D2D1_RENDER_TARGET_PROPERTIES // dpi 96: 1 DIP = 1 pixel
             {
-                type = D2D.D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                type = D2D.D2D1_RENDER_TARGET_TYPE_SOFTWARE, dpiX = 96, dpiY = 96,
                 pixelFormat = new D2D1_PIXEL_FORMAT { format = D2D.DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode = D2D.D2D1_ALPHA_MODE_PREMULTIPLIED },
-                dpiX = 96, dpiY = 96, // 1 DIP = 1 pixel
             };
             if (D2D.CreateWicBitmapRenderTarget(factory, bitmap, &props, &target) < 0) return null;
             if (Com.QueryInterface(target, Iid.IID_ID2D1DeviceContext5, (void**)&context) < 0) return null; // before Windows 10 1703
@@ -110,10 +100,8 @@ internal static unsafe class D2DSvgRasterizer
                 if (D2D.CreateSvgDocument(context, stream, new D2D_SIZE_F { width = vw, height = vh }, &document) < 0) return null;
             }
             float* clear = stackalloc float[4];
-            D2D.BeginDraw(target);
-            D2D.Clear(target, clear);
-            D2D.SetTransform(target, transform);
-            D2D.DrawSvgDocument(context, document);
+            D2D.BeginDraw(target); D2D.Clear(target, clear);
+            D2D.SetTransform(target, transform); D2D.DrawSvgDocument(context, document);
             if (D2D.EndDraw(target) < 0) return null;
             var px = new byte[checked(size.Width * size.Height * 4)];
             fixed (byte* b = px) if (Wic.CopyPixels(bitmap, (uint)size.Width * 4, (uint)px.Length, b) < 0) return null;
@@ -127,7 +115,7 @@ internal static unsafe class D2DSvgRasterizer
         }
     }
 
-    /// <summary>Premultiplied BGRA to straight RGBA, in place.</summary>
+    // Premultiplied BGRA to straight RGBA, in place.
     internal static void Unpremultiply(byte[] px)
     {
         for (int i = 0; i < px.Length; i += 4)

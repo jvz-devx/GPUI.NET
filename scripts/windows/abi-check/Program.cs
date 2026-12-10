@@ -1,9 +1,7 @@
 // abi-check: verifies Gpx.Platform.Windows interop against Windows.Win32.winmd (x64 layout rules).
 // Usage: AbiCheck <winmd> <Interop source dir> <Gpx.Platform.Windows.dll> <out.json>
-// Checks: (1) every "const int Method = slot" in Vtbl.cs equals the method's vtable slot (IUnknown = 0..2, bases first);
-// (2) every IID_<Interface> GUID equals the interface's [Guid]; (4) LibraryImport parameter counts; (5) UiaIds constants;
-// (3) every struct in the Interop namespace whose name is a
-// Win32 struct has the same size as the metadata struct computed with x64 alignment. Exit 1 on any mismatch.
+// Checks: (1) Vtbl.cs slots (IUnknown = 0..2, bases first); (2) IID/GUID/CLSID values and call signatures; (3) sizes of Interop
+// structs named like a Win32 struct (x64 alignment); (4) LibraryImport parameter counts; (5) UiaIds constants. Exit 1 on mismatch.
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -21,11 +19,8 @@ var md = pe.GetMetadataReader();
 // Index type definitions by simple name (first wins; Win32 names are unique enough for the types we use).
 var byName = new Dictionary<string, TypeDefinitionHandle>();
 foreach (var h in md.TypeDefinitions)
-{
-    var td = md.GetTypeDefinition(h);
-    var n = md.GetString(td.Name);
-    if (td.GetDeclaringType().IsNil) byName.TryAdd(n, h);
-}
+    if (md.GetTypeDefinition(h) is var td && td.GetDeclaringType().IsNil) byName.TryAdd(md.GetString(td.Name), h);
+var apiTypes = md.TypeDefinitions.Select(h => md.GetTypeDefinition(h)).Where(td => md.GetString(td.Name) == "Apis").ToList();
 
 var results = new List<string>();
 int fail = 0, pass = 0;
@@ -103,20 +98,8 @@ foreach (var f in Directory.GetFiles(srcDir, "*.cs"))
         if (g is null) { Report("clsid", cls, false, "neither coclass nor CLSID constant in metadata"); continue; }
         Report("clsid", cls, g == guid, $"source={guid} metadata={g} ({Path.GetFileName(f)})");
     }
-Guid? GuidConst(string field)
-{
-    foreach (var th in md.TypeDefinitions)
-    {
-        var td = md.GetTypeDefinition(th);
-        if (md.GetString(td.Name) != "Apis") continue;
-        foreach (var fh in td.GetFields())
-        {
-            var fd = md.GetFieldDefinition(fh);
-            if (md.GetString(fd.Name) == field) return GuidFromAttributes(fd.GetCustomAttributes());
-        }
-    }
-    return null;
-}
+Guid? GuidConst(string field) => apiTypes.SelectMany(td => td.GetFields()).Select(fh => md.GetFieldDefinition(fh))
+    .Where(fd => md.GetString(fd.Name) == field).Select(fd => GuidFromAttributes(fd.GetCustomAttributes())).FirstOrDefault();
 Guid? GuidOf(TypeDefinitionHandle h) => GuidFromAttributes(md.GetTypeDefinition(h).GetCustomAttributes());
 Guid? GuidFromAttributes(CustomAttributeHandleCollection attrs)
 {
@@ -127,7 +110,7 @@ Guid? GuidFromAttributes(CustomAttributeHandleCollection attrs)
             ? md.GetString(md.GetTypeReference((TypeReferenceHandle)md.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent).Name) : "";
         if (an != "GuidAttribute") continue;
         var br = md.GetBlobReader(a.Value);
-        br.ReadUInt16();
+        br.ReadUInt16(); // prolog
         uint d1 = br.ReadUInt32(); ushort d2 = br.ReadUInt16(), d3 = br.ReadUInt16();
         var rest = br.ReadBytes(8);
         return new Guid(d1, d2, d3, rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[6], rest[7]);
@@ -137,46 +120,40 @@ Guid? GuidFromAttributes(CustomAttributeHandleCollection attrs)
 
 // (2b) call signatures: every "(delegate* unmanaged[Stdcall]<...>)V(p)[Vt.I.M]" in the Interop sources must have
 // metadata's parameter count (+1 for this) and a matching return kind (HRESULT -> int, void -> void).
-var sigProv = new Layout(md, byName);
 foreach (var f in Directory.GetFiles(srcDir, "*.cs"))
-{
-    var text = File.ReadAllText(f);
-    foreach (Match m in Regex.Matches(text, @"delegate\* unmanaged\[Stdcall\]<([^>]*)>\)V\(\w+\)\[Vt\.(\w+)\.(\w+)\]"))
+    foreach (Match m in Regex.Matches(File.ReadAllText(f), @"delegate\* unmanaged\[Stdcall\]<([^>]*)>\)V\(\w+\)\[Vt\.(\w+)\.(\w+)\]"))
     {
         var parts = m.Groups[1].Value.Split(',').Select(s => s.Trim()).ToArray();
         var iface = m.Groups[2].Value; var method = m.Groups[3].Value;
         if (!byName.TryGetValue(iface, out var ih)) { Report("signature", $"{iface}.{method}", false, "interface not in metadata"); continue; }
-        MethodDefinition? found = null;
-        for (TypeDefinitionHandle? cur = ih; cur is not null && found is null; cur = BaseInterface(cur.Value))
-            foreach (var mh in md.GetTypeDefinition(cur.Value).GetMethods())
-            { var mdef = md.GetMethodDefinition(mh); if (md.GetString(mdef.Name) == method) { found = mdef; break; } }
-        if (found is null) { Report("signature", $"{iface}.{method}", false, "method not found"); continue; }
-        var sig = found.Value.DecodeSignature(new RetKind(), null);
-        int expected = sig.ParameterTypes.Length + 1;
-        int actual = parts.Length - 1;
+        if (FindMethod(ih, method) is not { } found) { Report("signature", $"{iface}.{method}", false, "method not found"); continue; }
+        var sig = found.DecodeSignature(new RetKind(), null);
+        int expected = sig.ParameterTypes.Length + 1, actual = parts.Length - 1;
         string ret = parts[^1];
         bool retOk = sig.ReturnType switch { "HRESULT" => ret == "int", "void" => ret == "void", "BOOL" => ret == "int", "uint" => ret == "uint", "int" => ret == "int", "ptr" => ret.EndsWith("*") || ret == "nint", "nuint" => ret == "nuint", var t when IsEnum(t) => ret is "int" or "uint", _ => false };
         Report("signature", $"{iface}.{method}", expected == actual && retOk, $"params source={actual} metadata={expected} ret source={ret} metadata={sig.ReturnType} ({Path.GetFileName(f)})");
     }
-}
 
 // (2c) our own COM vtables (TextRendererShim): "vtbl[Vt.I.M] = (delegate* unmanaged<self, ..., ret>)&F" must match too.
 foreach (var f in Directory.GetFiles(Path.Combine(srcDir, ".."), "*.cs", SearchOption.AllDirectories))
-{
     foreach (Match m in Regex.Matches(File.ReadAllText(f), @"vtbl\[Vt\.(\w+)\.(\w+)\] = \(delegate\* unmanaged<([^>]*)>\)"))
     {
         var iface = m.Groups[1].Value; var method = m.Groups[2].Value;
         var parts = m.Groups[3].Value.Split(',').Select(s => s.Trim()).ToArray();
         if (!byName.TryGetValue(iface, out var ih)) { Report("callback", $"{iface}.{method}", false, "interface not in metadata"); continue; }
-        MethodDefinition? found = null;
-        for (TypeDefinitionHandle? cur = ih; cur is not null && found is null; cur = BaseInterface(cur.Value))
-            foreach (var mh in md.GetTypeDefinition(cur.Value).GetMethods())
-            { var mdef = md.GetMethodDefinition(mh); if (md.GetString(mdef.Name) == method) { found = mdef; break; } }
-        if (found is null) { Report("callback", $"{iface}.{method}", false, "method not found"); continue; }
-        var sig = found.Value.DecodeSignature(new RetKind(), null);
+        if (FindMethod(ih, method) is not { } found) { Report("callback", $"{iface}.{method}", false, "method not found"); continue; }
+        var sig = found.DecodeSignature(new RetKind(), null);
         int expected = sig.ParameterTypes.Length + 1, actual = parts.Length - 1;
         Report("callback", $"{iface}.{method}", expected == actual, $"params source={actual} metadata={expected} ({Path.GetFileName(f)})");
     }
+
+// The method in the interface or its nearest base that declares it.
+MethodDefinition? FindMethod(TypeDefinitionHandle ih, string method)
+{
+    for (TypeDefinitionHandle? cur = ih; cur is not null; cur = BaseInterface(cur.Value))
+        foreach (var mh in md.GetTypeDefinition(cur.Value).GetMethods())
+            if (md.GetMethodDefinition(mh) is var mdef && md.GetString(mdef.Name) == method) return mdef;
+    return null;
 }
 
 bool IsEnum(string n) => byName.TryGetValue(n, out var h) && md.GetTypeDefinition(h).BaseType.Kind == HandleKind.TypeReference
@@ -199,16 +176,11 @@ foreach (var t in asm.GetTypes().Where(t => t.IsValueType && !t.IsEnum && t.Name
 // (4) P/Invokes: every [LibraryImport("dll", EntryPoint = "X")] ... static partial <ret> Name(<params>); in the platform sources
 // must name a function the metadata knows, with the same parameter count.
 var apis = new Dictionary<string, MethodDefinition>();
-foreach (var h in md.TypeDefinitions)
-{
-    var td = md.GetTypeDefinition(h);
-    if (md.GetString(td.Name) != "Apis") continue;
-    foreach (var mh in td.GetMethods()) { var mdef = md.GetMethodDefinition(mh); apis.TryAdd(md.GetString(mdef.Name), mdef); }
-}
+foreach (var mdef in apiTypes.SelectMany(td => td.GetMethods()).Select(mh => md.GetMethodDefinition(mh)))
+    apis.TryAdd(md.GetString(mdef.Name), mdef);
 foreach (var f in Directory.GetFiles(Path.Combine(srcDir, ".."), "*.cs", SearchOption.AllDirectories))
-{
-    var text = File.ReadAllText(f);
-    foreach (Match m in Regex.Matches(text, @"\[LibraryImport\(""([\w.]+)""([^\]]*)\)\]\s*(?:\[[^\]]*\]\s*)*(?:public |internal |private )?static (?:unsafe )?(?:extern )?partial ([\w*]+) (\w+)\(([^)]*)\);"))
+    foreach (Match m in Regex.Matches(File.ReadAllText(f),
+        @"\[LibraryImport\(""([\w.]+)""([^\]]*)\)\]\s*(?:\[[^\]]*\]\s*)*(?:public |internal |private )?static (?:unsafe )?(?:extern )?partial ([\w*]+) (\w+)\(([^)]*)\);"))
     {
         var dll = m.Groups[1].Value; var opts = m.Groups[2].Value; var name = m.Groups[4].Value; var ps = m.Groups[5].Value.Trim();
         var ep = Regex.Match(opts, @"EntryPoint\s*=\s*""(\w+)""");
@@ -218,7 +190,6 @@ foreach (var f in Directory.GetFiles(Path.Combine(srcDir, ".."), "*.cs", SearchO
         var sig = api.DecodeSignature(new RetKind(), null);
         Report("pinvoke", $"{dll}!{entry}", sig.ParameterTypes.Length == actual, $"params source={actual} metadata={sig.ParameterTypes.Length} ({Path.GetFileName(f)})");
     }
-}
 
 // (5) named constants: "public const int NAME = value;" inside "static class UiaIds { ... }" must equal the metadata literal
 // (a const field or an enum member) of the same name.
@@ -230,13 +201,11 @@ foreach (var f in Directory.GetFiles(srcDir, "*.cs"))
 var foundConsts = new Dictionary<string, long>();
 foreach (var h in md.FieldDefinitions)
 {
-    var fd = md.GetFieldDefinition(h);
-    var fname = md.GetString(fd.Name);
+    var fd = md.GetFieldDefinition(h); var fname = md.GetString(fd.Name);
     if (!wantedConsts.ContainsKey(fname) || foundConsts.ContainsKey(fname)) continue;
     var ch = fd.GetDefaultValue();
     if (ch.IsNil) continue;
-    var c = md.GetConstant(ch);
-    var br = md.GetBlobReader(c.Value);
+    var c = md.GetConstant(ch); var br = md.GetBlobReader(c.Value);
     long v = c.TypeCode switch
     {
         ConstantTypeCode.Int32 => br.ReadInt32(), ConstantTypeCode.UInt32 => br.ReadUInt32(), ConstantTypeCode.Int16 => br.ReadInt16(),
@@ -265,8 +234,7 @@ sealed class Layout(MetadataReader md, Dictionary<string, TypeDefinitionHandle> 
         var td = md.GetTypeDefinition(h);
         // Enums: size of value__.
         var baseName = td.BaseType.Kind == HandleKind.TypeReference ? md.GetString(md.GetTypeReference((TypeReferenceHandle)td.BaseType).Name) : "";
-        if (baseName == "MulticastDelegate") return _cache[h] = (8, 8);
-        if ((td.Attributes & TypeAttributes.Interface) != 0 || baseName == "Object") return _cache[h] = (8, 8);
+        if (baseName is "MulticastDelegate" or "Object" || (td.Attributes & TypeAttributes.Interface) != 0) return _cache[h] = (8, 8);
         var tl = td.GetLayout();
         bool explicitLayout = (td.Attributes & TypeAttributes.ExplicitLayout) != 0;
         int pack = tl.PackingSize == 0 ? 8 : tl.PackingSize;
@@ -277,8 +245,7 @@ sealed class Layout(MetadataReader md, Dictionary<string, TypeDefinitionHandle> 
             if ((f.Attributes & FieldAttributes.Static) != 0) continue;
             var (fs, fa) = f.DecodeSignature(this, null);
             if (baseName == "Enum") return _cache[h] = (fs, fa);
-            fa = Math.Min(fa, pack);
-            align = Math.Max(align, fa);
+            fa = Math.Min(fa, pack); align = Math.Max(align, fa);
             if (explicitLayout) size = Math.Max(size, fs);
             else { size = (size + fa - 1) / fa * fa; size += fs; }
         }
@@ -295,11 +262,8 @@ sealed class Layout(MetadataReader md, Dictionary<string, TypeDefinitionHandle> 
     public SA GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle h, byte k) => Of(h);
     public SA GetTypeFromReference(MetadataReader r, TypeReferenceHandle h, byte k)
     {
-        var tr = r.GetTypeReference(h);
-        var n = r.GetString(tr.Name);
-        if (n == "Guid") return (16, 4);
-        var d = Resolve(r, h);
-        return d is { } def ? Of(def) : (8, 8);
+        if (r.GetString(r.GetTypeReference(h).Name) == "Guid") return (16, 4);
+        return Resolve(r, h) is { } def ? Of(def) : (8, 8);
     }
 
     // Nested types (VARIANT's anonymous unions) are referenced through their enclosing type's reference.
@@ -353,7 +317,7 @@ sealed class RetKind : ISignatureTypeProvider<string, object?>
 
 static class ParamText
 {
-    /// <summary>Commas outside &lt;&gt;, () and [] (parameter separators of a C# parameter list).</summary>
+    // Commas outside <>, () and [] (parameter separators).
     public static int TopLevelCommas(string s)
     {
         int depth = 0, n = 0;

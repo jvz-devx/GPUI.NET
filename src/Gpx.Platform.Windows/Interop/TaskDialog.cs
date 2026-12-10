@@ -1,47 +1,31 @@
-// Task dialogs (comctl32 v6 TaskDialogIndirect) for IPlatformWindow.Prompt, and the activation context that makes comctl32 v6
-// loadable in a process whose executable has no Common-Controls 6 manifest. Struct layouts and P/Invoke parameter counts are checked
-// by scripts/windows/abi-check (TASKDIALOGCONFIG and TASKDIALOG_BUTTON are 1-byte packed in CommCtrl.h on every architecture).
+// Task dialogs (comctl32 v6 TaskDialogIndirect) for IPlatformWindow.Prompt, and the activation context that loads comctl32 v6 in
+// a process without a Common-Controls 6 manifest. TASKDIALOGCONFIG and TASKDIALOG_BUTTON are 1-byte packed in CommCtrl.h.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Gpx.Platform.Windows.Interop;
 
-/// <summary>TASKDIALOG_BUTTON (packed, 12 bytes on x64).</summary>
+// Packed, 12 bytes on x64.
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 internal unsafe struct TASKDIALOG_BUTTON { public int nButtonID; public char* pszButtonText; }
 
-/// <summary>TASKDIALOGCONFIG (packed, 160 bytes on x64). The two icon unions are plain pointers here (MAKEINTRESOURCE ids).</summary>
+// Packed, 160 bytes on x64. The two icon unions are plain pointers (MAKEINTRESOURCE ids).
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 internal unsafe struct TASKDIALOGCONFIG
 {
-    public uint cbSize;
-    public nint hwndParent, hInstance;
-    public int dwFlags, dwCommonButtons;
-    public char* pszWindowTitle;
-    public nint pszMainIcon;
-    public char* pszMainInstruction, pszContent;
-    public uint cButtons;
-    public TASKDIALOG_BUTTON* pButtons;
-    public int nDefaultButton;
-    public uint cRadioButtons;
-    public TASKDIALOG_BUTTON* pRadioButtons;
-    public int nDefaultRadioButton;
+    public uint cbSize; public nint hwndParent, hInstance; public int dwFlags, dwCommonButtons; public char* pszWindowTitle;
+    public nint pszMainIcon; public char* pszMainInstruction, pszContent; public uint cButtons; public TASKDIALOG_BUTTON* pButtons;
+    public int nDefaultButton; public uint cRadioButtons; public TASKDIALOG_BUTTON* pRadioButtons; public int nDefaultRadioButton;
     public char* pszVerificationText, pszExpandedInformation, pszExpandedControlText, pszCollapsedControlText;
-    public nint pszFooterIcon;
-    public char* pszFooter;
-    public nint pfCallback, lpCallbackData;
-    public uint cxWidth;
+    public nint pszFooterIcon; public char* pszFooter; public nint pfCallback, lpCallbackData; public uint cxWidth;
 }
 
-/// <summary>ACTCTXW (56 bytes on x64).</summary>
+// 56 bytes on x64.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ACTCTXW
 {
-    public uint cbSize, dwFlags;
-    public char* lpSource;
-    public ushort wProcessorArchitecture, wLangId;
-    public char* lpAssemblyDirectory, lpResourceName, lpApplicationName;
-    public nint hModule;
+    public uint cbSize, dwFlags; public char* lpSource; public ushort wProcessorArchitecture, wLangId;
+    public char* lpAssemblyDirectory, lpResourceName, lpApplicationName; public nint hModule;
 }
 
 [SupportedOSPlatform("windows")]

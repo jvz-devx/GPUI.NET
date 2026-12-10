@@ -7,31 +7,19 @@ namespace Gpx.Platform.Windows.Interop;
 [StructLayout(LayoutKind.Sequential)]
 internal struct POINT { public int x, y; }
 
-/// <summary>WINDOWPLACEMENT (44 bytes). rcNormalPosition is in workspace coordinates (relative to the monitor's work area).</summary>
+// 44 bytes. rcNormalPosition is in workspace coordinates (relative to the monitor's work area).
 [StructLayout(LayoutKind.Sequential)]
 internal struct WINDOWPLACEMENT { public uint length, flags, showCmd; public POINT ptMinPosition, ptMaxPosition; public RECT rcNormalPosition; }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct MSG
-{
-    public nint hwnd;
-    public uint message;
-    public nuint wParam;
-    public nint lParam;
-    public uint time;
-    public POINT pt;
-    public uint lPrivate;
-}
+{ public nint hwnd; public uint message; public nuint wParam; public nint lParam; public uint time; public POINT pt; public uint lPrivate; }
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WNDCLASSEXW
 {
-    public uint cbSize, style;
-    public delegate* unmanaged<nint, uint, nuint, nint, nint> lpfnWndProc;
-    public int cbClsExtra, cbWndExtra;
-    public nint hInstance, hIcon, hCursor, hbrBackground;
-    public char* lpszMenuName, lpszClassName;
-    public nint hIconSm;
+    public uint cbSize, style; public delegate* unmanaged<nint, uint, nuint, nint, nint> lpfnWndProc; public int cbClsExtra, cbWndExtra;
+    public nint hInstance, hIcon, hCursor, hbrBackground; public char* lpszMenuName, lpszClassName; public nint hIconSm;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -64,20 +52,12 @@ internal static unsafe partial class User32
     public const int SW_SHOW = 5, SW_SHOWNA = 8, SW_HIDE = 0, SW_MINIMIZE = 6, SW_MAXIMIZE = 3, SW_RESTORE = 9;
     public const uint WS_OVERLAPPEDWINDOW = 0x00CF0000, WS_POPUP = 0x80000000, WS_THICKFRAME = 0x00040000, WS_MAXIMIZEBOX = 0x00010000,
         WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000;
-    public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000, WS_EX_APPWINDOW = 0x00040000;
-    public const uint CS_HREDRAW = 2, CS_VREDRAW = 1;
-    public const int CW_USEDEFAULT = unchecked((int)0x80000000);
-    public const nint HWND_MESSAGE = -3;
-    public const uint SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_NOMOVE = 0x2;
-    public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
-    public const uint TME_LEAVE = 2;
-    public const uint PM_REMOVE = 1;
+    public const uint WS_EX_APPWINDOW = 0x00040000, CS_HREDRAW = 2, CS_VREDRAW = 1, TME_LEAVE = 2, PM_REMOVE = 1, CF_UNICODETEXT = 13;
+    public const uint SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_NOMOVE = 0x2, SPI_GETWHEELSCROLLLINES = 0x0068;
     public const uint MF_STRING = 0, MF_POPUP = 0x10, MF_SEPARATOR = 0x800;
-    public const uint CF_UNICODETEXT = 13;
-    public const int SM_CXDOUBLECLK = 36, SM_CYDOUBLECLK = 37;
-    public const uint SPI_GETWHEELSCROLLLINES = 0x0068;
+    public const nint HWND_MESSAGE = -3, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+    public const int CW_USEDEFAULT = unchecked((int)0x80000000), SM_CXDOUBLECLK = 36, SM_CYDOUBLECLK = 37, HTCLIENT = 1;
     public const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_CAPITAL = 0x14;
-    public const int HTCLIENT = 1;
     public const int IDC_ARROW = 32512, IDC_IBEAM = 32513, IDC_HAND = 32649, IDC_SIZEWE = 32644, IDC_SIZENS = 32645, IDC_NO = 32648, IDC_SIZEALL = 32646,
         IDC_CROSS = 32515, IDC_SIZENWSE = 32642, IDC_SIZENESW = 32643;
 
@@ -149,12 +129,8 @@ internal struct USEROBJECTFLAGS { public int fInherit, fReserved; public uint dw
 [StructLayout(LayoutKind.Sequential)]
 internal struct BITMAPINFOHEADER
 {
-    public uint biSize;
-    public int biWidth, biHeight;
-    public ushort biPlanes, biBitCount;
-    public uint biCompression, biSizeImage;
-    public int biXPelsPerMeter, biYPelsPerMeter;
-    public uint biClrUsed, biClrImportant;
+    public uint biSize; public int biWidth, biHeight; public ushort biPlanes, biBitCount; public uint biCompression, biSizeImage;
+    public int biXPelsPerMeter, biYPelsPerMeter; public uint biClrUsed, biClrImportant;
 }
 
 [SupportedOSPlatform("windows")]
@@ -184,21 +160,15 @@ internal static unsafe partial class Kernel32
     [LibraryImport("kernel32.dll")] public static partial int GetSystemPowerStatus(SYSTEM_POWER_STATUS* status);
 }
 
-/// <summary>SYSTEM_POWER_STATUS (12 bytes). SystemStatusFlag 1 = Battery Saver on.</summary>
+// 12 bytes. SystemStatusFlag 1 = Battery Saver on.
 [StructLayout(LayoutKind.Sequential)]
 internal struct SYSTEM_POWER_STATUS
-{
-    public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
-    public uint BatteryLifeTime, BatteryFullLifeTime;
-}
+{ public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public uint BatteryLifeTime, BatteryFullLifeTime; }
 
-/// <summary>DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS: callback (ULONG (PVOID context, ULONG type, PVOID setting)) and its context.</summary>
+// Callback: ULONG (PVOID context, ULONG type, PVOID setting).
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS
-{
-    public delegate* unmanaged<nint, uint, void*, uint> Callback;
-    public nint Context;
-}
+{ public delegate* unmanaged<nint, uint, void*, uint> Callback; public nint Context; }
 
 [SupportedOSPlatform("windows")]
 internal static unsafe partial class PowrProf
@@ -218,10 +188,4 @@ internal static unsafe partial class Imm32
     [LibraryImport("imm32.dll")] public static partial int ImmGetCompositionStringW(nint himc, uint index, void* buf, uint len);
     [LibraryImport("imm32.dll")] public static partial int ImmSetCompositionWindow(nint himc, COMPOSITIONFORM* f);
     [LibraryImport("imm32.dll")] public static partial int ImmSetCandidateWindow(nint himc, CANDIDATEFORM* f);
-}
-
-[SupportedOSPlatform("windows")]
-internal static partial class Dwmapi
-{
-    [LibraryImport("dwmapi.dll")] public static partial int DwmFlush();
 }

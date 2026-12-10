@@ -1,7 +1,7 @@
 // Vtable slot numbers (IUnknown = 0..2) and IIDs of every COM method/interface this backend calls.
 // Format is machine-checked: scripts/windows/abi-check reads "static class <Interface> { public const int <Method> = <slot>; }"
 // and "IID_<Interface> = new(\"<guid>\")" from this file and compares them with Microsoft.Windows.SDK.Win32Metadata.
-// Keep one const per line. Results: results/windows/abi-check.json.
+// One class per interface, its slots in order (wrapped at 140 columns). Results: results/windows/abi-check.json.
 namespace Gpx.Platform.Windows.Interop;
 
 internal static class Iid
@@ -47,403 +47,108 @@ internal static class Iid
 
 internal static class Vt
 {
-    public static class IRawElementProviderSimple
-    {
-        public const int get_ProviderOptions = 3;
-        public const int GetPatternProvider = 4;
-        public const int GetPropertyValue = 5;
-        public const int get_HostRawElementProvider = 6;
-    }
-
-    public static class IRawElementProviderFragment
-    {
-        public const int Navigate = 3;
-        public const int GetRuntimeId = 4;
-        public const int get_BoundingRectangle = 5;
-        public const int GetEmbeddedFragmentRoots = 6;
-        public const int SetFocus = 7;
-        public const int get_FragmentRoot = 8;
-    }
-
-    public static class IRawElementProviderFragmentRoot
-    {
-        public const int ElementProviderFromPoint = 3;
-        public const int GetFocus = 4;
-    }
-
-    public static class IInvokeProvider
-    {
-        public const int Invoke = 3;
-    }
-
-    public static class IToggleProvider
-    {
-        public const int Toggle = 3;
-        public const int get_ToggleState = 4;
-    }
-
-    public static class IValueProvider
-    {
-        public const int SetValue = 3;
-        public const int get_Value = 4;
-        public const int get_IsReadOnly = 5;
-    }
-    public static class IRangeValueProvider
-    {
-        public const int SetValue = 3;
-        public const int get_Value = 4;
-        public const int get_IsReadOnly = 5;
-        public const int get_Maximum = 6;
-        public const int get_Minimum = 7;
-        public const int get_LargeChange = 8;
-        public const int get_SmallChange = 9;
-    }
-    public static class IExpandCollapseProvider
-    {
-        public const int Expand = 3;
-        public const int Collapse = 4;
-        public const int get_ExpandCollapseState = 5;
-    }
-    public static class ISelectionItemProvider
-    {
-        public const int Select = 3;
-        public const int AddToSelection = 4;
-        public const int RemoveFromSelection = 5;
-        public const int get_IsSelected = 6;
-        public const int get_SelectionContainer = 7;
-    }
-    public static class ISelectionProvider
-    {
-        public const int GetSelection = 3;
-        public const int get_CanSelectMultiple = 4;
-        public const int get_IsSelectionRequired = 5;
-    }
-    public static class IGridProvider
-    {
-        public const int GetItem = 3;
-        public const int get_RowCount = 4;
-        public const int get_ColumnCount = 5;
-    }
-    public static class IGridItemProvider
-    {
-        public const int get_Row = 3;
-        public const int get_Column = 4;
-        public const int get_RowSpan = 5;
-        public const int get_ColumnSpan = 6;
-        public const int get_ContainingGrid = 7;
-    }
-    public static class ITextProvider
-    {
-        public const int GetSelection = 3;
-        public const int GetVisibleRanges = 4;
-        public const int RangeFromChild = 5;
-        public const int RangeFromPoint = 6;
-        public const int get_DocumentRange = 7;
-        public const int get_SupportedTextSelection = 8;
-    }
-    public static class ITextRangeProvider
-    {
-        public const int Clone = 3;
-        public const int Compare = 4;
-        public const int CompareEndpoints = 5;
-        public const int ExpandToEnclosingUnit = 6;
-        public const int FindAttribute = 7;
-        public const int FindText = 8;
-        public const int GetAttributeValue = 9;
-        public const int GetBoundingRectangles = 10;
-        public const int GetEnclosingElement = 11;
-        public const int GetText = 12;
-        public const int Move = 13;
-        public const int MoveEndpointByUnit = 14;
-        public const int MoveEndpointByRange = 15;
-        public const int Select = 16;
-        public const int AddToSelection = 17;
-        public const int RemoveFromSelection = 18;
-        public const int ScrollIntoView = 19;
-        public const int GetChildren = 20;
-    }
-    public static class ITableProvider
-    {
-        public const int GetRowHeaders = 3;
-        public const int GetColumnHeaders = 4;
-        public const int get_RowOrColumnMajor = 5;
-    }
-    public static class ITableItemProvider
-    {
-        public const int GetRowHeaderItems = 3;
-        public const int GetColumnHeaderItems = 4;
-    }
-    public static class IPropertyStore
-    {
-        public const int GetValue = 5;
-        public const int SetValue = 6;
-        public const int Commit = 7;
-    }
-    public static class ID2D1Factory1
-    {
-        public const int CreateWicBitmapRenderTarget = 13;
-    }
-    public static class ID2D1RenderTarget
-    {
-        public const int SetTransform = 30;
-        public const int Clear = 47;
-        public const int BeginDraw = 48;
-        public const int EndDraw = 49;
-    }
-    public static class ID2D1DeviceContext5
-    {
-        public const int CreateSvgDocument = 115;
-        public const int DrawSvgDocument = 116;
-    }
-    public static class IWICImagingFactory
-    {
-        public const int CreateDecoderFromStream = 4;
-        public const int CreateFormatConverter = 10;
-        public const int CreateStream = 14;
-        public const int CreateBitmap = 17;
-    }
-    public static class IWICStream
-    {
-        public const int InitializeFromMemory = 16;
-    }
-    public static class IWICBitmapDecoder
-    {
-        public const int GetContainerFormat = 5;
-        public const int GetMetadataQueryReader = 8;
-        public const int GetFrameCount = 12;
-        public const int GetFrame = 13;
-    }
-    public static class IWICBitmapSource
-    {
-        public const int GetSize = 3;
-        public const int CopyPixels = 7;
-    }
-    public static class IWICBitmapFrameDecode
-    {
-        public const int GetMetadataQueryReader = 8;
-    }
-    public static class IWICFormatConverter
-    {
-        public const int Initialize = 8;
-    }
-    public static class IWICMetadataQueryReader
-    {
-        public const int GetMetadataByName = 5;
-    }
-
-    public static class IUIAutomation
-    {
-        public const int ElementFromHandle = 6;
-        public const int CreateTrueCondition = 21;
-    }
-
-    public static class IUIAutomationElement
-    {
-        public const int SetFocus = 3;
-        public const int FindAll = 6;
-        public const int GetCurrentPattern = 16;
-        public const int get_CurrentControlType = 21;
-        public const int get_CurrentName = 23;
-        public const int get_CurrentHasKeyboardFocus = 26;
-        public const int get_CurrentIsEnabled = 28;
-        public const int get_CurrentAutomationId = 29;
-    }
-
-    public static class IUIAutomationElementArray
-    {
-        public const int get_Length = 3;
-        public const int GetElement = 4;
-    }
-
-    public static class IUIAutomationInvokePattern
-    {
-        public const int Invoke = 3;
-    }
-
-    public static class IUIAutomationTogglePattern
-    {
-        public const int Toggle = 3;
-        public const int get_CurrentToggleState = 4;
-    }
-
-    public static class IUIAutomationValuePattern
-    {
-        public const int SetValue = 3;
-        public const int get_CurrentValue = 4;
-    }
-
-    public static class IDWriteFactory
-    {
-        public const int GetSystemFontCollection = 3;
-        public const int RegisterFontFileLoader = 13;
-        public const int UnregisterFontFileLoader = 14;
-        public const int CreateTextFormat = 15;
-        public const int CreateTypography = 16;
-        public const int CreateTextLayout = 18;
-    }
-    public static class IDWriteFactory3
-    {
-        public const int CreateFontCollectionFromFontSet = 37;
-    }
-
-    public static class IDWriteFactory5
-    {
-        public const int CreateFontSetBuilder = 43;
-        public const int CreateInMemoryFontFileLoader = 44;
-    }
-
-    public static class IDWriteInMemoryFontFileLoader
-    {
-        public const int CreateInMemoryFontFileReference = 4;
-    }
-
-    public static class IDWriteFontSetBuilder
-    {
-        public const int CreateFontSet = 6;
-    }
-
-    public static class IDWriteFontSetBuilder1
-    {
-        public const int AddFontFile = 7;
-    }
-
-    public static class IDWriteFactory2
-    {
-        public const int GetSystemFontFallback = 26;
-        public const int CreateFontFallbackBuilder = 27;
-        public const int TranslateColorGlyphRun = 28;
-        public const int CreateGlyphRunAnalysis = 30;
-    }
-    public static class IDWriteFontCollection
-    {
-        public const int GetFontFamilyCount = 3;
-        public const int GetFontFamily = 4;
-        public const int FindFamilyName = 5;
-        public const int GetFontFromFontFace = 6;
-    }
-    public static class IDWriteFontFamily
-    {
-        public const int GetFamilyNames = 6;
-        public const int GetFirstMatchingFont = 7;
-    }
-    public static class IDWriteFont
-    {
-        public const int GetFontFamily = 3;
-        public const int GetWeight = 4;
-        public const int GetStyle = 6;
-        public const int CreateFontFace = 13;
-    }
-    public static class IDWriteLocalizedStrings
-    {
-        public const int GetCount = 3;
-        public const int FindLocaleName = 4;
-        public const int GetStringLength = 7;
-        public const int GetString = 8;
-    }
-    public static class IDWriteFontFace
-    {
-        public const int GetMetrics = 8;
-        public const int GetDesignGlyphMetrics = 10;
-        public const int GetGlyphIndices = 11;
-    }
-    public static class IDWriteFontFace2
-    {
-        public const int IsColorFont = 30;
-    }
-    public static class IDWriteTextFormat
-    {
-        public const int SetWordWrapping = 5;
-    }
-    public static class IDWriteTextLayout
-    {
-        public const int SetFontCollection = 30;
-        public const int SetFontFamilyName = 31;
-        public const int SetFontWeight = 32;
-        public const int SetFontStyle = 33;
-        public const int SetTypography = 40;
-        public const int Draw = 58;
-        public const int GetMetrics = 60;
-    }
-    public static class IModalWindow
-    {
-        public const int Show = 3;
-    }
-    public static class IFileDialog
-    {
-        public const int SetOptions = 9;
-        public const int GetOptions = 10;
-        public const int SetFolder = 12;
-        public const int SetFileName = 15;
-        public const int SetOkButtonLabel = 18;
-        public const int GetResult = 20;
-    }
-    public static class IFileOpenDialog
-    {
-        public const int GetResults = 27;
-    }
-    public static class IShellItemArray
-    {
-        public const int GetCount = 7;
-        public const int GetItemAt = 8;
-    }
-    public static class IShellItem
-    {
-        public const int BindToHandler = 3;
-        public const int GetDisplayName = 5;
-    }
-    public static class IDropTarget
-    {
-        public const int DragEnter = 3;
-        public const int DragOver = 4;
-        public const int DragLeave = 5;
-        public const int Drop = 6;
-    }
-    public static class IDropTargetHelper
-    {
-        public const int DragEnter = 3;
-        public const int DragLeave = 4;
-        public const int DragOver = 5;
-        public const int Drop = 6;
-    }
-    public static class IDataObject
-    {
-        public const int GetData = 3;
-    }
-    public static class IDWriteTextLayout2
-    {
-        public const int SetFontFallback = 78;
-    }
-    public static class IDWriteTypography
-    {
-        public const int AddFontFeature = 3;
-    }
-    public static class IDWriteFontFallbackBuilder
-    {
-        public const int AddMapping = 3;
-        public const int AddMappings = 4;
-        public const int CreateFontFallback = 5;
-    }
-    public static class IDWritePixelSnapping
-    {
-        public const int IsPixelSnappingDisabled = 3;
-        public const int GetCurrentTransform = 4;
-        public const int GetPixelsPerDip = 5;
-    }
-    public static class IDWriteTextRenderer
-    {
-        public const int DrawGlyphRun = 6;
-        public const int DrawUnderline = 7;
-        public const int DrawStrikethrough = 8;
-        public const int DrawInlineObject = 9;
-    }
-    public static class IDWriteGlyphRunAnalysis
-    {
-        public const int GetAlphaTextureBounds = 3;
-        public const int CreateAlphaTexture = 4;
-    }
-    public static class IDWriteColorGlyphRunEnumerator
-    {
-        public const int MoveNext = 3;
-        public const int GetCurrentRun = 4;
-    }
+    public static class IRawElementProviderSimple { public const int get_ProviderOptions = 3; public const int GetPatternProvider = 4;
+        public const int GetPropertyValue = 5; public const int get_HostRawElementProvider = 6; }
+    public static class IRawElementProviderFragment { public const int Navigate = 3; public const int GetRuntimeId = 4;
+        public const int get_BoundingRectangle = 5; public const int GetEmbeddedFragmentRoots = 6; public const int SetFocus = 7;
+        public const int get_FragmentRoot = 8; }
+    public static class IRawElementProviderFragmentRoot { public const int ElementProviderFromPoint = 3; public const int GetFocus = 4; }
+    public static class IInvokeProvider { public const int Invoke = 3; }
+    public static class IToggleProvider { public const int Toggle = 3; public const int get_ToggleState = 4; }
+    public static class IValueProvider { public const int SetValue = 3; public const int get_Value = 4;
+        public const int get_IsReadOnly = 5; }
+    public static class IRangeValueProvider { public const int SetValue = 3; public const int get_Value = 4;
+        public const int get_IsReadOnly = 5; public const int get_Maximum = 6; public const int get_Minimum = 7;
+        public const int get_LargeChange = 8; public const int get_SmallChange = 9; }
+    public static class IExpandCollapseProvider { public const int Expand = 3; public const int Collapse = 4;
+        public const int get_ExpandCollapseState = 5; }
+    public static class ISelectionItemProvider { public const int Select = 3; public const int AddToSelection = 4;
+        public const int RemoveFromSelection = 5; public const int get_IsSelected = 6; public const int get_SelectionContainer = 7; }
+    public static class ISelectionProvider { public const int GetSelection = 3; public const int get_CanSelectMultiple = 4;
+        public const int get_IsSelectionRequired = 5; }
+    public static class IGridProvider { public const int GetItem = 3; public const int get_RowCount = 4;
+        public const int get_ColumnCount = 5; }
+    public static class IGridItemProvider { public const int get_Row = 3; public const int get_Column = 4;
+        public const int get_RowSpan = 5; public const int get_ColumnSpan = 6; public const int get_ContainingGrid = 7; }
+    public static class ITextProvider { public const int GetSelection = 3; public const int GetVisibleRanges = 4;
+        public const int RangeFromChild = 5; public const int RangeFromPoint = 6; public const int get_DocumentRange = 7;
+        public const int get_SupportedTextSelection = 8; }
+    public static class ITextRangeProvider { public const int Clone = 3; public const int Compare = 4;
+        public const int CompareEndpoints = 5; public const int ExpandToEnclosingUnit = 6; public const int FindAttribute = 7;
+        public const int FindText = 8; public const int GetAttributeValue = 9; public const int GetBoundingRectangles = 10;
+        public const int GetEnclosingElement = 11; public const int GetText = 12; public const int Move = 13;
+        public const int MoveEndpointByUnit = 14; public const int MoveEndpointByRange = 15; public const int Select = 16;
+        public const int AddToSelection = 17; public const int RemoveFromSelection = 18; public const int ScrollIntoView = 19;
+        public const int GetChildren = 20; }
+    public static class ITableProvider { public const int GetRowHeaders = 3; public const int GetColumnHeaders = 4;
+        public const int get_RowOrColumnMajor = 5; }
+    public static class ITableItemProvider { public const int GetRowHeaderItems = 3; public const int GetColumnHeaderItems = 4; }
+    public static class IPropertyStore { public const int GetValue = 5; public const int SetValue = 6; public const int Commit = 7; }
+    public static class ID2D1Factory1 { public const int CreateWicBitmapRenderTarget = 13; }
+    public static class ID2D1RenderTarget { public const int SetTransform = 30; public const int Clear = 47;
+        public const int BeginDraw = 48; public const int EndDraw = 49; }
+    public static class ID2D1DeviceContext5 { public const int CreateSvgDocument = 115; public const int DrawSvgDocument = 116; }
+    public static class IWICImagingFactory { public const int CreateDecoderFromStream = 4; public const int CreateFormatConverter = 10;
+        public const int CreateStream = 14; public const int CreateBitmap = 17; }
+    public static class IWICStream { public const int InitializeFromMemory = 16; }
+    public static class IWICBitmapDecoder { public const int GetContainerFormat = 5; public const int GetMetadataQueryReader = 8;
+        public const int GetFrameCount = 12; public const int GetFrame = 13; }
+    public static class IWICBitmapSource { public const int GetSize = 3; public const int CopyPixels = 7; }
+    public static class IWICBitmapFrameDecode { public const int GetMetadataQueryReader = 8; }
+    public static class IWICFormatConverter { public const int Initialize = 8; }
+    public static class IWICMetadataQueryReader { public const int GetMetadataByName = 5; }
+    public static class IUIAutomation { public const int ElementFromHandle = 6; public const int CreateTrueCondition = 21; }
+    public static class IUIAutomationElement { public const int SetFocus = 3; public const int FindAll = 6;
+        public const int GetCurrentPattern = 16; public const int get_CurrentControlType = 21; public const int get_CurrentName = 23;
+        public const int get_CurrentHasKeyboardFocus = 26; public const int get_CurrentIsEnabled = 28;
+        public const int get_CurrentAutomationId = 29; }
+    public static class IUIAutomationElementArray { public const int get_Length = 3; public const int GetElement = 4; }
+    public static class IUIAutomationInvokePattern { public const int Invoke = 3; }
+    public static class IUIAutomationTogglePattern { public const int Toggle = 3; public const int get_CurrentToggleState = 4; }
+    public static class IUIAutomationValuePattern { public const int get_CurrentValue = 4; }
+    public static class IDWriteFactory { public const int GetSystemFontCollection = 3; public const int RegisterFontFileLoader = 13;
+        public const int UnregisterFontFileLoader = 14; public const int CreateTextFormat = 15; public const int CreateTypography = 16;
+        public const int CreateTextLayout = 18; }
+    public static class IDWriteFactory3 { public const int CreateFontCollectionFromFontSet = 37; }
+    public static class IDWriteFactory5 { public const int CreateFontSetBuilder = 43; public const int CreateInMemoryFontFileLoader = 44; }
+    public static class IDWriteInMemoryFontFileLoader { public const int CreateInMemoryFontFileReference = 4; }
+    public static class IDWriteFontSetBuilder { public const int CreateFontSet = 6; }
+    public static class IDWriteFontSetBuilder1 { public const int AddFontFile = 7; }
+    public static class IDWriteFactory2 { public const int GetSystemFontFallback = 26; public const int CreateFontFallbackBuilder = 27;
+        public const int TranslateColorGlyphRun = 28; public const int CreateGlyphRunAnalysis = 30; }
+    public static class IDWriteFontCollection { public const int GetFontFamilyCount = 3; public const int GetFontFamily = 4;
+        public const int FindFamilyName = 5; public const int GetFontFromFontFace = 6; }
+    public static class IDWriteFontFamily { public const int GetFamilyNames = 6; public const int GetFirstMatchingFont = 7; }
+    public static class IDWriteFont { public const int GetFontFamily = 3; public const int GetWeight = 4; public const int GetStyle = 6;
+        public const int CreateFontFace = 13; }
+    public static class IDWriteLocalizedStrings { public const int FindLocaleName = 4; public const int GetStringLength = 7;
+        public const int GetString = 8; }
+    public static class IDWriteFontFace { public const int GetMetrics = 8; public const int GetDesignGlyphMetrics = 10;
+        public const int GetGlyphIndices = 11; }
+    public static class IDWriteFontFace2 { public const int IsColorFont = 30; }
+    public static class IDWriteTextFormat { public const int SetWordWrapping = 5; }
+    public static class IDWriteTextLayout { public const int SetFontCollection = 30; public const int SetFontFamilyName = 31;
+        public const int SetFontWeight = 32; public const int SetFontStyle = 33; public const int SetTypography = 40;
+        public const int Draw = 58; public const int GetMetrics = 60; }
+    public static class IModalWindow { public const int Show = 3; }
+    public static class IFileDialog { public const int SetOptions = 9; public const int GetOptions = 10; public const int SetFolder = 12;
+        public const int SetFileName = 15; public const int SetOkButtonLabel = 18; public const int GetResult = 20; }
+    public static class IFileOpenDialog { public const int GetResults = 27; }
+    public static class IShellItemArray { public const int GetCount = 7; public const int GetItemAt = 8; }
+    public static class IShellItem { public const int BindToHandler = 3; public const int GetDisplayName = 5; }
+    public static class IDropTarget { public const int DragEnter = 3; public const int DragOver = 4; public const int DragLeave = 5;
+        public const int Drop = 6; }
+    public static class IDropTargetHelper { public const int DragEnter = 3; public const int DragLeave = 4; public const int DragOver = 5;
+        public const int Drop = 6; }
+    public static class IDataObject { public const int GetData = 3; }
+    public static class IDWriteTextLayout2 { public const int SetFontFallback = 78; }
+    public static class IDWriteTypography { public const int AddFontFeature = 3; }
+    public static class IDWriteFontFallbackBuilder { public const int AddMapping = 3; public const int AddMappings = 4;
+        public const int CreateFontFallback = 5; }
+    public static class IDWritePixelSnapping { public const int IsPixelSnappingDisabled = 3; public const int GetCurrentTransform = 4;
+        public const int GetPixelsPerDip = 5; }
+    public static class IDWriteTextRenderer { public const int DrawGlyphRun = 6; public const int DrawUnderline = 7;
+        public const int DrawStrikethrough = 8; public const int DrawInlineObject = 9; }
+    public static class IDWriteGlyphRunAnalysis { public const int GetAlphaTextureBounds = 3; public const int CreateAlphaTexture = 4; }
+    public static class IDWriteColorGlyphRunEnumerator { public const int MoveNext = 3; public const int GetCurrentRun = 4; }
 }

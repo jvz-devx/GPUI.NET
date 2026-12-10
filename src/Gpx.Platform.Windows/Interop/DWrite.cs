@@ -7,23 +7,15 @@ namespace Gpx.Platform.Windows.Interop;
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_FONT_METRICS
 {
-    public ushort designUnitsPerEm, ascent, descent;
-    public short lineGap;
-    public ushort capHeight, xHeight;
-    public short underlinePosition;
-    public ushort underlineThickness;
-    public short strikethroughPosition;
-    public ushort strikethroughThickness;
+    public ushort designUnitsPerEm, ascent, descent; public short lineGap; public ushort capHeight, xHeight; public short underlinePosition;
+    public ushort underlineThickness; public short strikethroughPosition; public ushort strikethroughThickness;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_GLYPH_METRICS
 {
-    public int leftSideBearing;
-    public uint advanceWidth;
-    public int rightSideBearing, topSideBearing;
-    public uint advanceHeight;
-    public int bottomSideBearing, verticalOriginY;
+    public int leftSideBearing; public uint advanceWidth; public int rightSideBearing, topSideBearing;
+    public uint advanceHeight; public int bottomSideBearing, verticalOriginY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -32,25 +24,13 @@ internal struct DWRITE_GLYPH_OFFSET { public float advanceOffset, ascenderOffset
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct DWRITE_GLYPH_RUN
 {
-    public Unk* fontFace;
-    public float fontEmSize;
-    public uint glyphCount;
-    public ushort* glyphIndices;
-    public float* glyphAdvances;
-    public DWRITE_GLYPH_OFFSET* glyphOffsets;
-    public int isSideways;
-    public uint bidiLevel;
+    public Unk* fontFace; public float fontEmSize; public uint glyphCount; public ushort* glyphIndices; public float* glyphAdvances;
+    public DWRITE_GLYPH_OFFSET* glyphOffsets; public int isSideways; public uint bidiLevel;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct DWRITE_GLYPH_RUN_DESCRIPTION
-{
-    public char* localeName;
-    public char* @string;
-    public uint stringLength;
-    public ushort* clusterMap;
-    public uint textPosition;
-}
+{ public char* localeName; public char* @string; public uint stringLength; public ushort* clusterMap; public uint textPosition; }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_COLOR_F { public float r, g, b, a; }
@@ -58,11 +38,8 @@ internal struct DWRITE_COLOR_F { public float r, g, b, a; }
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct DWRITE_COLOR_GLYPH_RUN
 {
-    public DWRITE_GLYPH_RUN glyphRun;
-    public DWRITE_GLYPH_RUN_DESCRIPTION* glyphRunDescription;
-    public float baselineOriginX, baselineOriginY;
-    public DWRITE_COLOR_F runColor;
-    public ushort paletteIndex;
+    public DWRITE_GLYPH_RUN glyphRun; public DWRITE_GLYPH_RUN_DESCRIPTION* glyphRunDescription;
+    public float baselineOriginX, baselineOriginY; public DWRITE_COLOR_F runColor; public ushort paletteIndex;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -71,7 +48,7 @@ internal struct DWRITE_MATRIX { public float m11, m12, m21, m22, dx, dy; }
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_TEXT_RANGE { public uint startPosition, length; }
 
-/// <summary>OpenType feature tag (DWRITE_MAKE_OPENTYPE_TAG: first character in the low byte) + parameter.</summary>
+// DWRITE_MAKE_OPENTYPE_TAG: first character in the low byte.
 [StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_FONT_FEATURE { public uint nameTag, parameter; }
 
@@ -90,26 +67,19 @@ internal struct RECT { public int left, top, right, bottom; }
 
 internal static class DWConst
 {
-    public const uint DWRITE_FACTORY_TYPE_SHARED = 0;
+    public const uint DWRITE_FACTORY_TYPE_SHARED = 0, DWRITE_FONT_STRETCH_NORMAL = 5, DWRITE_WORD_WRAPPING_NO_WRAP = 1;
     public const uint DWRITE_FONT_STYLE_NORMAL = 0, DWRITE_FONT_STYLE_OBLIQUE = 1, DWRITE_FONT_STYLE_ITALIC = 2;
-    public const uint DWRITE_FONT_STRETCH_NORMAL = 5;
-    public const uint DWRITE_WORD_WRAPPING_NO_WRAP = 1;
-    public const uint DWRITE_MEASURING_MODE_NATURAL = 0;
-    public const uint DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC = 5;
-    public const uint DWRITE_GRID_FIT_MODE_DEFAULT = 0;
-    public const uint DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE = 1;
-    public const uint DWRITE_TEXTURE_ALIASED_1x1 = 0;
+    public const uint DWRITE_MEASURING_MODE_NATURAL = 0, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC = 5, DWRITE_GRID_FIT_MODE_DEFAULT = 0;
+    public const uint DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE = 1, DWRITE_TEXTURE_ALIASED_1x1 = 0;
     public const int DWRITE_E_NOCOLOR = unchecked((int)0x8898500C);
 }
 
 [SupportedOSPlatform("windows")]
 internal static unsafe partial class DWNative
 {
-    [LibraryImport("dwrite.dll")]
-    public static partial int DWriteCreateFactory(uint factoryType, Guid* iid, Unk** factory);
+    [LibraryImport("dwrite.dll")] public static partial int DWriteCreateFactory(uint factoryType, Guid* iid, Unk** factory);
 }
 
-/// <summary>Typed vtable calls for the DirectWrite methods the text system uses.</summary>
 [SupportedOSPlatform("windows")]
 internal static unsafe class DW
 {
@@ -168,8 +138,7 @@ internal static unsafe class DW
         => ((delegate* unmanaged[Stdcall]<Unk*, uint, int>)V(fmt)[Vt.IDWriteTextFormat.SetWordWrapping])(fmt, mode);
     public static int SetFontCollection(Unk* l, Unk* collection, DWRITE_TEXT_RANGE r)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk*, DWRITE_TEXT_RANGE, int>)V(l)[Vt.IDWriteTextLayout.SetFontCollection])(l, collection, r);
-
-    // ---- font features (IDWriteTypography) and custom fallbacks (IDWriteFontFallbackBuilder → IDWriteTextLayout2) ------------
+    // Font features (IDWriteTypography) and custom fallbacks (IDWriteFontFallbackBuilder -> IDWriteTextLayout2)
     public static int CreateTypography(Unk* f, Unk** typography)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk**, int>)V(f)[Vt.IDWriteFactory.CreateTypography])(f, typography);
     public static int AddFontFeature(Unk* typography, DWRITE_FONT_FEATURE feature)
@@ -188,8 +157,7 @@ internal static unsafe class DW
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk**, int>)V(b)[Vt.IDWriteFontFallbackBuilder.CreateFontFallback])(b, fallback);
     public static int SetFontFallback(Unk* l2, Unk* fallback)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk*, int>)V(l2)[Vt.IDWriteTextLayout2.SetFontFallback])(l2, fallback);
-
-    // ---- custom fonts (IDWriteFactory5 in-memory loader → IDWriteFontSetBuilder1 → IDWriteFactory3 collection) ------------------
+    // Custom fonts (IDWriteFactory5 in-memory loader -> IDWriteFontSetBuilder1 -> IDWriteFactory3 collection)
     public static int RegisterFontFileLoader(Unk* f, Unk* loader)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk*, int>)V(f)[Vt.IDWriteFactory.RegisterFontFileLoader])(f, loader);
     public static int UnregisterFontFileLoader(Unk* f, Unk* loader)
@@ -206,7 +174,7 @@ internal static unsafe class DW
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk**, int>)V(builder)[Vt.IDWriteFontSetBuilder.CreateFontSet])(builder, set);
     public static int CreateFontCollectionFromFontSet(Unk* f3, Unk* set, Unk** collection)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk*, Unk**, int>)V(f3)[Vt.IDWriteFactory3.CreateFontCollectionFromFontSet])(f3, set, collection);
-
+    // IDWriteTextLayout
     public static int SetFontFamilyName(Unk* l, char* name, DWRITE_TEXT_RANGE r)
         => ((delegate* unmanaged[Stdcall]<Unk*, char*, DWRITE_TEXT_RANGE, int>)V(l)[Vt.IDWriteTextLayout.SetFontFamilyName])(l, name, r);
     public static int SetFontWeight(Unk* l, uint w, DWRITE_TEXT_RANGE r)

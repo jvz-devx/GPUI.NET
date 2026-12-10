@@ -15,9 +15,7 @@ sealed class CallbackKitDriver(Func<PlatformInput, DispatchEventResult> dispatch
         dispatch(new MouseDownEvent(MouseButton.Left, p, Modifiers.None, 1));
         dispatch(new MouseUpEvent(MouseButton.Left, p, Modifiers.None, 1));
     }
-
     public void Keys(string keystrokes) { foreach (var k in KitKeys.Parse(keystrokes)) Send(k); }
-
     public void Text(string text)
     {
         foreach (var c in text)

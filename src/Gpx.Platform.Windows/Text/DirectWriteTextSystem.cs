@@ -1,8 +1,6 @@
-// DirectWrite text system (GPUI: PlatformTextSystem; behavior mirrors gpui_windows/src/direct_write.rs: system font collection,
-// "Segoe UI" for the system UI font, fallback fonts per run, grayscale glyph rasterization with sub-pixel variants, color glyph
-// layers for emoji). Shaping, font fallback and bidi come from IDWriteTextLayout; we read its glyph runs through a hand-built
-// IDWriteTextRenderer (TextRendererShim). Glyph raster uses IDWriteGlyphRunAnalysis (CPU, DirectWrite's rasterizer); the GPU
-// only samples the resulting atlas tiles in the renderer.
+// DirectWrite text system (mirrors gpui_windows direct_write.rs). Shaping, font fallback and bidi come from IDWriteTextLayout,
+// whose glyph runs we read through a hand-built IDWriteTextRenderer (TextRendererShim). Glyphs are rasterized on the CPU with
+// IDWriteGlyphRunAnalysis (grayscale, sub-pixel variants, color layers for emoji); the GPU only samples the atlas tiles.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
@@ -10,32 +8,22 @@ using static Gpx.Platform.Windows.Interop.DWConst;
 
 namespace Gpx.Platform.Windows.Text;
 
-/// <summary>DirectWrite text system: font lookup in the system collection (plus fonts added at run time), shaping, bidi and font fallback
-/// through IDWriteTextLayout, and grayscale glyph rasterization on the CPU. Thread-safe (one internal lock); the platform creates
-/// one lazily as <see cref="WindowsPlatform.TextSystem"/>.</summary>
+// Thread-safe (one internal lock); the platform creates one lazily as WindowsPlatform.TextSystem.
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposable
 {
-    /// <summary>Family used for Font.SystemUi / "system-ui" (gpui_windows also defaults to Segoe UI).</summary>
+    // gpui_windows also defaults to Segoe UI.
     public const string SystemUiFamily = "Segoe UI";
     const int SubpixelVariants = 4;
 
     sealed class FontEntry
     {
         public Unk* Face;
-        public required string Family;
-        public required FontWeight Weight;
-        public required FontStyle Style;
-        public DWRITE_FONT_METRICS Metrics;
-        public bool IsColor;
-        /// <summary>Collection the font was resolved from (borrowed: system or a custom collection kept alive until Dispose);
-        /// null for faces DirectWrite picked as fallback from the system collection.</summary>
-        public Unk* Collection;
-        public bool IsCustom;
-        /// <summary>OpenType features applied when shaping with this id (IDWriteTypography); Empty for plain faces.</summary>
-        public FontFeatures Features = FontFeatures.Empty;
-        /// <summary>Families tried before the system fallback for characters this face lacks (IDWriteFontFallback).</summary>
-        public FontFallbacks? Fallbacks;
+        public required string Family; public required FontWeight Weight; public required FontStyle Style;
+        public DWRITE_FONT_METRICS Metrics; public bool IsColor;
+        // Borrowed (system, or a custom collection kept alive until Dispose); null for fallback faces from the system collection.
+        public Unk* Collection; public bool IsCustom;
+        public FontFeatures Features = FontFeatures.Empty; public FontFallbacks? Fallbacks;
     }
 
     readonly object _lock = new();
@@ -59,34 +47,26 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     readonly List<nint> _retiredCollections = [];
     readonly List<string> _customFamilies = [];
 
-    /// <summary>Creates a shared DirectWrite factory and loads the system font collection. Throws <see cref="WindowsApiException"/>
-    /// when DirectWrite is unavailable.</summary>
+    // Throws WindowsApiException when DirectWrite is unavailable.
     public DirectWriteTextSystem()
     {
-        Unk* f = null;
+        Unk* f = null, f2 = null, coll = null;
         var iid = Iid.IID_IDWriteFactory;
         Com.Hr(DWNative.DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &iid, &f), "DWriteCreateFactory");
         _factory = f;
-        Unk* f2 = null;
         Com.Hr(Com.QueryInterface(f, Iid.IID_IDWriteFactory2, (void**)&f2), "QueryInterface(IDWriteFactory2)");
         _factory2 = f2;
-        Unk* coll = null;
         Com.Hr(DW.GetSystemFontCollection(f, &coll, 0), "GetSystemFontCollection");
         _collection = coll;
     }
 
-    /// <summary>Number of font files registered through AddFonts.</summary>
     public int CustomFontFileCount { get { lock (_lock) return _customFiles.Count; } }
-    /// <summary>Family names provided by fonts registered through AddFonts.</summary>
     public IReadOnlyList<string> CustomFamilies { get { lock (_lock) return _customFamilies.ToArray(); } }
-    /// <summary>Whether the font was resolved from a font registered through AddFonts (custom fonts shadow system families).</summary>
+    // Custom fonts shadow system families.
     public bool IsCustomFont(FontId id) { lock (_lock) return Entry(id).IsCustom; }
 
-    /// <summary>Registers TrueType/OpenType font files (bytes are copied). DirectWrite path (behavior mirrors gpui_windows
-    /// direct_write.rs add_fonts: an in-memory font file loader feeding a font set → custom font collection): IDWriteFactory5
-    /// in-memory loader → IDWriteFontSetBuilder1.AddFontFile → IDWriteFactory3.CreateFontCollectionFromFontSet. Custom families
-    /// are searched before system ones. Files DirectWrite cannot read are skipped and reported in the exception thrown after the
-    /// valid ones are registered. Needs Windows 10 1703+ (IDWriteFactory5).</summary>
+    // Bytes are copied. As gpui_windows add_fonts: IDWriteFactory5 in-memory loader -> font set -> custom collection (Windows 10
+    // 1703+). Unreadable files are skipped and reported in the exception thrown after the valid ones are registered.
     public void AddFonts(IEnumerable<byte[]> fonts)
     {
         lock (_lock)
@@ -111,8 +91,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
                 {
                     index++;
                     if (bytes is null || bytes.Length == 0) { failures.Add($"font #{index}: empty"); continue; }
-                    Unk* file = null;
-                    int hr;
+                    Unk* file = null; int hr;
                     fixed (byte* p = bytes) hr = DW.CreateInMemoryFontFileReference(_loader, _factory, p, (uint)bytes.Length, null, &file); // owner null: DirectWrite copies the bytes
                     if (hr < 0) { failures.Add($"font #{index}: CreateInMemoryFontFileReference 0x{hr:X8}"); continue; }
                     fresh.Add((nint)file);
@@ -134,8 +113,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
                 Com.Hr(DW.CreateFontCollectionFromFontSet(f3, set, &coll), "CreateFontCollectionFromFontSet");
                 if (_custom != null) _retiredCollections.Add((nint)_custom);
                 _custom = coll; coll = null;
-                _customFamilies.Clear();
-                _customFamilies.AddRange(FamilyNames(_custom));
+                _customFamilies.Clear(); _customFamilies.AddRange(FamilyNames(_custom));
                 _resolved.Clear(); // a new custom family may shadow a cached system match
             }
             finally { Com.Release(coll); Com.Release(set); Com.Release(builder); Com.Release(f3); Com.Release(f5); }
@@ -144,9 +122,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     }
 
     static void ThrowIfFailures(List<string> failures)
-    {
-        if (failures.Count > 0) throw new InvalidDataException("AddFonts: " + string.Join("; ", failures));
-    }
+    { if (failures.Count > 0) throw new InvalidDataException("AddFonts: " + string.Join("; ", failures)); }
 
     static List<string> FamilyNames(Unk* collection)
     {
@@ -156,14 +132,13 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         {
             Unk* fam = null;
             if (DW.GetFontFamily(collection, i, &fam) < 0) continue;
-            var name = FamilyName(fam);
-            Com.Release(fam);
+            var name = FamilyName(fam); Com.Release(fam);
             if (name is not null) names.Add(name);
         }
         return names;
     }
 
-    /// <summary>Sorted family names of the system font collection (en-us names, else the first localized name) plus fonts added at run time.</summary>
+    // en-us names, else the first localized name.
     public IReadOnlyList<string> AllFontNames()
     {
         lock (_lock)
@@ -196,16 +171,12 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
     static uint DwStyle(FontStyle s) => s switch { FontStyle.Italic => DWRITE_FONT_STYLE_ITALIC, FontStyle.Oblique => DWRITE_FONT_STYLE_OBLIQUE, _ => DWRITE_FONT_STYLE_NORMAL };
     static FontStyle GpxStyle(uint s) => s switch { DWRITE_FONT_STYLE_ITALIC => FontStyle.Italic, DWRITE_FONT_STYLE_OBLIQUE => FontStyle.Oblique, _ => FontStyle.Normal };
 
-    /// <summary>Maps <see cref="Font.SystemUi"/>, "system-ui" and "" to the Windows UI family (Segoe UI); other names pass through.</summary>
-    public static string MapFamily(string family) =>
-        family is Font.SystemUi or "system-ui" or "" ? SystemUiFamily : family;
+    public static string MapFamily(string family) => family is Font.SystemUi or "system-ui" or "" ? SystemUiFamily : family;
 
-    /// <summary>Resolves family, weight, style, OpenType features and fallbacks to a font id. The nearest installed weight/style is used;
-    /// an unknown family falls back to Segoe UI. Ids are cached, so equal fonts get equal ids.</summary>
+    // Nearest installed weight/style; an unknown family falls back to Segoe UI. Cached, so equal fonts get equal ids.
     public FontId ResolveFont(Font font)
     {
-        var family = MapFamily(font.Family);
-        var weight = font.EffectiveWeight;
+        var family = MapFamily(font.Family); var weight = font.EffectiveWeight;
         lock (_lock)
         {
             var features = font.Features ?? FontFeatures.Empty;
@@ -248,24 +219,21 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         finally { Com.Release(f); Com.Release(fam); }
     }
 
-    /// <summary>Registers a face (AddRef) or returns the id it already has. Caller keeps its own reference.</summary>
+    // AddRefs; the caller keeps its own reference.
     FontId Register(Unk* face, string family, FontWeight weight, FontStyle style)
     {
         if (_byFace.TryGetValue((nint)face, out var existing)) return existing;
         Com.AddRef(face);
         var e = new FontEntry { Face = face, Family = family, Weight = weight, Style = style };
-        DWRITE_FONT_METRICS m;
-        DW.GetMetrics(face, &m);
-        e.Metrics = m;
+        DWRITE_FONT_METRICS m; DW.GetMetrics(face, &m); e.Metrics = m;
         Unk* face2 = null;
         if (Com.QueryInterface(face, Iid.IID_IDWriteFontFace2, (void**)&face2) >= 0) { e.IsColor = DW.IsColorFont(face2) != 0; Com.Release(face2); }
         var id = new FontId(_fonts.Count);
-        _fonts.Add(e);
-        _byFace[(nint)face] = id;
+        _fonts.Add(e); _byFace[(nint)face] = id;
         return id;
     }
 
-    /// <summary>A second id for an already registered face, carrying features/fallbacks (holds its own face reference).</summary>
+    // Holds its own face reference.
     FontId Variant(FontId baseId, FontFeatures features, FontFallbacks? fallbacks)
     {
         var b = _fonts[baseId.Value];
@@ -275,15 +243,12 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
             Face = b.Face, Family = b.Family, Weight = b.Weight, Style = b.Style, Metrics = b.Metrics, IsColor = b.IsColor,
             Collection = b.Collection, IsCustom = b.IsCustom, Features = features, Fallbacks = fallbacks,
         };
-        var id = new FontId(_fonts.Count);
         _fonts.Add(e);
-        return id;
+        return new FontId(_fonts.Count - 1);
     }
 
-    /// <summary>Features of a resolved font (Empty for plain faces).</summary>
     public FontFeatures FeaturesOf(FontId id) { lock (_lock) return Entry(id).Features; }
 
-    /// <summary>Id for a face that DirectWrite picked as a fallback during layout.</summary>
     FontId RegisterFallbackFace(Unk* face)
     {
         if (_byFace.TryGetValue((nint)face, out var existing)) return existing;
@@ -311,14 +276,11 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
 
     FontEntry Entry(FontId id) => (uint)id.Value < (uint)_fonts.Count ? _fonts[id.Value] : throw new ArgumentException($"unknown FontId {id.Value}");
 
-    /// <summary>Family/weight/style DirectWrite actually resolved for an id (diagnostics and tests).</summary>
     public (string Family, FontWeight Weight, FontStyle Style, bool IsColor) Describe(FontId id)
     {
         lock (_lock) { var e = Entry(id); return (e.Family, e.Weight, e.Style, e.IsColor); }
     }
 
-    /// <summary>Face metrics in font design units (units per em, ascent, descent as a negative value below the baseline, line gap,
-    /// underline, cap and x height).</summary>
     public FontMetrics GetFontMetrics(FontId font)
     {
         lock (_lock)
@@ -329,20 +291,18 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         }
     }
 
-    /// <summary>Horizontal advance of <paramref name="glyph"/> in pixels at <paramref name="fontSize"/> (pixels per em).</summary>
     public float Advance(FontId font, GlyphId glyph, float fontSize)
     {
         lock (_lock)
         {
             var e = Entry(font);
-            ushort g = (ushort)glyph.Value;
-            DWRITE_GLYPH_METRICS gm;
+            ushort g = (ushort)glyph.Value; DWRITE_GLYPH_METRICS gm;
             Com.Hr(DW.GetDesignGlyphMetrics(e.Face, &g, 1, &gm, 0), "GetDesignGlyphMetrics");
             return gm.advanceWidth / (float)e.Metrics.designUnitsPerEm * fontSize;
         }
     }
 
-    /// <summary>The face's glyph for a Unicode code point, or null when the face has none (no fallback here; use LayoutLine for that).</summary>
+    // No fallback here; LayoutLine does that.
     public GlyphId? GlyphForChar(FontId font, int codePoint)
     {
         lock (_lock)
@@ -353,8 +313,6 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
             return g == 0 ? null : new GlyphId(g);
         }
     }
-
-    // ---- layout ----------------------------------------------------------------------------------------------------------
 
     sealed class Collector(DirectWriteTextSystem ts, (int Start, int End, FontId Id)[] requested) : IGlyphRunSink
     {
@@ -386,9 +344,8 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
                     float adv = run->glyphAdvances != null ? run->glyphAdvances[i] : 0;
                     float dx = 0, dy = 0;
                     if (run->glyphOffsets != null) { dx = run->glyphOffsets[i].advanceOffset; dy = run->glyphOffsets[i].ascenderOffset; }
-                    float x;
-                    if (rtl) { pen -= adv; x = pen - dx; }
-                    else { x = pen + dx; pen += adv; }
+                    float x = rtl ? (pen -= adv) - dx : pen + dx;
+                    if (!rtl) pen += adv;
                     glyphs[i] = new ShapedGlyph(new GlyphId(run->glyphIndices[i]), new Point(x, baselineY - Baseline.Value - dy), glyphIndex[i], emoji);
                 }
                 Runs.Add(new ShapedRun(fontId, glyphs));
@@ -396,17 +353,15 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
             catch (Exception e) { Error ??= e; throw; }
         }
 
-        /// <summary>UTF-16 index (in the whole line) of the cluster each glyph belongs to, from DWRITE's char→glyph cluster map.</summary>
+        // UTF-16 index (in the whole line) of the cluster each glyph belongs to.
         static int[] ClusterStarts(DWRITE_GLYPH_RUN_DESCRIPTION* desc, int glyphCount)
         {
             var result = new int[glyphCount];
             if (desc == null || desc->clusterMap == null || desc->stringLength == 0) return result;
-            int len = (int)desc->stringLength, basePos = (int)desc->textPosition;
-            int charStart = 0;
+            int len = (int)desc->stringLength, basePos = (int)desc->textPosition, charStart = 0;
             while (charStart < len)
             {
-                int g0 = desc->clusterMap[charStart];
-                int next = charStart + 1;
+                int g0 = desc->clusterMap[charStart], next = charStart + 1;
                 while (next < len && desc->clusterMap[next] == g0) next++;
                 int g1 = next < len ? desc->clusterMap[next] : glyphCount;
                 for (int g = g0; g < g1 && g < glyphCount; g++) result[g] = basePos + charStart;
@@ -416,8 +371,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         }
     }
 
-    /// <summary>Shapes one line with IDWriteTextLayout (no wrapping): bidi, ligatures and OpenType features, and per-run font fallback
-    /// for characters the requested font lacks. Positions are in pixels; <paramref name="fontSize"/> is pixels per em.</summary>
+    // One line, no wrapping. Positions are in pixels; fontSize is pixels per em.
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
         lock (_lock)
@@ -478,11 +432,10 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
 
     FontId ResolveFontUnlocked(Font f) => ResolveFont(f); // _lock is re-entrant (Monitor)
 
-    // ---- features + fallbacks (upstream gpui_windows direct_write.rs also uses IDWriteTypography for features and IDWriteFontFallbackBuilder for fallbacks) -----
+    // Features via IDWriteTypography and fallbacks via IDWriteFontFallbackBuilder, as upstream gpui_windows does.
     static uint Tag(string t) => t[0] | (uint)t[1] << 8 | (uint)t[2] << 16 | (uint)t[3] << 24; // DWRITE_MAKE_OPENTYPE_TAG
 
-    /// <summary>Cached IDWriteTypography for a feature set (released in Dispose). Every setting is added; DirectWrite ignores
-    /// features the font does not have, which matches "a feature the platform cannot apply is ignored".</summary>
+    // Released in Dispose. DirectWrite ignores features the font lacks ("a feature the platform cannot apply is ignored").
     Unk* Typography(FontFeatures features)
     {
         if (_typographies.TryGetValue(features, out var cached)) return (Unk*)cached;
@@ -494,8 +447,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         return t;
     }
 
-    /// <summary>Puts the runs' fallback families in front of the system fallback for this layout: one mapping per base family
-    /// (AddMapping's baseFamilyName), custom-collection families first, then system ones, then the whole system fallback.</summary>
+    // One mapping per base family: custom-collection families first, then system ones, then the whole system fallback.
     void ApplyFallbacks(Unk* layout, List<(string Family, FontFallbacks Fallbacks)> pairs)
     {
         var key = string.Join("\u0001", pairs.Select(p => p.Family + "\u0002" + p.Fallbacks));
@@ -552,8 +504,6 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         fixed (char* name = family) return DW.FindFamilyName(collection, name, &index, &exists) >= 0 && exists != 0;
     }
 
-    // ---- rasterization -----------------------------------------------------------------------------------------------------
-
     DWRITE_GLYPH_RUN SingleGlyphRun(FontEntry e, in RenderGlyphParams p, ushort* glyph, float* advance, DWRITE_GLYPH_OFFSET* offset)
     {
         *glyph = (ushort)p.GlyphId.Value; *advance = 0; *offset = default;
@@ -570,7 +520,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         return a;
     }
 
-    /// <summary>Pixel bounds of the rasterized glyph (scale factor and sub-pixel offset applied), empty for blank glyphs.</summary>
+    // Scale factor and sub-pixel offset applied; empty for blank glyphs.
     public IntBounds GlyphRasterBounds(in RenderGlyphParams p)
     {
         lock (_lock)
@@ -618,8 +568,7 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         return acc;
     }
 
-    /// <summary>Rasterizes the glyph with DirectWrite's CPU rasterizer into <paramref name="rasterBounds"/>: one byte of grayscale coverage per
-    /// pixel, or 4 bytes of premultiplied BGRA per pixel for color (emoji) glyphs. Null when the bounds are empty.</summary>
+    // One byte of grayscale coverage per pixel, or 4 bytes of premultiplied BGRA for color (emoji) glyphs.
     public byte[]? RasterizeGlyph(in RenderGlyphParams p, IntBounds rasterBounds)
     {
         if (rasterBounds.Width <= 0 || rasterBounds.Height <= 0) return null;
@@ -680,7 +629,6 @@ internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDispo
         return buf;
     }
 
-    /// <summary>Releases the DirectWrite factory, fonts, typography and fallback objects. The text system must not be used afterwards.</summary>
     public void Dispose()
     {
         lock (_lock)

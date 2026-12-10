@@ -44,10 +44,8 @@ static class DesktopGallery
                         Focus = !KitSelfTestRunner.NoActivate,
                         BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface
                     }, (window, app) => app.New<GalleryView>(c => new GalleryView(window, c)));
-                    if (evidence is not null)
-                        PortableKitSelfTest.Run(evidence, cx, handle, createDriver(platform, handle.Window));
-                    else if (!KitSelfTestRunner.NoActivate)
-                        cx.Activate(true);
+                    if (evidence is not null) PortableKitSelfTest.Run(evidence, cx, handle, createDriver(platform, handle.Window));
+                    else if (!KitSelfTestRunner.NoActivate) cx.Activate(true);
                 });
             }
             catch (Exception ex) when (evidence is not null) { evidence.Fatal("gallery", ex); }

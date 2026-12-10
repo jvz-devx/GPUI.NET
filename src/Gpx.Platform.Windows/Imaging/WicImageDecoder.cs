@@ -1,8 +1,6 @@
-// IPlatformBackend.DecodeImage on Windows: Windows Imaging Component (PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR, plus installed codecs such
-// as WebP/HEIF). GPUI decodes with the image crate on every platform; Windows' native codec stack is used here instead, the way the Mac
-// backend uses ImageIO. Frames are converted to straight-alpha RGBA (GUID_WICPixelFormat32bppRGBA). GIF frames are composited onto
-// the logical screen (frame offset from /imgdesc, disposal and delay from the graphic control extension) so every returned frame is a
-// full picture; other multi-frame containers (ICO sizes, TIFF pages) return their largest frame only. Own implementation.
+// IPlatformBackend.DecodeImage: Windows Imaging Component (built-in plus installed codecs), straight-alpha RGBA. GIF frames are
+// composited onto the logical screen (offset from /imgdesc, disposal and delay from /grctlext) so every frame is a full picture;
+// other multi-frame containers (ICO sizes, TIFF pages) return their largest frame only. Own implementation.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 
@@ -11,18 +9,12 @@ namespace Gpx.Platform.Windows.Imaging;
 [SupportedOSPlatform("windows")]
 internal static unsafe class WicImageDecoder
 {
-    const int RPC_E_CHANGED_MODE = unchecked((int)0x80010106);
-
-    /// <summary>Decodes <paramref name="data"/>; null when WIC has no codec for it or it is corrupt. Any thread (initializes COM
-    /// for the call when the thread has not).</summary>
+    // Null when WIC has no codec for the data or it is corrupt. Any thread (initializes COM for the call when needed).
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
         int init = Ole32.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED);
-        try
-        {
-            fixed (byte* p = data) return DecodeCore(p, (uint)data.Length);
-        }
+        try { fixed (byte* p = data) return DecodeCore(p, (uint)data.Length); }
         catch (WindowsApiException) { return null; }
         finally { if (init >= 0) Ole32.CoUninitialize(); } // S_OK/S_FALSE: balance our call; RPC_E_CHANGED_MODE: the thread is STA, leave it
     }
@@ -36,8 +28,7 @@ internal static unsafe class WicImageDecoder
             if (Wic.CreateDecoderFromStream(factory, stream, &decoder) < 0) return null; // no codec for this data
             uint count = 0;
             if (Wic.GetFrameCount(decoder, &count) < 0 || count == 0) return null;
-            Guid container;
-            Wic.GetContainerFormat(decoder, &container);
+            Guid container; Wic.GetContainerFormat(decoder, &container);
             return container == Wic.GUID_ContainerFormatGif && count > 1 ? DecodeGif(factory, decoder, count) : DecodeLargest(factory, decoder, count);
         }
         finally { Com.Release(decoder); Com.Release(stream); Com.Release(factory); }
@@ -107,7 +98,7 @@ internal static unsafe class WicImageDecoder
         finally { Com.Release(reader); Com.Release(converter); Com.Release(frame); }
     }
 
-    /// <summary>Source-over of a straight-alpha frame onto the canvas at (left, top), clipped to the canvas.</summary>
+    // Source-over of a straight-alpha frame, clipped to the canvas.
     static void Blit(byte[] canvas, int cw, int ch, RgbaImage img, int left, int top)
     {
         for (int y = 0; y < img.Height; y++)

@@ -8,12 +8,10 @@ namespace Gpx.Platform.Windows.Rendering;
 [SupportedOSPlatform("windows")]
 internal static partial class SwitchBackTimer
 {
-    /// <summary>WM_TIMER.</summary>
     public const uint WM_TIMER = 0x0113;
-    /// <summary>The timer id on the window (any value unique per window; "GPXS").</summary>
+    // Unique per window ("GPXS").
     public const nuint TimerId = 0x47505853;
 
-    /// <summary>Starts (interval &gt; 0) or stops the window's switch-back poll timer.</summary>
     public static void Set(nint hwnd, TimeSpan interval)
     {
         if (hwnd == 0) return;

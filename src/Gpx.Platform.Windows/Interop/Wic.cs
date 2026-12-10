@@ -1,5 +1,4 @@
-// Windows Imaging Component (WIC) calls for IPlatformBackend.DecodeImage and the Direct2D SVG rasterizer's target bitmap. Raw vtable calls
-// (slots in Vtbl.cs, checked by scripts/windows/abi-check against Microsoft's metadata, like every other interface here).
+// Windows Imaging Component (WIC) calls for IPlatformBackend.DecodeImage and the Direct2D SVG rasterizer's target bitmap.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -17,7 +16,7 @@ internal static unsafe partial class Wic
 
     static void** V(void* p) => *(void***)p;
 
-    /// <summary>A new WIC factory (CoCreateInstance; the calling thread must have COM initialized).</summary>
+    // The calling thread must have COM initialized.
     public static Unk* CreateFactory()
     {
         Unk* f = null;
@@ -55,17 +54,13 @@ internal static unsafe partial class Wic
     public static int GetMetadataByName(Unk* reader, char* name, PROPVARIANT* value)
         => ((delegate* unmanaged[Stdcall]<Unk*, char*, PROPVARIANT*, int>)V(reader)[Vt.IWICMetadataQueryReader.GetMetadataByName])(reader, name, value);
 
-    /// <summary>An unsigned integer metadata value (VT_UI1/VT_UI2) by query path, e.g. "/grctlext/Delay"; null when absent.</summary>
+    // VT_UI1/VT_UI2 by query path, e.g. "/grctlext/Delay"; null when absent.
     public static int? ReadUInt(Unk* reader, string path)
     {
         if (reader == null) return null;
         PROPVARIANT v = default;
         fixed (char* p = path) if (GetMetadataByName(reader, p, &v) < 0) return null;
-        try
-        {
-            byte* data = (byte*)&v + 8;
-            return v.vt switch { VT_UI1 => *data, VT_UI2 => *(ushort*)data, _ => null };
-        }
+        try { byte* data = (byte*)&v + 8; return v.vt switch { VT_UI1 => *data, VT_UI2 => *(ushort*)data, _ => null }; }
         finally { PropSys.PropVariantClear(&v); }
     }
 }

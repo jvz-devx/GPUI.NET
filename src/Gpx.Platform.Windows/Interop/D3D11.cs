@@ -1,10 +1,9 @@
-// D3D11/DXGI imports for the swap-chain preflight (Rendering/SwapChainPreflight.cs). Checked by scripts/windows/abi-check
-// (struct size against Windows.Win32.winmd, LibraryImport parameter count).
+// D3D11/DXGI imports for the swap-chain preflight (Rendering/SwapChainPreflight.cs).
 using System.Runtime.InteropServices;
 
 namespace Gpx.Platform.Windows.Interop;
 
-/// <summary>DXGI_SWAP_CHAIN_DESC (dxgi.h): 72 bytes on 64-bit Windows, OutputWindow at offset 48.</summary>
+// 72 bytes on 64-bit Windows, OutputWindow at offset 48.
 [StructLayout(LayoutKind.Sequential)]
 internal struct DXGI_SWAP_CHAIN_DESC
 {
@@ -12,10 +11,7 @@ internal struct DXGI_SWAP_CHAIN_DESC
     public uint Width, Height, RefreshNumerator, RefreshDenominator, Format, ScanlineOrdering, Scaling;
     // DXGI_SAMPLE_DESC SampleDesc
     public uint SampleCount, SampleQuality;
-    public uint BufferUsage, BufferCount;
-    public nint OutputWindow;
-    public int Windowed;
-    public uint SwapEffect, Flags;
+    public uint BufferUsage, BufferCount; public nint OutputWindow; public int Windowed; public uint SwapEffect, Flags;
 }
 
 internal static unsafe partial class D3D11

@@ -20,11 +20,11 @@ internal struct DROPFILES { public uint pFiles; public POINT pt; public int fNC,
 internal static unsafe partial class Ole
 {
     public const ushort CF_HDROP = 15;
-    public const uint DVASPECT_CONTENT = 1, TYMED_HGLOBAL = 1;
-    public const uint DROPEFFECT_NONE = 0, DROPEFFECT_COPY = 1;
+    public const uint DVASPECT_CONTENT = 1, TYMED_HGLOBAL = 1, DROPEFFECT_NONE = 0, DROPEFFECT_COPY = 1;
     public const int RPC_E_CHANGED_MODE = unchecked((int)0x80010106);
-    /// <summary>BHID_DataObject (shobjidl.h): IShellItem::BindToHandler → the item's IDataObject (tests).</summary>
+    // IShellItem::BindToHandler -> the item's IDataObject (tests).
     public static readonly Guid BHID_DataObject = new("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4");
+    public static readonly Guid CLSID_DragDropHelper = new("4657278a-411b-11d2-839a-00c04fd918d0");
 
     [LibraryImport("ole32.dll")] public static partial int OleInitialize(void* reserved);
     [LibraryImport("ole32.dll")] public static partial void OleUninitialize();
@@ -35,8 +35,6 @@ internal static unsafe partial class Ole
     [LibraryImport("shell32.dll")] public static partial int DragQueryPoint(nint hdrop, POINT* pt);
     [LibraryImport("shell32.dll")] public static partial void DragFinish(nint hdrop);
     [LibraryImport("shell32.dll")] public static partial void DragAcceptFiles(nint hwnd, int accept);
-
-    public static readonly Guid CLSID_DragDropHelper = new("4657278a-411b-11d2-839a-00c04fd918d0");
 
     static void** V(void* p) => *(void***)p;
     // IDropTargetHelper: lets the shell draw the drag image over our window (Explorer's thumbnail + "Copy" badge)
@@ -52,7 +50,6 @@ internal static unsafe partial class Ole
     public static int BindToHandler(Unk* item, void* bindCtx, Guid* bhid, Guid* riid, void** result)
         => ((delegate* unmanaged[Stdcall]<Unk*, void*, Guid*, Guid*, void**, int>)V(item)[Vt.IShellItem.BindToHandler])(item, bindCtx, bhid, riid, result);
 
-    /// <summary>The paths in an HDROP (CF_HDROP / WM_DROPFILES).</summary>
     public static List<string> Paths(nint hdrop)
     {
         uint n = DragQueryFileW(hdrop, 0xFFFFFFFF, null, 0);
@@ -66,7 +63,7 @@ internal static unsafe partial class Ole
         return list;
     }
 
-    /// <summary>File paths a data object carries as CF_HDROP; null when it carries none (text, images, virtual items).</summary>
+    // Null when the data object carries no CF_HDROP.
     public static List<string>? FilePaths(Unk* data)
     {
         if (data == null) return null;
@@ -75,8 +72,7 @@ internal static unsafe partial class Ole
         if (GetData(data, &fmt, &m) < 0) return null;
         try
         {
-            var hdrop = m.u;
-            var locked = Kernel32.GlobalLock(hdrop);
+            var hdrop = m.u; var locked = Kernel32.GlobalLock(hdrop);
             try { return locked == null ? null : Paths(hdrop); }
             finally { if (locked != null) Kernel32.GlobalUnlock(hdrop); }
         }

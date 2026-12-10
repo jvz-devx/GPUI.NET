@@ -1,12 +1,6 @@
-// KitGallery self-test on Windows, Linux and headless. The same checks as the macOS KitGallery self-test
-// (examples/KitGallery/KitGallerySelfTest.cs) where they are portable, driven through IKitDriver instead of AppKit events:
-//   layout probes · light capture + pixel probes · dialog (click opens, Tab stays inside, Escape closes, focus back on the opener:
-//   Space reopens) · dropdown keyboard select · command palette (secondary-k = ctrl-k, typing, Enter) · DataGrid keyboard range +
-//   sort keeps the selection (+ copy as TSV when the clipboard is private) · light/dark switch without layout change + dark capture ·
-//   accessibility: the Gpx tree every backend exports (roles + labels, visible grid cells only, press checkbox, dialog, menu,
-//   palette active descendant) and, where the driver has one, the native export seen by an in-process client (UIA on Windows).
-// Not ported: the macOS NSAccessibility dump and AXNotification counters (Mac-only APIs; Linux AT-SPI has its own suite in
-// tests/Gpx.Linux.Tests). Shared by KitGalleryWin, KitGalleryLinux and the headless host (linked).
+// KitGallery self-test on Windows, Linux and headless (linked into each host): the portable checks of the macOS KitGallery
+// self-test, driven through IKitDriver instead of AppKit events. Not ported: the NSAccessibility dump and AXNotification counters
+// (Mac-only APIs; Linux AT-SPI has its own suite in tests/Gpx.Linux.Tests).
 using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Examples;
@@ -18,8 +12,7 @@ static class PortableKitSelfTest
     static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
     static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
 
-    /// <summary>Key nodes of the gallery's accessibility tree: label and the Gpx roles accepted for it (the macOS self-test checks
-    /// the same controls through NSAccessibility).</summary>
+    // Label and the Gpx roles accepted for it (the macOS self-test checks the same controls).
     internal static readonly (string Label, AccessibilityRole[] Roles)[] KeyNodes =
     [
         ("Primary", [AccessibilityRole.Button]), ("Delete", [AccessibilityRole.Button]), ("Accept terms", [AccessibilityRole.CheckBox]),
@@ -29,7 +22,7 @@ static class PortableKitSelfTest
         ("Files", [AccessibilityRole.List]), ("Gpx.Kit", [AccessibilityRole.ListItem]), ("Context menu area", [AccessibilityRole.Group]),
     ];
 
-    /// <summary>UIA control type for a Gpx role, as Gpx.Platform.Windows documents its export (docs/ACCESSIBILITY.md).</summary>
+    // As docs/ACCESSIBILITY.md documents the export.
     internal static string UiaType(AccessibilityRole r) => r switch
     {
         AccessibilityRole.Button => "Button", AccessibilityRole.CheckBox or AccessibilityRole.Switch => "CheckBox",
@@ -45,11 +38,8 @@ static class PortableKitSelfTest
         $"{n.Role} label={n.Label}" + (n.Value is { } v ? $" value={v}" : "") + (n.Toggled is { } t ? $" toggled={t}" : "") +
         (n.Focused ? " focused" : "") + $" id={n.Id}";
 
-    static string Dump(AccessibilityTree tree)
-    {
-        var focused = tree.Focused >= 0 && tree.Focused < tree.Nodes.Count ? tree.Nodes[tree.Focused].Label : null;
-        return $"focused-element={focused ?? "(none)"}\n" + string.Join("\n", tree.Nodes.Select(Line));
-    }
+    static string Dump(AccessibilityTree tree) =>
+        $"focused-element={FocusedLabel(tree) ?? "(none)"}\n" + string.Join("\n", tree.Nodes.Select(Line));
 
     static AccessibilityNode? Find(AccessibilityTree tree, string label, params AccessibilityRole[] roles) =>
         tree.Nodes.FirstOrDefault(n => n.Label == label && (roles.Length == 0 || roles.Contains(n.Role)));
@@ -98,43 +88,33 @@ static class PortableKitSelfTest
                 At("destructive-fill", "btn-destructive", 5, -1, light.Destructive));
 
             // Dialog: open by click, Tab cycles inside, Escape closes and focus returns to the opener (Space reopens it).
-            d.Click(B("open-dialog").Center);
-            await Frames();
+            d.Click(B("open-dialog").Center); await Frames();
             t.Check("dialog:opens-on-click", view.DialogOpen, $"open={view.DialogOpen}");
             t.Capture("dialog-open", window);
             bool stayedInside = true;
             for (int i = 0; i < 3; i++)
             {
-                d.Keys("tab");
-                await Frames();
+                d.Keys("tab"); await Frames();
                 stayedInside &= window.FocusPath.Any(node => node.Id?.ToString().Contains("dialog:panel", StringComparison.Ordinal) == true);
             }
             t.Check("dialog:tab-stays-inside", view.DialogOpen && stayedInside, $"tab x3 inside dialog: {stayedInside}; focus: {string.Join("/", window.FocusPath.Select(node => node.Id))}");
-            d.Keys("escape");
-            await Frames();
+            d.Keys("escape"); await Frames();
             t.Check("dialog:escape-closes", !view.DialogOpen, view.Status);
             int opens = view.DialogOpens;
-            d.Keys("space");
-            await Frames();
+            d.Keys("space"); await Frames();
             t.Check("dialog:focus-restored-to-opener", view.DialogOpen && view.DialogOpens == opens + 1, "space after escape reopened the dialog from the opener");
-            d.Keys("escape");
-            await Frames();
+            d.Keys("escape"); await Frames();
 
             // Dropdown: click opens, Down + Enter selects the first item.
-            d.Click(B("file-menu").Center);
-            await Frames();
-            d.Keys("down enter");
-            await Frames();
+            d.Click(B("file-menu").Center); await Frames();
+            d.Keys("down enter"); await Frames();
             t.Check("menu:keyboard-select", view.Status == "Menu: New file", view.Status);
 
             // Command palette: secondary-k (ctrl-k here), type, Enter runs the best match.
-            d.Keys("secondary-k");
-            await Frames();
+            d.Keys("secondary-k"); await Frames();
             t.Check("palette:secondary-k-opens", view.PaletteOpen, $"open={view.PaletteOpen}");
-            d.Text("toast");
-            await Frames();
-            d.Keys("enter");
-            await Frames();
+            d.Text("toast"); await Frames();
+            d.Keys("enter"); await Frames();
             t.Check("palette:runs-command", !view.PaletteOpen && view.Status == "Toast from palette.", view.Status);
 
             // DataGrid: click a cell, extend with Shift+Down, then sort: the same records stay selected.
@@ -151,36 +131,27 @@ static class PortableKitSelfTest
             if (!bodyViewport.Contains(FirstCell())) offscreen.Add("first grid cell");
             t.Check("layout:probes-inside-viewport", offscreen.Count == 0,
                 $"viewport={viewport.Size}, body={bodyViewport}, scrollY={body.Offset.Y}, sort={B("sort").Center}, grid={B("grid").Center}, cell={FirstCell()}; outside: {string.Join(", ", offscreen)}");
-            d.Click(FirstCell());
-            await Frames();
-            d.Keys("down shift-down shift-down");
-            await Frames();
+            d.Click(FirstCell()); await Frames();
+            d.Keys("down shift-down shift-down"); await Frames();
             var sel = view.Grid.Selection;
             t.Check("grid:keyboard-range", sel.Cursor?.Row == 3 && sel.SelectedCount(view.Rows) == 3, $"cursor={sel.Cursor}, selected={sel.SelectedCount(view.Rows)}");
             if (d.PrivateClipboard && Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") is { Length: > 0 })
             {
-                d.Keys("secondary-c");
-                await Frames();
+                d.Keys("secondary-c"); await Frames();
                 var text = cx.ReadClipboardText() ?? "";
                 t.Check("grid:copy-tsv-private-clipboard", text.Split('\n').Length == 3 && text.Contains("Alan"), text.Replace("\n", "\\n"));
             }
             else t.NotChecked("grid:copy-tsv-private-clipboard", d.PrivateClipboard
                 ? "GPX_PASTEBOARD_NAME not set: copy would write the real clipboard"
                 : "this backend has no private clipboard (GPX_PASTEBOARD_NAME); a copy would write the desktop's clipboard");
-            d.Click(B("sort").Center);
-            await Frames();
+            d.Click(B("sort").Center); await Frames();
             t.Check("grid:sort-keeps-selection", sel.Cursor?.Row == 3 && sel.IsRowSelected(1) && sel.IsRowSelected(3) && view.Rows.IndexOf(3) != 3,
                 $"cursor={sel.Cursor}, row 3 now at index {view.Rows.IndexOf(3)}");
 
             // Light -> dark through the switch: colors change, geometry does not.
-            if (body.Offset != initialOffset)
-            {
-                body.Offset = initialOffset;
-                await Frames();
-            }
+            if (body.Offset != initialOffset) { body.Offset = initialOffset; await Frames(); }
             var before = probes.ToDictionary(p => p, B);
-            d.Click(B("dark-switch").Center);
-            await Frames(3);
+            d.Click(B("dark-switch").Center); await Frames(3);
             var dark = KitTheme.Dark.Colors;
             t.Check("theme:dark", view.Dark && cx.KitTheme().Appearance == Gpx.Styling.ThemeAppearance.Dark, cx.KitTheme().Name);
             var moved = probes.Where(p => B(p) != before[p]).ToList();
@@ -235,8 +206,7 @@ static class PortableKitSelfTest
             File.WriteAllText(Path.Combine(t.OutDir, "a11y-tree-dialog.txt"), Dump(dlg));
             t.Check("a11y:dialog", pressed && view.DialogOpen && Find(dlg, "Edit profile", AccessibilityRole.Dialog) is not null && Find(dlg, "Save changes", AccessibilityRole.Button) is not null,
                 $"perform(Open dialog)={pressed}; open={view.DialogOpen}");
-            d.Keys("escape");
-            await Frames(2);
+            d.Keys("escape"); await Frames(2);
 
             var fileNode = Find(window.AccessibilityTree, "File");
             pressed = fileNode is not null && window.PerformAccessibilityAction(fileNode.Id, AccessibilityAction.Click, cx);
@@ -245,8 +215,7 @@ static class PortableKitSelfTest
             t.Check("a11y:menu", pressed && Find(menu, "File", AccessibilityRole.Menu) is not null && Find(menu, "New file", AccessibilityRole.MenuItem) is not null
                 && Find(menu, "Open…", AccessibilityRole.MenuItem) is not null,
                 $"perform(File)={pressed}; menu items: {menu.Nodes.Count(n => n.Role == AccessibilityRole.MenuItem)}");
-            d.Keys("escape");
-            await Frames(2);
+            d.Keys("escape"); await Frames(2);
 
             // Command palette: focus stays in the query field; the highlighted command is the focused element and follows Down.
             var palNode = Find(window.AccessibilityTree, GalleryView.PaletteButtonLabel(cx));
@@ -258,8 +227,7 @@ static class PortableKitSelfTest
             t.Check("a11y:palette-active-descendant", pressed && view.PaletteOpen && FocusedLabel(pal) == "Open dialog" && FocusedLabel(pal2) == "Show toast"
                 && Find(pal2, "Search commands", AccessibilityRole.TextInput) is not null,
                 $"perform({GalleryView.PaletteButtonLabel(cx)})={pressed}; open={view.PaletteOpen}; after open: {FocusedLabel(pal) ?? "(none)"}; after down: {FocusedLabel(pal2) ?? "(none)"}");
-            d.Keys("escape");
-            await Frames(2);
+            d.Keys("escape"); await Frames(2);
             window.AccessibilityActive = wasActive;
 
             t.Fact("diagnostics", window.Diagnostics.ToString());

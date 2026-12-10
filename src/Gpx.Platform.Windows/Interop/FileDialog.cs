@@ -11,10 +11,8 @@ internal static unsafe partial class FD
     public static readonly Guid CLSID_FileSaveDialog = new("c0b4e2f3-ba21-4773-8dba-335ec946eb8b");
     public const uint FOS_OVERWRITEPROMPT = 0x2, FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_ALLOWMULTISELECT = 0x200,
         FOS_PATHMUSTEXIST = 0x800, FOS_FILEMUSTEXIST = 0x1000;
-    public const uint SIGDN_FILESYSPATH = 0x80058000;
-    public const uint CLSCTX_INPROC_SERVER = 0x1;
-    public const uint COINIT_APARTMENTTHREADED = 0x2;
-    /// <summary>HRESULT_FROM_WIN32(ERROR_CANCELLED): the user closed the dialog.</summary>
+    public const uint SIGDN_FILESYSPATH = 0x80058000, CLSCTX_INPROC_SERVER = 0x1;
+    // HRESULT_FROM_WIN32(ERROR_CANCELLED): the user closed the dialog.
     public const int HR_CANCELLED = unchecked((int)0x800704C7);
 
     [LibraryImport("shell32.dll")] public static partial int SHCreateItemFromParsingName(char* path, void* bindCtx, Guid* riid, void** item);
@@ -35,7 +33,7 @@ internal static unsafe partial class FD
     public static int GetItemAt(Unk* a, uint i, Unk** item) => ((delegate* unmanaged[Stdcall]<Unk*, uint, Unk**, int>)V(a)[Vt.IShellItemArray.GetItemAt])(a, i, item);
     public static int GetDisplayName(Unk* item, uint sigdn, char** name) => ((delegate* unmanaged[Stdcall]<Unk*, uint, char**, int>)V(item)[Vt.IShellItem.GetDisplayName])(item, sigdn, name);
 
-    /// <summary>File-system path of a shell item (null for virtual items).</summary>
+    // Null for virtual items.
     public static string? PathOf(Unk* item)
     {
         char* s = null;

@@ -1,26 +1,18 @@
-// Direct2D calls for the SVG rasterizer (IPlatformBackend.RasterizeSvg): a software WIC-bitmap render target, queried for
-// ID2D1DeviceContext5 (Windows 10 1703+) to parse and draw an SVG document. Raw vtable calls; slots, IIDs, call signatures and the
-// struct layouts below are checked by scripts/windows/abi-check against Microsoft's metadata.
+// Direct2D calls for the SVG rasterizer: a software WIC-bitmap render target queried for ID2D1DeviceContext5 (Windows 10 1703+).
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Gpx.Platform.Windows.Interop;
 
-/// <summary>D2D1_PIXEL_FORMAT: a DXGI format plus an alpha mode.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_PIXEL_FORMAT { public uint format; public int alphaMode; }
 
-/// <summary>D2D1_RENDER_TARGET_PROPERTIES (28 bytes).</summary>
+// 28 bytes.
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_RENDER_TARGET_PROPERTIES
-{
-    public int type;
-    public D2D1_PIXEL_FORMAT pixelFormat;
-    public float dpiX, dpiY;
-    public int usage, minLevel;
-}
+{ public int type; public D2D1_PIXEL_FORMAT pixelFormat; public float dpiX, dpiY; public int usage, minLevel; }
 
-/// <summary>D2D_SIZE_F, passed by value to CreateSvgDocument.</summary>
+// Passed by value to CreateSvgDocument.
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D_SIZE_F { public float width, height; }
 
@@ -36,10 +28,10 @@ internal static unsafe partial class D2D
 
     public static int CreateWicBitmapRenderTarget(Unk* factory, Unk* bitmap, D2D1_RENDER_TARGET_PROPERTIES* props, Unk** target)
         => ((delegate* unmanaged[Stdcall]<Unk*, Unk*, D2D1_RENDER_TARGET_PROPERTIES*, Unk**, int>)V(factory)[Vt.ID2D1Factory1.CreateWicBitmapRenderTarget])(factory, bitmap, props, target);
-    /// <summary>Sets the world transform; <paramref name="m"/> is a D2D 3x2 matrix (_11, _12, _21, _22, _31, _32).</summary>
+    // m: D2D 3x2 matrix (_11, _12, _21, _22, _31, _32).
     public static void SetTransform(Unk* target, float* m)
         => ((delegate* unmanaged[Stdcall]<Unk*, float*, void>)V(target)[Vt.ID2D1RenderTarget.SetTransform])(target, m);
-    /// <summary>Clears to the premultiplied colour <paramref name="rgba"/> (4 floats).</summary>
+    // rgba: premultiplied, 4 floats.
     public static void Clear(Unk* target, float* rgba)
         => ((delegate* unmanaged[Stdcall]<Unk*, float*, void>)V(target)[Vt.ID2D1RenderTarget.Clear])(target, rgba);
     public static void BeginDraw(Unk* target)
