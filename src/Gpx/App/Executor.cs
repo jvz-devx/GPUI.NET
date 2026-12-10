@@ -34,7 +34,8 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
     }
 
     /// <inheritdoc/>
-    public override void Post(SendOrPostCallback d, object? state) => dispatcher.DispatchOnMainThread(() => RunInside(() => d(state)));
+    public override void Post(SendOrPostCallback d, object? state)
+        => dispatcher.DispatchOnMainThread(() => { if (!core.ShutDown) RunInside(() => d(state)); });
 
     /// <inheritdoc/>
     public override void Send(SendOrPostCallback d, object? state)

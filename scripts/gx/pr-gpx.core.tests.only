@@ -760,3 +760,4 @@ guards/paint-phase: Window.PaintGlyph throws outside Paint and runs during Paint
 guards/paint-phase: Window.PaintEmoji throws outside Paint and runs during Paint
 guards/paint-phase: Window.PaintLayer throws outside Paint and runs during Paint
 guards/paint-phase: ShapedLine.Paint throws outside Paint and runs during Paint
+regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code

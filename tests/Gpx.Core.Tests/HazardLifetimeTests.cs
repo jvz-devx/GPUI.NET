@@ -127,7 +127,42 @@ static class HazardLifetimeTests
                 test.RunUntilParked();
                 Assert.True(next.IsCompletedSuccessfully, "the window still answers prompts");
             }, cases: 40));
+
+        // fix "R11-HAZ: Run no app code from platform callbacks or posted continuations after quit"
+        tests.Test("regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code", () =>
+            Prop.ForAll(g => (Kind: g.Int(0, 3), Nested: g.Bool(), Repeat: g.Int(1, 3)), input =>
+            {
+                using var test = TestAppContext.New();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20))).Window;
+                test.RunUntilParked();
+                int ran = 0;
+                test.App.OnAction<Ping>((_, _) => ran++);
+                test.Application.OnReopen(_ => ran++);
+                SynchronizationContext? captured = null;
+                test.Update(_ => captured = SynchronizationContext.Current);
+                var focus = test.App.FocusHandle();
+                if (input.Nested) test.Update(app => app.Quit()); else test.Quit();
+                test.RunUntilParked();
+                Assert.True(test.App.Core.ShutDown, "the app shut down");
+                for (int i = 0; i < input.Repeat; i++)
+                {
+                    switch (input.Kind)
+                    {
+                        case 0: test.Platform.SimulateMenuAction(new Ping()); break;
+                        case 1: test.Platform.SimulateReopen(); break;
+                        case 2: captured!.Post(_ => ran++, null); break;
+                        default:
+                            var sub = window.OnFocusIn(focus, test.App, (Action<Window, App>)((_, _) => ran++));
+                            Assert.False(((Subscription)sub).IsActive, "a focus listener on a closed window is inactive");
+                            break;
+                    }
+                    test.RunUntilParked();
+                }
+                Assert.Equal(0, ran, $"kind {input.Kind} ran app code after quit");
+            }, cases: 40));
     }
+
+    sealed record Ping : IAction;
 
     sealed class PromptView(FocusHandle focus) : IRender<PromptView>, IEventEmitter<PromptResponse>
     {

@@ -31,7 +31,7 @@ public sealed class Application
     /// <summary>Called when the app is re-activated with no windows open (macOS Dock click).</summary>
     public Application OnReopen(Action<App> f)
     {
-        _core.Platform.OnReopen(() => _core.Batch(() => f(_core.Root)));
+        _core.Platform.OnReopen(() => { if (!_core.ShutDown) _core.Batch(() => f(_core.Root)); });
         return this;
     }
 

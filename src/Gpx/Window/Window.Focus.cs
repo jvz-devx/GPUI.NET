@@ -115,6 +115,7 @@ public sealed partial class Window
     {
         CheckApp(cx);
         CheckFocusOwner(l.Handle);
+        if (IsClosed) return _core.InactiveSubscription;
         _focusListeners.Add(l);
         return new Subscription(_core.Affinity, () => { l.Active = false; _focusListeners.Remove(l); });
     }
