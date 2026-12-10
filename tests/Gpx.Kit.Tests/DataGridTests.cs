@@ -20,7 +20,7 @@ static class DataGridTests
     const float Header = 36, RowH = 32, ColW = 140;
 
     /// <summary>Center of cell (visible row index, column) of a grid laid out at bounds g (1px border).</summary>
-    static Point Cell(Bounds g, int row, int col) => new(g.Left + 1 + col * ColW + ColW / 2, g.Top + 1 + Header + row * RowH + RowH / 2);
+    internal static Point Cell(Bounds g, int row, int col) => new(g.Left + 1 + col * ColW + ColW / 2, g.Top + 1 + Header + row * RowH + RowH / 2);
 
     public static void Register(TestRegistry t)
     {

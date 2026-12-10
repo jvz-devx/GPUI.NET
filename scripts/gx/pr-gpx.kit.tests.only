@@ -67,3 +67,11 @@ tree/flatten follows expanded nodes depth-first
 tree/keyboard: down/up, right expands then enters, left collapses then goes to parent, typeahead, enter activates
 tree/keys handled before the next frame act on the current rows (D-K-workbench-gaps 5)
 tree/virtualized: 10,000 expanded children build only visible rows
+regress/text-edit/arbitrary IME ranges never split a surrogate pair or leave offsets outside the text
+regress/text-edit/typing mixed with preedit-free IME commits is one undo step
+regress/text-edit/removing preedit then committing the key's text is one undo step back to the state before composing
+regress/palette/Filter returns exactly the matching commands, best score first, stable for ties
+regress/keys/KeyDisplay.Format never throws and shows text that is not binding syntax as written
+regress/theme/KitTheme returns one instance per change and runs the override at most once per change
+regress/tree/keys batched before a frame end where the same keys with a frame after each end
+regress/datagrid/double-clicking any editable cell leaves the editor focused
