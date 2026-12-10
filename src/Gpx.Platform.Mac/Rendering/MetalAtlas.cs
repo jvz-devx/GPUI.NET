@@ -2,14 +2,11 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>
-/// Sprite atlas backed by MTLTextures. Packing happens in C# (skyline, bottom-left); pixels are uploaded with
-/// replaceRegion into R8Unorm (monochrome glyph coverage) or BGRA8Unorm premultiplied (polychrome: emoji/images) textures.
-/// Empty pages are released once their tiles are no longer reachable. Large tiles get their own page.
-/// </summary>
+/// <summary>R8Unorm (monochrome) or premultiplied BGRA8Unorm (polychrome) textures. Empty pages are released once their tiles are
+/// unreachable; large tiles get their own page.</summary>
 internal sealed unsafe class MetalAtlas : IPlatformAtlas
 {
-    /// <summary>Edge length of a regular atlas texture (device px).</summary>
+    /// <summary>Device px.</summary>
     public const int TextureSize = 1024;
     const int Gap = 1;   // empty texels between tiles so linear filtering never bleeds a neighbour in
     const int MaxTextureSize = 16384;
@@ -41,9 +38,8 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         AtlasMaintenance.Register(this, Collect, images: FrameImages);
     }
 
-    /// <summary>Number of cached keys (including empty glyphs that produced no tile).</summary>
+    /// <summary>Includes empty glyphs that produced no tile.</summary>
     public int Count { get { lock (_lock) return _residency.KeyCount; } }
-    /// <summary>Number of MTLTextures of a kind.</summary>
     public int TextureCount(AtlasTextureKind kind)
     {
         lock (_lock) return _pages[(int)kind].Count(static page => page is not null);
@@ -51,7 +47,6 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
 
     internal void Collect() { lock (_lock) _residency.Collect(); }
 
-    /// <inheritdoc/>
     public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) =>
         _residency.GetOrBuild(_lock, key, build, _commit);
 
@@ -64,7 +59,7 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         return null;
     }
 
-    /// <summary>Uploads pixels as a new tile (not cached by key). For images and tests.</summary>
+    /// <summary>Not cached by key.</summary>
     public AtlasTile Insert(AtlasTextureKind kind, IntSize size, byte[] pixels)
     {
         lock (_lock)
@@ -161,7 +156,6 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         while (pages.Count > 0 && pages[^1] is null) pages.RemoveAt(pages.Count - 1);
     }
 
-    /// <summary>Skyline bottom-left rectangle packer.</summary>
     sealed class Skyline(int width, int height)
     {
         readonly List<(int X, int Y, int W)> _nodes = [(0, 0, width)];

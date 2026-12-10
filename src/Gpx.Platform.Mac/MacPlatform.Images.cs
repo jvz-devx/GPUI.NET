@@ -2,12 +2,10 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Images and SVG. Upstream decodes with the image crate and rasterizes SVG with resvg
-// (crates/gpui/src/elements/img.rs, svg_renderer.rs); on the Mac the platform does both with ImageIO and NSImage. Original code.
+// Upstream uses the image crate and resvg; on the Mac the platform uses ImageIO and NSImage. Original code.
 public sealed unsafe partial class MacPlatform
 {
-    /// <summary>Decodes PNG, JPEG, GIF/APNG (all frames, with delays), HEIC, TIFF, BMP, WebP… with ImageIO into straight-alpha RGBA.
-    /// Null when the data is not an image ImageIO reads.</summary>
+    /// <summary>Straight-alpha RGBA; all frames with delays.</summary>
     internal DecodedImage? DecodeImage(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
@@ -31,8 +29,7 @@ public sealed unsafe partial class MacPlatform
         finally { N.gpx_image_close(src); }
     }
 
-    /// <summary>Rasterizes an SVG document at <paramref name="size"/> pixels (NSImage; the SVG is stretched to the size, so pass a
-    /// size with the document's aspect ratio). Null if AppKit cannot read it.</summary>
+    /// <summary>The SVG is stretched to the size, so pass a size with the document's aspect ratio.</summary>
     internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
@@ -42,12 +39,8 @@ public sealed unsafe partial class MacPlatform
         return new RgbaImage(size.Width, size.Height, px);
     }
 
-    /// <summary>
-    /// Rasterizes an SVG through an affine transform. <paramref name="unitToOutput"/> maps the unit box that the two-argument
-    /// overload fills to output pixels. On macOS,
-    /// the NSImage vectors are drawn with that transform as the CoreGraphics CTM, so rotated and scaled edges are antialiased at output
-    /// resolution (no resampling of a bitmap, unlike the interface's software default). Null if AppKit cannot read the SVG.
-    /// </summary>
+    /// <summary>The transform is the CoreGraphics CTM, so rotated and scaled edges are antialiased at output resolution (no bitmap
+    /// resampling).</summary>
     internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
@@ -59,12 +52,11 @@ public sealed unsafe partial class MacPlatform
     }
 }
 
-/// <summary>Image encoding for tests and tools (ImageIO).</summary>
 internal enum ImageFileFormat { /** <summary>PNG.</summary> */ Png, /** <summary>JPEG (quality 1.0).</summary> */ Jpeg, /** <summary>GIF (frames).</summary> */ Gif }
 
 internal static unsafe partial class ImageFiles
 {
-    /// <summary>Writes one or more same-size frames (GIF animates them with <paramref name="delay"/>). False if ImageIO failed.</summary>
+    /// <summary>Same-size frames; GIF animates them with <paramref name="delay"/>.</summary>
     public static bool Write(string path, ImageFileFormat format, IReadOnlyList<RgbaImage> frames, TimeSpan delay = default)
     {
         if (frames.Count == 0) return false;

@@ -3,9 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// window.prompt on macOS: an NSAlert sheet on this window. Behaviour follows gpui_macos window.rs fn prompt (alert
-// style from the level, buttons in the given order, the Cancel button answers Escape, first button answers Return); the code is
-// original.
+// NSAlert sheet prompts. Behaviour follows gpui_macos window.rs fn prompt; the code is original.
 internal sealed unsafe partial class MacWindow
 {
     sealed class PendingAlert(MacWindow window, nint alert, TaskCompletionSource<int> result)
@@ -20,13 +18,8 @@ internal sealed unsafe partial class MacWindow
     static int s_alertIds;
     int _alertId;   // the prompt currently shown on this window; 0 = none
 
-    /// <summary>
-    /// Shows the prompt as a native NSAlert sheet on this window (GPUI: PlatformWindow::prompt on macOS) and returns a Task with the
-    /// index into <paramref name="answers"/> of the picked button. The alert style follows <paramref name="level"/>; buttons keep their
-    /// order, the first answers Return and a Cancel button answers Escape. A new prompt on the same window cancels the one still
-    /// shown, and closing the window cancels it too. Returns null (Gpx then draws its in-window prompt) when the window is closed or
-    /// there are no answers.
-    /// </summary>
+    /// <summary>A new prompt or closing the window cancels the one still shown. Null (Gpx then draws its in-window prompt) when the
+    /// window is closed or there are no answers.</summary>
     public Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
     {
         ArgumentNullException.ThrowIfNull(message); ArgumentNullException.ThrowIfNull(answers);
@@ -63,7 +56,6 @@ internal sealed unsafe partial class MacWindow
             return N.gpx_alert_create(lv, m, message.Length, dt, d.Length, l, ln, k, n);
     }
 
-    /// <summary>Ends the native prompt sheet still shown on this window, if any; its Task is cancelled.</summary>
     void CancelPrompt()
     {
         int id = _alertId;
@@ -87,8 +79,7 @@ internal sealed unsafe partial class MacWindow
     T? WithAlert<T>(Func<nint, T> f) =>
         _alertId != 0 && s_alerts.TryGetValue(_alertId, out var p) && p.Alert != 0 ? f(p.Alert) : default;
 
-    /// <summary>For tests: the native prompt sheet shown on this window ("style=…;message=…;detail=…;buttons=Label#index(esc)|…;
-    /// focus=…;sheet=1;parent=1"), or "" when none is shown. Style: 0 warning, 1 informational, 2 critical (NSAlertStyle).</summary>
+    /// <summary>"style=…;message=…;detail=…;buttons=Label#index(esc)|…;focus=…;sheet=1;parent=1" or "". Style is NSAlertStyle.</summary>
     internal string DescribePrompt() => WithAlert(a =>
     {
         char* buf = stackalloc char[2048];
@@ -96,12 +87,10 @@ internal sealed unsafe partial class MacWindow
         return new string(buf, 0, Math.Min(n, 2048));
     }) ?? "";
 
-    /// <summary>For tests: clicks button <paramref name="index"/> (its position in the answers) of the prompt sheet shown on this window,
-    /// through the button's own action. False when no sheet is shown.</summary>
+    /// <summary>False when no sheet is shown.</summary>
     internal bool ClickPromptButton(int index) => WithAlert(a => N.gpx_alert_click(a, index) != 0);
 
-    /// <summary>For tests: sends a key equivalent to the prompt sheet (27 = Escape) through performKeyEquivalent:, without real input.
-    /// True when a button took it. Return is not driven this way: AppKit gives it to the default button only in a key window, and the
-    /// sheet of a background test app is not key (DescribePrompt marks the default button "(return)").</summary>
+    /// <summary>Return cannot be driven this way: AppKit gives it to the default button only in a key window, which a background test
+    /// app's sheet is not.</summary>
     internal bool SendPromptKey(char key) => WithAlert(a => N.gpx_alert_key(a, (ushort)key) != 0);
 }

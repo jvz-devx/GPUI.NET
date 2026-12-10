@@ -58,24 +58,18 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     Action? _onFinishLaunching;
     bool _menusSet;
 
-    /// <summary>The options this platform was created with.</summary>
     internal MacPlatformOptions Options { get; }
     /// <inheritdoc/>
     public string Name => "macos-appkit-metal";
-    /// <inheritdoc/>
     internal IPlatformDispatcher Dispatcher => _dispatcher;
-    /// <inheritdoc/>
     internal IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
-    /// <inheritdoc/>
     internal Action<IAction>? OnMenuAction { get; set; }
-    /// <summary>Open windows (not yet closed), oldest first.</summary>
+    /// <summary>Oldest first.</summary>
     internal IReadOnlyList<IPlatformWindow> Windows => _windows;
-    /// <summary>Open windows with their concrete type, for tests and in-assembly callers.</summary>
     internal IReadOnlyList<MacWindow> NativeWindows => _windows;
-    /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
     internal IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
-    /// <summary>Connected displays, primary first (screen coordinates: top-left of the primary display, y down).</summary>
+    /// <summary>Primary first (screen coordinates: top-left of the primary display, y down).</summary>
     internal IReadOnlyList<PlatformDisplay> Displays
     {
         get
@@ -119,8 +113,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         N.gpx_app_init((int)Options.ActivationPolicy);
         // Visible-but-not-activated (GPX_NO_ACTIVATE=1 + background off): order windows front regardless of the active app.
         N.gpx_app_set_front_regardless(NoActivate && !Background ? 1 : 0);
-        // Neither mode may activate the app: finish launching and check in with the window server before the first window (see
-        // gpx_app_ensure_launched; without it the first window of a process launched by the frontmost app takes focus).
+        // Without gpx_app_ensure_launched the first window of a process launched by the frontmost app takes focus.
         N.gpx_app_set_no_activate(NoActivate || Background ? 1 : 0);
         Current = this;
         if (Environment.GetEnvironmentVariable("GPX_DEBUG") == "1")
@@ -141,23 +134,17 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         string? platformDefault) => DesktopRendererRequest.Parse(DesktopRendererRequest.Normalize(environmentOverride)
             ?? (windowPreference == RendererPreference.Auto ? platformDefault : null), windowPreference);
 
-    /// <summary>Default built-in lane ("metal" or "coregraphics"), or "none" when Metal is unavailable. An external renderer may
-    /// replace it per window; see <see cref="MacWindow.RendererInfo"/>.</summary>
+    /// <summary>"metal", "coregraphics", or "none" when Metal is unavailable; an external renderer may replace it per window.</summary>
     internal string RendererName => BuiltInFallbackReason is not null ? "none" : UseCoreGraphics ? "coregraphics" : "metal";
-    /// <summary>Background mode: the option wins; else GPX_BACKGROUND=1 → on, GPX_BACKGROUND=0 → off (visible-but-not-activated:
-    /// windows are ordered front without activating the app, so renderers that skip occluded windows, e.g. wgpu, present);
-    /// else on when GPX_NO_ACTIVATE=1.</summary>
+    /// <summary>GPX_BACKGROUND=0 means visible-but-not-activated, so renderers that skip occluded windows (wgpu) still present.</summary>
     internal static bool ResolveBackground(bool? option, string? env, bool noActivate)
         => option ?? env switch { "1" => true, "0" => false, _ => noActivate };
     /// <summary>GPX_NO_ACTIVATE=1: Activate() is a no-op and windows open in background mode unless GPX_BACKGROUND=0 (benchmarks, smoke runs).</summary>
     public bool NoActivate { get; }
-    /// <summary>Renderer/backend/driver info. Also logged at startup with GPX_DEBUG=1.</summary>
     internal PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
 
-    /// <summary>Application name: <see cref="MacPlatformOptions.AppName"/>, else the executable name, else "Gpx".</summary>
     internal string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
 
-    /// <inheritdoc/>
     internal void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("MacPlatform.Run must be called on the main thread");
@@ -189,8 +176,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         OnMenuAction?.Invoke(a);
     }
 
-    // NSApp's menus are process-wide: their callbacks go to the platform that installed them (not MacPlatform.Current, which is the
-    // newest instance).
+    // NSApp's menus are process-wide: callbacks go to the platform that installed them, not the newest MacPlatform.Current.
     static MacPlatform? s_menuOwner;
     internal static MacPlatform? MenuOwner => s_menuOwner ?? Current;
 
@@ -203,11 +189,10 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         return i >= 0 && i < list.Count ? list[i] : null;
     }
 
-    /// <summary>Asked before a menu opens (validateMenuItem:): false disables the item (GPUI: on_validate_app_menu_command).</summary>
+    /// <summary>validateMenuItem: false disables the item.</summary>
     internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
     internal bool HandleMenuValidate(int tag) => MenuActionForTag(tag) is not { } a || OnValidateMenuAction?.Invoke(a) != false;
 
-    /// <summary>Dock icon menu (GPUI: set_dock_menu). Items with an Action call OnMenuAction; OsAction items work as in SetMenus.</summary>
     internal void SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
     {
         s_menuOwner = this;
@@ -217,8 +202,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         N.gpx_menu_end();
     }
 
-    /// <summary>The installed main menu (or Dock menu) after validation, one line per item:
-    /// "Title key=s mods=cmd enabled=1 action=app:N|os:selector" (tests, diagnostics).</summary>
+    /// <summary>One line per item: "Title key=s mods=cmd enabled=1 action=app:N|os:selector".</summary>
     internal static string DescribeMenus(bool dock = false)
     {
         int n = N.gpx_menu_describe(dock ? 1 : 0, null, 0);
@@ -227,14 +211,11 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         return new string(buf, 0, Math.Min(n, buf.Length));
     }
 
-    /// <summary>Invokes a menu item in-process the way AppKit does (NSMenu update + performActionForItemAtIndex:):
-    /// "Menu/Item" or "dock:Item". 1 performed, -1 disabled by validation, -2 not found.</summary>
+    /// <summary>"Menu/Item" or "dock:Item". 1 performed, -1 disabled by validation, -2 not found.</summary>
     internal static int PerformMenuItem(string path) { fixed (char* p = path) return N.gpx_menu_perform(p, path.Length); }
 
-    /// <summary>Focus diagnostics as AppKit reports them: "app_active=0|1;key=&lt;title&gt;|-;main=&lt;title&gt;|-;front_is_self=0|1;policy=N;
-    /// activations=N;dropped_requests=N" (NSApp.isActive, NSApp.keyWindow, NSApp.mainWindow, whether this process is the frontmost app,
-    /// activation policy, <see cref="ActivationCount"/>, activation requests AppKit made on its own (e.g. NSAlert sheets) that the
-    /// no-activation modes dropped). Read-only; tests use it to state what an inactive (GPX_NO_ACTIVATE) app is given.</summary>
+    /// <summary>"app_active=0|1;key=&lt;title&gt;|-;main=&lt;title&gt;|-;front_is_self=0|1;policy=N;activations=N;dropped_requests=N";
+    /// dropped_requests counts activations AppKit made on its own (e.g. NSAlert sheets) that the no-activation modes dropped.</summary>
     internal static string DescribeFocus()
     {
         var buf = new char[512];
@@ -243,26 +224,19 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         return new string(buf, 0, Math.Min(n, buf.Length));
     }
 
-    /// <summary>How often this process became the active app (NSApplicationDidBecomeActiveNotification) since the platform was
-    /// created. Stays 0 in the no-activation modes (GPX_NO_ACTIVATE / Background) unless something activated the app.</summary>
+    /// <summary>Count of NSApplicationDidBecomeActiveNotification; stays 0 in the no-activation modes.</summary>
     internal static int ActivationCount => N.gpx_app_activation_count();
 
-    /// <inheritdoc/>
     internal void Quit()
     {
         _dispatcher.Shutdown();
         _quitNative();
     }
-    /// <inheritdoc/>
     internal void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
-    /// <inheritdoc/>
     internal void Hide() => N.gpx_app_hide();
-    /// <inheritdoc/>
     internal void OnQuit(Action callback) => _onQuit.Add(callback);
-    /// <inheritdoc/>
     internal void OnReopen(Action callback) => _onReopen.Add(callback);
 
-    /// <inheritdoc/>
     internal IPlatformWindow OpenWindow(WindowOptions options)
     {
         // Upstream gpui_macos rejects WindowKind::AnchoredPopup in open_window (no native implementation on macOS).
@@ -275,18 +249,15 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         return w;
     }
     internal void WindowGone(MacWindow w) { _windows.Remove(w); UpdateSecureEventInput(); }
-    /// <summary>Re-evaluates secure event input (see MacSecureEventInput) after a window's key status or focused input changed.</summary>
     internal void UpdateSecureEventInput() => MacSecureEventInput.Update(_windows);
 
     /// <summary>Processes pending AppKit events without waiting for new input.</summary>
     public void PumpEvents() => PumpEvents(0);
 
-    /// <summary>Processes AppKit events for up to <paramref name="seconds"/> without entering Run (tests/tools).</summary>
     internal int PumpEvents(double seconds) => _pumpNative(seconds);
 
     // ------------------------------------------------------------------ menus
-    /// <summary>The menus installed when the app never calls SetMenus: App (About, Hide, Hide Others, Show All, Quit ⌘Q),
-    /// Edit (Undo/Redo/Cut/Copy/Paste/Select All forwarded to the focused element as ⌘-keystrokes), Window.</summary>
+    /// <summary>Installed when the app never calls SetMenus; Edit items reach the focused element as ⌘-keystrokes.</summary>
     internal static IReadOnlyList<PlatformMenu> DefaultMenus(string appName) =>
     [
         new(appName, [
@@ -316,7 +287,6 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         ]),
     ];
 
-    /// <inheritdoc/>
     internal void SetMenus(IReadOnlyList<PlatformMenu> menus)
     {
         _menusSet = true;
@@ -374,21 +344,18 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     };
 
     // ------------------------------------------------------------------ clipboard / cursor
-    /// <inheritdoc/>
     internal string? ReadClipboardText()
     {
         ushort* text; int len;
         return N.gpx_clipboard_read(&text, &len) != 0 ? N.TakeString(text, len) : null;
     }
 
-    /// <inheritdoc/>
     internal void WriteClipboardText(string text)
     {
         fixed (char* t = text) N.gpx_clipboard_write(t, text.Length);
     }
 
     CursorStyle? _cursor;
-    /// <inheritdoc/>
     internal void SetCursorStyle(CursorStyle style)
     {
         if (_cursor == style) return;
@@ -396,7 +363,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         N.gpx_cursor_set((int)style);
     }
 
-    /// <summary>Which NSCursor a CursorStyle maps to, e.g. "crosshair|not-arrow" or "frameResize:topLeft|not-arrow" (tests/docs).</summary>
+    /// <summary>E.g. "crosshair|not-arrow" or "frameResize:topLeft|not-arrow".</summary>
     internal static string DescribeCursor(CursorStyle style)
     {
         var buf = stackalloc byte[256];
@@ -405,7 +372,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     }
 }
 
-/// <summary>Main-thread dispatcher over the GCD main queue (GPUI: MacDispatcher).</summary>
+/// <summary>Main-thread dispatcher over the GCD main queue.</summary>
 internal sealed class MacDispatcher : IPlatformDispatcher
 {
     readonly DispatcherTimers _timers;

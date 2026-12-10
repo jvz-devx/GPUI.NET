@@ -1,4 +1,3 @@
-// macOS virtual key codes ⇄ Gpx key names. Named keys follow the Keystroke docs in src/Gpx/Platform/Input.cs.
 // The reverse table (synthetic events) assumes the US ANSI layout; real events use the active layout's characters.
 namespace Gpx.Platform.Mac;
 
@@ -12,7 +11,6 @@ internal static class KeyMap
         [101] = "f9", [109] = "f10", [103] = "f11", [111] = "f12", [114] = "insert",
     };
 
-    // US ANSI: key code → (unshifted, shifted) character.
     static readonly Dictionary<ushort, (char Base, char Shift)> s_us = new()
     {
         [0] = ('a', 'A'), [1] = ('s', 'S'), [2] = ('d', 'D'), [3] = ('f', 'F'), [4] = ('h', 'H'), [5] = ('g', 'G'), [6] = ('z', 'Z'),
@@ -27,7 +25,7 @@ internal static class KeyMap
     static readonly Dictionary<string, ushort> s_codeForName;
     static readonly Dictionary<char, ushort> s_codeForChar;
 
-    // Characters AppKit reports for non-printing keys (NSEvent function-key unicodes).
+    // NSEvent function-key unicodes.
     static readonly Dictionary<string, char> s_namedChars = new()
     {
         ["enter"] = '\r', ["tab"] = '\t', ["escape"] = '\u001b', ["backspace"] = '\u007f', ["space"] = ' ',
@@ -37,9 +35,7 @@ internal static class KeyMap
         ["f7"] = '', ["f8"] = '', ["f9"] = '', ["f10"] = '', ["f11"] = '', ["f12"] = '',
     };
 
-    // What key events look up, indexed by key code or character, so a key press does no hashing and builds no string: the names of
-    // s_named, which of them are function keys, the unshifted US ANSI character of s_us, the one-character strings of U+0000..U+00FF
-    // and their lower-case forms. Every entry comes from the expression the event path used before.
+    // Indexed by key code or character so a key press does no hashing and builds no string.
     static readonly string?[] s_nameForCode = new string?[128];
     static readonly bool[] s_functionKey = new bool[128];
     static readonly string?[] s_usBaseForCode = new string?[128];
@@ -69,7 +65,7 @@ internal static class KeyMap
     /// <summary>Keys whose AppKit events always carry the Function flag; it is not reported as a modifier for them.</summary>
     public static bool IsFunctionKey(ushort code) => code < s_functionKey.Length && s_functionKey[code];
 
-    /// <summary>The characters of a key event as a string. One character up to U+00FF is a shared string.</summary>
+    /// <summary>One character up to U+00FF is a shared string.</summary>
     public static string Text(ReadOnlySpan<char> characters) =>
         characters.Length == 1 && characters[0] < s_chars.Length ? s_chars[characters[0]] : characters.ToString();
 
@@ -90,7 +86,7 @@ internal static class KeyMap
         return true;
     }
 
-    /// <summary>Key code + characters for a synthetic keystroke (US ANSI). Returns false for unknown keys.</summary>
+    /// <summary>US ANSI. Returns false for unknown keys.</summary>
     public static bool TryEncode(Keystroke k, out ushort code, out string chars, out string unmodified)
     {
         chars = unmodified = "";

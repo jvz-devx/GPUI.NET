@@ -4,12 +4,8 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>
-/// NSWindow + CAMetalLayer-backed NSView. Frames are requested through a display link that only runs while a
-/// frame is pending (idle window: zero frames). Live resize and backing-scale changes call OnResize then redraw
-/// synchronously. Keys go to OnInput first; only unhandled keys reach the input method (NSTextInputClient) when the
-/// focused element accepts text — the order gpui_macos/src/window.rs uses.
-/// </summary>
+/// <summary>The display link runs only while a frame is pending. Keys go to OnInput first; only unhandled keys reach the input
+/// method when the focused element accepts text, the order gpui_macos/src/window.rs uses.</summary>
 internal sealed unsafe partial class MacWindow : IPlatformWindow
 {
     readonly MacPlatform _platform;
@@ -144,9 +140,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         return null;
     }
 
-    // Window option behavior mirrors gpui_macos window.rs
-    // (is_minimizable → style mask, tabbing_identifier → NSWindow tabbing, display_id → centered on that screen, WindowBounds::Maximized /
-    // Fullscreen → zoom / toggleFullScreen: after opening with Bounds as the restore frame). AppId and Decorations are Linux hints: ignored here.
+    // Mirrors gpui_macos window.rs; AppId and Decorations are Linux hints, ignored here.
     void ApplyStartOptions(MacPlatform platform, WindowOptions o)
     {
         if (!o.Minimizable) N.gpx_window_set_minimizable(_native, 0);
@@ -199,10 +193,9 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     string _rendererName;
     IntSize DevicePixels => new((int)MathF.Round(_size.Width * _scale), (int)MathF.Round(_size.Height * _scale));
 
-    /// <summary>The external renderer (e.g. wgpu) drawing this window, or null for the built-in Metal/CoreGraphics lanes.</summary>
     public IRenderer? ExternalRenderer => _external;
 
-    /// <summary>MetalLayer surface (CAMetalLayer*) for external renderers; None for the CoreGraphics lane.</summary>
+    /// <summary>None for the CoreGraphics lane.</summary>
     public PlatformSurface Surface
     {
         get
@@ -213,7 +206,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    /// <summary>What renders this window.</summary>
     public RendererInfo RendererInfo => _external?.Info ?? (_rendererName switch
     {
         "metal" => _metal!.Info,
@@ -221,7 +213,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         _ => new RendererInfo("none", "None", "", "Unknown", false, ""),
     });
 
-    /// <inheritdoc/>
     public string? FallbackReason { get; private set; }
 
     internal static readonly RendererInfo CoreGraphicsInfo =
@@ -238,11 +229,8 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         _active = info.Active != 0;
     }
 
-    /// <inheritdoc/>
     public Size ContentSize { get { RefreshInfo(); return _size; } }
-    /// <inheritdoc/>
     public float ScaleFactor { get { RefreshInfo(); return _scale; } }
-    /// <inheritdoc/>
     public Point MousePosition
     {
         get
@@ -252,35 +240,24 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
             return new Point(info.MouseX, info.MouseY);
         }
     }
-    /// <inheritdoc/>
     public Modifiers Modifiers => _mods;
-    /// <inheritdoc/>
     public bool IsActive { get { RefreshInfo(); return _active; } }
-    /// <inheritdoc/>
     public string RendererName => _rendererName;
-    /// <summary>True once the native window closed (OnClose has fired).</summary>
     public bool IsClosed => _closed;
 
-    /// <inheritdoc/>
     public void SetTitle(string title) { fixed (char* t = title) N.gpx_window_set_title(H, t, title.Length); }
-    /// <inheritdoc/>
     public void Activate() => N.gpx_window_activate(H);
-    /// <inheritdoc/>
     public void Minimize() => N.gpx_window_minimize(H);
-    /// <inheritdoc/>
     public void Zoom() => N.gpx_window_zoom(H);
-    /// <inheritdoc/>
     public void Resize(Size contentSize) => N.gpx_window_resize(H, contentSize.Width, contentSize.Height);
 
     GpxWindowState State() { GpxWindowState s = default; if (_native != 0) N.gpx_window_state(_native, &s); return s; }
     static Bounds B(GpxRect r) => new(r.X, r.Y, r.W, r.H);
-    /// <summary>Content area in screen coordinates (logical px, top-left of the primary display, y down).</summary>
+    /// <summary>Logical px, top-left of the primary display, y down.</summary>
     public Bounds ScreenBounds => B(State().Content);
-    /// <summary>Whole window frame (titlebar included) in screen coordinates.</summary>
+    /// <summary>Titlebar included.</summary>
     public Bounds FrameBounds => B(State().Frame);
-    /// <summary>The content bounds the window returns to from zoom (maximized) or fullscreen, in ScreenBounds coordinates; the current
-    /// ScreenBounds otherwise (GPUI window_bounds restore size). Recorded when AppKit zooms (windowShouldZoom:toFrame:) or enters
-    /// fullscreen.</summary>
+    /// <summary>Recorded when AppKit zooms (windowShouldZoom:toFrame:) or enters fullscreen; ScreenBounds otherwise.</summary>
     public Bounds RestoreBounds
     {
         get
@@ -291,15 +268,12 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
             return N.gpx_window_restore_content(_native, &r) != 0 ? B(r) : ScreenBounds;
         }
     }
-    /// <summary>Plays the system alert sound (NSBeep; GPUI play_system_bell). Never called by the tests (it would be audible).</summary>
+    /// <summary>NSBeep; tests never call it (audible).</summary>
     public void PlaySystemBell() => N.gpx_system_bell();
-    /// <inheritdoc/>
     public void SetScreenPosition(Point origin) { if (!_closed && _native != 0) N.gpx_window_set_content_origin(_native, origin.X, origin.Y); }
-    /// <inheritdoc/>
     public bool IsFullscreen => State().Fullscreen != 0;
-    /// <summary>The window can enter native fullscreen (normal, resizable windows).</summary>
     public bool CanFullscreen => State().CanFullscreen != 0;
-    /// <summary>Native macOS fullscreen (own Space, animated). Asynchronous: IsFullscreen flips when the transition ends.</summary>
+    /// <summary>Asynchronous: IsFullscreen flips when the transition ends.</summary>
     public void ToggleFullscreen()
     {
         if (_closed || _native == 0) return;
@@ -308,25 +282,16 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
             if (!_closed && _native != 0) _stateOps.ToggleFullscreen(this);
         });
     }
-    /// <inheritdoc/>
     public bool IsMinimized => State().Minimized != 0;
-    /// <inheritdoc/>
     public bool IsMaximized => !IsSimpleFullscreen && State().Zoomed != 0;
-    /// <inheritdoc/>
     public bool IsVisible => State().Visible != 0;
-    /// <inheritdoc/>
     public uint DisplayId => State().DisplayId;
-    /// <summary>App surfaces: the built-in Metal and CoreGraphics lanes implement ISurfaceHost; an external renderer (wgpu) is
-    /// forwarded when it implements it, else null (core then reports SurfaceStatus.Unsupported).</summary>
+    /// <summary>Null when an external renderer does not implement ISurfaceHost (core then reports SurfaceStatus.Unsupported).</summary>
     public ISurfaceHost? SurfaceHost => _external is not null ? _external as ISurfaceHost : _surfaces;
-    /// <inheritdoc/>
     public WindowAppearance Appearance => _native == 0 ? WindowAppearance.Light : (WindowAppearance)N.gpx_window_appearance(_native);
-    /// <inheritdoc/>
     public void Close() { if (!_closed && _native != 0) N.gpx_window_close(_native); }
-    /// <inheritdoc/>
     public void RequestFrame() { if (!_closed && _native != 0) N.gpx_window_request_frame(_native); }
 
-    /// <inheritdoc/>
     public void Draw(Scene scene)
     {
         if (_closed || _native == 0) return;
@@ -336,10 +301,8 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         _submit.Submit(scene, SceneSubmit.Target.Window, _native, vp, null, null, _metal!.Atlas.FrameImages, _surfaces);
     }
 
-    /// <inheritdoc/>
     public IPlatformAtlas SpriteAtlas => _external?.Atlas ?? _metal?.Atlas ?? throw new InvalidOperationException("No active macOS renderer atlas.");
 
-    /// <inheritdoc/>
     public void SetInputHandler(IPlatformInputHandler? handler)
     {
         InputHandler = handler;
@@ -347,7 +310,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         SetSecureTextFocus(handler?.IsSecure == true);   // Secure event input while a password field has focus.
     }
 
-    /// <inheritdoc/>
     public RgbaImage? CaptureFrame()
     {
         if (_closed || _native == 0) return null;
@@ -360,7 +322,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         return pixels.Length == w * h * 4 ? new RgbaImage(w, h, pixels) : null;
     }
 
-    /// <summary>GPU/CPU timing of the last frame and frame counters (benchmarks).</summary>
     public FrameStatistics FrameStats
     {
         get
@@ -371,7 +332,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    /// <summary>Appends per-frame timings completed since the last call (ring of 256 per window; older entries are dropped).</summary>
+    /// <summary>Ring of 256 per window; older entries are dropped.</summary>
     public int DrainFrameTimings(List<FrameTiming> into)
     {
         if (_native == 0) return 0;
@@ -390,23 +351,15 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         return total;
     }
 
-    /// <inheritdoc/>
     public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
-    /// <inheritdoc/>
     public Func<PlatformInput, DispatchEventResult>? OnInput { get; set; }
-    /// <inheritdoc/>
     public Action<bool>? OnActiveStatusChange { get; set; }
-    /// <summary>The window moved on screen without a size change (windowDidMove:; GPUI on_moved).</summary>
     public Action? OnMoved { get; set; }
     internal void HandleMoved() { if (!_closed) OnMoved?.Invoke(); }
-    /// <inheritdoc/>
     public Action<Size, float>? OnResize { get; set; }
-    /// <inheritdoc/>
     public Func<bool>? OnShouldClose { get; set; }
-    /// <inheritdoc/>
     public Action? OnClose { get; set; }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         ReleaseWindowResources();
@@ -436,7 +389,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    // ------------------------------------------------------------------ native → managed
     internal void HandleFrame(bool force)
     {
         if (_closed || _switchingRenderer) return;
@@ -475,7 +427,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }, replaced, (reason, error) => reportFailure(
             new InvalidOperationException($"macOS renderer stopped presenting ({reason}); closing the window.", error)), close);
 
-    /// <summary>IME edits change the document; ask for a frame so the element repaints.</summary>
     internal void AfterImeEdit() => RequestFrame();
 
     static Modifiers Mods(uint m, bool dropFunction = false) => new(
@@ -484,7 +435,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
 
     static MouseButton Button(int b) => b switch { 0 => MouseButton.Left, 1 => MouseButton.Right, 2 => MouseButton.Middle, _ => MouseButton.Navigate };
 
-    /// <summary>Converts a native event into a PlatformInput (null when not representable).</summary>
     internal static PlatformInput? Convert(GpxEvent* e)
     {
         var pos = new Point(e->X, e->Y);
@@ -524,7 +474,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    /// <summary>Paths of the OS file drag currently over this window (set on Entered, cleared after Submit/Exited).</summary>
+    /// <summary>Set on Entered, cleared after Submit/Exited.</summary>
     internal string[] NativeDragPaths()
     {
         int n = N.gpx_window_drag_paths(_native, null, 0);
@@ -548,15 +498,12 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         return !r.Propagate;
     }
 
-    /// <summary>The last PlatformInput delivered to OnInput (diagnostics/tests).</summary>
     public PlatformInput? LastInput { get; private set; }
 
-    // ------------------------------------------------------------------ diagnostics: synthetic input through AppKit
     static uint NativeMods(Modifiers m) =>
         (m.Control ? Ev.Ctrl : 0) | (m.Alt ? Ev.Alt : 0) | (m.Shift ? Ev.Shift : 0) | (m.Platform ? Ev.Cmd : 0) | (m.Function ? Ev.Fn : 0);
 
-    /// <summary>Posts key down + key up NSEvents for each space-separated keystroke ("cmd-a backspace x") through
-    /// [NSWindow sendEvent:] (US ANSI key codes). Needs no Accessibility permission (in-process only).</summary>
+    /// <summary>US ANSI key codes through [NSWindow sendEvent:]; in-process, so no Accessibility permission.</summary>
     internal void SimulateKeystrokes(string keystrokes)
     {
         foreach (var part in keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
@@ -567,8 +514,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    /// <summary>Types text: US-ANSI-typeable characters as key events (keyDown → interpretKeyEvents → insertText:), all others
-    /// (non-ASCII, emoji, CJK) through insertText: like an input method commit.</summary>
+    /// <summary>US-ANSI-typeable characters go as key events; all others through insertText: like an input method commit.</summary>
     internal void SimulateText(string text)
     {
         var pending = new System.Text.StringBuilder();
@@ -603,7 +549,6 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         return new Keystroke(default, c.ToString(), c.ToString());
     }
 
-    /// <summary>Posts a single key down or up NSEvent.</summary>
     internal void SimulateKey(Keystroke k, bool down, bool isRepeat = false)
     {
         if (!KeyMap.TryEncode(k, out var code, out var chars, out var unmod))
@@ -615,35 +560,29 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
             N.gpx_window_post_key(_native, down ? 1 : 0, code, mods, isRepeat ? 1 : 0, c, chars.Length, u, unmod.Length);
     }
 
-    /// <summary>Posts mouse down + up (a click) at a logical position.</summary>
     internal void SimulateClick(Point position, MouseButton button = MouseButton.Left, Modifiers modifiers = default, int clickCount = 1)
     {
         SimulateMouseDown(position, button, modifiers, clickCount);
         SimulateMouseUp(position, button, modifiers, clickCount);
     }
-    /// <summary>Posts a mouse-down NSEvent through AppKit (window-content logical px; tests and self-tests).</summary>
+    /// <summary>Window-content logical px.</summary>
     internal void SimulateMouseDown(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
         => N.gpx_window_post_mouse(_native, Ev.MouseDown, (int)button, p.X, p.Y, NativeMods(m), clickCount);
-    /// <summary>Posts a mouse-up NSEvent through AppKit (window-content logical px).</summary>
     internal void SimulateMouseUp(Point p, MouseButton button = MouseButton.Left, Modifiers m = default, int clickCount = 1)
         => N.gpx_window_post_mouse(_native, Ev.MouseUp, (int)button, p.X, p.Y, NativeMods(m), clickCount);
-    /// <summary>Mouse move (pressedButton null) or drag.</summary>
     internal void SimulateMouseMove(Point p, MouseButton? pressedButton = null, Modifiers m = default)
         => N.gpx_window_post_mouse(_native, Ev.MouseMove, pressedButton is { } b ? (int)b : -1, p.X, p.Y, NativeMods(m), 0);
-    /// <summary>Posts a mouse-exited event for the content view.</summary>
     internal void SimulateMouseExit(Point p) => N.gpx_window_post_mouse(_native, Ev.MouseExit, -1, p.X, p.Y, 0, 0);
-    /// <summary>Scroll wheel event built from a CGEvent (precise = pixel deltas with phases, else line deltas).</summary>
+    /// <summary>Built from a CGEvent: precise = pixel deltas with phases, else line deltas.</summary>
     internal void SimulateScroll(Point p, Point delta, bool precise = true, TouchPhase phase = TouchPhase.Moved, Modifiers m = default)
         => N.gpx_window_post_scroll(_native, p.X, p.Y, delta.X, delta.Y, precise ? 1 : 0, phase == TouchPhase.Started ? 0 : phase == TouchPhase.Ended ? 2 : 1, NativeMods(m));
 
-    /// <summary>Calls the view's NSTextInputClient insertText:replacementRange: (what an input method does on commit).</summary>
     internal void SimulateImeInsert(string text, Utf16Range? replacementRange = null)
     {
         var r = replacementRange ?? default;
         fixed (char* t = text) N.gpx_window_ime_insert_text(_native, t, text.Length, replacementRange is null ? 0 : 1, new GpxRange(r.Start, r.End));
     }
 
-    /// <summary>Calls setMarkedText:selectedRange:replacementRange: (composition in progress).</summary>
     internal void SimulateImeSetMarkedText(string text, Utf16Range selectedRange, Utf16Range? replacementRange = null)
     {
         var r = replacementRange ?? default;
@@ -652,10 +591,9 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
                 replacementRange is null ? 0 : 1, new GpxRange(r.Start, r.End));
     }
 
-    /// <summary>Calls unmarkText (composition committed as-is).</summary>
     internal void SimulateImeUnmark() => N.gpx_window_ime_unmark(_native);
 
-    /// <summary>firstRectForCharacterRange:actualRange: in screen coordinates (where the IME candidate window goes).</summary>
+    /// <summary>Screen coordinates (where the IME candidate window goes).</summary>
     public Bounds? ImeFirstRect(Utf16Range range)
     {
         GpxRect r;

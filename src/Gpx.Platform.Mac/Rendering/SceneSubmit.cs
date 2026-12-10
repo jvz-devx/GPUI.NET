@@ -2,10 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>
-/// Turns a <see cref="Scene"/> into the native GpxFrame: primitive spans are passed as-is (blittable),
-/// batches are merged by paint order without allocating (same semantics as Scene.Batches()).
-/// </summary>
+/// <summary>Primitive spans pass as-is (blittable); batches merge by paint order without allocating, as Scene.Batches().</summary>
 internal sealed unsafe class SceneSubmit
 {
     AtlasFrame _atlasFrame = new(), _lastFrame = new();
@@ -78,7 +75,7 @@ internal sealed unsafe class SceneSubmit
         }
     }
 
-    /// <summary>Builds batches and submits the native frame. A window result of 2 also records a frame for later use.</summary>
+    /// <summary>A window result of 2 also records a frame for later use.</summary>
     public int Submit(Scene scene, Target target, nint handle, IntSize size, byte* outRgba, FrameStats* stats, FrameAtlasImages images, MetalSurfaceHost? surfaces = null)
     {
         _atlasFrame.Update(scene, images);

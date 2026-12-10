@@ -3,17 +3,11 @@ using System.Runtime.InteropServices;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// macOS secure event input (Carbon EnableSecureEventInput / DisableSecureEventInput), held while the key window's focused text input
-/// is secure, as NSSecureTextField's field editor does. Upstream GPUI @7c643f45 never turns it on (gpui_macos has no call, and
-/// AccessKit only maps the role), so this follows the AppKit convention; see docs/WINDOW-CHROME.md, "Secure text fields".
-/// <para>The mode is system-wide while on: other processes' event taps stop seeing keystrokes and non-Roman input sources are disabled.
-/// The OS keeps a per-process enable count and drops it when the process exits. Gpx holds at most one enable: <see cref="Update"/>
-/// compares the wanted state with what it holds and calls Enable or Disable once per change, so the calls always balance. Main thread
-/// only (AppKit callbacks).</para>
+/// Held while the key window's focused text input is secure, as NSSecureTextField does (upstream GPUI never turns it on). The mode is
+/// system-wide, so Gpx holds at most one enable and calls Enable/Disable once per change to keep them balanced. Main thread only.
 /// </summary>
 internal static partial class MacSecureEventInput
 {
-    /// <summary>The three Carbon calls (tests swap in a recorder; the real one is only touched when the state changes).</summary>
     internal interface IApi
     {
         int Enable();
@@ -36,7 +30,7 @@ internal static partial class MacSecureEventInput
     static IApi s_api = Carbon;
     static bool s_held, s_exitHook;
 
-    /// <summary>The backend in use (tests replace it; only while nothing is held).</summary>
+    /// <summary>Tests replace it only while nothing is held.</summary>
     internal static IApi Api
     {
         get => s_api;
@@ -47,15 +41,12 @@ internal static partial class MacSecureEventInput
         }
     }
 
-    /// <summary>True while Gpx holds one secure event input enable.</summary>
     internal static bool Held => s_held;
-    /// <summary>Successful Enable / Disable calls made by Gpx since start (balanced: Enables - Disables is 1 while held, else 0).</summary>
+    /// <summary>Enables - Disables is 1 while held, else 0.</summary>
     internal static int Enables { get; private set; }
     internal static int Disables { get; private set; }
-    /// <summary>The window whose focused secure input holds the mode (null when not held).</summary>
     internal static MacWindow? Owner { get; private set; }
 
-    /// <summary>Re-evaluates after a window's key status, focused input or lifetime changed.</summary>
     internal static void Update(IReadOnlyList<MacWindow> windows)
     {
         MacWindow? owner = null;
@@ -71,7 +62,6 @@ internal static partial class MacSecureEventInput
         Owner = s_held ? owner : null;
     }
 
-    /// <summary>Gives up a held enable (no-op when nothing is held).</summary>
     internal static void Release()
     {
         if (!s_held) return;

@@ -2,19 +2,15 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>
-/// One Metal device + command queue + pipelines + the shared sprite atlas. Windows and offscreen renderers in a
-/// process share it, so glyph tiles are rasterized and uploaded once (as GPUI shares its atlas per renderer).
-/// </summary>
+/// <summary>Shared by all windows and offscreen renderers in a process, so glyph tiles are rasterized and uploaded once.</summary>
 internal sealed unsafe class MetalContext
 {
     static MetalContext? s_shared;
     static readonly object s_lock = new();
 
     internal nint Handle { get; }
-    /// <summary>The atlas whose MTLTextures every Gpx Metal renderer samples.</summary>
     public MetalAtlas Atlas { get; }
-    /// <summary>MTLDevice name (suffix notes runtime-compiled shaders if the embedded metallib failed to load).</summary>
+    /// <summary>Suffix notes runtime-compiled shaders if the embedded metallib failed to load.</summary>
     public string DeviceName { get; }
 
     MetalContext(nint handle)
@@ -25,7 +21,6 @@ internal sealed unsafe class MetalContext
         DeviceName = new string(buf, 0, N.gpx_gpu_device_name(handle, buf, 256));
     }
 
-    /// <summary>RendererInfo of the built-in Metal lane.</summary>
     public RendererInfo Info => _info ??= MakeInfo();
     RendererInfo? _info;
     RendererInfo MakeInfo()
@@ -37,7 +32,6 @@ internal sealed unsafe class MetalContext
         return new RendererInfo("metal", "Metal", DeviceName, type, false, $"Gpx native Metal renderer (libgpx_native ABI {si.AbiVersion}, {lib}, Apple GPU family {si.GpuFamilyApple}; surfaces: ISurfaceHost, MTLTexture per id, CPU upload)");
     }
 
-    /// <summary>The process-wide context, or null when this machine has no Metal device.</summary>
     public static MetalContext? Shared
     {
         get
@@ -54,6 +48,5 @@ internal sealed unsafe class MetalContext
         }
     }
 
-    /// <summary>The process-wide context; throws when Metal is unavailable.</summary>
     public static MetalContext Require() => Shared ?? throw new PlatformNotSupportedException("Metal is not available on this machine");
 }

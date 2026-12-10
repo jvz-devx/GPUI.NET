@@ -3,25 +3,18 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Open_with_system and display-change reports on macOS. Behaviour follows gpui_macos platform.rs @7c643f45
-// (open_with_system runs `open -- <path>` on the background executor and logs a failure; onScreenParametersChange calls
-// on_displays_changed on a later main-queue turn). Implementation is original.
+// Behaviour follows gpui_macos platform.rs @7c643f45; implementation is original.
 public sealed unsafe partial class MacPlatform
 {
-    /// <summary>The program open_with_system runs (LaunchServices' command-line front end).</summary>
     internal const string OpenTool = "/usr/bin/open";
 
-    /// <summary>Runs a program and returns its exit code; called on a background thread. Tests replace it to assert the exact call
-    /// without opening anything. Default <see cref="RunProcess"/>.</summary>
+    /// <summary>Called on a background thread; tests replace it to assert the exact call.</summary>
     internal Func<string, IReadOnlyList<string>, int> OpenWithSystemLauncher { get; set; } = RunProcess;
-    /// <summary>The background launch started by the last OpenWithSystem call (tests wait on it).</summary>
     internal Task? LastOpenWithSystem { get; private set; }
-    /// <summary>Replaces the NSScreen list read by <see cref="Displays"/> (tests: simulate a display change without touching a real
-    /// display). Null reads NSScreen.</summary>
+    /// <summary>Replaces the NSScreen list read by <see cref="Displays"/> (tests); null reads NSScreen.</summary>
     internal Func<IReadOnlyList<PlatformDisplay>>? DisplaysOverride { get; set; }
 
-    /// <summary>Opens the file or directory with its default application: `open -- path` on a background thread, path passed verbatim
-    /// (the "--" keeps a path that starts with '-' from being read as an option). Returns at once; a failure is logged, not thrown.</summary>
+    // The "--" keeps a path that starts with '-' from being read as an option. A failure is logged, not thrown.
     void IPlatformBackend.OpenWithSystem(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -38,8 +31,6 @@ public sealed unsafe partial class MacPlatform
         });
     }
 
-    /// <summary>Starts <paramref name="file"/> with the arguments as separate argv entries (no shell), inherits stdio, waits for it to
-    /// exit and returns the exit code.</summary>
     internal static int RunProcess(string file, IReadOnlyList<string> args)
     {
         var psi = new ProcessStartInfo(file) { UseShellExecute = false };
@@ -49,6 +40,6 @@ public sealed unsafe partial class MacPlatform
         return p.ExitCode;
     }
 
-    /// <summary>Posts NSApplicationDidChangeScreenParametersNotification in this process only (tests). Changes no display setting.</summary>
+    /// <summary>Posts NSApplicationDidChangeScreenParametersNotification in this process only.</summary>
     internal static void PostScreenParametersChangedForTesting() => N.gpx_debug_post_screen_parameters();
 }

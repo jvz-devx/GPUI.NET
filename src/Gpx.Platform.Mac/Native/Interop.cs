@@ -1,5 +1,4 @@
-// P/Invoke surface of native/include/gpx_native.h. Blittable only; DisableRuntimeMarshalling is on for this
-// assembly, so every call is a direct call (Native AOT: DirectPInvoke against libgpx_native.a).
+// Mirrors native/include/gpx_native.h. Blittable only: DisableRuntimeMarshalling is on, so every call is a direct call.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -75,7 +74,7 @@ internal unsafe struct GpxCallbacks
     public delegate* unmanaged<nint, int, void> WinTabAction;    // GPX_TAB_* (= SystemWindowTabAction)
 }
 
-/// <summary>gpx_native.h GpxAxNode (168 bytes): one accessibility node; strings index one shared UTF-16 buffer.</summary>
+/// <summary>168 bytes; strings index one shared UTF-16 buffer.</summary>
 [StructLayout(LayoutKind.Sequential)]
 unsafe struct GpxAxNode
 {
@@ -115,21 +114,16 @@ internal unsafe struct GpxFrame
     public void* InsetShadows; public int InsetShadowCount;   // Gpx.InsetShadow (104 bytes)
 }
 
-/// <summary>GPU/CPU timing of a rendered frame (from MTLCommandBuffer GPUStartTime/GPUEndTime).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct FrameStats
 {
-    /// <summary>Host-time seconds when the GPU started/finished the last completed command buffer.</summary>
+    /// <summary>Host-time seconds.</summary>
     public double GpuStart, GpuEnd;
-    /// <summary>CPU milliseconds spent encoding the last frame (native side).</summary>
     public double CpuEncodeMs;
-    /// <summary>Frames presented so far.</summary>
     public ulong FramesPresented;
-    /// <summary>Display-link frame requests delivered so far.</summary>
     public ulong FramesRequested;
-    /// <summary>Drawable width in device px.</summary>
+    /// <summary>Device px.</summary>
     public int DrawableWidth;
-    /// <summary>Drawable height in device px.</summary>
     public int DrawableHeight;
 }
 
@@ -149,7 +143,7 @@ internal struct GpxWindowOptions
     public nint SheetParent;          // gpx window standing in for NSApp.mainWindow (Dialog kind), 0 = NSApp.mainWindow
 }
 
-/// <summary>An AppKit rect (screen coordinates, bottom-left origin of the primary display).</summary>
+/// <summary>Screen coordinates, bottom-left origin of the primary display.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpxNSRect { public double X, Y, W, H; public GpxNSRect(double x, double y, double w, double h) { X = x; Y = y; W = w; H = h; } }
 
@@ -283,7 +277,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial int gpx_window_simulate_gesture(nint w, int kind, float x, float y, float value, int arg, uint mods);
 
     [LibraryImport(Lib)] public static partial nint gpx_gpu_create();
-    [LibraryImport(Lib)] public static partial void gpx_gpu_destroy(nint gpu);
     [LibraryImport(Lib)] public static partial int gpx_gpu_device_name(nint gpu, char* buf, int cap);
     [LibraryImport(Lib)] public static partial int gpx_gpu_atlas_add_texture(nint gpu, int kind, int index, int w, int h);
     [LibraryImport(Lib)] public static partial void gpx_gpu_atlas_remove_texture(nint gpu, int kind, int index);
@@ -410,7 +403,6 @@ internal static unsafe partial class N
         return s;
     }
 
-    /// <summary>Checks that the C# and native struct layouts agree (once per process).</summary>
     public static void CheckLayouts()
     {
         static void Eq(int expected, int actual, string what)

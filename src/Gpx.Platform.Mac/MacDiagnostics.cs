@@ -2,16 +2,13 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-/// <summary>One display as seen by AppKit.</summary>
 internal sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
 
-/// <summary>Renderer/backend/driver facts for logs, bug reports and <c>./gx doctor</c>.</summary>
 internal sealed record PlatformDiagnostics(
     string Platform, string Renderer, bool MetalAvailable, string MetalDevice, int GpuFamilyApple, bool GpuFamilyMac2,
     bool UnifiedMemory, ulong RecommendedMaxWorkingSetBytes, string ShaderLibrary, int NativeAbiVersion, string OsVersion,
     IReadOnlyList<DisplayInfo> Displays, string? FallbackReason)
 {
-    /// <summary>Multi-line, human-readable form.</summary>
     public override string ToString() =>
         $"platform        {Platform}\n" +
         $"renderer        {Renderer}{(FallbackReason is null ? "" : " (" + FallbackReason + ")")}\n" +
@@ -23,7 +20,6 @@ internal sealed record PlatformDiagnostics(
         $"macOS           {OsVersion}\n" +
         string.Concat(Displays.Select((d, i) => $"display {i}       {d.Width}x{d.Height} pt @{d.Scale}x, {d.RefreshHz} Hz\n"));
 
-    /// <summary>Single-line JSON (no reflection).</summary>
     public string ToJson()
     {
         static string Q(string? s) => s is null ? "null" : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -36,7 +32,6 @@ internal sealed record PlatformDiagnostics(
     }
 }
 
-/// <summary>Per-presented-frame timing drained from the native ring (D/E benchmarks).</summary>
 /// <param name="FrameIndex">Process-wide present counter.</param>
 /// <param name="CpuMs">CPU time encoding the frame in the shim (copy + encode + present scheduling).</param>
 /// <param name="GpuMs">MTLCommandBuffer GPUEndTime − GPUStartTime; null for the CoreGraphics renderer.</param>
@@ -45,7 +40,6 @@ internal sealed record PlatformDiagnostics(
 /// <param name="IsCapture">The present was a CaptureFrame re-present.</param>
 internal readonly record struct FrameTiming(long FrameIndex, double CpuMs, double? GpuMs, ulong CommitUptimeNs, ulong? PresentedUptimeNs, bool IsCapture);
 
-/// <summary>Process-wide diagnostics for the macOS platform.</summary>
 internal static unsafe class MacDiagnostics
 {
     internal static long s_pendingDispatch;
@@ -55,10 +49,7 @@ internal static unsafe class MacDiagnostics
 
     static int s_diagEmitted;
 
-    /// <summary>With <c>GPX_DIAG=1</c>: one <c>GPX_DIAG {json}</c> line on stderr when the first window on a built-in lane (metal, coregraphics, or the
-    /// fallback after an external renderer failed) starts; external renderers (wgpu) print their own line
-    /// Fields: renderer, backend, adapter, device_type, software, driver,
-    /// shader_library, native_lib, os, headless, fallback_reason.</summary>
+    /// <summary>With GPX_DIAG=1: one GPX_DIAG {json} line on stderr when the first built-in-lane window starts; external renderers print their own.</summary>
     internal static void EmitDiagOnce(RendererInfo info, string? fallbackReason)
     {
         static string Snake(string t) => t switch { "DiscreteGpu" => "discrete_gpu", "IntegratedGpu" => "integrated_gpu", "VirtualGpu" => "virtual_gpu", "Cpu" => "cpu", _ => "unknown" };
@@ -73,7 +64,7 @@ internal static unsafe class MacDiagnostics
         Console.Error.Flush();
     }
 
-    /// <summary>Collects renderer/backend/driver information. Safe to call before or without MacPlatform.</summary>
+    /// <summary>Safe to call before or without MacPlatform.</summary>
     public static PlatformDiagnostics Collect(string? rendererInUse = null)
     {
         Callbacks.EnsureInstalled();

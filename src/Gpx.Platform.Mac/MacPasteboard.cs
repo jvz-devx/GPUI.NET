@@ -5,20 +5,16 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// Typed pasteboard items. Behavior follows upstream gpui_macos pasteboard.rs @7c643f45: reading prefers file paths (with
-/// the text as a second entry), then text (UTF-8 "public.utf8-plain-text", metadata only when its stored text hash still matches), then
-/// the first image type in <see cref="ImageFormats.All"/> order; writing an empty item clears, one string writes text (+ hash + metadata),
-/// one image writes its bytes under its UTI, one path entry writes nothing, several entries write their strings joined. Original code.
+/// Follows upstream gpui_macos pasteboard.rs @7c643f45: reading prefers file paths, then text (metadata only when its stored text hash
+/// still matches), then the first image type; one path entry writes nothing, several entries write their strings joined. Original code.
 /// </summary>
 internal static unsafe class MacPasteboard
 {
     public const int Clipboard = 0, Find = 1;
     public const string StringType = "public.utf8-plain-text";
-    /// <summary>Gpx's private pasteboard types for metadata (upstream uses "zed-text-hash" / "zed-metadata").</summary>
     public const string TextHashType = "gpx-text-hash", MetadataType = "gpx-metadata";
     static readonly UTF8Encoding s_strictUtf8 = new(false, true);
 
-    /// <summary>Uniform type identifier of an image format (upstream UTType mapping).</summary>
     public static string Uti(ImageFormat f) => f switch
     {
         ImageFormat.Png => "public.png",
@@ -42,8 +38,7 @@ internal static unsafe class MacPasteboard
             return new ClipboardItem(entries);
         }
         if (ReadString(which) is { } text) return new ClipboardItem(text);
-        // Difference: a type whose data is empty is skipped (AppKit offers derived types, e.g. TIFF for any image, that convert to nothing
-        // when it cannot decode the source); upstream would return an empty image.
+        // Unlike upstream, skip empty data: AppKit offers derived types (TIFF for any image) that convert to nothing when undecodable.
         foreach (var f in ImageFormats.All)
             if (Data(which, Uti(f)) is { Length: > 0 } bytes) return new ClipboardItem(new ClipboardImage(f, bytes));
         return null;
