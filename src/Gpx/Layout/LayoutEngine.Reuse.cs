@@ -6,52 +6,23 @@
 namespace Gpx;
 
 /// <summary>The style fields the layout engine reads (paint-only fields such as colors, radii, shadows are left out).</summary>
-internal readonly record struct LayoutSig
+internal readonly record struct LayoutSig(
+    Display Display, Overflow OverflowX, Overflow OverflowY, Position Position, Length InsetTop, Length InsetRight,
+    Length InsetBottom, Length InsetLeft, Length Width, Length Height, Length MinWidth, Length MinHeight,
+    Length MaxWidth, Length MaxHeight, float? AspectRatio, Length MarginTop, Length MarginRight, Length MarginBottom,
+    Length MarginLeft, Length PaddingTop, Length PaddingRight, Length PaddingBottom, Length PaddingLeft,
+    Length BorderTop, Length BorderRight, Length BorderBottom, Length BorderLeft, AlignItems? AlignItems,
+    AlignItems? AlignSelf, JustifyContent? JustifyContent, JustifyContent? AlignContent, Length GapX, Length GapY,
+    FlexDirection FlexDirection, FlexWrap FlexWrap, Length FlexBasis, float FlexGrow, float FlexShrink,
+    Length? ScrollbarWidth, GridTemplate? GridCols, GridTemplate? GridRows, GridLocation? GridLocation)
 {
-    public Display Display { get; init; }
-    public Overflow OverflowX { get; init; }
-    public Overflow OverflowY { get; init; }
-    public Position Position { get; init; }
-    public Length InsetTop { get; init; }
-    public Length InsetRight { get; init; }
-    public Length InsetBottom { get; init; }
-    public Length InsetLeft { get; init; }
-    public Length Width { get; init; }
-    public Length Height { get; init; }
-    public Length MinWidth { get; init; }
-    public Length MinHeight { get; init; }
-    public Length MaxWidth { get; init; }
-    public Length MaxHeight { get; init; }
-    public float? AspectRatio { get; init; }
-    public Length MarginTop { get; init; }
-    public Length MarginRight { get; init; }
-    public Length MarginBottom { get; init; }
-    public Length MarginLeft { get; init; }
-    public Length PaddingTop { get; init; }
-    public Length PaddingRight { get; init; }
-    public Length PaddingBottom { get; init; }
-    public Length PaddingLeft { get; init; }
-    public Length BorderTop { get; init; }
-    public Length BorderRight { get; init; }
-    public Length BorderBottom { get; init; }
-    public Length BorderLeft { get; init; }
-    public AlignItems? AlignItems { get; init; }
-    public AlignItems? AlignSelf { get; init; }
-    public JustifyContent? JustifyContent { get; init; }
-    public JustifyContent? AlignContent { get; init; }
-    public Length GapX { get; init; }
-    public Length GapY { get; init; }
-    public FlexDirection FlexDirection { get; init; }
-    public FlexWrap FlexWrap { get; init; }
-    public Length FlexBasis { get; init; }
-    public float FlexGrow { get; init; }
-    public float FlexShrink { get; init; }
-    public Length? ScrollbarWidth { get; init; }
-    public GridTemplate? GridCols { get; init; }
-    public GridTemplate? GridRows { get; init; }
-    public GridLocation? GridLocation { get; init; }
-
-    public static LayoutSig Of(Style s) => new() { Display = s.Display, OverflowX = s.OverflowX, OverflowY = s.OverflowY, Position = s.Position, InsetTop = s.InsetTop, InsetRight = s.InsetRight, InsetBottom = s.InsetBottom, InsetLeft = s.InsetLeft, Width = s.Width, Height = s.Height, MinWidth = s.MinWidth, MinHeight = s.MinHeight, MaxWidth = s.MaxWidth, MaxHeight = s.MaxHeight, AspectRatio = s.AspectRatio, MarginTop = s.MarginTop, MarginRight = s.MarginRight, MarginBottom = s.MarginBottom, MarginLeft = s.MarginLeft, PaddingTop = s.PaddingTop, PaddingRight = s.PaddingRight, PaddingBottom = s.PaddingBottom, PaddingLeft = s.PaddingLeft, BorderTop = s.BorderTop, BorderRight = s.BorderRight, BorderBottom = s.BorderBottom, BorderLeft = s.BorderLeft, AlignItems = s.AlignItems, AlignSelf = s.AlignSelf, JustifyContent = s.JustifyContent, AlignContent = s.AlignContent, GapX = s.GapX, GapY = s.GapY, FlexDirection = s.FlexDirection, FlexWrap = s.FlexWrap, FlexBasis = s.FlexBasis, FlexGrow = s.FlexGrow, FlexShrink = s.FlexShrink, ScrollbarWidth = s.ScrollbarWidth, GridCols = s.GridCols, GridRows = s.GridRows, GridLocation = s.GridLocation };
+    public static LayoutSig Of(Style s) => new(
+        s.Display, s.OverflowX, s.OverflowY, s.Position, s.InsetTop, s.InsetRight, s.InsetBottom, s.InsetLeft, s.Width,
+        s.Height, s.MinWidth, s.MinHeight, s.MaxWidth, s.MaxHeight, s.AspectRatio, s.MarginTop, s.MarginRight,
+        s.MarginBottom, s.MarginLeft, s.PaddingTop, s.PaddingRight, s.PaddingBottom, s.PaddingLeft, s.BorderTop,
+        s.BorderRight, s.BorderBottom, s.BorderLeft, s.AlignItems, s.AlignSelf, s.JustifyContent, s.AlignContent,
+        s.GapX, s.GapY, s.FlexDirection, s.FlexWrap, s.FlexBasis, s.FlexGrow, s.FlexShrink, s.ScrollbarWidth,
+        s.GridCols, s.GridRows, s.GridLocation);
 }
 
 internal sealed partial class LayoutEngine

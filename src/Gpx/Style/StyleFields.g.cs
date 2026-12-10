@@ -2,92 +2,9 @@
 // One row per style field: the Style field, the StyleRefinement / TextStyleRefinement property and presence bit,
 // and every per-field list (refine, base-style match, layout mask, provenance) come from the same table.
 #nullable enable
-using System.Numerics;
 
 namespace Gpx
 {
-/// <summary>Bit index of each field in the presence mask of <see cref="StyleRefinement"/>.</summary>
-enum StyleField : byte
-{
-    Display,
-    Visibility,
-    OverflowX,
-    OverflowY,
-    Position,
-    InsetTop,
-    InsetRight,
-    InsetBottom,
-    InsetLeft,
-    Width,
-    Height,
-    MinWidth,
-    MinHeight,
-    MaxWidth,
-    MaxHeight,
-    AspectRatio,
-    Debug,
-    DebugBelow,
-    MarginTop,
-    MarginRight,
-    MarginBottom,
-    MarginLeft,
-    PaddingTop,
-    PaddingRight,
-    PaddingBottom,
-    PaddingLeft,
-    BorderTop,
-    BorderRight,
-    BorderBottom,
-    BorderLeft,
-    AlignItems,
-    AlignSelf,
-    JustifyContent,
-    AlignContent,
-    GapX,
-    GapY,
-    FlexDirection,
-    FlexWrap,
-    FlexBasis,
-    FlexGrow,
-    FlexShrink,
-    Background,
-    BorderColor,
-    BorderStyle,
-    RadiusTopLeft,
-    RadiusTopRight,
-    RadiusBottomRight,
-    RadiusBottomLeft,
-    BoxShadows,
-    Cursor,
-    Opacity,
-    ScrollbarHidden,
-    RestrictScrollToAxis,
-    ScrollbarWidth,
-    GridCols,
-    GridRows,
-    GridLocation,
-}
-
-/// <summary>Bit index of each field in the presence mask of <see cref="TextStyleRefinement"/>.</summary>
-enum TextStyleField : byte
-{
-    Color,
-    FontFamily,
-    FontSize,
-    FontWeight,
-    FontStyle,
-    FontFeatures,
-    FontFallbacks,
-    LineHeight,
-    BackgroundColor,
-    Underline,
-    Strikethrough,
-    WhiteSpace,
-    TextOverflow,
-    TextAlign,
-    LineClamp,
-}
-
 public sealed partial class Style
 {
     /// <summary>Box generation: Block, Flex, Grid or None (not laid out, not painted).</summary>
@@ -208,63 +125,63 @@ public sealed partial class Style
 
 public sealed partial class StyleRefinement
 {
-    const ulong DisplayBit = 1UL << (int)StyleField.Display;
-    const ulong VisibilityBit = 1UL << (int)StyleField.Visibility;
-    const ulong OverflowXBit = 1UL << (int)StyleField.OverflowX;
-    const ulong OverflowYBit = 1UL << (int)StyleField.OverflowY;
-    const ulong PositionBit = 1UL << (int)StyleField.Position;
-    const ulong InsetTopBit = 1UL << (int)StyleField.InsetTop;
-    const ulong InsetRightBit = 1UL << (int)StyleField.InsetRight;
-    const ulong InsetBottomBit = 1UL << (int)StyleField.InsetBottom;
-    const ulong InsetLeftBit = 1UL << (int)StyleField.InsetLeft;
-    const ulong WidthBit = 1UL << (int)StyleField.Width;
-    const ulong HeightBit = 1UL << (int)StyleField.Height;
-    const ulong MinWidthBit = 1UL << (int)StyleField.MinWidth;
-    const ulong MinHeightBit = 1UL << (int)StyleField.MinHeight;
-    const ulong MaxWidthBit = 1UL << (int)StyleField.MaxWidth;
-    const ulong MaxHeightBit = 1UL << (int)StyleField.MaxHeight;
-    const ulong AspectRatioBit = 1UL << (int)StyleField.AspectRatio;
-    const ulong DebugBit = 1UL << (int)StyleField.Debug;
-    const ulong DebugBelowBit = 1UL << (int)StyleField.DebugBelow;
-    const ulong MarginTopBit = 1UL << (int)StyleField.MarginTop;
-    const ulong MarginRightBit = 1UL << (int)StyleField.MarginRight;
-    const ulong MarginBottomBit = 1UL << (int)StyleField.MarginBottom;
-    const ulong MarginLeftBit = 1UL << (int)StyleField.MarginLeft;
-    const ulong PaddingTopBit = 1UL << (int)StyleField.PaddingTop;
-    const ulong PaddingRightBit = 1UL << (int)StyleField.PaddingRight;
-    const ulong PaddingBottomBit = 1UL << (int)StyleField.PaddingBottom;
-    const ulong PaddingLeftBit = 1UL << (int)StyleField.PaddingLeft;
-    const ulong BorderTopBit = 1UL << (int)StyleField.BorderTop;
-    const ulong BorderRightBit = 1UL << (int)StyleField.BorderRight;
-    const ulong BorderBottomBit = 1UL << (int)StyleField.BorderBottom;
-    const ulong BorderLeftBit = 1UL << (int)StyleField.BorderLeft;
-    const ulong AlignItemsBit = 1UL << (int)StyleField.AlignItems;
-    const ulong AlignSelfBit = 1UL << (int)StyleField.AlignSelf;
-    const ulong JustifyContentBit = 1UL << (int)StyleField.JustifyContent;
-    const ulong AlignContentBit = 1UL << (int)StyleField.AlignContent;
-    const ulong GapXBit = 1UL << (int)StyleField.GapX;
-    const ulong GapYBit = 1UL << (int)StyleField.GapY;
-    const ulong FlexDirectionBit = 1UL << (int)StyleField.FlexDirection;
-    const ulong FlexWrapBit = 1UL << (int)StyleField.FlexWrap;
-    const ulong FlexBasisBit = 1UL << (int)StyleField.FlexBasis;
-    const ulong FlexGrowBit = 1UL << (int)StyleField.FlexGrow;
-    const ulong FlexShrinkBit = 1UL << (int)StyleField.FlexShrink;
-    const ulong BackgroundBit = 1UL << (int)StyleField.Background;
-    const ulong BorderColorBit = 1UL << (int)StyleField.BorderColor;
-    const ulong BorderStyleBit = 1UL << (int)StyleField.BorderStyle;
-    const ulong RadiusTopLeftBit = 1UL << (int)StyleField.RadiusTopLeft;
-    const ulong RadiusTopRightBit = 1UL << (int)StyleField.RadiusTopRight;
-    const ulong RadiusBottomRightBit = 1UL << (int)StyleField.RadiusBottomRight;
-    const ulong RadiusBottomLeftBit = 1UL << (int)StyleField.RadiusBottomLeft;
-    const ulong BoxShadowsBit = 1UL << (int)StyleField.BoxShadows;
-    const ulong CursorBit = 1UL << (int)StyleField.Cursor;
-    const ulong OpacityBit = 1UL << (int)StyleField.Opacity;
-    const ulong ScrollbarHiddenBit = 1UL << (int)StyleField.ScrollbarHidden;
-    const ulong RestrictScrollToAxisBit = 1UL << (int)StyleField.RestrictScrollToAxis;
-    const ulong ScrollbarWidthBit = 1UL << (int)StyleField.ScrollbarWidth;
-    const ulong GridColsBit = 1UL << (int)StyleField.GridCols;
-    const ulong GridRowsBit = 1UL << (int)StyleField.GridRows;
-    const ulong GridLocationBit = 1UL << (int)StyleField.GridLocation;
+    const ulong DisplayBit = 1UL << 0;
+    const ulong VisibilityBit = 1UL << 1;
+    const ulong OverflowXBit = 1UL << 2;
+    const ulong OverflowYBit = 1UL << 3;
+    const ulong PositionBit = 1UL << 4;
+    const ulong InsetTopBit = 1UL << 5;
+    const ulong InsetRightBit = 1UL << 6;
+    const ulong InsetBottomBit = 1UL << 7;
+    const ulong InsetLeftBit = 1UL << 8;
+    const ulong WidthBit = 1UL << 9;
+    const ulong HeightBit = 1UL << 10;
+    const ulong MinWidthBit = 1UL << 11;
+    const ulong MinHeightBit = 1UL << 12;
+    const ulong MaxWidthBit = 1UL << 13;
+    const ulong MaxHeightBit = 1UL << 14;
+    const ulong AspectRatioBit = 1UL << 15;
+    const ulong DebugBit = 1UL << 16;
+    const ulong DebugBelowBit = 1UL << 17;
+    const ulong MarginTopBit = 1UL << 18;
+    const ulong MarginRightBit = 1UL << 19;
+    const ulong MarginBottomBit = 1UL << 20;
+    const ulong MarginLeftBit = 1UL << 21;
+    const ulong PaddingTopBit = 1UL << 22;
+    const ulong PaddingRightBit = 1UL << 23;
+    const ulong PaddingBottomBit = 1UL << 24;
+    const ulong PaddingLeftBit = 1UL << 25;
+    const ulong BorderTopBit = 1UL << 26;
+    const ulong BorderRightBit = 1UL << 27;
+    const ulong BorderBottomBit = 1UL << 28;
+    const ulong BorderLeftBit = 1UL << 29;
+    const ulong AlignItemsBit = 1UL << 30;
+    const ulong AlignSelfBit = 1UL << 31;
+    const ulong JustifyContentBit = 1UL << 32;
+    const ulong AlignContentBit = 1UL << 33;
+    const ulong GapXBit = 1UL << 34;
+    const ulong GapYBit = 1UL << 35;
+    const ulong FlexDirectionBit = 1UL << 36;
+    const ulong FlexWrapBit = 1UL << 37;
+    const ulong FlexBasisBit = 1UL << 38;
+    const ulong FlexGrowBit = 1UL << 39;
+    const ulong FlexShrinkBit = 1UL << 40;
+    const ulong BackgroundBit = 1UL << 41;
+    const ulong BorderColorBit = 1UL << 42;
+    const ulong BorderStyleBit = 1UL << 43;
+    const ulong RadiusTopLeftBit = 1UL << 44;
+    const ulong RadiusTopRightBit = 1UL << 45;
+    const ulong RadiusBottomRightBit = 1UL << 46;
+    const ulong RadiusBottomLeftBit = 1UL << 47;
+    const ulong BoxShadowsBit = 1UL << 48;
+    const ulong CursorBit = 1UL << 49;
+    const ulong OpacityBit = 1UL << 50;
+    const ulong ScrollbarHiddenBit = 1UL << 51;
+    const ulong RestrictScrollToAxisBit = 1UL << 52;
+    const ulong ScrollbarWidthBit = 1UL << 53;
+    const ulong GridColsBit = 1UL << 54;
+    const ulong GridRowsBit = 1UL << 55;
+    const ulong GridLocationBit = 1UL << 56;
     const ulong LayoutMask = 0x1E001FFFFFCFFFDUL;
 
     // Bit i is set when field i holds a value; the backing field of an unset value field is ignored.
@@ -644,21 +561,21 @@ public sealed partial class StyleRefinement
 
 public sealed partial class TextStyleRefinement
 {
-    const uint ColorBit = 1u << (int)TextStyleField.Color;
-    const uint FontFamilyBit = 1u << (int)TextStyleField.FontFamily;
-    const uint FontSizeBit = 1u << (int)TextStyleField.FontSize;
-    const uint FontWeightBit = 1u << (int)TextStyleField.FontWeight;
-    const uint FontStyleBit = 1u << (int)TextStyleField.FontStyle;
-    const uint FontFeaturesBit = 1u << (int)TextStyleField.FontFeatures;
-    const uint FontFallbacksBit = 1u << (int)TextStyleField.FontFallbacks;
-    const uint LineHeightBit = 1u << (int)TextStyleField.LineHeight;
-    const uint BackgroundColorBit = 1u << (int)TextStyleField.BackgroundColor;
-    const uint UnderlineBit = 1u << (int)TextStyleField.Underline;
-    const uint StrikethroughBit = 1u << (int)TextStyleField.Strikethrough;
-    const uint WhiteSpaceBit = 1u << (int)TextStyleField.WhiteSpace;
-    const uint TextOverflowBit = 1u << (int)TextStyleField.TextOverflow;
-    const uint TextAlignBit = 1u << (int)TextStyleField.TextAlign;
-    const uint LineClampBit = 1u << (int)TextStyleField.LineClamp;
+    const uint ColorBit = 1u << 0;
+    const uint FontFamilyBit = 1u << 1;
+    const uint FontSizeBit = 1u << 2;
+    const uint FontWeightBit = 1u << 3;
+    const uint FontStyleBit = 1u << 4;
+    const uint FontFeaturesBit = 1u << 5;
+    const uint FontFallbacksBit = 1u << 6;
+    const uint LineHeightBit = 1u << 7;
+    const uint BackgroundColorBit = 1u << 8;
+    const uint UnderlineBit = 1u << 9;
+    const uint StrikethroughBit = 1u << 10;
+    const uint WhiteSpaceBit = 1u << 11;
+    const uint TextOverflowBit = 1u << 12;
+    const uint TextAlignBit = 1u << 13;
+    const uint LineClampBit = 1u << 14;
     const uint LayoutMask = 0x78FEu;
 
     uint _set;
@@ -740,27 +657,23 @@ public sealed partial class TextStyleRefinement
     /// <summary>True when both refinements set the same fields to equal values (null counts as empty).</summary>
     internal bool SameFields(TextStyleRefinement? r)
     {
-        var set = r?._set ?? 0;
-        if (_set != set) return false;
-        for (var m = set; m != 0; m &= m - 1)
-            switch ((TextStyleField)BitOperations.TrailingZeroCount(m))
-            {
-                case TextStyleField.Color: if (!EqualityComparer<Rgba>.Default.Equals(_color, r!._color)) return false; break;
-                case TextStyleField.FontFamily: if (!EqualityComparer<string?>.Default.Equals(_fontFamily, r!._fontFamily)) return false; break;
-                case TextStyleField.FontSize: if (!EqualityComparer<Length>.Default.Equals(_fontSize, r!._fontSize)) return false; break;
-                case TextStyleField.FontWeight: if (!EqualityComparer<FontWeight>.Default.Equals(_fontWeight, r!._fontWeight)) return false; break;
-                case TextStyleField.FontStyle: if (!EqualityComparer<FontStyle>.Default.Equals(_fontStyle, r!._fontStyle)) return false; break;
-                case TextStyleField.FontFeatures: if (!EqualityComparer<FontFeatures?>.Default.Equals(_fontFeatures, r!._fontFeatures)) return false; break;
-                case TextStyleField.FontFallbacks: if (!EqualityComparer<FontFallbacks?>.Default.Equals(_fontFallbacks, r!._fontFallbacks)) return false; break;
-                case TextStyleField.LineHeight: if (!EqualityComparer<Length>.Default.Equals(_lineHeight, r!._lineHeight)) return false; break;
-                case TextStyleField.BackgroundColor: if (!EqualityComparer<Rgba>.Default.Equals(_backgroundColor, r!._backgroundColor)) return false; break;
-                case TextStyleField.Underline: if (!EqualityComparer<UnderlineStyle>.Default.Equals(_underline, r!._underline)) return false; break;
-                case TextStyleField.Strikethrough: if (!EqualityComparer<StrikethroughStyle>.Default.Equals(_strikethrough, r!._strikethrough)) return false; break;
-                case TextStyleField.WhiteSpace: if (!EqualityComparer<WhiteSpace>.Default.Equals(_whiteSpace, r!._whiteSpace)) return false; break;
-                case TextStyleField.TextOverflow: if (!EqualityComparer<TextOverflow?>.Default.Equals(_textOverflow, r!._textOverflow)) return false; break;
-                case TextStyleField.TextAlign: if (!EqualityComparer<TextAlign>.Default.Equals(_textAlign, r!._textAlign)) return false; break;
-                case TextStyleField.LineClamp: if (!EqualityComparer<int>.Default.Equals(_lineClamp, r!._lineClamp)) return false; break;
-            }
+        var m = r?._set ?? 0;
+        if (_set != m) return false;
+        if ((m & ColorBit) != 0 && !EqualityComparer<Rgba>.Default.Equals(_color, r!._color)) return false;
+        if ((m & FontFamilyBit) != 0 && !EqualityComparer<string?>.Default.Equals(_fontFamily, r!._fontFamily)) return false;
+        if ((m & FontSizeBit) != 0 && !EqualityComparer<Length>.Default.Equals(_fontSize, r!._fontSize)) return false;
+        if ((m & FontWeightBit) != 0 && !EqualityComparer<FontWeight>.Default.Equals(_fontWeight, r!._fontWeight)) return false;
+        if ((m & FontStyleBit) != 0 && !EqualityComparer<FontStyle>.Default.Equals(_fontStyle, r!._fontStyle)) return false;
+        if ((m & FontFeaturesBit) != 0 && !EqualityComparer<FontFeatures?>.Default.Equals(_fontFeatures, r!._fontFeatures)) return false;
+        if ((m & FontFallbacksBit) != 0 && !EqualityComparer<FontFallbacks?>.Default.Equals(_fontFallbacks, r!._fontFallbacks)) return false;
+        if ((m & LineHeightBit) != 0 && !EqualityComparer<Length>.Default.Equals(_lineHeight, r!._lineHeight)) return false;
+        if ((m & BackgroundColorBit) != 0 && !EqualityComparer<Rgba>.Default.Equals(_backgroundColor, r!._backgroundColor)) return false;
+        if ((m & UnderlineBit) != 0 && !EqualityComparer<UnderlineStyle>.Default.Equals(_underline, r!._underline)) return false;
+        if ((m & StrikethroughBit) != 0 && !EqualityComparer<StrikethroughStyle>.Default.Equals(_strikethrough, r!._strikethrough)) return false;
+        if ((m & WhiteSpaceBit) != 0 && !EqualityComparer<WhiteSpace>.Default.Equals(_whiteSpace, r!._whiteSpace)) return false;
+        if ((m & TextOverflowBit) != 0 && !EqualityComparer<TextOverflow?>.Default.Equals(_textOverflow, r!._textOverflow)) return false;
+        if ((m & TextAlignBit) != 0 && !EqualityComparer<TextAlign>.Default.Equals(_textAlign, r!._textAlign)) return false;
+        if ((m & LineClampBit) != 0 && !EqualityComparer<int>.Default.Equals(_lineClamp, r!._lineClamp)) return false;
         return true;
     }
 }

@@ -86,25 +86,17 @@ def style_fields(style, text):
            '// One row per style field: the Style field, the StyleRefinement / TextStyleRefinement property and presence bit,',
            '// and every per-field list (refine, base-style match, layout mask, provenance) come from the same table.',
            '#nullable enable',
-           'using System.Numerics;',
            '',
            'namespace Gpx',
            '{',
-           '/// <summary>Bit index of each field in the presence mask of <see cref="StyleRefinement"/>.</summary>',
-           'enum StyleField : byte',
+           'public sealed partial class Style',
            '{']
-    out += [f'    {f.name},' for f in style]
-    out += ['}', '',
-            '/// <summary>Bit index of each field in the presence mask of <see cref="TextStyleRefinement"/>.</summary>',
-            'enum TextStyleField : byte', '{']
-    out += [f'    {f.name},' for f in text]
-    out += ['}', '', 'public sealed partial class Style', '{']
     for f in style:
         # Auto-properties, not fields: storage can change later (packing, dirty bits) without a binary break.
         init = f' = {f.row["default"]};' if f.row['default'] else ''
         out += [f'    /// <summary>{f.row["doc"]}</summary>', f'    public {f.style_type} {f.name} {{ get; set; }}{init}']
     out += ['}', '', 'public sealed partial class StyleRefinement', '{']
-    out += [f'    const ulong {f.bit} = 1UL << (int)StyleField.{f.name};' for f in style]
+    out += [f'    const ulong {f.bit} = 1UL << {f.index};' for f in style]
     out += [f'    const ulong LayoutMask = {mask(style, "layout", "UL")};', '',
             '    // Bit i is set when field i holds a value; the backing field of an unset value field is ignored.',
             '    ulong _set;']
@@ -148,7 +140,7 @@ def style_fields(style, text):
     out += [f'            {t}' + (' &&' if i < len(terms) - 1 else ';') for i, t in enumerate(terms)]
     out += ['    }', '}', '',
             'public sealed partial class TextStyleRefinement', '{']
-    out += [f'    const uint {f.bit} = 1u << (int)TextStyleField.{f.name};' for f in text]
+    out += [f'    const uint {f.bit} = 1u << {f.index};' for f in text]
     out += [f'    const uint LayoutMask = {mask(text, "layout", "u")};', '',
             '    uint _set;']
     out += [f'    {f.backing_type} {f.backing};' for f in text]
@@ -171,15 +163,11 @@ def style_fields(style, text):
             '    /// <summary>True when both refinements set the same fields to equal values (null counts as empty).</summary>',
             '    internal bool SameFields(TextStyleRefinement? r)',
             '    {',
-            '        var set = r?._set ?? 0;',
-            '        if (_set != set) return false;',
-            '        for (var m = set; m != 0; m &= m - 1)',
-            '            switch ((TextStyleField)BitOperations.TrailingZeroCount(m))',
-            '            {']
-    for f in text:
-        out.append(f'                case TextStyleField.{f.name}: if (!EqualityComparer<{f.backing_type}>.Default.Equals({f.backing}, r!.{f.backing})) return false; break;')
-    out += ['            }',
-            '        return true;',
+            '        var m = r?._set ?? 0;',
+            '        if (_set != m) return false;']
+    out += [f'        if ((m & {f.bit}) != 0 && !EqualityComparer<{f.backing_type}>.Default.Equals({f.backing}, r!.{f.backing})) return false;'
+            for f in text]
+    out += ['        return true;',
             '    }',
             '}',
             '}',

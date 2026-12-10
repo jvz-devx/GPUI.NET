@@ -322,30 +322,23 @@ internal sealed partial class LayoutEngine
     public LayoutId RequestLayout(Style style, float rem, IEnumerable<LayoutId> children)
     {
         if (_requestTarget is { } target) return target.RequestLayout(style, rem, children);
-        var kids = children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray();
-        var n = Next(out var id);
-        var sig = LayoutSig.Of(style);
-        bool same = SameAsLastFrame(id, n, sig, rem, kids, null, measured: false);
-        if (!same) _changed = true;
-        var flags = FlagsOf(style, kids, id, measured: false, ref same);
-        bool clean = same && n.TopFrame != 0 && n.TopFrame == _frame - 1;
-        Reset(n, clean);
-        n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = null; n.MeasureKey = null; n.Sig = sig;
-        n.Flags = clean ? flags | NodeFlags.Clean : flags;
-        return new LayoutId(id, _origin);
+        return Request(style, rem, children is LayoutId[] { Length: 0 } ? [] : children.Select(_activeIndex).ToArray(), null, null);
     }
 
-    public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null)
+    public LayoutId RequestMeasuredLayout(Style style, float rem, Func<KnownSize, AvailableSize, Size> measure, object? reuseKey = null) =>
+        _requestTarget is { } target ? target.RequestMeasuredLayout(style, rem, measure, reuseKey) : Request(style, rem, [], measure, reuseKey);
+
+    LayoutId Request(Style style, float rem, int[] kids, Func<KnownSize, AvailableSize, Size>? measure, object? reuseKey)
     {
-        if (_requestTarget is { } target) return target.RequestMeasuredLayout(style, rem, measure, reuseKey);
+        bool measured = measure is not null;
         var n = Next(out var id);
         var sig = LayoutSig.Of(style);
-        bool same = SameAsLastFrame(id, n, sig, rem, null, reuseKey, measured: true);
+        bool same = SameAsLastFrame(id, n, sig, rem, kids, reuseKey, measured);
         if (!same) _changed = true;
-        var flags = FlagsOf(style, [], id, measured: true, ref same);
+        var flags = FlagsOf(style, kids, id, measured, ref same);
         bool clean = same && n.TopFrame != 0 && n.TopFrame == _frame - 1;
         Reset(n, clean);
-        n.Style = style; n.Rem = rem; n.Children = []; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
+        n.Style = style; n.Rem = rem; n.Children = kids; n.Measure = measure; n.MeasureKey = reuseKey; n.Sig = sig;
         n.Flags = clean ? flags | NodeFlags.Clean : flags;
         return new LayoutId(id, _origin);
     }
