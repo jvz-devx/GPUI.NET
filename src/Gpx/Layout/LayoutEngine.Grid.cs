@@ -35,14 +35,11 @@ internal sealed partial class LayoutEngine
         return (0, Math.Max(1, sp), true);
     }
 
-    /// <summary>Per-call grid working set, one per nesting depth (a grid item's measure can run another grid).
-    /// Track arrays are sized to the largest grid seen and used as spans of the current one.</summary>
-    sealed class GridScratch
+    /// <summary>Grid working set. Track arrays are sized to the largest grid seen and used as spans of the current one.</summary>
+    sealed class GridScratch : Scratch
     {
         public GridItem[] Items = new GridItem[8];
         public int Count;
-        public Node[] Absolutes = new Node[4];
-        public int AbsCount;
         public bool[] Occ = new bool[16];   // row-major cols-wide occupancy rows
         public int OccRows;
         public float[] ColW = new float[4], FlexContent = new float[4], RowH = new float[4], RowContent = new float[4], ItemW = new float[8];
@@ -59,48 +56,22 @@ internal sealed partial class LayoutEngine
             return item;
         }
 
-        public void AddAbsolute(Node node)
-        {
-            if (AbsCount == Absolutes.Length) Array.Resize(ref Absolutes, AbsCount * 2);
-            Absolutes[AbsCount++] = node;
-        }
-
-        public void Release()
+        public override void Release()
         {
             for (int index = 0; index < Count; index++) Items[index].Node = null!;
-            Array.Clear(Absolutes, 0, AbsCount);
-            Count = 0; AbsCount = 0; OccRows = 0;
+            Count = 0; OccRows = 0;
+            base.Release();
         }
 
-        public void Trim(int reserve)
+        public override void Trim(int reserve)
         {
+            base.Trim(reserve);
             if (Items.Length > reserve) Array.Resize(ref Items, reserve);
-            if (Absolutes.Length > reserve) Absolutes = new Node[reserve];
             if (Occ.Length > reserve) Occ = new bool[reserve];
             if (ColW.Length > reserve) { ColW = new float[reserve]; FlexContent = new float[reserve]; ColFlex = new bool[reserve]; }
             if (RowH.Length > reserve) { RowH = new float[reserve]; RowContent = new float[reserve]; RowFlex = new bool[reserve]; }
             if (ItemW.Length > reserve) ItemW = new float[reserve];
             if (Frozen.Length > reserve) Frozen = new bool[reserve];
-        }
-    }
-
-    readonly ref struct GridLease
-    {
-        readonly LayoutEngine _owner;
-        public readonly GridScratch Scratch;
-
-        public GridLease(LayoutEngine owner)
-        {
-            _owner = owner;
-            int depth = owner._gridDepth++;
-            if (depth == owner._gridScratch.Count) owner._gridScratch.Add(new());
-            Scratch = owner._gridScratch[depth];
-        }
-
-        public void Dispose()
-        {
-            Scratch.Release();
-            _owner._gridDepth--;
         }
     }
 
@@ -155,7 +126,7 @@ internal sealed partial class LayoutEngine
         int expCols = s.GridCols?.Repeat ?? 0, expRows = s.GridRows?.Repeat ?? 0;
 
         // ---- placement ----
-        using var lease = new GridLease(this);
+        using var lease = new Lease<GridScratch>(_gridScratch, ref _gridDepth);
         var g = lease.Scratch;
         foreach (var ci in n.Children)
         {
@@ -201,7 +172,6 @@ internal sealed partial class LayoutEngine
             Mark(g, cols, it);
         }
         int rows = Math.Max(expRows, g.OccRows);
-        if (count == 0) rows = Math.Max(rows, 0);
 
         // ---- column sizing ----
         var colW = Zeroed(ref g.ColW, cols);

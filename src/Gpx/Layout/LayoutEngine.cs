@@ -197,14 +197,35 @@ internal sealed partial class LayoutEngine
         public void Dispose() => owner._readingRetained = previous;
     }
 
-    /// <summary>Per-call flex working set. Calls nest (a child's measure runs inside its parent's flex pass), so each nesting
-    /// depth owns one scratch; items are reused objects, and release drops their node references.</summary>
-    sealed class FlexScratch
+    /// <summary>Per-call working set of flex or grid. Calls nest (a child's measure runs inside its parent's pass), so each
+    /// nesting depth owns one scratch; items are reused objects, and release drops their node references.</summary>
+    abstract class Scratch
+    {
+        public Node[] Absolutes = new Node[4];
+        public int AbsCount;
+
+        public void AddAbsolute(Node node)
+        {
+            if (AbsCount == Absolutes.Length) Array.Resize(ref Absolutes, AbsCount * 2);
+            Absolutes[AbsCount++] = node;
+        }
+
+        public virtual void Release()
+        {
+            Array.Clear(Absolutes, 0, AbsCount);
+            AbsCount = 0;
+        }
+
+        public virtual void Trim(int reserve)
+        {
+            if (Absolutes.Length > reserve) Absolutes = new Node[reserve];
+        }
+    }
+
+    sealed class FlexScratch : Scratch
     {
         public Item[] Items = new Item[8];
         public int Count;
-        public Node[] Absolutes = new Node[4];
-        public int AbsCount;
         public int[] LineEnds = new int[4];   // exclusive end index of each line in Items
         public float[] LineCross = new float[4], LineBaseline = new float[4];
 
@@ -217,12 +238,6 @@ internal sealed partial class LayoutEngine
             return item;
         }
 
-        public void AddAbsolute(Node node)
-        {
-            if (AbsCount == Absolutes.Length) Array.Resize(ref Absolutes, AbsCount * 2);
-            Absolutes[AbsCount++] = node;
-        }
-
         public void EnsureLines(int lines)
         {
             if (LineEnds.Length >= lines) return;
@@ -230,38 +245,38 @@ internal sealed partial class LayoutEngine
             LineEnds = new int[size]; LineCross = new float[size]; LineBaseline = new float[size];
         }
 
-        public void Release()
+        public override void Release()
         {
             for (int index = 0; index < Count; index++) Items[index].Node = null!;
-            Array.Clear(Absolutes, 0, AbsCount);
-            Count = 0; AbsCount = 0;
+            Count = 0;
+            base.Release();
         }
 
-        public void Trim(int reserve)
+        public override void Trim(int reserve)
         {
+            base.Trim(reserve);
             if (Items.Length > reserve) Array.Resize(ref Items, reserve);
-            if (Absolutes.Length > reserve) Absolutes = new Node[reserve];
             if (LineEnds.Length > reserve) { LineEnds = new int[reserve]; LineCross = new float[reserve]; LineBaseline = new float[reserve]; }
         }
     }
 
-    readonly ref struct FlexLease
+    /// <summary>Takes the scratch of the next nesting depth from pool until disposed.</summary>
+    readonly ref struct Lease<T> where T : Scratch, new()
     {
-        readonly LayoutEngine _owner;
-        public readonly FlexScratch Scratch;
+        readonly ref int _depth;
+        public readonly T Scratch;
 
-        public FlexLease(LayoutEngine owner)
+        public Lease(List<T> pool, ref int depth)
         {
-            _owner = owner;
-            int depth = owner._flexDepth++;
-            if (depth == owner._flexScratch.Count) owner._flexScratch.Add(new());
-            Scratch = owner._flexScratch[depth];
+            _depth = ref depth;
+            if (depth == pool.Count) pool.Add(new());
+            Scratch = pool[depth++];
         }
 
         public void Dispose()
         {
             Scratch.Release();
-            _owner._flexDepth--;
+            _depth--;
         }
     }
 
@@ -624,7 +639,7 @@ internal sealed partial class LayoutEngine
         float? cph = innerH;
         if (block && cpw is null && iaw.IsDefinite) cpw = iaw.Value; // block children stretch to the available width
 
-        using var lease = new FlexLease(this);
+        using var lease = new Lease<FlexScratch>(_flexScratch, ref _flexDepth);
         var scratch = lease.Scratch;
         foreach (var ci in n.Children)
         {
