@@ -8,72 +8,39 @@ namespace Gpx;
 /// <summary>What kind of control an accessibility node is (subset of the common AX/UIA/ARIA roles).</summary>
 public enum AccessibilityRole
 {
-    /// <summary>Push button.</summary>
-    Button,
-    /// <summary>Check box.</summary>
-    CheckBox,
-    /// <summary>On/off switch.</summary>
-    Switch,
-    /// <summary>Radio button.</summary>
-    RadioButton,
-    /// <summary>Editable text field.</summary>
-    TextInput,
-    /// <summary>Label for another control.</summary>
-    Label,
-    /// <summary>Read-only text.</summary>
-    StaticText,
-    /// <summary>Section heading (see AriaLevel).</summary>
-    Heading,
-    /// <summary>Hyperlink.</summary>
-    Link,
-    /// <summary>Image.</summary>
-    Image,
-    /// <summary>Generic group with a label.</summary>
-    Group,
-    /// <summary>List.</summary>
-    List,
-    /// <summary>Item of a List.</summary>
-    ListItem,
-    /// <summary>Interactive grid (data grid).</summary>
-    Grid,
-    /// <summary>Row of a Grid or Table.</summary>
-    Row,
-    /// <summary>Cell of a Row.</summary>
-    Cell,
-    /// <summary>Column header cell.</summary>
-    ColumnHeader,
-    /// <summary>Read-only table.</summary>
-    Table,
-    /// <summary>Menu.</summary>
-    Menu,
-    /// <summary>Menu bar.</summary>
-    MenuBar,
-    /// <summary>Menu item.</summary>
-    MenuItem,
-    /// <summary>Dialog.</summary>
-    Dialog,
-    /// <summary>Alert dialog.</summary>
-    AlertDialog,
-    /// <summary>Tab.</summary>
-    Tab,
-    /// <summary>Tab strip.</summary>
-    TabList,
-    /// <summary>Content of a tab.</summary>
-    TabPanel,
-    /// <summary>Slider (see AriaNumericValue).</summary>
-    Slider,
-    /// <summary>Progress indicator.</summary>
-    ProgressIndicator,
-    /// <summary>Scrollable region.</summary>
-    ScrollArea,
-    /// <summary>Toolbar.</summary>
-    Toolbar,
-    /// <summary>Tooltip.</summary>
-    Tooltip,
-    /// <summary>Combo box.</summary>
-    ComboBox,
-    /// <summary>Custom-drawn surface.</summary>
-    Canvas,
+    /** <summary>Push button.</summary> */ Button,
+    /** <summary>Check box.</summary> */ CheckBox,
+    /** <summary>On/off switch.</summary> */ Switch,
+    /** <summary>Radio button.</summary> */ RadioButton,
+    /** <summary>Editable text field.</summary> */ TextInput,
+    /** <summary>Label for another control.</summary> */ Label,
+    /** <summary>Read-only text.</summary> */ StaticText,
+    /** <summary>Section heading (see AriaLevel).</summary> */ Heading,
+    /** <summary>Hyperlink.</summary> */ Link,
+    /** <summary>Image.</summary> */ Image,
+    /** <summary>Generic group with a label.</summary> */ Group,
+    /** <summary>List.</summary> */ List,
+    /** <summary>Item of a List.</summary> */ ListItem,
+    /** <summary>Interactive grid (data grid).</summary> */ Grid,
+    /** <summary>Row of a Grid or Table.</summary> */ Row,
+    /** <summary>Cell of a Row.</summary> */ Cell,
+    /** <summary>Column header cell.</summary> */ ColumnHeader,
+    /** <summary>Read-only table.</summary> */ Table,
+    /** <summary>Menu.</summary> */ Menu,
+    /** <summary>Menu bar.</summary> */ MenuBar,
+    /** <summary>Menu item.</summary> */ MenuItem,
+    /** <summary>Dialog.</summary> */ Dialog,
+    /** <summary>Alert dialog.</summary> */ AlertDialog,
+    /** <summary>Tab.</summary> */ Tab,
+    /** <summary>Tab strip.</summary> */ TabList,
+    /** <summary>Content of a tab.</summary> */ TabPanel,
+    /** <summary>Slider (see AriaNumericValue).</summary> */ Slider,
+    /** <summary>Progress indicator.</summary> */ ProgressIndicator,
+    /** <summary>Scrollable region.</summary> */ ScrollArea,
+    /** <summary>Toolbar.</summary> */ Toolbar,
+    /** <summary>Tooltip.</summary> */ Tooltip,
+    /** <summary>Combo box.</summary> */ ComboBox,
+    /** <summary>Custom-drawn surface.</summary> */ Canvas,
 }
 
 /// <summary>Tri-state toggle value (checkbox, switch).</summary>
@@ -82,12 +49,9 @@ public enum AccessibilityToggled { /** <summary>Off.</summary> */ False, /** <su
 /// <summary>Controls when assistive technology announces a live region's updates.</summary>
 public enum AccessibilityLive
 {
-    /// <summary>Suppress live announcements for this region.</summary>
-    Off,
-    /// <summary>Announce updates when the reader is idle.</summary>
-    Polite,
-    /// <summary>Announce updates immediately.</summary>
-    Assertive,
+    /** <summary>Suppress live announcements for this region.</summary> */ Off,
+    /** <summary>Announce updates when the reader is idle.</summary> */ Polite,
+    /** <summary>Announce updates immediately.</summary> */ Assertive,
 }
 
 // A record compares its backing fields. Freeze caller-owned lists and compare their contents in order.
@@ -134,68 +98,21 @@ public enum AccessibilityActions
     /** <summary>Expand.</summary> */ Expand = 32, /** <summary>Collapse.</summary> */ Collapse = 64, /** <summary>Context menu.</summary> */ ShowMenu = 128,
 }
 
-/// <summary>Accessibility properties set with the <c>.Role(...)</c>/<c>.Aria*(...)</c> builders.</summary>
+// Accessibility properties set with the .Role(...)/.Aria*(...) builders; AccessibilityNode documents each field.
 internal sealed class AriaProperties
 {
-    /// <summary>Role (null: not a node).</summary>
-    public AccessibilityRole? Role;
-    /// <summary>Name read by screen readers.</summary>
-    public string? Label;
-    /// <summary>Extra description.</summary>
-    public string? Description;
-    /// <summary>String value.</summary>
-    public string? Value;
-    /// <summary>Placeholder text of an empty field.</summary>
-    public string? Placeholder;
-    /// <summary>Announced shortcut text.</summary>
-    public string? KeyShortcuts;
-    /// <summary>Automation identifier (AXIdentifier).</summary>
-    public string? AuthorId;
-    /// <summary>Destination URI of the node's hyperlink.</summary>
-    public string? Url;
-    /// <summary>Ordered controlled target identifiers. Each matches an author ID first, then an element ID.</summary>
+    public AccessibilityRole? Role;   // null: not a node
+    public string? Label, Description, Value, Placeholder, KeyShortcuts, AuthorId, Url;
     public IReadOnlyList<string>? Controls;
-    /// <summary>Live announcement priority. Null inherits the nearest ancestor's priority.</summary>
     public AccessibilityLive? Live;
-    /// <summary>Toggle state (checkbox, switch).</summary>
     public AccessibilityToggled? Toggled;
-    /// <summary>Selected state (list items, cells, tabs).</summary>
-    public bool? Selected;
-    /// <summary>Expanded state (disclosures, menus).</summary>
-    public bool? Expanded;
-    /// <summary>Not interactive.</summary>
-    public bool Disabled;
-    /// <summary>Reported as focused while an ancestor has keyboard focus.</summary>
-    public bool ActiveDescendant;
-    /// <summary>Reported as focused while this handle has keyboard focus, wherever the handle's element is (combobox / command
-    /// palette: the query field keeps focus, the highlighted option is the active descendant). Set with
-    /// <see cref="AccessibilityExtensions.AriaActiveDescendantFor{T}(T, FocusHandle, bool)"/>.</summary>
+    public bool? Selected, Expanded;
+    public bool Disabled, ActiveDescendant;
+    // Reported as focused while this handle has keyboard focus, wherever its element is (AriaActiveDescendantFor).
     public FocusHandle? ActiveDescendantFor;
-    /// <summary>Numeric value.</summary>
-    public double? NumericValue;
-    /// <summary>Minimum of NumericValue.</summary>
-    public double? MinValue;
-    /// <summary>Maximum of NumericValue.</summary>
-    public double? MaxValue;
-    /// <summary>Step of NumericValue.</summary>
-    public double? Step;
-    /// <summary>Heading or tree level (1-based).</summary>
-    public int? Level;
-    /// <summary>1-based position in a set.</summary>
-    public int? PositionInSet;
-    /// <summary>Number of items in the set.</summary>
-    public int? SizeOfSet;
-    /// <summary>0-based row in a grid/table.</summary>
-    public int? RowIndex;
-    /// <summary>0-based column in a grid/table.</summary>
-    public int? ColumnIndex;
-    /// <summary>Rows in a grid/table.</summary>
-    public int? RowCount;
-    /// <summary>Columns in a grid/table.</summary>
-    public int? ColumnCount;
-    /// <summary>Secure (password) field: the exported node never carries <see cref="Value"/>; it reports
-    /// <see cref="AccessibilityNode.IsSecure"/> and the value's length in graphemes (<see cref="AccessibilityNode.ValueLength"/>) instead.
-    /// Set with <see cref="AccessibilityExtensions.AriaSecure{T}(T, bool)"/>.</summary>
+    public double? NumericValue, MinValue, MaxValue, Step;
+    public int? Level, PositionInSet, SizeOfSet, RowIndex, ColumnIndex, RowCount, ColumnCount;
+    // Secure (password) field: the exported node never carries Value, only IsSecure and the value's grapheme count.
     public bool Secure;
 }
 

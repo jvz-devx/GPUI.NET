@@ -229,33 +229,27 @@ public sealed partial class Interactivity
 
     static bool IsEmpty<T>(List<T>? list) => list is not { Count: > 0 };
 
+    // Everything but a cursor that needs a hitbox: pointer listeners, hover/press state, groups, focus, scroll, drag and drop.
+    bool HasHitboxInput =>
+        HitboxBehavior != HitboxBehavior.Normal || Group is not null || IsScrollable || TrackedFocusHandle is not null
+        || HoverStyle is not null || ActiveStyle is not null || GroupHoverStyle is not null || GroupActiveStyle is not null
+        || HoverListener is not null || TooltipBuilder is not null || DragListener is not null
+        || SurfacePointerListeners.Count > 0 || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
+        || !IsEmpty(_mouseDownListeners) || !IsEmpty(_mouseUpListeners) || !IsEmpty(_mouseMoveListeners) || !IsEmpty(_mouseExitListeners)
+        || !IsEmpty(_scrollWheelListeners) || !IsEmpty(_clickListeners) || !IsEmpty(_auxClickListeners)
+        || !IsEmpty(_dropListeners) || !IsEmpty(_dragOverStyles) || !IsEmpty(_groupDragOverStyles);
+
     /// <summary>
-    /// True when this element's prepaint and paint register nothing but its scene primitives and a bare dispatch node (with
-    /// its element id): no hitbox (so no cursor, hover, press, click, drag, drop, group or surface input), no key context or
-    /// key, action or modifier listener, no focus handle or tab group, no scroll handle, no tooltip and no accessibility node.
-    /// Keep it in step with ShouldInsertHitbox, Prepaint and Paint: Div skips the prepaint and paint of such subtrees when
-    /// nothing they paint can show inside the content mask (Div.CanCull).
+    /// True when prepaint and paint register nothing but scene primitives and a bare dispatch node: no hitbox, key context or
+    /// keyboard/action listener, focus, tab group, scroll handle or accessibility node. Div skips the prepaint and paint of such
+    /// subtrees when nothing they paint can show inside the content mask (Div.CanCull).
     /// </summary>
     internal bool IsPaintInert =>
-        HitboxBehavior == HitboxBehavior.Normal && BaseStyle.Cursor is null && Group is null && !IsScrollable
-        && TrackedFocusHandle is null && !Focusable && !TabGroup && KeyContext is null && Aria is null
-        && HoverStyle is null && ActiveStyle is null && GroupHoverStyle is null && GroupActiveStyle is null
-        && HoverListener is null && TooltipBuilder is null && DragListener is null
-        && SurfacePointerListeners.Count == 0 && MousePressureListeners.Count == 0 && PinchListeners.Count == 0
-        && IsEmpty(_mouseDownListeners) && IsEmpty(_mouseUpListeners) && IsEmpty(_mouseMoveListeners) && IsEmpty(_mouseExitListeners)
-        && IsEmpty(_scrollWheelListeners) && IsEmpty(_clickListeners) && IsEmpty(_auxClickListeners)
+        BaseStyle.Cursor is null && !HasHitboxInput && !Focusable && !TabGroup && KeyContext is null && Aria is null
         && IsEmpty(_keyDownListeners) && IsEmpty(_keyUpListeners) && IsEmpty(_modifiersChangedListeners) && IsEmpty(_actionListeners)
-        && IsEmpty(_dropListeners) && IsEmpty(_dragOverStyles) && IsEmpty(_groupDragOverStyles)
         && _layoutState?.Scroll is null;
 
-    bool ShouldInsertHitbox(Style style) =>
-        HitboxBehavior != HitboxBehavior.Normal || style.Cursor is not null || Group is not null || IsScrollable
-        || TrackedFocusHandle is not null || HoverStyle is not null || GroupHoverStyle is not null || HoverListener is not null || TooltipBuilder is not null
-        || SurfacePointerListeners.Count > 0 || (_mouseDownListeners?.Count ?? 0) > 0 || (_mouseUpListeners?.Count ?? 0) > 0 || (_mouseMoveListeners?.Count ?? 0) > 0 || (_mouseExitListeners?.Count ?? 0) > 0
-        || (_scrollWheelListeners?.Count ?? 0) > 0 || (_clickListeners?.Count ?? 0) > 0 || (_auxClickListeners?.Count ?? 0) > 0 || DragListener is not null
-        || MousePressureListeners.Count > 0 || PinchListeners.Count > 0
-        || (_dropListeners?.Count ?? 0) > 0 || (_dragOverStyles?.Count ?? 0) > 0 || (_groupDragOverStyles?.Count ?? 0) > 0
-        || ActiveStyle is not null || GroupActiveStyle is not null;
+    bool ShouldInsertHitbox(Style style) => style.Cursor is not null || HasHitboxInput;
 
     // The element passes a content size that already includes its trailing padding (Div/UniformList), so the scroll range
     // is content - bounds (GPUI: div.rs clamp_scroll_position). Axes that don't scroll keep a zero offset.
