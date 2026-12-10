@@ -143,6 +143,8 @@ internal sealed class AppCore
     readonly Queue<Effect> _effects = new();
     readonly HashSet<EntityId> _pendingNotify = new();
     bool _flushing;
+    // Causal depth of the effect FlushEffects is running, plus one (0 outside it): the depth an effect queued now gets.
+    int _effectDepth;
     HashSet<SubEntry>? _failedEffectCallbacks;
     CallbackErrors _effectErrors;
     readonly Dictionary<EntityId, List<SubEntry>> _observers = new();
@@ -605,14 +607,41 @@ internal sealed class AppCore
 
     /// <summary>A queued effect. Notify, Emit, NotifyGlobal and Defer carry their data instead of a closure, so queuing them does
     /// not allocate. Payload: the callback (Callback: Action, Defer: Action&lt;App&gt;), the event (Emit) or the observer list (NotifyGlobal).</summary>
-    readonly struct Effect(EffectKind kind, EntityId entity, object? payload)
+    readonly struct Effect(EffectKind kind, EntityId entity, object? payload, int depth)
     {
         public readonly EffectKind Kind = kind;
+        public readonly int Depth = depth;
         public readonly EntityId Entity = entity;
         public readonly object? Payload = payload;
     }
 
-    void EnqueueEffect(Action callback) => _effects.Enqueue(new Effect(EffectKind.Callback, default, callback));
+    /// <summary>Longest chain of effects queued by effects (an observer that notifies, whose observer notifies, ...) before
+    /// queuing another throws. An observer that unconditionally re-triggers its own source never ends the chain and would
+    /// otherwise spin inside FlushEffects forever.</summary>
+    internal const int MaxEffectDepth = 10_000;
+
+    void EnqueueEffect(Action callback) => _effects.Enqueue(new Effect(EffectKind.Callback, default, callback, _effectDepth));
+
+    void Enqueue(EffectKind kind, EntityId entity, object? payload, object? subject)
+    {
+        if (_effectDepth > MaxEffectDepth) ThrowEffectLoop(kind, entity, subject);
+        _effects.Enqueue(new Effect(kind, entity, payload, _effectDepth));
+    }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    void ThrowEffectLoop(EffectKind kind, EntityId entity, object? subject)
+    {
+        string what = kind switch
+        {
+            EffectKind.Notify => $"Notify of {(_slots.TryGetValue(entity, out var slot) ? slot.Type?.Name : null)}#{entity.Value}",
+            EffectKind.Emit => $"Emit of {subject?.GetType().Name} from #{entity.Value}",
+            EffectKind.NotifyGlobal => $"a change of the global {(subject as Type)?.Name}",
+            _ => "cx.Defer",
+        };
+        throw new InvalidOperationException($"Effects kept triggering more effects past {MaxEffectDepth} steps (last: {what}). An observer, subscriber " +
+            "or deferred callback re-triggers what it reacts to (it notifies the entity it observes, emits to itself or sets the global it " +
+            "observes), which would hang the UI thread. Fix: notify, emit or set only when the state actually changed (if (changed) cx.Notify();).");
+    }
 
     void RunEffect(in Effect effect)
     {
@@ -629,8 +658,9 @@ internal sealed class AppCore
     public void Notify(EntityId id)
     {
         CheckThread("Notify");
+        if (_effectDepth > MaxEffectDepth && !_pendingNotify.Contains(id)) ThrowEffectLoop(EffectKind.Notify, id, null);
         if (!_pendingNotify.Add(id)) return;
-        _effects.Enqueue(new Effect(EffectKind.Notify, id, null));
+        _effects.Enqueue(new Effect(EffectKind.Notify, id, null, _effectDepth));
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -690,7 +720,7 @@ internal sealed class AppCore
     public void Emit(EntityId emitter, object ev)
     {
         CheckThread("Emit");
-        _effects.Enqueue(new Effect(EffectKind.Emit, emitter, ev));
+        Enqueue(EffectKind.Emit, emitter, ev, ev);
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -703,7 +733,7 @@ internal sealed class AppCore
     public void Defer(Action<App> f)
     {
         CheckThread("Defer");
-        _effects.Enqueue(new Effect(EffectKind.Defer, default, f));
+        Enqueue(EffectKind.Defer, default, f, null);
         if (UpdateDepth == 0) FlushEffects();
     }
 
@@ -724,13 +754,19 @@ internal sealed class AppCore
 
     void RunQueuedEffects()
     {
-        while (_effects.TryDequeue(out var effect))
+        int outer = _effectDepth;   // 0 for the outermost flush; Shutdown drains nested inside an effect
+        try
         {
-            UpdateDepth++;
-            try { RunEffect(effect); }
-            catch (Exception error) { _effectErrors.Add(error); }
-            finally { UpdateDepth--; }
+            while (_effects.TryDequeue(out var effect))
+            {
+                _effectDepth = effect.Depth + 1;
+                UpdateDepth++;
+                try { RunEffect(effect); }
+                catch (Exception error) { _effectErrors.Add(error); }
+                finally { UpdateDepth--; }
+            }
         }
+        finally { _effectDepth = outer; }
     }
 
     /// <summary>Runs f as an outermost operation: effects are flushed afterwards.</summary>
@@ -771,7 +807,7 @@ internal sealed class AppCore
     public void NotifyGlobal(Type t)
     {
         if (!_globalObservers.TryGetValue(t, out var list)) return;
-        _effects.Enqueue(new Effect(EffectKind.NotifyGlobal, default, list));
+        Enqueue(EffectKind.NotifyGlobal, default, list, t);
         if (UpdateDepth == 0) FlushEffects();
     }
 

@@ -766,3 +766,5 @@ regress/surface-size/TryBeginFrame hands out a frame of the full size, or none w
 regress/glyph rounds/windows that open, draw and close one after another miss their own glyphs only in their first frame
 guards/action-registry: a name keeps its first type, another type throws, the same type re-registers
 guards/action-registry: two action types with the same default name cannot both register
+guards/effect-loop: a self-retriggering observer, subscriber, global observer or defer throws instead of spinning
+guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit
