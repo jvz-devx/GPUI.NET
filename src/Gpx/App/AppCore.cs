@@ -123,7 +123,7 @@ internal readonly struct ThreadAffinity(IDeterministicScheduler? scheduler)
 
 internal sealed class AppCore
 {
-    public readonly IPlatform Platform;
+    public readonly IPlatformBackend Platform;
     public readonly App Root;
     public readonly TextSystem TextSystem;
     public readonly BackgroundExecutor Background;
@@ -224,7 +224,7 @@ internal sealed class AppCore
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void CheckThread(string what) => Affinity.Check(what);
 
-    public AppCore(IPlatform platform)
+    public AppCore(IPlatformBackend platform)
     {
         if (!platform.Dispatcher.IsMainThread)
             throw new InvalidOperationException("Application.New must be called on the platform's main (UI) thread.");
@@ -279,7 +279,7 @@ internal sealed class AppCore
     public readonly List<SubEntry> AppearanceObservers = new(), KeyboardLayoutObservers = new(), ThermalStateObservers = new(), PowerModeObservers = new();
     public readonly List<SubEntry> DisplayObservers = new(); // Entries receive a DisplayEvent.
     List<(uint Id, Bounds Bounds, float RefreshHz)> _displays;
-    static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatform p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
+    static List<(uint Id, Bounds Bounds, float RefreshHz)> ReadDisplays(IPlatformBackend p) => [.. p.Displays.Select(d => (d.Id, d.Bounds, d.RefreshHz))];
     /// <summary>Compares the platform's displays with the last snapshot and reports removed, then added or changed displays to the
     /// display observers (GPUI: App::displays_changed / display_events). Bounds and refresh rate count as changes, as upstream.</summary>
     internal void DisplaysChanged()
@@ -854,7 +854,7 @@ internal static class QuitPolicy
     };
 
     /// <summary>Use the host desktop's quit behavior unless the platform keeps running after the last window closes.</summary>
-    public static QuitPlatformKind KindOf(IPlatform platform) =>
+    public static QuitPlatformKind KindOf(IPlatformBackend platform) =>
         !platform.UsesDesktopQuitPolicy ? QuitPlatformKind.Headless
         : OperatingSystem.IsMacOS() ? QuitPlatformKind.MacOS
         : OperatingSystem.IsWindows() ? QuitPlatformKind.Windows

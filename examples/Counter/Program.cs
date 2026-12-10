@@ -26,7 +26,7 @@ public static class Program
                 new WindowOptions { Title = "Gpx Counter", Bounds = new Bounds(200, 200, 360, 240), BackgroundColor = Theme.Background },
                 (window, cx) => cx.New<Counter>(cx => new Counter(window, cx)));
 
-            if (selfTest is not null) CounterSelfTest.Run(selfTest, cx, handle, platform.Windows[^1]);
+            if (selfTest is not null) CounterSelfTest.Run(selfTest, cx, handle, handle.Window);
             else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
         });
         return selfTest?.ExitCode ?? 0;

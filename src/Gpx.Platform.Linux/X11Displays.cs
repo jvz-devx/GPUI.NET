@@ -138,7 +138,7 @@ internal static unsafe class X11Displays
 
 /// <summary>RandR change-notification constants and event classification. Portable (no native calls), so tests run on every OS.
 /// Upstream gpui_linux's X11 client selects none of these events (it reports display changes only when the display connection is replaced,
-/// and on Wayland from wl_output events); Gpx selects them so IPlatform.OnDisplaysChange also fires when a monitor is plugged in, removed
+/// and on Wayland from wl_output events); Gpx selects them so IPlatformBackend.OnDisplaysChange also fires when a monitor is plugged in, removed
 /// or reconfigured.</summary>
 internal static class X11RandREvents
 {

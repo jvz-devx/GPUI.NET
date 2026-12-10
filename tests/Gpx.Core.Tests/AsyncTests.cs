@@ -137,7 +137,7 @@ static class AsyncTests
         }
     }
 
-    sealed class PoolPlatform(HeadlessPlatform inner) : IPlatform, IPlatformDispatcher
+    sealed class PoolPlatform(HeadlessPlatform inner) : IPlatformBackend, IPlatformDispatcher
     {
         public string Name => inner.Name;
         public IPlatformDispatcher Dispatcher => this;

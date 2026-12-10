@@ -96,7 +96,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         // The preflight runs before wgpu touches the HWND, because a failing wgpuSurfaceConfigure aborts the process
         // (Rendering/RendererSelection.cs). A predicted failure falls back to software-gdi with the reason.
         var choice = RendererSelection.Choice(Renderers.EnvironmentOverride, _options.Renderer);
-        var renderer = RendererSelection.Create(choice, Renderers.Find("wgpu"),
+        var renderer = RendererSelection.Create(choice, Renderers.FindBackend("wgpu"),
             () => (Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(Surface, DevicePixelSize, ScaleFactor),
             _ => new SoftwareGdiRenderer(_hwnd), out var fallbackReason);
@@ -135,7 +135,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         public bool Disposed => w._disposed || w._closed;
         public IRenderer CreateSoftware(string reason) => new SoftwareGdiRenderer(w._hwnd);
         public void Close() => w.Close();
-        public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.Find("wgpu"),
+        public IRenderer? TryCreateGpu(out string? reason) => RendererSelection.TryCreateWgpu(w._rendererChoice, Renderers.FindBackend("wgpu"),
             () => (w.Preflight = SwapChainPreflight.Run()).Value,
             f => f.CreateForSurface(w.Surface, w.DevicePixelSize, w.ScaleFactor),
             out reason);

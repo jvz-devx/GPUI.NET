@@ -4,7 +4,7 @@ Milestone 2 slice, lead, 2026-12-06. Reference: upstream zed @7c643f45 `crates/g
 `crates/gpui/src/window.rs` (Window API) and `crates/gpui_macos/src/window.rs` (macOS behavior). Behavior was read from upstream;
 the code is original. The titlebar drag rectangle uses the private AppKit selector described below.
 
-Everything here is in `IPlatformWindow` (src/Gpx/Platform/Platform.cs) as additive members with defaults, forwarded by `Window`
+Everything here is in the internal backend contract `IPlatformWindow` (src/Gpx/Platform/Platform.cs) as additive members with defaults, forwarded by the public `Window`
 (src/Gpx/Window/Window.System.cs), implemented on macOS in src/Gpx.Platform.Mac/MacWindow.Chrome.cs + native/src/gpx_window.m, and simulated
 in the headless platform so app code is testable without a window server.
 
@@ -69,7 +69,7 @@ Without the no-activation policy, the test process became the active app, which 
 2. `-[NSAlert beginSheetModalForWindow:completionHandler:]` calls `[NSApp activateIgnoringOtherApps:]` for every sheet; the request was
    honoured when the sheet's window closed (prompt-swizzle). Gpx's NSApplication subclass (GpxApplication, like upstream's
    GPUIApplication) drops such implicit requests in these modes and counts them (`MacPlatform.DroppedActivationRequests`); an explicit
-   `IPlatform.Activate` still goes through outside GPX_NO_ACTIVATE.
+   `IPlatformBackend.Activate` still goes through outside GPX_NO_ACTIVATE.
 
 Tests: Render focus/no-activation launch (a fresh child process whose first act is opening a window; fails without the fix, see
 fix1-negative-control), focus/no-activation mode… (start of the window tests), chrome/no-activation mode: still never activated after the
@@ -113,7 +113,7 @@ the Accessory-policy, background-mode test app: nothing is activated). Upstream 
 Not window chrome, recorded here with the other macOS platform behavior. Types: src/Gpx/Platform/Clipboard.cs; macOS:
 src/Gpx.Platform.Mac/MacPasteboard.cs, MacPlatform.Clipboard.cs, MacPlatform.Power.cs, native/src/gpx_app.m.
 
-- `IPlatform.ReadFromClipboard` / `WriteToClipboard(ClipboardItem)` (GPUI read_from_clipboard / write_to_clipboard, gpui_macos pasteboard.rs):
+- `IPlatformBackend.ReadFromClipboard` / `WriteToClipboard(ClipboardItem)` (GPUI read_from_clipboard / write_to_clipboard, gpui_macos pasteboard.rs):
   reading prefers file paths (filenames list, else file URLs; the paths' text follows as a second entry), then UTF-8 text with metadata
   (kept only while the stored text hash matches), then the first image type in ImageFormat order (PNG, JPEG, WebP, GIF, SVG, BMP, TIFF,
   ICO, PNM by UTI; an image type whose data is empty is skipped — AppKit offers derived types such as TIFF that convert to nothing when it
@@ -198,7 +198,7 @@ read as an option. A non-zero exit or a launch failure is written to stderr, nev
 the file; that is the requested behaviour, so tests never reach the real launcher on the shared Mac.
 
 Display changes: the NSApplicationDidChangeScreenParametersNotification observer (posted when a display is connected, disconnected,
-rearranged or changes mode, which includes its refresh rate) calls the `IPlatform.OnDisplaysChange` callbacks on the main thread, on a
+rearranged or changes mode, which includes its refresh rate) calls the `IPlatformBackend.OnDisplaysChange` callbacks on the main thread, on a
 later main-queue turn (never inside the notification post, as upstream). The core then re-reads `Displays` (live NSScreen list), diffs it
 and notifies `App.ObserveDisplays`.
 

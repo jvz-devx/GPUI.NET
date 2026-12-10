@@ -22,7 +22,7 @@ Metal request falls back to software on Windows and Linux, or to CoreGraphics if
 On macOS, explicit wgpu does not require the built-in Metal context. A window created for an external renderer
 can switch to built-in Metal, but not to CoreGraphics. If it cannot switch to the chosen fallback, opening the window fails with the original
 startup error. A different registered factory name in `GPX_RENDERER` is strict and does not fall back.
-`IPlatformWindow.RendererInfo` says which lane draws a window; `GPX_DIAG=1` prints it once as JSON.
+`Window.RendererInfo` says which lane draws a window; `GPX_DIAG=1` prints it once as JSON.
 
 Text shaping, glyph rasterization (CoreText) and IME always stay in the macOS platform, whatever the lane.
 
@@ -88,7 +88,7 @@ exists), emoji as images. The bitmap becomes the contents of a plain `CALayer`. 
 
 - The internal `OffscreenRenderer.RenderMetal(scene)` (used by the repo's parity tests) runs the real pipelines into an offscreen `MTLTexture` and reads it back (straight-alpha RGBA);
   `RenderCoreGraphics(scene)` does the same on the CPU. `NativeRendererFactory.CreateOffscreen` wraps both as `IRenderer` for parity tests.
-- `IPlatformWindow.CaptureFrame()` on a Mac window re-encodes the last frame's instance data into a fresh drawable plus a texture it can read back, presents it,
+- `Window.CaptureFrame()` (the internal `IPlatformWindow.CaptureFrame()`) on a Mac window re-encodes the last frame's instance data into a fresh drawable plus a texture it can read back, presents it,
   and waits for completion. It needs no screen-recording permission because it reads our own textures, not the screen.
 
 ## What costs what
@@ -149,7 +149,7 @@ Apps get it through `SurfaceSource.TryCreateNativeTarget(out reason)` and cast i
   → paint-only frame → pixels in the window's frame). The test producer is `MetalSurfaceTarget.DebugClear` (a clear pass committed on `Queue`).
 
 ## SVG transformations
-`MacPlatform.Images.cs` overrides `IPlatform.RasterizeSvg(svg, size, unitToOutput)`. The NSImage is
+`MacPlatform.Images.cs` overrides `IPlatformBackend.RasterizeSvg(svg, size, unitToOutput)`. The NSImage is
 drawn with `unitToOutput` as the CoreGraphics CTM (y flipped, drawing rect = the lengths the unit axes map to), so rotation/scale/translation are
 applied to the vectors, not to a bitmap. It renders at 4× supersampling (2× / 1× when the buffer would pass 16 Mpx) and box-filters down in
 premultiplied space: CoreGraphics antialiases each shape's edges on its own, which leaves a seam between abutting shapes at 1×; at 4× the seam

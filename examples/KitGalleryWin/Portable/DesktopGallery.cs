@@ -7,7 +7,7 @@ namespace KitGalleryExample;
 static class DesktopGallery
 {
     internal static int MainLoop(string[] args, string name, Func<IPlatform> createPlatform,
-        Func<IPlatform, IKitDriver> createDriver)
+        Func<IPlatform, Window, IKitDriver> createDriver)
     {
         bool useRegistry = false;
         var seen = new HashSet<string>();
@@ -45,7 +45,7 @@ static class DesktopGallery
                         BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface
                     }, (window, app) => app.New<GalleryView>(c => new GalleryView(window, c)));
                     if (evidence is not null)
-                        PortableKitSelfTest.Run(evidence, cx, platform.Dispatcher, handle, createDriver(platform));
+                        PortableKitSelfTest.Run(evidence, cx, handle, createDriver(platform, handle.Window));
                     else if (!KitSelfTestRunner.NoActivate)
                         cx.Activate(true);
                 });

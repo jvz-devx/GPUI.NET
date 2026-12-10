@@ -30,13 +30,13 @@ public sealed unsafe partial class WindowsPlatform
     internal bool PowerNotificationRegistered => _powerNotification != 0;
 
     /// <summary>LowPower while Windows Battery Saver is on, else HighPower (upstream gpui_windows: power_mode). UI thread.</summary>
-    /// (Explicit interface members: no new public API on WindowsPlatform; callers use IPlatform or App.PowerMode.)
-    PowerMode IPlatform.PowerMode => CurrentPowerMode;
+    /// (Explicit interface members: no new public API on WindowsPlatform; callers use IPlatformBackend or App.PowerMode.)
+    PowerMode IPlatformBackend.PowerMode => CurrentPowerMode;
     internal PowerMode CurrentPowerMode => _lowPowerMode ? PowerMode.LowPower : PowerMode.HighPower;
 
     /// <summary>Calls <paramref name="callback"/> on the UI thread whenever Battery Saver turns on or off (every registration runs).
     /// The first registration subscribes to GUID_POWER_SAVING_STATUS, as upstream does.</summary>
-    void IPlatform.OnPowerModeChange(Action callback) => AddPowerModeCallback(callback);
+    void IPlatformBackend.OnPowerModeChange(Action callback) => AddPowerModeCallback(callback);
 
     internal void AddPowerModeCallback(Action callback)
     {

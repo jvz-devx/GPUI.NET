@@ -18,7 +18,7 @@ public static class Program
             var handle = cx.OpenWindow(
                 new WindowOptions { Title = "Gpx Kit Gallery", Bounds = new Bounds(100, 70, 1120, 820), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
                 (window, cx) => cx.New<GalleryView>(cx => new GalleryView(window, cx)));
-            if (selfTest is not null) KitGallerySelfTest.Run(selfTest, cx, handle, platform.Windows[^1]);
+            if (selfTest is not null) KitGallerySelfTest.Run(selfTest, cx, handle, handle.Window);
             else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
         });
         return selfTest?.ExitCode ?? 0;

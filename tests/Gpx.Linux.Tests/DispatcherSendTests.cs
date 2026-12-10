@@ -89,7 +89,7 @@ static class DispatcherSendTests
         }
     }
 
-    sealed class DispatcherPlatform(IPlatformDispatcher dispatcher) : IPlatform
+    sealed class DispatcherPlatform(IPlatformDispatcher dispatcher) : IPlatformBackend
     {
         readonly HeadlessPlatform _inner = new();
         public string Name => "dispatcher-test";

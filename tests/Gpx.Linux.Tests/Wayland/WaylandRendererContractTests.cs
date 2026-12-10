@@ -22,7 +22,7 @@ static class WaylandRendererContractTests
         public void Dispose() { }
     }
 
-    sealed class Factory(Renderer renderer) : IRendererFactory
+    sealed class Factory(Renderer renderer) : IRendererFactoryBackend
     {
         public string Name => "wgpu";
         public bool Supports(SurfaceKind kind) => kind == SurfaceKind.WaylandSurface;
@@ -69,7 +69,7 @@ static class WaylandRendererContractTests
     [SupportedOSPlatform("linux")]
     static void WithWindow(Action<WaylandWindow, Renderer, HeadlessDispatcher> check)
     {
-        var original = Assert.NotNull(Renderers.Find("wgpu"));
+        var original = Assert.NotNull(Renderers.FindBackend("wgpu"));
         var renderer = new Renderer();
         Renderers.Register(new Factory(renderer));
         try

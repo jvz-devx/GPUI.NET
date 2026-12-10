@@ -7,7 +7,7 @@ using Gpx.Testing;
 
 namespace Gpx.Linux.Tests;
 
-/// <summary>IPlatform.OpenWithSystem (xdg-open, upstream gpui_linux platform.rs open_with_system), OnDisplaysChange (RandR change
+/// <summary>IPlatformBackend.OpenWithSystem (xdg-open, upstream gpui_linux platform.rs open_with_system), OnDisplaysChange (RandR change
 /// notifications) and PowerMode / OnPowerModeChange (power-profiles-daemon, upstream power.rs) @7c643f45. Portable tests run on every OS:
 /// nothing is opened (the launcher is a seam; the one real launch runs `true`), no display setting is changed (RandR events are sent to
 /// ourselves), and the power-profiles daemon is the in-process fake bus. DisplayTests drive the same paths through a live LinuxPlatform.</summary>
@@ -227,7 +227,7 @@ static class SystemTests
     {
         using var p = new LinuxPlatform();
         p.SystemBusFactory = () => throw new IOException("test: no system bus"); // the App below must not watch the host's bus
-        IPlatform ip = p;
+        IPlatformBackend ip = p;
         var before = p.Displays;
         int reports = 0, offMain = 0;
         ip.OnDisplaysChange(() => { reports++; if (!p.Dispatcher.IsMainThread) offMain++; });
@@ -288,7 +288,7 @@ static class SystemTests
         daemon.Own(Modern, "balanced", emit: false);
         using var p = new LinuxPlatform();
         p.SystemBusFactory = () => c;
-        IPlatform ip = p;
+        IPlatformBackend ip = p;
         Assert.Equal(PowerMode.Unknown, ip.PowerMode, "Unknown before anything is watched");
         var calls = new List<(PowerMode Mode, bool Main)>();
         ip.OnPowerModeChange(() => calls.Add((ip.PowerMode, p.Dispatcher.IsMainThread)));

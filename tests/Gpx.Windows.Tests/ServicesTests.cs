@@ -6,7 +6,7 @@ using Gpx.Testing;
 namespace Gpx.Windows.Tests;
 
 /// <summary>
-/// Win32 display-change reports (WM_DISPLAYCHANGE → IPlatform.OnDisplaysChange → App.ObserveDisplays), open_with_system
+/// Win32 display-change reports (WM_DISPLAYCHANGE → IPlatformBackend.OnDisplaysChange → App.ObserveDisplays), open_with_system
 /// through the launcher seam (nothing is ever opened) and the typed clipboard. No display setting is changed: the tests send
 /// WM_DISPLAYCHANGE to the platform's own broadcast window and rewrite the Displays list in-process. The real Win32 clipboard is only
 /// written inside a child process that moved itself to a private window station (its own clipboard); this process keeps the private
@@ -71,7 +71,7 @@ static unsafe class ServicesTests
 
         W(t, "displays/WM_DISPLAYCHANGE: callbacks run on the UI thread after the message returned, once per message; the App re-reads Displays and reports a changed refresh rate as Changed(RefreshRate), and the change back", () =>
         {
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             var app = Shared.Application.App;
             nint bw = P.BroadcastWindow;
             int fired = 0, onUi = 0;
@@ -162,7 +162,7 @@ static unsafe class ServicesTests
         W(t, "clipboard/private typed items: text with metadata + PNG image round trip through IPlatform.WriteToClipboard/ReadFromClipboard; the system clipboard is never written (sequence number unchanged)", () =>
         {
             Assert.True(WindowsPlatform.UsesPrivateClipboard, "the test process uses the private clipboard");
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             uint seq = User32.GetClipboardSequenceNumber();
             var png = new ClipboardImage(ImageFormat.Png, ClipboardCodec.EncodePng(new RgbaImage(2, 1, [255, 0, 0, 255, 0, 0, 255, 128])));
             ip.WriteToClipboard(new ClipboardItem(new ClipboardString("a\r\nb", "{\"k\":1}"), png, ClipboardItem.FromPaths([@"C:\x"]).Entries[0]));

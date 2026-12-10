@@ -35,7 +35,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         _options = o;
         _metal = platform.BuiltInMetal;
         var request = MacPlatform.RendererRequest(Renderers.EnvironmentOverride, o.Renderer, platform.Options.Renderer);
-        var lane = SelectWindowRenderer(_metal is not null, request, Renderers.Find, out var factory, out var reason);
+        var lane = SelectWindowRenderer(_metal is not null, request, Renderers.FindBackend, out var factory, out var reason);
         Lane? fallback = lane != Lane.External ? lane : _metal is not null ? Lane.Metal : null;
         var opts = new GpxWindowOptions
         {
@@ -68,7 +68,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     void CreateWindow(WindowOptions o, GpxWindowOptions opts, DesktopRendererRequest request,
-        IRendererFactory? factory, Lane? fallback, string? selectionReason)
+        IRendererFactoryBackend? factory, Lane? fallback, string? selectionReason)
     {
         fixed (char* t = o.Title)
             _native = N.gpx_window_create(_metal?.Handle ?? 0, GCHandle.ToIntPtr(_self), &opts, t, o.Title.Length);
@@ -100,7 +100,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         }
     }
 
-    IRenderer StartExternal(IRendererFactory selected)
+    IRenderer StartExternal(IRendererFactoryBackend selected)
     {
         var renderer = selected.CreateForSurface(Surface, DevicePixels, _scale);
         _externalRenderer.Replace(renderer);
@@ -128,8 +128,8 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         finally { _switchingRenderer = false; }
     }
 
-    internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactory? factory, Lane? fallback,
-        string? selectionReason, Func<IRendererFactory, IRenderer> create, Func<bool> switchToMetal, out string? reason)
+    internal static IRenderer? StartRenderer(DesktopRendererRequest request, IRendererFactoryBackend? factory, Lane? fallback,
+        string? selectionReason, Func<IRendererFactoryBackend, IRenderer> create, Func<bool> switchToMetal, out string? reason)
     {
         var selection = new DesktopRendererRequest.Selection(request, factory, selectionReason);
         if (selection.TryCreate(create, out reason, out var failure) is { } renderer) return renderer;
@@ -172,7 +172,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     static string BuiltInRendererName(Lane lane) => lane == Lane.Metal ? "metal" : "coregraphics";
 
     internal static Lane SelectWindowRenderer(bool metalAvailable, DesktopRendererRequest request,
-        Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
+        Func<string, IRendererFactoryBackend?> find, out IRendererFactoryBackend? factory, out string? reason)
     {
         var lane = ChooseLane(false, metalAvailable, request, find, out factory, out reason);
         if (lane != Lane.External && !metalAvailable)
@@ -183,7 +183,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     }
 
     internal static Lane ChooseLane(bool useCoreGraphics, bool metalAvailable, DesktopRendererRequest request,
-        Func<string, IRendererFactory?> find, out IRendererFactory? factory, out string? reason)
+        Func<string, IRendererFactoryBackend?> find, out IRendererFactoryBackend? factory, out string? reason)
     {
         var builtIn = BuiltInLane(useCoreGraphics, metalAvailable);
         var metalReason = builtIn != Lane.CoreGraphics ? null

@@ -11,8 +11,6 @@ interface IKitDriver
     string Name { get; }
     /// <summary>One sentence for the evidence: how input is injected and what that does and does not prove.</summary>
     string Injection { get; }
-    /// <summary>The platform window under test.</summary>
-    IPlatformWindow Native { get; }
     /// <summary>Left click at a window-logical point (move, press, release).</summary>
     void Click(Point logical);
     /// <summary>Space-separated keystrokes in keymap form ("tab", "shift-down", "secondary-k"); "secondary" is control here.</summary>

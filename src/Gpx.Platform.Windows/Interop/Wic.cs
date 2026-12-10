@@ -1,4 +1,4 @@
-// Windows Imaging Component (WIC) calls for IPlatform.DecodeImage and the Direct2D SVG rasterizer's target bitmap. Raw vtable calls
+// Windows Imaging Component (WIC) calls for IPlatformBackend.DecodeImage and the Direct2D SVG rasterizer's target bitmap. Raw vtable calls
 // (slots in Vtbl.cs, checked by scripts/windows/abi-check against Microsoft's metadata, like every other interface here).
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;

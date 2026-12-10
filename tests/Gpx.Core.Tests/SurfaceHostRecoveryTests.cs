@@ -77,7 +77,7 @@ static class SurfaceHostRecoveryTests
         public void Dispose() => IsValid = false;
     }
 
-    sealed class SwitchingPlatform : IPlatform
+    sealed class SwitchingPlatform : IPlatformBackend
     {
         readonly HeadlessPlatform _headless = new();
         public SwitchingWindow Window { get; } = new();

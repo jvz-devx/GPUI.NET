@@ -318,7 +318,7 @@ internal sealed unsafe partial class WaylandWindow : IPlatformWindow, IWaylandIn
         ? null : "Wayland surface is closed, unconfigured or empty";
 
     internal static DesktopRendererRequest.Selection SelectRenderer(RendererPreference preference) =>
-        LinuxRendererSelection.Resolve(Renderers.EnvironmentOverride, preference, SurfaceKind.WaylandSurface, Renderers.Find("wgpu"));
+        LinuxRendererSelection.Resolve(Renderers.EnvironmentOverride, preference, SurfaceKind.WaylandSurface, Renderers.FindBackend("wgpu"));
 
     bool StartRenderer()
     {

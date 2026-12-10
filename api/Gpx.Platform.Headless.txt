@@ -2,52 +2,20 @@
 # assembly: Gpx.Platform.Headless
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
 Gpx.Headless.HeadlessDispatcher
-  decl public sealed class : Gpx.IDeterministicScheduler, Gpx.IPlatformDispatcher
+  decl public sealed class
   ctor public HeadlessDispatcher(int? seed = null)
   method public bool AdvanceToNextTimer()
   method public int RunQueued()
   method public void AdvanceClock(System.TimeSpan by)
-  method public void DispatchAfter(System.TimeSpan delay, System.Action action)
-  method public void DispatchOnMainThread(System.Action action)
   property public System.Random Random { get; }
-  property public System.TimeSpan Now { get; }
-  property public bool IsMainThread { get; }
   property public int PendingTimers { get; }
   property public int QueuedCount { get; }
   property public int? Seed { get; }
 Gpx.Headless.HeadlessPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public HeadlessPlatform(Gpx.Size? defaultWindowSize = null, float scaleFactor = 1, int? seed = null)
-  method public Gpx.ClipboardItem ReadFromClipboard()
-  method public Gpx.ClipboardItem ReadFromFindPasteboard()
-  method public Gpx.ClipboardItem ReadFromPrimary()
-  method public Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
-  method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
-  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
-  method public System.Threading.Tasks.Task<Gpx.ClipboardItem> ReadFromClipboardAsync()
-  method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
-  method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
   method public bool SimulateValidateMenuAction(Gpx.IAction action)
   method public int RunUntilParked(Gpx.BackgroundExecutor background = default)
-  method public string ReadClipboardText()
-  method public string ReadPrimaryText()
-  method public void Activate(bool ignoringOtherApps)
-  method public void Hide()
-  method public void OnAppearanceChange(System.Action callback)
-  method public void OnDisplaysChange(System.Action callback)
-  method public void OnKeyboardLayoutChange(System.Action callback)
-  method public void OnPowerModeChange(System.Action callback)
-  method public void OnQuit(System.Action callback)
-  method public void OnReopen(System.Action callback)
-  method public void OnThermalStateChange(System.Action callback)
-  method public void OpenUrl(string url)
-  method public void OpenWithSystem(string path)
-  method public void Quit()
-  method public void RevealPath(string path)
-  method public void Run(System.Action onFinishLaunching)
-  method public void SetCursorStyle(Gpx.CursorStyle style)
-  method public void SetDockMenu(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenuItem> items)
-  method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
   method public void SimulateAppearanceChange(Gpx.WindowAppearance appearance)
   method public void SimulateDisplayAdded(Gpx.PlatformDisplay display)
   method public void SimulateDisplayChanged(Gpx.PlatformDisplay display)
@@ -58,39 +26,21 @@ Gpx.Headless.HeadlessPlatform
   method public void SimulatePowerModeChange(Gpx.PowerMode mode)
   method public void SimulateReopen()
   method public void SimulateThermalStateChange(Gpx.ThermalState state)
-  method public void WriteClipboardText(string text)
-  method public void WritePrimaryText(string text)
-  method public void WriteToClipboard(Gpx.ClipboardItem item)
-  method public void WriteToFindPasteboard(Gpx.ClipboardItem item)
-  method public void WriteToPrimary(Gpx.ClipboardItem item)
   property public Gpx.ClipboardReadException SimulatedClipboardReadError { get; set; }
   property public Gpx.CursorStyle CursorStyle { get; }
   property public Gpx.Headless.HeadlessDispatcher HeadlessDispatcher { get; }
-  property public Gpx.IPlatformDispatcher Dispatcher { get; }
-  property public Gpx.IPlatformTextSystem TextSystem { get; }
-  property public Gpx.KeyboardLayout KeyboardLayout { get; }
-  property public Gpx.PowerMode PowerMode { get; }
-  property public Gpx.ThermalState ThermalState { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
-  property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.Headless.HeadlessWindow> OpenWindows { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PathPromptOptions> PathPrompts { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> Menus { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenuItem> DockMenu { get; }
   property public System.Collections.Generic.IReadOnlyList<string> OpenedUrls { get; }
   property public System.Collections.Generic.IReadOnlyList<string> OpenedWithSystem { get; }
   property public System.Collections.Generic.IReadOnlyList<string> RevealedPaths { get; }
-  property public System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
   property public System.Func<Gpx.PathPromptOptions, System.Collections.Generic.IReadOnlyList<string>> PathPromptResponder { get; set; }
   property public System.Func<byte[], Gpx.DecodedImage> ImageDecoder { get; set; }
   property public System.Func<byte[], Gpx.IntSize, Gpx.RgbaImage> SvgRasterizer { get; set; }
   property public System.Func<string, string, string> NewPathPromptResponder { get; set; }
   property public bool IsQuit { get; }
-  property public bool RequiresRecordingConsent { get; }
-  property public bool ShouldAutoHideScrollbars { get; set; }
-  property public bool ThrottlesFramesByDefault { get; }
-  property public bool UsesDesktopQuitPolicy { get; }
   property public int? SimulatedClipboardReadDelayMs { get; set; }
   property public string Name { get; }
 Gpx.Headless.HeadlessPng
@@ -111,90 +61,31 @@ Gpx.Headless.HeadlessTextSystem
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
 Gpx.Headless.HeadlessWindow
-  decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPlatformWindow, Gpx.ISurfaceHost, System.IDisposable
+  decl public sealed class : System.IDisposable
   method public Gpx.DispatchEventResult SimulateInput(Gpx.PlatformInput e)
-  method public Gpx.RgbaImage CaptureFrame()
-  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
   method public bool SimulateUserClose()
-  method public byte[] NativeWindowState()
   method public int ProcessFrameRequest(bool force = false)
-  method public void Activate()
-  method public void Close()
   method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void MergeAllWindows()
-  method public void Minimize()
-  method public void MoveTabToNewWindow()
-  method public void PlaySystemBell()
-  method public void RequestAnimationFrame()
-  method public void RequestAttention()
-  method public void RequestDecorations(Gpx.WindowDecorations decorations)
-  method public void RequestFrame()
-  method public void Resize(Gpx.Size contentSize)
-  method public void RestoreNativeWindowState(System.ReadOnlySpan<byte> state)
-  method public void SetBackgroundAppearance(Gpx.WindowBackgroundAppearance appearance)
-  method public void SetDocumentPath(string path)
-  method public void SetEdited(bool edited)
-  method public void SetInputHandler(Gpx.IPlatformInputHandler handler)
-  method public void SetNativeTitlebarVisible(bool visible)
-  method public void SetScreenPosition(Gpx.Point origin)
-  method public void SetTabbingIdentifier(string identifier)
-  method public void SetTitle(string title)
-  method public void SetTrafficLightPosition(Gpx.Point position)
   method public void SimulateActivation(bool active)
   method public void SimulateMove(Gpx.Point origin)
   method public void SimulateResize(Gpx.Size size, float scale)
   method public void SimulateSystemWindowTabAction(Gpx.SystemWindowTabAction action)
+  method public void SimulateTextInsertion(string text)
   method public void SimulateVisibility(Gpx.WindowVisibility visibility)
-  method public void StartWindowMove()
-  method public void TitlebarDoubleClick(bool resizable, bool minimizable)
-  method public void ToggleFullscreen()
-  method public void ToggleWindowTabOverview()
-  method public void Zoom()
-  property public Gpx.Bounds RestoreBounds { get; }
-  property public Gpx.Bounds ScreenBounds { get; }
-  property public Gpx.Decorations Decorations { get; }
   property public Gpx.Headless.HeadlessWindow SelectedTab { get; }
-  property public Gpx.IPlatformAtlas SpriteAtlas { get; }
-  property public Gpx.IPlatformInputHandler InputHandler { get; }
-  property public Gpx.ISurfaceHost SurfaceHost { get; }
-  property public Gpx.Modifiers Modifiers { get; }
-  property public Gpx.Point MousePosition { get; }
   property public Gpx.Point? TrafficLightPosition { get; }
   property public Gpx.Scene LastScene { get; }
-  property public Gpx.Size ContentSize { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
   property public Gpx.WindowBackgroundAppearance BackgroundAppearance { get; }
   property public Gpx.WindowOptions Options { get; }
-  property public Gpx.WindowVisibility Visibility { get; }
-  property public System.Action OnClose { get; set; }
-  property public System.Action OnMoved { get; set; }
-  property public System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
-  property public System.Action<Gpx.Size, float> OnResize { get; set; }
-  property public System.Action<Gpx.SystemWindowTabAction> OnSystemWindowTabAction { get; set; }
-  property public System.Action<Gpx.WindowVisibility> OnVisibilityChange { get; set; }
-  property public System.Action<bool> OnActiveStatusChange { get; set; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.IPlatformWindow> TabbedWindows { get; }
-  property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
   property public System.Func<Gpx.PromptLevel, string, string, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton>, System.Threading.Tasks.Task<int>> PromptResponder { get; set; }
-  property public System.Func<bool> OnShouldClose { get; set; }
   property public System.TimeSpan FrameInterval { get; set; }
   property public bool FrameRequested { get; }
-  property public bool IsActive { get; }
   property public bool IsClosed { get; }
   property public bool IsDisposed { get; }
-  property public bool IsEdited { get; }
-  property public bool IsFullscreen { get; }
-  property public bool IsMaximized { get; }
-  property public bool IsMinimizable { get; }
-  property public bool IsMinimized { get; }
-  property public bool IsResizable { get; }
   property public bool IsZoomed { get; }
   property public bool NativeTitlebarVisible { get; }
   property public bool SupportsNativeSurfaces { get; set; }
   property public bool SupportsSurfaces { get; set; }
-  property public bool TabBarVisible { get; }
-  property public float ScaleFactor { get; }
   property public int AnimationFrameRequests { get; }
   property public int AttentionRequests { get; }
   property public int DrawCount { get; }
@@ -206,12 +97,7 @@ Gpx.Headless.HeadlessWindow
   property public int TabOverviewToggles { get; }
   property public int TitlebarDoubleClicks { get; }
   property public int WindowMoveRequests { get; }
-  property public string DocumentPath { get; }
-  property public string RendererName { get; }
-  property public string TabbingIdentifier { get; }
-  property public string Title { get; }
   property public string TitlebarDoubleClickAction { get; set; }
-  property public uint DisplayId { get; }
 Gpx.Headless.SeedFailedException
   decl public sealed class : System.Exception
   ctor public SeedFailedException(int seed, System.Exception inner)

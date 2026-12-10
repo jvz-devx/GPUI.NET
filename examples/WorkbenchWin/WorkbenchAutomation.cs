@@ -14,7 +14,6 @@ using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Components;
 using Gpx.Examples;
-using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Testing;
 
 namespace WorkbenchExample;
@@ -24,22 +23,21 @@ static class WorkbenchAutomation
 {
     const string Syn = "synthetic";
 
-    static WindowsPlatform? s_platform;
-
-    public static void Start(WorkbenchDiagnostics d, App cx, WindowsPlatform platform, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
+    public static void Start(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)
     {
-        s_platform = platform;
         bool done = false;
         var soft = d.HardTimeout - TimeSpan.FromSeconds(15);
-        platform.Dispatcher.DispatchAfter(soft, () =>
+        // Real-time soft deadline posted back to the UI thread (this runs inside Application.Run, on that thread).
+        var ui = SynchronizationContext.Current!;
+        _ = Task.Delay(soft).ContinueWith(_ => ui.Post(_ =>
         {
             if (done) return;
             d.Add("run", "soft-deadline", false, $"automation did not finish within {soft.TotalSeconds:F0} s; partial results written");
             d.Finish("soft deadline"); cx.Quit();
-        });
+        }, null), TaskScheduler.Default);
         cx.Spawn(async app =>
         {
-            try { await Run(d, app, handle, state, native); }
+            try { await Run(d, app, handle, state); }
             catch (Exception e) { d.Exception("automation", e); d.Add("run", "automation-completed", false, e.GetType().Name + ": " + e.Message); }
             finally { done = true; d.Finish("automation done"); app.Quit(); }
         });
@@ -62,13 +60,14 @@ static class WorkbenchAutomation
         catch (Exception e) { d.Exception("step " + name, e); d.Add(name, "step-threw", false, e.GetType().Name + ": " + e.Message); }
     }
 
-    static async Task Run(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
+    static async Task Run(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)
     {
         var w = handle.Window;
+        var native = w;   // public Gpx.Window; Win32 specifics come from WindowsWindowSimulation
         WorkbenchView V() => handle.Read(cx);
         WorkbenchState S() => state.Read(cx);
         Task Settle(int n = 2) => Frames(w, n);
-        string Sz() { var c = native.ContentSize; var p = NativeFacts.DevicePixelSize(native); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {NativeFacts.Dpi(native)}, maximized {native.IsMaximized}"; }
+        string Sz() { var c = NativeFacts.ClientLogicalSize(native); var p = NativeFacts.DevicePixelSize(native); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {NativeFacts.Dpi(native)}, maximized {native.IsMaximized}"; }
         void Key(int vk, char? ch, Modifiers mods) => native.SimulateVirtualKey(vk, ch, mods);
         void Ctrl(int vk, char? ch) => Key(vk, ch, new Modifiers(Control: true));
         void Plain(int vk, char? ch) => Key(vk, ch, Modifiers.None);
@@ -82,13 +81,13 @@ static class WorkbenchAutomation
             for (int i = 0; i < 20 && NativeFacts.DrawCount(native) == 0; i++) await Settle(1);
             var ri = native.RendererInfo;
             d.Add("renderer", "backend-dx12", ri.Backend == "Dx12", WorkbenchDiagnostics.Describe(ri));
-            d.Add("renderer", "no-fallback", native.FallbackReason is null, native.FallbackReason ?? "wgpu renderer in use");
+            d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(native) is null, WindowsWindowSimulation.GetRendererFallbackReason(native) ?? "wgpu renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
             long draws = NativeFacts.DrawCount(native);
             d.Add("renderer", "frames-drawn", draws > 0, $"DrawCount={draws}");
             d.Fact("renderer_backend", ri.Backend); d.Fact("renderer_adapter", ri.Adapter); d.Fact("renderer_device_type", ri.DeviceType);
             d.Fact("renderer_is_software", ri.IsSoftware); d.Fact("renderer_software_or_warp", WorkbenchDiagnostics.SoftwareOrWarp(ri));
-            d.Fact("renderer_fallback_reason", native.FallbackReason);
+            d.Fact("renderer_fallback_reason", WindowsWindowSimulation.GetRendererFallbackReason(native));
             Capture(d, native, "workbench-initial");
         });
 
@@ -103,7 +102,7 @@ static class WorkbenchAutomation
             if (Environment.GetEnvironmentVariable("GPX_DIAG_RESIZE") is { } rs && rs.Split('x') is [var rw, var rh] && float.TryParse(rw, System.Globalization.CultureInfo.InvariantCulture, out var fw) && float.TryParse(rh, System.Globalization.CultureInfo.InvariantCulture, out var fh)) target = new Size(fw, fh);
             native.Resize(target);
             await Settle(3);
-            var cs = native.ContentSize; var vp = w.ViewportSize;
+            var cs = NativeFacts.ClientLogicalSize(native); var vp = w.ViewportSize;
             d.Fact("size_after_resize", Sz());
             d.Add("window", "resize-client-size", Math.Abs(cs.Width - target.Width) <= 1 && Math.Abs(cs.Height - target.Height) <= 1, $"asked {target.Width}x{target.Height} logical; got {Sz()}");
             d.Add("window", "resize-gpx-viewport", Math.Abs(vp.Width - target.Width) <= 1 && Math.Abs(vp.Height - target.Height) <= 1, $"Gpx Window.ViewportSize {vp.Width}x{vp.Height}, scale {w.ScaleFactor}");
@@ -111,7 +110,7 @@ static class WorkbenchAutomation
 
             native.Zoom(); // maximize
             await Task.Delay(300); await Settle(3);
-            var mx = native.ContentSize; vp = w.ViewportSize;
+            var mx = NativeFacts.ClientLogicalSize(native); vp = w.ViewportSize;
             d.Fact("size_maximized", Sz());
             d.Add("window", "maximize", native.IsMaximized && mx.Width > target.Width && mx.Height > target.Height && Math.Abs(vp.Width - mx.Width) <= 1,
                 $"maximized={native.IsMaximized}; {Sz()}; Gpx viewport {vp.Width}x{vp.Height}");
@@ -120,7 +119,7 @@ static class WorkbenchAutomation
 
             native.Zoom(); // restore
             await Task.Delay(300); await Settle(3);
-            cs = native.ContentSize;
+            cs = NativeFacts.ClientLogicalSize(native);
             d.Fact("size_restored", Sz());
             d.Add("window", "restore", !native.IsMaximized && Math.Abs(cs.Width - target.Width) <= 1 && Math.Abs(cs.Height - target.Height) <= 1, $"maximized={native.IsMaximized}; {Sz()} (expected {target.Width}x{target.Height} logical again)");
             d.Snapshot("window:restored");
@@ -232,14 +231,13 @@ static class WorkbenchAutomation
 
     /// <summary>The resize check's target: 1000x700 logical, at most 80 % of the work area's width and 70 % of its height, so the
     /// whole frame fits and maximizing still makes the client larger.</summary>
-    static Size ResizeTarget(IPlatformWindow native)
+    static Size ResizeTarget(Window native)
     {
-        var display = s_platform?.Displays.FirstOrDefault(x => x.Id == native.DisplayId);
-        var work = display?.VisibleBounds.Size ?? new Size(1280, 800);
+        var work = native.Display?.VisibleBounds.Size ?? new Size(1280, 800);
         return new Size(MathF.Floor(MathF.Min(1000, work.Width * 0.8f)), MathF.Floor(MathF.Min(700, work.Height * 0.7f)));
     }
 
-    static void Capture(WorkbenchDiagnostics d, IPlatformWindow native, string name)
+    static void Capture(WorkbenchDiagnostics d, Window native, string name)
     {
         try
         {

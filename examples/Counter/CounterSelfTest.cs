@@ -8,7 +8,7 @@ namespace CounterExample;
 /// <summary>GPX_SELFTEST=1 / --self-test: drives the real window through AppKit events and checks the state + pixels.</summary>
 static class CounterSelfTest
 {
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<Counter> handle, IPlatformWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<Counter> handle, Window native)
     {
         t.Start(cx, async cx =>
         {

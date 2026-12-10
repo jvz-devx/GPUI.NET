@@ -58,7 +58,7 @@ static class WgpuTests
         Win("library loads and the registered factory supports Win32Hwnd surfaces", () =>
         {
             Assert.True(lib, "wgpu_native.dll not loadable (expected next to the exe)");
-            var f = Assert.NotNull(Renderers.Find("wgpu"));
+            var f = Assert.NotNull(Renderers.FindBackend("wgpu"));
             Assert.True(f.Supports(SurfaceKind.Win32Hwnd), "Supports(Win32Hwnd)");
             Console.WriteLine("   wgpu-native " + WgpuContext.LibraryVersion);
         });

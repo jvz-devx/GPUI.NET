@@ -1,24 +1,9 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Renderer.Wgpu
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Renderer.Wgpu.WgpuRenderer
-  decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPresentGatedRenderer, Gpx.IPresentationResult, Gpx.IRenderer, Gpx.ISurfaceHost, Gpx.ISurfaceTransparency, System.IDisposable
-  method public Gpx.RgbaImage Capture()
-  method public Gpx.RgbaImage Render(Gpx.Scene scene)
-  method public static Gpx.Renderer.Wgpu.WgpuRenderer CreateOffscreen(Gpx.IntSize devicePixels, float scaleFactor)
-  method public void DestroySurface(Gpx.SurfaceId id)
-  method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void Resize(Gpx.IntSize devicePixels, float scaleFactor)
-  method public void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
-  property public Gpx.IPlatformAtlas Atlas { get; }
-  property public Gpx.RendererInfo Info { get; }
 Gpx.Renderer.Wgpu.WgpuRendererFactory
   decl public sealed class : Gpx.IRendererFactory
   ctor public WgpuRendererFactory()
-  method public Gpx.IRenderer CreateForSurface(Gpx.PlatformSurface surface, Gpx.IntSize devicePixels, float scaleFactor)
-  method public Gpx.IRenderer CreateOffscreen(Gpx.IntSize devicePixels, float scaleFactor)
-  method public bool Supports(Gpx.SurfaceKind kind)
   property public string Name { get; }
 Gpx.Renderer.Wgpu.WgpuSurfaceTarget
   decl public sealed class : Gpx.INativeSurfaceTarget, System.IDisposable

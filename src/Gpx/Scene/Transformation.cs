@@ -135,14 +135,14 @@ public sealed record TimedTransformation(TimeSpan Period)
     }
 }
 
-/// <summary>Software fallback for IPlatform.RasterizeSvg with a transform.</summary>
+/// <summary>Software fallback for IPlatformBackend.RasterizeSvg with a transform.</summary>
 internal static class SvgTransformRaster
 {
     /// <summary>
     /// Rasterizes the SVG with the platform's untransformed RasterizeSvg at the size the unit box maps to (so a scale-up stays sharp),
     /// then resamples it (bilinear, premultiplied) through unitToOutput into an image of size. Null when the platform cannot rasterize.
     /// </summary>
-    public static RgbaImage? Rasterize(IPlatform platform, ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
+    public static RgbaImage? Rasterize(IPlatformBackend platform, ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         if (size.Width <= 0 || size.Height <= 0) return null;
         float lenX = MathF.Sqrt(unitToOutput.M11 * unitToOutput.M11 + unitToOutput.M21 * unitToOutput.M21);

@@ -2,12 +2,11 @@ using Gpx;
 
 namespace KitGalleryExample;
 
-sealed class CallbackKitDriver(IPlatformWindow native, Func<PlatformInput, DispatchEventResult> dispatch,
+sealed class CallbackKitDriver(Func<PlatformInput, DispatchEventResult> dispatch,
     Action<string> insertText, string name, bool privateClipboard) : IKitDriver
 {
     public string Name => name;
     public string Injection => "Synthetic Gpx events sent to this window's input callback. Text uses its focused input handler.";
-    public IPlatformWindow Native => native;
     public bool PrivateClipboard => privateClipboard;
     // Every click is a single click: the self-test never double-clicks and awaits frames between clicks.
     public void Click(Point p)

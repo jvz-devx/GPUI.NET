@@ -54,7 +54,7 @@ internal sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INative
 /// <summary>Factory for the built-in lanes ("metal" or "coregraphics"). Offscreen only: windows on macOS use the lanes
 /// directly, and attaching the built-in renderer to a foreign CAMetalLayer is not supported (Supports returns false).
 /// Not registered automatically; register it explicitly if a test wants Renderers.Find("metal").</summary>
-internal sealed class NativeRendererFactory(bool coreGraphics = false) : IRendererFactory
+internal sealed class NativeRendererFactory(bool coreGraphics = false) : IRendererFactoryBackend
 {
     /// <inheritdoc/>
     public string Name => coreGraphics ? "coregraphics" : "metal";

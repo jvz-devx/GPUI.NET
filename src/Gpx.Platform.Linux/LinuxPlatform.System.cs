@@ -11,27 +11,27 @@ public sealed partial class LinuxPlatform
     /// <summary>The last OpenWithSystem launch (exit code, or null when xdg-open could not run).</summary>
     internal Task<int?>? LastOpenWithSystem { get; set; }
 
-    void IPlatform.OpenWithSystem(string path) => _backend.OpenWithSystem(path);
-    void IPlatform.OpenUrl(string url) => _backend.OpenUrl(url);
-    void IPlatform.RevealPath(string path) => _backend.RevealPath(path);
+    void IPlatformBackend.OpenWithSystem(string path) => _backend.OpenWithSystem(path);
+    void IPlatformBackend.OpenUrl(string url) => _backend.OpenUrl(url);
+    void IPlatformBackend.RevealPath(string path) => _backend.RevealPath(path);
 
-    KeyboardLayout IPlatform.KeyboardLayout => _backend.KeyboardLayout;
-    void IPlatform.OnKeyboardLayoutChange(Action callback) => _onLayoutChanged.Add(callback);
+    KeyboardLayout IPlatformBackend.KeyboardLayout => _backend.KeyboardLayout;
+    void IPlatformBackend.OnKeyboardLayoutChange(Action callback) => _onLayoutChanged.Add(callback);
 
     internal void ReportKeyboardLayoutChange()
     {
         foreach (var callback in _onLayoutChanged.ToArray()) callback();
     }
 
-    ClipboardItem? IPlatform.ReadFromClipboard() => _backend.ReadFromClipboard();
-    Task<ClipboardItem?> IPlatform.ReadFromClipboardAsync()
+    ClipboardItem? IPlatformBackend.ReadFromClipboard() => _backend.ReadFromClipboard();
+    Task<ClipboardItem?> IPlatformBackend.ReadFromClipboardAsync()
     {
         try { return _backend.ReadFromClipboardAsync(); }
         catch (Exception error) { return Task.FromException<ClipboardItem?>(error); }
     }
-    void IPlatform.WriteToClipboard(ClipboardItem item) => _backend.WriteToClipboard(item);
-    ClipboardItem? IPlatform.ReadFromPrimary() => _backend.ReadFromPrimary();
-    void IPlatform.WriteToPrimary(ClipboardItem item) => _backend.WriteToPrimary(item);
+    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => _backend.WriteToClipboard(item);
+    ClipboardItem? IPlatformBackend.ReadFromPrimary() => _backend.ReadFromPrimary();
+    void IPlatformBackend.WriteToPrimary(ClipboardItem item) => _backend.WriteToPrimary(item);
 
     readonly List<Action> _onDisplaysChanged = [];
     /// <summary>RandR event base after the first OnDisplaysChange registration (0 = no RandR, -1 = not registered or Wayland).</summary>
@@ -41,7 +41,7 @@ public sealed partial class LinuxPlatform
     /// <summary>OnDisplaysChange reports made (one per batch of RandR events on X11).</summary>
     internal int DisplayChangeReports { get; private set; }
 
-    void IPlatform.OnDisplaysChange(Action callback)
+    void IPlatformBackend.OnDisplaysChange(Action callback)
     {
         _onDisplaysChanged.Add(callback);
         _backend.WatchDisplays();
@@ -64,17 +64,17 @@ public sealed partial class LinuxPlatform
     /// <summary>Connects to the system bus (tests hand in a fake bus). Handlers must not be posted to the UI thread.</summary>
     internal Func<DBusConnection> SystemBusFactory { get; set; } =
         () => DBusConnection.Connect(PowerProfiles.SystemBusAddress(), post: null, timeout: TimeSpan.FromSeconds(2));
-    /// <summary>Where <see cref="IPlatform.PowerMode"/> comes from, for logs.</summary>
+    /// <summary>Where <see cref="IPlatformBackend.PowerMode"/> comes from, for logs.</summary>
     internal string PowerModeSource => _powerMonitor?.ToString() ?? _powerStatus;
     string _powerStatus = "not watched (no OnPowerModeChange registered)";
 
     /// <summary>The power-profiles-daemon mode last reported (Unknown until the first report, without the daemon, or without a system bus).</summary>
-    PowerMode IPlatform.PowerMode => CurrentPowerMode;
+    PowerMode IPlatformBackend.PowerMode => CurrentPowerMode;
     internal PowerMode CurrentPowerMode => (PowerMode)Volatile.Read(ref _powerMode);
 
     /// <summary>Registers callback (UI thread) for power-mode changes and starts watching power-profiles-daemon on the system bus in the
     /// background (upstream starts its monitor on the first on_power_mode_change too). A report equal to the current mode calls nothing.</summary>
-    void IPlatform.OnPowerModeChange(Action callback)
+    void IPlatformBackend.OnPowerModeChange(Action callback)
     {
         _onPowerModeChange.Add(callback);
         StartPowerMonitor();

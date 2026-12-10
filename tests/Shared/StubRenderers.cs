@@ -17,7 +17,7 @@ sealed class StubRenderer(string name = "wgpu", bool software = false) : IRender
 }
 
 /// <summary>A factory registered under name that supports every surface and creates a <see cref="StubRenderer"/> with that name.</summary>
-sealed class NamedFactory(string name) : IRendererFactory
+sealed class NamedFactory(string name) : IRendererFactoryBackend
 {
     public string Name => name;
     public bool Supports(SurfaceKind kind) => true;
@@ -27,7 +27,7 @@ sealed class NamedFactory(string name) : IRendererFactory
 
 /// <summary>A "wgpu" factory that supports one surface kind, counts support checks and creations, and returns
 /// <see cref="Renderer"/> or throws (failure as an InvalidOperationException, or <see cref="StartupFailure"/> as is).</summary>
-sealed class StubFactory(SurfaceKind supportedSurface, string? failure = null) : IRendererFactory
+sealed class StubFactory(SurfaceKind supportedSurface, string? failure = null) : IRendererFactoryBackend
 {
     public string Name => "wgpu";
     public readonly IRenderer Renderer = new StubRenderer();

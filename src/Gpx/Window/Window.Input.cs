@@ -549,7 +549,7 @@ public sealed partial class Window
         if (_lastCursor != style && _windowActive)
         {
             _lastCursor = style;
-            cx.Platform.SetCursorStyle(style);
+            cx.Backend.SetCursorStyle(style);
         }
     }
 
@@ -655,7 +655,7 @@ public sealed partial class Window
         (_focus is { } f && IsSecureFocusId(f.Id)) || (_renderedInput.InputHandler is { } h && h.HandlerIsSecure);
 
     /// <summary>The input handler the platform currently talks to (null when no focused element accepts text).</summary>
-    public IPlatformInputHandler? CurrentInputHandler => _renderedInput.InputHandler;
+    internal IPlatformInputHandler? CurrentInputHandler => _renderedInput.InputHandler;
 
     // ---------------------------------------------------------------- propagation
 
@@ -842,7 +842,7 @@ public sealed partial class Window
         {
             _pending = new PendingKeystrokes { Keystrokes = pendingInput, Focus = _focus?.Id };
             int gen = ++_pendingGeneration;
-            cx.Platform.Dispatcher.DispatchAfter(PendingInputTimeout, () => { if (gen == _pendingGeneration) FlushPendingInput(_core.Root); });
+            cx.Backend.Dispatcher.DispatchAfter(PendingInputTimeout, () => { if (gen == _pendingGeneration) FlushPendingInput(_core.Root); });
             cx.PropagateEvent = false;
             return;
         }

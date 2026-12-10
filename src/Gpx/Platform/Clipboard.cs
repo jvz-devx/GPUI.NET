@@ -263,7 +263,7 @@ public enum ClipboardReadError
     UnsupportedContent,
 }
 
-/// <summary>The failure of <see cref="IPlatform.ReadFromClipboardAsync"/> (GPUI: Err(ClipboardReadError)). <see cref="ClipboardReadException.Error"/> says which
+/// <summary>The failure of <see cref="App.ReadFromClipboardAsync"/> (GPUI: Err(ClipboardReadError)). <see cref="ClipboardReadException.Error"/> says which
 /// kind it is; the message is for people, not for matching.</summary>
 public sealed class ClipboardReadException : Exception
 {

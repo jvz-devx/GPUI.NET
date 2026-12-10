@@ -20,7 +20,7 @@ static class MenuTests
             var got = new List<IAction>();
             var prevAction = P.OnMenuAction; var prevValidate = P.OnValidateMenuAction;
             P.OnMenuAction = a => got.Add(a);
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             ip.OnValidateMenuAction = a => !ReferenceEquals(a, export);
             try
             {
@@ -53,15 +53,15 @@ static class MenuTests
             P.OnMenuAction = a => got.Add(a);
             try
             {
-                ((IPlatform)P).SetMenus([new PlatformMenu("File", [new("Save", new TestAction("save"), "cmd-s")])]);
-                ((IPlatform)P).SetDockMenu([new("New Window", newWindow), PlatformMenuItem.Separator, new("Hide", OsAction: "hide")]);
+                ((IPlatformBackend)P).SetMenus([new PlatformMenu("File", [new("Save", new TestAction("save"), "cmd-s")])]);
+                ((IPlatformBackend)P).SetDockMenu([new("New Window", newWindow), PlatformMenuItem.Separator, new("Hide", OsAction: "hide")]);
                 var d = MacPlatform.DescribeMenus(dock: true);
                 Assert.True(d.StartsWith("New Window key= mods= enabled=1 action=app:"), d);
                 Assert.True(d.Contains("---") && d.Contains("Hide key= mods= ") && d.Contains("action=os:hide:"), "OS item wired to hide: (AppKit validates it):\n" + d);
                 Assert.Equal(1, MacPlatform.PerformMenuItem("dock:New Window"));
                 Assert.True(got.Count == 1 && ReferenceEquals(newWindow, got[0]), "dock item dispatched its own action (tags kept apart from the main menu)");
                 Assert.True(MacPlatform.DescribeMenus().Contains("Save key=s"), "main menu untouched by SetDockMenu");
-                ((IPlatform)P).SetDockMenu([]);
+                ((IPlatformBackend)P).SetDockMenu([]);
                 Assert.Equal("", MacPlatform.DescribeMenus(dock: true), "empty dock menu removed");
             }
             finally { P.OnMenuAction = prevAction; P.SetMenus([]); }

@@ -338,4 +338,4 @@ the built-in renderer if it can do so safely. An explicit request that falls bac
 to stderr. CPU aliases select a CPU renderer directly, without a fallback message.
 If a window cannot safely switch to its built-in renderer after failed startup, opening it fails with the startup error.
 On macOS, `metal` requests built-in Metal and `cg` requests CoreGraphics. Read the actual renderer from
-`((IPlatformWindow)nativeWindow).RendererInfo`. See [RENDERING.md](RENDERING.md) and [WGPU.md](WGPU.md).
+`window.RendererInfo` (`Window.CaptureFrame()` reads back the last presented frame). See [RENDERING.md](RENDERING.md) and [WGPU.md](WGPU.md).

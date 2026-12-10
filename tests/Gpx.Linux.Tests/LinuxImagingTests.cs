@@ -196,7 +196,7 @@ static class LinuxImagingTests
     static void CheckPlatform()
     {
         using var platform = new LinuxPlatform();
-        IPlatform decoder = platform;
+        IPlatformBackend decoder = platform;
         CheckIndexed(Assert.NotNull(decoder.DecodeImage(Indexed)).First);
         CheckHalves(Assert.NotNull(decoder.DecodeImage(Progressive)).First, 12);
         CheckGif(Assert.NotNull(decoder.DecodeImage(Gif)));

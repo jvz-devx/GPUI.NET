@@ -10,7 +10,7 @@ static class LinuxRendererSelectionTests
     {
         foreach (var surface in new[] { SurfaceKind.XlibWindow, SurfaceKind.WaylandSurface })
         {
-            IRenderer Create(IRendererFactory factory) => factory.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(4, 4), 1);
+            IRenderer Create(IRendererFactoryBackend factory) => factory.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(4, 4), 1);
             IRenderer NoFallback(string? reason) => throw new Exception("unexpected fallback: " + reason);
             RendererSelectionConformance.HonorsExplicit("r6", name => LinuxRendererSelection.Create(name, RendererPreference.Auto, surface, null, Create, NoFallback, out _));
         }

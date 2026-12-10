@@ -8,7 +8,7 @@ namespace Gpx.Headless;
 /// With a seed (GPUI: TestDispatcher seed), background-executor work also runs here, on the test thread: main-thread items
 /// keep their FIFO order, and the seed decides how background items interleave with them and with each other.
 /// </summary>
-public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicScheduler
+public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDeterministicScheduler
 {
     readonly int _mainThreadId = Environment.CurrentManagedThreadId;
     readonly List<Action> _background = new();
@@ -51,22 +51,22 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
     long _seq;
 
     /// <inheritdoc/>
-    public bool IsMainThread => Environment.CurrentManagedThreadId == _mainThreadId && !_inBackground;
+    internal bool IsMainThread => Environment.CurrentManagedThreadId == _mainThreadId && !_inBackground;
     /// <summary>Virtual time since creation.</summary>
-    public TimeSpan Now { get; private set; }
+    internal TimeSpan Now { get; private set; }
     /// <summary>Number of queued main-thread actions.</summary>
     public int QueuedCount => _queue.Count;
     /// <summary>Number of armed timers.</summary>
     public int PendingTimers { get { lock (_timerLock) return _timers.Count; } }
 
     /// <inheritdoc/>
-    public void DispatchOnMainThread(Action action) { _queue.Enqueue(action); _signal.Release(); }
+    internal void DispatchOnMainThread(Action action) { _queue.Enqueue(action); _signal.Release(); }
 
     /// <summary>Wakes a blocked <see cref="Wait"/> without queueing work (the platform's Quit uses it).</summary>
     internal void Wake() => _signal.Release();
 
     /// <inheritdoc/>
-    public void DispatchAfter(TimeSpan delay, Action action)
+    internal void DispatchAfter(TimeSpan delay, Action action)
     {
         delay = DispatcherDelay.Validate(delay);
         lock (_timerLock)

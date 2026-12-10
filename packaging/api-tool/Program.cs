@@ -61,7 +61,7 @@ static int Check(string[] a)
     int failing = 0;
     foreach (var dll in dlls.OrderBy(d => Path.GetFileNameWithoutExtension(d), StringComparer.Ordinal))
     {
-        var dump = ApiDump.Load(dll);
+        var dump = ApiDump.Load(dll, dlls);
         var current = dump.ToText();
         File.WriteAllText(Path.Combine(report, dump.AssemblyName + ".current.txt"), current, new UTF8Encoding(false));
         var basePath = Path.Combine(baselines, dump.AssemblyName + ".txt");

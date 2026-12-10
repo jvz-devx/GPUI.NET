@@ -40,7 +40,7 @@ static class LinuxBackendDispatchTests
         Assert.Equal(2, platform.OpenX11Windows.Count);
         Assert.True(ReferenceEquals(window, platform.LastOpenedPlatformWindow));
 
-        IPlatform desktop = platform;
+        IPlatformBackend desktop = platform;
         desktop.WriteToClipboard(ClipboardItem.FromString("x11 clipboard"));
         desktop.WriteToPrimary(ClipboardItem.FromString("x11 primary"));
         Assert.Equal("x11 clipboard", desktop.ReadFromClipboardAsync().GetAwaiter().GetResult()?.CombinedString()?.Text);

@@ -20,20 +20,27 @@ sealed class ApiDump
 {
     readonly MetadataReader _r;
     readonly TypeNameProvider _p = new();
+    readonly string? _dir;   // the dumped assembly's folder: referenced Gpx assemblies sit next to it in bin/
+    readonly IReadOnlyList<string> _peers;   // the other assemblies of this run (a feed extracts each package to its own folder)
+    readonly Dictionary<string, HashSet<string>?> _publicTypesByAssembly = new(StringComparer.Ordinal);
     public string AssemblyName { get; }
     public SortedDictionary<string, ApiType> Types { get; } = new(StringComparer.Ordinal);
 
-    ApiDump(MetadataReader reader)
+    ApiDump(MetadataReader reader, string? dir, IReadOnlyList<string> peers)
     {
         _r = reader;
+        _dir = dir;
+        _peers = peers;
         AssemblyName = reader.GetString(reader.GetAssemblyDefinition().Name);
     }
 
-    public static ApiDump Load(string path)
+    /// <summary>Reads one assembly. <paramref name="peers"/> (and the assembly's own folder) are searched for referenced assemblies, so
+    /// an interface they declare non-public stays out of the declaration line.</summary>
+    public static ApiDump Load(string path, IReadOnlyList<string>? peers = null)
     {
         using var fs = File.OpenRead(path);
         using var pe = new PEReader(fs, PEStreamOptions.PrefetchEntireImage);
-        var dump = new ApiDump(pe.GetMetadataReader());
+        var dump = new ApiDump(pe.GetMetadataReader(), Path.GetDirectoryName(Path.GetFullPath(path)), peers ?? []);
         dump.Build();
         return dump;
     }
@@ -401,9 +408,42 @@ sealed class ApiDump
                 br.ReadSignatureTypeCode();
                 var gh = br.ReadTypeHandle();
                 if (gh.Kind == HandleKind.TypeDefinition) return IsVisible((TypeDefinitionHandle)gh);
+                if (gh.Kind == HandleKind.TypeReference) return IsVisibleReference((TypeReferenceHandle)gh);
             }
         }
-        return true;   // types from other assemblies: only their public types can be named here
+        if (h.Kind == HandleKind.TypeReference) return IsVisibleReference((TypeReferenceHandle)h);
+        return true;
+    }
+
+    /// <summary>A top-level type from another assembly is visible unless that assembly (one of the peers, or next to the dumped one)
+    /// declares it non-public: an internal interface reachable only through InternalsVisibleTo. Nested references and assemblies
+    /// that cannot be found (the framework) count as visible.</summary>
+    bool IsVisibleReference(TypeReferenceHandle h)
+    {
+        var tr = _r.GetTypeReference(h);
+        if (tr.ResolutionScope.Kind != HandleKind.AssemblyReference) return true;
+        var asm = _r.GetString(_r.GetAssemblyReference((AssemblyReferenceHandle)tr.ResolutionScope).Name);
+        if (!_publicTypesByAssembly.TryGetValue(asm, out var publicTypes))
+        {
+            publicTypes = null;
+            var file = _peers.FirstOrDefault(d => string.Equals(Path.GetFileNameWithoutExtension(d), asm, StringComparison.Ordinal))
+                ?? (_dir is null ? "" : Path.Combine(_dir, asm + ".dll"));
+            if (File.Exists(file))
+            {
+                using var fs = File.OpenRead(file);
+                using var pe = new PEReader(fs, PEStreamOptions.PrefetchEntireImage);
+                var r = pe.GetMetadataReader();
+                publicTypes = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var th in r.TypeDefinitions)
+                {
+                    var def = r.GetTypeDefinition(th);
+                    if (def.GetDeclaringType().IsNil && (def.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public)
+                        publicTypes.Add(r.GetString(def.Namespace) + "." + r.GetString(def.Name));
+                }
+            }
+            _publicTypesByAssembly[asm] = publicTypes;
+        }
+        return publicTypes is null || publicTypes.Contains(_r.GetString(tr.Namespace) + "." + _r.GetString(tr.Name));
     }
 
     string MethodModifiers(MethodDefinition m, string access, bool isInterface, string kind)

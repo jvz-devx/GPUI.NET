@@ -1,4 +1,4 @@
-// Direct2D calls for the SVG rasterizer (IPlatform.RasterizeSvg): a software WIC-bitmap render target, queried for
+// Direct2D calls for the SVG rasterizer (IPlatformBackend.RasterizeSvg): a software WIC-bitmap render target, queried for
 // ID2D1DeviceContext5 (Windows 10 1703+) to parse and draw an SVG document. Raw vtable calls; slots, IIDs, call signatures and the
 // struct layouts below are checked by scripts/windows/abi-check against Microsoft's metadata.
 using System.Runtime.InteropServices;

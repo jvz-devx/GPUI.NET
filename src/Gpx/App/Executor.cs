@@ -246,7 +246,7 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 /// Context&lt;T&gt;.Spawn uses one scope per entity, cancelled when the entity is released; App.Spawn uses the app scope,
 /// cancelled at quit.
 /// </summary>
-public sealed class SpawnScope : SynchronizationContext
+internal sealed class SpawnScope : SynchronizationContext
 {
     readonly MainThreadSynchronizationContext _main;
     readonly CancellationTokenSource _cts = new();
@@ -440,7 +440,7 @@ public sealed class BackgroundExecutor
 /// When <see cref="RunsBackgroundDeterministically"/> is true, <see cref="BackgroundExecutor"/> hands work to
 /// <see cref="DispatchBackground"/> instead of the thread pool, and the main-thread checks treat that work as off the main thread.
 /// </summary>
-public interface IDeterministicScheduler
+internal interface IDeterministicScheduler
 {
     /// <summary>True when background work should go through <see cref="DispatchBackground"/> (seeded test runs).</summary>
     bool RunsBackgroundDeterministically { get; }

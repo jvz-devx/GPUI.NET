@@ -40,7 +40,7 @@ Gpx.Renderer.Wgpu (W)  wgpu-native: DX12 swap chain on the HWND, atlas textures,
 Renderer selection per window (`WindowsWindow.CreateRenderer` → `Rendering/RendererSelection.cs`): `GPX_RENDERER` env, else
 `WindowOptions.Renderer`; `auto`/`wgpu` → `Renderers.Find("wgpu")` with `Supports(Win32Hwnd)` → **swap-chain preflight** (section 6a)
 → `CreateForSurface`. If no factory is registered, the preflight fails or the factory throws, the window uses `software-gdi` and
-records why in `IPlatformWindow.FallbackReason`; `RendererInfo.IsSoftware` is then true.
+records why in `IPlatformWindow.FallbackReason` (public: `WindowsWindowSimulation.GetRendererFallbackReason(window)`); `RendererInfo.IsSoftware` is then true.
 
 ### What runs where (GPU vs compositor vs CPU)
 | Stage | Where | Notes |
@@ -131,9 +131,10 @@ These notes describe the initial backend. The platform guide records the later d
   run; font fallbacks (FontFallbacks) → IDWriteFontFallbackBuilder mapping per base family in front of the system fallback, set with
   IDWriteTextLayout2.SetFontFallback; fonts with features/fallbacks get their own FontId (tests `text/fonts/features…`,
   `text/fonts/fallbacks…`).
-- Synthetic-input API in `Gpx.Platform.Windows.Testing.WindowsWindowSimulation`, extensions on `IPlatformWindow` (SendMessage-based,
+- Synthetic-input API in `Gpx.Platform.Windows.Testing.WindowsWindowSimulation`, extensions on `Gpx.Window` (SendMessage-based,
   no OS permissions): SimulateClick, SimulateVirtualKey (modifiers apply for that key only, without touching the system keyboard state),
-  SimulateText, SimulateImeComposition/Commit (drives our bridge, not a real IME), and `GetFrameMetrics` (draw count, device pixels).
+  SimulateText, SimulateImeComposition/Commit (drives our bridge, not a real IME), `GetFrameMetrics` (draw count, device pixels), `GetHwnd`
+  (for in-process UI Automation clients) and `GetRendererFallbackReason`.
   `WindowsWindow` itself is internal.
 - UI Automation provider over C's AccessibilityTree (`Accessibility/`): WM_GETOBJECT(UiaRootObjectId) → fragment root (host =
   the HWND), one fragment per node with stable runtime ids, Navigate/BoundingRectangle (screen px)/ElementProviderFromPoint/GetFocus,
@@ -324,7 +325,7 @@ platform, and a window with a menu bar has a client area 20 px shorter than the 
 and restores it on exit (upstream gpui_windows has no native menu bar, so there is nothing to compare), `SetMenus([])` removes the bar
 from every window, and the menu tests clear their menus in `finally`. Test `system/fullscreen with a menu bar…`.
 
-**Power mode (as upstream `gpui_windows` platform.rs).** `IPlatform.PowerMode` reads `GetSystemPowerStatus`'s `SystemStatusFlag`
+**Power mode (as upstream `gpui_windows` platform.rs).** `IPlatformBackend.PowerMode` reads `GetSystemPowerStatus`'s `SystemStatusFlag`
 (1 = Battery Saver on → `LowPower`, else `HighPower`) at start-up. The first `OnPowerModeChange` registers for
 `GUID_POWER_SAVING_STATUS`. Upstream uses `RegisterPowerSettingNotification` on its window; Gpx's dispatcher window is message-only,
 which does not receive `WM_POWERBROADCAST`, so Gpx uses `PowerSettingRegisterNotification` with `DEVICE_NOTIFY_CALLBACK`. The callback
@@ -347,7 +348,7 @@ UIA client interop, so the product needs no InternalsVisibleTo.
 
 This section records macOS-side verification only. The Win32 cases below still need a Windows host run.
 
-**open_with_system (upstream platform.rs `open_with_system` → `open_target`).** `IPlatform.OpenWithSystem(path)` (explicit member, no
+**open_with_system (upstream platform.rs `open_with_system` → `open_target`).** `IPlatformBackend.OpenWithSystem(path)` (explicit member, no
 new public API) does nothing for an empty path, else runs `ShellExecuteW(0, "open", path, null, null, SW_SHOWDEFAULT)` on a short-lived
 background thread, as upstream does on its background executor. Difference: the thread is STA, because ShellExecute may load shell
 extensions and Microsoft documents that it needs an initialized single-threaded apartment. A return value <= 32 is reported on stderr
@@ -369,7 +370,7 @@ in-process (`DisplaysForTest`), so the path Win32 message → platform callback 
 host yet: that Windows delivers the real broadcast to this window when a monitor changes (the test checks the preconditions:
 top-level, owned by the UI thread, listed by `EnumThreadWindows`, not message-only).
 
-**Clipboard (G11; upstream clipboard.rs).** `IPlatform.ReadFromClipboard`/`WriteToClipboard` (explicit members) now carry typed items.
+**Clipboard (G11; upstream clipboard.rs).** `IPlatformBackend.ReadFromClipboard`/`WriteToClipboard` (explicit members) now carry typed items.
 Write: `EmptyClipboard`, then in item order the strings once as `ClipboardItem.CombinedString` (CF_UNICODETEXT with CRLF, NUL → space; with
 metadata also "Gpx internal text hash" + "Gpx internal metadata") and each image in its registered format ("PNG", "GIF", "JFIF",
 "image/svg+xml") plus a PNG copy for every format except PNG and SVG (WIC decodes, `ClipboardCodec.EncodePng` encodes; upstream uses the

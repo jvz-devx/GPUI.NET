@@ -11,15 +11,14 @@ static class Program
 {
     [STAThread]
     static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryWin", () => new WindowsPlatform(),
-        p => new WindowsDriver(((WindowsPlatform)p).LastOpenedPlatformWindow!));
+        (_, window) => new WindowsDriver(window));
 }
 
 [SupportedOSPlatform("windows")]
-sealed class WindowsDriver(IPlatformWindow window) : IKitDriver
+sealed class WindowsDriver(Window window) : IKitDriver
 {
     public string Name => "windows-sendmessage";
     public string Injection => "Synthetic Win32 messages sent to the gallery HWND with simulated modifier state.";
-    public IPlatformWindow Native => window;
     public bool PrivateClipboard => WindowsPlatform.UsesPrivateClipboard;
     public void Click(Point logical) => window.SimulateClick(logical);
     public void Text(string text) => window.SimulateText(text);
@@ -38,7 +37,7 @@ sealed class WindowsDriver(IPlatformWindow window) : IKitDriver
     }
     public async Task<NativeA11ySnapshot?> NativeAccessibility(TimeSpan timeout)
     {
-        var summary = await UiaSummary.Collect(window.Surface.Handle0, timeout);   // the HWND of the Win32 surface
+        var summary = await UiaSummary.Collect(WindowsWindowSimulation.GetHwnd(window), timeout);
         return new("in-process UIA", summary.Items, summary.Error, summary.Json(summary.Elements));
     }
 }

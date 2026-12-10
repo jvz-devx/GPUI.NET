@@ -30,17 +30,17 @@ internal static class RendererSelection
     public static DesktopRendererRequest Choice(string? environmentOverride, RendererPreference preference) =>
         DesktopRendererRequest.Parse(environmentOverride, preference);
 
-    public static IRenderer Create(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactory, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
+    public static IRenderer Create(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
+        Func<IRendererFactoryBackend, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason) =>
         Select(request, factory, preflight).Create(create, createFallback, out reason);
 
     /// <summary>Creates the requested external renderer, or returns null with the built-in fallback reason. For Auto and Wgpu,
     /// <paramref name="preflight"/> must pass before creation and startup errors become fallback reasons.</summary>
-    public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight,
-        Func<IRendererFactory, IRenderer> create, out string? reason) =>
+    public static IRenderer? TryCreateWgpu(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight,
+        Func<IRendererFactoryBackend, IRenderer> create, out string? reason) =>
         Select(request, factory, preflight).TryCreate(create, out reason, out _);
 
-    static DesktopRendererRequest.Selection Select(DesktopRendererRequest request, IRendererFactory? factory, Func<SurfacePreflight> preflight) =>
+    static DesktopRendererRequest.Selection Select(DesktopRendererRequest request, IRendererFactoryBackend? factory, Func<SurfacePreflight> preflight) =>
         request.Select(SurfaceKind.Win32Hwnd, "renderer 'metal' is not available on Windows", factory,
             preflight: () => PreflightProblem(preflight()));
 

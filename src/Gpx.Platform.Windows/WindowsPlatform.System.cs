@@ -1,4 +1,4 @@
-// System integration of the Win32 platform (PARITY 3.x contract members on IPlatform). Behaviors mirror
+// System integration of the Win32 platform (PARITY 3.x contract members on IPlatformBackend). Behaviors mirror
 // gpui_windows/src/platform.rs + display.rs + keyboard.rs + events.rs (WM_SETTINGCHANGE "ImmersiveColorSet", WM_INPUTLANGCHANGE):
 // own implementation. Upstream reads appearance and scrollbar auto-hide through WinRT UISettings; Gpx reads the per-user registry
 // values those settings are stored in (read-only RegGetValueW, nothing is created or written).
@@ -16,7 +16,7 @@ public sealed unsafe partial class WindowsPlatform
     // ---- displays (EnumDisplayMonitors + GetMonitorInfoW + GetDpiForMonitor + EnumDisplaySettingsW) ----------------------------
     /// <summary>All monitors. Id = the HMONITOR's low 32 bits (stable while the display configuration is unchanged); bounds are
     /// in the monitor's own logical pixels (device pixels / its scale factor), like upstream.</summary>
-    public IReadOnlyList<PlatformDisplay> Displays
+    internal IReadOnlyList<PlatformDisplay> Displays
     {
         get
         {
@@ -40,16 +40,16 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>Decodes PNG, JPEG, GIF (animated: composited full frames with delays), BMP, TIFF, ICO and any other format a
     /// Windows Imaging Component codec is installed for, to straight-alpha RGBA. Null when no codec reads it. Any thread.</summary>
-    public DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => Imaging.WicImageDecoder.Decode(data);
+    internal DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => Imaging.WicImageDecoder.Decode(data);
 
     /// <summary>Rasterizes an SVG with Direct2D (static SVG 1.1 subset: shapes, paths, gradients, clips; no text, filters or
     /// masks), stretched to fill size like the Mac backend. Straight-alpha RGBA; null when the data is not an SVG Direct2D parses or
     /// this Windows predates 10 1703. Any thread.</summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Imaging.D2DSvgRasterizer.Rasterize(svg, size);
+    internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Imaging.D2DSvgRasterizer.Rasterize(svg, size);
 
     /// <summary>Rasterizes an SVG through an affine transform from the unit box to output pixels (GPUI svg().with_transformation).
     /// Direct2D draws the vectors with the transform, so rotated edges are antialiased at output resolution, not resampled.</summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) =>
+    internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) =>
         Imaging.D2DSvgRasterizer.Rasterize(svg, size, unitToOutput);
 
     internal static uint DisplayIdOf(nint monitor) => (uint)((ulong)monitor & 0xFFFFFFFF);
@@ -81,13 +81,13 @@ public sealed unsafe partial class WindowsPlatform
 
     // ---- appearance (AppsUseLightTheme; WM_SETTINGCHANGE "ImmersiveColorSet") ---------------------------------------------------
     /// <summary>Light/Dark from the per-user "app mode" setting (Settings → Personalization → Colors). Missing value = Light.</summary>
-    public WindowAppearance Appearance => _appearance ??= ReadAppearance();
+    internal WindowAppearance Appearance => _appearance ??= ReadAppearance();
 
     internal static WindowAppearance ReadAppearance() =>
         Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, PersonalizeKey, "AppsUseLightTheme") == 0 ? WindowAppearance.Dark : WindowAppearance.Light;
 
     /// <summary>Registers a callback for light/dark theme changes (WM_SETTINGCHANGE "ImmersiveColorSet" that changes AppsUseLightTheme).</summary>
-    public void OnAppearanceChange(Action callback) => _onAppearance.Add(callback);
+    internal void OnAppearanceChange(Action callback) => _onAppearance.Add(callback);
 
     /// <summary>Top-level windows get WM_SETTINGCHANGE broadcasts; every window forwards them here, so the change is detected once
     /// (by comparing with the cached value) and each window's title bar follows.</summary>
@@ -104,7 +104,7 @@ public sealed unsafe partial class WindowsPlatform
 
     // ---- keyboard layout (GetKeyboardLayoutNameW + "Layout Text"; WM_INPUTLANGCHANGE) --------------------------------------------
     /// <summary>Id = the KLID (e.g. "00000409"), Name = its "Layout Text" from HKLM (e.g. "US"); read-only.</summary>
-    public KeyboardLayout KeyboardLayout
+    internal KeyboardLayout KeyboardLayout
     {
         get
         {
@@ -117,14 +117,14 @@ public sealed unsafe partial class WindowsPlatform
     }
 
     /// <summary>Registers a callback for input language changes (WM_INPUTLANGCHANGE in any window).</summary>
-    public void OnKeyboardLayoutChange(Action callback) => _onKeyboardLayout.Add(callback);
+    internal void OnKeyboardLayoutChange(Action callback) => _onKeyboardLayout.Add(callback);
 
     /// <summary>WM_INPUTLANGCHANGE arrives at the window whose thread switched input language; posted so the callbacks run after
     /// the message (the new layout is active by then).</summary>
     internal void OnInputLanguageChange() => _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onKeyboardLayout.ToArray()) cb(); });
 
     /// <summary>Windows 11 "Always show scrollbars" off (the default) = DynamicScrollbars 1 = auto-hide.</summary>
-    public bool ShouldAutoHideScrollbars => Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, @"Control Panel\Accessibility", "DynamicScrollbars") is not 0;
+    internal bool ShouldAutoHideScrollbars => Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, @"Control Panel\Accessibility", "DynamicScrollbars") is not 0;
 
     // ---- shell drag image helper (CLSID_DragDropHelper; only in OLE drag & drop mode) ------------------------------------------
     Unk* _dropTargetHelper;
@@ -146,7 +146,7 @@ public sealed unsafe partial class WindowsPlatform
 
     // ---- menu validation (WM_INITMENUPOPUP) ------------------------------------------------------------------------------------
     /// <summary>Set by core (GPUI: on_validate_app_menu_command): whether an action has a handler right now.</summary>
-    public Func<IAction, bool>? OnValidateMenuAction { get; set; }
+    internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
 
     /// <summary>Right before a menu opens, greys out items whose action has no handler (the native equivalent of macOS
     /// validateMenuItem), so the menu matches what WM_COMMAND would do.</summary>
@@ -166,7 +166,7 @@ public sealed unsafe partial class WindowsPlatform
     /// <summary>Open dialog for files and/or folders. Runs on its own STA thread (the shell's dialogs need a single-threaded
     /// apartment; the UI thread's apartment is the host's choice), owned by the active Gpx window so it is modal to it. The task
     /// completes on the UI thread with the chosen paths, or null when cancelled.</summary>
-    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
         uint fos = FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST;
         if (options.Directories && !options.Files) fos |= FD.FOS_PICKFOLDERS;
@@ -196,7 +196,7 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>Save dialog starting in <paramref name="directory"/> with an optional suggested file name; asks before
     /// overwriting. Completes on the UI thread with the path, or null when cancelled.</summary>
-    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null) =>
+    internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null) =>
         RunDialog<string?>(open: false, FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST | FD.FOS_OVERWRITEPROMPT, directory, suggestedName, null, d =>
         {
             Unk* item = null;
@@ -294,10 +294,10 @@ public sealed unsafe partial class WindowsPlatform
     // ---- shell (ShellExecuteW) -------------------------------------------------------------------------------------------------
     /// <summary>Opens the URL with its registered handler (default browser for http/https). Errors are reported in
     /// <see cref="LastShellError"/>, not thrown (upstream logs them).</summary>
-    public void OpenUrl(string url) => Shell("open", url, null);
+    internal void OpenUrl(string url) => Shell("open", url, null);
 
     /// <summary>Shows the file or folder selected in a new Explorer window (explorer.exe /select).</summary>
-    public void RevealPath(string path) => Shell("open", "explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
+    internal void RevealPath(string path) => Shell("open", "explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
 
     /// <summary>Last ShellExecuteW failure from OpenUrl/RevealPath (null after a success).</summary>
     internal string? LastShellError { get; private set; }

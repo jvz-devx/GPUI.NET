@@ -22,7 +22,7 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>CF_UNICODETEXT from the clipboard with CRLF read as LF, or null when there is none or the clipboard stays locked by
     /// another process. With GPX_PASTEBOARD_NAME set, reads the process-private clipboard instead.</summary>
-    public string? ReadClipboardText()
+    internal string? ReadClipboardText()
     {
         if (UsesPrivateClipboard) return s_privateItem?.CombinedString()?.Text;
         if (!OpenClipboardRetry()) return null;
@@ -32,13 +32,13 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>Replaces the clipboard with <paramref name="text"/> as CF_UNICODETEXT (CRLF line ends). With GPX_PASTEBOARD_NAME set,
     /// writes the process-private clipboard and never touches the user's.</summary>
-    public void WriteClipboardText(string text) => WriteItem(ClipboardItem.FromString(text));
+    internal void WriteClipboardText(string text) => WriteItem(ClipboardItem.FromString(text));
 
     /// <summary>Typed read: text (with metadata when its hash still matches), image, file paths.</summary>
-    ClipboardItem? IPlatform.ReadFromClipboard() => ReadItem();
+    ClipboardItem? IPlatformBackend.ReadFromClipboard() => ReadItem();
 
     /// <summary>Typed write: an item with no entries empties the clipboard.</summary>
-    void IPlatform.WriteToClipboard(ClipboardItem item) => WriteItem(item);
+    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => WriteItem(item);
 
     internal ClipboardItem? ReadItem()
     {

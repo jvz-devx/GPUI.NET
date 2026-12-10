@@ -16,7 +16,7 @@ static class WorkbenchSelfTest
     static readonly float[] ColumnWidths = [80, 220, 90, 70, 100, 120, 90];
     const float HeaderHeight = 36, RowHeight = 28;
 
-    public static void Run(SelfTestRunner t, App cx, Entity<WorkbenchState> state, WindowHandle<WorkbenchView> handle, IPlatformWindow native)
+    public static void Run(SelfTestRunner t, App cx, Entity<WorkbenchState> state, WindowHandle<WorkbenchView> handle, Window native)
     {
         t.Start(cx, async cx =>
         {
@@ -86,7 +86,7 @@ static class WorkbenchSelfTest
             {
                 native.SimulateKeystrokes("secondary-c");
                 await Settle();
-                var text = t.Platform.ReadClipboardText() ?? "";
+                var text = cx.ReadFromClipboard()?.Text ?? "";
                 var parsed = Tsv.Parse(text);
                 var want = Enumerable.Range(1, 5).Select(i => S().Data.Customer[i]).ToArray();
                 bool ok = parsed.Count == 5 && parsed.Select(r => r.Length > 0 ? r[0] : "").SequenceEqual(want);
@@ -217,10 +217,10 @@ static class WorkbenchSelfTest
             else
             {
                 await Settle(2);
-                var a = ((IPlatformWindow)native).CaptureFrame();
+                var a = native.CaptureFrame();
                 await SelfTestRunner.Delay(250);
                 await Settle(3);
-                var b = ((IPlatformWindow)native).CaptureFrame();
+                var b = native.CaptureFrame();
                 var (changed, sampled) = Diff(a, b, sb, native.ScaleFactor);
                 t.Check("surface:pixels-change", sampled > 0 && changed > sampled / 4,
                     $"{changed}/{sampled} sampled pixels inside the surface changed in 250 ms; presented generation {surf.Source.PresentedGeneration}, produced {surf.Produced}");
@@ -263,7 +263,7 @@ static class WorkbenchSelfTest
             // renderer's texture (wgpu). On Metal the switch falls back to CPU frames and says why.
             {
                 SurfacePanel P() => V().Surface.Read(cx);
-                string rname = ((IPlatformWindow)native).RendererInfo?.Renderer ?? "?";
+                string rname = native.RendererInfo?.Renderer ?? "?";
                 bool expectGpu = rname is "wgpu" or "metal";   // both renderers have GPU targets and the sample has a shader for each
                 var gsw = B("gpu-switch");
                 var gswAt = new Point(gsw.Left + 12, gsw.Top + gsw.Height / 2);
@@ -284,10 +284,10 @@ static class WorkbenchSelfTest
                         $"{rname}: CPU frames continue (+{cpu1 - cpu0} in 300 ms); reason shown: {P().GpuReason}");
                 if (gpu is not null)
                 {
-                    var ga = ((IPlatformWindow)native).CaptureFrame();
+                    var ga = native.CaptureFrame();
                     await SelfTestRunner.Delay(250);
                     await Settle(3);
-                    var gfb = ((IPlatformWindow)native).CaptureFrame();
+                    var gfb = native.CaptureFrame();
                     var (gchanged, gsampled) = Diff(ga, gfb, sb, native.ScaleFactor);
                     t.Check("surface:gpu-pixels-change", gsampled > 0 && gchanged > gsampled / 4,
                         $"{gchanged}/{gsampled} sampled pixels changed in 250 ms; GPU frames rendered {gpu.Frames}, presented generation {surf.Source.NativePresentedGeneration}");
@@ -297,7 +297,7 @@ static class WorkbenchSelfTest
                     await Settle(2);
                     await SelfTestRunner.Delay(80);
                     await Settle(2);
-                    var gc = ((IPlatformWindow)native).CaptureFrame();
+                    var gc = native.CaptureFrame();
                     float sc2 = native.ScaleFactor;
                     var px = gc?.GetPixel((int)(at.X * sc2), (int)(at.Y * sc2)) ?? default;
                     var off = gc?.GetPixel((int)((at.X + 20) * sc2), (int)((at.Y + 20) * sc2)) ?? default;

@@ -60,7 +60,7 @@ static class WindowTests
         public void Dispose() => Disposed = true;
     }
     sealed class NoAtlas : IPlatformAtlas { public AtlasTile? GetOrInsertWith(in AtlasKey key, Func<(IntSize Size, byte[] Pixels)?> build) => null; }
-    sealed class FakeFactory : IRendererFactory
+    sealed class FakeFactory : IRendererFactoryBackend
     {
         public bool Disabled, FailCreate;
         public PlatformSurface Surface; public FakeRenderer? Last;

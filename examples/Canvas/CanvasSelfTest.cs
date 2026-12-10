@@ -9,7 +9,7 @@ namespace CanvasExample;
 /// through real AppKit events.</summary>
 static class CanvasSelfTest
 {
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<CanvasView> handle, IPlatformWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<CanvasView> handle, Window native)
     {
         t.Start(cx, async cx =>
         {
@@ -22,7 +22,7 @@ static class CanvasSelfTest
             await SelfTestRunner.Delay(100);
             await F(2);
             float s = native.ScaleFactor;
-            RgbaImage Cap() => ((IPlatformWindow)native).CaptureFrame() ?? new RgbaImage(1, 1, new byte[4]);
+            RgbaImage Cap() => native.CaptureFrame() ?? new RgbaImage(1, 1, new byte[4]);
             Rgba At(RgbaImage img, Point logical) => img.GetPixel(Math.Clamp((int)(logical.X * s), 0, img.Width - 1), Math.Clamp((int)(logical.Y * s), 0, img.Height - 1));
             static bool Near(Rgba a, Rgba b, float tol = 0.08f) => MathF.Abs(a.R - b.R) <= tol && MathF.Abs(a.G - b.G) <= tol && MathF.Abs(a.B - b.B) <= tol;
             static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):x2}{(int)MathF.Round(c.G * 255):x2}{(int)MathF.Round(c.B * 255):x2}";

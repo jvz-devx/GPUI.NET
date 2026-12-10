@@ -10,6 +10,9 @@ It runs under Native AOT: no reflection, no runtime marshalling. With `Renderers
 **default** window renderer on macOS (`MacWindow` picks a registered, supported "wgpu" factory for `RendererPreference.Auto`).
 `GPX_RENDERER=metal` (or `cg`) still selects the built-in lanes, and if wgpu fails to start under Auto, MacWindow falls back to Metal
 with a stderr line.
+The public types are `WgpuRendererFactory` and `WgpuSurfaceTarget` (the GPU producer target, section 8). `WgpuRenderer` and the
+renderer and surface-host contracts it implements (`IRenderer`, `ISurfaceHost`, `INativeSurfaceHost`, `IPresentGatedRenderer`) are
+internal. Apps read the result through `Window.RendererInfo`.
 
 ## 2. Pin and provenance
 - **wgpu-native v29.0.1.1**: https://github.com/gfx-rs/wgpu-native, tag `v29.0.1.1`, commit `6aed50955d934ac36049ba8d002034841633ae02`.

@@ -268,7 +268,7 @@ static unsafe class SystemTests
 
         W(t, "system/power: Battery Saver → PowerMode LowPower/HighPower like upstream; callbacks run on the UI thread after the notification, only on a change; registration succeeds", () =>
         {
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             var initial = ip.PowerMode;
             Console.WriteLine($"   power mode at start: {initial}");
             Assert.True(initial is PowerMode.LowPower or PowerMode.HighPower, "Windows reports LowPower or HighPower (never Unknown), as upstream");

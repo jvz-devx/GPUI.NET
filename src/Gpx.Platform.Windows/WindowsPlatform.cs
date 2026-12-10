@@ -12,7 +12,7 @@ namespace Gpx.Platform.Windows;
 /// appearance and keyboard layout. Create it on the thread that will run the UI (see <see cref="Gpx.Application"/>); that thread
 /// becomes the UI thread and every member except the dispatcher must be called on it.</summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe partial class WindowsPlatform : IPlatform
+public sealed unsafe partial class WindowsPlatform : IPlatformBackend
 {
     internal const string WindowClassName = "GpxWindow";
     static WindowsPlatform? s_current;
@@ -91,18 +91,18 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     }
     internal bool OleDragDrop { get; }
     /// <summary>The UI-thread dispatcher.</summary>
-    public IPlatformDispatcher Dispatcher => _dispatcher;
+    internal IPlatformDispatcher Dispatcher => _dispatcher;
     internal WindowsDispatcher WinDispatcher => _dispatcher;
     /// <summary>The DirectWrite text system, created on first use.</summary>
-    public IPlatformTextSystem TextSystem => _textSystem.Value;
+    internal IPlatformTextSystem TextSystem => _textSystem.Value;
     /// <summary>Always "windows-win32".</summary>
     public string Name => "windows-win32";
     /// <summary>Called on the UI thread with the action of a clicked menu bar item (WM_COMMAND).</summary>
-    public Action<IAction>? OnMenuAction { get; set; }
+    internal Action<IAction>? OnMenuAction { get; set; }
 
     /// <summary>Calls <paramref name="onFinishLaunching"/>, then runs the Win32 message loop until <see cref="Quit"/>. Blocks. Throws
     /// unless the caller is the UI thread, the one that constructed this platform. On exit runs OnQuit callbacks and disposes the remaining windows.</summary>
-    public void Run(Action onFinishLaunching)
+    internal void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run is only allowed on the UI thread that constructed this WindowsPlatform");
         if (_running || _shutdown) throw new InvalidOperationException("The platform is already running or shut down");
@@ -184,7 +184,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     }
 
     /// <summary>Ends the message loop or shuts down a manually pumped platform. Safe from any thread: off the UI thread it is dispatched there.</summary>
-    public void Quit()
+    internal void Quit()
     {
         if (!_dispatcher.IsMainThread) { _dispatcher.DispatchOnMainThread(Quit); return; }
         if (_shutdown) return;
@@ -196,17 +196,17 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
 
     /// <summary>Shows and foregrounds the first open window. Windows may refuse to move a background process to the foreground, in which case
     /// the taskbar button flashes instead; <paramref name="ignoringOtherApps"/> has no Win32 equivalent. GPX_NO_ACTIVATE=1 disables it.</summary>
-    public void Activate(bool ignoringOtherApps)
+    internal void Activate(bool ignoringOtherApps)
     {
         if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1") return;
         foreach (var w in Windows.Values) { w.Activate(); break; }
     }
 
     /// <summary>Minimizes every window (Windows has no app-wide hide).</summary>
-    public void Hide() { foreach (var w in Windows.Values) User32.ShowWindow(w.Hwnd, User32.SW_MINIMIZE); }
+    internal void Hide() { foreach (var w in Windows.Values) User32.ShowWindow(w.Hwnd, User32.SW_MINIMIZE); }
 
     /// <summary>Creates a top-level window (<see cref="WindowsWindow"/>) with its renderer. UI thread only.</summary>
-    public IPlatformWindow OpenWindow(WindowOptions options)
+    internal IPlatformWindow OpenWindow(WindowOptions options)
     {
         // As upstream gpui_windows: no native anchored popup; callers fall back to an in-window Ui.Anchored overlay.
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
@@ -217,17 +217,17 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
     }
 
     /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
-    public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
+    internal IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
     /// <summary>Registers a callback that runs on the UI thread when the message loop ends.</summary>
-    public void OnQuit(Action callback) => _onQuit.Add(callback);
+    internal void OnQuit(Action callback) => _onQuit.Add(callback);
     /// <summary>Stored for API parity only: Windows has no Dock "reopen" event, so the callback never runs.</summary>
-    public void OnReopen(Action callback) => _onReopen.Add(callback); // Windows has no Dock re-open; kept for API parity
+    internal void OnReopen(Action callback) => _onReopen.Add(callback); // Windows has no Dock re-open; kept for API parity
 
     // ---- menus -----------------------------------------------------------------------------------------------------------
     /// <summary>Builds a Win32 menu bar from <paramref name="menus"/> and attaches it to every window, current and future. Items whose action
-    /// fails <see cref="IPlatform.OnValidateMenuAction"/> are grayed when their menu opens.</summary>
-    public void SetMenus(IReadOnlyList<PlatformMenu> menus)
+    /// fails <see cref="IPlatformBackend.OnValidateMenuAction"/> are grayed when their menu opens.</summary>
+    internal void SetMenus(IReadOnlyList<PlatformMenu> menus)
     {
         _menus = menus;
         _menuItems.Clear();
@@ -268,7 +268,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
 
     // ---- cursor --------------------------------------------------------------------------------------------------------------
     /// <summary>Sets the mouse cursor shape; the window re-applies it on every WM_SETCURSOR over its client area.</summary>
-    public void SetCursorStyle(CursorStyle style)
+    internal void SetCursorStyle(CursorStyle style)
     {
         _cursor = style;
         User32.SetCursor(CursorHandle(style));

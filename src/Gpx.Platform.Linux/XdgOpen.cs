@@ -7,7 +7,7 @@ using System.Diagnostics;
 
 namespace Gpx.Platform.Linux;
 
-/// <summary>xdg-open invocation for IPlatform.OpenWithSystem (portable: no Linux-only calls, so tests run on every OS).</summary>
+/// <summary>xdg-open invocation for IPlatformBackend.OpenWithSystem (portable: no Linux-only calls, so tests run on every OS).</summary>
 internal static class XdgOpen
 {
     /// <summary>The program upstream runs.</summary>

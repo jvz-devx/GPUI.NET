@@ -1,4 +1,4 @@
-// IPlatform.DecodeImage on Windows: Windows Imaging Component (PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR, plus installed codecs such
+// IPlatformBackend.DecodeImage on Windows: Windows Imaging Component (PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR, plus installed codecs such
 // as WebP/HEIF). GPUI decodes with the image crate on every platform; Windows' native codec stack is used here instead, the way the Mac
 // backend uses ImageIO. Frames are converted to straight-alpha RGBA (GUID_WICPixelFormat32bppRGBA). GIF frames are composited onto
 // the logical screen (frame offset from /imgdesc, disposal and delay from the graphic control extension) so every returned frame is a

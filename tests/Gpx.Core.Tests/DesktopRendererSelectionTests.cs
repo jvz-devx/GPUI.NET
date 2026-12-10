@@ -150,7 +150,7 @@ static class DesktopRendererSelectionTests
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
 
-    static Func<IRendererFactory, IRenderer> CreateFor(SurfaceKind surface) =>
+    static Func<IRendererFactoryBackend, IRenderer> CreateFor(SurfaceKind surface) =>
         selected => selected.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(8, 8), 1);
 
     static IRenderer? Select(SurfaceKind surface, string? environmentOverride, RendererPreference preference, StubFactory? factory,

@@ -28,7 +28,7 @@ internal readonly record struct DesktopRendererRequest(string Choice)
     };
 
     public Selection Select(SurfaceKind surface, string? metalFallbackReason,
-        IRendererFactory? preferredFactory = null, Func<string, IRendererFactory?>? find = null,
+        IRendererFactoryBackend? preferredFactory = null, Func<string, IRendererFactoryBackend?>? find = null,
         bool autoUsesBuiltIn = false, Func<string?>? preflight = null)
     {
         if (Choice == Direct3D11)
@@ -39,14 +39,14 @@ internal readonly record struct DesktopRendererRequest(string Choice)
 
         var factory = find is not null ? find(FactoryName)
             : UsesWgpu || string.Equals(preferredFactory?.Name, FactoryName, StringComparison.OrdinalIgnoreCase) ? preferredFactory
-            : Renderers.Find(FactoryName);
+            : Renderers.FindBackend(FactoryName);
         factory = ResolveFactory(factory, surface, out var reason);
         if (factory is not null && UsesWgpu && preflight?.Invoke() is { } problem)
             return new(this, null, problem);
         return new(this, factory, reason);
     }
 
-    IRendererFactory? ResolveFactory(IRendererFactory? factory, SurfaceKind surface, out string? reason)
+    IRendererFactoryBackend? ResolveFactory(IRendererFactoryBackend? factory, SurfaceKind surface, out string? reason)
     {
         try
         {
@@ -62,7 +62,7 @@ internal readonly record struct DesktopRendererRequest(string Choice)
         return null;
     }
 
-    IRenderer? TryCreate(IRendererFactory factory, Func<IRendererFactory, IRenderer> create,
+    IRenderer? TryCreate(IRendererFactoryBackend factory, Func<IRendererFactoryBackend, IRenderer> create,
         out string? reason, out Exception? failure)
     {
         reason = null;
@@ -82,16 +82,16 @@ internal readonly record struct DesktopRendererRequest(string Choice)
             Console.Error.WriteLine($"[gpx] renderer '{Choice}' requested; {reason}; falling back to '{actualRenderer}'.");
     }
 
-    internal readonly record struct Selection(DesktopRendererRequest Request, IRendererFactory? Factory, string? Reason)
+    internal readonly record struct Selection(DesktopRendererRequest Request, IRendererFactoryBackend? Factory, string? Reason)
     {
-        public IRenderer? TryCreate(Func<IRendererFactory, IRenderer> create, out string? reason, out Exception? failure)
+        public IRenderer? TryCreate(Func<IRendererFactoryBackend, IRenderer> create, out string? reason, out Exception? failure)
         {
             reason = Reason;
             failure = null;
             return Factory is { } factory ? Request.TryCreate(factory, create, out reason, out failure) : null;
         }
 
-        public IRenderer Create(Func<IRendererFactory, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason)
+        public IRenderer Create(Func<IRendererFactoryBackend, IRenderer> create, Func<string?, IRenderer> createFallback, out string? reason)
         {
             if (TryCreate(create, out reason, out _) is { } renderer) return renderer;
             var fallback = createFallback(reason);

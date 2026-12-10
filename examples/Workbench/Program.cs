@@ -16,9 +16,9 @@ public static class Program
 
         Application.New(platform).Run(cx =>
         {
-            IPlatformWindow? native = null;
+            Window? native = null;
             var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
-            native = platform.Windows[^1];
+            native = handle.Window;
 
             if (selfTest is not null) WorkbenchSelfTest.Run(selfTest, cx, state, handle, native);
             else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);

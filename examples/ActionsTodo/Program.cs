@@ -34,12 +34,12 @@ public static class Program
             var main = cx.OpenWindow(
                 new WindowOptions { Title = "Todos", Bounds = new Bounds(160, 140, 460, 520), BackgroundColor = Palette.Background },
                 (window, cx) => cx.New<TodoListView>(c => new TodoListView(store, window, c)));
-            var mainNative = platform.Windows[^1];
+            var mainNative = main.Window;
             // Closing the main window quits the app.
             main.Window.OnShouldClose((_, app) => { app.Defer(a => a.Quit()); return true; });
 
             var summary = SummaryView.Open(store, cx);
-            var summaryNative = platform.Windows[^1];
+            var summaryNative = summary.Window;
 
             if (selfTest is not null) TodoSelfTest.Run(selfTest, cx, store, main, mainNative, summary, summaryNative);
             else if (!SelfTestRunner.NoActivate) { main.Window.Activate(); cx.Activate(true); }

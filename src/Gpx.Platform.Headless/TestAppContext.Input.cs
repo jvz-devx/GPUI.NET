@@ -223,7 +223,7 @@ public sealed partial class TestAppContext
         return handled;
     }
 
-    /// <summary>Simulates choosing a menu item bound to action (goes through IPlatform.OnMenuAction like a real menu). <code>cx.SimulateMenuAction(new Save());</code></summary>
+    /// <summary>Simulates choosing a menu item bound to action (goes through IPlatformBackend.OnMenuAction like a real menu). <code>cx.SimulateMenuAction(new Save());</code></summary>
     public void SimulateMenuAction(IAction action)
     {
         ThrowIfDisposed();

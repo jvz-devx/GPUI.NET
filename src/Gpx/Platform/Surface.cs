@@ -8,7 +8,7 @@ namespace Gpx;
 /// <see cref="SurfaceSprite"/>s; platform windows expose it via <see cref="IPlatformWindow.SurfaceHost"/>.
 /// All calls happen on the main thread, before the Draw call of the frame that uses them.
 /// </summary>
-public interface ISurfaceHost
+internal interface ISurfaceHost
 {
     /// <summary>Copies a CPU frame (straight-alpha RGBA8, rows top to bottom, stride = Width*4) for id. The renderer keeps
     /// the most recent upload per id and samples it for SurfaceSprites with that id. size can change between uploads
@@ -25,7 +25,7 @@ public interface ISurfaceHost
 /// Generations are shared with <see cref="ISurfaceHost.UploadSurface"/>: per id they increase strictly across uploads and presents,
 /// and the newest one wins.
 /// </summary>
-public interface INativeSurfaceHost
+internal interface INativeSurfaceHost
 {
     /// <summary>Main thread. Creates a target of size (device px) for id. A later call for the same id replaces the earlier target,
     /// which then reports IsValid = false. DestroySurface(id) invalidates it too. Returns null when the renderer cannot create one

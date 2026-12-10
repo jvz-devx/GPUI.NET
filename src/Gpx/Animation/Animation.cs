@@ -224,7 +224,7 @@ public sealed class AnimationElement<E> : Element<AnyElement, bool> where E : II
         if (state.WakeDue is { } due && now < due && due <= instant) return;
         int token = ++state.WakeToken;
         state.WakeDue = instant;
-        var dispatcher = cx.Platform.Dispatcher;
+        var dispatcher = cx.Backend.Dispatcher;
         var view = window.CurrentView; // re-render this view (also when it is cached)
         void Fire()
         {

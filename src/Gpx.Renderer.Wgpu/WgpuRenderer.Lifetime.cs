@@ -1,6 +1,6 @@
 namespace Gpx.Renderer.Wgpu;
 
-public sealed unsafe partial class WgpuRenderer
+internal sealed unsafe partial class WgpuRenderer
 {
     readonly object _operationGate = new();
     volatile bool _disposed;

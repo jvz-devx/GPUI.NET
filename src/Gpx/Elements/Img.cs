@@ -575,14 +575,14 @@ internal sealed class SvgSourceCache(Dictionary<string, byte[]?> sources)
 internal sealed class SvgTileBuild
 {
     readonly Func<(IntSize Size, byte[] Pixels)?> _build;
-    IPlatform? _platform;
+    IPlatformBackend? _platform;
     byte[]? _svg;
     IntSize _size;
     TransformationMatrix? _unitToOutput;
 
     internal SvgTileBuild() => _build = Rasterize;
 
-    internal AtlasTile? Tile(IPlatformAtlas atlas, ulong id, IPlatform platform, byte[] svg, IntSize size, TransformationMatrix? unitToOutput)
+    internal AtlasTile? Tile(IPlatformAtlas atlas, ulong id, IPlatformBackend platform, byte[] svg, IntSize size, TransformationMatrix? unitToOutput)
     {
         (_platform, _svg, _size, _unitToOutput) = (platform, svg, size, unitToOutput);
         try { return atlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, default) { ImageId = id }, _build); }
@@ -794,14 +794,14 @@ public sealed partial class Window
 
     /// <summary>
     /// Paints an SVG as an alpha mask tinted with color (GPUI: paint_svg), rasterized by the platform at the device size of bounds.
-    /// key identifies the SVG data. Nothing is drawn when the platform cannot rasterize SVG (IPlatform.RasterizeSvg returns null).
+    /// key identifies the SVG data. Nothing is drawn when the platform cannot rasterize SVG (IPlatformBackend.RasterizeSvg returns null).
     /// </summary>
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color) { _core.CheckThread("Window.PaintSvg"); PaintSvg(bounds, key, svg, color, null); }
 
     /// <summary>
     /// Paints an SVG like PaintSvg(bounds, key, svg, color), drawn through transformation (GPUI: paint_svg with a TransformationMatrix).
     /// Gpx rasterizes the transformed SVG into an axis-aligned tile that covers the transformed bounds
-    /// (IPlatform.RasterizeSvg with a matrix), so the renderers draw an ordinary MonochromeSprite.
+    /// (IPlatformBackend.RasterizeSvg with a matrix), so the renderers draw an ordinary MonochromeSprite.
     /// </summary>
     public void PaintSvg(Bounds bounds, string key, byte[] svg, Rgba color, Transformation? transformation)
     {

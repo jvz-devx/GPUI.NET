@@ -1,4 +1,4 @@
-// GIF decoder for IPlatform.DecodeImage on Linux. Written from the GIF89a specification: logical screen,
+// GIF decoder for IPlatformBackend.DecodeImage on Linux. Written from the GIF89a specification: logical screen,
 // global/local colour tables, graphic control extension (disposal, transparency, delay), variable-width LZW with clear/end codes,
 // interlaced rows, and frame composition onto a canvas the size of the logical screen. Like upstream (gpui img.rs decode_gif_image
 // via the image crate's GifDecoder::into_frames) every frame is the fully composited canvas with its own delay; the canvas starts

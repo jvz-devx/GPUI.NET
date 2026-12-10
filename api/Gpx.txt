@@ -400,6 +400,7 @@ Gpx.App
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.Window> Windows { get; }
   property public System.TimeSpan Now { get; }
+  property public bool IsMainThread { get; }
   property public bool ReduceMotion { get; set; }
   property public bool ShouldAutoHideScrollbars { get; }
   property public int EntityCount { get; }
@@ -1294,13 +1295,6 @@ Gpx.FontWeight
   method public static bool op_Inequality(Gpx.FontWeight left, Gpx.FontWeight right)
   method public void Deconstruct(out float Value)
   property public float Value { get; init; }
-Gpx.FrameIntervalPolicy
-  decl public static class
-  field public static readonly System.TimeSpan DefaultInactive
-  field public static readonly System.TimeSpan DefaultLowPower
-  field public static readonly System.TimeSpan DefaultThermal
-  method public static System.TimeSpan? MinimumFrameInterval(Gpx.WindowOptions options, bool shouldThrottle, bool inactiveWithoutHighRateInput, Gpx.ThermalState thermalState, Gpx.PowerMode powerMode)
-  method public static System.TimeSpan? MinimumFrameInterval(bool shouldThrottle, bool inactiveWithoutHighRateInput, System.TimeSpan? inactive, System.TimeSpan? lowPower, System.TimeSpan? thermal, Gpx.ThermalState thermalState, Gpx.PowerMode powerMode)
 Gpx.FrameReport
   decl public sealed class
   ctor [Obsolete] public FrameReport()
@@ -1515,11 +1509,6 @@ Gpx.IAssetSource
   decl public interface
   method public abstract System.Collections.Generic.IReadOnlyList<string> List(string path)
   method public abstract byte[] Load(string path)
-Gpx.IDeterministicScheduler
-  decl public interface
-  method public abstract void DispatchBackground(System.Action work)
-  property public abstract bool InBackground { get; }
-  property public abstract bool RunsBackgroundDeterministically { get; }
 Gpx.IElement
   decl public interface : Gpx.IIntoElement
   property public abstract Gpx.ElementId? ElementId { get; }
@@ -1560,9 +1549,6 @@ Gpx.IInteractiveElement
 Gpx.IIntoElement
   decl public interface
   method public abstract Gpx.AnyElement IntoElement()
-Gpx.INativeSurfaceHost
-  decl public interface
-  method public abstract Gpx.INativeSurfaceTarget CreateNativeTarget(Gpx.SurfaceId id, Gpx.IntSize size)
 Gpx.INativeSurfaceTarget
   decl public interface : System.IDisposable
   method public abstract bool Present(ulong generation)
@@ -1575,83 +1561,11 @@ Gpx.IParentElement
   method public abstract void AddChild(Gpx.AnyElement child)
 Gpx.IPlatform
   decl public interface
-  method public abstract Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
-  method public abstract string ReadClipboardText()
-  method public abstract void Activate(bool ignoringOtherApps)
-  method public abstract void Hide()
-  method public abstract void OnQuit(System.Action callback)
-  method public abstract void OnReopen(System.Action callback)
-  method public abstract void Quit()
-  method public abstract void Run(System.Action onFinishLaunching)
-  method public abstract void SetCursorStyle(Gpx.CursorStyle style)
-  method public abstract void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
-  method public abstract void WriteClipboardText(string text)
-  method public virtual Gpx.ClipboardItem ReadFromClipboard()
-  method public virtual Gpx.ClipboardItem ReadFromFindPasteboard()
-  method public virtual Gpx.ClipboardItem ReadFromPrimary()
-  method public virtual Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
-  method public virtual Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
-  method public virtual Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
-  method public virtual System.Threading.Tasks.Task<Gpx.ClipboardItem> ReadFromClipboardAsync()
-  method public virtual System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
-  method public virtual System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
-  method public virtual string ReadPrimaryText()
-  method public virtual void OnAppearanceChange(System.Action callback)
-  method public virtual void OnDisplaysChange(System.Action callback)
-  method public virtual void OnKeyboardLayoutChange(System.Action callback)
-  method public virtual void OnPowerModeChange(System.Action callback)
-  method public virtual void OnThermalStateChange(System.Action callback)
-  method public virtual void OpenUrl(string url)
-  method public virtual void OpenWithSystem(string path)
-  method public virtual void RevealPath(string path)
-  method public virtual void SetDockMenu(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenuItem> items)
-  method public virtual void WritePrimaryText(string text)
-  method public virtual void WriteToClipboard(Gpx.ClipboardItem item)
-  method public virtual void WriteToFindPasteboard(Gpx.ClipboardItem item)
-  method public virtual void WriteToPrimary(Gpx.ClipboardItem item)
-  property public abstract Gpx.IPlatformDispatcher Dispatcher { get; }
-  property public abstract Gpx.IPlatformTextSystem TextSystem { get; }
-  property public abstract System.Action<Gpx.IAction> OnMenuAction { get; set; }
   property public abstract string Name { get; }
-  property public virtual Gpx.KeyboardLayout KeyboardLayout { get; }
-  property public virtual Gpx.PowerMode PowerMode { get; }
-  property public virtual Gpx.ThermalState ThermalState { get; }
-  property public virtual Gpx.WindowAppearance Appearance { get; }
-  property public virtual System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
-  property public virtual System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
-  property public virtual bool RequiresRecordingConsent { get; }
-  property public virtual bool ShouldAutoHideScrollbars { get; }
-  property public virtual bool ThrottlesFramesByDefault { get; }
-  property public virtual bool UsesDesktopQuitPolicy { get; }
-Gpx.IPlatformAccessibility
-  decl public interface
-  event public abstract System.Action<Gpx.AccessibilityTree> TreeChanged
-  method public abstract bool Perform(string nodeId, Gpx.AccessibilityAction action)
-  property public abstract Gpx.AccessibilityTree Tree { get; }
-  property public abstract bool Active { get; set; }
 Gpx.IPlatformAtlas
   decl [Experimental] public interface
   method public abstract Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
   property public virtual int MaxTileSize { get; }
-Gpx.IPlatformDispatcher
-  decl public interface
-  method public abstract void DispatchAfter(System.TimeSpan delay, System.Action action)
-  method public abstract void DispatchOnMainThread(System.Action action)
-  property public abstract bool IsMainThread { get; }
-  property public virtual System.TimeSpan Now { get; }
-Gpx.IPlatformInputHandler
-  decl public interface
-  method public abstract Gpx.Bounds? BoundsForRange(Gpx.Utf16Range range)
-  method public abstract Gpx.Utf16Range? MarkedTextRange()
-  method public abstract Gpx.Utf16Selection? SelectedTextRange(bool ignoreDisabledInput)
-  method public abstract int? CharacterIndexForPoint(Gpx.Point point)
-  method public abstract string TextForRange(Gpx.Utf16Range range, out Gpx.Utf16Range adjustedRange)
-  method public abstract void ReplaceAndMarkTextInRange(Gpx.Utf16Range? range, string newText, Gpx.Utf16Range? newSelectedRange)
-  method public abstract void ReplaceTextInRange(Gpx.Utf16Range? replacementRange, string text)
-  method public abstract void UnmarkText()
-  method public virtual void CommitComposition(Gpx.Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
-  property public abstract bool AcceptsTextInput { get; }
-  property public virtual bool IsSecure { get; }
 Gpx.IPlatformTextSystem
   decl [Experimental] public interface
   method public abstract Gpx.FontId ResolveFont(Gpx.Font font)
@@ -1663,119 +1577,20 @@ Gpx.IPlatformTextSystem
   method public abstract byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public abstract float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
   method public abstract void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
-Gpx.IPlatformWindow
-  decl public interface : System.IDisposable
-  method public abstract Gpx.RgbaImage CaptureFrame()
-  method public abstract void Activate()
-  method public abstract void Close()
-  method public abstract void Draw(Gpx.Scene scene)
-  method public abstract void Minimize()
-  method public abstract void RequestFrame()
-  method public abstract void Resize(Gpx.Size contentSize)
-  method public abstract void SetInputHandler(Gpx.IPlatformInputHandler handler)
-  method public abstract void SetTitle(string title)
-  method public abstract void Zoom()
-  method public virtual System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
-  method public virtual byte[] NativeWindowState()
-  method public virtual void MergeAllWindows()
-  method public virtual void MoveTabToNewWindow()
-  method public virtual void PlaySystemBell()
-  method public virtual void RequestAnimationFrame()
-  method public virtual void RequestAttention()
-  method public virtual void RequestDecorations(Gpx.WindowDecorations decorations)
-  method public virtual void RestoreNativeWindowState(System.ReadOnlySpan<byte> state)
-  method public virtual void SetBackgroundAppearance(Gpx.WindowBackgroundAppearance appearance)
-  method public virtual void SetDocumentPath(string path)
-  method public virtual void SetEdited(bool edited)
-  method public virtual void SetNativeTitlebarVisible(bool visible)
-  method public virtual void SetScreenPosition(Gpx.Point origin)
-  method public virtual void SetTabbingIdentifier(string identifier)
-  method public virtual void SetTrafficLightPosition(Gpx.Point position)
-  method public virtual void ShowCharacterPalette()
-  method public virtual void StartWindowMove()
-  method public virtual void TitlebarDoubleClick(bool resizable, bool minimizable)
-  method public virtual void ToggleFullscreen()
-  method public virtual void ToggleSimpleFullscreen()
-  method public virtual void ToggleWindowTabOverview()
-  property public abstract Gpx.IPlatformAtlas SpriteAtlas { get; }
-  property public abstract Gpx.Modifiers Modifiers { get; }
-  property public abstract Gpx.Point MousePosition { get; }
-  property public abstract Gpx.Size ContentSize { get; }
-  property public abstract System.Action OnClose { get; set; }
-  property public abstract System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
-  property public abstract System.Action<Gpx.Size, float> OnResize { get; set; }
-  property public abstract System.Action<bool> OnActiveStatusChange { get; set; }
-  property public abstract System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
-  property public abstract System.Func<bool> OnShouldClose { get; set; }
-  property public abstract bool IsActive { get; }
-  property public abstract float ScaleFactor { get; }
-  property public abstract string RendererName { get; }
-  property public virtual Gpx.Bounds RestoreBounds { get; }
-  property public virtual Gpx.Bounds ScreenBounds { get; }
-  property public virtual Gpx.Decorations Decorations { get; }
-  property public virtual Gpx.IPlatformAccessibility Accessibility { get; set; }
-  property public virtual Gpx.ISurfaceHost SurfaceHost { get; }
-  property public virtual Gpx.PlatformSurface Surface { get; }
-  property public virtual Gpx.RendererInfo RendererInfo { get; }
-  property public virtual Gpx.WindowAppearance Appearance { get; }
-  property public virtual Gpx.WindowControls WindowControls { get; }
-  property public virtual Gpx.WindowVisibility Visibility { get; }
-  property public virtual System.Action OnMoved { get; set; }
-  property public virtual System.Action<Gpx.SystemWindowTabAction> OnSystemWindowTabAction { get; set; }
-  property public virtual System.Action<Gpx.WindowVisibility> OnVisibilityChange { get; set; }
-  property public virtual System.Collections.Generic.IReadOnlyList<Gpx.IPlatformWindow> TabbedWindows { get; }
-  property public virtual bool IsEdited { get; }
-  property public virtual bool IsFullscreen { get; }
-  property public virtual bool IsMaximized { get; }
-  property public virtual bool IsMinimizable { get; }
-  property public virtual bool IsMinimized { get; }
-  property public virtual bool IsResizable { get; }
-  property public virtual bool IsSimpleFullscreen { get; }
-  property public virtual bool TabBarVisible { get; }
-  property public virtual string DocumentPath { get; }
-  property public virtual string FallbackReason { get; }
-  property public virtual string TabbingIdentifier { get; }
-  property public virtual string Title { get; }
-  property public virtual uint DisplayId { get; }
-Gpx.IPresentGatedRenderer
-  decl public interface
-  event public abstract System.Action<string> FallbackRequested
-  property public abstract System.Func<string> PresentPrecondition { get; set; }
-  property public abstract string PresentBlockedReason { get; }
-Gpx.IPresentationResult
-  decl public interface
-  property public abstract bool LastDrawPresented { get; }
 Gpx.IRender<T>
   decl public interface where T : class
   method public abstract Gpx.IIntoElement Render(Gpx.Window window, Gpx.Context<T> cx)
 Gpx.IRenderOnce
   decl public interface : Gpx.IIntoElement
   method public abstract Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-Gpx.IRenderer
-  decl public interface : System.IDisposable
-  method public abstract Gpx.RgbaImage Capture()
-  method public abstract void Draw(Gpx.Scene scene)
-  method public abstract void Resize(Gpx.IntSize devicePixels, float scaleFactor)
-  property public abstract Gpx.IPlatformAtlas Atlas { get; }
-  property public abstract Gpx.RendererInfo Info { get; }
 Gpx.IRendererFactory
   decl public interface
-  method public abstract Gpx.IRenderer CreateForSurface(Gpx.PlatformSurface surface, Gpx.IntSize devicePixels, float scaleFactor)
-  method public abstract Gpx.IRenderer CreateOffscreen(Gpx.IntSize devicePixels, float scaleFactor)
-  method public abstract bool Supports(Gpx.SurfaceKind kind)
   property public abstract string Name { get; }
 Gpx.IStatefulInteractiveElement
   decl public interface : Gpx.IInteractiveElement
 Gpx.IStyled
   decl public interface
   property public abstract Gpx.StyleRefinement Style { get; }
-Gpx.ISurfaceHost
-  decl public interface
-  method public abstract void DestroySurface(Gpx.SurfaceId id)
-  method public abstract void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
-Gpx.ISurfaceTransparency
-  decl public interface
-  method public abstract void RequestTransparency(bool transparent)
 Gpx.IWindowInspector
   decl public interface
   method public abstract void OnFrame(Gpx.Window window, Gpx.FrameReport report)
@@ -2813,20 +2628,6 @@ Gpx.PlatformMenuItem
   property public string KeyEquivalent { get; init; }
   property public string OsAction { get; init; }
   property public string Title { get; init; }
-Gpx.PlatformSurface
-  decl public readonly struct : System.IEquatable<Gpx.PlatformSurface>
-  ctor public PlatformSurface(Gpx.SurfaceKind Kind, nint Handle0, nint Handle1)
-  field public static readonly Gpx.PlatformSurface None
-  method public bool Equals(Gpx.PlatformSurface other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.PlatformSurface left, Gpx.PlatformSurface right)
-  method public static bool op_Inequality(Gpx.PlatformSurface left, Gpx.PlatformSurface right)
-  method public void Deconstruct(out Gpx.SurfaceKind Kind, out nint Handle0, out nint Handle1)
-  property public Gpx.SurfaceKind Kind { get; init; }
-  property public nint Handle0 { get; init; }
-  property public nint Handle1 { get; init; }
 Gpx.Point
   decl public readonly struct : System.IEquatable<Gpx.Point>
   ctor public Point(float X, float Y)
@@ -3108,18 +2909,6 @@ Gpx.ReplayOptions
   decl public sealed class
   ctor public ReplayOptions()
   property public char? SecureTextPlaceholder { get; init; }
-Gpx.RequestFrameOptions
-  decl public readonly struct : System.IEquatable<Gpx.RequestFrameOptions>
-  ctor public RequestFrameOptions(bool RequireMouseMoveUpdate, bool ForceRender)
-  method public bool Equals(Gpx.RequestFrameOptions other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.RequestFrameOptions left, Gpx.RequestFrameOptions right)
-  method public static bool op_Inequality(Gpx.RequestFrameOptions left, Gpx.RequestFrameOptions right)
-  method public void Deconstruct(out bool RequireMouseMoveUpdate, out bool ForceRender)
-  property public bool ForceRender { get; init; }
-  property public bool RequireMouseMoveUpdate { get; init; }
 Gpx.RetainAllImageCache
   decl public sealed class
   ctor public RetainAllImageCache()
@@ -3308,14 +3097,6 @@ Gpx.Size
   method public void Deconstruct(out float Width, out float Height)
   property public float Height { get; init; }
   property public float Width { get; init; }
-Gpx.SpawnScope
-  decl public sealed class : System.Threading.SynchronizationContext
-  method public override System.Threading.SynchronizationContext CreateCopy()
-  method public override void Post(System.Threading.SendOrPostCallback d, object state)
-  method public override void Send(System.Threading.SendOrPostCallback d, object state)
-  method public void Cancel()
-  property public System.Threading.CancellationToken Token { get; }
-  property public bool IsCancelled { get; }
 Gpx.SpringAnimation
   decl public sealed class : System.IEquatable<Gpx.SpringAnimation>
   ctor public SpringAnimation(Gpx.SpringConfig Config)
@@ -4990,13 +4771,6 @@ Gpx.SurfaceInputExtensions
   decl public static class
   method [Obsolete] public static T OnSurfacePointer<T>(this T e, System.Func<Gpx.SurfacePointerEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where T : Gpx.IInteractiveElement
   method public static T OnSurfacePointer<T>(this T e, System.Action<Gpx.SurfacePointerEvent, Gpx.Window, Gpx.App> listener) where T : Gpx.IInteractiveElement
-Gpx.SurfaceKind
-  decl public enum : int
-  value MetalLayer = 1
-  value None = 0
-  value WaylandSurface = 3
-  value Win32Hwnd = 2
-  value XlibWindow = 4
 Gpx.SurfacePointerEvent
   decl public sealed class : System.IEquatable<Gpx.SurfacePointerEvent>
   ctor public SurfacePointerEvent(Gpx.SurfacePointerKind Kind, Gpx.Point Position, Gpx.Point WindowPosition, float ScaleFactor, Gpx.Size SurfaceSize, Gpx.MouseButton? Button, int ClickCount, Gpx.Modifiers Modifiers, Gpx.Point ScrollDelta, bool PreciseScroll, bool Inside)
@@ -5514,6 +5288,7 @@ Gpx.Window
   method public Gpx.LayoutId RequestMeasuredLayout(Gpx.Style style, Gpx.App cx, Gpx.MeasureFunc measure)
   method public Gpx.LayoutId RequestMeasuredLayout(Gpx.Style style, Gpx.App cx, Gpx.MeasureFunc measure, object reuseKey)
   method public Gpx.Point PixelSnap(Gpx.Point p)
+  method public Gpx.RgbaImage CaptureFrame()
   method public Gpx.Subscription ObserveActivation(System.Action<Gpx.Window, Gpx.App> f)
   method public Gpx.Subscription ObserveAppearance(System.Action<Gpx.Window, Gpx.App> f)
   method public Gpx.Subscription ObserveBounds(System.Action<Gpx.Window, Gpx.App> f)
@@ -5626,13 +5401,13 @@ Gpx.Window
   property public Gpx.CursorStyle CurrentCursorStyle { get; }
   property public Gpx.EntityId? CurrentView { get; }
   property public Gpx.FocusHandle FocusedHandle { get; }
-  property public Gpx.IPlatformInputHandler CurrentInputHandler { get; }
   property public Gpx.IWindowInspector Inspector { get; set; }
   property public Gpx.InputRecorder Recorder { get; }
   property public Gpx.Modifiers Modifiers { get; }
   property public Gpx.PlatformDisplay Display { get; }
   property public Gpx.Point ElementOffset { get; }
   property public Gpx.Point MousePosition { get; }
+  property public Gpx.RendererInfo RendererInfo { get; }
   property public Gpx.Scene Scene { get; }
   property public Gpx.Size ViewportSize { get; }
   property public Gpx.TextSystem TextSystem { get; }

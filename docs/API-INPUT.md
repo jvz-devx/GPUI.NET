@@ -209,4 +209,4 @@ in a sibling list), use `.AriaActiveDescendantFor(queryFocusHandle, isHighlighte
 painted wins and it overrides the ancestor rule. Typing still goes to the focused field. Elements with a role but no id produce no node;
 each such case is listed once in `Window.AccessibilityWarnings` and printed once as `[gpx] a11y: ...` on stderr (only while
 collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed the tree. TextInput and the Gpx.Kit
-controls carry their roles, labels and toggle state. The window hands an `IPlatformAccessibility` adapter to `IPlatformWindow.Accessibility`; the macOS adapter exports the tree through NSAccessibility.
+controls carry their roles, labels and toggle state. The window hands an internal `IPlatformAccessibility` adapter to its platform window; the macOS adapter exports the tree through NSAccessibility.

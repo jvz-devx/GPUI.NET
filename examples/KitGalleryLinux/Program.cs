@@ -8,11 +8,10 @@ namespace KitGalleryExample;
 [SupportedOSPlatform("linux")]
 static class Program
 {
-    static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryLinux", () => new LinuxPlatform(), p =>
+    static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryLinux", () => new LinuxPlatform(), (_, window) =>
     {
-        var window = ((LinuxPlatform)p).LastOpenedPlatformWindow!;
-        var name = window.Surface.Kind == SurfaceKind.WaylandSurface ? "wayland-platforminput" : "x11-platforminput";
-        return new CallbackKitDriver(window, input => LinuxWindowSimulation.DispatchSyntheticInput(window, input),
+        var name = LinuxWindowSimulation.IsWayland(window) ? "wayland-platforminput" : "x11-platforminput";
+        return new CallbackKitDriver(input => LinuxWindowSimulation.DispatchSyntheticInput(window, input),
             text => LinuxWindowSimulation.InsertSyntheticText(window, text), name, false);
     });
 }

@@ -101,17 +101,19 @@ sealed class KitSelfTestRunner
 
     /// <summary>Runs body on the UI thread (continuations resume there). A real-time soft deadline (Timeout) records a failed
     /// "timeout" step and quits; the hard watchdog (Timeout + 20 s) covers a blocked UI thread.</summary>
-    public void Start(App cx, IPlatformDispatcher dispatcher, Func<App, Task> body)
+    public void Start(App cx, Func<App, Task> body)
     {
+        // Called on the UI thread inside Application.Run, whose SynchronizationContext posts to the main thread.
+        var main = SynchronizationContext.Current ?? throw new InvalidOperationException("Start must run on the UI thread");
         var soft = new Thread(() =>
         {
             Thread.Sleep(Timeout);
-            dispatcher.DispatchOnMainThread(() =>
+            main.Post(_ =>
             {
                 if (_finished) return;
                 Check("timeout", false, $"self-test did not finish within {Timeout.TotalSeconds:F0} s");
                 Finish(cx);
-            });
+            }, null);
         }) { IsBackground = true, Name = "kitgallery-selftest-deadline" };
         soft.Start();
         cx.Spawn(async app =>
@@ -133,8 +135,8 @@ sealed class KitSelfTestRunner
         }
     }
 
-    /// <summary>Reads back the last presented frame (IPlatformWindow.CaptureFrame), writes a PNG and evaluates pixel probes (device px).</summary>
-    public void Capture(string name, IPlatformWindow window, params PixelProbe[] probes)
+    /// <summary>Reads back the last presented frame (Window.CaptureFrame), writes a PNG and evaluates pixel probes (device px).</summary>
+    public void Capture(string name, Window window, params PixelProbe[] probes)
     {
         var img = window.CaptureFrame();
         if (img is null) { Check($"capture:{name}", false, "CaptureFrame returned null (renderer without read-back)"); return; }

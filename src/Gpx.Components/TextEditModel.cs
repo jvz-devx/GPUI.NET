@@ -239,7 +239,12 @@ public sealed class TextEditModel
     /// <summary>IME/insert: replaces range (null = marked range, else selection), clears marked text, caret after the text.</summary>
     public bool ReplaceTextInRange(Utf16Range? range, string text) => ReplaceText(range, text, false, false);
 
-    /// <inheritdoc cref="IPlatformInputHandler.CommitComposition"/>
+    /// <summary>Commits IME text as part of the current composition's undo step.</summary>
+    /// <remarks>
+    /// A platform may first commit empty text to remove preedit before dispatching a key binding, then commit the
+    /// unhandled key's text with <paramref name="followsPreeditRemoval"/> set. The two calls are grouped only if the model
+    /// did not change in between.
+    /// </remarks>
     /// <returns>Whether the edit changed the model.</returns>
     public bool CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval = false)
         => ReplaceText(replacementRange, text, true, followsPreeditRemoval);

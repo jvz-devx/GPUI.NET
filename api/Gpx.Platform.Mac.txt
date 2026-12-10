@@ -9,49 +9,9 @@ Gpx.Platform.Mac.MacActivationPolicy
 Gpx.Platform.Mac.MacPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public MacPlatform(Gpx.Platform.Mac.MacPlatformOptions options = default)
-  method public Gpx.ClipboardItem ReadFromClipboard()
-  method public Gpx.ClipboardItem ReadFromFindPasteboard()
-  method public Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
-  method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
-  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
-  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
-  method public System.Threading.Tasks.Task<Gpx.ClipboardItem> ReadFromClipboardAsync()
-  method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
-  method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
-  method public string ReadClipboardText()
-  method public void Activate(bool ignoringOtherApps)
-  method public void Hide()
-  method public void OnAppearanceChange(System.Action callback)
-  method public void OnKeyboardLayoutChange(System.Action callback)
-  method public void OnPowerModeChange(System.Action callback)
-  method public void OnQuit(System.Action callback)
-  method public void OnReopen(System.Action callback)
-  method public void OnThermalStateChange(System.Action callback)
-  method public void OpenUrl(string url)
   method public void PumpEvents()
-  method public void Quit()
-  method public void RevealPath(string path)
-  method public void Run(System.Action onFinishLaunching)
   method public void SetAppearanceOverride(Gpx.WindowAppearance? appearance)
-  method public void SetCursorStyle(Gpx.CursorStyle style)
-  method public void SetDockMenu(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenuItem> items)
-  method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
-  method public void WriteClipboardText(string text)
-  method public void WriteToClipboard(Gpx.ClipboardItem item)
-  method public void WriteToFindPasteboard(Gpx.ClipboardItem item)
-  property public Gpx.IPlatformDispatcher Dispatcher { get; }
-  property public Gpx.IPlatformTextSystem TextSystem { get; }
-  property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
-  property public Gpx.KeyboardLayout KeyboardLayout { get; }
-  property public Gpx.PowerMode PowerMode { get; }
-  property public Gpx.ThermalState ThermalState { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
-  property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.IPlatformWindow> Windows { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
-  property public System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
   property public bool NoActivate { get; }
-  property public bool ShouldAutoHideScrollbars { get; }
   property public static string FindPasteboardName { get; }
   property public static string PasteboardName { get; }
   property public string Name { get; }
@@ -124,22 +84,22 @@ Gpx.Platform.Mac.Testing.MacTestDiagnostics
   method public static Gpx.Platform.Mac.Testing.MacCounterSnapshot Counters()
 Gpx.Platform.Mac.Testing.MacWindowSimulation
   decl public static class
-  method public static bool IsAccessibilityRequested(this Gpx.IPlatformWindow window)
-  method public static bool SimulateFileDrop(this Gpx.IPlatformWindow window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths = default, string pasteboardName = null)
-  method public static bool SimulateMagnify(this Gpx.IPlatformWindow window, Gpx.Point position, float magnification, int nsEventPhase, Gpx.Modifiers modifiers = default)
-  method public static bool SimulatePressure(this Gpx.IPlatformWindow window, Gpx.Point position, float pressure, int stage, Gpx.Modifiers modifiers = default)
-  method public static int AccessibilityPerform(this Gpx.IPlatformWindow window, string label, Gpx.AccessibilityAction action)
-  method public static string AccessibilityDump(this Gpx.IPlatformWindow window)
-  method public static void SimulateClick(this Gpx.IPlatformWindow window, Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int clickCount = 1)
-  method public static void SimulateImeInsert(this Gpx.IPlatformWindow window, string text, Gpx.Utf16Range? replacementRange = null)
-  method public static void SimulateImeSetMarkedText(this Gpx.IPlatformWindow window, string text, Gpx.Utf16Range selectedRange, Gpx.Utf16Range? replacementRange = null)
-  method public static void SimulateImeUnmark(this Gpx.IPlatformWindow window)
-  method public static void SimulateKey(this Gpx.IPlatformWindow window, Gpx.Keystroke k, bool down, bool isRepeat = false)
-  method public static void SimulateKeystrokes(this Gpx.IPlatformWindow window, string keystrokes)
-  method public static void SimulateMouseDown(this Gpx.IPlatformWindow window, Gpx.Point p, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers m = default, int clickCount = 1)
-  method public static void SimulateMouseExit(this Gpx.IPlatformWindow window, Gpx.Point p)
-  method public static void SimulateMouseMove(this Gpx.IPlatformWindow window, Gpx.Point p, Gpx.MouseButton? pressedButton = null, Gpx.Modifiers m = default)
-  method public static void SimulateMouseUp(this Gpx.IPlatformWindow window, Gpx.Point p, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers m = default, int clickCount = 1)
-  method public static void SimulateOcclusionChange(this Gpx.IPlatformWindow window)
-  method public static void SimulateScroll(this Gpx.IPlatformWindow window, Gpx.Point p, Gpx.Point delta, bool precise = true, Gpx.TouchPhase phase = (Gpx.TouchPhase)1, Gpx.Modifiers m = default)
-  method public static void SimulateText(this Gpx.IPlatformWindow window, string text)
+  method public static bool IsAccessibilityRequested(this Gpx.Window window)
+  method public static bool SimulateFileDrop(this Gpx.Window window, Gpx.FileDropPhase phase, Gpx.Point position, System.Collections.Generic.IReadOnlyList<string> paths = default, string pasteboardName = null)
+  method public static bool SimulateMagnify(this Gpx.Window window, Gpx.Point position, float magnification, int nsEventPhase, Gpx.Modifiers modifiers = default)
+  method public static bool SimulatePressure(this Gpx.Window window, Gpx.Point position, float pressure, int stage, Gpx.Modifiers modifiers = default)
+  method public static int AccessibilityPerform(this Gpx.Window window, string label, Gpx.AccessibilityAction action)
+  method public static string AccessibilityDump(this Gpx.Window window)
+  method public static void SimulateClick(this Gpx.Window window, Gpx.Point position, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers modifiers = default, int clickCount = 1)
+  method public static void SimulateImeInsert(this Gpx.Window window, string text, Gpx.Utf16Range? replacementRange = null)
+  method public static void SimulateImeSetMarkedText(this Gpx.Window window, string text, Gpx.Utf16Range selectedRange, Gpx.Utf16Range? replacementRange = null)
+  method public static void SimulateImeUnmark(this Gpx.Window window)
+  method public static void SimulateKey(this Gpx.Window window, Gpx.Keystroke k, bool down, bool isRepeat = false)
+  method public static void SimulateKeystrokes(this Gpx.Window window, string keystrokes)
+  method public static void SimulateMouseDown(this Gpx.Window window, Gpx.Point p, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers m = default, int clickCount = 1)
+  method public static void SimulateMouseExit(this Gpx.Window window, Gpx.Point p)
+  method public static void SimulateMouseMove(this Gpx.Window window, Gpx.Point p, Gpx.MouseButton? pressedButton = null, Gpx.Modifiers m = default)
+  method public static void SimulateMouseUp(this Gpx.Window window, Gpx.Point p, Gpx.MouseButton button = (Gpx.MouseButton)0, Gpx.Modifiers m = default, int clickCount = 1)
+  method public static void SimulateOcclusionChange(this Gpx.Window window)
+  method public static void SimulateScroll(this Gpx.Window window, Gpx.Point p, Gpx.Point delta, bool precise = true, Gpx.TouchPhase phase = (Gpx.TouchPhase)1, Gpx.Modifiers m = default)
+  method public static void SimulateText(this Gpx.Window window, string text)

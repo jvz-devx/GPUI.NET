@@ -65,11 +65,11 @@ public sealed class MacRealWindowDriver : UiDriver
                 "activated and never takes keyboard focus from the user). Gpx.Testing does not post global input or capture the screen.");
     }
 
-    /// <summary>Drives an already open window (window is the Gpx window, native its platform window from
-    /// <see cref="MacPlatform.Windows"/>, app its app). Throws <see cref="ArgumentException"/> when native was not opened by a MacPlatform.</summary>
-    public MacRealWindowDriver(MacPlatform platform, App app, Window window, IPlatformWindow native) : this(platform, app, window, native, false) { }
+    /// <summary>Drives an already open window (window is the Gpx window, app its app). Throws <see cref="ArgumentException"/> when
+    /// the window was not opened by a MacPlatform.</summary>
+    public MacRealWindowDriver(MacPlatform platform, App app, Window window) : this(platform, app, window, window?.PlatformWindow, false) { }
 
-    MacRealWindowDriver(MacPlatform platform, App app, Window window, IPlatformWindow native, bool owns)
+    MacRealWindowDriver(MacPlatform platform, App app, Window window, IPlatformWindow? native, bool owns)
     {
         RequireBackground();
         _platform = platform ?? throw new ArgumentNullException(nameof(platform));
@@ -102,7 +102,7 @@ public sealed class MacRealWindowDriver : UiDriver
     /// <summary>The platform.</summary>
     public MacPlatform Platform => _platform;
     /// <summary>The native window.</summary>
-    public IPlatformWindow NativeWindow => _native;
+    internal IPlatformWindow NativeWindow => _native;
     /// <inheritdoc/>
     public override UiTestMode Mode => UiTestMode.RealWindow;
     /// <inheritdoc/>

@@ -56,7 +56,7 @@ static unsafe partial class ChildProcess
     static int ClipboardRoundTrips()
     {
         var p = new WindowsPlatform();
-        IPlatform ip = p;
+        IPlatformBackend ip = p;
         if (WindowsPlatform.UsesPrivateClipboard) { Console.WriteLine("child: FAIL private clipboard still on"); return 20; }
         int failures = 0;
         void Check(string what, bool ok, string detail = "")

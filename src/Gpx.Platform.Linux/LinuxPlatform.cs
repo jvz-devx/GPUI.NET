@@ -10,7 +10,7 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>Native Wayland and X11 implementation of <see cref="IPlatform"/>. Create it on the thread that will run the UI.</summary>
 [SupportedOSPlatform("linux")]
-public sealed partial class LinuxPlatform : IPlatform, IDisposable
+public sealed partial class LinuxPlatform : IPlatformBackend, IDisposable
 {
     readonly ILinuxBackend _backend;
     readonly X11Backend? _x11;
@@ -77,7 +77,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Displays with X11/RandR details, primary first. Empty on Wayland; use <see cref="Displays"/> for either backend.</summary>
     internal IReadOnlyList<X11DisplayInfo> DisplayInfos => _x11?.DisplayInfos ?? [];
     /// <summary>Connected displays reported by X11 or the Wayland compositor, primary first.</summary>
-    public IReadOnlyList<PlatformDisplay> Displays => _backend.Displays;
+    internal IReadOnlyList<PlatformDisplay> Displays => _backend.Displays;
     /// <summary>Whether the X11 server honors detectable auto-repeat. Always false on Wayland.</summary>
     internal bool DetectableAutoRepeat => _x11?.DetectableAutoRepeat ?? false;
     /// <summary>Device pixels per logical pixel at connection time.</summary>
@@ -89,17 +89,17 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Identifier of the active backend, linux-wayland or linux-x11.</summary>
     public string Name => _backend.Name;
     /// <summary>Dispatcher of the UI thread that created this platform; background work wakes the run loop through an eventfd.</summary>
-    public IPlatformDispatcher Dispatcher => _dispatcher;
+    internal IPlatformDispatcher Dispatcher => _dispatcher;
     /// <summary>fontconfig + FreeType + HarfBuzz text system (<see cref="LinuxTextSystem"/>), created on first use.</summary>
-    public IPlatformTextSystem TextSystem => _textSystem.Value;
+    internal IPlatformTextSystem TextSystem => _textSystem.Value;
     /// <summary>Set by the core to receive menu actions. There is no native menu bar, so this platform never calls it.</summary>
-    public Action<IAction>? OnMenuAction { get; set; }
+    internal Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Process-wide X protocol errors seen so far, regardless of which backend this platform uses.</summary>
     internal static (int Count, int LastCode, int LastRequest) XErrors => X11Backend.XErrors;
 
     /// <summary>Runs the UI loop on the calling thread (must be the thread that created the platform): calls onFinishLaunching, then polls the display
     /// connection and the wakeup fd, translating X events and delivering frames until <see cref="Quit"/>; then runs the OnQuit callbacks.</summary>
-    public void Run(Action onFinishLaunching)
+    internal void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run is only allowed on the UI thread that constructed this LinuxPlatform.");
         try
@@ -142,7 +142,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     internal void RunOnce(int maxWaitMs) => _backend.RunOnce(maxWaitMs);
 
     /// <summary>Stops the run loop after the current iteration (thread-safe: wakes the loop through the dispatcher). OnQuit callbacks run before <see cref="Run"/> returns.</summary>
-    public void Quit()
+    internal void Quit()
     {
         _quitting = true;
         _dispatcher.DispatchOnMainThread(static () => { });
@@ -150,11 +150,11 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     internal bool IsQuitting => _quitting;
     /// <summary>Requests activation of an open window. The window manager or compositor decides whether to focus it.</summary>
-    public void Activate(bool ignoringOtherApps) => _backend.Activate();
+    internal void Activate(bool ignoringOtherApps) => _backend.Activate();
     /// <summary>Asks the window manager or compositor to minimize open windows.</summary>
-    public void Hide() => _backend.Hide();
+    internal void Hide() => _backend.Hide();
     /// <summary>Opens a window on the active backend with the given options.</summary>
-    public IPlatformWindow OpenWindow(WindowOptions options)
+    internal IPlatformWindow OpenWindow(WindowOptions options)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_backend is { } backend) return backend.OpenWindow(options);
@@ -162,7 +162,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         throw new InvalidOperationException("LinuxPlatform was not initialized.");
     }
     /// <summary>The most recently opened native window on this backend, for renderer readback and diagnostics.</summary>
-    public IPlatformWindow? LastOpenedPlatformWindow => _backend.LastOpenedPlatformWindow;
+    internal IPlatformWindow? LastOpenedPlatformWindow => _backend.LastOpenedPlatformWindow;
     /// <summary>Open X11 windows of this platform. Empty on Wayland.</summary>
     internal IReadOnlyList<X11Window> OpenX11Windows => _x11 is { } backend ? [.. backend.Windows.Values] : [];
     /// <summary>Opens an X11 window and returns the concrete type (tests, diagnostics).</summary>
@@ -170,27 +170,27 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     internal X11Window OpenX11Window(WindowOptions options) => _x11?.OpenX11Window(options)
         ?? throw new InvalidOperationException("OpenX11Window requires GPX_LINUX_BACKEND=x11. Use OpenWindow on Wayland.");
     /// <summary>Adds a callback that runs on the UI thread when the run loop ends after <see cref="Quit"/>.</summary>
-    public void OnQuit(Action callback) => _onQuit.Add(callback);
+    internal void OnQuit(Action callback) => _onQuit.Add(callback);
     /// <summary>Never fires on X11 (there is no dock/launcher reopen event); kept for API parity.</summary>
-    public void OnReopen(Action callback) => _onReopen.Add(callback);
+    internal void OnReopen(Action callback) => _onReopen.Add(callback);
 
     /// <summary>X11 has no global menu bar (GPUI on Linux keeps menus for key equivalents only); menus are stored, not shown.
     /// Their actions stay reachable through keybindings.</summary>
-    public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Menus = menus;
+    internal void SetMenus(IReadOnlyList<PlatformMenu> menus) => Menus = menus;
     /// <summary>The menus last passed to <see cref="SetMenus"/> (stored only; X11 shows no menu bar).</summary>
     internal IReadOnlyList<PlatformMenu> Menus { get; private set; } = [];
 
     /// <summary>Reads the clipboard selection as text, or returns null when no text is available.</summary>
-    public string? ReadClipboardText() => _backend.ReadClipboardText();
+    internal string? ReadClipboardText() => _backend.ReadClipboardText();
     /// <summary>Writes text to the clipboard selection.</summary>
-    public void WriteClipboardText(string text) => _backend.WriteClipboardText(text);
+    internal void WriteClipboardText(string text) => _backend.WriteClipboardText(text);
     /// <summary>Reads the primary selection as text, or returns null when no text is available.</summary>
-    public string? ReadPrimaryText() => _backend.ReadPrimaryText();
+    internal string? ReadPrimaryText() => _backend.ReadPrimaryText();
     /// <summary>Writes text to the primary selection if the backend supports it.</summary>
-    public void WritePrimaryText(string text) => _backend.WritePrimaryText(text);
+    internal void WritePrimaryText(string text) => _backend.WritePrimaryText(text);
 
     /// <summary>Sets the mouse cursor on the active backend.</summary>
-    public void SetCursorStyle(CursorStyle style)
+    internal void SetCursorStyle(CursorStyle style)
     {
         _cursor = style;
         _backend.SetCursorStyle(style);

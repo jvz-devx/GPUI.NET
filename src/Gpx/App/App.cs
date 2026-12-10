@@ -35,8 +35,13 @@ public partial class App
     /// <summary>Owner used for entities created through this context (null = app-owned or window-owned).</summary>
     internal virtual EntitySlot? OwnerSlot => null;
 
-    /// <summary>The platform this app runs on.</summary>
+    /// <summary>The platform this app runs on, as the handle passed to <see cref="Application.New(IPlatform)"/>.</summary>
     public IPlatform Platform => Core.Platform;
+    /// <summary>The platform's backend contract (in-tree platform packages and tests).</summary>
+    internal IPlatformBackend Backend => Core.Platform;
+    /// <summary>True on the app's main (UI) thread. Entity, window and context calls must happen there; from another thread,
+    /// hand work back with <see cref="Spawn(Func{App, Task})"/> or an awaited <see cref="BackgroundExecutor"/> call.</summary>
+    public bool IsMainThread => Core.Platform.Dispatcher.IsMainThread;
     /// <summary>Monotonic time from the platform dispatcher (virtual in headless tests; advance it with
     /// TestAppContext.AdvanceClock). Animations read it.</summary>
     public TimeSpan Now => Core.Platform.Dispatcher.Now;

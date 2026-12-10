@@ -35,7 +35,7 @@ static class SystemTests
                 for (int i = 0; i < 20 && changes == afterFirst; i++) P.PumpEvents(0.01);
                 Assert.Equal(second, P.Appearance);
                 Assert.True(changes > afterFirst, $"OnAppearanceChange fired for {second}");
-                IPlatform ip = P; IPlatformWindow iw = w;
+                IPlatformBackend ip = P; IPlatformWindow iw = w;
                 Assert.Equal(second, ip.Appearance); Assert.Equal(second, iw.Appearance);
             }
             finally { P.SetAppearanceOverride(null); P.PumpEvents(0.02); w.Dispose(); }
@@ -55,7 +55,7 @@ static class SystemTests
             var k = P.KeyboardLayout;
             Assert.True(k.Id.Length > 0 && k.Name.Length > 0, $"layout '{k.Id}' / '{k.Name}'");
             Assert.True(k.Id.Contains('.'), "reverse-DNS input source id");
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             Assert.Equal(k, ip.KeyboardLayout);
             Assert.Equal(P.ShouldAutoHideScrollbars, ip.ShouldAutoHideScrollbars);
         });
@@ -66,7 +66,7 @@ static class SystemTests
             P.OpenUrlHandler = u => { opened.Add(u); return true; };
             try
             {
-                ((IPlatform)P).OpenUrl("https://example.com/a?b=1");
+                ((IPlatformBackend)P).OpenUrl("https://example.com/a?b=1");
                 P.OpenUrl("mailto:someone@example.com");
                 Assert.Equal(2, opened.Count); Assert.Equal("https://example.com/a?b=1", opened[0]);
                 Assert.Throws<ArgumentException>(() => P.OpenUrl("not a url"));
@@ -81,7 +81,7 @@ static class SystemTests
             P.RevealPathHandler = p => { revealed.Add(p); return true; };
             try
             {
-                ((IPlatform)P).RevealPath(AppContext.BaseDirectory);
+                ((IPlatformBackend)P).RevealPath(AppContext.BaseDirectory);
                 Assert.Equal(1, revealed.Count);
                 Assert.Equal(Path.GetFullPath(AppContext.BaseDirectory), revealed[0]);
                 Assert.Throws<FileNotFoundException>(() => P.RevealPath(Path.Combine(AppContext.BaseDirectory, "does-not-exist-" + Guid.NewGuid())));

@@ -34,11 +34,11 @@ public static class Program
 
             Application.New(platform).Run(cx =>
             {
-                IPlatformWindow? native = null;
-                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, $"Gpx Workbench ({platform.Name})", () => native?.RendererInfo);
-                native = platform.LastOpenedPlatformWindow!;
+                Window? window = null;
+                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, $"Gpx Workbench ({platform.Name})", () => window?.RendererInfo);
+                window = handle.Window;
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
-                if (ev.Enabled) LinuxEvidence.Start(ev, cx, handle, state, native);
+                if (ev.Enabled) LinuxEvidence.Start(ev, cx, handle, state);
             });
         }
         catch (Exception e) { ev.Fatal("Main", e); }

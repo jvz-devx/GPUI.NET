@@ -1,4 +1,4 @@
-// IPlatform.RasterizeSvg on Windows: Direct2D's SVG renderer (ID2D1DeviceContext5::CreateSvgDocument / DrawSvgDocument, Windows 10
+// IPlatformBackend.RasterizeSvg on Windows: Direct2D's SVG renderer (ID2D1DeviceContext5::CreateSvgDocument / DrawSvgDocument, Windows 10
 // 1703+), drawn into a software WIC-bitmap render target and read back as straight-alpha RGBA. GPUI rasterizes with resvg on every
 // platform; the native renderer is used here the way the Mac backend uses NSImage. Direct2D supports the static SVG 1.1 subset
 // (shapes, paths, gradients, clipping, opacity, CSS style attributes); text, filters, masks and scripting are not drawn.

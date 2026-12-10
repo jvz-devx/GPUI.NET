@@ -1,9 +1,19 @@
 // Host contract shared by the macOS, Windows, Linux and headless implementations.
-// In-tree backends use internal helpers; out-of-tree backends are not supported before 1.0.
+// The backend contract (IPlatformBackend, IPlatformWindow, IPlatformDispatcher, ...) is internal: only the in-tree platform
+// packages implement it. Apps hold a platform through the opaque IPlatform handle.
 namespace Gpx;
 
-/// <summary>Host OS services: run loop, windows, text system, clipboard, menus.</summary>
+/// <summary>An opaque handle to a host platform (<c>new MacPlatform()</c>, <c>new WindowsPlatform()</c>, <c>new LinuxPlatform()</c>,
+/// <c>new HeadlessPlatform()</c>). Pass it to <see cref="Application.New(IPlatform)"/>; the app reaches platform services through
+/// <see cref="App"/>. Only the platform packages that ship with Gpx implement it.</summary>
 public interface IPlatform
+{
+    /// <summary>Short id for logs/benchmarks, e.g. "macos-appkit-metal" or "headless".</summary>
+    string Name { get; }
+}
+
+/// <summary>Host OS services: run loop, windows, text system, clipboard, menus.</summary>
+internal interface IPlatformBackend : IPlatform
 {
     /// <summary>Main-thread scheduling and the clock.</summary>
     IPlatformDispatcher Dispatcher { get; }
@@ -87,8 +97,6 @@ public interface IPlatform
     void OnPowerModeChange(Action callback) { }
     /// <summary>Sets the mouse cursor shape.</summary>
     void SetCursorStyle(CursorStyle style);
-    /// <summary>Short id for logs/benchmarks, e.g. "macos-appkit-metal" or "headless".</summary>
-    string Name { get; }
     /// <summary>Whether recording input requires explicit consent. Only synthetic-input platforms should opt out.</summary>
     bool RequiresRecordingConsent => true;
     /// <summary>Whether the default quit mode follows the host desktop. When false, closing the last window keeps the app running.</summary>
@@ -141,7 +149,7 @@ public interface IPlatform
 }
 
 /// <summary>Main-thread scheduling (GPUI: PlatformDispatcher). All UI state is single-threaded on the main thread.</summary>
-public interface IPlatformDispatcher
+internal interface IPlatformDispatcher
 {
     /// <summary>True on the main (UI) thread.</summary>
     bool IsMainThread { get; }
@@ -417,10 +425,10 @@ public enum WindowDecorations
 }
 
 /// <summary>Frame request details (GPUI: RequestFrameOptions).</summary>
-public readonly record struct RequestFrameOptions(bool RequireMouseMoveUpdate, bool ForceRender);
+internal readonly record struct RequestFrameOptions(bool RequireMouseMoveUpdate, bool ForceRender);
 
 /// <summary>A native window with a GPU (or fallback) renderer. Callbacks are invoked on the main thread.</summary>
-public interface IPlatformWindow : IDisposable
+internal interface IPlatformWindow : IDisposable
 {
     /// <summary>Content size in logical pixels.</summary>
     Size ContentSize { get; }
@@ -683,7 +691,7 @@ public enum ThermalState
 /// and <see cref="WindowOptions.ThermalFrameInterval"/> (GPUI window.rs minimum_frame_interval @7c643f45). Pure function, no scheduling:
 /// the core frame loop applies it.
 /// </summary>
-public static class FrameIntervalPolicy
+internal static class FrameIntervalPolicy
 {
     /// <summary>Upstream's default for the inactive and low-power limits: 33.333 ms (about 30 fps).</summary>
     public static readonly TimeSpan DefaultInactive = TimeSpan.FromMicroseconds(33_333);

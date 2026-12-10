@@ -47,19 +47,19 @@ public sealed unsafe partial class MacPlatform
     }
 
     /// <inheritdoc/>
-    public ClipboardItem? ReadFromClipboard() => MacPasteboard.Read(MacPasteboard.Clipboard);
+    internal ClipboardItem? ReadFromClipboard() => MacPasteboard.Read(MacPasteboard.Clipboard);
     /// <inheritdoc/>
-    public void WriteToClipboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Clipboard, item);
+    internal void WriteToClipboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Clipboard, item);
     /// <summary>The macOS clipboard is synchronous: a completed task with <see cref="ReadFromClipboard"/> (as upstream's default).</summary>
-    public Task<ClipboardItem?> ReadFromClipboardAsync()
+    internal Task<ClipboardItem?> ReadFromClipboardAsync()
     {
         try { return Task.FromResult(ReadFromClipboard()); }
         catch (Exception e) { return Task.FromException<ClipboardItem?>(e); }
     }
     /// <inheritdoc/>
-    public ClipboardItem? ReadFromFindPasteboard() => MacPasteboard.Read(MacPasteboard.Find);
+    internal ClipboardItem? ReadFromFindPasteboard() => MacPasteboard.Read(MacPasteboard.Find);
     /// <inheritdoc/>
-    public void WriteToFindPasteboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Find, item);
+    internal void WriteToFindPasteboard(ClipboardItem item) => MacPasteboard.Write(MacPasteboard.Find, item);
 
     // ---- test hooks (private pasteboards only)
     static int Which(bool find) => find ? MacPasteboard.Find : MacPasteboard.Clipboard;

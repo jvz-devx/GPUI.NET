@@ -656,7 +656,7 @@ public sealed partial class Interactivity
             if (state.TooltipHidePending) return;
             state.TooltipHidePending = true;
             int gen = ++state.TooltipHideGeneration;
-            app.Platform.Dispatcher.DispatchAfter(Window.HoverableTooltipHideDelay, () =>
+            app.Backend.Dispatcher.DispatchAfter(Window.HoverableTooltipHideDelay, () =>
             {
                 if (state.TooltipHideGeneration != gen || !state.TooltipHidePending || w.IsClosed) return;
                 state.TooltipHidePending = false;
@@ -675,7 +675,7 @@ public sealed partial class Interactivity
             if (!hovered) { if (state.TooltipScheduled || Shown(w)) Hide(w); return; }
             if (state.TooltipScheduled || Shown(w)) return;
             int gen = w.ScheduleTooltipShow(state);
-            app.Platform.Dispatcher.DispatchAfter(showDelay, () =>
+            app.Backend.Dispatcher.DispatchAfter(showDelay, () =>
             {
                 if (state.TooltipGeneration != gen || !state.TooltipScheduled || w.IsClosed) return;
                 w.ShowTooltip(build, state);
@@ -747,7 +747,7 @@ public sealed partial class Interactivity
             if (phase != DispatchPhase.Bubble || !hitbox.ShouldHandleScroll(w)) return;
             var delta = e.Delta.PixelDelta(lineHeight);
             // RestrictScrollToAxis: trackpad gestures keep the axis they started on (GPUI: OngoingScroll::filter).
-            if (restrict && e.Delta.Precise) delta = scroll.AxisLock.Filter(delta, e.Phase, app.Platform.Dispatcher.Now);
+            if (restrict && e.Delta.Precise) delta = scroll.AxisLock.Filter(delta, e.Phase, app.Backend.Dispatcher.Now);
             // A vertical wheel scrolls a horizontal-only container (and vice versa), like GPUI, unless RestrictScrollToAxis is set.
             float dx = ox == Overflow.Scroll ? (delta.X != 0 ? delta.X : (!restrict && oy != Overflow.Scroll ? delta.Y : 0)) : 0;
             float dy = oy == Overflow.Scroll ? (delta.Y != 0 ? delta.Y : (!restrict && ox != Overflow.Scroll ? delta.X : 0)) : 0;

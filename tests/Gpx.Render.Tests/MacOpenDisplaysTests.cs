@@ -38,9 +38,9 @@ static class MacOpenDisplaysTests
                 gate.Set();
                 Assert.True(first.Wait(5000) && first.IsCompletedSuccessfully, "background launch finished");
 
-                ((IPlatform)P).OpenWithSystem("-n");                 // looks like an option: stays after "--"
+                ((IPlatformBackend)P).OpenWithSystem("-n");                 // looks like an option: stays after "--"
                 Assert.True(P.LastOpenWithSystem!.Wait(5000), "second launch finished");
-                ((IPlatform)P).OpenWithSystem("relative/dir");       // passed verbatim, as upstream
+                ((IPlatformBackend)P).OpenWithSystem("relative/dir");       // passed verbatim, as upstream
                 Assert.True(P.LastOpenWithSystem!.Wait(5000), "third launch finished");
 
                 Assert.Throws<ArgumentException>(() => app.OpenWithSystem(""));
@@ -66,10 +66,10 @@ static class MacOpenDisplaysTests
             {
                 Console.SetError(err);
                 P.OpenWithSystemLauncher = (_, _) => 3;
-                ((IPlatform)P).OpenWithSystem("/m4/missing");
+                ((IPlatformBackend)P).OpenWithSystem("/m4/missing");
                 Assert.True(P.LastOpenWithSystem!.Wait(5000) && P.LastOpenWithSystem.IsCompletedSuccessfully, "exit 3 is not thrown");
                 P.OpenWithSystemLauncher = (_, _) => throw new InvalidOperationException("m4 launcher failure");
-                ((IPlatform)P).OpenWithSystem("/m4/missing");
+                ((IPlatformBackend)P).OpenWithSystem("/m4/missing");
                 Assert.True(P.LastOpenWithSystem!.Wait(5000) && P.LastOpenWithSystem.IsCompletedSuccessfully, "exception is not thrown");
             }
             finally { Console.SetError(oldErr); P.OpenWithSystemLauncher = MacPlatform.RunProcess; }
@@ -92,7 +92,7 @@ static class MacOpenDisplaysTests
 
         t.Test("M4/displays: the screen-parameters notification calls IPlatform.OnDisplaysChange on the main thread, after the post returned", () =>
         {
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             bool active = true, allMain = true; int calls = 0;
             ip.OnDisplaysChange(() => { if (!active) return; calls++; allMain &= P.Dispatcher.IsMainThread; });
             try
@@ -120,7 +120,7 @@ static class MacOpenDisplaysTests
             var seenInObserver = new List<int>();
             var sub = app.ObserveDisplays((e, a) => { events.Add(e); seenInObserver.Add(a.Displays.Count); });
             int delivered = 0; bool active = true;
-            ((IPlatform)P).OnDisplaysChange(() => { if (active) delivered++; });   // registered after the app's, so it runs after it
+            ((IPlatformBackend)P).OnDisplaysChange(() => { if (active) delivered++; });   // registered after the app's, so it runs after it
             void PostAndWait() { int before = delivered; MacPlatform.PostScreenParametersChangedForTesting(); PumpUntil(() => delivered > before); Assert.True(delivered > before, "notification delivered"); }
             try
             {

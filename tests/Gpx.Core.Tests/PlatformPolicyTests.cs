@@ -5,7 +5,7 @@ namespace Gpx.Core.Tests;
 
 static class PlatformPolicyTests
 {
-    class Platform(string name) : IPlatform
+    class Platform(string name) : IPlatformBackend
     {
         public readonly HeadlessPlatform Inner = new();
         public string Name => name;
@@ -25,7 +25,7 @@ static class PlatformPolicyTests
         public void SetCursorStyle(CursorStyle style) => Inner.SetCursorStyle(style);
     }
 
-    sealed class SyntheticPlatform(string name) : Platform(name), IPlatform
+    sealed class SyntheticPlatform(string name) : Platform(name), IPlatformBackend
     {
         public bool RequiresRecordingConsent => Inner.RequiresRecordingConsent;
         public bool UsesDesktopQuitPolicy => Inner.UsesDesktopQuitPolicy;

@@ -48,13 +48,15 @@ static class WindowApp
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 return;
             }
-            platform.Dispatcher.DispatchAfter(TimeSpan.FromSeconds(30), () =>
+            // Real-time deadline posted back to the main thread: Run's callback runs there.
+            var main = SynchronizationContext.Current!;
+            _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => main.Post(_ =>
             {
                 if (done) return;
                 done = true;
                 r.Check("timeout", false, "self-test did not finish within 30 s");
                 cx.Quit();
-            });
+            }, null), TaskScheduler.Default);
             cx.Spawn(async app =>
             {
                 try
@@ -63,7 +65,7 @@ static class WindowApp
                     int frames = await Frames(window, 3);
                     r.Check("window:frames-drawn", frames > 0, $"{frames}/3 frames within the timeout");
 #if GPX_MAC
-                    await MacChecks(r, app, window, mac.Windows[^1], view);
+                    await MacChecks(r, app, window, view);
 #else
                     // Which renderer really drew the window (a failed wgpu start falls back to the labelled software renderer silently).
                     string drawn = window.RendererName;
@@ -74,7 +76,7 @@ static class WindowApp
 #if GPX_LINUX
                     if (OperatingSystem.IsLinux() && linux.Name == "linux-wayland")
                     {
-                        var frame = linux.LastOpenedPlatformWindow?.CaptureFrame();
+                        var frame = window.CaptureFrame();
                         r.Check("capture:wayland-window", frame is { Width: > 0, Height: > 0 } && SelfTestResult.DistinctColors(frame) > 1,
                             frame == null ? "no renderer frame" : $"{frame.Width}x{frame.Height}");
                     }
@@ -107,8 +109,9 @@ static class WindowApp
     }
 
 #if GPX_MAC
-    static async Task MacChecks(SelfTestResult r, App app, Window window, IPlatformWindow native, ConsumerView view)
+    static async Task MacChecks(SelfTestResult r, App app, Window window, ConsumerView view)
     {
+        var native = window;
         var info = native.RendererInfo;
         r.Fact("renderer", info.Renderer);
         r.Fact("rendererBackend", info.Backend);

@@ -22,11 +22,11 @@ public enum RendererPreference
 }
 
 /// <summary>Native drawable surface a renderer can attach to (GPUI: raw window handle).</summary>
-public enum SurfaceKind { /** <summary>No native surface.</summary> */ None, /** <summary>A CAMetalLayer.</summary> */ MetalLayer, /** <summary>A Win32 window handle.</summary> */ Win32Hwnd, /** <summary>A Wayland surface.</summary> */ WaylandSurface, /** <summary>An Xlib window.</summary> */ XlibWindow }
+internal enum SurfaceKind { /** <summary>No native surface.</summary> */ None, /** <summary>A CAMetalLayer.</summary> */ MetalLayer, /** <summary>A Win32 window handle.</summary> */ Win32Hwnd, /** <summary>A Wayland surface.</summary> */ WaylandSurface, /** <summary>An Xlib window.</summary> */ XlibWindow }
 
 /// <summary>Handles for creating a GPU surface. MetalLayer: Handle0 = CAMetalLayer*. Win32Hwnd: Handle0 = HWND, Handle1 = HINSTANCE.
 /// WaylandSurface: Handle0 = wl_display*, Handle1 = wl_surface*. XlibWindow: Handle0 = Display*, Handle1 = Window.</summary>
-public readonly record struct PlatformSurface(SurfaceKind Kind, nint Handle0, nint Handle1)
+internal readonly record struct PlatformSurface(SurfaceKind Kind, nint Handle0, nint Handle1)
 {
     /// <summary>No surface.</summary>
     public static readonly PlatformSurface None = default;
@@ -46,7 +46,7 @@ public sealed record RendererInfo(string Renderer, string Backend, string Adapte
 }
 
 /// <summary>A scene renderer bound to one surface or offscreen target. Owns its atlas and GPU resources; Dispose releases them in order.</summary>
-public interface IRenderer : IDisposable
+internal interface IRenderer : IDisposable
 {
     /// <summary>What renders the frames.</summary>
     RendererInfo Info { get; }
@@ -61,24 +61,31 @@ public interface IRenderer : IDisposable
 }
 
 /// <summary>Reports the outcome of a draw to a native surface.</summary>
-public interface IPresentationResult
+internal interface IPresentationResult
 {
     /// <summary>Read immediately after Draw. False if no frame was presented, including a skipped or deferred draw.</summary>
     bool LastDrawPresented { get; }
 }
 
 /// <summary>Accepts changes to how the compositor should treat the surface's alpha channel.</summary>
-public interface ISurfaceTransparency
+internal interface ISurfaceTransparency
 {
     /// <summary>Requests per-pixel alpha when true, or opaque presentation when false, if the surface supports it.</summary>
     void RequestTransparency(bool transparent);
 }
 
-/// <summary>Creates renderers. Registered by renderer packages (e.g. Gpx.Renderer.Wgpu) and consulted by platforms when opening windows.</summary>
+/// <summary>An opaque handle to a renderer package's factory (e.g. <c>new WgpuRendererFactory()</c>). Register it with
+/// <see cref="Renderers.Register"/>; platforms consult the registered factories when they open windows. Only the renderer packages
+/// that ship with Gpx implement it.</summary>
 public interface IRendererFactory
 {
     /// <summary>Short name: "wgpu", "metal", ...</summary>
     string Name { get; }
+}
+
+/// <summary>Creates renderers for a platform window or an offscreen target.</summary>
+internal interface IRendererFactoryBackend : IRendererFactory
+{
     /// <summary>Whether this factory can draw to the given surface kind on this machine (cheap check; no device creation required).</summary>
     bool Supports(SurfaceKind kind);
     /// <summary>Creates a renderer that presents to a native surface.</summary>
@@ -93,7 +100,16 @@ public static class Renderers
 {
     static readonly List<IRendererFactory> s_factories = [];
     /// <summary>Registers a factory, replacing any factory with the same case-insensitive name.</summary>
-    public static void Register(IRendererFactory factory) { lock (s_factories) { s_factories.RemoveAll(f => string.Equals(f.Name, factory.Name, StringComparison.OrdinalIgnoreCase)); s_factories.Add(factory); } }
+    /// <exception cref="ArgumentException">The factory does not come from a Gpx renderer package.</exception>
+    public static void Register(IRendererFactory factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        if (factory is not IRendererFactoryBackend)
+            throw new ArgumentException($"{factory.GetType().FullName} is not a Gpx renderer factory; register one from a renderer package such as Gpx.Renderer.Wgpu.", nameof(factory));
+        lock (s_factories) { s_factories.RemoveAll(f => string.Equals(f.Name, factory.Name, StringComparison.OrdinalIgnoreCase)); s_factories.Add(factory); }
+    }
+    /// <summary>The registered backend factory with the given name (case-insensitive), or null.</summary>
+    internal static IRendererFactoryBackend? FindBackend(string name) => Find(name) as IRendererFactoryBackend;
     /// <summary>The factory with the given name (case-insensitive), or null.</summary>
     public static IRendererFactory? Find(string name) { lock (s_factories) return s_factories.Find(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)); }
     /// <summary>All registered factories.</summary>
@@ -109,7 +125,7 @@ public static class Renderers
 /// configures the surface or acquires a frame. While the precondition gives a reason, frames are skipped (the surface is neither
 /// configured nor drawn); when it returns null again, the renderer reconfigures and presents. When presenting stays blocked past the
 /// renderer's threshold, <see cref="FallbackRequested"/> fires once so the window can switch to a CPU renderer.</summary>
-public interface IPresentGatedRenderer
+internal interface IPresentGatedRenderer
 {
     /// <summary>Platform check: returns null when the native surface can be configured and presented now, otherwise why not.
     /// Null (the default) means always allowed. Called on the drawing thread, before every configure and frame acquire.</summary>

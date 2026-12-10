@@ -31,12 +31,12 @@ public static class Program
 
             Application.New(platform).Run(cx =>
             {
-                IPlatformWindow? native = null;
-                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
-                native = platform.LastOpenedPlatformWindow!;
-                diag.Attach(cx, handle.Window, native);
+                Window? window = null;
+                var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => window?.RendererInfo);
+                window = handle.Window;
+                diag.Attach(cx, window);
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
-                if (diag.Smoke) WorkbenchAutomation.Start(diag, cx, platform, handle, state, native);
+                if (diag.Smoke) WorkbenchAutomation.Start(diag, cx, handle, state);
             });
         }
         catch (Exception e) { diag.Fatal("Main", e); return diag.ExitCode; }

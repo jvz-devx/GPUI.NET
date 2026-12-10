@@ -17,7 +17,7 @@ namespace Gpx.Windows.Tests;
 static class RendererFallbackTests
 {
     /// <summary>A "wgpu" factory that counts CreateForSurface calls and never creates anything.</summary>
-    sealed class CountingFactory(bool supports = true, Exception? fail = null) : IRendererFactory
+    sealed class CountingFactory(bool supports = true, Exception? fail = null) : IRendererFactoryBackend
     {
         public int Created;
         public string Name => "wgpu";
@@ -81,7 +81,7 @@ static class RendererFallbackTests
             {
                 int preflights = 0;
                 SurfacePreflight Pf() { preflights++; return SurfacePreflight.Passed(); }
-                var cases = new (string Choice, IRendererFactory? Factory, string? Expect)[]
+                var cases = new (string Choice, IRendererFactoryBackend? Factory, string? Expect)[]
                 {
                     ("auto", null, "no \"wgpu\" IRendererFactory registered"),
                     ("wgpu", new CountingFactory(supports: false), "does not support Win32Hwnd"),
@@ -171,7 +171,7 @@ static class RendererFallbackTests
             {
                 // The window's own choice (Wgpu) must reach the preflight: a CPU GPX_RENDERER lane would win before it.
                 using var noOverride = Shared.WithoutRendererOverride();
-                var previous = Renderers.Find("wgpu");
+                var previous = Renderers.FindBackend("wgpu");
                 var counting = new CountingFactory();
                 Renderers.Register(counting);
                 SwapChainPreflight.Override = () => SurfacePreflight.Fail("forced by the test", NotAvailable);

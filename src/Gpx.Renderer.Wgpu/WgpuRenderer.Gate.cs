@@ -16,7 +16,7 @@ namespace Gpx.Renderer.Wgpu;
 // nor acquired. The first acquire after the gate opens again reconfigures from scratch. A block that lasts FallbackAfter raises
 // FallbackRequested once, so the window can switch to its CPU renderer. Residual risk (not predictable from here): a hal-level configure
 // failure while the precondition says yes, and device loss that has not been reported yet (docs/WGPU.md section 5a).
-public sealed unsafe partial class WgpuRenderer
+internal sealed unsafe partial class WgpuRenderer
 {
     internal const string DeviceLostReason = "wgpu device lost";
     static readonly bool s_quietGate = Environment.GetEnvironmentVariable("GPX_QUIET") == "1";

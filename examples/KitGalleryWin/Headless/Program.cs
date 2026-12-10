@@ -29,9 +29,9 @@ public static class Program
                     new WindowOptions { Title = "Gpx Kit Gallery", Bounds = new Bounds(new Point(100, 70), size), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Surface },
                     (window, cx) => cx.New<GalleryView>(c => new GalleryView(window, c)));
                 var native = platform.OpenWindows[^1];
-                if (t is not null) PortableKitSelfTest.Run(t, cx, platform.Dispatcher, handle,
-                    new CallbackKitDriver(native, native.SimulateInput, text => native.InputHandler?.ReplaceTextInRange(null, text), "headless-platforminput", true));
-                else platform.Dispatcher.DispatchOnMainThread(cx.Quit);
+                if (t is not null) PortableKitSelfTest.Run(t, cx, handle,
+                    new CallbackKitDriver(native.SimulateInput, native.SimulateTextInsertion, "headless-platforminput", true));
+                else SynchronizationContext.Current!.Post(_ => cx.Quit(), null);   // after the first frame, like any posted work
             });
         }
         catch (Exception e) { if (t is null) throw; t.Fatal("Main", e); }

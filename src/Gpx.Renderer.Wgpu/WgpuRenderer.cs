@@ -16,7 +16,7 @@ namespace Gpx.Renderer.Wgpu;
 /// a 256-byte-row-aligned buffer (wgpuCommandEncoderCopyTextureToBuffer) and converts to straight-alpha RGBA8.
 /// Frame structure mirrors gpui's renderers (gpui_macos metal_renderer.rs draw → batches → per-kind draw calls); code is original.
 /// </summary>
-public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer, IPresentationResult, ISurfaceTransparency
+internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost, IPresentGatedRenderer, IPresentationResult, ISurfaceTransparency
 {
     readonly WgpuContext _ctx;
     readonly WgpuAtlas _atlas;

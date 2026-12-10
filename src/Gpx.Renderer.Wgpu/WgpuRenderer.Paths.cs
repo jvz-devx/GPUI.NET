@@ -9,7 +9,7 @@ namespace Gpx.Renderer.Wgpu;
 // texture and draws the path's triangles there with additive ±1 winding (sign of (b−a)×(c−a), y-down) and the Loop-Blinn curve test per
 // sample. In the main pass each path is one quad at its paint order: coverage = fraction of the 4 samples with non-zero winding, times
 // its Background (solid, gradients, patterns via bg_fill). Separate regions keep separate paths' windings apart. Code is original.
-public sealed unsafe partial class WgpuRenderer
+internal sealed unsafe partial class WgpuRenderer
 {
     [StructLayout(LayoutKind.Sequential)]
     struct GPath   // gpx.wgsl GPath (112 bytes)

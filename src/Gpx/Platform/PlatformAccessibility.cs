@@ -6,7 +6,7 @@ namespace Gpx;
 /// <see cref="IPlatformWindow.Accessibility"/>; the platform sets <see cref="Active"/> when an assistive client first asks,
 /// mirrors <see cref="Tree"/> after every <see cref="TreeChanged"/>, and routes the client's actions through <see cref="Perform"/>.
 /// All members are used on the main thread.</summary>
-public interface IPlatformAccessibility
+internal interface IPlatformAccessibility
 {
     /// <summary>Turns tree collection on (off by default: no cost until an assistive client asks).</summary>
     bool Active { get; set; }

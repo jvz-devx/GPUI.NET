@@ -42,7 +42,7 @@ public enum MacActivationPolicy
 /// macOS AppKit platform: NSApplication run loop, main-thread dispatcher, windows rendered with Metal,
 /// CoreText text system, menus, clipboard, cursors. Behavior mirrors gpui_macos/src/platform.rs; implementation is original.
 /// </summary>
-public sealed unsafe partial class MacPlatform : IPlatform
+public sealed unsafe partial class MacPlatform : IPlatformBackend
 {
     const string NoBuiltInMetal = "Built-in macOS rendering requires Metal; no built-in renderer is available";
     internal static MacPlatform? Current { get; private set; }
@@ -63,20 +63,20 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <inheritdoc/>
     public string Name => "macos-appkit-metal";
     /// <inheritdoc/>
-    public IPlatformDispatcher Dispatcher => _dispatcher;
+    internal IPlatformDispatcher Dispatcher => _dispatcher;
     /// <inheritdoc/>
-    public IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
+    internal IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
     /// <inheritdoc/>
-    public Action<IAction>? OnMenuAction { get; set; }
+    internal Action<IAction>? OnMenuAction { get; set; }
     /// <summary>Open windows (not yet closed), oldest first.</summary>
-    public IReadOnlyList<IPlatformWindow> Windows => _windows;
+    internal IReadOnlyList<IPlatformWindow> Windows => _windows;
     /// <summary>Open windows with their concrete type, for tests and in-assembly callers.</summary>
     internal IReadOnlyList<MacWindow> NativeWindows => _windows;
     /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
-    public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
+    internal IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
     /// <summary>Connected displays, primary first (screen coordinates: top-left of the primary display, y down).</summary>
-    public IReadOnlyList<PlatformDisplay> Displays
+    internal IReadOnlyList<PlatformDisplay> Displays
     {
         get
         {
@@ -160,7 +160,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     internal string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
 
     /// <inheritdoc/>
-    public void Run(Action onFinishLaunching)
+    internal void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("MacPlatform.Run must be called on the main thread");
         Current = this;
@@ -207,11 +207,11 @@ public sealed unsafe partial class MacPlatform : IPlatform
     }
 
     /// <summary>Asked before a menu opens (validateMenuItem:): false disables the item (GPUI: on_validate_app_menu_command).</summary>
-    public Func<IAction, bool>? OnValidateMenuAction { get; set; }
+    internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
     internal bool HandleMenuValidate(int tag) => MenuActionForTag(tag) is not { } a || OnValidateMenuAction?.Invoke(a) != false;
 
     /// <summary>Dock icon menu (GPUI: set_dock_menu). Items with an Action call OnMenuAction; OsAction items work as in SetMenus.</summary>
-    public void SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
+    internal void SetDockMenu(IReadOnlyList<PlatformMenuItem> items)
     {
         s_menuOwner = this;
         _dockActions.Clear();
@@ -253,22 +253,22 @@ public sealed unsafe partial class MacPlatform : IPlatform
     internal static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
 
     /// <inheritdoc/>
-    public void Quit()
+    internal void Quit()
     {
         _dispatcher.Shutdown();
         _quitNative();
     }
     /// <inheritdoc/>
-    public void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
+    internal void Activate(bool ignoringOtherApps) { if (!NoActivate) N.gpx_app_activate(ignoringOtherApps ? 1 : 0); }
     /// <inheritdoc/>
-    public void Hide() => N.gpx_app_hide();
+    internal void Hide() => N.gpx_app_hide();
     /// <inheritdoc/>
-    public void OnQuit(Action callback) => _onQuit.Add(callback);
+    internal void OnQuit(Action callback) => _onQuit.Add(callback);
     /// <inheritdoc/>
-    public void OnReopen(Action callback) => _onReopen.Add(callback);
+    internal void OnReopen(Action callback) => _onReopen.Add(callback);
 
     /// <inheritdoc/>
-    public IPlatformWindow OpenWindow(WindowOptions options)
+    internal IPlatformWindow OpenWindow(WindowOptions options)
     {
         // Upstream gpui_macos rejects WindowKind::AnchoredPopup in open_window (no native implementation on macOS).
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
@@ -322,7 +322,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     ];
 
     /// <inheritdoc/>
-    public void SetMenus(IReadOnlyList<PlatformMenu> menus)
+    internal void SetMenus(IReadOnlyList<PlatformMenu> menus)
     {
         _menusSet = true;
         InstallMenus(menus);
@@ -380,21 +380,21 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     // ------------------------------------------------------------------ clipboard / cursor
     /// <inheritdoc/>
-    public string? ReadClipboardText()
+    internal string? ReadClipboardText()
     {
         ushort* text; int len;
         return N.gpx_clipboard_read(&text, &len) != 0 ? N.TakeString(text, len) : null;
     }
 
     /// <inheritdoc/>
-    public void WriteClipboardText(string text)
+    internal void WriteClipboardText(string text)
     {
         fixed (char* t = text) N.gpx_clipboard_write(t, text.Length);
     }
 
     CursorStyle? _cursor;
     /// <inheritdoc/>
-    public void SetCursorStyle(CursorStyle style)
+    internal void SetCursorStyle(CursorStyle style)
     {
         if (_cursor == style) return;
         _cursor = style;

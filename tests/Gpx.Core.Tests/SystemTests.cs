@@ -384,7 +384,7 @@ static class SystemTests
             Assert.Equal("find me", app.ReadFromFindPasteboard()!.Text);
             Assert.Null(app.ReadFromClipboard(), "the find pasteboard is separate");
             app.WriteToPrimary(ClipboardItem.FromString("sel"));
-            Assert.Equal("sel", ((IPlatform)cx.Platform).ReadPrimaryText());
+            Assert.Equal("sel", ((IPlatformBackend)cx.Platform).ReadPrimaryText());
             Assert.Null(app.ReadFromClipboard(), "PRIMARY is separate");
 
             app.WriteToClipboard("later");
@@ -404,7 +404,7 @@ static class SystemTests
         t.Test("system notifications: thermal/power simulation notifies deferred on the main thread; frame-interval policy and WindowOptions defaults as upstream", () =>
         {
             using var cx = TestAppContext.New();
-            IPlatform ip = cx.Platform;
+            IPlatformBackend ip = cx.Platform;
             Assert.True(ip.ThermalState == ThermalState.Nominal && ip.PowerMode == PowerMode.Unknown, "defaults");
             int thermal = 0, power = 0;
             ip.OnThermalStateChange(() => { Assert.True(ip.Dispatcher.IsMainThread, "main thread"); thermal++; });

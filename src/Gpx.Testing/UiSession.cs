@@ -351,7 +351,7 @@ public sealed partial class UiSession : IDisposable
     /// <exception cref="InvalidOperationException">Called off the owning UI thread. The callback and artifact writer do not run.</exception>
     public void Run(Action body)
     {
-        if (!App.Platform.Dispatcher.IsMainThread)
+        if (!App.IsMainThread)
             throw new InvalidOperationException("UiSession.Run must be called on the session's owning UI thread.");
         try
         {

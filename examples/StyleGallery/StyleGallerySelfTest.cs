@@ -17,7 +17,7 @@ static class StyleGallerySelfTest
     static Rgba Mix(Rgba top, Rgba under, float a) => new(top.R * a + under.R * (1 - a), top.G * a + under.G * (1 - a), top.B * a + under.B * (1 - a), 1);
     static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
 
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<Gallery> handle, IPlatformWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<Gallery> handle, Window native)
     {
         t.Start(cx, async cx =>
         {

@@ -8,7 +8,7 @@ namespace ActionsTodoExample;
 static class TodoSelfTest
 {
     public static void Run(SelfTestRunner t, App cx, Entity<TodoStore> store,
-        WindowHandle<TodoListView> main, IPlatformWindow mainNative, WindowHandle<SummaryView> summary, IPlatformWindow summaryNative)
+        WindowHandle<TodoListView> main, Window mainNative, WindowHandle<SummaryView> summary, Window summaryNative)
     {
         t.Start(cx, async cx =>
         {
@@ -62,10 +62,10 @@ static class TodoSelfTest
             // 5. Second summary window from a button; edit the store from there; the list window follows.
             mainNative.SimulateClick(Probe.CenterOf("open-summary"));
             await Settle();
-            var native3 = Platform(t).Windows[^1];
+            var native3 = cx.Windows[^1];
             t.Fact("summaryWindowsAfterButton", SummaryView.OpenCount);
-            t.Check("window:open-second-summary", SummaryView.OpenCount == 2 && Platform(t).Windows.Count == 3,
-                $"summary views={SummaryView.OpenCount}, native windows={Platform(t).Windows.Count}");
+            t.Check("window:open-second-summary", SummaryView.OpenCount == 2 && cx.Windows.Count == 3,
+                $"summary views={SummaryView.OpenCount}, windows={cx.Windows.Count}");
             await SelfTestRunner.Frames(mw);
             await SelfTestRunner.Delay(150);
             native3.SimulateClick(Probe.CenterOf("all-done-2"));
@@ -81,8 +81,8 @@ static class TodoSelfTest
             native3.SimulateKeystrokes("secondary-w");
             await Settle();
             await SelfTestRunner.Delay(100);
-            t.Check("window:close-releases-view", SummaryView.OpenCount == 1 && Platform(t).Windows.Count == 2,
-                $"summary views={SummaryView.OpenCount}, native windows={Platform(t).Windows.Count}");
+            t.Check("window:close-releases-view", SummaryView.OpenCount == 1 && cx.Windows.Count == 2,
+                $"summary views={SummaryView.OpenCount}, windows={cx.Windows.Count}");
             mainNative.SimulateClick(Probe.CenterOf("input")); // clicking the text field focuses it
             await Settle();
             t.Check("click:focuses-input", L().Input.Read(cx).FocusHandle.IsFocused(mw), "text field focused after click");

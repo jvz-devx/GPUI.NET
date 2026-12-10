@@ -12,7 +12,7 @@ namespace Gpx.Linux.Tests;
 
 static class WaylandRendererStartupTests
 {
-    sealed class Factory(string name, bool compatible, IRenderer? renderer = null) : IRendererFactory
+    sealed class Factory(string name, bool compatible, IRenderer? renderer = null) : IRendererFactoryBackend
     {
         public string Name => name;
         public int Attempts { get; private set; }

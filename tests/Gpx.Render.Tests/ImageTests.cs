@@ -56,7 +56,7 @@ static class ImageTests
             H.Color(d.First, 8, 8, 200, 40, 40, tol: 6, what: "jpeg color");
             Assert.True(WindowTests.P.DecodeImage(Encoding.UTF8.GetBytes("definitely not an image")) is null, "garbage");
             Assert.True(WindowTests.P.DecodeImage([]) is null, "empty");
-            IPlatform ip = WindowTests.P;
+            IPlatformBackend ip = WindowTests.P;
             Assert.True(ip.DecodeImage(File.ReadAllBytes(Tmp("solid.jpg"))) is { Frames.Count: 1 }, "IPlatform.DecodeImage");
         });
 
@@ -76,7 +76,7 @@ static class ImageTests
         {
             var svg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\" viewBox=\"0 0 20 10\">" +
                 "<rect width=\"10\" height=\"10\" fill=\"#ff0000\"/><circle cx=\"15\" cy=\"5\" r=\"5\" fill=\"#0000ff\"/></svg>");
-            var img = ((IPlatform)WindowTests.P).RasterizeSvg(svg, new IntSize(40, 20)) ?? throw new AssertionException("rasterize");
+            var img = ((IPlatformBackend)WindowTests.P).RasterizeSvg(svg, new IntSize(40, 20)) ?? throw new AssertionException("rasterize");
             Assert.True(img.Width == 40 && img.Height == 20, "size");
             H.Dump(img, "svg", "nsimage");
             H.Color(img, 5, 10, 255, 0, 0, tol: 2, what: "rect red");
@@ -85,12 +85,12 @@ static class ImageTests
             Assert.True(WindowTests.P.RasterizeSvg(Encoding.UTF8.GetBytes("<not-svg"), new IntSize(8, 8)) is null, "unreadable SVG → null");
         });
 
-        // A2: IPlatform.RasterizeSvg(svg, size, unitToOutput) on the Mac draws the vectors through the transform (CTM), not a resample.
+        // A2: IPlatformBackend.RasterizeSvg(svg, size, unitToOutput) on the Mac draws the vectors through the transform (CTM), not a resample.
         // Test SVG 40x20: left half red, right half blue, green 8x8 marker in the top-left corner (detects flips).
         var tsvg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\" viewBox=\"0 0 40 20\">" +
             "<rect width=\"20\" height=\"20\" fill=\"#ff0000\"/><rect x=\"20\" width=\"20\" height=\"20\" fill=\"#0000ff\"/>" +
             "<rect width=\"8\" height=\"8\" fill=\"#00ff00\"/></svg>");
-        IPlatform ip = WindowTests.P;
+        IPlatformBackend ip = WindowTests.P;
         // Mean alpha error against an 8x reference (rendered at 8x the size through the same transform, itself supersampled, then
         // box-filtered down 8x8): how close an image is to the exact coverage of the transformed shapes.
         static double AlphaError(RgbaImage img, RgbaImage reference8x)

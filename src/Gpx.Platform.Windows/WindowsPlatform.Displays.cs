@@ -23,7 +23,7 @@ public sealed unsafe partial class WindowsPlatform
 
     /// <summary>Calls <paramref name="callback"/> on the UI thread after a WM_DISPLAYCHANGE broadcast (a monitor was connected,
     /// disconnected, or changed resolution, arrangement or refresh rate). Every registration runs.</summary>
-    void IPlatform.OnDisplaysChange(Action callback) => _onDisplaysChanged.Add(callback);
+    void IPlatformBackend.OnDisplaysChange(Action callback) => _onDisplaysChanged.Add(callback);
 
     void OnDisplayChangeMessage()
     {
@@ -47,7 +47,7 @@ public sealed unsafe partial class WindowsPlatform
     /// <summary>Opens the file or folder with its default application: ShellExecuteW "open" with SW_SHOWDEFAULT on a background thread,
     /// as upstream. Returns at once; a failure lands in <see cref="LastShellError"/> (on the UI thread) and on stderr. An empty path
     /// does nothing.</summary>
-    void IPlatform.OpenWithSystem(string path) => OpenWithSystem(path);
+    void IPlatformBackend.OpenWithSystem(string path) => OpenWithSystem(path);
 
     internal bool OpenWithSystem(string path) => ShellOpen.Start(path, ShellLauncher, (request, error) =>
     {

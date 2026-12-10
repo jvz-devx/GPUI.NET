@@ -45,7 +45,7 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
 // mappable buffer, all in the frame's own command buffer. A background thread blocks in wgpuDevicePoll(wait) after each submit,
 // maps the finished slots in submission order and prints the GPX_FRAME line with gpu_ms, the way
 // Metal reports timing from the command buffer's completed handler. Frames never wait for the GPU unless all slots are in flight.
-public sealed unsafe partial class WgpuRenderer
+internal sealed unsafe partial class WgpuRenderer
 {
     const int TimingSlots = 8;
     const ulong ResolveStride = 256;                      // QUERY_RESOLVE_BUFFER_ALIGNMENT

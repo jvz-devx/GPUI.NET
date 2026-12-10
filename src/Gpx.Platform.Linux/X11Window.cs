@@ -204,7 +204,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
     void CreateRenderer()
     {
         var renderer = LinuxRendererSelection.Create(Renderers.EnvironmentOverride, _options.Renderer,
-            SurfaceKind.XlibWindow, Renderers.Find("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
+            SurfaceKind.XlibWindow, Renderers.FindBackend("wgpu"), factory => factory.CreateForSurface(Surface, new IntSize(_devW, _devH), ScaleFactor),
             CreateSoftware, out var fallbackReason);
         FallbackReason = fallbackReason;
         _rendering = StartRendererLifetime(renderer, Platform.Dispatcher.DispatchOnMainThread, CreateSoftware, reason =>

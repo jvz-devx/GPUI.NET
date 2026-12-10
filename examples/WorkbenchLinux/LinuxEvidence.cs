@@ -129,37 +129,37 @@ sealed class LinuxEvidence
         }
     }
 
-    public static void Start(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
+    public static void Start(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)
     {
         cx.Spawn(async app =>
         {
-            try { await Run(ev, app, handle, state, native); }
+            try { await Run(ev, app, handle, state); }
             catch (Exception e) { ev.Fatal("evidence run", e); }
             finally { ev.Finish("evidence done"); app.Quit(); }
         });
     }
 
-    static async Task Run(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
+    static async Task Run(LinuxEvidence ev, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)
     {
         var w = handle.Window;
-        long DrawCount() => LinuxWindowSimulation.GetFrameMetrics(native).DrawCount;
-        IntSize DevicePixels() => LinuxWindowSimulation.GetFrameMetrics(native).DevicePixelSize;
+        long DrawCount() => LinuxWindowSimulation.GetFrameMetrics(w).DrawCount;
+        IntSize DevicePixels() => LinuxWindowSimulation.GetFrameMetrics(w).DevicePixelSize;
         for (int i = 0; i < 40 && DrawCount() == 0; i++) await Frames(w, 1);
         await Frames(w, 3);
 
-        if (native.Surface is { Kind: SurfaceKind.XlibWindow, Handle0: var display })
+        if (LinuxWindowSimulation.GetX11Display(w) is var display and not 0)
         {
             ev.Fact("x_server_vendor", Xlib.Vendor(display));
             ev.Fact("x_vendor_release", Xlib.XVendorRelease(display).ToString());
         }
 
         // 1. renderer + driver
-        var ri = native.RendererInfo;
+        var ri = w.RendererInfo;
         ev.Fact("renderer", ri.ToString());
         ev.Fact("renderer_backend", ri.Backend); ev.Fact("renderer_adapter", ri.Adapter); ev.Fact("renderer_device_type", ri.DeviceType);
         ev.Fact("renderer_is_software", ri.IsSoftware ? "true" : "false", raw: true);
         ev.Fact("renderer_driver", ri.Driver);
-        string? fallback = native.FallbackReason;
+        string? fallback = LinuxWindowSimulation.GetRendererFallbackReason(w);
         ev.Fact("renderer_fallback_reason", fallback ?? "");
         var maps = MappedDriverLibraries();
         ev.Fact("mapped_driver_libraries", string.Join("; ", maps));
@@ -170,11 +170,10 @@ sealed class LinuxEvidence
             $"device type {ri.DeviceType}, software={ri.IsSoftware}; software ICD also mapped: {swDriverMapped} (loader maps every ICD; the adapter above is the one in use)");
         ev.Fact("key_labels", $"palette {WorkbenchKeys.Label(cx, new OpenPalette())}; orders {WorkbenchKeys.Label(cx, new ShowOrders())}; surface {WorkbenchKeys.Label(cx, new ShowSurface())}; sidebar {WorkbenchKeys.Label(cx, new ToggleSidebar())}; filter {WorkbenchKeys.Label(cx, new FocusFilter())}");
         ev.Check("frames drawn", DrawCount() > 0, $"DrawCount={DrawCount()}");
-        Capture(ev, native, "workbench-initial");
+        Capture(ev, w, "workbench-initial");
 
         // 2. Live surface (through app state, not synthetic input). First the CPU producer (ISurfaceHost.UploadSurface), then the
         //    WGSL shader on the renderer's device (INativeSurfaceHost), then a real window resize while the shader runs.
-        ev.Fact("surface_host", ((IPlatformWindow)native).SurfaceHost is { } sh ? sh.GetType().Name + (sh is INativeSurfaceHost ? " (+INativeSurfaceHost)" : "") : "null");
         state.Update(cx, (s, c) => s.SetTab("surface", c));
         var panel = handle.Read(cx).Surface;
         var src = panel.Read(cx).Producer.Source;
@@ -183,7 +182,7 @@ sealed class LinuxEvidence
         ev.Fact("surface_cpu", $"status {src.Status}, size {src.Size.Width}x{src.Size.Height} device px, presented gen {src.PresentedGeneration}, produced {panel.Read(cx).Producer.Produced}, LastError {src.LastError ?? "-"}");
         ev.Check("Live surface CPU frames draw (ISurfaceHost forwarded by the Linux window)", src.Status == SurfaceStatus.Active && src.LastError is null,
             $"status {src.Status}; LastError {src.LastError ?? "-"}");
-        await PixelChange(ev, native, w, "cpu", src.Size, null);
+        await PixelChange(ev, w, "cpu", src.Size, null);
 
         state.Update(cx, (s, c) => s.SetGpuSurface(true, c));
         for (int i = 0; i < 40 && (panel.Read(cx).Gpu?.Frames ?? 0) < 10 && panel.Read(cx).GpuReason is null; i++) { await Task.Delay(50); await Frames(w, 1); }
@@ -191,14 +190,14 @@ sealed class LinuxEvidence
         var sp = panel.Read(cx);
         ev.Fact("gpu_surface", sp.Gpu is { } g ? $"{g.Name}: {g.Frames} frames at {g.Size.Width}x{g.Size.Height} device px" : "not running: " + (sp.GpuReason ?? "no reason"));
         ev.Check("Live surface renders WGSL on the renderer's GPU device", sp.Gpu is { Frames: > 0 }, sp.Gpu is { } g2 ? $"{g2.Name}, {g2.Frames} frames" : sp.GpuReason ?? "no GPU renderer");
-        Capture(ev, native, "workbench-surface-gpu");
+        Capture(ev, w, "workbench-surface-gpu");
         if (sp.Gpu is { } gpu)
         {
-            await PixelChange(ev, native, w, "gpu", gpu.Size, () => gpu.Frames);
+            await PixelChange(ev, w, "gpu", gpu.Size, () => gpu.Frames);
 
             // Resize the window (our own window, through the WM like a user drag would) and check the GPU target follows it.
             var winBefore = DevicePixels(); var tgtBefore = gpu.Size; long framesBefore = gpu.Frames;
-            native.Resize(new Size(1040, 700));
+            w.Resize(new Size(1040, 700));
             for (int i = 0; i < 60 && (DevicePixels() == winBefore || gpu.Size == tgtBefore || src.Size != gpu.Size); i++) { await Task.Delay(50); await Frames(w, 1); }
             await Task.Delay(400); await Frames(w, 2);
             var sp2 = panel.Read(cx);
@@ -206,9 +205,9 @@ sealed class LinuxEvidence
             ev.Fact("resize", $"window {winBefore.Width}x{winBefore.Height} -> {DevicePixels().Width}x{DevicePixels().Height}; GPU target {tgtBefore.Width}x{tgtBefore.Height} -> {gpu.Size.Width}x{gpu.Size.Height}; source {src.Size.Width}x{src.Size.Height}; frames {framesBefore} -> {gpu.Frames}; renderer kept: {same}; GpuReason {sp2.GpuReason ?? "-"}");
             ev.Check("resize: window and GPU target follow (Retarget), shader keeps running", DevicePixels() != winBefore && gpu.Size != tgtBefore && gpu.Size == src.Size && same && gpu.IsValid && gpu.Frames > framesBefore,
                 $"window {DevicePixels().Width}x{DevicePixels().Height}, target {gpu.Size.Width}x{gpu.Size.Height} = source {src.Size.Width}x{src.Size.Height}, frames +{gpu.Frames - framesBefore}, valid {gpu.IsValid}");
-            Capture(ev, native, "workbench-surface-gpu-resized");
-            await PixelChange(ev, native, w, "gpu-resized", gpu.Size, () => gpu.Frames);
-            native.Resize(new Size(1280, 820));
+            Capture(ev, w, "workbench-surface-gpu-resized");
+            await PixelChange(ev, w, "gpu-resized", gpu.Size, () => gpu.Frames);
+            w.Resize(new Size(1280, 820));
             for (int i = 0; i < 40 && DevicePixels() == new IntSize(1040, 700); i++) { await Task.Delay(50); await Frames(w, 1); }
         }
         state.Update(cx, (s, c) => s.SetGpuSurface(false, c));
@@ -216,17 +215,17 @@ sealed class LinuxEvidence
         await Frames(w, 3);
         ev.Fact("draw_count_end", DrawCount().ToString());
         if (ev.HoldSeconds > 0) await Task.Delay(TimeSpan.FromSeconds(ev.HoldSeconds));
-        Capture(ev, native, "workbench-final");
+        Capture(ev, w, "workbench-final");
     }
 
     /// <summary>Two renderer readbacks ~400 ms apart: how many pixels changed, against the surface's own area. An animating surface
     /// changes most of its area; the rest of the Workbench UI (stats text) changes far less. Saves both frames as PNGs.</summary>
-    static async Task PixelChange(LinuxEvidence ev, IPlatformWindow native, Window w, string tag, IntSize surface, Func<long>? frames)
+    static async Task PixelChange(LinuxEvidence ev, Window w, string tag, IntSize surface, Func<long>? frames)
     {
         long f0 = frames?.Invoke() ?? 0;
-        var a = Safe(() => native.CaptureFrame());
+        var a = Safe(w.CaptureFrame);
         await Task.Delay(400); await Frames(w, 2);
-        var b = Safe(() => native.CaptureFrame());
+        var b = Safe(w.CaptureFrame);
         long f1 = frames?.Invoke() ?? 0;
         if (a is null || b is null || a.Width != b.Width || a.Height != b.Height) { ev.Check($"{tag} surface pixels change over time", false, "readback unavailable or size changed between captures"); return; }
         int changed = 0, minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
@@ -245,10 +244,10 @@ sealed class LinuxEvidence
             $"{changed} px changed ({(area > 0 ? 100.0 * changed / area : 0):F0}% of the surface area), bbox {bbox}" + (frames is null ? "" : $", frames +{f1 - f0}"));
     }
 
-    static void Capture(LinuxEvidence ev, IPlatformWindow native, string name)
+    static void Capture(LinuxEvidence ev, Window w, string name)
     {
-        var captures = new List<(string, RgbaImage?)> { ("renderer", Safe(native.CaptureFrame)) };
-        if (Safe(() => LinuxWindowSimulation.CaptureFromServer(native)) is { } serverCapture) captures.Add(("xserver", serverCapture));
+        var captures = new List<(string, RgbaImage?)> { ("renderer", Safe(w.CaptureFrame)) };
+        if (Safe(() => LinuxWindowSimulation.CaptureFromServer(w)) is { } serverCapture) captures.Add(("xserver", serverCapture));
         foreach (var (kind, img) in captures)
         {
             if (img is null) { ev.Log($"capture {name} {kind}: null"); continue; }

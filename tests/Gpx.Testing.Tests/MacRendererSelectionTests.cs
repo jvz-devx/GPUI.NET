@@ -149,13 +149,13 @@ static class MacRendererSelectionTests
         });
     }
 
-    static Func<IRendererFactory, IRenderer> CreateFor(SurfaceKind surface) =>
+    static Func<IRendererFactoryBackend, IRenderer> CreateFor(SurfaceKind surface) =>
         factory => factory.CreateForSurface(new PlatformSurface(surface, 0, 0), new IntSize(4, 4), 1);
 
     static IRenderer SelectNamed(string name)
     {
         var request = DesktopRendererRequest.Parse(name, RendererPreference.Auto);
-        Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false, request, Renderers.Find, out var factory, out _));
+        Assert.Equal(MacWindow.Lane.External, MacWindow.SelectWindowRenderer(false, request, Renderers.FindBackend, out var factory, out _));
         return MacWindow.StartRenderer(request, factory, null, null, CreateFor(SurfaceKind.MetalLayer),
             () => throw new Exception("unexpected fallback"), out _)!;
     }

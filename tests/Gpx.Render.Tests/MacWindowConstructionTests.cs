@@ -8,7 +8,7 @@ static class MacWindowConstructionTests
 {
     sealed class FactoryFailure : Exception;
 
-    sealed class FailingFactory(IRenderer? renderer = null) : IRendererFactory
+    sealed class FailingFactory(IRenderer? renderer = null) : IRendererFactoryBackend
     {
         public string Name => "construction-test";
         public bool Supports(SurfaceKind kind) => kind == SurfaceKind.MetalLayer;

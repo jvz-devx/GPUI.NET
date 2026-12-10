@@ -24,7 +24,7 @@ public static class Program
                 new WindowOptions { Title = "Gpx Style Gallery", Bounds = new Bounds(80, 60, 1240, 800), BackgroundColor = Gpx.Styling.Theme.Light.Colors.Background },
                 (window, cx) => cx.New<Gallery>(cx => new Gallery(window, cx)));
 
-            if (selfTest is not null) StyleGallerySelfTest.Run(selfTest, cx, handle, platform.Windows[^1]);
+            if (selfTest is not null) StyleGallerySelfTest.Run(selfTest, cx, handle, handle.Window);
             else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
         });
         return selfTest?.ExitCode ?? 0;

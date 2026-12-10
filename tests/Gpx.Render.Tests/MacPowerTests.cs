@@ -19,7 +19,7 @@ static class MacPowerTests
 
         t.Test("M2: thermal state and power mode come from NSProcessInfo (upstream mapping: low power → LowPower, else Unknown)", () =>
         {
-            IPlatform ip = P;
+            IPlatformBackend ip = P;
             int rawThermal = N.gpx_thermal_state(), rawLow = N.gpx_low_power_mode();
             Console.WriteLine($"[power] NSProcessInfo thermalState={rawThermal} lowPowerModeEnabled={rawLow} → {ip.ThermalState} / {ip.PowerMode}");
             Assert.True(rawThermal is >= 0 and <= 3, "thermalState in range");

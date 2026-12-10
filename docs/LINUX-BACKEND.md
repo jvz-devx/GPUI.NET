@@ -37,9 +37,9 @@ src/Gpx.Renderer.Wgpu (W)  WgpuRendererFactory: CreateForSurface(XlibWindow) →
 |---|---|---|
 | `linux/platform.rs` LinuxPlatform, `x11/client.rs` X11Client event loop | `LinuxPlatform` and `X11Backend` | Upstream uses calloop and x11rb (XCB); Gpx uses Xlib and `poll()` for X11. |
 | `linux/dispatcher.rs` | `LinuxDispatcher` | wakeup fd instead of a calloop channel; X2 real-thread tests (3.12) |
-| `linux/platform.rs` open_with_system | `IPlatform.OpenWithSystem` → `XdgOpen` | same: `xdg-open <path>` off the UI thread, failure logged (3.12) |
-| `linux/platform.rs` on_displays_changed | `IPlatform.OnDisplaysChange` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |
-| `linux/power.rs` monitor_power_mode, `platform.rs` power_mode | `IPlatform.PowerMode/OnPowerModeChange` → `DBus/PowerProfilesMonitor` | same names, order, rules; own D-Bus client instead of zbus (3.12) |
+| `linux/platform.rs` open_with_system | `IPlatformBackend.OpenWithSystem` → `XdgOpen` | same: `xdg-open <path>` off the UI thread, failure logged (3.12) |
+| `linux/platform.rs` on_displays_changed | `IPlatformBackend.OnDisplaysChange` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |
+| `linux/power.rs` monitor_power_mode, `platform.rs` power_mode | `IPlatformBackend.PowerMode/OnPowerModeChange` → `DBus/PowerProfilesMonitor` | same names, order, rules; own D-Bus client instead of zbus (3.12) |
 | `x11/window.rs` X11Window | `X11Window` | same close protocol, resize/expose/focus semantics |
 | `linux/platform.rs` keystroke_from_xkb | `X11Keyboard` + `X11InputMapping` | **one deliberate difference**, see 3.2 |
 | `x11/clipboard.rs` | `X11Clipboard` | plain text only; CLIPBOARD and PRIMARY (L1); no INCR, no clipboard-manager handover |
@@ -158,14 +158,14 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   new PlatformSurface(SurfaceKind.XlibWindow, Display*, Window))` → wgpu-native creates a Vulkan Xlib surface. On the test VM the adapter
   is lavapipe; `RendererInfo` reports `wgpu (Vulkan, llvmpipe (LLVM 21.1.8, 256 bits), Cpu, software, wgpu-native 29.0.1.1 (Mesa
   26.2.5 …))`, i.e. **IsSoftware = true**. Presentation goes through lavapipe's X11 WSI into Xvfb.
-- `X11SoftwareRenderer` uses SoftwareRaster and XPutImage and reports `software-x11`. If the preferred renderer is unavailable or fails, read `IPlatformWindow.FallbackReason`. `GPX_RENDERER=software` selects this renderer directly and leaves the reason `null`.
-- Readback: `CaptureFrame()` returns the renderer's last frame; `Gpx.Platform.Linux.Testing.LinuxWindowSimulation.CaptureFromServer(window)` reads the window's pixels back from
+- `X11SoftwareRenderer` uses SoftwareRaster and XPutImage and reports `software-x11`. If the preferred renderer is unavailable or fails, read `LinuxWindowSimulation.GetRendererFallbackReason(window)`. `GPX_RENDERER=software` selects this renderer directly and leaves the reason `null`.
+- Readback: `Window.CaptureFrame()` returns the renderer's last frame; `Gpx.Platform.Linux.Testing.LinuxWindowSimulation.CaptureFromServer(window)` reads the window's pixels back from
   the X server with XGetImage, i.e. what the display really shows. The tests assert on the server readback.
 - HiDPI: scale = `GPX_X11_SCALE_FACTOR` (a number, or `randr`) → `Xft.dpi`/96 from the X resource database → the primary RandR
   monitor's dpi factor → 1 (upstream's order). The RandR factor is upstream's rule: ppmm = √(w·h / (w_mm·h_mm)),
   scale = max(1, round(ppmm·12·25.4/96)/12), and 1 when it exceeds 20 or the physical size is unknown. Xvfb has no Xft.dpi and its
   monitors are ~96 dpi, so the scale-2 runs use the env variable. One scale per process; per-monitor scale changes are not handled.
-- Displays (`X11Displays.cs`): `IPlatform.Displays` = RandR ≥ 1.5 monitors (`XRRGetMonitors`) of every X screen, the default
+- Displays (`X11Displays.cs`): `IPlatformBackend.Displays` = RandR ≥ 1.5 monitors (`XRRGetMonitors`) of every X screen, the default
   screen's first, the RandR primary (else the first monitor) as `IsPrimary`; id = screen·256 + index + 1; bounds in logical px; refresh
   from the CRTC mode (dot clock / (htotal·vtotal)), 0 when unknown; `DisplayInfos` adds name, mm size, device bounds, RandR scale and
   source. Without RandR: one display per core screen. On Xvfb: one monitor per `-screen`, `screen` 1280×1024 at 339×271 mm, refresh 0

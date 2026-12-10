@@ -24,7 +24,7 @@ static unsafe class WindowKindTests
 
     static WindowsPlatform P => Shared.Platform;
 
-    sealed class FailingFactory(Action checkWindow) : IRendererFactory
+    sealed class FailingFactory(Action checkWindow) : IRendererFactoryBackend
     {
         public string Name => "wgpu";
         public bool Supports(SurfaceKind kind)
@@ -201,7 +201,7 @@ static unsafe class WindowKindTests
             {
                 using var owner = Open(WindowKind.Normal, "w5-owner-rollback");
                 using var rendererOverride = Shared.WithoutRendererOverride();
-                var previous = Renderers.Find("wgpu") ?? throw new InvalidOperationException("missing test renderer");
+                var previous = Renderers.FindBackend("wgpu") ?? throw new InvalidOperationException("missing test renderer");
                 var before = P.Windows.Keys.ToHashSet();
                 nint hwnd = 0;
                 Renderers.Register(new FailingFactory(() =>

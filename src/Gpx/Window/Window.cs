@@ -206,6 +206,13 @@ public sealed partial class Window
     public long FrameCount { get; private set; }
     /// <summary>Renderer name reported by the platform window ("metal", "headless", ...).</summary>
     public string RendererName => PlatformWindow.RendererName;
+    /// <summary>What renders this window's frames: renderer, GPU API, adapter, device type, whether it is a CPU rasterizer, and the
+    /// driver. Platforms without that detail report "Unknown" fields.</summary>
+    public RendererInfo RendererInfo => PlatformWindow.RendererInfo;
+    /// <summary>Reads back the last presented frame as straight-alpha RGBA8 in device pixels, or null when the renderer cannot read
+    /// back (no OS permission involved). For self-tests and pixel checks; it stalls on the GPU, so don't call it every frame. Call it
+    /// on the UI thread.</summary>
+    public RgbaImage? CaptureFrame() { _core.CheckThread("Window.CaptureFrame"); return PlatformWindow.CaptureFrame(); }
     /// <summary>The root view.</summary>
     public AnyView? Root => _root;
     /// <summary>The scene of the last drawn frame (device px). Reused between frames.</summary>

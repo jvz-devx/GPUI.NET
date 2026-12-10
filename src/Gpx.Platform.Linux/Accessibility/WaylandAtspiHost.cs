@@ -1,6 +1,6 @@
 namespace Gpx.Platform.Linux.Accessibility;
 
-internal sealed class WaylandAtspiHost(IPlatformWindow window, IPlatform platform, Func<IPlatformInputHandler?> getInputHandler) : IAtspiWindowHost
+internal sealed class WaylandAtspiHost(IPlatformWindow window, IPlatformBackend platform, Func<IPlatformInputHandler?> getInputHandler) : IAtspiWindowHost
 {
     public string Title => window.Title;
     public bool IsActive => window.IsActive;

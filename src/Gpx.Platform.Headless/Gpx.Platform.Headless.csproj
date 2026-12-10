@@ -8,9 +8,11 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Core.Tests" />
+    <InternalsVisibleTo Include="Gpx.Input.Tests" />
     <InternalsVisibleTo Include="Gpx.Linux.Tests" />
     <InternalsVisibleTo Include="Gpx.Style.Tests" />
     <InternalsVisibleTo Include="Gpx.Style.Managed.Tests" />
+    <InternalsVisibleTo Include="Gpx.Testing" />
     <InternalsVisibleTo Include="Gpx.Testing.Tests" />
     <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
     <InternalsVisibleTo Include="Gpx.Windows.Tests" />

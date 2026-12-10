@@ -63,7 +63,7 @@ public sealed partial class LinuxPlatform
     /// <summary>Open dialog through org.freedesktop.portal.FileChooser.OpenFile (modal to the focused window). Completes on the UI thread
     /// with the chosen paths or null when the user cancels. The task also fails if the portal leaves the bus or the connection closes.</summary>
     /// <exception cref="Gpx.Platform.Linux.PortalNotFoundException">The session bus, portal, or file chooser is unavailable.</exception>
-    public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
+    internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
         string parent = PortalParentWindow;
         return OnUiThread(Task.Run(() => Chooser().OpenFileAsync(parent, options)));
@@ -72,7 +72,7 @@ public sealed partial class LinuxPlatform
     /// <summary>Save dialog through org.freedesktop.portal.FileChooser.SaveFile (current_folder = directory, current_name =
     /// suggestedName). Same completion rules as <see cref="PromptForPaths"/>.</summary>
     /// <exception cref="Gpx.Platform.Linux.PortalNotFoundException">The session bus, portal, or file chooser is unavailable.</exception>
-    public Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
+    internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null)
     {
         string parent = PortalParentWindow;
         return OnUiThread(Task.Run(() => Chooser().SaveFileAsync(parent, directory, suggestedName)));
@@ -98,7 +98,7 @@ public sealed partial class LinuxPlatform
 
     /// <summary>Light/Dark from the portal's org.freedesktop.appearance color-scheme (1 = Dark, else Light, as upstream). The first
     /// read connects in the background and waits for it at most 250 ms; until it arrives (or without a portal) this is Light.</summary>
-    public WindowAppearance Appearance
+    internal WindowAppearance Appearance
     {
         get
         {
@@ -110,7 +110,7 @@ public sealed partial class LinuxPlatform
     }
 
     /// <summary>Registers a callback (UI thread) for color-scheme changes (portal SettingChanged), and starts watching.</summary>
-    public void OnAppearanceChange(Action callback)
+    internal void OnAppearanceChange(Action callback)
     {
         _onAppearance.Add(callback);
         StartAppearanceWatch();

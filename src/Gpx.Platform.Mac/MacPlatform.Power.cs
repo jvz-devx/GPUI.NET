@@ -10,16 +10,16 @@ public sealed partial class MacPlatform
     static readonly List<Action> _onThermal = new(), _onPower = new();
 
     /// <summary>NSProcessInfo.thermalState (GPUI: thermal_state).</summary>
-    public ThermalState ThermalState => ThermalStateFromNative(N.gpx_thermal_state());
+    internal ThermalState ThermalState => ThermalStateFromNative(N.gpx_thermal_state());
     /// <summary>LowPower when NSProcessInfo.lowPowerModeEnabled, else Unknown: macOS does not tell Automatic from High Power Mode
     /// (GPUI: power_mode, same mapping).</summary>
-    public PowerMode PowerMode => PowerModeFromNative(N.gpx_low_power_mode());
+    internal PowerMode PowerMode => PowerModeFromNative(N.gpx_low_power_mode());
     /// <summary>Called on the main thread after NSProcessInfoThermalStateDidChangeNotification (deferred to the main queue, never
     /// synchronously inside the notification). Callbacks are kept (upstream keeps only the last one; the App layer fans out).</summary>
-    public void OnThermalStateChange(Action callback) => _onThermal.Add(callback);
+    internal void OnThermalStateChange(Action callback) => _onThermal.Add(callback);
     /// <summary>Called on the main thread after NSProcessInfoPowerStateDidChangeNotification (Low Power Mode toggled), deferred like
     /// <see cref="OnThermalStateChange"/>.</summary>
-    public void OnPowerModeChange(Action callback) => _onPower.Add(callback);
+    internal void OnPowerModeChange(Action callback) => _onPower.Add(callback);
 
     internal static ThermalState ThermalStateFromNative(int v) => v switch
     {

@@ -10,7 +10,7 @@ namespace Gpx.Examples;
 /// In-app self-test harness used by the example apps (GPX_SELFTEST=1 or --self-test).
 /// Input is injected with Gpx.Platform.Mac's Simulate* methods, which build real NSEvents and send them through
 /// [NSWindow sendEvent:] / the NSTextInputClient methods (no Accessibility permission, in-process only).
-/// Evidence: &lt;out&gt;/selftest.json + PNG captures read back from the presented Metal frame (IPlatformWindow.CaptureFrame).
+/// Evidence: &lt;out&gt;/selftest.json + PNG captures read back from the presented Metal frame (Window.CaptureFrame).
 /// Exit code 0 only when every step passed.
 /// </summary>
 public sealed class SelfTestRunner
@@ -62,12 +62,12 @@ public sealed class SelfTestRunner
 
     RendererInfo? _renderer;
     /// <summary>Records the window's RendererInfo (renderer, backend, adapter, device type, software?) in the evidence.</summary>
-    public void Renderer(IPlatformWindow window)
+    public void Renderer(Window window)
     {
         _renderer = window.RendererInfo;
         Fact("renderer", _renderer.Renderer);
         Fact("scaleFactor", window.ScaleFactor);
-        Fact("contentSize", $"{window.ContentSize.Width}x{window.ContentSize.Height}");
+        Fact("contentSize", $"{window.ViewportSize.Width}x{window.ViewportSize.Height}");
     }
 
     public void Fact(string key, string? value) => _facts.Add((key, value, null, null));
@@ -95,12 +95,14 @@ public sealed class SelfTestRunner
     public void Start(App cx, Func<App, Task> body, TimeSpan timeout)
     {
         _appStart = cx.Diagnostics;
-        Platform.Dispatcher.DispatchAfter(timeout, () =>
+        // Real-time deadline posted back to the main thread (Start runs there, inside Application.Run).
+        var main = SynchronizationContext.Current ?? throw new InvalidOperationException("Start must run on the main thread");
+        _ = Task.Delay(timeout).ContinueWith(_ => main.Post(_ =>
         {
             if (_finished) return;
             Check("timeout", false, $"self-test did not finish within {timeout.TotalSeconds:F0} s");
             Finish(cx);
-        });
+        }, null), TaskScheduler.Default);
         cx.Spawn(async app =>
         {
             try { await body(app); }
@@ -124,7 +126,7 @@ public sealed class SelfTestRunner
     public static Task Delay(int ms) => Task.Delay(ms);
 
     /// <summary>Reads back the last presented frame, writes a PNG and evaluates pixel probes (device px).</summary>
-    public CaptureRecord? Capture(string name, IPlatformWindow window, params PixelProbe[] probes)
+    public CaptureRecord? Capture(string name, Window window, params PixelProbe[] probes)
     {
         var img = window.CaptureFrame();
         if (img is null) { Check($"capture:{name}", false, "CaptureFrame returned null"); return null; }

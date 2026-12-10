@@ -8,7 +8,7 @@ public sealed unsafe partial class MacPlatform
 {
     /// <summary>Decodes PNG, JPEG, GIF/APNG (all frames, with delays), HEIC, TIFF, BMP, WebP… with ImageIO into straight-alpha RGBA.
     /// Null when the data is not an image ImageIO reads.</summary>
-    public DecodedImage? DecodeImage(ReadOnlySpan<byte> data)
+    internal DecodedImage? DecodeImage(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return null;
         int count;
@@ -33,7 +33,7 @@ public sealed unsafe partial class MacPlatform
 
     /// <summary>Rasterizes an SVG document at <paramref name="size"/> pixels (NSImage; the SVG is stretched to the size, so pass a
     /// size with the document's aspect ratio). Null if AppKit cannot read it.</summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
+    internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
         var px = new byte[checked(size.Width * size.Height * 4)];
@@ -48,7 +48,7 @@ public sealed unsafe partial class MacPlatform
     /// the NSImage vectors are drawn with that transform as the CoreGraphics CTM, so rotated and scaled edges are antialiased at output
     /// resolution (no resampling of a bitmap, unlike the interface's software default). Null if AppKit cannot read the SVG.
     /// </summary>
-    public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
+    internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput)
     {
         if (svg.IsEmpty || size.Width <= 0 || size.Height <= 0) return null;
         var px = new byte[checked(size.Width * size.Height * 4)];

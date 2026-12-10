@@ -118,5 +118,5 @@ public partial class App
 
     // The typed clipboard API (ReadFromClipboard, WriteToClipboard(ClipboardItem), PRIMARY) is in App.System.cs.
     /// <summary>Writes text to the platform clipboard (headless/private pasteboard in tests).</summary>
-    public void WriteToClipboard(string text) { Core.CheckThread(nameof(WriteToClipboard)); Platform.WriteClipboardText(text); }
+    public void WriteToClipboard(string text) { Core.CheckThread(nameof(WriteToClipboard)); Backend.WriteClipboardText(text); }
 }

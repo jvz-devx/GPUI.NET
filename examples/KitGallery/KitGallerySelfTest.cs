@@ -17,7 +17,7 @@ static class KitGallerySelfTest
     static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
     static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
 
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<GalleryView> handle, IPlatformWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<GalleryView> handle, Window native)
     {
         t.Start(cx, async cx =>
         {

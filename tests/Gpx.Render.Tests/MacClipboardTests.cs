@@ -16,7 +16,7 @@ internal sealed partial class MacClipboardJson : JsonSerializerContext;
 static class MacClipboardTests
 {
     static MacPlatform P => WindowTests.P;
-    static IPlatform IP => P;
+    static IPlatformBackend IP => P;
 
     public static void Register(TestRegistry t) => t.Group("clipboard", t =>
     {

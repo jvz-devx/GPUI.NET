@@ -1,4 +1,4 @@
-// JPEG decoder for IPlatform.DecodeImage on Linux. Written from ITU-T T.81 (JPEG) and JFIF / Adobe APP14 conventions:
+// JPEG decoder for IPlatformBackend.DecodeImage on Linux. Written from ITU-T T.81 (JPEG) and JFIF / Adobe APP14 conventions:
 // Huffman-coded baseline and extended sequential (SOF0/SOF1) and progressive (SOF2: DC first/refine, AC first/refine with EOB runs)
 // frames, 8-bit precision, any sampling factors, restart intervals, 8/16-bit quantization tables, separable float IDCT, centered
 // bilinear chroma upsampling, YCbCr / RGB / CMYK / YCCK colour. Not supported (returns null): arithmetic coding, lossless and

@@ -3,16 +3,22 @@ namespace Gpx;
 
 /// <summary>
 /// Creates the app over a platform and runs its event loop: <c>Application.New(platform).Run(cx =&gt; { ... })</c>.
-/// On macOS use <c>MacPlatform.Application()</c> (Gpx.Platform.Mac).
 /// </summary>
 public sealed class Application
 {
     readonly AppCore _core;
-    Application(IPlatform platform) { _core = new AppCore(platform); }
+    Application(IPlatformBackend platform) { _core = new AppCore(platform); }
 
     /// <summary>Creates an application on the given platform (e.g. <c>new MacPlatform()</c>, or <c>new HeadlessPlatform()</c> in tests).
     /// Call it on the main thread, then <c>Run(cx => cx.OpenWindow(...))</c>. All entity and window calls must stay on that thread.</summary>
-    public static Application New(IPlatform platform) => new(platform);
+    /// <exception cref="ArgumentException">The platform does not come from a Gpx platform package.</exception>
+    public static Application New(IPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        return new(platform as IPlatformBackend ?? throw new ArgumentException(
+            $"{platform.GetType().FullName} is not a Gpx platform; use one from a platform package (MacPlatform, WindowsPlatform, LinuxPlatform, HeadlessPlatform).",
+            nameof(platform)));
+    }
 
     /// <summary>The application context (available before Run, e.g. for tests).</summary>
     public App App => _core.Root;

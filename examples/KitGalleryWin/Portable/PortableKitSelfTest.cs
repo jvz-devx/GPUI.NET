@@ -56,31 +56,30 @@ static class PortableKitSelfTest
 
     static string? FocusedLabel(AccessibilityTree tree) => tree.Focused >= 0 && tree.Focused < tree.Nodes.Count ? tree.Nodes[tree.Focused].Label : null;
 
-    public static void Run(KitSelfTestRunner t, App cx, IPlatformDispatcher dispatcher, WindowHandle<GalleryView> handle, IKitDriver d)
+    public static void Run(KitSelfTestRunner t, App cx, WindowHandle<GalleryView> handle, IKitDriver d)
     {
         t.Driver(d);
-        t.Start(cx, dispatcher, async cx =>
+        t.Start(cx, async cx =>
         {
             var window = handle.Window;
-            var native = d.Native;
             Task Frames(int n = 2) => KitSelfTestRunner.Frames(window, n);
             var view = GalleryView.Current!;
 
             await Frames(3);
             for (int i = 0; i < 20 && Probe.BoundsOf("grid") is null; i++) await Frames(1);
-            float s = native.ScaleFactor;
+            float s = window.ScaleFactor;
             KitSelfTestRunner.PixelProbe At(string name, string probe, float dx, float dy, Rgba expect, int tol = 8)
             {
                 var b = B(probe);
                 return new(name, (int)((b.Left + dx) * s), (int)((dy < 0 ? b.Center.Y : b.Top + dy) * s), Rgb(expect), tol);
             }
-            var ri = native.RendererInfo;
+            var ri = window.RendererInfo;
             t.Fact("renderer", ri.ToString());
             if (Environment.GetEnvironmentVariable("GPX_RENDERER") is "wgpu")
                 t.Check("renderer:wgpu", ri.Renderer.Equals("wgpu", StringComparison.OrdinalIgnoreCase), ri.ToString());
             t.Fact("renderer_is_software", ri.IsSoftware ? "true" : "false");
             t.Fact("scaleFactor", s.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            t.Fact("contentSize", $"{native.ContentSize.Width}x{native.ContentSize.Height}");
+            t.Fact("contentSize", $"{window.ViewportSize.Width}x{window.ViewportSize.Height}");
             t.Fact("palette_button_label", GalleryView.PaletteButtonLabel(cx));
 
             string[] probes = ["dark-switch", "btn-primary", "btn-destructive", "open-dialog", "file-menu", "sort", "grid"];
@@ -94,7 +93,7 @@ static class PortableKitSelfTest
                 !(p == "dark-switch" ? viewport : bodyViewport).Contains(B(p).Center)).ToList();
 
             var light = KitTheme.Light.Colors;
-            t.Capture("light", native,
+            t.Capture("light", window,
                 At("primary-fill", "btn-primary", 5, -1, light.Primary),
                 At("destructive-fill", "btn-destructive", 5, -1, light.Destructive));
 
@@ -102,7 +101,7 @@ static class PortableKitSelfTest
             d.Click(B("open-dialog").Center);
             await Frames();
             t.Check("dialog:opens-on-click", view.DialogOpen, $"open={view.DialogOpen}");
-            t.Capture("dialog-open", native);
+            t.Capture("dialog-open", window);
             bool stayedInside = true;
             for (int i = 0; i < 3; i++)
             {
@@ -186,7 +185,7 @@ static class PortableKitSelfTest
             t.Check("theme:dark", view.Dark && cx.KitTheme().Appearance == Gpx.Styling.ThemeAppearance.Dark, cx.KitTheme().Name);
             var moved = probes.Where(p => B(p) != before[p]).ToList();
             t.Check("theme:geometry-unchanged", moved.Count == 0, moved.Count == 0 ? "probe bounds identical" : "moved: " + string.Join(", ", moved));
-            t.Capture("dark", native,
+            t.Capture("dark", window,
                 At("primary-fill", "btn-primary", 5, -1, dark.Primary),
                 At("destructive-fill", "btn-destructive", 5, -1, dark.Destructive));
 

@@ -7,41 +7,19 @@ Gpx.Platform.Linux.LinuxEnvironment
 Gpx.Platform.Linux.LinuxPlatform
   decl public sealed class : Gpx.IPlatform, System.IDisposable
   ctor public LinuxPlatform(string displayName = null)
-  method public Gpx.DecodedImage DecodeImage(System.ReadOnlySpan<byte> data)
-  method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
-  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
-  method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
   method public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> DesktopFacts()
-  method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
-  method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
-  method public string ReadClipboardText()
-  method public string ReadPrimaryText()
-  method public void Activate(bool ignoringOtherApps)
   method public void Dispose()
-  method public void Hide()
-  method public void OnAppearanceChange(System.Action callback)
-  method public void OnQuit(System.Action callback)
-  method public void OnReopen(System.Action callback)
   method public void PumpEvents()
-  method public void Quit()
-  method public void Run(System.Action onFinishLaunching)
-  method public void SetCursorStyle(Gpx.CursorStyle style)
-  method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
-  method public void WriteClipboardText(string text)
-  method public void WritePrimaryText(string text)
-  property public Gpx.IPlatformDispatcher Dispatcher { get; }
-  property public Gpx.IPlatformTextSystem TextSystem { get; }
-  property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
-  property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public string Name { get; }
 Gpx.Platform.Linux.PortalNotFoundException
   decl public sealed class : System.Exception
   ctor public PortalNotFoundException(string message, System.Exception inner = default)
 Gpx.Platform.Linux.Testing.LinuxWindowSimulation
   decl public static class
-  method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.IPlatformWindow window, Gpx.PlatformInput input)
-  method public static Gpx.RgbaImage CaptureFromServer(Gpx.IPlatformWindow window)
-  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
-  method public static void InsertSyntheticText(Gpx.IPlatformWindow window, string text)
+  method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.Window window, Gpx.PlatformInput input)
+  method public static Gpx.RgbaImage CaptureFromServer(Gpx.Window window)
+  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.Window window)
+  method public static bool IsWayland(Gpx.Window window)
+  method public static nint GetX11Display(Gpx.Window window)
+  method public static string GetRendererFallbackReason(Gpx.Window window)
+  method public static void InsertSyntheticText(Gpx.Window window, string text)

@@ -334,7 +334,7 @@ static class X11ExtTests
             Assert.True(first.Display.RefreshHz >= 0, "refresh (0 = server reports none)");
             Assert.Equal(1, infos.Count(d => d.Display.IsPrimary), "exactly one primary");
             Assert.Equal(infos.Count, infos.Select(d => d.Display.Id).Distinct().Count(), "unique ids");
-            Assert.SequenceEqual(infos.Select(d => d.Display), ((IPlatform)P).Displays, "IPlatform.Displays");
+            Assert.SequenceEqual(infos.Select(d => d.Display), ((IPlatformBackend)P).Displays, "IPlatform.Displays");
             if (xvfb && expectScreens == 2)
             {
                 Assert.Equal(1, infos[1].Screen); Assert.Equal(new IntBounds(0, 0, 800, 600), infos[1].DeviceBounds);

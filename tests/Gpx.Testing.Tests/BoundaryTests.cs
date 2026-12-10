@@ -83,7 +83,7 @@ static class BoundaryTests
                     Environment.SetEnvironmentVariable("GPX_NO_ACTIVATE", value);
                     var ex = Assert.Throws<ModeBoundaryException>(() => _ = MacRealWindowDriver.SharedPlatform);
                     Assert.True(ex.Message.Contains("set GPX_NO_ACTIVATE=1", StringComparison.Ordinal) && ex.Message.Contains("never takes keyboard focus", StringComparison.Ordinal), ex.Message);
-                    Assert.Throws<ModeBoundaryException>(() => new MacRealWindowDriver(null!, null!, null!, null!));
+                    Assert.Throws<ModeBoundaryException>(() => new MacRealWindowDriver(null!, null!, null!));
                     Assert.Throws<ModeBoundaryException>(() => MacRealWindowDriver.Open<Host>(null, (w, c) => new Host(), out _));
                 }
             }

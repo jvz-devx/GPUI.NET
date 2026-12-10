@@ -22,7 +22,7 @@ public sealed unsafe partial class MacPlatform
 
     /// <summary>Opens the file or directory with its default application: `open -- path` on a background thread, path passed verbatim
     /// (the "--" keeps a path that starts with '-' from being read as an option). Returns at once; a failure is logged, not thrown.</summary>
-    void IPlatform.OpenWithSystem(string path)
+    void IPlatformBackend.OpenWithSystem(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         var launcher = OpenWithSystemLauncher;

@@ -213,7 +213,7 @@ public readonly record struct Utf16Selection(Utf16Range Range, bool Reversed);
 /// frame where a focused element registered one. All ranges are UTF-16 offsets into the element's document.
 /// Bounds are window-content logical pixels.
 /// </summary>
-public interface IPlatformInputHandler
+internal interface IPlatformInputHandler
 {
     /// <summary>Current selection, or null when there is none.</summary>
     Utf16Selection? SelectedTextRange(bool ignoreDisabledInput);
