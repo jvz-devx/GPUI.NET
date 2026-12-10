@@ -54,6 +54,7 @@ public static class Prop
         float f => f.ToString("R", CultureInfo.InvariantCulture),
         double d => d.ToString("R", CultureInfo.InvariantCulture),
         System.Collections.IEnumerable e and not string => "[" + string.Join(", ", e.Cast<object?>().Select(x => Describe(x))) + "]",
+        System.Runtime.CompilerServices.ITuple t => "(" + string.Join(", ", Enumerable.Range(0, t.Length).Select(i => Describe(t[i]))) + ")",
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? "",
     };

@@ -60,6 +60,15 @@ static class RegressWindowPropertyTests
                     Assert.True(window.IsClosed);
                     Assert.Equal(rendersBefore, renders);
                     Assert.Equal(drawsBefore, platform.DrawCount);
+                    // 418db0f: a closed window takes no new callback (it would never run, and the window would keep it alive).
+                    var late = RegisterLate(window);
+                    test.RunUntilParked();
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    Assert.False(late.TryGetTarget(out _), "a callback registered after the close is still held by the window");
+                    Assert.False(window.IsDirty, "a callback registered after the close made the window dirty");
+                    Assert.Equal(drawsBefore, platform.DrawCount);
                     return;
                 }
                 test.RunUntilParked();
@@ -378,5 +387,13 @@ static class RegressWindowPropertyTests
     {
         public int Disposals;
         public void Dispose() => Disposals++;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static WeakReference<object> RegisterLate(Window window)
+    {
+        var payload = new object();
+        window.OnNextFrame((_, _) => GC.KeepAlive(payload));
+        return new WeakReference<object>(payload);
     }
 }

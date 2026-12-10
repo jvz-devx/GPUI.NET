@@ -80,9 +80,16 @@ static class RegressLayoutPropertyTests
                 for (int i = 0; i < c.Other; i++) other.RequestLayout(new Style(), 16, []);
                 var foreign = ids[c.Pick % ids.Length];
                 Assert.Null(other.StyleOf(foreign));
-                Assert.Throws<ArgumentException>(() => other.LayoutBounds(foreign));
-                Assert.Throws<ArgumentException>(() => other.ComputeLayout(foreign, AvailableSize.MaxContent, 1));
-                Assert.Throws<ArgumentException>(() => other.RequestLayout(new Style(), 16, [foreign]));
+                // Exactly the foreign-id error: a range check's ArgumentOutOfRangeException is an ArgumentException too.
+                static void Foreign(Action call)
+                {
+                    var error = Assert.Throws<ArgumentException>(call);
+                    Assert.Equal(typeof(ArgumentException), error.GetType(), error.Message);
+                    Assert.True(error.Message.Contains("different window", StringComparison.Ordinal), error.Message);
+                }
+                Foreign(() => other.LayoutBounds(foreign));
+                Foreign(() => other.ComputeLayout(foreign, AvailableSize.MaxContent, 1));
+                Foreign(() => other.RequestLayout(new Style(), 16, [foreign]));
                 Assert.Equal(c.Other, other.NodeCount);
             }));
 

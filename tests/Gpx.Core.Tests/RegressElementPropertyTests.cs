@@ -61,12 +61,17 @@ static class RegressElementPropertyTests
 
         // d4b5258 (non-finite sizes), 26a4d43 (negative sizes)
         g.Test("cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children", () =>
-            Prop.ForAll(r => (
-                Scale: r.Pick(1f, 1.5f, 2f),
-                Wide: r.Bool(),
-                Size: r.Pick<Func<Gen, float>>(x => x.Float(5, 400), _ => float.MaxValue, _ => float.PositiveInfinity, x => -x.Float(1, 150))(r),
-                Shadow: r.Chance(0.5) ? new BoxShadow(new Rgba(0, 0, 0, 1), new Point(r.Int(-30, 30), r.Int(-30, 30)), r.Int(0, 12), r.Int(-4, 8)) : (BoxShadow?)null,
-                Rows: r.Int(3, 15)),
+            Prop.ForAll(r =>
+            {
+                float size = r.Pick<Func<Gen, float>>(x => x.Float(5, 400), _ => float.MaxValue, _ => float.PositiveInfinity, x => -x.Float(1, 150))(r);
+                // A negative box always gets a blurred shadow: Window.PaintShadows draws it around the box's origin (26a4d43).
+                var shadow = size < 0 || r.Chance(0.5)
+                    ? new BoxShadow(new Rgba(0, 0, 0, 1), new Point(r.Int(-30, 30), r.Int(-30, 30)), size < 0 ? r.Int(1, 12) : r.Int(0, 12), r.Int(-4, 8))
+                    : (BoxShadow?)null;
+                // Nested: the box sits in a small wrapper outside the mask and reaches back across it with a negative margin, so the
+                // wrapper misses the mask and only CanCull's walk into its children can keep the box (d4b5258's descendant check).
+                return (Scale: r.Pick(1f, 1.5f, 2f), Wide: r.Bool(), Size: size, Shadow: shadow, Nested: r.Chance(0.4), Rows: r.Int(3, 15));
+            },
             c =>
             {
                 Div Root()
@@ -77,7 +82,14 @@ static class RegressElementPropertyTests
                     if (c.Shadow is { } s) huge.Shadow(s);
                     var list = Ui.Div().W(100).H(60).OverflowHidden();
                     list = c.Wide ? list.FlexCol() : list.FlexRow();
-                    list.Child(Ui.Div().Size(10).FlexNone().Bg(Rgba.FromRgb(0x10A010))).Child(huge);
+                    var second = huge;
+                    if (c.Nested)
+                    {
+                        huge = c.Wide ? huge.Ml(-1000) : huge.Mt(-1000);
+                        second = Ui.Div().Size(10).FlexNone().Child(huge);
+                        second = c.Wide ? second.Ml(300) : second.Mt(300);
+                    }
+                    list.Child(Ui.Div().Size(10).FlexNone().Bg(Rgba.FromRgb(0x10A010))).Child(second);
                     for (int i = 0; i < c.Rows; i++) list.Child(Ui.Div().Size(10).FlexNone().Bg(new Rgba(i / 16f, 0.5f, 0.5f, 1)));
                     return Ui.Div().SizeFull().P(8).Child(list);
                 }
@@ -232,7 +244,7 @@ static class RegressElementPropertyTests
                 Assert.True(error.Message.Contains("different application", StringComparison.Ordinal), error.Message);
             }, cases: 40));
 
-        // Text.cs prepaint slack (E-B-text-wrap-regression, fixed before the history starts)
+        // 5643e63 (Text.cs prepaint slack, E-B-text-wrap-regression)
         g.Test("text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames", () => Prop.ForAll(r => (
                 Scale: r.Pick(1f, 1.25f, 1.5f, 2f, 3f), FontSize: r.Float(9, 20),
                 Texts: r.List(1, 8, x => x.String(1, 24, "abcdefghijklmnopqrstuvwxyz0123456789"))),
