@@ -76,7 +76,7 @@ public sealed partial class Style
     // The field list is generated from tools/stylegen/style-fields.tsv (StyleFields.g.cs).
 
     /// <summary>Text style refinement inherited by descendants (GPUI: Style.text).</summary>
-    public TextStyleRefinement Text = new();
+    public TextStyleRefinement Text { get; set; } = new();
 
     /// <summary>Applies the set fields of r on top of this style.</summary>
     public Style Refine(StyleRefinement r)

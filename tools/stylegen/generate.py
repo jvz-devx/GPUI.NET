@@ -100,8 +100,9 @@ def style_fields(style, text):
     out += [f'    {f.name},' for f in text]
     out += ['}', '', 'public sealed partial class Style', '{']
     for f in style:
-        init = f' = {f.row["default"]}' if f.row['default'] else ''
-        out += [f'    /// <summary>{f.row["doc"]}</summary>', f'    public {f.style_type} {f.name}{init};']
+        # Auto-properties, not fields: storage can change later (packing, dirty bits) without a binary break.
+        init = f' = {f.row["default"]};' if f.row['default'] else ''
+        out += [f'    /// <summary>{f.row["doc"]}</summary>', f'    public {f.style_type} {f.name} {{ get; set; }}{init}']
     out += ['}', '', 'public sealed partial class StyleRefinement', '{']
     out += [f'    const ulong {f.bit} = 1UL << (int)StyleField.{f.name};' for f in style]
     out += [f'    const ulong LayoutMask = {mask(style, "layout", "UL")};', '',

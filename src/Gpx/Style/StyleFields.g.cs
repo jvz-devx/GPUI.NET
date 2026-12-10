@@ -91,119 +91,119 @@ enum TextStyleField : byte
 public sealed partial class Style
 {
     /// <summary>Box generation: Block, Flex, Grid or None (not laid out, not painted).</summary>
-    public Display Display = Display.Block;
+    public Display Display { get; set; } = Display.Block;
     /// <summary>Hidden keeps the layout space but paints nothing.</summary>
-    public Visibility Visibility = Visibility.Visible;
+    public Visibility Visibility { get; set; } = Visibility.Visible;
     /// <summary>Horizontal overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).</summary>
-    public Overflow OverflowX = Overflow.Visible;
+    public Overflow OverflowX { get; set; } = Overflow.Visible;
     /// <summary>Vertical overflow: Visible, Hidden (clip) or Scroll (clip + scrollable).</summary>
-    public Overflow OverflowY = Overflow.Visible;
+    public Overflow OverflowY { get; set; } = Overflow.Visible;
     /// <summary>Relative (in flow; insets shift it) or Absolute (out of flow; placed by insets in the parent padding box).</summary>
-    public Position Position = Position.Relative;
+    public Position Position { get; set; } = Position.Relative;
     /// <summary>Top inset for positioned elements (CSS top).</summary>
-    public Length InsetTop = Length.Auto;
+    public Length InsetTop { get; set; } = Length.Auto;
     /// <summary>Right inset (CSS right).</summary>
-    public Length InsetRight = Length.Auto;
+    public Length InsetRight { get; set; } = Length.Auto;
     /// <summary>Bottom inset (CSS bottom).</summary>
-    public Length InsetBottom = Length.Auto;
+    public Length InsetBottom { get; set; } = Length.Auto;
     /// <summary>Left inset (CSS left).</summary>
-    public Length InsetLeft = Length.Auto;
+    public Length InsetLeft { get; set; } = Length.Auto;
     /// <summary>Preferred width (auto = from content / flex).</summary>
-    public Length Width = Length.Auto;
+    public Length Width { get; set; } = Length.Auto;
     /// <summary>Preferred height.</summary>
-    public Length Height = Length.Auto;
+    public Length Height { get; set; } = Length.Auto;
     /// <summary>Minimum width (auto = content-based minimum for flex items).</summary>
-    public Length MinWidth = Length.Auto;
+    public Length MinWidth { get; set; } = Length.Auto;
     /// <summary>Minimum height.</summary>
-    public Length MinHeight = Length.Auto;
+    public Length MinHeight { get; set; } = Length.Auto;
     /// <summary>Maximum width.</summary>
-    public Length MaxWidth = Length.Auto;
+    public Length MaxWidth { get; set; } = Length.Auto;
     /// <summary>Maximum height.</summary>
-    public Length MaxHeight = Length.Auto;
+    public Length MaxHeight { get; set; } = Length.Auto;
     /// <summary>Width / height ratio used when one of the two is auto.</summary>
-    public float? AspectRatio = null;
+    public float? AspectRatio { get; set; } = null;
     /// <summary>Debug builds: paint a red outline around this element (GPUI: debug). Ignored in Release builds.</summary>
-    public bool Debug;
+    public bool Debug { get; set; }
     /// <summary>Debug builds: paint a red outline around this element and every element below it (GPUI: debug_below).</summary>
-    public bool DebugBelow;
+    public bool DebugBelow { get; set; }
     /// <summary>Top margin (auto margins absorb free space).</summary>
-    public Length MarginTop = Length.Zero;
+    public Length MarginTop { get; set; } = Length.Zero;
     /// <summary>Right margin.</summary>
-    public Length MarginRight = Length.Zero;
+    public Length MarginRight { get; set; } = Length.Zero;
     /// <summary>Bottom margin.</summary>
-    public Length MarginBottom = Length.Zero;
+    public Length MarginBottom { get; set; } = Length.Zero;
     /// <summary>Left margin.</summary>
-    public Length MarginLeft = Length.Zero;
+    public Length MarginLeft { get; set; } = Length.Zero;
     /// <summary>Top padding.</summary>
-    public Length PaddingTop = Length.Zero;
+    public Length PaddingTop { get; set; } = Length.Zero;
     /// <summary>Right padding.</summary>
-    public Length PaddingRight = Length.Zero;
+    public Length PaddingRight { get; set; } = Length.Zero;
     /// <summary>Bottom padding.</summary>
-    public Length PaddingBottom = Length.Zero;
+    public Length PaddingBottom { get; set; } = Length.Zero;
     /// <summary>Left padding.</summary>
-    public Length PaddingLeft = Length.Zero;
+    public Length PaddingLeft { get; set; } = Length.Zero;
     /// <summary>Top border width.</summary>
-    public Length BorderTop = Length.Zero;
+    public Length BorderTop { get; set; } = Length.Zero;
     /// <summary>Right border width.</summary>
-    public Length BorderRight = Length.Zero;
+    public Length BorderRight { get; set; } = Length.Zero;
     /// <summary>Bottom border width.</summary>
-    public Length BorderBottom = Length.Zero;
+    public Length BorderBottom { get; set; } = Length.Zero;
     /// <summary>Left border width.</summary>
-    public Length BorderLeft = Length.Zero;
+    public Length BorderLeft { get; set; } = Length.Zero;
     /// <summary>Cross-axis alignment of children (null = Stretch).</summary>
-    public AlignItems? AlignItems = null;
+    public AlignItems? AlignItems { get; set; } = null;
     /// <summary>Overrides the parent AlignItems for this element.</summary>
-    public AlignItems? AlignSelf = null;
+    public AlignItems? AlignSelf { get; set; } = null;
     /// <summary>Main-axis distribution of children (null = FlexStart).</summary>
-    public JustifyContent? JustifyContent = null;
+    public JustifyContent? JustifyContent { get; set; } = null;
     /// <summary>Distribution of flex lines / grid tracks on the cross axis (null = Stretch).</summary>
-    public JustifyContent? AlignContent = null;
+    public JustifyContent? AlignContent { get; set; } = null;
     /// <summary>Gap between columns.</summary>
-    public Length GapX = Length.Zero;
+    public Length GapX { get; set; } = Length.Zero;
     /// <summary>Gap between rows.</summary>
-    public Length GapY = Length.Zero;
+    public Length GapY { get; set; } = Length.Zero;
     /// <summary>Main axis of a flex container.</summary>
-    public FlexDirection FlexDirection = FlexDirection.Row;
+    public FlexDirection FlexDirection { get; set; } = FlexDirection.Row;
     /// <summary>Whether flex items wrap onto new lines.</summary>
-    public FlexWrap FlexWrap = FlexWrap.NoWrap;
+    public FlexWrap FlexWrap { get; set; } = FlexWrap.NoWrap;
     /// <summary>Initial main size of a flex item before growing/shrinking.</summary>
-    public Length FlexBasis = Length.Auto;
+    public Length FlexBasis { get; set; } = Length.Auto;
     /// <summary>Share of positive free space this item takes.</summary>
-    public float FlexGrow = 0;
+    public float FlexGrow { get; set; } = 0;
     /// <summary>Share of negative free space this item gives up.</summary>
-    public float FlexShrink = 1;
+    public float FlexShrink { get; set; } = 1;
     /// <summary>Fill painted inside the border box (solid or gradient).</summary>
-    public Background? Background = null;
+    public Background? Background { get; set; } = null;
     /// <summary>Border color (transparent or null = no border painted).</summary>
-    public Rgba? BorderColor = null;
+    public Rgba? BorderColor { get; set; } = null;
     /// <summary>Solid or dashed border.</summary>
-    public BorderStyle BorderStyle = BorderStyle.Solid;
+    public BorderStyle BorderStyle { get; set; } = BorderStyle.Solid;
     /// <summary>Top-left corner radius.</summary>
-    public Length RadiusTopLeft = Length.Zero;
+    public Length RadiusTopLeft { get; set; } = Length.Zero;
     /// <summary>Top-right corner radius.</summary>
-    public Length RadiusTopRight = Length.Zero;
+    public Length RadiusTopRight { get; set; } = Length.Zero;
     /// <summary>Bottom-right corner radius.</summary>
-    public Length RadiusBottomRight = Length.Zero;
+    public Length RadiusBottomRight { get; set; } = Length.Zero;
     /// <summary>Bottom-left corner radius.</summary>
-    public Length RadiusBottomLeft = Length.Zero;
+    public Length RadiusBottomLeft { get; set; } = Length.Zero;
     /// <summary>Drop shadows painted below the background.</summary>
-    public IReadOnlyList<BoxShadow>? BoxShadows = null;
+    public IReadOnlyList<BoxShadow>? BoxShadows { get; set; } = null;
     /// <summary>Mouse cursor while hovering the element.</summary>
-    public CursorStyle? Cursor = null;
+    public CursorStyle? Cursor { get; set; } = null;
     /// <summary>Opacity multiplied into this element and its children (0..1).</summary>
-    public float? Opacity = null;
+    public float? Opacity { get; set; } = null;
     /// <summary>Hides scrollbars of a scroll container.</summary>
-    public bool ScrollbarHidden = false;
+    public bool ScrollbarHidden { get; set; } = false;
     /// <summary>Scroll only along the axis of the input (GPUI: restrict_scroll_to_axis): a vertical wheel does not scroll a horizontal-only container, and a trackpad gesture stays on the axis it started on unless it clearly turns. Off by default, as upstream.</summary>
-    public bool RestrictScrollToAxis = false;
+    public bool RestrictScrollToAxis { get; set; } = false;
     /// <summary>Space reserved for scrollbars on scrolling axes (GPUI: scrollbar_width): the right edge when OverflowY is Scroll, the bottom edge when OverflowX is Scroll. Null = 0.</summary>
-    public Length? ScrollbarWidth = null;
+    public Length? ScrollbarWidth { get; set; } = null;
     /// <summary>Column template of a grid container (GPUI: grid_cols).</summary>
-    public GridTemplate? GridCols = null;
+    public GridTemplate? GridCols { get; set; } = null;
     /// <summary>Row template of a grid container (GPUI: grid_rows).</summary>
-    public GridTemplate? GridRows = null;
+    public GridTemplate? GridRows { get; set; } = null;
     /// <summary>Placement of this item in its parent grid (GPUI: grid_location).</summary>
-    public GridLocation? GridLocation = null;
+    public GridLocation? GridLocation { get; set; } = null;
 }
 
 public sealed partial class StyleRefinement

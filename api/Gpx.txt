@@ -3456,64 +3456,6 @@ Gpx.StrokeOptions
 Gpx.Style
   decl public sealed class
   ctor public Style()
-  field public Gpx.AlignItems? AlignItems
-  field public Gpx.AlignItems? AlignSelf
-  field public Gpx.Background? Background
-  field public Gpx.BorderStyle BorderStyle
-  field public Gpx.CursorStyle? Cursor
-  field public Gpx.Display Display
-  field public Gpx.FlexDirection FlexDirection
-  field public Gpx.FlexWrap FlexWrap
-  field public Gpx.GridLocation? GridLocation
-  field public Gpx.GridTemplate? GridCols
-  field public Gpx.GridTemplate? GridRows
-  field public Gpx.JustifyContent? AlignContent
-  field public Gpx.JustifyContent? JustifyContent
-  field public Gpx.Length BorderBottom
-  field public Gpx.Length BorderLeft
-  field public Gpx.Length BorderRight
-  field public Gpx.Length BorderTop
-  field public Gpx.Length FlexBasis
-  field public Gpx.Length GapX
-  field public Gpx.Length GapY
-  field public Gpx.Length Height
-  field public Gpx.Length InsetBottom
-  field public Gpx.Length InsetLeft
-  field public Gpx.Length InsetRight
-  field public Gpx.Length InsetTop
-  field public Gpx.Length MarginBottom
-  field public Gpx.Length MarginLeft
-  field public Gpx.Length MarginRight
-  field public Gpx.Length MarginTop
-  field public Gpx.Length MaxHeight
-  field public Gpx.Length MaxWidth
-  field public Gpx.Length MinHeight
-  field public Gpx.Length MinWidth
-  field public Gpx.Length PaddingBottom
-  field public Gpx.Length PaddingLeft
-  field public Gpx.Length PaddingRight
-  field public Gpx.Length PaddingTop
-  field public Gpx.Length RadiusBottomLeft
-  field public Gpx.Length RadiusBottomRight
-  field public Gpx.Length RadiusTopLeft
-  field public Gpx.Length RadiusTopRight
-  field public Gpx.Length Width
-  field public Gpx.Length? ScrollbarWidth
-  field public Gpx.Overflow OverflowX
-  field public Gpx.Overflow OverflowY
-  field public Gpx.Position Position
-  field public Gpx.Rgba? BorderColor
-  field public Gpx.TextStyleRefinement Text
-  field public Gpx.Visibility Visibility
-  field public System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> BoxShadows
-  field public bool Debug
-  field public bool DebugBelow
-  field public bool RestrictScrollToAxis
-  field public bool ScrollbarHidden
-  field public float FlexGrow
-  field public float FlexShrink
-  field public float? AspectRatio
-  field public float? Opacity
   method public Gpx.Bounds? OverflowMask(Gpx.Bounds bounds)
   method public Gpx.Bounds? OverflowMask(Gpx.Bounds bounds, float remSize)
   method public Gpx.Corners ResolvedCornerRadii(Gpx.Size size, float remSize)
@@ -3522,7 +3464,65 @@ Gpx.Style
   method public Gpx.Style Clone()
   method public Gpx.Style Refine(Gpx.StyleRefinement r)
   method public void Paint(Gpx.Bounds bounds, Gpx.Window window, Gpx.App cx, System.Action continuation)
+  property public Gpx.AlignItems? AlignItems { get; set; }
+  property public Gpx.AlignItems? AlignSelf { get; set; }
+  property public Gpx.Background? Background { get; set; }
+  property public Gpx.BorderStyle BorderStyle { get; set; }
+  property public Gpx.CursorStyle? Cursor { get; set; }
+  property public Gpx.Display Display { get; set; }
+  property public Gpx.FlexDirection FlexDirection { get; set; }
+  property public Gpx.FlexWrap FlexWrap { get; set; }
+  property public Gpx.GridLocation? GridLocation { get; set; }
+  property public Gpx.GridTemplate? GridCols { get; set; }
+  property public Gpx.GridTemplate? GridRows { get; set; }
+  property public Gpx.JustifyContent? AlignContent { get; set; }
+  property public Gpx.JustifyContent? JustifyContent { get; set; }
+  property public Gpx.Length BorderBottom { get; set; }
+  property public Gpx.Length BorderLeft { get; set; }
+  property public Gpx.Length BorderRight { get; set; }
+  property public Gpx.Length BorderTop { get; set; }
+  property public Gpx.Length FlexBasis { get; set; }
+  property public Gpx.Length GapX { get; set; }
+  property public Gpx.Length GapY { get; set; }
+  property public Gpx.Length Height { get; set; }
+  property public Gpx.Length InsetBottom { get; set; }
+  property public Gpx.Length InsetLeft { get; set; }
+  property public Gpx.Length InsetRight { get; set; }
+  property public Gpx.Length InsetTop { get; set; }
+  property public Gpx.Length MarginBottom { get; set; }
+  property public Gpx.Length MarginLeft { get; set; }
+  property public Gpx.Length MarginRight { get; set; }
+  property public Gpx.Length MarginTop { get; set; }
+  property public Gpx.Length MaxHeight { get; set; }
+  property public Gpx.Length MaxWidth { get; set; }
+  property public Gpx.Length MinHeight { get; set; }
+  property public Gpx.Length MinWidth { get; set; }
+  property public Gpx.Length PaddingBottom { get; set; }
+  property public Gpx.Length PaddingLeft { get; set; }
+  property public Gpx.Length PaddingRight { get; set; }
+  property public Gpx.Length PaddingTop { get; set; }
+  property public Gpx.Length RadiusBottomLeft { get; set; }
+  property public Gpx.Length RadiusBottomRight { get; set; }
+  property public Gpx.Length RadiusTopLeft { get; set; }
+  property public Gpx.Length RadiusTopRight { get; set; }
+  property public Gpx.Length Width { get; set; }
+  property public Gpx.Length? ScrollbarWidth { get; set; }
+  property public Gpx.Overflow OverflowX { get; set; }
+  property public Gpx.Overflow OverflowY { get; set; }
+  property public Gpx.Position Position { get; set; }
+  property public Gpx.Rgba? BorderColor { get; set; }
+  property public Gpx.TextStyleRefinement Text { get; set; }
+  property public Gpx.Visibility Visibility { get; set; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> BoxShadows { get; set; }
+  property public bool Debug { get; set; }
+  property public bool DebugBelow { get; set; }
   property public bool IsDisplayNone { get; }
+  property public bool RestrictScrollToAxis { get; set; }
+  property public bool ScrollbarHidden { get; set; }
+  property public float FlexGrow { get; set; }
+  property public float FlexShrink { get; set; }
+  property public float? AspectRatio { get; set; }
+  property public float? Opacity { get; set; }
 Gpx.StyleRefinement
   decl public sealed class : Gpx.IStyled
   ctor public StyleRefinement()
