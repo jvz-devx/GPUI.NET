@@ -175,10 +175,37 @@ frame readback on both renderers. Steps a renderer cannot support are recorded a
 
 [`examples/Counter/Counter.cs`](../examples/Counter/Counter.cs) is the whole UI. The `examples/Counter` app uses AppKit
 and runs only on macOS (`osx-arm64`), but the view builds headless on Linux in [`CounterTests`](../examples/CounterTests).
-It declares an `Increment : IAction`, takes a `cx.FocusHandle()` and focuses it in the constructor
-(`window.Focus(_focus)`), renders `.KeyContext("Counter").TrackFocus(_focus).OnAction(cx.Listener<Increment>(...))`,
-and gives the `+` button `.Id`, `.Role`, `.AriaLabel`, `.TabIndex(0)`, `.Hover(...)` and `.OnClick(...)`; each handler
-changes `Count` and calls `cx.Notify()`. [API-GUIDE.md](API-GUIDE.md#actions-keys-and-focus) shows the same calls.
+The parts you will use in every app:
+
+```csharp
+using Gpx;
+
+public sealed record Increment : IAction;                       // an action (GPUI: actions!(counter, [Increment]))
+
+public sealed class Counter : IRender<Counter>                  // a view: state + Render
+{
+    readonly FocusHandle _focus;
+    public int Count { get; private set; }
+
+    public Counter(Window window, Context<Counter> cx)
+    {
+        _focus = cx.FocusHandle();
+        window.Focus(_focus);                                   // give the view initial keyboard focus
+    }
+
+    public IIntoElement Render(Window window, Context<Counter> cx) =>
+        Ui.Div()
+            .KeyContext("Counter").TrackFocus(_focus)
+            .OnAction(cx.Listener<Increment>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
+            .Flex().FlexCol().Gap4().SizeFull().JustifyCenter().ItemsCenter()
+            .Child(Count.ToString())
+            .Child(Ui.Div().Id("increment").Role(AccessibilityRole.Button).AriaLabel("+").TabIndex(0)
+                .Px4().Py2().RoundedMd().Bg(Colors.Rgb(0x313244))
+                .Hover(s => s.Bg(Colors.Rgb(0x45475a)))
+                .OnClick(cx.Listener<ClickEvent>((self, _, _, cx) => { self.Count++; cx.Notify(); }))
+                .Child("+"));
+}
+```
 
 The launcher creates the platform, registers key bindings and opens a window; the view is shared.
 [Windows launcher](../examples/WorkbenchWin/Program.cs) · [Linux launcher](../examples/WorkbenchLinux/Program.cs) ·

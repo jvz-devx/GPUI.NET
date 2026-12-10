@@ -234,7 +234,11 @@ Import `src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets` in the executable p
 so the build copies the native shim. Set `GPX_NO_ACTIVATE=1` before running:
 
 ```csharp
-using Gpx.Testing.Mac;   // plus the quick start's using lines
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using Gpx.Testing.Mac;
+using GpxTestingSample;
 
 using var driver = MacRealWindowDriver.Open<SignUp>(null, (w, c) => new SignUp(w, c), out _,
     new Size(400, 240), setup: TextInputActions.EnsureBindings);
@@ -255,14 +259,17 @@ starts. AppKit keeps named pasteboards until logout; the generated ones hold onl
 ## Runner adapters
 
 A test is a method that throws on failure, so every runner works. Use one session per test and dispose it. Each project
-needs the headless example's `SignUp.cs`, references and `using` lines, plus the runner's namespace (`Xunit`,
-`NUnit.Framework` or `Microsoft.VisualStudio.TestTools.UnitTesting`).
+needs the headless example's `SignUp.cs` and references.
 
 xUnit:
 
 ```csharp
 using System;
 using System.IO;
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
 using Xunit;
 
 public sealed class SignUpTests
@@ -288,6 +295,10 @@ public sealed class SignUpTests
 NUnit (one session per test through SetUp/TearDown):
 
 ```csharp
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
 using NUnit.Framework;
 
 public sealed class SignUpTests
@@ -305,6 +316,10 @@ public sealed class SignUpTests
 MSTest:
 
 ```csharp
+using Gpx;
+using Gpx.Components;
+using Gpx.Testing;
+using GpxTestingSample;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 [TestClass]
