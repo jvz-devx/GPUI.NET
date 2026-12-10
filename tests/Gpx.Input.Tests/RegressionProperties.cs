@@ -33,6 +33,24 @@ static class RegressionProperties
         public override string ToString() => $"\"{Text}\" then {string.Join("; ", Steps)}";
     }
 
+    // An element input handler whose methods throw on demand; otherwise each returns a value no guard fallback equals.
+    sealed class FaultyInputHandler : IElementInputHandler
+    {
+        public Exception? Next;
+        void Fault() { if (Next is { } e) { Next = null; throw e; } }
+        public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, App cx) { Fault(); return new(new(1, 2), false); }
+        public Utf16Range? MarkedTextRange(Window window, App cx) { Fault(); return new(0, 1); }
+        public string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, App cx)
+        { adjustedRange = new(0, 3); Fault(); return "abc"; }
+        public void ReplaceTextInRange(Utf16Range? replacementRange, string text, Window window, App cx) => Fault();
+        public void CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, App cx) => Fault();
+        public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, App cx) => Fault();
+        public void UnmarkText(Window window, App cx) => Fault();
+        public Bounds? BoundsForRange(Utf16Range range, Window window, App cx) { Fault(); return new Bounds(1, 2, 3, 4); }
+        public int? CharacterIndexForPoint(Point point, Window window, App cx) { Fault(); return 7; }
+        public bool AcceptsTextInput(Window window, App cx) { Fault(); return true; }
+    }
+
     sealed record DragCase(int Mode, List<int> Ops)
     {
         public override string ToString() => $"mode {Mode}, ops {string.Join(",", Ops)}";
@@ -389,5 +407,47 @@ static class RegressionProperties
                     if (!shown) Assert.Equal(baseline, cx.App.EntityCount, "a hidden tooltip's view is released");
                 }
             }, cases: 100));
+
+        // 81a33bb
+        tests.Test("input handler faults: every platform IME call that throws is reported once through CallbackDiagnostics and returns its fallback", () =>
+            Prop.ForAll(g => g.List(1, 24, g => (Method: g.Int(0, 9), Throws: g.Chance(0.5))), calls =>
+            {
+                var (cx, _) = Harness.Open((_, _) => Ui.Div());
+                using var dispose = cx;
+                var handler = new FaultyInputHandler();
+                var focus = cx.Update(app => app.FocusHandle());
+                IPlatformInputHandler platform = new PlatformInputHandler(cx.Window!, handler, cx.App, focus);
+                var reports = new List<Exception>();
+                var expected = new List<Exception>();
+                var previous = CallbackDiagnostics.OnCallbackException;
+                CallbackDiagnostics.OnCallbackException = reports.Add;
+                try
+                {
+                    foreach (var (method, throws) in calls)
+                    {
+                        if (throws) expected.Add(handler.Next = new InvalidOperationException($"input handler method {method}"));
+                        object? got = method switch
+                        {
+                            0 => platform.SelectedTextRange(false),
+                            1 => platform.MarkedTextRange(),
+                            2 => platform.TextForRange(new(0, 3), out _),
+                            3 => Run(() => platform.ReplaceTextInRange(null, "x")),
+                            4 => Run(() => platform.CommitComposition(null, "x", false)),
+                            5 => Run(() => platform.ReplaceAndMarkTextInRange(null, "x", null)),
+                            6 => Run(platform.UnmarkText),
+                            7 => platform.BoundsForRange(new(0, 1)),
+                            8 => platform.CharacterIndexForPoint(new(1, 1)),
+                            _ => platform.AcceptsTextInput,
+                        };
+                        bool returnsValue = method is not (3 or 4 or 5 or 6);
+                        if (returnsValue && throws) Assert.True(got is null or false, $"method {method} returns its fallback after a fault, got {got}");
+                        if (returnsValue && !throws) Assert.True(got is not null and not false, $"method {method} returns the handler's value");
+                        Assert.SequenceEqual(expected, reports, $"faults reported once each, in order, after method {method}");
+                    }
+                }
+                finally { CallbackDiagnostics.OnCallbackException = previous; }
+
+                static object? Run(Action action) { action(); return null; }
+            }, cases: 80));
     });
 }

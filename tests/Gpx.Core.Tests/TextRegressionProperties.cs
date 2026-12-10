@@ -16,6 +16,38 @@ static class TextRegressionProperties
 
     static bool IsRtlScalar(int cp) => cp is >= 0x0590 and <= 0x08FF or >= 0x10800 and <= 0x10FFF;
 
+    // Windows sharing one glyph raster cache: each window draws its live glyphs (keys window * 10000 + i) every time it draws,
+    // after New fresh glyphs when it paints new ones; Rounds lists the draws of each round in order. Stop and Close name a
+    // window and the round after which it stops drawing or closes (-1: never).
+    sealed record RasterCase(int[] Live, int[] New, List<List<int>> Rounds, (int Window, int Round) Stop, (int Window, int Round) Close)
+    {
+        public override string ToString() => $"live [{string.Join(",", Live)}], new [{string.Join(",", New)}], stop {Stop}, close {Close}, " +
+            $"rounds {string.Join(" | ", Rounds.Select(r => string.Join("", r)))}";
+    }
+
+    static RasterCase RandomRasterCase(Gen g)
+    {
+        // Live sets fill all but 96 of the 1024 slots, and new glyphs take at most 48 per round, so every live glyph fits as
+        // long as no window's glyphs age more than one round between its draws.
+        int windows = g.Int(2, 3);
+        var live = new int[windows];
+        for (int w = 0, left = 928; w < windows; w++)
+            left -= live[w] = w == windows - 1 ? left : g.Int(150, left - 150 * (windows - 1 - w));
+        var perRound = Enumerable.Range(0, windows).Select(_ => g.Int(1, 4)).ToArray();
+        var fresh = Enumerable.Range(0, windows).Select(_ => g.Chance(0.8) ? g.Int(1, 4) : 0).ToArray();
+        var rounds = new List<List<int>>();
+        for (int round = 0, count = g.Int(20, 40); round < count; round++)
+        {
+            var draws = Enumerable.Range(0, windows).SelectMany(w => Enumerable.Repeat(w, perRound[w])).ToList();
+            for (int i = draws.Count - 1; i > 0; i--) { int j = g.Int(0, i); (draws[i], draws[j]) = (draws[j], draws[i]); }
+            rounds.Add(draws);
+        }
+        (int, int) Event() => g.Chance(0.5) ? (g.Int(0, windows - 1), g.Int(0, 3)) : (-1, -1);
+        return new(live, fresh, rounds, Event(), Event());
+    }
+
+    static RenderGlyphParams Glyph(FontId font, int index) => new(font, new GlyphId((uint)index), 12, 0, 0, 1, false);
+
     public static void Register(TestRegistry tests) => tests.Group("regress", tests =>
     {
         // 638df07
@@ -50,5 +82,52 @@ static class TextRegressionProperties
                 Assert.True(ReferenceEquals(last, Shape(input.Count)), "the newest key is still cached");
                 Assert.False(ReferenceEquals(first, Shape(0)), $"a key shaped {input.Count} keys ago was evicted");
             }, cases: 30));
+
+        // 8949e7e
+        tests.Test("glyph rasters: windows drawing at any ratio keep every live glyph cached once drawn, after any other window stops or closes", () =>
+            Prop.ForAll(RandomRasterCase, c =>
+            {
+                var text = new TextSystem(new HeadlessTextSystem()) { RasterCacheLimit = 1024 };
+                var font = text.ResolveFont(new Font(Font.SystemUi));
+                // Start from a cache full of stale glyphs, so every new glyph has to replace one.
+                for (int i = 0; i < 1024; i++) text.Raster(Glyph(font, 900_000 + i));
+                for (int i = 0; i < 3; i++) text.FinishFrame();
+                var frames = c.Live.Select(_ => new TextSystem.LineFrame()).ToArray();
+                var gone = new bool[frames.Length];
+                var builds = new Dictionary<int, object>();
+                int fresh = 500_000;
+                for (int round = 0; round < c.Rounds.Count; round++)
+                {
+                    foreach (int w in c.Rounds[round])
+                    {
+                        if (gone[w]) continue;
+                        var previous = text.SetLineFrame(frames[w]);
+                        try
+                        {
+                            for (int i = 0; i < c.New[w]; i++) text.Raster(Glyph(font, fresh++));
+                            for (int i = 0; i < c.Live[w]; i++)
+                            {
+                                int key = w * 10_000 + i;
+                                object build = text.Raster(Glyph(font, key)).Build;
+                                if (builds.TryGetValue(key, out var cached))
+                                    Assert.True(ReferenceEquals(cached, build), $"window {w} rasterized live glyph {i} again in round {round}");
+                                builds[key] = build;
+                            }
+                            text.FinishFrame(paintOnly: false);
+                        }
+                        finally
+                        {
+                            text.DiscardCurrentLines(frames[w]);
+                            text.SetLineFrame(previous);
+                        }
+                    }
+                    if (c.Stop.Round == round) gone[c.Stop.Window] = true;
+                    if (c.Close.Round == round && !frames[c.Close.Window].Released)
+                    {
+                        text.ReleaseLineFrame(frames[c.Close.Window]);
+                        gone[c.Close.Window] = true;
+                    }
+                }
+            }, cases: 60));
     });
 }

@@ -718,3 +718,4 @@ window-tabs/upstream: sync_tab_group follows the platform's grouping; an unchang
 invariant/LineOf: matches the linear-scan model on sorted starts
 invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
 regress/standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached
+regress/glyph rasters: windows drawing at any ratio keep every live glyph cached once drawn, after any other window stops or closes
