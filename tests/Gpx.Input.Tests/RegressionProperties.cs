@@ -203,35 +203,43 @@ static class RegressionProperties
                 }
             }));
 
-        // e7fcc1b
+        // e7fcc1b: Parse split on '-' and matched exact lowercase names: "Ctrl-A" lost its modifier, unknown or repeated modifiers
+        // were dropped silently, "" and "ctrl-" became the '-' key, and named keys kept their case.
         tests.Test("keystroke parse: spellings ignore case, modified letters are lowercase, and unknown or repeated modifiers or keys throw", () =>
             Prop.ForAll(g =>
             {
                 var (source, want) = KeystrokeSource(g);
                 if (g.Chance(0.6)) return (Source: source, Want: (Keystroke?)want, Platform: g.Bool());
                 // Break it: a misspelled or repeated modifier in front, or a key name that does not exist.
-                string bad = g.Int(0, 2) switch
+                string bad = g.Int(0, 3) switch
                 {
                     0 => g.Pick("ctl", "shfit", "meta", "hyper", "alt2", "command") + "-" + source,
                     1 => (want.Modifiers.Alt ? "option" : want.Modifiers.Control ? "control" : want.Modifiers.Shift ? "SHIFT" : "fn-fn") + "-" + source,
-                    _ => string.Concat(source.AsSpan(0, source.Length - want.Key.Length), g.Pick("enterr", "esc", "f0", "f36", "pgup", "Return")),
+                    2 => string.Concat(source.AsSpan(0, source.Length - want.Key.Length), g.Pick("enterr", "esc", "f0", "f36", "pgup", "Return")),
+                    _ => g.Pick("", " ", "ctrl-", "ctrl- ", "Ctrl-CONTROL-a", "f99"),   // no key at all, or a blank one
                 };
                 return (Source: bad, Want: null, Platform: g.Bool());
             }, input =>
             {
-                if (input.Want is { } want) Assert.Equal(want, Keystroke.Parse(input.Source, input.Platform), input.Source);
+                if (input.Want is { } want)
+                {
+                    Assert.Equal(want, Keystroke.Parse(input.Source, input.Platform), input.Source);
+                    Assert.Equal(want, Keystroke.Parse(want.ToString(), input.Platform), "round trip of " + input.Source);
+                }
                 else Assert.Throws<FormatException>(() => Keystroke.Parse(input.Source, input.Platform));
             }));
 
-        // 4c140a2
-        tests.Test("keystroke parse: unknown-<code> keys round-trip, and secondary is valid or invalid alike on every OS", () =>
+        // 4c140a2: "secondary-ctrl-s" silently meant ctrl+cmd on macOS (and threw only elsewhere), and recorded unmapped keys
+        // ("unknown-50") did not parse back because "unknown" was read as a modifier.
+        tests.Test("keystroke parse: unknown-<code> keys round-trip, and secondary with control or platform throws on every OS", () =>
             Prop.ForAll(g =>
             {
                 var (source, _) = KeystrokeSource(g, lowercaseOnly: true);
                 var parts = source.Split('-').ToList();
                 if (source.EndsWith("--", StringComparison.Ordinal)) parts = [.. parts.Take(parts.Count - 2), "-"];
                 if (g.Bool()) parts.Insert(g.Int(0, parts.Count - 1), g.Pick("secondary", "SECONDARY"));
-                if (g.Chance(0.3)) parts[^1] = g.Pick("ctrl", "cmd", "secondary", "control", "win");
+                // Only names that are valid keys on their own, so a throw here comes from the secondary rule, not from an unknown key.
+                if (g.Chance(0.3)) parts[^1] = g.Pick("ctrl", "cmd", "secondary", "control", "platform");
                 var mods = new Modifiers(g.Bool(), g.Bool(), g.Bool(), g.Bool(), g.Bool());
                 return (Source: string.Join("-", parts), Unknown: new Keystroke(mods, "unknown-" + (uint)g.NextULong()));
             }, input =>
@@ -242,6 +250,11 @@ static class RegressionProperties
                 try { Keystroke.Parse(input.Source, true); } catch (FormatException e) { mac = e; }
                 try { Keystroke.Parse(input.Source, false); } catch (FormatException e) { other = e; }
                 Assert.Equal(mac is null, other is null, $"'{input.Source}' parses on macOS: {mac is null}, elsewhere: {other is null}");
+                var tokens = input.Source.ToLowerInvariant().Split('-');
+                string[] modifiers = tokens[..^1], controlOrPlatform = ["ctrl", "control", "cmd", "super", "win", "platform"];
+                bool secondary = modifiers.Contains("secondary"), named = modifiers.Any(controlOrPlatform.Contains);
+                if (secondary && (named || controlOrPlatform.Contains(tokens[^1])) || named && tokens[^1] == "secondary")
+                    Assert.True(mac is not null && other is not null, $"'{input.Source}' combines secondary with control or platform but parsed");
             }));
 
         // 2cb598f

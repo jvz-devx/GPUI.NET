@@ -96,14 +96,19 @@ static class PlatformRegressionProperties
                 string cased = new(choice.Select(c => g.Bool() ? char.ToUpperInvariant(c) : c).ToArray());
                 string pad() => g.Pick("", " ", "\t", "  ");
                 return (Env: pad() + cased + pad(), Pref: g.Pick(RendererPreference.Auto, RendererPreference.Wgpu, RendererPreference.Software,
-                    RendererPreference.CoreGraphics, RendererPreference.Metal), Surface: g.Pick(SurfaceKind.Win32Hwnd, SurfaceKind.XlibWindow,
+                    RendererPreference.CoreGraphics, RendererPreference.Metal, RendererPreference.Direct3D11), Surface: g.Pick(SurfaceKind.Win32Hwnd, SurfaceKind.XlibWindow,
                     SurfaceKind.WaylandSurface, SurfaceKind.MetalLayer));
             }, x =>
             {
                 var request = DesktopRendererRequest.Parse(x.Env, x.Pref);
                 var expected = x.Env.Trim().ToLowerInvariant() switch
                 {
-                    "" => DesktopRendererRequest.Parse(null, x.Pref).Choice,
+                    // A blank override leaves the app's preference in charge.
+                    "" => x.Pref switch
+                    {
+                        RendererPreference.Wgpu => "wgpu", RendererPreference.Software => "software", RendererPreference.CoreGraphics => "cg",
+                        RendererPreference.Metal => "metal", RendererPreference.Direct3D11 => "d3d11", _ => "auto",
+                    },
                     "coregraphics" => "cg",
                     var c => c,
                 };
@@ -112,46 +117,6 @@ static class PlatformRegressionProperties
                 var selection = request.Select(x.Surface, "no metal", find: _ => throw new InvalidOperationException("CPU looked up a factory"),
                     preflight: () => throw new InvalidOperationException("CPU ran the wgpu preflight"));
                 Assert.True(selection.Factory is null && selection.Reason is null, $"explicit {request.Choice} reported fallback '{selection.Reason}'");
-            }));
-
-        // e7fcc1b: Parse split on '-' and matched exact lowercase names: "Ctrl-A" lost its modifier, unknown or repeated modifiers
-        // were dropped silently, "" and "ctrl-" became the '-' key, and named keys kept their case.
-        t.Test("keystroke parse: any spelling of a valid keystroke parses to its canonical form and round-trips; bad ones throw", () =>
-            Prop.ForAll(g =>
-            {
-                var mods = new List<(string Name, int Bit)>();
-                foreach (var (names, bit) in new[] { (new[] { "ctrl", "control" }, 0), (new[] { "alt", "option" }, 1), (new[] { "shift" }, 2),
-                    (new[] { "cmd", "super", "win", "platform" }, 3), (new[] { "fn" }, 4) })
-                    if (g.Bool()) mods.Add((g.Pick(names), bit));
-                for (int i = mods.Count - 1; i > 0; i--) { int j = g.Int(0, i); (mods[i], mods[j]) = (mods[j], mods[i]); }
-                string key = g.Pick("a", "Z", "5", ",", "-", "enter", "Tab", "ESCAPE", "pageUp", "f1", "F12", "f35", "space");
-                string Case(string s) => new(s.Select(c => g.Bool() ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c)).ToArray());
-                string text = string.Concat(mods.Select(m => Case(m.Name) + "-")) + (key.Length > 1 ? Case(key) : key);
-                string bad = g.Pick("", "ctrl-", "foo-a", "ctrl-ctrl-a", "Ctrl-CONTROL-a", "ctrl-hyper-a", "f36", "f99", " ", "ctrl- ");
-                return (Text: text, Bits: mods.Sum(m => 1 << m.Bit), Key: key, Bad: bad);
-            }, x =>
-            {
-                var k = Keystroke.Parse(x.Text, secondaryIsPlatform: false);
-                var m = k.Modifiers;
-                int bits = (m.Control ? 1 : 0) | (m.Alt ? 2 : 0) | (m.Shift ? 4 : 0) | (m.Platform ? 8 : 0) | (m.Function ? 16 : 0);
-                Assert.Equal(x.Bits, bits, "modifiers of " + x.Text);
-                string want = x.Key.Length > 1 || (x.Bits != 0 && char.IsAsciiLetterUpper(x.Key[0])) ? x.Key.ToLowerInvariant() : x.Key;
-                Assert.Equal(want, k.Key, "key of " + x.Text);
-                Assert.Equal(k, Keystroke.Parse(k.ToString(), secondaryIsPlatform: false), "round trip of " + x.Text);
-                Assert.Throws<FormatException>(() => Keystroke.Parse(x.Bad, secondaryIsPlatform: false));
-            }, cases: 400));
-
-        // 4c140a2: "secondary-ctrl-s" silently meant ctrl+cmd on macOS (and threw only elsewhere), and recorded unmapped keys
-        // ("unknown-50") did not parse back because "unknown" was read as a modifier.
-        t.Test("keystroke parse: secondary never combines with control or platform; unknown-<digits> keys round-trip", () =>
-            Prop.ForAll(g => (Mac: g.Bool(), Other: g.Pick("ctrl", "control", "cmd", "super", "win", "platform"), SecondaryFirst: g.Bool(),
-                Key: g.Pick("s", "enter", "f5"), Mods: new Modifiers(g.Bool(), g.Bool(), g.Bool(), g.Bool(), g.Bool()), Code: g.Int(0, 99999)), x =>
-            {
-                string text = x.SecondaryFirst ? $"secondary-{x.Other}-{x.Key}" : $"{x.Other}-secondary-{x.Key}";
-                Assert.Throws<FormatException>(() => Keystroke.Parse(text, x.Mac));
-                Assert.Throws<FormatException>(() => Keystroke.Parse($"secondary-{x.Other}", x.Mac));
-                var recorded = new Keystroke(x.Mods, "unknown-" + x.Code);
-                Assert.Equal(recorded, Keystroke.Parse(recorded.ToString(), x.Mac), "recorded key " + recorded);
             }));
 
         // aa2c603: a renderer fallback requested several times, or after the window already replaced the renderer, created a stale
