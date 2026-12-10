@@ -147,7 +147,7 @@ internal sealed unsafe partial class WindowsWindow
         result = 0;
         _suppressChar = false;
         if (vk == Win32InputMapping.VK_PROCESSKEY) return false;              // the IME owns this key
-        if (_inputHandler?.MarkedTextRange() is not null) return false;     // composing: IME first (C's contract, rule 1)
+        if (_inputHandler?.MarkedTextRange() is not null) return false;     // composing: the IME gets keys first
         if (Win32InputMapping.IsModifierKey(vk)) { CheckModifiers(); return msg == WM.KEYDOWN; }
         CheckModifiers();
         var name = Win32InputMapping.KeyName(vk, UnshiftedChar(vk));

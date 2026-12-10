@@ -1,4 +1,4 @@
-// System integration of a Win32 window (PARITY 3.x contract members on IPlatformWindow). Behaviors mirror
+// System integration of a Win32 window. Behaviors mirror
 // gpui_windows/src/window.rs (toggle_fullscreen, title-bar dark mode via DWMWA_USE_IMMERSIVE_DARK_MODE, window bounds) and
 // events.rs (HTCAPTION drags): own implementation.
 using Gpx.Platform.Windows.Interop;

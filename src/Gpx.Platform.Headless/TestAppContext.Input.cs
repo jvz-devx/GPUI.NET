@@ -252,7 +252,7 @@ public sealed partial class TestAppContext
     }
 
     /// <summary>
-    /// Starts recording the window's input with the virtual clock as the timestamp source (DX11). Text is redacted to
+    /// Starts recording the window's input with the virtual clock as the timestamp source. Text is redacted to
     /// lengths unless includeText. Stop with <c>window.StopRecording()</c>, then save <c>recording.ToJson()</c> as a fixture:
     /// <code>
     /// cx.StartRecording(includeText: true);
@@ -269,7 +269,7 @@ public sealed partial class TestAppContext
     }
 
     /// <summary>
-    /// Replays a recording into the window headlessly (DX11): advances the virtual clock to each event's timestamp, resolves
+    /// Replays a recording into the window headlessly: advances the virtual clock to each event's timestamp, resolves
     /// mouse targets by GlobalElementId path (falling back to the recorded position), and sends raw platform input through
     /// the same path a real window uses. Redacted text is replayed as 'x' characters of the recorded length; redacted keystrokes
     /// are skipped (their text arrives through the following text event). Text redacted because it went to a secure field

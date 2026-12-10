@@ -1,4 +1,4 @@
-// Semantic theme layer of Gpx.Kit (K2), derived from typed tokens (Gpx.Styling.Theme).
+// Semantic theme layer of Gpx.Kit, derived from typed tokens (Gpx.Styling.Theme).
 // .NET convenience: GPUI itself has no theme; GPUI Kit's component layer reads semantic colors from cx.theme(). The token
 // names follow the familiar background/foreground/primary/... roles; values are our own.
 using Gpx.Styling;

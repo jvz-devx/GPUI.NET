@@ -1,5 +1,5 @@
 // dotnet watch / Hot Reload hook: after a metadata update every window of every live app redraws (dev loop).
-// M2 lane 2 (worker R): in Debug builds it also says, on stderr, when an edit was applied but cannot show up in the running app
+// In Debug builds it also says, on stderr, when an edit was applied but cannot show up in the running app
 // (a view/entity type gained instance fields, a constructor or field initializer changed, or Main / the Application.Run setup changed),
 // instead of leaving the user with silently wrong state (HotReloadHints below). That check is compiled only into Debug builds of
 // Gpx (#if DEBUG) and sits behind the runtime's MetadataUpdater feature switch, so Release / Native AOT binaries contain none of it.

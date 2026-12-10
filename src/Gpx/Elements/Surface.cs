@@ -1,9 +1,9 @@
-// The element that shows an app-produced surface (DX13). Styled and interactive like a div without children: size and
+// The element that shows an app-produced surface. Styled and interactive like a div without children: size and
 // position come from layout, the frame is drawn between the background and the border, clipped by ancestors' overflow and
 // the element's rounded corners; hitbox/focus/listeners come from Interactivity.
 namespace Gpx;
 
-/// <summary>Shows the frames of a <see cref="SurfaceSource"/> (DX13; .NET extension, see SurfaceSource).</summary>
+/// <summary>Shows the frames of a <see cref="SurfaceSource"/> (.NET extension, see SurfaceSource).</summary>
 public sealed class SurfaceElement : Element<DivFrameState, DivFrameState>, IStyled, IStatefulInteractiveElement
 {
     readonly DivFrameState _state = new();

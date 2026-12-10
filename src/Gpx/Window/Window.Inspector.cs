@@ -1,11 +1,11 @@
-// Inspector hooks (DX10): why a frame ran, per-node layout/paint data and frame stats. Everything here is gated on an
+// Inspector hooks: why a frame ran, per-node layout/paint data and frame stats. Everything here is gated on an
 // attached IWindowInspector, so a window without one pays only a null check per invalidation and per element.
 // (No GPUI equivalent with this shape; GPUI's inspector lives in gpui/src/inspector.rs behind a feature flag.)
 using System.Diagnostics;
 
 namespace Gpx;
 
-/// <summary>What invalidated a window (DX10 inspector data).</summary>
+/// <summary>What invalidated a window (inspector data).</summary>
 public enum InvalidationKind
 {
     /// <summary>First frame after the window opened.</summary>
@@ -44,7 +44,7 @@ public readonly record struct InvalidationReason(InvalidationKind Kind, EntityId
     public override string ToString() => Kind + (Entity is { } e ? " " + e.Value : "") + (Detail is null ? "" : " (" + Detail + ")");
 }
 
-/// <summary>One element as laid out and prepainted in a frame (DX10 inspector data).</summary>
+/// <summary>One element as laid out and prepainted in a frame (inspector data).</summary>
 /// <param name="Index">Position in <see cref="FrameReport.Nodes"/> (prepaint order).</param>
 /// <param name="Parent">Index of the parent element, or -1 for a root.</param>
 /// <param name="Depth">Nesting depth (0 = root).</param>
@@ -63,7 +63,7 @@ public sealed record InspectorNode(int Index, int Parent, int Depth, string Elem
     Bounds Bounds, Bounds ContentMask, Style? LayoutStyle, AvailableSize? AvailableSpace, int SceneFirst = 0, int SceneCount = 0,
     Interactivity? Interactivity = null);
 
-/// <summary>Stats and reasons for one drawn frame (DX10). Only produced while an inspector is attached.</summary>
+/// <summary>Stats and reasons for one drawn frame. Only produced while an inspector is attached.</summary>
 public sealed class FrameReport
 {
     /// <summary>Window frame number (Window.FrameCount after the frame).</summary>

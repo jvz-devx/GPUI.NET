@@ -3,10 +3,10 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>
-/// DX13 surfaces on the built-in lanes: keeps the newest upload per <see cref="SurfaceId"/> as an MTLTexture
+/// App surfaces on the built-in lanes: keeps the newest upload per <see cref="SurfaceId"/> as an MTLTexture
 /// (Metal lane, sampled by the surface pipeline) plus a CPU copy (CoreGraphics lane). Every upload goes into a fresh texture,
 /// so frames still in flight keep sampling the previous one (no tearing). Main thread only, like the rest of ISurfaceHost.
-/// On the Metal lane it is also an <see cref="INativeSurfaceHost"/> (DX13 phase 2): <see cref="CreateNativeTarget"/> returns a
+/// On the Metal lane it is also an <see cref="INativeSurfaceHost"/> (GPU producers): <see cref="CreateNativeTarget"/> returns a
 /// <see cref="MetalSurfaceTarget"/> a GPU producer renders into.
 /// </summary>
 internal sealed unsafe class MetalSurfaceHost : ISurfaceHost, INativeSurfaceHost, IDisposable

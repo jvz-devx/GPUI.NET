@@ -1,4 +1,4 @@
-// System services for PARITY 3.3 (agent A): appearance + change notification, keyboard layout, scrollbar style, open_url,
+// System services: appearance + change notification, keyboard layout, scrollbar style, open_url,
 // reveal_path, open/save panels. Behaviour mirrors gpui_macos/src/platform.rs (appearance, open_url, reveal_path, prompt_for_paths,
 // prompt_for_new_path, keyboard_layout, should_auto_hide_scrollbars); the implementation is original.
 #import "gpx_internal.h"
@@ -22,7 +22,7 @@ static void appearance_maybe_changed(void) {
 - (void)observeValueForKeyPath:(NSString*)k ofObject:(id)o change:(NSDictionary*)c context:(void*)ctx { appearance_maybe_changed(); }
 - (void)themeChanged:(NSNotification*)n { appearance_maybe_changed(); }
 - (void)keyboardChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_KEYBOARD); }
-// Lane M4: NSApplicationDidChangeScreenParametersNotification arrives for any change to the screen setup: plugging or unplugging a
+// NSApplicationDidChangeScreenParametersNotification arrives for any change to the screen setup: plugging or unplugging a
 // monitor, moving it in the arrangement, or a new resolution or refresh rate. AppKit posts it synchronously and the app may be in
 // the middle of its own update at that moment, so the managed callback is queued with dispatch_async and runs on a later main-queue turn.
 - (void)screensChanged:(NSNotification*)n {
@@ -47,7 +47,7 @@ void gpx_services_start(void) { @autoreleasepool {
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
 }}
 
-// Lane M4 (tests): posts NSApplicationDidChangeScreenParametersNotification to this process's default center on the main thread, the same
+// Tests: posts NSApplicationDidChangeScreenParametersNotification to this process's default center on the main thread, the same
 // way AppKit does, so the real observer path runs without changing any display setting. Only in-process observers see it.
 void gpx_debug_post_screen_parameters(void) { @autoreleasepool {
     void (^post)(void) = ^{ [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp]; };

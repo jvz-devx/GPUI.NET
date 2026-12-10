@@ -1,4 +1,4 @@
-// CoreGraphics CPU fallback renderer (agent A). Replays the same GpxFrame as the Metal renderer for bring-up and
+// CoreGraphics CPU fallback renderer. Replays the same GpxFrame as the Metal renderer for bring-up and
 // as a reference in tests. CPU rasterization only; NOT the GPU path. Known differences vs Metal: dashed borders are
 // drawn solid, shadows use CG's own blur kernel, gradients interpolate in CG's (unpremultiplied) space.
 #import "gpx_internal.h"
@@ -35,7 +35,7 @@ static void set_stroke(CGContextRef ctx, GColor c) { CGColorRef col = make_color
 static void clip_mask(CGContextRef ctx, GBounds m) { CGContextClipToRect(ctx, R(m)); }
 
 // Background fill of `area` (device px) inside the current clip. Solid and sRGB gradients use CG; the slash pattern, the checkerboard and
-// Oklab gradients (style #8) are evaluated per pixel centre on the CPU with the same formulas as background_at in gpx.metal.
+// Oklab gradients are evaluated per pixel centre on the CPU with the same formulas as background_at in gpx.metal.
 static float srgb_lin(float c) { return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f); }
 static float srgb_gam(float c) { c = fminf(fmaxf(c, 0), 1); return c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1 / 2.4f) - 0.055f; }
 static void oklab_of(GColor c, float o[3]) {
@@ -172,7 +172,7 @@ static void draw_shadow(CGContextRef ctx, CGColorSpaceRef cs, const GShadow* s) 
     CGContextRestoreGState(ctx);
 }
 
-// Inset shadow (style #7): clip to the element's rounded rect, then fill "everything but the hole" (even-odd frame). With blur, the
+// Inset shadow: clip to the element's rounded rect, then fill "everything but the hole" (even-odd frame). With blur, the
 // frame is drawn far away and CG's shadow (same convention as draw_shadow) lands at the real position, blurring the hole's edge.
 static void draw_inset_shadow(CGContextRef ctx, CGColorSpaceRef cs, const GInsetShadow* s) {
     CGRect el = R(s->bounds);
@@ -228,7 +228,7 @@ static void with_flipped_rect(CGContextRef ctx, CGRect r) {
     CGContextScaleCTM(ctx, 1, -1);
 }
 
-// Paths (PARITY 2.13): CPU winding accumulation at the same four sample positions Metal uses for 4x MSAA, then the fraction of
+// Paths: CPU winding accumulation at the same four sample positions Metal uses for 4x MSAA, then the fraction of
 // samples with non-zero winding becomes an 8-bit mask that clips the Background fill. Orientation sign and the Loop-Blinn
 // curve test follow the same convention as the Metal path_raster shader (see gpx.metal).
 static const double kPathSamples[4][2] = {{0.375, 0.125}, {0.875, 0.375}, {0.125, 0.625}, {0.625, 0.875}};
@@ -337,11 +337,11 @@ static void draw_poly(CGContextRef ctx, CGColorSpaceRef cs, GpxGpu* gpu, const G
     free(px);
 }
 
-// DX13 surface: the host's CPU copy (straight RGBA) stretched to bounds, clipped like a polychrome sprite.
+// App surface: the host's CPU copy (straight RGBA) stretched to bounds, clipped like a polychrome sprite.
 typedef struct { uint32_t order, pad0; float opacity, pad1; GBounds bounds, mask; GCorners radii; uint64_t surface_id, generation; } GSurfaceSprite;
 _Static_assert(sizeof(GSurfaceSprite) == GPX_SIZEOF_SURFACE, "SurfaceSprite layout");
 static void draw_surface(CGContextRef ctx, CGColorSpaceRef cs, GpxSurfaceHost* host, const GSurfaceSprite* s) {
-    // CPU content only: a GPU producer's texture (DX13 phase 2) is not read back here; that sprite is skipped and counted.
+    // CPU content only: a GPU producer's texture (GPU producers) is not read back here; that sprite is skipped and counted.
     NSData* rgba = nil; int32_t ew = 0, eh = 0;
     if (![host content:s->surface_id texture:NULL rgba:&rgba width:&ew height:&eh premultiplied:NULL] || !rgba) { GPX_COUNT(surface_sprites_skipped, 1); return; }
     CGDataProviderRef dp = CGDataProviderCreateWithCFData((__bridge CFDataRef)rgba);

@@ -1,4 +1,4 @@
-// App-produced surfaces (DX13; .NET extension: upstream GPUI has a macOS-only Surface element for CVPixelBuffers in
+// App-produced surfaces (.NET extension: upstream GPUI has a macOS-only Surface element for CVPixelBuffers in
 // gpui/src/elements/surface.rs; Gpx generalizes it into a renderer-neutral producer/consumer seam).
 // Threading: producers call TryBeginFrame/Submit/Cancel from any thread; everything else runs on the main thread.
 // Bounded: at most MaxFramesInFlight frames are begun-but-not-yet-shown, plus the one currently shown. A submitted frame that
@@ -38,7 +38,7 @@ public sealed class SurfaceFrame
 }
 
 /// <summary>
-/// A surface whose pixels an app produces, typically on a background thread (DX13): video, a 3D viewport, a plot.
+/// A surface whose pixels an app produces, typically on a background thread: video, a 3D viewport, a plot.
 /// Show it with <c>Ui.Surface(source)</c>; size, clip, rounded corners, z-order, hit testing and focus come from the element.
 /// Each submitted frame schedules a paint-only frame in the windows showing the surface (no render, no layout).
 /// <code>
@@ -186,7 +186,7 @@ public sealed class SurfaceSource : IDisposable
     public INativeSurfaceTarget? NativeTarget { get { lock (_gate) return _native; } }
 
     /// <summary>
-    /// Main thread (DX13 phase 2). Creates a renderer-owned GPU texture at the current <see cref="Size"/> in the first window
+    /// Main thread (GPU producers). Creates a renderer-owned GPU texture at the current <see cref="Size"/> in the first window
     /// that shows this surface and whose renderer implements <see cref="INativeSurfaceHost"/>, replacing an earlier target
     /// (the old one is disposed). The producer renders into it on any thread and calls <see cref="PresentNative"/>.
     /// Returns null with a reason when the surface has not been painted yet, every renderer showing it lacks the capability,
@@ -243,7 +243,7 @@ public sealed class SurfaceSource : IDisposable
     }
 
     /// <summary>
-    /// Any thread (DX13 phase 2). The producer finished rendering into target (its GPU work is submitted); takes the next
+    /// Any thread (GPU producers). The producer finished rendering into target (its GPU work is submitted); takes the next
     /// generation, presents it and schedules a paint-only frame. False when target is not this source's current target,
     /// is invalid, or the source is disposed.
     /// </summary>

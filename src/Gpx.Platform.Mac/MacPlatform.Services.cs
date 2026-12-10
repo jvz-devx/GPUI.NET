@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// System services (PARITY 3.3). Behaviour follows gpui_macos platform.rs (window_appearance, open_url, reveal_path,
+// System services. Behaviour follows gpui_macos platform.rs (window_appearance, open_url, reveal_path,
 // prompt_for_paths, prompt_for_new_path, keyboard_layout, should_auto_hide_scrollbars); implementation is original.
 public sealed unsafe partial class MacPlatform
 {

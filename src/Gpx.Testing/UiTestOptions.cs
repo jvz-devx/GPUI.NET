@@ -29,7 +29,7 @@ public sealed record UiTestOptions
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>Virtual time between retry frames in headless mode (default 16 ms, one 60 Hz frame).</summary>
     public TimeSpan FrameStep { get; init; } = TimeSpan.FromMilliseconds(16);
-    /// <summary>Record the window's input (the DX11 gpx-input-recording format) for the artifacts. Default on.</summary>
+    /// <summary>Record the window's input (the gpx-input-recording format) for the artifacts. Default on.</summary>
     public bool RecordInput { get; init; } = true;
     /// <summary>Record typed text verbatim in the recording (default on; tests type known strings). Text typed into secure fields
     /// is always redacted, whatever this says. Off: all text is stored as lengths only (the recorder's own redaction).</summary>

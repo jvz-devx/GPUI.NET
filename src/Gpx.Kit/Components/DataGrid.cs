@@ -1,4 +1,4 @@
-// DataGrid (DX12, K5 table). Built on grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
+// DataGrid. Built on grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
 // row identity, GridActions bindings + Wire, Tsv) and UniformList (only the visible rows become elements;
 // they are rebuilt each frame from the row index, so the element tree never holds all rows). Kit adds the styled surface,
 // header with column resize, inline editing on TextInput (Enter commits, Escape cancels, focus returns to the grid),

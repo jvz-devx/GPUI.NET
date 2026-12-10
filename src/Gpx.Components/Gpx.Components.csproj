@@ -4,7 +4,7 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- DX2: public API docs are required (same opt-in as src/Gpx/Gpx.csproj). -->
+    <!-- Public API docs are required (same opt-in as src/Gpx/Gpx.csproj). -->
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
   </PropertyGroup>
   <ItemGroup>

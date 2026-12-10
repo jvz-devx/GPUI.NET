@@ -1,4 +1,4 @@
-// Images and SVG icons (PARITY 2.13; GPUI: elements/img.rs, elements/svg.rs, image_cache.rs, ObjectFit in style.rs).
+// Images and SVG icons (GPUI: elements/img.rs, elements/svg.rs, image_cache.rs, ObjectFit in style.rs).
 // Platforms decode images and rasterize SVGs. The core loads and caches images, lays them out and paints them.
 // SVGs are drawn as alpha masks tinted with the text color.
 using System.Buffers;

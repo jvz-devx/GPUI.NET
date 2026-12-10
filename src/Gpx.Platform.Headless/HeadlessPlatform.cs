@@ -27,7 +27,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
             new Bounds(new Point(0, 25), new Size(1920, 1055)), scaleFactor, 60)];
     }
 
-    // ---- system services (PARITY 3.3), simulated for tests
+    // ---- system services, simulated for tests
     readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new();
     /// <summary>Displays reported to the app, primary first. Default: one 1920x1080 display (25 px menu bar) at the platform scale, 60 Hz.</summary>
     internal List<PlatformDisplay> SimulatedDisplays { get; }
@@ -307,7 +307,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     /// <inheritdoc/>
     internal void WriteClipboardText(string text) => _clipboard = ClipboardItem.FromString(text);
 
-    // ---- SS6 clipboard parity: items are stored as written, like upstream's TestPlatform (no conversion, nothing lost).
+    // ---- clipboard items are stored as written, like upstream's TestPlatform (no conversion, nothing lost).
     // An item with no entries clears the slot, as the real platforms do.
     static string? TextOf(ClipboardItem? item) => item is null ? null : item.Entries is [ClipboardString s] ? s.Text : item.Text;
     static ClipboardItem? Stored(ClipboardItem item) { ArgumentNullException.ThrowIfNull(item); return item.Entries.Count == 0 ? null : item; }
@@ -725,7 +725,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
     /// <summary>Rasterizes the last drawn scene, or null before the first frame.</summary>
     internal RgbaImage? CaptureFrame() { lock (_surfaceGate) return _presented is null ? null : SoftwareRaster.Render(_presented, Atlas, _surfaces); }
 
-    // ---- ISurfaceHost (DX13): keeps a copy of the latest upload per surface for the software raster ----
+    // ---- ISurfaceHost: keeps a copy of the latest upload per surface for the software raster ----
     readonly Dictionary<SurfaceId, SoftwareRaster.SurfaceImage> _surfaces = new();
     readonly Dictionary<SurfaceId, HeadlessNativeTarget> _targets = new();
     internal readonly object _surfaceGate = new(); // native presents arrive from producer threads
@@ -765,7 +765,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
         }
     }
 
-    /// <summary>Set false to simulate a renderer that has CPU surfaces but no GPU targets (DX13 phase 2).</summary>
+    /// <summary>Set false to simulate a renderer that has CPU surfaces but no GPU targets (GPU producers).</summary>
     public bool SupportsNativeSurfaces { get; set; } = true;
     /// <summary>GPU-target presents received (tests).</summary>
     public int NativePresents { get; private set; }
@@ -867,7 +867,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
 }
 
 /// <summary>
-/// Headless stand-in for a renderer-owned GPU texture (DX13 phase 2): Pixels plays the texture (straight RGBA8, rows top to
+/// Headless stand-in for a renderer-owned GPU texture (GPU producers): Pixels plays the texture (straight RGBA8, rows top to
 /// bottom). Present copies it into the window's surface store, which the software raster samples. It exists to test core's
 /// native-target plumbing (generations, repaint, lifetime); it is CPU memory, not a GPU resource.
 /// </summary>

@@ -272,7 +272,7 @@ public sealed partial class Window
     public InputRecorder? Recorder => _recorder;
 
     /// <summary>
-    /// Starts recording this window's input (DX11). Opt-in and local: only events delivered to this window are recorded; text is
+    /// Starts recording this window's input. Opt-in and local: only events delivered to this window are recorded; text is
     /// redacted to lengths unless <see cref="RecordingOptions.IncludeText"/>, and text sent to a secure field is redacted always.
     /// Focus changes made outside window input (code, accessibility Focus action) are recorded as focus/blur events. On a real platform window it requires
     /// <see cref="RecordingOptions.AllowRealInput"/>. Stop with <see cref="StopRecording"/> and save <see cref="InputRecording.ToJson"/>.

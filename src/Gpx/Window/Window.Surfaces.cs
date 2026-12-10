@@ -1,4 +1,4 @@
-// Surface painting (DX13): see Surface/SurfaceSource.cs.
+// Surface painting: see Surface/SurfaceSource.cs.
 namespace Gpx;
 
 public sealed partial class Window
@@ -7,7 +7,7 @@ public sealed partial class Window
 
     /// <summary>
     /// Paints the surface's current frame into bounds (logical px), clipped to the current content mask and cornerRadii,
-    /// with the current element opacity (DX13). Call from paint. Hands the newest frame to the renderer first.
+    /// with the current element opacity. Call from paint. Hands the newest frame to the renderer first.
     /// </summary>
     public void PaintSurface(Bounds bounds, Corners cornerRadii, SurfaceSource source)
     {

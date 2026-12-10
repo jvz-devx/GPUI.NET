@@ -1,4 +1,4 @@
-// Window prompts (PARITY 3.3.4; GPUI: Window::prompt, App::set_prompt_builder, gpui/src/window/prompts.rs).
+// Window prompts (GPUI: Window::prompt, App::set_prompt_builder, gpui/src/window/prompts.rs).
 // Behaviour follows GPUI (native dialog first, else an in-window prompt drawn above the root; a custom builder
 // replaces both). The code and the fallback's look are Gpx's own.
 namespace Gpx;

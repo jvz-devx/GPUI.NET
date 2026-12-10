@@ -1,5 +1,5 @@
 // Static unmanaged wl_interface + wl_message descriptor registry (AOT-safe, initialized once via NativeMemory.AllocZeroed).
-// Matches official Wayland core (wayland.xml) and wayland-protocols XML specifications for all WL1/WL2/WL3 protocols.
+// Matches official Wayland core (wayland.xml) and wayland-protocols XML specifications for every protocol Gpx binds.
 // Portable (no native library calls) so table integrity tests run on both macOS and Linux.
 using System.Runtime.InteropServices;
 using System.Text;

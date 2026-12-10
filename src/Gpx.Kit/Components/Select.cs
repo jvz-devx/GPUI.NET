@@ -1,4 +1,4 @@
-// Select (K5): trigger showing the selected option + listbox popup (Kit overlay, ListNavigator with
+// Select: trigger showing the selected option + listbox popup (Kit overlay, ListNavigator with
 // typeahead, check mark on the selected option). App-owned value.
 using Gpx.ComponentKit.Base;
 

@@ -1,4 +1,4 @@
-// Diagnostics: live-object/input counters, system info, trace lines (agent A).
+// Diagnostics: live-object/input counters, system info, trace lines.
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 

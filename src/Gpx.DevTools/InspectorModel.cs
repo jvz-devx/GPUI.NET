@@ -1,4 +1,4 @@
-// DX10 inspector model: joins per-node frame data (InspectorNode, FrameReport) with input state
+// Inspector model: joins per-node frame data (InspectorNode, FrameReport) with input state
 // (InputSnapshot, FocusPath) and token provenance into rows an overlay or a test can read. Pure functions, no UI.
 using System.Globalization;
 using System.Runtime.CompilerServices;

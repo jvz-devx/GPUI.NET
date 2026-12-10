@@ -1,5 +1,5 @@
 // The Windows side of the swap-chain preflight: environment facts + an optional DXGI probe, cached per process.
-// Background: on the Windows VM (RESULTS-WINDOWS.md, 2026-12-06) a window opened from an OpenSSH session (session 0, window station
+// Background: on a Windows VM, a window opened from an OpenSSH session (session 0, window station
 // not visible) made DXGI return 0x887A0022 from CreateSwapChain; wgpu-native then panicked inside wgpuSurfaceConfigure and, because a
 // panic cannot unwind out of an extern "C" function, aborted the process. This check runs before any wgpu surface exists.
 using System.Runtime.InteropServices;

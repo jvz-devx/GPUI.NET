@@ -1,4 +1,4 @@
-// DX10 token provenance: which theme token / preset / state layer produced a resolved style value.
+// Token provenance: which theme token / preset / state layer produced a resolved style value.
 // Dev-only: recording happens only while StyleProvenance.Enabled is true; otherwise presets are returned unwrapped (one static
 // bool check, no allocation). Release builds can trim it entirely with the feature switch below. Not upstream GPUI API.
 using System.Diagnostics.CodeAnalysis;
@@ -50,7 +50,7 @@ public sealed record ProvenanceEntry(string Field, object? Value, string Source,
 public sealed record ProvenanceRow(string Field, object? Value, StyleLayers Layer, string? Source, IReadOnlyList<string> Tokens, string? Note);
 
 /// <summary>
-/// DX10 token provenance (.NET convenience, dev-only): records which named preset wrote each field of a refinement and which theme
+/// Token provenance (.NET convenience, dev-only): records which named preset wrote each field of a refinement and which theme
 /// tokens the value came from, and explains a resolved <see cref="Style"/> field by field for an inspector.
 /// Off by default. Turn on with <see cref="Enabled"/> (or <c>GPX_STYLE_PROVENANCE=1</c>) before the views render. Release builds can
 /// remove it with <c>&lt;RuntimeHostConfigurationOption Include="Gpx.Styling.StyleProvenance.IsSupported" Value="false" Trim="true" /&gt;</c>.

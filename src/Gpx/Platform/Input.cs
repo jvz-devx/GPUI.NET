@@ -249,7 +249,7 @@ internal interface IPlatformInputHandler
 
 /// <summary>Mouse cursor shape.</summary>
 public enum CursorStyle { /** <summary>Default arrow.</summary> */ Arrow, /** <summary>Text cursor.</summary> */ IBeam, /** <summary>Link / clickable.</summary> */ PointingHand, /** <summary>Dragging.</summary> */ ClosedHand, /** <summary>Draggable.</summary> */ OpenHand, /** <summary>Horizontal resize.</summary> */ ResizeLeftRight, /** <summary>Vertical resize.</summary> */ ResizeUpDown, /** <summary>Action not allowed.</summary> */ OperationNotAllowed,
-    // Added 2026-12-06 01:20 (lead, PARITY 2.5 cursor parity; upstream gpui CursorStyle @7c643f45). Platforms without a native match fall back to Arrow and say so in their docs.
+    // Cursor styles follow upstream gpui CursorStyle @7c643f45. Platforms without a native match fall back to Arrow and say so in their docs.
     /** <summary>Crosshair (precise selection).</summary> */ Crosshair,
     /** <summary>Resize toward the left edge.</summary> */ ResizeLeft,
     /** <summary>Resize toward the right edge.</summary> */ ResizeRight,

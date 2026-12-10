@@ -1,4 +1,4 @@
-// Menus (K3): DropdownMenu and ContextMenu on Kit's overlay layer + ListNavigator (arrow keys, Home/End,
+// Menus: DropdownMenu and ContextMenu on Kit's overlay layer + ListNavigator (arrow keys, Home/End,
 // typeahead, Enter/Space to choose, Escape/outside click/Tab to close, focus returns to the trigger).
 using Gpx.ComponentKit.Base;
 

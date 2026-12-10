@@ -290,7 +290,7 @@ public sealed partial class UiSession : IDisposable
         });
     }
 
-    /// <summary>The input recorded so far (DX11 gpx-input-recording format), with secure-field text redacted. Null when
+    /// <summary>The input recorded so far (gpx-input-recording format), with secure-field text redacted. Null when
     /// <see cref="UiTestOptions.RecordInput"/> is off.</summary>
     public InputRecording? Recording()
     {

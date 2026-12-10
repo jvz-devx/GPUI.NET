@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// SS6 clipboard parity: typed pasteboard items on the clipboard and the Find pasteboard (upstream gpui_macos platform.rs
+// Clipboard parity: typed pasteboard items on the clipboard and the Find pasteboard (upstream gpui_macos platform.rs
 // read_from_clipboard / write_to_clipboard / read_from_find_pasteboard / write_to_find_pasteboard + pasteboard.rs). Original code.
 public sealed unsafe partial class MacPlatform
 {

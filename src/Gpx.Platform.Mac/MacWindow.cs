@@ -286,7 +286,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
         get
         {
             if (_closed || _native == 0) return ScreenBounds;
-            if (_simpleFullscreen is { } simple) return simple.Bounds;   // M5: upstream window_bounds → the bounds before simple fullscreen
+            if (_simpleFullscreen is { } simple) return simple.Bounds;   // upstream window_bounds → the bounds before simple fullscreen
             GpxRect r;
             return N.gpx_window_restore_content(_native, &r) != 0 ? B(r) : ScreenBounds;
         }
@@ -316,7 +316,7 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     public bool IsVisible => State().Visible != 0;
     /// <inheritdoc/>
     public uint DisplayId => State().DisplayId;
-    /// <summary>DX13 surfaces: the built-in Metal and CoreGraphics lanes implement ISurfaceHost; an external renderer (wgpu) is
+    /// <summary>App surfaces: the built-in Metal and CoreGraphics lanes implement ISurfaceHost; an external renderer (wgpu) is
     /// forwarded when it implements it, else null (core then reports SurfaceStatus.Unsupported).</summary>
     public ISurfaceHost? SurfaceHost => _external is not null ? _external as ISurfaceHost : _surfaces;
     /// <inheritdoc/>
@@ -460,9 +460,9 @@ internal sealed unsafe partial class MacWindow : IPlatformWindow
     {
         if (_closed) return;
         _closed = true;
-        _platform.UpdateSecureEventInput();   // M3: a closed window gives up secure event input
+        _platform.UpdateSecureEventInput();   // a closed window gives up secure event input
         CancelPrompt();
-        LeaveSimpleFullscreenOnClose();       // M5: upstream close_window gives back the presentation options
+        LeaveSimpleFullscreenOnClose();       // upstream close_window gives back the presentation options
         OnClose?.Invoke();
     }
 

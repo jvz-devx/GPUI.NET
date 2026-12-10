@@ -123,7 +123,7 @@ public sealed partial class Window
     internal void SetDispatchNodeElementId(GlobalElementId id) => _nextInput.Dispatch.Active.ElementId ??= id;
 
     /// <summary>
-    /// Root-to-focused path of the last rendered frame (DX10 inspector): for each dispatch node on the path that has an element id
+    /// Root-to-focused path of the last rendered frame (for inspectors): for each dispatch node on the path that has an element id
     /// or a key context, its GlobalElementId and key context text. Empty when nothing is focused and no node has an id.
     /// </summary>
     public IReadOnlyList<(GlobalElementId? Id, string? KeyContext)> FocusPath
@@ -345,7 +345,7 @@ public sealed partial class Window
         el.Paint(this, cx);
     }
 
-    // ---------------------------------------------------------------- inspector data (DX10)
+    // ---------------------------------------------------------------- inspector data
 
     /// <summary>Collect <see cref="InputNodeInfo"/> for every interactive element each frame (on while an inspector is attached,
     /// or when set explicitly). Read the result with <see cref="InputSnapshot"/>.</summary>
@@ -355,7 +355,7 @@ public sealed partial class Window
     internal void RecordInputNode(InputNodeInfo node) => _nextInput.Nodes.Add(node);
 
     /// <summary>
-    /// Input/focus state of the last drawn frame for inspectors (DX10): focus, dispatch path, keyboard modality, pending keystrokes,
+    /// Input/focus state of the last drawn frame for inspectors: focus, dispatch path, keyboard modality, pending keystrokes,
     /// pointer capture, drag/tooltip, and per-element state (hover/active/focus/focus-visible/tab stop/key context/listeners).
     /// Per-element nodes are present only when <see cref="CollectInputNodes"/> was on during that frame. Join with the
     /// InspectorNode on <see cref="InputNodeInfo.Id"/> (GlobalElementId) or bounds.

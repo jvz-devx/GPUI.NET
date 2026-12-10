@@ -1,4 +1,4 @@
-// gpx_native.h — the only C ABI between Gpx.Platform.Mac (C#) and the Objective-C shim (agent A).
+// gpx_native.h — the only C ABI between Gpx.Platform.Mac (C#) and the Objective-C shim.
 // Rules: every exported symbol is gpx_*; plain C types only; UTF-16 strings are (const uint16_t*, int32_t len);
 // callbacks into C# are plain function pointers ([UnmanagedCallersOnly] on the C# side); no exceptions cross the boundary.
 // Struct layouts here are mirrored 1:1 in src/Gpx.Platform.Mac/Native/NativeTypes.cs (sizes are checked at startup).
@@ -78,14 +78,14 @@ typedef struct {
     int32_t (*ax_action)(void* ctx, const uint16_t* node_id, int32_t len, int32_t action);   // GPX_AX_PRESS.. ; 1 = handled
     int32_t (*menu_validate)(int32_t tag);                                       // app menu item enabled? 1 = yes
     void (*win_moved)(void* ctx);                                                // windowDidMove: (origin changed)
-    void (*alert_done)(void* ctx, int32_t index);                                // window.prompt sheet ended (A2); -1 = no button
-    void (*win_visibility)(void* ctx, int32_t visible);                          // M2: occlusion visibility changed (1 visible)
-    void (*win_tab_action)(void* ctx, int32_t action);                           // lane M: GPX_TAB_* after the system ran it
+    void (*alert_done)(void* ctx, int32_t index);                                // window.prompt sheet ended; -1 = no button
+    void (*win_visibility)(void* ctx, int32_t visible);                          // occlusion visibility changed (1 visible)
+    void (*win_tab_action)(void* ctx, int32_t action);                           // GPX_TAB_* after the system ran it
 } GpxCallbacks;
-// lane M: native tab actions (Window menu): same order as Gpx.SystemWindowTabAction.
+// Native tab actions (Window menu): same order as Gpx.SystemWindowTabAction.
 enum { GPX_TAB_MOVE_TO_NEW_WINDOW = 0, GPX_TAB_MERGE_ALL = 1, GPX_TAB_SELECT_NEXT = 2, GPX_TAB_SELECT_PREVIOUS = 3, GPX_TAB_TOGGLE_BAR = 4 };
 
-// ---------------------------------------------------------------- system services (PARITY 3.3)
+// ---------------------------------------------------------------- system services
 #define GPX_APP_EVENT_APPEARANCE 1
 #define GPX_APP_EVENT_KEYBOARD 2
 #define GPX_APP_EVENT_DISPLAYS 3
@@ -98,7 +98,7 @@ int32_t gpx_auto_hide_scrollbars(void);
 int32_t gpx_url_check(const uint16_t* url, int32_t len);     // 1 = parses as an absolute URL with a scheme
 int32_t gpx_open_url(const uint16_t* url, int32_t len);
 int32_t gpx_reveal_path(const uint16_t* path, int32_t len);  // 0 = path does not exist
-// Lane M4 (tests): post NSApplicationDidChangeScreenParametersNotification in-process (main thread); app_event DISPLAYS follows on the
+// Tests: post NSApplicationDidChangeScreenParametersNotification in-process (main thread); app_event DISPLAYS follows on the
 // next main-queue turn. Changes no display setting.
 void gpx_debug_post_screen_parameters(void);
 typedef struct GpxPathPrompt { int32_t files, directories, multiple, save; } GpxPathPrompt;
@@ -137,13 +137,13 @@ void gpx_menu_add_separator(void);
 void gpx_menu_end(void);
 // GPX_NO_ACTIVATE=1 + GPX_BACKGROUND=0: windows are shown with orderFrontRegardless (on screen, app not activated, no focus change).
 void gpx_app_set_front_regardless(int32_t on);
-int32_t gpx_app_focus_state(uint16_t* out, int32_t cap);   // lane M: "app_active=;key=;main=;front_is_self=;policy=;activations=;dropped_requests=" (diagnostic)
-void gpx_app_set_no_activate(int32_t on);                  // lane M: GPX_NO_ACTIVATE / Background: check in before the first window
-int32_t gpx_app_activation_requests_dropped(void);         // lane M: implicit activation requests dropped in no-activation mode
+int32_t gpx_app_focus_state(uint16_t* out, int32_t cap);   // "app_active=;key=;main=;front_is_self=;policy=;activations=;dropped_requests=" (diagnostic)
+void gpx_app_set_no_activate(int32_t on);                  // GPX_NO_ACTIVATE / Background: check in before the first window
+int32_t gpx_app_activation_requests_dropped(void);         // implicit activation requests dropped in no-activation mode
 int32_t gpx_app_activation_count(void);
-// lane M: sends a native tab action (GPX_TAB_*) to the window through [NSApp sendAction:to:from:], the call a Window menu item makes
+// Sends a native tab action (GPX_TAB_*) to the window through [NSApp sendAction:to:from:], the call a Window menu item makes
 // once AppKit has picked its target. 1 = sent.
-int32_t gpx_window_send_tab_action(void* window, int32_t action);                    // lane M: NSApplicationDidBecomeActiveNotification count since gpx_app_init
+int32_t gpx_window_send_tab_action(void* window, int32_t action);                    // NSApplicationDidBecomeActiveNotification count since gpx_app_init
 void gpx_menu_begin_dock(void);   // then gpx_menu_add_item/separator, gpx_menu_end → Dock menu (applicationDockMenu:)
 int32_t gpx_menu_describe(int32_t dock, uint16_t* out, int32_t cap);   // after validation; one line per item
 int32_t gpx_menu_perform(const uint16_t* path, int32_t len);           // "Menu/Item" or "dock:Item": 1 ok, -1 disabled, -2 not found
@@ -153,7 +153,7 @@ void gpx_clipboard_use_named(const uint16_t* name, int32_t len);
 int32_t gpx_clipboard_read(uint16_t** text, int32_t* len);   // 0 = no text; *text malloc'd → gpx_free
 void gpx_clipboard_write(const uint16_t* text, int32_t len);
 void gpx_clipboard_release(void);
-// pasteboards as items (lane M2, SS6; upstream gpui_macos pasteboard.rs). which: GPX_PB_CLIPBOARD = the pasteboard gpx_clipboard_* use
+// pasteboards as items (upstream gpui_macos pasteboard.rs). which: GPX_PB_CLIPBOARD = the pasteboard gpx_clipboard_* use
 // (general, or the private named one); GPX_PB_FIND = the system Find pasteboard, or a private named one set with
 // gpx_find_pasteboard_use_named (tests never touch the system one). Data is raw bytes per pasteboard type (UTI).
 #define GPX_PB_CLIPBOARD 0
@@ -168,7 +168,7 @@ void gpx_pasteboard_clear(int32_t which);
 int32_t gpx_pasteboard_set_data(int32_t which, const uint16_t* type, int32_t type_len, const uint8_t* data, int32_t len);   // adds a type
 int32_t gpx_pasteboard_write_paths(int32_t which, const uint16_t* joined, int32_t len);   // tests: a Finder-style file copy ('\0'-separated)
 
-// power and thermal state (lane M2; upstream gpui_apple process_info.rs). Changes arrive as app_event GPX_APP_EVENT_THERMAL / _POWER on
+// power and thermal state (upstream gpui_apple process_info.rs). Changes arrive as app_event GPX_APP_EVENT_THERMAL / _POWER on
 // the main queue (deferred: the notification may be posted on any thread).
 #define GPX_APP_EVENT_THERMAL 4
 #define GPX_APP_EVENT_POWER 5
@@ -180,7 +180,7 @@ int32_t gpx_process_info_use_private_center(int32_t on);
 int32_t gpx_process_info_post(int32_t which);
 int32_t gpx_process_info_notifications(int32_t which);
 int32_t gpx_text_resolve_ex(void* ts, const uint16_t* family, int32_t len, float weight, int32_t italic,
-                            const uint16_t* features, int32_t flen, const uint16_t* fallbacks, int32_t fblen);   // style #12
+                            const uint16_t* features, int32_t flen, const uint16_t* fallbacks, int32_t fblen);
 void gpx_cursor_set(int32_t style);                           // Gpx.CursorStyle order
 
 // ---------------------------------------------------------------- GPU (Metal) context, atlas, frames
@@ -200,18 +200,18 @@ typedef struct {
     const GpxBatch* batches; int32_t batch_count;
     const void* surfaces;  int32_t surface_count;   // Gpx.SurfaceSprite (80 bytes)
     void* surface_host;                              // gpx_surface_host_create; NULL = surfaces are not drawn (counted)
-    const void* paths;     int32_t path_count;       // Gpx.PathPrimitive (96 bytes), PARITY 2.13
+    const void* paths;     int32_t path_count;       // Gpx.PathPrimitive (96 bytes)
     const void* path_vertices; int32_t path_vertex_count;   // Gpx.PathVertex (16 bytes: xy, st), triangles
-    const void* inset_shadows; int32_t inset_shadow_count;  // Gpx.InsetShadow (104 bytes), style #7
+    const void* inset_shadows; int32_t inset_shadow_count;  // Gpx.InsetShadow (104 bytes)
 } GpxFrame;
 
-// App surfaces (DX13): a host keeps the latest upload per surface id (MTLTexture when a GPU is present + a CPU copy for CoreGraphics).
+// App surfaces: a host keeps the latest upload per surface id (MTLTexture when a GPU is present + a CPU copy for CoreGraphics).
 void* gpx_surface_host_create(void* gpu);   // gpu may be NULL (CoreGraphics only)
 void gpx_surface_host_destroy(void* host);
 void gpx_surface_upload(void* host, uint64_t id, uint64_t generation, int32_t w, int32_t h, const uint8_t* rgba_straight);
 void gpx_surface_destroy(void* host, uint64_t id);
 int32_t gpx_surface_count(void* host);
-// DX13 phase 2 (A2): GPU producers. A native target is a renderer-owned MTLTexture (RGBA8Unorm, private, render target + shader
+// GPU producers. A native target is a renderer-owned MTLTexture (RGBA8Unorm, private, render target + shader
 // read/write; premultiplied content) for one surface id. Producers render into it on the renderer's MTLCommandQueue (handles), then
 // call present (any thread): from then on the surface samples the target (newest generation wins across uploads and presents).
 // create replaces (invalidates) an earlier target for the id; gpx_surface_destroy / host destroy invalidate it. The returned handle is
@@ -244,13 +244,13 @@ int32_t gpx_gpu_render_offscreen(void* gpu, const GpxFrame* frame, uint8_t* out_
 // CoreGraphics CPU fallback replaying the same frame (atlas pixels are read from the gpu's atlas textures).
 int32_t gpx_cg_render(void* gpu, const GpxFrame* frame, uint8_t* out_rgba);
 
-// Images (PARITY 2.13): ImageIO decode (PNG, JPEG, GIF/APNG frames, HEIC, TIFF, BMP, WebP…), straight-alpha RGBA8 out.
+// Images: ImageIO decode (PNG, JPEG, GIF/APNG frames, HEIC, TIFF, BMP, WebP…), straight-alpha RGBA8 out.
 void* gpx_image_open(const uint8_t* data, int32_t len, int32_t* frames);     // NULL = not an image
 int32_t gpx_image_frame_info(void* src, int32_t index, int32_t* w, int32_t* h, double* delay_seconds);
 int32_t gpx_image_frame_pixels(void* src, int32_t index, uint8_t* rgba, int32_t w, int32_t h);
 void gpx_image_close(void* src);
 int32_t gpx_svg_rasterize(const uint8_t* data, int32_t len, int32_t w, int32_t h, uint8_t* rgba);   // NSImage (SVG via _NSSVGImageRep)
-// SVG through an affine transform (A2, PARITY 2.13 SVG transformations): m = {M11, M12, M21, M22, Dx, Dy} maps the unit box (u, v),
+// SVG through an affine transform: m = {M11, M12, M21, M22, Dx, Dy} maps the unit box (u, v),
 // v down, that gpx_svg_rasterize fills, to output pixels (x, y), y down: x = M11 u + M12 v + Dx, y = M21 u + M22 v + Dy.
 // The vectors are drawn through that transform (no resampling). Output w x h straight RGBA.
 int32_t gpx_svg_rasterize_transformed(const uint8_t* data, int32_t len, int32_t w, int32_t h, const float* m, uint8_t* rgba);
@@ -267,13 +267,13 @@ typedef struct {
     float bg[4];
     int32_t renderer;                          // 0 metal, 1 coregraphics, 2 external (another renderer drives the CAMetalLayer)
     int32_t background;                        // 1 = don't activate/key, order back (tests/smoke)
-    int32_t appearance;                        // 0 opaque, 1 transparent, 2 blurred (PARITY 3.2)
+    int32_t appearance;                        // 0 opaque, 1 transparent, 2 blurred
     int32_t titlebar_transparent;              // 1 = full-size content under a transparent titlebar, title hidden
     int32_t has_traffic;                       // 1 = place the window buttons at (traffic_x, traffic_y), window px from top-left
     float traffic_x, traffic_y;
-    int32_t use_p3;                            // M2: 1 = CAMetalLayer colorspace Display P3 (GPUI use_display_p3)
-    int32_t app_owns_titlebar_drag;            // M5: 1 = the view reports itself as app-owned titlebar content (GPUI app_owns_titlebar_drag)
-    void* sheet_parent;                        // M5: Dialog kind: this window (a gpx window) stands in for NSApp.mainWindow; NULL = NSApp.mainWindow
+    int32_t use_p3;                            // 1 = CAMetalLayer colorspace Display P3 (GPUI use_display_p3)
+    int32_t app_owns_titlebar_drag;            // 1 = the view reports itself as app-owned titlebar content (GPUI app_owns_titlebar_drag)
+    void* sheet_parent;                        // Dialog kind: this window (a gpx window) stands in for NSApp.mainWindow; NULL = NSApp.mainWindow
 } GpxWindowOptions;
 
 typedef struct {
@@ -291,7 +291,7 @@ void* gpx_window_metal_layer(void* window);
 int32_t gpx_window_use_builtin_metal(void* window);        // closes (without callbacks) and releases every native object
 void gpx_window_info(void* window, GpxWindowInfo* out);
 
-// Window geometry/state (PARITY 2.1). Rects are logical px, top-left origin of the primary display, y down.
+// Window geometry/state. Rects are logical px, top-left origin of the primary display, y down.
 typedef struct GpxWindowState {
     GpxRect content;        // content area in screen coordinates
     GpxRect frame;          // whole window incl. titlebar
@@ -299,9 +299,9 @@ typedef struct GpxWindowState {
     int32_t fullscreen, minimized, zoomed, visible, can_fullscreen;
 } GpxWindowState;
 void gpx_window_state(void* window, GpxWindowState* out);
-int32_t gpx_window_restore_content(void* window, GpxRect* out);   // A2: pre-zoom/fullscreen content rect; 0 = use the current content rect
+int32_t gpx_window_restore_content(void* window, GpxRect* out);   // pre-zoom/fullscreen content rect; 0 = use the current content rect
 void gpx_system_bell(void);                                       // NSBeep (IPlatformWindow.PlaySystemBell)
-// window.prompt (PARITY 3.3.4, A2): NSAlert sheet. level 0 info, 1 warning, 2 critical. labels: all labels back to back, lens[i] UTF-16
+// window.prompt: NSAlert sheet. level 0 info, 1 warning, 2 critical. labels: all labels back to back, lens[i] UTF-16
 // units each; kinds[i]: 0 ok, 1 cancel (gets Escape), 2 other. Returns a retained NSAlert.
 void* gpx_alert_create(int32_t level, const uint16_t* msg, int32_t mlen, const uint16_t* detail, int32_t dlen,
                        const uint16_t* labels, const int32_t* lens, const int32_t* kinds, int32_t count);
@@ -312,7 +312,7 @@ int32_t gpx_alert_key(void* alert, uint16_t ch);       // test hook: key equival
 void gpx_alert_abort(void* alert);                     // ends the sheet with alert_done(ctx, -1) (window closing, prompt replaced)
 void gpx_alert_release(void* alert);
 void gpx_window_toggle_fullscreen(void* window);
-// Lane M5 (A6 toggle_simple_fullscreen). Rects in AppKit screen coordinates (bottom-left origin of the primary display).
+// toggle_simple_fullscreen. Rects in AppKit screen coordinates (bottom-left origin of the primary display).
 typedef struct { double x, y, w, h; } GpxNSRect;
 // The window's style mask, frame and its screen's frame. 0 = closed or not on a screen (nothing written).
 int32_t gpx_window_style_frame(void* window, uint64_t* style_mask, GpxNSRect* frame, GpxNSRect* screen_frame);
@@ -323,7 +323,7 @@ uint64_t gpx_app_presentation_options(void);              // NSApp.presentationO
 void gpx_app_set_presentation_options(uint64_t options);  // NSApp.presentationOptions = options
 void gpx_window_set_content_origin(void* window, float x, float y);   // screen coords, top-left
 
-// Displays (PARITY 2.1 / 3.3). Same coordinate space as GpxWindowState.
+// Displays. Same coordinate space as GpxWindowState.
 typedef struct GpxDisplay {
     uint32_t id;
     int32_t is_primary;
@@ -335,7 +335,7 @@ void gpx_window_set_title(void* window, const uint16_t* title, int32_t len);
 void gpx_window_activate(void* window);
 void gpx_window_minimize(void* window);
 void gpx_window_zoom(void* window);
-void gpx_window_set_minimizable(void* window, int32_t on);                                    // PARITY 2.1.6 (A2)
+void gpx_window_set_minimizable(void* window, int32_t on);
 void gpx_window_set_tabbing_identifier(void* window, const uint16_t* id, int32_t len);       // + tabbingMode = preferred
 void gpx_window_resize(void* window, float w, float h);
 void gpx_window_close(void* window);
@@ -396,8 +396,8 @@ typedef struct {
     int64_t key_down, key_up, flags_changed, mouse_down, mouse_up, mouse_moved, mouse_dragged, mouse_exited, scroll_wheel;
     int64_t perform_key_equivalent, interpret_key_events, insert_text, set_marked_text, unmark_text;
     int64_t synthetic_posted, frames_presented, display_link_callbacks;
-    int64_t surfaces_live, surface_uploads, surface_sprites_drawn, surface_sprites_skipped;   // DX13
-    int64_t native_targets_created, native_presents;                                           // DX13 phase 2 (A2)
+    int64_t surfaces_live, surface_uploads, surface_sprites_drawn, surface_sprites_skipped;   // app surfaces
+    int64_t native_targets_created, native_presents;                                           // GPU producers
 } GpxDebugCounters;
 void gpx_debug_counters(GpxDebugCounters* out);
 
@@ -421,12 +421,12 @@ int32_t gpx_window_drain_timings(void* window, GpxFrameTiming* out, int32_t cap)
 }
 #endif
 
-// ---------------------------------------------------------------- accessibility (PARITY 3.4)
+// ---------------------------------------------------------------- accessibility
 // One node per element of the core's accessibility tree, parents before children. Strings live in one UTF-16 buffer:
 // str_off/str_len index it (len -1 = none): 0 node id (stable across updates), 1 AX role, 2 AX subrole, 3 label, 4 help,
 // 5 string value, 6 identifier, 7 placeholder. Bounds: window logical px, top-left origin.
 // 8 key shortcuts as shown to users ("⇧⌘P"; AXKeyShortcutsValue), 9 menu command character ("P"; AXMenuItemCmdChar, single
-// stroke only). Integers after the strings: -1 = not set (A2, K2-a11y-export-for-A: level, set position, grid counts/indices).
+// stroke only). Integers after the strings: -1 = not set (level, set position, grid counts/indices).
 #define GPX_AX_STR_COUNT 10
 typedef struct {
     int32_t parent, flags;
@@ -449,7 +449,7 @@ typedef struct {
 #define GPX_AX_NUMERIC      (1 << 5)
 #define GPX_AX_HAS_MIN      (1 << 6)
 #define GPX_AX_HAS_MAX      (1 << 7)
-#define GPX_AX_SECURE       (1 << 8)   // M3: secure (password) field → AXSecureTextField; AXValue = secure_len bullets, never the text
+#define GPX_AX_SECURE       (1 << 8)   // secure (password) field → AXSecureTextField; AXValue = secure_len bullets, never the text
 #define GPX_AX_ACT_PRESS     (1 << 16)
 #define GPX_AX_ACT_FOCUS     (1 << 17)
 #define GPX_AX_ACT_INCREMENT (1 << 18)
@@ -476,7 +476,7 @@ uint64_t gpx_window_ax_element(void* win, const uint16_t* label, int32_t len);
 void gpx_window_ax_stats(void* win, int32_t* out5);   // updates, layout, focus, value, destroyed notifications
 int32_t gpx_cursor_describe(int32_t style, char* out, int32_t cap);   // "<mapping name>|is-arrow|not-arrow" (tests)
 void gpx_window_show_character_palette(void* win);
-// File drop + trackpad gestures (PARITY 2.9). The content view is an NSDraggingDestination for file URLs.
+// File drop + trackpad gestures. The content view is an NSDraggingDestination for file URLs.
 int32_t gpx_window_drag_paths(void* window, uint16_t* out, int32_t cap);
 void gpx_window_set_origin(void* window, float x, float y);   // screen top-left coords, y down; triggers win_moved   // paths of the current drag, NUL-separated; returns UTF-16 length
 // Tests: run the same handlers AppKit would call. File drop: phase GPX_DROP_*; for ENTERED the paths (NUL-separated) are written as
@@ -485,12 +485,12 @@ void gpx_window_set_origin(void* window, float x, float y);   // screen top-left
 int32_t gpx_window_simulate_file_drop(void* window, int32_t phase, float x, float y, const uint16_t* paths, int32_t len,
                                       const uint16_t* pasteboard, int32_t pasteboard_len);
 int32_t gpx_window_simulate_gesture(void* window, int32_t kind, float x, float y, float value, int32_t arg, uint32_t mods);
-// window chrome (PARITY 3.2)
+// window chrome
 void gpx_window_set_background_appearance(void* win, int32_t appearance);   // 0 opaque, 1 transparent, 2 blurred
 int32_t gpx_window_start_move(void* win);            // performWindowDragWithEvent: with the current mouse-down; 0 = no button down
 void gpx_window_set_edited(void* win, int32_t edited);
 int32_t gpx_window_chrome(void* win, uint16_t* out, int32_t cap);
-// M2 window chrome (lead). Strings are UTF-16; getters return the length (copied when it fits cap).
+// Window chrome. Strings are UTF-16; getters return the length (copied when it fits cap).
 int32_t gpx_window_get_title(void* window, uint16_t* out, int32_t cap);
 void gpx_window_set_document_path(void* window, const uint16_t* path, int32_t len);   // len 0 = none
 int32_t gpx_window_get_document_path(void* window, uint16_t* out, int32_t cap);

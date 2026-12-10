@@ -4,7 +4,7 @@
 namespace Gpx;
 
 /// <summary>
-/// Renderer capability for app-produced surfaces (DX13). Implemented by renderers (IRenderer) that can draw
+/// Renderer capability for app-produced surfaces. Implemented by renderers (IRenderer) that can draw
 /// <see cref="SurfaceSprite"/>s; platform windows expose it via <see cref="IPlatformWindow.SurfaceHost"/>.
 /// All calls happen on the main thread, before the Draw call of the frame that uses them.
 /// </summary>
@@ -19,7 +19,7 @@ internal interface ISurfaceHost
 }
 
 /// <summary>
-/// Optional renderer capability (DX13 phase 2): a producer that already renders on the GPU draws straight into a
+/// Optional renderer capability (GPU producers): a producer that already renders on the GPU draws straight into a
 /// renderer-owned texture instead of reading pixels back and uploading them. Found as
 /// <c>window.SurfaceHost as INativeSurfaceHost</c>; core uses it through <see cref="SurfaceSource.TryCreateNativeTarget"/>.
 /// Generations are shared with <see cref="ISurfaceHost.UploadSurface"/>: per id they increase strictly across uploads and presents,
@@ -34,7 +34,7 @@ internal interface INativeSurfaceHost
 }
 
 /// <summary>
-/// A renderer-owned GPU texture that a producer renders into (DX13 phase 2). Cast it to the backend's concrete type for the device,
+/// A renderer-owned GPU texture that a producer renders into (GPU producers). Cast it to the backend's concrete type for the device,
 /// queue and texture handles (wgpu: WgpuSurfaceTarget; Metal: MetalSurfaceTarget; headless: HeadlessNativeTarget, a CPU stand-in).
 /// The renderer stretches it to the sprite bounds when the element was resized after creation; create a new one from
 /// <see cref="SurfaceSource.Resized"/>.

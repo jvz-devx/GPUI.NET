@@ -1,4 +1,4 @@
-// UI Automation export of a Gpx window's accessibility tree (acceptance case W7 in
+// UI Automation export of a Gpx window's accessibility tree (see
 // docs/WINDOWS-BACKEND.md). Upstream GPUI gets this from AccessKit's Windows adapter (accesskit_windows): the HWND answers
 // WM_GETOBJECT(UiaRootObjectId) with a fragment root, every node is a fragment, patterns follow the node's actions and state,
 // and tree diffs raise focus/property/structure events. Gpx implements the same behavior over AccessibilityTree

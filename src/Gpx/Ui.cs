@@ -30,7 +30,7 @@ public static class Ui
     /// <summary>A quad to paint with Window.PaintQuad.</summary>
     public static PaintQuad Quad(Bounds bounds, Corners radii, Background background, Edges borderWidths, Rgba borderColor, BorderStyle borderStyle = BorderStyle.Solid)
         => new(bounds, radii, background, borderWidths, borderColor, borderStyle);
-    /// <summary>Shows an app-produced surface (DX13): <c>Ui.Surface(src).Size(..).RoundedMd()</c>.</summary>
+    /// <summary>Shows an app-produced surface: <c>Ui.Surface(src).Size(..).RoundedMd()</c>.</summary>
     public static SurfaceElement Surface(SurfaceSource source) => new(source);
     /// <summary>A virtualized list of variable-height items (GPUI: list(state, render)). Size it, e.g. .SizeFull().</summary>
     public static ListElement List(ListState state, Func<int, Window, App, IIntoElement> renderItem) => new(state, renderItem);

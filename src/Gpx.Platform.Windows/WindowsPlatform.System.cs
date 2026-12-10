@@ -1,4 +1,4 @@
-// System integration of the Win32 platform (PARITY 3.x contract members on IPlatformBackend). Behaviors mirror
+// System integration of the Win32 platform. Behaviors mirror
 // gpui_windows/src/platform.rs + display.rs + keyboard.rs + events.rs (WM_SETTINGCHANGE "ImmersiveColorSet", WM_INPUTLANGCHANGE):
 // own implementation. Upstream reads appearance and scrollbar auto-hide through WinRT UISettings; Gpx reads the per-user registry
 // values those settings are stored in (read-only RegGetValueW, nothing is created or written).

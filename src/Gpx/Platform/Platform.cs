@@ -103,13 +103,13 @@ internal interface IPlatformBackend : IPlatform
     bool UsesDesktopQuitPolicy => true;
     /// <summary>Whether windows apply frame-rate limits by default.</summary>
     bool ThrottlesFramesByDefault => true;
-    /// <summary>Connected displays, primary first (GPUI: displays/primary_display). Added for PARITY 2.1/3.3 (A); default empty.</summary>
+    /// <summary>Connected displays, primary first (GPUI: displays/primary_display). Default empty.</summary>
     IReadOnlyList<PlatformDisplay> Displays => Array.Empty<PlatformDisplay>();
     /// <summary>Called on the main thread after a display was connected, disconnected or changed (GPUI: on_displays_changed). The app
     /// then re-reads <see cref="Displays"/> and reports the difference through App.ObserveDisplays. Default: never.</summary>
     void OnDisplaysChange(Action callback) { }
 
-    // ---- system services (PARITY 3.3, A; additive defaults so other platforms keep compiling)
+    // ---- system services (additive defaults so other platforms keep compiling)
     /// <summary>App-wide light/dark appearance (GPUI: window_appearance). Default Light.</summary>
     WindowAppearance Appearance => WindowAppearance.Light;
     /// <summary>Called on the main thread after the appearance changed (system setting or app override). Default: never.</summary>
@@ -163,7 +163,7 @@ internal interface IPlatformDispatcher
     /// would exceed the virtual clock's <see cref="TimeSpan.MaxValue"/>.</exception>
     void DispatchAfter(TimeSpan delay, Action action);
     /// <summary>Monotonic time (animations, timers). Default: the process Stopwatch. Headless: virtual time advanced by
-    /// AdvanceClock. Added 2026-12-06 (B, PARITY 2.12), additive.</summary>
+    /// AdvanceClock.</summary>
     TimeSpan Now => System.Diagnostics.Stopwatch.GetElapsedTime(0);
 }
 
@@ -458,12 +458,12 @@ internal interface IPlatformWindow : IDisposable
     void Zoom();
     /// <summary>Resizes the content area (logical px).</summary>
     void Resize(Size contentSize);
-    /// <summary>The renderer's surface capability (DX13), or null when SurfaceSprites cannot be drawn (core then reports
+    /// <summary>The renderer's surface capability, or null when SurfaceSprites cannot be drawn (core then reports
     /// SurfaceStatus.Unsupported). Default null; MacWindow forwards its IRenderer when it implements ISurfaceHost.</summary>
     ISurfaceHost? SurfaceHost => null;
-    /// <summary>Whether the window is fullscreen (added for PARITY 2.1; default false).</summary>
+    /// <summary>Whether the window is fullscreen (default false).</summary>
     bool IsFullscreen => false;
-    /// <summary>Enter/leave fullscreen (added for PARITY 2.1; default no-op).</summary>
+    /// <summary>Enter/leave fullscreen (default no-op).</summary>
     void ToggleFullscreen() { }
     /// <summary>Whether the window is in simple (borderless) fullscreen (GPUI: is_simple_fullscreen). Default false (upstream: always
     /// false outside macOS).</summary>
@@ -473,10 +473,10 @@ internal interface IPlatformWindow : IDisposable
     /// no-op.</summary>
     void ToggleSimpleFullscreen() { }
     /// <summary>Opens the system character palette (emoji and symbols) for the focused text input (GPUI:
-    /// PlatformWindow::show_character_palette; macOS: NSApp orderFrontCharacterPalette:). Added for PARITY 2.11 (C); default no-op.</summary>
+    /// PlatformWindow::show_character_palette; macOS: NSApp orderFrontCharacterPalette:). Default no-op.</summary>
     void ShowCharacterPalette() { }
     /// <summary>Content area in screen coordinates: logical px, origin at the top-left of the primary display, y down
-    /// (same space as <see cref="WindowOptions.Bounds"/>). Added for PARITY 2.1 (A); default: origin 0 with ContentSize.</summary>
+    /// (same space as <see cref="WindowOptions.Bounds"/>). Default: origin 0 with ContentSize.</summary>
     Bounds ScreenBounds => new(Point.Zero, ContentSize);
     /// <summary>Moves the window so its content area's top-left is at <paramref name="origin"/> (screen coordinates). Default no-op.</summary>
     void SetScreenPosition(Point origin) { }
@@ -499,7 +499,7 @@ internal interface IPlatformWindow : IDisposable
     Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers) => null;
     /// <summary>The window's effective appearance (may differ from the app's). Default Light.</summary>
     WindowAppearance Appearance => WindowAppearance.Light;
-    /// <summary>Accessibility bridge (PARITY 3.4): set by the core window; the platform mirrors its tree to the OS accessibility API.
+    /// <summary>Accessibility bridge: set by the core window; the platform mirrors its tree to the OS accessibility API.
     /// Default: not stored (platforms without accessibility support ignore it).</summary>
     IPlatformAccessibility? Accessibility { get => null; set { } }
     /// <summary>Changes the background appearance after opening (GPUI: set_background_appearance). Default no-op.</summary>
@@ -516,8 +516,7 @@ internal interface IPlatformWindow : IDisposable
     /// <summary>Ask the platform for an OnRequestFrame callback at the next display refresh. Idle windows must not spin.</summary>
     void RequestFrame();
     /// <summary>Ask for a frame because an animation is running (next display refresh). Default: RequestFrame. Headless
-    /// delivers it one virtual frame interval later, so running animations advance only with the virtual clock.
-    /// Added 2026-12-06 (B, PARITY 2.12), additive.</summary>
+    /// delivers it one virtual frame interval later, so running animations advance only with the virtual clock.</summary>
     void RequestAnimationFrame() => RequestFrame();
     /// <summary>Render and present a completed scene (device-pixel coordinates).</summary>
     void Draw(Scene scene);
@@ -541,10 +540,10 @@ internal interface IPlatformWindow : IDisposable
     /// <summary>Set by the Window; called once after the window closed.</summary>
     Action? OnClose { get; set; }
     /// <summary>Set by the Window; call it after the window moved on screen without a size change (GPUI: on_moved → bounds observers).
-    /// Added 2026-12-06 (B, PARITY 2.1), additive; default: not stored, so platforms without it simply never call it.</summary>
+    /// Default: not stored, so platforms without it simply never call it.</summary>
     Action? OnMoved { get => null; set { } }
 
-    // ---- M2 window chrome (lead, 2026-12-06; GPUI PlatformWindow, upstream @7c643f45). All additive with defaults that keep today's
+    // ---- window chrome (GPUI PlatformWindow, upstream @7c643f45). All additive with defaults that keep today's
     // behavior; docs/WINDOW-CHROME.md says what each one does on macOS, headless, and the other platforms.
     /// <summary>The window title as the platform has it (GPUI: get_title). Default "".</summary>
     string Title => "";

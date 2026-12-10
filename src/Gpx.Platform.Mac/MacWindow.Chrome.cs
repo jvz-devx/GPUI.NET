@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// M2 window chrome (lead, 2026-12-06). GPUI PlatformWindow members as gpui_macos window.rs @7c643f45 implements them; see
+// Window chrome. GPUI PlatformWindow members as gpui_macos window.rs @7c643f45 implements them; see
 // docs/WINDOW-CHROME.md for each member's macOS behavior and what is not done.
 internal sealed unsafe partial class MacWindow
 {
@@ -54,7 +54,7 @@ internal sealed unsafe partial class MacWindow
     internal string PerformTitlebarAction(string setting, bool resizable, bool minimizable)
     {
         if (_closed || _native == 0) return "none";
-        if (_simpleFullscreen is not null) return "none";   // M5: upstream titlebar_double_click does nothing in simple fullscreen
+        if (_simpleFullscreen is not null) return "none";   // upstream titlebar_double_click does nothing in simple fullscreen
         switch (setting)
         {
             case "None": return "none";
@@ -134,7 +134,7 @@ internal sealed unsafe partial class MacWindow
     public byte[]? NativeWindowState()
     {
         if (_closed || _native == 0) return null;
-        if (_simpleFullscreen is not null) return null;   // M5: upstream native_window_state is None in simple fullscreen
+        if (_simpleFullscreen is not null) return null;   // upstream native_window_state is None in simple fullscreen
         for (int attempt = 0; attempt < 2; attempt++)
         {
             int n = N.gpx_window_native_state(_native, null, 0);

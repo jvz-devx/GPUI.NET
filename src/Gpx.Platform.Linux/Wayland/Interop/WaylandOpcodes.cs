@@ -1,4 +1,4 @@
-// Strongly-typed Wayland request/event opcode constants and core protocol enum values for WL1/WL2/WL3.
+// Strongly-typed Wayland request/event opcode constants and core protocol enum values for the Wayland protocols Gpx binds.
 // Keeps every caller free of magic opcode integers and aligned with WaylandInterfaces.cs.
 namespace Gpx.Platform.Linux.Wayland.Interop;
 

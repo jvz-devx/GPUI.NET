@@ -80,7 +80,7 @@ internal sealed unsafe class WgpuContext
     internal nint CoverageLayout { get; private set; }             // group 0 of the path coverage pass: uniform + paths (7) + path vertices (9)
     nint _coveragePipelineLayout, _coveragePipeline;
     internal const uint PathSamples = 4;
-    internal const int KindCount = 8;                              // PrimitiveKind values incl. Surface (DX13), Path, InsetShadow (S #7)
+    internal const int KindCount = 8;                              // PrimitiveKind values incl. Surface, Path, InsetShadow
     /// <summary>True when this renderer has a pipeline for the kind; others are skipped and reported once (WgpuRenderer.Encode).</summary>
     internal static bool Draws(int kind) => kind is >= 0 and < KindCount;
     readonly nint[] _kindLayouts = new nint[KindCount];                     // group 0 per PrimitiveKind: uniform + storage(binding kind+1)

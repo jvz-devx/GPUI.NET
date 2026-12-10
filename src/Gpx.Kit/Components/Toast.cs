@@ -1,4 +1,4 @@
-// Toasts (K5): app-wide queue rendered by Kit.Root in the bottom-right corner; auto-dismiss on the app's
+// Toasts: app-wide queue rendered by Kit.Root in the bottom-right corner; auto-dismiss on the app's
 // timer (virtual time on the headless platform), close button, newest on top.
 using Gpx.ComponentKit.Base;
 

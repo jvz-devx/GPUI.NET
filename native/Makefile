@@ -1,4 +1,4 @@
-# Builds the Objective-C shim (agent A). Incremental (make timestamps). Invoked by native/build.sh.
+# Builds the Objective-C shim. Incremental (make timestamps). Invoked by native/build.sh.
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 OUT := $(ROOT)/artifacts/native
 OBJ := $(OUT)/obj

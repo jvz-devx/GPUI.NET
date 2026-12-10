@@ -1,4 +1,4 @@
-# wgpu-native v29.0.1.1 — Rust crate license inventory (agent W)
+# wgpu-native v29.0.1.1 — Rust crate license inventory
 
 Source: `Cargo.lock` of gfx-rs/wgpu-native at tag v29.0.1.1 (commit 6aed50955d934ac36049ba8d002034841633ae02), fetched from
 raw.githubusercontent.com on 2026-12-05; license field of each exact crate version from the crates.io API (`/api/v1/crates/<name>/<version>`).

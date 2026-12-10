@@ -129,7 +129,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
         }
     }
 
-    // ---- window kinds (WC3; X11WindowKinds.cs) ----------------------------------------------------------------------
+    // ---- window kinds (X11WindowKinds.cs) ---------------------------------------------------------------------------
     readonly List<X11Window> _modalChildren = [];
     X11Window? _modalParent;
     /// <summary>True while a Dialog opened from this window is open: its input is dropped and its cursor stays the arrow (upstream is_blocked).</summary>
@@ -238,7 +238,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
     public PlatformSurface Surface => new(SurfaceKind.XlibWindow, _backend.Display, XWindow);
     /// <summary>Glyph/image atlas of the active renderer; the core rasterizes sprites into it. Valid until Dispose.</summary>
     public IPlatformAtlas SpriteAtlas => _renderer!.Atlas;
-    /// <summary>DX13 app surfaces: the active renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
+    /// <summary>App surfaces: the active renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
     /// offers INativeSurfaceHost); null on the <see cref="X11SoftwareRenderer"/> fallback and after Dispose, so core reports
     /// SurfaceStatus.Unsupported there. Same forwarding as WindowsWindow/MacWindow.</summary>
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
@@ -253,10 +253,10 @@ internal sealed unsafe class X11Window : IPlatformWindow
         X.XFlush(_p.Display);
         LastDrawMs = sw.Elapsed.TotalMilliseconds;
         if (DrawCount++ == 0) FirstDrawAt = DateTime.Now;
-        _atspi?.AfterFrame(); // L2 (AT-SPI): caret/text/title events after each frame
+        _atspi?.AfterFrame(); // AT-SPI: caret/text/title events after each frame
     }
 
-    // L2 (AT-SPI): accessibility bridge hook (Accessibility/AtspiWindow.cs). Core hands over the window's tree on the first frame.
+    // AT-SPI: accessibility bridge hook (Accessibility/AtspiWindow.cs). Core hands over the window's tree on the first frame.
     IPlatformAccessibility? _a11ySource;
     Accessibility.AtspiWindow? _atspi;
     IPlatformAccessibility? IPlatformWindow.Accessibility
@@ -692,7 +692,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
                 }
                 _backend.Ime?.FocusChanged(this, active);
                 try { OnActiveStatusChange?.Invoke(active); } catch (Exception e) { LinuxPlatform.ReportException("OnActiveStatusChange", e); }
-                _atspi?.OnActiveChanged(active); // L2 (AT-SPI): window Activate/Deactivate events
+                _atspi?.OnActiveChanged(active); // AT-SPI: window Activate/Deactivate events
                 break;
             }
             case X.Expose:
@@ -820,7 +820,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
     {
         if (_disposed) return;
         _disposed = true;
-        try { _atspi?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI detach", e); } // L2 (AT-SPI)
+        try { _atspi?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("AT-SPI detach", e); } // AT-SPI
         _atspi = null;
         try { _rendering?.Dispose(); } catch (Exception e) { LinuxPlatform.ReportException("renderer dispose", e); }
         if (_backend.DragSources.TryGetValue(XWindow, out var src)) src.Dispose();

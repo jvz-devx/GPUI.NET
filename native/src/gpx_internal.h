@@ -98,7 +98,7 @@ typedef struct { size_t offsets[GPX_PRIM_KINDS]; int32_t counts[GPX_PRIM_KINDS];
 GpxFrameLayout gpx_frame_layout(const GpxFrame* f);
 void gpx_frame_copy(const GpxFrame* f, const GpxFrameLayout* layout, uint8_t* dst);
 @class GpxSurfaceHost;
-// Paths (PARITY 2.13): a pre-pass on the same command buffer accumulates each path's winding into its own region of a 4x MSAA
+// Paths: a pre-pass on the same command buffer accumulates each path's winding into its own region of a 4x MSAA
 // R16Float texture; gpx_encode_frame then composites one quad per path at its paint order. nil when the frame has no paths.
 @interface GpxPathPass : NSObject
 @property(nonatomic, strong) id<MTLTexture> coverage;
@@ -111,7 +111,7 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
                       GpxPathPass* paths);
 
 // gpx_surface.m — latest upload per surface id.
-// DX13 phase 2 (A2): a renderer-owned texture a GPU producer renders into; Present (any thread) makes it the entry's content.
+// GPU producers: a renderer-owned texture a GPU producer renders into; Present (any thread) makes it the entry's content.
 @class GpxSurfaceHost;
 @interface GpxNativeTarget : NSObject
 @property(atomic, strong) id<MTLTexture> texture;      // RGBA8Unorm, premultiplied content, private storage
@@ -146,7 +146,7 @@ NSString* gpx_str(const uint16_t* s, int32_t len);
 
 // gpx_services.m
 void gpx_services_start(void);
-// gpx_app.m (lane M2)
+// gpx_app.m
 void gpx_process_info_start(void);
 #ifdef __OBJC__
 @class NSAppearance;

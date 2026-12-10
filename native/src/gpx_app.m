@@ -1,4 +1,4 @@
-// NSApplication lifecycle, main-thread dispatch, menus, clipboard, cursors (agent A).
+// NSApplication lifecycle, main-thread dispatch, menus, clipboard, cursors.
 // Behavior mirrors gpui_macos/src/platform.rs (run loop ownership, quit via applicationShouldTerminate,
 // reopen on Dock click, menu items dispatching actions); implementation is original.
 #import "gpx_internal.h"
@@ -10,7 +10,7 @@
 @end
 
 static GpxAppDelegate* g_delegate;
-// Lane M (no-activation modes). A process the frontmost app launches is still "launching" for the window server until it first asks
+// No-activation modes. A process the frontmost app launches is still "launching" for the window server until it first asks
 // AppKit for an event; a window ordered in before that makes the window server activate the process and make that window key, even
 // for orderBack: and the Accessory policy (observed with NSApplicationWillBecomeActive: a KitDefined subtype-1 "activated" event in
 // the first pump; results/M/probe6). In GPX_NO_ACTIVATE / Background mode Gpx therefore finishes launching and checks in with one
@@ -21,7 +21,7 @@ static _Atomic int32_t g_activations, g_activation_requests_dropped;
 void gpx_app_set_no_activate(int32_t on) { g_no_activate = on; }
 int32_t gpx_app_activation_requests_dropped(void) { return atomic_load(&g_activation_requests_dropped); }
 
-// Lane M. AppKit asks for activation on its own, e.g. -[NSAlert beginSheetModalForWindow:completionHandler:] calls
+// AppKit asks for activation on its own, e.g. -[NSAlert beginSheetModalForWindow:completionHandler:] calls
 // -[NSApplication activateIgnoringOtherApps:] for every sheet (results/M/prompt-swizzle), and the window server may honour such a
 // request later (seen when the sheet's window closed). In the no-activation modes those implicit requests are dropped and counted;
 // gpx_app_activate (an explicit app request) still goes through. Upstream registers its own NSApplication subclass too
@@ -102,7 +102,7 @@ void gpx_app_init(int32_t policy) {
                 }];
         }
         gpx_services_start();
-        gpx_process_info_start();   // lane M2
+        gpx_process_info_start();
     }
 }
 
@@ -316,7 +316,7 @@ void gpx_clipboard_release(void) { @autoreleasepool {
     gpx_find_pasteboard_use_named(NULL, 0);
 }}
 
-// ---- lane M2 (SS6): pasteboards as typed items. The item logic (paths, then text + metadata, then images; metadata hash check) is in
+// ---- pasteboards as typed items. The item logic (paths, then text + metadata, then images; metadata hash check) is in
 // MacPasteboard.cs; these are thin, type-level accessors. Never the system Find pasteboard while a private one is set.
 static NSPasteboard* g_find_named;
 static NSString* nul_separator(void) { static const unichar z = 0; return [NSString stringWithCharacters:&z length:1]; }
@@ -386,7 +386,7 @@ int32_t gpx_pasteboard_write_paths(int32_t which, const uint16_t* joined, int32_
     return ok ? 1 : 0;
 }}
 
-// ---- lane M2: power and thermal state (upstream gpui_apple process_info.rs). Observers live on the default notification center, or a
+// ---- power and thermal state (upstream gpui_apple process_info.rs). Observers live on the default notification center, or a
 // private one in tests; a notification (any thread) is forwarded to managed code on the main queue, never synchronously.
 static NSNotificationCenter* g_pi_center;
 static id g_pi_thermal_observer, g_pi_power_observer;

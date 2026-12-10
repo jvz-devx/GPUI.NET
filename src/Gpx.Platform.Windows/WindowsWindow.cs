@@ -153,7 +153,7 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
 
     /// <summary>The active renderer, or null after the window was destroyed.</summary>
     public IRenderer? Renderer => _renderer;
-    /// <summary>DX13 app surfaces: the renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
+    /// <summary>App surfaces: the renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
     /// offers INativeSurfaceHost); null on the software-gdi fallback, so core reports SurfaceStatus.Unsupported there.</summary>
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
     /// <summary>Short renderer name ("wgpu", "software-gdi", or "none").</summary>

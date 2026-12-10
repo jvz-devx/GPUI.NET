@@ -1,4 +1,4 @@
-// CoreText text system: font resolution, metrics, shaping with fallback, glyph rasterization (agent A).
+// CoreText text system: font resolution, metrics, shaping with fallback, glyph rasterization.
 // Behavior modeled on gpui_macos's text system (font ids per actual post-fallback font, UTF-16 indices,
 // color-glyph fonts reported as emoji); implementation is original.
 #import "gpx_internal.h"

@@ -145,8 +145,8 @@ internal struct GpxWindowOptions
     public int Appearance, TitlebarTransparent, HasTraffic;
     public float TrafficX, TrafficY;
     public int UseP3;
-    public int AppOwnsTitlebarDrag;   // M5
-    public nint SheetParent;          // M5: gpx window standing in for NSApp.mainWindow (Dialog kind), 0 = NSApp.mainWindow
+    public int AppOwnsTitlebarDrag;
+    public nint SheetParent;          // gpx window standing in for NSApp.mainWindow (Dialog kind), 0 = NSApp.mainWindow
 }
 
 /// <summary>An AppKit rect (screen coordinates, bottom-left origin of the primary display).</summary>
@@ -308,10 +308,10 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_alert_abort(nint alert);
     [LibraryImport(Lib)] public static partial void gpx_alert_release(nint alert);
     [LibraryImport(Lib)] public static partial void gpx_window_toggle_fullscreen(nint w);
-    [LibraryImport(Lib)] public static partial int gpx_window_style_frame(nint w, ulong* styleMask, GpxNSRect* frame, GpxNSRect* screenFrame);   // M5
-    [LibraryImport(Lib)] public static partial void gpx_window_apply_style_frame(nint w, ulong styleMask, GpxNSRect* frame);   // M5
-    [LibraryImport(Lib)] public static partial ulong gpx_app_presentation_options();   // M5
-    [LibraryImport(Lib)] public static partial void gpx_app_set_presentation_options(ulong options);   // M5
+    [LibraryImport(Lib)] public static partial int gpx_window_style_frame(nint w, ulong* styleMask, GpxNSRect* frame, GpxNSRect* screenFrame);
+    [LibraryImport(Lib)] public static partial void gpx_window_apply_style_frame(nint w, ulong styleMask, GpxNSRect* frame);
+    [LibraryImport(Lib)] public static partial ulong gpx_app_presentation_options();
+    [LibraryImport(Lib)] public static partial void gpx_app_set_presentation_options(ulong options);
     [LibraryImport(Lib)] public static partial void gpx_window_set_content_origin(nint w, float x, float y);
     [LibraryImport(Lib)] public static partial int gpx_displays(GpxDisplay* outDisplays, int max);
     [LibraryImport(Lib)] public static partial nint gpx_surface_host_create(nint gpu);

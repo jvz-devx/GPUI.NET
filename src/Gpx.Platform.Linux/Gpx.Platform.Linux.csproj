@@ -7,7 +7,7 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- DX2: XML docs are required here (re-enables CS1591, which Directory.Build.props suppresses repo-wide). -->
+    <!-- XML docs are required here (re-enables CS1591, which Directory.Build.props suppresses repo-wide). -->
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
     <RootNamespace>Gpx.Platform.Linux</RootNamespace>
   </PropertyGroup>

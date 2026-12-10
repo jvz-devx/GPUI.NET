@@ -1,4 +1,4 @@
-// App surfaces for DX13 (agent A, phase 2 by A2): the latest content per SurfaceId, as an MTLTexture (sampled by surface_fragment)
+// App surfaces and GPU producers: the latest content per SurfaceId, as an MTLTexture (sampled by surface_fragment)
 // and, for CPU uploads, a CPU copy (drawn by the CoreGraphics lane). Uploads always go into a fresh texture: frames still in flight keep
 // the previous one alive (Metal retains resources referenced by a command buffer), so a producer never tears a frame being displayed.
 // Phase 2: a native target is one renderer-owned texture that a GPU producer renders into on the renderer's MTLCommandQueue; Present

@@ -124,7 +124,7 @@ internal sealed class DBusConnection : IDisposable
     readonly ConcurrentDictionary<uint, Action<DBusMessage>> _callbacks = new();
     readonly List<Subscription> _subscriptions = [];
     readonly ConcurrentDictionary<string, Func<DBusMessage, DBusMessage?>> _objects = new();
-    readonly ConcurrentDictionary<string, Func<DBusMessage, DBusMessage?>> _objectTrees = new(); // L2 (AT-SPI): RegisterObjectTree
+    readonly ConcurrentDictionary<string, Func<DBusMessage, DBusMessage?>> _objectTrees = new(); // AT-SPI: RegisterObjectTree
     readonly Thread _reader;
     int _serial;
     volatile bool _closed;
@@ -418,7 +418,7 @@ internal sealed class DBusConnection : IDisposable
         return new Registration(() => _objects.TryRemove(path, out _));
     }
 
-    // L2 (AT-SPI): one handler for a whole subtree of object paths (AT-SPI exports one object per accessibility node, created and
+    // AT-SPI: one handler for a whole subtree of object paths (AT-SPI exports one object per accessibility node, created and
     // retired every frame, so per-path registration would churn). Additive: exact registrations are looked up first.
     /// <summary>Handles method calls to prefix and to every path below it (prefix + "/..."), unless an exact
     /// <see cref="RegisterObject"/> registration matches first; the longest registered prefix wins. Same threading and reply rules as

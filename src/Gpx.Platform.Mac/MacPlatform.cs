@@ -151,7 +151,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         => option ?? env switch { "1" => true, "0" => false, _ => noActivate };
     /// <summary>GPX_NO_ACTIVATE=1: Activate() is a no-op and windows open in background mode unless GPX_BACKGROUND=0 (benchmarks, smoke runs).</summary>
     public bool NoActivate { get; }
-    /// <summary>Renderer/backend/driver info (DX5). Also logged at startup with GPX_DEBUG=1.</summary>
+    /// <summary>Renderer/backend/driver info. Also logged at startup with GPX_DEBUG=1.</summary>
     internal PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
 
     /// <summary>Application name: <see cref="MacPlatformOptions.AppName"/>, else the executable name, else "Gpx".</summary>
@@ -275,7 +275,7 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
         return w;
     }
     internal void WindowGone(MacWindow w) { _windows.Remove(w); UpdateSecureEventInput(); }
-    /// <summary>M3: re-evaluates secure event input (see MacSecureEventInput) after a window's key status or focused input changed.</summary>
+    /// <summary>Re-evaluates secure event input (see MacSecureEventInput) after a window's key status or focused input changed.</summary>
     internal void UpdateSecureEventInput() => MacSecureEventInput.Update(_windows);
 
     /// <summary>Processes pending AppKit events without waiting for new input.</summary>

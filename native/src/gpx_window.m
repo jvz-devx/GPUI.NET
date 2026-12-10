@@ -1,5 +1,5 @@
 // NSWindow + layer-backed NSView (CAMetalLayer or CG layer), display-link frame requests, input events,
-// NSTextInputClient bridge, synthetic event injection and frame capture (agent A).
+// NSTextInputClient bridge, synthetic event injection and frame capture.
 // Behavior mirrors gpui_macos/src/window.rs (key order: keystroke dispatch first, then the input method; live-resize
 // synchronous redraw; display link paused when idle); implementation is original.
 #import "gpx_ax.h"
@@ -30,7 +30,7 @@
     GpxSurfaceHost* lastSurfaces;   // surface textures of the last frame (capture re-encodes it)
     GpxAxTree* ax;                  // accessibility elements (created when an assistive client first asks)
     int32_t occlusionEvents, occlusionRedraws;
-    int32_t appearance, hasTraffic; NSPoint trafficPos;   // window chrome (PARITY 3.2)
+    int32_t appearance, hasTraffic; NSPoint trafficPos;   // window chrome
     NSColor* bgColor;
     NSVisualEffectView* effect;
     NSEvent* lastMouseDown;                                // for start_window_move
@@ -43,9 +43,9 @@
     NSEvent* lastUnhandledKeyEquivalent;
     NSEvent* syntheticKey; NSString* syntheticUnmod;
     uint32_t modifiers;
-    NSRect restoreContent; BOOL hasRestore;                // content rect before zoom / fullscreen (A2, IPlatformWindow.RestoreBounds)
-    int32_t kind, lastVisible, background; BOOL titlebarHidden; NSString* docPath;   // M2 window chrome (lead)
-    BOOL appOwnsTitlebarDrag;                              // M5: GPUI app_owns_titlebar_drag
+    NSRect restoreContent; BOOL hasRestore;                // content rect before zoom / fullscreen (IPlatformWindow.RestoreBounds)
+    int32_t kind, lastVisible, background; BOOL titlebarHidden; NSString* docPath;   // window chrome
+    BOOL appOwnsTitlebarDrag;                              // GPUI app_owns_titlebar_drag
     int32_t pressedButton;
     BOOL hadMetalLayer;
     os_unfair_lock timingLock;
@@ -81,7 +81,7 @@ static NSEventModifierFlags ns_mods(uint32_t m) {
 @property(nonatomic, weak) GpxWindowObj* owner;
 @end
 
-// ---- window chrome (PARITY 3.2). Behaviour follows gpui_macos window.rs (set_background_appearance, titlebar options,
+// ---- window chrome. Behaviour follows gpui_macos window.rs (set_background_appearance, titlebar options,
 // traffic light position, start_window_move, set_edited); implementation is original (public AppKit API only, no private blur calls).
 static void position_traffic_lights(GpxWindowObj* w) {
     if (!w->hasTraffic || !w->window) return;
@@ -128,7 +128,7 @@ static void apply_background(GpxWindowObj* w, int32_t a) {
 
 
 static int32_t send_event(GpxWindowObj* w, GpxEvent* ev);
-// ---- file drop + gestures (PARITY 2.9; upstream gpui_macos window.rs dragging_entered / pressure / magnify handlers)
+// ---- file drop + gestures (upstream gpui_macos window.rs dragging_entered / pressure / magnify handlers)
 static NSArray<NSString*>* file_paths_from_pasteboard(NSPasteboard* pb) {
     NSArray* urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
     NSMutableArray<NSString*>* paths = [NSMutableArray array];
@@ -239,7 +239,7 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
 @implementation GpxView
 - (void)dealloc { GPX_COUNT(views_live, -1); }
 - (BOOL)isFlipped { return YES; }
-// Accessibility (PARITY 3.4): the content view is an AXGroup whose children mirror the core's accessibility tree (gpx_ax.m).
+// Accessibility: the content view is an AXGroup whose children mirror the core's accessibility tree (gpx_ax.m).
 // The first request turns tree collection on (ax_activate); the tree arrives with the next frame and posts LayoutChanged.
 - (BOOL)isAccessibilityElement { return YES; }
 - (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
@@ -269,7 +269,7 @@ static BOOL handle_key_down(GpxWindowObj* w, NSEvent* e, BOOL keyEquivalent) {
     if (w) w->firstMouseNext = !w->window.isKeyWindow;
     return YES;
 }
-// Lane M5 (A3, GPUI app_owns_titlebar_drag; behaviour from gpui_macos window.rs, implementation original): AppKit calls this
+// GPUI app_owns_titlebar_drag (behaviour from gpui_macos window.rs, implementation original): AppKit calls this
 // private hook on views below the titlebar to learn which rectangle it should not treat as a window-move handle. When the option
 // is on we return the view's bounds, so a mouse-down anywhere there goes straight to the app with no AppKit move and no wait for
 // a second click; the app calls start_window_move to drag. When it is off we return NSZeroRect and AppKit drags as it normally does.
@@ -537,7 +537,7 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
 }
 - (void)windowWillClose:(NSNotification*)n {
     if (closed) return;
-    if (window.sheetParent) [window.sheetParent endSheet:window];   // Dialog kind shown as a sheet (M2)
+    if (window.sheetParent) [window.sheetParent endSheet:window];   // Dialog kind shown as a sheet
     closed = YES;
     [displayLink invalidate]; displayLink = nil;
     if (ready && g_gpx_cb.win_closed) g_gpx_cb.win_closed(ctx);
@@ -549,11 +549,11 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
     if (!ready || closed) return;
     occlusionEvents++;
     if ((window.occlusionState & NSWindowOcclusionStateVisible) && g_gpx_cb.win_frame) { occlusionRedraws++; g_gpx_cb.win_frame(ctx, 1); }
-    // M2 (lead): GPUI visibility / observe_window_visibility, reported on change only (upstream report_visibility).
+    // GPUI visibility / observe_window_visibility, reported on change only (upstream report_visibility).
     int32_t vis = (window.occlusionState & NSWindowOcclusionStateVisible) ? 1 : 0;
     if (vis != lastVisible) { lastVisible = vis; if (g_gpx_cb.win_visibility) g_gpx_cb.win_visibility(ctx, vis); }
 }
-// RestoreBounds (A2): remember the user frame before AppKit zooms or enters fullscreen (zoom: asks the delegate first).
+// RestoreBounds: remember the user frame before AppKit zooms or enters fullscreen (zoom: asks the delegate first).
 - (BOOL)windowShouldZoom:(NSWindow*)win toFrame:(NSRect)newFrame {
     if (!win.isZoomed && !(win.styleMask & NSWindowStyleMaskFullScreen)) { restoreContent = [win contentRectForFrameRect:win.frame]; hasRestore = YES; }
     return YES;
@@ -573,7 +573,7 @@ static NSString* plain(id s) { return [s isKindOfClass:[NSAttributedString class
 }
 @end
 
-// ---- lane M: window classes. Upstream registers GPUIWindow (NSWindow) and GPUIPanel (NSPanel) subclasses that can always become key
+// ---- window classes. Upstream registers GPUIWindow (NSWindow) and GPUIPanel (NSPanel) subclasses that can always become key
 // and main and that report the system's native tab actions (Window menu: Move Tab to New Window, Merge All Windows, Show Next/Previous
 // Tab, Show/Hide Tab Bar) to the app. Same here; select next/previous also keep AppKit's own tab switch (upstream replaces it with
 // its SystemWindowTabController, which Gpx does not have).
@@ -616,7 +616,7 @@ int32_t gpx_window_send_tab_action(void* p, int32_t action) { @autoreleasepool {
 }}
 
 void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const uint16_t* title, int32_t len) {
-    gpx_app_ensure_launched();   // lane M: never finish launching with a window present (that activates the app)
+    gpx_app_ensure_launched();   // never finish launching with a window present (that activates the app)
     @autoreleasepool {
         GpxWindowObj* w = [GpxWindowObj new];
         GPX_COUNT(windows_live, 1); GPX_COUNT(windows_created, 1);
@@ -634,7 +634,7 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
             l.framebufferOnly = YES;
             l.maximumDrawableCount = 3;
             l.opaque = o->bg[3] >= 1.0f;
-            CGColorSpaceRef cs = CGColorSpaceCreateWithName(o->use_p3 ? kCGColorSpaceDisplayP3 : kCGColorSpaceSRGB);   // M2: use_display_p3
+            CGColorSpaceRef cs = CGColorSpaceCreateWithName(o->use_p3 ? kCGColorSpaceDisplayP3 : kCGColorSpaceSRGB);   // use_display_p3
             l.colorspace = cs; CGColorSpaceRelease(cs);
             l.needsDisplayOnBoundsChange = YES;
             l.contentsGravity = kCAGravityTopLeft;
@@ -651,16 +651,16 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         if (o->has_bounds) content = NSMakeRect(o->x, NSMaxY(screen) - o->y - o->h, o->w, o->h);
         else content = NSMakeRect(0, 0, 1024, 700);
         NSWindowStyleMask style;
-        // lane M: pop-ups are non-activating panels, as upstream (clicking one does not activate the app). Gpx keeps them borderless
+        // Pop-ups are non-activating panels, as upstream (clicking one does not activate the app). Gpx keeps them borderless
         // (upstream: a titled full-size-content panel).
         if (o->kind == 1) style = NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel;
         else {
             style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable;
-            if (o->kind != 3) style |= NSWindowStyleMaskMiniaturizable;   // M2: dialogs have no minimize button
+            if (o->kind != 3) style |= NSWindowStyleMaskMiniaturizable;   // dialogs have no minimize button
             if (o->resizable) style |= NSWindowStyleMaskResizable;
             if (o->titlebar_transparent) style |= NSWindowStyleMaskFullSizeContentView;
         }
-        // lane M: PopUp, Floating and Dialog are panels (upstream GPUIPanel), Normal windows GpxNSWindow (upstream GPUIWindow).
+        // PopUp, Floating and Dialog are panels (upstream GPUIPanel), Normal windows GpxNSWindow (upstream GPUIWindow).
         Class cls = o->kind == 1 || o->kind == 2 || o->kind == 3 ? GpxNSPanel.class : GpxNSWindow.class;
         NSWindow* win = [[cls alloc] initWithContentRect:content styleMask:style backing:NSBackingStoreBuffered defer:NO];
         win.releasedWhenClosed = NO;
@@ -675,7 +675,7 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
         w->appOwnsTitlebarDrag = o->app_owns_titlebar_drag != 0;
         if (o->kind == 1) {
             win.level = NSPopUpMenuWindowLevel;
-            // lane M, as upstream: utility animation, shown on every Space and next to fullscreen windows.
+            // As upstream: utility animation, shown on every Space and next to fullscreen windows.
             win.animationBehavior = NSWindowAnimationBehaviorUtilityWindow;
             win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
         }
@@ -705,8 +705,8 @@ void* gpx_window_create(void* gpu, void* ctx, const GpxWindowOptions* o, const u
             w->displayLink = link;
         }
         [w sizeChanged];
-        // M2: WindowKind.Dialog → a sheet on the app's main window (or that window's current sheet) when there is one (GPUI
-        // WindowKind::Dialog); otherwise it opens as a normal titled window below. M5: as upstream, also when show is off (upstream
+        // WindowKind.Dialog → a sheet on the app's main window (or that window's current sheet) when there is one (GPUI
+        // WindowKind::Dialog); otherwise it opens as a normal titled window below. As upstream, also when show is off (upstream
         // begins the sheet before it looks at show); o->sheet_parent (a gpx window) stands in for NSApp.mainWindow (tests: an app that
         // is never activated has no main window).
         NSWindow* sheetParent = nil;
@@ -770,7 +770,7 @@ void gpx_window_set_title(void* p, const uint16_t* t, int32_t len) { @autoreleas
 void gpx_window_activate(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window makeKeyAndOrderFront:nil]; }}
 void gpx_window_minimize(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window miniaturize:nil]; }}
 void gpx_window_zoom(void* p) { @autoreleasepool { GpxWindowObj* w = (__bridge GpxWindowObj*)p; [w->window zoom:nil]; }}
-// PARITY 2.1.6 (A2): is_minimizable and tabbing_identifier.
+// is_minimizable and tabbing_identifier.
 void gpx_window_set_minimizable(void* p, int32_t on) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     if (!w || w->closed || !(w->window.styleMask & NSWindowStyleMaskTitled)) return;
@@ -779,7 +779,7 @@ void gpx_window_set_minimizable(void* p, int32_t on) { @autoreleasepool {
 void gpx_window_set_tabbing_identifier(void* p, const uint16_t* id, int32_t len) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     if (!w || w->closed) return;
-    // len < 0 = none (M2: set_tabbing_identifier(None)). Upstream also flips the app-wide NSWindow.allowsAutomaticWindowTabbing.
+    // len < 0 = none (set_tabbing_identifier(None)). Upstream also flips the app-wide NSWindow.allowsAutomaticWindowTabbing.
     NSWindow.allowsAutomaticWindowTabbing = len >= 0;
     w->window.tabbingIdentifier = len >= 0 ? gpx_str(id, len) : @"";
     w->window.tabbingMode = len >= 0 ? NSWindowTabbingModePreferred : NSWindowTabbingModeAutomatic;   // same identifier → tabs of one window
@@ -1128,7 +1128,7 @@ int32_t gpx_window_use_builtin_metal(void* p) { @autoreleasepool {
 }}
 
 
-// ------------------------------------------------------------------------------------------------ geometry / displays (PARITY 2.1)
+// ------------------------------------------------------------------------------------------------ geometry / displays
 // Cocoa screen space has its origin at the bottom-left of the primary display (screens[0]) with y up; Gpx uses top-left, y down.
 _Static_assert(sizeof(GpxWindowState) == 56, "GpxWindowState layout");
 _Static_assert(sizeof(GpxDisplay) == 48, "GpxDisplay layout");
@@ -1165,7 +1165,7 @@ void gpx_window_toggle_fullscreen(void* p) { @autoreleasepool {
     if (!w || w->closed) return;
     [w->window toggleFullScreen:nil];
 }}
-// ---- lane M5: toggle_simple_fullscreen primitives (behaviour from gpui_macos window.rs; the plan and the app-wide presentation-option
+// ---- toggle_simple_fullscreen primitives (behaviour from gpui_macos window.rs; the plan and the app-wide presentation-option
 // count live in MacWindow.SimpleFullscreen.cs).
 static GpxNSRect gpx_ns_rect(NSRect r) { return (GpxNSRect){ r.origin.x, r.origin.y, r.size.width, r.size.height }; }
 int32_t gpx_window_style_frame(void* p, uint64_t* mask, GpxNSRect* frame, GpxNSRect* screen) { @autoreleasepool {
@@ -1222,7 +1222,7 @@ int32_t gpx_window_appearance(void* p) { @autoreleasepool {
     return w && w->window ? gpx_appearance_code(w->window.effectiveAppearance) : gpx_app_appearance();
 }}
 
-// ---------------------------------------------------------------- accessibility (PARITY 3.4)
+// ---------------------------------------------------------------- accessibility
 int32_t gpx_view_ax_action(NSView* v, NSString* nodeId, int32_t action) {
     if (![v isKindOfClass:GpxView.class]) return 0;
     GpxWindowObj* w = ((GpxView*)v).owner;
@@ -1329,7 +1329,7 @@ void gpx_window_post_occlusion_change(void* p) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     if (w && !w->closed) [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidChangeOcclusionStateNotification object:w->window];
 }}
-// ---------------------------------------------------------------- window chrome (PARITY 3.2)
+// ---------------------------------------------------------------- window chrome
 void gpx_window_set_background_appearance(void* p, int32_t a) { @autoreleasepool {
     GpxWindowObj* w = (__bridge GpxWindowObj*)p;
     if (w && !w->closed) apply_background(w, a < 0 || a > 2 ? 0 : a);
@@ -1366,7 +1366,7 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
         win.titlebarAppearsTransparent, win.titleVisibility == NSWindowTitleHidden, closeAt, level, win.isDocumentEdited, win.isMovable,
         win.firstResponder == w->view, (win.styleMask & NSWindowStyleMaskMiniaturizable) != 0,
         [win standardWindowButton:NSWindowMiniaturizeButton].isEnabled, win.tabbingIdentifier, (long)win.tabbingMode, win.isZoomed];
-    // M2 (lead) keys.
+    // Window chrome keys.
     CAMetalLayer* ml = w->metalLayer;
     NSString* csName = ml && ml.colorspace ? (__bridge_transfer NSString*)CGColorSpaceCopyName(ml.colorspace) : @"none";
     s = [s stringByAppendingFormat:@";title=%@;represented=%@;titlebar_hidden=%d;colorspace=%@;tabbed=%lu;tab_bar=%d;sheet=%d;kind=%d;"
@@ -1376,7 +1376,7 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
         (win.styleMask & NSWindowStyleMaskClosable) != 0, (win.styleMask & NSWindowStyleMaskResizable) != 0,
         (win.collectionBehavior & NSWindowCollectionBehaviorFullScreenPrimary) != 0,
         w->hasTraffic ? [NSString stringWithFormat:@"%.0f,%.0f", w->trafficPos.x, w->trafficPos.y] : @"default"];
-    // lane M keys: window class, panel flags, collection/animation behavior, key/main eligibility, selected tab of the group.
+    // Window class keys: panel flags, collection/animation behavior, key/main eligibility, selected tab of the group.
     NSWindowCollectionBehavior cb = win.collectionBehavior;
     s = [s stringByAppendingFormat:@";class=%@;nonactivating=%d;hides_on_deactivate=%d;all_spaces=%d;fullscreen_aux=%d;animation=%ld;can_key=%d;"
          "can_main=%d;selected_tab=%d",
@@ -1384,7 +1384,7 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
         win.hidesOnDeactivate, (cb & NSWindowCollectionBehaviorCanJoinAllSpaces) != 0, (cb & NSWindowCollectionBehaviorFullScreenAuxiliary) != 0,
         (long)win.animationBehavior, win.canBecomeKeyWindow, win.canBecomeMainWindow,
         win.tabGroup ? (win.tabGroup.selectedWindow == win) : 1];
-    // lane M2 keys (A3 WindowOptions audit): content min size, shown, key, background color (sRGB), content frame in Gpx screen coords.
+    // WindowOptions keys: content min size, shown, key, background color (sRGB), content frame in Gpx screen coords.
     NSColor* bg = [win.backgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
     NSRect content = [win contentRectForFrameRect:win.frame];
     NSRect screen0 = NSScreen.screens.count ? NSScreen.screens[0].frame : NSZeroRect;
@@ -1392,7 +1392,7 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
         win.contentMinSize.width, win.contentMinSize.height, win.isVisible, win.isKeyWindow,
         bg ? bg.redComponent : -1, bg ? bg.greenComponent : -1, bg ? bg.blueComponent : -1, bg ? bg.alphaComponent : -1,
         content.origin.x, NSMaxY(screen0) - NSMaxY(content), content.size.width, content.size.height, w->renderer];
-    // lane M5 keys: app-owned titlebar drag and the rect the view reports to AppKit for it, whether AppKit's NSView has that hook,
+    // Titlebar drag keys: app-owned titlebar drag and the rect the view reports to AppKit for it, whether AppKit's NSView has that hook,
     // sheet relations (titles), style mask.
     NSRect opaque = [w->view _opaqueRectForWindowMoveWhenInTitlebar];
     NSWindow* sp = win.sheetParent; NSWindow* att = win.attachedSheet;
@@ -1405,7 +1405,7 @@ int32_t gpx_window_chrome(void* p, uint16_t* out, int32_t cap) { @autoreleasepoo
 }}
 
 
-// ---------------------------------------------------------------- window.prompt (PARITY 3.3.4, A2)
+// ---------------------------------------------------------------- window.prompt
 // An NSAlert run as a sheet on the window. Behaviour follows gpui_macos window.rs fn prompt: alert style from the level, buttons in
 // the order given, the Cancel button gets Escape, initial focus on the last non-cancel button after the first. Original code.
 // The completion reports the answer's index (button tag - NSAlertFirstButtonReturn), or -1 when the sheet ends any other way.
@@ -1489,7 +1489,7 @@ void gpx_alert_abort(void* p) { @autoreleasepool {
 void gpx_alert_release(void* p) { if (p) CFRelease(p); }
 
 
-// ---------------------------------------------------------------- M2 window chrome (lead, 2026-12-06)
+// ---------------------------------------------------------------- window chrome
 // Behaviour follows gpui_macos window.rs @7c643f45 (get_title, set_document_path, titlebar_double_click, set_traffic_light_position,
 // set_native_titlebar_visibility, tabbed_windows, tab_bar_visible, merge_all_windows, move_tab_to_new_window,
 // toggle_window_tab_overview, request_attention, native_window_state, restore_native_window_state); implementation is original and uses
@@ -1588,7 +1588,7 @@ void gpx_window_request_attention(void* p) { @autoreleasepool {
     if (!w || w->closed || w->window.isKeyWindow) return;   // upstream: nothing when the window is active
     [NSApp requestUserAttention:NSInformationalRequest];
 }}
-// Focus diagnostics (lane M): app activation and the key/main windows as AppKit reports them, for tests that must tell what an
+// Focus diagnostics: app activation and the key/main windows as AppKit reports them, for tests that must tell what an
 // inactive (GPX_NO_ACTIVATE) app is and is not given. Read-only.
 int32_t gpx_app_focus_state(uint16_t* out, int32_t cap) { @autoreleasepool {
     NSWindow* key = NSApp.keyWindow; NSWindow* main = NSApp.mainWindow;

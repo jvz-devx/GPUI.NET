@@ -1,4 +1,4 @@
-// Metal GPU context: device, pipelines, atlas textures, frame encoding, offscreen render + readback (agent A).
+// Metal GPU context: device, pipelines, atlas textures, frame encoding, offscreen render + readback.
 #import "gpx_internal.h"
 #include <mach/mach_time.h>
 #include <os/lock.h>
@@ -353,7 +353,7 @@ MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]) {
     return pass;
 }
 
-// ------------------------------------------------------------------------------------------------ paths (PARITY 2.13)
+// ------------------------------------------------------------------------------------------------ paths
 // GPUI reference: crates/gpui/src/platform/mac/metal_renderer.rs (paths rasterized to an intermediate texture, then drawn
 // as sprites at their paint order). This is an independent design: winding numbers instead of colors, one shelf-packed
 // region per path so overlapping paths never mix, and the non-zero rule applied per sample in the composite shader.

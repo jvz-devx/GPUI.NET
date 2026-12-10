@@ -1,4 +1,4 @@
-// Window-level platform state (PARITY 2.1 / 3.3): screen position, minimized/maximized, display, appearance.
+// Window-level platform state: screen position, minimized/maximized, display, appearance.
 // GPUI: Window::bounds, is_maximized, display, appearance, observe_window_appearance (gpui/src/window.rs).
 namespace Gpx;
 
@@ -87,7 +87,7 @@ public sealed partial class Window
         RunObservers(_appearanceObservers);
     }
 
-    // ---------------- M2 window chrome (lead; GPUI window.rs @7c643f45). Forwarders to IPlatformWindow; see docs/WINDOW-CHROME.md.
+    // ---------------- window chrome (GPUI window.rs @7c643f45). Forwarders to IPlatformWindow; see docs/WINDOW-CHROME.md.
     readonly List<SubEntry> _visibilityObservers = new();
     bool _visibilityWired;
     readonly List<SubEntry> _tabActionObservers = new();

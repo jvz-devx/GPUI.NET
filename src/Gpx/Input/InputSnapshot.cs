@@ -1,7 +1,7 @@
 // Input/focus state exported for inspectors. Plain records, no reflection.
 namespace Gpx;
 
-/// <summary>Input state of one interactive element in the last drawn frame (DX10).</summary>
+/// <summary>Input state of one interactive element in the last drawn frame.</summary>
 /// <param name="Id">Global element id (null for elements without .Id).</param>
 /// <param name="Bounds">Element bounds, window logical px.</param>
 /// <param name="Hitbox">Hitbox registered for the element, if any.</param>
@@ -26,7 +26,7 @@ public sealed record InputNodeInfo(GlobalElementId? Id, Bounds Bounds, HitboxId?
     string? KeyContext, string? Group, CursorStyle? Cursor, IReadOnlyList<string> Listeners, IReadOnlyList<string> Actions,
     Point? ScrollOffset, Size? ScrollMax);
 
-/// <summary>Window-wide input state after the last frame (DX10), from <see cref="Window.InputSnapshot"/>.</summary>
+/// <summary>Window-wide input state after the last frame, from <see cref="Window.InputSnapshot"/>.</summary>
 /// <param name="Focused">Focused handle id, or null.</param>
 /// <param name="FocusRendered">False when the focused handle is not attached to any painted element (missing .TrackFocus).</param>
 /// <param name="DispatchPath">Key-context path used for key/action dispatch, e.g. "Workspace > Editor (focus #3)".</param>

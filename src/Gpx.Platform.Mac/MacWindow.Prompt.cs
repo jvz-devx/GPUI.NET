@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// window.prompt on macOS (PARITY 3.3.4, A2): an NSAlert sheet on this window. Behaviour follows gpui_macos window.rs fn prompt (alert
+// window.prompt on macOS: an NSAlert sheet on this window. Behaviour follows gpui_macos window.rs fn prompt (alert
 // style from the level, buttons in the given order, the Cancel button answers Escape, first button answers Return); the code is
 // original.
 internal sealed unsafe partial class MacWindow

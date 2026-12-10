@@ -5,7 +5,7 @@ namespace Gpx.Platform.Mac;
 /// <summary>One display as seen by AppKit.</summary>
 internal sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
 
-/// <summary>Renderer/backend/driver facts for logs, bug reports and <c>./gx doctor</c> (DX5).</summary>
+/// <summary>Renderer/backend/driver facts for logs, bug reports and <c>./gx doctor</c>.</summary>
 internal sealed record PlatformDiagnostics(
     string Platform, string Renderer, bool MetalAvailable, string MetalDevice, int GpuFamilyApple, bool GpuFamilyMac2,
     bool UnifiedMemory, ulong RecommendedMaxWorkingSetBytes, string ShaderLibrary, int NativeAbiVersion, string OsVersion,

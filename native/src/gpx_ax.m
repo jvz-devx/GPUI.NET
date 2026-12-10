@@ -1,10 +1,10 @@
-// NSAccessibility export of the core accessibility tree (PARITY 3.4, agent A). Behaviour follows upstream GPUI's role:
+// NSAccessibility export of the core accessibility tree. Behaviour follows upstream GPUI's role:
 // gpui_macos exposes the window's accessibility tree to VoiceOver (upstream does it through AccessKit, crates/gpui/src/platform/mac).
 // Here the C# side sends the core's AccessibilityTree as flat GpxAxNode records; each node becomes an NSAccessibilityElement
 // whose identity is kept across updates by the stable node id. Implementation is original.
 #import "gpx_ax.h"
 
-// M3: the AXValue of a secure field: one U+2022 per hidden character, as NSSecureTextField reports it. The text never reaches this file.
+// The AXValue of a secure field: one U+2022 per hidden character, as NSSecureTextField reports it. The text never reaches this file.
 static NSString* ax_bullets(NSInteger n) {
     return n <= 0 ? @"" : [@"" stringByPaddingToLength:(NSUInteger)n withString:@"\u2022" startingAtIndex:0];
 }
@@ -27,7 +27,7 @@ static NSString* ax_bullets(NSInteger n) {
     if (s == @selector(accessibilityPerformIncrement)) return (self.actions & GPX_AX_ACT_INCREMENT) != 0;
     if (s == @selector(accessibilityPerformDecrement)) return (self.actions & GPX_AX_ACT_DECREMENT) != 0;
     if (s == @selector(setAccessibilityFocused:)) return (self.actions & GPX_AX_ACT_FOCUS) != 0;
-    if (self.secure && (s == @selector(setAccessibilityValue:) || s == @selector(setAccessibilitySelectedText:))) return NO;   // M3
+    if (self.secure && (s == @selector(setAccessibilityValue:) || s == @selector(setAccessibilitySelectedText:))) return NO;
     return [super isAccessibilitySelectorAllowed:s];
 }
 - (BOOL)run:(int32_t)action { return gpx_view_ax_action(self.hostView, self.nodeId, action) != 0; }
@@ -68,7 +68,7 @@ static BOOL super_has(SEL s) { return [NSAccessibilityElement instancesRespondTo
     return all;
 }
 - (id)accessibilityAttributeValue:(NSAccessibilityAttributeName)attribute {
-    if (self.secure) {   // M3: by-name reads of a secure field answer the masked forms too
+    if (self.secure) {   // by-name reads of a secure field answer the masked forms too
         if ([attribute isEqualToString:NSAccessibilityValueAttribute]) return ax_bullets(self.secureLength);
         if ([attribute isEqualToString:NSAccessibilityNumberOfCharactersAttribute]) return @(self.secureLength);
         if ([attribute isEqualToString:NSAccessibilitySelectedTextAttribute]) return @"";
@@ -79,7 +79,7 @@ static BOOL super_has(SEL s) { return [NSAccessibilityElement instancesRespondTo
 // Setting AXDisclosing / AXExpanded by name (attribute-based clients) routes like the property setters.
 - (BOOL)accessibilityIsAttributeSettable:(NSAccessibilityAttributeName)attribute {
     if (self.secure && ([attribute isEqualToString:NSAccessibilityValueAttribute] || [attribute isEqualToString:NSAccessibilitySelectedTextAttribute]))
-        return NO;   // M3: a client cannot write (or probe by writing) a secure field's value
+        return NO;   // a client cannot write (or probe by writing) a secure field's value
     if ([attribute isEqualToString:NSAccessibilityDisclosingAttribute] || [attribute isEqualToString:NSAccessibilityExpandedAttribute])
         return (self.actions & (GPX_AX_ACT_EXPAND | GPX_AX_ACT_COLLAPSE)) != 0;
     return super_has(_cmd) ? [super accessibilityIsAttributeSettable:attribute] : NO;
@@ -103,7 +103,7 @@ static BOOL super_has(SEL s) { return [NSAccessibilityElement instancesRespondTo
     if ([action isEqualToString:NSAccessibilityShowMenuAction] && (self.actions & GPX_AX_ACT_SHOWMENU)) { [self run:GPX_AX_SHOWMENU]; return; }
     if (super_has(_cmd)) [super accessibilityPerformAction:action];
 }
-// M3: text attributes of a secure field. Parameterized reads by name (AXStringForRange, AXAttributedStringForRange) and the
+// Text attributes of a secure field. Parameterized reads by name (AXStringForRange, AXAttributedStringForRange) and the
 // property-based ones answer bullets for the part of the range inside the hidden text; other elements keep AppKit's defaults.
 - (NSArray<NSAccessibilityParameterizedAttributeName>*)accessibilityParameterizedAttributeNames {
     NSArray* base = super_has(_cmd) ? ([super accessibilityParameterizedAttributeNames] ?: @[]) : @[];
@@ -217,7 +217,7 @@ void gpx_ax_apply(GpxAxTree* t, NSView* view, const GpxAxNode* nodes, int32_t co
             extra[NSAccessibilityColumnIndexRangeAttribute] = [NSValue valueWithRange:NSMakeRange((NSUInteger)n->col_index, 1)];
         }
         e.extraAttributes = extra;
-        // M3: a secure node carries only its length; whatever string the record holds is ignored.
+        // A secure node carries only its length; whatever string the record holds is ignored.
         // The comparison reads the old value: AppKit may answer accessibilityValue through accessibilityAttributeValue:, which masks by
         // the element's current secure state, so that state changes only after it.
         BOOL secure = (n->flags & GPX_AX_SECURE) != 0;
@@ -286,7 +286,7 @@ static NSString* actions_of(id e) {
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-// Reads the K2 properties back by attribute name, the way the accessibility server asks for them (accessibilityAttributeValue:).
+// Reads the extra accessibility properties back by attribute name, the way the accessibility server asks for them (accessibilityAttributeValue:).
 static void append_extras(GpxAxElement* c, NSMutableString* out) {
     id (^v)(NSString*) = ^id(NSString* name) { return [c accessibilityAttributeValue:name]; };
     if (c.hasLevel) [out appendFormat:@" level=%@", v(NSAccessibilityDisclosureLevelAttribute)];
@@ -305,7 +305,7 @@ static void append_extras(GpxAxElement* c, NSMutableString* out) {
     if ([[c accessibilityActionNames] containsObject:NSAccessibilityShowMenuAction]) [out appendString:@" AXShowMenu"];
     if (v(@"AXMenuItemCmdChar")) [out appendFormat:@" cmdchar=%@ cmdmods=%@", v(@"AXMenuItemCmdChar"), v(@"AXMenuItemCmdModifiers")];
     if (c.secure) {
-        // M3: every way a client reads a secure field's text: by name, parameterized by name, and through the properties.
+        // Every way a client reads a secure field's text: by name, parameterized by name, and through the properties.
         NSRange all = NSMakeRange(0, (NSUInteger)c.secureLength + 2);
         [out appendFormat:@" secure ax-value=%@ chars=%@/%ld seltext=[%@]/[%@] range=[%@]/[%@] attributed=[%@] value-settable=%d value-selector-allowed=%d",
             v(NSAccessibilityValueAttribute), v(NSAccessibilityNumberOfCharactersAttribute), (long)[c accessibilityNumberOfCharacters],

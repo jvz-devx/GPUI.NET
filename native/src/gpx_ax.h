@@ -1,4 +1,4 @@
-// Accessibility elements (agent A, PARITY 3.4); see gpx_ax.m.
+// Accessibility elements; see gpx_ax.m.
 #pragma once
 #import <AppKit/AppKit.h>
 #import "gpx_internal.h"
@@ -11,13 +11,13 @@
 @property(nonatomic, weak) NSView* hostView;
 @property(nonatomic, weak) id axParent;             // weak: parents hold children, not the other way round
 @property(nonatomic, assign) int32_t parentIndex;
-// A2 (K2-a11y-export-for-A): values with no NSAccessibility property, served through accessibilityAttributeValue: under the names
+// Values with no NSAccessibility property, served through accessibilityAttributeValue: under the names
 // WebKit uses for the same ARIA properties (AXARIAPosInSet, AXARIASetSize, AXARIARowCount, AXARIAColumnCount, AXARIARowIndex,
 // AXARIAColumnIndex, AXKeyShortcutsValue) and AppKit's menu item attributes (AXMenuItemCmdChar, AXMenuItemCmdModifiers).
 @property(nonatomic, copy) NSDictionary<NSString*, id>* extraAttributes;
 @property(nonatomic, assign) BOOL hasLevel, hasIndex, hasDisclosing, hasGridSize, hasCellRange;
 @property(nonatomic, assign) BOOL mirroring;   // inside gpx_ax_apply's own state sets (not a client request)
-// M3: secure (password) field, as NSSecureTextField reports it: AXTextField/AXSecureTextField, AXValue = secureLength bullets
+// Secure (password) field, as NSSecureTextField reports it: AXTextField/AXSecureTextField, AXValue = secureLength bullets
 // (U+2022), AXNumberOfCharacters = secureLength, AXSelectedText empty, string-for-range answers bullets; AXValue is not settable.
 @property(nonatomic, assign) BOOL secure;
 @property(nonatomic, assign) NSInteger secureLength;

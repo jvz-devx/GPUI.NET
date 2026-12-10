@@ -53,7 +53,7 @@ struct GPoly {
     tex_index: u32, tex_kind: u32, tile_id: u32, padding: i32, tx: i32, ty: i32, tw: i32, th: i32,
 }
 
-// SurfaceSprite (DX13). pad0 is not core data: the renderer sets it to 1 when the surface texture holds premultiplied alpha
+// SurfaceSprite. pad0 is not core data: the renderer sets it to 1 when the surface texture holds premultiplied alpha
 // (GPU-rendered native targets) and 0 for straight-alpha CPU uploads.
 struct GSurface {
     order: u32, premultiplied: u32, opacity: f32, pad1: f32,
@@ -63,7 +63,7 @@ struct GSurface {
     id_lo: u32, id_hi: u32, gen_lo: u32, gen_hi: u32,
 }
 
-// InsetShadow (S #7, 104 bytes): element rect + radii, mask, color, hole rect + radii.
+// InsetShadow (104 bytes): element rect + radii, mask, color, hole rect + radii.
 struct GInsetShadow {
     order: u32, blur: f32,
     bx: f32, by: f32, bw: f32, bh: f32,
@@ -94,7 +94,7 @@ struct GPathVertex { x: f32, y: f32, s: f32, t: f32 }
 @group(0) @binding(4) var<storage, read> monos: array<GMono>;
 @group(0) @binding(5) var<storage, read> polys: array<GPoly>;
 @group(0) @binding(6) var<storage, read> surfaces: array<GSurface>;
-// Paths (PrimitiveKind.Path = 6, PARITY 2.13): one GPath per scene path (built by the renderer, not the core struct verbatim) and the
+// Paths (PrimitiveKind.Path = 6): one GPath per scene path (built by the renderer, not the core struct verbatim) and the
 // scene's triangle list. The coverage pre-pass binds group 0 = {coverage-size uniform, paths, path_vertices}.
 @group(0) @binding(7) var<storage, read> paths: array<GPath>;
 @group(0) @binding(9) var<storage, read> path_vertices: array<GPathVertex>;
@@ -321,7 +321,7 @@ fn fs_shadow(in: VOut) -> @location(0) vec4<f32> {
     return premultiply(vec4<f32>(s.cr, s.cg, s.cb, s.ca)) * alpha;
 }
 
-// ------------------------------------------------------------------------------------------------ inset shadows (S #7)
+// ------------------------------------------------------------------------------------------------ inset shadows
 // Color x coverage(element rounded rect) x (1 - blurred coverage(hole rounded rect)), clipped to the content mask; drawn over the
 // element's bounds only. The hole uses the drop-shadow blur (blurred_rrect), so inset and outset shadows fall off alike.
 @vertex
@@ -421,7 +421,7 @@ fn fs_poly(in: VOut) -> @location(0) vec4<f32> {
     return c * (s.opacity * edge);
 }
 
-// ------------------------------------------------------------------------------------------------ surfaces (DX13)
+// ------------------------------------------------------------------------------------------------ surfaces
 // App-produced images (ISurfaceHost): one texture per surface, bound in group 1 like an atlas page, stretched to the bounds
 // with linear filtering, clipped to the content mask and the rounded-corner SDF, multiplied by opacity. One draw per sprite.
 @vertex
@@ -447,9 +447,9 @@ fn fs_surface(in: VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb * a, a);
 }
 
-// ------------------------------------------------------------------------------------------------ paths (PARITY 2.13)
+// ------------------------------------------------------------------------------------------------ paths
 // Pass 1 (coverage): each path's triangles go into its own region of a 4x MSAA R16Float texture with additive blending, +1 for a
-// triangle with (b-a)x(c-a) > 0 in y-down device space and -1 for < 0 (B's convention). Per-sample st interpolation runs the fragment
+// triangle with (b-a)x(c-a) > 0 in y-down device space and -1 for < 0. Per-sample st interpolation runs the fragment
 // per sample; Loop-Blinn: a sample is inside a curve triangle when s^2 - t <= 0 (solid triangles use st = (0, 1)). Scissored to the
 // region; globals.viewport holds the coverage texture size in this pass.
 struct CovOut {

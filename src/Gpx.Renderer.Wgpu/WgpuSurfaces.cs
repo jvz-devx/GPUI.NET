@@ -4,7 +4,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 namespace Gpx.Renderer.Wgpu;
 
 /// <summary>
-/// DX13 surfaces on wgpu: one host-owned RGBA8Unorm texture per <see cref="SurfaceId"/>, created on the renderer's device,
+/// App surfaces on wgpu: one host-owned RGBA8Unorm texture per <see cref="SurfaceId"/>, created on the renderer's device,
 /// with a bind group (texture + the shared linear sampler) that the surface pipeline samples. Two ways to fill it:
 /// CPU uploads through <see cref="ISurfaceHost.UploadSurface"/> (wgpuQueueWriteTexture; the texture is reused while the size is
 /// unchanged and recreated when it changes), or GPU producers through <see cref="WgpuRenderer.CreateSurfaceTarget"/>, which hands
@@ -251,7 +251,7 @@ internal sealed unsafe class WgpuSurfaceStore : IDisposable
 }
 
 /// <summary>
-/// A host-owned wgpu texture that an app renders into on the renderer's own device and queue (DX13, GPU producers).
+/// A host-owned wgpu texture that an app renders into on the renderer's own device and queue (GPU producers).
 /// Scoped handle: <see cref="Device"/>, <see cref="Queue"/>, <see cref="Texture"/> and <see cref="TextureView"/> are borrowed from
 /// the renderer (do not release them). The accessors work until this target is disposed, the surface id is destroyed (core does that
 /// when the window closes) or the renderer is disposed; after that they throw <see cref="ObjectDisposedException"/> and

@@ -1,4 +1,4 @@
-// Command palette (K5): modal search over commands, opened by an app key binding; uses TextInput for
+// Command palette: modal search over commands, opened by an app key binding; uses TextInput for
 // the query, Kit's FocusScope/overlay, fuzzy ranking, arrow/Enter/Escape keys.
 using Gpx.ComponentKit.Base;
 using Gpx.Components;

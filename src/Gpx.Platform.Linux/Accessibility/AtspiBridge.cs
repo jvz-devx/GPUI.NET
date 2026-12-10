@@ -1,4 +1,4 @@
-// AT-SPI2 bridge, process side (PARITY 3.4 Linux, acceptance AX4). Upstream GPUI gets AT-SPI from AccessKit's Unix adapter
+// AT-SPI2 bridge, process side. Upstream GPUI gets AT-SPI from AccessKit's Unix adapter
 // (accesskit_unix over zbus); Gpx uses its own D-Bus client.
 //
 // Flow, as the AT-SPI2 architecture defines it: the session bus hosts org.a11y.Bus (at-spi-bus-launcher). Its org.a11y.Status

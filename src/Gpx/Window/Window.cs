@@ -1079,7 +1079,7 @@ public sealed partial class Window
     }
 
     /// <summary>
-    /// Fills a path (PARITY 2.13; GPUI: paint_path) with color, clipped to the current content mask, with the current element
+    /// Fills a path (GPUI: paint_path) with color, clipped to the current content mask, with the current element
     /// opacity. Call from paint. Non-zero winding fill; see <see cref="PathBuilder"/>.
     /// </summary>
     public void PaintPath(PathBuilder path, Background color)
@@ -1121,7 +1121,7 @@ public sealed partial class Window
     }
 
     /// <summary>
-    /// Paints the inset entries of shadows inside the rounded rect bounds/cornerRadii (GPUI: paint_inset_shadows; S #7). Call it after the
+    /// Paints the inset entries of shadows inside the rounded rect bounds/cornerRadii (GPUI: paint_inset_shadows). Call it after the
     /// element's background and before its children and border. Drop (non-inset) entries are ignored here. The hole is bounds offset by the
     /// shadow offset and shrunk by its spread; its radii shrink by the spread (never below 0). Each shadow is one <see cref="InsetShadow"/>.
     /// </summary>
@@ -1315,7 +1315,7 @@ public sealed partial class WindowDiagnostics
     /// <summary>Layout nodes in the last full frame (including nested roots such as list items).</summary>
     public int LayoutNodes { get; internal set; }
     /// <summary>Element states (WithElementState entries) kept after the last frame. Bounded by what is on screen: states of
-    /// elements not drawn in a frame are dropped (DX12: a 100k-row list keeps only visible rows' state).</summary>
+    /// elements not drawn in a frame are dropped (a 100k-row list keeps only the visible rows' state).</summary>
     public int ElementStates { get; internal set; }
     /// <inheritdoc/>
     public override string ToString() => $"frames={Frames} render={RenderPasses} layout={LayoutPasses} paint={PaintPasses} paintOnly={PaintOnlyFrames} nodes={LayoutNodes}";

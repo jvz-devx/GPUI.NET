@@ -2,7 +2,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Images and SVG (PARITY 2.13). Upstream decodes with the image crate and rasterizes SVG with resvg
+// Images and SVG. Upstream decodes with the image crate and rasterizes SVG with resvg
 // (crates/gpui/src/elements/img.rs, svg_renderer.rs); on the Mac the platform does both with ImageIO and NSImage. Original code.
 public sealed unsafe partial class MacPlatform
 {

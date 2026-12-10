@@ -78,12 +78,12 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
     /// renderer target) or "rerender" (surface texture unavailable, e.g. occluded window: the last frame re-rendered into a temporary
     /// texture of the surface format). Null before the first capture.</summary>
     internal string? LastCaptureSource { get; private set; }
-    /// <summary>DX13 surfaces currently held (CPU uploads + native targets).</summary>
+    /// <summary>App surfaces currently held (CPU uploads + native targets).</summary>
     internal int SurfaceCount => _surfaces?.Count ?? 0;
     /// <summary>Cumulative counters: CPU uploads accepted, surface sprites drawn, and sprites skipped (no content for their id).</summary>
     internal (long Uploads, long Drawn, long Skipped) SurfaceStats => (_surfaces.Uploads, _surfaces.SpritesDrawn, _surfaces.SpritesSkipped);
 
-    // --------------------------------------------------------------------------------------------- ISurfaceHost (DX13)
+    // --------------------------------------------------------------------------------------------- ISurfaceHost
     /// <inheritdoc/>
     public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {

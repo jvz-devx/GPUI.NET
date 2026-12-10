@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 
 namespace Gpx.Platform.Mac;
 
-// Accessibility (PARITY 3.4): mirrors the core window's AccessibilityTree (IPlatformAccessibility, set by the core) to
+// Accessibility: mirrors the core window's AccessibilityTree (IPlatformAccessibility, set by the core) to
 // NSAccessibility elements (native/src/gpx_ax.m). Upstream GPUI does this through AccessKit on macOS; this is an original
 // implementation over plain NSAccessibilityElement. Collection stays off until an assistive client asks for the view's children.
 internal sealed unsafe partial class MacWindow
@@ -59,7 +59,7 @@ internal sealed unsafe partial class MacWindow
             if (n.Expanded is { } exp) f |= GpxAxNode.HasExpanded | (exp ? GpxAxNode.Expanded : 0);
             if (n.Toggled is { } t) { f |= GpxAxNode.Numeric; g.Value = t switch { AccessibilityToggled.True => 1, AccessibilityToggled.Mixed => 2, _ => 0 }; }
             else if (n.NumericValue is { } v) { f |= GpxAxNode.Numeric; g.Value = v; }
-            // M3: secure (password) field. Only the length crosses into native code; the native side answers bullets.
+            // Secure (password) field. Only the length crosses into native code; the native side answers bullets.
             if (n.IsSecure) { f |= GpxAxNode.Secure; g.SecureLength = Math.Max(0, n.ValueLength ?? 0); }
             if (n.MinValue is { } mn) { f |= GpxAxNode.HasMin; g.Min = mn; }
             if (n.MaxValue is { } mx) { f |= GpxAxNode.HasMax; g.Max = mx; }
@@ -240,13 +240,13 @@ internal sealed unsafe partial class MacWindow
         }
     }
 
-    // ---- window chrome (PARITY 3.2) ----
+    // ---- window chrome ----
     bool _edited;
     /// <summary>Opaque / transparent / blurred (NSVisualEffectView behind the Gpx view; public API only).</summary>
     public void SetBackgroundAppearance(WindowBackgroundAppearance appearance)
     { if (!_closed && _native != 0) N.gpx_window_set_background_appearance(_native, (int)appearance); }
     /// <summary>Starts a system window drag with the current mouse-down (custom titlebars). False when no button is down.</summary>
-    public bool TryStartWindowMove() => !_closed && _native != 0 && _simpleFullscreen is null && N.gpx_window_start_move(_native) != 0;   // M5: none in simple fullscreen, as upstream
+    public bool TryStartWindowMove() => !_closed && _native != 0 && _simpleFullscreen is null && N.gpx_window_start_move(_native) != 0;   // none in simple fullscreen, as upstream
     /// <inheritdoc cref="IPlatformWindow.StartWindowMove"/>
     public void StartWindowMove() => TryStartWindowMove();
     /// <summary>Marks the document edited (dot in the close button).</summary>
@@ -279,7 +279,7 @@ internal sealed unsafe partial class MacWindow
     /// <summary>Posts NSWindowDidChangeOcclusionStateNotification for this window (tests).</summary>
     internal void SimulateOcclusionChange() { if (!_closed && _native != 0) N.gpx_window_post_occlusion_change(_native); }
 
-    /// <summary>Opens the system character palette (PARITY 2.11; upstream show_character_palette). The chosen character arrives
+    /// <summary>Opens the system character palette (upstream show_character_palette). The chosen character arrives
     /// through NSTextInputClient insertText:. <see cref="MacPlatform.CharacterPaletteHandler"/> intercepts it (tests).</summary>
     public void ShowCharacterPalette()
     {
@@ -288,7 +288,7 @@ internal sealed unsafe partial class MacWindow
         N.gpx_window_show_character_palette(_native);
     }
 
-    // ------------------------------------------------------------------ file drop + gestures (PARITY 2.9), test entry points
+    // ------------------------------------------------------------------ file drop + gestures, test entry points
     /// <summary>Runs the NSDraggingDestination handler path for one drop phase (tests; no real drag). For Entered, the paths go
     /// through a private named pasteboard as file URLs and are read back the way draggingEntered: reads them. Returns the handled
     /// flag the view would give AppKit (performDragOperation: returns it for Submit).</summary>

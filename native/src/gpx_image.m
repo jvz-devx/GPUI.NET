@@ -1,4 +1,4 @@
-// Image decode (ImageIO), SVG rasterization (NSImage) and image encoding for tests (PARITY 2.13, agent A).
+// Image decode (ImageIO), SVG rasterization (NSImage) and image encoding for tests.
 // Upstream decodes with the `image` crate and renders SVG with resvg (crates/gpui/src/svg_renderer.rs, elements/img.rs); here the
 // platform does both with system frameworks. Implementation is original. All pixels are straight-alpha RGBA8, rows top-down.
 #import "gpx_internal.h"
@@ -97,7 +97,7 @@ int32_t gpx_svg_rasterize(const uint8_t* data, int32_t len, int32_t w, int32_t h
     return 1;
 }}
 
-// SVG drawn through an affine transform (A2). The bitmap context is y-up and NSImage draws unflipped (image top at the rect's top),
+// SVG drawn through an affine transform. The bitmap context is y-up and NSImage draws unflipped (image top at the rect's top),
 // so a point (p, q) of the drawing rect maps to unit (u, v) = (p / sx, 1 - q / sy). With the output y flipped (Y = H - y) the CTM is
 //   X = M11 u + M12 v + Dx,  Y = H - (M21 u + M22 v + Dy)
 // i.e. a = M11/sx, b = -M21/sx, c = -M12/sy, d = M22/sy, tx = M12 + Dx, ty = H - M22 - Dy. The rect is (0,0,sx,sy) with sx, sy the

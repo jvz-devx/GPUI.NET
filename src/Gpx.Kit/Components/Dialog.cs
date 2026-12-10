@@ -1,4 +1,4 @@
-// Dialog (K3): modal overlay with scrim, focus trap, initial focus, Escape/scrim-click close and focus
+// Dialog: modal overlay with scrim, focus trap, initial focus, Escape/scrim-click close and focus
 // restore to the element focused before it opened (GPUI Kit/shadcn Dialog + AlertDialog behavior).
 using Gpx.ComponentKit.Base;
 

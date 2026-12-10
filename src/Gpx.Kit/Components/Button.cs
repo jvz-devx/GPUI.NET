@@ -1,4 +1,4 @@
-// Button (K3). Visual direction after GPUI Kit/shadcn variants (default, secondary, outline, ghost,
+// Button. Visual direction after GPUI Kit/shadcn variants (default, secondary, outline, ghost,
 // destructive, link) and the desktop design guide (arrow cursor on buttons, visible focus ring, distinct disabled state).
 using Gpx.ComponentKit.Base;
 

@@ -1,4 +1,4 @@
-// Prompt dialog types shared by Window.Prompt and platform backends (PARITY 3.3.4; GPUI: PromptLevel, PromptButton in
+// Prompt dialog types shared by Window.Prompt and platform backends (GPUI: PromptLevel, PromptButton in
 // gpui/src/platform.rs).
 namespace Gpx;
 

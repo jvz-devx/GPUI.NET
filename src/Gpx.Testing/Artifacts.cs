@@ -1,4 +1,4 @@
-// Scoped replay artifacts: input recording (DX11 format), semantic tree snapshot, headless capture,
+// Scoped replay artifacts: input recording (gpx-input-recording format), semantic tree snapshot, headless capture,
 // failure text and metadata (mode, guarantees). Everything except metadata.json's writtenAtUtc is deterministic in headless mode.
 using System.Globalization;
 using System.Text;

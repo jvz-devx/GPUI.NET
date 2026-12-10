@@ -1,4 +1,4 @@
-// Gpx Metal shaders (agent A). Original implementation; behavior modeled on the primitive set of
+// Gpx Metal shaders. Original implementation; behavior modeled on the primitive set of
 // gpui/src/scene.rs (quads, shadows, underlines, monochrome/polychrome sprites) — no upstream shader code is used.
 // All positions are device pixels with a top-left origin. Colors arrive straight-alpha and are premultiplied here;
 // the pipelines blend with (ONE, ONE_MINUS_SRC_ALPHA).
@@ -213,7 +213,7 @@ fragment float4 shadow_fragment(VOut in [[stage_in]], const device GShadow* shad
     return premul(s.color) * alpha;
 }
 
-// ------------------------------------------------------------------------------------------------ inset shadows (style #7)
+// ------------------------------------------------------------------------------------------------ inset shadows
 // Painted inside the element's rounded rect, everywhere except a (blurred) hole: alpha = color.a × coverage(element) ×
 // (1 − blurred coverage(hole)). Same blur falloff as drop shadows. CSS box-shadow inset behaviour, upstream paint_inset_shadows.
 struct GInsetShadow { uint order; float blur; GBounds bounds; GCorners radii; GBounds mask; GColor color; GBounds hole; GCorners hole_radii; };
@@ -308,7 +308,7 @@ fragment float4 poly_fragment(VOut in [[stage_in]], const device GPoly* sprites 
     return c * (s.opacity * edge);
 }
 
-// ------------------------------------------------------------------------------------------------ surfaces (DX13)
+// ------------------------------------------------------------------------------------------------ surfaces
 // App-produced images uploaded through ISurfaceHost (straight-alpha RGBA8 textures), stretched to bounds with linear filtering,
 // clipped to the content mask and rounded corners, multiplied by opacity. One draw per sprite (each has its own texture).
 struct GSurface { uint order; uint pad0; float opacity; float pad1; GBounds bounds; GBounds mask; GCorners radii; uint id_lo, id_hi, gen_lo, gen_hi; };
@@ -321,7 +321,7 @@ vertex VOut surface_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     VOut o; o.position = ndc(p, u.viewport); o.uv = c; o.inst = iid; return o;
 }
 
-// premultiplied = 1 for GPU producer targets (DX13 phase 2): the texture already holds premultiplied colour.
+// premultiplied = 1 for GPU producer targets (GPU producers): the texture already holds premultiplied colour.
 fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s [[buffer(0)]], constant uint& premultiplied [[buffer(1)]],
                                  texture2d<float> tex [[texture(0)]]) {
     constexpr sampler lin(coord::normalized, address::clamp_to_edge, filter::linear);
@@ -338,7 +338,7 @@ fragment float4 surface_fragment(VOut in [[stage_in]], const device GSurface* s 
 }
 
 
-// ------------------------------------------------------------------------------------------------ paths (PARITY 2.13)
+// ------------------------------------------------------------------------------------------------ paths
 // Pass 1 (path_raster_*): each path's triangles go into its own region of a 4x MSAA R16Float texture. A triangle adds its
 // orientation sign (+1 when (b−a)×(c−a) > 0 in y-down device space, −1 when < 0) to every sample it covers, except where the
 // per-sample interpolated Loop-Blinn coordinates give s² − t > 0 (outside a curve). Pass 2 (path_*): one quad per path at its

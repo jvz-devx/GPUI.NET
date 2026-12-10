@@ -44,7 +44,7 @@ internal sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
         return N.TakeString(text, len).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    /// <summary>Resolves the whole Font (style #12): family/weight/style, plus OpenType Features (kCTFontFeatureSettingsAttribute)
+    /// <summary>Resolves the whole Font: family/weight/style, plus OpenType Features (kCTFontFeatureSettingsAttribute)
     /// and Fallbacks (kCTFontCascadeListAttribute, tried before the system cascade). Different features/fallbacks → different FontId.
     /// Features CoreText does not know are ignored by CoreText (the font still resolves).</summary>
     public FontId ResolveFont(Font font)

@@ -1,5 +1,5 @@
-// The Win32 clipboard (GPUI: read_from_clipboard / write_to_clipboard, gpui_windows/src/clipboard.rs at the pinned zed revision; lane
-// W4 added typed items, G11). Writing empties the clipboard and offers, in the item's order, CF_UNICODETEXT (+ the metadata formats)
+// The Win32 clipboard (GPUI: read_from_clipboard / write_to_clipboard, gpui_windows/src/clipboard.rs at the pinned zed revision,
+// with typed items). Writing empties the clipboard and offers, in the item's order, CF_UNICODETEXT (+ the metadata formats)
 // and the image's own registered format plus a PNG copy; file paths are not written (as upstream). Reading walks the formats in the
 // order they were placed and takes the first text, the first image (PNG/GIF/JFIF/SVG or CF_DIB as BMP) and the first CF_HDROP file
 // list. Byte formats are in ClipboardCodec. GPX_PASTEBOARD_NAME keeps everything in a process-private store instead (tests).
