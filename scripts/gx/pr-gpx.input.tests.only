@@ -129,8 +129,6 @@ secure-text/textinput/typed text reaches the app but the node shows only length 
 secure-text/textinput/word movement and word deletion jump to the ends; double click selects everything
 surface/focus/a focused surface receives keys and actions; Tab reaches it; occluding overlay blocks its pointer events
 surface/hit-test/pointer events arrive in surface-local device px; drags keep delivering outside; scroll in device px
-text-edit-ranges/clamped composition keeps mark and caret in bounds
-text-edit-ranges/edit ranges do not split surrogate pairs
 textinput-options/maxlength/typing, paste and IME commits stop at the limit
 textinput-options/model/MaxLength clamps typing, paste and IME commits to whole graphemes; SetText is not clamped; deletion still works
 textinput-options/model/ReadOnly refuses typing, paste, cut, deletion, undo/redo and IME; movement, selection and SetText still work
@@ -167,3 +165,4 @@ unbind/resolve/Unbind removes only lower bindings of the named action; the targe
 unfocused key dispatch/a window-wide root listener remains on the unfocused path
 unfocused key dispatch/replayed children update the unfocused target
 unfocused key dispatch/warm key-up allocation does not scale with the layout tree
+regress/text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds
