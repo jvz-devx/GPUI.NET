@@ -20,7 +20,7 @@ the packages live in a local folder feed, and no licence has been chosen (see [O
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
 | `Gpx.Testing` | UI testing library (locators, actions, assertions on the headless platform; docs/TESTING.md) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked, see below). `Gpx.Testing.Mac` (real-window driver) is not packed |
 
-Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. The Headless public API is unchanged, and there is no new package.
+Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. There is no new package. Round 4 made the Headless backend SPI members and helper types internal; see the [Round 4 record](VERSIONING.md#round-4-api-cleanup-record).
 
 Every package has `lib/net11.0/<Id>.dll` with its PDB embedded and paths mapped to `/_/`, the XML docs
 (`lib/net11.0/<Id>.xml`), a `README.md`, and dependencies on the other Gpx packages at the same version. Packages with native code also

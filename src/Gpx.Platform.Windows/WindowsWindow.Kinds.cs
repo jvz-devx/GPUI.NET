@@ -12,7 +12,7 @@ internal sealed unsafe partial class WindowsWindow
     nint _owner;
 
     /// <summary>Tests only: replaces GetActiveWindow when a Dialog picks its owner (null: the real active window).</summary>
-    internal static Func<nint>? DialogOwnerSourceForTests;
+    internal static Func<nint>? DialogOwnerSourceForTests { get; set; }
 
     /// <summary>The window this Dialog disabled and is owned by (0: not a Dialog, no active window at open, or already destroyed).</summary>
     internal nint DialogOwner => _owner;

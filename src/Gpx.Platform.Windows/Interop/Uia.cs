@@ -139,7 +139,9 @@ internal struct VARIANT
 
 internal struct UiaRect { public double left, top, width, height; }
 
+#pragma warning disable CS0649 // UIA passes the point by value (ITextProvider.RangeFromPoint); only native code writes these fields.
 internal struct UiaPoint { public double x, y; }
+#pragma warning restore CS0649
 
 internal static unsafe partial class UiaCore
 {

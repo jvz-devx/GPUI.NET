@@ -15,7 +15,7 @@
     <ProjectReference Include="../Gpx/Gpx.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Gpx.Windows.Tests" />
-    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
+    <InternalsVisibleTo Include="Gpx.Windows.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
 </Project>

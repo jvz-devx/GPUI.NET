@@ -16,7 +16,7 @@ internal static unsafe class SwapChainPreflight
 {
     static DxgiProbeResult? s_probe;
     /// <summary>Tests replace the whole preflight with this (null = the real one).</summary>
-    internal static Func<SurfacePreflight>? Override;
+    internal static Func<SurfacePreflight>? Override { get; set; }
     /// <summary>The last result handed to a window (diagnostics and evidence).</summary>
     internal static SurfacePreflight? Last { get; private set; }
 

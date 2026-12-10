@@ -4,7 +4,11 @@ namespace Gpx.Platform.Mac.Testing;
 /// and diagnostics. Every method throws <see cref="ArgumentException"/> for a window another platform opened.</summary>
 public static class MacWindowSimulation
 {
-    static MacWindow Mac(Gpx.Window window) => Mac(window.PlatformWindow);
+    static MacWindow Mac(Gpx.Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return Mac(window.PlatformWindow);
+    }
     static MacWindow Mac(IPlatformWindow window) =>
         window as MacWindow ?? throw new ArgumentException("The window was not opened by MacPlatform.", nameof(window));
 

@@ -7,7 +7,11 @@ namespace Gpx.Platform.Windows.Testing;
 [SupportedOSPlatform("windows")]
 public static class WindowsWindowSimulation
 {
-    static WindowsWindow Win(Gpx.Window window) => Win(window.PlatformWindow);
+    static WindowsWindow Win(Gpx.Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return Win(window.PlatformWindow);
+    }
     static WindowsWindow Win(IPlatformWindow window) =>
         window as WindowsWindow ?? throw new ArgumentException("The window was not opened by WindowsPlatform.", nameof(window));
 

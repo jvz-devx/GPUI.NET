@@ -18,14 +18,14 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
-    <InternalsVisibleTo Include="Gpx.Render.Tests" />
-    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
-    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
-    <InternalsVisibleTo Include="Gpx.Style.Tests" />
-    <InternalsVisibleTo Include="Gpx.DevTools.Tests" />
-    <InternalsVisibleTo Include="Gpx.Reliability" />
-    <!-- Repo-only real-window UI driver (not packed); ships in lockstep with this assembly. -->
-    <InternalsVisibleTo Include="Gpx.Testing.Mac" />
+    <InternalsVisibleTo Include="Gpx.Render.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Style.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.DevTools.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Reliability" Condition="'$(GpxPack)' != 'true'" />
+    <!-- Repo-only real-window UI driver (not packed); like the test friends above, packed builds (GpxPack=true) leave it out. -->
+    <InternalsVisibleTo Include="Gpx.Testing.Mac" Condition="'$(GpxPack)' != 'true'" />
     <None Include="build/Gpx.Platform.Mac.targets" />
   </ItemGroup>
   <ItemGroup>

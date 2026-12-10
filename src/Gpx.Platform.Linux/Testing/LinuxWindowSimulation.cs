@@ -7,13 +7,19 @@ namespace Gpx.Platform.Linux.Testing;
 [SupportedOSPlatform("linux")]
 public static class LinuxWindowSimulation
 {
+    static IPlatformWindow Platform(Gpx.Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return window.PlatformWindow;
+    }
+
     /// <summary>Reads the number of draws and current renderer size in device pixels.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(Gpx.Window window) => GetFrameMetrics(window.PlatformWindow);
+    public static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(Gpx.Window window) => GetFrameMetrics(Platform(window));
 
     /// <summary>True when the window is a Wayland surface, false when it is an X11 window.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static bool IsWayland(Gpx.Window window) => window.PlatformWindow switch
+    public static bool IsWayland(Gpx.Window window) => Platform(window) switch
     {
         X11Window => false,
         WaylandWindow => true,
@@ -22,7 +28,7 @@ public static class LinuxWindowSimulation
 
     /// <summary>Returns the Xlib <c>Display*</c> of an X11 window, or 0 on Wayland.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static nint GetX11Display(Gpx.Window window) => window.PlatformWindow switch
+    public static nint GetX11Display(Gpx.Window window) => Platform(window) switch
     {
         X11Window x11 => x11.Surface.Handle0,
         WaylandWindow => 0,
@@ -31,7 +37,7 @@ public static class LinuxWindowSimulation
 
     /// <summary>Why the window runs on a CPU fallback renderer instead of the requested GPU renderer, or null when it does not.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static string? GetRendererFallbackReason(Gpx.Window window) => window.PlatformWindow switch
+    public static string? GetRendererFallbackReason(Gpx.Window window) => Platform(window) switch
     {
         X11Window x11 => x11.FallbackReason,
         WaylandWindow wayland => wayland.FallbackReason,
@@ -40,15 +46,15 @@ public static class LinuxWindowSimulation
 
     /// <summary>Captures the window from the X server. Returns null on Wayland or if readback is unavailable.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static RgbaImage? CaptureFromServer(Gpx.Window window) => CaptureFromServer(window.PlatformWindow);
+    public static RgbaImage? CaptureFromServer(Gpx.Window window) => CaptureFromServer(Platform(window));
 
     /// <summary>Sends synthetic Gpx input to this window only, without sending events to the desktop or other apps.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static DispatchEventResult DispatchSyntheticInput(Gpx.Window window, PlatformInput input) => DispatchSyntheticInput(window.PlatformWindow, input);
+    public static DispatchEventResult DispatchSyntheticInput(Gpx.Window window, PlatformInput input) => DispatchSyntheticInput(Platform(window), input);
 
     /// <summary>Inserts diagnostic text into the window's focused input handler, if present. Does not use the system IME.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static void InsertSyntheticText(Gpx.Window window, string text) => InsertSyntheticText(window.PlatformWindow, text);
+    public static void InsertSyntheticText(Gpx.Window window, string text) => InsertSyntheticText(Platform(window), text);
 
     /// <summary>Reads the number of draws and current renderer size in device pixels.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>

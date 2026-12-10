@@ -9,10 +9,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Tests and the headless bench read TextInput's last-frame layout (LastBounds, ScrollX, DisplayText). -->
-    <InternalsVisibleTo Include="Gpx.Core.Tests" />
-    <InternalsVisibleTo Include="Gpx.Input.Tests" />
-    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
-    <InternalsVisibleTo Include="Gpx.HeadlessBench" />
+    <InternalsVisibleTo Include="Gpx.Core.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Input.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.HeadlessBench" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />

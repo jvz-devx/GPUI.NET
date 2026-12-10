@@ -69,11 +69,3 @@ public sealed partial class HeadlessWindow
     void IPlatformWindow.RestoreNativeWindowState(ReadOnlySpan<byte> state) => RestoreNativeWindowState(state);
     Action<SystemWindowTabAction>? IPlatformWindow.OnSystemWindowTabAction { get => OnSystemWindowTabAction; set => OnSystemWindowTabAction = value; }
 }
-public sealed partial class HeadlessWindow
-{
-
-}
-public sealed partial class HeadlessWindow
-{
-
-}

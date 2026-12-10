@@ -13,10 +13,10 @@
     <ProjectReference Include="../Gpx/Gpx.csproj" />
     <EmbeddedResource Include="Shaders/gpx.wgsl" LogicalName="Gpx.Renderer.Wgpu.gpx.wgsl" />
     <None Include="build/Gpx.Renderer.Wgpu.targets" />
-    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
-    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" />
-    <InternalsVisibleTo Include="Gpx.Reliability" />
-    <InternalsVisibleTo Include="Gpx.Windows.Tests" />
-    <InternalsVisibleTo Include="Gpx.Style.Tests" />
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Wgpu.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Reliability" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Windows.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Style.Tests" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
 </Project>

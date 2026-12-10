@@ -22,9 +22,10 @@
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
     <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
-    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
-    <InternalsVisibleTo Include="Gpx.Testing.Validation" />
-    <!-- Repo-only real-window driver (not packed); it implements the internal UiDriver protocol. -->
-    <InternalsVisibleTo Include="Gpx.Testing.Mac" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Testing.Validation" Condition="'$(GpxPack)' != 'true'" />
+    <!-- Repo-only real-window driver (not packed); it implements the internal UiDriver protocol. Packed builds (GpxPack=true) leave
+         out every repo-only friend, so the package names none of them. -->
+    <InternalsVisibleTo Include="Gpx.Testing.Mac" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
 </Project>

@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
-    <InternalsVisibleTo Include="Gpx.DevTools.Tests" />
-    <InternalsVisibleTo Include="Gpx.DevTools.Managed.Tests" />
-    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
+    <InternalsVisibleTo Include="Gpx.DevTools.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.DevTools.Managed.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
 </Project>

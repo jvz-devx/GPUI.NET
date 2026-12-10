@@ -15,8 +15,8 @@
     <ProjectReference Include="../Gpx/Gpx.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
-    <InternalsVisibleTo Include="BusFixture" />
-    <InternalsVisibleTo Include="Gpx.HeadlessBench" />
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="BusFixture" Condition="'$(GpxPack)' != 'true'" />
+    <InternalsVisibleTo Include="Gpx.HeadlessBench" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
 </Project>

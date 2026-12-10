@@ -13,7 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Tests reach the overlay bookkeeping, placement math, state keys and read-back members. -->
-    <InternalsVisibleTo Include="Gpx.Kit.Tests" />
+    <InternalsVisibleTo Include="Gpx.Kit.Tests" Condition="'$(GpxPack)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
