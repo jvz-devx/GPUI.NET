@@ -9,8 +9,12 @@ namespace Gpx.Platform.Linux.Wayland.Interop;
 /// <summary>Static unmanaged <see cref="WlInterface"/> descriptors required by <c>libwayland-client</c>.</summary>
 internal static unsafe class WaylandInterfaces
 {
-    public readonly record struct InterfaceEntry(string Name, nint Pointer)
+    // Not a record struct: the synthesized PrintMembers would format the pointer-typed Interface property, and Native AOT's
+    // compiler (ILC 11.0.0) crashes on that method, which fails every linux-x64 AOT publish.
+    public readonly struct InterfaceEntry(string name, nint pointer)
     {
+        public string Name { get; } = name;
+        public nint Pointer { get; } = pointer;
         public WlInterface* Interface => (WlInterface*)Pointer;
     }
 
