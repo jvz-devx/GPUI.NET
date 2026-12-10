@@ -776,3 +776,10 @@ hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action ov
 differential/cached views: random model, pane, root, hover, hide, show and paint-only changes draw what uncached views refreshed every time draw
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
 regress/threads: Send from seeded background work runs on the main thread and never deadlocks
+regress/replay-groups: cached views bound to a group inside or outside them paint what a full redraw paints
+regress/replay-hover: a cached hover view hidden, passed by the mouse and shown again paints what a full redraw paints
+regress/replay-deps: nested and repeated cached views reading models and inline leaves paint what a full redraw paints
+regress/replay-refresh-paint: RefreshPaint frames and input-node collection paint what a full redraw paints
+regress/replay-drag: RefreshPaint frames during a drag over a cached drop target paint what a full redraw paints
+regress/replay-groups-inner: a cached view using only its own group replays on every unrelated notify and paints what a full redraw paints
+regress/replay-scroll-move: cached rows moved by whole or fractional scrolls paint and hit-test as a full redraw does

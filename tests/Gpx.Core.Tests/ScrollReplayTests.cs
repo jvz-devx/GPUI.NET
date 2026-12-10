@@ -113,7 +113,7 @@ static class ScrollReplayTests
     }
 
     // Every primitive field but Order and Tile (ids that depend on frame history), per kind, plus the kinds in paint order.
-    static string SceneText(Scene scene)
+    internal static string SceneText(Scene scene)
     {
         var text = new StringBuilder();
         var order = new List<(uint Order, char Kind)>();
@@ -151,7 +151,7 @@ static class ScrollReplayTests
     }
 
     // Hitbox geometry in order (ids differ between the arms), registration counts and what the mouse hovers.
-    static string InputText(Window window, bool dispatch = true)
+    internal static string InputText(Window window, bool dispatch = true)
     {
         var input = (InputFrame)RenderedInput.GetValue(window)!;
         var text = new StringBuilder();
