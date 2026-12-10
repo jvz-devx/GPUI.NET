@@ -107,4 +107,5 @@ return TestRunner.Run("Gpx.Core.Tests", args,
     PlatformElementIntegrationTests.Register,
     SoftwareRasterParityTests.Register,
     SoftwarePresenterTests.Register,
-    DispatchTurnsTests.Register);
+    DispatchTurnsTests.Register,
+    InvariantProperties.Register);

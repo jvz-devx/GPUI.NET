@@ -725,3 +725,5 @@ regress/list-scroll: any wheel delta leaves a finite, in-range logical scroll to
 regress/list-thread: a worker call on list or uniform-list scroll state throws and changes nothing
 regress/scroll-thread: a worker write to a scroll handle throws and changes nothing
 regress/text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames
+invariant/LineOf: matches the linear-scan model on sorted starts
+invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
