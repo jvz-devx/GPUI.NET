@@ -7,7 +7,7 @@ namespace Gpx.Platform.Mac;
 /// replaceRegion into R8Unorm (monochrome glyph coverage) or BGRA8Unorm premultiplied (polychrome: emoji/images) textures.
 /// Empty pages are released once their tiles are no longer reachable. Large tiles get their own page.
 /// </summary>
-public sealed unsafe class MetalAtlas : IPlatformAtlas
+internal sealed unsafe class MetalAtlas : IPlatformAtlas
 {
     /// <summary>Edge length of a regular atlas texture (device px).</summary>
     public const int TextureSize = 1024;

@@ -188,7 +188,7 @@ public sealed class SelfTestRunner
             w.WriteBoolean("ok", AllOk);
             w.WriteBoolean("complete", _blocked.Count == 0);
             w.WriteString("platform", Platform.Name);
-            w.WriteString("injection", "MacWindow.Simulate*: synthesized NSEvents via [NSWindow sendEvent:]; text/IME via the view's NSTextInputClient methods");
+            w.WriteString("injection", "MacWindowSimulation.Simulate*: synthesized NSEvents via [NSWindow sendEvent:]; text/IME via the view's NSTextInputClient methods");
             w.WriteString("pasteboard", Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME") ?? "(none: clipboard steps skipped)");
             w.WriteNumber("elapsedMs", Math.Round(_clock.Elapsed.TotalMilliseconds, 1));
             w.WriteString("startedUtc", DateTime.UtcNow.AddMilliseconds(-_clock.Elapsed.TotalMilliseconds).ToString("O"));

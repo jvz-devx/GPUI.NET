@@ -126,7 +126,7 @@ static class MacWindowKindTests
             var app = Gpx.Application.New(P).App;
             app.OpenWindow(new WindowOptions { Title = "anchored", Bounds = new Bounds(400, 240, 200, 150), Renderer = RendererPreference.Metal },
                 (w, cx) => cx.New<AnchoredView>(_ => new AnchoredView()));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             try
             {
                 float sc = mw.ScaleFactor;

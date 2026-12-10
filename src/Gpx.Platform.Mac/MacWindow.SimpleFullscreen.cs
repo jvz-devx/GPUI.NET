@@ -76,7 +76,7 @@ internal static class SimpleFullscreenPresentation
     }
 }
 
-public sealed unsafe partial class MacWindow
+internal sealed unsafe partial class MacWindow
 {
     readonly IMacWindowStateOps _stateOps;
 

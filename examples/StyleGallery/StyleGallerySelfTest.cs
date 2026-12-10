@@ -7,7 +7,7 @@ using Gpx.Styling;
 namespace StyleGalleryExample;
 
 /// <summary>
-/// GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events (MacWindow.Simulate*) and checks the
+/// GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events (MacWindowSimulation.Simulate*) and checks the
 /// presented frame's pixels: theme switch by key binding, hover/press colors, disabled, group hover, focus-visible ring and
 /// the layout playground. Evidence: artifacts/selftest/StyleGallery/selftest.json + PNGs.
 /// </summary>
@@ -17,7 +17,7 @@ static class StyleGallerySelfTest
     static Rgba Mix(Rgba top, Rgba under, float a) => new(top.R * a + under.R * (1 - a), top.G * a + under.G * (1 - a), top.B * a + under.B * (1 - a), 1);
     static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
 
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<Gallery> handle, MacWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<Gallery> handle, IPlatformWindow native)
     {
         t.Start(cx, async cx =>
         {

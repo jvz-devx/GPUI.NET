@@ -3,7 +3,7 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>A read-only snapshot of the last rendered frame and its renderer's counters.</summary>
-public readonly record struct FrameStatistics
+internal readonly record struct FrameStatistics
 {
     internal FrameStatistics(FrameStats stats)
     {

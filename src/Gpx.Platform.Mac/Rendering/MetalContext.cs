@@ -6,7 +6,7 @@ namespace Gpx.Platform.Mac;
 /// One Metal device + command queue + pipelines + the shared sprite atlas. Windows and offscreen renderers in a
 /// process share it, so glyph tiles are rasterized and uploaded once (as GPUI shares its atlas per renderer).
 /// </summary>
-public sealed unsafe class MetalContext
+internal sealed unsafe class MetalContext
 {
     static MetalContext? s_shared;
     static readonly object s_lock = new();

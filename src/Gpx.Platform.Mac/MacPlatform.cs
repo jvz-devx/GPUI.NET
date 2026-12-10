@@ -59,7 +59,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
     bool _menusSet;
 
     /// <summary>The options this platform was created with.</summary>
-    public MacPlatformOptions Options { get; }
+    internal MacPlatformOptions Options { get; }
     /// <inheritdoc/>
     public string Name => "macos-appkit-metal";
     /// <inheritdoc/>
@@ -68,8 +68,10 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public IPlatformTextSystem TextSystem => _text ??= new MacTextSystem();
     /// <inheritdoc/>
     public Action<IAction>? OnMenuAction { get; set; }
-    /// <summary>Open windows (not yet closed).</summary>
-    public IReadOnlyList<MacWindow> Windows => _windows;
+    /// <summary>Open windows (not yet closed), oldest first.</summary>
+    public IReadOnlyList<IPlatformWindow> Windows => _windows;
+    /// <summary>Open windows with their concrete type, for tests and in-assembly callers.</summary>
+    internal IReadOnlyList<MacWindow> NativeWindows => _windows;
     /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
     public IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
 
@@ -92,7 +94,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
         }
     }
     /// <summary>Last IAction delivered from a menu item (diagnostics).</summary>
-    public IAction? LastMenuAction { get; private set; }
+    internal IAction? LastMenuAction { get; private set; }
     internal bool UseCoreGraphics => RendererRequest(Renderers.EnvironmentOverride, RendererPreference.Auto, Options.Renderer).UsesCpu;
     internal string? BuiltInFallbackReason { get; }
     internal MetalContext? BuiltInMetal => _getBuiltInMetal();
@@ -143,7 +145,7 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     /// <summary>Default built-in lane ("metal" or "coregraphics"), or "none" when Metal is unavailable. An external renderer may
     /// replace it per window; see <see cref="MacWindow.RendererInfo"/>.</summary>
-    public string RendererName => BuiltInFallbackReason is not null ? "none" : UseCoreGraphics ? "coregraphics" : "metal";
+    internal string RendererName => BuiltInFallbackReason is not null ? "none" : UseCoreGraphics ? "coregraphics" : "metal";
     /// <summary>Background mode: the option wins; else GPX_BACKGROUND=1 → on, GPX_BACKGROUND=0 → off (visible-but-not-activated:
     /// windows are ordered front without activating the app, so renderers that skip occluded windows, e.g. wgpu, present);
     /// else on when GPX_NO_ACTIVATE=1.</summary>
@@ -152,10 +154,10 @@ public sealed unsafe partial class MacPlatform : IPlatform
     /// <summary>GPX_NO_ACTIVATE=1: Activate() is a no-op and windows open in background mode unless GPX_BACKGROUND=0 (benchmarks, smoke runs).</summary>
     public bool NoActivate { get; }
     /// <summary>Renderer/backend/driver info (DX5). Also logged at startup with GPX_DEBUG=1.</summary>
-    public PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
+    internal PlatformDiagnostics Diagnostics => MacDiagnostics.Collect(RendererName);
 
     /// <summary>Application name: <see cref="MacPlatformOptions.AppName"/>, else the executable name, else "Gpx".</summary>
-    public string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
+    internal string AppName => Options.AppName ?? (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is { Length: > 0 } n ? n : "Gpx");
 
     /// <inheritdoc/>
     public void Run(Action onFinishLaunching)
@@ -245,10 +247,10 @@ public sealed unsafe partial class MacPlatform : IPlatform
 
     /// <summary>How often this process became the active app (NSApplicationDidBecomeActiveNotification) since the platform was
     /// created. Stays 0 in the no-activation modes (GPX_NO_ACTIVATE / Background) unless something activated the app.</summary>
-    public static int ActivationCount => N.gpx_app_activation_count();
+    internal static int ActivationCount => N.gpx_app_activation_count();
     /// <summary>Activation requests AppKit made on its own (e.g. NSAlert sheets call activateIgnoringOtherApps:) that the no-activation
     /// modes dropped. Explicit <see cref="Activate"/> calls are not gated (and are a no-op under GPX_NO_ACTIVATE).</summary>
-    public static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
+    internal static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
 
     /// <inheritdoc/>
     public void Quit()
@@ -285,12 +287,12 @@ public sealed unsafe partial class MacPlatform : IPlatform
     public void PumpEvents() => PumpEvents(0);
 
     /// <summary>Processes AppKit events for up to <paramref name="seconds"/> without entering Run (tests/tools).</summary>
-    public int PumpEvents(double seconds) => _pumpNative(seconds);
+    internal int PumpEvents(double seconds) => _pumpNative(seconds);
 
     // ------------------------------------------------------------------ menus
     /// <summary>The menus installed when the app never calls SetMenus: App (About, Hide, Hide Others, Show All, Quit ⌘Q),
     /// Edit (Undo/Redo/Cut/Copy/Paste/Select All forwarded to the focused element as ⌘-keystrokes), Window.</summary>
-    public static IReadOnlyList<PlatformMenu> DefaultMenus(string appName) =>
+    internal static IReadOnlyList<PlatformMenu> DefaultMenus(string appName) =>
     [
         new(appName, [
             new("About " + appName, OsAction: "about"),

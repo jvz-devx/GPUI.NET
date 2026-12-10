@@ -16,7 +16,7 @@ public static class Program
 
         Application.New(platform).Run(cx =>
         {
-            MacWindow? native = null;
+            IPlatformWindow? native = null;
             var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
             native = platform.Windows[^1];
 

@@ -7,7 +7,7 @@ using Gpx.Platform.Mac.Testing;
 namespace KitGalleryExample;
 
 /// <summary>
-/// GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events (MacWindow.Simulate*) and checks state
+/// GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events (MacWindowSimulation.Simulate*) and checks state
 /// and presented-frame pixels: variant colors, dialog focus restore (Escape then Space reopens from the restored opener),
 /// dropdown keyboard selection, command palette (cmd-k, typing, Enter), DataGrid keyboard selection and sort-stable selection,
 /// light/dark switch without layout change. Evidence: artifacts/selftest/KitGallery/selftest.json + PNGs.
@@ -17,7 +17,7 @@ static class KitGallerySelfTest
     static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
     static Bounds B(string probe) => Probe.BoundsOf(probe) ?? throw new InvalidOperationException($"probe '{probe}' was not painted");
 
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<GalleryView> handle, MacWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<GalleryView> handle, IPlatformWindow native)
     {
         t.Start(cx, async cx =>
         {
@@ -111,14 +111,14 @@ static class KitGallerySelfTest
                 At("primary-fill", "btn-primary", 5, -1, dark.Primary),
                 At("destructive-fill", "btn-destructive", 5, -1, dark.Destructive));
             // Accessibility (Kit a11y): walk this window's NSAccessibility tree in-process, as an assistive client would
-            // (MacWindow.AccessibilityDump/Perform call the NSAccessibility protocol on our own view: no VoiceOver, no TCC permission).
+            // (MacWindowSimulation.AccessibilityDump/Perform call the NSAccessibility protocol on our own view: no VoiceOver, no TCC permission).
             async Task<string> DumpUntil(Func<string, bool> ready)
             {
                 string d = native.AccessibilityDump();      // the first query counts as a client asking: collection turns on
                 for (int i = 0; i < 60 && !ready(d); i++) { await Frames(1); d = native.AccessibilityDump(); }
                 return d;
             }
-            bool offBefore = !native.AccessibilityRequested && !window.AccessibilityActive;
+            bool offBefore = !native.IsAccessibilityRequested() && !window.AccessibilityActive;
             var dump = await DumpUntil(d => d.Contains("AXTable label=People", StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(t.OutDir, "a11y-dump.txt"), dump);
             string[] expected =
@@ -174,8 +174,6 @@ static class KitGallerySelfTest
                 $"perform(Search commands)={pressed}; open={view.PaletteOpen}; after open: {FirstLine(palDump)}; after down: {FirstLine(palDump2)}");
             native.SimulateKeystrokes("escape");
             await Frames(2);
-            var notes = native.AccessibilityNotifications;
-            t.Fact("a11y.notifications", $"updates={notes.Updates} layout={notes.LayoutChanged} focus={notes.FocusChanged} value={notes.ValueChanged} destroyed={notes.Destroyed}");
 
             t.Fact("diagnostics", window.Diagnostics.ToString());
         }, TimeSpan.FromSeconds(60));

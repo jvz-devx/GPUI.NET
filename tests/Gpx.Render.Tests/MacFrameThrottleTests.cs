@@ -59,7 +59,7 @@ static class MacFrameThrottleTests
         finally { Environment.SetEnvironmentVariable("GPX_FRAME_THROTTLE", prev); }
         var spin = new Spinner();
         app.OpenWindow(options, (w, cx) => cx.New<Spinner>(_ => spin));
-        var mw = P.Windows[^1];
+        var mw = P.NativeWindows[^1];
         try
         {
             for (int i = 0; i < 200 && spin.Stamps.Count < 3; i++) P.PumpEvents(0.01);

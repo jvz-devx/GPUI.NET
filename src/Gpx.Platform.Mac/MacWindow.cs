@@ -10,7 +10,7 @@ namespace Gpx.Platform.Mac;
 /// synchronously. Keys go to OnInput first; only unhandled keys reach the input method (NSTextInputClient) when the
 /// focused element accepts text — the order gpui_macos/src/window.rs uses.
 /// </summary>
-public sealed unsafe partial class MacWindow : IPlatformWindow
+internal sealed unsafe partial class MacWindow : IPlatformWindow
 {
     readonly MacPlatform _platform;
     readonly WindowOptions _options;

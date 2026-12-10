@@ -2,7 +2,7 @@ namespace Gpx.Platform.Mac;
 
 // Secure event input while a secure text input has keyboard focus in the key window (NSSecureTextField convention; see
 // MacSecureEventInput and docs/WINDOW-CHROME.md, "Secure text fields").
-public sealed unsafe partial class MacWindow
+internal sealed unsafe partial class MacWindow
 {
     bool _secureTextFocus;
 

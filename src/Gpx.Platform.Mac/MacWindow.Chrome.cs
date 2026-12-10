@@ -5,7 +5,7 @@ namespace Gpx.Platform.Mac;
 
 // M2 window chrome (lead, 2026-12-06). GPUI PlatformWindow members as gpui_macos window.rs @7c643f45 implements them; see
 // docs/WINDOW-CHROME.md for each member's macOS behavior and what is not done.
-public sealed unsafe partial class MacWindow
+internal sealed unsafe partial class MacWindow
 {
     static string ReadString(Func<nint, int> call)
     {

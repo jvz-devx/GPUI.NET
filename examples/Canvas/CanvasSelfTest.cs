@@ -9,7 +9,7 @@ namespace CanvasExample;
 /// through real AppKit events.</summary>
 static class CanvasSelfTest
 {
-    public static void Run(SelfTestRunner t, App cx, WindowHandle<CanvasView> handle, MacWindow native)
+    public static void Run(SelfTestRunner t, App cx, WindowHandle<CanvasView> handle, IPlatformWindow native)
     {
         t.Start(cx, async cx =>
         {

@@ -7,7 +7,7 @@ namespace Gpx.Platform.Mac;
 /// and no OS permission. <see cref="RenderMetal"/> runs the real Metal pipelines into an offscreen MTLTexture;
 /// <see cref="RenderCoreGraphics"/> replays the same frame on the CPU (fallback/reference).
 /// </summary>
-public sealed unsafe class OffscreenRenderer
+internal sealed unsafe class OffscreenRenderer
 {
     readonly SceneSubmit _submit = new();
     FrameStats _lastStats;

@@ -39,7 +39,7 @@ static class MacSecureSignalTests
             LoginForm? form = null;
             var handle = app.OpenWindow(new WindowOptions { Title = "c3 secure signal", Bounds = new Bounds(290, 290, 320, 180) },
                 (w, cx) => cx.New<LoginForm>(_ => form = new LoginForm(cx)));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             bool onWhileFocused = false, offAfterBlur = true, offOnPlain = true, onAgain = false;
             bool heldAfterClose;
             try

@@ -1,5 +1,5 @@
 // Real-window driver: a real NSWindow in background mode, input synthesized into that window
-// only (MacWindow.Simulate*: NSEvents through [NSWindow sendEvent:], text through NSTextInputClient). It never posts CGEvents,
+// only (MacWindowSimulation.Simulate*: NSEvents through [NSWindow sendEvent:], text through NSTextInputClient). It never posts CGEvents,
 // never activates the app, never captures the screen, never touches the general pasteboard and needs no TCC permission.
 using System.Diagnostics;
 using Gpx.Platform.Mac;
@@ -65,16 +65,18 @@ public sealed class MacRealWindowDriver : UiDriver
                 "activated and never takes keyboard focus from the user). Gpx.Testing does not post global input or capture the screen.");
     }
 
-    /// <summary>Drives an already open window (window is the Gpx window, native its MacWindow, app its app).</summary>
-    public MacRealWindowDriver(MacPlatform platform, App app, Window window, MacWindow native) : this(platform, app, window, native, false) { }
+    /// <summary>Drives an already open window (window is the Gpx window, native its platform window from
+    /// <see cref="MacPlatform.Windows"/>, app its app). Throws <see cref="ArgumentException"/> when native was not opened by a MacPlatform.</summary>
+    public MacRealWindowDriver(MacPlatform platform, App app, Window window, IPlatformWindow native) : this(platform, app, window, native, false) { }
 
-    MacRealWindowDriver(MacPlatform platform, App app, Window window, MacWindow native, bool owns)
+    MacRealWindowDriver(MacPlatform platform, App app, Window window, IPlatformWindow native, bool owns)
     {
         RequireBackground();
         _platform = platform ?? throw new ArgumentNullException(nameof(platform));
         if (!platform.NoActivate) throw new ModeBoundaryException("the MacPlatform was created without GPX_NO_ACTIVATE=1; real-window tests must not activate the app");
         RequirePrivatePasteboard(platform);
-        _app = app; _window = window; _native = native; _ownsWindow = owns;
+        _native = native as MacWindow ?? throw new ArgumentException("The window was not opened by MacPlatform.", nameof(native));
+        _app = app; _window = window; _ownsWindow = owns;
     }
 
     /// <summary>Opens a background window with a new app on platform (default <see cref="SharedPlatform"/>), runs setup (key bindings),
@@ -91,7 +93,7 @@ public sealed class MacRealWindowDriver : UiDriver
         var handle = app.OpenWindow(new WindowOptions { Title = title, Bounds = new Bounds(120, 120, s.Width, s.Height) },
             (w, cx) => cx.New<V>(c => build(w, c)));
         view = handle.RootView;
-        var native = p.Windows[^1];
+        var native = p.NativeWindows[^1];
         var d = new MacRealWindowDriver(p, app, handle.Window, native, true);
         d.Settle();
         return d;
@@ -100,7 +102,7 @@ public sealed class MacRealWindowDriver : UiDriver
     /// <summary>The platform.</summary>
     public MacPlatform Platform => _platform;
     /// <summary>The native window.</summary>
-    public MacWindow NativeWindow => _native;
+    public IPlatformWindow NativeWindow => _native;
     /// <inheritdoc/>
     public override UiTestMode Mode => UiTestMode.RealWindow;
     /// <inheritdoc/>

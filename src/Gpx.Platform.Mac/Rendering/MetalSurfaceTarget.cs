@@ -59,7 +59,7 @@ public sealed unsafe class MetalSurfaceTarget : INativeSurfaceTarget
 
     /// <summary>Test/diagnostic producer: clears <see cref="Texture"/> to a premultiplied colour with a render pass committed on
     /// <see cref="Queue"/> (what a real producer does), optionally waiting for the GPU. False after Dispose. Any thread.</summary>
-    public bool DebugClear(Rgba premultiplied, bool waitUntilCompleted = false)
+    internal bool DebugClear(Rgba premultiplied, bool waitUntilCompleted = false)
     {
         lock (_gate)
             return _target != 0 && N.gpx_surface_native_debug_clear(_target, premultiplied.R, premultiplied.G, premultiplied.B, premultiplied.A,

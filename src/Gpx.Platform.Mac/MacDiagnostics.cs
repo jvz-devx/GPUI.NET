@@ -3,10 +3,10 @@ using Gpx.Platform.Mac.Native;
 namespace Gpx.Platform.Mac;
 
 /// <summary>One display as seen by AppKit.</summary>
-public sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
+internal sealed record DisplayInfo(float Width, float Height, float Scale, float RefreshHz);
 
 /// <summary>Renderer/backend/driver facts for logs, bug reports and <c>./gx doctor</c> (DX5).</summary>
-public sealed record PlatformDiagnostics(
+internal sealed record PlatformDiagnostics(
     string Platform, string Renderer, bool MetalAvailable, string MetalDevice, int GpuFamilyApple, bool GpuFamilyMac2,
     bool UnifiedMemory, ulong RecommendedMaxWorkingSetBytes, string ShaderLibrary, int NativeAbiVersion, string OsVersion,
     IReadOnlyList<DisplayInfo> Displays, string? FallbackReason)
@@ -43,24 +43,13 @@ public sealed record PlatformDiagnostics(
 /// <param name="CommitUptimeNs">CLOCK_UPTIME_RAW right before commit.</param>
 /// <param name="PresentedUptimeNs">CAMetalDrawable presentedTime (same clock), null if not (yet) reported.</param>
 /// <param name="IsCapture">The present was a CaptureFrame re-present.</param>
-public readonly record struct FrameTiming(long FrameIndex, double CpuMs, double? GpuMs, ulong CommitUptimeNs, ulong? PresentedUptimeNs, bool IsCapture);
+internal readonly record struct FrameTiming(long FrameIndex, double CpuMs, double? GpuMs, ulong CommitUptimeNs, ulong? PresentedUptimeNs, bool IsCapture);
 
 /// <summary>Process-wide diagnostics for the macOS platform.</summary>
-public static unsafe class MacDiagnostics
+internal static unsafe class MacDiagnostics
 {
     internal static long s_pendingDispatch;
     internal static long s_windowHandles;
-
-    /// <summary>Number of callback exceptions reported process-wide, not just by the macOS backend.</summary>
-    public static int CallbackExceptionCount => CallbackDiagnostics.CallbackExceptionCount;
-    /// <inheritdoc cref="CallbackDiagnostics.OnCallbackException"/>
-    public static Action<Exception>? OnCallbackException
-    {
-        get => CallbackDiagnostics.OnCallbackException;
-        set => CallbackDiagnostics.OnCallbackException = value;
-    }
-    /// <summary>The most recent callback exception reported process-wide, or null if none has been reported.</summary>
-    public static Exception? LastCallbackException => CallbackDiagnostics.LastCallbackException;
 
     internal static void ReportException(Exception e) => CallbackDiagnostics.Report("gpx-mac", "platform callback", e);
 

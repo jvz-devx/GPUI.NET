@@ -8,7 +8,7 @@ namespace Gpx.Platform.Mac;
 /// Glyph indices are UTF-16 offsets of the start of the grapheme cluster each glyph came from.
 /// Behavior mirrors gpui_macos/src/text_system.rs at the API level; implementation is original.
 /// </summary>
-public sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
+internal sealed unsafe class MacTextSystem : IPlatformTextSystem, IDisposable
 {
     nint _ts;
 

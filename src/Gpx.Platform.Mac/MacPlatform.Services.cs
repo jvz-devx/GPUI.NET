@@ -52,12 +52,12 @@ public sealed unsafe partial class MacPlatform
     internal static Func<MacWindow, bool>? CharacterPaletteHandler { get; set; }
 
     /// <summary>Intercepts <see cref="OpenUrl"/> (tests, sandboxes): return true when handled; the system handler is not called.</summary>
-    public Func<string, bool>? OpenUrlHandler { get; set; }
+    internal Func<string, bool>? OpenUrlHandler { get; set; }
     /// <summary>Intercepts <see cref="RevealPath"/>: return true when handled; Finder is not activated.</summary>
-    public Func<string, bool>? RevealPathHandler { get; set; }
+    internal Func<string, bool>? RevealPathHandler { get; set; }
 
     /// <summary>True when <paramref name="url"/> parses as an absolute URL with a scheme (NSURL).</summary>
-    public static bool IsValidUrl(string url) { fixed (char* u = url) return N.gpx_url_check(u, url.Length) != 0; }
+    internal static bool IsValidUrl(string url) { fixed (char* u = url) return N.gpx_url_check(u, url.Length) != 0; }
 
     /// <inheritdoc/>
     public void OpenUrl(string url)

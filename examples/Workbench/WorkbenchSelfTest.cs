@@ -7,7 +7,7 @@ using Gpx.Platform.Mac.Testing;
 namespace WorkbenchExample;
 
 /// <summary>
-/// GPX_SELFTEST=1: drives the Workbench through real AppKit events (MacWindow.Simulate*: NSEvents via [NSWindow sendEvent:],
+/// GPX_SELFTEST=1: drives the Workbench through real AppKit events (MacWindowSimulation.Simulate*: NSEvents via [NSWindow sendEvent:],
 /// text via NSTextInputClient) and checks app state, focus and presented pixels. Clipboard steps only run with GPX_PASTEBOARD_NAME
 /// (a private pasteboard); steps the renderer cannot support are recorded as BLOCKED, never as passed.
 /// </summary>
@@ -16,7 +16,7 @@ static class WorkbenchSelfTest
     static readonly float[] ColumnWidths = [80, 220, 90, 70, 100, 120, 90];
     const float HeaderHeight = 36, RowHeight = 28;
 
-    public static void Run(SelfTestRunner t, App cx, Entity<WorkbenchState> state, WindowHandle<WorkbenchView> handle, MacWindow native)
+    public static void Run(SelfTestRunner t, App cx, Entity<WorkbenchState> state, WindowHandle<WorkbenchView> handle, IPlatformWindow native)
     {
         t.Start(cx, async cx =>
         {

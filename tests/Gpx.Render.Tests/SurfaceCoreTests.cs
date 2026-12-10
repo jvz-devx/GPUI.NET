@@ -27,7 +27,7 @@ static class SurfaceCoreTests
             SurfaceSource? src = null;
             app.OpenWindow(new WindowOptions { Title = "surface-core", Bounds = new Bounds(340, 200, 120, 80), Renderer = RendererPreference.Metal },
                 (w, cx) => { src = SurfaceSource.Create(cx); return cx.New<View>(_ => new View(src)); });
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             try
             {
                 for (int i = 0; i < 200 && src!.Size.Width == 0; i++) P.PumpEvents(0.01);

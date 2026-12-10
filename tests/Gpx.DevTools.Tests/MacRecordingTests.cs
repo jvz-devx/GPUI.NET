@@ -30,7 +30,7 @@ static class MacRecordingTests
             var h = app.OpenWindow(new WindowOptions { Title = "gpx-devtools-recording", Bounds = new Bounds(360, 240, 240, 160) },
                 (w, cx) => cx.New<TestView>(() => new TestView((w2, c) => Div().Id("root").Size(Length.Full).Bg(Rgba.FromRgb(0xffffff))
                     .Child(Div().Id("btn").W(Length.Px(100)).H(Length.Px(40)).Bg(Rgba.FromRgb(0x3366cc)).OnClick((_, _, _) => clicks++)))));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             var win = h.Window;
             void Pump(Func<bool> until, string what)
             {

@@ -5,7 +5,7 @@ namespace Gpx.Platform.Mac;
 /// Windows use these lanes directly (MacWindow); this adapter exists so renderer parity tests (e.g. Metal vs wgpu) can drive
 /// every renderer the same way. Draw renders into an offscreen target and keeps the pixels; Capture returns them.
 /// </summary>
-public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost
+internal sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INativeSurfaceHost
 {
     readonly OffscreenRenderer _r;
     readonly bool _cg;
@@ -54,7 +54,7 @@ public sealed class NativeOffscreenRenderer : IRenderer, ISurfaceHost, INativeSu
 /// <summary>Factory for the built-in lanes ("metal" or "coregraphics"). Offscreen only: windows on macOS use the lanes
 /// directly, and attaching the built-in renderer to a foreign CAMetalLayer is not supported (Supports returns false).
 /// Not registered automatically; register it explicitly if a test wants Renderers.Find("metal").</summary>
-public sealed class NativeRendererFactory(bool coreGraphics = false) : IRendererFactory
+internal sealed class NativeRendererFactory(bool coreGraphics = false) : IRendererFactory
 {
     /// <inheritdoc/>
     public string Name => coreGraphics ? "coregraphics" : "metal";

@@ -6,7 +6,7 @@ namespace Gpx.Platform.Mac;
 // window.prompt on macOS (PARITY 3.3.4, A2): an NSAlert sheet on this window. Behaviour follows gpui_macos window.rs fn prompt (alert
 // style from the level, buttons in the given order, the Cancel button answers Escape, first button answers Return); the code is
 // original.
-public sealed unsafe partial class MacWindow
+internal sealed unsafe partial class MacWindow
 {
     sealed class PendingAlert(MacWindow window, nint alert, TaskCompletionSource<int> result)
     {

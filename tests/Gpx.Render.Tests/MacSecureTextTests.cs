@@ -116,7 +116,7 @@ static class MacSecureTextTests
             var app = Gpx.Application.New(P).App;
             app.OpenWindow(new WindowOptions { Title = "m3 secure core", Bounds = new Bounds(250, 250, 300, 150) },
                 (w, cx) => cx.New<Login>(_ => new Login()));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             try
             {
                 string d = "";

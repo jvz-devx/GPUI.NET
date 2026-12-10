@@ -9,7 +9,7 @@ namespace Gpx.Platform.Mac;
 /// On the Metal lane it is also an <see cref="INativeSurfaceHost"/> (DX13 phase 2): <see cref="CreateNativeTarget"/> returns a
 /// <see cref="MetalSurfaceTarget"/> a GPU producer renders into.
 /// </summary>
-public sealed unsafe class MetalSurfaceHost : ISurfaceHost, INativeSurfaceHost, IDisposable
+internal sealed unsafe class MetalSurfaceHost : ISurfaceHost, INativeSurfaceHost, IDisposable
 {
     nint _host;
 

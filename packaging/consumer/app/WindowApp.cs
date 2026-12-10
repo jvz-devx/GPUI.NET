@@ -107,7 +107,7 @@ static class WindowApp
     }
 
 #if GPX_MAC
-    static async Task MacChecks(SelfTestResult r, App app, Window window, MacWindow native, ConsumerView view)
+    static async Task MacChecks(SelfTestResult r, App app, Window window, IPlatformWindow native, ConsumerView view)
     {
         var info = native.RendererInfo;
         r.Fact("renderer", info.Renderer);

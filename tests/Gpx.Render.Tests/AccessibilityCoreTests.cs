@@ -46,7 +46,7 @@ static class AccessibilityCoreTests
             var form = new Form();
             app.OpenWindow(new WindowOptions { Title = "a11y-core", Bounds = new Bounds(320, 320, 300, 200) },
                 (w, cx) => form.Self = cx.New<Form>(_ => form));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             try
             {
                 string d = "";
@@ -70,7 +70,7 @@ static class AccessibilityCoreTests
             var view = new Outline();
             app.OpenWindow(new WindowOptions { Title = "a11y-core-kit", Bounds = new Bounds(330, 330, 300, 200) },
                 (w, cx) => view.Self = cx.New<Outline>(_ => view));
-            var mw = P.Windows[^1];
+            var mw = P.NativeWindows[^1];
             try
             {
                 string d = "";

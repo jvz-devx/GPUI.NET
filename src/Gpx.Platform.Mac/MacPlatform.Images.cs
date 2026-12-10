@@ -60,9 +60,9 @@ public sealed unsafe partial class MacPlatform
 }
 
 /// <summary>Image encoding for tests and tools (ImageIO).</summary>
-public enum ImageFileFormat { /** <summary>PNG.</summary> */ Png, /** <summary>JPEG (quality 1.0).</summary> */ Jpeg, /** <summary>GIF (frames).</summary> */ Gif }
+internal enum ImageFileFormat { /** <summary>PNG.</summary> */ Png, /** <summary>JPEG (quality 1.0).</summary> */ Jpeg, /** <summary>GIF (frames).</summary> */ Gif }
 
-public static unsafe partial class ImageFiles
+internal static unsafe partial class ImageFiles
 {
     /// <summary>Writes one or more same-size frames (GIF animates them with <paramref name="delay"/>). False if ImageIO failed.</summary>
     public static bool Write(string path, ImageFileFormat format, IReadOnlyList<RgbaImage> frames, TimeSpan delay = default)

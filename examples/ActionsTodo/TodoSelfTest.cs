@@ -8,7 +8,7 @@ namespace ActionsTodoExample;
 static class TodoSelfTest
 {
     public static void Run(SelfTestRunner t, App cx, Entity<TodoStore> store,
-        WindowHandle<TodoListView> main, MacWindow mainNative, WindowHandle<SummaryView> summary, MacWindow summaryNative)
+        WindowHandle<TodoListView> main, IPlatformWindow mainNative, WindowHandle<SummaryView> summary, IPlatformWindow summaryNative)
     {
         t.Start(cx, async cx =>
         {

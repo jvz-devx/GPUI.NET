@@ -273,7 +273,7 @@ static class MacWindowModesTests
                 var app = Gpx.Application.New(P).App;
                 Window? core = null;
                 app.OpenWindow(new WindowOptions { Title = "m5-core", Bounds = new Bounds(440, 280, 200, 110) }, (w, cx) => { core = w; return cx.New<Probe>(_ => new Probe()); });
-                var mw = P.Windows[^1];
+                var mw = P.NativeWindows[^1];
                 try
                 {
                     Pump();
