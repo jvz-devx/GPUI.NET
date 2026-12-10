@@ -788,3 +788,5 @@ regress/replay-scroll-listeners: mouse-down-out listeners of scrolled cached row
 regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached
 hazard/edge: wrapped flex lines honour align-content without overlap or leaving a container that fits them
 differential/image cache: random preload, drop and budget sequences keep the images a scan of a recency list keeps
+differential/glyph raster cache: random glyph, frame-finish and line-frame sequences return what the platform rasterizes
+differential/hover index: random overlapping boxes, behaviors and mouse moves report and paint the hover a top-down walk gives

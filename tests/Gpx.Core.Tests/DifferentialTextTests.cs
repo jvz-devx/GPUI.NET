@@ -83,7 +83,54 @@ static class DifferentialTextTests
                 }
             }, cases: 200);
         });
+
+        // TextSystem.Raster keeps glyph rasters in a CLOCK cache of RasterCacheLimit slots that ages by line-frame rounds and
+        // reuses a slot by overwriting it. Each call must return the bounds and pixels the platform gives for that glyph.
+        tests.Test("glyph raster cache: random glyph, frame-finish and line-frame sequences return what the platform rasterizes", () =>
+        {
+            var platform = new HeadlessTextSystem();
+            Prop.ForAll(g => new RasterCase(g.Int(1, 6), g.List(1, 120, NextRasterOp)), x =>
+            {
+                var text = new TextSystem(platform) { RasterCacheLimit = x.Limit };
+                var font = text.ResolveFont(new Font(Font.SystemUi));
+                var frames = new[] { new TextSystem.LineFrame(), new TextSystem.LineFrame(), new TextSystem.LineFrame(4) };
+                for (int step = 0; step < x.Ops.Count; step++)
+                {
+                    switch (x.Ops[step])
+                    {
+                        case RasterGlyph r:
+                        {
+                            var glyph = new RenderGlyphParams(font, new GlyphId(r.Glyph), r.Size, 0, 0, r.Scale, false);
+                            var bounds = platform.GlyphRasterBounds(glyph);
+                            var want = $"{bounds} {Pixels(platform.RasterizeGlyph(glyph, bounds))}";
+                            var raster = text.Raster(glyph);
+                            var built = raster.Build();
+                            Assert.Equal(want, $"{raster.Bounds} {Pixels(built?.Pixels)}", $"step {step} ({x.Ops[step]}) with limit {x.Limit}");
+                            break;
+                        }
+                        case Finish f: text.FinishFrame(f.PaintOnly); break;
+                        case UseFrame u: text.SetLineFrame(u.Frame < 0 ? null : frames[u.Frame]); break;
+                    }
+                }
+            }, cases: 300);
+        });
     });
+
+    sealed record RasterCase(int Limit, List<ShapeOp> Ops)
+    {
+        public override string ToString() => $"limit {Limit} ops [{string.Join(", ", Ops)}]";
+    }
+
+    sealed record RasterGlyph(uint Glyph, float Size, float Scale) : ShapeOp;
+
+    static ShapeOp NextRasterOp(Gen g) => g.Int(0, 9) switch
+    {
+        < 7 => new RasterGlyph((uint)g.Int(0x41, 0x48), g.Pick(9f, 12f, 17f, 23f, 31f), g.Pick(1f, 1.5f, 2f)),
+        < 9 => new Finish(g.Bool()),
+        _ => new UseFrame(g.Int(-1, 2)),
+    };
+
+    static string Pixels(byte[]? pixels) => pixels is null ? "none" : $"{pixels.Length}:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels))}";
 
     // ---------------------------------------------------------------- culling
 
