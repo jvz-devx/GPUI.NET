@@ -54,11 +54,30 @@ static class WaylandTextInputTests
         Assert.True(utf8.GetByteCount(sent) <= 4000, "surrounding text is over the 4000-byte limit");
         Assert.Equal(cursor, anchor);
         Assert.False(sent.Contains('ぷ') || sent.Contains('次'), "surrounding text includes the preedit");
-        int split = utf8.GetCharCount(utf8.GetBytes(sent), 0, cursor);
-        Assert.Equal(cursor, utf8.GetByteCount(sent[..split]), "cursor splits a scalar");
-        Assert.True(before.EndsWith(sent[..split], StringComparison.Ordinal) && after.StartsWith(sent[split..], StringComparison.Ordinal),
-            "surrounding text is not the context around the preedit");
+        for (int i = 0; i < sent.Length; i++)
+            Assert.True(char.IsHighSurrogate(sent[i]) ? i + 1 < sent.Length && char.IsLowSurrogate(sent[i + 1])
+                : !char.IsLowSurrogate(sent[i]) || i > 0 && char.IsHighSurrogate(sent[i - 1]), $"lone surrogate at {i} of {sent.Length}");
+        // Each side gets half the budget: the longest whole-scalar suffix of the text before the preedit and prefix of the text after.
+        string left = Fit(before, 2000, fromEnd: true), right = Fit(after, 2000, fromEnd: false);
+        Assert.Equal(left + right, sent, "surrounding text is the longest context around the preedit");
+        Assert.Equal(utf8.GetByteCount(left), cursor, "cursor sits where the preedit was");
     }, cases: 100);
+
+    // The longest run of whole scalars at one end of text whose UTF-8 form fits in budget bytes.
+    static string Fit(string text, int budget, bool fromEnd)
+    {
+        int units = 0, bytes = 0;
+        while (units < text.Length)
+        {
+            int at = fromEnd ? text.Length - units - 1 : units;
+            int width = fromEnd ? (at > 0 && char.IsLowSurrogate(text[at]) ? 2 : 1) : (char.IsHighSurrogate(text[at]) ? 2 : 1);
+            int size = System.Text.Encoding.UTF8.GetByteCount(fromEnd ? text.AsSpan(at - width + 1, width) : text.AsSpan(at, width));
+            if (bytes + size > budget) break;
+            bytes += size;
+            units += width;
+        }
+        return fromEnd ? text[^units..] : text[..units];
+    }
 
     static void StaleDone() => Prop.ForAll(g => (First: Scalars(g, 4), Stale: g.Int(1, 4), Preedit: Scalars(g, 3), Commit: g.Pick("a", "日", "x y")), c =>
     {

@@ -29,29 +29,32 @@ static class DispatcherCloseTests
         using var wake = new FakeWakeFd();
         var dispatcher = new LinuxDispatcher(clock, wake);
         var ran = new List<int>();
-        int submitted = 0, closedAt = -1;
+        // drained: ids submitted before the last Drain that precedes the first Dispose. A Drain runs everything queued before
+        // it (zero-delay timers post at once), and Dispose drops what is still queued, so exactly those ids run, in order.
+        int submitted = 0, closedAt = -1, drained = 0;
         foreach (int op in ops)
         {
             int id = submitted;
             if (op == 0) { dispatcher.DispatchOnMainThread(() => ran.Add(id)); submitted++; }
             else if (op == 1) { dispatcher.DispatchAfter(TimeSpan.Zero, () => ran.Add(id)); submitted++; }
-            else if (op == 2) dispatcher.Drain();
+            else if (op == 2) { dispatcher.Drain(); if (closedAt < 0) drained = submitted; }
             else { dispatcher.Dispose(); if (closedAt < 0) closedAt = submitted; }
         }
         if (closedAt < 0)
         {
-            while (dispatcher.Pending > 0) dispatcher.Drain();
-            Assert.Equal(submitted, ran.Count, "queued work was lost");
-            closedAt = submitted;
+            for (int turns = 0; dispatcher.Pending > 0; turns++)
+            {
+                Assert.True(turns < 3, $"{dispatcher.Pending} items still pending after {turns} drains");
+                dispatcher.Drain();
+            }
+            drained = closedAt = submitted;
             dispatcher.Dispose();
         }
         dispatcher.Drain();
         Assert.Equal(0, wake.IOAfterClose, "eventfd used after close");
         Assert.Equal(1, wake.CloseCount);
         Assert.Equal(0, dispatcher.Pending);
-        Assert.True(ran.All(id => id < closedAt), "work submitted after Dispose ran");
-        Assert.SequenceEqual(ran.Order(), ran, "work ran out of submission order");
-        Assert.Equal(ran.Count, ran.Distinct().Count(), "work ran twice");
+        Assert.SequenceEqual(Enumerable.Range(0, drained), ran, $"exactly the work drained before Dispose (closed after {closedAt} submissions) ran, once, in order");
     });
 
     [SupportedOSPlatform("linux")]
