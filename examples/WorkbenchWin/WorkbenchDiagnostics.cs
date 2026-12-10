@@ -1,12 +1,8 @@
-// Workbench on Windows. Records what a Windows run of the Workbench actually got, as JSON + a log next to the exe.
-//   JSON : <exe dir>\workbench-diag.json  (override: --diag <path> or GPX_DIAG_OUT; off for normal runs: GPX_DIAG=0)
-//   log  : same name with .log (timestamped [diag] lines; run.cmd additionally captures stdout/stderr in workbench-run.log)
-//   Nothing is written outside the JSON's directory (no %TEMP% fallback).
-//   --self-test / GPX_SELFTEST=1 (as the Mac app; also --diag-smoke / GPX_DIAG_SMOKE=1): unattended automation (WorkbenchAutomation.cs), then exit. Hard bound: a watchdog thread
-//   writes the partial JSON and calls Environment.Exit(4) after --diag-timeout <s> / GPX_DIAG_TIMEOUT_S (default 110, max 120).
-// Exit codes (smoke): 0 every non-informational check passed; 1 a check failed or the soft timeout hit; 3 fatal error; 4 hard watchdog.
-// Hand-written with Utf8JsonWriter (no reflection serialization: Native AOT safe). State is guarded by one lock because the
-// watchdog thread may serialize while the UI thread is stuck.
+// Records what a Windows Workbench run got: <exe dir>\workbench-diag.json (--diag <path> / GPX_DIAG_OUT; GPX_DIAG=0 turns normal
+// runs off) plus a .log of [diag] lines next to it; nothing is written outside that directory. --self-test / GPX_SELFTEST=1 (or
+// --diag-smoke / GPX_DIAG_SMOKE=1) runs WorkbenchAutomation, then exits; a watchdog writes the partial JSON and calls
+// Environment.Exit(4) after --diag-timeout / GPX_DIAG_TIMEOUT_S (default 110, 20..120). Exit: 0 pass, 1 check failed or soft
+// timeout, 3 fatal, 4 watchdog. Utf8JsonWriter only (Native AOT); one lock, since the watchdog may serialize while the UI is stuck.
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -34,7 +30,6 @@ sealed class WorkbenchDiagnostics
     readonly List<ResizeEvent> _resizes = [];
     readonly List<(string Key, string RawJson)> _facts = [];
     readonly List<(string Where, string Text, double AtMs)> _exceptions = [];
-    readonly List<string> _notes = [];
     int _resizeCount;
     double? _firstFrameMs;
     long _drawsAtFirstFrame;
@@ -51,7 +46,6 @@ sealed class WorkbenchDiagnostics
     public bool Smoke { get; }
     public TimeSpan HardTimeout { get; } = TimeSpan.FromSeconds(110);
     public int ExitCode { get; private set; }
-    public string? FilePath => _path;
     public string? Directory => _path is null ? null : Path.GetDirectoryName(_path);
     public double Ms => _clock.Elapsed.TotalMilliseconds;
 
@@ -162,8 +156,6 @@ sealed class WorkbenchDiagnostics
         WriteSoon();
     }
 
-    public void Note(string note) { lock (_gate) _notes.Add(note); Log("note: " + note); }
-
     public void Fatal(string where, Exception? e)
     {
         lock (_gate) { _fatal = where + ": " + (e?.ToString() ?? "(no exception object)"); if (ExitCode == 0) ExitCode = 3; }
@@ -180,10 +172,7 @@ sealed class WorkbenchDiagnostics
             _phase = "finished: " + reason;
         }
         if (_window is not null) Snapshot("final");
-        lock (_gate)
-        {
-            if (Smoke && ExitCode == 0 && (_checks.Count == 0 || _checks.Exists(c => !c.Ok && !c.Informational))) ExitCode = 1;
-        }
+        lock (_gate) if (Smoke && ExitCode == 0 && (_checks.Count == 0 || _checks.Exists(c => !c.Ok && !c.Informational))) ExitCode = 1;
         Log($"finished: {reason}; exit code {ExitCode}; checks {_checks.Count(c => c.Ok)} pass / {_checks.Count(c => !c.Ok && !c.Informational)} fail / {_checks.Count(c => !c.Ok && c.Informational)} info");
         Write();
     }
@@ -200,11 +189,7 @@ sealed class WorkbenchDiagnostics
         string json;
         try { json = WindowJson(_window); }
         catch (Exception e) { Exception("snapshot " + label, e); return; }
-        lock (_gate)
-        {
-            _snapshots.Add((label, Ms, json));
-            if (_snapshots.Count > 40) _snapshots.RemoveAt(2);
-        }
+        lock (_gate) { _snapshots.Add((label, Ms, json)); if (_snapshots.Count > 40) _snapshots.RemoveAt(2); }
         Write();
     }
 
@@ -221,18 +206,14 @@ sealed class WorkbenchDiagnostics
             j.WriteString("device_type", ri.DeviceType); j.WriteBoolean("is_software", ri.IsSoftware); j.WriteString("driver", ri.Driver);
             j.WriteEndObject();
             j.WriteString("renderer_fallback_reason", WindowsWindowSimulation.GetRendererFallbackReason(n));
-            j.WriteBoolean("backend_is_dx12", ri.Backend == "Dx12");
-            j.WriteBoolean("software_or_warp", SoftwareOrWarp(ri));
-            j.WriteNumber("dpi", NativeFacts.Dpi(n));
-            j.WriteNumber("scale_factor", n.ScaleFactor);
+            j.WriteBoolean("backend_is_dx12", ri.Backend == "Dx12"); j.WriteBoolean("software_or_warp", SoftwareOrWarp(ri));
+            j.WriteNumber("dpi", NativeFacts.Dpi(n)); j.WriteNumber("scale_factor", n.ScaleFactor);
             var d = NativeFacts.DevicePixelSize(n); var c = NativeFacts.ClientLogicalSize(n);
             j.WriteStartObject("client_device_px"); j.WriteNumber("w", d.Width); j.WriteNumber("h", d.Height); j.WriteEndObject();
             j.WriteStartObject("client_logical"); j.WriteNumber("w", c.Width); j.WriteNumber("h", c.Height); j.WriteEndObject();
             j.WriteStartObject("gpx_viewport_logical"); j.WriteNumber("w", n.ViewportSize.Width); j.WriteNumber("h", n.ViewportSize.Height); j.WriteEndObject();
-            j.WriteNumber("gpx_scale_factor", n.ScaleFactor);
-            j.WriteBoolean("is_maximized", n.IsMaximized);
-            j.WriteBoolean("is_minimized", n.IsMinimized);
-            j.WriteBoolean("is_active", n.IsActive);
+            j.WriteNumber("gpx_scale_factor", n.ScaleFactor); j.WriteBoolean("is_maximized", n.IsMaximized);
+            j.WriteBoolean("is_minimized", n.IsMinimized); j.WriteBoolean("is_active", n.IsActive);
             j.WriteNumber("draw_count", NativeFacts.DrawCount(n));
             j.WriteEndObject();
         }
@@ -255,11 +236,8 @@ sealed class WorkbenchDiagnostics
         {
             try
             {
-                var bytes = Build();
-                var tmp = _path + ".tmp";
-                File.WriteAllBytes(tmp, bytes);
-                File.Move(tmp, _path, overwrite: true);
-                _lastWriteMs = Ms;
+                var bytes = Build(); var tmp = _path + ".tmp";
+                File.WriteAllBytes(tmp, bytes); File.Move(tmp, _path, overwrite: true); _lastWriteMs = Ms;
             }
             catch (Exception e) { Console.Error.WriteLine("[diag] write failed: " + e.Message); }
         }
@@ -279,20 +257,13 @@ sealed class WorkbenchDiagnostics
         {
             j.WriteStartObject();
             j.WriteString("tool", "Workbench diagnostics (lane2 WorkbenchWin launcher, NOT in M1)");
-            j.WriteNumber("schema", 2);
-            j.WriteString("phase", _phase);
-            j.WriteBoolean("smoke", Smoke);
-            j.WriteNumber("hard_timeout_s", HardTimeout.TotalSeconds);
-            j.WriteString("utc_start", _startUtc.ToString("O"));
-            j.WriteString("utc_written", DateTime.UtcNow.ToString("O"));
-            j.WriteNumber("elapsed_ms", Math.Round(Ms, 1));
-            j.WriteString("command", Environment.CommandLine);
-            j.WriteNumber("pid", Environment.ProcessId);
-            j.WriteString("log_file", _logPath);
+            j.WriteNumber("schema", 2); j.WriteString("phase", _phase); j.WriteBoolean("smoke", Smoke);
+            j.WriteNumber("hard_timeout_s", HardTimeout.TotalSeconds); j.WriteString("utc_start", _startUtc.ToString("O"));
+            j.WriteString("utc_written", DateTime.UtcNow.ToString("O")); j.WriteNumber("elapsed_ms", Math.Round(Ms, 1));
+            j.WriteString("command", Environment.CommandLine); j.WriteNumber("pid", Environment.ProcessId); j.WriteString("log_file", _logPath);
             j.WriteString("mode", RuntimeFeature.IsDynamicCodeSupported ? "jit" : "aot");
             j.WriteBoolean("is_dynamic_code_supported", RuntimeFeature.IsDynamicCodeSupported);
-            j.WritePropertyName("environment");
-            j.WriteRawValue(WindowsEnvironment.Json());   // includes execution_mode
+            j.WritePropertyName("environment"); j.WriteRawValue(WindowsEnvironment.Json());   // includes execution_mode
             j.WriteStartObject("os_build");
             j.WriteString("os_version", Environment.OSVersion.Version.ToString());
             if (OperatingSystem.IsWindows())
@@ -307,8 +278,7 @@ sealed class WorkbenchDiagnostics
             }
             j.WriteEndObject();
             j.WriteStartObject("build");
-            j.WriteString("host", Meta("GpxBuildHost"));
-            j.WriteString("launcher", Meta("GpxLauncher"));
+            j.WriteString("host", Meta("GpxBuildHost")); j.WriteString("launcher", Meta("GpxLauncher"));
             j.WriteString("note", OperatingSystem.IsWindows() && !Meta("GpxBuildHost").Contains("Windows", StringComparison.OrdinalIgnoreCase)
                 ? "cross-compiled on another OS, executed on this machine" : "built and executed on this OS");
             j.WriteEndObject();
@@ -326,9 +296,7 @@ sealed class WorkbenchDiagnostics
                 try
                 {
                     var a = _app.Diagnostics;
-                    j.WriteStartObject("app");
-                    j.WriteNumber("live_entities", a.LiveEntities); j.WriteNumber("open_windows", a.OpenWindows);
-                    j.WriteEndObject();
+                    j.WriteStartObject("app"); j.WriteNumber("live_entities", a.LiveEntities); j.WriteNumber("open_windows", a.OpenWindows); j.WriteEndObject();
                 }
                 catch (Exception e) { j.WriteString("app_error", e.Message); }
             }
@@ -348,42 +316,34 @@ sealed class WorkbenchDiagnostics
             j.WriteStartArray("resize_events");
             foreach (var r in _resizes)
             {
-                j.WriteStartObject();
-                j.WriteNumber("at_ms", Math.Round(r.AtMs, 1)); j.WriteNumber("logical_w", r.LogicalW); j.WriteNumber("logical_h", r.LogicalH);
-                j.WriteNumber("scale", r.Scale); j.WriteNumber("device_w", r.DeviceW); j.WriteNumber("device_h", r.DeviceH); j.WriteNumber("dpi", r.Dpi);
-                j.WriteEndObject();
+                j.WriteStartObject(); j.WriteNumber("at_ms", Math.Round(r.AtMs, 1)); j.WriteNumber("logical_w", r.LogicalW);
+                j.WriteNumber("logical_h", r.LogicalH); j.WriteNumber("scale", r.Scale); j.WriteNumber("device_w", r.DeviceW);
+                j.WriteNumber("device_h", r.DeviceH); j.WriteNumber("dpi", r.Dpi); j.WriteEndObject();
             }
             j.WriteEndArray();
             j.WriteStartArray("snapshots");
             foreach (var s in _snapshots)
             {
-                j.WriteStartObject();
-                j.WriteString("label", s.Label); j.WriteNumber("at_ms", Math.Round(s.AtMs, 1));
-                j.WritePropertyName("window"); j.WriteRawValue(s.WindowJson);
-                j.WriteEndObject();
+                j.WriteStartObject(); j.WriteString("label", s.Label); j.WriteNumber("at_ms", Math.Round(s.AtMs, 1));
+                j.WritePropertyName("window"); j.WriteRawValue(s.WindowJson); j.WriteEndObject();
             }
             j.WriteEndArray();
-            j.WriteStartObject("summary");
-            j.WriteNumber("pass", _checks.Count(c => c.Ok));
-            j.WriteNumber("fail", _checks.Count(c => !c.Ok && !c.Informational));
-            j.WriteNumber("info", _checks.Count(c => !c.Ok && c.Informational));
+            j.WriteStartObject("summary"); j.WriteNumber("pass", _checks.Count(c => c.Ok));
+            j.WriteNumber("fail", _checks.Count(c => !c.Ok && !c.Informational)); j.WriteNumber("info", _checks.Count(c => !c.Ok && c.Informational));
             j.WriteEndObject();
             j.WriteStartArray("checks");
             foreach (var c in _checks)
             {
-                j.WriteStartObject();
-                j.WriteString("category", c.Category); j.WriteString("name", c.Name);
+                j.WriteStartObject(); j.WriteString("category", c.Category); j.WriteString("name", c.Name);
                 j.WriteString("status", c.Ok ? "pass" : c.Informational ? "info" : "fail");
-                j.WriteString("detail", c.Detail); j.WriteNumber("at_ms", Math.Round(c.AtMs, 1));
-                j.WriteEndObject();
+                j.WriteString("detail", c.Detail); j.WriteNumber("at_ms", Math.Round(c.AtMs, 1)); j.WriteEndObject();
             }
             j.WriteEndArray();
             j.WriteStartArray("exceptions");
             foreach (var (where, text, at) in _exceptions) { j.WriteStartObject(); j.WriteString("where", where); j.WriteNumber("at_ms", Math.Round(at, 1)); j.WriteString("exception", text); j.WriteEndObject(); }
             j.WriteEndArray();
-            j.WriteStartArray("notes"); foreach (var n in _notes) j.WriteStringValue(n); j.WriteEndArray();
-            j.WriteString("fatal", _fatal);
-            j.WriteNumber("exit_code", ExitCode);
+            j.WriteStartArray("notes"); j.WriteEndArray(); // schema key kept; nothing records notes
+            j.WriteString("fatal", _fatal); j.WriteNumber("exit_code", ExitCode);
             j.WriteEndObject();
         }
         return ms.ToArray();

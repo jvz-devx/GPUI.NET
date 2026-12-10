@@ -1,9 +1,6 @@
-// UI Automation TextPattern for TextInput nodes (Narrator: caret, selection, character/word/line reading). The accessibility tree
-// carries a text field's value but no selection, so WindowsAccessibility snapshots the focused field's text and selection from the
-// window's IPlatformInputHandler on the UI thread after every frame (RefreshText); providers read that snapshot from any thread.
-// Ranges are hand-built COM objects ([vtable][GCHandle][refcount], AOT-safe) over UTF-16 offsets. Units: Character = grapheme
-// cluster, Word = run of letters/digits (or one punctuation mark) plus trailing spaces, Line/Paragraph = '\n'-separated, Format/
-// Page/Document = the whole text. Own implementation of the documented ITextProvider/ITextRangeProvider contracts.
+// UIA TextPattern ranges for TextInput nodes over the text snapshot WindowsAccessibility takes each frame (RefreshText).
+// Hand-built COM objects [vtable][GCHandle][refcount] over UTF-16 offsets. Units: Character = grapheme cluster, Word = run of
+// letters/digits (or one punctuation mark) plus trailing spaces, Line/Paragraph = '\n'-separated, Format/Page/Document = all.
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -12,25 +9,17 @@ using static Gpx.Platform.Windows.Interop.UiaIds;
 
 namespace Gpx.Platform.Windows.Accessibility;
 
-/// <summary>A UIA text range over one TextInput element: [Start, End) in UTF-16 code units of its current text.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class UiaTextRange
 {
     public readonly UiaElement Element;
-    public int Start, End;
+    public int Start, End; // [Start, End) in UTF-16 code units of the element's current text
 
     public UiaTextRange(UiaElement element, int start, int end) { Element = element; Start = start; End = end; }
-
     string Text => Element.TextContent();
 
-    void Clamp()
-    {
-        int len = Text.Length;
-        Start = Math.Clamp(Start, 0, len);
-        End = Math.Clamp(End, Start, len);
-    }
+    void Clamp() { int len = Text.Length; Start = Math.Clamp(Start, 0, len); End = Math.Clamp(End, Start, len); }
 
-    // ---- unit boundaries ------------------------------------------------------------------------------------------------------
     internal static List<int> Boundaries(string text, int unit)
     {
         var b = new List<int> { 0 };
@@ -47,8 +36,7 @@ internal sealed unsafe class UiaTextRange
                     if (char.IsWhiteSpace(p) || IsWordChar(c) != IsWordChar(p) || !IsWordChar(c)) b.Add(i);
                 }
                 break;
-            case TextUnit_Line:
-            case TextUnit_Paragraph:
+            case TextUnit_Line or TextUnit_Paragraph:
                 for (int i = 0; i < text.Length; i++) if (text[i] == '\n' && i + 1 < text.Length) b.Add(i + 1);
                 break;
         }
@@ -62,21 +50,14 @@ internal sealed unsafe class UiaTextRange
     static int Next(List<int> b, int pos) { foreach (int x in b) if (x > pos) return x; return -1; }
     static int Prev(List<int> b, int pos) { int r = -1; foreach (int x in b) if (x < pos) r = x; else break; return r; }
 
-    /// <summary>Moves pos over up to |count| boundaries (not past maxPos); returns how many it moved.</summary>
+    // Moves pos over up to |count| boundaries (not past maxPos); returns how many it moved.
     static int Step(List<int> b, ref int pos, int count, int maxPos)
     {
         int moved = 0;
-        while (moved < Math.Abs(count))
-        {
-            int n = count > 0 ? Next(b, pos) : Prev(b, pos);
-            if (n < 0 || n > maxPos) break;
-            pos = n;
-            moved++;
-        }
+        for (int n; moved < Math.Abs(count) && (n = count > 0 ? Next(b, pos) : Prev(b, pos)) >= 0 && n <= maxPos; moved++) pos = n;
         return count > 0 ? moved : -moved;
     }
 
-    // ---- ITextRangeProvider logic ---------------------------------------------------------------------------------------------
     public void ExpandToEnclosingUnit(int unit)
     {
         lock (this)
@@ -101,8 +82,7 @@ internal sealed unsafe class UiaTextRange
             var b = Boundaries(text, unit is TextUnit_Format or TextUnit_Page ? TextUnit_Document : unit);
             if (Start == End)
             {
-                int pos = Start;
-                int moved = Step(b, ref pos, count, text.Length);
+                int pos = Start, moved = Step(b, ref pos, count, text.Length);
                 Start = End = pos;
                 return moved;
             }
@@ -161,14 +141,11 @@ internal sealed unsafe class UiaTextRange
         }
     }
 
-    // ---- COM object ---------------------------------------------------------------------------------------------------------
-    // Same boundary rule as UiaCom: pointer checks and out-parameter writes happen inside the guard, nothing managed escapes.
+    // ---- COM object (same boundary rule as UiaCom) ---------------------------------------------------------------------------
     const int HandleSlot = 1, RefSlot = 2, Slots = 3, VtableSlots = 21;
     internal const int InterfaceIndex = 15;
     static readonly List<UiaEntryPoint> s_entries = [];
     static readonly void** s_vtbl = BuildVtable();
-
-    /// <summary>Every slot of the ITextRangeProvider vtable with the method behind it.</summary>
     internal static IReadOnlyList<UiaEntryPoint> EntryPoints => s_entries;
     internal static void** Vtable => s_vtbl;
     internal static int VtableSize => VtableSlots;
@@ -192,19 +169,7 @@ internal sealed unsafe class UiaTextRange
     }
 
     /// <summary>A SAFEARRAY (VT_UNKNOWN) of new range objects; the array owns them.</summary>
-    public static nint Array(IReadOnlyList<UiaTextRange> ranges)
-    {
-        nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_UNKNOWN, 0, (uint)ranges.Count);
-        if (sa == 0) return 0;
-        for (int i = 0; i < ranges.Count; i++)
-        {
-            void* p = Create(ranges[i]);
-            int index = i;
-            OleAut32.SafeArrayPutElement(sa, &index, p); // the array AddRefs
-            Com.Release(p);
-        }
-        return sa;
-    }
+    public static nint Array(IReadOnlyList<UiaTextRange> ranges) => UiaElement.UnknownArray(ranges.Count, i => (nint)Create(ranges[i]));
 
     static void Set(void** vtbl, int slot, void* fn, string method)
     {
@@ -239,7 +204,6 @@ internal sealed unsafe class UiaTextRange
         return v;
     }
 
-    /// <summary>A method without out-parameter: range's element gone → UIA_E_ELEMENTNOTAVAILABLE; exception → recorded HRESULT.</summary>
     static int Call(void* self, string entry, Func<UiaTextRange, int> body)
     {
         UiaTextRange? r = null;
@@ -253,8 +217,7 @@ internal sealed unsafe class UiaTextRange
         catch (Exception ex) { return UiaBoundary.Fault(entry, ex, r is { Element.Alive: false }); }
     }
 
-    /// <summary>A method with one out-parameter (see UiaCom.Out): null → E_INVALIDARG; reset to empty on failure. Never writes
-    /// from a catch handler; after a fault the out value is reset only when the first write through it succeeded.</summary>
+    // One out-parameter, as UiaCom.Out: reset to empty on failure, never written from a catch handler.
     static int Out<T>(void* self, T* ret, T empty, string entry, Func<UiaTextRange, int> body) where T : unmanaged
     {
         UiaTextRange? r = null;
@@ -273,7 +236,7 @@ internal sealed unsafe class UiaTextRange
             return hr;
         }
         catch (Exception ex) { hr = UiaBoundary.Fault(entry, ex, r is { Element.Alive: false }); }
-        if (retWritable) try { *ret = empty; } catch (Exception) { } // only a pointer that was written once (UiaCom boundary rule)
+        if (retWritable) try { *ret = empty; } catch (Exception) { }
         return hr;
     }
 
@@ -295,7 +258,7 @@ internal sealed unsafe class UiaTextRange
             return UiaCom.S_OK;
         }
         catch (Exception ex) { hr = UiaBoundary.Fault("ITextRangeProvider." + nameof(QueryInterface), ex, elementGone: false); }
-        if (ppvWritable) try { *ppv = null; } catch (Exception) { } // only a pointer that was written once (UiaCom boundary rule)
+        if (ppvWritable) try { *ppv = null; } catch (Exception) { }
         return hr;
     }
 
@@ -309,27 +272,13 @@ internal sealed unsafe class UiaTextRange
     [UnmanagedCallersOnly]
     static uint Release(void* self)
     {
-        try
-        {
-            if (self == null) return 0;
-            var o = (nint*)self;
-            long n = Interlocked.Decrement(ref *(long*)(o + RefSlot));
-            if (n == 0)
-            {
-                var h = o[HandleSlot];
-                o[HandleSlot] = 0;
-                if (h != 0) GCHandle.FromIntPtr(h).Free();
-                NativeMemory.Free(o);
-            }
-            return (uint)Math.Max(n, 0);
-        }
+        try { return self == null ? 0 : UiaCom.ReleaseObject((nint*)self, RefSlot, HandleSlot); }
         catch (Exception ex) { UiaBoundary.Fault("ITextRangeProvider." + nameof(Release), ex, elementGone: false); return 0; }
     }
 
     [UnmanagedCallersOnly]
     static int CloneMethod(void* self, void** ret) =>
         Out(self, (nint*)ret, 0, nameof(CloneMethod), r => { lock (r) *ret = Create(new UiaTextRange(r.Element, r.Start, r.End)); return UiaCom.S_OK; });
-
     [UnmanagedCallersOnly]
     static int CompareMethod(void* self, void* other, int* ret) => Out(self, ret, 0, nameof(CompareMethod), r =>
     {
@@ -350,10 +299,9 @@ internal sealed unsafe class UiaTextRange
 
     [UnmanagedCallersOnly] static int ExpandMethod(void* self, int unit) => Call(self, nameof(ExpandMethod), r => { r.ExpandToEnclosingUnit(unit); return UiaCom.S_OK; });
 
-    // No text attributes vary inside a Gpx text field, so FindAttribute never finds a sub-range (null result, S_OK).
+    // No text attribute varies inside a Gpx text field: FindAttribute never finds a sub-range (null result, S_OK).
     [UnmanagedCallersOnly]
     static int FindAttributeMethod(void* self, int attribute, VARIANT value, int backward, void** ret) => Out(self, (nint*)ret, 0, nameof(FindAttributeMethod), _ => UiaCom.S_OK);
-
     [UnmanagedCallersOnly]
     static int FindTextMethod(void* self, nint text, int backward, int ignoreCase, void** ret) => Out(self, (nint*)ret, 0, nameof(FindTextMethod), r =>
     {
@@ -380,7 +328,7 @@ internal sealed unsafe class UiaTextRange
         lock (r) { r.Clamp(); s = r.Start; e = r.End; }
         var rects = r.Element.TextBounds(s, e);
         nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_R8, 0, (uint)(rects.Count * 4));
-        if (sa == 0) return unchecked((int)0x8007000E);
+        if (sa == 0) return UiaBoundary.E_OUTOFMEMORY;
         int k = 0;
         foreach (var rc in rects) { Put(sa, k++, rc.left); Put(sa, k++, rc.top); Put(sa, k++, rc.width); Put(sa, k++, rc.height); }
         *ret = sa;
@@ -388,20 +336,14 @@ internal sealed unsafe class UiaTextRange
     });
 
     static void Put(nint sa, int index, double value) => OleAut32.SafeArrayPutElement(sa, &index, &value);
-
     [UnmanagedCallersOnly]
     static int GetEnclosingElementMethod(void* self, void** ret) => Out(self, (nint*)ret, 0, nameof(GetEnclosingElementMethod), r => { *ret = r.Element.Ref(UiaCom.Simple); return UiaCom.S_OK; });
-
     [UnmanagedCallersOnly]
     static int GetTextMethod(void* self, int maxLength, nint* ret) => Out(self, ret, 0, nameof(GetTextMethod), r => { *ret = OleAut32.Bstr(r.GetText(maxLength)); return UiaCom.S_OK; });
-
-    [UnmanagedCallersOnly]
-    static int MoveMethod(void* self, int unit, int count, int* ret) => Out(self, ret, 0, nameof(MoveMethod), r => { *ret = r.Move(unit, count); return UiaCom.S_OK; });
-
+    [UnmanagedCallersOnly] static int MoveMethod(void* self, int unit, int count, int* ret) => Out(self, ret, 0, nameof(MoveMethod), r => { *ret = r.Move(unit, count); return UiaCom.S_OK; });
     [UnmanagedCallersOnly]
     static int MoveEndpointByUnitMethod(void* self, int endpoint, int unit, int count, int* ret) =>
         Out(self, ret, 0, nameof(MoveEndpointByUnitMethod), r => { *ret = r.MoveEndpointByUnit(endpoint, unit, count); return UiaCom.S_OK; });
-
     [UnmanagedCallersOnly]
     static int MoveEndpointByRangeMethod(void* self, int endpoint, void* target, int targetEndpoint) => Call(self, nameof(MoveEndpointByRangeMethod), r =>
     {
@@ -412,13 +354,11 @@ internal sealed unsafe class UiaTextRange
         return UiaCom.S_OK;
     });
 
-    // Gpx's input handler contract has no "set selection" call, so selecting from an assistive technology is not supported.
+    // The input handler contract has no "set selection" call, so selecting from an assistive technology is not supported.
     [UnmanagedCallersOnly] static int SelectMethod(void* self) => Call(self, nameof(SelectMethod), _ => UIA_E_NOTSUPPORTED);
     [UnmanagedCallersOnly] static int AddToSelectionMethod(void* self) => Call(self, nameof(AddToSelectionMethod), _ => UIA_E_NOTSUPPORTED);
     [UnmanagedCallersOnly] static int RemoveFromSelectionMethod(void* self) => Call(self, nameof(RemoveFromSelectionMethod), _ => UIA_E_NOTSUPPORTED);
-
     [UnmanagedCallersOnly] static int ScrollIntoViewMethod(void* self, int alignToTop) => Call(self, nameof(ScrollIntoViewMethod), _ => UiaCom.S_OK);
-
     [UnmanagedCallersOnly]
     static int GetChildrenMethod(void* self, nint* ret) =>
         Out(self, ret, 0, nameof(GetChildrenMethod), _ => { *ret = OleAut32.SafeArrayCreateVector(VARIANT.VT_UNKNOWN, 0, 0); return UiaCom.S_OK; });

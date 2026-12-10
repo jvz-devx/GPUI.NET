@@ -1,15 +1,8 @@
-// Workbench on Windows. Unattended self-test of one Windows run (--self-test / GPX_SELFTEST=1,
-// or --diag-smoke / GPX_DIAG_SMOKE=1).
-// Steps (each recorded as checks in workbench-diag.json; a failing or throwing step does not stop the next one):
-//   1 renderer   : backend Dx12 or labelled fallback, adapter, device type, software/WARP (informational), frames drawn, frame capture
-//   2 window     : client size before/after a programmatic Resize(1000x700), after maximize (Zoom) and after restore
-//   3 synthetic  : keyboard shortcuts, Tab focus traversal and TextInput editing driven by SendMessage(WM_KEYDOWN/WM_CHAR/WM_KEYUP)
-//                  into the HWND (WindowsWindowSimulation.SimulateVirtualKey/SimulateText): SYNTHETIC, not real keyboard/IME input
-//   4 surface    : the "Live surface" tab (DX13 app surface) status. Lane B1: on small work areas (a Windows test VM 640x480: client ~512x302) the
-//                  sidebar plus the 230 px controls column leave the surface no width, so it never lays out ("Pending"). The step
-//                  hides the sidebar (ctrl-b) and, if the surface is still not laid out, maximizes the window; both are undone after.
-//   5 uia        : in-process UIA client summary (UiaSummary.cs), labelled in-process
-// Soft deadline: HardTimeout - 15 s on the UI thread (finish + quit, exit 1). Hard deadline: WorkbenchDiagnostics' watchdog (exit 4).
+// Unattended Windows self-test (--self-test / GPX_SELFTEST=1, or --diag-smoke / GPX_DIAG_SMOKE=1). Each step records checks in
+// workbench-diag.json and a failing step does not stop the next: renderer (Dx12 or labelled fallback, frames, capture); window
+// (Resize, maximize, restore); synthetic keys/text via SendMessage into the HWND (not real keyboard/IME input); the Live surface tab
+// (on small work areas, e.g. a 640x480 VM, the sidebar leaves it no width, so the step hides the sidebar and maximizes if needed,
+// then undoes both); and an in-process UIA client summary. Soft deadline HardTimeout - 15 s (exit 1); the watchdog is the hard one.
 using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Components;
@@ -62,13 +55,12 @@ static class WorkbenchAutomation
 
     static async Task Run(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state)
     {
-        var w = handle.Window;
-        var native = w;   // public Gpx.Window; Win32 specifics come from WindowsWindowSimulation
+        var w = handle.Window;   // public Gpx.Window; Win32 specifics come from WindowsWindowSimulation
         WorkbenchView V() => handle.Read(cx);
         WorkbenchState S() => state.Read(cx);
         Task Settle(int n = 2) => Frames(w, n);
-        string Sz() { var c = NativeFacts.ClientLogicalSize(native); var p = NativeFacts.DevicePixelSize(native); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {NativeFacts.Dpi(native)}, maximized {native.IsMaximized}"; }
-        void Key(int vk, char? ch, Modifiers mods) => native.SimulateVirtualKey(vk, ch, mods);
+        string Sz() { var c = NativeFacts.ClientLogicalSize(w); var p = NativeFacts.DevicePixelSize(w); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {w.ScaleFactor}, dpi {NativeFacts.Dpi(w)}, maximized {w.IsMaximized}"; }
+        void Key(int vk, char? ch, Modifiers mods) => w.SimulateVirtualKey(vk, ch, mods);
         void Ctrl(int vk, char? ch) => Key(vk, ch, new Modifiers(Control: true));
         void Plain(int vk, char? ch) => Key(vk, ch, Modifiers.None);
         bool Focused(Entity<TextInput> input) => input.Read(cx).FocusHandle.IsFocused(w);
@@ -78,17 +70,17 @@ static class WorkbenchAutomation
 
         await Step(d, "renderer", async () =>
         {
-            for (int i = 0; i < 20 && NativeFacts.DrawCount(native) == 0; i++) await Settle(1);
-            var ri = native.RendererInfo;
+            for (int i = 0; i < 20 && NativeFacts.DrawCount(w) == 0; i++) await Settle(1);
+            var ri = w.RendererInfo;
             d.Add("renderer", "backend-dx12", ri.Backend == "Dx12", WorkbenchDiagnostics.Describe(ri));
-            d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(native) is null, WindowsWindowSimulation.GetRendererFallbackReason(native) ?? "wgpu renderer in use");
+            d.Add("renderer", "no-fallback", WindowsWindowSimulation.GetRendererFallbackReason(w) is null, WindowsWindowSimulation.GetRendererFallbackReason(w) ?? "wgpu renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
-            long draws = NativeFacts.DrawCount(native);
+            long draws = NativeFacts.DrawCount(w);
             d.Add("renderer", "frames-drawn", draws > 0, $"DrawCount={draws}");
             d.Fact("renderer_backend", ri.Backend); d.Fact("renderer_adapter", ri.Adapter); d.Fact("renderer_device_type", ri.DeviceType);
             d.Fact("renderer_is_software", ri.IsSoftware); d.Fact("renderer_software_or_warp", WorkbenchDiagnostics.SoftwareOrWarp(ri));
-            d.Fact("renderer_fallback_reason", WindowsWindowSimulation.GetRendererFallbackReason(native));
-            Capture(d, native, "workbench-initial");
+            d.Fact("renderer_fallback_reason", WindowsWindowSimulation.GetRendererFallbackReason(w));
+            Capture(d, w, "workbench-initial");
         });
 
         await Step(d, "window", async () =>
@@ -97,31 +89,31 @@ static class WorkbenchAutomation
             d.Snapshot("window:initial");
             // Display-aware: 1000x700, shrunk to leave room for the frame and a visible maximize on small work areas (a Windows test VM: 640x432);
             // GPX_DIAG_RESIZE=WxH overrides it.
-            var target = ResizeTarget(native);
+            var target = ResizeTarget(w);
             d.Fact("resize_target", $"{target.Width}x{target.Height}");
             if (Environment.GetEnvironmentVariable("GPX_DIAG_RESIZE") is { } rs && rs.Split('x') is [var rw, var rh] && float.TryParse(rw, System.Globalization.CultureInfo.InvariantCulture, out var fw) && float.TryParse(rh, System.Globalization.CultureInfo.InvariantCulture, out var fh)) target = new Size(fw, fh);
-            native.Resize(target);
+            w.Resize(target);
             await Settle(3);
-            var cs = NativeFacts.ClientLogicalSize(native); var vp = w.ViewportSize;
+            var cs = NativeFacts.ClientLogicalSize(w); var vp = w.ViewportSize;
             d.Fact("size_after_resize", Sz());
             d.Add("window", "resize-client-size", Math.Abs(cs.Width - target.Width) <= 1 && Math.Abs(cs.Height - target.Height) <= 1, $"asked {target.Width}x{target.Height} logical; got {Sz()}");
             d.Add("window", "resize-gpx-viewport", Math.Abs(vp.Width - target.Width) <= 1 && Math.Abs(vp.Height - target.Height) <= 1, $"Gpx Window.ViewportSize {vp.Width}x{vp.Height}, scale {w.ScaleFactor}");
             d.Snapshot("window:after-resize");
 
-            native.Zoom(); // maximize
+            w.Zoom(); // maximize
             await Task.Delay(300); await Settle(3);
-            var mx = NativeFacts.ClientLogicalSize(native); vp = w.ViewportSize;
+            var mx = NativeFacts.ClientLogicalSize(w); vp = w.ViewportSize;
             d.Fact("size_maximized", Sz());
-            d.Add("window", "maximize", native.IsMaximized && mx.Width > target.Width && mx.Height > target.Height && Math.Abs(vp.Width - mx.Width) <= 1,
-                $"maximized={native.IsMaximized}; {Sz()}; Gpx viewport {vp.Width}x{vp.Height}");
+            d.Add("window", "maximize", w.IsMaximized && mx.Width > target.Width && mx.Height > target.Height && Math.Abs(vp.Width - mx.Width) <= 1,
+                $"maximized={w.IsMaximized}; {Sz()}; Gpx viewport {vp.Width}x{vp.Height}");
             d.Snapshot("window:maximized");
-            Capture(d, native, "workbench-maximized");
+            Capture(d, w, "workbench-maximized");
 
-            native.Zoom(); // restore
+            w.Zoom(); // restore
             await Task.Delay(300); await Settle(3);
-            cs = NativeFacts.ClientLogicalSize(native);
+            cs = NativeFacts.ClientLogicalSize(w);
             d.Fact("size_restored", Sz());
-            d.Add("window", "restore", !native.IsMaximized && Math.Abs(cs.Width - target.Width) <= 1 && Math.Abs(cs.Height - target.Height) <= 1, $"maximized={native.IsMaximized}; {Sz()} (expected {target.Width}x{target.Height} logical again)");
+            d.Add("window", "restore", !w.IsMaximized && Math.Abs(cs.Width - target.Width) <= 1 && Math.Abs(cs.Height - target.Height) <= 1, $"maximized={w.IsMaximized}; {Sz()} (expected {target.Width}x{target.Height} logical again)");
             d.Snapshot("window:restored");
         });
 
@@ -147,7 +139,7 @@ static class WorkbenchAutomation
             bool filterFocused = Focused(V().FilterInput);
             d.Add(Syn, "shortcut ctrl-f focuses the filter TextInput", filterFocused, $"filter focused={filterFocused}");
             string who = S().Data.Customer[0];
-            native.SimulateText(who); await Settle(2);
+            w.SimulateText(who); await Settle(2);
             d.Add(Syn, "WM_CHAR text lands in the focused TextInput and narrows rows", S().Filter == who && S().Rows.Count >= 1 && S().Rows.Count < Orders.Count,
                 $"typed “{who}”; state.Filter=“{S().Filter}”; rows {S().Rows.Count:N0} of {Orders.Count:N0}");
             Ctrl(0x41, '\u0001'); Plain(0x08, '\b'); await Settle(2); // ctrl-a, backspace
@@ -165,10 +157,10 @@ static class WorkbenchAutomation
             d.Add(Syn, "Shift-Tab / Tab move focus between the two TextInputs", nameFocused && filterAgain, $"after shift-tab name focused={nameFocused}; after tab filter focused={filterAgain}");
             d.Add(Syn, "the Tab key's WM_CHAR is not inserted", S().DatasetName == name0 && S().Filter == filter0, $"name “{S().DatasetName}” (was “{name0}”), filter “{S().Filter}” (was “{filter0}”)");
             Key(0x09, '\t', new Modifiers(Shift: true)); await Settle();
-            Ctrl(0x41, '\u0001'); native.SimulateText("Q4 orders"); await Settle(3);
+            Ctrl(0x41, '\u0001'); w.SimulateText("Q4 orders"); await Settle(3);
             d.Add(Syn, "name TextInput drives the header through app state", Focused(V().NameInput) && S().DatasetName == "Q4 orders" && V().RenderedTitle == "Q4 orders",
                 $"name focused={Focused(V().NameInput)}, state=“{S().DatasetName}”, header=“{V().RenderedTitle}”");
-            Capture(d, native, "workbench-after-input");
+            Capture(d, w, "workbench-after-input");
         });
 
         await Step(d, "surface", async () =>
@@ -192,8 +184,8 @@ static class WorkbenchAutomation
                 }
                 if (TooSmall())
                 {
-                    native.Zoom(); await Task.Delay(300); await Settle(3);
-                    maximized = native.IsMaximized;
+                    w.Zoom(); await Task.Delay(300); await Settle(3);
+                    maximized = w.IsMaximized;
                     layout.Add(maximized ? "window maximized" : "maximize failed");
                 }
             }
@@ -208,8 +200,8 @@ static class WorkbenchAutomation
             d.Fact("surface_presented_generation", (double)src.PresentedGeneration);
             d.Add("surface", "app surface presents frames", src.Status != SurfaceStatus.Unsupported && src.PresentedGeneration > 0,
                 $"status={src.Status}, presented generation={src.PresentedGeneration}, last error={src.LastError ?? "-"}", informational: true);
-            Capture(d, native, "workbench-surface");
-            if (maximized) { native.Zoom(); await Task.Delay(300); await Settle(3); }
+            Capture(d, w, "workbench-surface");
+            if (maximized) { w.Zoom(); await Task.Delay(300); await Settle(3); }
             if (hidSidebar) { w.DispatchAction(new ToggleSidebar(), cx); await Settle(2); }
             if (hidSidebar || maximized) d.Fact("surface_layout_restored", $"sidebar visible={S().SidebarVisible}; {Sz()}");
             Ctrl(0x31, null); await Settle(2);                       // ctrl-1: back to Orders
@@ -218,9 +210,9 @@ static class WorkbenchAutomation
 
         await Step(d, "uia", async () =>
         {
-            var first = await UiaSummary.Collect(NativeFacts.Hwnd(native), TimeSpan.FromSeconds(10));
+            var first = await UiaSummary.Collect(NativeFacts.Hwnd(w), TimeSpan.FromSeconds(10));
             await Settle(3);                                         // the first WM_GETOBJECT turns tree collection on; let a frame build it
-            var second = await UiaSummary.Collect(NativeFacts.Hwnd(native), TimeSpan.FromSeconds(15));
+            var second = await UiaSummary.Collect(NativeFacts.Hwnd(w), TimeSpan.FromSeconds(15));
             d.Raw("uia_in_process", second.Json(first.Elements));
             d.Add("uia", "in-process UIA client walks the window", second.Error is null && second.Elements > 1,
                 $"IN-PROCESS client (CUIAutomation on an MTA thread of this process, not Narrator): {second.Elements} elements; types {second.TypeSummary()}; error={second.Error ?? "-"}", informational: true);
@@ -229,8 +221,7 @@ static class WorkbenchAutomation
         d.Phase("automation done");
     }
 
-    /// <summary>The resize check's target: 1000x700 logical, at most 80 % of the work area's width and 70 % of its height, so the
-    /// whole frame fits and maximizing still makes the client larger.</summary>
+    // 1000x700 logical, at most 80 % / 70 % of the work area, so the whole frame fits and maximizing still grows the client.
     static Size ResizeTarget(Window native)
     {
         var work = native.Display?.VisibleBounds.Size ?? new Size(1280, 800);

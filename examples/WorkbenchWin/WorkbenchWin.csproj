@@ -1,14 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Workbench on Windows. Compiles the platform-neutral Workbench sources from ../Workbench (linked, not copied) against
-       Gpx.Platform.Windows + Gpx.Renderer.Wgpu (DX12; GPX_RENDERER=software or a failed swap-chain preflight → labelled software-gdi).
-       Not built here: ../Workbench/Program.cs (MacPlatform), MetalShaderRenderer.cs (Metal), WorkbenchSelfTest.cs and
-       ../Shared/SelfTestRunner.cs (AppKit event injection). The Windows self-test is WorkbenchAutomation.cs (GPX_SELFTEST=1,
-       the self-test argument, or the older diag-smoke argument / GPX_DIAG_SMOKE=1).
-       GPX_WORKBENCH_NOT_MACOS: the one shared guard the shared Workbench sources use to leave out their macOS-only parts
-       (also defined by examples/WorkbenchLinux).
-       Mac:  dotnet build -c Release -r win-x64 (compile + trim/AOT analyzers); cross-OS Native AOT publish is unsupported.
-       Windows: dotnet publish -c Release -r win-x64 (Native AOT: PublishAot=true from examples/Directory.Build.props),
-                or -p:PublishAot=false for a self-contained JIT build. -->
+  <!-- Workbench on Windows: the linked platform-neutral Workbench sources on Gpx.Platform.Windows + Gpx.Renderer.Wgpu (DX12).
+       The Mac-only files (Program.cs, MetalShaderRenderer.cs, WorkbenchSelfTest.cs, SelfTestRunner.cs) are left out;
+       GPX_WORKBENCH_NOT_MACOS is the shared guard (WorkbenchLinux defines it too). Mac: dotnet build -c Release -r win-x64
+       (analyzers only; no cross-OS AOT publish). Windows: dotnet publish -c Release -r win-x64 (AOT), or -p:PublishAot=false. -->
   <PropertyGroup>
     <GpxMacApp>false</GpxMacApp>
     <GpxExampleShared>false</GpxExampleShared>
@@ -29,12 +23,10 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Platform-neutral Workbench sources, shared with the Mac app (linked, not copied). -->
     <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs" LinkBase="Workbench" />
     <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Unattended self-test launcher: sets env, logs stdout/stderr into its own folder, returns the exit code. -->
     <None Include="run.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- wgpu_native.dll (pinned, native/wgpu/fetch.sh win-x64) next to the exe. -->

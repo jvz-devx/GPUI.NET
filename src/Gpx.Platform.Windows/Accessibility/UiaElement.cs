@@ -1,5 +1,5 @@
-// One UI Automation element: the fragment root (window client area) or one node of the Gpx accessibility tree, identified by
-// the node's stable id (GlobalElementId path). Owns one reference on its COM object while it is part of the tree.
+// One UIA element: the fragment root (Id null, the window client area) or one accessibility tree node, by its stable id.
+// Owns one reference on its COM object while it is part of the tree.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 using static Gpx.Platform.Windows.Interop.UiaIds;
@@ -15,8 +15,7 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     readonly object _gate = new();
     nint* _native;
 
-    /// <summary>Interface pointer without a new reference (for passing to UIA functions); null once disconnected (nothing would
-    /// own a new object, and UIA functions answer a null provider with E_INVALIDARG).</summary>
+    /// <summary>Interface pointer without a new reference, for UIA functions; null once disconnected (nothing would own a new object).</summary>
     public void* Borrow(int k)
     {
         lock (_gate)
@@ -27,9 +26,8 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         }
     }
 
-    /// <summary>Interface pointer with a new reference (for out parameters). A disconnected element hands out a fresh object owned
-    /// only by the caller (it answers UIA_E_ELEMENTNOTAVAILABLE and is freed on the caller's last Release), so a stale element
-    /// never keeps a native object alive by itself.</summary>
+    /// <summary>Interface pointer with a new reference (out parameters). A disconnected element hands out a fresh object owned only
+    /// by the caller (it answers UIA_E_ELEMENTNOTAVAILABLE), so a stale element never keeps a native object alive by itself.</summary>
     public void* Ref(int k)
     {
         lock (_gate)
@@ -41,8 +39,7 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         }
     }
 
-    /// <summary>Marks the element removed, tells UIA to drop its references to the provider (UiaDisconnectProvider) and
-    /// releases the element's own reference. Client references stay valid until released and answer UIA_E_ELEMENTNOTAVAILABLE.</summary>
+    /// <summary>Marks the element removed, UiaDisconnectProvider, and drops its own reference (client references stay valid).</summary>
     public void Disconnect()
     {
         nint* n;
@@ -55,39 +52,27 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     // A removed element never consults its owner again: its node is gone by definition.
     AccessibilityNode? Node => Id is null || !Alive ? null : owner.Node(Id);
 
-    public bool Supports(int pattern)
+    public bool Supports(int pattern) => Node is { } n && pattern switch
     {
-        var n = Node;
-        if (n is null) return false;
-        return pattern switch
-        {
-            UIA_InvokePatternId => n.Toggled is null && (n.Actions & AccessibilityActions.Click) != 0,
-            UIA_TogglePatternId => n.Toggled is not null,
-            UIA_ValuePatternId => n.Toggled is null && (n.Role == AccessibilityRole.TextInput || n.Value is not null),
-            UIA_RangeValuePatternId => n.NumericValue is not null,
-            UIA_ExpandCollapsePatternId => n.Expanded is not null,
-            UIA_SelectionItemPatternId => n.Selected is not null,
-            UIA_SelectionPatternId => owner.HasSelectableItems(n.Id),
-            UIA_GridPatternId => n.Role is AccessibilityRole.Grid or AccessibilityRole.Table,
-            UIA_GridItemPatternId => owner.GridPosition(n.Id) is not null,
-            UIA_TextPatternId => n.Role == AccessibilityRole.TextInput,
-            UIA_TablePatternId => n.Role == AccessibilityRole.Table || n.Role == AccessibilityRole.Grid && owner.ColumnHeaders(n.Id, null).Count > 0,
-            UIA_TableItemPatternId => owner.GridPosition(n.Id) is { } tp && owner.Element(tp.GridId).Supports(UIA_TablePatternId),
-            _ => false,
-        };
-    }
+        UIA_InvokePatternId => n.Toggled is null && (n.Actions & AccessibilityActions.Click) != 0,
+        UIA_TogglePatternId => n.Toggled is not null,
+        UIA_ValuePatternId => n.Toggled is null && (n.Role == AccessibilityRole.TextInput || n.Value is not null),
+        UIA_RangeValuePatternId => n.NumericValue is not null,
+        UIA_ExpandCollapsePatternId => n.Expanded is not null,
+        UIA_SelectionItemPatternId => n.Selected is not null,
+        UIA_SelectionPatternId => owner.HasSelectableItems(n.Id),
+        UIA_GridPatternId => n.Role is AccessibilityRole.Grid or AccessibilityRole.Table,
+        UIA_GridItemPatternId => owner.GridPosition(n.Id) is not null,
+        UIA_TextPatternId => n.Role == AccessibilityRole.TextInput,
+        UIA_TablePatternId => n.Role == AccessibilityRole.Table || n.Role == AccessibilityRole.Grid && owner.ColumnHeaders(n.Id, null).Count > 0,
+        UIA_TableItemPatternId => owner.GridPosition(n.Id) is { } tp && owner.Element(tp.GridId).Supports(UIA_TablePatternId),
+        _ => false,
+    };
 
     // ---- IRawElementProviderSimple -----------------------------------------------------------------------------------------
     public int GetPatternProvider(int pattern, void** ret)
     {
-        if (!Supports(pattern)) return UiaCom.S_OK;
-        *ret = Ref(pattern switch
-        {
-            UIA_InvokePatternId => UiaCom.Invoke, UIA_TogglePatternId => UiaCom.Toggle, UIA_RangeValuePatternId => UiaCom.RangeValue,
-            UIA_ExpandCollapsePatternId => UiaCom.ExpandCollapse, UIA_SelectionItemPatternId => UiaCom.SelectionItem,
-            UIA_SelectionPatternId => UiaCom.Selection, UIA_GridPatternId => UiaCom.Grid, UIA_GridItemPatternId => UiaCom.GridItem,
-            UIA_TextPatternId => UiaCom.Text, UIA_TablePatternId => UiaCom.Table, UIA_TableItemPatternId => UiaCom.TableItem, _ => UiaCom.Value,
-        });
+        if (Supports(pattern)) *ret = Ref(UiaCom.Invoke + Array.IndexOf(UiaCom.PatternIds, pattern));
         return UiaCom.S_OK;
     }
 
@@ -155,13 +140,11 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
 
     static bool ReadOnly(AccessibilityNode n) => n.Disabled || n.Role != AccessibilityRole.TextInput;
 
-    /// <summary>U+2022 BULLET: the mask character of a secure field, as Gpx.Components.TextInput paints it (and NSSecureTextField,
-    /// Chromium's password fields use).</summary>
+    /// <summary>U+2022 BULLET, the mask Gpx.Components.TextInput paints for a secure field.</summary>
     internal const char SecureMask = '\u2022';
 
-    /// <summary>The value UIA may see. A secure (password) node never carries its text (core exports Value = null); UIA gets one
-    /// bullet per grapheme (ValueLength), as a masked Win32/Chromium password field shows, so a screen reader can tell how many
-    /// characters were typed but never which ones.</summary>
+    /// <summary>The value UIA may see. A secure node never carries its text (Value = null): UIA gets one bullet per grapheme
+    /// (ValueLength), so a screen reader can tell how many characters were typed but never which ones.</summary>
     internal static string ExposedValue(AccessibilityNode n) => n.IsSecure ? new string(SecureMask, Math.Max(0, n.ValueLength ?? 0)) : n.Value ?? "";
 
     static void I4(VARIANT* v, int x) { v->vt = VARIANT.VT_I4; v->lVal = x; }
@@ -170,52 +153,36 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     static void Bool(VARIANT* v, bool b) { v->vt = VARIANT.VT_BOOL; v->boolVal = (short)(b ? -1 : 0); }
     static void Str(VARIANT* v, string s) { v->vt = VARIANT.VT_BSTR; v->ptr = OleAut32.Bstr(s); }
 
-    /// <summary>AccessibilityRole → UIA control type (mapping choices follow common Windows conventions: switches are check
-    /// boxes with the Toggle pattern, rows/cells are data items, dialogs are windows with IsDialog).</summary>
+    // Windows conventions: switches are check boxes with the Toggle pattern, rows/cells data items, dialogs windows with IsDialog.
     internal static int ControlType(AccessibilityRole role) => role switch
     {
-        AccessibilityRole.Button => UIA_ButtonControlTypeId,
+        AccessibilityRole.Button => UIA_ButtonControlTypeId, AccessibilityRole.Tab => UIA_TabItemControlTypeId,
         AccessibilityRole.CheckBox or AccessibilityRole.Switch => UIA_CheckBoxControlTypeId,
-        AccessibilityRole.RadioButton => UIA_RadioButtonControlTypeId,
-        AccessibilityRole.TextInput => UIA_EditControlTypeId,
+        AccessibilityRole.RadioButton => UIA_RadioButtonControlTypeId, AccessibilityRole.TextInput => UIA_EditControlTypeId,
         AccessibilityRole.Label or AccessibilityRole.StaticText or AccessibilityRole.Heading => UIA_TextControlTypeId,
-        AccessibilityRole.Link => UIA_HyperlinkControlTypeId,
-        AccessibilityRole.Image => UIA_ImageControlTypeId,
-        AccessibilityRole.Group => UIA_GroupControlTypeId,
-        AccessibilityRole.List => UIA_ListControlTypeId,
-        AccessibilityRole.ListItem => UIA_ListItemControlTypeId,
-        AccessibilityRole.Grid => UIA_DataGridControlTypeId,
+        AccessibilityRole.Link => UIA_HyperlinkControlTypeId, AccessibilityRole.Image => UIA_ImageControlTypeId,
+        AccessibilityRole.Group => UIA_GroupControlTypeId, AccessibilityRole.List => UIA_ListControlTypeId,
+        AccessibilityRole.ListItem => UIA_ListItemControlTypeId, AccessibilityRole.Grid => UIA_DataGridControlTypeId,
         AccessibilityRole.Row or AccessibilityRole.Cell => UIA_DataItemControlTypeId,
-        AccessibilityRole.ColumnHeader => UIA_HeaderItemControlTypeId,
-        AccessibilityRole.Table => UIA_TableControlTypeId,
-        AccessibilityRole.Menu => UIA_MenuControlTypeId,
-        AccessibilityRole.MenuBar => UIA_MenuBarControlTypeId,
-        AccessibilityRole.MenuItem => UIA_MenuItemControlTypeId,
+        AccessibilityRole.ColumnHeader => UIA_HeaderItemControlTypeId, AccessibilityRole.Table => UIA_TableControlTypeId,
+        AccessibilityRole.Menu => UIA_MenuControlTypeId, AccessibilityRole.MenuBar => UIA_MenuBarControlTypeId,
+        AccessibilityRole.MenuItem => UIA_MenuItemControlTypeId, AccessibilityRole.Toolbar => UIA_ToolBarControlTypeId,
         AccessibilityRole.Dialog or AccessibilityRole.AlertDialog => UIA_WindowControlTypeId,
-        AccessibilityRole.Tab => UIA_TabItemControlTypeId,
-        AccessibilityRole.TabList => UIA_TabControlTypeId,
-        AccessibilityRole.Slider => UIA_SliderControlTypeId,
-        AccessibilityRole.ProgressIndicator => UIA_ProgressBarControlTypeId,
-        AccessibilityRole.Toolbar => UIA_ToolBarControlTypeId,
-        AccessibilityRole.Tooltip => UIA_ToolTipControlTypeId,
+        AccessibilityRole.TabList => UIA_TabControlTypeId, AccessibilityRole.Slider => UIA_SliderControlTypeId,
+        AccessibilityRole.ProgressIndicator => UIA_ProgressBarControlTypeId, AccessibilityRole.Tooltip => UIA_ToolTipControlTypeId,
         AccessibilityRole.ComboBox => UIA_ComboBoxControlTypeId,
         AccessibilityRole.TabPanel or AccessibilityRole.ScrollArea => UIA_PaneControlTypeId,
         _ => UIA_CustomControlTypeId,
     };
 
     // ---- IRawElementProviderFragment / FragmentRoot ------------------------------------------------------------------------
-    public int Navigate(int direction, void** ret)
-    {
-        var target = owner.Navigate(this, direction);
-        if (target is not null) *ret = target.Ref(UiaCom.Fragment);
-        return UiaCom.S_OK;
-    }
+    public int Navigate(int direction, void** ret) { if (owner.Navigate(this, direction) is { } t) *ret = t.Ref(UiaCom.Fragment); return UiaCom.S_OK; }
 
     public int GetRuntimeId(nint* ret)
     {
         if (IsRoot) return UiaCom.S_OK; // fragment roots return NULL: UIA uses the HWND host's runtime id
         nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_I4, 0, 2);
-        if (sa == 0) return unchecked((int)0x8007000E); // E_OUTOFMEMORY
+        if (sa == 0) return UiaBoundary.E_OUTOFMEMORY;
         int i0 = 0, i1 = 1, a = UiaAppendRuntimeId, b = runtimeKey;
         OleAut32.SafeArrayPutElement(sa, &i0, &a);
         OleAut32.SafeArrayPutElement(sa, &i1, &b);
@@ -226,19 +193,14 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     public int GetBoundingRectangle(UiaRect* r)
     {
         if (IsRoot) return UiaCom.S_OK; // the host supplies the root's rectangle
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        var w = owner.Native;
-        var origin = w.ClientOriginOnScreen();
-        float s = w.ScaleFactor;
-        *r = new UiaRect { left = origin.X + n.Bounds.Left * s, top = origin.Y + n.Bounds.Top * s, width = n.Bounds.Size.Width * s, height = n.Bounds.Size.Height * s };
+        if (Node is not { } n) return UIA_E_ELEMENTNOTAVAILABLE;
+        *r = owner.ToScreen(n.Bounds);
         return UiaCom.S_OK;
     }
 
     public int SetFocus()
     {
-        var n = Node;
-        if (n is null) return UiaCom.S_OK;
+        if (Node is not { } n) return UiaCom.S_OK;
         if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
         owner.Perform(n.Id, AccessibilityAction.Focus);
         return UiaCom.S_OK;
@@ -248,82 +210,47 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
 
     public int ElementProviderFromPoint(double x, double y, void** ret)
     {
-        var w = owner.Native;
-        var origin = w.ClientOriginOnScreen();
-        float s = w.ScaleFactor;
-        var hit = owner.HitTest(new Point((float)((x - origin.X) / s), (float)((y - origin.Y) / s)));
-        if (hit is not null) *ret = hit.Ref(UiaCom.Fragment);
+        if (owner.HitTest(owner.ToLogical(x, y)) is { } hit) *ret = hit.Ref(UiaCom.Fragment);
         return UiaCom.S_OK;
     }
 
-    public int GetFocus(void** ret)
-    {
-        var f = owner.Focused();
-        if (f is not null) *ret = f.Ref(UiaCom.Fragment);
-        return UiaCom.S_OK;
-    }
+    public int GetFocus(void** ret) { if (owner.Focused() is { } f) *ret = f.Ref(UiaCom.Fragment); return UiaCom.S_OK; }
 
     // ---- patterns ------------------------------------------------------------------------------------------------------------
-    public int Invoke()
+    /// <summary>Writes value(node) to the out-parameter, or answers UIA_E_ELEMENTNOTAVAILABLE when the node is gone.</summary>
+    int Get<T>(T* ret, Func<AccessibilityNode, T> value) where T : unmanaged
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
-        owner.Perform(n.Id, AccessibilityAction.Click);
-        owner.RaiseInvoked(this);
+        if (Node is not { } n) return UIA_E_ELEMENTNOTAVAILABLE;
+        *ret = value(n);
         return UiaCom.S_OK;
     }
 
-    public int Toggle()
+    /// <summary>Runs act on a live node that is not disabled (by default n.Disabled), else the matching UIA error.</summary>
+    int Act(Func<AccessibilityNode, int> act, Func<AccessibilityNode, bool>? disabled = null)
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
+        if (Node is not { } n) return UIA_E_ELEMENTNOTAVAILABLE;
+        return (disabled?.Invoke(n) ?? n.Disabled) ? UIA_E_ELEMENTNOTENABLED : act(n);
+    }
+
+    public int Invoke() => Act(n => { owner.Perform(n.Id, AccessibilityAction.Click); owner.RaiseInvoked(this); return UiaCom.S_OK; });
+
+    public int Toggle() => Act(n => // Gpx toggles flip on click (Kit Checkbox/Switch)
+    {
         if ((n.Actions & AccessibilityActions.Click) == 0) return UIA_E_NOTSUPPORTED;
-        owner.Perform(n.Id, AccessibilityAction.Click); // Gpx toggles flip on click (Kit Checkbox/Switch in Gpx.Kit)
+        owner.Perform(n.Id, AccessibilityAction.Click);
         return UiaCom.S_OK;
-    }
+    });
 
-    public int GetToggleState(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = WindowsAccessibility.ToggleState(n.Toggled);
-        return UiaCom.S_OK;
-    }
-
-    public int SetValue(string value)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (ReadOnly(n)) return UIA_E_ELEMENTNOTENABLED;
-        owner.ReplaceText(n.Id, n.IsSecure ? null : (n.Value ?? "").Length, value);
-        return UiaCom.S_OK;
-    }
-
-    public int GetValue(nint* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = OleAut32.Bstr(ExposedValue(n));
-        return UiaCom.S_OK;
-    }
-
-    public int GetIsReadOnly(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = ReadOnly(n) ? 1 : 0;
-        return UiaCom.S_OK;
-    }
+    public int GetToggleState(int* ret) => Get<int>(ret, n => WindowsAccessibility.ToggleState(n.Toggled));
+    public int SetValue(string value) =>
+        Act(n => { owner.ReplaceText(n.Id, n.IsSecure ? null : (n.Value ?? "").Length, value); return UiaCom.S_OK; }, ReadOnly);
+    public int GetValue(nint* ret) => Get<nint>(ret, n => OleAut32.Bstr(ExposedValue(n)));
+    public int GetIsReadOnly(int* ret) => Get<int>(ret, n => ReadOnly(n) ? 1 : 0);
 
     // RangeValue: the tree has no "set value" action, so SetValue steps with Increment/Decrement (Step, default 1) toward the
     // target, clamped to Min/Max (AccessKit's numeric SetValue has no Gpx equivalent yet).
-    public int RangeSetValue(double target)
+    public int RangeSetValue(double target) => Act(n =>
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (RangeReadOnly(n)) return UIA_E_ELEMENTNOTENABLED;
         if (double.IsNaN(target)) return UiaCom.E_INVALIDARG;
         if (n.MinValue is { } lo && target < lo || n.MaxValue is { } hi && target > hi) return UiaCom.E_INVALIDARG;
         double step = n.Step is > 0 ? n.Step.Value : 1, current = n.NumericValue ?? 0;
@@ -331,114 +258,55 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         var action = steps > 0 ? AccessibilityAction.Increment : AccessibilityAction.Decrement;
         for (int i = 0; i < Math.Abs(steps); i++) owner.Perform(n.Id, action);
         return UiaCom.S_OK;
-    }
+    }, RangeReadOnly);
 
     /// <summary>which: 0 value, 1 max, 2 min, 3 large change, 4 small change.</summary>
-    public int RangeGet(int which, double* ret)
+    public int RangeGet(int which, double* ret) => Get<double>(ret, n =>
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
         double v = n.NumericValue ?? 0;
-        *ret = which switch { 1 => n.MaxValue ?? v, 2 => n.MinValue ?? v, 3 or 4 => n.Step ?? 0, _ => v };
-        return UiaCom.S_OK;
-    }
+        return which switch { 1 => n.MaxValue ?? v, 2 => n.MinValue ?? v, 3 or 4 => n.Step ?? 0, _ => v };
+    });
 
-    public int RangeGetIsReadOnly(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = RangeReadOnly(n) ? 1 : 0;
-        return UiaCom.S_OK;
-    }
+    public int RangeGetIsReadOnly(int* ret) => Get<int>(ret, n => RangeReadOnly(n) ? 1 : 0);
 
     // ExpandCollapse: the node's Expand/Collapse actions, else Click (disclosure buttons toggle on click).
-    public int ExpandCollapse(bool expand)
+    public int ExpandCollapse(bool expand) => Act(n =>
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
         if (n.Expanded == expand) return UiaCom.S_OK;
         var (flag, action) = expand ? (AccessibilityActions.Expand, AccessibilityAction.Expand) : (AccessibilityActions.Collapse, AccessibilityAction.Collapse);
         if ((n.Actions & flag) != 0) owner.Perform(n.Id, action);
         else if ((n.Actions & AccessibilityActions.Click) != 0) owner.Perform(n.Id, AccessibilityAction.Click);
         else return UIA_E_NOTSUPPORTED;
         return UiaCom.S_OK;
-    }
+    });
 
-    public int GetExpandCollapseState(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = n.Expanded == true ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
-        return UiaCom.S_OK;
-    }
+    public int GetExpandCollapseState(int* ret) => Get<int>(ret, n => n.Expanded == true ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed);
 
-    // SelectionItem: Gpx list items/tabs select on click; there is no deselect action, so RemoveFromSelection of a selected item
-    // is not supported (single-selection containers).
-    public int Select()
+    // SelectionItem: list items/tabs select on click; there is no deselect action, so RemoveFromSelection of a selected item is
+    // not supported (single-selection containers).
+    public int Select() => Act(n =>
     {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (n.Disabled) return UIA_E_ELEMENTNOTENABLED;
         if (n.Selected == true) return UiaCom.S_OK;
         if ((n.Actions & AccessibilityActions.Click) == 0) return UIA_E_NOTSUPPORTED;
         owner.Perform(n.Id, AccessibilityAction.Click);
         return UiaCom.S_OK;
-    }
+    });
 
-    public int RemoveFromSelection()
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        return n.Selected == true ? UIA_E_NOTSUPPORTED : UiaCom.S_OK;
-    }
-
-    public int GetIsSelected(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = n.Selected == true ? 1 : 0;
-        return UiaCom.S_OK;
-    }
+    public int RemoveFromSelection() => Node is not { } n ? UIA_E_ELEMENTNOTAVAILABLE : n.Selected == true ? UIA_E_NOTSUPPORTED : UiaCom.S_OK;
+    public int GetIsSelected(int* ret) => Get<int>(ret, n => n.Selected == true ? 1 : 0);
 
     public int GetSelectionContainer(void** ret)
     {
-        if (Id is null) return UiaCom.S_OK;
-        var c = owner.SelectionContainerOf(Id);
-        if (c is not null) *ret = c.Ref(UiaCom.Simple);
+        if (Id is not null && owner.SelectionContainerOf(Id) is { } c) *ret = c.Ref(UiaCom.Simple);
         return UiaCom.S_OK;
     }
 
     // Selection (container): the selected items whose nearest selection container is this element. Gpx models single selection
     // (no multi-select flag in the tree), so CanSelectMultiple is false; tab lists always have a selected tab.
     static bool SelectionRequired(AccessibilityNode n) => n.Role == AccessibilityRole.TabList;
-
-    public int GetSelection(nint* ret)
-    {
-        if (Id is null) return UiaCom.S_OK;
-        var selected = owner.SelectedItemsOf(Id);
-        nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_UNKNOWN, 0, (uint)selected.Count);
-        if (sa == 0) return unchecked((int)0x8007000E); // E_OUTOFMEMORY
-        for (int i = 0; i < selected.Count; i++)
-        {
-            void* p = selected[i].Ref(UiaCom.Simple);
-            int index = i;
-            OleAut32.SafeArrayPutElement(sa, &index, p); // VT_UNKNOWN: the array takes its own reference
-            Com.Release(p);
-        }
-        *ret = sa;
-        return UiaCom.S_OK;
-    }
-
+    public int GetSelection(nint* ret) => Id is null ? UiaCom.S_OK : ElementArray(owner.SelectedItemsOf(Id), ret);
     public int GetCanSelectMultiple(int* ret) { *ret = 0; return Node is null ? UIA_E_ELEMENTNOTAVAILABLE : UiaCom.S_OK; }
-
-    public int GetIsSelectionRequired(int* ret)
-    {
-        var n = Node;
-        if (n is null) return UIA_E_ELEMENTNOTAVAILABLE;
-        *ret = SelectionRequired(n) ? 1 : 0;
-        return UiaCom.S_OK;
-    }
+    public int GetIsSelectionRequired(int* ret) => Get<int>(ret, n => SelectionRequired(n) ? 1 : 0);
 
     // Grid: counts from the grid's AriaGridSize, else from the highest row/column index of its cells. GetItem finds the materialized
     // cell; a virtualized (not painted) cell inside the counts returns null, outside them E_INVALIDARG.
@@ -459,8 +327,7 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         return UiaCom.S_OK;
     }
 
-    /// <summary>which: 0 row, 1 column.</summary>
-    public int GridItemGet(int which, int* ret)
+    public int GridItemGet(int which, int* ret) // which: 0 row, 1 column
     {
         if (Id is null || owner.GridPosition(Id) is not { } p) return UIA_E_ELEMENTNOTAVAILABLE;
         *ret = which == 0 ? p.Row : p.Column;
@@ -475,12 +342,8 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     }
 
     // ---- TextPattern (TextInput nodes; see UiaTextRange.cs) -------------------------------------------------------------------
-    /// <summary>Current text: the focused field's snapshot from its input handler, else the node's value.</summary>
-    public string TextContent() => Id is null ? "" : owner.TextOf(Id);
-
+    public string TextContent() => Id is null ? "" : owner.TextOf(Id); // the focused field's snapshot, else the node's value
     public bool TextReadOnly() => Node is not { } n || n.Disabled;
-
-    /// <summary>Screen rectangles (device pixels) of [start, end); empty when the bounds are not known (see WindowsAccessibility.TextBounds).</summary>
     public List<UiaRect> TextBounds(int start, int end) => Id is null ? [] : owner.TextBounds(Id, start, end);
 
     public int TextGetSelection(nint* ret)
@@ -489,14 +352,14 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
         var ranges = new List<UiaTextRange>();
         if (owner.TextSelectionOf(Id) is { } sel) ranges.Add(new UiaTextRange(this, sel.Start, sel.End));
         *ret = UiaTextRange.Array(ranges);
-        return *ret == 0 ? unchecked((int)0x8007000E) : UiaCom.S_OK;
+        return *ret == 0 ? UiaBoundary.E_OUTOFMEMORY : UiaCom.S_OK;
     }
 
     public int TextGetVisibleRanges(nint* ret)
     {
         if (Id is null || Node is null) return UIA_E_ELEMENTNOTAVAILABLE;
         *ret = UiaTextRange.Array([new UiaTextRange(this, 0, TextContent().Length)]);
-        return *ret == 0 ? unchecked((int)0x8007000E) : UiaCom.S_OK;
+        return *ret == 0 ? UiaBoundary.E_OUTOFMEMORY : UiaCom.S_OK;
     }
 
     public int TextGetDocumentRange(void** ret)
@@ -516,27 +379,31 @@ internal sealed unsafe class UiaElement(WindowsAccessibility owner, string? id, 
     }
 
     // ---- Table / TableItem --------------------------------------------------------------------------------------------------
-    /// <summary>A SAFEARRAY (VT_UNKNOWN) of the elements' IRawElementProviderSimple; the array holds its own references.</summary>
-    public int ElementArray(IReadOnlyList<UiaElement> elements, nint* ret)
+    /// <summary>A SAFEARRAY (VT_UNKNOWN) of count objects that item(i) returns with a new reference each: the array takes its own
+    /// reference and ours is released. 0 when it cannot be allocated.</summary>
+    internal static nint UnknownArray(int count, Func<int, nint> item)
     {
-        nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_UNKNOWN, 0, (uint)elements.Count);
-        if (sa == 0) return unchecked((int)0x8007000E);
-        for (int i = 0; i < elements.Count; i++)
+        nint sa = OleAut32.SafeArrayCreateVector(VARIANT.VT_UNKNOWN, 0, (uint)count);
+        for (int i = 0; sa != 0 && i < count; i++)
         {
-            void* p = elements[i].Ref(UiaCom.Simple);
+            void* p = (void*)item(i);
             int index = i;
             OleAut32.SafeArrayPutElement(sa, &index, p);
             Com.Release(p);
         }
+        return sa;
+    }
+
+    /// <summary>A SAFEARRAY (VT_UNKNOWN) of the elements' IRawElementProviderSimple.</summary>
+    public int ElementArray(IReadOnlyList<UiaElement> elements, nint* ret)
+    {
+        nint sa = UnknownArray(elements.Count, i => (nint)elements[i].Ref(UiaCom.Simple));
+        if (sa == 0) return UiaBoundary.E_OUTOFMEMORY;
         *ret = sa;
         return UiaCom.S_OK;
     }
 
     public int TableColumnHeaders(nint* ret) => Id is null || Node is null ? UIA_E_ELEMENTNOTAVAILABLE : ElementArray(owner.ColumnHeaders(Id, null), ret);
-
-    public int TableItemColumnHeaders(nint* ret)
-    {
-        if (Id is null || owner.GridPosition(Id) is not { } p) return UIA_E_ELEMENTNOTAVAILABLE;
-        return ElementArray(owner.ColumnHeaders(p.GridId, p.Column), ret);
-    }
+    public int TableItemColumnHeaders(nint* ret) =>
+        Id is null || owner.GridPosition(Id) is not { } p ? UIA_E_ELEMENTNOTAVAILABLE : ElementArray(owner.ColumnHeaders(p.GridId, p.Column), ret);
 }

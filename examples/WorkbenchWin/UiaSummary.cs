@@ -1,8 +1,6 @@
-// In-process UI Automation summary for the self-test JSON: a real UIA client (CUIAutomation, UIAutomationCore) on a background MTA
-// thread of this process walks the window's provider tree (ElementFromHandle -> FindAll descendants) and records control types and
-// names. The UI thread keeps pumping messages while it runs (the caller awaits). Labelled "in-process": this is what a UIA client
-// sees, not proof that Narrator speaks it. Lane W3: uses its own minimal COM client (UiaClientInterop below, public Win32 ABI) instead
-// of Gpx.Platform.Windows internals, so the product needs no InternalsVisibleTo for this sample.
+// In-process UIA summary for the self-test JSON: CUIAutomation on a background MTA thread walks the window's provider tree
+// (ElementFromHandle -> FindAll descendants) while the awaiting UI thread keeps pumping. What a UIA client sees, not proof that
+// Narrator speaks it. Uses its own minimal COM client (public Win32 ABI), so the product needs no InternalsVisibleTo.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
@@ -42,8 +40,7 @@ sealed class UiaSummary
         }) { IsBackground = true, Name = "gpx-diag-uia-client" };
         t.Start();
         // Awaiting here keeps the UI thread free to pump the WM_GETOBJECT / provider calls the client thread makes.
-        var first = await Task.WhenAny(tcs.Task, Task.Delay(timeout));
-        if (first == tcs.Task) return tcs.Task.Result;
+        if (await Task.WhenAny(tcs.Task, Task.Delay(timeout)) == tcs.Task) return tcs.Task.Result;
         return new UiaSummary { Error = $"UIA client did not finish within {timeout.TotalSeconds:F0} s (thread left running in the background)" };
     }
 
@@ -68,8 +65,7 @@ sealed class UiaSummary
                 void* el = null;
                 if (UiaClientInterop.GetElement(all, i, &el) < 0 || el == null) continue;
                 int type = 0; nint name = 0, aid = 0;
-                UiaClientInterop.GetCurrentControlType(el, &type);
-                UiaClientInterop.GetCurrentName(el, &name);
+                UiaClientInterop.GetCurrentControlType(el, &type); UiaClientInterop.GetCurrentName(el, &name);
                 UiaClientInterop.GetCurrentAutomationId(el, &aid);
                 var s = UiaClientInterop.TakeBstr(name); var a = UiaClientInterop.TakeBstr(aid);
                 var tn = TypeName(type);
@@ -94,24 +90,19 @@ sealed class UiaSummary
         {
             j.WriteStartObject();
             j.WriteString("label", "in-process UIA client (CUIAutomation on an MTA thread of the app itself); not Narrator, not an out-of-process client");
-            j.WriteNumber("first_pass_elements", firstPassElements);
-            j.WriteNumber("elements", Elements);
-            j.WriteNumber("ms", Math.Round(Ms, 1));
-            j.WriteString("error", Error);
+            j.WriteNumber("first_pass_elements", firstPassElements); j.WriteNumber("elements", Elements);
+            j.WriteNumber("ms", Math.Round(Ms, 1)); j.WriteString("error", Error);
             j.WriteStartObject("by_control_type");
             foreach (var kv in ByType.OrderByDescending(kv => kv.Value)) j.WriteNumber(kv.Key, kv.Value);
             j.WriteEndObject();
-            j.WriteStartArray("first_items");
-            foreach (var s in Items) j.WriteStringValue(s);
-            j.WriteEndArray();
+            j.WriteStartArray("first_items"); foreach (var s in Items) j.WriteStringValue(s); j.WriteEndArray();
             j.WriteEndObject();
         }
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
 }
 
-/// <summary>The few UIAutomationClient.h calls UiaSummary makes (vtable slots of IUIAutomation, IUIAutomationElement and
-/// IUIAutomationElementArray as declared in the Windows SDK header; the same slots Gpx.Platform.Windows' ABI-checked Vtbl.cs uses).</summary>
+/// <summary>The UIAutomationClient.h calls UiaSummary makes (SDK vtable slots, the same as the ABI-checked Vtbl.cs).</summary>
 [SupportedOSPlatform("windows")]
 static unsafe partial class UiaClientInterop
 {
@@ -140,8 +131,6 @@ static unsafe partial class UiaClientInterop
     public static string TakeBstr(nint bstr)
     {
         if (bstr == 0) return "";
-        var s = Marshal.PtrToStringUni(bstr, *(int*)(bstr - 4) / 2);
-        SysFreeString(bstr);
-        return s;
+        var s = Marshal.PtrToStringUni(bstr, *(int*)(bstr - 4) / 2); SysFreeString(bstr); return s;
     }
 }

@@ -1,7 +1,5 @@
-// Windows entry point of the Workbench sample. Uses the shared Workbench composition ("secondary-" = ctrl on Windows).
-// Self-test like the Mac app: GPX_SELFTEST=1 or --self-test (also --diag-smoke / GPX_DIAG_SMOKE=1) runs WorkbenchAutomation unattended,
-// writes workbench-diag.json and exits with 0 only when every non-informational check passed (hard watchdog: WorkbenchDiagnostics).
-// [STAThread]: OLE drag and drop needs an STA UI thread; Native AOT honours it on Main.
+// Windows entry point of the shared Workbench ("secondary-" = ctrl). --self-test / GPX_SELFTEST=1 runs WorkbenchAutomation and
+// exits 0 only when every non-informational check passed. [STAThread]: OLE drag and drop needs an STA UI thread (AOT honours it).
 using System.Runtime.Versioning;
 using Gpx;
 using Gpx.Platform.Windows;
@@ -20,8 +18,7 @@ public static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => diag.Exception("unobserved task exception", e.Exception);
         try
         {
-            // Same as the Mac app: with the wgpu factory registered, windows use wgpu (DX12 on Windows). GPX_RENDERER=software forces
-            // the labelled CPU fallback (software-gdi); a failing wgpu factory also falls back and says why (FallbackReason).
+            // wgpu (DX12) as on the Mac; GPX_RENDERER=software or a failing factory gives the labelled software-gdi fallback.
             Renderers.Register(new WgpuRendererFactory());
             diag.Log("renderer factory registered: wgpu; GPX_RENDERER=" + (Renderers.EnvironmentOverride ?? "-"));
             WindowsPlatform platform;

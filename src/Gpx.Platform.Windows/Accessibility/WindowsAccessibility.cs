@@ -1,21 +1,13 @@
-// UI Automation export of a Gpx window's accessibility tree (see
-// docs/WINDOWS-BACKEND.md). Upstream GPUI gets this from AccessKit's Windows adapter (accesskit_windows): the HWND answers
-// WM_GETOBJECT(UiaRootObjectId) with a fragment root, every node is a fragment, patterns follow the node's actions and state,
-// and tree diffs raise focus/property/structure events. Gpx implements the same behavior over AccessibilityTree
-// (src/Gpx/Interactivity/Accessibility.cs) with hand-built COM objects (UiaCom).
+// UI Automation export of one window's accessibility tree (docs/WINDOWS-BACKEND.md), the behavior upstream gets from AccessKit's
+// Windows adapter: WM_GETOBJECT(UiaRootObjectId) answers a fragment root, every node is a fragment, patterns follow the node's
+// actions and state, and tree diffs raise focus/property/structure events. Core hands the tree over through
+// IPlatformWindow.Accessibility on the first frame; the first WM_GETOBJECT turns IPlatformAccessibility.Active on.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
 using static Gpx.Platform.Windows.Interop.UiaIds;
 
 namespace Gpx.Platform.Windows.Accessibility;
 
-/// <summary>
-/// Serves UI Automation for one window. Core hands the window's tree to the platform window through
-/// <see cref="IPlatformWindow.Accessibility"/> (contract, set on the first frame); <see cref="WindowsWindow"/> then creates
-/// one of these. From then on WM_GETOBJECT is answered with the fragment root, the first request turns
-/// <see cref="IPlatformAccessibility.Active"/> on, and tree changes raise UIA events while a client listens (Narrator,
-/// Accessibility Insights, inspect.exe).
-/// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class WindowsAccessibility : IDisposable
 {
@@ -33,27 +25,18 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
 
     internal UiaElement RootElement { get; }
     internal WindowsWindow Native => _native;
-
-    /// <summary>WM_GETOBJECT(UiaRootObjectId) requests answered.</summary>
     public int RootRequests { get; private set; }
-    /// <summary>Elements disconnected because their node left the tree (UiaDisconnectProvider), since attach.</summary>
+    /// <summary>Elements disconnected because their node left the tree, since attach.</summary>
     public int ElementsDisconnected { get; private set; }
-    /// <summary>Elements currently handed out for nodes of the tree. Not a leak counter on a live desktop: OS-side UIA clients
-    /// (WM_GETOBJECT from ctfmon, explorer, …) may register elements for live nodes at any time; tests use
-    /// <see cref="IsRegistered"/> and <see cref="RegisteredOutsideTree"/> instead.</summary>
+    /// <summary>Elements handed out for live nodes. Not a leak counter on a live desktop (OS-side UIA clients such as ctfmon may
+    /// register elements at any time); tests use <see cref="IsRegistered"/> and <see cref="RegisteredOutsideTree"/>.</summary>
     internal int LiveElementCount { get { lock (_lock) return _elements.Count; } }
-
-    /// <summary>True when <paramref name="element"/> is the element registered for its node id (a removed element never is).</summary>
     internal bool IsRegistered(UiaElement element)
     {
         lock (_lock) return element.Id is { } id && _elements.TryGetValue(id, out var e) && ReferenceEquals(e, element);
     }
-
-    /// <summary>Ids of registered elements whose node is not in the served tree. Always empty unless a registration leaked.</summary>
-    internal List<string> RegisteredOutsideTree()
-    {
-        lock (_lock) return [.. _elements.Keys.Where(id => !_index.ContainsKey(id))];
-    }
+    /// <summary>Ids of registered elements whose node is not in the served tree (empty unless a registration leaked).</summary>
+    internal List<string> RegisteredOutsideTree() { lock (_lock) return [.. _elements.Keys.Where(id => !_index.ContainsKey(id))]; }
 
     internal WindowsAccessibility(WindowsWindow native, IPlatformAccessibility source)
     {
@@ -63,7 +46,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         source.TreeChanged += OnTreeChanged;
     }
 
-    /// <summary>The tree UIA currently serves.</summary>
     public AccessibilityTree Tree { get { lock (_lock) return _tree; } }
 
     // ---- WM_GETOBJECT / teardown ---------------------------------------------------------------------------------------------
@@ -115,11 +97,8 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         catch (Exception ex) { UiaBoundary.Swallow(nameof(OnTreeChanged), ex); } // accessibility must never break the app's frame
     }
 
-    /// <summary>
-    /// UI thread, after every frame: serve the tree core currently has even when no TreeChanged arrived. Core empties its tree
-    /// without raising TreeChanged when collection is switched off (Window.AccessibilityEndFrame), and a missed event must not
-    /// leave removed nodes connected.
-    /// </summary>
+    /// <summary>UI thread, after every frame: serve core's current tree even without a TreeChanged. Core empties its tree silently
+    /// when collection is switched off (Window.AccessibilityEndFrame), and a missed event must not leave removed nodes connected.</summary>
     internal void SyncTree()
     {
         if (_disposed) return;
@@ -158,33 +137,30 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         foreach (var n in tree.Nodes)
         {
             var o = old.Find(n.Id);
-            // Only a node with a property change gets an element here: registering one for every unchanged node would hand out
-            // (and keep) providers no client asked for.
+            // Only a node with a property change gets an element: one per unchanged node would hand out providers nobody asked for.
             if (o is null || !RaisesPropertyChange(o, n)) continue;
             var el = Element(n.Id);
             if (o.Label != n.Label) RaiseString(el, UIA_NamePropertyId, o.Label, n.Label);
             if (o.Value != n.Value || o.IsSecure != n.IsSecure || o.ValueLength != n.ValueLength)
                 RaiseString(el, UIA_ValueValuePropertyId, UiaElement.ExposedValue(o), UiaElement.ExposedValue(n)); // secure: bullets only
-            if (o.Toggled != n.Toggled && n.Toggled is { } t) RaiseInt(el, UIA_ToggleToggleStatePropertyId, ToggleState(o.Toggled), ToggleState(t));
-            if (o.Disabled != n.Disabled) RaiseBool(el, UIA_IsEnabledPropertyId, !o.Disabled, !n.Disabled);
-            if (o.NumericValue != n.NumericValue && n.NumericValue is { } nv) RaiseDouble(el, UIA_RangeValueValuePropertyId, o.NumericValue ?? 0, nv);
+            if (o.Toggled != n.Toggled && n.Toggled is { } t) Raise(el, UIA_ToggleToggleStatePropertyId, I4(ToggleState(o.Toggled)), I4(ToggleState(t)));
+            if (o.Disabled != n.Disabled) Raise(el, UIA_IsEnabledPropertyId, Bool(!o.Disabled), Bool(!n.Disabled));
+            if (o.NumericValue != n.NumericValue && n.NumericValue is { } nv) Raise(el, UIA_RangeValueValuePropertyId, R8(o.NumericValue ?? 0), R8(nv));
             if (o.Expanded != n.Expanded && n.Expanded is { } ex)
-                RaiseInt(el, UIA_ExpandCollapseExpandCollapseStatePropertyId, o.Expanded == true ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed, ex ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed);
+                Raise(el, UIA_ExpandCollapseExpandCollapseStatePropertyId, I4(ExpandState(o.Expanded == true)), I4(ExpandState(ex)));
             if (o.Selected != n.Selected && n.Selected is { } sel)
             {
-                RaiseBool(el, UIA_SelectionItemIsSelectedPropertyId, o.Selected == true, sel);
-                if (sel) { UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_SelectionItem_ElementSelectedEventId); }
+                Raise(el, UIA_SelectionItemIsSelectedPropertyId, Bool(o.Selected == true), Bool(sel));
+                if (sel) UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_SelectionItem_ElementSelectedEventId);
             }
         }
         string? oldFocus = old.Focused >= 0 ? old.Nodes[old.Focused].Id : null;
         string? newFocus = tree.Focused >= 0 ? tree.Nodes[tree.Focused].Id : null;
         if (newFocus is not null && newFocus != oldFocus)
-        {
             UiaCore.UiaRaiseAutomationEvent(Element(newFocus).Borrow(UiaCom.Simple), UIA_AutomationFocusChangedEventId);
-        }
     }
 
-    /// <summary>True when ApplyTree raises at least one property-changed event for the node (the conditions below must match).</summary>
+    /// <summary>True when ApplyTree raises at least one property-changed event for the node (the conditions above must match).</summary>
     static bool RaisesPropertyChange(AccessibilityNode o, AccessibilityNode n) =>
         o.Label != n.Label || o.Value != n.Value || o.IsSecure != n.IsSecure || o.ValueLength != n.ValueLength
         || (o.Toggled != n.Toggled && n.Toggled is not null) || o.Disabled != n.Disabled
@@ -203,25 +179,16 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     {
         var o = new VARIANT { vt = VARIANT.VT_BSTR, ptr = OleAut32.Bstr(before ?? "") };
         var n = new VARIANT { vt = VARIANT.VT_BSTR, ptr = OleAut32.Bstr(after ?? "") };
-        UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, o, n);
+        Raise(el, prop, o, n);
         OleAut32.VariantClear(&o); OleAut32.VariantClear(&n);
     }
 
-    void RaiseInt(UiaElement el, int prop, int before, int after)
-    {
-        UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, new VARIANT { vt = VARIANT.VT_I4, lVal = before }, new VARIANT { vt = VARIANT.VT_I4, lVal = after });
-    }
-
-    void RaiseDouble(UiaElement el, int prop, double before, double after)
-    {
-        UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, new VARIANT { vt = VARIANT.VT_R8, dblVal = before }, new VARIANT { vt = VARIANT.VT_R8, dblVal = after });
-    }
-
-    void RaiseBool(UiaElement el, int prop, bool before, bool after)
-    {
-        UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop,
-            new VARIANT { vt = VARIANT.VT_BOOL, boolVal = (short)(before ? -1 : 0) }, new VARIANT { vt = VARIANT.VT_BOOL, boolVal = (short)(after ? -1 : 0) });
-    }
+    static void Raise(UiaElement el, int prop, VARIANT before, VARIANT after) =>
+        UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, before, after);
+    static VARIANT I4(int x) => new() { vt = VARIANT.VT_I4, lVal = x };
+    static VARIANT R8(double x) => new() { vt = VARIANT.VT_R8, dblVal = x };
+    static VARIANT Bool(bool b) => new() { vt = VARIANT.VT_BOOL, boolVal = (short)(b ? -1 : 0) };
+    static int ExpandState(bool expanded) => expanded ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
 
     internal static int ToggleState(AccessibilityToggled? t) => t switch
     {
@@ -229,8 +196,8 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     };
 
     // ---- lookups for UiaElement (any thread; the tree snapshot is immutable) ------------------------------------------------
-    /// <summary>The element for a node id. A node that is not in the served tree (removed between a lookup and this call, or a
-    /// stale id) gets a disconnected element that is not registered, so it can never linger connected.</summary>
+    /// <summary>The element for a node id. A node not in the served tree (removed meanwhile, or a stale id) gets a disconnected,
+    /// unregistered element, so it can never linger connected.</summary>
     internal UiaElement Element(string id)
     {
         lock (_lock)
@@ -243,6 +210,8 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
             return e;
         }
     }
+
+    UiaElement? ElementOrNull(string? id) => id is null ? null : Element(id);
 
     internal AccessibilityNode? Node(string id) { lock (_lock) return _index.TryGetValue(id, out var i) ? _tree.Nodes[i] : null; }
 
@@ -271,7 +240,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
                 }
             }
         }
-        return target is null ? null : Element(target);
+        return ElementOrNull(target);
     }
 
     /// <summary>Topmost (last painted) node whose bounds contain the window-logical point.</summary>
@@ -281,7 +250,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         lock (_lock)
             for (int i = _tree.Nodes.Count - 1; i >= 0 && hit is null; i--)
                 if (_tree.Nodes[i].Bounds.Contains(logical)) hit = _tree.Nodes[i].Id;
-        return hit is null ? null : Element(hit);
+        return ElementOrNull(hit);
     }
 
     /// <summary>Nearest ancestor that is a selection container (list, tab list, grid, table, menu, combo box).</summary>
@@ -291,24 +260,26 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         lock (_lock)
         {
             if (!_index.TryGetValue(id, out var i)) return null;
-            int c = ContainerIndex(i);
-            if (c >= 0) found = _tree.Nodes[c].Id;
+            if (ContainerIndex(i) is var c and >= 0) found = _tree.Nodes[c].Id;
         }
-        return found is null ? null : Element(found);
+        return ElementOrNull(found);
     }
 
     static bool IsSelectionContainer(AccessibilityRole r) => r is AccessibilityRole.List or AccessibilityRole.TabList or AccessibilityRole.Grid
         or AccessibilityRole.Table or AccessibilityRole.Menu or AccessibilityRole.MenuBar or AccessibilityRole.ComboBox;
 
-    /// <summary>Index of the nearest selection-container ancestor of node <paramref name="i"/>, or -1. Caller holds _lock.</summary>
-    int ContainerIndex(int i)
+    /// <summary>Index of the nearest ancestor of node i matching the role test, or -1. Caller holds _lock.</summary>
+    int Ancestor(int i, Func<AccessibilityRole, bool> role)
     {
         for (int p = _tree.Nodes[i].Parent; p >= 0; p = _tree.Nodes[p].Parent)
-            if (IsSelectionContainer(_tree.Nodes[p].Role)) return p;
+            if (role(_tree.Nodes[p].Role)) return p;
         return -1;
     }
 
-    /// <summary>True when some node with a Selected state belongs to this container (it is its nearest selection container).</summary>
+    int ContainerIndex(int i) => Ancestor(i, IsSelectionContainer);
+    int NearestGrid(int i) => Ancestor(i, r => r is AccessibilityRole.Grid or AccessibilityRole.Table);
+
+    /// <summary>True when some node with a Selected state has this container as its nearest selection container.</summary>
     internal bool HasSelectableItems(string containerId)
     {
         lock (_lock)
@@ -390,13 +361,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         return ids.ConvertAll(Element);
     }
 
-    int NearestGrid(int i)
-    {
-        for (int p = _tree.Nodes[i].Parent; p >= 0; p = _tree.Nodes[p].Parent)
-            if (_tree.Nodes[p].Role is AccessibilityRole.Grid or AccessibilityRole.Table) return p;
-        return -1;
-    }
-
     /// <summary>The materialized cell at (row, column) of the grid, or null (virtualized or absent).</summary>
     internal UiaElement? GridCell(string gridId, int row, int column)
     {
@@ -404,7 +368,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         lock (_lock)
             for (int i = 0; i < _tree.Nodes.Count && found is null; i++)
                 if (GridPositionAt(i) is { } p && p.GridId == gridId && p.Row == row && p.Column == column) found = _tree.Nodes[i].Id;
-        return found is null ? null : Element(found);
+        return ElementOrNull(found);
     }
 
     // ---- text snapshot of the focused TextInput (TextPattern) -------------------------------------------------------------------
@@ -429,16 +393,10 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         if (node is { Role: AccessibilityRole.TextInput } && handler is not null)
         {
             string text = node.Value ?? "";
-            if (node.IsSecure)
-            {
-                // Secure field: the snapshot holds only mask characters, one per UTF-16 unit of the field (the unit the input handler's
-                // selection and bounds use), never the handler's text: TextInput.Secure returns an IME's own marked text unmasked.
-                int length;
-                try { length = handler.TextForRange(new Utf16Range(0, int.MaxValue), out _)?.Length ?? 0; } catch (Exception) { length = 0; }
-                text = new string(UiaElement.SecureMask, length);
-            }
-            else if (node.Value is null)
-                try { text = handler.TextForRange(new Utf16Range(0, int.MaxValue), out _) ?? ""; } catch (Exception) { text = ""; }
+            // A secure field's snapshot holds one mask character per UTF-16 unit (the unit of the handler's selection and bounds),
+            // never the handler's text: TextInput.Secure returns an IME's own marked text unmasked.
+            if (node.IsSecure) text = new string(UiaElement.SecureMask, HandlerText(handler)?.Length ?? 0);
+            else if (node.Value is null) text = HandlerText(handler) ?? "";
             var sel = handler.SelectedTextRange(false);
             int s = Math.Clamp(sel?.Range.Start ?? text.Length, 0, text.Length), e = Math.Clamp(sel?.Range.End ?? s, s, text.Length);
             UiaRect? rect = handler.BoundsForRange(new Utf16Range(s, e)) is { } b ? ToScreen(b) : null;
@@ -449,20 +407,32 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         if (next is null || UiaCore.UiaClientsAreListening() == 0) return;
         var el = Element(next.NodeId).Borrow(UiaCom.Simple);
         bool sameNode = prev?.NodeId == next.NodeId;
-        if (sameNode && prev!.Text != next.Text) { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextChangedEventId); }
+        if (sameNode && prev!.Text != next.Text) UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextChangedEventId);
         if (!sameNode || prev!.SelStart != next.SelStart || prev.SelEnd != next.SelEnd)
-        { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextSelectionChangedEventId); }
+            UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextSelectionChangedEventId);
     }
 
-    UiaRect ToScreen(Bounds b)
+    static string? HandlerText(IPlatformInputHandler h)
+    {
+        try { return h.TextForRange(new Utf16Range(0, int.MaxValue), out _); } catch (Exception) { return null; }
+    }
+
+    /// <summary>Window-logical bounds to screen device pixels, and a screen point back to window-logical.</summary>
+    internal UiaRect ToScreen(Bounds b)
     {
         var (ox, oy) = _native.ClientOriginOnScreen();
         float s = _native.ScaleFactor;
         return new UiaRect { left = ox + b.Left * s, top = oy + b.Top * s, width = b.Width * s, height = b.Height * s };
     }
 
-    internal string TextOf(string id) => _text is { } t && t.NodeId == id ? t.Text : Node(id) is { } n ? UiaElement.ExposedValue(n) : "";
+    internal Point ToLogical(double x, double y)
+    {
+        var (ox, oy) = _native.ClientOriginOnScreen();
+        float s = _native.ScaleFactor;
+        return new Point((float)((x - ox) / s), (float)((y - oy) / s));
+    }
 
+    internal string TextOf(string id) => _text is { } t && t.NodeId == id ? t.Text : Node(id) is { } n ? UiaElement.ExposedValue(n) : "";
     internal (int Start, int End)? TextSelectionOf(string id) => _text is { } t && t.NodeId == id ? (t.SelStart, t.SelEnd) : null;
 
     /// <summary>Bounds of a text range in screen device pixels. On the UI thread the focused field's input handler measures any
@@ -479,16 +449,14 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     internal int? TextIndexAtScreenPoint(string id, double x, double y)
     {
         if (_text is not { } t || t.NodeId != id || !_native.PlatformDispatcher.IsMainThread || _native.InputHandler is not { } h) return null;
-        var (ox, oy) = _native.ClientOriginOnScreen();
-        float s = _native.ScaleFactor;
-        return h.CharacterIndexForPoint(new Point((float)((x - ox) / s), (float)((y - oy) / s)));
+        return h.CharacterIndexForPoint(ToLogical(x, y));
     }
 
     internal UiaElement? Focused()
     {
         string? id;
         lock (_lock) id = _tree.Focused >= 0 ? _tree.Nodes[_tree.Focused].Id : null;
-        return id is null ? null : Element(id);
+        return ElementOrNull(id);
     }
 
     // ---- actions (always run on the UI thread; UIA may call from its own threads) --------------------------------------------
@@ -502,13 +470,11 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
 
     internal void RaiseInvoked(UiaElement el)
     {
-        if (UiaCore.UiaClientsAreListening() == 0) return;
-        UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_Invoke_InvokedEventId);
+        if (UiaCore.UiaClientsAreListening() != 0) UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_Invoke_InvokedEventId);
     }
 
-    /// <summary>Replaces a text input's content (ValuePattern.SetValue): focus it, draw so its input handler is installed, then
-    /// replace the whole text through the same IME bridge typing uses. <paramref name="currentLength"/> null (a secure field, whose value the tree does not carry): the field's own length from its
-    /// input handler.</summary>
+    /// <summary>ValuePattern.SetValue: focus the field, draw so its input handler is installed, then replace the whole text through
+    /// the IME bridge typing uses. A null <paramref name="currentLength"/> (secure field) takes the length from the handler.</summary>
     internal void ReplaceText(string id, int? currentLength, string value) => RunOnUi(() =>
     {
         _source.Perform(id, AccessibilityAction.Focus);
