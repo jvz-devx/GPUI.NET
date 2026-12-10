@@ -34,29 +34,14 @@ public sealed class KeyContext
 
     static void ParseInto(string source, KeyContext ctx)
     {
-        int i = 0;
-        void SkipWs() { while (i < source.Length && char.IsWhiteSpace(source[i])) i++; }
-        string Ident()
-        {
-            int s = i;
-            while (i < source.Length && KeyBindingContextPredicate.IsIdentChar(source[i])) i++;
-            return source[s..i];
-        }
-        SkipWs();
-        while (i < source.Length)
-        {
-            var key = Ident();
-            if (key.Length == 0) throw new FormatException($"invalid key context '{source}' at {i}");
-            SkipWs();
-            if (i < source.Length && source[i] == '=')
-            {
-                i++; SkipWs();
-                var value = Ident();
-                SkipWs();
-                ctx.Set(key, value);
-            }
-            else ctx.Add(key);
-        }
+        var sink = new Sink(ctx);
+        KeymapSyntax.ParseKeyContext(source, ref sink);
+    }
+
+    readonly struct Sink(KeyContext ctx) : IKeyContextSink
+    {
+        public void Add(string identifier) => ctx.Add(identifier);
+        public void Set(string key, string value) => ctx.Set(key, value);
     }
 
     /// <summary>Adds an identifier unless the key already exists.</summary>
@@ -120,94 +105,18 @@ public abstract record KeyBindingContextPredicate
 
     static string WrapOp(KeyBindingContextPredicate p) => p is And or Or or Descendant ? $"({p})" : p.ToString()!;
 
-    const int PrecChild = 1, PrecOr = 2, PrecAnd = 3, PrecEq = 4, PrecNot = 5;
+    /// <summary>Parses a predicate. Throws FormatException on invalid input.</summary>
+    public static KeyBindingContextPredicate Parse(string source) => KeymapSyntax.ParsePredicate<KeyBindingContextPredicate, Builder>(source, default);
 
-    internal static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '-';
-
-    // Parsing, evaluating and printing recurse once per level; this keeps any predicate far from the end of a 1 MB thread stack
-    // (a chain of 2,000 to 4,000 terms or 1,000 to 2,000 nested ones overflowed it).
-    internal const int MaxTerms = 256;
-
-    /// <summary>Parses a predicate. Throws FormatException on invalid input, including a predicate of more than 256 terms
-    /// (identifiers, negations and parenthesized groups).</summary>
-    public static KeyBindingContextPredicate Parse(string source)
+    readonly struct Builder : IPredicateBuilder<KeyBindingContextPredicate>
     {
-        var p = new Parser(source);
-        p.SkipWs();
-        var result = p.Expr(0); // Expr stops after skipping whitespace
-        if (!p.AtEnd) throw new FormatException($"unexpected character '{source[p.Pos]}' in context predicate '{source}'");
-        return result;
-    }
-
-    sealed class Parser(string s)
-    {
-        public int Pos;
-        int _terms;
-        public bool AtEnd => Pos >= s.Length;
-        public void SkipWs() { while (Pos < s.Length && char.IsWhiteSpace(s[Pos])) Pos++; }
-        bool StartsWith(string op) => string.CompareOrdinal(s, Pos, op, 0, op.Length) == 0;
-
-        public KeyBindingContextPredicate Expr(int minPrec)
-        {
-            var left = Primary();
-            while (true)
-            {
-                SkipWs();
-                if (AtEnd) break;
-                (string op, int prec)? found = null;
-                foreach (var cand in new[] { (">", PrecChild), ("&&", PrecAnd), ("||", PrecOr), ("==", PrecEq), ("!=", PrecEq) })
-                    if (StartsWith(cand.Item1) && cand.Item2 >= minPrec) { found = cand; break; }
-                if (found is not { } f) break;
-                Pos += f.op.Length; SkipWs();
-                // The right side of == / != is a bare identifier (a value), never a sub-expression.
-                var right = f.prec == PrecEq ? BareIdentifier() : Expr(f.prec + 1);
-                left = f.op switch
-                {
-                    ">" => new Descendant(left, right),
-                    "&&" => new And(left, right),
-                    "||" => new Or(left, right),
-                    "==" => left is Identifier l && right is Identifier r ? new Equal(l.Name, r.Name) : throw new FormatException($"the left side of == in context predicate '{s}' is not a key name"),
-                    _ => left is Identifier l2 && right is Identifier r2 ? new NotEqual(l2.Name, r2.Name) : throw new FormatException($"the left side of != in context predicate '{s}' is not a key name"),
-                };
-            }
-            return left;
-        }
-
-        Identifier BareIdentifier()
-        {
-            int start = Pos;
-            while (Pos < s.Length && IsIdentChar(s[Pos])) Pos++;
-            if (Pos == start) throw new FormatException($"expected a value after == or != at position {start} in context predicate '{s}'");
-            return new Identifier(s[start..Pos]);
-        }
-
-        // Every caller of Expr skips whitespace first, and Expr returns only after skipping it.
-        KeyBindingContextPredicate Primary()
-        {
-            if (++_terms > MaxTerms) throw new FormatException($"context predicate '{s}' has more than {MaxTerms} terms");
-            if (AtEnd) throw new FormatException($"unexpected end of context predicate '{s}'");
-            char c = s[Pos];
-            if (c == '(')
-            {
-                Pos++; SkipWs();
-                var inner = Expr(0);
-                if (AtEnd || s[Pos] != ')') throw new FormatException($"expected ')' in context predicate '{s}'");
-                Pos++;
-                return inner;
-            }
-            if (c == '!' && !(Pos + 1 < s.Length && s[Pos + 1] == '='))
-            {
-                Pos++; SkipWs();
-                return new Not(Expr(PrecNot));
-            }
-            if (IsIdentChar(c))
-            {
-                int start = Pos;
-                while (Pos < s.Length && IsIdentChar(s[Pos])) Pos++;
-                return new Identifier(s[start..Pos]);
-            }
-            throw new FormatException($"unexpected character '{c}' in context predicate '{s}'");
-        }
+        public KeyBindingContextPredicate Identifier(string name) => new Identifier(name);
+        public KeyBindingContextPredicate Equal(string key, string value) => new Equal(key, value);
+        public KeyBindingContextPredicate NotEqual(string key, string value) => new NotEqual(key, value);
+        public KeyBindingContextPredicate Descendant(KeyBindingContextPredicate parent, KeyBindingContextPredicate child) => new Descendant(parent, child);
+        public KeyBindingContextPredicate Not(KeyBindingContextPredicate inner) => new Not(inner);
+        public KeyBindingContextPredicate And(KeyBindingContextPredicate left, KeyBindingContextPredicate right) => new And(left, right);
+        public KeyBindingContextPredicate Or(KeyBindingContextPredicate left, KeyBindingContextPredicate right) => new Or(left, right);
     }
 
     /// <summary>

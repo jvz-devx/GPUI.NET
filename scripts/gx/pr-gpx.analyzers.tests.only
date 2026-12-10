@@ -206,3 +206,36 @@ use-after reach/use-after reach: Graph from a root descends into the lambda that
 use-after reach/use-after reach: straight line, and the code before the start is not reached
 use-after reach/use-after reach: the end of a finally continues after the try, not back into the try
 use-after reach/use-after reach: a finally a branch runs before leaving the try is reached, and a write there ends the reach
+GPX0101/a misspelled modifier is fixed when exactly one modifier name is close
+GPX0101/other errors have no fix: missing key, repeated or ambiguous modifier, secondary with ctrl, unknown key, constants
+GPX0101/valid keystrokes and text the runtime does not parse are not reported
+GPX0101/adversarial: a misspelled modifier in new KeyBinding is reported in every shape
+GPX0101/adversarial: a using alias for KeyBinding is reported in every shape
+GPX0101/adversarial: using static Keystroke and a missing key is reported in every shape
+GPX0101/adversarial: named arguments in another order is reported in every shape
+GPX0101/adversarial: the secondaryIsPlatform overload is reported in every shape
+GPX0101/adversarial: a target-typed new is reported in every shape
+GPX0101/adversarial: a constant from another class is reported in every shape
+GPX0101/adversarial: a folded concatenation is reported in every shape
+GPX0101/adversarial: one branch of a conditional is reported in every shape
+GPX0101/adversarial: a blank sequence is reported in every shape
+GPX0101/adversarial: the valid forms of the same calls stay silent in every shape
+GPX0101/blind spots stay silent: text built at run time, keymap JSON and test-driver keystrokes
+GPX0102/invalid contexts and predicates are reported on the constant and have no fix
+GPX0102/valid contexts and predicates are not reported, including blank binding contexts and empty key=value values
+GPX0102/adversarial: a dangling && in a binding context is reported in every shape
+GPX0102/adversarial: an element key context with an operator is reported in every shape
+GPX0102/adversarial: the string conversion to KeyContext is reported in every shape
+GPX0102/adversarial: KeyContext.Parse through using static is reported in every shape
+GPX0102/adversarial: a predicate parsed directly is reported in every shape
+GPX0102/adversarial: a named context argument with a constant is reported in every shape
+GPX0102/adversarial: one branch of a conditional is reported in every shape
+GPX0102/adversarial: a key context constructor is reported in every shape
+GPX0102/adversarial: the valid forms of the same calls stay silent in every shape
+GPX0102/blind spots stay silent: contexts built at run time or passed through a local
+keymap syntax/Keystroke.Parse and the analyzer agree on every keystroke, for both secondaryIsPlatform values
+keymap syntax/the parsed modifiers and key are the ones Keystroke.Parse returns
+keymap syntax/new KeyBinding and the analyzer agree on every keystroke sequence
+keymap syntax/KeyBindingContextPredicate.Parse and the analyzer agree on every predicate, with the same message
+keymap syntax/KeyContext parsing and the analyzer agree on every key context, with the same message
+keymap syntax/every modifier name the typo fix offers parses as a modifier, once

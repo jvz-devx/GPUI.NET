@@ -81,10 +81,13 @@ static class KeymapTests
             Assert.Equal("row > (cell && editing)", KeyBindingContextPredicate.Parse("row > cell && editing").ToString());
             Assert.Equal("menu || (cell && editing)", KeyBindingContextPredicate.Parse("menu || cell && editing").ToString());
             Assert.True(KeyBindingContextPredicate.Parse("row > cell && editing") is KeyBindingContextPredicate.Descendant, "> binds loosest");
+            // These constants are invalid on purpose: the test checks the runtime FormatException that GPX0102 front-runs.
+#pragma warning disable GPX0102
             Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("cell &&"));
             Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(cell"));
             Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("view == (split)"));
             var lhs = Assert.Throws<FormatException>(() => KeyBindingContextPredicate.Parse("(cell && editing) == split"));
+#pragma warning restore GPX0102
             Assert.True(lhs.Message.Contains("left side of =="), lhs.Message);
         });
         t.Test("binding/Classify: a prefix is partial, the full sequence completes, a mismatch or overrun is none; a shifted char matches via KeyChar", () =>

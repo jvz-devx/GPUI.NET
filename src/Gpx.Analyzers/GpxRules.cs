@@ -75,6 +75,16 @@ internal static class GpxRules
         "'{0}' in a Spawn body ignores the app's clock and cancellation: headless tests can't advance it, and Gpx doesn't cancel it when the entity is released or the app quits. Fix: await app.BackgroundExecutor.{1}(...) instead.",
         "BackgroundExecutor.Timer follows the headless virtual clock and BackgroundExecutor.Run and Timer stop with the Spawn's scope. Task.Delay and Task.Run do neither.");
 
+    public static readonly DiagnosticDescriptor InvalidKeystroke = Rule("GPX0101", "Gpx.Keymap", DiagnosticSeverity.Error,
+        "Invalid constant keystroke text",
+        "Keystroke text \"{0}\" is invalid: {1}. Parsing it throws FormatException every time this code runs. Fix: separate modifiers and the key with '-' and keystrokes with spaces, e.g. \"cmd-shift-z\" or \"cmd-k left\".",
+        "Keystroke.Parse and the KeyBinding constructors throw FormatException for text that does not parse. The analyzer checks constant text with the parser Gpx runs.");
+
+    public static readonly DiagnosticDescriptor InvalidKeyContext = Rule("GPX0102", "Gpx.Keymap", DiagnosticSeverity.Error,
+        "Invalid constant key context or context predicate",
+        "{0} \"{1}\" is invalid: {2}. Parsing it throws FormatException every time this code runs. Fix: a key context is identifiers and key=value pairs (\"Editor mode=full\"); a predicate combines identifiers with !, ==, !=, &&, ||, > and parentheses (\"Editor && !ReadOnly\").",
+        "KeyContext parsing (.KeyContext(\"...\"), KeyContext.Parse, the string conversion) and KeyBinding context predicates throw FormatException for text that does not parse. The analyzer checks constant text with the parser Gpx runs.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

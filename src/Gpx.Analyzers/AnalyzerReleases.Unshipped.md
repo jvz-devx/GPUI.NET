@@ -18,3 +18,5 @@ GPX4001 | Gpx.Async | Warning | CapturedLeaseAnalyzer
 GPX4002 | Gpx.Async | Warning | WeakAfterAwaitAnalyzer
 GPX4003 | Gpx.Async | Warning | StrongAfterAwaitAnalyzer
 GPX4004 | Gpx.Async | Info | WallClockWaitAnalyzer
+GPX0101 | Gpx.Keymap | Error | KeystrokeAnalyzer
+GPX0102 | Gpx.Keymap | Error | KeyContextAnalyzer

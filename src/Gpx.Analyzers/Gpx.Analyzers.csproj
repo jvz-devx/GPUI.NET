@@ -27,6 +27,8 @@
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
     <!-- The callback-timing table (Infrastructure/CallbackTiming.cs). -->
     <EmbeddedResource Include="Infrastructure/CallbackTiming.txt" LogicalName="Gpx.Analyzers.CallbackTiming.txt" />
+    <!-- GPX0101/GPX0102 check constants with the parser Gpx itself runs: the same source file, compiled here too. -->
+    <Compile Include="../Gpx/Keymap/KeymapSyntax.cs" Link="Shared/KeymapSyntax.cs" />
     <InternalsVisibleTo Include="Gpx.Analyzers.CodeFixes" />
     <InternalsVisibleTo Include="Gpx.Analyzers.Tests" />
   </ItemGroup>

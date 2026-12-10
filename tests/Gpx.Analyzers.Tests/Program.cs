@@ -17,3 +17,7 @@ Action<TestRegistry>[] suites =
 ];
 
 return TestRunner.Run("Gpx.Analyzers.Tests", args, suites);
+    Gpx0101Tests.Register,
+    Gpx0102Tests.Register,
+    KeymapDifferentialTests.Register,
+    CorpusTests.Register);

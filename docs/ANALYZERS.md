@@ -16,6 +16,8 @@ the analyzer DLLs ship.
 | ID | Severity | Title |
 | --- | --- | --- |
 | [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
+| [GPX0101](#gpx0101) | Error | Invalid constant keystroke text |
+| [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
@@ -107,6 +109,50 @@ The rule follows an async function only to the argument it is passed as. It does
 - your own wrapper methods: `ClickTarget(async (e, w, app) => ...)`, where `ClickTarget` passes the delegate on to `OnClick`;
 - a delegate stored in a local, field or property first, then passed;
 - CLR events such as `window.AccessibilityTreeChanged += async (w, tree) => ...`.
+
+<a id="gpx0101"></a>
+## GPX0101: invalid constant keystroke text
+
+**Severity:** Error. **Category:** `Gpx.Keymap`. **Code fix:** for a single misspelled modifier.
+
+`Keystroke.Parse` and the `KeyBinding` constructors throw `FormatException` when the text does not parse: an unknown or
+repeated modifier, a missing key, an unknown key name, `secondary` combined with `ctrl` or `cmd`, or a binding with no keystrokes.
+Bindings are usually built at startup, so the app fails before its first window. GPX0101 reports constant text that fails, using
+the same parser source file (`src/Gpx/Keymap/KeymapSyntax.cs`) that Gpx runs.
+
+```csharp
+cx.BindKeys(new KeyBinding("cmd-shfit-z", new Redo()));   // GPX0101: unknown or repeated modifier 'shfit'
+var k = Keystroke.Parse("ctrl-");                          // GPX0101: missing key
+new KeyBinding("secondary-ctrl-k", new Find());            // GPX0101: 'secondary' cannot be combined with 'ctrl' or 'cmd'
+```
+
+Fix: write modifiers and the key separated by `-`, and the keystrokes of a sequence separated by spaces: `"cmd-shift-z"`,
+`"cmd-k left"`. When one modifier is misspelled and exactly one modifier name is within two edits of it, the code fix corrects the
+string literal (`"cmd-shfit-z"` becomes `"cmd-shift-z"`). Other errors have no fix, because the intended keystroke is your choice.
+
+The rule checks string constants: literals, `const` fields and folded concatenations, including each branch of `?:`. It does not see
+text built at run time, a string passed through a local variable, keymap JSON (`LoadKeymap`), test-driver keystrokes
+(`SimulateKeystrokes`, `Press`) or display-only shortcut text (`Kit.MenuItem(...).Shortcut(...)`, `PlatformMenuItem.KeyEquivalent`).
+
+<a id="gpx0102"></a>
+## GPX0102: invalid constant key context or context predicate
+
+**Severity:** Error. **Category:** `Gpx.Keymap`. **Code fix:** no.
+
+A key context (`.KeyContext("Editor mode=full")`, `KeyContext.Parse`, `new KeyContext(...)`, or a string converted to
+`KeyContext`) is a list of identifiers and `key=value` pairs. A binding's context predicate (`new KeyBinding(keys, action,
+"Editor && !ReadOnly")`, `KeyBindingContextPredicate.Parse`) combines identifiers with `!`, `==`, `!=`, `&&`, `||`, `>` and
+parentheses. Both parsers throw `FormatException` on other text. `.KeyContext("...")` parses during every render, so a bad
+constant there throws while the window lays out.
+
+```csharp
+new KeyBinding("up", new Inc(), "Counter &&");   // GPX0102: unexpected end of context predicate
+Ui.Div().KeyContext("Editor && mode");           // GPX0102: a key context has no operators
+```
+
+Fix: correct the text. A blank binding context means a global binding and is valid; `"mode ="` is a valid key context (an empty
+value). There is no code fix. The rule checks string constants the same way as GPX0101, with the same parser source file. Predicates
+longer than 1,024 characters are not checked.
 
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering

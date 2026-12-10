@@ -1,7 +1,6 @@
 // Platform input events (GPUI: PlatformInput). Platforms produce events for the core dispatch tree.
 // Positions are logical pixels in window content coordinates (top-left origin).
 using System.Runtime.CompilerServices;
-using System.Text;
 
 namespace Gpx;
 
@@ -57,66 +56,10 @@ public sealed record Keystroke(Modifiers Modifiers, string Key, string? KeyChar 
     public static Keystroke Parse(string source, bool secondaryIsPlatform)
     {
         ArgumentNullException.ThrowIfNull(source);
-        int keyStart = source == "-" || source.EndsWith("--", StringComparison.Ordinal)
-            ? source.Length - 1
-            : source.LastIndexOf('-') + 1;
-        const string unknownPrefix = "unknown-";
-        int unknownStart = keyStart - unknownPrefix.Length;
-        bool unknownKey = unknownStart >= 0 && keyStart < source.Length &&
-            (unknownStart == 0 || source[unknownStart - 1] == '-') &&
-            source.AsSpan(unknownStart, unknownPrefix.Length).Equals(unknownPrefix, StringComparison.OrdinalIgnoreCase) &&
-            source.AsSpan(keyStart).IndexOfAnyExceptInRange('0', '9') < 0;
-        if (unknownKey) keyStart = unknownStart;
-
-        bool ctrl = false, alt = false, shift = false, cmd = false, fn = false, secondary = false;
-        for (int start = 0; start < keyStart;)
-        {
-            int end = source.IndexOf('-', start);
-            string token = source[start..end];
-            switch (token.ToLowerInvariant())
-            {
-                case "ctrl" or "control" when !ctrl: ctrl = true; break;
-                case "alt" or "option" when !alt: alt = true; break;
-                case "shift" when !shift: shift = true; break;
-                case "cmd" or "super" or "win" or "platform" when !cmd: cmd = true; break;
-                case "fn" when !fn: fn = true; break;
-                case "secondary" when !secondary: secondary = true; break;
-                default: throw InvalidSyntax(source, $"unknown or repeated modifier '{token}'");
-            }
-            start = end + 1;
-        }
-
-        string key = source[keyStart..];
-        if (key.Length == 0) throw InvalidSyntax(source, "missing key");
-        var modifiers = new Modifiers(ctrl || (secondary && !secondaryIsPlatform), alt, shift,
-            cmd || (secondary && secondaryIsPlatform), fn);
-        if (secondary && (ctrl || cmd))
-            throw InvalidSyntax(source, "'secondary' cannot be combined with 'ctrl' or 'cmd'");
-        if (Rune.TryGetRuneAt(key, 0, out var character) && character.Utf16SequenceLength == key.Length &&
-            !Rune.IsWhiteSpace(character) && !Rune.IsControl(character))
-            return new Keystroke(modifiers, modifiers.Any && key.Length == 1 && char.IsAsciiLetterUpper(key[0]) ? key.ToLowerInvariant() : key);
-
-        string name = key.ToLowerInvariant();
-        if ((secondary && name is "ctrl" or "control" or "cmd" or "super" or "win" or "platform") ||
-            ((ctrl || cmd) && name == "secondary"))
-            throw InvalidSyntax(source, "'secondary' cannot be combined with 'ctrl' or 'cmd'");
-        // "secondary-secondary" names one modifier twice, the second time as the key. Upstream (keystroke.rs parse_internal at
-        // 7c643f45) ORs a repeated modifier and, when every component is a modifier, makes it the key with the modifier cleared, so
-        // the stroke equals "secondary" alone. Gpx keeps a lone "secondary" as the key name, so this is the key with no secondary
-        // modifier. Before, it was ctrl (or cmd) + "secondary", whose text "ctrl-secondary" does not parse.
-        if (secondary && name == "secondary")
-            modifiers = secondaryIsPlatform ? modifiers with { Platform = false } : modifiers with { Control = false };
-        if (unknownKey || name is "enter" or "tab" or "escape" or "backspace" or "delete" or "space" or "left" or "right" or
-            "up" or "down" or "home" or "end" or "pageup" or "pagedown" or "insert" or "menu" or
-            "shift" or "control" or "ctrl" or "alt" or "platform" or "cmd" or "function" or "fn" or "secondary" ||
-            IsFunctionKey(name))
-            return new Keystroke(modifiers, name);
-
-        throw InvalidSyntax(source, $"unknown key '{key}'");
+        var k = KeymapSyntax.ParseKeystroke(source, secondaryIsPlatform);
+        if (k.Error is { } error) throw InvalidSyntax(source, error);
+        return new Keystroke(new Modifiers(k.Control, k.Alt, k.Shift, k.Platform, k.Function), k.Key!);
     }
-
-    static bool IsFunctionKey(string name) => name is ['f', >= '1' and <= '9'] or
-        ['f', '1' or '2', >= '0' and <= '9'] or ['f', '3', >= '0' and <= '5'];
 
     internal static FormatException InvalidSyntax(string source, string reason) =>
         new($"Invalid keystroke '{source}': {reason}. Use '-' between modifiers and the key, e.g. 'ctrl-s' or 'cmd-shift-k'.");

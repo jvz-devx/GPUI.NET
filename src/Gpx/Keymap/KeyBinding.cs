@@ -43,13 +43,13 @@ public sealed class KeyBinding
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(keystrokes);
-        var parts = keystrokes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) throw Keystroke.InvalidSyntax(keystrokes, "empty keystroke sequence");
+        var parts = KeymapSyntax.SplitSequence(keystrokes);
+        if (parts.Length == 0) throw Keystroke.InvalidSyntax(keystrokes, KeymapSyntax.EmptySequence);
         var list = new Keystroke[parts.Length];
         for (int i = 0; i < parts.Length; i++) list[i] = Keystroke.Parse(parts[i], secondaryIsPlatform);
         _keystrokes = list;
         Action = action;
-        Context = string.IsNullOrWhiteSpace(context) ? null : context;
+        Context = KeymapSyntax.BindingContext(context);
         Predicate = Context is null ? null : KeyBindingContextPredicate.Parse(Context);
     }
 
