@@ -1,9 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot">
   <!-- Code fixes for the GPX analyzers (docs/ANALYZERS.md). Separate from Gpx.Analyzers because fixes need Microsoft.CodeAnalysis
        Workspaces, which command-line compilers do not load (RS1038). Shipped next to Gpx.Analyzers.dll in the Gpx package. Same
        Roslyn version and project settings as Gpx.Analyzers. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- ./gx publish passes -p:PublishAot=true globally; a netstandard2.0 analyzer fails with NETSDK1207 if it gets it. -->
+    <PublishAot>false</PublishAot>
     <RootNamespace>Gpx.Analyzers.CodeFixes</RootNamespace>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
