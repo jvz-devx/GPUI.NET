@@ -18,6 +18,7 @@ the analyzer DLLs ship.
 | [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
 | [GPX0101](#gpx0101) | Error | Invalid constant keystroke text |
 | [GPX0102](#gpx0102) | Error | Invalid constant key context or context predicate |
+| [GPX0103](#gpx0103) | Error | Constant argument that the API always rejects |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 | [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
@@ -30,6 +31,7 @@ the analyzer DLLs ship.
 | [GPX4002](#gpx4002) | Warning | Throwing `WeakEntity` access after an await |
 | [GPX4003](#gpx4003) | Warning | Captured entity, window or handle used after an await |
 | [GPX4004](#gpx4004) | Info | `Task.Delay` or `Task.Run` awaited in a `Spawn` body |
+| [GPX8001](#gpx8001) | Error | Action listener for an abstract or interface action type |
 
 ## Suppressing a diagnostic
 
@@ -153,6 +155,35 @@ Ui.Div().KeyContext("Editor && mode");           // GPX0102: a key context has n
 Fix: correct the text. A blank binding context means a global binding and is valid; `"mode ="` is a valid key context (an empty
 value). There is no code fix. The rule checks string constants the same way as GPX0101, with the same parser source file. Predicates
 longer than 1,024 characters are not checked.
+
+<a id="gpx0103"></a>
+## GPX0103: constant argument that the API always rejects
+
+**Severity:** Error. **Category:** `Gpx.Arguments`. **Code fix:** no.
+
+Some Gpx calls check an argument and throw when it is out of range. When that argument is a constant the call throws on every run,
+so GPX0103 reports it at compile time. The runtime checks stay.
+
+| Call | Reported constant | Runtime exception |
+| --- | --- | --- |
+| `ImageSource.Uri(...)` | text or `new Uri(text)` that does not start with `http:` or `https:`, or a `UriKind.Relative` URI | `ArgumentException`, `UriFormatException` or `InvalidOperationException` |
+| `App.OpenUrl(...)` | text with no `:` that does not start with `/` or `\` | `ArgumentException` |
+| `App.OpenWithSystem(...)` | `""` or `null` | `ArgumentException` |
+| `new Animation(...)` | a negative `TimeSpan` built from constants (`TimeSpan.FromMilliseconds(-200)`, `-TimeSpan.FromSeconds(1)`, `new TimeSpan(...)`) | `ArgumentOutOfRangeException` |
+| `WithAnimations(id, ..., animator)` | `[]`, an empty array, `Array.Empty<Animation>()` or `null` | `ArgumentException` |
+| `SurfaceSource.Create(cx, ...)` | `maxFramesInFlight` below 1 | `ArgumentOutOfRangeException` |
+
+```csharp
+Ui.Img(ImageSource.Uri(new Uri("file:///logo.png")));             // GPX0103: use ImageSource.Path
+new Animation(TimeSpan.FromMilliseconds(-200));                    // GPX0103: negative duration
+```
+
+Fix: pass a value the call accepts. The message names the fix for each call. There is no code fix, because the right value is
+your choice.
+
+`App.OpenUrl` accepts a rooted path such as `/tmp/x` on Linux and macOS and rejects it on Windows, so the rule reports only text
+that is relative on every OS. A `TimeSpan` less than one tick below zero rounds to zero and is not reported. Values computed at
+run time are not checked.
 
 <a id="gpx2002"></a>
 ## GPX2002: Render notifies the view it is rendering
@@ -630,6 +661,33 @@ started the `Spawn` again (caret blink, frame pacing). Real time is the point th
 reschedules would keep a headless run from going idle. Waits inside named async methods called from `Spawn` are not reported.
 
 Suppress, or set `dotnet_diagnostic.GPX4004.severity = none`, where real time is intended.
+
+<a id="gpx8001"></a>
+## GPX8001: action listener for an abstract or interface action type
+
+**Severity:** Error. **Category:** `Gpx.Actions`. **Code fix:** no.
+
+Gpx finds action listeners by the exact runtime type of the dispatched action (`action.GetType()`). A listener registered for an
+interface or an abstract base type matches no action, so it never runs, and Gpx reports nothing at run time.
+
+```csharp
+public interface IEditAction : IAction;
+public sealed record Cut : IEditAction;
+
+Ui.Div().OnAction<IEditAction>((a, w, app) => Edit(a));          // GPX8001: never runs for Cut
+app.AddGlobalActionListener(typeof(IEditAction), (a, phase, app) => { });  // GPX8001
+```
+
+Fix: register one listener per concrete action type, and share the handler between them:
+
+```csharp
+Ui.Div().OnAction<Cut>((a, w, app) => Edit(a)).OnAction<Copy>((a, w, app) => Edit(a));
+```
+
+The rule checks the action type argument of `OnAction` and `CaptureAction` on elements, `Window.OnAction`, `App.OnAction`, and a
+`typeof(...)` argument to `OnActionListener` and `AddGlobalActionListener`. It skips type parameters (`OnAction<A>` inside your own
+generic helper) and `Type` values that are not `typeof`. There is no code fix, because the concrete types to listen for are your
+choice.
 
 ## Writing a rule
 

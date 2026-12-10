@@ -43,7 +43,9 @@ static class MacOpenDisplaysTests
                 ((IPlatformBackend)P).OpenWithSystem("relative/dir");       // passed verbatim, as upstream
                 Assert.True(P.LastOpenWithSystem!.Wait(5000), "third launch finished");
 
+#pragma warning disable GPX0103 // the test checks the runtime rejection
                 Assert.Throws<ArgumentException>(() => app.OpenWithSystem(""));
+#pragma warning restore GPX0103
                 Assert.Equal(3, calls.Count, "one launch per call; the empty path never reached the platform");
                 var c = calls.ToArray();
                 foreach (var x in c)

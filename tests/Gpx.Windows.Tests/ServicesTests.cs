@@ -143,7 +143,9 @@ static unsafe class ServicesTests
                 PumpUntil(() => P.OpenWithSystemCompleted == done0 + 2, "second completion");
                 Assert.Equal(@"ShellExecuteW(open, C:\gpx-w4\missing.txt) failed with code 2", P.LastShellError);
 
+#pragma warning disable GPX0103 // the test checks the runtime rejection
                 Assert.Throws<ArgumentException>(() => app.OpenWithSystem(""));
+#pragma warning restore GPX0103
                 Assert.False(P.OpenWithSystem(""), "the platform ignores an empty path too (upstream returns early)");
                 Thread.Sleep(20); Shared.Pump();
                 Assert.Equal(2, calls.Count, "no shell call for empty paths");

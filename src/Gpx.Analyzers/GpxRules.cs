@@ -85,6 +85,16 @@ internal static class GpxRules
         "{0} \"{1}\" is invalid: {2}. Parsing it throws FormatException every time this code runs. Fix: a key context is identifiers and key=value pairs (\"Editor mode=full\"); a predicate combines identifiers with !, ==, !=, &&, ||, > and parentheses (\"Editor && !ReadOnly\").",
         "KeyContext parsing (.KeyContext(\"...\"), KeyContext.Parse, the string conversion) and KeyBinding context predicates throw FormatException for text that does not parse. The analyzer checks constant text with the parser Gpx runs.");
 
+    public static readonly DiagnosticDescriptor RejectedArgument = Rule("GPX0103", "Gpx.Arguments", DiagnosticSeverity.Error,
+        "Constant argument that the API always rejects",
+        "{0} always throws for this argument: {1}. Fix: {2}.",
+        "The call checks this argument and throws for the constant value passed, on every run and every platform.");
+
+    public static readonly DiagnosticDescriptor AbstractActionListener = Rule("GPX8001", "Gpx.Actions", DiagnosticSeverity.Error,
+        "Action listener for an abstract or interface action type",
+        "'{0}' is {1}, but Gpx matches action listeners by the exact runtime type of the dispatched action, so this listener never runs. Fix: register one listener per concrete action type.",
+        "Action dispatch looks listeners up by action.GetType(). A listener registered for an interface or abstract base type matches no action.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

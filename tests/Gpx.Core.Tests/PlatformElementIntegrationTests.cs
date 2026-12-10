@@ -26,7 +26,9 @@ static class PlatformElementIntegrationTests
             using var cx = TestAppContext.New(new Size(100, 100), 1);
             cx.App.OpenWithSystem("/tmp/report.pdf");
             Assert.SequenceEqual(new[] { "/tmp/report.pdf" }, cx.Platform.OpenedWithSystem);
+#pragma warning disable GPX0103 // the test checks the runtime rejection
             Assert.Throws<ArgumentException>(() => cx.App.OpenWithSystem(""));
+#pragma warning restore GPX0103
             Assert.Equal(1, cx.Platform.OpenedWithSystem.Count, "nothing recorded for the rejected call");
         }));
         t.Group("container-query", RegisterContainerQuery);

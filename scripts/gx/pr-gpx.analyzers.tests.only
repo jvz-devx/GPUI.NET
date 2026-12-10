@@ -239,3 +239,25 @@ keymap syntax/new KeyBinding and the analyzer agree on every keystroke sequence
 keymap syntax/KeyBindingContextPredicate.Parse and the analyzer agree on every predicate, with the same message
 keymap syntax/KeyContext parsing and the analyzer agree on every key context, with the same message
 keymap syntax/every modifier name the typo fix offers parses as a modifier, once
+GPX0103/each rejected constant is reported, and has no fix
+GPX0103/run time: every constant the rule reports throws in the real API
+GPX0103/accepted and host-dependent constants are not reported
+GPX0103/adversarial: a file URI for an image is reported in every shape
+GPX0103/adversarial: a relative image URL as text is reported in every shape
+GPX0103/adversarial: a negative animation duration is reported in every shape
+GPX0103/adversarial: a negated TimeSpan through using static is reported in every shape
+GPX0103/adversarial: an empty animation list is reported in every shape
+GPX0103/adversarial: zero frames in flight is reported in every shape
+GPX0103/adversarial: a relative URL for OpenUrl is reported in every shape
+GPX0103/adversarial: an empty path for OpenWithSystem is reported in every shape
+GPX8001/run time: listeners for an interface or abstract action type never run; the concrete listener does
+GPX8001/concrete action listeners, type parameters and other generic IAction APIs are not reported
+GPX8001/the async guard overload gets CS0619 only, never GPX8001 as well
+GPX8001/no code fix is offered
+GPX8001/adversarial: an element listener for an interface is reported in every shape
+GPX8001/adversarial: a capture listener for an abstract record is reported in every shape
+GPX8001/adversarial: an app listener for IAction itself is reported in every shape
+GPX8001/adversarial: the generic element extension with both type arguments is reported in every shape
+GPX8001/adversarial: an inferred type argument from an explicitly typed lambda is reported in every shape
+GPX8001/adversarial: typeof an interface passed to AddGlobalActionListener is reported in every shape
+GPX8001/adversarial: a using alias for the interface is reported in every shape

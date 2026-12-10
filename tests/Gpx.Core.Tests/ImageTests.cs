@@ -48,7 +48,9 @@ static class ImageTests
             var src = (ImageSource)"https://example.test/a.png";
             Assert.Equal("uri:https://example.test/a.png", src.ToString(), "a URL string becomes a Uri source");
             Assert.Equal("path:icons/a.png", ((ImageSource)"icons/a.png").ToString(), "anything else stays a path");
+#pragma warning disable GPX0103 // the test checks the runtime rejection
             Assert.Throws<ArgumentException>(() => ImageSource.Uri("ftp://example.test/a.png"));
+#pragma warning restore GPX0103
             // No client configured: the load fails with a message that names the fix.
             cx.App.PreloadImage(src); cx.RunUntilParked();
             Assert.Equal(ImageLoadState.Failed, cx.App.ImageState(src));

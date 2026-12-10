@@ -20,3 +20,5 @@ GPX4003 | Gpx.Async | Warning | StrongAfterAwaitAnalyzer
 GPX4004 | Gpx.Async | Info | WallClockWaitAnalyzer
 GPX0101 | Gpx.Keymap | Error | KeystrokeAnalyzer
 GPX0102 | Gpx.Keymap | Error | KeyContextAnalyzer
+GPX0103 | Gpx.Arguments | Error | RejectedArgumentAnalyzer
+GPX8001 | Gpx.Actions | Error | ActionListenerAnalyzer

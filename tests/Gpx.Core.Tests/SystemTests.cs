@@ -142,7 +142,9 @@ static class SystemTests
             var app = cx.App;
             app.OpenUrl("https://zed.dev/docs");
             Assert.SequenceEqual(new[] { "https://zed.dev/docs" }, cx.Platform.OpenedUrls);
+#pragma warning disable GPX0103 // the test checks the runtime rejection
             var ex = Assert.Throws<ArgumentException>(() => app.OpenUrl("zed.dev"));
+#pragma warning restore GPX0103
             Assert.True(ex.Message.Contains("Fix:"), ex.Message);
             app.RevealPath("/tmp/x.txt");
             Assert.SequenceEqual(new[] { "/tmp/x.txt" }, cx.Platform.RevealedPaths);

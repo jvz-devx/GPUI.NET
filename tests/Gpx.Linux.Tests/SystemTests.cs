@@ -218,7 +218,9 @@ static class SystemTests
         Assert.SequenceEqual(new[] { "/tmp/gpx l4/ünïcode.txt" }, calls[0].Args);
         Assert.Equal(p.DisplayName, calls[0].Display);
         Assert.False(calls[0].Main, "not on the UI thread");
+#pragma warning disable GPX0103 // the test checks the runtime rejection
         Assert.Throws<ArgumentException>(() => app.OpenWithSystem(""));
+#pragma warning restore GPX0103
         Assert.Equal(1, calls.Count, "an empty path never reaches the platform");
     }
 

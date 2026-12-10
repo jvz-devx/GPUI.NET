@@ -20,4 +20,6 @@ return TestRunner.Run("Gpx.Analyzers.Tests", args, suites);
     Gpx0101Tests.Register,
     Gpx0102Tests.Register,
     KeymapDifferentialTests.Register,
+    Gpx0103Tests.Register,
+    Gpx8001Tests.Register,
     CorpusTests.Register);
