@@ -167,6 +167,21 @@ internal static class GpxRules
         "{0} keeps state between frames, so this element needs an id, and Gpx throws during layout without one. Fix: add .Id(\"name\") (unique among its siblings) to the element, or for focus and scrolling pass your own handle with .TrackFocus(handle) or .TrackScroll(handle).",
         "Click, active, drag, tooltip, surface-pointer, focus and scroll state is stored per element id between frames. An element that uses one of them without .Id(...) throws InvalidOperationException in the first layout that renders it.");
 
+    public static readonly DiagnosticDescriptor RegistrationInRender = Rule("GPX6007", "Gpx.RenderPhase", DiagnosticSeverity.Warning,
+        "Lasting registration made on every render",
+        "{0} is called on every render, so each frame adds another registration and its callback runs once for every frame rendered so far. Fix: register it once, in the constructor or where the view is created, and keep the returned Subscription.",
+        "Render runs once per frame. Observers, subscriptions, release and quit callbacks, global action listeners, key bindings, focus listeners and Spawn calls made in it are added again each frame and never removed by the next render.");
+
+    public static readonly DiagnosticDescriptor UseStateInLoop = Rule("GPX7001", "Gpx.Cache", DiagnosticSeverity.Warning,
+        "Render-scoped state requested with the same key on every iteration",
+        "{0} is called {1}, and its key is the same on every iteration, so every item shares one entity. Fix: call UseKeyedState with a key built from the item, such as new ElementId(\"row\", item.Id).",
+        "UseState keys its entity by source file and line, so every iteration of a loop gets the same entity. UseKeyedState needs a key that differs per item.");
+
+    public static readonly DiagnosticDescriptor HandleCreatedInRender = Rule("GPX7002", "Gpx.Cache", DiagnosticSeverity.Warning,
+        "Handle that keeps state between frames created on every render",
+        "{0} creates a new handle on every render, so the scroll position, measured sizes or focus it holds are lost each frame. Fix: create it once in the constructor and keep it in a field.",
+        "ListState, ScrollHandle, UniformListScrollHandle and FocusHandle carry state from one frame to the next. Render runs every frame, so a handle created there starts empty each time.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

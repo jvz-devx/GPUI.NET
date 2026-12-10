@@ -409,3 +409,11 @@ GPX6005/every window registration is reported in listeners, observers, OnNextFra
 GPX6005/registrations during Render, Prepaint and Paint are not reported
 frame-phase/unknown contexts stay silent: helpers, local functions, method groups, constructors, stored lambdas and LINQ
 frame-phase/adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean
+GPX6007/observers, subscriptions, listeners, key bindings, focus listeners and Spawn made unconditionally in Render are reported
+GPX6007/one-shot, frame-scoped, conditional and constructor registrations are not reported
+GPX7001/UseState in foreach, while and a Ui.List builder is reported; a for loop gets the UseKeyedState fix
+GPX7001/foreach, while, list builders and constant UseKeyedState keys are reported without a fix
+GPX7001/keys built from the item, single calls and helper loops are not reported
+GPX7002/handles created unconditionally in Render are reported
+GPX7002/fields, ??=, conditionals, constructors and UseState initializers are not reported
+render-state/adversarial: GPX6007 and GPX7002 survive rewrites, and memoized or conditional forms stay clean

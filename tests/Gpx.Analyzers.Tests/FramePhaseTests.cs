@@ -156,7 +156,7 @@ public static class FramePhaseTests
                 public IIntoElement Render(Window w, Context<View> cx)
                 {
                     w.OnNextFrame((win, app) => win.{|GPX6005:OnKeyEvent|}<KeyDownEvent>((e, phase, x, a) => { }));
-                    cx.Observe(_state, (self, s, c) => w.{|GPX6005:SetKeyContext|}(new KeyContext()));
+                    if (w.IsClosed) cx.Observe(_state, (self, s, c) => w.{|GPX6005:SetKeyContext|}(new KeyContext()));
                     return Ui.Div().Id("root").OnClick((e, win, app) =>
                     {
                         win.{|GPX6005:OnMouseEvent|}<MouseDownEvent>((ev, phase, x, a) => { });
@@ -248,7 +248,7 @@ public static class FramePhaseTests
             "prepaint" => $"return Ui.Canvas({Lambda($"b, {win}, {app}", $"Bounds b, Window {win}, App {app}")}, (b, s, x, y) => {{ }});",
             "paint" => $"return Ui.Canvas((b, x, y) => 0, {Lambda($"b, s, {win}, {app}", $"Bounds b, int s, Window {win}, App {app}")});",
             "click" => $"return Ui.Div().Id(\"r\").OnClick({Lambda($"e, {win}, {app}", $"ClickEvent e, Window {win}, App {app}")});",
-            "spawn" => $"Window {win} = w; cx.Spawn(async (weak, {app}) => {{ await Task.Yield(); {(body.StartsWith('{') ? body : body + ";")} }});\n        return Ui.Div();",
+            "spawn" => $"Window {win} = w; if (!w.IsClosed) cx.Spawn(async (weak, {app}) => {{ await Task.Yield(); {(body.StartsWith('{') ? body : body + ";")} }});\n        return Ui.Div();",
             "nextframe" => $"w.OnNextFrame({Lambda($"{win}, {app}", $"Window {win}, App {app}")});\n        return Ui.Div();",
             _ => $"return Ui.UniformList(\"rows\", 1, (range, {win}, {app}) => {{ {(body.StartsWith('{') ? body : body + ";")} return new[] {{ Ui.Div() }}; }});",
         };

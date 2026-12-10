@@ -15,6 +15,7 @@ public static class Gpx6006Tests
         {
             readonly FocusHandle _focus = null!;
             readonly ScrollHandle _scroll = new();
+            readonly ListState _list = new(0, ListAlignment.Top, 100);
 
             public IIntoElement Render(Window w, Context<View> cx)
             {
@@ -55,12 +56,11 @@ public static class Gpx6006Tests
 
         t.Test("constructors, Img and List roots, ?: and ?? branches, params arrays and IntoElement are sinks", () => Verify.Diagnostics(View("""
             ImageSource source = ImageSource.Path("a.png");
-            ListState list = new(0, ListAlignment.Top, 100);
             return Ui.Div()
                 .Child(new Div().{|GPX6006:OnClick|}((e, win, app) => { }))
                 .Child(Ui.Img(source).{|GPX6006:Tooltip|}("image"))
                 .Child(new Img(source).{|GPX6006:Active|}(s => s))
-                .Child(Ui.List(list, (i, win, app) => Ui.Div()).{|GPX6006:Focusable|}())
+                .Child(Ui.List(_list, (i, win, app) => Ui.Div()).{|GPX6006:Focusable|}())
                 .Child(w.IsClosed ? Ui.Div() : Ui.Div().{|GPX6006:OnClick|}((e, win, app) => { }))
                 .Children(Ui.Div(), Ui.Div().{|GPX6006:OverflowScroll|}())
                 .Child(Ui.Div().{|GPX6006:OnClick|}((e, win, app) => { }).IntoElement())

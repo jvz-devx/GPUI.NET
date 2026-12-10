@@ -47,6 +47,9 @@ the analyzer DLLs ship.
 | [GPX6004](#gpx6004) | Error | `UseState` or `UseKeyedState` outside rendering |
 | [GPX6005](#gpx6005) | Error | Frame-scoped input registration outside a frame |
 | [GPX6006](#gpx6006) | Error | Element keeps state between frames but has no id |
+| [GPX6007](#gpx6007) | Warning | Lasting registration made on every render |
+| [GPX7001](#gpx7001) | Warning | Render-scoped state requested with the same key on every iteration |
+| [GPX7002](#gpx7002) | Warning | Handle that keeps state between frames created on every render |
 
 ## Suppressing a diagnostic
 
@@ -1227,6 +1230,99 @@ The rule reports a chain only when it is sure the element can't get an id later:
 - Elements built in a LINQ `Select` whose lambda returns `Div`: the value reaches `.Children(...)` as `IEnumerable<Div>`, so it never
   converts to `IIntoElement` by itself.
 - State set with `.Apply(...)`, by your own extension methods, or inside a callback such as `.When(flag, d => d.OnClick(...))`.
+
+<a id="gpx6007"></a>
+## GPX6007: lasting registration made on every render
+
+**Severity:** Warning. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+`Render` runs once per frame. A registration made in it is added again every frame and stays until one side is released, so after
+N frames the callback runs N times and memory grows with uptime. GPX6007 reports these calls when they are an unconditional
+statement of `Render` (not inside `if`, `?:`, `??=`, a loop, a lambda or a local function):
+
+- on `App` or `Context<T>` (or an extension on `App`, such as `ObserveTheme`): `Observe...`, `Subscribe...`, `On...` (`OnRelease`,
+  `OnAppQuit`, `OnQuit`, `OnAction`, ...), `Spawn`, `BindKeys` and `AddGlobalActionListener`;
+- on `Window`: `Observe...`, `OnFocusIn` and `OnFocusOut`.
+
+`OnNextFrame` and `Defer` run once and are fine. Frame-scoped `Window` registrations such as `OnKeyEvent` belong to the frame being
+built and are fine too.
+
+```csharp
+public IIntoElement Render(Window w, Context<Sidebar> cx)
+{
+    cx.Observe(_store, (self, store, c) => c.Notify());   // GPX6007
+    return Ui.Div();
+}
+```
+
+Fix: register once, in the constructor (or where the view is created), and keep the `Subscription`:
+
+```csharp
+public Sidebar(Entity<Store> store, Context<Sidebar> cx)
+{
+    _store = store;
+    _storeChanged = cx.Observe(store, (self, s, c) => c.Notify());
+}
+```
+
+There is no code fix: moving the call to the constructor changes what the lambda captures. A memoized registration
+(`_sub ??= cx.Observe(...)`) or one behind a check is not reported. Registrations made in a helper method that `Render` calls are
+not seen.
+
+<a id="gpx7001"></a>
+## GPX7001: render-scoped state requested with the same key on every iteration
+
+**Severity:** Warning. **Category:** `Gpx.Cache`. **Code fix:** for `for` loops over an `int` counter.
+
+`Window.UseState` keys its entity by the calling file and line. In a loop, or in a `Ui.List` item builder (called once per item under
+the same list element), every iteration gets the same entity. `UseKeyedState` in the same places needs a key that changes per item.
+GPX7001 reports `UseState` there, and `UseKeyedState` whose key reads no local or parameter declared inside the loop or builder.
+
+```csharp
+foreach (var row in rows)
+    list = list.Child(Cell(w.UseState(cx, () => new RowState())));   // GPX7001: all rows share one RowState
+```
+
+Fix: key the state by the item:
+
+```csharp
+foreach (var row in rows)
+    list = list.Child(Cell(w.UseKeyedState(new ElementId("row", row.Id), cx, () => new RowState())));
+```
+
+For `UseState` directly inside a `for (int i = ...)` loop with no other loop or lambda around it, the code fix rewrites the call to
+`UseKeyedState(new ElementId("RowState:12", i), ...)`, keyed by the state type, the line and the counter. It supports Fix All. Elsewhere
+the right key is your data, so there is no fix.
+
+Not seen: calls in a helper method called from a loop, and recursion. Two files with the same name in different folders also share
+`UseState` keys, which the analyzer can't see. A `UseKeyedState` key that changes through a variable declared outside the loop
+(`counter++`) is reported anyway; suppress it there.
+
+<a id="gpx7002"></a>
+## GPX7002: handle that keeps state between frames created on every render
+
+**Severity:** Warning. **Category:** `Gpx.Cache`. **Code fix:** no.
+
+`ListState` (item heights and scroll position), `ScrollHandle`, `UniformListScrollHandle` and `FocusHandle` carry state from one frame
+to the next. Created in `Render`, each frame gets a fresh one: the list forgets its scroll offset, and focus drops on the next frame
+because the new handle has a new id. GPX7002 reports `new ListState(...)`, `new ScrollHandle()`, `new UniformListScrollHandle()` and
+`cx.FocusHandle()` in an unconditional statement of `Render`, unless the value goes straight into a field or property.
+
+```csharp
+public IIntoElement Render(Window w, Context<Inbox> cx) =>
+    Ui.List(new ListState(_messages.Count), (ix, win, app) => Row(ix));   // GPX7002
+```
+
+Fix: create it once, keep it in a field, and update it when the data changes (`Splice`, `Reset`):
+
+```csharp
+readonly ListState _list = new(0);
+
+public IIntoElement Render(Window w, Context<Inbox> cx) => Ui.List(_list, (ix, win, app) => Row(ix));
+```
+
+Memoized creation (`_list ??= new ListState(n)`), creation behind a condition, and creation inside a `UseState` initializer are not
+reported. Handles created in helpers called from `Render`, or in item builders, are not seen.
 
 ## Writing a rule
 

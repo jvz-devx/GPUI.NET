@@ -36,3 +36,6 @@ GPX6001 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
 GPX6003 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
 GPX6004 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
 GPX6005 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
+GPX6007 | Gpx.RenderPhase | Warning | RenderRegistrationAnalyzer
+GPX7001 | Gpx.Cache | Warning | UseStateInLoopAnalyzer
+GPX7002 | Gpx.Cache | Warning | PerFrameHandleAnalyzer

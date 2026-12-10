@@ -81,14 +81,21 @@ internal sealed class FrameContexts(RenderPhaseSymbols symbols)
         return (FrameContext.Unknown, false);
     }
 
-    FrameContext OfMethod(IMethodSymbol method)
+    /// <summary>True for a method that implements <c>IRender&lt;T&gt;.Render</c> or <c>IRenderOnce.Render</c>: it runs once per frame.</summary>
+    public bool IsRender(IMethodSymbol method)
     {
         if (method.Name == "Render" || !method.ExplicitInterfaceImplementations.IsEmpty)
             foreach (var face in method.ContainingType.AllInterfaces)
                 if (RenderPhaseSymbols.Is(face, symbols.IRender) || RenderPhaseSymbols.Is(face, symbols.IRenderOnce))
                     foreach (var member in face.GetMembers("Render"))
                         if (SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(member), method))
-                            return FrameContext.Layout;
+                            return true;
+        return false;
+    }
+
+    FrameContext OfMethod(IMethodSymbol method)
+    {
+        if (IsRender(method)) return FrameContext.Layout;
         if (method.IsOverride)
             for (var overridden = method.OverriddenMethod; overridden is not null; overridden = overridden.OverriddenMethod)
                 if (RenderPhaseSymbols.Is(overridden.ContainingType, symbols.Element))
