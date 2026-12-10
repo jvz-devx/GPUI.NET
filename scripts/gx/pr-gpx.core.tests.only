@@ -453,12 +453,19 @@ quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
 quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
+regress/atlas budget: no emergency collection while resident native pages stay within the ceiling
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
 regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept
 regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn
+regress/gated renderer: a fallback is created at most once, never after a replace, and a failure closes once
+regress/keystroke parse: any spelling of a valid keystroke parses to its canonical form and round-trips; bad ones throw
+regress/keystroke parse: secondary never combines with control or platform; unknown-<digits> keys round-trip
 regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work
 regress/prompts: fallback views live only while shown, caller views survive and every prompt completes
+regress/renderer registry: one factory per case-insensitive name, the last registered wins
+regress/renderer request: a padded, any-case override selects its canonical renderer; CPU choices are no fallback
 regress/replace-root: only the current replacement and the typed root stay alive and close releases both
+regress/timers: due callbacks run in (deadline, registration) order and never early
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state
