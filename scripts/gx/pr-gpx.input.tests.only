@@ -174,3 +174,4 @@ regress/accessibility keys: after any mix of culture switches and throwing frame
 regress/drag previews: built previews are released when a drag ends, caller-owned ones never, and drops work after any release
 regress/tooltips: a tooltip shows only after the delay over a rendered owner, and hides and is released once its owner goes
 regress/input handler faults: every platform IME call that throws is reported once through CallbackDiagnostics and returns its fallback
+differential/keymap: lookups after random Add, AddRange, Clear and same-count reload sequences equal a full scan of a plain binding list
