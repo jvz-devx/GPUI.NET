@@ -131,9 +131,10 @@ These notes describe the initial backend. The platform guide records the later d
   run; font fallbacks (FontFallbacks) → IDWriteFontFallbackBuilder mapping per base family in front of the system fallback, set with
   IDWriteTextLayout2.SetFontFallback; fonts with features/fallbacks get their own FontId (tests `text/fonts/features…`,
   `text/fonts/fallbacks…`).
-- Synthetic-input API on WindowsWindow (SendMessage-based, no OS permissions): SimulateClick, SimulateVirtualKey (+ SimulatedModifiers
-  for ctrl/shift/alt without touching the system keyboard state), SimulateText, SimulateImeComposition/Commit (drives our bridge,
-  not a real IME), DrawNow (one synchronous frame).
+- Synthetic-input API in `Gpx.Platform.Windows.Testing.WindowsWindowSimulation`, extensions on `IPlatformWindow` (SendMessage-based,
+  no OS permissions): SimulateClick, SimulateVirtualKey (modifiers apply for that key only, without touching the system keyboard state),
+  SimulateText, SimulateImeComposition/Commit (drives our bridge, not a real IME), and `GetFrameMetrics` (draw count, device pixels).
+  `WindowsWindow` itself is internal.
 - UI Automation provider over C's AccessibilityTree (`Accessibility/`): WM_GETOBJECT(UiaRootObjectId) → fragment root (host =
   the HWND), one fragment per node with stable runtime ids, Navigate/BoundingRectangle (screen px)/ElementProviderFromPoint/GetFocus,
   properties (control type from role, name, automation id, help text, enabled, focus, offscreen, toggle state, value, level,
@@ -163,7 +164,7 @@ These notes describe the initial backend. The platform guide records the later d
   work area; Minimizable=false drops WS_MINIMIZEBOX; AppId becomes the window's AppUserModelID (shell property store, cleared at WM_DESTROY);
   TabbingIdentifier/Decorations ignored; test `system/window options…`), OS file drag & drop → C's FileDropEvent
   (OLE IDropTarget registered per window, plus the shell's IDropTargetHelper so Explorer's drag image draws over the window, when the platform's OleInitialize succeeded — that needs an STA UI thread, see section 6a; CF_HDROP paths; Entered/Pending/Submit/Exited, the drop is accepted when a target took the files — otherwise
-  DragAcceptFiles/WM_DROPFILES, drop only; `WindowsPlatform.DragDropMode` says which; tests `window/dragdrop/…` drive the real
+  DragAcceptFiles/WM_DROPFILES, drop only; `DesktopFacts()` `drag_drop_mode` says which; tests `window/dragdrop/…` drive the real
   IDropTarget with a shell IDataObject for %WINDIR%\win.ini and a hand-built HDROP), menu validation (WM_INITMENUPOPUP greys out items whose action
   `OnValidateMenuAction` reports unhandled; test `window/menus/validation…`). Upstream reads appearance/auto-hide via WinRT UISettings; Gpx
   reads the registry values behind them (read-only). Tests `system/*` (5, Windows run pending the VM); OpenUrl/RevealPath are not
@@ -260,8 +261,8 @@ which thread owns the App and every UI callback. What apps must do:
   `sta/the test host's Main is [STAThread]…` in the AOT run).
 - Hosts that create the UI thread themselves: `thread.SetApartmentState(ApartmentState.STA)` before `Start()`, then create the platform
   on that thread.
-- When it is wrong, `WindowsPlatform.DragDropMode` reads "wm-dropfiles (OleInitialize 0x80010106: the UI thread is not STA; mark Main
-  [STAThread] …)", `OleInitializeResult` has the HRESULT, and one "[gpx-windows] warning: …" line goes to stderr.
+- When it is wrong, `DesktopFacts()` `drag_drop_mode` reads "wm-dropfiles (OleInitialize 0x80010106: the UI thread is not STA; mark Main
+  [STAThread] …)", `ole_initialize` has the HRESULT, and one "[gpx-windows] warning: …" line goes to stderr.
 - Gpx.Windows.Tests now has `[STAThread]` on Main, so the OLE IDropTarget test runs instead of skipping. Note for UI Automation: the
   providers are registered as ServerSideProvider without UseComThreading, so UIA calls them on its own threads either way; the a11y
   tests must still be re-run on the STA host.
@@ -350,7 +351,7 @@ This section records macOS-side verification only. The Win32 cases below still n
 new public API) does nothing for an empty path, else runs `ShellExecuteW(0, "open", path, null, null, SW_SHOWDEFAULT)` on a short-lived
 background thread, as upstream does on its background executor. Difference: the thread is STA, because ShellExecute may load shell
 extensions and Microsoft documents that it needs an initialized single-threaded apartment. A return value <= 32 is reported on stderr
-and in `LastShellError` (set on the UI thread), never thrown (upstream logs it). The call goes through an internal launcher seam
+and in `DesktopFacts()` `last_shell_error` (set on the UI thread), never thrown (upstream logs it). The call goes through an internal launcher seam
 (`WindowsPlatform.ShellLauncher`, default `ShellOpen.Execute`); tests replace it with a recorder and assert the exact arguments, thread
 and apartment. **No test calls the real ShellExecuteW**: on a shared machine it would open an app, and even a missing file can bring up
 "How do you want to open this file?". What is proven: the request, threading and error path (portable + Windows); not proven: that the

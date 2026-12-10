@@ -211,7 +211,7 @@ replacing the fixture, then prints the diff against the backup in `results/repla
 `RecordingOptions.AllowRealInput` in the app; no app wires that to a command yet. Without it `StartRecording` throws
 `InvalidOperationException` ("Recording a real window's input needs explicit dev-only consent: StartRecording(new RecordingOptions
 { AllowRealInput = true }) …"); with it, events delivered to that window are recorded (checked on a background Mac window with
-`MacWindow.Simulate*`, `tests/Gpx.DevTools.Tests` `mac-recording/*`). `./gx replay dialog-focus-restore` also runs the inspector +
+`MacWindowSimulation.Simulate*`, `tests/Gpx.DevTools.Tests` `mac-recording/*`). `./gx replay dialog-focus-restore` also runs the inspector +
 replay tests in Gpx.DevTools.Tests.
 
 ## Copying Kit components (`./gx add`)

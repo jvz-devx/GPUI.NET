@@ -110,24 +110,24 @@ public sealed class MacRealWindowDriver : UiDriver
     /// <inheritdoc/>
     public override App App => _app;
     /// <inheritdoc/>
-    public override TimeSpan Now => _clock.Elapsed;
+    internal override TimeSpan Now => _clock.Elapsed;
 
     /// <inheritdoc/>
-    public override void Settle()
+    internal override void Settle()
     {
         // Run what is queued (posted events, main-thread work) without waiting: at most 64 non-blocking pumps.
         for (int i = 0; i < 64; i++) if (_platform.PumpEvents(0) <= 0) break;
     }
 
     /// <inheritdoc/>
-    public override void Step(TimeSpan step)
+    internal override void Step(TimeSpan step)
     {
         _platform.PumpEvents(Math.Clamp(step.TotalSeconds, 0, 0.05));
         Settle();
     }
 
     /// <inheritdoc/>
-    public override void Draw()
+    internal override void Draw()
     {
         Settle();
         long before = _window.FrameCount;
@@ -138,21 +138,21 @@ public sealed class MacRealWindowDriver : UiDriver
     }
 
     /// <inheritdoc/>
-    public override void MouseMove(Point position, MouseButton? pressed, Modifiers modifiers) { _native.SimulateMouseMove(position, pressed, modifiers); Settle(); }
+    internal override void MouseMove(Point position, MouseButton? pressed, Modifiers modifiers) { _native.SimulateMouseMove(position, pressed, modifiers); Settle(); }
     /// <inheritdoc/>
-    public override void MouseDown(Point position, MouseButton button, Modifiers modifiers, int clickCount) { _native.SimulateMouseDown(position, button, modifiers, clickCount); Settle(); }
+    internal override void MouseDown(Point position, MouseButton button, Modifiers modifiers, int clickCount) { _native.SimulateMouseDown(position, button, modifiers, clickCount); Settle(); }
     /// <inheritdoc/>
-    public override void MouseUp(Point position, MouseButton button, Modifiers modifiers, int clickCount) { _native.SimulateMouseUp(position, button, modifiers, clickCount); Settle(); }
+    internal override void MouseUp(Point position, MouseButton button, Modifiers modifiers, int clickCount) { _native.SimulateMouseUp(position, button, modifiers, clickCount); Settle(); }
     /// <inheritdoc/>
-    public override void Scroll(Point position, Point pixelDelta, Modifiers modifiers) { _native.SimulateScroll(position, pixelDelta, true, TouchPhase.Moved, modifiers); Settle(); }
+    internal override void Scroll(Point position, Point pixelDelta, Modifiers modifiers) { _native.SimulateScroll(position, pixelDelta, true, TouchPhase.Moved, modifiers); Settle(); }
     /// <inheritdoc/>
-    public override void Keystrokes(string keystrokes) { _native.SimulateKeystrokes(keystrokes); Settle(); }
+    internal override void Keystrokes(string keystrokes) { _native.SimulateKeystrokes(keystrokes); Settle(); }
     /// <inheritdoc/>
-    public override void TypeText(string text) { _native.SimulateText(text); Settle(); }
+    internal override void TypeText(string text) { _native.SimulateText(text); Settle(); }
     /// <inheritdoc/>
-    public override void CommitText(Utf16Range? range, string text) { _native.SimulateImeInsert(text, range); Settle(); }
+    internal override void CommitText(Utf16Range? range, string text) { _native.SimulateImeInsert(text, range); Settle(); }
     /// <inheritdoc/>
-    public override int? FocusedTextLength()
+    internal override int? FocusedTextLength()
     {
         if (_window.CurrentInputHandler is not { } h) return null;
         return h.TextForRange(new Utf16Range(0, int.MaxValue / 2), out var adj) is { } s ? s.Length : adj.End - adj.Start;
@@ -170,15 +170,15 @@ public sealed class MacRealWindowDriver : UiDriver
     }
 
     /// <inheritdoc/>
-    public override string? ReadClipboard() { RequirePrivatePasteboard(_platform); return _platform.ReadClipboardText(); }
+    internal override string? ReadClipboard() { RequirePrivatePasteboard(_platform); return _platform.ReadClipboardText(); }
     /// <inheritdoc/>
-    public override void WriteClipboard(string text) { RequirePrivatePasteboard(_platform); _platform.WriteClipboardText(text); }
+    internal override void WriteClipboard(string text) { RequirePrivatePasteboard(_platform); _platform.WriteClipboardText(text); }
     /// <inheritdoc/>
-    public override Func<TimeSpan> RecordingClock => () => _clock.Elapsed;
+    internal override Func<TimeSpan> RecordingClock => () => _clock.Elapsed;
     /// <inheritdoc/>
-    public override string CaptureUnavailableReason => "Gpx.Testing takes no captures in real-window mode";
+    internal override string CaptureUnavailableReason => "Gpx.Testing takes no captures in real-window mode";
     /// <inheritdoc/>
-    public override RealWindowInfo? RealWindowInfo => new(_platform.Name, _native.ScaleFactor, _native.IsActive, _native.IsVisible,
+    internal override RealWindowInfo? RealWindowInfo => new(_platform.Name, _native.ScaleFactor, _native.IsActive, _native.IsVisible,
         ((IPlatformWindow)_native).RendererInfo.ToString());
 
     /// <inheritdoc/>

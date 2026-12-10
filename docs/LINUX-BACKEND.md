@@ -83,7 +83,7 @@ when the window was inactive. Leave → `MouseExitEvent`.
 
 **XInput 2 (`X11XInput2.cs`, `Input/X11ScrollValuators.cs`).** When the server has XInputExtension ≥ 2.2 (libXi.so.6
 loads), each window selects XI_ButtonPress/Release, XI_Motion, XI_Enter/Leave for all master devices, and the root selects
-HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those windows. `LinuxPlatform.PointerBackend` reports
+HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those windows. `DesktopFacts()` `pointer_backend` reports
 `xinput2 2.2` or `core` (+ reason). `GPX_X11_XINPUT2=0` forces the core path (buttons 4–7 for wheels), which stays tested.
 - Devices: `XIQueryDevice(XIAllDevices)` → `LinuxPlatform.InputDevices` (id, name, master/slave use, valuator count, XI 2.1 scroll axes
   with valuator number, increment and direction). Refreshed on hierarchy/device changes.
@@ -205,7 +205,7 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
 - **Appearance** (`Appearance`, `OnAppearanceChange`, also `X11Window.Appearance`): Settings.ReadOne("org.freedesktop.appearance",
   "color-scheme"), falling back to the deprecated Read; 1 → Dark, 0/2/other → Light (as upstream); SettingChanged for that key fires
   the callbacks on the UI thread. The first read runs in the background; the getter waits at most 250 ms, then reports Light until the
-  value arrives (a late Dark fires the change callback). Without a bus or portal it stays Light and `AppearanceSource` says why.
+  value arrives (a late Dark fires the change callback). Without a bus or portal it stays Light and `DesktopFacts()` `appearance` says why.
   XSETTINGS (Net/ThemeName) is not read; upstream's X11 client does not read it either.
 - **PRIMARY** (`ReadPrimaryText`/`WritePrimaryText`, the names on `IPlatform`, alongside `ReadFromPrimary`/`WriteToPrimary`
   defaults): the CLIPBOARD owner window also owns/converts the PRIMARY atom; same targets, same 1 s read timeout, independent text.
@@ -214,7 +214,7 @@ The Wayland backend connects directly to the compositor, handles `xdg_toplevel` 
   `$XDG_DATA_HOME/icons:~/.icons:/usr/share/icons:/usr/share/pixmaps`, following `Inherits=` of index.theme. For each style the
   upstream name list is tried in order: a theme file is loaded with `XcursorFilenameLoadCursor` at the resolved size, else
   `XcursorLibraryLoadCursor(name)`; when no name resolves (or libXcursor.so.1 is missing) the X core font shape for the style is used
-  (upstream falls back to the theme's left_ptr instead). `CursorSource(style)` reports which path was taken. Upstream's
+  (upstream falls back to the theme's left_ptr instead). `DesktopFacts()` `cursor_arrow` / `cursor_ibeam` report which path was taken. Upstream's
   portal-provided cursor theme/size (GNOME settings) is Wayland-only there and not read here.
 - **Verified on macOS** (`Gpx.Linux.Tests` groups `dbus/*` and `cursor-theme/*`): byte vectors computed by hand from the specification (basic types, containers, a full signal message, big-endian decode),
   malformed-input rejection, EXTERNAL auth lines, and the client + both portal clients end to end against an in-process fake bus over a
@@ -230,7 +230,7 @@ handler, a new IC per focus-in) and text-input-v3 on Wayland. IBus (ibus-x11) an
 `XMODIFIERS=@im=ibus|fcitx`, so XIM is the default here too. IBus over D-Bus is the fallback and an explicit choice: it is the
 protocol GTK/Qt modules use today, carries UTF-8 instead of COMPOUND_TEXT, and Fcitx5's ibus frontend serves the same interface.
 `GPX_LINUX_IME` selects: `auto` (default: XIM if an XIM server runs, else IBus if reachable, else none), `xim`, `ibus`, `off`.
-`LinuxPlatform.InputMethod` reports the path and its state (e.g. "xim @server=ibus: ready (style 0x402, COMPOUND_TEXT)" or
+`DesktopFacts()` `input_method` reports the path and its state (e.g. "xim @server=ibus: ready (style 0x402, COMPOUND_TEXT)" or
 "none: xim: no XIM server registered …; ibus: …").
 
 **Flow (both engines; `Input/Ime/ImeController.cs`).** Every key press/release of a focused window goes to the input method first

@@ -207,7 +207,7 @@ actions. Level, position in set, grid size, key shortcuts and the Expand/Collaps
 headless) but are not exported to NSAccessibility yet.
 
 Tests: `a11y/*` in Gpx.Kit.Tests (tree shape, labels, state after interaction, actions reaching app state). On the Mac, the
-KitGallery self-test reads its own window's NSAccessibility tree in-process (`MacWindow.AccessibilityDump`, no VoiceOver, no
+KitGallery self-test reads its own window's NSAccessibility tree in-process (`MacWindowSimulation.AccessibilityDump`, no VoiceOver, no
 TCC permission): `a11y:kit-roles-and-labels` (expects `AXTextField label=Name`), `a11y:grid-visible-cells-only`, `a11y:press-checkbox`, `a11y:dialog`, `a11y:menu`,
 `a11y:palette-active-descendant` (C2: open the palette by an AX press, the focused element is "Open dialog", after Down "Show toast")
 (dumps in artifacts/selftest/KitGallery*/a11y-dump*.txt).
@@ -225,6 +225,6 @@ grid take the remaining height of a flex-column parent; with `Kit.Tabs(..).Fill(
 ## Gallery
 
 `examples/KitGallery` shows every component in light and dark. Run it with `./gx run KitGallery`. `GPX_SELFTEST=1` drives it
-through real AppKit events (`MacWindow.Simulate*`) and checks pixels, focus restore, menus, the palette, grid selection and
+through real AppKit events (`MacWindowSimulation.Simulate*`) and checks pixels, focus restore, menus, the palette, grid selection and
 the theme switch. Evidence goes to `artifacts/selftest/KitGallery/selftest.json` plus PNGs. Set `GPX_PASTEBOARD_NAME` to
 include the copy step (it uses a private pasteboard).

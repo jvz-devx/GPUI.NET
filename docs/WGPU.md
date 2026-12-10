@@ -178,9 +178,9 @@ built-in Metal; a window covered by another and uncovered presents again without
   `wgpuSurfacePresent` returned, `gpu_done_ns` = when the timing thread saw the frame complete.
 - **presented_ns stays null**: wgpu-native has no presentation-time callback (no CAMetalDrawable addPresentedHandler equivalent).
   wgpu frame intervals therefore come from commit-side `uptime_ns`; Metal intervals come from `GPX_PRESENTED`.
-- API: `DrainFrameTimings(List<WgpuFrameTiming>)`, `WaitForFrameTimings(timeout)`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`,
-  `DisplayIntervalNs`. `MacWindow.FrameStats` and `DrainFrameTimings` report Metal timing only, so apps' `gpu_samples_ms` stay empty on
-  wgpu; read `GPX_FRAME`'s `gpu_ms` field for wgpu GPU time.
+- The timing ring (`DrainFrameTimings`, `WaitForFrameTimings`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`, `DisplayIntervalNs`)
+  is internal to the renderer and its tests. Apps read wgpu GPU time from `GPX_FRAME`'s `gpu_ms` field. The Mac window's own frame
+  statistics cover Metal only, so apps' `gpu_samples_ms` stay empty on wgpu.
 
 ## 7. Build integration
 Apps reference `src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj`, import `src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets`, and
@@ -201,12 +201,12 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
   size is unchanged, recreated on resize). Stale or equal generations are ignored. `DestroySurface(id)` and `Dispose` release it.
 - `SurfaceSprite`: stretched to Bounds with linear filtering, clipped by ContentMask and the rounded-corner SDF, multiplied by Opacity,
   in paint order. An id with no content draws nothing (`SurfaceStats.Skipped`).
-- GPU producers (wgpu-specific API): `WgpuSurfaceTarget target = renderer.CreateSurfaceTarget(id, size)` (from a window:
-  `window.SurfaceHost is WgpuRenderer r`). This is a scoped handle with `Device`, `Queue`, `Texture`, `TextureView` (RGBA8Unorm,
-  premultiplied content), `Present(generation)`, `IsValid` and `Dispose()`. The renderer owns the device. The target holds a context
-  reference, so a producer thread never uses a destroyed device. The accessors throw once the surface is destroyed, the renderer is
-  disposed or the device is lost. Present works from any thread, and submission order on the single queue makes a fence unnecessary.
-  The app must still ask the window to repaint after Present when it uses this wgpu-specific handle directly.
+- GPU producer handle: on this renderer, `SurfaceSource.TryCreateNativeTarget(out reason)` returns a `WgpuSurfaceTarget`; cast it.
+  It is a scoped handle with `Device`, `Queue`, `Texture`, `TextureView` (RGBA8Unorm, premultiplied content), `Present(generation)`,
+  `IsValid` and `Dispose()`. The renderer owns the device. The target holds a context reference, so a producer thread never uses a
+  destroyed device. The accessors throw once the surface is destroyed, the renderer is disposed or the device is lost. Present works
+  from any thread, and submission order on the single queue makes a fence unnecessary. An app that calls
+  `INativeSurfaceHost.CreateNativeTarget` itself instead of going through `SurfaceSource` must ask the window to repaint after Present.
 - GPU producers: `WgpuRenderer` also implements core's `INativeSurfaceHost`. `CreateNativeTarget(id, size)`
   returns the same `WgpuSurfaceTarget` (`Backend = "wgpu"`, replacing an existing target for the id) or null when the renderer is
   disposed, the device is lost or the size is empty. `INativeSurfaceTarget.Present(generation)` returns false instead of throwing for a

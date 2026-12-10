@@ -8,5 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <InternalsVisibleTo Include="Gpx.DevTools.Tests" />
+    <InternalsVisibleTo Include="Gpx.DevTools.Managed.Tests" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
   </ItemGroup>
 </Project>

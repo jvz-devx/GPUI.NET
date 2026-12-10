@@ -4,20 +4,13 @@
 Gpx.DevTools.Inspector
   decl public sealed class : Gpx.IWindowInspector
   event public System.Action<Gpx.DevTools.Inspector> Changed
-  field public static readonly Gpx.Rgba ClipEdge
-  field public static readonly Gpx.Rgba HoverEdge
-  field public static readonly Gpx.Rgba HoverFill
-  field public static readonly Gpx.Rgba PanelBg
-  field public static readonly Gpx.Rgba SelectedEdge
   method public Gpx.InspectorNode HoverAt(Gpx.Point p)
   method public Gpx.InspectorNode SelectAt(Gpx.Point p)
   method public Gpx.InspectorNode SelectById(string lastId)
   method public System.Collections.Generic.IReadOnlyList<Gpx.DevTools.InspectorRow> Rows(Gpx.App cx)
   method public static Gpx.DevTools.Inspector Install(Gpx.Window window)
-  method public static System.ValueTuple<Gpx.Point, float?> PanelPlacement(Gpx.Size viewport, Gpx.Size panel, Gpx.Bounds? avoid)
   method public void Activate(bool pick = false)
   method public void Deactivate()
-  method public void OnFrame(Gpx.Window window, Gpx.FrameReport report)
   method public void Select(Gpx.InspectorNode node)
   method public void SetPickMode(bool on)
   property public Gpx.FrameReport LastFrame { get; }
@@ -26,20 +19,8 @@ Gpx.DevTools.Inspector
   property public Gpx.InspectorNode Selected { get; }
   property public Gpx.Keystroke Hotkey { get; set; }
   property public bool Active { get; }
-  property public bool CaptureNodes { get; }
   property public bool PickMode { get; }
   property public bool ShowPanel { get; set; }
-Gpx.DevTools.InspectorModel
-  decl public static class
-  field public const string PanelId = "gpx-devtools-panel"
-  method public static Gpx.InputNodeInfo InputFor(Gpx.InspectorNode node, Gpx.InputSnapshot input)
-  method public static Gpx.InspectorNode FindById(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes, string lastId)
-  method public static Gpx.InspectorNode Pick(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes, Gpx.Point p)
-  method public static Gpx.InspectorNode Resolve(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes, Gpx.InspectorNode previous)
-  method public static System.Collections.Generic.IReadOnlyList<Gpx.DevTools.InspectorRow> Describe(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes, Gpx.InspectorNode node, Gpx.FrameReport frame, Gpx.InputSnapshot input, System.Collections.Generic.IReadOnlyList<System.ValueTuple<Gpx.GlobalElementId, string>> focusPath, Gpx.Styling.Theme theme)
-  method public static System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> Ancestors(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes, Gpx.InspectorNode node)
-  method public static bool[] DevToolsMask(System.Collections.Generic.IReadOnlyList<Gpx.InspectorNode> nodes)
-  method public static string Format(System.Collections.Generic.IEnumerable<Gpx.DevTools.InspectorRow> rows)
 Gpx.DevTools.InspectorRow
   decl public sealed class : System.IEquatable<Gpx.DevTools.InspectorRow>
   ctor public InspectorRow(string Section, string Key, string Value)

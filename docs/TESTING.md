@@ -4,7 +4,12 @@ Gpx.Testing is a dev-only library for UI tests of Gpx apps. It finds elements in
 id), waits until they can take input, drives them through the app's real input path, and checks the result. It is a library,
 not a test runner: use it from xUnit, NUnit, MSTest or a plain console program.
 
-Status: 0.x, local. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window).
+Status: 0.x, local. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window). The
+Gpx.Testing package contains only the headless library. Gpx.Testing.Mac is not packed: reference it as a project from a repo checkout.
+
+`UiDriver` is not an extension point. Its public surface is `Mode`, `Window`, `App` and `Dispose`; the driver protocol (input, frames,
+clock, clipboard, capture) is internal, so only the headless driver and `MacRealWindowDriver` implement it. Start a session with
+`UiSession.Headless(...)` or `new UiSession(MacRealWindowDriver.Open(...))`.
 
 ## Keep it out of your app
 
@@ -243,7 +248,8 @@ a test that only makes sense in a real window.
 
 ### Real window
 
-Use the same `SignUp.cs` and project references as the headless example, plus `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj`.
+Use the same `SignUp.cs` and project references as the headless example, plus `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj` (repo-only,
+not published as a package).
 Import `src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets` in your executable project, using a path relative to its `.csproj`,
 so the build copies the native shim. On macOS, set `GPX_NO_ACTIVATE=1` before running this `Program.cs`:
 

@@ -22,5 +22,9 @@
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
     <ProjectReference Include="../Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />
+    <InternalsVisibleTo Include="Gpx.Testing.Tests" />
+    <InternalsVisibleTo Include="Gpx.Testing.Validation" />
+    <!-- Repo-only real-window driver (not packed); it implements the internal UiDriver protocol. -->
+    <InternalsVisibleTo Include="Gpx.Testing.Mac" />
   </ItemGroup>
 </Project>

@@ -13,7 +13,7 @@ namespace Gpx.DevTools;
 public sealed class Inspector : IWindowInspector
 {
     /// <summary>Highlight colors (also what the Mac self-test looks for).</summary>
-    public static readonly Rgba HoverFill = Rgba.FromRgba(0x3b82f640), HoverEdge = Rgba.FromRgb(0x3b82f6),
+    internal static readonly Rgba HoverFill = Rgba.FromRgba(0x3b82f640), HoverEdge = Rgba.FromRgb(0x3b82f6),
         SelectedEdge = Rgba.FromRgb(0xff00ff), ClipEdge = Rgba.FromRgb(0xff9900), PanelBg = Rgba.FromRgba(0x101018eb);
 
     readonly Window _window;
@@ -52,7 +52,7 @@ public sealed class Inspector : IWindowInspector
     public event Action<Inspector>? Changed;
 
     /// <inheritdoc/>
-    public bool CaptureNodes => Active;
+    bool IWindowInspector.CaptureNodes => Active;
 
     /// <summary>Starts receiving frames and painting the overlay.</summary>
     public void Activate(bool pick = false)
@@ -112,7 +112,10 @@ public sealed class Inspector : IWindowInspector
            : InspectorModel.Describe(LastFrame.Nodes, Selected, LastFrame, LastInput, _window.FocusPath, cx.Theme());
 
     /// <inheritdoc/>
-    public void OnFrame(Window window, FrameReport report)
+    void IWindowInspector.OnFrame(Window window, FrameReport report) => OnFrame(window, report);
+
+    /// <summary>Receives a frame from the window (IWindowInspector): records the report and repaints the overlay.</summary>
+    internal void OnFrame(Window window, FrameReport report)
     {
         if (!Active || !ReferenceEquals(window, _window)) return;
         LastFrame = report;
@@ -196,7 +199,7 @@ public sealed class Inspector : IWindowInspector
     /// <summary>Panel placement: the first corner (top-right, top-left, bottom-right, bottom-left) whose rectangle does not cover
     /// the inspected node; otherwise right-aligned in the larger free band below or above the node, with its height capped to
     /// that band (MaxHeight is null when the panel's natural height fits).</summary>
-    public static (Point Origin, float? MaxHeight) PanelPlacement(Size viewport, Size panel, Bounds? avoid)
+    internal static (Point Origin, float? MaxHeight) PanelPlacement(Size viewport, Size panel, Bounds? avoid)
     {
         const float m = 8;
         float right = MathF.Max(m, viewport.Width - panel.Width - m), bottom = MathF.Max(m, viewport.Height - panel.Height - m);

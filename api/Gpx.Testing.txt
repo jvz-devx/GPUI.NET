@@ -30,32 +30,6 @@ Gpx.Testing.GpxTestingException
   decl public class : System.Exception
   ctor public GpxTestingException(string message, System.Exception inner = default)
   property public string ArtifactsDirectory { get; }
-Gpx.Testing.HeadlessDriver
-  decl public sealed class : Gpx.Testing.UiDriver
-  ctor public HeadlessDriver(Gpx.Headless.TestAppContext cx, Gpx.Window window = default)
-  method public override Gpx.RgbaImage Capture()
-  method public override int? FocusedTextLength()
-  method public override string ReadClipboard()
-  method public override void AdvanceClock(System.TimeSpan by)
-  method public override void CommitText(Gpx.Utf16Range? range, string text)
-  method public override void Draw()
-  method public override void Keystrokes(string keystrokes)
-  method public override void MouseDown(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
-  method public override void MouseMove(Gpx.Point position, Gpx.MouseButton? pressed, Gpx.Modifiers modifiers)
-  method public override void MouseUp(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
-  method public override void Scroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers)
-  method public override void Settle()
-  method public override void Step(System.TimeSpan step)
-  method public override void TypeText(string text)
-  method public override void WriteClipboard(string text)
-  property public Gpx.Headless.TestAppContext Context { get; }
-  property public override Gpx.App App { get; }
-  property public override Gpx.Testing.UiTestMode Mode { get; }
-  property public override Gpx.Window Window { get; }
-  property public override System.Func<System.TimeSpan> RecordingClock { get; }
-  property public override System.TimeSpan Now { get; }
-  property public override bool IsVirtualClock { get; }
-  property public override string CaptureUnavailableReason { get; }
 Gpx.Testing.Keys
   decl public static class
   method public static Gpx.Modifiers Modifiers(string modifiers)
@@ -153,31 +127,10 @@ Gpx.Testing.UiClipboard
 Gpx.Testing.UiDriver
   decl public abstract class : System.IDisposable
   ctor protected UiDriver()
-  method public abstract int? FocusedTextLength()
-  method public abstract string ReadClipboard()
-  method public abstract void CommitText(Gpx.Utf16Range? range, string text)
-  method public abstract void Draw()
-  method public abstract void Keystrokes(string keystrokes)
-  method public abstract void MouseDown(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
-  method public abstract void MouseMove(Gpx.Point position, Gpx.MouseButton? pressed, Gpx.Modifiers modifiers)
-  method public abstract void MouseUp(Gpx.Point position, Gpx.MouseButton button, Gpx.Modifiers modifiers, int clickCount)
-  method public abstract void Scroll(Gpx.Point position, Gpx.Point pixelDelta, Gpx.Modifiers modifiers)
-  method public abstract void Settle()
-  method public abstract void Step(System.TimeSpan step)
-  method public abstract void TypeText(string text)
-  method public abstract void WriteClipboard(string text)
-  method public virtual Gpx.RgbaImage Capture()
-  method public virtual void AdvanceClock(System.TimeSpan by)
   method public virtual void Dispose()
   property public abstract Gpx.App App { get; }
   property public abstract Gpx.Testing.UiTestMode Mode { get; }
   property public abstract Gpx.Window Window { get; }
-  property public abstract System.Func<System.TimeSpan> RecordingClock { get; }
-  property public abstract System.TimeSpan Now { get; }
-  property public virtual Gpx.Testing.RealWindowInfo RealWindowInfo { get; }
-  property public virtual bool IsVirtualClock { get; }
-  property public virtual bool RecordingNeedsRealInputConsent { get; }
-  property public virtual string CaptureUnavailableReason { get; }
 Gpx.Testing.UiElement
   decl public sealed class
   method public override string ToString()

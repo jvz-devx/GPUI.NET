@@ -17,7 +17,7 @@ public sealed record InspectorRow(string Section, string Key, string Value)
 }
 
 /// <summary>Builds inspector rows from a frame's data. All inputs are plain records, so tests can call it directly.</summary>
-public static class InspectorModel
+internal static class InspectorModel
 {
     /// <summary>Element id of the inspector's own panel. Nodes under it are never picked.</summary>
     public const string PanelId = "gpx-devtools-panel";

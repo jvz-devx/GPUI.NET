@@ -82,10 +82,11 @@ else in the frame. [examples/Gpx.Testing.Sample/SignUp.cs](../examples/Gpx.Testi
 elements.
 
 ## Testing it in-process (no permission prompt)
-`MacWindow` has test hooks that call the NSAccessibility protocol on your own view, as an assistive client would
-([src/Gpx.Platform.Mac/MacWindow.Accessibility.cs](../src/Gpx.Platform.Mac/MacWindow.Accessibility.cs)):
-`AccessibilityDump()` (the tree as text; the first call activates collection), `AccessibilityPerform(label, action)`
-(1 handled, 0 refused, -1 not allowed, -2 no such element), `AccessibilityHitTest(point)` and `AccessibilityNotifications`.
+`Gpx.Platform.Mac.Testing.MacWindowSimulation` has test hooks that call the NSAccessibility protocol on your own view, as an assistive
+client would ([src/Gpx.Platform.Mac/Testing/MacWindowSimulation.cs](../src/Gpx.Platform.Mac/Testing/MacWindowSimulation.cs)):
+`window.AccessibilityDump()` (the tree as text; the first call activates collection), `window.AccessibilityPerform(label, action)`
+(1 handled, 0 refused, -1 not allowed, -2 no such element) and `window.IsAccessibilityRequested()`. The hit-test and notification
+probes are internal to the repo's tests.
 See the `a11y:*` steps at the end of [examples/Workbench/WorkbenchSelfTest.cs](../examples/Workbench/WorkbenchSelfTest.cs) and
 `tests/Gpx.Render.Tests/AccessibilityTests.cs`.
 

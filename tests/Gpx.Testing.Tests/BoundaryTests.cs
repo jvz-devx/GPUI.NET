@@ -11,22 +11,22 @@ sealed class FakeRealDriver(TestAppContext cx, Window window) : UiDriver
     public override UiTestMode Mode => UiTestMode.RealWindow;
     public override Window Window => _h.Window;
     public override App App => _h.App;
-    public override void Settle() => _h.Settle();
-    public override void Step(TimeSpan step) => _h.Step(step);
-    public override void Draw() => _h.Draw();
-    public override TimeSpan Now => _h.Now;
-    public override void MouseMove(Point p, MouseButton? b, Modifiers m) => _h.MouseMove(p, b, m);
-    public override void MouseDown(Point p, MouseButton b, Modifiers m, int c) => _h.MouseDown(p, b, m, c);
-    public override void MouseUp(Point p, MouseButton b, Modifiers m, int c) => _h.MouseUp(p, b, m, c);
-    public override void Scroll(Point p, Point d, Modifiers m) => _h.Scroll(p, d, m);
-    public override void Keystrokes(string k) => _h.Keystrokes(k);
-    public override void TypeText(string t) => _h.TypeText(t);
-    public override void CommitText(Utf16Range? r, string t) => _h.CommitText(r, t);
-    public override int? FocusedTextLength() => _h.FocusedTextLength();
-    public override string? ReadClipboard() => _h.ReadClipboard();
-    public override void WriteClipboard(string t) => _h.WriteClipboard(t);
-    public override Func<TimeSpan> RecordingClock => _h.RecordingClock;
-    public override RealWindowInfo? RealWindowInfo => new("fake", 2, false, true, "none");
+    internal override void Settle() => _h.Settle();
+    internal override void Step(TimeSpan step) => _h.Step(step);
+    internal override void Draw() => _h.Draw();
+    internal override TimeSpan Now => _h.Now;
+    internal override void MouseMove(Point p, MouseButton? b, Modifiers m) => _h.MouseMove(p, b, m);
+    internal override void MouseDown(Point p, MouseButton b, Modifiers m, int c) => _h.MouseDown(p, b, m, c);
+    internal override void MouseUp(Point p, MouseButton b, Modifiers m, int c) => _h.MouseUp(p, b, m, c);
+    internal override void Scroll(Point p, Point d, Modifiers m) => _h.Scroll(p, d, m);
+    internal override void Keystrokes(string k) => _h.Keystrokes(k);
+    internal override void TypeText(string t) => _h.TypeText(t);
+    internal override void CommitText(Utf16Range? r, string t) => _h.CommitText(r, t);
+    internal override int? FocusedTextLength() => _h.FocusedTextLength();
+    internal override string? ReadClipboard() => _h.ReadClipboard();
+    internal override void WriteClipboard(string t) => _h.WriteClipboard(t);
+    internal override Func<TimeSpan> RecordingClock => _h.RecordingClock;
+    internal override RealWindowInfo? RealWindowInfo => new("fake", 2, false, true, "none");
 }
 
 static class BoundaryTests
