@@ -87,6 +87,42 @@ static class RegressionProperties
 
     public static void Register(TestRegistry tests) => tests.Group("regress", tests =>
     {
+        // R11-INV counterexample: the selected column span is not clamped when a grid re-renders with fewer columns, and copy asked
+        // the app for cells of the removed columns (Kit's DataGrid indexes its column array there and throws).
+        tests.Test("grid copy: after the grid loses columns, copy asks only for cells of the columns it has", () =>
+            Prop.ForAll(g => (Before: g.Int(2, 6), After: g.Int(1, 5), Row: g.Int(0, 7), Col: g.Int(0, 5),
+                Keys: g.List(0, 4, g => g.Pick("right", "left", "down", "shift-right", "shift-left", "shift-down"))), x =>
+            {
+                var rows = GridRows.From(Enumerable.Range(0, 8).ToList());
+                var sel = new GridSelection<int>();
+                int columns = x.Before;
+                FocusHandle? focus = null;
+                using var cx = TestAppContext.New(new Size(400, 300));
+                cx.Update(app => GridActions.UseBindings(app, GridActions.MacBindings));
+                cx.OpenWindow(() => new TestView((w, c) =>
+                {
+                    focus ??= c.FocusHandle().TabStop(true);
+                    int n = columns;
+                    return GridActions.Wire(Ui.Div().Id("grid").KeyContext(GridActions.KeyContext).Size(Length.Full).TrackFocus(focus), sel, () => rows,
+                        columnCount: n, pageRows: () => 4,
+                        cell: (r, col) => col < n ? $"{r}:{col}" : throw new IndexOutOfRangeException($"column {col} of {n}"));
+                }));
+                cx.SimulateWindowActivation(true);
+                cx.Update(app => focus!.Focus(cx.Window!));
+                cx.RunUntilParked();
+                sel.Click(rows, new GridCell<int>(x.Row, Math.Min(x.Col, x.Before - 1)));
+                sel.Move(rows, GridMove.Right, extend: true, x.Before, 4);
+                columns = Math.Min(x.After, x.Before);
+                cx.Update(_ => cx.Window!.Refresh());
+                cx.RunUntilParked();
+                if (x.Keys.Count > 0) cx.SimulateKeystrokes(string.Join(" ", x.Keys));
+                cx.ClipboardText = "";
+                cx.SimulateKeystrokes("cmd-c");
+                int start = Math.Min(sel.Columns.Start, columns), end = Math.Min(sel.Columns.End, columns);
+                string want = end > start ? Tsv.Format(sel.SelectedRows(rows), (start, end), (r, col) => $"{r}:{col}") : "";
+                Assert.Equal(want, cx.ClipboardText, $"columns {sel.Columns} of {columns}");
+            }, cases: 60));
+
         // 1bc494e
         tests.Test("text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds", () =>
             Prop.ForAll(g =>

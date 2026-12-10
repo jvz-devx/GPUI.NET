@@ -442,8 +442,10 @@ public static class GridActions
             .OnAction<CopyCells>((_, _, app) =>
             {
                 var r = rows();
-                if (selection.SelectedCount(r) == 0) return;
-                app.WriteClipboardText(Tsv.Format(selection.SelectedRows(r), selection.Columns, cell));
+                // The span may name columns of an earlier render with more of them: copy only the columns the grid has now.
+                var (start, end) = (Math.Min(selection.Columns.Start, columnCount), Math.Min(selection.Columns.End, columnCount));
+                if (selection.SelectedCount(r) == 0 || end <= start) return;
+                app.WriteClipboardText(Tsv.Format(selection.SelectedRows(r), (start, end), cell));
             });
     }
 }
