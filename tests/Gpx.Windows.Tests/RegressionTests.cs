@@ -94,6 +94,7 @@ static unsafe class RegressionTests
                 Assert.Equal(ClipboardCodec.NormalizedText(x.Text), read);
                 Assert.Equal(read, ClipboardCodec.ReadWireText(new string(wire) + "garbage after the terminator"));
                 var block = ClipboardCodec.HashBlock(read);
+                Assert.Equal(8, block.Length, "metadata hash block is exactly 8 bytes");
                 Assert.True(ClipboardCodec.HashMatches(block, read), "own text");
                 Assert.Equal(read == x.Other, ClipboardCodec.HashMatches(block, x.Other));
                 Assert.False(ClipboardCodec.HashMatches(block.AsSpan(0, 7), read), "short block");
@@ -251,24 +252,40 @@ static unsafe class RegressionTests
         });
 
         // 535ec81 (docs 6b, console-session a11y lifecycle failure): every surviving node got a UIA element on each tree update,
-        // even when nothing a UIA client listens for had changed.
+        // even when nothing a UIA client listens for had changed. This checks RaisesPropertyChange, the predicate ApplyTree uses to
+        // skip a node; ApplyTree itself needs a UIA provider and runs only on Windows.
         t.Test("a11y: a node whose announced properties did not change raises no property change", () => Prop.ForAll(g =>
         {
             AccessibilityNode Node() => new(0, -1, "n", null, AccessibilityRole.Button, g.Pick<string?>(null, "a", "b"), null, g.Pick<string?>(null, "v", "w"),
                 null, null, g.Pick<AccessibilityToggled?>(null, AccessibilityToggled.False, AccessibilityToggled.True), g.Pick<bool?>(null, true, false),
                 g.Pick<bool?>(null, true, false), g.Bool(), g.Pick<double?>(null, 0, 1), null, null, null, null, null, null, null, null, null, null,
                 new Bounds(new Point(0, 0), new Size(10, 10)), false, AccessibilityActions.None) { IsSecure = g.Bool(), ValueLength = g.Pick<int?>(null, 3) };
+            // Each announced field moves to another value one time in five, so some cases change none, one or several.
+            T Flip<T>(T current, params T[] values) => g.Chance(0.2) ? g.Pick(values.Where(v => !EqualityComparer<T>.Default.Equals(v, current)).ToArray()) : current;
             var old = Node();
             var moved = old with { Bounds = new Bounds(new Point(g.Int(0, 99), g.Int(0, 99)), new Size(g.Int(1, 99), 10)), Focused = g.Bool(),
                 Description = g.Pick<string?>(null, "d"), Placeholder = g.Pick<string?>(null, "p"), Index = g.Int(0, 9), Actions = AccessibilityActions.Click };
-            return (Old: old, Moved: moved, Other: Node());
+            var other = moved with
+            {
+                Label = Flip(old.Label, null, "a", "b"), Value = Flip(old.Value, null, "v", "w"), IsSecure = Flip(old.IsSecure, false, true),
+                ValueLength = Flip(old.ValueLength, null, 3), Disabled = Flip(old.Disabled, false, true),
+                Toggled = Flip(old.Toggled, null, AccessibilityToggled.False, AccessibilityToggled.True), Selected = Flip(old.Selected, null, true, false),
+                Expanded = Flip(old.Expanded, null, true, false), NumericValue = Flip(old.NumericValue, null, 0, 1),
+            };
+            return (Old: old, Moved: moved, Other: other);
         }, x =>
         {
             Assert.False(WindowsAccessibility.RaisesPropertyChange(x.Old, x.Moved), "layout, focus and description changes raise nothing");
-            bool announced = x.Old.Label != x.Other.Label || x.Old.Value != x.Other.Value || x.Old.IsSecure != x.Other.IsSecure
-                || x.Old.ValueLength != x.Other.ValueLength || x.Old.Toggled != x.Other.Toggled || x.Old.Disabled != x.Other.Disabled
-                || x.Old.NumericValue != x.Other.NumericValue || x.Old.Expanded != x.Other.Expanded || x.Old.Selected != x.Other.Selected;
-            if (!announced) Assert.False(WindowsAccessibility.RaisesPropertyChange(x.Old, x.Other), "nothing announced changed");
+            var (o, n) = (x.Old, x.Other);
+            // UIA has no "unset" toggle, range, expand or selection state: a change to null in those is not announced.
+            string[] changed = [.. new (string Field, bool Announced)[]
+            {
+                ("Label", o.Label != n.Label), ("Value", o.Value != n.Value), ("IsSecure", o.IsSecure != n.IsSecure),
+                ("ValueLength", o.ValueLength != n.ValueLength), ("Disabled", o.Disabled != n.Disabled),
+                ("Toggled", o.Toggled != n.Toggled && n.Toggled is not null), ("NumericValue", o.NumericValue != n.NumericValue && n.NumericValue is not null),
+                ("Expanded", o.Expanded != n.Expanded && n.Expanded is not null), ("Selected", o.Selected != n.Selected && n.Selected is not null),
+            }.Where(f => f.Announced).Select(f => f.Field)];
+            Assert.Equal(changed.Length > 0, WindowsAccessibility.RaisesPropertyChange(o, n), $"announced changes [{string.Join(", ", changed)}]");
         }));
     });
 }

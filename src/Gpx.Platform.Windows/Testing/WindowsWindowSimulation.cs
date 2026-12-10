@@ -16,6 +16,7 @@ public static class WindowsWindowSimulation
         window as WindowsWindow ?? throw new ArgumentException("The window was not opened by WindowsPlatform.", nameof(window));
 
     /// <summary>Reads the number of draws and the client size in device pixels.</summary>
+    /// <exception cref="ArgumentException">The window was not opened by <see cref="WindowsPlatform"/>.</exception>
     public static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(Gpx.Window window)
     {
         var w = Win(window);
@@ -23,9 +24,11 @@ public static class WindowsWindowSimulation
     }
 
     /// <summary>Returns the window's HWND, for in-process native clients such as UI Automation.</summary>
+    /// <exception cref="ArgumentException">The window was not opened by <see cref="WindowsPlatform"/>.</exception>
     public static nint GetHwnd(Gpx.Window window) => Win(window).Hwnd;
 
     /// <summary>Why the window runs on a CPU fallback renderer instead of the requested GPU renderer, or null when it does not.</summary>
+    /// <exception cref="ArgumentException">The window was not opened by <see cref="WindowsPlatform"/>.</exception>
     public static string? GetRendererFallbackReason(Gpx.Window window) => Win(window).FallbackReason;
 
     /// <summary>Sends a synthetic mouse click.</summary>
