@@ -9,17 +9,9 @@ namespace Gpx.Platform.Linux.Wayland.Interop;
 /// <summary>Static unmanaged <see cref="WlInterface"/> descriptors required by <c>libwayland-client</c>.</summary>
 internal static unsafe class WaylandInterfaces
 {
-    public readonly struct InterfaceEntry
+    public readonly record struct InterfaceEntry(string Name, nint Pointer)
     {
-        public string Name { get; }
-        public nint Pointer { get; }
         public WlInterface* Interface => (WlInterface*)Pointer;
-
-        public InterfaceEntry(string name, nint pointer)
-        {
-            Name = name;
-            Pointer = pointer;
-        }
     }
 
     // Every descriptor is allocated here, before the static constructor fills them in, so any message can point at any
@@ -87,471 +79,150 @@ internal static unsafe class WaylandInterfaces
     {
         // ---- Core Wayland (wayland.xml) ----
         Init(WlDisplay, "wl_display", 1,
-            [
-                Msg("sync", "n", [P(WlCallback)]),
-                Msg("get_registry", "n", [P(WlRegistry)]),
-            ],
-            [
-                Msg("error", "ous", [0, 0, 0]),
-                Msg("delete_id", "u", [0]),
-            ]);
+            [Msg("sync", "n", [P(WlCallback)]), Msg("get_registry", "n", [P(WlRegistry)])],
+            [Msg("error", "ous"), Msg("delete_id", "u")]);
 
-        Init(WlRegistry, "wl_registry", 1,
-            [
-                // Untyped new_id expands to (name: u, interface: s, version: u, id: n)
-                Msg("bind", "usun", [0, 0, 0, 0]),
-            ],
-            [
-                Msg("global", "usu", [0, 0, 0]),
-                Msg("global_remove", "u", [0]),
-            ]);
-
-        Init(WlCallback, "wl_callback", 1,
-            [],
-            [
-                Msg("done", "u", [0]),
-            ]);
-
+        // Untyped new_id expands to (name: u, interface: s, version: u, id: n)
+        Init(WlRegistry, "wl_registry", 1, [Msg("bind", "usun")], [Msg("global", "usu"), Msg("global_remove", "u")]);
+        Init(WlCallback, "wl_callback", 1, [], [Msg("done", "u")]);
         Init(WlCompositor, "wl_compositor", 6,
-            [
-                Msg("create_surface", "n", [P(WlSurface)]),
-                Msg("create_region", "n", [P(WlRegion)]),
-            ],
+            [Msg("create_surface", "n", [P(WlSurface)]), Msg("create_region", "n", [P(WlRegion)])],
             []);
-
         Init(WlShmPool, "wl_shm_pool", 2,
-            [
-                Msg("create_buffer", "niiiiu", [P(WlBuffer), 0, 0, 0, 0, 0]),
-                Msg("destroy", ""),
-                Msg("resize", "i", [0]),
-            ],
+            [Msg("create_buffer", "niiiiu", [P(WlBuffer), 0, 0, 0, 0, 0]), Msg("destroy", ""), Msg("resize", "i")],
             []);
-
-        Init(WlShm, "wl_shm", 2,
-            [
-                Msg("create_pool", "nhi", [P(WlShmPool), 0, 0]),
-                Msg("release", "2"),
-            ],
-            [
-                Msg("format", "u", [0]),
-            ]);
-
-        Init(WlBuffer, "wl_buffer", 1,
-            [
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("release", ""),
-            ]);
-
+        Init(WlShm, "wl_shm", 2, [Msg("create_pool", "nhi", [P(WlShmPool), 0, 0]), Msg("release", "2")], [Msg("format", "u")]);
+        Init(WlBuffer, "wl_buffer", 1, [Msg("destroy", "")], [Msg("release", "")]);
         Init(WlSurface, "wl_surface", 6,
-            [
-                Msg("destroy", ""),
-                Msg("attach", "?oii", [P(WlBuffer), 0, 0]),
-                Msg("damage", "iiii", [0, 0, 0, 0]),
-                Msg("frame", "n", [P(WlCallback)]),
-                Msg("set_opaque_region", "?o", [P(WlRegion)]),
-                Msg("set_input_region", "?o", [P(WlRegion)]),
-                Msg("commit", ""),
-                Msg("set_buffer_transform", "2i", [0]),
-                Msg("set_buffer_scale", "3i", [0]),
-                Msg("damage_buffer", "4iiii", [0, 0, 0, 0]),
-                Msg("offset", "5ii", [0, 0]),
-            ],
-            [
-                Msg("enter", "o", [P(WlOutput)]),
-                Msg("leave", "o", [P(WlOutput)]),
-                Msg("preferred_buffer_scale", "6i", [0]),
-                Msg("preferred_buffer_transform", "6u", [0]),
-            ]);
-
-        Init(WlRegion, "wl_region", 1,
-            [
-                Msg("destroy", ""),
-                Msg("add", "iiii", [0, 0, 0, 0]),
-                Msg("subtract", "iiii", [0, 0, 0, 0]),
-            ],
-            []);
-
+            [Msg("destroy", ""), Msg("attach", "?oii", [P(WlBuffer), 0, 0]), Msg("damage", "iiii"),
+             Msg("frame", "n", [P(WlCallback)]), Msg("set_opaque_region", "?o", [P(WlRegion)]),
+             Msg("set_input_region", "?o", [P(WlRegion)]), Msg("commit", ""), Msg("set_buffer_transform", "2i"),
+             Msg("set_buffer_scale", "3i"), Msg("damage_buffer", "4iiii"), Msg("offset", "5ii")],
+            [Msg("enter", "o", [P(WlOutput)]), Msg("leave", "o", [P(WlOutput)]), Msg("preferred_buffer_scale", "6i"),
+             Msg("preferred_buffer_transform", "6u")]);
+        Init(WlRegion, "wl_region", 1, [Msg("destroy", ""), Msg("add", "iiii"), Msg("subtract", "iiii")], []);
         Init(WlSeat, "wl_seat", 9,
-            [
-                Msg("get_pointer", "n", [P(WlPointer)]),
-                Msg("get_keyboard", "n", [P(WlKeyboard)]),
-                Msg("get_touch", "n", [P(WlTouch)]),
-                Msg("release", "5"),
-            ],
-            [
-                Msg("capabilities", "u", [0]),
-                Msg("name", "2s", [0]),
-            ]);
-
+            [Msg("get_pointer", "n", [P(WlPointer)]), Msg("get_keyboard", "n", [P(WlKeyboard)]),
+             Msg("get_touch", "n", [P(WlTouch)]), Msg("release", "5")],
+            [Msg("capabilities", "u"), Msg("name", "2s")]);
         Init(WlPointer, "wl_pointer", 9,
-            [
-                Msg("set_cursor", "u?oii", [0, P(WlSurface), 0, 0]),
-                Msg("release", "3"),
-            ],
-            [
-                Msg("enter", "uoff", [0, P(WlSurface), 0, 0]),
-                Msg("leave", "uo", [0, P(WlSurface)]),
-                Msg("motion", "uff", [0, 0, 0]),
-                Msg("button", "uuuu", [0, 0, 0, 0]),
-                Msg("axis", "uuf", [0, 0, 0]),
-                Msg("frame", "5"),
-                Msg("axis_source", "5u", [0]),
-                Msg("axis_stop", "5uu", [0, 0]),
-                Msg("axis_discrete", "5ui", [0, 0]),
-                Msg("axis_value120", "8ui", [0, 0]),
-                Msg("axis_relative_direction", "9uu", [0, 0]),
-            ]);
-
+            [Msg("set_cursor", "u?oii", [0, P(WlSurface), 0, 0]), Msg("release", "3")],
+            [Msg("enter", "uoff", [0, P(WlSurface), 0, 0]), Msg("leave", "uo", [0, P(WlSurface)]), Msg("motion", "uff"),
+             Msg("button", "uuuu"), Msg("axis", "uuf"), Msg("frame", "5"), Msg("axis_source", "5u"), Msg("axis_stop", "5uu"),
+             Msg("axis_discrete", "5ui"), Msg("axis_value120", "8ui"), Msg("axis_relative_direction", "9uu")]);
         Init(WlKeyboard, "wl_keyboard", 9,
-            [
-                Msg("release", "3"),
-            ],
-            [
-                Msg("keymap", "uhu", [0, 0, 0]),
-                Msg("enter", "uoa", [0, P(WlSurface), 0]),
-                Msg("leave", "uo", [0, P(WlSurface)]),
-                Msg("key", "uuuu", [0, 0, 0, 0]),
-                Msg("modifiers", "uuuuu", [0, 0, 0, 0, 0]),
-                Msg("repeat_info", "4ii", [0, 0]),
-            ]);
-
+            [Msg("release", "3")],
+            [Msg("keymap", "uhu"), Msg("enter", "uoa", [0, P(WlSurface), 0]), Msg("leave", "uo", [0, P(WlSurface)]),
+             Msg("key", "uuuu"), Msg("modifiers", "uuuuu"), Msg("repeat_info", "4ii")]);
         Init(WlTouch, "wl_touch", 9,
-            [
-                Msg("release", "3"),
-            ],
-            [
-                Msg("down", "uuoiff", [0, 0, P(WlSurface), 0, 0, 0]),
-                Msg("up", "uui", [0, 0, 0]),
-                Msg("motion", "uiff", [0, 0, 0, 0]),
-                Msg("frame", ""),
-                Msg("cancel", ""),
-                Msg("shape", "6iff", [0, 0, 0]),
-                Msg("orientation", "6if", [0, 0]),
-            ]);
-
+            [Msg("release", "3")],
+            [Msg("down", "uuoiff", [0, 0, P(WlSurface), 0, 0, 0]), Msg("up", "uui"), Msg("motion", "uiff"), Msg("frame", ""),
+             Msg("cancel", ""), Msg("shape", "6iff"), Msg("orientation", "6if")]);
         Init(WlOutput, "wl_output", 4,
-            [
-                Msg("release", "3"),
-            ],
-            [
-                Msg("geometry", "iiiiissi", [0, 0, 0, 0, 0, 0, 0, 0]),
-                Msg("mode", "uiii", [0, 0, 0, 0]),
-                Msg("done", "2"),
-                Msg("scale", "2i", [0]),
-                Msg("name", "4s", [0]),
-                Msg("description", "4s", [0]),
-            ]);
-
+            [Msg("release", "3")],
+            [Msg("geometry", "iiiiissi"), Msg("mode", "uiii"), Msg("done", "2"), Msg("scale", "2i"), Msg("name", "4s"),
+             Msg("description", "4s")]);
         Init(WlDataDeviceManager, "wl_data_device_manager", 3,
-            [
-                Msg("create_data_source", "n", [P(WlDataSource)]),
-                Msg("get_data_device", "no", [P(WlDataDevice), P(WlSeat)]),
-            ],
+            [Msg("create_data_source", "n", [P(WlDataSource)]), Msg("get_data_device", "no", [P(WlDataDevice), P(WlSeat)])],
             []);
-
         Init(WlDataDevice, "wl_data_device", 3,
-            [
-                Msg("start_drag", "?oo?ou", [P(WlDataSource), P(WlSurface), P(WlSurface), 0]),
-                Msg("set_selection", "?ou", [P(WlDataSource), 0]),
-                Msg("release", "2"),
-            ],
-            [
-                Msg("data_offer", "n", [P(WlDataOffer)]),
-                Msg("enter", "uoff?o", [0, P(WlSurface), 0, 0, P(WlDataOffer)]),
-                Msg("leave", ""),
-                Msg("motion", "uff", [0, 0, 0]),
-                Msg("drop", ""),
-                Msg("selection", "?o", [P(WlDataOffer)]),
-            ]);
-
+            [Msg("start_drag", "?oo?ou", [P(WlDataSource), P(WlSurface), P(WlSurface), 0]),
+             Msg("set_selection", "?ou", [P(WlDataSource), 0]), Msg("release", "2")],
+            [Msg("data_offer", "n", [P(WlDataOffer)]), Msg("enter", "uoff?o", [0, P(WlSurface), 0, 0, P(WlDataOffer)]),
+             Msg("leave", ""), Msg("motion", "uff"), Msg("drop", ""), Msg("selection", "?o", [P(WlDataOffer)])]);
         Init(WlDataSource, "wl_data_source", 3,
-            [
-                Msg("offer", "s", [0]),
-                Msg("destroy", ""),
-                Msg("set_actions", "3u", [0]),
-            ],
-            [
-                Msg("target", "?s", [0]),
-                Msg("send", "sh", [0, 0]),
-                Msg("cancelled", ""),
-                Msg("dnd_drop_performed", "3"),
-                Msg("dnd_finished", "3"),
-                Msg("action", "3u", [0]),
-            ]);
-
+            [Msg("offer", "s"), Msg("destroy", ""), Msg("set_actions", "3u")],
+            [Msg("target", "?s"), Msg("send", "sh"), Msg("cancelled", ""), Msg("dnd_drop_performed", "3"), Msg("dnd_finished", "3"),
+             Msg("action", "3u")]);
         Init(WlDataOffer, "wl_data_offer", 3,
-            [
-                Msg("accept", "u?s", [0, 0]),
-                Msg("receive", "sh", [0, 0]),
-                Msg("destroy", ""),
-                Msg("finish", "3"),
-                Msg("set_actions", "3uu", [0, 0]),
-            ],
-            [
-                Msg("offer", "s", [0]),
-                Msg("source_actions", "3u", [0]),
-                Msg("action", "3u", [0]),
-            ]);
+            [Msg("accept", "u?s"), Msg("receive", "sh"), Msg("destroy", ""), Msg("finish", "3"), Msg("set_actions", "3uu")],
+            [Msg("offer", "s"), Msg("source_actions", "3u"), Msg("action", "3u")]);
 
         // ---- XDG Shell & Dialogs ----
         Init(XdgWmBase, "xdg_wm_base", 6,
-            [
-                Msg("destroy", ""),
-                Msg("create_positioner", "n", [P(XdgPositioner)]),
-                Msg("get_xdg_surface", "no", [P(XdgSurface), P(WlSurface)]),
-                Msg("pong", "u", [0]),
-            ],
-            [
-                Msg("ping", "u", [0]),
-            ]);
-
+            [Msg("destroy", ""), Msg("create_positioner", "n", [P(XdgPositioner)]),
+             Msg("get_xdg_surface", "no", [P(XdgSurface), P(WlSurface)]), Msg("pong", "u")],
+            [Msg("ping", "u")]);
         Init(XdgPositioner, "xdg_positioner", 6,
-            [
-                Msg("destroy", ""),
-                Msg("set_size", "ii", [0, 0]),
-                Msg("set_anchor_rect", "iiii", [0, 0, 0, 0]),
-                Msg("set_anchor", "u", [0]),
-                Msg("set_gravity", "u", [0]),
-                Msg("set_constraint_adjustment", "u", [0]),
-                Msg("set_offset", "ii", [0, 0]),
-                Msg("set_reactive", "3"),
-                Msg("set_parent_size", "3ii", [0, 0]),
-                Msg("set_parent_configure", "3u", [0]),
-            ],
+            [Msg("destroy", ""), Msg("set_size", "ii"), Msg("set_anchor_rect", "iiii"), Msg("set_anchor", "u"),
+             Msg("set_gravity", "u"), Msg("set_constraint_adjustment", "u"), Msg("set_offset", "ii"), Msg("set_reactive", "3"),
+             Msg("set_parent_size", "3ii"), Msg("set_parent_configure", "3u")],
             []);
-
         Init(XdgSurface, "xdg_surface", 6,
-            [
-                Msg("destroy", ""),
-                Msg("get_toplevel", "n", [P(XdgToplevel)]),
-                Msg("get_popup", "n?oo", [P(XdgPopup), P(XdgSurface), P(XdgPositioner)]),
-                Msg("set_window_geometry", "iiii", [0, 0, 0, 0]),
-                Msg("ack_configure", "u", [0]),
-            ],
-            [
-                Msg("configure", "u", [0]),
-            ]);
-
+            [Msg("destroy", ""), Msg("get_toplevel", "n", [P(XdgToplevel)]),
+             Msg("get_popup", "n?oo", [P(XdgPopup), P(XdgSurface), P(XdgPositioner)]), Msg("set_window_geometry", "iiii"),
+             Msg("ack_configure", "u")],
+            [Msg("configure", "u")]);
         Init(XdgToplevel, "xdg_toplevel", 6,
-            [
-                Msg("destroy", ""),
-                Msg("set_parent", "?o", [P(XdgToplevel)]),
-                Msg("set_title", "s", [0]),
-                Msg("set_app_id", "s", [0]),
-                Msg("show_window_menu", "ouii", [P(WlSeat), 0, 0, 0]),
-                Msg("move", "ou", [P(WlSeat), 0]),
-                Msg("resize", "ouu", [P(WlSeat), 0, 0]),
-                Msg("set_max_size", "ii", [0, 0]),
-                Msg("set_min_size", "ii", [0, 0]),
-                Msg("set_maximized", ""),
-                Msg("unset_maximized", ""),
-                Msg("set_fullscreen", "?o", [P(WlOutput)]),
-                Msg("unset_fullscreen", ""),
-                Msg("set_minimized", ""),
-            ],
-            [
-                Msg("configure", "iia", [0, 0, 0]),
-                Msg("close", ""),
-                Msg("configure_bounds", "4ii", [0, 0]),
-                Msg("wm_capabilities", "5a", [0]),
-            ]);
-
+            [Msg("destroy", ""), Msg("set_parent", "?o", [P(XdgToplevel)]), Msg("set_title", "s"), Msg("set_app_id", "s"),
+             Msg("show_window_menu", "ouii", [P(WlSeat), 0, 0, 0]), Msg("move", "ou", [P(WlSeat), 0]),
+             Msg("resize", "ouu", [P(WlSeat), 0, 0]), Msg("set_max_size", "ii"), Msg("set_min_size", "ii"),
+             Msg("set_maximized", ""), Msg("unset_maximized", ""), Msg("set_fullscreen", "?o", [P(WlOutput)]),
+             Msg("unset_fullscreen", ""), Msg("set_minimized", "")],
+            [Msg("configure", "iia"), Msg("close", ""), Msg("configure_bounds", "4ii"), Msg("wm_capabilities", "5a")]);
         Init(XdgPopup, "xdg_popup", 6,
-            [
-                Msg("destroy", ""),
-                Msg("grab", "ou", [P(WlSeat), 0]),
-                Msg("reposition", "3ou", [P(XdgPositioner), 0]),
-            ],
-            [
-                Msg("configure", "iiii", [0, 0, 0, 0]),
-                Msg("popup_done", ""),
-                Msg("repositioned", "3u", [0]),
-            ]);
-
+            [Msg("destroy", ""), Msg("grab", "ou", [P(WlSeat), 0]), Msg("reposition", "3ou", [P(XdgPositioner), 0])],
+            [Msg("configure", "iiii"), Msg("popup_done", ""), Msg("repositioned", "3u")]);
         Init(XdgWmDialogV1, "xdg_wm_dialog_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_xdg_dialog", "no", [P(XdgDialogV1), P(XdgToplevel)]),
-            ],
+            [Msg("destroy", ""), Msg("get_xdg_dialog", "no", [P(XdgDialogV1), P(XdgToplevel)])],
             []);
-
-        Init(XdgDialogV1, "xdg_dialog_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("set_modal", ""),
-                Msg("unset_modal", ""),
-            ],
-            []);
+        Init(XdgDialogV1, "xdg_dialog_v1", 1, [Msg("destroy", ""), Msg("set_modal", ""), Msg("unset_modal", "")], []);
 
         // ---- Extensions ----
         Init(WpFractionalScaleManagerV1, "wp_fractional_scale_manager_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_fractional_scale", "no", [P(WpFractionalScaleV1), P(WlSurface)]),
-            ],
+            [Msg("destroy", ""), Msg("get_fractional_scale", "no", [P(WpFractionalScaleV1), P(WlSurface)])],
             []);
-
-        Init(WpFractionalScaleV1, "wp_fractional_scale_v1", 1,
-            [
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("preferred_scale", "u", [0]),
-            ]);
-
-        Init(WpViewporter, "wp_viewporter", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_viewport", "no", [P(WpViewport), P(WlSurface)]),
-            ],
-            []);
-
-        Init(WpViewport, "wp_viewport", 1,
-            [
-                Msg("destroy", ""),
-                Msg("set_source", "ffff", [0, 0, 0, 0]),
-                Msg("set_destination", "ii", [0, 0]),
-            ],
-            []);
-
+        Init(WpFractionalScaleV1, "wp_fractional_scale_v1", 1, [Msg("destroy", "")], [Msg("preferred_scale", "u")]);
+        Init(WpViewporter, "wp_viewporter", 1, [Msg("destroy", ""), Msg("get_viewport", "no", [P(WpViewport), P(WlSurface)])], []);
+        Init(WpViewport, "wp_viewport", 1, [Msg("destroy", ""), Msg("set_source", "ffff"), Msg("set_destination", "ii")], []);
         Init(ZwpTabletToolV2, "zwp_tablet_tool_v2", 1, [], []);
-
         Init(WpCursorShapeManagerV1, "wp_cursor_shape_manager_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_pointer", "no", [P(WpCursorShapeDeviceV1), P(WlPointer)]),
-                Msg("get_tablet_tool_v2", "no", [P(WpCursorShapeDeviceV1), P(ZwpTabletToolV2)]),
-            ],
+            [Msg("destroy", ""), Msg("get_pointer", "no", [P(WpCursorShapeDeviceV1), P(WlPointer)]),
+             Msg("get_tablet_tool_v2", "no", [P(WpCursorShapeDeviceV1), P(ZwpTabletToolV2)])],
             []);
-
-        Init(WpCursorShapeDeviceV1, "wp_cursor_shape_device_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("set_shape", "uu", [0, 0]),
-            ],
-            []);
-
+        Init(WpCursorShapeDeviceV1, "wp_cursor_shape_device_v1", 1, [Msg("destroy", ""), Msg("set_shape", "uu")], []);
         Init(ZxdgDecorationManagerV1, "zxdg_decoration_manager_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_toplevel_decoration", "no", [P(ZxdgToplevelDecorationV1), P(XdgToplevel)]),
-            ],
+            [Msg("destroy", ""), Msg("get_toplevel_decoration", "no", [P(ZxdgToplevelDecorationV1), P(XdgToplevel)])],
             []);
-
         Init(ZxdgToplevelDecorationV1, "zxdg_toplevel_decoration_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("set_mode", "u", [0]),
-                Msg("unset_mode", ""),
-            ],
-            [
-                Msg("configure", "u", [0]),
-            ]);
-
+            [Msg("destroy", ""), Msg("set_mode", "u"), Msg("unset_mode", "")],
+            [Msg("configure", "u")]);
         Init(XdgActivationV1, "xdg_activation_v1", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_activation_token", "n", [P(XdgActivationTokenV1)]),
-                Msg("activate", "so", [0, P(WlSurface)]),
-            ],
+            [Msg("destroy", ""), Msg("get_activation_token", "n", [P(XdgActivationTokenV1)]),
+             Msg("activate", "so", [0, P(WlSurface)])],
             []);
-
         Init(XdgActivationTokenV1, "xdg_activation_token_v1", 1,
-            [
-                Msg("set_serial", "uo", [0, P(WlSeat)]),
-                Msg("set_app_id", "s", [0]),
-                Msg("set_surface", "o", [P(WlSurface)]),
-                Msg("commit", ""),
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("done", "s", [0]),
-            ]);
-
+            [Msg("set_serial", "uo", [0, P(WlSeat)]), Msg("set_app_id", "s"), Msg("set_surface", "o", [P(WlSurface)]),
+             Msg("commit", ""), Msg("destroy", "")],
+            [Msg("done", "s")]);
         Init(ZxdgOutputManagerV1, "zxdg_output_manager_v1", 3,
-            [
-                Msg("destroy", ""),
-                Msg("get_xdg_output", "no", [P(ZxdgOutputV1), P(WlOutput)]),
-            ],
+            [Msg("destroy", ""), Msg("get_xdg_output", "no", [P(ZxdgOutputV1), P(WlOutput)])],
             []);
-
         Init(ZxdgOutputV1, "zxdg_output_v1", 3,
-            [
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("logical_position", "ii", [0, 0]),
-                Msg("logical_size", "ii", [0, 0]),
-                Msg("done", ""),
-                Msg("name", "2s", [0]),
-                Msg("description", "2s", [0]),
-            ]);
-
+            [Msg("destroy", "")],
+            [Msg("logical_position", "ii"), Msg("logical_size", "ii"), Msg("done", ""), Msg("name", "2s"), Msg("description", "2s")]);
         Init(ZwpPrimarySelectionDeviceManagerV1, "zwp_primary_selection_device_manager_v1", 1,
-            [
-                Msg("create_source", "n", [P(ZwpPrimarySelectionSourceV1)]),
-                Msg("get_device", "no", [P(ZwpPrimarySelectionDeviceV1), P(WlSeat)]),
-                Msg("destroy", ""),
-            ],
+            [Msg("create_source", "n", [P(ZwpPrimarySelectionSourceV1)]),
+             Msg("get_device", "no", [P(ZwpPrimarySelectionDeviceV1), P(WlSeat)]), Msg("destroy", "")],
             []);
-
         Init(ZwpPrimarySelectionDeviceV1, "zwp_primary_selection_device_v1", 1,
-            [
-                Msg("set_selection", "?ou", [P(ZwpPrimarySelectionSourceV1), 0]),
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("data_offer", "n", [P(ZwpPrimarySelectionOfferV1)]),
-                Msg("selection", "?o", [P(ZwpPrimarySelectionOfferV1)]),
-            ]);
-
+            [Msg("set_selection", "?ou", [P(ZwpPrimarySelectionSourceV1), 0]), Msg("destroy", "")],
+            [Msg("data_offer", "n", [P(ZwpPrimarySelectionOfferV1)]), Msg("selection", "?o", [P(ZwpPrimarySelectionOfferV1)])]);
         Init(ZwpPrimarySelectionSourceV1, "zwp_primary_selection_source_v1", 1,
-            [
-                Msg("offer", "s", [0]),
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("send", "sh", [0, 0]),
-                Msg("cancelled", ""),
-            ]);
-
+            [Msg("offer", "s"), Msg("destroy", "")],
+            [Msg("send", "sh"), Msg("cancelled", "")]);
         Init(ZwpPrimarySelectionOfferV1, "zwp_primary_selection_offer_v1", 1,
-            [
-                Msg("receive", "sh", [0, 0]),
-                Msg("destroy", ""),
-            ],
-            [
-                Msg("offer", "s", [0]),
-            ]);
-
+            [Msg("receive", "sh"), Msg("destroy", "")],
+            [Msg("offer", "s")]);
         Init(ZwpTextInputManagerV3, "zwp_text_input_manager_v3", 1,
-            [
-                Msg("destroy", ""),
-                Msg("get_text_input", "no", [P(ZwpTextInputV3), P(WlSeat)]),
-            ],
+            [Msg("destroy", ""), Msg("get_text_input", "no", [P(ZwpTextInputV3), P(WlSeat)])],
             []);
-
         Init(ZwpTextInputV3, "zwp_text_input_v3", 1,
-            [
-                Msg("destroy", ""),
-                Msg("enable", ""),
-                Msg("disable", ""),
-                Msg("set_surrounding_text", "sii", [0, 0, 0]),
-                Msg("set_text_change_cause", "u", [0]),
-                Msg("set_content_type", "uu", [0, 0]),
-                Msg("set_cursor_rectangle", "iiii", [0, 0, 0, 0]),
-                Msg("commit", ""),
-            ],
-            [
-                Msg("enter", "o", [P(WlSurface)]),
-                Msg("leave", "o", [P(WlSurface)]),
-                Msg("preedit_string", "?sii", [0, 0, 0]),
-                Msg("commit_string", "?s", [0]),
-                Msg("delete_surrounding_text", "uu", [0, 0]),
-                Msg("done", "u", [0]),
-            ]);
+            [Msg("destroy", ""), Msg("enable", ""), Msg("disable", ""), Msg("set_surrounding_text", "sii"),
+             Msg("set_text_change_cause", "u"), Msg("set_content_type", "uu"), Msg("set_cursor_rectangle", "iiii"),
+             Msg("commit", "")],
+            [Msg("enter", "o", [P(WlSurface)]), Msg("leave", "o", [P(WlSurface)]), Msg("preedit_string", "?sii"),
+             Msg("commit_string", "?s"), Msg("delete_surrounding_text", "uu"), Msg("done", "u")]);
     }
 
     static nint P(WlInterface* iface) => (nint)iface;
@@ -560,8 +231,8 @@ internal static unsafe class WaylandInterfaces
 
     static MsgSpec Msg(string name, string signature, nint[]? types = null)
     {
-        var t = types ?? [];
         int argCount = CountSignatureArgs(signature);
+        var t = types ?? new nint[argCount]; // omitted: no typed object arguments
         if (t.Length != argCount)
             throw new InvalidOperationException($"Wayland message '{name}' signature '{signature}' expects {argCount} type entries, got {t.Length}.");
         return new MsgSpec(name, signature, t);
