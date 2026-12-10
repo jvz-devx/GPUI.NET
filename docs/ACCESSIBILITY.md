@@ -251,7 +251,8 @@ input, and `PropertyChange accessible-name` on the frame when the title changed.
 - Speech output, link metadata, relation-set navigation and live-region delivery have no Orca evidence.
 
 ### What Orca testing still has to prove
-Nobody has tried Orca against these items. A person on a Linux desktop with at-spi2-core would check that:
+Orca has inspected the AT-SPI export over a separate bus ([Platforms](PLATFORMS.md#linux)), but none of these items has
+been checked. A person on a Linux desktop with at-spi2-core would check that:
 1. Orca announces the Workbench and KitGallery windows, and Tab/Shift-Tab read the focused control's name and role.
 2. Buttons, checkboxes and switches can be pressed from Orca, and the new state is read.
 3. In a text input, Orca reads characters, words, lines and the selection; a secure input reads "bullet" or nothing, never the text.

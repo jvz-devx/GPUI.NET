@@ -38,6 +38,8 @@ US IMM32 input context detached and restored, and the UI Automation tree answere
 
 Known limitations:
 
+- The items that [Windows backend](WINDOWS-BACKEND.md) marks "not yet confirmed on a Windows host" have no recorded Windows
+  run. CI on `windows-latest` builds `Gpx.Windows.Tests` but runs only the portable suites.
 - The only desktop tested was 640×480. WorkbenchWin, KitGalleryWin and the Windows tests still need a run on a larger GPU-backed
   desktop.
 - CJK IME editing is covered by synthetic tests only; the test VM had no CJK input packages.

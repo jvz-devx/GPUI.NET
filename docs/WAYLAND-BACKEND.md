@@ -11,8 +11,8 @@ The backend follows the public behavior of `crates/gpui_linux` in Zed at `7c643f
 Backend selection mirrors upstream `display_connection.rs` (`select_backend`) and `platform.rs`, controlled by `GPX_LINUX_BACKEND` (`auto`, `wayland` or `x11`; default `auto`):
 
 1. `wayland`: connect to Wayland only. Fail with an actionable error if neither `WAYLAND_SOCKET` nor `WAYLAND_DISPLAY` is available or `libwayland-client.so.0` cannot load.
-2. `x11`: connect to X11 only via `DISPLAY`; never touch Wayland.
-3. `auto` (default, or unset): if `WAYLAND_SOCKET` or a non-empty `WAYLAND_DISPLAY` is set and `libwayland-client.so.0` loads, select Wayland; else a non-empty `DISPLAY` selects X11; else throw `InvalidOperationException` naming both `WAYLAND_DISPLAY` and `DISPLAY`.
+2. `x11`: connect to X11 only via the display name passed to `LinuxPlatform` or `DISPLAY`; never touch Wayland.
+3. `auto` (default, or unset): a display name passed to `LinuxPlatform` selects X11. Otherwise, if `WAYLAND_SOCKET` holds a non-negative fd or `WAYLAND_DISPLAY` is non-empty, and `libwayland-client.so.0` loads, select Wayland; else a non-empty `DISPLAY` selects X11; else throw `InvalidOperationException` naming `WAYLAND_DISPLAY`, `WAYLAND_SOCKET`, `libwayland-client.so.0` and `DISPLAY`.
 
 Connection rules match `libwayland-client` and upstream `client.rs`:
 

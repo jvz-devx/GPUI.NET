@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Linux backend tests. Portable tests (keysym/modifier/button mapping, scale parsing) run on every OS; Linux-only
        tests (ABI offsets, fontconfig/FreeType text, X11 window + XTEST input via xdotool, clipboard, a full Gpx app, wgpu on
-       Vulkan/lavapipe) report SKIP elsewhere. Run on a Linux headless host under Xvfb: scripts/linux/run-remote.sh (see docs/LINUX-BACKEND.md). -->
+       Vulkan/lavapipe) report SKIP elsewhere. On Linux run this suite through the scripts/gx.cs test driver (docs/DEV-LOOP.md, "Tests and pr-check"), under Xvfb or
+       a desktop for the window tests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsAotCompatible>true</IsAotCompatible>

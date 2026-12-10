@@ -15,8 +15,8 @@ limits: [support policy](PLATFORMS.md#support-policy).
 | `Gpx.Kit` | component kit (namespace `Gpx.ComponentKit`) | Gpx, Gpx.Components | apps |
 | `Gpx.Platform.Mac` | AppKit/CoreText/Metal platform + native shim for **osx-arm64** (dylib for JIT, static lib for Native AOT) + `buildTransitive` targets | Gpx | macOS apps |
 | `Gpx.Renderer.Wgpu` | wgpu renderer + official wgpu-native v29.0.1.1 for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |
-| `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx | Windows apps (**unverified from the package**) |
-| `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (**unverified from the package**) |
+| `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx | Windows apps (verified from the package on win-x64, see [Per-RID claims](#per-rid-claims)) |
+| `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (verified from the package on linux-x64 without a desktop only, see [Per-RID claims](#per-rid-claims)) |
 | `Gpx.Platform.Headless` | headless platform: scene capture and input simulation | Gpx | tests and CI |
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
 | `Gpx.Testing` | UI testing library ([TESTING.md](TESTING.md)) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked below). `Gpx.Testing.Mac` is not packed |
@@ -70,7 +70,7 @@ Gpx.Platform.Mac stops with an error (no x64 shim ships).
 | **osx-arm64** | managed + Mac shim (dylib + static) + wgpu-native (dylib + static) | **Yes**: JIT and Native AOT, headless self-test, real background window with Metal and wgpu, input + pixel checks, 0 coded warnings, system libraries only, no checkout paths; twice from scratch |
 | osx-x64 | managed only; Mac shim **not** shipped | No. Native AOT with Gpx.Platform.Mac fails on purpose |
 | win-x64 | managed (Gpx.Platform.Windows) + `wgpu_native.dll` | **Yes**, on the Windows 11 test VM: both clean consumers passed all checks |
-| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes**: on a headless Linux host (desktop checks skipped), and a packages-only Native AOT consumer on native Wayland and XWayland ([Platforms](PLATFORMS.md#linux)) |
+| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes, headless only**: on a headless Linux host, with the window checks skipped. A separate packages-only Native AOT consumer also ran on native Wayland and XWayland ([Platforms](PLATFORMS.md#linux)) |
 | win-arm64, linux-arm64 | managed only, no wgpu-native | No |
 
 "Verified" means the clean-consumer check below passed on that host. Re-run `packaging/verify-consumer.cs` on each host

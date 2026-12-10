@@ -236,7 +236,9 @@ dotnet run --project tests/Gpx.Wgpu.Tests -r linux-x64 -p:GpxMacNative=false -p:
 ```
 
 This reports **116** results: 25 pass and 91 skip without native wgpu and macOS windows. The groups cover ABI, atlas, context lifetime,
-gate, lifecycle, native lifetime, native targets, parity, paths, pixels, style, surfaces, timing and windows.
+gate, lifecycle, native lifetime, native targets, parity, paths, pixels, style, surfaces, timing and windows. The `parity`
+group draws each scene through Metal and wgpu and requires a channel difference of at most 3 on at least 99.5% of pixels and
+a mean absolute channel difference of at most 0.5.
 
 On macOS arm64, use a desktop session for the window checks:
 
