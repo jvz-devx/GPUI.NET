@@ -1,5 +1,6 @@
 using Gpx;
 using Gpx.Components;
+using Gpx.Headless;
 using Gpx.Testing;
 
 namespace Gpx.Input.Tests;
@@ -29,6 +30,35 @@ static class RegressionProperties
     sealed record EditCase(string Text, List<EditStep> Steps)
     {
         public override string ToString() => $"\"{Text}\" then {string.Join("; ", Steps)}";
+    }
+
+    static string RandomCase(Gen g, string s) => string.Concat(s.Select(c => g.Bool() ? char.ToUpperInvariant(c) : c));
+
+    static readonly string[][] ModifierAliases = [["ctrl", "control"], ["alt", "option"], ["shift"], ["cmd", "super", "win", "platform"], ["fn"]];
+    static readonly string[] NamedKeys = ["enter", "tab", "escape", "backspace", "delete", "space", "left", "right", "up", "down", "home",
+        "end", "pageup", "pagedown", "insert", "menu"];
+
+    // A keystroke source with modifiers in random order and alias, and the keystroke it must parse to.
+    static (string Source, Keystroke Want) KeystrokeSource(Gen g, bool lowercaseOnly = false)
+    {
+        var on = ModifierAliases.Select(_ => g.Bool()).ToArray();
+        var mods = new Modifiers(on[0], on[1], on[2], on[3], on[4]);
+        string Spell(string s) => lowercaseOnly ? s : RandomCase(g, s);
+        var tokens = Enumerable.Range(0, 5).Where(i => on[i]).Select(i => Spell(g.Pick(ModifierAliases[i]))).OrderBy(_ => g.NextULong()).ToList();
+        string key, want;
+        switch (g.Int(0, 3))
+        {
+            case 0: want = g.Pick(NamedKeys); key = Spell(want); break;
+            case 1: want = "f" + g.Int(1, 35); key = Spell(want); break;
+            case 2:
+                key = ((char)g.Int('a', 'z')).ToString();
+                if (!lowercaseOnly && g.Bool()) key = key.ToUpperInvariant();
+                want = mods.Any ? key.ToLowerInvariant() : key;
+                break;
+            default: want = key = g.Pick("0", "7", ",", ".", "/", ";", "[", "=", "-", "`"); break;
+        }
+        tokens.Add(key);
+        return (string.Join("-", tokens), new Keystroke(mods, want));
     }
 
     public static void Register(TestRegistry tests) => tests.Group("regress", tests =>
@@ -83,5 +113,123 @@ static class RegressionProperties
                     }
                 }
             }));
+
+        // e7fcc1b
+        tests.Test("keystroke parse: spellings ignore case, modified letters are lowercase, and unknown or repeated modifiers or keys throw", () =>
+            Prop.ForAll(g =>
+            {
+                var (source, want) = KeystrokeSource(g);
+                if (g.Chance(0.6)) return (Source: source, Want: (Keystroke?)want, Platform: g.Bool());
+                // Break it: a misspelled or repeated modifier in front, or a key name that does not exist.
+                string bad = g.Int(0, 2) switch
+                {
+                    0 => g.Pick("ctl", "shfit", "meta", "hyper", "alt2", "command") + "-" + source,
+                    1 => (want.Modifiers.Alt ? "option" : want.Modifiers.Control ? "control" : want.Modifiers.Shift ? "SHIFT" : "fn-fn") + "-" + source,
+                    _ => string.Concat(source.AsSpan(0, source.Length - want.Key.Length), g.Pick("enterr", "esc", "f0", "f36", "pgup", "Return")),
+                };
+                return (Source: bad, Want: null, Platform: g.Bool());
+            }, input =>
+            {
+                if (input.Want is { } want) Assert.Equal(want, Keystroke.Parse(input.Source, input.Platform), input.Source);
+                else Assert.Throws<FormatException>(() => Keystroke.Parse(input.Source, input.Platform));
+            }));
+
+        // 4c140a2
+        tests.Test("keystroke parse: unknown-<code> keys round-trip, and secondary is valid or invalid alike on every OS", () =>
+            Prop.ForAll(g =>
+            {
+                var (source, _) = KeystrokeSource(g, lowercaseOnly: true);
+                var parts = source.Split('-').ToList();
+                if (source.EndsWith("--", StringComparison.Ordinal)) parts = [.. parts.Take(parts.Count - 2), "-"];
+                if (g.Bool()) parts.Insert(g.Int(0, parts.Count - 1), g.Pick("secondary", "SECONDARY"));
+                if (g.Chance(0.3)) parts[^1] = g.Pick("ctrl", "cmd", "secondary", "control", "win");
+                var mods = new Modifiers(g.Bool(), g.Bool(), g.Bool(), g.Bool(), g.Bool());
+                return (Source: string.Join("-", parts), Unknown: new Keystroke(mods, "unknown-" + (uint)g.NextULong()));
+            }, input =>
+            {
+                Assert.Equal(input.Unknown, Keystroke.Parse(input.Unknown.ToString(), true), "unknown key on macOS");
+                Assert.Equal(input.Unknown, Keystroke.Parse(input.Unknown.ToString(), false), "unknown key elsewhere");
+                Exception? mac = null, other = null;
+                try { Keystroke.Parse(input.Source, true); } catch (FormatException e) { mac = e; }
+                try { Keystroke.Parse(input.Source, false); } catch (FormatException e) { other = e; }
+                Assert.Equal(mac is null, other is null, $"'{input.Source}' parses on macOS: {mac is null}, elsewhere: {other is null}");
+            }));
+
+        // 2cb598f
+        tests.Test("state styles: a builder call after a shared refinement edits a copy; shared refinements and other elements keep their values", () =>
+            Prop.ForAll(g => g.List(1, 12, g => (Kind: g.Int(0, 4), Shared: g.Int(-1, 1), Opacity: g.Bool() ? g.Float(0, 1) : (float?)null,
+                Bg: g.Bool() ? Rgba.FromRgb((uint)g.Int(0, 0xFFFFFF)) : (Rgba?)null)), steps =>
+            {
+                var red = Rgba.FromRgb(0xFF0000);
+                StyleRefinement[] shared = [new StyleRefinement().Bg(red), new StyleRefinement().Opacity(0.3f)];
+                var a = Ui.Div();
+                var other = Ui.Div().Hover(shared[0]).Active(shared[1]);
+                var want = new (Rgba? Bg, float? Opacity)[5];
+                foreach (var (kind, sharedIndex, opacity, bg) in steps)
+                {
+                    if (sharedIndex >= 0)
+                    {
+                        var r = shared[sharedIndex];
+                        _ = kind switch { 0 => a.Hover(r), 1 => a.Active(r), 2 => a.Focus(r), 3 => a.InFocus(r), _ => a.FocusVisible(r) };
+                        want[kind] = (r.Background?.Color0, r.Opacity);
+                        continue;
+                    }
+                    StyleRefinement Edit(StyleRefinement s)
+                    {
+                        if (opacity is { } o) s.Opacity(o);
+                        if (bg is { } c) s.Bg(c);
+                        return s;
+                    }
+                    _ = kind switch { 0 => a.Hover(Edit), 1 => a.Active(Edit), 2 => a.Focus(Edit), 3 => a.InFocus(Edit), _ => a.FocusVisible(Edit) };
+                    want[kind] = (bg ?? want[kind].Bg, opacity ?? want[kind].Opacity);
+                }
+                Assert.Equal(red, shared[0].Background?.Color0, "shared background");
+                Assert.Null(shared[0].Opacity, "shared background refinement gained no opacity");
+                Assert.Equal(0.3f, shared[1].Opacity, "shared opacity");
+                Assert.Null(shared[1].Background, "shared opacity refinement gained no background");
+                Assert.True(ReferenceEquals(shared[0], other.Interactivity.HoverStyle) && ReferenceEquals(shared[1], other.Interactivity.ActiveStyle),
+                    "another element keeps the shared instances");
+                var i = a.Interactivity;
+                StyleRefinement?[] got = [i.HoverStyle, i.ActiveStyle, i.FocusStyle, i.InFocusStyle, i.FocusVisibleStyle];
+                for (int k = 0; k < 5; k++)
+                {
+                    Assert.Equal(want[k].Bg, got[k]?.Background?.Color0, $"state {k} background");
+                    Assert.Equal(want[k].Opacity, got[k]?.Opacity, $"state {k} opacity");
+                }
+            }));
+
+        // abd1c00
+        tests.Test("accessibility actions: an action runs only while collection is on, a frame since then registered it, and the window is open", () =>
+            Prop.ForAll(g => g.List(1, 10, g => g.Int(0, 3)), ops =>
+            {
+                int clicks = 0;
+                var (cx, _) = Harness.Open((_, _) => Ui.Div().Id("button").Role(AccessibilityRole.Button).OnClick((_, _, _) => clicks++));
+                using var dispose = cx;
+                var window = cx.Window!;
+                cx.RunUntilParked();
+                bool open = true, registered = false;
+                string? id = null;
+                foreach (var op in ops)
+                {
+                    if (op == 0 && open)
+                    {
+                        window.AccessibilityActive = !window.AccessibilityActive;
+                        registered = false;
+                    }
+                    else if (op == 1)
+                    {
+                        cx.RunUntilParked();
+                        if (open && window.AccessibilityActive) { registered = true; id ??= window.AccessibilityTree.Nodes.Single().Id; }
+                    }
+                    else if (op == 2 && id is not null)
+                    {
+                        int before = clicks;
+                        bool ran = window.PerformAccessibilityAction(id, AccessibilityAction.Click, cx.App);
+                        Assert.Equal(open && window.AccessibilityActive && registered, ran, $"perform (open {open}, active {window.AccessibilityActive})");
+                        Assert.Equal(before + (ran ? 1 : 0), clicks, "click listener calls");
+                    }
+                    else if (op == 3 && open) { window.Close(); open = false; registered = false; }
+                }
+            }, cases: 60));
     });
 }
