@@ -45,8 +45,7 @@ public sealed partial class Interactivity
 public static class GestureExtensions
 {
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMousePressure<T>(this T e, Func<MousePressureEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Force-touch pressure changes while the pointer is over the element (bubble). macOS trackpads only.
@@ -54,8 +53,7 @@ public static class GestureExtensions
     public static T OnMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MousePressureListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CaptureMousePressure<T>(this T e, Func<MousePressureEvent, Window, App, ValueTask> l) where T : IInteractiveElement
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
@@ -63,8 +61,7 @@ public static class GestureExtensions
     public static T CaptureMousePressure<T>(this T e, Action<MousePressureEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.MousePressureListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Capture && h.IsHovered(w)) l(ev, w, cx); }); return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnPinch<T>(this T e, Func<PinchEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Trackpad pinch over the element (bubble). Delta &gt; 0 zooms in.
@@ -72,8 +69,7 @@ public static class GestureExtensions
     public static T OnPinch<T>(this T e, Action<PinchEvent, Window, App> l) where T : IInteractiveElement
     { e.Interactivity.PinchListeners.Add((ev, p, h, w, cx) => { if (p == DispatchPhase.Bubble && h.IsHovered(w)) l(ev, w, cx); }); return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CapturePinch<T>(this T e, Func<PinchEvent, Window, App, ValueTask> l) where T : IInteractiveElement
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 

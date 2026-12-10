@@ -218,8 +218,7 @@ public static class AccessibilityExtensions
     public static T AriaActiveDescendantFor<T>(this T e, FocusHandle owner, bool active = true) where T : IInteractiveElement
     { A(e).ActiveDescendantFor = active ? owner : null; return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnAccessibilityAction<T>(this T e, AccessibilityAction action, Func<Window, App, ValueTask> handler) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Handles an assistive-technology action (Increment on a slider, Expand on a disclosure...). Click and Focus work

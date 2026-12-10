@@ -42,8 +42,7 @@ public sealed record SurfacePointerEvent(SurfacePointerKind Kind, Point Position
 public static class SurfaceInputExtensions
 {
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnSurfacePointer<T>(this T e, Func<SurfacePointerEvent, Window, App, ValueTask> listener) where T : IInteractiveElement
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 

@@ -165,108 +165,67 @@ public static class InteractiveElementExtensions
     public static T Tooltip<T>(this T e, string text) where T : IInteractiveElement
     { e.Interactivity.TooltipBuilder = (w, cx) => cx.New<TextTooltip>(_ => new TextTooltip(text)).ToAnyView(); return e; }
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnKeyDown<T>(this T e, Func<KeyDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CaptureKeyDown<T>(this T e, Func<KeyDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnKeyUp<T>(this T e, Func<KeyUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CaptureKeyUp<T>(this T e, Func<KeyUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnModifiersChanged<T>(this T e, Func<ModifiersChangedEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnBoxedAction<T>(this T e, IAction action, Func<IAction, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseDown<T>(this T e, MouseButton button, Func<MouseDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnAnyMouseDown<T>(this T e, Func<MouseDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CaptureAnyMouseDown<T>(this T e, Func<MouseDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseUp<T>(this T e, MouseButton button, Func<MouseUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnAnyMouseUp<T>(this T e, Func<MouseUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T CaptureAnyMouseUp<T>(this T e, Func<MouseUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseDownOut<T>(this T e, Func<MouseDownEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseUpOut<T>(this T e, Func<MouseUpEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseMove<T>(this T e, Func<MouseMoveEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnAnyMouseMove<T>(this T e, Func<MouseMoveEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnMouseExit<T>(this T e, Func<MouseExitEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnScrollWheel<T>(this T e, Func<ScrollWheelEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnHover<T>(this T e, Func<bool, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnClick<T>(this T e, Func<ClickEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static T OnAuxClick<T>(this T e, Func<ClickEvent, Window, App, ValueTask> l) where T : IInteractiveElement => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Decides whether a dragged value may be dropped here; when false, drag-over styles and drops are skipped.</summary>
@@ -282,23 +241,16 @@ public static class InteractiveElementGenericExtensions
     extension<T>(T e) where T : IInteractiveElement
     {
         /// <summary>Rejects asynchronous callbacks.</summary>
-        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-        [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
         public T OnAction<A>(Func<A, Window, App, ValueTask> l) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
         /// <summary>Rejects asynchronous callbacks.</summary>
-        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-        [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
         public T CaptureAction<A>(Func<A, Window, App, ValueTask> l) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
         /// <summary>Rejects asynchronous callbacks.</summary>
-        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-        [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
         public T OnDragMove<V>(Func<DragMoveEvent<V>, Window, App, ValueTask> l) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
         /// <summary>Rejects asynchronous callbacks.</summary>
-        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-        [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
         public T OnDrop<V>(Func<V, Window, App, ValueTask> l) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
         /// <summary>Handles action A when it is dispatched from the focused element at or below this element (bubble phase).
@@ -383,33 +335,22 @@ public static class DivInteractivityExtensions
     public static UniformList CaptureAction<A>(this UniformList e, Action<A, Window, App> listener) where A : IAction => e.CaptureAction<UniformList, A>(listener);
 
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static Div OnAction<A>(this Div e, Func<A, Window, App, ValueTask> listener) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static Div CaptureAction<A>(this Div e, Func<A, Window, App, ValueTask> listener) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static Div OnDrop<V>(this Div e, Func<V, Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static Div OnDragMove<V>(this Div e, Func<DragMoveEvent<V>, Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static UniformList OnAction<A>(this UniformList e, Func<A, Window, App, ValueTask> listener) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
-
     /// <summary>Rejects asynchronous callbacks.</summary>
-    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    [Obsolete(SynchronousCallback.UseSpawn, error: true)]
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never), Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static UniformList CaptureAction<A>(this UniformList e, Func<A, Window, App, ValueTask> listener) where A : IAction => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 }
 
