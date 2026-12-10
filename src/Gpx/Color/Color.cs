@@ -48,9 +48,8 @@ public readonly record struct Rgba(float R, float G, float B, float A)
 
     /// <summary>True when every channel equals the same channel of other. As with float.Equals, NaN equals NaN and 0 equals -0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Rgba other) => Vector128.IsHardwareAccelerated
-        ? ColorChannels.Equal(Unsafe.As<Rgba, Vector128<float>>(ref Unsafe.AsRef(in this)), Unsafe.As<Rgba, Vector128<float>>(ref other))
-        : R.Equals(other.R) && G.Equals(other.G) && B.Equals(other.B) && A.Equals(other.A);
+    public bool Equals(Rgba other) =>
+        ColorChannels.Equal(Unsafe.As<Rgba, Vector128<float>>(ref Unsafe.AsRef(in this)), Unsafe.As<Rgba, Vector128<float>>(ref other));
 
     /// <summary>A hash of the four channels; equal colors have equal hashes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -66,10 +65,9 @@ public readonly record struct Hsla(float H, float S, float L, float A)
     {
         if (S <= 0) return new Rgba(L, L, L, A);
         float q = L < 0.5f ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
-        if (!Vector128.IsHardwareAccelerated) return new Rgba(Hue(p, q, H + 1f / 3), Hue(p, q, H), Hue(p, q, H - 1f / 3), A);
-
-        // Red, green and blue are Hue(p, q, t) for three hues a third apart, so they run side by side in one vector. Each of the
-        // three does the arithmetic of Hue in the same order and picks its result with the same comparisons: the same bits.
+        // Red, green and blue are the HSL hue ramp at three hues a third apart, so they run side by side in one vector; each lane
+        // does the scalar formula's arithmetic in the same order and picks its result with the same comparisons: the same bits.
+        // Without SIMD hardware Vector128 runs in software with the same results.
         var t = Vector128.Create(H + 1f / 3, H, H - 1f / 3, 0f);
         t = Vector128.ConditionalSelect(Vector128.LessThan(t, Vector128<float>.Zero), t + Vector128<float>.One, t);
         t = Vector128.ConditionalSelect(Vector128.GreaterThan(t, Vector128<float>.One), t - Vector128<float>.One, t);
@@ -81,15 +79,6 @@ public readonly record struct Hsla(float H, float S, float L, float A)
             Vector128.ConditionalSelect(Vector128.LessThan(t, Vector128.Create(0.5f)), Vector128.Create(q),
                 Vector128.ConditionalSelect(Vector128.LessThan(t, Vector128.Create(2f / 3)), falling, low)));
         return new Rgba(rgb.ToScalar(), rgb.GetElement(1), rgb.GetElement(2), A);
-
-        static float Hue(float p, float q, float t)
-        {
-            if (t < 0) t += 1; if (t > 1) t -= 1;
-            if (t < 1f / 6) return p + (q - p) * 6 * t;
-            if (t < 0.5f) return q;
-            if (t < 2f / 3) return p + (q - p) * (2f / 3 - t) * 6;
-            return p;
-        }
     }
     /// <summary>The same color with alpha multiplied by the factor.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -103,9 +92,8 @@ public readonly record struct Hsla(float H, float S, float L, float A)
 
     /// <summary>True when every component equals the same component of other. As with float.Equals, NaN equals NaN and 0 equals -0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(Hsla other) => Vector128.IsHardwareAccelerated
-        ? ColorChannels.Equal(Unsafe.As<Hsla, Vector128<float>>(ref Unsafe.AsRef(in this)), Unsafe.As<Hsla, Vector128<float>>(ref other))
-        : H.Equals(other.H) && S.Equals(other.S) && L.Equals(other.L) && A.Equals(other.A);
+    public bool Equals(Hsla other) =>
+        ColorChannels.Equal(Unsafe.As<Hsla, Vector128<float>>(ref Unsafe.AsRef(in this)), Unsafe.As<Hsla, Vector128<float>>(ref other));
 
     /// <summary>A hash of the four components; equal colors have equal hashes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

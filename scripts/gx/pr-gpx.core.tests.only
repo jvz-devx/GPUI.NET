@@ -106,6 +106,7 @@ cached/an animation inside a cached view keeps advancing
 cached/cached view skips Render when its parent re-renders; notify, resize and refresh re-render it
 closing in the first next-frame callback stops the frame
 color math/FromRgb and FromRgba divide every byte by 255, and the Colors helpers agree
+color math/Transparent is default(Rgba), Black and White are opaque black and white
 color math/Hsla.ToRgba gives the bits of the scalar formula on a dense grid, at every sector edge and outside 0..1
 color math/Rgba.ToHsla gives the bits of the scalar formula for 8-bit colors, ties between channels and special values
 color math/conversions, comparisons and hashes allocate nothing

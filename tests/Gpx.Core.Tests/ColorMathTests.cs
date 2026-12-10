@@ -166,6 +166,14 @@ static class ColorMathTests
             Assert.True(new Rgba(1, 1, 1, 0).IsTransparent && new Rgba(1, 1, 1, -1).IsTransparent && !new Rgba(0, 0, 0, 1e-9f).IsTransparent);
         });
 
+        // Mutation testing (R11): every channel of the named colors could change without a failing test.
+        group.Test("Transparent is default(Rgba), Black and White are opaque black and white", () =>
+        {
+            Assert.Equal(default, Rgba.Transparent);
+            Assert.Equal(new Rgba(0, 0, 0, 1), Rgba.Black);
+            Assert.Equal(new Rgba(1, 1, 1, 1), Rgba.White);
+        });
+
         group.Test("equality and hashing are what a record struct of four floats generates, with NaN and signed zero", () =>
         {
             float[] values = [0f, -0f, 1f, 0.5f, float.NaN, OtherNaN, float.PositiveInfinity, float.NegativeInfinity, float.Epsilon, -1f];
