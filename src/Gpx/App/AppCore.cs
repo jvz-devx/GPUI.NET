@@ -715,20 +715,22 @@ internal sealed class AppCore
     {
         if (_flushing) return;
         _flushing = true;
-        try
-        {
-            while (_effects.TryDequeue(out var effect))
-            {
-                UpdateDepth++;
-                try { RunEffect(effect); }
-                catch (Exception error) { _effectErrors.Add(error); }
-                finally { UpdateDepth--; }
-            }
-        }
+        try { RunQueuedEffects(); }
         finally { _flushing = false; _failedEffectCallbacks?.Clear(); }
         var errors = _effectErrors;
         _effectErrors = default;
         errors.Throw();
+    }
+
+    void RunQueuedEffects()
+    {
+        while (_effects.TryDequeue(out var effect))
+        {
+            UpdateDepth++;
+            try { RunEffect(effect); }
+            catch (Exception error) { _effectErrors.Add(error); }
+            finally { UpdateDepth--; }
+        }
     }
 
     /// <summary>Runs f as an outermost operation: effects are flushed afterwards.</summary>
@@ -804,6 +806,9 @@ internal sealed class AppCore
             foreach (var w in Windows.ToArray()) errors.Run(() => w.CloseInternal(fromPlatform: false));
             errors.Run(ReleaseAll);
         }));
+        // A quit queued inside an update runs as an effect, so the Batch above could not flush: run the release callbacks
+        // (and effects queued after Quit) now, before the app counts as shut down and the platform stops.
+        if (_flushing) RunQueuedEffects();
         ShutDown = true;
         errors.Run(AppScope.Cancel);
         errors.Run(SyncContext.DrainShutdownCleanup);

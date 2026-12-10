@@ -55,6 +55,46 @@ static class HazardLifetimeTests
                 test.RunUntilParked();
                 Assert.Equal(ImageLoadState.Loaded, test.App.ImageState(source), "a shared image load must not die with the requesting spawn");
             }, cases: 40));
+
+        // fix "R11-HAZ: Run release callbacks before the platform stops when quit is queued inside an update"
+        tests.Test("regress/lifetime: quit runs quit hooks, then release callbacks, then stops the platform, from any depth", () =>
+            Prop.ForAll(g => (Where: g.Int(0, 3), Entities: g.Int(1, 5), DeferAfter: g.Bool()), input =>
+            {
+                using var test = TestAppContext.New();
+                var log = new List<string>();
+                var core = test.App.Core;
+                test.Platform.OnQuit(() => log.Add("platform"));
+                var entities = new List<Entity<Counter>>();
+                for (int i = 0; i < input.Entities; i++)
+                {
+                    int id = i;
+                    entities.Add(test.New<Counter>(cx =>
+                    {
+                        cx.OnRelease((_, _) => log.Add(core.ShutDown ? "late release" : "release"));
+                        cx.OnAppQuit((_, _) => log.Add("hook"));
+                        return new Counter();
+                    }));
+                }
+                test.RunUntilParked();
+                void Quit(App app)
+                {
+                    app.Quit();
+                    if (input.DeferAfter && input.Where != 0) app.Defer(_ => log.Add(core.ShutDown ? "late defer" : "defer"));
+                }
+                switch (input.Where)
+                {
+                    case 0: Quit(test.App); break;
+                    case 1: test.Update(Quit); break;
+                    case 2: entities[0].Update(test.App, (_, cx) => Quit(cx)); break;
+                    default: test.Update(app => app.Defer(Quit)); break;
+                }
+                test.RunUntilParked();
+                Assert.True(test.Platform.IsQuit, "platform quit");
+                Assert.False(log.Any(entry => entry.StartsWith("late", StringComparison.Ordinal)), "a callback ran after shutdown: " + string.Join(",", log));
+                var order = log.Where(entry => entry != "defer").ToArray();
+                var expected = Enumerable.Repeat("hook", input.Entities).Concat(Enumerable.Repeat("release", input.Entities)).Append("platform").ToArray();
+                Assert.Equal(string.Join(",", expected), string.Join(",", order));
+            }, cases: 80));
     }
 
     sealed class Marker;
