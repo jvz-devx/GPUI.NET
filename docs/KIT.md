@@ -87,9 +87,10 @@ A theme switch repaints without new layout. The tests check that bounds stay the
 
 ## Source ownership
 
-Every file in `src/Gpx.Kit/Components` is plain C# built on the public Base API. To restyle a component past what the theme
-tokens allow, copy it into your app and change it. That is the shadcn model. `./gx add` is macOS-only and uses `plutil` to
-read the registry. It copies from this repository only, never from the network:
+Every file in `src/Gpx.Kit/Components` is plain C# built on the public Base API. State styles go through
+`.Hover(StyleRefinement)`, `.Active(..)` and `.FocusVisible(..)`, never `Interactivity` fields. To restyle a component past
+what the theme tokens allow, copy it into your app and change it. That is the shadcn model. `./gx add` is macOS-only and
+uses `plutil` to read the registry. It copies from this repository only, never from the network:
 
 ```sh
 ./gx add --list                                   # what can be copied

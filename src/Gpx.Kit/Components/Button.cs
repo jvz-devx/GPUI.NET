@@ -148,11 +148,8 @@ public sealed class Button : IRenderOnce
         div.Child(_label);
         if (_trailing is not null) div.Child(_trailing);
         if (_disabled) return div.Opacity(0.5f).CursorNotAllowed();
-        var state = div.Interactivity;
-        state.FocusVisibleStyle = styles.FocusRing;
-        state.HoverStyle = styles.Hover[variant];
+        div.FocusVisible(styles.FocusRing).Hover(styles.Hover[variant]);
         if (_variant == ButtonVariant.Link) return div.CursorPointer();
-        state.ActiveStyle = styles.Active[variant];
-        return div;
+        return div.Active(styles.Active[variant]);
     }
 }

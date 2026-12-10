@@ -115,7 +115,10 @@ static class DivStyleSharingTests
             var a = Ui.Div();
             var other = Ui.Div();
             var i = a.Interactivity;
-            i.HoverStyle = i.ActiveStyle = i.FocusStyle = i.InFocusStyle = i.FocusVisibleStyle = other.Interactivity.HoverStyle = shared;
+            a.Hover(shared).Active(shared).Focus(shared).InFocus(shared).FocusVisible(shared);
+            other.Hover(shared);
+            foreach (var (name, style) in new[] { ("hover", i.HoverStyle), ("active", i.ActiveStyle), ("focus", i.FocusStyle), ("in-focus", i.InFocusStyle), ("focus-visible", i.FocusVisibleStyle) })
+                Assert.True(ReferenceEquals(shared, style), $"{name}: the StyleRefinement overload keeps the instance");
             a.Hover(s => s.Opacity(0.5f)).Active(s => s.Bg(blue)).Focus(s => s.Opacity(0.25f)).InFocus(s => s.Opacity(0.75f))
                 .FocusVisible(s => s.Bg(blue));
             Assert.Equal(red, shared.Background?.Color0, "the shared refinement keeps its background");

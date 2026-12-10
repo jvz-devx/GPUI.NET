@@ -71,8 +71,7 @@ public sealed class Checkbox : IRenderOnce
         }
         if (_disabled) return row.Opacity(0.5f).CursorNotAllowed();
         var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
-        row.Interactivity.FocusVisibleStyle = styles.FocusRing;
-        return row;
+        return row.FocusVisible(styles.FocusRing);
     }
 }
 

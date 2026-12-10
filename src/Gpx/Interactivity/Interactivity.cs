@@ -46,39 +46,39 @@ public sealed partial class Interactivity
 
     // style refinements
     /// <summary>Refinement applied while hovered (.Hover).</summary>
-    public StyleRefinement? HoverStyle;
+    public StyleRefinement? HoverStyle { get; internal set; }
     /// <summary>Refinement applied while pressed (.Active).</summary>
-    public StyleRefinement? ActiveStyle;
+    public StyleRefinement? ActiveStyle { get; internal set; }
     /// <summary>Refinement applied while the focus handle is focused (.Focus).</summary>
-    public StyleRefinement? FocusStyle;
+    public StyleRefinement? FocusStyle { get; internal set; }
     /// <summary>Refinement applied while focus is inside this element (.InFocus).</summary>
-    public StyleRefinement? InFocusStyle;
+    public StyleRefinement? InFocusStyle { get; internal set; }
     /// <summary>Refinement applied while focused after keyboard input (.FocusVisible).</summary>
-    public StyleRefinement? FocusVisibleStyle;
+    public StyleRefinement? FocusVisibleStyle { get; internal set; }
     /// <summary>Group name that descendants refer to with GroupHover/GroupActive/GroupDragOver (.Group).</summary>
-    public string? Group;
+    public string? Group { get; internal set; }
     /// <summary>Refinement applied while the named group is hovered (.GroupHover).</summary>
-    public (string Group, StyleRefinement Style)? GroupHoverStyle;
+    public (string Group, StyleRefinement Style)? GroupHoverStyle { get; internal set; }
     /// <summary>Refinement applied while the named group is pressed (.GroupActive).</summary>
-    public (string Group, StyleRefinement Style)? GroupActiveStyle;
+    public (string Group, StyleRefinement Style)? GroupActiveStyle { get; internal set; }
 
     // focus / keyboard
     /// <summary>Key context added to the dispatch path (.KeyContext).</summary>
-    public KeyContext? KeyContext;
+    public KeyContext? KeyContext { get; internal set; }
     /// <summary>Focus handle attached with .TrackFocus (or created for .TabIndex).</summary>
-    public FocusHandle? TrackedFocusHandle;
+    public FocusHandle? TrackedFocusHandle { get; internal set; }
     /// <summary>True when .TabIndex made the element focusable without an explicit handle.</summary>
-    public bool Focusable;
+    public bool Focusable { get; internal set; }
     /// <summary>Tab index (.TabIndex).</summary>
-    public int? TabIndex;
+    public int? TabIndex { get; internal set; }
     /// <summary>Tab stop override (.TabStop).</summary>
-    public bool? TabStop;
+    public bool? TabStop { get; internal set; }
     /// <summary>Keeps the children together in tab order (.TabGroup).</summary>
-    public bool TabGroup;
+    public bool TabGroup { get; internal set; }
     /// <summary>Scroll handle attached with .TrackScroll.</summary>
-    public ScrollHandle? TrackedScrollHandle;
+    public ScrollHandle? TrackedScrollHandle { get; internal set; }
     /// <summary>Hit-test behavior: Normal, BlockMouse (.Occlude) or BlockMouseExceptScroll.</summary>
-    public HitboxBehavior HitboxBehavior = HitboxBehavior.Normal;
+    public HitboxBehavior HitboxBehavior { get; internal set; } = HitboxBehavior.Normal;
 
     static List<T> OrEmpty<T>(List<T>? list) => list ?? EmptyListeners<T>.Value;
 
@@ -128,7 +128,7 @@ public sealed partial class Interactivity
 
     /// <summary>Elements report their children's bounds (window px, after prepaint) so ScrollHandle item queries and
     /// ScrollToItem work. Div calls this after prepainting its children.</summary>
-    public void RecordChildBounds(IReadOnlyList<Bounds> childBounds)
+    internal void RecordChildBounds(IReadOnlyList<Bounds> childBounds)
     {
         if (_lastScroll is { } s) s.SetChildBounds(childBounds);
     }
@@ -169,7 +169,7 @@ public sealed partial class Interactivity
     // ------------------------------------------------------------------------------------------------ layout
 
     /// <summary>Layout phase: resolves state (focus/scroll handles) and the style for layout, then calls f to request the layout node.</summary>
-    public LayoutId RequestLayout(GlobalElementId? id, Window window, App cx, Func<Style, Window, App, LayoutId> f)
+    internal LayoutId RequestLayout(GlobalElementId? id, Window window, App cx, Func<Style, Window, App, LayoutId> f)
         => RequestLayout(id, window, cx, f, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
 
     internal LayoutId RequestLayout<T>(GlobalElementId? id, Window window, App cx, T args, Func<Style, Window, App, T, LayoutId> f, bool shareStyle = true,
@@ -200,7 +200,7 @@ public sealed partial class Interactivity
     ScrollHandle? ScrollFor(InteractiveElementState? state) => TrackedScrollHandle ?? state?.Scroll;
 
     /// <summary>Prepaint phase: inserts the hitbox, applies scroll requests and clamps the offset, then calls f with the style, scroll offset and hitbox.</summary>
-    public void Prepaint(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx,
+    internal void Prepaint(GlobalElementId? id, Bounds bounds, Size contentSize, Window window, App cx,
                          Action<Style, Point, Hitbox?, Window, App> f)
         => Prepaint(id, bounds, contentSize, window, cx, f, static (style, offset, hitbox, w, app, callback) => callback(style, offset, hitbox, w, app), shareStyle: false);
 
@@ -273,7 +273,7 @@ public sealed partial class Interactivity
     // ------------------------------------------------------------------------------------------------ style
 
     /// <summary>The style after state refinements (hover, active, focus, group, drag-over), in upstream precedence order.</summary>
-    public Style ComputeStyle(GlobalElementId? id, Hitbox? hitbox, Window window, App cx)
+    internal Style ComputeStyle(GlobalElementId? id, Hitbox? hitbox, Window window, App cx)
         => id is null ? ComputeStyleInternal(hitbox, null, window, cx)
                       : WithState(id, window, (Owner: this, hitbox, App: cx), static (state, w, call) =>
                           call.Owner.ComputeStyleInternal(call.hitbox, state, w, call.App));
@@ -343,7 +343,7 @@ public sealed partial class Interactivity
     // ------------------------------------------------------------------------------------------------ paint
 
     /// <summary>Paint phase: registers listeners, focus, cursor, tooltips and accessibility, then calls paintChildren inside the style's paint.</summary>
-    public void Paint(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, Action<Style, Window, App> paintChildren)
+    internal void Paint(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, Action<Style, Window, App> paintChildren)
         => Paint(id, bounds, hitbox, window, cx, paintChildren, static (style, w, app, callback) => callback(style, w, app), shareStyle: false);
 
     internal void Paint<T>(GlobalElementId? id, Bounds bounds, Hitbox? hitbox, Window window, App cx, T args,

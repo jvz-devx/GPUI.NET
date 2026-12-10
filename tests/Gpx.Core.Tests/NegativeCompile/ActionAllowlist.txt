@@ -49,8 +49,6 @@ Gpx.IPlatformDispatcher.DispatchOnMainThread`0(System.Action)#1 | Low-level sche
 
 # Frame-scoped drawing and synchronous teardown are not part of event callback registration.
 Gpx.Canvas`1..ctor`0(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !0>, System.Action<Gpx.Bounds, !0, Gpx.Window, Gpx.App>)#2 | The render primitive takes synchronous paint instructions for that frame; not an event API covered by this migration.
-Gpx.Interactivity.Paint`0(Gpx.GlobalElementId, Gpx.Bounds, Gpx.Hitbox, Gpx.Window, Gpx.App, System.Action<Gpx.Style, Gpx.Window, Gpx.App>)#6 | Low-level element paint protocol runs children within the current style stack, not as app listeners.
-Gpx.Interactivity.Prepaint`0(Gpx.GlobalElementId, Gpx.Bounds, Gpx.Size, Gpx.Window, Gpx.App, System.Action<Gpx.Style, Gpx.Point, Gpx.Hitbox, Gpx.Window, Gpx.App>)#6 | Low-level element prepaint protocol visits children within the current layout pass, not as app listeners.
 Gpx.Style.Paint`0(Gpx.Bounds, Gpx.Window, Gpx.App, System.Action)#4 | Low-level style protocol scopes rendering of children to the current paint call.
 Gpx.Subscription..ctor`0(System.Action)#1 | Infrastructure for synchronous IDisposable unregistration rather than callback registration; disposal is not awaitable.
 Gpx.Ui.Canvas`1(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !!0>, System.Action<Gpx.Bounds, !!0, Gpx.Window, Gpx.App>)#2 | Factory for a low-level drawing primitive that emits commands in the current paint pass, not an app event.

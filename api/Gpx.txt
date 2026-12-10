@@ -166,20 +166,6 @@ Gpx.ActionRegistry
   method public void Register<A>(string name, System.Func<A> factory) where A : Gpx.IAction
   method public void Register<A>(string name, System.Func<System.Text.Json.JsonElement?, A> factory) where A : Gpx.IAction
   property public System.Collections.Generic.IEnumerable<string> Names { get; }
-Gpx.ActiveDrag
-  decl public sealed class : System.IEquatable<Gpx.ActiveDrag>
-  ctor public ActiveDrag(object Value, Gpx.AnyView View, Gpx.Point CursorOffset, Gpx.CursorStyle? CursorStyle)
-  method public bool Equals(Gpx.ActiveDrag other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.ActiveDrag left, Gpx.ActiveDrag right)
-  method public static bool op_Inequality(Gpx.ActiveDrag left, Gpx.ActiveDrag right)
-  method public void Deconstruct(out object Value, out Gpx.AnyView View, out Gpx.Point CursorOffset, out Gpx.CursorStyle? CursorStyle)
-  property public Gpx.AnyView View { get; init; }
-  property public Gpx.CursorStyle? CursorStyle { get; init; }
-  property public Gpx.Point CursorOffset { get; init; }
-  property public object Value { get; init; }
 Gpx.AlignItems
   decl public enum : int
   value Baseline = 3
@@ -441,37 +427,6 @@ Gpx.Application
   method public static Gpx.Application New(Gpx.IPlatform platform)
   method public void Run(System.Action<Gpx.App> onFinishLaunching)
   property public Gpx.App App { get; }
-Gpx.AriaProperties
-  decl public sealed class
-  ctor public AriaProperties()
-  field public Gpx.AccessibilityLive? Live
-  field public Gpx.AccessibilityRole? Role
-  field public Gpx.AccessibilityToggled? Toggled
-  field public Gpx.FocusHandle ActiveDescendantFor
-  field public System.Collections.Generic.IReadOnlyList<string> Controls
-  field public bool ActiveDescendant
-  field public bool Disabled
-  field public bool Secure
-  field public bool? Expanded
-  field public bool? Selected
-  field public double? MaxValue
-  field public double? MinValue
-  field public double? NumericValue
-  field public double? Step
-  field public int? ColumnCount
-  field public int? ColumnIndex
-  field public int? Level
-  field public int? PositionInSet
-  field public int? RowCount
-  field public int? RowIndex
-  field public int? SizeOfSet
-  field public string AuthorId
-  field public string Description
-  field public string KeyShortcuts
-  field public string Label
-  field public string Placeholder
-  field public string Url
-  field public string Value
 Gpx.AtlasKey
   decl [Experimental] public readonly struct : System.IEquatable<Gpx.AtlasKey>
   ctor public AtlasKey(Gpx.AtlasTextureKind Kind, Gpx.RenderGlyphParams Glyph)
@@ -2051,6 +2006,7 @@ Gpx.InteractiveElementExtensions
   method [Obsolete] public static T OnMouseUp<T>(this T e, Gpx.MouseButton button, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method [Obsolete] public static T OnMouseUpOut<T>(this T e, System.Func<Gpx.MouseUpEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
   method [Obsolete] public static T OnScrollWheel<T>(this T e, System.Func<Gpx.ScrollWheelEvent, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> l) where T : Gpx.IInteractiveElement
+  method public static T Active<T>(this T e, Gpx.StyleRefinement style) where T : Gpx.IInteractiveElement
   method public static T Active<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T BlockMouseExceptScroll<T>(this T e) where T : Gpx.IInteractiveElement
   method public static T CanDrop<T>(this T e, System.Func<object, Gpx.Window, Gpx.App, bool> predicate) where T : Gpx.IInteractiveElement
@@ -2058,15 +2014,19 @@ Gpx.InteractiveElementExtensions
   method public static T CaptureAnyMouseUp<T>(this T e, System.Action<Gpx.MouseUpEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
   method public static T CaptureKeyDown<T>(this T e, System.Action<Gpx.KeyDownEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
   method public static T CaptureKeyUp<T>(this T e, System.Action<Gpx.KeyUpEvent, Gpx.Window, Gpx.App> l) where T : Gpx.IInteractiveElement
+  method public static T Focus<T>(this T e, Gpx.StyleRefinement style) where T : Gpx.IInteractiveElement
   method public static T Focus<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
+  method public static T FocusVisible<T>(this T e, Gpx.StyleRefinement style) where T : Gpx.IInteractiveElement
   method public static T FocusVisible<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T Focusable<T>(this T e) where T : Gpx.IInteractiveElement
   method public static T Group<T>(this T e, string name) where T : Gpx.IInteractiveElement
   method public static T GroupActive<T>(this T e, string group, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T GroupHover<T>(this T e, string group, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
+  method public static T Hover<T>(this T e, Gpx.StyleRefinement style) where T : Gpx.IInteractiveElement
   method public static T Hover<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T HoverableTooltip<T>(this T e, System.Func<Gpx.Window, Gpx.App, Gpx.AnyView> build) where T : Gpx.IInteractiveElement
   method public static T Id<T>(this T e, Gpx.ElementId id) where T : Gpx.IInteractiveElement
+  method public static T InFocus<T>(this T e, Gpx.StyleRefinement style) where T : Gpx.IInteractiveElement
   method public static T InFocus<T>(this T e, System.Func<Gpx.StyleRefinement, Gpx.StyleRefinement> f) where T : Gpx.IInteractiveElement
   method public static T KeyContext<T>(this T e, Gpx.KeyContext context) where T : Gpx.IInteractiveElement
   method public static T KeyContext<T>(this T e, string context) where T : Gpx.IInteractiveElement
@@ -2125,30 +2085,24 @@ Gpx.InteractiveText
 Gpx.Interactivity
   decl public sealed class
   ctor public Interactivity()
-  field public Gpx.AriaProperties Aria
-  field public Gpx.FocusHandle TrackedFocusHandle
-  field public Gpx.HitboxBehavior HitboxBehavior
-  field public Gpx.KeyContext KeyContext
-  field public Gpx.ScrollHandle TrackedScrollHandle
-  field public Gpx.StyleRefinement ActiveStyle
-  field public Gpx.StyleRefinement FocusStyle
-  field public Gpx.StyleRefinement FocusVisibleStyle
-  field public Gpx.StyleRefinement HoverStyle
-  field public Gpx.StyleRefinement InFocusStyle
-  field public System.ValueTuple<string, Gpx.StyleRefinement>? GroupActiveStyle
-  field public System.ValueTuple<string, Gpx.StyleRefinement>? GroupHoverStyle
-  field public bool Focusable
-  field public bool TabGroup
-  field public bool? TabStop
-  field public int? TabIndex
-  field public string Group
-  method public Gpx.LayoutId RequestLayout(Gpx.GlobalElementId id, Gpx.Window window, Gpx.App cx, System.Func<Gpx.Style, Gpx.Window, Gpx.App, Gpx.LayoutId> f)
-  method public Gpx.Style ComputeStyle(Gpx.GlobalElementId id, Gpx.Hitbox hitbox, Gpx.Window window, Gpx.App cx)
-  method public void Paint(Gpx.GlobalElementId id, Gpx.Bounds bounds, Gpx.Hitbox hitbox, Gpx.Window window, Gpx.App cx, System.Action<Gpx.Style, Gpx.Window, Gpx.App> paintChildren)
-  method public void Prepaint(Gpx.GlobalElementId id, Gpx.Bounds bounds, Gpx.Size contentSize, Gpx.Window window, Gpx.App cx, System.Action<Gpx.Style, Gpx.Point, Gpx.Hitbox, Gpx.Window, Gpx.App> f)
-  method public void RecordChildBounds(System.Collections.Generic.IReadOnlyList<Gpx.Bounds> childBounds)
   property public Gpx.ElementId? ElementId { get; set; }
+  property public Gpx.FocusHandle TrackedFocusHandle { get; }
+  property public Gpx.HitboxBehavior HitboxBehavior { get; }
+  property public Gpx.KeyContext KeyContext { get; }
+  property public Gpx.ScrollHandle TrackedScrollHandle { get; }
+  property public Gpx.StyleRefinement ActiveStyle { get; }
   property public Gpx.StyleRefinement BaseStyle { get; }
+  property public Gpx.StyleRefinement FocusStyle { get; }
+  property public Gpx.StyleRefinement FocusVisibleStyle { get; }
+  property public Gpx.StyleRefinement HoverStyle { get; }
+  property public Gpx.StyleRefinement InFocusStyle { get; }
+  property public System.ValueTuple<string, Gpx.StyleRefinement>? GroupActiveStyle { get; }
+  property public System.ValueTuple<string, Gpx.StyleRefinement>? GroupHoverStyle { get; }
+  property public bool Focusable { get; }
+  property public bool TabGroup { get; }
+  property public bool? TabStop { get; }
+  property public int? TabIndex { get; }
+  property public string Group { get; }
 Gpx.InvalidationKind
   decl public enum : int
   value Activation = 6

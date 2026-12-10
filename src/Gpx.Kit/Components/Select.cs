@@ -93,7 +93,7 @@ public sealed class Select : IRenderOnce
         else
         {
             var styles = t_styles is { } cached && ReferenceEquals(cached.Theme, t) ? cached : t_styles = new ThemeStyles(t);
-            trigger.Interactivity.FocusVisibleStyle = styles.FocusRing;
+            trigger.FocusVisible(styles.FocusRing);
         }
         if (st.Open)
         {

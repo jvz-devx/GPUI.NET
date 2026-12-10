@@ -29,6 +29,17 @@ public static class InteractiveElementExtensions
     public static T InFocus<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.InFocusStyle = Apply(i.InFocusStyle, f); return e; }
     /// <summary>Style while focused and the last input was the keyboard (GPUI: focus_visible).</summary>
     public static T FocusVisible<T>(this T e, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { var i = e.Interactivity; i.FocusVisibleStyle = Apply(i.FocusVisibleStyle, f); return e; }
+    /// <summary>Uses <paramref name="style"/> as the hover refinement. The element keeps this instance (no copy, no allocation), so one
+    /// refinement can be shared by many elements; don't change it after handing it over.</summary>
+    public static T Hover<T>(this T e, StyleRefinement style) where T : IInteractiveElement { e.Interactivity.HoverStyle = style; return e; }
+    /// <summary>Uses <paramref name="style"/> as the pressed refinement, kept by reference like <see cref="Hover{T}(T, StyleRefinement)"/>. Needs .Id(...).</summary>
+    public static T Active<T>(this T e, StyleRefinement style) where T : IInteractiveElement { e.Interactivity.ActiveStyle = style; return e; }
+    /// <summary>Uses <paramref name="style"/> as the focused refinement, kept by reference like <see cref="Hover{T}(T, StyleRefinement)"/>.</summary>
+    public static T Focus<T>(this T e, StyleRefinement style) where T : IInteractiveElement { e.Interactivity.FocusStyle = style; return e; }
+    /// <summary>Uses <paramref name="style"/> as the focus-within refinement, kept by reference like <see cref="Hover{T}(T, StyleRefinement)"/>.</summary>
+    public static T InFocus<T>(this T e, StyleRefinement style) where T : IInteractiveElement { e.Interactivity.InFocusStyle = style; return e; }
+    /// <summary>Uses <paramref name="style"/> as the keyboard-focus refinement, kept by reference like <see cref="Hover{T}(T, StyleRefinement)"/>.</summary>
+    public static T FocusVisible<T>(this T e, StyleRefinement style) where T : IInteractiveElement { e.Interactivity.FocusVisibleStyle = style; return e; }
     /// <summary>Style while the pointer is over the nearest ancestor named group (see .Group(name)).</summary>
     public static T GroupHover<T>(this T e, string group, Func<StyleRefinement, StyleRefinement> f) where T : IInteractiveElement { e.Interactivity.GroupHoverStyle = (group, f(new StyleRefinement())); return e; }
     /// <summary>Style while the named group ancestor is pressed.</summary>
@@ -344,7 +355,7 @@ internal sealed record DragSource(object Value, Func<object, Point, Window, App,
 }
 
 /// <summary>The drag in progress in a window (GPUI: AnyDrag).</summary>
-public sealed record ActiveDrag(object Value, AnyView View, Point CursorOffset, CursorStyle? CursorStyle);
+internal sealed record ActiveDrag(object Value, AnyView View, Point CursorOffset, CursorStyle? CursorStyle);
 
 /// <summary>
 /// One-type-argument forms of the generic interactivity methods for the built-in elements, so the common case reads

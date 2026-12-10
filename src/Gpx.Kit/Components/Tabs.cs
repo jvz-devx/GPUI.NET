@@ -93,8 +93,8 @@ public sealed class Tabs : IRenderOnce
             else
             {
                 trigger.OnClick((_, w, app) => { if (!sel) onChange?.Invoke(v, w, app); });
-                if (!sel) trigger.Interactivity.HoverStyle = styles.Hover;
-                trigger.Interactivity.FocusVisibleStyle = styles.FocusRing;
+                if (!sel) trigger.Hover(styles.Hover);
+                trigger.FocusVisible(styles.FocusRing);
             }
             list.Child(trigger);
         }

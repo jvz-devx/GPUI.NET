@@ -170,7 +170,7 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                        .OnAccessibilityAction(AccessibilityAction.Collapse, (w2, _) => { if (st.Expanded.Contains(key)) Toggle(ix, w2); });
                 }
                 if (selected) row.Bg(focus.IsFocused(w) ? c.Accent : KitColor.Fade(c.Accent, 0.6f)).TextColor(c.AccentForeground);
-                else row.Interactivity.HoverStyle = rowHover;
+                else row.Hover(rowHover);
                 items.Add(row);
             }
             return items;

@@ -135,7 +135,7 @@ public enum AccessibilityActions
 }
 
 /// <summary>Accessibility properties set with the <c>.Role(...)</c>/<c>.Aria*(...)</c> builders.</summary>
-public sealed class AriaProperties
+internal sealed class AriaProperties
 {
     /// <summary>Role (null: not a node).</summary>
     public AccessibilityRole? Role;
@@ -314,7 +314,7 @@ public static class AccessibilityExtensions
 public sealed partial class Interactivity
 {
     /// <summary>Accessibility properties (null until a <c>.Role</c>/<c>.Aria*</c> builder is used).</summary>
-    public AriaProperties? Aria;
+    internal AriaProperties? Aria;
     internal readonly List<(AccessibilityAction Action, Action<Window, App> Handler)> AccessibilityActionListeners = [];
 
     int RecordAccessibility(GlobalElementId? id, Bounds bounds, InteractiveElementState? state, Window window, App cx)
