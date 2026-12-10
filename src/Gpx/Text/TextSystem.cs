@@ -1,5 +1,6 @@
 // Core text system over IPlatformTextSystem (GPUI: TextSystem / WindowTextSystem / LineLayoutCache / LineWrapper;
 // gpui/src/text_system.rs, text_system/line_layout.rs, text_system/line_wrapper.rs). Behavior mirrored, code our own.
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Gpx;
@@ -37,10 +38,12 @@ public sealed class TextSystem
     LineFrame ActiveLines => _activeLines ?? _standaloneLines;
 
     /// <summary>Creates a text system over the platform shaper for use on the creating thread.</summary>
+    [Experimental("GPXRENDER")]
     public TextSystem(IPlatformTextSystem platform) : this(platform, new ThreadAffinity(null)) { }
 
     internal TextSystem(IPlatformTextSystem platform, ThreadAffinity affinity) { _platform = platform; _affinity = affinity; }
     /// <summary>The platform text system used for shaping and rasterizing.</summary>
+    [Experimental("GPXRENDER")]
     public IPlatformTextSystem Platform => _platform;
 
     /// <summary>False paints every line of a text element, also lines outside the content mask (the parity oracle of the tests).</summary>
@@ -345,6 +348,7 @@ public sealed class TextSystem
 
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame
     /// survive into the next frame (GPUI: LineLayoutCache current/previous frame).</summary>
+    [Experimental("GPXRENDER")]
     public LineLayout LayoutLine(string text, float fontSize, ReadOnlySpan<FontRun> runs)
     {
         _affinity.Check("TextSystem.LayoutLine");
@@ -382,6 +386,7 @@ public sealed class TextSystem
     }
 
     /// <summary>Finishes a full frame and evicts unused cached layouts and shaped results.</summary>
+    [Experimental("GPXRENDER")]
     public void FinishFrame()
     {
         _affinity.Check("TextSystem.FinishFrame");

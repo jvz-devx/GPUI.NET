@@ -537,7 +537,7 @@ public sealed partial class Window
         var outer = mask.Scale(_scale);
         for (int index = 0; index < count; index++)
         {
-            ref var quad = ref _scene.Quads[target + index];
+            ref var quad = ref _scene.Quads.ItemRef(target + index);
             quad.Bounds = quad.Bounds.Offset(device);
             quad.ContentMask = MoveMask(quad.ContentMask, outer, device);
         }

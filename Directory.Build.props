@@ -21,6 +21,11 @@
   <PropertyGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(MSBuildThisFileDirectory.Replace('\', '/'))src/'))">
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <!-- GPXRENDER marks the render data plane and text/atlas backend SPI ([Experimental] in Gpx: Scene, primitives, atlas and glyph
+       types) as outside the SemVer promise for package consumers. The repo's own backends, tests, examples and bench use it. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);GPXRENDER</NoWarn>
+  </PropertyGroup>
   <!-- lane N packaging (owner: lane N, see docs/PACKAGING.md). Inert unless -p:GpxPack=true, which only packaging/pack.sh passes:
        normal build/test/publish runs never import it. -->
   <Import Project="$(MSBuildThisFileDirectory)packaging/nuget/Gpx.Packaging.props" Condition="'$(GpxPack)' == 'true'" />

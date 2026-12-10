@@ -392,7 +392,7 @@ static class SceneBatchCoalescingTests
     }
 
     delegate uint OrderOf<T>(T item);
-    static void AssertSorted<T>(Span<T> items, OrderOf<T> order, string what)
+    static void AssertSorted<T>(ReadOnlySpan<T> items, OrderOf<T> order, string what)
     {
         for (int i = 1; i < items.Length; i++)
             if (order(items[i - 1]) >= order(items[i])) throw new AssertionException($"{what}: {typeof(T).Name} list not sorted by Order at {i}");

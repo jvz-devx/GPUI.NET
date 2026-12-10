@@ -1,5 +1,6 @@
 // Platform text services: font lookup, shaping and rasterization (GPUI: PlatformTextSystem).
 // All text indices are UTF-16 code-unit offsets into the shaped string.
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Gpx;
@@ -133,17 +134,21 @@ public readonly record struct FontMetrics(float UnitsPerEm, float Ascent, float 
 }
 
 /// <summary>A run of Length UTF-16 units that should use FontId (requested font; the platform may substitute fallbacks).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct FontRun(int Length, FontId FontId);
 
 /// <summary>One positioned glyph. Position.X is the pen offset from the line origin, Position.Y is the offset from the
 /// baseline (usually 0). Index is the UTF-16 index of the first code unit of the cluster this glyph belongs to.</summary>
+[Experimental("GPXRENDER")]
 public readonly record struct ShapedGlyph(GlyphId Id, Point Position, int Index, bool IsEmoji);
 
 /// <summary>Glyphs that share one (actual, post-fallback) font.</summary>
+[Experimental("GPXRENDER")]
 public sealed record ShapedRun(FontId FontId, ShapedGlyph[] Glyphs);
 
 /// <summary>A shaped single line (no wrapping). Width/Ascent/Descent in logical pixels at FontSize.</summary>
+[Experimental("GPXRENDER")]
 public sealed record LineLayout(float FontSize, float Width, float Ascent, float Descent, ShapedRun[] Runs, int Length)
 {
     /// <summary>A line with no glyphs.</summary>
@@ -151,10 +156,12 @@ public sealed record LineLayout(float FontSize, float Width, float Ascent, float
 }
 
 /// <summary>Glyph raster request (GPUI: RenderGlyphParams). SubpixelVariant is a horizontal sub-pixel bucket (0..3).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RenderGlyphParams(FontId FontId, GlyphId GlyphId, float FontSize, byte SubpixelVariantX, byte SubpixelVariantY, float ScaleFactor, bool IsEmoji);
 
 /// <summary>Platform font loading, shaping and glyph rasterization (GPUI: PlatformTextSystem).</summary>
+[Experimental("GPXRENDER")]
 public interface IPlatformTextSystem
 {
     /// <summary>Register extra font files (TTF/OTF bytes).</summary>
@@ -180,13 +187,16 @@ public interface IPlatformTextSystem
 }
 
 /// <summary>Kind of atlas texture.</summary>
+[Experimental("GPXRENDER")]
 public enum AtlasTextureKind : uint { /** <summary>A8 coverage (glyphs).</summary> */ Monochrome = 0, /** <summary>Full color (emoji, images).</summary> */ Polychrome = 1 }
 
 /// <summary>An atlas texture.</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct AtlasTextureId(uint Index, AtlasTextureKind Kind);
 
 /// <summary>A rectangle inside an atlas texture (device px). A copy retains the tile; marshal its fields individually for native use.</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, int Padding, IntBounds Bounds)
 {
@@ -198,6 +208,7 @@ public readonly record struct AtlasTile(AtlasTextureId TextureId, uint TileId, i
 }
 
 /// <summary>Key for cached atlas content: a glyph, or an image/SVG tile (<see cref="ImageId"/> non-zero).</summary>
+[Experimental("GPXRENDER")]
 public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams Glyph)
 {
     /// <summary>A caller-chosen nonzero ID for an image or SVG tile, for example a hash of the source and raster size.
@@ -211,6 +222,7 @@ public readonly record struct AtlasKey(AtlasTextureKind Kind, RenderGlyphParams 
 }
 
 /// <summary>Texture atlas owned by a window's renderer (GPUI: PlatformAtlas).</summary>
+[Experimental("GPXRENDER")]
 public interface IPlatformAtlas
 {
     /// <summary>Largest supported tile edge in pixels, excluding any packing gap.</summary>

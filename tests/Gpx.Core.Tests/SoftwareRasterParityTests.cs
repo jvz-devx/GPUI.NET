@@ -124,7 +124,7 @@ static class SoftwareRasterParityTests
                 var bad = KitchenSink(w, h, fx);
                 Add(bad, new PathPrimitive { ContentMask = new(0, 0, w, h), Color = Background.Solid(Rgba.Black) },
                     [new(new(1, 1), new(0, 1)), new(new(30, 2), new(0, 1)), new(new(3, 30), new(0, 1))]);
-                bad.Paths[bad.Paths.Count - 1].VertexCount = 3 * 10_000; // reads past the vertex list
+                bad.Paths.ItemRef(bad.Paths.Count - 1).VertexCount = 3 * 10_000; // reads past the vertex list
                 Assert.Throws<IndexOutOfRangeException>(() => SoftwareRaster.Render(bad, fx.Atlas, frame));
                 Assert.Equal(97, frame.Width);
                 Compare(kept, frame.Pixels, 97, $"frame after a failed {w}x{h} render");
@@ -423,24 +423,24 @@ static class SoftwareRasterParityTests
                 case 0:
                 case 1:
                     s.Insert(new Quad { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                    ref var q = ref s.Quads[s.Quads.Count - 1];
+                    ref var q = ref s.Quads.ItemRef(s.Quads.Count - 1);
                     q.Bounds = RB(); q.ContentMask = Mask(); q.Background = RBg(); q.CornerRadii = RR(); q.BorderWidths = RE();
                     q.BorderColor = rng.Next(2) == 0 ? RC() : Rgba.Transparent;
                     break;
                 case 2:
                     s.Insert(new Shadow { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                    ref var sh = ref s.Shadows[s.Shadows.Count - 1];
+                    ref var sh = ref s.Shadows.ItemRef(s.Shadows.Count - 1);
                     sh.Bounds = RB(); sh.ContentMask = Mask(); sh.BlurRadius = Odd(F(0, 8)); sh.CornerRadii = RR(); sh.Color = RC();
                     break;
                 case 3:
                     s.Insert(new InsetShadow { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h), Color = Rgba.Black });
-                    ref var ins = ref s.InsetShadows[s.InsetShadows.Count - 1];
+                    ref var ins = ref s.InsetShadows.ItemRef(s.InsetShadows.Count - 1);
                     ins.Bounds = RB(); ins.ContentMask = Mask(); ins.BlurRadius = Odd(F(-1, 6)); ins.CornerRadii = RR(); ins.Color = RC();
                     ins.HoleBounds = RB(); ins.HoleCornerRadii = RR();
                     break;
                 case 4:
                     s.Insert(new Underline { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                    ref var u = ref s.Underlines[s.Underlines.Count - 1];
+                    ref var u = ref s.Underlines.ItemRef(s.Underlines.Count - 1);
                     u.Bounds = RB(); u.ContentMask = Mask(); u.Color = RC();
                     break;
                 case 5:
@@ -452,7 +452,7 @@ static class SoftwareRasterParityTests
                     for (int k = 0; k < runs; k++)
                     {
                         s.Insert(new MonochromeSprite { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                        ref var m = ref s.MonochromeSprites[s.MonochromeSprites.Count - 1];
+                        ref var m = ref s.MonochromeSprites.ItemRef(s.MonochromeSprites.Count - 1);
                         m.Bounds = new(Odd(gx + k * 6.5f), Odd(gy), Odd(tile.Bounds.Width), tile.Bounds.Height);
                         m.ContentMask = Mask(); m.Color = rng.Next(4) == 0 ? RC() : color; m.Tile = tile;
                     }
@@ -461,7 +461,7 @@ static class SoftwareRasterParityTests
                 case 6:
                 {
                     s.Insert(new PolychromeSprite { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                    ref var p = ref s.PolychromeSprites[s.PolychromeSprites.Count - 1];
+                    ref var p = ref s.PolychromeSprites.ItemRef(s.PolychromeSprites.Count - 1);
                     p.Bounds = RB(); p.ContentMask = Mask(); p.CornerRadii = RR(); p.Opacity = Odd(rng.Next(2) == 0 ? 1 : F(0, 1));
                     p.Grayscale = (uint)rng.Next(2); p.Tile = rng.Next(8) == 0 ? fx.Missing : fx.Images[rng.Next(fx.Images.Length)];
                     break;
@@ -469,7 +469,7 @@ static class SoftwareRasterParityTests
                 default:
                 {
                     s.Insert(new SurfaceSprite { Bounds = new(1, 1, 2, 2), ContentMask = new(0, 0, w, h) });
-                    ref var sf = ref s.Surfaces[s.Surfaces.Count - 1];
+                    ref var sf = ref s.Surfaces.ItemRef(s.Surfaces.Count - 1);
                     sf.Bounds = RB(); sf.ContentMask = Mask(); sf.CornerRadii = RR(); sf.Opacity = Odd(F(0, 1));
                     sf.SurfaceId = new SurfaceId((ulong)rng.Next(5));
                     break;

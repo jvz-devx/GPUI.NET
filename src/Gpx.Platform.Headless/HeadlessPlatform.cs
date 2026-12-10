@@ -714,7 +714,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
             var items = from.AsSpan();
             if (to.Count > items.Length) to.Clear();   // a list gets shorter only by clearing
             int kept = to.Count;
-            items[..kept].CopyTo(to.AsSpan());
+            items[..kept].CopyTo(to.AsWritableSpan());
             for (int i = kept; i < items.Length; i++) to.Add(in items[i]);
         }
     }

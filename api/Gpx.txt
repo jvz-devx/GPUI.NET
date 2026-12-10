@@ -473,7 +473,7 @@ Gpx.AriaProperties
   field public string Url
   field public string Value
 Gpx.AtlasKey
-  decl public readonly struct : System.IEquatable<Gpx.AtlasKey>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.AtlasKey>
   ctor public AtlasKey(Gpx.AtlasTextureKind Kind, Gpx.RenderGlyphParams Glyph)
   method public bool Equals(Gpx.AtlasKey other)
   method public override bool Equals(object obj)
@@ -487,7 +487,7 @@ Gpx.AtlasKey
   property public Gpx.RenderGlyphParams Glyph { get; init; }
   property public ulong ImageId { get; init; }
 Gpx.AtlasTextureId
-  decl public readonly struct : System.IEquatable<Gpx.AtlasTextureId>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.AtlasTextureId>
   ctor public AtlasTextureId(uint Index, Gpx.AtlasTextureKind Kind)
   method public bool Equals(Gpx.AtlasTextureId other)
   method public override bool Equals(object obj)
@@ -499,11 +499,11 @@ Gpx.AtlasTextureId
   property public Gpx.AtlasTextureKind Kind { get; init; }
   property public uint Index { get; init; }
 Gpx.AtlasTextureKind
-  decl public enum : uint
+  decl [Experimental] public enum : uint
   value Monochrome = 0
   value Polychrome = 1
 Gpx.AtlasTile
-  decl public readonly struct : System.IEquatable<Gpx.AtlasTile>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.AtlasTile>
   ctor public AtlasTile(Gpx.AtlasTextureId TextureId, uint TileId, int Padding, Gpx.IntBounds Bounds)
   method public bool Equals(Gpx.AtlasTile other)
   method public override bool Equals(object obj)
@@ -1303,7 +1303,7 @@ Gpx.FontMetrics
   property public float UnitsPerEm { get; init; }
   property public float XHeight { get; init; }
 Gpx.FontRun
-  decl public readonly struct : System.IEquatable<Gpx.FontRun>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.FontRun>
   ctor public FontRun(int Length, Gpx.FontId FontId)
   method public bool Equals(Gpx.FontRun other)
   method public override bool Equals(object obj)
@@ -1675,7 +1675,7 @@ Gpx.IPlatformAccessibility
   property public abstract Gpx.AccessibilityTree Tree { get; }
   property public abstract bool Active { get; set; }
 Gpx.IPlatformAtlas
-  decl public interface
+  decl [Experimental] public interface
   method public abstract Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
   property public virtual int MaxTileSize { get; }
 Gpx.IPlatformDispatcher
@@ -1698,7 +1698,7 @@ Gpx.IPlatformInputHandler
   property public abstract bool AcceptsTextInput { get; }
   property public virtual bool IsSecure { get; }
 Gpx.IPlatformTextSystem
-  decl public interface
+  decl [Experimental] public interface
   method public abstract Gpx.FontId ResolveFont(Gpx.Font font)
   method public abstract Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
   method public abstract Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
@@ -1969,7 +1969,7 @@ Gpx.InputSnapshot
   property public string DispatchPath { get; init; }
   property public string Dragging { get; init; }
 Gpx.InsetShadow
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
   field public Gpx.Bounds HoleBounds
@@ -2491,7 +2491,7 @@ Gpx.LineJoin
   value MiterClip = 1
   value Round = 2
 Gpx.LineLayout
-  decl public sealed class : System.IEquatable<Gpx.LineLayout>
+  decl [Experimental] public sealed class : System.IEquatable<Gpx.LineLayout>
   ctor public LineLayout(float FontSize, float Width, float Ascent, float Descent, Gpx.ShapedRun[] Runs, int Length)
   method public bool Equals(Gpx.LineLayout other)
   method public override bool Equals(object obj)
@@ -2612,7 +2612,7 @@ Gpx.ModifiersChangedEvent
   method public void Deconstruct(out Gpx.Modifiers Modifiers)
   property public Gpx.Modifiers Modifiers { get; init; }
 Gpx.MonochromeSprite
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.AtlasTile Tile
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
@@ -2761,7 +2761,7 @@ Gpx.PathBuilder
   method public static Gpx.PathBuilder StrokeCurve(Gpx.Point from, Gpx.Point control, Gpx.Point to, float width, int segments = 16)
   property public System.Collections.Generic.IReadOnlyList<Gpx.PathVertex> Vertices { get; }
 Gpx.PathPrimitive
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Background Color
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
@@ -2785,7 +2785,7 @@ Gpx.PathPromptOptions
   property public string Directory { get; init; }
   property public string Prompt { get; init; }
 Gpx.PathVertex
-  decl public struct
+  decl [Experimental] public struct
   ctor public PathVertex(Gpx.Point xy, Gpx.Point st)
   field public Gpx.Point St
   field public Gpx.Point Xy
@@ -2891,7 +2891,7 @@ Gpx.Point
   property public float X { get; init; }
   property public float Y { get; init; }
 Gpx.PolychromeSprite
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.AtlasTile Tile
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
@@ -2967,7 +2967,7 @@ Gpx.PressureStage
   value Normal = 1
   value Zero = 0
 Gpx.PrimitiveBatch
-  decl public readonly struct : System.IEquatable<Gpx.PrimitiveBatch>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.PrimitiveBatch>
   ctor public PrimitiveBatch(Gpx.PrimitiveKind Kind, int Start, int Count, Gpx.AtlasTextureId TextureId)
   method public bool Equals(Gpx.PrimitiveBatch other)
   method public override bool Equals(object obj)
@@ -2981,7 +2981,7 @@ Gpx.PrimitiveBatch
   property public int Count { get; init; }
   property public int Start { get; init; }
 Gpx.PrimitiveKind
-  decl public enum : int
+  decl [Experimental] public enum : int
   value InsetShadow = 7
   value MonochromeSprite = 3
   value Path = 6
@@ -2991,13 +2991,11 @@ Gpx.PrimitiveKind
   value Surface = 5
   value Underline = 2
 Gpx.PrimitiveList<T>
-  decl public sealed class where T : struct
+  decl [Experimental] public sealed class where T : struct
   ctor public PrimitiveList()
-  method public System.Span<T> AsSpan()
-  method public void Add(in T item)
-  method public void Clear()
+  method public System.ReadOnlySpan<T> AsSpan()
   property public int Count { get; }
-  property public ref T Item[int index] { get; }
+  property public ref readonly T Item[int index] { get; }
 Gpx.PromptBuilder
   decl public delegate Gpx.RenderablePrompt (Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers, Gpx.PromptHandle handle, Gpx.Window window, Gpx.App cx)
 Gpx.PromptButton
@@ -3042,7 +3040,7 @@ Gpx.PromptResponse
   method public void Deconstruct(out int Index)
   property public int Index { get; init; }
 Gpx.Quad
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Background Background
   field public Gpx.BorderStyle BorderStyle
   field public Gpx.Bounds Bounds
@@ -3103,7 +3101,7 @@ Gpx.RecordingOptions
   property public bool AllowRealInput { get; init; }
   property public bool IncludeText { get; init; }
 Gpx.RenderGlyphParams
-  decl public readonly struct : System.IEquatable<Gpx.RenderGlyphParams>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.RenderGlyphParams>
   ctor public RenderGlyphParams(Gpx.FontId FontId, Gpx.GlyphId GlyphId, float FontSize, byte SubpixelVariantX, byte SubpixelVariantY, float ScaleFactor, bool IsEmoji)
   method public bool Equals(Gpx.RenderGlyphParams other)
   method public override bool Equals(object obj)
@@ -3214,7 +3212,7 @@ Gpx.RgbaImage
   property public int Height { get; init; }
   property public int Width { get; init; }
 Gpx.Scene
-  decl public sealed class
+  decl [Experimental] public sealed class
   ctor public Scene()
   method public Gpx.Scene Clone()
   method public System.Collections.Generic.IEnumerable<Gpx.PrimitiveBatch> Batches()
@@ -3294,7 +3292,7 @@ Gpx.ScrollWheelEvent
   property public Gpx.ScrollDelta Delta { get; init; }
   property public Gpx.TouchPhase Phase { get; init; }
 Gpx.Shadow
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
   field public Gpx.Corners CornerRadii
@@ -3302,7 +3300,7 @@ Gpx.Shadow
   field public float BlurRadius
   field public uint Order
 Gpx.ShapedGlyph
-  decl public readonly struct : System.IEquatable<Gpx.ShapedGlyph>
+  decl [Experimental] public readonly struct : System.IEquatable<Gpx.ShapedGlyph>
   ctor public ShapedGlyph(Gpx.GlyphId Id, Gpx.Point Position, int Index, bool IsEmoji)
   method public bool Equals(Gpx.ShapedGlyph other)
   method public override bool Equals(object obj)
@@ -3331,7 +3329,7 @@ Gpx.ShapedLine
   property public int Length { get; }
   property public string Text { get; }
 Gpx.ShapedRun
-  decl public sealed class : System.IEquatable<Gpx.ShapedRun>
+  decl [Experimental] public sealed class : System.IEquatable<Gpx.ShapedRun>
   ctor public ShapedRun(Gpx.FontId FontId, Gpx.ShapedGlyph[] Glyphs)
   method public bool Equals(Gpx.ShapedRun other)
   method public override bool Equals(object obj)
@@ -5096,7 +5094,7 @@ Gpx.SurfaceSource
   property public ulong NativePresentedGeneration { get; }
   property public ulong PresentedGeneration { get; }
 Gpx.SurfaceSprite
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
   field public Gpx.Corners CornerRadii
@@ -5271,17 +5269,17 @@ Gpx.TextStyleRefinement
   property public string FontFamily { get; set; }
 Gpx.TextSystem
   decl public sealed class
-  ctor public TextSystem(Gpx.IPlatformTextSystem platform)
+  ctor [Experimental] public TextSystem(Gpx.IPlatformTextSystem platform)
+  method [Experimental] public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
+  method [Experimental] public void FinishFrame()
   method public Gpx.FontId ResolveFont(Gpx.Font font)
   method public Gpx.FontMetrics Metrics(Gpx.FontId font)
-  method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public Gpx.ShapedLine ShapeLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs)
   method public Gpx.WrappedLine[] ShapeText(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float? wrapWidth, int? maxLines = null)
   method public System.ValueTuple<string, System.Collections.Generic.IReadOnlyList<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis, Gpx.TruncateSide side = (Gpx.TruncateSide)0)
   method public float Ascent(Gpx.FontId font, float fontSize)
   method public float Descent(Gpx.FontId font, float fontSize)
-  method public void FinishFrame()
-  property public Gpx.IPlatformTextSystem Platform { get; }
+  property [Experimental] public Gpx.IPlatformTextSystem Platform { get; }
 Gpx.TextTooltip
   decl public sealed class : Gpx.IRender<Gpx.TextTooltip>
   ctor public TextTooltip(string text)
@@ -5432,7 +5430,7 @@ Gpx.Unbind
   property public string ActionName { get; init; }
   property public string Name { get; }
 Gpx.Underline
-  decl public struct
+  decl [Experimental] public struct
   field public Gpx.Bounds Bounds
   field public Gpx.Bounds ContentMask
   field public Gpx.Rgba Color

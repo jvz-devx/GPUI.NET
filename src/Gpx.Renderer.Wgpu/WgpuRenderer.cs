@@ -615,13 +615,13 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
         scene.Finish();   // settle the draw order before any kind list is uploaded (batch coalescing reorders the lists)
         float* globals = stackalloc float[4] { _size.Width, _size.Height, 0, 0 };
         wgpuQueueWriteBuffer(_ctx.Queue, _uniform, 0, globals, 16);
-        UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsSpan());
-        UploadKind(PrimitiveKind.Quad, scene.Quads.AsSpan());
-        UploadKind(PrimitiveKind.Underline, scene.Underlines.AsSpan());
+        UploadKind(PrimitiveKind.Shadow, scene.Shadows.AsWritableSpan());
+        UploadKind(PrimitiveKind.Quad, scene.Quads.AsWritableSpan());
+        UploadKind(PrimitiveKind.Underline, scene.Underlines.AsWritableSpan());
         _atlasFrame.Update(scene, _atlas.FrameImages);
         UploadKind(PrimitiveKind.MonochromeSprite, _atlasFrame.Monos);
         UploadKind(PrimitiveKind.PolychromeSprite, _atlasFrame.Polys);
-        UploadKind(PrimitiveKind.InsetShadow, scene.InsetShadows.AsSpan());
+        UploadKind(PrimitiveKind.InsetShadow, scene.InsetShadows.AsWritableSpan());
         PreparePaths(scene);
         CheckBackgroundKinds(scene);
         var sf = scene.Surfaces.AsSpan();

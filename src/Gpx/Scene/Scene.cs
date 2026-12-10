@@ -1,28 +1,36 @@
 // The frame loop fills the scene; renderers consume the batches in paint order.
+using System.Diagnostics.CodeAnalysis;
+
 namespace Gpx;
 
-/// <summary>Growable struct list exposing a span over its items (no per-frame allocation once warm).</summary>
+/// <summary>Growable struct list exposing a read-only span over its items (no per-frame allocation once warm). Only the scene
+/// and the backends that fill or reorder it write to it.</summary>
+[Experimental("GPXRENDER")]
 public sealed class PrimitiveList<T> where T : struct
 {
     T[] _items = new T[64];
     /// <summary>Number of items.</summary>
     public int Count { get; private set; }
     /// <summary>Appends an item.</summary>
-    public void Add(in T item)
+    internal void Add(in T item)
     {
         if (Count == _items.Length) Array.Resize(ref _items, _items.Length * 2);
         _items[Count++] = item;
     }
     /// <summary>Removes all items (keeps capacity).</summary>
-    public void Clear()
+    internal void Clear()
     {
-        if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) AsSpan().Clear();
+        if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>()) AsWritableSpan().Clear();
         Count = 0;
     }
-    /// <summary>The items as a span.</summary>
-    public Span<T> AsSpan() => _items.AsSpan(0, Count);
-    /// <summary>Item at the index, by reference.</summary>
-    public ref T this[int index] => ref _items[index];
+    /// <summary>The items as a read-only span.</summary>
+    public ReadOnlySpan<T> AsSpan() => _items.AsSpan(0, Count);
+    /// <summary>The items as a writable span (the scene and backends only).</summary>
+    internal Span<T> AsWritableSpan() => _items.AsSpan(0, Count);
+    /// <summary>Item at the index, by read-only reference.</summary>
+    public ref readonly T this[int index] => ref _items[index];
+    /// <summary>Item at the index, by writable reference (the scene and backends only).</summary>
+    internal ref T ItemRef(int index) => ref _items[index];
     /// <summary>The backing array; items past Count are default.</summary>
     internal T[] Items => _items;
     /// <summary>Makes scratch (the same Count items, reordered) the backing array and hands the old array back as scratch, emptied.</summary>
@@ -42,6 +50,7 @@ public sealed class PrimitiveList<T> where T : struct
 /// batches (BatchCoalescer). Each kind list is then sorted into draw order and Order is rewritten to match; every
 /// pair of primitives that can touch a pixel keeps its paint order, so the rendered pixels are unchanged.
 /// </remarks>
+[Experimental("GPXRENDER")]
 public sealed class Scene
 {
     uint _nextOrder;

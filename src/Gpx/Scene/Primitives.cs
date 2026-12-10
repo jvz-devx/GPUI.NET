@@ -2,6 +2,7 @@
 // All coordinates are DEVICE pixels (logical * scale), top-left origin. ContentMask is the clip rectangle: renderers
 // must discard every fragment outside it. Colors are straight-alpha sRGB. Order is the global paint order.
 // Struct layout is sequential/blittable so renderers may copy spans directly; GPU-side packing/alignment is the renderer's job.
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Gpx;
@@ -63,6 +64,7 @@ public readonly record struct Background(BackgroundKind Kind, float Angle, Rgba 
 public enum BorderStyle : uint { /** <summary>Continuous line.</summary> */ Solid = 0, /** <summary>Dashed line.</summary> */ Dashed = 1 }
 
 /// <summary>Rounded rectangle with optional border (GPUI: Quad).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct Quad
 {
@@ -85,6 +87,7 @@ public struct Quad
 }
 
 /// <summary>Blurred rounded-rect drop shadow (GPUI: Shadow). Bounds is the shadow shape before blur.</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct Shadow
 {
@@ -109,6 +112,7 @@ public struct Shadow
 /// is the element bounds offset by the shadow offset and shrunk by the spread; its radii are the element radii minus the spread
 /// (never below 0). A renderer that cannot draw it must skip and report it, never draw it as a drop shadow. All lengths device px.
 /// </summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct InsetShadow
 {
@@ -131,6 +135,7 @@ public struct InsetShadow
 }
 
 /// <summary>Text underline / strikethrough line (GPUI: Underline).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct Underline
 {
@@ -151,6 +156,7 @@ public struct Underline
 }
 
 /// <summary>Alpha-mask sprite tinted with Color, e.g. a text glyph (GPUI: MonochromeSprite).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct MonochromeSprite
 {
@@ -169,6 +175,7 @@ public struct MonochromeSprite
 }
 
 /// <summary>Full-color sprite, e.g. an emoji glyph or image (GPUI: PolychromeSprite).</summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct PolychromeSprite
 {
@@ -191,6 +198,7 @@ public struct PolychromeSprite
 }
 
 /// <summary>Kind of scene primitive.</summary>
+[Experimental("GPXRENDER")]
 public enum PrimitiveKind { /** <summary>Shadow.</summary> */ Shadow, /** <summary>Quad.</summary> */ Quad, /** <summary>Underline.</summary> */ Underline, /** <summary>Single-color sprite.</summary> */ MonochromeSprite, /** <summary>Full-color sprite.</summary> */ PolychromeSprite, /** <summary>Surface sprite.</summary> */ Surface, /** <summary>Filled path (triangles with curve coordinates).</summary> */ Path, /** <summary>Inset box shadow (S #7, appended 2026-12-06).</summary> */ InsetShadow }
 
 /// <summary>Identifies an app-produced surface (DX13; see SurfaceSource in core and ISurfaceHost for renderers).</summary>
@@ -202,6 +210,7 @@ public readonly record struct SurfaceId(ulong Value);
 /// to ContentMask and CornerRadii, multiplied by Opacity. A renderer without ISurfaceHost must report surfaces as
 /// unsupported (core does: SurfaceSource.Status) rather than draw something else.
 /// </summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct SurfaceSprite
 {
@@ -227,6 +236,7 @@ public struct SurfaceSprite
 
 /// <summary>A run of same-kind primitives with consecutive paint order: [Start, Start+Count) in that kind's list.
 /// For sprites all items in a batch share one atlas texture.</summary>
+[Experimental("GPXRENDER")]
 public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int Count, AtlasTextureId TextureId);
 
 /// <summary>
@@ -234,6 +244,7 @@ public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int 
 /// of the triangle is inside when St.X² − St.Y ≤ 0, so solid triangles use (0, 1) on every vertex and a quadratic-curve triangle
 /// (from, control, to) uses (0, 0), (0.5, 0), (1, 1).
 /// </summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct PathVertex
 {
@@ -251,6 +262,7 @@ public struct PathVertex
 /// test), and a pixel is filled where the sum is not 0. Color is the fill, clipped to ContentMask. Bounds = the vertices'
 /// bounding box (device px).
 /// </summary>
+[Experimental("GPXRENDER")]
 [StructLayout(LayoutKind.Sequential)]
 public struct PathPrimitive
 {
