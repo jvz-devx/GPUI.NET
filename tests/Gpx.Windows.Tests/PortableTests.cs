@@ -8,17 +8,6 @@ static class PortableTests
 {
     public static void Register(TestRegistry t) => t.Group("portable", t =>
     {
-        t.Test("evidence/JSON strings round-trip all ASCII controls, quotes and backslashes", () =>
-        {
-            string controls = new(Enumerable.Range(0, 32).Select(i => (char)i).ToArray());
-            string original = controls + "\"\\ literal \\u001a\r\n\t";
-            var json = Evidence.Q(original);
-            using var document = System.Text.Json.JsonDocument.Parse(json);
-            Assert.Equal(original, document.RootElement.GetString());
-            foreach (char c in controls)
-                Assert.True(json.Contains($"\\u{(int)c:x4}", StringComparison.OrdinalIgnoreCase), $"missing escape for U+{(int)c:X4}");
-            Assert.Equal("null", Evidence.Q(null));
-        });
         t.Test("keyname/letters digits named", () =>
         {
             Assert.Equal("a", Win32InputMapping.KeyName(0x41));
@@ -40,25 +29,6 @@ static class PortableTests
             Assert.Equal("-", Win32InputMapping.KeyName(0xBD, '-'));
             Assert.Null(Win32InputMapping.KeyName(0xFF, '\0'));
         });
-        t.Test("keyname/roundtrips through Keystroke.Parse", () =>
-        {
-            foreach (var vk in new[] { 0x41, 0x0D, 0x25, 0x70, 0x2E })
-            {
-                var name = Win32InputMapping.KeyName(vk)!;
-                Assert.Equal(name, Keystroke.Parse("ctrl-" + name).Key);
-            }
-        });
-        t.Test("keyname/unmapped recording keys round-trip", () =>
-        {
-            foreach (var modifiers in new[] { Modifiers.None, new Modifiers(Control: true, Platform: true) })
-            {
-                var keystroke = new Keystroke(modifiers, "unknown-50");
-                Assert.Equal(keystroke, Keystroke.Parse(keystroke.ToString()));
-            }
-            Assert.Equal("unknown-65535", Keystroke.Parse("CTRL-UNKNOWN-65535").Key);
-            foreach (var text in new[] { "unknown-", "unknown-x", "unknown-１２", "ctrl-unknown-1x" })
-                Assert.Throws<FormatException>(() => Keystroke.Parse(text));
-        });
         t.Test("keyname/secondary never combines with explicit control or platform", () =>
         {
             foreach (var secondaryIsPlatform in new[] { false, true })
@@ -70,24 +40,10 @@ static class PortableTests
                     Keystroke.Parse("secondary-s", secondaryIsPlatform).Modifiers);
             }
         });
-        t.Test("keychar/ctrl suppresses, altgr types, platform suppresses", () =>
-        {
-            Assert.Equal("a", Win32InputMapping.KeyChar("a", Modifiers.None));
-            Assert.Null(Win32InputMapping.KeyChar("a", new Modifiers(Control: true)));
-            Assert.Equal("€", Win32InputMapping.KeyChar("€", new Modifiers(Control: true, Alt: true)));
-            Assert.Null(Win32InputMapping.KeyChar("a", new Modifiers(Platform: true)));
-            Assert.Null(Win32InputMapping.KeyChar("\r", Modifiers.None));
-            Assert.Null(Win32InputMapping.KeyChar(null, Modifiers.None));
-        });
         t.Test("modifier vks", () =>
         {
             foreach (var vk in new[] { 0x10, 0x11, 0x12, 0x5B, 0xA0, 0xA5 }) Assert.True(Win32InputMapping.IsModifierKey(vk), $"vk {vk:X}");
             Assert.False(Win32InputMapping.IsModifierKey(0x41));
-        });
-        t.Test("lparam/signed coordinates", () =>
-        {
-            Assert.Equal((10, 20), Win32InputMapping.PointFromLParam((20 << 16) | 10));
-            Assert.Equal((-5, -7), Win32InputMapping.PointFromLParam(unchecked((nint)(((-7 & 0xFFFF) << 16) | (-5 & 0xFFFF)))));
         });
         t.Test("wheel/vertical forward = +y lines, shift = horizontal, hwheel right = -x", () =>
         {

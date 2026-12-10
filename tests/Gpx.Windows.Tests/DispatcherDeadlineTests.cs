@@ -9,23 +9,6 @@ static class DispatcherDeadlineTests
 {
     public static void Register(TestRegistry suite) => suite.Group("portable/dispatcher/DispatchAfter", tests =>
     {
-        tests.Test("orders overdue deadlines, ties and zero delay despite delayed alarm delivery", () =>
-        {
-            var clock = new ManualDispatcherClock();
-            var dispatcher = new WindowsDispatcher(clock);
-            var order = new List<int>();
-            Assert.Throws<ArgumentOutOfRangeException>(() => dispatcher.DispatchAfter(TimeSpan.MaxValue, () => { }));
-            foreach (var (delay, registration) in new[] { (90, 0), (30, 1), (60, 2), (30, 3) })
-                dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(delay), () => order.Add(registration));
-            clock.FireEarly();
-            Assert.Equal(0, dispatcher.Pending);
-            clock.Advance(TimeSpan.FromMilliseconds(100));
-            dispatcher.DispatchAfter(TimeSpan.Zero, () => order.Add(4));
-            clock.DeliverDueNewestFirst();
-            dispatcher.Drain();
-            Assert.SequenceEqual(new[] { 1, 3, 2, 0, 4 }, order);
-            dispatcher.Shutdown();
-        });
 
         tests.Test("shutdown releases queued and future timers and ignores a stale alarm", () =>
         {

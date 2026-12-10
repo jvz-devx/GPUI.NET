@@ -185,18 +185,6 @@ static unsafe class SystemTests
             finally { max.Close(); Shared.Pump(); }
         });
 
-        t.Test("system/default size (portable): 1024x700 shrinks so client + frame fit the work area; never below 1 px", () =>
-        {
-            var frame = new RECT { left = -8, top = -31, right = 8, bottom = 8 }; // AdjustWindowRectEx insets of an overlapped window at 96 dpi
-            var big = new RECT { left = 0, top = 0, right = 1920, bottom = 1040 };
-            Assert.Equal(new Size(1024, 700), WindowsWindow.FitDefault(new Size(1024, 700), big, frame, 1f));
-            var smallWorkArea = new RECT { left = 0, top = 0, right = 640, bottom = 432 };   // 640x480 display, 48 px taskbar
-            Assert.Equal(new Size(624, 393), WindowsWindow.FitDefault(new Size(1024, 700), smallWorkArea, frame, 1f));
-            var scaled = new RECT { left = 0, top = 0, right = 1280, bottom = 720 };
-            Assert.Equal(new Size(628, 331), WindowsWindow.FitDefault(new Size(1024, 700), scaled, new RECT { left = -12, top = -45, right = 12, bottom = 12 }, 2f));
-            Assert.Equal(new Size(1, 1), WindowsWindow.FitDefault(new Size(1024, 700), new RECT(), frame, 1f));
-        });
-
         W(t, "system/window larger than the work area: explicit Bounds are not clamped to the work area (as upstream gpui_windows); the client keeps the asked size up to the system maximum tracking size and the frame overhangs", () =>
         {
             var primary = P.Displays.First(d => d.IsPrimary);
@@ -251,19 +239,6 @@ static unsafe class SystemTests
                 Assert.Equal((nint)0, User32.GetMenu(w.Hwnd), "SetMenus([]) removes the menu bar");
             }
             finally { P.SetMenus([]); w.Close(); Shared.Pump(); }
-        });
-
-        t.Test("system/power (portable): GUID_POWER_SAVING_STATUS payload: 4-byte 1/0 → on/off; other GUID, length or value → ignored", () =>
-        {
-            byte* b = stackalloc byte[24];
-            void Make(Guid g, uint length, uint value) { *(Guid*)b = g; *(uint*)(b + 16) = length; *(uint*)(b + 20) = value; }
-            Make(PowerSettings.GUID_POWER_SAVING_STATUS, 4, 1); Assert.True(PowerSettings.PowerSavingStatus(b) == true, "1 = on");
-            Make(PowerSettings.GUID_POWER_SAVING_STATUS, 4, 0); Assert.True(PowerSettings.PowerSavingStatus(b) == false, "0 = off");
-            Make(PowerSettings.GUID_POWER_SAVING_STATUS, 4, 2); Assert.Null(PowerSettings.PowerSavingStatus(b));
-            Make(PowerSettings.GUID_POWER_SAVING_STATUS, 1, 1); Assert.Null(PowerSettings.PowerSavingStatus(b));
-            Make(Guid.Empty, 4, 1); Assert.Null(PowerSettings.PowerSavingStatus(b));
-            Assert.Null(PowerSettings.PowerSavingStatus(null));
-            Assert.Equal("e00958c0-c213-4ace-ac77-fecced2eeea5", PowerSettings.GUID_POWER_SAVING_STATUS.ToString());
         });
 
         W(t, "system/power: Battery Saver → PowerMode LowPower/HighPower like upstream; callbacks run on the UI thread after the notification, only on a change; registration succeeds", () =>

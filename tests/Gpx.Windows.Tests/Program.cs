@@ -60,10 +60,11 @@ static class Program
         }
         int code = TestRunner.Run("Gpx.Windows.Tests", rest.ToArray(),
             PortableTests.Register, TextTests.Register, WindowTests.Register, AppTests.Register, AccessibilityTests.Register, SystemTests.Register, ImagingTests.Register, WgpuTests.Register,
-            WindowsRendererSelectionTests.Register, RendererFallbackTests.Register, UnsupportedRendererTests.Register, LifecycleTests.Register, PresentGateTests.Register, SwitchBackTests.Register,
+            WindowsRendererSelectionTests.Register, RendererFallbackTests.Register, LifecycleTests.Register, PresentGateTests.Register, SwitchBackTests.Register,
             DispatcherStopTokenTests.Register,
             ServicesPortableTests.Register, ServicesTests.Register, DispatcherTests.Register, DispatcherDeadlineTests.Register, PlatformShutdownTests.Register, WindowKindTests.Register,
-            SoftwareGdiPresenterTests.Register, KeyNameTableTests.Register, DispatcherTurnTests.Register);
+            SoftwareGdiPresenterTests.Register, KeyNameTableTests.Register, DispatcherTurnTests.Register,
+            RegressionTests.Register);
 
         if (evidence is not null) Console.SetOut(original);
         if (code == 2) return code;

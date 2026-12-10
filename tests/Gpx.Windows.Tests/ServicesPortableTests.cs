@@ -54,27 +54,6 @@ static class ServicesPortableTests
         });
 
         // ---- clipboard byte formats ---------------------------------------------------------------------------------------------
-        t.Test("clipboard/text: CF_UNICODETEXT is CRLF with a terminating NUL and no embedded NUL; reads stop at NUL and give LF", () =>
-        {
-            Assert.Equal("a b\nc\n", ClipboardCodec.NormalizedText("a\0b\r\nc\n"));
-            Assert.Equal("a b\r\nc\r\n\0", new string(ClipboardCodec.WireText("a\0b\r\nc\n")));
-            Assert.Equal("x\ny", ClipboardCodec.ReadWireText("x\r\ny\0garbage after the terminator".AsSpan()));
-            Assert.Equal("no terminator", ClipboardCodec.ReadWireText("no terminator".AsSpan()));
-            Assert.Equal("", ClipboardCodec.ReadWireText("\0".AsSpan()));
-            Assert.Equal("π 😀\n", ClipboardCodec.ReadWireText(ClipboardCodec.WireText("π 😀\n")));
-        });
-
-        t.Test("clipboard/metadata hash: 8-byte little-endian FNV-1a of the normalized text; matches only that text (metadata of replaced text is dropped)", () =>
-        {
-            var block = ClipboardCodec.HashBlock("a\nb");
-            Assert.Equal(8, block.Length);
-            Assert.Equal(ClipboardString.TextHash("a\nb"), BinaryPrimitives.ReadUInt64LittleEndian(block));
-            Assert.True(ClipboardCodec.HashMatches(block, "a\nb"), "same text");
-            Assert.False(ClipboardCodec.HashMatches(block, "a\nc"), "other text");
-            Assert.False(ClipboardCodec.HashMatches(block.AsSpan(0, 7), "a\nb"), "short block");
-            Assert.Equal("Gpx internal text hash", ClipboardCodec.HashFormatName);
-            Assert.Equal("Gpx internal metadata", ClipboardCodec.MetadataFormatName);
-        });
 
         t.Test("clipboard/image formats: PNG/GIF/JFIF/image/svg+xml registered names (as upstream); every format except PNG and SVG also gets a PNG copy", () =>
         {
@@ -93,41 +72,6 @@ static class ServicesPortableTests
             foreach (var f in new[] { ImageFormat.Png, ImageFormat.Gif, ImageFormat.Jpeg, ImageFormat.Svg })
                 Assert.Equal(f, ClipboardCodec.FromFormatName(ClipboardCodec.NativeFormatName(f)!));
             Assert.Null(ClipboardCodec.FromFormatName("Bitmap"));
-        });
-
-        t.Test("clipboard/CF_DIB → BMP: 14-byte file header with the right pixel offset (32-bit, 8-bit palette, BI_BITFIELDS v3 and v5 headers); short blocks are rejected", () =>
-        {
-            static byte[] Dib(int headerSize, ushort bits, uint compression, uint clrUsed, int extra)
-            {
-                var d = new byte[headerSize + extra];
-                BinaryPrimitives.WriteUInt32LittleEndian(d, (uint)headerSize);
-                BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(4), 2);
-                BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(8), 2);
-                BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(12), 1);
-                BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(14), bits);
-                BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(16), compression);
-                BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(32), clrUsed);
-                for (int i = headerSize; i < d.Length; i++) d[i] = (byte)i;
-                return d;
-            }
-            static (uint Size, uint Offset) Header(byte[] bmp)
-            {
-                Assert.True(bmp[0] == 'B' && bmp[1] == 'M', "BM signature");
-                Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(6)), "reserved");
-                return (BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(2)), BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(10)));
-            }
-            var rgb32 = Dib(40, 32, 0, 0, 16);
-            var bmp = ClipboardCodec.DibToBmp(rgb32)!;
-            Assert.Equal((70u, 54u), Header(bmp));
-            Assert.SequenceEqual(rgb32, bmp.Skip(14), "the DIB follows the file header unchanged");
-            Assert.Equal((14u + 40 + 1024 + 4, 14u + 40 + 1024), Header(ClipboardCodec.DibToBmp(Dib(40, 8, 0, 0, 1024 + 4))!));
-            Assert.Equal((14u + 40 + 64 + 4, 14u + 40 + 64), Header(ClipboardCodec.DibToBmp(Dib(40, 8, 0, 16, 64 + 4))!));
-            Assert.Equal((14u + 40 + 12 + 16, 14u + 40 + 12), Header(ClipboardCodec.DibToBmp(Dib(40, 32, 3, 0, 12 + 16))!));
-            Assert.Equal((14u + 124 + 16, 14u + 124), Header(ClipboardCodec.DibToBmp(Dib(124, 32, 3, 0, 16))!)); // v5: masks inside the header
-            Assert.Null(ClipboardCodec.DibToBmp(new byte[39]));
-            var lying = Dib(40, 32, 0, 0, 0);
-            BinaryPrimitives.WriteUInt32LittleEndian(lying, 500); // header size larger than the block
-            Assert.Null(ClipboardCodec.DibToBmp(lying));
         });
 
         t.Test("clipboard/PNG copy encoder: signature, IHDR (RGBA8), chunk CRCs (CRC-32 check values), zlib rows give the pixels back", () =>

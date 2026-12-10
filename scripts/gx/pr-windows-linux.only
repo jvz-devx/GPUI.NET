@@ -1,11 +1,7 @@
 # Required PASS ids for the full suite on headless Linux. Every id is exact.
-portable/evidence/JSON strings round-trip all ASCII controls, quotes and backslashes
 portable/keyname/letters digits named
 portable/keyname/oem keys use the layout's unshifted char
-portable/keyname/roundtrips through Keystroke.Parse
-portable/keychar/ctrl suppresses, altgr types, platform suppresses
 portable/modifier vks
-portable/lparam/signed coordinates
 portable/wheel/vertical forward = +y lines, shift = horizontal, hwheel right = -x
 portable/clicks/double click within time and slop, reset otherwise
 a11y/boundary/every [UnmanagedCallersOnly] method of the UIA bridge sits in a provider vtable slot, and every slot is a listed entry point
@@ -16,8 +12,6 @@ a11y/boundary/an invalid non-null out-pointer faults on its first write: failure
 a11y/boundary/IDropTarget guard: an invalid effect pointer gives E_UNEXPECTED without a second write; a throwing body resets a valid effect to DROPEFFECT_NONE
 a11y/boundary/secure (password) nodes: UIA value is one U+2022 per grapheme (ValueLength), never the text; other nodes expose their value
 a11y/boundary/HRESULT policy: element gone → UIA_E_ELEMENTNOTAVAILABLE, ArgumentException → E_INVALIDARG, out of memory → E_OUTOFMEMORY, anything else → E_FAIL
-system/default size (portable): 1024x700 shrinks so client + frame fit the work area; never below 1 px
-system/power (portable): GUID_POWER_SAVING_STATUS payload: 4-byte 1/0 → on/off; other GUID, length or value → ignored
 svg/preprocess: root stretched to the viewport, viewBox from width/height, non-SVG and DTDs handled
 svg/unpremultiply: premultiplied BGRA becomes straight RGBA; zero alpha clears colour
 cursor/style table: new PARITY 2.5 styles use the upstream Windows cursor ids
@@ -29,7 +23,6 @@ portable/renderer/preflight decision: forced failure, a window station that is n
 portable/renderer/GPX_WINDOWS_FORCE_SURFACE_FAILURE: unset, empty, 0 = off; 1/true = 0x887A0022; hex and decimal HRESULTs
 portable/renderer/DXGI_SWAP_CHAIN_DESC matches dxgi.h on 64-bit: 72 bytes, OutputWindow at 48, Flags at 64
 portable/keys/menu shortcut text uses Windows words (Ctrl+Shift+P), never macOS glyphs
-portable/renderer/Direct3D11 rejects selection before GPU or GDI fallback
 portable/ole/drag-drop mode text: ole for S_OK and S_FALSE; RPC_E_CHANGED_MODE names the [STAThread] fix
 portable/switch-back/RDP disconnect then reconnect: fallback posted from Draw, waits while disconnected, switches back after 2 s of open gate; switches count both ways
 portable/switch-back/hysteresis: one closed check restarts the stable period
@@ -46,17 +39,13 @@ windows renderer: Windows honors a registered explicit renderer and rejects an u
 windows dispatcher: shutdown during injected Windows wake signals outside the queue lock
 portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing
 portable/open-with-system/result: a return value <= 32 or a launcher exception becomes the reported error, never an exception
-portable/clipboard/text: CF_UNICODETEXT is CRLF with a terminating NUL and no embedded NUL; reads stop at NUL and give LF
-portable/clipboard/metadata hash: 8-byte little-endian FNV-1a of the normalized text; matches only that text (metadata of replaced text is dropped)
 portable/clipboard/image formats: PNG/GIF/JFIF/image/svg+xml registered names (as upstream); every format except PNG and SVG also gets a PNG copy
-portable/clipboard/CF_DIB → BMP: 14-byte file header with the right pixel offset (32-bit, 8-bit palette, BI_BITFIELDS v3 and v5 headers); short blocks are rejected
 portable/clipboard/PNG copy encoder: signature, IHDR (RGBA8), chunk CRCs (CRC-32 check values), zlib rows give the pixels back
 portable/clipboard/private clipboard model: strings combined + normalized at the first string's place (metadata kept), first image kept, paths dropped, nothing → null
 portable/dispatcher/queue: work from many threads runs on the draining (UI) thread, FIFO per producer; IsMainThread only on the creating thread
 portable/dispatcher/wake: one wake-up request per batch (upstream wake_posted), re-armed by the drain
 portable/dispatcher/drain turn: only work queued before the turn runs; work queued meanwhile waits for the next turn and requests a wake-up; a throwing item does not stop the rest
 portable/dispatcher/DispatchAfter: queued after the delay on the real clock (never early), in delay order; zero delay queues at once
-portable/dispatcher/DispatchAfter/orders overdue deadlines, ties and zero delay despite delayed alarm delivery
 portable/dispatcher/DispatchAfter/shutdown releases queued and future timers and ignores a stale alarm
 portable/platform/shutdown/normal loop exit destroys both HWNDs, balances S_OK and leaves no dispatcher wakes
 portable/platform/shutdown/normal loop exit balances S_FALSE once even after repeated Quit
@@ -70,11 +59,8 @@ portable/platform/shutdown/standalone pump releases both HWNDs, OLE and dispatch
 portable/platform/shutdown/pump inside Run defers WM_QUIT cleanup to Run
 portable/platform/shutdown/sent-message callback leaves the outer receive a quit signal
 portable/platform/shutdown/outer pump stops dispatching after a nested pump sees quit
-portable/platform/shutdown/two quits during dispatch do not shut down the next platform
-portable/platform/shutdown/two quits during launch do not shut down the next platform
 portable/platform/shutdown/throwing timer disposal still clears work and releases both HWNDs and OLE
 portable/window-kind/style: each kind maps to the upstream style, extended style and modal ownership (window.rs)
-portable/keyname/unmapped recording keys round-trip
 portable/keyname/secondary never combines with explicit control or platform
 portable/switch-back/throwing software fallback closes once without switch-back
 portable/presenter/gdi/captures keep their pixels while later frames reuse the renderer's frame
@@ -83,3 +69,16 @@ portable/keytables/ASCII key names, function keys and typed ASCII characters are
 portable/dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one wake-up per burst
 portable/dispatcher/turn/shutdown from a running item drops the rest of the turn and later submissions, and releases them
 portable/dispatcher/turn/shutdown from another thread stops the turn before its next item
+regress/keys: menu shortcut text never throws and shows text it cannot parse as written
+regress/keys: every virtual-key name round-trips through Keystroke.Parse
+regress/keys: recorded unknown-<code> keys round-trip with any modifiers; malformed codes are rejected
+regress/input: mouse lParam coordinates are signed 16-bit whatever the upper bits hold
+regress/input: AltGr (ctrl+alt) types; ctrl alone, the Windows key and control characters do not
+regress/clipboard: any text survives the CF_UNICODETEXT round trip and keeps its metadata hash only for that text
+regress/clipboard: CF_DIB → BMP puts the pixel offset after header and colour table for any header, depth and compression
+regress/window: the default client size plus frame fits any work area at any scale and is at least 1 px
+regress/power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode
+regress/renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws
+regress/dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery
+regress/evidence: every string round-trips through the JSON writer
+regress/shutdown: any number of quits during dispatch or launch never reaches the next platform

@@ -1,0 +1,253 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Input;
+using Gpx.Platform.Windows.Interop;
+using Gpx.Platform.Windows.Rendering;
+using Gpx.Testing;
+using Gpx.TestShared;
+
+namespace Gpx.Windows.Tests;
+
+/// <summary>Seeded property tests, one per bug fixed in the Windows backend. The comment above each names the fixing commit.</summary>
+#pragma warning disable CA1416 // pure code and the dispatcher without a message window: no Win32 call
+static unsafe class RegressionTests
+{
+    /// <summary>Runs <paramref name="check"/> on the pinned inputs (the examples the property replaced), then on generated ones.</summary>
+    static void Cases<T>(T[] pinned, Func<Gen, T> generate, Action<T> check, int cases = Prop.DefaultCases)
+    {
+        foreach (var input in pinned) check(input);
+        Prop.ForAll(generate, check, cases);
+    }
+
+    static readonly string[] Strokes = ["ctrl", "alt", "shift", "cmd", "fn", "secondary", "a", "K", "f5", "f99", "enter", "-", "+", "Ctrl+D", "then", "漢", "unknown-12", ""];
+
+    public static void Register(TestRegistry suite) => suite.Group("regress", t =>
+    {
+        // 4c140a2: Format threw FormatException on text that is not binding syntax (a hand-written label).
+        t.Test("keys: menu shortcut text never throws and shows text it cannot parse as written", () => Prop.ForAll(
+            g => string.Join(g.Pick(" ", "  ", "-", "+"), g.List(0, 4, g => g.Pick(Strokes))),
+            text =>
+            {
+                string shown = WindowsKeyDisplay.Format(text);
+                if (string.IsNullOrWhiteSpace(text)) { Assert.Equal("", shown); return; }
+                bool parses = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(s => { try { Keystroke.Parse(s); return true; } catch (FormatException) { return false; } });
+                if (!parses) Assert.Equal(text, shown);
+                else Assert.True(shown.Length > 0, "parsed strokes are shown");
+            }));
+
+        // 535ec81: OEM key names are the layout's unshifted character lower-cased, so a recorded "ctrl-<key>" parses back to the same key.
+        t.Test("keys: every virtual-key name round-trips through Keystroke.Parse", () => Cases(
+            Enumerable.Range(0, 256).Select(vk => (Vk: vk, Char: '\0')).ToArray(),
+            g => (Vk: g.Int(0, 255), Char: g.Pick('a', 'A', 'Ö', ';', '-', '+', '=', '[', '#', 'ß', '漢', (char)g.Int(0x21, 0xD7FF))),
+            x =>
+            {
+                if (char.IsWhiteSpace(x.Char)) return; // MapVirtualKey never reports a blank as an OEM key's character
+                var name = Win32InputMapping.KeyName(x.Vk, x.Char);
+                if (name is null) return;
+                Assert.Equal(name, Keystroke.Parse("ctrl-" + name).Key);
+                Assert.Equal(new Modifiers(Control: true), Keystroke.Parse("ctrl-" + name).Modifiers);
+            }));
+
+        // 4c140a2 (src/Gpx/Platform/Input.cs): keys recorded as unknown-<code> did not parse back.
+        t.Test("keys: recorded unknown-<code> keys round-trip with any modifiers; malformed codes are rejected", () =>
+        {
+            Cases([new Keystroke(Modifiers.None, "unknown-50"), new Keystroke(new Modifiers(Control: true, Platform: true), "unknown-50")],
+                g => new Keystroke(new Modifiers(g.Bool(), g.Bool(), g.Bool(), g.Bool(), g.Bool()), "unknown-" + g.Int(0, 65535)),
+                k => Assert.Equal(k, Keystroke.Parse(k.ToString())));
+            Assert.Equal("unknown-65535", Keystroke.Parse("CTRL-UNKNOWN-65535").Key);
+            foreach (var text in new[] { "unknown-", "unknown-x", "unknown-１２", "ctrl-unknown-1x" })
+                Assert.Throws<FormatException>(() => Keystroke.Parse(text));
+        });
+
+        // 535ec81: mouse lParam coordinates are signed 16-bit (GET_X_LPARAM); LOWORD gave 65535 left of or above the client area.
+        t.Test("input: mouse lParam coordinates are signed 16-bit whatever the upper bits hold", () => Cases(
+            [(X: (short)10, Y: (short)20, High: 0), (X: (short)-5, Y: (short)-7, High: 0), (X: (short)-5, Y: (short)-7, High: -1)],
+            g => (X: (short)g.Int(short.MinValue, short.MaxValue), Y: (short)g.Int(short.MinValue, short.MaxValue), High: g.Int(int.MinValue, int.MaxValue)),
+            p =>
+            {
+                nint lParam = (nint)(((long)p.High << 32) | ((long)(ushort)p.Y << 16) | (ushort)p.X);
+                Assert.Equal(((int)p.X, (int)p.Y), Win32InputMapping.PointFromLParam(lParam));
+            }));
+
+        // 535ec81: AltGr arrives as ctrl+alt and must still type; ctrl alone, the Windows key and control characters never type.
+        t.Test("input: AltGr (ctrl+alt) types; ctrl alone, the Windows key and control characters do not", () => Cases<(string? Typed, Modifiers Mods)>(
+            [(Typed: (string?)"a", Mods: Modifiers.None), ("a", new Modifiers(Control: true)), ("€", new Modifiers(Control: true, Alt: true)),
+             ("a", new Modifiers(Platform: true)), ("\r", Modifiers.None), (null, Modifiers.None)],
+            g => (Typed: g.Chance(0.1) ? null : g.String(0, 3, "aé€\r\t\u0001😀"), Mods: new Modifiers(g.Bool(), g.Bool(), g.Bool(), g.Bool())),
+            x =>
+            {
+                bool types = !string.IsNullOrEmpty(x.Typed) && !x.Mods.Platform && (!x.Mods.Control || x.Mods.Alt) && !x.Typed.Any(char.IsControl);
+                Assert.Equal(types ? x.Typed : null, Win32InputMapping.KeyChar(x.Typed, x.Mods));
+            }));
+
+        // 535ec81: CF_UNICODETEXT must hold no embedded NUL (a reader stops there) and carry CRLF; metadata is kept only for its own text.
+        t.Test("clipboard: any text survives the CF_UNICODETEXT round trip and keeps its metadata hash only for that text", () =>
+        {
+            Prop.ForAll(g => (Text: g.String(0, 24, "ab \r\n\0é漢"), Other: g.String(0, 6, "ab\n")), x =>
+            {
+                char[] wire = ClipboardCodec.WireText(x.Text);
+                Assert.True(wire[^1] == '\0' && Array.IndexOf(wire, '\0') == wire.Length - 1, "exactly one NUL, at the end");
+                for (int i = 0; i < wire.Length; i++) if (wire[i] == '\n') Assert.True(i > 0 && wire[i - 1] == '\r', "LF only as CRLF on the wire");
+                string read = ClipboardCodec.ReadWireText(wire);
+                Assert.Equal(ClipboardCodec.NormalizedText(x.Text), read);
+                Assert.Equal(read, ClipboardCodec.ReadWireText(new string(wire) + "garbage after the terminator"));
+                var block = ClipboardCodec.HashBlock(read);
+                Assert.True(ClipboardCodec.HashMatches(block, read), "own text");
+                Assert.Equal(read == x.Other, ClipboardCodec.HashMatches(block, x.Other));
+                Assert.False(ClipboardCodec.HashMatches(block.AsSpan(0, 7), read), "short block");
+            });
+            Assert.Equal("a b\r\nc\r\n\0", new string(ClipboardCodec.WireText("a\0b\r\nc\n")));
+            Assert.Equal("a b\nc\n", ClipboardCodec.NormalizedText("a\0b\r\nc\n"));
+            Assert.Equal("x\ny", ClipboardCodec.ReadWireText("x\r\ny\0garbage after the terminator".AsSpan()));
+            Assert.Equal("no terminator", ClipboardCodec.ReadWireText("no terminator".AsSpan()));
+            Assert.Equal("", ClipboardCodec.ReadWireText("\0".AsSpan()));
+            Assert.Equal("π 😀\n", ClipboardCodec.ReadWireText(ClipboardCodec.WireText("π 😀\n")));
+            Assert.Equal(ClipboardString.TextHash("a\nb"), BinaryPrimitives.ReadUInt64LittleEndian(ClipboardCodec.HashBlock("a\nb")));
+            Assert.Equal("Gpx internal text hash", ClipboardCodec.HashFormatName);
+            Assert.Equal("Gpx internal metadata", ClipboardCodec.MetadataFormatName);
+        });
+
+        // 535ec81: CF_DIB → BMP counts BI_BITFIELDS/BI_ALPHABITFIELDS masks only after a 40-byte header (V4/V5 headers contain them).
+        t.Test("clipboard: CF_DIB → BMP puts the pixel offset after header and colour table for any header, depth and compression", () =>
+        {
+            static void Check((int Header, ushort Bits, uint Compression, uint Used, int Extra, int Claimed) x)
+            {
+                var dib = new byte[x.Header + x.Extra];
+                if (dib.Length >= 4) BinaryPrimitives.WriteUInt32LittleEndian(dib, (uint)x.Claimed);
+                if (dib.Length >= 36)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(dib.AsSpan(14), x.Bits);
+                    BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(16), x.Compression);
+                    BinaryPrimitives.WriteUInt32LittleEndian(dib.AsSpan(32), x.Used);
+                }
+                for (int i = 36; i < dib.Length; i++) dib[i] = (byte)i;
+                var bmp = ClipboardCodec.DibToBmp(dib);
+                if (dib.Length < 40 || x.Claimed < 40 || x.Claimed > dib.Length) { Assert.Null(bmp); return; }
+                uint table = x.Bits <= 8 ? (x.Used == 0 ? 1u << x.Bits : x.Used) * 4
+                    : x.Claimed == 40 ? x.Compression switch { 3 => 12u, 6 => 16u, _ => 0u } : 0u;
+                Assert.True(bmp![0] == 'B' && bmp[1] == 'M', "BM signature");
+                Assert.Equal((uint)(14 + dib.Length), BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(2)), "file size");
+                Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(6)), "reserved");
+                Assert.Equal(14 + (uint)x.Claimed + table, BinaryPrimitives.ReadUInt32LittleEndian(bmp.AsSpan(10)), "pixel offset");
+                Assert.SequenceEqual(dib, bmp.Skip(14), "the DIB follows the file header unchanged");
+            }
+            foreach (var pinned in new[] { (40, (ushort)32, 0u, 0u, 16, 40), (40, (ushort)8, 0u, 0u, 1028, 40), (40, (ushort)8, 0u, 16u, 68, 40),
+                         (40, (ushort)32, 3u, 0u, 28, 40), (124, (ushort)32, 3u, 0u, 16, 124), (39, (ushort)32, 0u, 0u, 0, 39), (40, (ushort)32, 0u, 0u, 0, 500) })
+                Check(pinned);
+            Prop.ForAll(g =>
+            {
+                int header = g.Pick(40, 52, 56, 108, 124, g.Int(0, 160));
+                return (header, g.Pick<ushort>(1, 4, 8, 16, 24, 32), g.Pick(0u, 1u, 3u, 6u), g.Chance(0.5) ? 0u : (uint)g.Int(1, 256), g.Int(0, 64),
+                    g.Chance(0.9) ? header : g.Int(0, 300));
+            }, Check);
+        });
+
+        // 535ec81 (docs/WINDOWS-BACKEND.md 6b): the fixed 1024x700 default overflowed a 640x432 work area, so centering margins went negative.
+        t.Test("window: the default client size plus frame fits any work area at any scale and is at least 1 px", () =>
+        {
+            var frame = new RECT { left = -8, top = -31, right = 8, bottom = 8 };
+            Assert.Equal(new Size(1024, 700), WindowsWindow.FitDefault(new Size(1024, 700), new RECT { right = 1920, bottom = 1040 }, frame, 1f));
+            Assert.Equal(new Size(624, 393), WindowsWindow.FitDefault(new Size(1024, 700), new RECT { right = 640, bottom = 432 }, frame, 1f));
+            Assert.Equal(new Size(1, 1), WindowsWindow.FitDefault(new Size(1024, 700), new RECT(), frame, 1f));
+            Assert.Equal(new Size(628, 331), WindowsWindow.FitDefault(new Size(1024, 700), new RECT { right = 1280, bottom = 720 }, new RECT { left = -12, top = -45, right = 12, bottom = 12 }, 2f));
+            Prop.ForAll(g =>
+            {
+                int left = g.Int(-2000, 2000), top = g.Int(-1000, 1000), inset = g.Int(0, 16);
+                return (Work: new RECT { left = left, top = top, right = left + g.Int(0, 4000), bottom = top + g.Int(0, 2400) },
+                    Frame: new RECT { left = -inset, top = -g.Int(0, 64), right = inset, bottom = inset }, Scale: g.Pick(1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f));
+            }, x =>
+            {
+                var size = WindowsWindow.FitDefault(new Size(1024, 700), x.Work, x.Frame, x.Scale);
+                Assert.True(size.Width >= 1 && size.Height >= 1 && size.Width <= 1024 && size.Height <= 700, "1 px .. preferred: " + size);
+                Assert.True(size.Width == MathF.Floor(size.Width) && size.Height == MathF.Floor(size.Height), "whole logical pixels");
+                int workW = x.Work.right - x.Work.left, workH = x.Work.bottom - x.Work.top;
+                int frameW = x.Frame.right - x.Frame.left, frameH = x.Frame.bottom - x.Frame.top;
+                if (workW - frameW >= x.Scale) Assert.True(size.Width * x.Scale + frameW <= workW + 0.01f, $"width {size.Width} fits {workW}");
+                if (workH - frameH >= x.Scale) Assert.True(size.Height * x.Scale + frameH <= workH + 0.01f, $"height {size.Height} fits {workH}");
+            });
+        });
+
+        // 535ec81 (docs 6b, power mode): only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 is a Battery Saver change.
+        t.Test("power: only a 4-byte GUID_POWER_SAVING_STATUS payload of 0 or 1 changes the power mode", () =>
+        {
+            Assert.Null(PowerSettings.PowerSavingStatus(null));
+            Assert.Equal("e00958c0-c213-4ace-ac77-fecced2eeea5", PowerSettings.GUID_POWER_SAVING_STATUS.ToString());
+            byte* b = stackalloc byte[24];
+            var on = PowerSettings.GUID_POWER_SAVING_STATUS;
+            Cases<(Guid Guid, uint Length, uint Value)>([(on, Length: 4u, Value: 1u), (on, 4u, 0u), (on, 4u, 2u), (on, 1u, 1u), (Guid.Empty, 4u, 1u)], g => (Guid: g.Chance(0.7) ? PowerSettings.GUID_POWER_SAVING_STATUS : new Guid(g.Int(int.MinValue, int.MaxValue), 0, 0, new byte[8]),
+                Length: g.Chance(0.7) ? 4u : (uint)g.Int(0, 64), Value: g.Chance(0.8) ? (uint)g.Int(0, 2) : (uint)g.Int(int.MinValue, int.MaxValue)), x =>
+            {
+                *(Guid*)b = x.Guid; *(uint*)(b + 16) = x.Length; *(uint*)(b + 20) = x.Value;
+                bool? expected = x.Guid == PowerSettings.GUID_POWER_SAVING_STATUS && x.Length == 4 && x.Value <= 1 ? x.Value == 1 : null;
+                Assert.Equal(expected, PowerSettings.PowerSavingStatus(b));
+            });
+        });
+
+        // bed8a8e: an explicit CPU renderer was reported as a fallback reason. 1fff5cb: a Direct3D11 request fell through to wgpu or GDI.
+        t.Test("renderer: CPU and Direct3D11 requests in any spelling start no GPU path; CPU reports no fallback, Direct3D11 throws", () => Cases(
+            [(Name: "d3d11", Upper: false, Pad: "", Factory: 0, Preference: RendererPreference.Direct3D11)],
+            g => (Name: g.Pick("software", "cpu", "cg", "coregraphics", "d3d11"), Upper: g.Bool(), Pad: g.Pick("", " ", "\t"),
+                Factory: g.Pick(0, 1, 2), Preference: g.Pick(RendererPreference.Auto, RendererPreference.Wgpu, RendererPreference.Software)),
+            x =>
+            {
+                string? spelled = x.Preference == RendererPreference.Direct3D11 ? null : x.Pad + (x.Upper ? x.Name.ToUpperInvariant() : x.Name) + x.Pad;
+                var request = RendererSelection.Choice(spelled, x.Preference);
+                var factory = x.Factory switch { 0 => null, 1 => new StubFactory(SurfaceKind.WaylandSurface), _ => (IRendererFactoryBackend)new StubFactory(SurfaceKind.Win32Hwnd) };
+                int preflights = 0, creates = 0;
+                IRenderer? Try(out string? reason) => RendererSelection.TryCreateWgpu(request, factory, () => { preflights++; return SurfacePreflight.Passed(); },
+                    _ => { creates++; return new StubRenderer(); }, out reason);
+                if (x.Name == "d3d11")
+                    Assert.True(Assert.Throws<PlatformNotSupportedException>(() => Try(out _)).Message.Contains("Direct3D11", StringComparison.Ordinal));
+                else
+                {
+                    Assert.True(request.UsesCpu, spelled);
+                    Assert.Null(Try(out var reason));
+                    Assert.Null(reason, "explicit CPU choice is not a fallback");
+                }
+                Assert.Equal((0, 0), (preflights, creates));
+            }));
+
+        // 9cddd45: due timers ran in alarm-delivery order, and a timer whose alarm fired early ran early.
+        t.Test("dispatcher: DispatchAfter runs every action in deadline order, never before its deadline, whatever the alarm delivery", () =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WindowsDispatcher(new ManualDispatcherClock()).DispatchAfter(TimeSpan.MaxValue, () => { }));
+            Cases([[(0, 90), (0, 30), (0, 60), (0, 30), (3, 0), (2, 100), (0, 0), (4, 0)]], g => g.List(1, 24, g => (Op: g.Int(0, 4), Ms: g.Int(0, 80))).ToArray(), ops =>
+            {
+                var clock = new ManualDispatcherClock();
+                var dispatcher = new WindowsDispatcher(clock);
+                var deadlines = new List<long>();
+                var ran = new List<int>();
+                long now = 0;
+                void Run() { dispatcher.Drain(); foreach (int id in ran) Assert.True(deadlines[id] <= now, $"timer {id} (due {deadlines[id]} ms) ran early at {now} ms"); }
+                foreach (var (op, ms) in ops)
+                    switch (op)
+                    {
+                        case 0 or 1: int id = deadlines.Count; deadlines.Add(now + ms); dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(ms), () => ran.Add(id)); break;
+                        case 2: now += ms; clock.Advance(TimeSpan.FromMilliseconds(ms)); break;
+                        case 3: if (clock.ArmedCount > 0) clock.FireEarly(); clock.DeliverDueNewestFirst(); Run(); break;
+                        default: clock.DeliverDueNewestFirst(); Run(); break;
+                    }
+                now += 100; clock.Advance(TimeSpan.FromMilliseconds(100));
+                clock.DeliverDueNewestFirst();
+                Run();
+                Assert.SequenceEqual(Enumerable.Range(0, deadlines.Count).OrderBy(i => deadlines[i]), ran, "deadline order, ties in registration order");
+                dispatcher.Shutdown();
+            });
+        });
+
+        // 535ec81: evidence JSON escaped only quotes and backslashes; a control character made the file unparseable.
+        t.Test("evidence: every string round-trips through the JSON writer", () =>
+        {
+            Assert.Equal("null", Evidence.Q(null));
+            string controls = new(Enumerable.Range(0, 32).Select(i => (char)i).ToArray());
+            foreach (char c in controls) Assert.True(Evidence.Q(controls).Contains($"\\u{(int)c:x4}", StringComparison.OrdinalIgnoreCase), $"escape for U+{(int)c:X4}");
+            Cases([controls + "\"\\ literal \\u001a\r\n\t"], g => string.Concat(g.List(0, 8, g => g.Chance(0.4) ? ((char)g.Int(0, 31)).ToString() : g.Pick("\"", "\\", "\\u001a", g.String(0, 4)))), s =>
+            {
+                using var document = JsonDocument.Parse(Evidence.Q(s));
+                Assert.Equal(s, document.RootElement.GetString());
+            });
+        });
+    });
+}
+#pragma warning restore CA1416

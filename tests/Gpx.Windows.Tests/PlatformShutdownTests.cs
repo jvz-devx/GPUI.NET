@@ -7,7 +7,15 @@ namespace Gpx.Windows.Tests;
 #pragma warning disable CA1416
 static class PlatformShutdownTests
 {
-    public static void Register(TestRegistry suite) => suite.Group("portable/platform/shutdown", tests =>
+    public static void Register(TestRegistry suite)
+    {
+        // 222babe: shutdown removed only one pending WM_QUIT, so a second quit posted during dispatch or launch shut down the next platform.
+        suite.Test("regress/shutdown: any number of quits during dispatch or launch never reaches the next platform", () =>
+            Prop.ForAll(g => (DuringDispatch: g.Bool(), ExtraQuits: g.Int(1, 6)), x => QuitsLeaveSuccessorAlive(x.DuringDispatch, x.ExtraQuits), cases: 50));
+        suite.Group("portable/platform/shutdown", Portable);
+    }
+
+    static void Portable(TestRegistry tests)
     {
         tests.Test("normal loop exit destroys both HWNDs, balances S_OK and leaves no dispatcher wakes", () => NormalExit(0, 1));
         tests.Test("normal loop exit balances S_FALSE once even after repeated Quit", () => NormalExit(1, 1));
@@ -21,10 +29,8 @@ static class PlatformShutdownTests
         tests.Test("pump inside Run defers WM_QUIT cleanup to Run", PumpQuitDuringRun);
         tests.Test("sent-message callback leaves the outer receive a quit signal", NestedPumpDuringReceive);
         tests.Test("outer pump stops dispatching after a nested pump sees quit", NestedNonblockingPump);
-        tests.Test("two quits during dispatch do not shut down the next platform", () => DoubleQuitLeavesSuccessorAlive(duringDispatch: true));
-        tests.Test("two quits during launch do not shut down the next platform", () => DoubleQuitLeavesSuccessorAlive(duringDispatch: false));
         tests.Test("throwing timer disposal still clears work and releases both HWNDs and OLE", ThrowingTimerShutdown);
-    });
+    }
 
     static void NormalExit(int oleResult, int expectedUninitializes)
     {
@@ -195,7 +201,7 @@ static class PlatformShutdownTests
         AssertReleased(native, [11, 12], 1);
     }
 
-    static void DoubleQuitLeavesSuccessorAlive(bool duringDispatch)
+    static void QuitsLeaveSuccessorAlive(bool duringDispatch, int extraQuits)
     {
         var native = new FakeNative(1);
         var platform = new WindowsPlatform(native);
@@ -207,8 +213,8 @@ static class PlatformShutdownTests
             native.PendingQuit = true;
             Assert.Equal(0, platform.PumpMessages());
             Assert.Equal(2, native.Live.Count);
-            if (duringDispatch) native.ThreadQuits++;
-            else native.PendingQuit = true;
+            if (duringDispatch) native.ThreadQuits += extraQuits;
+            else { native.PendingQuit = true; native.ThreadQuits += extraQuits - 1; }
             native.NextPendingMessage = () => ordinaryMessages++;
             Assert.Equal(0, platform.PumpMessages());
         }
