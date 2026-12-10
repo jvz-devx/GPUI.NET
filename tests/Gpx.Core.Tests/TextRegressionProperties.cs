@@ -129,5 +129,20 @@ static class TextRegressionProperties
                     }
                 }
             }, cases: 60));
+
+        // R11-INV counterexample: the step back from a wrapped line's end took one UTF-16 unit (two for a surrogate pair), so a line
+        // ending in "e\u0301", a skin-tone emoji or a flag gave an index inside that cluster.
+        tests.Test("wrapped hit test: the closest index is a grapheme boundary, also at the end of a wrapped line", () =>
+        {
+            var ts = new TextSystem(new HeadlessTextSystem());
+            Prop.ForAll(g => (Text: Tokens(g, 1, 14, "a", " ", "-", "漢", "e\u0301", "\U0001F44D\U0001F3FD", "\U0001F1F3\U0001F1F1", "\u1100\u1161"),
+                Wrap: g.Float(4, 60), X: g.Float(-5, 80), Y: g.Float(-5, 200)), x =>
+            {
+                var line = ts.ShapeText(x.Text, 10, [new TextRun(x.Text.Length, new Font(Font.SystemUi), Rgba.Black)], x.Wrap)[0];
+                int i = line.ClosestIndexForPosition(new Point(x.X, x.Y), 20);
+                var boundaries = System.Globalization.StringInfo.ParseCombiningCharacters(x.Text).Append(x.Text.Length);
+                Assert.True(boundaries.Contains(i), $"index {i} splits a grapheme cluster");
+            });
+        });
     });
 }

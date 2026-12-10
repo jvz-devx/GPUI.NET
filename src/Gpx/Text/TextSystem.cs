@@ -1079,11 +1079,13 @@ public sealed class WrappedLine
         float endX = e >= Length ? Unwrapped.Width : Unwrapped.XForIndex(e);
         if (MathF.Abs(endX - x) < bestD)
         {
-            // End of a wrapped visual line maps to the position before the trailing boundary.
-            best = e;
-            if (line < LineCount - 1 && e > s) best = e - (char.IsLowSurrogate(Text[e - 1]) && e - 2 >= s ? 2 : 1);
+            // End of a wrapped visual line maps to the position before the trailing boundary: the last cluster start on the line.
+            best = line < LineCount - 1 && e > s ? e - 1 : e;
         }
-        return best;
+        // A caret index is a cluster boundary; s is one (wrap boundaries are), so walking clusters from it finds them.
+        int at = s;
+        for (int next; at < best && (next = at + StringInfo.GetNextTextElementLength(Text, at)) <= best;) at = next;
+        return at;
     }
 
     /// <summary>Paints all visual lines. alignWidth is the box width used for center/right alignment.</summary>
