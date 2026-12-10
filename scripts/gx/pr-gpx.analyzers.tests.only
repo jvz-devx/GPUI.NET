@@ -286,3 +286,28 @@ GPX8004/adversarial: with InternalsVisibleTo only a private type is reported, si
 GPX8004/a type handed to a library that references Gpx may be set there; one handed to a library without Gpx may not
 GPX8004/the message names the type and the read
 GPX8003/factories declared as IAction count as the action they build
+GPX1001/runs and throws/Read of the view inside its own Render
+GPX1001/runs and throws/nested Update of the same handle
+GPX1001/runs and throws/Read of the observer's own entity inside Observe
+GPX1001/runs and throws/a listener updating the entity it was registered on
+GPX1001/runs and throws/an outer lease still holds inside a nested Update of another entity
+GPX1001/runs and throws/the New builder reads the entity it is building
+GPX1001/runs and throws/TryUpdate through the context's weak handle inside Update
+GPX1001/runs and throws/a window handle read inside its own Update
+GPX1001/runs and throws/a local function called directly from Render
+GPX1001/reported/an alias of cx.Entity, a field handle and a this-property all count as the leased entity
+GPX1001/reported/casts, conditional access, explicit types and the Update<R> overload
+GPX1001/reported/subscriptions, ObserveSelf, DeferIn and window observers lease the context they are registered on
+GPX1001/reported/Window.ListenerFor leases its entity argument
+GPX1001/reported/an inline unleased callback keeps the outer lease: Read projections, UpdateGlobal and element state
+GPX1001/reported/the headless hosts: TestAppContext.Read and VisualTestContext.Update of a leased entity
+GPX1001/not reported/CanvasView and TextInput: an alias of cx.Entity used in deferred click handlers and a local function they call
+GPX1001/not reported/Spawn, Defer, OnRelease and ObserveRelease bodies do not run under the lease
+GPX1001/not reported/other entities of the same type, reassigned handles and reads outside any lease
+GPX1001/not reported/blind spots stay silent: helpers taking a context, LINQ lambdas and delegates stored first
+GPX1001/not reported/an IRenderOnce Render and a non-Gpx method with a Context parameter hold no lease
+GPX1001/code fix/Read in Render becomes this
+GPX1001/code fix/Read of the leased entity becomes the state parameter, also for an outer lease
+GPX1001/code fix/a nested Update statement is inlined with the outer state and context
+GPX1001/code fix/no fix: a discarded state, a Read projection, a returning block and a used result
+GPX1001/code fix/no fix when the outer state name is shadowed at the use

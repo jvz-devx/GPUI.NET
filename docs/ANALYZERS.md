@@ -35,6 +35,7 @@ the analyzer DLLs ship.
 | [GPX8002](#gpx8002) | Warning | Action class compared by reference |
 | [GPX8003](#gpx8003) | Warning | Two action types share an action name |
 | [GPX8004](#gpx8004) | Warning | Global read but never set |
+| [GPX1001](#gpx1001) | Error | Entity read or updated while it is already leased |
 
 ## Suppressing a diagnostic
 
@@ -791,6 +792,65 @@ a method or generic type of another library that references Gpx counts as set, s
 `TryGlobal`, `HasGlobal` and `RemoveGlobal` do not throw and are not reported. A `SetGlobal<T>` or `GlobalOrDefault<T>` call
 with a type parameter as `T` could set any global, so it turns the rule off for the assembly. The rule does not check the order
 of calls: a set in a method that never runs, or a `RemoveGlobal<G>` before the read, is not reported.
+<a id="gpx1001"></a>
+## GPX1001: entity read or updated while it is already leased
+
+**Severity:** Error. **Category:** `Gpx.Ownership`. **Code fix:** yes, for two shapes (below).
+
+Gpx leases an entity while code that owns its state runs:
+
+- its `Update` or `TryUpdate` callback;
+- its `New` builder, and the `UseState`, `ReplaceRoot` and `AddWindowView` builders;
+- its `Render` (and the `IEntityInputHandler` methods);
+- a listener, observer or subscription registered on its context (`cx.Listener`, `Observe`, `Subscribe`, `ObserveSelf`,
+  `DeferIn`, `OnNextFrame`, the `ObserveWindow*` callbacks), and `window.ListenerFor(entity, ...)`.
+
+While the lease is held, `Read`, `Update` and `TryUpdate` of the same entity throw `EntityAlreadyBorrowedException`, every time.
+That includes `WeakEntity` and `WindowHandle<V>` access to it. Leases stack: inside `a.Update(cx, (s, c) => b.Update(c, ...))`,
+both `a` and `b` are leased.
+
+```csharp
+public IIntoElement Render(Window window, Context<Counter> cx)
+    => Ui.Text(cx.Entity.Read(cx).Count.ToString());               // GPX1001: Render already leases Counter
+
+counter.Update(cx, (s, c) => { counter.Update(c, (s2, c2) => s2.Count++); });   // GPX1001
+cx.Observe(store, (self, _, c) => c.Entity.Read(c));                             // GPX1001
+```
+
+Fix: use the state and context the callback received. To change the entity after the current update, schedule it with
+`cx.Defer(app => counter.Update(app, ...))`.
+
+```csharp
+public IIntoElement Render(Window window, Context<Counter> cx) => Ui.Text(Count.ToString());
+counter.Update(cx, (s, c) => s.Count++);
+```
+
+The code fix handles two shapes. It replaces `e.Read(c)` of the leased entity with the callback's state parameter, or with `this`
+in the view's own `Render`. It also inlines a nested `Update` or `TryUpdate` statement, renaming its state and context to the outer
+ones. It offers nothing when the state is a discard, when a name would bind to something else at the use, for `Read<R>`
+projections, for a block that returns a value, or for a `TryUpdate` whose result is used.
+
+### How GPX1001 finds leases
+
+A `Context<T>` reaches a callback only while T is leased. So a lambda passed to a Gpx callback parameter with a `Context<T>`
+parameter runs under that lease, and so does a method that implements a Gpx member taking one (`IRender<T>.Render`). The rule
+walks outward from the read or update and collects leases through the callbacks Gpx runs inline (`Update`, `TryUpdate`, `Read`
+projections, `New`, `UpdateGlobal`, `AnyWindowHandle.Update`, `WithElementState`, the headless `TestAppContext.Update`). It stops at
+any other lambda, because that lambda may run later without the lease: element listeners such as `OnClick`, `Spawn`, `Defer`,
+`OnRelease`, `ObserveRelease`, LINQ and your own delegates.
+
+The same entity is the same local, parameter, field or `this` property; `c.Entity`, `c.WeakEntity` and `c.Entity.Downgrade()` of a
+leased context; a local initialized once from one of these and never assigned again; and `handle.RootView` for a window handle.
+A local function counts only when it is never used as a delegate, and only with the leases held at all of its call sites.
+
+### What GPX1001 does not see
+
+- Your own helper methods that take a `Context<T>`, such as `void Bump(Context<Counter> cx) => cx.Entity.Update(cx, ...)`.
+- Cycles through other entities (A updates B, whose observer updates A).
+- Handles stored in collections or in fields of other objects, and lambdas passed to non-Gpx methods (`items.Select(...)`).
+
+To suppress a deliberate case, such as a test that checks the runtime exception, use
+`#pragma warning disable GPX1001` with a comment that says why.
 
 ## Writing a rule
 

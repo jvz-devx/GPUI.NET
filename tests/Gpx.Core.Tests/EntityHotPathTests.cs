@@ -29,9 +29,11 @@ static class EntityHotPathTests
         {
             using var cx = TestAppContext.New();
             var e = cx.New(() => new Counter());
+#pragma warning disable GPX1001 // deliberate re-entrant updates: the test checks the runtime guard that GPX1001 reports earlier
             Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (c, ecx) => e.Update(ecx, (_, _) => { }))));
             Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (c, ecx) => e.Update(ecx, (_, _) => 1))));
             Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (c, ecx) => ecx.Entity.Update(ecx, (_, _) => { }))));
+#pragma warning restore GPX1001
             cx.Update(app => e.Update(app, (c, _) => c.Count = 7));
             Assert.Equal(7, cx.Read(e).Count);
             Assert.Equal(0, cx.App.Diagnostics.PendingEffects);

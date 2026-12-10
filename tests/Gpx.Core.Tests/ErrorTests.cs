@@ -23,10 +23,12 @@ static class ErrorTests
             Entity<Model> e = null!;
             cx.Update(app => e = app.New(() => new Model()));
 
+#pragma warning disable GPX1001 // deliberate re-entrant update and read: the test checks the runtime guard's message
             var reentrant = Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (m, c) => e.Update(app, (m2, c2) => m2.N++))));
             HasFix(reentrant, "re-entrant update");
             Assert.True(reentrant.Message.Contains("re-entrant"), reentrant.Message);
             var readDuring = Assert.Throws<EntityAlreadyBorrowedException>(() => cx.Update(app => e.Update(app, (m, c) => { _ = e.Read(app); })));
+#pragma warning restore GPX1001
             HasFix(readDuring, "read during update");
 
             cx.Update(app => e.Release(app));

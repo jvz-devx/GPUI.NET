@@ -25,3 +25,4 @@ GPX8001 | Gpx.Actions | Error | ActionListenerAnalyzer
 GPX8002 | Gpx.Actions | Warning | ActionEqualityAnalyzer
 GPX8003 | Gpx.Actions | Warning | ActionNameAnalyzer
 GPX8004 | Gpx.Globals | Warning | GlobalNeverSetAnalyzer
+GPX1001 | Gpx.Ownership | Error | EntityBorrowAnalyzer

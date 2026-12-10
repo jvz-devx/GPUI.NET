@@ -113,6 +113,10 @@ internal static class GpxRules
         "Gpx.Globals", DiagnosticSeverity.Warning, isEnabledByDefault: true,
         "App.Global<G> and UpdateGlobal<G> throw when no global of type G is set. The type is internal to this assembly, so only this assembly can set it.",
         HelpBase + "gpx8004", WellKnownDiagnosticTags.CompilationEnd);
+    public static readonly DiagnosticDescriptor EntityBorrowed = Rule("GPX1001", "Gpx.Ownership", DiagnosticSeverity.Error,
+        "Entity read or updated while it is already leased",
+        "'{0}' is {1} while {2} already leases it, so this throws EntityAlreadyBorrowedException every time it runs. Fix: use the state and Context<T> that {2} passed in, or schedule the change after the update with cx.Defer(...).",
+        "Gpx leases an entity while its Update callback, its New builder, its Render, or a listener, observer or subscription registered on its context runs. Reading or updating the same entity again inside that lease throws EntityAlreadyBorrowedException. Use the state and context the callback received.");
 
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
