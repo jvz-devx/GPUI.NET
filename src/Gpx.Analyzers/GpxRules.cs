@@ -36,6 +36,11 @@ internal static class GpxRules
         "The SurfaceSource from SurfaceSource.Create(App) {0}, so its renderer resources stay allocated until the app quits. Fix: inside an entity, create it with SurfaceSource.Create(cx) on the entity's Context<T>, which disposes it when the entity is released; otherwise call Dispose() when you are done with it.",
         "SurfaceSource.Create(App) leaves disposal to the caller. SurfaceSource.Create(Context<T>) disposes the source when the entity is released.");
 
+    public static readonly DiagnosticDescriptor OwnerlessRegistration = Rule("GPX5001", "Gpx.Lifetime", DiagnosticSeverity.Warning,
+        "App-wide registration from an entity outlives the entity",
+        "'{0}' registers an app-wide callback that uses this entity, and {1}. Releasing the entity does not cancel it, so the callback keeps running against a released entity. Fix: keep the Subscription and dispose it in cx.OnRelease(...); for actions, use the element-level .OnAction(cx.Listener<A>(...)).",
+        "ObserveGlobal, ObserveTheme, ObserveNew, App.ObserveAppearance, ObserveKeyboardLayout, OnThermalStateChange and OnPowerModeChange have no owner, and App.OnAction and AddGlobalActionListener are permanent. Registered from an entity, they keep calling into it after it is released.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

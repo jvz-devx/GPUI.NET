@@ -10,3 +10,4 @@ GPX2002 | Gpx.Notify | Warning | NotifyInRenderAnalyzer
 GPX2003 | Gpx.Notify | Error | SelfTriggeringObserverAnalyzer
 GPX5003 | Gpx.Lifetime | Error | WindowUsedAfterCloseAnalyzer
 GPX5002 | Gpx.Lifetime | Warning | UndisposedSurfaceSourceAnalyzer
+GPX5001 | Gpx.Lifetime | Warning | OwnerlessRegistrationAnalyzer

@@ -126,3 +126,9 @@ GPX5003/a use on every path after the Close is an error, on some paths a warning
 GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and calls before Close are not reported
 GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
 GPX5003/no fix is offered
+GPX5001/dropped subscriptions and permanent action listeners that use the entity are reported
+GPX5001/kept subscriptions, callbacks that do not touch the entity and app-level code are not reported
+GPX5001/adversarial renames: the report survives renamed contexts, types and callbacks
+GPX5001/the fix keeps the subscription and disposes it on release, under a name free in the member
+GPX5001/Fix All in one document gives every subscription its own name
+GPX5001/no fix for action listeners, detached subscriptions or a missing context

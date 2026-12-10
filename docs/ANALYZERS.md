@@ -18,6 +18,7 @@ the analyzer DLLs ship.
 | [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
+| [GPX5001](#gpx5001) | Warning | App-wide registration from an entity outlives the entity |
 | [GPX5002](#gpx5002) | Warning | `SurfaceSource.Create(App)` is never disposed |
 | [GPX5003](#gpx5003) | Error or Warning | Window used after `Close` |
 
@@ -107,7 +108,13 @@ The rule follows an async function only to the argument it is passed as. It does
 
 A notification marks every window that rendered the entity dirty. When `Render` notifies its own view, the notification is
 delivered after the frame, the window schedules another frame, and that frame notifies again. The view renders on every vsync
-for as long as the window is open, and observers of the view run on every frame too. Nothing throws.
+for as long as the window is open, and observers of the view run on every frame too. Nothing throws, and nothing hangs: each
+notify costs one extra frame.
+
+This differs from GPUI. GPUI ignores a notify of a view while its window is drawing: it marks the view for its view cache, but it
+neither schedules another frame nor runs the view's observers. Gpx delivers the notify after the frame like any other, so the
+window draws again. Gpx does not document this as a deliberate difference. The rule warns under both behaviors: in GPUI the call
+does nothing, and in Gpx it costs a frame.
 
 The rule reports `cx.Notify()`, `cx.Entity.Notify(cx)` and `cx.Notify(cx.EntityId)` (or `cx.Notify(cx.Entity.Id)`) on Render's own
 `Context<T>` parameter, when the call is a statement that runs every time Render runs: not inside `if`, `switch`, `?:`, `??`, `?.`,
@@ -187,6 +194,60 @@ nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it
 
 Blind spots: two observers that notify each other (A notifies B, B notifies A); a re-trigger through a helper method, a local
 copy of the context or entity, or a nested callback; a condition that is always true.
+
+<a id="gpx5001"></a>
+## GPX5001: app-wide registration from an entity outlives the entity
+
+**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, for a dropped `Subscription` with a `Context<T>` in reach.
+
+Most registrations end when the entity that made them is released: `cx.Observe`, `cx.Subscribe`, element listeners. Some are
+app-wide and have no owner:
+
+- `ObserveGlobal`, `ObserveTheme`, `ObserveNew`, `App.ObserveAppearance`, `ObserveKeyboardLayout`, `OnThermalStateChange` and
+  `OnPowerModeChange` return a `Subscription` that only `Dispose()` ends. Releasing the entity does not end it.
+- `App.OnAction` and `AddGlobalActionListener` are permanent. Nothing removes them.
+
+Registered from an entity with a callback that uses the entity, they keep calling into it after it is released. Code such as
+`cx.Notify()` on a released entity throws, and the entity's fields are never collected.
+
+The rule reports such a call when all three of these hold:
+
+- it is made from an entity: on a `Context<T>`, or in an instance member of a type that implements `IRender<T>` or takes its own
+  `Context<T>`;
+- its callback uses `this` (a field, a method, an instance method group) or a `Context<T>` captured from outside the callback;
+- for the `Subscription` ones, the result is dropped: a statement of its own, `_ = ...`, or `.Detach()`.
+
+```csharp
+public Panel(Context<Panel> cx)
+{
+    cx.ObserveGlobal<Settings>(app => Reload());   // GPX5001: runs after Panel is released
+    cx.OnAction<Save>((save, app) => Save());       // GPX5001: a permanent global listener
+}
+```
+
+Fix: keep the subscription and dispose it when the entity is released. For actions, use an element-level listener, which lives
+only as long as the element is rendered:
+
+```csharp
+public Panel(Context<Panel> cx)
+{
+    var subscription = cx.ObserveGlobal<Settings>(app => Reload());
+    cx.OnRelease((_, _) => subscription.Dispose());
+}
+
+// in Render:
+Ui.Div().OnAction(cx.Listener<Save>((self, save, window, c) => self.Save()));
+```
+
+The code fix makes the first change. It registers `OnRelease` on the receiver, if that is a `Context<T>`, or else on the member's
+own `Context<T>` parameter, and picks a local name that the member does not use yet. It offers nothing for `OnAction`,
+`AddGlobalActionListener` or a `.Detach()` chain.
+
+Not reported: a `Subscription` stored in a field, a local or a collection (the owner can dispose it), callbacks that use only
+their own parameters, and registrations in static or app-level code such as `Program.cs`.
+
+Blind spots: a stored `Subscription` that is never disposed; registrations made through helper methods; callbacks that reach the
+entity through a captured local other than a `Context<T>`, such as `var view = this;`.
 
 <a id="gpx5002"></a>
 ## GPX5002: `SurfaceSource.Create(App)` is never disposed
