@@ -114,13 +114,15 @@ public sealed class SurfaceSource : IDisposable
 
     /// <summary>
     /// Starts a frame at the current <see cref="Size"/> (any thread). Returns null when disposed, not laid out yet (size 0),
-    /// or when <see cref="MaxFramesInFlight"/> frames are already in flight (back-pressure: try again after a frame was shown).
+    /// painted so large that its pixels do not fit in one array, or when <see cref="MaxFramesInFlight"/> frames are already in
+    /// flight (back-pressure: try again after a frame was shown).
     /// </summary>
     public SurfaceFrame? TryBeginFrame()
     {
         lock (_gate)
         {
             if (_disposed || _size.Width <= 0 || _size.Height <= 0 || _inFlight >= MaxFramesInFlight) return null;
+            if ((long)_size.Width * _size.Height * 4 > Array.MaxLength) return null;
             int bytes = _size.Width * _size.Height * 4;
             byte[]? buf = null;
             while (_pool.Count > 0) { var b = _pool.Pop(); if (b.Length >= bytes) { buf = b; break; } }

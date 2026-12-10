@@ -670,7 +670,9 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
     /// <summary>Creates a CPU-backed native target for id, invalidating an earlier one (INativeSurfaceHost).</summary>
     internal INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
     {
-        if (!SupportsNativeSurfaces || IsDisposed || size.Width <= 0 || size.Height <= 0) return null;
+        // Like a GPU texture over the device limit, a size whose pixels do not fit in one array gets no target.
+        if (!SupportsNativeSurfaces || IsDisposed || size.Width <= 0 || size.Height <= 0 || (long)size.Width * size.Height * 4 > Array.MaxLength)
+            return null;
         lock (_surfaceGate)
         {
             if (_targets.Remove(id, out var old)) old.Invalidate();

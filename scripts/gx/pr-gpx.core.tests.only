@@ -761,3 +761,5 @@ guards/paint-phase: Window.PaintEmoji throws outside Paint and runs during Paint
 guards/paint-phase: Window.PaintLayer throws outside Paint and runs during Paint
 guards/paint-phase: ShapedLine.Paint throws outside Paint and runs during Paint
 regress/lifetime: after quit, menu actions, reopen, posted continuations and focus listeners run no app code
+regress/surface-size/a headless GPU target has a pixel array of its full size, or there is none and the reason says so
+regress/surface-size/TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array
