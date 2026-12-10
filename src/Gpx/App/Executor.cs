@@ -46,6 +46,8 @@ internal sealed class MainThreadSynchronizationContext(IPlatformDispatcher dispa
 
         if (Stopping()) return;
         if (dispatcher.IsMainThread) { RunInside(() => d(state)); return; }
+        // Seeded background work runs on the only thread that could run the main-thread queue: blocking would deadlock.
+        if (dispatcher is IDeterministicScheduler scheduler && scheduler.RunAsMainThread(() => RunInside(() => d(state)))) return;
 
         var send = new PendingSend(() => { if (!Stopping()) RunInside(() => d(state)); });
         using var appRegistration = appShutdown.UnsafeRegister(static value => ((PendingSend)value!).Cancel(), send);
@@ -451,4 +453,7 @@ internal interface IDeterministicScheduler
     bool InBackground { get; }
     /// <summary>Queues a background work item; the scheduler interleaves it with main-thread work.</summary>
     void DispatchBackground(Action work);
+    /// <summary>On the scheduler's thread inside a background item: runs work as main-thread work and returns true.
+    /// Elsewhere: returns false without running it.</summary>
+    bool RunAsMainThread(Action work);
 }

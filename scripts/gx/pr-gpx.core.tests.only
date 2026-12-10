@@ -775,3 +775,4 @@ hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the ma
 hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost
 differential/cached views: random model, pane, root, hover, hide, show and paint-only changes draw what uncached views refreshed every time draw
 differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
+regress/threads: Send from seeded background work runs on the main thread and never deadlocks

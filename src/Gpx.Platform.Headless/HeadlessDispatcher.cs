@@ -33,6 +33,13 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     bool IDeterministicScheduler.RunsBackgroundDeterministically => RunsBackgroundDeterministically;
     bool IDeterministicScheduler.InBackground => InBackground;
     void IDeterministicScheduler.DispatchBackground(Action work) => DispatchBackground(work);
+    bool IDeterministicScheduler.RunAsMainThread(Action work)
+    {
+        if (!_inBackground || Environment.CurrentManagedThreadId != _mainThreadId) return false;
+        _inBackground = false;
+        try { work(); } finally { _inBackground = true; }
+        return true;
+    }
     /// <summary>Background items queued (seeded mode).</summary>
     internal int BackgroundQueuedCount { get { lock (_backgroundLock) return _background.Count; } }
     /// <summary>Queues background work for the seeded scheduler (IDeterministicScheduler).</summary>
