@@ -6,8 +6,10 @@ namespace Gpx.Core.Tests;
 // (analyzer catalog GPX8003: Editor.Copy and Terminal.Copy share the default name "Tests::Copy").
 static class ActionRegistryGuardTests
 {
+#pragma warning disable GPX8003 // the deliberate collision the guard tests rely on
     static class Editor { public sealed record Copy : IAction; }
     static class Terminal { public sealed record Copy : IAction; }
+#pragma warning restore GPX8003
     sealed record Save : IAction;
 
     public static void Register(TestRegistry tests)

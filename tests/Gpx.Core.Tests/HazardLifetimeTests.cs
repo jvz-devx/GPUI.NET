@@ -198,7 +198,9 @@ static class HazardLifetimeTests
             }, cases: 40));
     }
 
+#pragma warning disable GPX8003 // test-local action, never registered by name
     sealed record Ping : IAction;
+#pragma warning restore GPX8003
 
     sealed class PromptView(FocusHandle focus) : IRender<PromptView>, IEventEmitter<PromptResponse>
     {

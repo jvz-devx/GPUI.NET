@@ -7,7 +7,9 @@ namespace Gpx.Core.Tests;
 // an Update, a Spawn body, a next-frame callback) they land in a buffer the next frame clears, so they were dropped silently.
 static class InputFrameGuardTests
 {
+#pragma warning disable GPX8003 // test-local action, never registered by name
     sealed record Ping : IAction;
+#pragma warning restore GPX8003
 
     static readonly (string Name, Action<Window, App, FocusHandle, Hitbox> Register)[] Registrations =
     [

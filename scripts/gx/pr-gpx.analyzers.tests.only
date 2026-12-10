@@ -261,3 +261,17 @@ GPX8001/adversarial: the generic element extension with both type arguments is r
 GPX8001/adversarial: an inferred type argument from an explicitly typed lambda is reported in every shape
 GPX8001/adversarial: typeof an interface passed to AddGlobalActionListener is reported in every shape
 GPX8001/adversarial: a using alias for the interface is reported in every shape
+GPX8002/run time: a menu's new instance of a class action finds no shortcut; a record does; IEquatable alone does not help
+GPX8002/a stateless sealed action class becomes a record
+GPX8002/no fix when the record would change meaning: state, a base class, not sealed, partial, operators, a primary constructor
+GPX8002/records, structs, abstract bases, Equals overrides (here or inherited) and non-actions are not reported
+GPX8002/adversarial: nested, generic, partial-with-attribute and interface-inherited actions are reported
+GPX8003/run time: two types with the default name 'Tests::Copy' cannot both register
+GPX8003/the catalog case: nested types with the same name in one namespace
+GPX8003/the message names both types, the shared name and a unique name to use
+GPX8003/types in different namespaces and files whose last segment matches
+GPX8003/a constant Name, an explicit one, or one inherited from a base, that matches another type's name
+GPX8003/a constant name registered for another type
+GPX8003/a type that takes the default name of a Gpx action
+GPX8003/no report: unique names, one type registered twice, computed names, generic arity, abstract types and interfaces
+GPX8003/adversarial: structs, classes, a partial type and a type nested in a generic class collide like records

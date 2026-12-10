@@ -95,6 +95,18 @@ internal static class GpxRules
         "'{0}' is {1}, but Gpx matches action listeners by the exact runtime type of the dispatched action, so this listener never runs. Fix: register one listener per concrete action type.",
         "Action dispatch looks listeners up by action.GetType(). A listener registered for an interface or abstract base type matches no action.");
 
+    public static readonly DiagnosticDescriptor ActionReferenceEquality = Rule("GPX8002", "Gpx.Actions", DiagnosticSeverity.Warning,
+        "Action class compared by reference",
+        "Action class '{0}' uses reference equality, so keymap lookups with a new instance (KeyEquivalentFor, BindingsForAction) never find its bindings and menus show no shortcut. Fix: declare it as a record, or override Equals and GetHashCode.",
+        "Keymap.BindingsForAction compares actions with Equals. A plain class compares by reference, so a menu item's new action instance matches no binding.");
+
+    public static readonly DiagnosticDescriptor DuplicateActionName = new("GPX8003",
+        "Two action types share an action name",
+        "Action name '{0}' is used by both '{1}' and '{2}'. Registering both in one ActionRegistry throws ArgumentException, and keymap entries that name '{0}' can only build one of them. Fix: give one of them its own name, e.g. implement IAction.Name as \"{3}\".",
+        "Gpx.Actions", DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        "Action names key the ActionRegistry, which throws when a second type registers a name. The default name is the last namespace segment and the type name, so types with the same name in namespaces that end alike, or nested in different classes, collide.",
+        HelpBase + "gpx8003", WellKnownDiagnosticTags.CompilationEnd);
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

@@ -32,6 +32,8 @@ the analyzer DLLs ship.
 | [GPX4003](#gpx4003) | Warning | Captured entity, window or handle used after an await |
 | [GPX4004](#gpx4004) | Info | `Task.Delay` or `Task.Run` awaited in a `Spawn` body |
 | [GPX8001](#gpx8001) | Error | Action listener for an abstract or interface action type |
+| [GPX8002](#gpx8002) | Warning | Action class compared by reference |
+| [GPX8003](#gpx8003) | Warning | Two action types share an action name |
 
 ## Suppressing a diagnostic
 
@@ -688,6 +690,71 @@ The rule checks the action type argument of `OnAction` and `CaptureAction` on el
 `typeof(...)` argument to `OnActionListener` and `AddGlobalActionListener`. It skips type parameters (`OnAction<A>` inside your own
 generic helper) and `Type` values that are not `typeof`. There is no code fix, because the concrete types to listen for are your
 choice.
+
+<a id="gpx8002"></a>
+## GPX8002: action class compared by reference
+
+**Severity:** Warning. **Category:** `Gpx.Actions`. **Code fix:** yes, for a sealed class with no state.
+
+Keymap lookups compare actions with `Equals`. `App.KeyEquivalentFor` and `Keymap.BindingsForAction` take a new action instance
+(a menu item's, for example) and look for a binding whose action equals it. A plain class compares by reference, so a new
+instance never equals the bound one: the lookup finds nothing and the menu shows no shortcut. Gpx reports nothing at run time.
+
+```csharp
+public sealed class Save : IAction { }                       // GPX8002
+
+app.BindKeys(new KeyBinding("ctrl-s", new Save()));
+app.KeyEquivalentFor(new Save());                            // null
+```
+
+Fix: declare the action as a record, which compares by value:
+
+```csharp
+public sealed record Save : IAction;
+```
+
+The code fix turns a sealed class into a record when that keeps its meaning: the class derives from `object`, has one
+declaration, and has no primary constructor, instance fields, auto-properties, field-like events, operators or members a record
+generates itself.
+Otherwise, override `Equals(object)` and `GetHashCode`. Implementing `IEquatable<T>` alone does not help, because the lookup
+calls `Equals(object)` through `IAction`. The rule skips records, structs, abstract classes and classes that override
+`Equals(object)` or inherit an override. It does not check that an override is correct.
+
+<a id="gpx8003"></a>
+## GPX8003: two action types share an action name
+
+**Severity:** Warning. **Category:** `Gpx.Actions`. **Code fix:** no.
+
+Action names key the `ActionRegistry`, which keymap files and menus use to build actions. The default `IAction.Name` is the
+last segment of the namespace and the type name, so `App.Ui.Editor.Copy` and `App.Ui.Terminal.Copy` are both `Ui::Copy`.
+Registering both in one registry throws `ArgumentException`, and an `Unbind` entry for that name removes the bindings of both.
+The rule finds the clash at compile time.
+
+```csharp
+namespace App.Ui;
+
+public static class Editor { public sealed record Copy : IAction; }     // GPX8003
+public static class Terminal { public sealed record Copy : IAction; }   // GPX8003
+
+registry.Register(new Editor.Copy());
+registry.Register(new Terminal.Copy());                                  // throws ArgumentException
+```
+
+Fix: give one of the types its own name:
+
+```csharp
+public static class Terminal
+{
+    public sealed record Copy : IAction { public string Name => "terminal::Copy"; }
+}
+```
+
+The rule compares the names of concrete action types in the assembly: the default name, or the constant a `Name` implementation
+returns (here, in an explicit `IAction.Name`, or in a base class). It also compares constant names passed to
+`ActionRegistry.Register<A>(name, ...)`, and the default names of public Gpx, Gpx.Components and Gpx.Kit actions. It reports each
+type declaration and each registration that shares a name with a different type. A `Name` computed at run time, a name built
+from a non-constant string, and action types in other assemblies are not checked. A generic action type has one default name
+for all its type arguments (``Ui::Close`1``), so registering two constructed types of it also throws. The rule does not report that.
 
 ## Writing a rule
 
