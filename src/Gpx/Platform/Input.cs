@@ -170,14 +170,10 @@ public sealed record ExternalPaths(IReadOnlyList<string> Paths)
 /// <summary>Step of an OS file drag over a window (GPUI: FileDropEvent variants).</summary>
 public enum FileDropPhase
 {
-    /// <summary>Files entered the window (Paths set).</summary>
-    Entered,
-    /// <summary>The drag moved over the window.</summary>
-    Pending,
-    /// <summary>The files were dropped.</summary>
-    Submit,
-    /// <summary>The drag left the window without a drop.</summary>
-    Exited,
+    /** <summary>Files entered the window (Paths set).</summary> */ Entered,
+    /** <summary>The drag moved over the window.</summary> */ Pending,
+    /** <summary>The files were dropped.</summary> */ Submit,
+    /** <summary>The drag left the window without a drop.</summary> */ Exited,
 }
 /// <summary>
 /// An OS file drag over the window (GPUI: FileDropEvent). Core turns it into an in-app drag of <see cref="ExternalPaths"/>: Entered/Pending

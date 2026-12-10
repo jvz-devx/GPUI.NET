@@ -5,23 +5,17 @@ namespace Gpx;
 /// <summary>How serious a prompt is (GPUI: PromptLevel). Native dialogs pick their icon and style from it.</summary>
 public enum PromptLevel
 {
-    /// <summary>Tells the user about something.</summary>
-    Info,
-    /// <summary>Warns about a possible problem.</summary>
-    Warning,
-    /// <summary>A critical problem happened.</summary>
-    Critical,
+    /** <summary>Tells the user about something.</summary> */ Info,
+    /** <summary>Warns about a possible problem.</summary> */ Warning,
+    /** <summary>A critical problem happened.</summary> */ Critical,
 }
 
 /// <summary>What a prompt button does (GPUI: the PromptButton variants).</summary>
 public enum PromptButtonKind
 {
-    /// <summary>Confirms (the default button; Enter picks it in the in-window prompt).</summary>
-    Ok,
-    /// <summary>Cancels (Escape picks it).</summary>
-    Cancel,
-    /// <summary>Any other answer.</summary>
-    Other,
+    /** <summary>Confirms (the default button; Enter picks it in the in-window prompt).</summary> */ Ok,
+    /** <summary>Cancels (Escape picks it).</summary> */ Cancel,
+    /** <summary>Any other answer.</summary> */ Other,
 }
 
 /// <summary>A prompt button: a label and what kind of answer it is (GPUI: PromptButton). A string converts to an Other button.</summary>

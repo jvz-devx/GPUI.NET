@@ -304,16 +304,11 @@ public readonly record struct SpringConfig(float Stiffness, float Damping, float
 /// <summary>What a spring does this frame (GPUI: SpringPlayback).</summary>
 public enum SpringPlayback
 {
-    /// <summary>Move toward the target.</summary>
-    Running,
-    /// <summary>Hold position and velocity.</summary>
-    Paused,
-    /// <summary>Hold position, drop velocity.</summary>
-    Stopped,
-    /// <summary>Jump to the target.</summary>
-    Completed,
-    /// <summary>Jump back to the initial value.</summary>
-    Cancelled,
+    /** <summary>Move toward the target.</summary> */ Running,
+    /** <summary>Hold position and velocity.</summary> */ Paused,
+    /** <summary>Hold position, drop velocity.</summary> */ Stopped,
+    /** <summary>Jump to the target.</summary> */ Completed,
+    /** <summary>Jump back to the initial value.</summary> */ Cancelled,
 }
 
 /// <summary>

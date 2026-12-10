@@ -23,11 +23,8 @@ internal interface IPlatformBackend : IPlatform
     void Run(Action onFinishLaunching);
     /// <summary>Requests the run loop to stop; Run returns afterwards.</summary>
     void Quit();
-    /// <summary>Brings the app to the front.</summary>
     void Activate(bool ignoringOtherApps);
-    /// <summary>Hides the app.</summary>
     void Hide();
-    /// <summary>Opens a native window.</summary>
     IPlatformWindow OpenWindow(WindowOptions options);
     /// <summary>Called when the app is about to quit (any reason).</summary>
     void OnQuit(Action callback);
@@ -95,7 +92,6 @@ internal interface IPlatformBackend : IPlatform
     /// <summary>Called on the main thread, after the notification returned, whenever the platform reports a power-mode change (GPUI:
     /// on_power_mode_change). Default: never.</summary>
     void OnPowerModeChange(Action callback) { }
-    /// <summary>Sets the mouse cursor shape.</summary>
     void SetCursorStyle(CursorStyle style);
     /// <summary>Whether recording input requires explicit consent. Only synthetic-input platforms should opt out.</summary>
     bool RequiresRecordingConsent => true;
@@ -151,7 +147,6 @@ internal interface IPlatformBackend : IPlatform
 /// <summary>Main-thread scheduling (GPUI: PlatformDispatcher). All UI state is single-threaded on the main thread.</summary>
 internal interface IPlatformDispatcher
 {
-    /// <summary>True on the main (UI) thread.</summary>
     bool IsMainThread { get; }
     /// <summary>Thread-safe. Queues action to run on the main thread (next run-loop turn).
     /// A closed dispatcher silently drops submissions. Headless remains open for manual pumping after Quit.</summary>
@@ -188,47 +183,29 @@ public enum WindowKind { /** <summary>A regular titled window.</summary> */ Norm
 /// <summary>The point of the anchor rectangle a native popup is anchored to (GPUI: popup::PopupAnchor).</summary>
 public enum PopupAnchor
 {
-    /// <summary>Center of the rectangle.</summary>
-    Center,
-    /// <summary>Center of the top edge.</summary>
-    Top,
-    /// <summary>Center of the bottom edge.</summary>
-    Bottom,
-    /// <summary>Center of the left edge.</summary>
-    Left,
-    /// <summary>Center of the right edge.</summary>
-    Right,
-    /// <summary>Top-left corner.</summary>
-    TopLeft,
-    /// <summary>Bottom-left corner.</summary>
-    BottomLeft,
-    /// <summary>Top-right corner.</summary>
-    TopRight,
-    /// <summary>Bottom-right corner.</summary>
-    BottomRight,
+    /** <summary>Center of the rectangle.</summary> */ Center,
+    /** <summary>Center of the top edge.</summary> */ Top,
+    /** <summary>Center of the bottom edge.</summary> */ Bottom,
+    /** <summary>Center of the left edge.</summary> */ Left,
+    /** <summary>Center of the right edge.</summary> */ Right,
+    /** <summary>Top-left corner.</summary> */ TopLeft,
+    /** <summary>Bottom-left corner.</summary> */ BottomLeft,
+    /** <summary>Top-right corner.</summary> */ TopRight,
+    /** <summary>Bottom-right corner.</summary> */ BottomRight,
 }
 
 /// <summary>The direction a native popup extends away from its anchor point (GPUI: popup::PopupGravity).</summary>
 public enum PopupGravity
 {
-    /// <summary>Centered over the anchor point.</summary>
-    Center,
-    /// <summary>Upwards.</summary>
-    Top,
-    /// <summary>Downwards.</summary>
-    Bottom,
-    /// <summary>To the left.</summary>
-    Left,
-    /// <summary>To the right.</summary>
-    Right,
-    /// <summary>Up and to the left.</summary>
-    TopLeft,
-    /// <summary>Down and to the left.</summary>
-    BottomLeft,
-    /// <summary>Up and to the right.</summary>
-    TopRight,
-    /// <summary>Down and to the right.</summary>
-    BottomRight,
+    /** <summary>Centered over the anchor point.</summary> */ Center,
+    /** <summary>Upwards.</summary> */ Top,
+    /** <summary>Downwards.</summary> */ Bottom,
+    /** <summary>To the left.</summary> */ Left,
+    /** <summary>To the right.</summary> */ Right,
+    /** <summary>Up and to the left.</summary> */ TopLeft,
+    /** <summary>Down and to the left.</summary> */ BottomLeft,
+    /** <summary>Up and to the right.</summary> */ TopRight,
+    /** <summary>Down and to the right.</summary> */ BottomRight,
 }
 
 /// <summary>How the platform may adjust a native popup that would end up off-screen (GPUI: popup::PopupConstraintAdjustment). None:
@@ -236,20 +213,13 @@ public enum PopupGravity
 [Flags]
 public enum PopupConstraintAdjustment
 {
-    /// <summary>No adjustment.</summary>
-    None = 0,
-    /// <summary>May slide horizontally.</summary>
-    SlideX = 1,
-    /// <summary>May slide vertically.</summary>
-    SlideY = 2,
-    /// <summary>May flip anchor and gravity horizontally.</summary>
-    FlipX = 4,
-    /// <summary>May flip anchor and gravity vertically.</summary>
-    FlipY = 8,
-    /// <summary>May shrink horizontally.</summary>
-    ResizeX = 16,
-    /// <summary>May shrink vertically.</summary>
-    ResizeY = 32,
+    /** <summary>No adjustment.</summary> */ None = 0,
+    /** <summary>May slide horizontally.</summary> */ SlideX = 1,
+    /** <summary>May slide vertically.</summary> */ SlideY = 2,
+    /** <summary>May flip anchor and gravity horizontally.</summary> */ FlipX = 4,
+    /** <summary>May flip anchor and gravity vertically.</summary> */ FlipY = 8,
+    /** <summary>May shrink horizontally.</summary> */ ResizeX = 16,
+    /** <summary>May shrink vertically.</summary> */ ResizeY = 32,
 }
 
 /// <summary>Placement of a <see cref="WindowKind.AnchoredPopup"/> window (GPUI: popup::PopupOptions). Logical pixels.</summary>
@@ -277,16 +247,11 @@ public sealed class PopupNotSupportedException : NotSupportedException
 /// on_merge_all_windows, on_select_next_tab, on_select_previous_tab, on_toggle_tab_bar).</summary>
 public enum SystemWindowTabAction
 {
-    /// <summary>Window &gt; Move Tab to New Window.</summary>
-    MoveTabToNewWindow,
-    /// <summary>Window &gt; Merge All Windows.</summary>
-    MergeAllWindows,
-    /// <summary>Window &gt; Show Next Tab (Ctrl-Tab).</summary>
-    SelectNextTab,
-    /// <summary>Window &gt; Show Previous Tab (Ctrl-Shift-Tab).</summary>
-    SelectPreviousTab,
-    /// <summary>View &gt; Show/Hide Tab Bar.</summary>
-    ToggleTabBar,
+    /** <summary>Window &gt; Move Tab to New Window.</summary> */ MoveTabToNewWindow,
+    /** <summary>Window &gt; Merge All Windows.</summary> */ MergeAllWindows,
+    /** <summary>Window &gt; Show Next Tab (Ctrl-Tab).</summary> */ SelectNextTab,
+    /** <summary>Window &gt; Show Previous Tab (Ctrl-Shift-Tab).</summary> */ SelectPreviousTab,
+    /** <summary>View &gt; Show/Hide Tab Bar.</summary> */ ToggleTabBar,
 }
 
 /// <summary>How the window background shows through transparent pixels (GPUI: WindowBackgroundAppearance).</summary>
@@ -371,10 +336,8 @@ public sealed record WindowOptions
 /// sleeping display (macOS: NSWindow occlusion state).</summary>
 public enum WindowVisibility
 {
-    /// <summary>At least part of the window is presented.</summary>
-    Visible,
-    /// <summary>No part of the window is presented.</summary>
-    Hidden,
+    /** <summary>At least part of the window is presented.</summary> */ Visible,
+    /** <summary>No part of the window is presented.</summary> */ Hidden,
 }
 
 /// <summary>Window controls the platform supports (GPUI: WindowControls; default: all). Apps drawing client-side decorations show
@@ -407,21 +370,16 @@ public readonly record struct Decorations(WindowDecorations Kind, Tiling Tiling 
 /// <summary>State a window opens in (GPUI: the WindowBounds variants).</summary>
 public enum WindowStartState
 {
-    /// <summary>A normal window with WindowOptions.Bounds.</summary>
-    Windowed,
-    /// <summary>Maximized (zoomed); WindowOptions.Bounds is the restore size.</summary>
-    Maximized,
-    /// <summary>Fullscreen; WindowOptions.Bounds is the restore size.</summary>
-    Fullscreen,
+    /** <summary>A normal window with WindowOptions.Bounds.</summary> */ Windowed,
+    /** <summary>Maximized (zoomed); WindowOptions.Bounds is the restore size.</summary> */ Maximized,
+    /** <summary>Fullscreen; WindowOptions.Bounds is the restore size.</summary> */ Fullscreen,
 }
 
 /// <summary>Who draws the window frame (GPUI: WindowDecorations).</summary>
 public enum WindowDecorations
 {
-    /// <summary>The system draws the frame and titlebar.</summary>
-    Server,
-    /// <summary>The app draws them (client-side decorations).</summary>
-    Client,
+    /** <summary>The system draws the frame and titlebar.</summary> */ Server,
+    /** <summary>The app draws them (client-side decorations).</summary> */ Client,
 }
 
 /// <summary>Frame request details (GPUI: RequestFrameOptions).</summary>
@@ -436,9 +394,7 @@ internal interface IPlatformWindow : IDisposable
     float ScaleFactor { get; }
     /// <summary>Last known mouse position in window content coordinates.</summary>
     Point MousePosition { get; }
-    /// <summary>Currently pressed modifier keys.</summary>
     Modifiers Modifiers { get; }
-    /// <summary>True when this is the key (active) window.</summary>
     bool IsActive { get; }
     /// <summary>"metal", "coregraphics", "headless" ... reported in logs/benchmarks.</summary>
     string RendererName { get; }
@@ -448,22 +404,17 @@ internal interface IPlatformWindow : IDisposable
     string? FallbackReason => null;
     /// <summary>Native surface handles so an external IRenderer (wgpu) can attach. Default: none.</summary>
     PlatformSurface Surface => PlatformSurface.None;
-    /// <summary>Sets the window title.</summary>
     void SetTitle(string title);
     /// <summary>Makes the window key and brings it to the front.</summary>
     void Activate();
-    /// <summary>Minimizes the window.</summary>
     void Minimize();
-    /// <summary>Toggles zoom (maximize).</summary>
     void Zoom();
     /// <summary>Resizes the content area (logical px).</summary>
     void Resize(Size contentSize);
     /// <summary>The renderer's surface capability, or null when SurfaceSprites cannot be drawn (core then reports
     /// SurfaceStatus.Unsupported). Default null; MacWindow forwards its IRenderer when it implements ISurfaceHost.</summary>
     ISurfaceHost? SurfaceHost => null;
-    /// <summary>Whether the window is fullscreen (default false).</summary>
     bool IsFullscreen => false;
-    /// <summary>Enter/leave fullscreen (default no-op).</summary>
     void ToggleFullscreen() { }
     /// <summary>Whether the window is in simple (borderless) fullscreen (GPUI: is_simple_fullscreen). Default false (upstream: always
     /// false outside macOS).</summary>
@@ -509,7 +460,6 @@ internal interface IPlatformWindow : IDisposable
     void StartWindowMove() { }
     /// <summary>Marks the window's document as edited (macOS: dot in the close button; GPUI: set_edited). Default no-op.</summary>
     void SetEdited(bool edited) { }
-    /// <summary>Whether the window is marked edited. Default false.</summary>
     bool IsEdited => false;
     /// <summary>Close the window (OnClose fires).</summary>
     void Close();
@@ -662,27 +612,19 @@ public enum WindowAppearance { /** <summary>Light appearance.</summary> */ Light
 /// <summary>The operating system's energy-versus-performance preference (GPUI: PowerMode).</summary>
 public enum PowerMode
 {
-    /// <summary>Not known, or not distinguishable from the other non-low-power modes.</summary>
-    Unknown,
-    /// <summary>The system favors lower energy use (macOS Low Power Mode).</summary>
-    LowPower,
-    /// <summary>Balanced energy use and performance.</summary>
-    Balanced,
-    /// <summary>The system favors performance.</summary>
-    HighPower,
+    /** <summary>Not known, or not distinguishable from the other non-low-power modes.</summary> */ Unknown,
+    /** <summary>The system favors lower energy use (macOS Low Power Mode).</summary> */ LowPower,
+    /** <summary>Balanced energy use and performance.</summary> */ Balanced,
+    /** <summary>The system favors performance.</summary> */ HighPower,
 }
 
 /// <summary>Thermal pressure on the system (GPUI: ThermalState; macOS NSProcessInfoThermalState).</summary>
 public enum ThermalState
 {
-    /// <summary>No thermal constraints.</summary>
-    Nominal,
-    /// <summary>Slightly constrained: reduce discretionary work.</summary>
-    Fair,
-    /// <summary>Moderately constrained: reduce CPU/GPU-heavy work.</summary>
-    Serious,
-    /// <summary>Critically constrained: minimize resource use.</summary>
-    Critical,
+    /** <summary>No thermal constraints.</summary> */ Nominal,
+    /** <summary>Slightly constrained: reduce discretionary work.</summary> */ Fair,
+    /** <summary>Moderately constrained: reduce CPU/GPU-heavy work.</summary> */ Serious,
+    /** <summary>Critically constrained: minimize resource use.</summary> */ Critical,
 }
 
 /// <summary>

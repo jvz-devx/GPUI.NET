@@ -10,24 +10,15 @@ namespace Gpx;
 /// reading a pasteboard that offers several (most likely to be pasted first), as upstream.</summary>
 public enum ImageFormat
 {
-    /// <summary>PNG (image/png).</summary>
-    Png,
-    /// <summary>JPEG (image/jpeg).</summary>
-    Jpeg,
-    /// <summary>WebP (image/webp).</summary>
-    Webp,
-    /// <summary>GIF (image/gif).</summary>
-    Gif,
-    /// <summary>SVG (image/svg+xml).</summary>
-    Svg,
-    /// <summary>BMP (image/bmp).</summary>
-    Bmp,
-    /// <summary>TIFF (image/tiff).</summary>
-    Tiff,
-    /// <summary>ICO (image/ico).</summary>
-    Ico,
-    /// <summary>Netpbm (.pbm, .ppm, .pgm; image/x-portable-anymap).</summary>
-    Pnm,
+    /** <summary>PNG (image/png).</summary> */ Png,
+    /** <summary>JPEG (image/jpeg).</summary> */ Jpeg,
+    /** <summary>WebP (image/webp).</summary> */ Webp,
+    /** <summary>GIF (image/gif).</summary> */ Gif,
+    /** <summary>SVG (image/svg+xml).</summary> */ Svg,
+    /** <summary>BMP (image/bmp).</summary> */ Bmp,
+    /** <summary>TIFF (image/tiff).</summary> */ Tiff,
+    /** <summary>ICO (image/ico).</summary> */ Ico,
+    /** <summary>Netpbm (.pbm, .ppm, .pgm; image/x-portable-anymap).</summary> */ Pnm,
 }
 
 /// <summary>MIME type and file extension of an <see cref="ImageFormat"/> (GPUI: ImageFormat::mime_type / extension).</summary>
@@ -255,12 +246,9 @@ public sealed class ClipboardItem : IEquatable<ClipboardItem>
 /// <summary>Why an asynchronous clipboard read failed (GPUI: ClipboardReadError).</summary>
 public enum ClipboardReadError
 {
-    /// <summary>The clipboard is not available in this context.</summary>
-    Unavailable,
-    /// <summary>The platform or the user refused access.</summary>
-    Denied,
-    /// <summary>The contents could not be turned into a <see cref="ClipboardItem"/>.</summary>
-    UnsupportedContent,
+    /** <summary>The clipboard is not available in this context.</summary> */ Unavailable,
+    /** <summary>The platform or the user refused access.</summary> */ Denied,
+    /** <summary>The contents could not be turned into a <see cref="ClipboardItem"/>.</summary> */ UnsupportedContent,
 }
 
 /// <summary>The failure of <see cref="App.ReadFromClipboardAsync"/> (GPUI: Err(ClipboardReadError)). <see cref="ClipboardReadException.Error"/> says which
