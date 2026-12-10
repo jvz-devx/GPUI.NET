@@ -32,8 +32,6 @@ public partial class App
     /// <summary>Adds key bindings, inline (<c>cx.BindKeys(a, b)</c>) or as a list. Later bindings win over earlier ones at the
     /// same context depth.</summary>
     public void BindKeys(params IEnumerable<KeyBinding> bindings) { Core.CheckThread(nameof(BindKeys)); Keymap.Add(bindings); }
-    /// <summary>Removes every key binding.</summary>
-    public void ClearKeyBindings() { Core.CheckThread(nameof(ClearKeyBindings)); Keymap.Clear(); }
 
     /// <summary>Set by event/action dispatch; listeners call StopPropagation() or Propagate().</summary>
     internal bool PropagateEvent { get => InputState.PropagateEvent; set { Core.CheckThread(nameof(PropagateEvent)); InputState.PropagateEvent = value; } }

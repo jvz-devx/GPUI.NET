@@ -349,7 +349,6 @@ Gpx.App
   method public void AddGlobalActionListener(System.Type actionType, System.Action<Gpx.IAction, Gpx.DispatchPhase, Gpx.App> listener)
   method public void BindKeys(params System.Collections.Generic.IEnumerable<Gpx.KeyBinding> bindings)
   method public void ClearGlobals()
-  method public void ClearKeyBindings()
   method public void Defer(System.Action<Gpx.App> f)
   method public void Hide()
   method public void Notify(Gpx.EntityId id)
@@ -5267,9 +5266,6 @@ Gpx.Window
   method public Gpx.InputRecorder StartRecording(Gpx.RecordingOptions options = default)
   method public Gpx.InputRecording StopRecording()
   method public Gpx.InputSnapshot InputSnapshot()
-  method public Gpx.KeyBinding HighestPrecedenceBindingForAction(Gpx.IAction action, Gpx.App cx)
-  method public Gpx.KeyBinding HighestPrecedenceBindingForActionIn(Gpx.IAction action, Gpx.FocusHandle focus, Gpx.App cx)
-  method public Gpx.KeyBinding HighestPrecedenceBindingForActionInContext(Gpx.IAction action, Gpx.KeyContext context, Gpx.App cx)
   method public Gpx.LayoutId RequestLayout(Gpx.Style style, System.Collections.Generic.IEnumerable<Gpx.LayoutId> children, Gpx.App cx)
   method public Gpx.LayoutId RequestMeasuredLayout(Gpx.Style style, Gpx.App cx, Gpx.MeasureFunc measure)
   method public Gpx.LayoutId RequestMeasuredLayout(Gpx.Style style, Gpx.App cx, Gpx.MeasureFunc measure, object reuseKey)
@@ -5332,7 +5328,6 @@ Gpx.Window
   method public void PaintGlyph(Gpx.Point origin, Gpx.FontId font, Gpx.GlyphId glyph, float fontSize, Gpx.Rgba color)
   method public void PaintImage(Gpx.Bounds bounds, Gpx.Corners cornerRadii, Gpx.RgbaImage image, ulong imageId, bool grayscale = false)
   method public void PaintInsetShadows(Gpx.Bounds bounds, Gpx.Corners cornerRadii, System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> shadows)
-  method public void PaintLayer(Gpx.Bounds bounds, System.Action f)
   method public void PaintPath(Gpx.PathBuilder path, Gpx.Background color)
   method public void PaintQuad(Gpx.PaintQuad q)
   method public void PaintShadows(Gpx.Bounds bounds, Gpx.Corners cornerRadii, System.Collections.Generic.IReadOnlyList<Gpx.BoxShadow> shadows)
@@ -5422,7 +5417,6 @@ Gpx.Window
   property public bool IsSimpleFullscreen { get; }
   property public bool IsVisible { get; }
   property public bool IsWindowEdited { get; }
-  property public bool IsWindowHovered { get; }
   property public bool LastInputWasKeyboard { get; }
   property public bool TabBarVisible { get; }
   property public float ElementOpacity { get; }

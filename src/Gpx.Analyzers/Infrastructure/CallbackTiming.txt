@@ -72,7 +72,6 @@ Gpx.Context`1 | OnReleaseIn | f | Deferred
 Gpx.Context`1 | OnAppQuit | f | Deferred
 
 # ---- Window ----
-Gpx.Window | PaintLayer | f | FramePaint
 Gpx.Window | WithElementId | f | InlineUnleased
 Gpx.Window | WithElementState | f | InlineUnleased
 Gpx.Window | WithOptionalElementState | f | InlineUnleased

@@ -22,7 +22,6 @@ defaults, forwarded by the public `Window` (src/Gpx/Window/Window.System.cs), im
 | `WindowDecorations()`, `RequestDecorations()` | `window_decorations`, `request_decorations` | always Server; requests ignored | Client when requested or opened Client | Render + Core |
 | `RequestAttention()` | `request_attention` | informational Dock bounce, only while not key. **Not driven on macOS** (visible outside the app) | counts requests while inactive | Core |
 | `Visibility`, `IsVisible`, `ObserveWindowVisibility` | `visibility`, `is_visible`, `observe_window_visibility` | NSWindow occlusion state; observers run once per change | `SimulateVisibility` | Render + Core |
-| `IsWindowHovered` | `is_window_hovered` | = IsActive (as upstream on macOS) | = IsActive | — |
 | `TabbedWindows()`, `TabBarVisible` | `tabbed_windows`, `tab_bar_visible` | NSWindow.tabbedWindows mapped to Gpx handles (null when not tabbed), tabGroup.isTabBarVisible | simulated groups | Render + Core |
 | `MergeAllWindows()` | `merge_all_windows` | `mergeAllWindows:` on the main queue (async, as upstream) | groups windows with the same identifier | Render + Core |
 | `MoveTabToNewWindow()` | `move_tab_to_new_window` | `moveTabToNewWindow:` (async). Upstream then calls `makeKeyAndOrderFront:`; Gpx keeps background windows where they are and orders GPX_NO_ACTIVATE windows front without focus. AppKit makes the moved tab key only in an active app | leaves the group | Render (no activation) + Core |

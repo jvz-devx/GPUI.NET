@@ -27,7 +27,6 @@ Gpx.Canvas`1..ctor`0(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !0>, System.Ac
 Gpx.Style.Paint`0(Gpx.Bounds, Gpx.Window, Gpx.App, System.Action)#4 | Low-level style protocol scopes rendering of children to the current paint call.
 Gpx.Subscription..ctor`0(System.Action)#1 | Infrastructure for synchronous IDisposable unregistration rather than callback registration; disposal is not awaitable.
 Gpx.Ui.Canvas`1(System.Func<Gpx.Bounds, Gpx.Window, Gpx.App, !!0>, System.Action<Gpx.Bounds, !!0, Gpx.Window, Gpx.App>)#2 | Factory for a low-level drawing primitive that emits commands in the current paint pass, not an app event.
-Gpx.Window.PaintLayer`0(Gpx.Bounds, System.Action)#2 | Render-stack primitive bounds draw commands to a paint layer in the current frame.
 Gpx.Window.WithAbsoluteElementOffset`0(Gpx.Point, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary absolute coordinate scope.
 Gpx.Window.WithContentMask`0(Gpx.Bounds?, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary clipping scope.
 Gpx.Window.WithElementOffset`0(Gpx.Point, System.Action)#2 | Render-stack primitive requires nested drawing within a temporary relative coordinate scope.

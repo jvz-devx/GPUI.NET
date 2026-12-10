@@ -49,12 +49,12 @@ static class WindowHelperTests
             cx.RunUntilParked();
             cx.Update(app =>
             {
-                Assert.Equal("ctrl-p", Keys(w.HighestPrecedenceBindingForAction(new HelperSave(), app)), "focused panel: its binding wins over the global one");
+                Assert.Equal("ctrl-p", Keys(w.BindingsForAction(new HelperSave(), app)[^1]), "focused panel: its binding wins over the global one");
                 var inEditor = w.BindingsForActionIn(new HelperSave(), root.Editor!, app).Select(Keys).ToArray();
                 Assert.Equal("ctrl-x,ctrl-s,cmd-s", string.Join(",", inEditor), "bindings if the editor were focused, keymap order");
-                Assert.Equal("cmd-s", Keys(w.HighestPrecedenceBindingForActionIn(new HelperSave(), root.Editor!, app)), "last added wins");
+                Assert.Equal("cmd-s", Keys(w.BindingsForActionIn(new HelperSave(), root.Editor!, app)[^1]), "last added wins");
                 Assert.Equal("ctrl-x,ctrl-s,cmd-s", string.Join(",", w.BindingsForActionInContext(new HelperSave(), KeyContext.Parse("Editor"), app).Select(Keys)), "in context Editor");
-                Assert.Equal("ctrl-x", Keys(w.HighestPrecedenceBindingForActionInContext(new HelperSave(), KeyContext.Parse("Other"), app)), "unknown context: only the global binding");
+                Assert.Equal("ctrl-x", Keys(w.BindingsForActionInContext(new HelperSave(), KeyContext.Parse("Other"), app)[^1]), "unknown context: only the global binding");
                 Assert.Equal(0, w.BindingsForActionIn(new HelperSave(), app.FocusHandle(), app).Count, "a handle that was not rendered has no bindings");
             });
         });

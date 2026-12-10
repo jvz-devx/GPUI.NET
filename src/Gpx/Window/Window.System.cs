@@ -100,9 +100,6 @@ public sealed partial class Window
     public bool IsResizable => PlatformWindow.IsResizable;
     /// <summary>The user can minimize this window (GPUI: is_minimizable).</summary>
     public bool IsMinimizable => PlatformWindow.IsMinimizable;
-    /// <summary>Whether this window owns the mouse (GPUI: is_window_hovered). Gpx returns <see cref="IsActive"/> on every platform, as
-    /// upstream does on macOS; it does not track the pointer. Use an element's <c>.Hover(..)</c> or <c>OnHover</c> for pointer hover.</summary>
-    public bool IsWindowHovered => IsActive;
     /// <summary>Sets the file this window represents, or null (GPUI: set_document_path; macOS: proxy icon and AXDocument).</summary>
     public void SetDocumentPath(string? path) { _core.CheckThread("Window.SetDocumentPath"); PlatformWindow.SetDocumentPath(path); }
     /// <summary>The file this window represents, or null.</summary>

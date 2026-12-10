@@ -17,7 +17,6 @@ static class PaintPhaseGuardTests
         Guard(tests, "PaintStrikethrough", w => w.PaintStrikethrough(new Point(0, 10), 20, new StrikethroughStyle(1), Rgba.Black));
         Guard(tests, "PaintGlyph", w => w.PaintGlyph(new Point(2, 20), new FontId(0), new GlyphId(65), 16, Rgba.Black));
         Guard(tests, "PaintEmoji", w => w.PaintEmoji(new Point(2, 20), new FontId(0), new GlyphId(65), 16));
-        Guard(tests, "PaintLayer", w => w.PaintLayer(new Bounds(0, 0, 10, 10), () => { }));
         // ShapedLine.Paint reaches the glyph sprites through Window.BeginGlyphRun, not the public PaintGlyph.
         Guard(tests, "PaintGlyph", (w, app) =>
         {

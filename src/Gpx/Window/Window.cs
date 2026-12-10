@@ -1194,45 +1194,15 @@ public sealed partial class Window
 
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
     public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
-    {
-        _core.CheckThread("Window.PaintGlyph");
-        RequirePaintPhase(nameof(PaintGlyph));
-        var o = origin * _scale;
-        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
-        byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
-        var p = new RenderGlyphParams(font, glyph, fontSize, sx, 0, _scale, false);
-        var (rb, build) = _core.TextSystem.Raster(p);
-        if (rb.Width <= 0 || rb.Height <= 0) return;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Monochrome, p), build);
-        if (tile is not { } t) return;
-        _scene.Insert(new MonochromeSprite
-        {
-            Bounds = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height),
-            ContentMask = DeviceMask,
-            Color = Fade(color),
-            Tile = t,
-        });
-    }
+        => PaintGlyph(BeginGlyphRun(), origin, font, glyph, fontSize, color, out _);
 
     /// <summary>Paints a color (emoji) glyph whose baseline origin is at origin (logical px).</summary>
     public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
     {
+        // Named guards first, so a misuse reports PaintEmoji rather than the shared glyph-run entry point.
         _core.CheckThread("Window.PaintEmoji");
         RequirePaintPhase(nameof(PaintEmoji));
-        var o = origin * _scale;
-        float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
-        var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
-        var (rb, build) = _core.TextSystem.Raster(p);
-        if (rb.Width <= 0 || rb.Height <= 0) return;
-        var tile = PlatformWindow.SpriteAtlas.GetOrInsertWith(new AtlasKey(AtlasTextureKind.Polychrome, p), build);
-        if (tile is not { } t) return;
-        _scene.Insert(new PolychromeSprite
-        {
-            Bounds = new Bounds(fx + rb.X, fy + rb.Y, rb.Width, rb.Height),
-            ContentMask = DeviceMask,
-            Opacity = ElementOpacity,
-            Tile = t,
-        });
+        PaintEmoji(BeginGlyphRun(), origin, font, glyph, fontSize, out _);
     }
 
     /// <summary>What PaintGlyph and PaintEmoji read from the window, read once for the glyphs of one text line segment.</summary>
@@ -1301,10 +1271,6 @@ public sealed partial class Window
             Tile = t,
         });
     }
-
-    /// <summary>Paints f's primitives as a layer clipped to bounds (GPUI: paint_layer). Gpx keeps global paint order,
-    /// so this only intersects the content mask.</summary>
-    public void PaintLayer(Bounds bounds, Action f) { _core.CheckThread("Window.PaintLayer"); RequirePaintPhase(nameof(PaintLayer)); WithContentMask(bounds, f); }
 }
 
 /// <summary>Per-window frame counters (tests/benchmarks). Layout and paint invalidation are distinct: a paint-only frame

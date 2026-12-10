@@ -22,7 +22,7 @@ internal enum CallbackTiming
     /// <summary>Runs during prepaint: the first <c>Ui.Canvas</c> callback, <c>Element.Prepaint</c>, <c>ContainerQuery</c> and <c>List</c>
     /// item builders.</summary>
     FramePrepaint,
-    /// <summary>Runs during paint: the second <c>Ui.Canvas</c> callback, <c>Window.PaintLayer</c>, <c>Element.Paint</c>.</summary>
+    /// <summary>Runs during paint: the second <c>Ui.Canvas</c> callback, <c>Element.Paint</c>.</summary>
     FramePaint,
     /// <summary>Runs later on the main thread, outside any frame and any lease: element listeners, observers, subscriptions,
     /// <c>Defer</c>, Kit and Components change callbacks.</summary>
