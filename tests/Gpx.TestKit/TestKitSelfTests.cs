@@ -186,5 +186,40 @@ public static class TestKitSelfTests
             var ex = Assert.Throws<FileNotFoundException>(() => TestFiles.Find("tests/fixtures/does-not-exist-" + Guid.NewGuid().ToString("N") + ".json"));
             Assert.True(ex.Message.Contains(TestFiles.OutputFolder, StringComparison.Ordinal) && ex.Message.Contains("does-not-exist", StringComparison.Ordinal), ex.Message);
         });
+        t.Test("prop: the same base seed generates the same inputs, a different seed different ones", () =>
+        {
+            List<string> Draw(ulong seed)
+            {
+                var seen = new List<string>();
+                Prop.ForAll(g => $"{g.Int(-5, 5)}|{g.Float(-1, 1)}|{g.String(0, 6)}", seen.Add, cases: 50, seed: seed);
+                return seen;
+            }
+            Assert.SequenceEqual(Draw(7), Draw(7));
+            Assert.False(Draw(7).SequenceEqual(Draw(8)), "seeds 7 and 8 drew identical inputs");
+        });
+        t.Test("prop: ints and floats stay in range and reach both edges; strings respect length and never split a surrogate pair", () =>
+        {
+            bool intMin = false, intMax = false, floatMin = false, floatMax = false;
+            Prop.ForAll(g => (g.Int(-3, 9), g.Float(0.5f, 2f), g.String(1, 4)), x =>
+            {
+                Assert.True(x.Item1 is >= -3 and <= 9, $"int {x.Item1} out of range");
+                Assert.True(x.Item2 is >= 0.5f and <= 2f, $"float {x.Item2} out of range");
+                Assert.True(x.Item3.Length is >= 1 and <= 4, $"string length {x.Item3.Length}");
+                for (int i = 0; i < x.Item3.Length; i++)
+                    if (char.IsHighSurrogate(x.Item3[i])) Assert.True(i + 1 < x.Item3.Length && char.IsLowSurrogate(x.Item3[i + 1]), "split pair");
+                    else Assert.False(char.IsLowSurrogate(x.Item3[i]), "lone low surrogate");
+                intMin |= x.Item1 == -3; intMax |= x.Item1 == 9; floatMin |= x.Item2 == 0.5f; floatMax |= x.Item2 == 2f;
+            }, cases: 400);
+            Assert.True(intMin && intMax && floatMin && floatMax, "edges not reached");
+        });
+        t.Test("prop: a failure names the case seed and the input, and that seed alone replays the same input", () =>
+        {
+            var ex = Assert.Throws<AssertionException>(() => Prop.ForAll(g => g.Int(0, 1000), v => Assert.True(v < 900, "too big"), seed: 42));
+            Assert.True(ex.Message.Contains("GPX_PROP_SEED=0x", StringComparison.Ordinal) && ex.Message.Contains("too big", StringComparison.Ordinal), ex.Message);
+            int at = ex.Message.IndexOf("GPX_PROP_SEED=0x", StringComparison.Ordinal) + "GPX_PROP_SEED=0x".Length;
+            ulong caseSeed = ulong.Parse(ex.Message.AsSpan(at, 16), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
+            int input = int.Parse(ex.Message.AsSpan(ex.Message.IndexOf("input <", StringComparison.Ordinal) + 7).ToString().Split('>')[0], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(input, new Gen(caseSeed).Int(0, 1000), "replayed input");
+        });
     });
 }

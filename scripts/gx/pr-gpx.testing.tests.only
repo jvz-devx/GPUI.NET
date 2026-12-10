@@ -88,3 +88,6 @@ testkit/results JSON: a lone surrogate becomes U+FFFD (UTF-8 has no encoding for
 testkit/results JSON: a whole results file with failing entries parses strictly (UTF-8 bytes, no trailing commas or comments)
 testkit/results JSON: control characters (tab, NUL, U+001F, all of C0) are escaped and round-trip through a strict parser
 testkit/valid selection runs only the exact allowlisted id
+testkit/prop: the same base seed generates the same inputs, a different seed different ones
+testkit/prop: ints and floats stay in range and reach both edges; strings respect length and never split a surrogate pair
+testkit/prop: a failure names the case seed and the input, and that seed alone replays the same input
