@@ -4,7 +4,6 @@ native-lifetime/renderer closes targets before deferred GPU cleanup
 native-lifetime/borrowed atlas rejects writes during deferred GPU cleanup
 native-lifetime/cleanup waits for an admitted atlas mutation
 native-lifetime/reentrant disposal retains an admitted frame
-native-lifetime/readback timeout leaves no stack userdata for a late callback
 native-lifetime/atlas backing texture admissions bound the sweep peak
 native-lifetime/atlas pressure backs off with pinned pages
 native-lifetime/atlas admits unrelated keys and shares one in-flight build per key
@@ -23,5 +22,6 @@ regress/atlas: a dedicated page is the tile plus its gap and no page exceeds the
 regress/atlas: MaxTileSize is the exact admission bound at every device limit
 regress/atlas: frame photo pages are exactly the photos the current frame shows
 regress/batching: every sprite batch names the one real atlas page its sprites sample
+regress/readback: a late map callback never decides another request and userdata never points at the stack
 regress/pipelines: a failed set releases every handle it created and a later set is cached whole
 regress/context: holders never get a lost context and each context is torn down once, after its last holder

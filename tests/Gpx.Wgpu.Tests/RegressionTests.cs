@@ -18,6 +18,8 @@ static unsafe class RegressionTests
         group.Test("atlas: frame photo pages are exactly the photos the current frame shows", FramePhotoPages);
         // 2c76eff
         group.Test("batching: every sprite batch names the one real atlas page its sprites sample", PhotoBatches);
+        // 2abc258
+        group.Test("readback: a late map callback never decides another request and userdata never points at the stack", LateReadbacks);
         // d7058e4
         group.Test("pipelines: a failed set releases every handle it created and a later set is cached whole", PartialPipelines);
         // f5ac44e
@@ -161,6 +163,53 @@ static unsafe class RegressionTests
             GC.KeepAlive(raw);
         });
 
+    enum Map { Success, Aborted, Error, Timeout }
+
+    static void LateReadbacks() => Prop.ForAll(g => g.List(1, 12, g => (Own: g.Pick(Map.Success, Map.Aborted, Map.Error, Map.Timeout, Map.Timeout),
+            Late: g.List(0, 3, g => (Pick: g.Int(0, 99), Status: g.Pick(Map.Success, Map.Aborted, Map.Error))))),
+        requests =>
+        {
+            var expired = new List<WGPUCallbackInfo>();
+            int current = 0;
+            int marker = 0;
+            long stack = (long)&marker;
+            using var renderer = new WgpuRenderer(new WgpuContext(() => { }, () => { }, callback =>
+            {
+                Assert.True(Math.Abs((long)callback.Userdata1 - stack) > 1024 * 1024, "readback userdata points into the stack");
+                var (own, late) = requests[current];
+                foreach (var (pick, status) in late)
+                {
+                    if (expired.Count == 0) break;
+                    var stale = expired[pick % expired.Count];
+                    expired.Remove(stale);
+                    CompleteMap(stale, Status(status));
+                }
+                if (own == Map.Timeout) expired.Add(callback);
+                else CompleteMap(callback, Status(own));
+            }), null);
+            for (current = 0; current < requests.Count; current++)
+            {
+                var own = requests[current].Own;
+                if (own == Map.Success) { renderer.MapReadback(0, 16, 0); continue; }
+                var error = Assert.Throws<InvalidOperationException>(() => renderer.MapReadback(0, 16, 0));
+                Assert.Equal($"readback map failed ({(own == Map.Timeout ? "timeout" : own.ToString())})", error.Message, $"request {current}");
+            }
+            foreach (var stale in expired) CompleteMap(stale, WGPUMapAsyncStatus.Aborted);
+        });
+
+    static WGPUMapAsyncStatus Status(Map map) => map switch
+    {
+        Map.Success => WGPUMapAsyncStatus.Success,
+        Map.Aborted => WGPUMapAsyncStatus.Aborted,
+        _ => WGPUMapAsyncStatus.Error,
+    };
+
+    static void CompleteMap(WGPUCallbackInfo registration, WGPUMapAsyncStatus status)
+    {
+        var callback = (delegate* unmanaged[Cdecl]<WGPUMapAsyncStatus, WGPUStringView, void*, void*, void>)registration.Callback;
+        callback(status, WGPUStringView.Null, registration.Userdata1, registration.Userdata2);
+    }
+
     static void PartialPipelines() => Prop.ForAll(g => g.List(0, 3, g => g.Int(1, WgpuContext.KindCount)), failures =>
     {
         var context = new WgpuContext(() => { }, () => { });
@@ -177,7 +226,9 @@ static unsafe class RegressionTests
         foreach (int failAt in failures)
         {
             call = 0;
-            Assert.Throws<InvalidOperationException>(() => context.Pipelines(WGPUTextureFormat.RGBA8Unorm, Create, Release));
+            var error = Assert.Throws<InvalidOperationException>(() => context.Pipelines(WGPUTextureFormat.RGBA8Unorm, Create, Release));
+            string[] kinds = ["shadow", "quad", "underline", "mono", "poly", "surface", "path", "inset_shadow"];
+            Assert.Equal($"wgpu render pipeline '{kinds[failAt - 1]}' creation failed", error.Message);
             Assert.Equal(0, live.Count, $"a set failing at pipeline {failAt} kept {live.Count} handles");
             attempt++;
         }
@@ -196,9 +247,9 @@ static unsafe class RegressionTests
         public Tracked() => Context = new WgpuContext(() => { }, () => Teardowns++);
     }
 
-    enum Op { Acquire, Release, Retain, Lose }
+    enum Op { Acquire, Release, Retain, Lose, OverRelease }
 
-    static void ContextLifetime() => Prop.ForAll(g => g.List(1, 30, g => (Op: g.Pick(Op.Acquire, Op.Acquire, Op.Release, Op.Retain, Op.Lose), Pick: g.Int(0, 99))),
+    static void ContextLifetime() => Prop.ForAll(g => g.List(1, 30, g => (Op: g.Pick(Op.Acquire, Op.Acquire, Op.Release, Op.Retain, Op.Lose, Op.OverRelease), Pick: g.Int(0, 99))),
         ops =>
         {
             H.ResetWgpu();
@@ -231,6 +282,9 @@ static unsafe class RegressionTests
                         case Op.Retain when held is not null:
                             if (held.Context.DeviceLost) Assert.Throws<InvalidOperationException>(() => held.Context.Retain());
                             else { held.Context.Retain(); held.Refs++; holders.Add(held); }
+                            break;
+                        case Op.OverRelease when all.FirstOrDefault(t => t.Refs == 0) is { } released:
+                            released.Context.Release();
                             break;
                         case Op.Lose when held is not null:
                             held.Context.SimulateDeviceLost();

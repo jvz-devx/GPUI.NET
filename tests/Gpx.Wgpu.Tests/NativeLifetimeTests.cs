@@ -21,7 +21,6 @@ static unsafe class NativeLifetimeTests
         group.Test("cleanup waits for an admitted atlas mutation", ActiveAtlasShutdown);
         group.Test("renderer closes atlas admission before a cold builder returns", ColdBuilderShutdown);
         group.Test("reentrant disposal retains an admitted frame", ActiveFrameShutdown);
-        group.Test("readback timeout leaves no stack userdata for a late callback", LateReadback);
         group.Test("atlas emergency bounds unpaced churn above the pinned ceiling", EmergencyAtlasPressure);
         group.Test("atlas replaces a maximum-size page without an emergency collection", MaximumAtlasPage);
         group.Test("atlas frame photos release native pages with retained scenes", FrameAtlasPages);
@@ -582,32 +581,6 @@ static unsafe class NativeLifetimeTests
         finally { leaveRelease.Set(); disposer.Join(Limit); }
         Assert.True(disposed.IsSet, "Dispose did not return after swapchain release completed");
         Console.WriteLine("    Dispose stayed blocked until the fake swapchain release was unblocked");
-    }
-
-    static void LateReadback()
-    {
-        WGPUCallbackInfo expired = default;
-        int registrations = 0;
-        using var renderer = new WgpuRenderer(new WgpuContext(() => { }, () => { }, callback =>
-        {
-            switch (++registrations)
-            {
-                case 1: expired = callback; break;
-                case 2: CompleteMap(expired, WGPUMapAsyncStatus.Aborted); break;
-                case 3: CompleteMap(callback, WGPUMapAsyncStatus.Success); break;
-                case 4: CompleteMap(callback, WGPUMapAsyncStatus.Aborted); break;
-            }
-        }), null);
-        var timeout = Assert.Throws<InvalidOperationException>(() => renderer.MapReadback(0, 16, 0));
-        Assert.Equal("readback map failed (timeout)", timeout.Message);
-
-        int stackMarker = 0;
-        Assert.True(Math.Abs((long)expired.Userdata1 - (long)&stackMarker) > 1024 * 1024,
-            "native callback retained userdata pointing into the returned readback stack frame");
-
-        Assert.Equal("readback map failed (timeout)", Assert.Throws<InvalidOperationException>(() => renderer.MapReadback(0, 16, 0)).Message);
-        renderer.MapReadback(0, 16, 0);
-        Assert.Equal("readback map failed (Aborted)", Assert.Throws<InvalidOperationException>(() => renderer.MapReadback(0, 16, 0)).Message);
     }
 
     static void CompleteMap(WGPUCallbackInfo registration, WGPUMapAsyncStatus status)
