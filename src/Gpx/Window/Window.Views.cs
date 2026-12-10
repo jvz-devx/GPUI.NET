@@ -96,9 +96,9 @@ public sealed partial class Window
     }
 
     /// <summary>Statistics for cached views (<see cref="AnyView.Cached(StyleRefinement)"/>).</summary>
-    public int CachedViewHits { get; private set; }
+    internal int CachedViewHits { get; private set; }
     /// <summary>Cached views that had to render (dirty, refreshed, or bounds/mask/text style/opacity changed).</summary>
-    public int CachedViewMisses { get; private set; }
+    internal int CachedViewMisses { get; private set; }
 
     internal void MarkViewDirty(EntityId view) => _pendingAnimations.Add(view);
 

@@ -28,7 +28,7 @@ public sealed partial class Window
 
     /// <summary>True while input that changed what the window shows arrives at 60 events per second or more, and for one second
     /// after (GPUI: InputRateTracker::is_high_rate). It lifts the inactive-window limit only.</summary>
-    public bool IsHighRateInput => _inputRate.IsHighRate(_core.Platform.Dispatcher.Now);
+    internal bool IsHighRateInput => _inputRate.IsHighRate(_core.Platform.Dispatcher.Now);
 
     void NoteInvalidation() => _invalidationSeq++;
 

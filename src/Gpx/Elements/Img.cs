@@ -301,7 +301,7 @@ public partial class App
         return removed;
     }
     /// <summary>Number of entries kept by the default cache, including in-progress loads.</summary>
-    public int CachedImageCount => Core.Images.Count;
+    internal int CachedImageCount => Core.Images.Count;
     /// <summary>Maximum decoded bytes kept for reuse by the default cache (8 MiB, up to 4,096 completed entries).
     /// Live image consumers can hold decoded results outside this budget. Set to null to retain all cached entries until dropped.</summary>
     public long? DecodedImageCacheBudget { get => Core.Images.ByteBudget; set { Core.CheckThread(nameof(DecodedImageCacheBudget)); Core.Images.ByteBudget = value; } }

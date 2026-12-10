@@ -136,7 +136,7 @@ public sealed record TimedTransformation(TimeSpan Period)
 }
 
 /// <summary>Software fallback for IPlatform.RasterizeSvg with a transform.</summary>
-public static class SvgTransformRaster
+internal static class SvgTransformRaster
 {
     /// <summary>
     /// Rasterizes the SVG with the platform's untransformed RasterizeSvg at the size the unit box maps to (so a scale-up stays sharp),

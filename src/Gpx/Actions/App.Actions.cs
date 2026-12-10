@@ -21,7 +21,7 @@ public partial class App
     /// <summary>Action factories by name (for keymap text and menus).</summary>
     public ActionRegistry ActionRegistry => InputState.Actions;
     /// <summary>Loads bindings from keymap JSON (see KeymapFile) using ActionRegistry. Returns parse errors (empty when all loaded).</summary>
-    public List<string> LoadKeymap(string json)
+    public IReadOnlyList<string> LoadKeymap(string json)
     {
         Core.CheckThread(nameof(LoadKeymap));
         var errors = new List<string>();
@@ -37,7 +37,7 @@ public partial class App
     public void ClearKeyBindings() { Core.CheckThread(nameof(ClearKeyBindings)); Keymap.Clear(); }
 
     /// <summary>Set by event/action dispatch; listeners call StopPropagation() or Propagate().</summary>
-    public bool PropagateEvent { get => InputState.PropagateEvent; set { Core.CheckThread(nameof(PropagateEvent)); InputState.PropagateEvent = value; } }
+    internal bool PropagateEvent { get => InputState.PropagateEvent; set { Core.CheckThread(nameof(PropagateEvent)); InputState.PropagateEvent = value; } }
     /// <summary>Stops the current event/action from reaching further listeners.</summary>
     public void StopPropagation() => PropagateEvent = false;
     /// <summary>Lets an action continue to the next listener (action listeners stop propagation by default).</summary>

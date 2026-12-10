@@ -47,9 +47,9 @@ public sealed class TextSystem
     internal bool CullOffscreenLines = true;
 
     /// <summary>Number of LineLayout cache hits/misses since creation (tests, benchmarks).</summary>
-    public long CacheHits { get; private set; }
+    internal long CacheHits { get; private set; }
     /// <summary>Line layout cache misses since startup.</summary>
-    public long CacheMisses { get; private set; }
+    internal long CacheMisses { get; private set; }
 
     /// <summary>Resolves a font description to a platform font id (cached).</summary>
     public FontId ResolveFont(Font font)
@@ -596,7 +596,7 @@ public sealed class TextSystem
     /// Truncates text so that its shaped width plus the ellipsis fits maxWidth (GPUI: LineWrapper::truncate_line).
     /// Truncation happens at grapheme-cluster boundaries. Returns the input when it already fits.
     /// </summary>
-    public (string Text, List<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side = TruncateSide.End)
+    public (string Text, IReadOnlyList<TextRun> Runs) TruncateLine(string text, float fontSize, IReadOnlyList<TextRun> runs, float maxWidth, string ellipsis, TruncateSide side = TruncateSide.End)
     {
         var (cut, cutRuns) = TruncateIfWider(text, fontSize, runs, maxWidth, ellipsis, side);
         return (cut, cutRuns ?? runs.ToList());
@@ -1141,7 +1141,7 @@ public sealed class WrappedLine
 /// Line breaking (GPUI: LineWrapper): break opportunities after whitespace, after a hyphen, and between CJK characters;
 /// a word longer than the line breaks at grapheme-cluster boundaries, never inside a cluster.
 /// </summary>
-public static class LineWrapper
+internal static class LineWrapper
 {
     /// <summary>UTF-16 start offsets of every grapheme cluster (text elements) in text.</summary>
     public static IEnumerable<int> GraphemeStarts(string text)

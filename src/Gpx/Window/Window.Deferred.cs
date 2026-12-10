@@ -74,7 +74,7 @@ public sealed partial class Window
     }
 
     /// <summary>Number of deferred draws in the last prepaint (tests, inspector).</summary>
-    public int DeferredDrawCount => _deferred.Count;
+    internal int DeferredDrawCount => _deferred.Count;
 
     int[] DeferredOrder(int start, int end)
     {

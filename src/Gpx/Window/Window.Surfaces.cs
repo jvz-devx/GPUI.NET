@@ -32,7 +32,7 @@ public sealed partial class Window
     }
 
     /// <summary>Surfaces painted in the last frame (tests, inspector).</summary>
-    public IReadOnlyCollection<SurfaceSource> PaintedSurfaces => _paintedSurfaces;
+    internal IReadOnlyCollection<SurfaceSource> PaintedSurfaces => _paintedSurfaces;
 
     void SurfacesEndPaint()
     {

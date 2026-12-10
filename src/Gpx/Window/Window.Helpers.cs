@@ -7,10 +7,12 @@ public sealed partial class Window
     bool _hasReplacementRoot;
 
     /// <summary>The binding for the action that wins for the focused element, or null (GPUI: highest_precedence_binding_for_action).</summary>
-    public KeyBinding? HighestPrecedenceBindingForAction(IAction action, App cx) => LastOrNull(BindingsForAction(action, cx));
+    public KeyBinding? HighestPrecedenceBindingForAction(IAction action, App cx) => LastOrNull(BindingsForActionCore(action, cx));
 
     /// <summary>Bindings for the action whose predicate matches the single key context (GPUI: bindings_for_action_in_context).</summary>
-    public List<KeyBinding> BindingsForActionInContext(IAction action, KeyContext context, App cx)
+    public IReadOnlyList<KeyBinding> BindingsForActionInContext(IAction action, KeyContext context, App cx) => BindingsForActionInContextCore(action, context, cx);
+
+    List<KeyBinding> BindingsForActionInContextCore(IAction action, KeyContext context, App cx)
     {
         _core.CheckThread("Window.BindingsForActionInContext");
         CheckApp(cx);
@@ -18,13 +20,15 @@ public sealed partial class Window
     }
 
     /// <summary>The winning binding for the action in the key context, or null (GPUI: highest_precedence_binding_for_action_in_context).</summary>
-    public KeyBinding? HighestPrecedenceBindingForActionInContext(IAction action, KeyContext context, App cx) => LastOrNull(BindingsForActionInContext(action, context, cx));
+    public KeyBinding? HighestPrecedenceBindingForActionInContext(IAction action, KeyContext context, App cx) => LastOrNull(BindingsForActionInContextCore(action, context, cx));
 
     /// <summary>
     /// Bindings that would run the action if focus were on focus (GPUI: bindings_for_action_in): matched against the key
     /// contexts from the root to that element in the last rendered frame. Empty when the handle was not rendered.
     /// </summary>
-    public List<KeyBinding> BindingsForActionIn(IAction action, FocusHandle focus, App cx)
+    public IReadOnlyList<KeyBinding> BindingsForActionIn(IAction action, FocusHandle focus, App cx) => BindingsForActionInCore(action, focus, cx);
+
+    List<KeyBinding> BindingsForActionInCore(IAction action, FocusHandle focus, App cx)
     {
         _core.CheckThread("Window.BindingsForActionIn");
         CheckApp(cx);
@@ -35,7 +39,7 @@ public sealed partial class Window
     }
 
     /// <summary>The winning binding for the action if focus were on focus, or null (GPUI: highest_precedence_binding_for_action_in).</summary>
-    public KeyBinding? HighestPrecedenceBindingForActionIn(IAction action, FocusHandle focus, App cx) => LastOrNull(BindingsForActionIn(action, focus, cx));
+    public KeyBinding? HighestPrecedenceBindingForActionIn(IAction action, FocusHandle focus, App cx) => LastOrNull(BindingsForActionInCore(action, focus, cx));
 
     static List<KeyBinding> BindingsMatching(IAction action, IReadOnlyList<KeyContext> ctx, App cx)
     {

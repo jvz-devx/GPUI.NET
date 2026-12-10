@@ -72,7 +72,7 @@ public sealed class KeyBinding
 }
 
 /// <summary>Keystroke comparison used by binding resolution.</summary>
-public static class KeystrokeMatching
+internal static class KeystrokeMatching
 {
     /// <summary>
     /// A typed keystroke matches a binding keystroke when key and modifiers are equal, or when the character the typed key

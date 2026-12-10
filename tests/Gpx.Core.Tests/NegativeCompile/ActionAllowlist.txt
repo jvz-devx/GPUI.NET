@@ -35,7 +35,6 @@ Gpx.SurfaceSource.remove_NativeHostChanged`0(System.Action<Gpx.SurfaceSource>)#1
 Gpx.SurfaceSource.remove_Resized`0(System.Action<Gpx.SurfaceSource, Gpx.IntSize>)#1 | CLR event removal does not invoke the delegate.
 Gpx.Window.add_AccessibilityTreeChanged`0(System.Action<Gpx.Window, Gpx.AccessibilityTree>)#1 | CLR event publishes already-completed accessibility snapshots; its registration accessor cannot be overloaded.
 Gpx.Window.remove_AccessibilityTreeChanged`0(System.Action<Gpx.Window, Gpx.AccessibilityTree>)#1 | CLR event removal does not invoke the delegate.
-Gpx.Window.set_DebugInputSink`0(System.Action<string>)#1 | Non-overloadable diagnostic sink for synchronous input trace messages, not an input listener.
 Gpx.WindowDiagnostics.add_PaintOverlay`0(System.Action<Gpx.Window, Gpx.App>)#1 | CLR event is a synchronous diagnostic extension to the paint phase and cannot have a guarded accessor.
 Gpx.WindowDiagnostics.remove_PaintOverlay`0(System.Action<Gpx.Window, Gpx.App>)#1 | CLR event removal does not invoke the delegate.
 

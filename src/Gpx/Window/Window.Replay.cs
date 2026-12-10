@@ -168,10 +168,10 @@ public sealed partial class Window
     /// hitbox or clip edge crossing the view's content mask, on a geometry where the float math is exact); otherwise the view
     /// paints again.
     /// </summary>
-    public bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
+    internal bool CachedViewReplay { get => _cachedViewReplay; set { _core.CheckThread("Window.CachedViewReplay"); _cachedViewReplay = value; } }
     bool _cachedViewReplay = true;
     /// <summary>Cache hits that were replayed (no layout, prepaint or paint of the subtree).</summary>
-    public int CachedViewReplays { get; private set; }
+    internal int CachedViewReplays { get; private set; }
 
     internal bool CanReplayCachedViews => CachedViewReplay && Inspector is null && !_collectInputNodes;
     /// <summary>This frame absorbed an explicit RefreshPaint: replay only views whose paint reads tracked state alone.</summary>

@@ -84,7 +84,7 @@ public sealed partial class Window
     PendingKeystrokes? _pending;
     int _pendingGeneration;
     /// <summary>How long a partial multi-keystroke binding waits for the next key (GPUI: 1 s).</summary>
-    public static TimeSpan PendingInputTimeout { get; set; } = TimeSpan.FromSeconds(1);
+    internal static TimeSpan PendingInputTimeout { get; set; } = TimeSpan.FromSeconds(1);
 
     sealed class PendingKeystrokes
     {
@@ -101,7 +101,7 @@ public sealed partial class Window
     /// <summary>True when a multi-keystroke binding is waiting for more keys.</summary>
     public bool HasPendingKeystrokes => _pending is not null;
     /// <summary>Keystrokes typed so far of a pending multi-stroke binding (empty when none).</summary>
-    public IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
+    internal IReadOnlyList<Keystroke> PendingKeystrokeList => _pending?.Keystrokes ?? (IReadOnlyList<Keystroke>)[];
 
     // ---------------------------------------------------------------- frame hooks (called by Draw)
 
@@ -279,7 +279,7 @@ public sealed partial class Window
     // ---------------------------------------------------------------- drag & drop, groups
 
     /// <summary>The drag in progress (started by an element's OnDrag), or null. Ends on the next mouse up.</summary>
-    public ActiveDrag? ActiveDrag { get; internal set; }
+    internal ActiveDrag? ActiveDrag { get; set; }
     /// <summary>True while a drag started by OnDrag is in progress.</summary>
     public bool HasActiveDrag => ActiveDrag is not null;
     AnyEntity? _ownedDragPreview;
@@ -378,18 +378,18 @@ public sealed partial class Window
     // ---------------------------------------------------------------- tooltips
 
     /// <summary>A tooltip being shown (GPUI: window tooltip_requests / ActiveTooltip).</summary>
-    public sealed record TooltipInfo(AnyView View, Point Anchor, object Owner);
+    internal sealed record TooltipInfo(AnyView View, Point Anchor, object Owner);
 
     /// <summary>The tooltip on screen, or null.</summary>
-    public TooltipInfo? ActiveTooltip { get; private set; }
+    internal TooltipInfo? ActiveTooltip { get; private set; }
     List<InteractiveElementState>? _pendingTooltips;
     AnyEntity? _ownedTooltip;
 
     /// <summary>How long the mouse must rest on an element before its tooltip appears (GPUI: TOOLTIP_SHOW_DELAY, 500 ms).</summary>
-    public static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+    internal static TimeSpan TooltipDelay { get; set; } = TimeSpan.FromMilliseconds(500);
     /// <summary>How long a hoverable tooltip stays after the mouse left both its element and the tooltip (GPUI: HOVERABLE_TOOLTIP_HIDE_DELAY,
     /// 500 ms).</summary>
-    public static TimeSpan HoverableTooltipHideDelay { get; } = TimeSpan.FromMilliseconds(500);
+    internal static TimeSpan HoverableTooltipHideDelay { get; } = TimeSpan.FromMilliseconds(500);
     /// <summary>Where the tooltip was last painted in window pixels, or null if not painted.</summary>
     internal Bounds? TooltipBounds { get; private set; }
     internal bool IsMouseOverTooltip => ActiveTooltip is not null && TooltipBounds is { } b && b.Contains(_mousePosition);
@@ -561,7 +561,7 @@ public sealed partial class Window
     /// <summary>Stops routing mouse events to the captured hitbox.</summary>
     public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _capturedHitbox = null; }
     /// <summary>Hitbox that receives mouse events until release, or null.</summary>
-    public HitboxId? CapturedHitbox => _capturedHitbox;
+    internal HitboxId? CapturedHitbox => _capturedHitbox;
 
     // ---------------------------------------------------------------- listener registration (paint)
 
@@ -885,7 +885,7 @@ public sealed partial class Window
         if (pendingInput is not null) input.AddRange(pendingInput);
         input.Add(keystroke);
         var contexts = _renderedInput.Dispatch.ContextStack(path);
-        var (bindings, isPending) = _core.Root.Keymap.BindingsForInput(input, contexts);
+        var (bindings, isPending) = _core.Root.Keymap.BindingsForInputCore(input, contexts);
         if (isPending) return new MatchResult { Pending = input };
         if (bindings.Count > 0) return new MatchResult { Bindings = bindings };
         if (input.Count == 1) return new MatchResult();
@@ -902,7 +902,7 @@ public sealed partial class Window
         var replay = new List<(Keystroke, List<KeyBinding>)>();
         for (int last = input.Count - 1; last >= 0; last--)
         {
-            var (b, _) = _core.Root.Keymap.BindingsForInput(input.GetRange(0, last + 1), contexts);
+            var (b, _) = _core.Root.Keymap.BindingsForInputCore(input.GetRange(0, last + 1), contexts);
             if (b.Count > 0)
             {
                 replay.Add((input[last], b));
@@ -1000,7 +1000,7 @@ public sealed partial class Window
     }
 
     /// <summary>Clears a partially typed multi-keystroke binding.</summary>
-    public void ClearPendingKeystrokes() { _core.CheckThread("Window.ClearPendingKeystrokes"); _pending = null; _pendingGeneration++; }
+    internal void ClearPendingKeystrokes() { _core.CheckThread("Window.ClearPendingKeystrokes"); _pending = null; _pendingGeneration++; }
 
     // ---------------------------------------------------------------- diagnostics
 
@@ -1008,13 +1008,13 @@ public sealed partial class Window
     /// Prints input diagnostics to stderr: actions nobody handled (with the dispatch path) and keystrokes that have bindings
     /// whose context never matched (with the likely fix). On when the environment variable GPX_DEBUG_INPUT=1 is set.
     /// </summary>
-    public static bool DebugInput { get; set; } = Environment.GetEnvironmentVariable("GPX_DEBUG_INPUT") == "1";
+    internal static bool DebugInput { get; set; } = Environment.GetEnvironmentVariable("GPX_DEBUG_INPUT") == "1";
 
     /// <summary>Called with each diagnostic line when <see cref="DebugInput"/> is on (default: write to stderr).</summary>
-    public static Action<string> DebugInputSink { get; set; } = line => Console.Error.WriteLine(line);
+    internal static Action<string> DebugInputSink { get; set; } = line => Console.Error.WriteLine(line);
 
     /// <summary>The key-context path and focus state used for dispatch, e.g. <c>Workspace &gt; Editor mode=full (focus #3)</c>.</summary>
-    public string DescribeDispatchPath()
+    internal string DescribeDispatchPath()
     {
         var ctx = string.Join(" > ", ContextStack().Select(c => c.ToString()).Where(s => s.Length > 0));
         string focus = _focus is null ? "nothing focused"

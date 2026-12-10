@@ -35,6 +35,7 @@ public static class ParentElementExtensions
 /// <summary>Per-frame layout state of a Div.</summary>
 public sealed class DivFrameState
 {
+    internal DivFrameState() { }
     static readonly List<AnyElement> EmptyChildren = [];
     List<AnyElement>? _children;
     internal List<AnyElement> Children => _children ??= new();

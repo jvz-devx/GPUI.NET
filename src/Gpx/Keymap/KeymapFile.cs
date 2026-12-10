@@ -12,7 +12,7 @@ public static class KeymapFile
 {
     /// <summary>Parses keymap JSON into bindings. Errors (bad JSON, unknown action, bad keystroke or predicate) are collected
     /// per binding in <paramref name="errors"/>; valid bindings are still returned.</summary>
-    public static List<KeyBinding> Parse(string json, ActionRegistry registry, List<string>? errors = null)
+    public static IReadOnlyList<KeyBinding> Parse(string json, ActionRegistry registry, ICollection<string>? errors = null)
     {
         var result = new List<KeyBinding>();
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });

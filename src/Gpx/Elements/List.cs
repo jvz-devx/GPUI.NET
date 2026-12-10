@@ -188,6 +188,7 @@ public sealed class ListState
 /// <summary>Per-frame state of a ListElement.</summary>
 public sealed class ListFrameState
 {
+    internal ListFrameState() { }
     internal readonly List<AnyElement> Items = new();
     internal Hitbox? Hitbox, ScrollHitbox;
     internal Style? Style;

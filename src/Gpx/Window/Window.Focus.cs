@@ -23,7 +23,7 @@ public sealed partial class Window
     /// <summary>The focused element's handle, or null.</summary>
     public FocusHandle? FocusedHandle => _focus;
     /// <summary>Incremented whenever focus moves (used by keyboard activation).</summary>
-    public long FocusGeneration => _focusGeneration;
+    internal long FocusGeneration => _focusGeneration;
 
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
     public void Focus(FocusHandle handle)

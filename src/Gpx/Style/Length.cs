@@ -57,7 +57,7 @@ public readonly record struct Length(LengthKind Kind, float Value)
 }
 
 /// <summary>Unit constructors mirroring GPUI's px(), rems(), relative(), auto().</summary>
-public static class Units
+internal static class Units
 {
     /// <summary>A length in logical pixels.</summary>
     public static Length Px(float v) => Length.Px(v);

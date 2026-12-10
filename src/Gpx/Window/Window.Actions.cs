@@ -127,14 +127,16 @@ public sealed partial class Window
     }
 
     /// <summary>Key contexts from the root to the focused element in the last rendered frame.</summary>
-    public IReadOnlyList<KeyContext> ContextStack()
+    internal IReadOnlyList<KeyContext> ContextStack()
     {
         var tree = _renderedInput.Dispatch;
         return tree.ContextStack(tree.DispatchPath(FocusNode()));
     }
 
     /// <summary>Bindings for the action that are active for the focused element (last = highest precedence).</summary>
-    public List<KeyBinding> BindingsForAction(IAction action, App cx)
+    public IReadOnlyList<KeyBinding> BindingsForAction(IAction action, App cx) => BindingsForActionCore(action, cx);
+
+    List<KeyBinding> BindingsForActionCore(IAction action, App cx)
     {
         _core.CheckThread("Window.BindingsForAction");
         CheckApp(cx);
@@ -145,7 +147,7 @@ public sealed partial class Window
     public string KeystrokeTextFor(IAction action, App cx)
     {
         _core.CheckThread("Window.KeystrokeTextFor");
-        var b = BindingsForAction(action, cx);
+        var b = BindingsForActionCore(action, cx);
         return b.Count > 0 ? string.Join(" ", b[^1].Keystrokes) : action.Name;
     }
 }

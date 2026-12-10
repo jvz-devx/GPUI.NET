@@ -69,7 +69,7 @@ Precedence: the deepest matching context wins, then the later binding. Multi-str
 key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)` and
 `app.KeyEquivalentFor(action)` give menu shortcut text.
 
-Diagnostics: set `GPX_DEBUG_INPUT=1` (or `Window.DebugInput = true`). Unhandled actions and keystrokes with bindings whose context
+Diagnostics: set the environment variable `GPX_DEBUG_INPUT=1`. Unhandled actions and keystrokes with bindings whose context
 never matched log the dispatch path and the likely fix (nothing focused: call `handle.Focus(window)` and attach it with
 `.TrackFocus(handle)`; handle not attached; element outside the context). Unknown action names in keymap JSON suggest the closest name.
 

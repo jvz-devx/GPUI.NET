@@ -346,7 +346,7 @@ Gpx.App
   method public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> entity, System.Action<Gpx.Entity<U>, E, Gpx.App> f) where U : class, Gpx.IEventEmitter<E>
   method public Gpx.WindowHandle<V> OpenWindow<V>(Gpx.WindowOptions options, System.Func<Gpx.Window, Gpx.App, Gpx.Entity<V>> build) where V : class, Gpx.IRender<V>
   method public R UpdateGlobal<G, R>(System.Func<G, Gpx.App, R> f) where G : class
-  method public System.Collections.Generic.List<string> LoadKeymap(string json)
+  method public System.Collections.Generic.IReadOnlyList<string> LoadKeymap(string json)
   method public System.Threading.Tasks.Task Spawn(System.Func<Gpx.App, System.Threading.Tasks.Task> f)
   method public System.Threading.Tasks.Task<Gpx.ClipboardItem> ReadFromClipboardAsync()
   method public System.Threading.Tasks.Task<R> Spawn<R>(System.Func<Gpx.App, System.Threading.Tasks.Task<R>> f)
@@ -414,10 +414,8 @@ Gpx.App
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.Window> Windows { get; }
   property public System.TimeSpan Now { get; }
-  property public bool PropagateEvent { get; set; }
   property public bool ReduceMotion { get; set; }
   property public bool ShouldAutoHideScrollbars { get; }
-  property public int CachedImageCount { get; }
   property public int EntityCount { get; }
   property public long? DecodedImageCacheBudget { get; set; }
 Gpx.AppDiagnostics
@@ -997,7 +995,6 @@ Gpx.Div
   property public override Gpx.ElementId? ElementId { get; }
 Gpx.DivFrameState
   decl public sealed class
-  ctor public DivFrameState()
 Gpx.DivInteractivityExtensions
   decl public static class
   method [Obsolete] public static Gpx.Div CaptureAction<A>(this Gpx.Div e, System.Func<A, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> listener) where A : Gpx.IAction
@@ -2388,7 +2385,7 @@ Gpx.Keymap
   decl public sealed class
   ctor public Keymap()
   method public System.Collections.Generic.IEnumerable<Gpx.KeyBinding> BindingsForAction(Gpx.IAction action)
-  method public System.ValueTuple<System.Collections.Generic.List<Gpx.KeyBinding>, bool> BindingsForInput(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> input, System.Collections.Generic.IReadOnlyList<Gpx.KeyContext> contexts)
+  method public System.ValueTuple<System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding>, bool> BindingsForInput(System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> input, System.Collections.Generic.IReadOnlyList<Gpx.KeyContext> contexts)
   method public void Add(Gpx.KeyBinding binding)
   method public void Add(System.Collections.Generic.IEnumerable<Gpx.KeyBinding> bindings)
   method public void Clear()
@@ -2396,7 +2393,7 @@ Gpx.Keymap
   property public int Version { get; }
 Gpx.KeymapFile
   decl public static class
-  method public static System.Collections.Generic.List<Gpx.KeyBinding> Parse(string json, Gpx.ActionRegistry registry, System.Collections.Generic.List<string> errors = default)
+  method public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> Parse(string json, Gpx.ActionRegistry registry, System.Collections.Generic.ICollection<string> errors = default)
 Gpx.Keystroke
   decl public sealed class : System.IEquatable<Gpx.Keystroke>
   ctor public Keystroke(Gpx.Modifiers Modifiers, string Key, string KeyChar = null)
@@ -2412,9 +2409,6 @@ Gpx.Keystroke
   property public Gpx.Modifiers Modifiers { get; init; }
   property public string Key { get; init; }
   property public string KeyChar { get; init; }
-Gpx.KeystrokeMatching
-  decl public static class
-  method public static bool Matches(Gpx.Keystroke typed, Gpx.Keystroke target)
 Gpx.KnownSize
   decl public readonly struct : System.IEquatable<Gpx.KnownSize>
   ctor public KnownSize(float? Width, float? Height)
@@ -2513,13 +2507,6 @@ Gpx.LineLayout
   property public float FontSize { get; init; }
   property public float Width { get; init; }
   property public int Length { get; init; }
-Gpx.LineWrapper
-  decl public static class
-  method public static System.Collections.Generic.IEnumerable<int> GraphemeStarts(string text)
-  method public static bool IsCjk(int cp)
-  method public static float MinContentWidth(string text, Gpx.ShapedLine shaped)
-  method public static int CodePointAt(string s, int i)
-  method public static int[] WrapBoundaries(string text, Gpx.ShapedLine shaped, float wrapWidth)
 Gpx.LinearColorStop
   decl public readonly struct : System.IEquatable<Gpx.LinearColorStop>
   ctor public LinearColorStop(Gpx.Rgba Color, float Percentage)
@@ -2547,7 +2534,6 @@ Gpx.ListElement
   property public override Gpx.ElementId? ElementId { get; }
 Gpx.ListFrameState
   decl public sealed class
-  ctor public ListFrameState()
 Gpx.ListHorizontalSizingBehavior
   decl public enum : int
   value FitList = 0
@@ -5139,10 +5125,6 @@ Gpx.Svg
   property public Gpx.Interactivity Interactivity { get; }
   property public Gpx.StyleRefinement Style { get; }
   property public override Gpx.ElementId? ElementId { get; }
-Gpx.SvgTransformRaster
-  decl public static class
-  method public static Gpx.RgbaImage Rasterize(Gpx.IPlatform platform, System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
-  method public static Gpx.RgbaImage Resample(Gpx.RgbaImage src, Gpx.TransformationMatrix unitToOutput, Gpx.IntSize size)
 Gpx.SystemHttpClient
   decl public sealed class : Gpx.IHttpClient
   ctor public SystemHttpClient(System.Net.Http.HttpClient client = default)
@@ -5295,13 +5277,11 @@ Gpx.TextSystem
   method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public Gpx.ShapedLine ShapeLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs)
   method public Gpx.WrappedLine[] ShapeText(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float? wrapWidth, int? maxLines = null)
-  method public System.ValueTuple<string, System.Collections.Generic.List<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis, Gpx.TruncateSide side = (Gpx.TruncateSide)0)
+  method public System.ValueTuple<string, System.Collections.Generic.IReadOnlyList<Gpx.TextRun>> TruncateLine(string text, float fontSize, System.Collections.Generic.IReadOnlyList<Gpx.TextRun> runs, float maxWidth, string ellipsis, Gpx.TruncateSide side = (Gpx.TruncateSide)0)
   method public float Ascent(Gpx.FontId font, float fontSize)
   method public float Descent(Gpx.FontId font, float fontSize)
   method public void FinishFrame()
   property public Gpx.IPlatformTextSystem Platform { get; }
-  property public long CacheHits { get; }
-  property public long CacheMisses { get; }
 Gpx.TextTooltip
   decl public sealed class : Gpx.IRender<Gpx.TextTooltip>
   ctor public TextTooltip(string text)
@@ -5499,14 +5479,6 @@ Gpx.UniformListScrollHandle
   property public int LogicalScrollTop { get; }
 Gpx.UniformListState
   decl public sealed class
-  ctor public UniformListState()
-Gpx.Units
-  decl public static class
-  method public static Gpx.Length Percent(float p)
-  method public static Gpx.Length Px(float v)
-  method public static Gpx.Length Relative(float f)
-  method public static Gpx.Length Rems(float v)
-  property public static Gpx.Length Auto { get; }
 Gpx.Utf16Range
   decl public readonly struct : System.IEquatable<Gpx.Utf16Range>
   ctor public Utf16Range(int Start, int End)
@@ -5555,7 +5527,6 @@ Gpx.WhiteSpace
 Gpx.Window
   decl public sealed class
   event public System.Action<Gpx.Window, Gpx.AccessibilityTree> AccessibilityTreeChanged
-  field public const int SubpixelVariants = 4
   method [Obsolete] public Gpx.Subscription ObserveActivation(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveAppearance(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveBounds(System.Func<Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
@@ -5606,11 +5577,10 @@ Gpx.Window
   method public R WithTextStyle<R>(Gpx.TextStyleRefinement style, System.Func<R> f)
   method public System.Action<E, Gpx.Window, Gpx.App> ListenerFor<T, E>(Gpx.Entity<T> entity, System.Action<T, E, Gpx.Window, Gpx.Context<T>> f) where T : class
   method public System.Action<Gpx.Window, Gpx.App> HandlerFor<T>(Gpx.Entity<T> entity, System.Action<T, Gpx.Window, Gpx.Context<T>> f) where T : class
-  method public System.Collections.Generic.IReadOnlyList<Gpx.KeyContext> ContextStack()
+  method public System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> BindingsForAction(Gpx.IAction action, Gpx.App cx)
+  method public System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> BindingsForActionIn(Gpx.IAction action, Gpx.FocusHandle focus, Gpx.App cx)
+  method public System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> BindingsForActionInContext(Gpx.IAction action, Gpx.KeyContext context, Gpx.App cx)
   method public System.Collections.Generic.IReadOnlyList<Gpx.SystemWindowTab> TabbedWindows()
-  method public System.Collections.Generic.List<Gpx.KeyBinding> BindingsForAction(Gpx.IAction action, Gpx.App cx)
-  method public System.Collections.Generic.List<Gpx.KeyBinding> BindingsForActionIn(Gpx.IAction action, Gpx.FocusHandle focus, Gpx.App cx)
-  method public System.Collections.Generic.List<Gpx.KeyBinding> BindingsForActionInContext(Gpx.IAction action, Gpx.KeyContext context, Gpx.App cx)
   method public System.IDisposable OnFocusIn(Gpx.FocusHandle handle, Gpx.App cx, System.Action<Gpx.Window, Gpx.App> listener)
   method public System.IDisposable OnFocusOut(Gpx.FocusHandle handle, Gpx.App cx, System.Action<Gpx.FocusOutEvent, Gpx.Window, Gpx.App> listener)
   method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
@@ -5621,14 +5591,12 @@ Gpx.Window
   method public bool PerformAccessibilityAction(string id, Gpx.AccessibilityAction action, Gpx.App cx)
   method public byte[] NativeWindowState()
   method public float PixelSnap(float value)
-  method public string DescribeDispatchPath()
   method public string KeyContextPath()
   method public string KeystrokeTextFor(Gpx.IAction action, Gpx.App cx)
   method public string WindowTitle()
   method public void Activate()
   method public void Blur()
   method public void CapturePointer(Gpx.HitboxId id)
-  method public void ClearPendingKeystrokes()
   method public void Close()
   method public void ComputeLayout(Gpx.LayoutId id, Gpx.AvailableSize availableSpace, Gpx.App cx)
   method public void DeferDraw(Gpx.AnyElement element, Gpx.Point absoluteOffset, int priority, Gpx.Bounds? contentMask = null)
@@ -5698,7 +5666,6 @@ Gpx.Window
   method public void WithTextStyle(Gpx.TextStyleRefinement style, System.Action f)
   method public void Zoom()
   property public Gpx.AccessibilityTree AccessibilityTree { get; }
-  property public Gpx.ActiveDrag ActiveDrag { get; }
   property public Gpx.AnyView Root { get; }
   property public Gpx.AnyWindowHandle Handle { get; }
   property public Gpx.Bounds Bounds { get; }
@@ -5707,7 +5674,6 @@ Gpx.Window
   property public Gpx.CursorStyle CurrentCursorStyle { get; }
   property public Gpx.EntityId? CurrentView { get; }
   property public Gpx.FocusHandle FocusedHandle { get; }
-  property public Gpx.HitboxId? CapturedHitbox { get; }
   property public Gpx.IPlatformInputHandler CurrentInputHandler { get; }
   property public Gpx.IWindowInspector Inspector { get; set; }
   property public Gpx.InputRecorder Recorder { get; }
@@ -5718,20 +5684,16 @@ Gpx.Window
   property public Gpx.Scene Scene { get; }
   property public Gpx.Size ViewportSize { get; }
   property public Gpx.TextSystem TextSystem { get; }
-  property public Gpx.Window.TooltipInfo ActiveTooltip { get; }
   property public Gpx.WindowAppearance Appearance { get; }
   property public Gpx.WindowDiagnostics Diagnostics { get; }
   property public Gpx.WindowId Id { get; }
   property public Gpx.WindowVisibility Visibility { get; }
-  property public System.Collections.Generic.IReadOnlyCollection<Gpx.SurfaceSource> PaintedSurfaces { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.FocusHandle> TabOrder { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.Keystroke> PendingKeystrokeList { get; }
   property public System.Collections.Generic.IReadOnlyList<System.ValueTuple<Gpx.GlobalElementId, string>> FocusPath { get; }
   property public System.Collections.Generic.IReadOnlyList<string> AccessibilityWarnings { get; }
   property public System.Func<Gpx.PlatformInput, Gpx.Window, Gpx.App, bool> InputInterceptor { get; set; }
   property public System.TimeSpan? MinimumFrameInterval { get; }
   property public bool AccessibilityActive { get; set; }
-  property public bool CachedViewReplay { get; set; }
   property public bool CollectInputNodes { get; set; }
   property public bool DefaultPrevented { get; }
   property public bool FocusIsSecure { get; }
@@ -5740,9 +5702,7 @@ Gpx.Window
   property public bool HasPendingKeystrokes { get; }
   property public bool IsActive { get; }
   property public bool IsClosed { get; }
-  property public bool IsDirty { get; }
   property public bool IsFullscreen { get; }
-  property public bool IsHighRateInput { get; }
   property public bool IsMaximized { get; }
   property public bool IsMinimizable { get; }
   property public bool IsMinimized { get; }
@@ -5758,33 +5718,10 @@ Gpx.Window
   property public float LineHeight { get; }
   property public float RemSize { get; set; }
   property public float ScaleFactor { get; }
-  property public int CachedViewHits { get; }
-  property public int CachedViewMisses { get; }
-  property public int CachedViewReplays { get; }
-  property public int DeferredDrawCount { get; }
-  property public long FocusGeneration { get; }
   property public long FrameCount { get; }
-  property public static System.Action<string> DebugInputSink { get; set; }
-  property public static System.TimeSpan HoverableTooltipHideDelay { get; }
-  property public static System.TimeSpan PendingInputTimeout { get; set; }
-  property public static System.TimeSpan TooltipDelay { get; set; }
-  property public static bool DebugInput { get; set; }
   property public string DocumentPath { get; }
   property public string FocusedElementId { get; }
   property public string RendererName { get; }
-Gpx.Window.TooltipInfo
-  decl public sealed class : System.IEquatable<Gpx.Window.TooltipInfo>
-  ctor public TooltipInfo(Gpx.AnyView View, Gpx.Point Anchor, object Owner)
-  method public bool Equals(Gpx.Window.TooltipInfo other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Window.TooltipInfo left, Gpx.Window.TooltipInfo right)
-  method public static bool op_Inequality(Gpx.Window.TooltipInfo left, Gpx.Window.TooltipInfo right)
-  method public void Deconstruct(out Gpx.AnyView View, out Gpx.Point Anchor, out object Owner)
-  property public Gpx.AnyView View { get; init; }
-  property public Gpx.Point Anchor { get; init; }
-  property public object Owner { get; init; }
 Gpx.WindowActions
   decl public static class
 Gpx.WindowActions.FocusNext

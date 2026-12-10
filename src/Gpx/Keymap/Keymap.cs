@@ -30,7 +30,11 @@ public sealed class Keymap
 
     /// <summary>Resolves typed input against the context path (root first). Returns matching bindings in precedence order and
     /// whether a longer binding could still match (pending).</summary>
-    public (List<KeyBinding> Bindings, bool Pending) BindingsForInput(IReadOnlyList<Keystroke> input, IReadOnlyList<KeyContext> contexts)
+    public (IReadOnlyList<KeyBinding> Bindings, bool Pending) BindingsForInput(IReadOnlyList<Keystroke> input, IReadOnlyList<KeyContext> contexts)
+        => BindingsForInputCore(input, contexts);
+
+    /// <summary>BindingsForInput returning the concrete list, so dispatch enumerates it without an interface enumerator.</summary>
+    internal (List<KeyBinding> Bindings, bool Pending) BindingsForInputCore(IReadOnlyList<Keystroke> input, IReadOnlyList<KeyContext> contexts)
     {
         List<(int Depth, int Index, KeyBinding Binding)>? matched = null;
         List<(int Index, KeyBinding Binding)>? pending = null;

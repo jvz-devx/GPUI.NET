@@ -71,6 +71,7 @@ public sealed class UniformListScrollHandle
 /// <summary>Per-frame layout state of a UniformList (the rendered rows, hitbox and style).</summary>
 public sealed class UniformListState
 {
+    internal UniformListState() { }
     internal readonly List<AnyElement> Items = new();
     internal Hitbox? Hitbox;
     internal Style? Style;

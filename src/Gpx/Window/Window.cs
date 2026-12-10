@@ -200,7 +200,7 @@ public sealed partial class Window
     /// <summary>True after the window was closed.</summary>
     public bool IsClosed { get; private set; }
     /// <summary>Whether a redraw is pending.</summary>
-    public bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending || _forceFramePending);
+    internal bool IsDirty => !IsClosed && (HasFullFrameDemand || _paintDirty || _animationFramePending || _forceFramePending);
     bool HasFullFrameDemand => _dirty || _nextFrameCallbacks.Count != 0;
     /// <summary>Number of frames drawn (painted and handed to the platform).</summary>
     public long FrameCount { get; private set; }
@@ -1172,7 +1172,7 @@ public sealed partial class Window
     }
 
     /// <summary>Number of horizontal subpixel glyph variants (GPUI: SUBPIXEL_VARIANTS_X).</summary>
-    public const int SubpixelVariants = 4;
+    internal const int SubpixelVariants = 4;
 
     /// <summary>Paints a monochrome glyph whose baseline origin is at origin (logical px), rasterized via the atlas.</summary>
     public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
