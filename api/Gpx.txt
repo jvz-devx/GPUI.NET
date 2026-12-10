@@ -732,9 +732,7 @@ Gpx.ColorSpace
   value Srgb = 0
 Gpx.Colors
   decl public static class
-  method public static Gpx.Hsla Hsla(float h, float s, float l, float a)
   method public static Gpx.Rgba Rgb(uint hex)
-  method public static Gpx.Rgba RgbaHex(uint hex)
 Gpx.ContainerQuery
   decl public sealed class : Gpx.Element<bool, Gpx.AnyElement>, Gpx.IStyled
   ctor public ContainerQuery(System.Func<Gpx.Size, Gpx.Window, Gpx.App, Gpx.IIntoElement> render)
@@ -3102,8 +3100,6 @@ Gpx.SpringAnimation
   ctor public SpringAnimation(Gpx.SpringConfig Config)
   method public Gpx.SpringAnimation From(float initial)
   method public Gpx.SpringAnimation To(float target)
-  method public Gpx.SpringAnimation WithEpsilon(float epsilon)
-  method public Gpx.SpringAnimation WithPlayback(Gpx.SpringPlayback playback)
   method public bool Equals(Gpx.SpringAnimation other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()

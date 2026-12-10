@@ -158,13 +158,11 @@ static class ColorMathTests
                 uint hex = (uint)random.NextInt64(0, 1L << 32);
                 var expected = new Rgba((hex >> 24) / 255f, ((hex >> 16) & 0xFF) / 255f, ((hex >> 8) & 0xFF) / 255f, (hex & 0xFF) / 255f);
                 Assert.Equal(expected, Rgba.FromRgba(hex));
-                Assert.Equal(expected, Colors.RgbaHex(hex));
                 Assert.Equal(expected with { A = 1 }, Rgba.FromRgb(hex >> 8));
                 Assert.Equal(expected with { A = 1 }, Colors.Rgb(hex >> 8));
                 Assert.Equal(expected with { A = 0.25f }, expected.WithAlpha(0.25f));
                 Assert.Equal(expected.A <= 0, expected.IsTransparent);
             }
-            Assert.Equal(new Hsla(0.1f, 0.2f, 0.3f, 0.4f), Colors.Hsla(0.1f, 0.2f, 0.3f, 0.4f));
             Assert.True(new Rgba(1, 1, 1, 0).IsTransparent && new Rgba(1, 1, 1, -1).IsTransparent && !new Rgba(0, 0, 0, 1e-9f).IsTransparent);
         });
 

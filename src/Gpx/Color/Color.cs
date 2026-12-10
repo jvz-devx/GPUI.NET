@@ -133,16 +133,11 @@ static class ColorChannels
             + Unsafe.Add(ref first, 2).GetHashCode()) * -1521134295 + Unsafe.Add(ref first, 3).GetHashCode();
 }
 
-/// <summary>Color constructors mirroring GPUI's rgb()/rgba()/hsla() free functions.</summary>
+/// <summary>Color constructor mirroring GPUI's rgb() free function. For GPUI's rgba() and hsla() use <see cref="Rgba.FromRgba"/> and
+/// <c>new Hsla(h, s, l, a)</c>.</summary>
 public static class Colors
 {
     /// <summary>Opaque color from 0xRRGGBB.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Rgba Rgb(uint hex) => Rgba.FromRgb(hex);
-    /// <summary>Color from 0xRRGGBBAA.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Rgba RgbaHex(uint hex) => Rgba.FromRgba(hex);
-    /// <summary>Color from hue, saturation, lightness and alpha (all 0–1).</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Hsla Hsla(float h, float s, float l, float a) => new(h, s, l, a);
 }

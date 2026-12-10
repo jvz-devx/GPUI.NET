@@ -330,10 +330,6 @@ public sealed record SpringAnimation(SpringConfig Config)
     public SpringAnimation To(float target) => this with { Target = target };
     /// <summary>Sets the value used when the element first mounts.</summary>
     public SpringAnimation From(float initial) => this with { Initial = initial };
-    /// <summary>Sets the settling tolerance.</summary>
-    public SpringAnimation WithEpsilon(float epsilon) => this with { Epsilon = epsilon };
-    /// <summary>Sets the playback state.</summary>
-    public SpringAnimation WithPlayback(SpringPlayback playback) => this with { Playback = playback };
 }
 
 /// <summary>An element driven by a spring; create it with <see cref="AnimationExtensions.WithSpring"/>.</summary>
