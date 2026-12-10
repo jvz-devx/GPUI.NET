@@ -23,8 +23,8 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs" LinkBase="Workbench" />
-    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs;../Workbench/WorkbenchPerf.cs" LinkBase="Workbench" />
+    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs;../Shared/PerfProbe.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <None Include="run.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

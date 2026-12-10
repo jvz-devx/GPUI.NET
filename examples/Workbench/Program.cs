@@ -20,6 +20,7 @@ public static class Program
             native = handle.Window;
 
             if (selfTest is not null) WorkbenchSelfTest.Run(selfTest, cx, state, handle, native);
+            else if (WorkbenchPerf.Requested) WorkbenchPerf.Start(cx, handle, state);
             else if (!Gpx.Examples.SelfTestRunner.NoActivate) cx.Activate(true);
         });
         return selfTest?.ExitCode ?? 0;

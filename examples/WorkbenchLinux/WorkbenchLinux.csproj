@@ -32,8 +32,8 @@
     <ProjectReference Include="$(GpxRoot)src/Gpx.Kit/Gpx.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs;../Workbench/WorkbenchKeys.cs" LinkBase="Workbench" />
-    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs" LinkBase="Shared" />
+    <Compile Include="../Workbench/WorkbenchApp.cs;../Workbench/WorkbenchState.cs;../Workbench/WorkbenchView.cs;../Workbench/SurfacePanel.cs;../Workbench/GpuSurfaceRenderer.cs;../Workbench/WebGpuBinding.cs;../Workbench/WorkbenchKeys.cs;../Workbench/WorkbenchPerf.cs" LinkBase="Workbench" />
+    <Compile Include="../Shared/Probe.cs;../Shared/Stats.cs;../Shared/PngWriter.cs;../Shared/PerfProbe.cs" LinkBase="Shared" />
   </ItemGroup>
   <!-- libwgpu_native.so (pinned v29.0.1.1, SHA-256 checked) next to the executable. -->
   <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />

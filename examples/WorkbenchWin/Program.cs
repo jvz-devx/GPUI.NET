@@ -34,6 +34,7 @@ public static class Program
                 diag.Attach(cx, window);
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (diag.Smoke) WorkbenchAutomation.Start(diag, cx, handle, state);
+                else if (WorkbenchPerf.Requested) WorkbenchPerf.Start(cx, handle, state);
             });
         }
         catch (Exception e) { diag.Fatal("Main", e); return diag.ExitCode; }
