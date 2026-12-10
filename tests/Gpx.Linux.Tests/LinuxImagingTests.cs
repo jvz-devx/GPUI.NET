@@ -82,6 +82,28 @@ static class LinuxImagingTests
             Pixel(frames[3].Image, 1, 0, 0, 255, 0, 255);
             Pixel(frames[3].Image, 2, 0, 0, 0, 0, 0);
         });
+        // R12-ARCH: PngDecoder and HeadlessPng share the row unfilter and CRC; the two decoders must agree with the source pixels
+        // on every filter, colour type and bytes-per-pixel they both read.
+        t.Test("imaging/decode/PNG decoder agrees with HeadlessPng on random filtered 8-bit images", () =>
+            Prop.ForAll(g => (W: g.Int(1, 24), H: g.Int(1, 12), ColorType: g.Pick(0, 2, 4, 6), Filter: g.Int(0, 5), Seed: g.Int(0, int.MaxValue)), c =>
+            {
+                int channels = c.ColorType switch { 0 => 1, 2 => 3, 4 => 2, _ => 4 };
+                var samples = new byte[c.W * c.H * channels];
+                new Random(c.Seed).NextBytes(samples);
+                var png = FilteredPng(c.W, c.H, c.ColorType, channels, samples, y => c.Filter == 5 ? (y + c.Seed) % 5 : c.Filter);
+                var linux = Assert.NotNull(PngDecoder.Decode(png), "PngDecoder");
+                var headless = Assert.NotNull(HeadlessPng.Decode(png), "HeadlessPng").First;
+                Assert.Equal((c.W, c.H), (linux.Width, linux.Height));
+                Assert.SequenceEqual(headless.Pixels, linux.Pixels, "the two decoders");
+                for (int i = 0, o = 0; i < samples.Length; i += channels, o += 4)
+                {
+                    bool gray = c.ColorType is 0 or 4;
+                    Assert.Equal(samples[i], linux.Pixels[o]);
+                    Assert.Equal(samples[gray ? i : i + 2], linux.Pixels[o + 2]);
+                    Assert.Equal(c.ColorType switch { 4 => samples[i + 1], 6 => samples[i + 3], _ => (byte)255 }, linux.Pixels[o + 3]);
+                }
+            }, cases: 120));
+
         t.Test("imaging/decode/empty malformed and oversized inputs return null", () =>
         {
             Assert.Null(LinuxImages.Decode([]));
@@ -363,5 +385,52 @@ static class LinuxImagingTests
         finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
         Assert.Equal(handles, WaylandDispatch.ActiveHandleCount);
         Assert.True(passed, failure ?? "no rendered frame within 5 seconds");
+    }
+    // A PNG with the given filter per row and bitwise CRCs, written straight from the PNG specification.
+    static byte[] FilteredPng(int w, int h, int colorType, int channels, byte[] samples, Func<int, int> filterForRow)
+    {
+        int stride = w * channels;
+        using var ms = new MemoryStream();
+        ms.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        var hdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(hdr, w);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(hdr.AsSpan(4), h);
+        hdr[8] = 8; hdr[9] = (byte)colorType;
+        Chunk(ms, "IHDR"u8, hdr);
+        using var raw = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(raw, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            var line = new byte[stride + 1];
+            for (int y = 0; y < h; y++)
+            {
+                int f = filterForRow(y);
+                line[0] = (byte)f;
+                for (int i = 0; i < stride; i++)
+                {
+                    int a = i >= channels ? samples[y * stride + i - channels] : 0, b = y > 0 ? samples[(y - 1) * stride + i] : 0,
+                        c = i >= channels && y > 0 ? samples[(y - 1) * stride + i - channels] : 0;
+                    int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+                    int predicted = f switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => pa <= pb && pa <= pc ? a : pb <= pc ? b : c, _ => 0 };
+                    line[i + 1] = (byte)(samples[y * stride + i] - predicted);
+                }
+                z.Write(line);
+            }
+        }
+        Chunk(ms, "IDAT"u8, raw.ToArray());
+        Chunk(ms, "IEND"u8, []);
+        return ms.ToArray();
+
+        static void Chunk(Stream s, ReadOnlySpan<byte> type, byte[] body)
+        {
+            var typed = new byte[4 + body.Length];
+            type.CopyTo(typed); body.CopyTo(typed, 4);
+            uint crc = 0xFFFFFFFF;
+            foreach (byte x in typed) { crc ^= x; for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1; }
+            Span<byte> word = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(word, body.Length);
+            s.Write(word); s.Write(typed);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
+            s.Write(word);
+        }
     }
 }

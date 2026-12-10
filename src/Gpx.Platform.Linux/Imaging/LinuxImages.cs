@@ -9,7 +9,7 @@ internal static class LinuxImages
         if (GifDecoder.IsGif(data)) return GifDecoder.Decode(data);
         if (data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data.Slice(8, 4).SequenceEqual("WEBP"u8))
             return WebPDecoder.Decode(data);
-        var image = PngDecoder.IsPng(data) ? PngDecoder.Decode(data) : JpegDecoder.Decode(data);
+        var image = Png.IsPng(data) ? PngDecoder.Decode(data) : JpegDecoder.Decode(data);
         return image is null ? null : new DecodedImage([new ImageFrame(image, TimeSpan.Zero)]);
     }
 }

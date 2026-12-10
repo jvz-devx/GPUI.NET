@@ -5,6 +5,7 @@ imaging/decode/baseline and progressive JPEG preserve the colour detail
 imaging/decode/JPEG applies EXIF orientation
 imaging/decode/GIF composites partial frames and keeps delays
 imaging/decode/GIF restores the previous canvas and clears only the disposed rectangle
+imaging/decode/PNG decoder agrees with HeadlessPng on random filtered 8-bit images
 imaging/decode/empty malformed and oversized inputs return null
 fuzz/png: Decode returns null or a whole image for any damage to a valid file, within its size limits
 fuzz/gif: Decode returns null or whole frames for any damage to a valid file, within its size limits

@@ -11,37 +11,10 @@ namespace Gpx.Platform.Linux.Imaging;
 /// <summary>Managed PNG decoder (all colour types, bit depths, tRNS and Adam7). Thread-safe (no state).</summary>
 internal static class PngDecoder
 {
-    static ReadOnlySpan<byte> Signature => [137, 80, 78, 71, 13, 10, 26, 10];
-
-    static readonly uint[] ChecksumTable = MakeChecksumTable();
-
-    static uint[] MakeChecksumTable()
-    {
-        var table = new uint[256];
-        for (uint i = 0; i < table.Length; i++)
-        {
-            uint value = i;
-            for (int bit = 0; bit < 8; bit++)
-                value = (value >> 1) ^ ((value & 1) != 0 ? 0xedb88320u : 0u);
-            table[i] = value;
-        }
-        return table;
-    }
-
-    static uint Checksum(ReadOnlySpan<byte> chunk)
-    {
-        uint crc = uint.MaxValue;
-        foreach (byte value in chunk) crc = ChecksumTable[(byte)(crc ^ value)] ^ (crc >> 8);
-        return ~crc;
-    }
-
-    /// <summary>True when data starts with the PNG signature.</summary>
-    public static bool IsPng(ReadOnlySpan<byte> data) => data.Length >= 8 && data[..8].SequenceEqual(Signature);
-
     /// <summary>Decodes a PNG to one straight-alpha RGBA frame; null when the data is not a PNG this decoder reads or is damaged.</summary>
     public static RgbaImage? Decode(ReadOnlySpan<byte> data)
     {
-        if (!IsPng(data)) return null;
+        if (!Png.IsPng(data)) return null;
         int pos = 8, width = 0, height = 0, depth = 0, colorType = -1, interlace = 0;
         byte[]? palette = null, paletteAlpha = null;
         int[]? transparentKey = null; // raw sample values (gray: 1, RGB: 3)
@@ -54,7 +27,7 @@ internal static class PngDecoder
             if (len < 0 || pos + 12L + len > data.Length) return null;
             var type = data.Slice(pos + 4, 4);
             var body = data.Slice(pos + 8, len);
-            if (Checksum(data.Slice(pos + 4, len + 4)) != BinaryPrimitives.ReadUInt32BigEndian(data[(pos + 8 + len)..])) return null;
+            if (~Png.Crc(uint.MaxValue, data.Slice(pos + 4, len + 4)) != BinaryPrimitives.ReadUInt32BigEndian(data[(pos + 8 + len)..])) return null;
             if (type.SequenceEqual("IHDR"u8))
             {
                 if (len != 13 || sawIhdr || pos != 8) return null;
@@ -137,7 +110,7 @@ internal static class PngDecoder
         {
             int filter = raw.ReadByte();
             if (filter < 0 || raw.ReadAtLeast(cur, stride, throwOnEndOfStream: false) != stride) return false;
-            if (!Unfilter(filter, cur, prev, bpp)) return false;
+            if (!Png.Unfilter(filter, cur, prev, bpp)) return false;
             for (int x = 0; x < w; x++)
             {
                 var (ox, oy) = map(x, y);
@@ -146,29 +119,6 @@ internal static class PngDecoder
             (prev, cur) = (cur, prev);
         }
         return true;
-    }
-
-    static bool Unfilter(int filter, byte[] cur, byte[] prev, int bpp)
-    {
-        int n = cur.Length;
-        switch (filter)
-        {
-            case 0: return true;
-            case 1: for (int i = bpp; i < n; i++) cur[i] += cur[i - bpp]; return true;
-            case 2: for (int i = 0; i < n; i++) cur[i] += prev[i]; return true;
-            case 3:
-                for (int i = 0; i < n; i++) cur[i] += (byte)(((i >= bpp ? cur[i - bpp] : 0) + prev[i]) >> 1);
-                return true;
-            case 4:
-                for (int i = 0; i < n; i++)
-                {
-                    int a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
-                    int pa = Math.Abs(b - c), pb = Math.Abs(a - c), pc = Math.Abs(a + b - 2 * c);
-                    cur[i] += (byte)(pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
-                }
-                return true;
-            default: return false;
-        }
     }
 
     static int Sample(byte[] row, int index, int depth)

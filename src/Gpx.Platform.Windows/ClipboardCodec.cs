@@ -75,64 +75,12 @@ internal static class ClipboardCodec
         return bmp;
     }
 
-    // 8-bit RGBA PNG, no interlace, filter 0 on every row.
+    // 8-bit RGBA PNG, no interlace, filter 0 on every row, compressed for size since it is written once per copy.
     public static byte[] EncodePng(RgbaImage image)
     {
         if (image.Width <= 0 || image.Height <= 0 || image.Pixels.Length < image.Width * image.Height * 4)
             throw new ArgumentException("EncodePng needs a non-empty image with Width*Height*4 bytes of pixels.", nameof(image));
-        using var png = new MemoryStream();
-        png.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-        var ihdr = new byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(ihdr, image.Width);
-        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), image.Height);
-        ihdr[8] = 8; ihdr[9] = 6; // 8 bits per channel, colour type 6 = RGBA
-        Chunk(png, "IHDR", ihdr);
-        using (var raw = new MemoryStream())
-        {
-            using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
-            {
-                int stride = image.Width * 4;
-                for (int y = 0; y < image.Height; y++) { z.WriteByte(0); z.Write(image.Pixels, y * stride, stride); }
-            }
-            Chunk(png, "IDAT", raw.ToArray());
-        }
-        Chunk(png, "IEND", []);
-        return png.ToArray();
-    }
-
-    static void Chunk(Stream s, string type, byte[] data)
-    {
-        Span<byte> head = stackalloc byte[8];
-        BinaryPrimitives.WriteInt32BigEndian(head, data.Length);
-        for (int i = 0; i < 4; i++) head[4 + i] = (byte)type[i];
-        s.Write(head);
-        s.Write(data);
-        uint crc = Crc32(data, Crc32(head[4..], 0xFFFFFFFFu)) ^ 0xFFFFFFFFu;
-        Span<byte> tail = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(tail, crc);
-        s.Write(tail);
-    }
-
-    static uint[]? s_crcTable;
-
-    // Running CRC-32 (ISO-HDLC, as PNG uses); start with 0xFFFFFFFF and xor the end.
-    internal static uint Crc32(ReadOnlySpan<byte> data, uint crc)
-    {
-        var table = s_crcTable ??= MakeCrcTable();
-        foreach (var b in data) crc = table[(crc ^ b) & 0xFF] ^ (crc >> 8);
-        return crc;
-    }
-
-    static uint[] MakeCrcTable()
-    {
-        var t = new uint[256];
-        for (uint n = 0; n < 256; n++)
-        {
-            uint c = n;
-            for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            t[n] = c;
-        }
-        return t;
+        return Png.Encode(image, CompressionLevel.Optimal);
     }
 
     // What the process-private clipboard keeps: what a real read returns apart from PNG conversion. Strings become one normalized

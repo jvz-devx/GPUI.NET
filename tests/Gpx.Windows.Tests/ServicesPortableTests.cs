@@ -70,7 +70,7 @@ static class ServicesPortableTests
 
         t.Test("clipboard/PNG copy encoder: signature, IHDR (RGBA8), chunk CRCs (CRC-32 check values), zlib rows give the pixels back", () =>
         {
-            Assert.Equal(0xCBF43926u, ClipboardCodec.Crc32("123456789"u8, 0xFFFFFFFFu) ^ 0xFFFFFFFFu);
+            Assert.Equal(0xCBF43926u, ~Png.Crc(0xFFFFFFFFu, "123456789"u8));
             var px = new byte[3 * 2 * 4];
             for (int i = 0; i < px.Length; i++) px[i] = (byte)(i * 11 + 3);
             var png = ClipboardCodec.EncodePng(new RgbaImage(3, 2, px));
@@ -83,7 +83,7 @@ static class ServicesPortableTests
                 string type = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
                 var data = png.AsSpan(at + 8, len).ToArray();
                 uint crc = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(at + 8 + len));
-                Assert.Equal(ClipboardCodec.Crc32(png.AsSpan(at + 4, 4 + len), 0xFFFFFFFFu) ^ 0xFFFFFFFFu, crc, type + " CRC");
+                Assert.Equal(~Png.Crc(0xFFFFFFFFu, png.AsSpan(at + 4, 4 + len)), crc, type + " CRC");
                 chunks.Add((type, data));
                 at += 12 + len;
             }
@@ -103,6 +103,16 @@ static class ServicesPortableTests
             Assert.SequenceEqual(px.Skip(12), rows.Skip(14));
             Assert.Throws<ArgumentException>(() => ClipboardCodec.EncodePng(new RgbaImage(0, 1, [])));
         });
+
+        // R12-ARCH: the PNG writer moved to src/Gpx (shared with HeadlessPng); the clipboard copy must keep its exact bytes.
+        t.Test("clipboard/PNG copy encoder: bytes match the pre-sharing encoder on random images", () =>
+            Prop.ForAll(g => (W: g.Int(1, 40), H: g.Int(1, 40), Seed: g.Int(0, int.MaxValue), Flat: g.Bool()), c =>
+            {
+                var px = new byte[c.W * c.H * 4];
+                if (c.Flat) px.AsSpan().Fill((byte)c.Seed); else new Random(c.Seed).NextBytes(px);
+                var image = new RgbaImage(c.W, c.H, px);
+                Assert.SequenceEqual(OldClipboardPng.Encode(image), ClipboardCodec.EncodePng(image));
+            }, cases: 60));
 
         t.Test("clipboard/private clipboard model: strings combined + normalized at the first string's place (metadata kept), first image kept, paths dropped, nothing → null", () =>
         {
@@ -184,5 +194,53 @@ static class ServicesPortableTests
             foreach (var f in fired) Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms not early ({f.At:F1})");
         });
     });
+    // ClipboardCodec.EncodePng with its chunk writer and CRC as they were before the PNG writer was shared (R12-ARCH), verbatim.
+    static class OldClipboardPng
+    {
+        public static byte[] Encode(RgbaImage image)
+        {
+            using var png = new MemoryStream();
+            png.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+            var ihdr = new byte[13];
+            BinaryPrimitives.WriteInt32BigEndian(ihdr, image.Width);
+            BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), image.Height);
+            ihdr[8] = 8; ihdr[9] = 6;
+            Chunk(png, "IHDR", ihdr);
+            using (var raw = new MemoryStream())
+            {
+                using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
+                {
+                    int stride = image.Width * 4;
+                    for (int y = 0; y < image.Height; y++) { z.WriteByte(0); z.Write(image.Pixels, y * stride, stride); }
+                }
+                Chunk(png, "IDAT", raw.ToArray());
+            }
+            Chunk(png, "IEND", []);
+            return png.ToArray();
+        }
+
+        static void Chunk(Stream s, string type, byte[] data)
+        {
+            Span<byte> head = stackalloc byte[8];
+            BinaryPrimitives.WriteInt32BigEndian(head, data.Length);
+            for (int i = 0; i < 4; i++) head[4 + i] = (byte)type[i];
+            s.Write(head);
+            s.Write(data);
+            uint crc = Crc32(data, Crc32(head[4..], 0xFFFFFFFFu)) ^ 0xFFFFFFFFu;
+            Span<byte> tail = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(tail, crc);
+            s.Write(tail);
+        }
+
+        static uint Crc32(ReadOnlySpan<byte> data, uint crc)
+        {
+            foreach (var b in data)
+            {
+                crc ^= b;
+                for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+            }
+            return crc;
+        }
+    }
 }
 #pragma warning restore CA1416

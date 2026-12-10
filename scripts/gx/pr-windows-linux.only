@@ -41,6 +41,7 @@ portable/open-with-system/request: ShellExecuteW(no owner, "open", the path unch
 portable/open-with-system/result: a return value <= 32 or a launcher exception becomes the reported error, never an exception
 portable/clipboard/image formats: PNG/GIF/JFIF/image/svg+xml registered names (as upstream); every format except PNG and SVG also gets a PNG copy
 portable/clipboard/PNG copy encoder: signature, IHDR (RGBA8), chunk CRCs (CRC-32 check values), zlib rows give the pixels back
+portable/clipboard/PNG copy encoder: bytes match the pre-sharing encoder on random images
 portable/clipboard/private clipboard model: strings combined + normalized at the first string's place (metadata kept), first image kept, paths dropped, nothing → null
 portable/dispatcher/queue: work from many threads runs on the draining (UI) thread, FIFO per producer; IsMainThread only on the creating thread
 portable/dispatcher/wake: one wake-up request per batch (upstream wake_posted), re-armed by the drain
