@@ -1,0 +1,143 @@
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+/// <summary>Property tests that pin bugs where a cached view or reused layout showed stale content. Each compares the cached
+/// window with a reference that redraws everything, or with the model it shows, and names its fixing commit.</summary>
+static class RegressCachedPropertyTests
+{
+    sealed class Model { public float Width = 12; }
+
+    public static void Register(TestRegistry tests) => tests.Group("regress", g =>
+    {
+        // 633da17. Steps stay where the list's prepaint keeps the scroll position, so render order cannot matter: a Bottom list
+        // starts at its end and follows the tail, and the readout shows only the getter under test.
+        g.Test("cached-list-readout: a cached view reading list scroll state shows what a full redraw shows", () => Prop.ForAll(r => (
+                Bottom: r.Bool(),
+                Steps: r.List(1, 6, x => (Kind: x.Int(0, 1), Index: x.Int(0, 17), Offset: x.Float(0, 19), Dy: x.Float(-120, -1)))),
+            c => SameFrames(cached =>
+            {
+                var cx = TestAppContext.New(new Size(120, 80));
+                var state = new ListState(20, c.Bottom ? ListAlignment.Bottom : ListAlignment.Top);
+                var readout = cx.New(() => new FnView((_, _, _) => Ui.Div().SizeFull()
+                    .Bg(c.Bottom ? new Rgba(state.IsFollowingTail ? 1 : 0, 0, 0.5f, 1) : new Rgba(state.LogicalScrollTop.ItemIndex / 20f, 1, 0.5f, 1))));
+                var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().Flex().FlexRow()
+                    .Child(Ui.List(state, (_, _, _) => Ui.Div().H(20)).W(60).H(40))
+                    .Child(cached ? readout.ToAnyView().Cached(s => s.Size(40)) : Ui.Div().Size(40).Child(readout.ToAnyView())))).Window;
+                var steps = c.Steps.Select(s => (Action)(() =>
+                {
+                    if (s.Kind == 0) state.ScrollTo(new ListOffset(s.Index, s.Offset)); else state.ScrollBy(s.Dy);
+                })).ToList();
+                return (cx, window, steps);
+            }), cases: 40));
+
+        // a29df8d
+        g.Test("cached-scroll-readout: a cached view reading a scroll offset before its container attaches shows what a full redraw shows", () =>
+            Prop.ForAll(r => (ReadoutFirst: r.Bool(), Offsets: r.List(1, 5, x => x.Float(-40, 0))),
+            c => SameFrames(cached =>
+            {
+                var cx = TestAppContext.New(new Size(100, 40));
+                var scroll = new ScrollHandle();
+                var readout = cx.New(() => new FnView((_, _, _) => Ui.Div().SizeFull().Bg(new Rgba(-scroll.Offset.Y / 40f, 0.25f, 0.5f, 1))));
+                var window = cx.OpenWindow(() => new FnView((_, _, _) =>
+                {
+                    IIntoElement view = cached ? readout.ToAnyView().Cached(s => s.W(40).H(40)) : Ui.Div().W(40).H(40).Child(readout.ToAnyView());
+                    var container = Ui.Div().W(60).H(40).OverflowYScroll().TrackScroll(scroll).Child(Ui.Div().H(80));
+                    var root = Ui.Div().SizeFull().Flex();
+                    return c.ReadoutFirst ? root.Child(view).Child(container) : root.Child(container).Child(view);
+                })).Window;
+                var steps = c.Offsets.Select(y => (Action)(() => scroll.Offset = new Point(0, y))).ToList();
+                return (cx, window, steps);
+            }), cases: 40));
+
+        // ac8eadc
+        g.Test("cached-opacity: a cached view under a translucent div, list, uniform list or image fallback replays at that opacity", () =>
+            Prop.ForAll(r => (Wrapper: r.Int(0, 3), Opacities: r.List(1, 4, x => x.Pick(1f, 0.5f, 0.25f, x.Float(0.1f, 1)))),
+            c => SameFrames(cached =>
+            {
+                var cx = TestAppContext.New(new Size(100, 100));
+                float opacity = 1;
+                var list = new ListState(1);
+                var image = ImageSource.Bytes("regress-opacity-fallback", []);
+                if (c.Wrapper == 3)
+                {
+                    cx.Platform.ImageDecoder = _ => null;
+                    cx.Update(app => app.PreloadImage(image));
+                    cx.RunUntilParked();
+                }
+                var pane = cx.New(() => new FnView((_, _, _) => Ui.Div().Size(30).FlexNone().Bg(new Rgba(0.9f, 0.2f, 0.1f, 1))));
+                IIntoElement Embed() => cached ? pane.ToAnyView().Cached(s => s.Size(30).FlexNone()) : pane.ToAnyView();
+                IIntoElement Wrapper() => c.Wrapper switch
+                {
+                    0 => Ui.Div().Size(40).FlexNone().Bg(Rgba.Black).Opacity(opacity).Child(Embed()),
+                    1 => Ui.List(list, (_, _, _) => Embed()).Size(40).FlexNone().Opacity(opacity),
+                    2 => Ui.UniformList("wrapper", 1, (range, _, _) => range.Select(_ => Embed())).Size(40).FlexNone().Opacity(opacity),
+                    _ => Ui.Img(image).Size(40).FlexNone().Opacity(opacity).WithFallback(Embed),
+                };
+                var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().SizeFull().Bg(Rgba.White).Child(Wrapper())));
+                var steps = c.Opacities.Select(o => (Action)(() => { opacity = o; cx.Update(handle.RootView.Notify); })).ToList();
+                return (cx, handle.Window, steps);
+            }), cases: 40));
+
+        // 1baa7aa
+        g.Test("layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value", () =>
+            Prop.ForAll(r => r.List(1, 6, x => (Tick: x.Bool(), Width: (float)x.Int(1, 90))),
+            steps =>
+            {
+                using var cx = TestAppContext.New(new Size(150, 100));
+                var source = cx.New(() => new Model());
+                float measured = 0;
+                var handle = cx.OpenWindow(() => new FnView((_, _, _) => new Measured(app => source.Read(app).Width, w => measured = w)));
+                foreach (var (tick, width) in steps)
+                {
+                    if (tick) { handle.RootView.Notify(cx.App); cx.RunUntilParked(); }
+                    source.Update(cx.App, (model, app) => { model.Width = width; app.Notify(); });
+                    cx.RunUntilParked();
+                    Assert.Equal(width, measured, $"after width {width}");
+                }
+            }, cases: 60));
+    });
+
+    /// <summary>Runs the same steps in a window whose views are cached and in one whose views are not, redrawing the reference
+    /// in full with every step, and requires the same pixels after each.</summary>
+    static void SameFrames(Func<bool, (TestAppContext Cx, Window Window, List<Action> Steps)> open)
+    {
+        var cached = Frames(true);
+        var reference = Frames(false);
+        for (int i = 0; i < cached.Count; i++)
+            Assert.True(reference[i].AsSpan().SequenceEqual(cached[i]), i == 0 ? "first frame differs" : $"frame after step {i} differs");
+
+        List<byte[]> Frames(bool cachedViews)
+        {
+            var (cx, window, steps) = open(cachedViews);
+            using (cx)
+            {
+                cx.RunUntilParked();
+                var frames = new List<byte[]> { cx.Capture(window)!.Pixels };
+                foreach (var step in steps)
+                {
+                    step();
+                    if (!cachedViews) window.Refresh();
+                    cx.RunUntilParked();
+                    frames.Add(cx.Capture(window)!.Pixels);
+                }
+                return frames;
+            }
+        }
+    }
+
+    sealed class Measured(Func<App, float> width, Action<float> laidOut) : Element<bool, bool>
+    {
+        public override (LayoutId, bool) RequestLayout(GlobalElementId? id, Window window, App app) =>
+            (window.RequestMeasuredLayout(new Style(), app, (_, _, _, cx) => new Size(width(cx), 10), "stable"), true);
+
+        public override bool Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App app)
+        {
+            laidOut(bounds.Size.Width);
+            return true;
+        }
+
+        public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref bool prepaint, Window window, App app) { }
+    }
+}
