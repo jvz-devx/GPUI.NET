@@ -16,6 +16,8 @@ static unsafe class RegressionTests
         group.Test("atlas: MaxTileSize is the exact admission bound at every device limit", MaxTileSizeBound);
         // 2c76eff
         group.Test("atlas: frame photo pages are exactly the photos the current frame shows", FramePhotoPages);
+        // 2c76eff
+        group.Test("batching: every sprite batch names the one real atlas page its sprites sample", PhotoBatches);
         // d7058e4
         group.Test("pipelines: a failed set releases every handle it created and a later set is cached whole", PartialPipelines);
         // f5ac44e
@@ -115,6 +117,49 @@ static unsafe class RegressionTests
             Assert.Equal(0, live.Count, "pages left after the frame was cleared");
             GC.KeepAlive(photos);
         }, cases: 100);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_atlasFrame")]
+    static extern ref AtlasFrame Frame(WgpuRenderer renderer);
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CollectBatches")]
+    static extern void CollectBatches(WgpuRenderer renderer, Scene scene);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_batches")]
+    static extern ref PrimitiveBatch[] Batches(WgpuRenderer renderer);
+
+    static void PhotoBatches() => Prop.ForAll(g => (Photos: g.Int(1, 5), Sprites: g.List(0, 40, g => (Kind: g.Int(0, 2), Pick: g.Int(0, 4)))),
+        input =>
+        {
+            var pages = new List<IntSize>();
+            using var renderer = FakeRenderer(4096, pages);
+            var atlas = renderer.WgpuAtlas;
+            var raw = Enumerable.Range(0, 2).Select(_ => atlas.Insert(AtlasTextureKind.Polychrome, new IntSize(4, 4), Pixels(64))).ToArray();
+            var photos = Enumerable.Range(0, input.Photos).Select(i => new FrameAtlasImageLease(new IntSize(8 + i, 8), Pixels(64 * 9 * 4))).ToArray();
+            var scene = new Scene();
+            float y = 0;
+            foreach (var (kind, pick) in input.Sprites)
+            {
+                var bounds = new Bounds(0, y++, 8, 8);
+                if (kind == 0) scene.Insert(new Quad { Bounds = bounds, ContentMask = bounds, Background = Background.Solid(Rgba.White) });
+                else scene.Insert(new PolychromeSprite { Tile = kind == 1 ? raw[pick % raw.Length] : photos[pick % photos.Length].Tile, Bounds = bounds, ContentMask = bounds });
+            }
+            scene.Finish();
+            Frame(renderer).Update(scene, atlas.FrameImages);
+            CollectBatches(renderer, scene);
+            var polys = Frame(renderer).Polys;
+            var covered = new SortedDictionary<int, int>();
+            foreach (var batch in Batches(renderer).AsSpan(0, renderer.LastBatchCount))
+            {
+                if (batch.Kind != PrimitiveKind.PolychromeSprite) continue;
+                Assert.False(batch.TextureId.Index == FrameAtlasImageLease.TextureIndex, $"batch {batch} samples the photo placeholder page");
+                for (int i = batch.Start; i < batch.Start + batch.Count; i++)
+                    Assert.Equal(batch.TextureId, polys[i].Tile.TextureId, $"sprite {i} in batch {batch}");
+                covered.Add(batch.Start, batch.Count);
+            }
+            int next = 0;
+            foreach (var (start, count) in covered) { Assert.Equal(next, start, "batches skip or repeat sprites"); next += count; }
+            Assert.Equal(polys.Length, next, "batches cover every sprite");
+            GC.KeepAlive(photos);
+            GC.KeepAlive(raw);
+        });
 
     static void PartialPipelines() => Prop.ForAll(g => g.List(0, 3, g => g.Int(1, WgpuContext.KindCount)), failures =>
     {

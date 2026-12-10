@@ -22,5 +22,6 @@ context-lifetime/concurrent acquisition and release tear down each context once
 regress/atlas: a dedicated page is the tile plus its gap and no page exceeds the device limit
 regress/atlas: MaxTileSize is the exact admission bound at every device limit
 regress/atlas: frame photo pages are exactly the photos the current frame shows
+regress/batching: every sprite batch names the one real atlas page its sprites sample
 regress/pipelines: a failed set releases every handle it created and a later set is cached whole
 regress/context: holders never get a lost context and each context is torn down once, after its last holder
