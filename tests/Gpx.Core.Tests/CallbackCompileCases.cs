@@ -18,6 +18,7 @@ static class CallbackCompileCases
         context.Listener<ClickEvent>((_, _, _, cx) => cx.Spawn(async (_, _) => await Task.Yield()));
         context.Listener<ClickEvent>((_, _, _, cx) => _ = cx.Spawn((_, _) => Task.CompletedTask));
         context.Listener<ClickEvent>((_, _, _, _) => SaveAsync());
+        Ui.Div().OnClick((_, _, _) => SaveAsync()); // binds to the Action overload; the task is dropped (hazards/GPX0001)
         context.Listener<ClickEvent>((_, _, owner, _) => owner.Prompt(PromptLevel.Warning, "Save?", null, PromptButton.Ok("Save")));
         window.ListenerFor<Counter, ClickEvent>(entity, Click);
         window.ListenerFor<Counter, ClickEvent>(entity, (_, _, _, cx) => cx.Spawn((_, _) => Task.CompletedTask));
