@@ -787,3 +787,4 @@ regress/replay-scroll-move: cached rows moved by whole or fractional scrolls pai
 regress/replay-scroll-listeners: mouse-down-out listeners of scrolled cached rows fire as after a full redraw
 regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached
 hazard/edge: wrapped flex lines honour align-content without overlap or leaving a container that fits them
+differential/image cache: random preload, drop and budget sequences keep the images a scan of a recency list keeps
