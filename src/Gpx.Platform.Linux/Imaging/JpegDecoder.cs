@@ -99,6 +99,7 @@ internal static class JpegDecoder
         // bit reader
         uint _acc; int _n, _realBits; bool _marker;
         int _eobrun;
+        int _markerFrom = int.MaxValue, _markerAt; // Restart's last marker search: the first marker at or after _markerFrom
 
         static InvalidDataException Bad(string why) => new(why);
 
@@ -281,9 +282,13 @@ internal static class JpegDecoder
         void Restart(ref int units, Component[] sc)
         {
             if (_restart == 0 || units == 0 || units % _restart != 0) return;
-            // Expect RSTn: skip to the marker, consume it, reset predictors and the bit buffer.
+            // Expect RSTn: skip to the marker, consume it, reset predictors and the bit buffer. The first marker after _p is also the
+            // first after any later position up to it, so a scan missing its RST markers is searched once, not once per interval.
             int save = _p;
-            while (_p + 1 < d.Length && !(d[_p] == 0xFF && d[_p + 1] != 0 && d[_p + 1] != 0xFF)) _p++;
+            if (_p < _markerFrom || _p > _markerAt)
+                for (_markerFrom = _markerAt = _p; _markerAt + 1 < d.Length && !(d[_markerAt] == 0xFF && d[_markerAt + 1] != 0 && d[_markerAt + 1] != 0xFF);)
+                    _markerAt++;
+            _p = _markerAt;
             if (_p + 1 < d.Length && d[_p + 1] is >= 0xD0 and <= 0xD7) _p += 2;
             else _p = save;
             foreach (var c in sc) c.Pred = 0;

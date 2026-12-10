@@ -156,7 +156,8 @@ internal static class GifDecoder
     /// <summary>Variable-width LZW (GIF flavour: LSB-first codes, clear = 2^min, end = clear + 1, codes up to 12 bits). Returns up to count indices.</summary>
     internal static byte[] Lzw(ReadOnlySpan<byte> src, int minCode, int count)
     {
-        var output = new byte[count];
+        // Grows with the decoded data: a frame may declare 32M pixels with no data behind it.
+        var output = new byte[Math.Min(count, 4096)];
         int outPos = 0;
         int clear = 1 << minCode, end = clear + 1;
         var prefix = new short[4096];
@@ -176,7 +177,7 @@ internal static class GifDecoder
             if (old == -1)
             {
                 if (code >= clear) break; // first code after a clear must be a literal
-                output[outPos++] = (byte)code;
+                Put((byte)code);
                 first = (byte)code; old = code;
                 continue;
             }
@@ -190,7 +191,7 @@ internal static class GifDecoder
             while (c >= clear) { if (sp >= stack.Length - 1) return []; stack[sp++] = suffix[c]; c = prefix[c]; }
             first = (byte)c;
             stack[sp++] = first;
-            while (sp > 0 && outPos < count) output[outPos++] = stack[--sp];
+            while (sp > 0 && outPos < count) Put(stack[--sp]);
             sp = 0;
             if (next < 4096)
             {
@@ -199,7 +200,13 @@ internal static class GifDecoder
             }
             old = code;
         }
-        if (outPos < count) Array.Resize(ref output, outPos); // truncated data: pixels past the end stay untouched
+        if (outPos < output.Length) Array.Resize(ref output, outPos); // truncated data: pixels past the end stay untouched
         return output;
+
+        void Put(byte index)
+        {
+            if (outPos == output.Length) Array.Resize(ref output, (int)Math.Min(count, 2L * output.Length));
+            output[outPos++] = index;
+        }
     }
 }

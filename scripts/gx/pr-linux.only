@@ -6,6 +6,14 @@ imaging/decode/JPEG applies EXIF orientation
 imaging/decode/GIF composites partial frames and keeps delays
 imaging/decode/GIF restores the previous canvas and clears only the disposed rectangle
 imaging/decode/empty malformed and oversized inputs return null
+fuzz/png: Decode returns null or a whole image for any damage to a valid file, within its size limits
+fuzz/gif: Decode returns null or whole frames for any damage to a valid file, within its size limits
+fuzz/jpeg: Decode returns null or a whole image for any damage to a valid file, within its size limits
+fuzz/exif: Read gives an orientation of 1 to 8 for any TIFF block
+fuzz/webp: Decode returns null or whole frames for any damage to a valid file
+fuzz/svg: Render returns null or an image of the asked size for damaged SVG text, sizes and transforms
+regress/gif-lzw-alloc: frames with little or no data allocate in proportion to the data, not to their declared size
+regress/jpeg-restart: a long scan whose restart markers are missing decodes in linear time
 text/fallback/primary ordered and continuing grapheme spans
 imaging/native/WebP static and animated canvases and timestamps
 imaging/native/SVG viewBox and affine transform preserve straight RGBA
