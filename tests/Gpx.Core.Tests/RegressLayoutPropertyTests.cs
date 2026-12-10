@@ -8,6 +8,20 @@ static class RegressLayoutPropertyTests
 {
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
+        // R11-INV counterexample: GridPlacement.Span cast its ushort to short, so ColSpan(32768) and up became a negative span that
+        // auto placement treats as 1, while ColSpan(32767) spans the whole grid.
+        g.Test("grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n", () => Prop.ForAll(r => (
+                Cols: r.Int(1, 6), Span: r.Chance(0.5) ? r.Pick<ushort>(1, 2, 3, 7, 32767, 32768, 40000, 65535) : (ushort)r.Int(1, 65535)),
+            c =>
+            {
+                var engine = new LayoutEngine();
+                var span = new GridLine(GridPlacement.Span(c.Span), GridPlacement.Span(c.Span));
+                var item = engine.RequestLayout(new Style { GridLocation = new GridLocation(span, GridLine.Auto), Height = Length.Px(10) }, 16, []);
+                var root = engine.RequestLayout(new Style { Display = Display.Grid, GridCols = new GridTemplate((ushort)c.Cols), Width = Length.Px(600) }, 16, [item]);
+                engine.ComputeLayout(root, AvailableSize.MaxContent, 1);
+                Assert.Near(600f * Math.Min(c.Span, c.Cols) / c.Cols, engine.LayoutBounds(item).Width, 0.01f, $"span {c.Span} of {c.Cols} columns");
+            }));
+
         // 59fef0a
         g.Test("layout-id: an id past the active pass range throws instead of reading a pooled node", () => Prop.ForAll(r => (
                 First: r.Int(1, 30), Keep: r.Int(0, 30), Truncate: r.Bool()),

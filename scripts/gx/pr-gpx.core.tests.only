@@ -727,6 +727,7 @@ regress/image-cache: images shown over the decode budget settle without decoding
 regress/image-thread: a worker call to the image cache or image painting throws and changes nothing
 regress/image-tile: a decoded image tile fits the atlas tile limit and keeps its aspect ratio
 regress/layout-id: an id issued by another engine is rejected and adds no node
+regress/grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n
 regress/layout-id: an id past the active pass range throws instead of reading a pooled node
 regress/layout-pool: nodes dropped by a smaller frame or a truncate release their style, measure and reuse key
 regress/layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value

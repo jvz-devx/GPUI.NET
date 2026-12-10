@@ -25,8 +25,8 @@ public readonly record struct GridPlacement(GridPlacementKind Kind, short Value)
     public static readonly GridPlacement Auto = new(GridPlacementKind.Auto, 0);
     /// <summary>Line n (1 = first line, -1 = last explicit line).</summary>
     public static GridPlacement Line(short n) => new(GridPlacementKind.Line, n);
-    /// <summary>Span n tracks.</summary>
-    public static GridPlacement Span(ushort n) => new(GridPlacementKind.Span, (short)Math.Max((ushort)1, n));
+    /// <summary>Span n tracks (at least 1; spans past short.MaxValue are short.MaxValue).</summary>
+    public static GridPlacement Span(ushort n) => new(GridPlacementKind.Span, (short)Math.Clamp(n, (ushort)1, (ushort)short.MaxValue));
 }
 
 /// <summary>Start and end placement along one axis.</summary>
