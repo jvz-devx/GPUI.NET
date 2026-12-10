@@ -206,7 +206,7 @@ public static class TestKitSelfTests
                 Assert.True(x.Item2 is >= 0.5f and <= 2f, $"float {x.Item2} out of range");
                 Assert.True(x.Item3.Length is >= 1 and <= 4, $"string length {x.Item3.Length}");
                 for (int i = 0; i < x.Item3.Length; i++)
-                    if (char.IsHighSurrogate(x.Item3[i])) Assert.True(i + 1 < x.Item3.Length && char.IsLowSurrogate(x.Item3[i + 1]), "split pair");
+                    if (char.IsHighSurrogate(x.Item3[i])) { Assert.True(i + 1 < x.Item3.Length && char.IsLowSurrogate(x.Item3[i + 1]), "split pair"); i++; }
                     else Assert.False(char.IsLowSurrogate(x.Item3[i]), "lone low surrogate");
                 intMin |= x.Item1 == -3; intMax |= x.Item1 == 9; floatMin |= x.Item2 == 0.5f; floatMax |= x.Item2 == 2f;
             }, cases: 400);
