@@ -95,6 +95,43 @@ static class HazardLifetimeTests
                 var expected = Enumerable.Repeat("hook", input.Entities).Concat(Enumerable.Repeat("release", input.Entities)).Append("platform").ToArray();
                 Assert.Equal(string.Join(",", expected), string.Join(",", order));
             }, cases: 80));
+
+        // fix "R11-HAZ: Cancel an in-window prompt whose caller-owned view was released"
+        tests.Test("regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing", () =>
+            Prop.ForAll(g => (DrawFirst: g.Bool(), Prompts: g.Int(1, 3), Size: g.Float(50, 600)), input =>
+            {
+                using var test = TestAppContext.New(new Size(input.Size, input.Size));
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20))).Window;
+                test.RunUntilParked();
+                var focus = test.App.FocusHandle();
+                Entity<PromptView>? view = null;
+                test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
+                {
+                    view = app.New(() => new PromptView(focus));
+                    return handle.WithView(view, focus, win, app);
+                });
+                for (int i = 0; i < input.Prompts; i++)
+                {
+                    var answer = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
+                    if (input.DrawFirst) test.RunUntilParked();
+                    test.Update(app => view!.Release(app));
+                    test.Draw(window);
+                    test.RunUntilParked();
+                    Assert.True(answer.IsCanceled, "a prompt whose view was released is cancelled");
+                    Assert.False(window.HasActivePrompt, "the released prompt is no longer active");
+                }
+                test.App.SetPromptBuilder(FallbackPrompt.Builder);
+                var next = window.Prompt(PromptLevel.Info, "Next?", null, PromptButton.Ok("OK"));
+                test.RunUntilParked();
+                test.SimulateKeystrokes("enter", window);
+                test.RunUntilParked();
+                Assert.True(next.IsCompletedSuccessfully, "the window still answers prompts");
+            }, cases: 40));
+    }
+
+    sealed class PromptView(FocusHandle focus) : IRender<PromptView>, IEventEmitter<PromptResponse>
+    {
+        public IIntoElement Render(Window window, Context<PromptView> cx) => Ui.Div().Size(40).TrackFocus(focus);
     }
 
     sealed class Marker;

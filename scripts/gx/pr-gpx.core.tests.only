@@ -741,3 +741,4 @@ hazard/leak: released entity state and closed windows become collectable
 regress/lifetime: app observers registered from an entity context stop when the entity is released
 regress/lifetime: an image first requested from a cancelled spawn still finishes loading
 regress/lifetime: quit runs quit hooks, then release callbacks, then stops the platform, from any depth
+regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing

@@ -241,6 +241,7 @@ public sealed partial class Window
     {
         _promptElement = null;
         if (_prompt is not { } p) return;
+        if (p.View.Entity.IsReleased) { ClosePrompt(); return; } // a caller-owned view was released: cancel like a close
         var el = p.View.IntoElement();
         el.PrepaintAsRoot(Point.Zero, AvailableSize.Definite(_viewport), this, cx);
         _promptElement = el;
