@@ -6,11 +6,52 @@ namespace Gpx.Linux.Tests;
 
 static class DispatcherCloseTests
 {
-    public static void Register(TestRegistry suite) => suite.Group("x2/dispatcher/close", tests =>
+    public static void Register(TestRegistry suite)
+    {
+        // 50b03fb
+        suite.LinuxTest("regress/dispatcher: after Dispose no submission runs or touches the eventfd, and earlier work ran once in order",
+            () => { if (OperatingSystem.IsLinux()) Interleaved(); });
+        suite.Group("x2/dispatcher/close", Cases);
+    }
+
+    static void Cases(TestRegistry tests)
     {
         tests.LinuxTest("drops direct and delayed submissions after close", () => { if (OperatingSystem.IsLinux()) AfterClose(); });
         tests.LinuxTest("waits for an in-flight eventfd write before close", () => { if (OperatingSystem.IsLinux()) DuringWrite(); });
         tests.LinuxTest("waits for an in-flight timer arm and ignores its stale callback", () => { if (OperatingSystem.IsLinux()) DuringArm(); });
+    }
+
+    // Ops: 0 dispatch, 1 zero-delay DispatchAfter, 2 drain, 3 dispose.
+    [SupportedOSPlatform("linux")]
+    static void Interleaved() => Prop.ForAll(g => g.List(1, 16, s => s.Pick(0, 0, 1, 2, 2, 3)), ops =>
+    {
+        var clock = new ManualDispatcherClock();
+        using var wake = new FakeWakeFd();
+        var dispatcher = new LinuxDispatcher(clock, wake);
+        var ran = new List<int>();
+        int submitted = 0, closedAt = -1;
+        foreach (int op in ops)
+        {
+            int id = submitted;
+            if (op == 0) { dispatcher.DispatchOnMainThread(() => ran.Add(id)); submitted++; }
+            else if (op == 1) { dispatcher.DispatchAfter(TimeSpan.Zero, () => ran.Add(id)); submitted++; }
+            else if (op == 2) dispatcher.Drain();
+            else { dispatcher.Dispose(); if (closedAt < 0) closedAt = submitted; }
+        }
+        if (closedAt < 0)
+        {
+            while (dispatcher.Pending > 0) dispatcher.Drain();
+            Assert.Equal(submitted, ran.Count, "queued work was lost");
+            closedAt = submitted;
+            dispatcher.Dispose();
+        }
+        dispatcher.Drain();
+        Assert.Equal(0, wake.IOAfterClose, "eventfd used after close");
+        Assert.Equal(1, wake.CloseCount);
+        Assert.Equal(0, dispatcher.Pending);
+        Assert.True(ran.All(id => id < closedAt), "work submitted after Dispose ran");
+        Assert.SequenceEqual(ran.Order(), ran, "work ran out of submission order");
+        Assert.Equal(ran.Count, ran.Distinct().Count(), "work ran twice");
     });
 
     [SupportedOSPlatform("linux")]

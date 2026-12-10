@@ -26,29 +26,21 @@ static unsafe partial class X11WindowKindTests
                     Enumerable.Range(0, 5).Select(i => message.Ptr(XOff.Client_data + i * 8)).ToArray());
             }
         });
-        t.Test("activation/x11/only server press events supply user time", () =>
-        {
-            const int keyPress = 2, keyRelease = 3, buttonPress = 4, buttonRelease = 5, motion = 6;
-            const int xiButtonPress = 4, xiButtonRelease = 5, xiMotion = 6;
-            XEvent core = default;
-            core.SetPtr(XOff.Key_time, 701);
-            foreach (int type in new[] { keyPress, buttonPress, keyRelease, buttonRelease, motion })
+        // e728e6b
+        t.Test("regress/x11-activation: only press events the server sent supply the EWMH user time", () =>
+            Prop.ForAll(g => (Type: g.Int(0, 40), Send: g.Pick(0, 0, 1, g.Int(int.MinValue, int.MaxValue)), Time: (uint)g.NextULong()), e =>
             {
-                core.SetI32(XOff.Any_type, type);
-                core.SetI32(XOff.Any_send_event, 0);
-                Assert.Equal(type is keyPress or buttonPress ? 701u : 0u, X11Activation.CorePressTime(ref core));
-                core.SetI32(XOff.Any_send_event, 1);
-                Assert.Equal(0u, X11Activation.CorePressTime(ref core));
-            }
-            byte* device = stackalloc byte[XOff.XIDeviceEvent_size];
-            new Span<byte>(device, XOff.XIDeviceEvent_size).Clear();
-            *(nuint*)(device + XOff.XIDev_time) = 702;
-            Assert.Equal(702u, X11Activation.DevicePressTime(xiButtonPress, device));
-            Assert.Equal(0u, X11Activation.DevicePressTime(xiButtonRelease, device));
-            Assert.Equal(0u, X11Activation.DevicePressTime(xiMotion, device));
-            *(int*)(device + XOff.Any_send_event) = 1;
-            Assert.Equal(0u, X11Activation.DevicePressTime(xiButtonPress, device));
-        });
+                XEvent core = default;
+                core.SetPtr(XOff.Key_time, (nint)e.Time);
+                core.SetI32(XOff.Any_type, e.Type);
+                core.SetI32(XOff.Any_send_event, e.Send);
+                Assert.Equal(e.Send == 0 && e.Type is 2 or 4 ? e.Time : 0u, X11Activation.CorePressTime(ref core));
+                byte* device = stackalloc byte[XOff.XIDeviceEvent_size];
+                new Span<byte>(device, XOff.XIDeviceEvent_size).Clear();
+                *(nuint*)(device + XOff.XIDev_time) = e.Time;
+                *(int*)(device + XOff.Any_send_event) = e.Send;
+                Assert.Equal(e.Send == 0 && e.Type == 4 ? e.Time : 0u, X11Activation.DevicePressTime(e.Type, device));
+            }));
         t.Test("window-options/x11/WM_CLASS and _MOTIF_WM_HINTS packing", () =>
         {
             Assert.SequenceEqual("dev.gpx.é\0dev.gpx.é\0"u8.ToArray(), X11WindowHints.WmClass("dev.gpx.é")!);

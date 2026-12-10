@@ -7,34 +7,46 @@ namespace Gpx.Linux.Tests;
 
 static class DispatcherDeadlineTests
 {
-    public static void Register(TestRegistry suite) => suite.Group("x2/dispatcher/DispatchAfter", tests =>
+    public static void Register(TestRegistry suite)
     {
-        tests.LinuxTest("orders overdue deadlines, ties and zero delay despite delayed alarm delivery", () => { if (OperatingSystem.IsLinux()) Order(); });
+        // 9cddd45
+        suite.LinuxTest("regress/dispatcher: timers run in (deadline, submission) order through one alarm despite late newest-first delivery",
+            () => { if (OperatingSystem.IsLinux()) Order(); });
+        suite.Group("x2/dispatcher/DispatchAfter", Cases);
+    }
+
+    static void Cases(TestRegistry tests)
+    {
         tests.LinuxTest("an early alarm does not deliver a callback", () => { if (OperatingSystem.IsLinux()) Early(); });
         tests.LinuxTest("delivers an outstanding deadline across signed timestamp wrap", () => { if (OperatingSystem.IsLinux()) Wrap(); });
         tests.LinuxTest("shared real alarm does not retain a completed caller's execution context", () => { if (OperatingSystem.IsLinux()) Context(); });
         tests.LinuxTest("can create the first real alarm when context flow is already suppressed", () => { if (OperatingSystem.IsLinux()) Suppressed(); });
         tests.LinuxTest("dispose drops future and already posted timer callbacks", () => { if (OperatingSystem.IsLinux()) Cancel(); });
         tests.LinuxTest("rejects over-range delays and delivers the maximum without shortening it", () => { if (OperatingSystem.IsLinux()) DelayRange(); });
-    });
+    }
 
     [SupportedOSPlatform("linux")]
-    static void Order()
+    static void Order() => Prop.ForAll(g => g.List(1, 12, s => (Advance: s.Int(0, 40), Delay: s.Pick(0, 0, s.Int(0, 90)))), steps =>
     {
         var clock = new ManualDispatcherClock();
         using var dispatcher = new LinuxDispatcher(clock);
-        var order = new List<string>();
-        dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(90), () => order.Add("last"));
-        dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(30), () => order.Add("first"));
-        dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(60), () => order.Add("middle"));
-        dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(30), () => order.Add("tie"));
-        Assert.Equal(1, clock.ActiveCount);
+        var order = new List<int>();
+        var expected = new List<(int Deadline, int Id)>();
+        int now = 0;
+        for (int id = 0; id < steps.Count; id++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(steps[id].Advance));
+            now += steps[id].Advance;
+            int captured = id;
+            dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(steps[id].Delay), () => order.Add(captured));
+            expected.Add((now + steps[id].Delay, id));
+            Assert.Equal(steps.Take(id + 1).Any(step => step.Delay > 0) ? 1 : 0, clock.ActiveCount, "every deadline shares one alarm");
+        }
         clock.Advance(TimeSpan.FromMilliseconds(100));
-        dispatcher.DispatchAfter(TimeSpan.Zero, () => order.Add("now"));
         clock.DeliverDueNewestFirst();
         dispatcher.Drain();
-        Assert.SequenceEqual(new[] { "first", "tie", "middle", "last", "now" }, order);
-    }
+        Assert.SequenceEqual(expected.OrderBy(e => e.Deadline).ThenBy(e => e.Id).Select(e => e.Id), order);
+    });
 
     [SupportedOSPlatform("linux")]
     static void Early()

@@ -7,7 +7,79 @@ namespace Gpx.Linux.Tests;
 
 static class WaylandTextInputTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("wayland-composition", tests =>
+    public static void Register(TestRegistry suite)
+    {
+        // c54fe55
+        suite.Test("regress/wayland-ime: any preedit sequence and its commit undo in one step to the text and selection before", OneUndo);
+        // c54fe55
+        suite.Test("regress/wayland-ime: surrounding text while composing omits the preedit, fits 4000 UTF-8 bytes and splits no scalar",
+            SurroundingOmitsPreedit);
+        // c54fe55
+        suite.Test("regress/wayland-ime: a done older than the current field's enable edits nothing", StaleDone);
+        suite.Group("wayland-composition", Cases);
+    }
+
+    static string Scalars(Gen g, int max, int min = 0) => string.Concat(g.List(min, max, s => s.Pick("a", "Z", "漢", "é", "😀")));
+
+    static int Boundary(string text, int index) => index > 0 && index < text.Length && char.IsLowSurrogate(text[index]) ? index - 1 : index;
+
+    static void OneUndo() => Prop.ForAll(g => (Text: Scalars(g, 8), A: g.Int(0, 20), C: g.Int(0, 20),
+        Preedits: g.List(1, 4, s => Scalars(s, 4, 1)), Commit: g.Pick("a", " ", "日", "日本", Scalars(g, 3, 1))), c =>
+    {
+        int anchor = Boundary(c.Text, Math.Min(c.A, c.Text.Length)), caret = Boundary(c.Text, Math.Min(c.C, c.Text.Length));
+        var editor = new Editor(c.Text, anchor, caret);
+        var session = new Session(editor);
+        foreach (var preedit in c.Preedits) session.Preedit(preedit);
+        session.Ime.CommitString(c.Commit);
+        session.Done();
+        var (start, end) = (Math.Min(anchor, caret), Math.Max(anchor, caret));
+        Assert.Equal(c.Text[..start] + c.Commit + c.Text[end..], editor.Model.Text);
+        Assert.Null(editor.Model.MarkedRange);
+        AssertUndo(editor.Model, c.Text, anchor, caret);
+    });
+
+    static void SurroundingOmitsPreedit() => Prop.ForAll(g => (Left: Scalars(g, 1500), Right: Scalars(g, 1500),
+        Selected: Scalars(g, 3), Preedit: new string('ぷ', g.Int(1, 4100)), Before: (uint)g.Int(0, 3), After: (uint)g.Int(0, 3)), c =>
+    {
+        var editor = new Editor(c.Left + c.Selected + c.Right, c.Left.Length, c.Left.Length + c.Selected.Length);
+        var session = new Session(editor);
+        session.Preedit(c.Preedit);
+        session.Ime.DeleteSurrounding(c.Before, c.After);
+        session.Ime.Preedit("次", 3, 3);
+        session.Done();
+        var mark = editor.Model.MarkedRange ?? throw new AssertionException("the new preedit is not marked");
+        string text = editor.Model.Text, before = text[..mark.Start], after = text[mark.End..];
+        var (sent, cursor, anchor) = session.Surrounding;
+        var utf8 = System.Text.Encoding.UTF8;
+        Assert.True(utf8.GetByteCount(sent) <= 4000, "surrounding text is over the 4000-byte limit");
+        Assert.Equal(cursor, anchor);
+        Assert.False(sent.Contains('ぷ') || sent.Contains('次'), "surrounding text includes the preedit");
+        int split = utf8.GetCharCount(utf8.GetBytes(sent), 0, cursor);
+        Assert.Equal(cursor, utf8.GetByteCount(sent[..split]), "cursor splits a scalar");
+        Assert.True(before.EndsWith(sent[..split], StringComparison.Ordinal) && after.StartsWith(sent[split..], StringComparison.Ordinal),
+            "surrounding text is not the context around the preedit");
+    }, cases: 100);
+
+    static void StaleDone() => Prop.ForAll(g => (First: Scalars(g, 4), Stale: g.Int(1, 4), Preedit: Scalars(g, 3), Commit: g.Pick("a", "日", "x y")), c =>
+    {
+        var first = new Editor(c.First, c.First.Length, 0);
+        var second = new Editor("dog", 3, 3);
+        var session = new Session(first);
+        session.Preedit("に");
+        session.InputHandler = second;
+        session.Ime.Refresh();
+        uint stale = (uint)Math.Max(0, (int)session.Serial - c.Stale);
+        session.Ime.Preedit(c.Preedit, 0, 0);
+        session.Ime.CommitString(c.Commit);
+        session.Ime.Done(stale);
+        Assert.Equal("dog", second.Model.Text, $"done {stale} before enable {session.Serial} edited the new field");
+        Assert.Null(second.Model.MarkedRange);
+        session.Ime.CommitString(c.Commit);
+        session.Done();
+        Assert.Equal("dog" + c.Commit, second.Model.Text);
+    });
+
+    static void Cases(TestRegistry tests)
     {
         foreach (string commit in new[] { "日", "a" })
             tests.Test($"{commit} replaces a reversed selection in one undo", () =>
@@ -219,7 +291,7 @@ static class WaylandTextInputTests
 
         tests.Test("rerendered platform wrappers keep the same composition session", PlatformBridge);
         tests.Test("a window focus round trip invalidates the batch before repaint", PlatformFocusRoundTrip);
-    });
+    }
 
     static void AssertUndo(TextEditModel model, string text, int anchor, int caret)
     {

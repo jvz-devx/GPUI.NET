@@ -165,7 +165,7 @@ internal static class GifDecoder
         int codeSize = minCode + 1, next = clear + 2, old = -1;
         byte first = 0;
         int bits = 0, buf = 0, sp = 0;
-        for (int i = 0; i < src.Length && outPos < count;)
+        for (int i = 0; outPos < count;)
         {
             while (bits < codeSize && i < src.Length) { buf |= src[i++] << bits; bits += 8; }
             if (bits < codeSize) break;

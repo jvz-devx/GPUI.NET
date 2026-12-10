@@ -49,6 +49,25 @@ static class LinuxImagingTests
             Pixel(image, 3, 4, 255, 255, 0, 255, 12);
             Pixel(image, 1, 13, 0, 0, 255, 255, 12);
         });
+        // Found by the zero-screen property: codes completed inside the final data byte were dropped.
+        t.Test("regress/gif-lzw: every code before the end code decodes, including codes left in the last byte", () =>
+            Prop.ForAll(g => { int min = g.Int(2, 8); return (Min: min, Indices: g.List(0, 40, s => s.Int(0, (1 << min) - 1))); }, c =>
+                Assert.SequenceEqual(c.Indices.Select(i => (byte)i), GifDecoder.Lzw(Lzw(c.Min, c.Indices), c.Min, c.Indices.Count))));
+        // GifDecoder comment: a 0x0 logical screen (seen in the wild) takes the first frame's extent.
+        t.Test("regress/gif: a zero logical screen dimension grows the canvas to hold the whole first frame", () =>
+            Prop.ForAll(g => (W: g.Pick(0, g.Int(0, 6)), H: g.Pick(0, g.Int(0, 6)), X: g.Int(0, 4), Y: g.Int(0, 4),
+                Pixels: g.List(1, 6, s => s.List(1, 6, r => r.Int(0, 3)))), c =>
+            {
+                int fw = c.Pixels.Max(row => row.Count), fh = c.Pixels.Count;
+                int At(int x, int y) => x < c.Pixels[y].Count ? c.Pixels[y][x] : 0;
+                byte[] palette = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
+                var image = Assert.NotNull(LinuxImages.Decode(OneFrameGif(c.W, c.H, c.X, c.Y, fw, fh, At, palette))).First;
+                bool grow = c.W == 0 || c.H == 0;
+                Assert.Equal((grow ? Math.Max(c.W, c.X + fw) : c.W, grow ? Math.Max(c.H, c.Y + fh) : c.H), (image.Width, image.Height));
+                for (int y = 0; y < fh && grow; y++)
+                    for (int x = 0; x < fw; x++)
+                        Pixel(image, c.X + x, c.Y + y, palette[At(x, y) * 3], palette[At(x, y) * 3 + 1], palette[At(x, y) * 3 + 2], 255);
+            }));
         t.Test("imaging/decode/GIF composites partial frames and keeps delays", () => CheckGif(Assert.NotNull(LinuxImages.Decode(Gif))));
         t.Test("imaging/decode/GIF restores the previous canvas and clears only the disposed rectangle", () =>
         {
@@ -156,6 +175,29 @@ static class LinuxImagingTests
         var pixel = image.Pixels.AsSpan((y * image.Width + x) * 4, 4);
         for (int i = 0; i < 4; i++)
             Assert.Near(expected[i], pixel[i], tolerance, $"({x},{y}), channel {i}");
+    }
+
+    // One frame with a four-colour global table.
+    static byte[] OneFrameGif(int w, int h, int x, int y, int fw, int fh, Func<int, int, int> index, byte[] palette)
+    {
+        var bytes = new List<byte>("GIF89a"u8.ToArray()) { (byte)w, (byte)(w >> 8), (byte)h, (byte)(h >> 8), 0x81, 0, 0 };
+        bytes.AddRange(palette);
+        bytes.AddRange([0x2C, (byte)x, 0, (byte)y, 0, (byte)fw, 0, (byte)fh, 0, 0, 2]);
+        var data = Lzw(2, Enumerable.Range(0, fw * fh).Select(i => index(i % fw, i / fw)));
+        foreach (var block in data.Chunk(255)) { bytes.Add((byte)block.Length); bytes.AddRange(block); }
+        bytes.AddRange([0, 0x3B]);
+        return [.. bytes];
+    }
+
+    // GIF LZW with a clear code before every index, so every code is minCode + 1 bits wide; ends with the end code.
+    static byte[] Lzw(int minCode, IEnumerable<int> indices)
+    {
+        int clear = 1 << minCode, width = minCode + 1;
+        int[] codes = [.. indices.SelectMany(index => new[] { clear, index }), clear + 1];
+        var data = new byte[(codes.Length * width + 7) / 8];
+        for (int i = 0; i < codes.Length * width; i++)
+            if ((codes[i / width] >> (i % width) & 1) != 0) data[i / 8] |= (byte)(1 << (i % 8));
+        return data;
     }
 
     static void CheckGif(DecodedImage image)

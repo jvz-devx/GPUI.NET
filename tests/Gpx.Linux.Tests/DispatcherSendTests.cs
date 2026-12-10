@@ -7,12 +7,40 @@ namespace Gpx.Linux.Tests;
 
 static class DispatcherSendTests
 {
-    public static void Register(TestRegistry suite) => suite.Group("x2/dispatcher/send", tests =>
+    public static void Register(TestRegistry suite)
+    {
+        // ab335c9
+        suite.LinuxTest("regress/dispatcher-send: Dispose releases every queued and later synchronous Send without running it",
+            () => { if (OperatingSystem.IsLinux()) ReleaseSends(); });
+        suite.Group("x2/dispatcher/send", Cases);
+    }
+
+    static void Cases(TestRegistry tests)
     {
         tests.LinuxTest("returns after app quit drops a queued send", () => { if (OperatingSystem.IsLinux()) CancelSend(quitApp: true); });
         tests.LinuxTest("returns for queued and future sends when the dispatcher closes", () => { if (OperatingSystem.IsLinux()) CancelSend(quitApp: false); });
         tests.LinuxTest("executes once and propagates the original callback exception", () => { if (OperatingSystem.IsLinux()) ExecuteSend(); });
-    });
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void ReleaseSends() => Prop.ForAll(g => (Queued: g.Int(1, 3), Later: g.Int(0, 2), Quit: g.Bool()), input =>
+    {
+        using var dispatcher = new LinuxDispatcher();
+        var (app, context) = Start(dispatcher);
+        int called = 0;
+        var queued = Enumerable.Range(0, input.Queued).Select(_ => new Sender(context, () => Interlocked.Increment(ref called))).ToArray();
+        Assert.True(SpinWait.SpinUntil(() => dispatcher.Pending == input.Queued, TimeSpan.FromSeconds(5)), "Send did not queue");
+        if (input.Quit) app.Quit();
+        dispatcher.Dispose();
+        var later = Enumerable.Range(0, input.Later).Select(_ => new Sender(context, () => Interlocked.Increment(ref called))).ToArray();
+        foreach (var sender in queued.Concat(later))
+        {
+            Assert.True(sender.Thread.Join(TimeSpan.FromSeconds(2)), "a sender did not return after shutdown");
+            Assert.True(sender.Error is null);
+        }
+        Assert.Equal(0, called);
+        app.Quit();
+    }, cases: 12);
 
     [SupportedOSPlatform("linux")]
     static void CancelSend(bool quitApp)

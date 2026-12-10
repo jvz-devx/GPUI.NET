@@ -115,7 +115,6 @@ ime/compose/IM preedit or commit takes over a pending local accent
 ime/compose/missing table leaves ordinary keys and an unrelated mark alone
 ime/compose/xkbcommon reads a private table and returns the full multibyte result
 activation/x11/application request carries the last press and active toplevel
-activation/x11/only server press events supply user time
 window-options/x11/WM_CLASS and _MOTIF_WM_HINTS packing
 window-options/x11/icon packs straight RGBA into native CARDINAL slots
 window-kinds/x11/property choices for all five kinds
@@ -155,7 +154,6 @@ system/power/the bus connection closing reports Unknown; Dispose stops reports a
 x2/dispatcher/8 threads enqueue at once: every item runs exactly once on the main thread, FIFO per thread; the eventfd wakes poll and Drain clears it
 x2/dispatcher/work queued while draining runs on the next turn and re-arms the wakeup (input is not starved)
 x2/dispatcher/DispatchAfter: real clock, not early, in order, on the main thread
-x2/dispatcher/DispatchAfter/orders overdue deadlines, ties and zero delay despite delayed alarm delivery
 x2/dispatcher/DispatchAfter/an early alarm does not deliver a callback
 x2/dispatcher/DispatchAfter/delivers an outstanding deadline across signed timestamp wrap
 x2/dispatcher/DispatchAfter/shared real alarm does not retain a completed caller's execution context
@@ -252,3 +250,12 @@ dispatcher/turn/the eventfd is readable exactly while work waits: four producers
 portable/keytables/key names equal the per-call rules for every keysym below 0x10000 and every unshifted character
 portable/keytables/typed text equals the UTF-8 and Latin-1 decoding of every one- and two-byte sequence
 portable/keytables/ASCII and Latin-1 key names, function keys, keypad digits and single typed characters are shared strings: a key press allocates none
+regress/dispatcher: timers run in (deadline, submission) order through one alarm despite late newest-first delivery
+regress/dispatcher: after Dispose no submission runs or touches the eventfd, and earlier work ran once in order
+regress/dispatcher-send: Dispose releases every queued and later synchronous Send without running it
+regress/x11-activation: only press events the server sent supply the EWMH user time
+regress/gif: a zero logical screen dimension grows the canvas to hold the whole first frame
+regress/wayland-ime: any preedit sequence and its commit undo in one step to the text and selection before
+regress/wayland-ime: surrounding text while composing omits the preedit, fits 4000 UTF-8 bytes and splits no scalar
+regress/wayland-ime: a done older than the current field's enable edits nothing
+regress/gif-lzw: every code before the end code decodes, including codes left in the last byte
