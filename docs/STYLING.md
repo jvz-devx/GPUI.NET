@@ -92,16 +92,18 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 
 ### Generated surface
 From the repository root, run `python3 tools/stylegen/generate.py` to regenerate both generated files:
-`src/Gpx/Style/Styled.cs` (the fluent setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` fields, the `StyleRefinement`
+`src/Gpx/Style/Styled.cs` (the fluent setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` auto-properties, the `StyleRefinement`
 and `TextStyleRefinement` properties with their presence masks and per-field loops, and the provenance field table). It uses
 the Python standard library and needs no network or upstream checkout.
 
 Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
 `base-values.tsv` lists each scale's method suffixes, C# values and descriptions in emission order. In `Styled.cs.tmpl`,
 `@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
-`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref`,
+`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref` for a
+reference type,
 `noprovenance`) and doc comment. `noprovenance` leaves a field out of the style provenance table (`Debug` and `DebugBelow` use it). Style rows also carry the field's default and an optional `refinement_doc` that replaces the refinement property's
-doc. Adding a row adds the field, its refinement property and its presence bit.
+doc. Adding a row adds the `Style` auto-property, its refinement property and its presence bit. `Style` has no public fields, so
+code cannot take a `ref` to a style value.
 
 `python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both outputs against the
 checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers

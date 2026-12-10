@@ -68,15 +68,20 @@ code). Format: a type's full display name, then indented lines:
 
 ```
 Gpx.Testing.UiDriver
-  decl public abstract class
+  decl public abstract class : System.IDisposable
   ctor protected UiDriver()
-  method public abstract Gpx.RgbaImage Capture()
+  method public virtual void Dispose()
   property public abstract Gpx.App App { get; }
+  property public abstract Gpx.Testing.UiTestMode Mode { get; }
+  property public abstract Gpx.Window Window { get; }
 ```
+
+`UiDriver`'s input, clock, clipboard and capture members are internal, so they are not listed and only the drivers in Gpx.Testing
+implement them.
 
 What is listed: public types and public / protected / protected internal nested types of those; their public, protected and protected
 internal members (protected members of sealed types are skipped: nobody can reach them); type kind and modifiers (`static`, `abstract`,
-`sealed`, `readonly`/`ref` struct), base type, visible interfaces (sorted), generic parameters with variance and constraints; members
+`sealed`, `readonly`/`ref` struct), base type, visible interfaces (sorted; an interface another assembly declares internal is left out), generic parameters with variance and constraints; members
 with modifiers (`static`, `abstract`, `virtual`, `override`, `sealed override`, `readonly`), fully qualified parameter and return types,
 ref kinds, `params`, `this` (extension methods), parameter names, default values, property accessors (`get`/`set`/`init`, narrower
 accessor visibility), indexers, `required`, events, `const` and enum values, and the attributes `[Obsolete]`, `[Experimental]`, `[Flags]`,
@@ -119,6 +124,50 @@ Verified behaviour of the check (2026-12-06): two runs on the same feed and a se
 listings for all 10 assemblies; a mutated baseline produced the expected classes (removed member, removed type, changed `decl`, new
 abstract member flagged breaking, plain addition) and exit 1; an orphan baseline was reported as breaking:
 `results/N2/apicheck-selftest-20261206T094521Z/`.
+
+## What the version promise does not cover
+
+### Backend SPI: internal
+
+The contracts between Gpx and its platform and renderer packages are internal: `IPlatformBackend`, `IPlatformWindow`,
+`IPlatformDispatcher`, `IPlatformAccessibility`, `IPlatformInputHandler`, `IRendererFactoryBackend`, `IRenderer` and the surface-host
+types. The Gpx packages reach them through `InternalsVisibleTo`, so they can change in any release without notice. The public handles
+`IPlatform` and `IRendererFactory` expose only `Name`. `Application.New` accepts only platforms from a Gpx platform package, and
+`Renderers.Register` accepts only factories from a Gpx renderer package. Apps use `Window` (`RendererInfo`, `CaptureFrame()`,
+`ScaleFactor`, `ViewportSize`) and the platform `Testing` helpers (`MacWindowSimulation`, `WindowsWindowSimulation`,
+`LinuxWindowSimulation`, `HeadlessWindow.Simulate*`) instead of the platform window.
+
+### `[Experimental("GPXRENDER")]`: the render data plane
+
+`Scene`, `PrimitiveList<T>`, `PrimitiveBatch`, `PrimitiveKind`, the primitive structs, the atlas and glyph types (`AtlasKey`,
+`AtlasTile`, `AtlasTextureId`, `AtlasTextureKind`, `RenderGlyphParams`), the shaping types (`FontRun`, `LineLayout`, `ShapedRun`,
+`ShapedGlyph`), `IPlatformTextSystem`, `IPlatformAtlas` and the low-level `TextSystem` members are public so renderers, tests and
+tools can read frames, but they are outside SemVer. They can change shape in any release. Code that names one gets diagnostic
+`GPXRENDER`. Suppress it with `<NoWarn>$(NoWarn);GPXRENDER</NoWarn>` once you accept that.
+
+The diagnostic works like `[Obsolete]`: the compiler reports it only where code names a tagged type or member (a declaration, a base
+list, `new`, a tagged `TextSystem` member). Code that reaches the same types through `var`, a lambda parameter or an untagged member
+(`window.Scene.Quads`, `PathBuilder.Vertices`) gets no warning, and is just as exposed to changes. No diagnostic means the build did not
+name a tagged type. It does not mean the code avoids the render data plane.
+
+## Round 4 API cleanup (record)
+
+Round 4 removed the following from the public surface before the first stable release. The removal lines are in the `api/` history.
+
+- Platform and renderer SPI (listed above): 16 Gpx types became internal, `SurfaceKind` among them, and so did `WgpuRenderer`.
+  `IPlatform` and `IRendererFactory` lost every member except `Name`. The platform classes implement the backend contracts explicitly, so
+  their SPI members (`Dispatcher`, `Windows`, `LastOpenedPlatformWindow`, `OpenWindow`, clipboard, menus) are gone from their public
+  surface. Replacements: `Window.CaptureFrame()`, `Window.RendererInfo`, `App.IsMainThread`, the `Testing` helpers taking
+  `Gpx.Window` (with `WindowsWindowSimulation.GetHwnd`, `LinuxWindowSimulation.IsWayland` / `GetX11Display`,
+  `GetRendererFallbackReason` on both) and `HeadlessWindow.SimulateTextInsertion`.
+- `Interactivity` state is read-only from outside Gpx (`{ get; internal set; }`). `AriaProperties` and `ActiveDrag` are internal,
+  and element state styles share one `StyleRefinement` through `.Hover(style)`, `.Active(style)`, `.Focus(style)`,
+  `.InFocus(style)` and `.FocusVisible(style)`.
+- `Style` members are auto-properties instead of fields. The render data plane is tagged `GPXRENDER` (above), and `PrimitiveList<T>`
+  is read-only.
+- Gpx.Components nests the text actions in `TextInputActions` (action names `input::X`), renames `GridKeys` to `GridActions` and
+  drops its clipboard adapter. Gpx.Kit lost its global statics. `MacWindow`, `WindowsWindow`, the DevTools inspector internals,
+  the UiDriver protocol, the Wgpu renderer internals and the headless raster types (`SoftwareRaster`) are internal.
 
 ## SDK package validation
 

@@ -118,7 +118,8 @@ shapes needs the three `real-*` rows, which hash shaped glyph ids and rasterised
 
 ## Scenarios
 
-`raster` renders hand-built scenes with `SoftwareRaster.Render` at 1280x720 and 2560x1600.
+`raster` renders hand-built scenes with the headless CPU rasterizer at 1280x720 and 2560x1600. `SoftwareRaster.Render` is internal to
+Gpx.Platform.Headless; the bench calls it through `InternalsVisibleTo`, so apps cannot reproduce this suite.
 
 - `solid-quads`, `alpha-quads`, `rounded-border-quads`: 4,000 quads each
 - `shadows`: 500 blurred shadows
