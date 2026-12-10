@@ -25,7 +25,11 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
         MainThreadId = Environment.CurrentManagedThreadId;
     }
 
-    static void PostNativeWake(nint window) => User32.PostMessageW(window, WM_GPX_DISPATCH, 0, 0);
+    // PostMessageW fails when the thread's message queue is full (10,000 posted messages); Wake retries instead of latching.
+    internal static void PostNativeWake(nint window)
+    {
+        if (User32.PostMessageW(window, WM_GPX_DISPATCH, 0, 0) == 0) throw new InvalidOperationException("PostMessageW failed to wake the UI thread");
+    }
 
     public bool IsMainThread => Environment.CurrentManagedThreadId == MainThreadId;
 
@@ -43,7 +47,16 @@ internal sealed class WindowsDispatcher : IPlatformDispatcher
     void Wake()
     {
         Interlocked.Increment(ref _wakeRequests);
-        if (MessageWindow != 0) _postWake(MessageWindow);
+        if (MessageWindow == 0) return;
+        try { _postWake(MessageWindow); }
+        catch (Exception error)
+        {
+            // Called under the gate. A failed post must not latch _posted: the next submission posts again, and a short timer
+            // submits one so queued work runs even if nothing else is dispatched.
+            _posted = 0;
+            _timers.Schedule(TimeSpan.FromMilliseconds(16), static () => { });
+            WindowsPlatform.ReportException("dispatcher wake", error);
+        }
     }
 
     internal int WakeRequests => Volatile.Read(ref _wakeRequests);

@@ -99,6 +99,6 @@ public sealed unsafe partial class WindowsPlatform
             MSG message;
             return User32.PeekMessageW(&message, 0, WM.QUIT, WM.QUIT, User32.PM_REMOVE) != 0;
         }
-        public void PostDispatcherWake(nint window) => User32.PostMessageW(window, WindowsDispatcher.WM_GPX_DISPATCH, 0, 0);
+        public void PostDispatcherWake(nint window) => WindowsDispatcher.PostNativeWake(window);
     }
 }

@@ -83,3 +83,4 @@ regress/dispatcher: DispatchAfter runs every action in deadline order, never bef
 regress/evidence: every string round-trips through the JSON writer
 regress/shutdown: any number of quits during dispatch or launch never reaches the next platform
 regress/a11y: a node whose announced properties did not change raises no property change
+regress/dispatcher: a failed wake post never latches the queue and every item runs once
