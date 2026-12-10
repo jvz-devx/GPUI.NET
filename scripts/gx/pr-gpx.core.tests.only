@@ -449,6 +449,7 @@ regress/cached-opacity: a cached view under a translucent div, list, uniform lis
 regress/cached-scroll-readout: a cached view reading a scroll offset before its container attaches shows what a full redraw shows
 regress/coalescer budget: a scene that got layers inserted no more grid cells than its work budget
 regress/cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children
+regress/effects: a failing notify observer runs once per flush and never stops the observers after it
 regress/element-app: every element phase rejects the App of another application
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
 regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept

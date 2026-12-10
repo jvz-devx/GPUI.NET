@@ -20,7 +20,99 @@ static class LifecycleBoundaryTests
     sealed record SampleAction : IAction;
     sealed class ElementState(Action dispose) : IDisposable { public void Dispose() => dispose(); }
 
-    public static void Register(TestRegistry tests) => tests.Group("lifecycle boundaries", group =>
+    public static void Register(TestRegistry tests)
+    {
+        tests.Group("regress", RegisterRegressions);
+        tests.Group("lifecycle boundaries", RegisterBoundaries);
+    }
+
+    static void RegisterRegressions(TestRegistry tests)
+    {
+        // Notify observers on a few entities, some throwing; each notifies other entities when it runs (a healthy observer
+        // only entities after its own, so healthy chains end). A reference model of the effect queue predicts the run order:
+        // a throwing observer must not stop the observers after it, and must not run again in the same flush however often
+        // it re-notifies; a second flush runs it again. A failing observer stops re-notifying after 8 calls, so a regressed
+        // build ends too.
+        // d46e913, c9968da
+        tests.Test("effects: a failing notify observer runs once per flush and never stops the observers after it", () =>
+            Prop.ForAll(g =>
+            {
+                int entities = g.Int(2, 4);
+                var observers = g.List(1, 6, g =>
+                {
+                    int entity = g.Int(0, entities - 1);
+                    bool throws = g.Chance(0.4);
+                    var targets = throws ? g.List(0, 3, g => g.Int(0, entities - 1))
+                        : entity == entities - 1 ? [] : g.List(0, 2, g => g.Int(entity + 1, entities - 1));
+                    return (Entity: entity, Throws: throws, Targets: targets);
+                });
+                return (Entities: entities, Observers: observers, Start: g.Int(0, entities - 1));
+            }, c =>
+            {
+                using var harness = TestAppContext.New();
+                var models = Enumerable.Range(0, c.Entities).Select(_ => harness.New(() => new Model())).ToArray();
+                var errors = c.Observers.Select((_, index) => new InvalidOperationException($"observer {index}")).ToArray();
+                var calls = new int[c.Observers.Count];
+                var log = new List<int>();
+                for (int index = 0; index < c.Observers.Count; index++)
+                {
+                    int observer = index;
+                    var spec = c.Observers[observer];
+                    harness.App.Observe(models[spec.Entity], (Action<Entity<Model>, App>)((_, app) =>
+                    {
+                        log.Add(observer);
+                        if (!spec.Throws || ++calls[observer] <= 8)
+                            foreach (int target in spec.Targets) models[target].Notify(app);
+                        if (spec.Throws) throw errors[observer];
+                    }));
+                }
+
+                // The model: notifications queue once per entity until delivered, observers run in registration order, and an
+                // observer that threw is skipped until the flush ends.
+                List<int> Expected(out List<Exception> raised)
+                {
+                    var order = new List<int>();
+                    var thrown = new List<Exception>();
+                    var queue = new Queue<int>();
+                    var pending = new HashSet<int>();
+                    var failed = new HashSet<int>();
+                    void Notify(int entity) { if (pending.Add(entity)) queue.Enqueue(entity); }
+                    Notify(c.Start);
+                    while (queue.TryDequeue(out int entity))
+                    {
+                        pending.Remove(entity);
+                        for (int observer = 0; observer < c.Observers.Count; observer++)
+                        {
+                            var spec = c.Observers[observer];
+                            if (spec.Entity != entity || failed.Contains(observer)) continue;
+                            order.Add(observer);
+                            foreach (int target in spec.Targets) Notify(target);
+                            if (!spec.Throws) continue;
+                            failed.Add(observer);
+                            thrown.Add(errors[observer]);
+                        }
+                    }
+                    raised = thrown;
+                    return order;
+                }
+
+                for (int flush = 0; flush < 2; flush++)
+                {
+                    log.Clear();
+                    var expected = Expected(out var raised);
+                    Exception? actual = null;
+                    try { models[c.Start].Notify(harness.App); }
+                    catch (Exception error) { actual = error; }
+                    Assert.SequenceEqual(expected, log, $"observer run order in flush {flush}");
+                    if (raised.Count == 0) Assert.True(actual is null, $"unexpected {actual?.Message}");
+                    else if (raised.Count == 1) Assert.True(ReferenceEquals(raised[0], actual), $"expected {raised[0].Message}, got {actual?.Message ?? "nothing"}");
+                    else Assert.SequenceEqual(raised, (actual as AggregateException)?.InnerExceptions ?? (IEnumerable<Exception>)[actual!], $"errors in flush {flush}");
+                    Assert.Equal(0, harness.App.Diagnostics.PendingEffects);
+                }
+            }));
+    }
+
+    static void RegisterBoundaries(TestRegistry group)
     {
         group.Test("foreign entity and window handles fail without side effects", ForeignHandles);
         group.Test("closing a provisional first window cannot quit its owner", RejectedOpen);
@@ -39,7 +131,7 @@ static class LifecycleBoundaryTests
         group.Test("headless Send stops waiting at quit without running the delegate", HeadlessSend);
         group.Test("paint redraw is pending without layout and PaintQuad requires paint", FrameDemand);
         group.Test("off-thread guidance uses the public background executor", ThreadGuidance);
-    });
+    }
 
     static void ForeignHandles()
     {
