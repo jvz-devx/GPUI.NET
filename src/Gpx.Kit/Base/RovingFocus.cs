@@ -29,7 +29,6 @@ public sealed class RovingFocusGroup
 
     readonly Window _window;
     readonly App _cx;
-    readonly ElementId _id;
     readonly GroupState _state;
     readonly List<Entry> _items = [];
     RovingOrientation _orientation = RovingOrientation.Horizontal;
@@ -38,7 +37,7 @@ public sealed class RovingFocusGroup
 
     RovingFocusGroup(Window window, App cx, ElementId id)
     {
-        _window = window; _cx = cx; _id = id;
+        _window = window; _cx = cx;
         _state = KitState.Get(window, id, () => new GroupState());
     }
 
@@ -64,9 +63,6 @@ public sealed class RovingFocusGroup
         _items.Add(new Entry(h, current, disabled));
         return h;
     }
-
-    // Number of items added so far.
-    internal int Count => _items.Count;
 
     // Index of the item Tab lands on: the focused item, else the last focused, else the current, else the first enabled.
     internal int TabStopIndex()

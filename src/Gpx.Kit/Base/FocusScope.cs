@@ -12,14 +12,11 @@ public sealed class KitFocusScopeState
     internal long Generation;
     internal FocusHandle? RestoreTarget;
     internal bool RestoreOnUnmount;
-    internal KitWindowState? Owner;
 
     internal KitFocusScopeState() { }
 
     /// <summary>The scope container's own focus handle (focused when the scope holds no tab stops).</summary>
     public FocusHandle ContainerHandle => Handle;
-    // Focus handles registered by Kit controls rendered inside the scope in the last render, in render order.
-    internal IReadOnlyList<FocusHandle> Members => _members;
     /// <summary>What was focused before the scope mounted (focus returns here on unmount when restore is on).</summary>
     public FocusHandle? FocusBeforeMount => RestoreTarget;
 

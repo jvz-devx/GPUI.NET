@@ -117,14 +117,13 @@ public sealed record KitTheme(string Name, ThemeAppearance Appearance, KitColors
     {
         var c = t.Colors;
         bool dark = t.Appearance == ThemeAppearance.Dark;
-        var popover = c.Surface;
         var colors = new KitColors
         {
             Background = dark ? c.Background : c.Surface,
             Foreground = c.Text,
             Card = c.Surface,
             CardForeground = c.Text,
-            Popover = popover,
+            Popover = c.Surface,
             PopoverForeground = c.Text,
             Primary = c.Accent,
             PrimaryForeground = c.TextOnAccent,

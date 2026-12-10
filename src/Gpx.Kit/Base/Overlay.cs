@@ -133,7 +133,7 @@ internal sealed class KitWindowState
 
     internal void Truncate(int count) { if (_overlays.Count > count) _overlays.RemoveRange(count, _overlays.Count - count); }
 
-    internal void TrackScope(KitFocusScopeState st) { if (!_scopes.Contains(st)) _scopes.Add(st); st.Owner = this; }
+    internal void TrackScope(KitFocusScopeState st) { if (!_scopes.Contains(st)) _scopes.Add(st); }
 
     /// <summary>True when point lies inside an overlay stacked above index (used to ignore "outside" clicks on nested popups).</summary>
     public bool IsInsideOverlayAbove(int index, Point point)
