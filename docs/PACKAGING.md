@@ -4,7 +4,7 @@ This covers the NuGet packages built from this source tree, how they are checked
 identifier (RID) can and cannot claim today. Local builds are `0.x-local` prereleases in a local folder feed and are never published.
 Public prereleases (`0.1.0-preview.N`) are packed and checked the same way with `--release` (see [Versions](#versions)). The packages
 are MIT-licensed ([LICENSE](../LICENSE)). Versioning and API compatibility:
-[VERSIONING.md](VERSIONING.md). See the [support policy](SUPPORT-POLICY.md) for library and desktop distribution limits.
+[VERSIONING.md](VERSIONING.md). See the [support policy](PLATFORMS.md#support-policy) for library and desktop distribution limits.
 
 ## Package set
 
@@ -314,7 +314,7 @@ bundle and DMG from packages are not covered here (`./gx package` does that for 
 
 ## Open decisions
 
-See the [support policy](SUPPORT-POLICY.md) for open distribution decisions.
+See the [support policy](PLATFORMS.md#support-policy) for open distribution decisions.
 NuGet author signing, Apple Developer ID / notarization and Windows Authenticode are **not** needed for anything on this page.
 
 - **Licence and author metadata:** decided. MIT ([LICENSE](../LICENSE)), author `jvz-devx`, `Copyright (c) 2026 jvz-devx` in every

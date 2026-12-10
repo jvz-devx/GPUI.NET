@@ -5,7 +5,7 @@ checks that guard the public API before and after the first stable release. **No
 `0.1.0-local`; public prereleases use labels such as `0.1.0-preview.1`. No `0.x` package makes a compatibility promise, so there is
 nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
 
-Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support policy](SUPPORT-POLICY.md) for distribution and target limits.
+Related: [Packaging](PACKAGING.md) for the package set and scripts, and [support policy](PLATFORMS.md#support-policy) for distribution and target limits.
 
 ## Version scheme
 

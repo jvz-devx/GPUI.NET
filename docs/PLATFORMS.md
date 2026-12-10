@@ -1,54 +1,112 @@
-# Platform support and evidence
+# Platforms and support policy
 
-The public checkpoint at `9fd6fa0b` includes the AppKit, Win32, X11 and native Wayland backends. A clean export of `fc21994` cross-published WorkbenchLinux and KitGalleryLinux for self-contained JIT on macOS. The desktop runs and Linux Native AOT results below used private snapshots. The feature ledgers and raw evidence are kept in the development checkout. [Public checkpoint](https://github.com/jvz-devx/GPUI.NET/tree/9fd6fa0b921af95c6eded07747dcfa90fa90e870).
+GPUI.NET is under development. It targets .NET 11 desktop apps under JIT and Native AOT on three desktops. The packages are
+pre-1.0: `0.1.0-preview.N` versions are public prereleases and `-local` versions are local test builds. The project is released
+under the [MIT License](../LICENSE).
 
-| Platform | Public desktop backend at `9fd6fa0b` | Private JIT and Native AOT evidence |
-|---|---|---|
-| macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal. Seven suites passed in a clean checkout of the earlier public pin `0b2f999` under JIT and Native AOT. | C4e passed eleven JIT suites. PM2 verified five C4 Native AOT suites, two packs, two consumers and Workbench on both renderers. PM1 on C3 passed eleven AOT suites and 24 example launches across both renderers and runtimes. |
-| Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12. | The Windows test VM ran Win32, DirectWrite and wgpu on hardware DX12. WV5 passed KitGalleryWin and native movability under JIT and AOT. WV6 passed the C3c developer commands in Debug JIT. |
-| Linux x64 | Native Wayland and X11, with Vulkan or software rendering. | The Linux workstation ran the X11 backend under XWayland on Intel UHD 630 Vulkan in JIT and AOT. The headless Linux host supplied the scratch SDK, headless AOT and package consumer checks. Native Wayland passed on the same GPU with DISPLAY unset. The private Xvfb ran software Native AOT on the headless Linux host. |
+## Platform matrix
 
-The C4g review verifies 90 of 95 required rows. Four need physical macOS observations and one needs a Windows CJK input session.
+| Platform | Backend | Renderers | Runtime prerequisites | Tested on |
+|---|---|---|---|---|
+| macOS arm64 (`osx-arm64`) | AppKit, CoreText | Metal (built in), wgpu on Metal (optional), CoreGraphics software fallback | Apple silicon, macOS 14 or newer. The native shim uses Cocoa/AppKit, Foundation, CoreText, CoreGraphics, QuartzCore, Metal, ImageIO, UniformTypeIdentifiers and Carbon. | Apple silicon, macOS 26 |
+| Windows x64 (`win-x64`) | Win32, DirectWrite, UI Automation | wgpu on Direct3D 12, GDI software renderer | For wgpu, the pinned `wgpu_native.dll`, which imports `VCRUNTIME140.dll` from the x64 Visual C++ runtime | Windows 11 x64 VM with a hardware Direct3D 12 adapter |
+| Linux x64 (`linux-x64`) | Native Wayland or X11 | wgpu on Vulkan, software renderer | A Wayland compositor and `libwayland-client`, or an X server and Xlib. Both need Fontconfig, FreeType and installed fonts. wgpu needs a Vulkan driver. | GNOME Mutter 50.5 (native Wayland and XWayland) on Intel UHD 630 Vulkan, headless Sway 1.12, Xvfb |
+
+Each platform was tested under both JIT and Native AOT.
+A result applies to the configuration it ran on. It does not establish support for every OS version, compositor, GPU or
+assistive technology.
+
+Web, iOS and Android are not supported. An X11 client running through XWayland exercises the X11 backend, not the native
+Wayland backend.
 
 ## macOS
 
-C4e `./gx test` on Apple silicon recorded 1,201 passes, zero failures and 183 skips across eleven suites. The broader PM1 run on C3 passed 68 automated gates. Its eleven Native AOT suites recorded 1,166 passes, zero failures and 161 skips. Render passed 172/172 in three launches. Six desktop examples passed in both JIT and AOT on Metal and wgpu. Two builds produced the same ten packages and two fresh package consumers passed. Intel Macs, physical titlebar dragging, minimize, actual Space animation and Dock/menu-bar changes remain unverified.
+Tested: the full test suites under JIT and Native AOT, the desktop examples on Metal and wgpu in both runtimes, two package
+builds with identical output, and fresh projects that consume the packages.
 
-The Mac operator launcher rebuilt with zero warnings and errors. Its five CLI modes stopped at the background guard, and all ten API baselines matched. Physical window gestures, CJK input and file panels still need an operator. VoiceOver and a physical mixed-DPI round trip are separate checks.
+Known limitations:
+
+- Intel Macs are not tested.
+- Physical titlebar dragging, minimize, Space animations, fullscreen Space transitions and Dock or menu-bar changes need a
+  person at the machine and have not been verified.
+- VoiceOver speech, CJK input with a physical keyboard, file panels driven by a person and a physical mixed-DPI round trip
+  have not been verified.
 
 ## Windows
 
-On the Windows test VM, eight Windows configurations and sixteen portable suite runs finished without failures on C3. WorkbenchWin passed 26/26 under JIT and Native AOT and both clean package consumers passed 44/44. WV5 on C3b verified KitGalleryWin 25/25 in both modes on a 640×480 display with a 644×461 DX12 client. Its hidden-window test verified that Windows posts a caption drag only for a movable HWND, 1/1 in each mode.
+Tested on the Windows 11 VM under JIT and Native AOT: the Windows and portable test suites, WorkbenchWin, KitGalleryWin (including
+caption dragging) and fresh package consumers. The `gx.cmd` developer commands ran in a non-interactive session under the
+default Restricted PowerShell policy. On the interactive desktop, Open and Save dialogs returned the selected path or null on
+cancel, a live US IMM32 input context detached and restored, and the UI Automation tree answered requests while Narrator ran.
 
-WV5 exposed a Windows CRLF mismatch in the Debug JIT hot-reload hints test. WV6 on C3c ran `gx.cmd` in session 0 under default Restricted PowerShell. Doctor, twelve clean builds with zero warnings and errors, and the exact Core actionable-errors and DevTools hot-reload tests passed. The staged offline build used `DisableTransitiveFrameworkReferenceDownloads=true`.
+Known limitations:
 
-On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. The Windows console had ten disabled CJK profiles, no installed CJK typing packages, one 640×480 mode and no audio playback endpoints. Both runtimes passed the extracted operator kit checks. Live CJK editing, larger hardware-DX12 desktop runs, audible Narrator and caller-attributed UIA reads remain open.
-
-On C4d, `EnumDisplaySettingsW` exposed one console mode at 640×480, 32 bpp and 64 Hz. The desktop used 96 DPI and a 640×432 work area. Index 1 returned false in both readings. The run stopped before a mode switch. WorkbenchWin, KitGalleryWin and the focused Windows tests still need JIT and Native AOT runs on a GPU-backed desktop larger than 640×480.
+- The only desktop tested was 640×480. WorkbenchWin, KitGalleryWin and the Windows tests still need a run on a larger
+  GPU-backed desktop.
+- CJK IME editing is covered by synthetic tests only. The test VM had no CJK input packages.
+- Narrator speech and which client read which UI Automation property have not been verified.
+- Physical keyboard and mouse input and live DPI changes have not been verified.
 
 ## Linux
 
-| Private host and runtime | Result |
-|---|---|
-| The Linux workstation, native Wayland | C4b explicit JIT/AOT and auto-selection passed on GNOME Mutter 50.5 with DISPLAY unset. Each grouped live run recorded 6/0/1. Wgpu AOT recorded 72/0/22 on Intel UHD 630 Vulkan, Workbench 14/14 and KitGallery 23/23 executed steps. The C4 packages-only AOT consumer passed 7 headless and 4 window checks. |
-| C4c native Wayland and X11, software rendering | Each backend passed both window-pixel tests (async image and tinted SVG) in JIT and Native AOT, individually and together. On Wayland, `DISPLAY` was unset and the window used no X11 connection. The image-only runs had no libX11 mapping. Distro librsvg loaded libcairo, whose `DT_NEEDED` entry for `libX11.so.6` caused all four Wayland processes rendering SVG to fail the separate loader check. |
-| The headless Linux host, private Xvfb | C3b software Native AOT with xdotool covered input, XDND, CLIPBOARD/PRIMARY, WM requests and RandR. Eighteen of 23 IDs exercised their intended assertions. Three skipped and two reported pass after finding no live input-method daemon. |
-| The headless Linux host, native Wayland protocol | C4b passed 12/12 Native AOT socketpairs individually and together, with no libX11 mapping. |
-| The Linux workstation, C4b X11 regression | Ten Native AOT cases and all 18 Workbench checks passed on Intel UHD 630 Vulkan. |
-| The Linux workstation, XWayland JIT | LX4 on C3 reached 193 passes and two skips individually and grouped after six focus-fixture retries. Its eight portable suites recorded 786/0/26. WorkbenchLinux passed 18/18. KitGalleryLinux passed 23 steps with two omissions. LX5 on C3b added both X11 icon checks, including independent readback of `_NET_WM_ICON`. |
-| The Linux workstation, XWayland Native AOT | LXAOT2 on C3b ran the Linux suite and all eight portable suites. Linux recorded 195/0/2 individually and grouped, with 17 IDs excluded. The portable suites recorded 786/0/26. WorkbenchLinux passed 18/18, KitGalleryLinux passed 23 steps with two omissions at 1120×820, and the packages-only consumer passed 7/7 headless and 3/3 window checks on Intel UHD 630 Vulkan. |
-| Headless Linux SDK | LXAOT1 on C3b published eleven targets with scratch SDK 11.0.100 and zero IL/AOT warnings. With the display unset and the software renderer selected, seven headless AOT runs recorded 624/0/1. D7 passed doctor, twelve clean builds and both exact Debug JIT cases. The stock package verifier's clean PATH hid NixOS clang and gcc. With the installed tools exposed under its scratch SDK path, two fresh N3 consumers each passed 37 checks and skipped four desktop checks. |
+Tested under JIT and Native AOT on Mutter with Intel UHD 630 Vulkan, on native Wayland with `DISPLAY` unset and on X11 through
+XWayland: the Linux and portable test suites, WorkbenchLinux, KitGalleryLinux and a package consumer. Also checked:
 
-LX4 and LXAOT2 loaded existing Nix store versions of librsvg, libwebp, HarfBuzz, FriBidi and ICU 78 through process-local overrides. Neither run installed software on the workstation. The gallery omitted desktop clipboard and native accessibility export in both runtimes. XVFB1 later ran all 17 excluded IDs. The earlier unattended Wayland cursor runs skipped. With physical input on C4e, JIT and AOT each passed with zero skips. [Wayland backend and operator check](WAYLAND-BACKEND.md), [X11 backend](LINUX-BACKEND.md).
+- software rendering on both backends, under Xvfb and headless Sway;
+- IME composition with IBus/Anthy on X11 and Fcitx5 on native Wayland, including candidate placement that follows the caret;
+- AT-SPI export inspected by Orca;
+- CLIPBOARD and PRIMARY exchanged with independent clients in both directions;
+- portal file dialogs and file drops from Nautilus;
+- `WM_CLASS` and Motif decoration hints read back by a second X11 client; fullscreen and maximize honored by Mutter on both backends, and minimize on X11;
+- server-side and client-side decorations on Sway, and window activation after a click or an Overview selection on Mutter.
 
-On C4d, a second X11 client verified `WM_CLASS` and `_MOTIF_WM_HINTS` in JIT and Native AOT. Mutter confirmed fullscreen and maximize on both backends and minimize on X11. The C4d unsolicited X11 restore failed with exit 5. The window remained iconified for six seconds.
+Known limitations:
 
-L9 changed explicit X11 activation to request focus from the window manager using the last eligible server press time and the requestor's active toplevel. LX7 used Xvfb in a private-headless-session on C4e. Before input, the observer saw application source 1 and time 0. After an XTest press, it read the same server time (2355720130) in `_NET_WM_USER_TIME` and `_NET_ACTIVE_WINDOW`. JIT and Native AOT passed all 169 managed ABI checks, including XI2 time at byte 40, and all four selected regressions individually and together. LXD2 recorded a physical sibling click at X server time 44968802. The activation request carried that time and the sibling XID. Mutter restored the target after this click and after Overview selection on both backends. Alt+Tab alone left both hidden. On Wayland, a click supplied activation serial 269 and the minimized getter stayed false while the target was hidden.
+- CJK candidate placement directly under GNOME Mutter has not been verified. It was verified on XWayland and in nested Sway.
+- Orca was verified over a separate AT-SPI bus, not the default desktop bus on Mutter. Audible speech has not been verified.
+- Mutter does not offer server-side decorations, so windows there always draw their own.
+- On Mutter, Alt+Tab alone or an unsolicited activation request does not restore a minimized window, on either backend.
+- On native Wayland, rendering SVG maps `libX11.so.6`, because the distribution's librsvg loads libcairo, which links it. The
+  window still uses no X11 connection.
+- Under Linux Native AOT, six Core tests about retention and lifecycle fail. They read window state, accessibility actions and
+  cached replay buffers through private reflection metadata that AOT trims. The JIT suite passes.
+- The live Wayland cursor test skips unless a person moves the pointer into its window. See the
+  [operator check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor).
+- The example self-tests send synthetic input to their own window. They do not exercise the compositor, the X server or a system
+  input method.
 
-LXCJK1 used software rendering in a private-headless-session on C4d. On Xvfb, IBus 1.5.34 and Anthy 1.5.17 converted nihon to 日本, received cursor bounds (83,112,0,18), committed 日本 and cancelled a second mark. On native headless Sway 1.12 with Xwayland disabled, Fcitx5 5.1.23 Pinyin received a cursor rectangle (12,22,1,18), committed 你好 once and cancelled a second preedit. Both editors retained the first commit. The X11 panel was disabled. Physical input placed the Japanese candidate list below the initial caret, the moved caret and the caret after a window drag on XWayland with IBus/Anthy and on native Wayland in visible nested Sway with Fcitx5/Anthy. Both clients committed 日本 and cancelled か. Direct GNOME Mutter CJK placement remains unverified.
+Linux text shaping falls back to simple shaping without HarfBuzz. Without librsvg/Cairo or the WebP libraries, the affected image
+formats are unavailable. Without ICU4C, the AT-SPI bridge uses simpler word and sentence boundaries. FriBidi is needed only by the
+test suite.
 
-LXD1 verified AT-SPI registry readback on both backends and Orca inspection of the X11 app, frame and button. On headless Sway, Orca 50.2 inspected the app, frame, button and entry during programmatic focus changes. Bus traffic identifies Orca as the caller on all four objects. On direct Mutter, real Orca queried the app, frame, button and text entry during physical Tab and click input over a temporary AT-SPI bus. The normal desktop bus socket was missing. Default-bus traversal on Mutter and audible speech remain open. Headless Sway exchanged CLIPBOARD and PRIMARY in both directions with independent clients. A virtual pointer triggered the default and text cursor requests.
+## Support policy
 
-## Manual checks
+### Runtimes
 
-LXD2 verified bidirectional Wayland CLIPBOARD and PRIMARY with GTK4, an exact-path Nautilus drop, and four picker outcomes on each Linux backend. Mutter supplied client decorations for all four option cases. In headless Sway 1.12, JIT and Native AOT negotiated a 25 px server frame and switched between server and client decorations at runtime. A parented Floating child stayed above its refocused Normal parent. Standalone Floating stayed tiled. In a headless native Wayland session, the URI-list round trip passed alone and with the socketpair drop test in both JIT and Native AOT. All four processes ran with `DISPLAY` unset and mapped zero libX11 libraries. Direct Mutter CJK placement, Windows CJK input and audible screen-reader feedback still need operator observations.
+Framework-dependent JIT apps need the matching .NET runtime installed. Self-contained JIT apps carry their runtime. Native AOT apps
+carry a compiled runtime and still load the host libraries listed in the matrix. [Third-party notices](../THIRD_PARTY_NOTICES.md).
+
+### Packages
+
+Use one matching version of the whole `Gpx.*` package set. Public API changes are reviewed against the checked-in assembly
+baselines. `0.x` prereleases carry no compatibility guarantee, and a preview receives fixes only through the next preview.
+
+After the first stable release, a breaking change bumps the major version, compatible additions bump the minor version and
+compatible fixes bump the patch version. The first stable package becomes the SDK validation baseline. Deprecations should last at
+least one minor release before removal in the next major. [Versioning and API compatibility](VERSIONING.md).
+
+### Standalone apps
+
+Standalone app distribution has its own checks for the executable, installer, notices, updates and signing. Local package checks and
+example smoke tests cover only the artifacts they ran on. The distribution channel and formats, macOS Developer ID and notarization,
+Windows Authenticode and Linux signatures are open maintainer decisions.
+
+### Security reports and maintenance
+
+Report vulnerabilities privately through GitHub Security Advisories as described in [SECURITY.md](../SECURITY.md), which lists the
+supported versions and what a report should contain. Leave out credentials and personal information.
+[Security and rights](SECURITY-AND-RIGHTS.md).
+
+The licence (MIT) and package author metadata (`jvz-devx`) are set. The project has no published maintenance window, LTS branch or
+response deadline. The maintainer still has to set a support duration for `1.x`, decide on LTS or backports and set response
+expectations. App signing is a separate decision.

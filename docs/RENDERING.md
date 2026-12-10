@@ -77,6 +77,22 @@ Completion and presentation are reported asynchronously: the command buffer's co
 A renderer registered through `Renderers.Register` owns its atlas. Out-of-tree atlases do not participate in the built-in tile
 collection or frame-image residency hooks, so manage their texture lifetime and memory budget in the renderer.
 
+### Atlas budgets and pressure diagnostics
+
+These limits apply to every renderer, not only Metal.
+
+Set `GPX_DIAG=1` to log each blocking emergency collection to standard error. The `emergency full GC #` counter is per atlas instance and excludes background requests.
+The native (Wgpu and Metal) soft budget is 16 MiB per atlas. `Gpx.Atlas.NativeEmergencyBudgetBytes` in the application's `runtimeconfig.json` `configProperties` sets the emergency ceiling in bytes; the default and minimum are 83,886,080 bytes (80 MiB: one maximum-sized Wgpu BGRA page plus the soft budget). Integers below the minimum are clamped; missing or invalid values use the default. The ceiling applies to already-resident bytes, not the incoming page. After an emergency, the next one waits until residency grows 64 MiB (four times the soft budget) above the lowest point seen since, so the background collector can catch up. This margin applies whether that low point is below or above the ceiling. Live leases are never evicted to meet these limits.
+The headless managed policy is independent: it requests background collection above 8,192 tiles and uses `Gpx.Atlas.ManagedEmergencyTileLimit` for the emergency ceiling (default 65,536 tiles; missing, invalid and below-8,192 values use the default).
+
+Custom `IPlatformAtlas` implementations with a finite texture limit should override `MaxTileSize` with the largest insertable edge, after subtracting their packing gap. Existing implementations need no change: the default is `int.MaxValue`. `Window.PaintImage` fits uploads to that edge without changing the layout bounds or the decoded source.
+
+Wgpu and Metal use dedicated rectangular textures when either padded tile dimension exceeds the 1024-pixel shared-page size. Each dedicated texture has one padding texel per dimension. Page accounting uses both dimensions and the texture's bytes per pixel.
+
+For `Window.PaintImage` sources of at least 512 × 512 pixels by area, Wgpu and Metal use dedicated pages owned by prepared renderer frames. A cached view or saved scene keeps an upload snapshot, not a GPU page; drawing it again re-uploads the pixels if needed. The renderer releases a page after its last prepared frame drops the image. These known-live pages are separate from the GC-based budget, which still applies to raw `GetOrInsertWith` and `Insert` tiles and to glyphs. The frame path does not cap the total size of simultaneously visible images or snapshots retained by saved scenes.
+
+The software atlas limits each `Window.PaintImage` upload to 8 MiB and avoids keeping more source pixels than the displayed bounds need. An image tile that leaves the presented scene leaves the active lookup, even if a saved scene still holds its pixels. The budget does not cap decoded data, the total of simultaneously visible images, or caller-retained scene copies.
+
 ## CoreGraphics lane (CPU)
 
 The same batches are replayed with CoreGraphics into a bitmap: rounded-rect paths, gradient fills, borders and dashes as strokes, shadows via

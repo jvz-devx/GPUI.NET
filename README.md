@@ -18,7 +18,31 @@ GPUI.NET is under development. The public source implements part of GPUI's API.
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 |
 
-See [platform evidence and limits](docs/PLATFORMS.md) for desktop test results and known gaps.
+See [Platforms and support policy](docs/PLATFORMS.md) for what was tested on each desktop and the known limitations.
+
+## Documentation
+
+New to GPUI.NET? Read these in order:
+
+1. This README, for what the project is and how to run it.
+2. [Getting started](docs/GETTING-STARTED.md): write and test a counter app, then run Workbench on Linux, Windows or macOS.
+3. [API guide](docs/API-GUIDE.md): "to do X, write Y" for entities, views, elements, actions, focus and lists.
+4. As you need them: [input, focus and key bindings](docs/API-INPUT.md), [styling](docs/STYLING.md) and
+   [Kit components](docs/KIT.md).
+5. [Testing your UI](docs/TESTING.md) with `Gpx.Testing`, and [accessibility](docs/ACCESSIBILITY.md).
+6. [Platforms and support policy](docs/PLATFORMS.md): what runs where, and what does not work yet.
+
+Contributing, or want to know how it works inside:
+
+| Topic | Read |
+|---|---|
+| Build, test, `pr-check`, hot reload, the inspector, input replay | [Dev loop](docs/DEV-LOOP.md) |
+| NuGet packages, CI and releases | [Packaging](docs/PACKAGING.md) |
+| API baselines and compatibility rules | [Versioning](docs/VERSIONING.md) |
+| Renderers | [Rendering on macOS](docs/RENDERING.md), [wgpu](docs/WGPU.md) |
+| Platform backends | [Windows](docs/WINDOWS-BACKEND.md), [Linux and X11](docs/LINUX-BACKEND.md), [Wayland](docs/WAYLAND-BACKEND.md), [macOS window chrome](docs/WINDOW-CHROME.md) |
+| Performance checks | [HeadlessBench](bench/Gpx.HeadlessBench/README.md) |
+| Provenance, dependencies and licence | [Security and rights](docs/SECURITY-AND-RIGHTS.md) |
 
 ## Repository layout
 
@@ -83,18 +107,18 @@ Workbench's evidence command checks for a hardware Vulkan adapter, records the b
 
 ## Run on macOS or Windows
 
-On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [macOS quickstart](QUICKSTART.md), [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
+On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [Workbench on macOS](docs/GETTING-STARTED.md#workbench-on-macos), [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
 
 ## Verification
 
-[docs/VERIFICATION.md](docs/VERIFICATION.md) lists the headless checks every change must pass and their latest results. [Platform verification](docs/PLATFORMS.md) records desktop runs on macOS, Windows and Linux and their limits. GitHub Actions builds Release with `-warnaserror` and runs the portable suites on Linux x64, macOS arm64 and Windows x64; tags `v*` run the [release workflow](docs/PACKAGING.md#release-workflow).
+[Before a pull request](docs/DEV-LOOP.md#before-a-pull-request-linux-macos-windows) lists the headless checks every change must pass. [Platforms](docs/PLATFORMS.md) records what was tested on macOS, Windows and Linux desktops and the known limitations. GitHub Actions builds Release with `-warnaserror` and runs the portable suites on Linux x64, macOS arm64 and Windows x64; tags `v*` run the [release workflow](docs/PACKAGING.md#release-workflow).
 
 ## Packages and releases
 
 The `Gpx.*` NuGet packages are released together at one version. Public prereleases use versions such as
 `0.1.0-preview.1` and make no compatibility promise before 1.0. Builds ending in `-local` are local test builds that are never
 published. [Packaging](docs/PACKAGING.md) ·
-[Versioning](docs/VERSIONING.md) · [Support policy](docs/SUPPORT-POLICY.md).
+[Versioning](docs/VERSIONING.md) · [Support policy](docs/PLATFORMS.md#support-policy).
 
 ## Security
 

@@ -32,7 +32,7 @@ Leave out credentials, tokens and personal data that the report does not need.
 
 ## What happens next
 
-The project has no published response deadline; see the [support policy](docs/SUPPORT-POLICY.md). Reports are triaged in the private advisory. A confirmed issue is fixed in a new
+The project has no published response deadline; see the [support policy](docs/PLATFORMS.md#support-policy). Reports are triaged in the private advisory. A confirmed issue is fixed in a new
 release, and the advisory is then published with credit to the reporter unless they ask otherwise.
 
 ## Scope

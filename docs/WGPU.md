@@ -220,7 +220,7 @@ call `Renderers.Register(new WgpuRendererFactory())` before opening windows (the
 
 ## 9. Measuring wgpu and Metal
 
-The packaged macOS scroll and datagrid benches are retired; [BENCHMARKS.md](BENCHMARKS.md) lists what is no longer measured,
+The packaged macOS scroll and datagrid benches are retired; the [HeadlessBench README](../bench/Gpx.HeadlessBench/README.md#what-is-not-measured) lists what is no longer measured,
 including GPU time and present pacing on a real window. On macOS, `./gx smoke Workbench --renderer wgpu` and
 `./gx smoke Workbench --renderer metal` launch the packaged app on each renderer and record which one ran.
 Use `./gx publish Workbench --wgpu on` and `./gx publish Workbench --wgpu off` to compare executable sizes.

@@ -4,14 +4,14 @@ Unofficial C# port of GPUI's Windows platform behavior; not affiliated with Zed 
 Upstream reference: `zed-industries/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
 Upstream source was read as a reference for behavior and the code here is original; files cite the upstream file whose *behavior* they mirror.
 
-On the private C4c Windows desktop, Open and Save each returned the selected path on acceptance and null on cancellation in JIT and Native AOT. With Narrator running, the JIT probe recorded 29 UIA root requests and 159 button accesses during property callbacks. Caller identity, individual property values and speech remain unverified. A live US IMM32 context detached and restored successfully. The Windows console had ten disabled CJK profiles, no installed CJK typing packages, one 640×480 mode and no audio playback endpoints. Both runtimes passed the extracted operator kit checks. Live CJK editing, larger hardware-DX12 desktop runs, audible Narrator and caller-attributed UIA reads remain open. [Platform evidence](PLATFORMS.md).
+[Platforms](PLATFORMS.md#windows) lists what has been tested on a Windows desktop and what remains open.
 
 ## 1. Direction
 - Rendering on Windows is **wgpu (DX12 backend)** (`src/Gpx.Renderer.Wgpu`), attached to the window through
   `IPlatformWindow.Surface = (SurfaceKind.Win32Hwnd, HWND, HINSTANCE)` (src/Gpx/Platform/Renderer.cs). There is no separate
   D3D11 renderer.
 - The app is a native Windows app, not a wrapper around OS widgets: custom-rendered UI (wgpu), idiomatic C#, but real OS behavior
-  (per-monitor DPI, Win32 keyboard/IME, clipboard, menus, cursors, accessibility through UI Automation — see the parity plan, §7).
+  (per-monitor DPI, Win32 keyboard/IME, clipboard, menus, cursors, accessibility through UI Automation; section 7 lists the acceptance checks).
 - Linux consumes the same wgpu binding through `PlatformSurface`. The platform modules follow the same structure
   (Platform / Window / Dispatcher / TextSystem / input mapping).
 
@@ -398,31 +398,41 @@ DispatchAfter on the real clock; run on the Mac) and `dispatcher/X2: …` (5, Wi
 marshalling back to the UI thread, release cancels, timers, one posted wake message per batch), the Windows counterpart of the Mac
 Render `dispatcher` group.
 
-## 7. Windows parity plan — acceptance cases
-The original plan below records the checks proposed before desktop qualification. Current results appear in the opening paragraph and the platform guide.
+## 7. Acceptance checks
 
-| # | Case | Acceptance check | Test environment | Status |
-|---|---|---|---|---|
-| W1 | Per-monitor DPI change | WM_DPICHANGED → ScaleFactor = dpi/96, window takes the suggested rect, OnResize(new logical size, scale) fires, a click at device px (x,y) arrives at logical (x/s, y/s) | vm-ssh-synthetic (test `window/dpi/…`); real monitor move: vm-interactive-console | written; VM run PARKED (host key) |
-| W2 | Resize + hit correctness | Resize(logical) → ContentSize matches ±1 px, synchronous frame, captured frame = new device size, a click routes to the Div under the cursor at 1x, after resize and after WM_DPICHANGED | vm-ssh-synthetic (`window/resize/…`, `app/hit/…` — real Gpx App + Div hitboxes on WindowsPlatform) | written; VM run PARKED |
-| W3 | Tab focus traversal | Tab/Shift-Tab via WM_KEYDOWN moves focus between two Components.TextInput tab stops; WM_CHAR text lands in the focused one; the tab's WM_CHAR is not inserted | vm-ssh-synthetic (`app/focus/…`) | written; VM run PARKED |
-| W4 | Keyboard shortcuts | an app `ctrl-k` binding fires from inside a focused TextInput without inserting text; TextInput's Windows keymap (ctrl-a/c/v/z, ctrl-backspace) works through WM_KEYDOWN with the private clipboard; handled keystrokes suppress WM_CHAR | vm-ssh-synthetic (`app/shortcuts/…`, `window/keys/…`); Alt+F4/system menu with real keys: vm-interactive-console | written; VM run PARKED |
-| W5 | DirectWrite text | Segoe UI resolution, weights/italic, CJK fallback, emoji color glyph, RTL order, combining marks, A8 raster with sub-pixel variants; typed text in a TextInput adds glyph ink to the captured frame | vm-ssh-offscreen (`text/*`, `app/text/…`) | written; VM run PARKED |
-| W6 | IME composition + commit while editing | WM_IME_COMPOSITION(GCS_COMPSTR) → marked text with cursor, keys go to the IME while composing, GCS_RESULTSTR commits once (no duplicate WM_CHAR), candidate window under the caret | synthetic bridge tests: vm-ssh-synthetic (`window/ime/…` with a test document, `app/ime/…` inside a real TextInput); real IME (Japanese/Chinese): vm-interactive-console | Synthetic bridge tests passed. The live console exercised a US input context. CJK selection and placement remain open. |
-| W7 | UI Automation / Narrator | Custom controls (button, check box, TextInput) exposed as UIA elements with name/role/state/value, Invoke/Toggle/Value patterns working, focus events; Narrator reads them | provider vtables + the real UIA client (CUIAutomation from an MTA thread: ElementFromHandle → FindAll → Invoke/Toggle) in-process: vm-ssh-synthetic (`a11y/*`); Narrator speech: vm-interactive-console | UIA client tests passed. The live JIT probe observed callbacks with Narrator running. Speech remains open. |
-| W8 | wgpu DX12 rendering | Offscreen pixel checks + on-screen swap chain; report the adapter wgpu gets (Intel VF hardware vs WARP) from RendererInfo | offscreen + hidden HWND swap chain: vm-ssh-offscreen (`wgpu/*`: backend must be Dx12, adapter/device type/software printed, quad pixels, HWND surface draw + readback); visible on-screen present: vm-interactive-console | written against the wgpu binding (offscreen pixel test passes on macOS/Metal); VM PARKED |
-| W9 | Native AOT exe | win-x64 PublishAot with 0 IL warnings, runs on the VM | VM with SDK + MSVC | PARKED (cross-OS unsupported; installs forbidden) |
+Each area below has synthetic tests that run in a non-interactive session on Windows (`Gpx.Windows.Tests`). The last column names
+what those tests cannot show and needs an interactive desktop. [Platforms](PLATFORMS.md#windows) records which of these have been
+observed on a desktop.
+
+| Area | Synthetic check (test group) | Needs an interactive desktop |
+|---|---|---|
+| Per-monitor DPI | `WM_DPICHANGED` sets `ScaleFactor = dpi/96`, the window takes the suggested rect, `OnResize` fires and clicks map from device to logical pixels (`window/dpi/…`) | moving the window between monitors |
+| Resize and hit testing | content size within 1 px, a synchronous frame at the new device size, and clicks routed to the right element before and after resize and DPI change (`window/resize/…`, `app/hit/…`) | |
+| Tab focus | Tab and Shift-Tab move focus between two `TextInput` tab stops, `WM_CHAR` text lands in the focused one and Tab is not inserted (`app/focus/…`) | |
+| Keyboard shortcuts | an app `ctrl-k` binding fires inside a focused `TextInput` without inserting text, and the `TextInput` Windows keymap works through `WM_KEYDOWN` (`app/shortcuts/…`, `window/keys/…`) | Alt+F4 and the system menu with real keys |
+| DirectWrite text | Segoe UI resolution, weights and italic, CJK fallback, color emoji, RTL order, combining marks, A8 raster with subpixel variants (`text/*`, `app/text/…`) | |
+| IME | composition string, caret, single commit without a duplicate `WM_CHAR`, candidate window under the caret (`window/ime/…`, `app/ime/…`) | Japanese or Chinese IME editing |
+| UI Automation | elements with name, role, state and value, Invoke/Toggle/Value patterns and focus events, read back by the real UIA client (`a11y/*`) | Narrator speech |
+| wgpu on Direct3D 12 | backend must be Dx12, adapter report, offscreen pixels and an HWND surface draw with readback (`wgpu/*`) | visible on-screen presentation |
+| Native AOT | `win-x64` publish with zero IL warnings | |
 
 ## 8. Commands
+
+On Windows, from the checkout root (see [Windows commands](DEV-LOOP.md#windows-commands)):
+
+```powershell
+.\gx.cmd build
+.\gx.cmd test --suite Gpx.Windows.Tests
+$env:GPX_RENDERER = 'software'; .\gx.cmd test --suite Gpx.Windows.Tests   # wgpu window tests skip and say why (section 6b)
 ```
-GPX_AGENT=G scripts/windows/abi-check.sh          # interop vs Windows.Win32.winmd
-GPX_AGENT=G scripts/locked.sh .tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Windows.Tests
-GPX_AGENT=G scripts/locked.sh artifacts/bin/Gpx.Windows.Tests/debug/Gpx.Windows.Tests   # (source scripts/env.sh first)
-GPX_AGENT=G scripts/windows/publish-tests.sh      # win-x64 self-contained JIT → artifacts/windows/tests-win-x64/
-# on a Windows test host, once per renderer:
-#   Gpx.Windows.Tests.exe --env-json env.json --results tests-wgpu.json
-#   set GPX_RENDERER=software && Gpx.Windows.Tests.exe --results tests-software.json
-#   (wgpu window tests skip under GPX_RENDERER=software and say why; section 6b)
-# WorkbenchWin: dotnet build examples/WorkbenchWin/WorkbenchWin.csproj -c Release -r win-x64 (Mac: compile + analyzers);
-#   on Windows: dotnet publish … -r win-x64 (Native AOT), then run.cmd or Workbench.exe --self-test
+
+On macOS:
+
+```sh
+scripts/windows/abi-check.sh       # interop signatures, IIDs and struct sizes against Windows.Win32.winmd
+scripts/windows/publish-tests.sh   # self-contained JIT win-x64 test build in artifacts/windows/tests-win-x64/
+dotnet build examples/WorkbenchWin/WorkbenchWin.csproj -c Release -r win-x64   # compile with the trim/AOT analyzers
 ```
+
+Run `Gpx.Windows.Tests.exe --env-json env.json --results tests.json` from a copied test build. On Windows, publish WorkbenchWin
+with `-r win-x64 -p:PublishAot=true` and run `run.cmd` or `Workbench.exe --self-test`.

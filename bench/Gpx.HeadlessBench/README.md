@@ -7,7 +7,7 @@ name is on no `InternalsVisibleTo` list, so the compiler rejects any use of inte
 
 ## Build
 
-Both commands need the repo's dotnet 11 SDK. In this repo that means Boat inside `nix develop`.
+Both commands need the .NET SDK pinned in `global.json`. On Linux, `nix develop` at the checkout root supplies it. `Gpx.slnx` also builds the project with the rest of the solution.
 
 ```bash
 dotnet build bench/Gpx.HeadlessBench/Gpx.HeadlessBench.csproj -c Release -warnaserror
@@ -205,3 +205,15 @@ Gpx.Platform.Headless; the bench calls it through `InternalsVisibleTo`, so apps 
   the runtimeconfig. The harness tells JIT from AOT by `JitInfo.GetCompiledMethodCount()` instead.
 - Adding a scenario: add a `Scenario` to the suite's `Scenarios()` list. Give it deterministic input, a `Step` that
   allocates nothing of its own, and a checksum over what the step produced. `Stage.Run` does the last part for frames.
+
+## What is not measured
+
+HeadlessBench measures per-frame CPU time and allocations without a window. Nothing in the repository measures these any more:
+
+- startup to first present, idle memory and idle CPU of a packaged app;
+- GPU time and present pacing on a real Metal or wgpu window, and surface frame pacing;
+- `.app` and DMG size;
+- edit-to-visible time of the hot-reload dev loop.
+
+`./gx publish` still fails on any trim or AOT warning, and `./gx smoke` still checks that a packaged app starts, presents and passes
+its self-test on both renderers (see [DEV-LOOP.md](../../docs/DEV-LOOP.md#smoke-test)).

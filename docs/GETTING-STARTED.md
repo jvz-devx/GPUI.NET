@@ -108,7 +108,7 @@ Copy the contents of `out/linux-jit` to the Linux machine. Run the following in 
 ./Workbench --evidence out/wb
 ```
 
-The evidence command checks the hardware Vulkan adapter and records frames without sending input. Set `GPX_LINUX_BACKEND=wayland` or `x11` to select the backend explicitly. Private snapshots ran Workbench in JIT and Native AOT on native Wayland and XWayland with Intel UHD 630 Vulkan. A clean public checkout at `fc21994` cross-published both Linux JIT examples on macOS. [Linux launcher](../examples/WorkbenchLinux), [Wayland backend](WAYLAND-BACKEND.md), [X11 backend](LINUX-BACKEND.md).
+The evidence command checks the hardware Vulkan adapter and records frames without sending input. Set `GPX_LINUX_BACKEND=wayland` or `x11` to select the backend explicitly. [Platforms](PLATFORMS.md#linux) lists the desktops Workbench was tested on. [Linux launcher](../examples/WorkbenchLinux), [Wayland backend](WAYLAND-BACKEND.md), [X11 backend](LINUX-BACKEND.md).
 
 ## Workbench on Windows x64
 
@@ -125,7 +125,15 @@ For Native AOT, publish with `-p:PublishAot=true -o out/win-aot`. Run `run.cmd` 
 
 ## Workbench on macOS
 
-Install Xcode with the Metal Toolchain component and keep at least 30 GiB free for bootstrap. From the checkout root, build and launch Workbench with AppKit and wgpu on Metal.
+| What | Version | Notes |
+|---|---|---|
+| macOS on Apple silicon | 14 or newer | The native shim targets macOS 14.0. Tested on macOS 26. |
+| Xcode | with its command-line tools selected (`xcode-select -p`) | Builds the Objective-C shim with `clang`. |
+| Metal Toolchain | the Xcode component | Compiles the Metal shaders. Install it in Xcode (Settings > Components) or with `xcodebuild -downloadComponent MetalToolchain`. |
+| .NET SDK | exactly 11.0.100 | Pinned in `global.json` with roll-forward disabled. `./gx bootstrap` downloads it into `.tools/`. |
+| Disk and network | 30 GiB free; network on the first build | Restore downloads NuGet packages from nuget.org (the only source in `nuget.config`), including the Native AOT compiler. The wgpu step downloads from GitHub. |
+
+From the checkout root, build and launch Workbench with AppKit and wgpu on Metal.
 
 ```sh
 ./gx bootstrap --example Workbench
@@ -138,7 +146,15 @@ GPX_RENDERER=metal ./gx run Workbench
 ./gx smoke Workbench
 ```
 
-The smoke test checks the app's self-test report and frames. Native AOT and both renderers ran on earlier private snapshots. [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
+wgpu is optional on macOS. `native/wgpu/fetch.sh osx-arm64` downloads the official `wgpu-macos-aarch64-release.zip` asset of
+wgpu-native `v29.0.1.1` from the project's GitHub releases, checks its SHA-256 against the value pinned in the script and unpacks
+it into `.tools/wgpu-native/v29.0.1.1/osx-arm64/`. A second run does nothing once that copy is verified. With wgpu fetched,
+examples render with wgpu on Metal by default and `GPX_RENDERER=metal` selects the built-in Metal renderer. Without it, every build
+is Metal-only and prints a one-line note saying how to enable wgpu. Pass `-p:GpxWgpu=false` to force a Metal-only build. A Native
+AOT build with wgpu links `libwgpu_native.a` into the executable, so include the notices in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) when you distribute it.
+
+The smoke test checks the app's self-test report and frames. [macOS launcher](../examples/Workbench) · [Developer commands](DEV-LOOP.md).
 
 What the sample shows, and where:
 

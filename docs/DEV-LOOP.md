@@ -5,13 +5,84 @@
 From the checkout root with the pinned SDK:
 
 ```sh
+dotnet build scripts/gx/managed.slnx -c Release --no-incremental -warnaserror -p:GpxMacNative=false
+packaging/api-check.sh --build
 dotnet run --file scripts/gx.cs -- pr-check
 dotnet run --file scripts/gx.cs -- test --group portable
+python3 scripts/qa/doc-links.py
 ```
+
+The managed build compiles every library, including the Mac C# projects, without the native shim. `api-check.sh --build`
+compares the ten public assemblies with `api/*.txt` and should report that all ten matched.
 
 `pr-check` rebuilds the managed libraries in Release with `-warnaserror` and the AOT and trim analyzers enabled. It compares ten public assemblies against `api/*.txt`, then builds and runs the required suites for the host and checks their exact case IDs. On Linux the required suites cover Linux, Windows and wgpu code without a display. The command does not update baselines or build native shims. Read `artifacts/pr-check/report.txt` for API differences (`GPX_ARTIFACTS_PATH` overrides `artifacts`). Packaging separately checks the assemblies in the finished NuGet packages.
 
-Test builds also fail on warnings. GitHub Actions runs both commands on Ubuntu for pull requests and uploads the check logs and test JSON as `headless-checks`.
+Test builds also fail on warnings. GitHub Actions runs `pr-check` and the portable suites on Ubuntu for pull requests and uploads the check logs and test JSON as `headless-checks`. The [CI workflow](PACKAGING.md#ci-and-release-workflow) also builds and tests on macOS and Windows.
+
+These checks run without a display. They do not cover native desktop behavior, assistive technology or GPU hardware; see [Platforms](PLATFORMS.md) for desktop testing.
+
+## Tests and pr-check
+
+The test projects are console executables with their own runner. `dotnet test` does not discover or execute their assertions. A successful `dotnet test` is not a passing suite.
+
+From the checkout root with the pinned SDK:
+
+```sh
+dotnet run --file scripts/gx.cs -- test --group portable --list-suites
+dotnet run --file scripts/gx.cs -- test --group portable
+dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
+```
+
+Portable tests need the pinned SDK and NuGet packages, but no GPU, display server, session bus or Mac shim. On macOS use `./gx test --group portable`; on Windows use `gx.cmd test --group portable`; on Linux use the command above. The direct driver also requires 30 GiB of free space by default.
+
+`portable` runs Core, Input, Kit, Testing, Testing.Validation, CounterTests and the managed Style and DevTools suites. `desktop` runs the full Style and DevTools suites, renderer suites and the host's desktop backend. Use a configured desktop with the platform libraries and pinned wgpu-native. On macOS, desktop builds also need Xcode with the Metal Toolchain. With no group or suite, `test` runs both groups, so the managed Style and DevTools checks run twice.
+
+`--group soak` runs the reliability suite on the host RID. `QA_SCALE` controls its cycle counts. Preview a host without building or running tests with `test --list-suites --group desktop --host windows` or `--host macos`.
+
+The driver writes a build log, runner log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. For `gx.cs` and Windows `gx.cmd test`, `--results DIR` selects an empty evidence directory. `GPX_ARTIFACTS_PATH` redirects MSBuild output.
+
+On Linux, `pr-check` runs the full Linux, Windows, Style and wgpu test suites without a display or accessible system or
+session bus and with wgpu-native disabled. The `scripts/gx/pr-*.only` files list the tests expected to pass in that environment. A required test that
+skips or disappears fails the gate, as does a newly passing test missing from its list. Review any change to the expected IDs
+against the suite JSON in `artifacts/pr-check/tests/`. On a Linux host with `power-profiles-daemon`, run
+`dotnet run --file scripts/gx.cs -- test --suite Gpx.Linux.Tests --filter 'real system bus'` for the live system bus check.
+
+`pr-check` also checks the suite catalog, builds the negative-compile cases, and checks relative documentation links.
+It needs Python 3 for `scripts/qa/doc-links.py`. Negative-compile cases use the `.cs.txt` suffix in
+`tests/Gpx.Core.Tests/NegativeCompile/` so normal builds leave them alone. Run
+`dotnet run --file scripts/gx.cs -- negative-compile` to build each case independently and check for CS0619 and the
+callback guidance. Each build log is under `artifacts/pr-check/negative-compile/`.
+
+### Adding a suite or example
+
+Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog` in `scripts/gx.cs`. Choose `portable`,
+`desktop`, or `soak` and restrict it to a host only if it cannot build or run elsewhere. Add non-soak suites to
+`Gpx.slnx` and to `scripts/gx/linux.slnf` if they belong in the Linux solution filter. Leave soak suites out of both.
+`gx catalog-check` and `scripts/gx/catalog-check.sh` use the same catalog to catch uncataloged projects under `tests/`
+and `examples/*Tests*/`. For CI on Linux, put a required suite in the portable group or give it an exact-ID contract if
+it has expected skips. Examples under `examples/` are built automatically by `scripts/gx/examples-check.sh`.
+
+On macOS, `scripts/dev.sh test CounterTests --results counter.json` writes the runner's JSON file and returns its exit code. All arguments after the suite name belong to that runner, so `scripts/dev.sh test Gpx.Testing.Validation --real-window --list` lists the real-window checks without opening a window. `./gx test` uses the same catalog. In the shell wrappers, use `--results-dir DIR` for aggregate evidence; `--results FILE` goes to each selected runner. Choose one suite to keep that file from being overwritten by the next. `GPX_MAXCPU` limits build workers (default 4). `GPX_TEST_TIMEOUT` limits each suite's run in seconds (default 600), not its build.
+
+A `--filter` may match tests in just one suite. The summary marks the other suites `no_matches`. The command fails if the filter matches nothing across all selected suites (including with `--list`), or if any build or test fails.
+
+When `./gx test` writes `summary.json`, its top-level `status` and `ok` describe the whole run:
+
+| Exit code | `status` | `ok` | Meaning |
+| --- | --- | --- | --- |
+| `0` | `pass` | `true` | At least one test passed and no suite failed. |
+| `0` | `listed` | `true` | `--list` succeeded; no tests ran. |
+| `1` | `fail` | `false` | A build or runner failed, a suite timed out, or nothing matched. |
+| `2` | `fail` | `false` | A runner rejected its arguments, such as an unresolved `--only` list. The affected suite has status `invalid`. |
+| `4` | `skipped` | `false` | Every selected test skipped; none passed or failed. |
+
+Argument parsing errors exit `2` before a summary is written. An existing, non-empty `--results` directory is rejected with
+exit `1` before the run starts. These are wrapper exit codes, not the codes of the individual test executables.
+
+When run directly, the repository's test executables use exit `3` for an empty selection and exit `4` when every selected test skips.
+
+For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.
+
 
 ## Linux commands
 
@@ -46,7 +117,7 @@ From the repository root in an x64 Windows checkout, run:
 
 The checkout volume needs 30 GiB free by default. On a smaller test VM, set `$env:GPX_MIN_FREE_GIB = '10'` before running the commands. The minimum is 10 GiB. Smaller values and non-integers produce an error.
 
-`bootstrap` looks for the exact SDK in `global.json`, first under `.tools` and then on PATH. If both are missing, it downloads the Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It also fetches the repository's pinned wgpu-native Windows release, verifies its SHA-256, restores KitGalleryWin and builds it. This command ends after the build. Use `bootstrap --no-wgpu` to skip fetching the renderer. The launcher keeps NuGet and CLI caches under `.cache`. With the pinned SDK on PATH and the renderer already staged, you can start at `doctor`. Offline builds and tests also need their NuGet packages in the cache or a local feed.
+`bootstrap` looks for the exact SDK in `global.json`, first under `.tools` and then on PATH. If both are missing, it downloads the Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It also fetches the repository's pinned wgpu-native Windows release, verifies its SHA-256, restores KitGalleryWin and builds it. This command ends after the build. Use `bootstrap --no-wgpu` to skip fetching the renderer. The launcher keeps NuGet and CLI caches under `.cache`. With the pinned SDK on PATH and the renderer already staged, you can start at `doctor`. Offline builds and tests also need their NuGet packages in the cache or a local feed, and `-p:DisableTransitiveFrameworkReferenceDownloads=true` so restore does not try to download framework reference packs.
 
 `doctor` reports the SDK, checkout disk space, renderer request, wgpu DLL and Windows SDK x64 import libraries. The MSVC line shows whether a Visual Studio developer shell is selected. A successful Native AOT publish on Windows checks that the compiler, linker and SDK work together.
 
@@ -79,7 +150,7 @@ On macOS, `dotnet run --file scripts/gx.cs -- <command>` runs the same driver; i
 
 ## From a clean checkout on macOS arm64
 
-`./gx` builds, signs and packages the macOS app and DMG. For performance checks see [BENCHMARKS.md](BENCHMARKS.md).
+`./gx` builds, signs and packages the macOS app and DMG. For performance checks see the [HeadlessBench README](../bench/Gpx.HeadlessBench/README.md).
 
 ```sh
 ./gx bootstrap          # pinned .NET SDK -> .tools/, restore, build examples/Counter, open its window
@@ -112,7 +183,7 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 | `./gx run [Example]` | build + run `examples/<Example>` under the JIT (default Workbench) | a window |
 | `./gx dev [Example]` | `dotnet watch` hot-reload loop (below) | a window that updates on save |
 | `./gx dev --no-hot-reload [Example]` | watch without hot reload: rebuild + restart on every change, including `native/` | a restarted window after each save |
-| `./gx test` | runs portable and desktop suites; choose `--group portable` for headless tests or `--group soak` for the reliability suite | `results/tests/<stamp>/<Suite>.json`, `summary.json`; see [test exit codes](TESTING.md#verification) |
+| `./gx test` | runs portable and desktop suites; choose `--group portable` for headless tests or `--group soak` for the reliability suite | `results/tests/<stamp>/<Suite>.json`, `summary.json`; see [test exit codes](#tests-and-pr-check) |
 | `./gx publish [Example]` | Native AOT, Release, osx-arm64; **fails on any IL2xxx/IL3xxx (trim/AOT) warning** or if the output is not one arm64 Mach-O executable | `artifacts/gx/publish/<Example>/<Example>`, `results/publish/*.json` |
 | `./gx package [Example]` | publish + `<Example>.app` + UDZO DMG, with checks | `artifacts/gx/package/`, `results/package/*.json` |
 | `./gx smoke [Example] [--renderer metal\|wgpu]` | package, then launch the .app in the background in self-test mode and check its evidence | `results/smoke/<stamp>/` |
@@ -130,13 +201,46 @@ overridable with `GPX_WGPU_MSBUILD_PROP`; output dirs `-wgpu` / `-nowgpu`). At r
 for the CoreGraphics fallback) picks the renderer; `./gx doctor` and `./gx smoke` record what actually ran (`GPX_DIAG` line).
 wgpu is the default renderer when wgpu-native is present (`native/wgpu/fetch.sh`); without it the build is Metal-only.
 
+## macOS helper (`scripts/dev.sh`)
+
+`scripts/dev.sh` is a smaller macOS helper that uses the `dotnet` on `PATH` instead of a bootstrapped SDK. Set
+`DOTNET=/path/to/dotnet` if the pinned SDK is somewhere else. It calls only `dotnet`, Xcode's command-line tools and
+`native/wgpu/fetch.sh`, installs nothing, and keeps its output in `artifacts/`, `out/` and `.tools/`. It needs Xcode with the
+Metal Toolchain component (Xcode Settings > Components, or `xcodebuild -downloadComponent MetalToolchain`).
+
+```sh
+scripts/dev.sh doctor                                   # check macOS, Xcode, the Metal Toolchain, the SDK and wgpu; changes nothing
+scripts/dev.sh fetch-wgpu                               # same as native/wgpu/fetch.sh osx-arm64
+scripts/dev.sh build                                    # dotnet build Gpx.slnx (Debug)
+scripts/dev.sh test Gpx.Core.Tests --filter layout      # one suite, tests whose names contain "layout"
+scripts/dev.sh run Workbench                            # Debug, JIT
+scripts/dev.sh watch Counter                            # dotnet watch with hot reload
+scripts/dev.sh publish Workbench                        # Native AOT into out/Workbench/
+scripts/dev.sh publish Counter --no-wgpu                # Metal-only Native AOT build
+scripts/dev.sh selftest Workbench --renderer metal --background
+```
+
+`scripts/dev.sh test` sets `GPX_NO_ACTIVATE=1` so the AppKit windows that `Gpx.Render.Tests` opens do not take focus, and points
+clipboard use at a private named pasteboard. Without a suite it takes the same `--group`, `--list-suites` and `--results-dir`
+options as `./gx test`.
+
+Each macOS example has a built-in self-test. It drives the app with synthesized AppKit events in its own process, checks state
+and pixels, writes `selftest.json` and PNG captures, and exits 0 when every step passed. `selftest` runs it on the published app
+and writes to `out/selftest/<Example>-<renderer>/`; `--background` keeps the app from activating. On a JIT build, run
+`GPX_SELFTEST=1 scripts/dev.sh run Workbench` and find the output in `artifacts/selftest/Workbench/`. Set
+`GPX_PASTEBOARD_NAME=<any name>` there too, or the clipboard steps are skipped. The general clipboard is never used.
+
+Workbench key bindings: `cmd-k` command palette, `cmd-1` orders grid, `cmd-2` live surface panel, `cmd-b` toggle the sidebar,
+`cmd-[` / `cmd-]` narrow or widen it, `cmd-f` focus the filter field.
+
 ## Hot reload (`./gx dev`)
 
 `./gx dev Counter` runs `dotnet watch` on the JIT (Debug) build. What happens on save with this .NET 11 SDK:
 
 - **Applied in place** (no restart, window state kept): changes inside method bodies: `Render` bodies (element tree, styles, text,
   colors, layout), event-handler and action-handler bodies, helper methods. Gpx's `MetadataUpdateHandler` (`src/Gpx/App/HotReload.cs`)
-  re-renders every open window, so the change shows on the next frame (0.2–0.5 s after save).
+  re-renders every open window, so the change shows on the next frame (0.2–0.5 s after save). Each applied update prints a
+  `GPX_HOT_RELOAD {...}` line on stderr that names the updated types.
 - **Applied, but you won't see it until a restart**:
   - New fields on a view or entity. They are added to the live instances, but initializers do not run there, so existing views see
     the default value (`int _extra = 7;` shows 0). New instances get the initializer.
@@ -164,6 +268,9 @@ wgpu is the default renderer when wgpu-native is present (`native/wgpu/fetch.sh`
   (results/dx/native-watch-20261206T012207Z/; the build runs native/build.sh first, watch does not print its output).
 - **Never hot reloaded**: Native AOT release builds (`./gx publish/package`). AOT compiles everything ahead of time, has no JIT and no
   metadata-update support; to see a change in the .app you republish.
+
+If `dotnet watch` fails with "is of an invalid length for use with domain sockets", your `TMPDIR` path is too long for a Unix
+socket. Use the default macOS temporary folder.
 
 To restart by hand: press Ctrl+R in the `./gx dev` terminal (`dotnet watch` prints "Press Ctrl+R to restart"). When it is not running in an
 interactive terminal, quit it and run `./gx dev` again.
@@ -212,7 +319,14 @@ replacing the fixture, then prints the diff against the backup in `results/repla
 `InvalidOperationException` ("Recording a real window's input needs explicit dev-only consent: StartRecording(new RecordingOptions
 { AllowRealInput = true }) …"); with it, events delivered to that window are recorded (checked on a background Mac window with
 `MacWindowSimulation.Simulate*`, `tests/Gpx.DevTools.Tests` `mac-recording/*`). `./gx replay dialog-focus-restore` also runs the inspector +
-replay tests in Gpx.DevTools.Tests.
+replay tests in Gpx.DevTools.Tests. To run the replay tests directly:
+
+```sh
+scripts/dev.sh test Gpx.Input.Tests --filter replay
+scripts/dev.sh test Gpx.Kit.Tests --filter replay
+scripts/dev.sh test Gpx.DevTools.Tests --filter replay
+scripts/dev.sh test Gpx.DevTools.Tests --filter mac-recording   # opens one background window
+```
 
 ## Copying Kit components (`./gx add`)
 

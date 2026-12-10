@@ -6,7 +6,7 @@ The backend follows the public behavior of `crates/gpui_linux` in Zed at `7c643f
 
 `Gpx.Platform.Linux` includes a native Wayland client and an X11 client. Both use the shared Linux text and desktop services. Native Wayland connects directly to the compositor.
 
-Private bare-metal runs used NixOS with GNOME Shell 50.4, Mutter 50.5, Intel UHD 630 Vulkan (`anv`) and Wayland 1.26.0. The compositor advertised the 40 registry globals listed in section 5.
+Development and desktop testing used NixOS with GNOME Shell 50.4, Mutter 50.5, Intel UHD 630 Vulkan (`anv`) and Wayland 1.26.0, plus headless Sway 1.12. The "Advertised on Mutter 50.5" columns in section 4 come from that setup. [Platforms](PLATFORMS.md#linux) lists what was tested and the open items.
 
 ## 2. Backend selection and display connections
 
@@ -22,7 +22,7 @@ Connection socket rules match `libwayland-client` and upstream `client.rs`:
 - Otherwise resolve `WAYLAND_DISPLAY` (absolute path as given, relative name joined under `XDG_RUNTIME_DIR`) via `wl_display_connect`.
 - Startup `XDG_ACTIVATION_TOKEN` is read once at platform creation and removed from the environment so child processes do not inherit it.
 
-With `WAYLAND_DISPLAY` set and `DISPLAY` unset, the native Wayland backend connects to the compositor without calling `XOpenDisplay`. Optional libraries used by an app can still map libX11, as the SVG test in section 8 demonstrates. `IPlatform.Name` reports `"linux-wayland"` under Wayland and `"linux-x11"` under X11.
+With `WAYLAND_DISPLAY` set and `DISPLAY` unset, the native Wayland backend connects to the compositor without calling `XOpenDisplay`. Optional libraries used by an app can still map libX11, as SVG rendering does through the distribution's librsvg and libcairo (see [Platforms](PLATFORMS.md#linux)). `IPlatform.Name` reports `"linux-wayland"` under Wayland and `"linux-x11"` under X11.
 
 ## 3. Architecture and Native AOT interop
 
@@ -165,63 +165,13 @@ This inventory covers every capability in pinned Zed `7c643f45` across all eight
 5. **Clipboard, PRIMARY, and drag-and-drop (`clipboard.rs`, `client.rs` to `WaylandClipboard`, `WaylandDnd`):** Offers `text/plain;charset=utf-8`, `UTF8_STRING`, `text/plain`, and `pid/<pid>` on `wl_data_source` and `zwp_primary_selection_source_v1`. Reads check `pid/<pid>` first to return the in-process `ClipboardItem` directly; external reads create a non-blocking pipe, call `offer.receive(mime, writeFd)`, flush the Wayland display, and read with a 4-second per-chunk timeout, normalizing `\r\n` to `\n` for text and supporting `ClipboardEntry.Image` MIME types (`image/png`, `image/jpeg`, `image/webp`, `image/gif`). Outgoing `send(mime, fd)` events write asynchronously in non-blocking chunks on the event loop so large writes never deadlock. Drag-and-drop accepts `text/uri-list` with `DndAction.Copy`, reads URIs off the UI thread with a generation counter (discarding stale reads if `leave` or `drop` happened in flight), and emits `FileDropEvent` (`Entered`, `Pending`, `Submit`, `Exited`). Note: GPUI.NET core does not yet expose an app-initiated OS drag API, so `start_drag` stays internal, matching X11.
 6. **Desktop portals and power (`xdg_desktop_portal.rs`, `platform.rs`):** Reuses GPUI.NET's existing pure-managed D-Bus client (`DBus/*`) for `org.freedesktop.portal.Settings` (`color-scheme` light/dark appearance), `org.freedesktop.portal.FileChooser` (`OpenFile`/`SaveFile`), `org.freedesktop.UPower.PowerProfiles` (`PowerMode`), and `AtspiBridge` (`AT-SPI2`). Under Wayland, `org.freedesktop.portal.Settings` can also read `org.gnome.desktop.interface` `cursor-theme` and `cursor-size` for the `libwayland-cursor` fallback path.
 
-## 5. GNOME Mutter 50.5 capabilities
+## 5. Compositor capabilities
 
-The table lists the globals from the bare-metal run and the versions the backend bound.
+The backend needs the core protocols in section 4.1 and binds each extension in section 4.2 only when the compositor advertises it, so a missing extension turns off one feature instead of failing startup. GNOME Mutter 50.5 advertises 40 globals. The gaps that change behavior there:
 
-### 5.1 Globals advertised by the test compositor
-
-| # | Global ID | Interface | Advertised version | GPUI.NET category | Bound version | Purpose in GPUI.NET |
-|---|---|---|---|---|---|---|
-| 1 | 1 | `wl_compositor` | v6 | Core (required) | v6 | Create `wl_surface`, `wl_region`, `preferred_buffer_scale` |
-| 2 | 2 | `wl_shm` | v2 | Core (required) | v1 | `WaylandSoftwareRenderer` buffers and SHM fallback cursors |
-| 3 | 3 | `wl_output` | v4 | Core (required) | v4 | Monitor modes, millihertz refresh rate, subpixel layout, scale, hot-plug |
-| 4 | 4 | `zxdg_output_manager_v1` | v3 | Extension (used) | v3 | Logical monitor position, logical size, name, description |
-| 5 | 5 | `wl_data_device_manager` | v3 | Core (required) | v3 | Clipboard and drag-and-drop (`wl_data_device`, `source`, `offer`) |
-| 6 | 6 | `xdg_toplevel_drag_manager_v1` | v1 | Unused | N/A | Tab-tear window drags; not used by upstream Zed or GPUI.NET |
-| 7 | 7 | `zwp_primary_selection_device_manager_v1` | v1 | Extension (used) | v1 | Linux PRIMARY selection (middle-click paste) |
-| 8 | 8 | `wl_subcompositor` | v1 | Unused | N/A | Subsurfaces; not used by upstream Zed or GPUI.NET |
-| 9 | 9 | `xdg_wm_base` | v7 | Core (required) | v6 | `xdg_surface`, `xdg_toplevel`, `xdg_popup`, `xdg_positioner`, `ping`/`pong`, `suspended` state |
-| 10 | 10 | `gtk_shell1` | v7 | Out of scope | N/A | GNOME/GTK private protocol |
-| 11 | 11 | `wp_viewporter` | v1 | Extension (used) | v1 | Logical destination viewport paired with fractional scaling |
-| 12 | 12 | `wp_fractional_scale_manager_v1` | v1 | Extension (used) | v1 | Exact fractional HiDPI scale (`preferred_scale / 120.0`) |
-| 13 | 13 | `zwp_pointer_gestures_v1` | v3 | Extension (optional) | v3 | Trackpad pinch gestures (`PinchEvent`) |
-| 14 | 14 | `zwp_tablet_manager_v2` | v2 | Unused | N/A | Stylus/tablet input; not used by upstream Zed (`IN9` partial) |
-| 15 | 15 | `wp_pointer_warp_v1` | v1 | Unused | N/A | Pointer warping; not used by upstream Zed or GPUI.NET |
-| 16 | 16 | `wl_seat` | v10 | Core (required) | v9 | `wl_pointer` (incl. `frame`, `axis_value120`), `wl_keyboard`, input serials |
-| 17 | 17 | `zwp_relative_pointer_manager_v1` | v1 | Unused | N/A | Relative pointer motion; not used by upstream Zed or GPUI.NET |
-| 18 | 18 | `zwp_pointer_constraints_v1` | v1 | Unused | N/A | Pointer lock/confine; not used by upstream Zed or GPUI.NET |
-| 19 | 19 | `zxdg_exporter_v2` | v1 | Extension (optional) | v1 | Optional `wayland:<handle>` export for portal modal parenting |
-| 20 | 20 | `zxdg_importer_v2` | v1 | Unused | N/A | Foreign surface import; not used by GPUI.NET |
-| 21 | 21 | `zxdg_exporter_v1` | v1 | Unused | N/A | Superseded by `zxdg_exporter_v2` |
-| 22 | 22 | `zxdg_importer_v1` | v1 | Unused | N/A | Superseded by `zxdg_importer_v2` |
-| 23 | 23 | `zwp_linux_dmabuf_v1` | v5 | Extension (optional) | N/A (v4 optional) | Compositor GPU hint via `main_device`; wgpu Vulkan manages swapchain buffers directly |
-| 24 | 24 | `wp_single_pixel_buffer_manager_v1` | v1 | Unused | N/A | Solid 1x1 buffers; not used by upstream Zed or GPUI.NET |
-| 25 | 25 | `zwp_keyboard_shortcuts_inhibit_manager_v1` | v1 | Unused | N/A | Shortcut inhibition; not used by upstream Zed or GPUI.NET |
-| 26 | 26 | `zwp_text_input_manager_v3` | v2 | Extension (used) | v1 | Wayland IME preedit, commit, and candidate cursor rectangle |
-| 27 | 27 | `wp_presentation` | v2 | Unused | N/A | Presentation timing feedback; not used by upstream Zed or GPUI.NET |
-| 28 | 28 | `xdg_activation_v1` | v1 | Extension (used) | v1 | Startup token consumption, window activation, `OpenUrl`/`RevealPath` token handoff |
-| 29 | 29 | `zwp_idle_inhibit_manager_v1` | v1 | Unused | N/A | Idle inhibit; upstream uses portal `org.freedesktop.portal.Inhibit` instead |
-| 30 | 30 | `wp_linux_drm_syncobj_manager_v1` | v1 | Unused | N/A | Explicit GPU sync; handled internally by Mesa Vulkan WSI (`anv`) |
-| 31 | 31 | `xdg_wm_dialog_v1` | v1 | Extension (used) | v1 | Modal `WindowKind.Dialog` surfaces |
-| 32 | 32 | `wp_color_manager_v1` | v2 | Unused | N/A | HDR / wide color management |
-| 33 | 33 | `xdg_system_bell_v1` | v1 | Extension (used) | v1 | `IPlatformWindow.PlaySystemBell()` |
-| 34 | 34 | `xdg_toplevel_tag_manager_v1` | v1 | Unused | N/A | Toplevel tagging; not used by upstream Zed or GPUI.NET |
-| 35 | 35 | `wp_drm_lease_device_v1` | v1 | Unused | N/A | VR/HMD direct display lease; not applicable |
-| 36 | 36 | `wp_commit_timing_manager_v1` | v1 | Unused | N/A | Commit timestamp scheduling; not used by upstream Zed or GPUI.NET |
-| 37 | 37 | `wp_fifo_manager_v1` | v1 | Unused | N/A | FIFO surface presentation; handled internally by Mesa Vulkan WSI |
-| 38 | 38 | `wp_cursor_shape_manager_v1` | v2 | Extension (used) | v1 | Server-side cursor shapes for all 21 `CursorStyle` values |
-| 39 | 39 | `wp_color_representation_manager_v1` | v1 | Unused | N/A | YCbCr/alpha buffer representation; not used by GPUI.NET |
-| 40 | 40 | `wl_fixes` | v1 | Unused | N/A | Registry destroy helper; `libwayland-client` handles registry teardown |
-
-### 5.2 Notable protocols absent on GNOME Mutter 50.5
-
-| Protocol | Status on Mutter 50.5 | Effect on GPUI.NET |
-|---|---|---|
-| `zxdg_decoration_manager_v1` | Absent | Server-side decorations are unavailable on Mutter. `WaylandWindow.Decorations` reports `Decorations.Client(tiling)` on Mutter. When another compositor (KDE KWin, Sway, Hyprland) advertises `zxdg_decoration_manager_v1`, GPUI.NET binds it and negotiates `ServerSide` or `ClientSide`. |
-| `zwlr_layer_shell_v1` | Absent | wlroots-only protocol; out of scope. |
-| `ext_background_effect_manager_v1` | Absent | Backdrop blur unavailable on Mutter. |
-| `org_kde_kwin_blur_manager` | Absent | Legacy KDE blur unavailable on Mutter. |
+- No `zxdg_decoration_manager_v1`, so windows on Mutter report `Decorations.Client` and draw their own frame. KWin, Sway and Hyprland offer it, and the backend then negotiates server-side or client-side decorations.
+- No `ext_background_effect_manager_v1` or `org_kde_kwin_blur_manager`, so `WindowBackgroundAppearance.Blurred` falls back to transparent or opaque.
+- No `zwlr_layer_shell_v1`. Layer-shell surfaces are out of scope on every compositor.
 
 ## 6. Architectural differences versus X11, macOS, and Windows
 
@@ -278,31 +228,17 @@ The verification plan covers three environments:
 
 1. **Portable unit tests (macOS and Linux):** Verify `WlArgument` 8-byte layout, `WlFixed` 24.8 conversions, `WaylandInterfaces` signature/opcode table integrity, `WaylandSerialTracker` rollover and per-kind rules, `WaylandDisplayRegistry` atomic commits, `WaylandFrameLoop` state transitions, `xdg_positioner` anchor clamping, `zwp_text_input_v3` state machine, and backend auto-selection logic.
 2. **Real `libwayland-client` wire tests against in-process `MockWaylandServer` (Linux, no compositor needed):** Connects `WaylandConnection` to an in-process Unix `socketpair` server via `wl_display_connect_to_fd` speaking genuine Wayland binary framing and `SCM_RIGHTS` fd passing. Exercises registry binding, `xdg_wm_base.ping` / `pong`, `xdg_toplevel` configure/resize/close/tiling/capabilities/suspended, `xdg_popup` placement/grab/reposition/popup_done, `xdg_dialog_v1`, `wp_fractional_scale_v1` + `wp_viewporter`, `wl_pointer` / `wl_keyboard` / `repeat_info` / `xkb` keymap fd, `wp_cursor_shape_v1`, `wl_data_device` clipboard and `text/uri-list` DnD pipes, `zwp_primary_selection_v1`, `zwp_text_input_v3` preedit/commit, and `xdg_activation_v1`.
-3. **C4b private bare-metal runs.** With `DISPLAY` unset, explicit Wayland selection presented GPU and software windows under JIT and Native AOT. Automatic selection also presented a frame in Native AOT. Each process reported `linux-wayland` and ran without mapping `libX11.so`. Mesa mapped the separate `libX11-xcb.so.1` during Vulkan driver discovery.
+3. **Desktop sessions (Linux, a compositor needed):** The Linux test suite, WorkbenchLinux and KitGalleryLinux run against a real compositor under JIT and Native AOT. Tests that need a display skip without one and say why. [Platforms](PLATFORMS.md#linux) lists the desktops these ran on and what remains open.
 
-The C4b snapshot passed all twelve Native AOT socketpair tests individually and together. On Mutter, each grouped live run recorded six passes and one skip. The cursor test completed its dispatcher checks, then skipped because the compositor never sent a pointer-enter event. Native AOT passed 72 wgpu checks with 22 skips, 14 Workbench checks and all 23 executed gallery steps.
-
-LXCJK1 ran a C4d JIT application with the software renderer in a private-headless-session. Sway 1.12 used its headless output with Xwayland disabled and `DISPLAY` unset. Fcitx5 Pinyin composed ni hao, received `set_cursor_rectangle(12,22,1,18)`, committed 你好 once and cancelled a second ni. A virtual pointer entered the window and triggered default and text cursor shapes using the same enter serial. Independent wl-copy and wl-paste clients exchanged distinct CLIPBOARD and PRIMARY data with the app in both directions.
-
-LXD1 verified AT-SPI registry readback on both backends and Orca inspection of the X11 app, frame and button. On headless Sway, Orca 50.2 inspected the app, frame, button and entry during programmatic focus changes. Bus traffic identifies Orca as the caller on all four objects. On direct Mutter, real Orca queried the app, frame, button and text entry during physical Tab and click input over a temporary AT-SPI bus. The normal desktop bus socket was missing. Default-bus traversal on Mutter and audible speech remain open.
-
-On bare-metal Mutter 50.5, physical pointer entry supplied serial 360 in JIT and 364 in Native AOT. Each process requested the I-beam with its enter serial and passed with zero skips. GPX and an independent GTK4 client exchanged both distinct selections in both directions. Open and Save each returned the exact path on acceptance and null on cancellation. A Nautilus drag delivered the exact path on Entered, followed by a native drop and GPX Submit. In a headless native Wayland session, the URI-list round trip passed alone and with the socketpair drop test in both JIT and Native AOT. All four processes ran with `DISPLAY` unset and mapped zero libX11 libraries.
-
-The options probe mapped four windows at scale 1. The probe reported client decorations even when the client requested server decorations. In headless Sway 1.12, JIT and Native AOT negotiated a 25 px server frame and switched between server and client decorations at runtime. A parented Floating child stayed above its refocused Normal parent. Standalone Floating stayed tiled. After minimize, a sibling click activated the target with serial 269. Overview selection also restored visibility and focus. Alt+Tab alone left the target hidden. The minimized getter read false throughout.
-
-Physical input placed the Japanese candidate list below the initial caret, the moved caret and the caret after a window drag on XWayland with IBus/Anthy and on native Wayland in visible nested Sway with Fcitx5/Anthy. Both clients committed 日本 and cancelled か. Direct GNOME Mutter CJK placement remains unverified. The desktop IBus registry on Mutter contained no CJK engine. The compositor exposed text-input-v3 and no input-method manager for the separate Fcitx5 process.
-
-C4c checked the software window buffer on native Wayland with `DISPLAY` unset and on X11. IM1 sampled asynchronously decoded image pixels. IM4 sampled the tinted SVG mask. Both passed alone and together in JIT and Native AOT on each backend. Neither Wayland image-only process mapped libX11. For SVG, the distro's librsvg loaded libcairo, whose `DT_NEEDED` entry for `libX11.so.6` mapped that library in all four SVG-only and grouped Wayland processes. The window used no X11 connection. All four failed the separate zero-libX11 loader check.
-
-### Operator check for the live Wayland cursor (IN10)
+### Operator check for the live Wayland cursor
 
 `wp_cursor_shape_device_v1.set_shape` requires the serial from a real `wl_pointer.enter` for the test window. The socketpair tests verify the shape request and shared-memory cursor fallback on the wire. An unattended run leaves the physical pointer alone, so the live assertion can skip even when the dispatcher passes.
 
 In a Wayland session with `WAYLAND_DISPLAY` set and the cursor-shape protocol available, run these two commands from the directory containing the published Linux test executable:
 
 ```sh
-printf '%s\n' 'wayland-live/cursor-and-x2' > in10-allowlist.txt
-env -u DISPLAY GPX_LINUX_BACKEND=wayland ./Gpx.Linux.Tests --only in10-allowlist.txt
+printf '%s\n' 'wayland-live/cursor-and-x2' > cursor-allowlist.txt
+env -u DISPLAY GPX_LINUX_BACKEND=wayland ./Gpx.Linux.Tests --only cursor-allowlist.txt
 ```
 
 As soon as the blue 320×240 window appears, move the physical pointer inside and hover for one second. The test waits up to two seconds for entry, requests the I-beam and checks a compositor round trip. Record a pass only if the named case reports one pass and zero skips. A skip leaves live cursor verification open.

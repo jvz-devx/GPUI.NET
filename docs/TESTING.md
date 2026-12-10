@@ -14,7 +14,7 @@ clock, clipboard, capture) is internal, so only the headless driver and `MacReal
 ## Keep it out of your app
 
 Reference Gpx.Testing only from a test project. Your app project never references it, so a Release or Native AOT build of the app
-contains none of it. The Workbench check (see [Verification](#verification)) publishes Workbench with Native AOT and greps the
+contains none of it. The Workbench check in [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check) publishes Workbench with Native AOT and greps the
 binary for Gpx.Testing names: 0 hits.
 
 Gpx.Testing needs nothing from your app's code. Elements are found through accessibility data you already ship
@@ -407,64 +407,7 @@ Text redacted only because `IncludeText` was off (not secure) replays as `x` pla
 - Secure fields: the core flag first; the label heuristic only catches fields that do not set it (above).
 - Real-window mode is macOS only and frame-bounded rather than time-bounded; it does not produce byte-identical artifacts.
 
-## Verification
+## Running the repository's own suites
 
-The test projects are console executables with their own runner. `dotnet test` does not discover or execute their assertions. A successful `dotnet test` is not a passing suite.
-
-From the checkout root with the pinned SDK:
-
-```sh
-dotnet run --file scripts/gx.cs -- test --group portable --list-suites
-dotnet run --file scripts/gx.cs -- test --group portable
-dotnet run --file scripts/gx.cs -- test --suite CounterTests --list
-```
-
-Portable tests need the pinned SDK and NuGet packages, but no GPU, display server, session bus or Mac shim. On macOS use `./gx test --group portable`; on Windows use `gx.cmd test --group portable`; on Linux use the command above. The direct driver also requires 30 GiB of free space by default.
-
-`portable` runs Core, Input, Kit, Testing, Testing.Validation, CounterTests and the managed Style and DevTools suites. `desktop` runs the full Style and DevTools suites, renderer suites and the host's desktop backend. Use a configured desktop with the platform libraries and pinned wgpu-native. On macOS, desktop builds also need Xcode with the Metal Toolchain. With no group or suite, `test` runs both groups, so the managed Style and DevTools checks run twice.
-
-`--group soak` runs the reliability suite on the host RID. `QA_SCALE` controls its cycle counts. Preview a host without building or running tests with `test --list-suites --group desktop --host windows` or `--host macos`.
-
-The driver writes a build log, runner log and JSON results per suite plus `summary.json` in `results/tests/<stamp>/`. For `gx.cs` and Windows `gx.cmd test`, `--results DIR` selects an empty evidence directory. `GPX_ARTIFACTS_PATH` redirects MSBuild output.
-
-On Linux, `pr-check` runs the full Linux, Windows, Style and wgpu test suites without a display or accessible system or
-session bus and with wgpu-native disabled. The `scripts/gx/pr-*.only` files list the tests expected to pass in that environment. A required test that
-skips or disappears fails the gate, as does a newly passing test missing from its list. Review any change to the expected IDs
-against the suite JSON in `artifacts/pr-check/tests/`. On a Linux host with `power-profiles-daemon`, run
-`dotnet run --file scripts/gx.cs -- test --suite Gpx.Linux.Tests --filter 'real system bus'` for the live system bus check.
-
-`pr-check` also checks the suite catalog, builds the negative-compile cases, and checks relative documentation links.
-It needs Python 3 for `scripts/qa/doc-links.py`. Negative-compile cases use the `.cs.txt` suffix in
-`tests/Gpx.Core.Tests/NegativeCompile/` so normal builds leave them alone. Run
-`dotnet run --file scripts/gx.cs -- negative-compile` to build each case independently and check for CS0619 and the
-callback guidance. Each build log is under `artifacts/pr-check/negative-compile/`.
-
-### Adding a suite or example
-
-Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog` in `scripts/gx.cs`. Choose `portable`,
-`desktop`, or `soak` and restrict it to a host only if it cannot build or run elsewhere. Add non-soak suites to
-`Gpx.slnx` and to `scripts/gx/linux.slnf` if they belong in the Linux solution filter. Leave soak suites out of both.
-`gx catalog-check` and `scripts/gx/catalog-check.sh` use the same catalog to catch uncataloged projects under `tests/`
-and `examples/*Tests*/`. For CI on Linux, put a required suite in the portable group or give it an exact-ID contract if
-it has expected skips. Examples under `examples/` are built automatically by `scripts/gx/examples-check.sh`.
-
-On macOS, `scripts/dev.sh test CounterTests --results counter.json` writes the runner's JSON file and returns its exit code. All arguments after the suite name belong to that runner, so `scripts/dev.sh test Gpx.Testing.Validation --real-window --list` lists the real-window checks without opening a window. `./gx test` uses the same catalog. In the shell wrappers, use `--results-dir DIR` for aggregate evidence; `--results FILE` goes to each selected runner. Choose one suite to keep that file from being overwritten by the next. `GPX_MAXCPU` limits build workers (default 4). `GPX_TEST_TIMEOUT` limits each suite's run in seconds (default 600), not its build.
-
-A `--filter` may match tests in just one suite. The summary marks the other suites `no_matches`. The command fails if the filter matches nothing across all selected suites (including with `--list`), or if any build or test fails.
-
-When `./gx test` writes `summary.json`, its top-level `status` and `ok` describe the whole run:
-
-| Exit code | `status` | `ok` | Meaning |
-| --- | --- | --- | --- |
-| `0` | `pass` | `true` | At least one test passed and no suite failed. |
-| `0` | `listed` | `true` | `--list` succeeded; no tests ran. |
-| `1` | `fail` | `false` | A build or runner failed, a suite timed out, or nothing matched. |
-| `2` | `fail` | `false` | A runner rejected its arguments, such as an unresolved `--only` list. The affected suite has status `invalid`. |
-| `4` | `skipped` | `false` | Every selected test skipped; none passed or failed. |
-
-Argument parsing errors exit `2` before a summary is written. An existing, non-empty `--results` directory is rejected with
-exit `1` before the run starts. These are wrapper exit codes, not the codes of the individual test executables.
-
-When run directly, the repository's test executables use exit `3` for an empty selection and exit `4` when every selected test skips.
-
-For the macOS app isolation check, run `./gx publish Workbench` and inspect the published binary with `strings -a artifacts/gx/publish/Workbench/Workbench | grep -c Gpx.Testing`. Expect zero matches.
+The test projects in this repository are console executables with their own runner, not `dotnet test` projects. How to run them,
+what `pr-check` enforces and what the exit codes mean is in [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check).

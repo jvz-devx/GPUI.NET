@@ -1,8 +1,8 @@
 # Linux desktop backends
 
-`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one, or use the default `auto` (see section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../README.md#run-on-linux-x64), [Wayland backend](WAYLAND-BACKEND.md) and [platform verification](PLATFORMS.md).
+`Gpx.Platform.Linux` implements native Wayland and X11. Set `GPX_LINUX_BACKEND=wayland` or `GPX_LINUX_BACKEND=x11` to choose one, or use the default `auto` (see section 2). Both backends support wgpu on Vulkan and a CPU renderer. See the [Linux launch instructions](../README.md#run-on-linux-x64), [Wayland backend](WAYLAND-BACKEND.md) and [platform support](PLATFORMS.md#linux).
 
-Private snapshots ran both JIT and Native AOT on native Wayland with `DISPLAY` unset and on X11 through XWayland. Native Wayland used GNOME Shell 50.4, Mutter 50.5 and Intel UHD 630 Vulkan. X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6).
+X11 supports XIM and IBus (section 3.11). Both backends use HarfBuzz when available and reorder bidirectional text in the managed text system. The tests compare the bidi results with FriBidi (section 3.6). [Platforms](PLATFORMS.md#linux) lists the desktops these backends were tested on and their known limitations.
 
 The implementation uses Zed's public behavior at `7c643f45` as its reference.
 
@@ -111,6 +111,9 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   `_NET_WM_STATE` and `WM_STATE` (PropertyNotify), never the request. Tested without a WM: a second X client listening on the root
   sees the three requests with the right atoms; a second client writing the properties (what a WM does) flips the state; size hints and
   the UTF-8 title are read back by another client. Nothing claims that a real WM honours them: that test is an explicit SKIP.
+- Activation: an explicit activation request asks the window manager for focus with `_NET_ACTIVE_WINDOW`, carrying the server time of
+  the last eligible key or button press (also written to `_NET_WM_USER_TIME`) and the requesting app's active toplevel. A WM can
+  refuse a request with no recent user input; Mutter does (see [Platforms](PLATFORMS.md#linux)).
 - XDND (`X11Dnd.cs`, protocol 5): every window is `XdndAware` and acts as drop target (behaviour as upstream): XdndEnter
   picks `text/uri-list`, the first XdndPosition converts `XdndSelection` once and answers XdndStatus (accept + copy), the paths arrive
   as the core's `FileDropEvent(Entered, pos, ExternalPaths)`, later positions are `Pending`, XdndDrop gives `Submit` + XdndFinished
@@ -176,7 +179,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
 
 ### 3.8 Limits of the initial Xvfb run
 
-The virtual display had no window manager, physical input devices or IME daemon. The tests could observe window-manager requests and inject pointer events. Actual window-manager transitions, physical touchpad scrolling and interactive IME sessions need a desktop. The [platform table](PLATFORMS.md) records later desktop runs.
+The virtual display had no window manager, physical input devices or IME daemon. The tests could observe window-manager requests and inject pointer events. Actual window-manager transitions, physical touchpad scrolling and interactive IME sessions need a desktop. [Platforms](PLATFORMS.md#linux) lists the later desktop runs.
 
 ### 3.9 Native Wayland
 
@@ -315,10 +318,4 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
 
 Linux examples call `Gpx.Platform.Linux.Testing.LinuxWindowSimulation` with the `Gpx.Window` they opened; `IPlatformWindow` and `LinuxPlatform.LastOpenedPlatformWindow` are internal. Workbench reads draw counts and device-pixel dimensions. Kit Gallery sends synthetic Gpx events to its own window and inserts text through the focused input handler. Both run these calls on the window's UI thread. Synthetic input does not test the compositor, X server, or system input method.
 
-On bare-metal Intel UHD 630 graphics, private XWayland runs passed 18 Workbench checks in JIT and Native AOT. On native Wayland, a private Native AOT run passed 14 Workbench checks. The two backends exercise different window-system assertions. On C4d, a second X11 client verified `WM_CLASS` and `_MOTIF_WM_HINTS` in JIT and Native AOT. Mutter confirmed fullscreen and maximize on both backends and minimize on X11. The C4d unsolicited X11 restore failed with exit 5. The window remained iconified for six seconds.
-
-L9 changed explicit X11 activation to request focus from the window manager using the last eligible server press time and the requestor's active toplevel. LX7 used Xvfb in a private-headless-session on C4e. Before input, the observer saw application source 1 and time 0. After an XTest press, it read the same server time (2355720130) in `_NET_WM_USER_TIME` and `_NET_ACTIVE_WINDOW`. JIT and Native AOT passed all 169 managed ABI checks, including XI2 time at byte 40, and all four selected regressions individually and together. LXD2 recorded a physical sibling click at X server time 44968802. The activation request carried that time and the sibling XID. Mutter restored the target after this click and after Overview selection on both backends. Alt+Tab alone left both hidden. On Wayland, a click supplied activation serial 269 and the minimized getter stayed false while the target was hidden.
-
-LXCJK1 used software rendering in a private-headless-session on C4d. On Xvfb, IBus 1.5.34 and Anthy 1.5.17 converted nihon to 日本, received cursor bounds (83,112,0,18), committed 日本 and cancelled a second mark. On native headless Sway 1.12 with Xwayland disabled, Fcitx5 5.1.23 Pinyin received a cursor rectangle (12,22,1,18), committed 你好 once and cancelled a second preedit. Both editors retained the first commit. The X11 panel was disabled. Physical input placed the Japanese candidate list below the initial caret, the moved caret and the caret after a window drag on XWayland with IBus/Anthy and on native Wayland in visible nested Sway with Fcitx5/Anthy. Both clients committed 日本 and cancelled か. Direct GNOME Mutter CJK placement remains unverified.
-
-LXD1 verified AT-SPI registry readback on both backends and Orca inspection of the X11 app, frame and button. On headless Sway, Orca 50.2 inspected the app, frame, button and entry during programmatic focus changes. Bus traffic identifies Orca as the caller on all four objects. On direct Mutter, real Orca queried the app, frame, button and text entry during physical Tab and click input over a temporary AT-SPI bus. The normal desktop bus socket was missing. Default-bus traversal on Mutter and audible speech remain open. Under XWayland on Mutter, GPX received a physical click and all ten keys in `gpx-hid-ok`. The independent observer matched their server times to the user-time property. The X11 portal also returned both exact paths and both cancellations. On native Wayland, a physical Nautilus drop supplied the exact file path. In a headless native Wayland session, the URI-list round trip passed alone and with the socketpair drop test in both JIT and Native AOT. All four processes ran with `DISPLAY` unset and mapped zero libX11 libraries. See [platform evidence](PLATFORMS.md) and the [Wayland cursor check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor-in10).
+See [Platforms](PLATFORMS.md#linux) for the desktops these examples ran on and the open items.

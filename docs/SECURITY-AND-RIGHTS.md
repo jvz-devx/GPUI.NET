@@ -18,7 +18,7 @@ The project is licensed under the [MIT License](../LICENSE), Copyright (c) 2026 
 
 An earlier audit found that the macOS app bundle template and six local app bundles carried an MIT label before a licence had been chosen. That label was removed and the six stale bundles under `artifacts/gx/package/` were deleted. The [bundle template](../packaging/Info.plist.in) now states the chosen licence and copyright, and any [packaging script](../scripts/gx/package.sh) app build picks it up.
 
-Assemblies and packages carry the author `jvz-devx` and the copyright line above. Source files have no per-file licence headers; the root licence covers them. Whether to add such headers remains a maintainer decision. See the [support policy](SUPPORT-POLICY.md).
+Assemblies and packages carry the author `jvz-devx` and the copyright line above. Source files have no per-file licence headers; the root licence covers them. Whether to add such headers remains a maintainer decision. See the [support policy](PLATFORMS.md#support-policy).
 
 ## Upstream provenance scan (QA item P2)
 
@@ -66,4 +66,4 @@ The hygiene scan reported no matches for the tested credential formats, quoted c
 
 All 11 project files under `src/` enable XML documentation generation. Seven explicitly remove CS1591 from `NoWarn`, one elevates it to an error, and zero C# source pragmas explicitly disable that warning. The shared props suppress it outside `src/`. The prior clean solution build reported zero warnings and errors. These counts describe compiler settings and the recorded build. They do not measure the accuracy of individual XML comments. [Shared build settings](../Directory.Build.props) · [API guide](API-GUIDE.md).
 
-Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md). Outstanding support decisions are listed in the [support policy](SUPPORT-POLICY.md).
+Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md). Outstanding support decisions are listed in the [support policy](PLATFORMS.md#support-policy).
