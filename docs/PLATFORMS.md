@@ -12,38 +12,35 @@ under the [MIT License](../LICENSE).
 | Windows x64 (`win-x64`) | Win32, DirectWrite, UI Automation | wgpu on Direct3D 12, GDI software renderer | For wgpu, the pinned `wgpu_native.dll`, which imports `VCRUNTIME140.dll` from the x64 Visual C++ runtime | Windows 11 x64 VM with a hardware Direct3D 12 adapter |
 | Linux x64 (`linux-x64`) | Native Wayland or X11 | wgpu on Vulkan, software renderer | A Wayland compositor and `libwayland-client`, or an X server and Xlib. Both need Fontconfig, FreeType and installed fonts. wgpu needs a Vulkan driver. | GNOME Mutter 50.5 (native Wayland and XWayland) on Intel UHD 630 Vulkan, headless Sway 1.12, Xvfb |
 
-Each platform was tested under both JIT and Native AOT.
-A result applies to the configuration it ran on. It does not establish support for every OS version, compositor, GPU or
-assistive technology.
-
-Web, iOS and Android are not supported. An X11 client running through XWayland exercises the X11 backend, not the native
-Wayland backend.
+Each platform was tested under both JIT and Native AOT. A result applies to the configuration it ran on; it does not establish
+support for every OS version, compositor, GPU or assistive technology. Web, iOS and Android are not supported. An X11 client running
+through XWayland exercises the X11 backend, not the native Wayland backend.
 
 ## macOS
 
-Tested: the full test suites under JIT and Native AOT, the desktop examples on Metal and wgpu in both runtimes, two package
-builds with identical output, and fresh projects that consume the packages.
+Tested: the full test suites under JIT and Native AOT, the desktop examples on Metal and wgpu in both runtimes, two package builds with
+identical output, and fresh projects that consume the packages.
 
 Known limitations:
 
 - Intel Macs are not tested.
-- Physical titlebar dragging, minimize, Space animations, fullscreen Space transitions and Dock or menu-bar changes need a
-  person at the machine and have not been verified.
-- VoiceOver speech, CJK input with a physical keyboard, file panels driven by a person and a physical mixed-DPI round trip
-  have not been verified.
+- Physical titlebar dragging, minimize, Space animations, fullscreen Space transitions and Dock or menu-bar changes need a person at
+  the machine and have not been verified.
+- VoiceOver speech, CJK input with a physical keyboard, file panels driven by a person and a physical mixed-DPI round trip have not
+  been verified.
 
 ## Windows
 
 Tested on the Windows 11 VM under JIT and Native AOT: the Windows and portable test suites, WorkbenchWin, KitGalleryWin (including
-caption dragging) and fresh package consumers. The `gx.cmd` developer commands ran in a non-interactive session under the
-default Restricted PowerShell policy. On the interactive desktop, Open and Save dialogs returned the selected path or null on
-cancel, a live US IMM32 input context detached and restored, and the UI Automation tree answered requests while Narrator ran.
+caption dragging) and fresh package consumers. The `gx.cmd` developer commands ran in a non-interactive session under the default
+Restricted PowerShell policy. On the interactive desktop, Open and Save dialogs returned the selected path or null on cancel, a live
+US IMM32 input context detached and restored, and the UI Automation tree answered requests while Narrator ran.
 
 Known limitations:
 
-- The only desktop tested was 640×480. WorkbenchWin, KitGalleryWin and the Windows tests still need a run on a larger
-  GPU-backed desktop.
-- CJK IME editing is covered by synthetic tests only. The test VM had no CJK input packages.
+- The only desktop tested was 640×480. WorkbenchWin, KitGalleryWin and the Windows tests still need a run on a larger GPU-backed
+  desktop.
+- CJK IME editing is covered by synthetic tests only; the test VM had no CJK input packages.
 - Narrator speech and which client read which UI Automation property have not been verified.
 - Physical keyboard and mouse input and live DPI changes have not been verified.
 
@@ -57,19 +54,20 @@ XWayland: the Linux and portable test suites, WorkbenchLinux, KitGalleryLinux an
 - AT-SPI export inspected by Orca;
 - CLIPBOARD and PRIMARY exchanged with independent clients in both directions;
 - portal file dialogs and file drops from Nautilus;
-- `WM_CLASS` and Motif decoration hints read back by a second X11 client; fullscreen and maximize honored by Mutter on both backends, and minimize on X11;
+- `WM_CLASS` and Motif decoration hints read back by a second X11 client; fullscreen and maximize honored by Mutter on both backends,
+  and minimize on X11;
 - server-side and client-side decorations on Sway, and window activation after a click or an Overview selection on Mutter.
 
 Known limitations:
 
-- CJK candidate placement directly under GNOME Mutter has not been verified. It was verified on XWayland and in nested Sway.
+- CJK candidate placement directly under GNOME Mutter has not been verified; it was verified on XWayland and in nested Sway.
 - Orca was verified over a separate AT-SPI bus, not the default desktop bus on Mutter. Audible speech has not been verified.
 - Mutter does not offer server-side decorations, so windows there always draw their own.
 - On Mutter, Alt+Tab alone or an unsolicited activation request does not restore a minimized window, on either backend.
-- On native Wayland, rendering SVG maps `libX11.so.6`, because the distribution's librsvg loads libcairo, which links it. The
-  window still uses no X11 connection.
-- Under Linux Native AOT, six Core tests about retention and lifecycle fail. They read window state, accessibility actions and
-  cached replay buffers through private reflection metadata that AOT trims. The JIT suite passes.
+- On native Wayland, rendering SVG maps `libX11.so.6`, because the distribution's librsvg loads libcairo, which links it. The window
+  still uses no X11 connection.
+- Under Linux Native AOT, six Core tests about retention and lifecycle fail: they read window state, accessibility actions and cached
+  replay buffers through private reflection metadata that AOT trims. The JIT suite passes.
 - The live Wayland cursor test skips unless a person moves the pointer into its window. See the
   [operator check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor).
 - On Sway, a standalone Floating window stays tiled; a Floating child of a Normal window stays above its parent.
@@ -77,14 +75,13 @@ Known limitations:
 - The KitGalleryLinux self-test skips desktop clipboard and native accessibility export.
 - Without a running input-method daemon, the live IME tests skip, and two of them report a pass without reaching an editor.
 - Under XWayland, the Linux suite passed only after retries of its focus fixture.
-- The stock package verifier runs with a clean `PATH`, which hides NixOS clang and gcc. Native AOT consumer checks on NixOS need
-  the installed tools exposed under the verifier's scratch SDK path.
-- The example self-tests send synthetic input to their own window. They do not exercise the compositor, the X server or a system
+- The stock package verifier runs with a clean `PATH`, which hides NixOS clang and gcc. Native AOT consumer checks on NixOS need the
+  installed tools exposed under the verifier's scratch SDK path.
+- The example self-tests send synthetic input to their own window; they do not exercise the compositor, the X server or a system
   input method.
 
-Linux text shaping falls back to simple shaping without HarfBuzz. Without librsvg/Cairo or the WebP libraries, the affected image
-formats are unavailable. Without ICU4C, the AT-SPI bridge uses simpler word and sentence boundaries. FriBidi is needed only by the
-test suite.
+Without HarfBuzz, Linux text shaping falls back to simple shaping. Without librsvg/Cairo or the WebP libraries, those image formats are
+unavailable. Without ICU4C, the AT-SPI bridge uses simpler word and sentence boundaries. Only the test suite needs FriBidi.
 
 ## Support policy
 
@@ -95,12 +92,12 @@ carry a compiled runtime and still load the host libraries listed in the matrix.
 
 ### Packages
 
-Use one matching version of the whole `Gpx.*` package set. Public API changes are reviewed against the checked-in assembly
-baselines. `0.x` prereleases carry no compatibility guarantee, and a preview receives fixes only through the next preview.
+Use one matching version of the whole `Gpx.*` package set. Public API changes are reviewed against the checked-in assembly baselines.
+`0.x` prereleases carry no compatibility guarantee, and a preview receives fixes only through the next preview.
 
-After the first stable release, a breaking change bumps the major version, compatible additions bump the minor version and
-compatible fixes bump the patch version. The first stable package becomes the SDK validation baseline. Deprecations should last at
-least one minor release before removal in the next major. [Versioning and API compatibility](VERSIONING.md).
+After the first stable release, a breaking change bumps the major version, compatible additions the minor version and compatible fixes
+the patch version. The first stable package becomes the SDK validation baseline. Deprecations should last at least one minor release
+before removal in the next major. [Versioning and API compatibility](VERSIONING.md).
 
 ### Standalone apps
 
