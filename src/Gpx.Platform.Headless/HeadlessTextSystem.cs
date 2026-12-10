@@ -45,7 +45,6 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
         _fonts.Add(key); _ids[key] = id;
         return id;
     }
-    /// <inheritdoc/>
     internal Font FontFor(FontId id) => _fonts[id.Value];
     /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font) => Metrics;

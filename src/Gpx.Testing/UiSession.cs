@@ -113,8 +113,6 @@ public sealed partial class UiSession : IDisposable
         if (Mode != mode) throw new ModeBoundaryException($"this step needs {mode} mode ({why}); the session runs in {Mode} mode");
     }
 
-    // ------------------------------------------------------------------------------------------------ locators
-
     /// <summary>Elements with this role, optionally with this accessible name (exact by default; regex or <see cref="TextMatch.Contains"/>).</summary>
     public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Locator.Query(null, this, Queries.Role(role, name));
     /// <summary>Elements whose label (accessible name, e.g. a TextField's label) matches.</summary>
@@ -147,8 +145,6 @@ public sealed partial class UiSession : IDisposable
         if (!ReferenceEquals(locator.Session, this))
             throw new ArgumentException($"Locator '{locator.Description}' belongs to a different UiSession than the one calling {operation}. Create the locator on this session, or use the session that created it.", parameter);
     }
-
-    // ------------------------------------------------------------------------------------------------ frames and waiting
 
     /// <summary>Draws a full frame and returns its semantic state (accessibility tree, clips, focus).</summary>
     public UiFrame Frame()
@@ -220,8 +216,6 @@ public sealed partial class UiSession : IDisposable
         ? $"{frames} retry frames ({virtualMs:0.#} ms virtual; budget {Options.TimeoutFrames} frames / {Options.Timeout.TotalMilliseconds:0} ms)"
         : $"{frames} retry frames (budget {Options.TimeoutFrames} frames; real-window mode has no virtual clock)";
 
-    // ------------------------------------------------------------------------------------------------ secure fields
-
     static readonly Regex s_secureWords = new(@"(^|[^a-z])(pass(word|code|phrase)?|secret|token|pin|api[ _-]?key|otp)([^a-z]|$)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -276,8 +270,6 @@ public sealed partial class UiSession : IDisposable
         foreach (var n in f.Nodes) if (f.FocusedElementId == n.Id) best = n;
         return best ?? (f.Tree.Focused >= 0 ? f.Nodes[f.Tree.Focused] : null);
     }
-
-    // ------------------------------------------------------------------------------------------------ recording
 
     void StartRecording()
     {
@@ -341,8 +333,6 @@ public sealed partial class UiSession : IDisposable
     /// the input recording does not repeat them. Listed in the artifacts' metadata as replayNotes.</summary>
     public IReadOnlyList<string> NotRecordedSteps => _notRecorded;
     internal void NoteNotRecorded(string step) { if (_recorder is not null) _notRecorded.Add($"after event {_recorder.Events.Count}: {step}"); }
-
-    // ------------------------------------------------------------------------------------------------ run / dispose
 
     /// <summary>Call this on the session's owning UI thread. The body runs synchronously on the calling thread; await asynchronous setup before calling this method.
     /// The guard rejects callbacks whose target methods have an async state-machine marker; it cannot detect async work started by a synchronous callback.

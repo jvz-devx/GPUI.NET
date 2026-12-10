@@ -51,7 +51,6 @@ public sealed class Inspector : IWindowInspector
     /// <summary>Raised after selection, hover or activation changed.</summary>
     public event Action<Inspector>? Changed;
 
-    /// <inheritdoc/>
     bool IWindowInspector.CaptureNodes => Active;
 
     /// <summary>Starts receiving frames and painting the overlay.</summary>
@@ -111,7 +110,6 @@ public sealed class Inspector : IWindowInspector
         => Selected is null || LastFrame is null ? Array.Empty<InspectorRow>()
            : InspectorModel.Describe(LastFrame.Nodes, Selected, LastFrame, LastInput, _window.FocusPath, cx.Theme());
 
-    /// <inheritdoc/>
     void IWindowInspector.OnFrame(Window window, FrameReport report) => OnFrame(window, report);
 
     /// <summary>Receives a frame from the window (IWindowInspector): records the report and repaints the overlay.</summary>

@@ -30,11 +30,8 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     internal bool RunsBackgroundDeterministically => Seed is not null;
     /// <summary>True while seeded background work runs (IDeterministicScheduler).</summary>
     internal bool InBackground => _inBackground;
-    /// <inheritdoc/>
     bool IDeterministicScheduler.RunsBackgroundDeterministically => RunsBackgroundDeterministically;
-    /// <inheritdoc/>
     bool IDeterministicScheduler.InBackground => InBackground;
-    /// <inheritdoc/>
     void IDeterministicScheduler.DispatchBackground(Action work) => DispatchBackground(work);
     /// <summary>Background items queued (seeded mode).</summary>
     internal int BackgroundQueuedCount { get { lock (_backgroundLock) return _background.Count; } }
@@ -50,7 +47,6 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     readonly SemaphoreSlim _signal = new(0);
     long _seq;
 
-    /// <inheritdoc/>
     internal bool IsMainThread => Environment.CurrentManagedThreadId == _mainThreadId && !_inBackground;
     /// <summary>Virtual time since creation.</summary>
     internal TimeSpan Now { get; private set; }
@@ -59,13 +55,11 @@ public sealed partial class HeadlessDispatcher : IPlatformDispatcher, IDetermini
     /// <summary>Number of armed timers.</summary>
     public int PendingTimers { get { lock (_timerLock) return _timers.Count; } }
 
-    /// <inheritdoc/>
     internal void DispatchOnMainThread(Action action) { _queue.Enqueue(action); _signal.Release(); }
 
     /// <summary>Wakes a blocked <see cref="Wait"/> without queueing work (the platform's Quit uses it).</summary>
     internal void Wake() => _signal.Release();
 
-    /// <inheritdoc/>
     internal void DispatchAfter(TimeSpan delay, Action action)
     {
         delay = DispatcherDelay.Validate(delay);

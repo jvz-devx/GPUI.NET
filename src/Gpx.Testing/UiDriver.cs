@@ -117,52 +117,33 @@ internal sealed class HeadlessDriver : UiDriver
     public override Window Window => _window;
     /// <inheritdoc/>
     public override App App => _cx.App;
-    /// <inheritdoc/>
     internal override void Settle() => _cx.RunUntilParked();
-    /// <inheritdoc/>
     internal override void Step(TimeSpan step) => _cx.AdvanceClock(step);
-    /// <inheritdoc/>
     internal override void Draw() { _cx.RunUntilParked(); _cx.Draw(_window); }
-    /// <inheritdoc/>
     internal override TimeSpan Now => _cx.Dispatcher.Now;
-    /// <inheritdoc/>
     internal override bool IsVirtualClock => true;
-    /// <inheritdoc/>
     internal override void MouseMove(Point position, MouseButton? pressed, Modifiers modifiers) => _cx.SimulateMouseMove(position, pressed, modifiers, _window);
-    /// <inheritdoc/>
     internal override void MouseDown(Point position, MouseButton button, Modifiers modifiers, int clickCount) => _cx.SimulateMouseDown(position, button, modifiers, clickCount, _window);
-    /// <inheritdoc/>
     internal override void MouseUp(Point position, MouseButton button, Modifiers modifiers, int clickCount) => _cx.SimulateMouseUp(position, button, modifiers, _window);
-    /// <inheritdoc/>
     internal override void Scroll(Point position, Point pixelDelta, Modifiers modifiers) => _cx.SimulateScroll(position, pixelDelta, modifiers, _window);
-    /// <inheritdoc/>
     internal override void Keystrokes(string keystrokes) => _cx.SimulateKeystrokes(keystrokes, _window);
-    /// <inheritdoc/>
     internal override void TypeText(string text) => _cx.SimulateInput(text, _window);
-    /// <inheritdoc/>
     internal override void CommitText(Utf16Range? range, string text)
     {
         var h = _cx.PlatformWindow(_window).InputHandler ?? throw new LocatorException(NoHandler);
         h.ReplaceTextInRange(range, text);
         _cx.RunUntilParked();
     }
-    /// <inheritdoc/>
     internal override int? FocusedTextLength()
     {
         if (_cx.PlatformWindow(_window).InputHandler is not { } h) return null;
         return h.TextForRange(new Utf16Range(0, int.MaxValue / 2), out var adj) is { } s ? s.Length : adj.End - adj.Start;
     }
-    /// <inheritdoc/>
     internal override string? ReadClipboard() => _cx.ClipboardText;
-    /// <inheritdoc/>
     internal override void WriteClipboard(string text) => _cx.ClipboardText = text;
-    /// <inheritdoc/>
     internal override Func<TimeSpan> RecordingClock => () => _cx.Dispatcher.Now;
-    /// <inheritdoc/>
     internal override RgbaImage? Capture() { _cx.Draw(_window); return _cx.Capture(_window); }
-    /// <inheritdoc/>
     internal override string CaptureUnavailableReason => "the headless window has not presented a frame";
-    /// <inheritdoc/>
     internal override void AdvanceClock(TimeSpan by) => _cx.AdvanceClock(by);
 
     internal const string NoHandler = "no element accepts text input: focus a text field first (its element must call window.HandleInput in paint)";

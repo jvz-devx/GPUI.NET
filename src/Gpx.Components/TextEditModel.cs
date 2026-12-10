@@ -90,8 +90,6 @@ public sealed class TextEditModel
     // Room left for text replacing r under MaxLength (int.MaxValue without a limit).
     int Room(Utf16Range r) => _maxLength is { } max ? max - (_text.Length - r.Length) : int.MaxValue;
 
-    // ------------------------------------------------------------------ grapheme / word boundaries
-
     // Grapheme walks start at a boundary at or before the offset instead of at 0. UAX #29 breaks between any two printable ASCII
     // characters (no rule joins them), so such a position is a cluster start of the walk from 0 and the walk from it finds the same
     // boundaries. Looks back at most SafeStartReach units, else starts at 0.
@@ -182,8 +180,6 @@ public sealed class TextEditModel
         return new(s, e);
     }
 
-    // ------------------------------------------------------------------ lines (multi-line fields)
-
     /// <summary>Start of the line containing offset: just after the previous LF, or 0.</summary>
     public int LineStart(int offset)
     {
@@ -198,8 +194,6 @@ public sealed class TextEditModel
         int i = _text.IndexOf('\n', offset);
         return i < 0 ? _text.Length : i;
     }
-
-    // ------------------------------------------------------------------ selection
 
     /// <summary>Sets the selection (clamped to grapheme boundaries); head is where the caret goes.</summary>
     public void SetSelection(int anchor, int head)
@@ -248,8 +242,6 @@ public sealed class TextEditModel
 
     /// <summary>The selected text (empty when the selection is collapsed).</summary>
     public string SelectedText => _text.Substring(Selection.Start, Selection.Length);
-
-    // ------------------------------------------------------------------ editing
 
     void PushUndo(EditKind kind)
     {

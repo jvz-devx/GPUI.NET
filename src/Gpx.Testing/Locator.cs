@@ -57,8 +57,6 @@ public sealed class Locator
     /// <inheritdoc/>
     public override string ToString() => Description;
 
-    // ------------------------------------------------------------------------------------------------ resolution
-
     /// <summary>Node indices matched in frame (tree order). rootScope replaces the document root (used by Filter(has:)).</summary>
     internal List<int> Resolve(UiFrame frame, List<int>? rootScope = null)
         => _apply(frame, _parent is null ? rootScope : _parent.Resolve(frame, rootScope));
@@ -85,8 +83,6 @@ public sealed class Locator
     /// <summary>True when exactly one element matches and part of it is visible (no waiting).</summary>
     public bool IsVisible() { var f = Session.Frame(); var m = Resolve(f); return m.Count == 1 && f.Element(m[0]).IsVisible; }
 
-    // ------------------------------------------------------------------------------------------------ scoped queries
-
     /// <summary>Descendants with this role, optionally with this accessible name (exact by default; see <see cref="TextMatch"/>).</summary>
     public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Query(this, Session, Queries.Role(role, name));
     /// <summary>Descendants whose label (accessible name) matches.</summary>
@@ -102,8 +98,6 @@ public sealed class Locator
     /// <summary>Descendants matching a custom predicate; description shows in diagnostics.</summary>
     public Locator Where(Func<AccessibilityNode, bool> predicate, string description) =>
         Query(this, Session, (description, (f, n) => predicate(n), false));
-
-    // ------------------------------------------------------------------------------------------------ picking and filtering
 
     /// <summary>The n-th match (0-based; negative counts from the end: -1 is the last). Out of range: no match.</summary>
     public Locator Nth(int index) => new(Session, this, $"Nth({index})", (f, s) =>
@@ -177,8 +171,6 @@ public sealed class Locator
             if (q.Innermost && r.Count > 1) r = r.Where(i => !r.Any(j => j != i && f.IsDescendant(j, i))).ToList();
             return r;
         }, testId);
-
-    // ------------------------------------------------------------------------------------------------ actions (see UiSession.Actions.cs)
 
     /// <summary>Waits until the element is attached, visible, stable, enabled and receives pointer events at its center, then
     /// clicks it (mouse move, down, up). Options: modifiers, button, click count, offset, force (skip the checks).</summary>

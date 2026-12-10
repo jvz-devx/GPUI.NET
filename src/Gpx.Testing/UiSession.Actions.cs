@@ -171,8 +171,6 @@ public sealed partial class UiSession
     static bool Within(Bounds inner, Bounds outer) =>
         inner.Left >= outer.Left - 0.5f && inner.Top >= outer.Top - 0.5f && inner.Right <= outer.Right + 0.5f && inner.Bottom <= outer.Bottom + 0.5f;
 
-    // ------------------------------------------------------------------------------------------------ actions
-
     internal void ClickCore(Locator loc, ClickOptions o, string action)
     {
         var (el, p) = Actionable(loc, PointerAction, action, o);

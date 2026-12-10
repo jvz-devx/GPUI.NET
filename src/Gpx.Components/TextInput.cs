@@ -399,8 +399,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         });
     }
 
-    // ------------------------------------------------------------------------------------------------ public editing API
-
     /// <summary>Replaces the whole text (caret to the end, history cleared) and emits <see cref="TextInputChanged"/>.</summary>
     public void SetText(string text, Context<TextInput> cx)
     {
@@ -423,8 +421,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     void Edit(Func<TextEditModel, bool> f, Window w, Context<TextInput> cx) { if (f(Model)) Changed(w, cx); else Moved(cx); }
     void Move(Action<TextEditModel> f, Context<TextInput> cx) { f(Model); Moved(cx); }
-
-    // ------------------------------------------------------------------------------------------------ secure mode
 
     // The text the field paints (placeholder aside): Text, or in Secure mode one MaskChar per grapheme.
     internal string DisplayText => Secure ? new string(MaskChar, GraphemeCount(Model.Text)) : Model.Text;
@@ -487,8 +483,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         m.MoveEnd(true);
         return m.Backspace();
     }, w, cx);
-
-    // ------------------------------------------------------------------------------------------------ render
 
     /// <inheritdoc/>
     public IIntoElement Render(Window window, Context<TextInput> cx)
@@ -562,8 +556,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         .OnAction<SelectToLineEnd>(cx.Listener<SelectToLineEnd>((t, _, w, c) => t.Move(m => m.MoveLineEnd(true), c)))
         .OnAction<Newline>(cx.Listener<Newline>((t, _, w, c) => t.Edit(m => m.Insert("\n"), w, c)));
 
-    // ------------------------------------------------------------------------------------------------ multi-line
-
     /// <summary>Index of the line that contains offset: the last line start at or before it.</summary>
     internal static int LineOf(int[] starts, int offset)
     {
@@ -610,8 +602,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (line is not null) _goalX = x;
     }
 
-    // ------------------------------------------------------------------------------------------------ mouse
-
     int IndexForPosition(Point p)
     {
         if (MultiLineLayout)
@@ -650,8 +640,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         Moved(cx);
     }
 
-    // ------------------------------------------------------------------------------------------------ caret blink
-
     internal bool CaretVisible => _blinkOn;
 
     void ResetBlink(Context<TextInput> cx)
@@ -675,8 +663,6 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             });
         });
     }
-
-    // ------------------------------------------------------------------------------------------------ IME (IEntityInputHandler)
 
     // True in Secure mode: the input recorder redacts the text sent here and the platform may protect the keyboard
     // (macOS secure event input). (The element's .AriaSecure() gives the core the same answer.)
@@ -1381,8 +1367,6 @@ internal sealed class TextInputShaper
         }
         return NotDyadic;
     }
-
-    // ------------------------------------------------------------------------------------------------ chunking
 
     void Rechunk(TextSystem ts, string text, float fontSize, Font font)
     {
