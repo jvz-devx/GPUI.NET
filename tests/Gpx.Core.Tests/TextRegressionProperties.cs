@@ -1,3 +1,4 @@
+using Gpx.Headless;
 using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
@@ -29,5 +30,25 @@ static class TextRegressionProperties
                 int cp = char.IsSurrogatePair(text, i) ? char.ConvertToUtf32(text, i) : text[i];
                 Assert.Equal(IsRtlScalar(cp) ? 6f : 0f, OneGlyph(text, i).XForIndex(i), "caret before the glyph");
             }));
+
+        // 2d977da
+        tests.Test("standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached", () =>
+            Prop.ForAll(g => (Count: g.Int(512, 900), Wrap: g.Bool(), Seed: g.Int(0, 1000)), input =>
+            {
+                var text = new TextSystem(new HeadlessTextSystem());
+                var font = new Font(Font.SystemUi);
+                // Distinct keys: a wrap width per call for ShapeText, a run color per call for ShapeLine.
+                object Shape(int i)
+                {
+                    const string value = "abc def ghi";
+                    if (input.Wrap) return text.ShapeText(value, 16, [new TextRun(value.Length, font, Rgba.Black)], 20 + input.Seed + i);
+                    return text.ShapeLine(value, 16, [new TextRun(value.Length, font, Rgba.FromRgb((uint)(input.Seed * 1000 + i)))]);
+                }
+                var first = Shape(0);
+                for (int i = 1; i < input.Count; i++) Shape(i);
+                var last = Shape(input.Count);
+                Assert.True(ReferenceEquals(last, Shape(input.Count)), "the newest key is still cached");
+                Assert.False(ReferenceEquals(first, Shape(0)), $"a key shaped {input.Count} keys ago was evicted");
+            }, cases: 30));
     });
 }

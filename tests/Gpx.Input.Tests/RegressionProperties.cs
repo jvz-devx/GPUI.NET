@@ -1,3 +1,4 @@
+using System.Globalization;
 using Gpx;
 using Gpx.Components;
 using Gpx.Headless;
@@ -30,6 +31,11 @@ static class RegressionProperties
     sealed record EditCase(string Text, List<EditStep> Steps)
     {
         public override string ToString() => $"\"{Text}\" then {string.Join("; ", Steps)}";
+    }
+
+    sealed record DragCase(int Mode, List<int> Ops)
+    {
+        public override string ToString() => $"mode {Mode}, ops {string.Join(",", Ops)}";
     }
 
     static string RandomCase(Gen g, string s) => string.Concat(s.Select(c => g.Bool() ? char.ToUpperInvariant(c) : c));
@@ -231,5 +237,157 @@ static class RegressionProperties
                     else if (op == 3 && open) { window.Close(); open = false; registered = false; }
                 }
             }, cases: 60));
+
+        // 8acdc24
+        tests.Test("accessibility keys: after any mix of culture switches and throwing frames, node keys use the current culture", () =>
+            Prop.ForAll(g => g.List(1, 8, g => (Culture: g.Int(0, 2), Throws: g.Chance(0.4))), steps =>
+            {
+                var original = CultureInfo.CurrentCulture;
+                CultureInfo Make(string sign)
+                {
+                    var c = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+                    c.NumberFormat.NegativeSign = sign;
+                    return c;
+                }
+                CultureInfo[] cultures = [CultureInfo.InvariantCulture, Make("~"), Make("\u2212")];
+                try
+                {
+                    CultureInfo.CurrentCulture = cultures[0];
+                    bool boom = false;
+                    var (cx, _) = Harness.Open((_, _) =>
+                    {
+                        if (boom) throw new InvalidOperationException("render throws");
+                        return Ui.Div().Id("root").Child(Ui.Div().Id(-5).W(20).H(20).Role(AccessibilityRole.Button));
+                    });
+                    using var dispose = cx;
+                    var window = cx.Window!;
+                    window.AccessibilityActive = true;
+                    cx.RunUntilParked();
+                    foreach (var (culture, throws) in steps)
+                    {
+                        CultureInfo.CurrentCulture = cultures[culture];
+                        boom = throws;
+                        try
+                        {
+                            cx.Update(_ => window.Refresh());
+                            cx.RunUntilParked();
+                        }
+                        catch (InvalidOperationException) when (throws) { continue; }
+                        string want = "/root/" + (-5).ToString(cultures[culture]);
+                        var id = window.AccessibilityTree.Nodes.Single().Id;
+                        Assert.True(id.EndsWith(want, StringComparison.Ordinal), $"node key {id} should end with {want}");
+                    }
+                }
+                finally { CultureInfo.CurrentCulture = original; }
+            }, cases: 60));
+
+        // 75242a8, a608634
+        tests.Test("drag previews: built previews are released when a drag ends, caller-owned ones never, and drops work after any release", () =>
+            Prop.ForAll(g => new DragCase(g.Int(0, 2), g.List(1, 14, g => g.Int(0, 5))), input =>
+            {
+                static TestView Preview(Context<TestView> _) => new((_, _) => Ui.Empty());
+                Entity<TestView>? shared = null, cached = null;
+                var built = new List<Entity<TestView>>();
+                int drops = 0;
+                var (cx, _) = Harness.Open((_, _) => Ui.Div().Flex()
+                    .Child(Ui.Div().Id("source").W(60).H(30).OnDrag("payload", (_, _, _, app) => input.Mode switch
+                    {
+                        0 => Track(app.New<TestView>(Preview)),
+                        1 => cached ??= Track(app.New<TestView>(Preview)),
+                        _ => shared!,
+                    }))
+                    .Child(Ui.Div().Id("target").W(60).H(30).OnDrop<string>((_, _, _) => drops++)));
+                Entity<TestView> Track(Entity<TestView> e) { built.Add(e); return e; }
+                using var dispose = cx;
+                var window = cx.Window!;
+                if (input.Mode == 2) { shared = cx.New<TestView>(Preview); cx.RunUntilParked(); }
+                int baseline = cx.App.EntityCount;
+                bool down = false, callerReleased = false;
+                Point at = new(300, 200), target = new(80, 10);
+                foreach (var op in input.Ops)
+                {
+                    switch (op)
+                    {
+                        case 0 when !down:
+                            cx.SimulateMouseDown(at = new Point(10, 10));
+                            cx.SimulateMouseMove(at = new Point(30, 10), MouseButton.Left);
+                            down = true;
+                            break;
+                        case 1 when down: cx.SimulateMouseMove(at = target, MouseButton.Left); break;
+                        case 2 when down: cx.SimulateMouseMove(at = new Point(250, 10), MouseButton.Left); break;
+                        case 3 when down:
+                            bool dragging = window.HasActiveDrag;
+                            int before = drops;
+                            cx.SimulateMouseUp(at);
+                            down = false;
+                            Assert.Equal(before + (dragging && at == target ? 1 : 0), drops, "a drag released over the target drops once");
+                            break;
+                        case 4 when shared is not null && !callerReleased:
+                            cx.Update(app => shared.Release(app));
+                            callerReleased = true;
+                            cx.Update(_ => window.Refresh());
+                            cx.RunUntilParked();
+                            Assert.False(window.HasActiveDrag, "a drag whose caller released the preview ends on repaint");
+                            break;
+                        case 5:
+                            cx.Update(_ => window.Refresh());
+                            cx.RunUntilParked();
+                            break;
+                    }
+                    if (!window.HasActiveDrag)
+                        Assert.Equal(baseline - (callerReleased ? 1 : 0), cx.App.EntityCount, "no preview outlives its drag");
+                    if (shared is not null) Assert.Equal(callerReleased, shared.IsReleased, "the caller's preview is released only by the caller");
+                }
+                window.Close();
+                Assert.True(built.All(e => e.IsReleased), "built previews are released by close");
+                if (shared is not null) Assert.Equal(callerReleased, shared.IsReleased, "close leaves the caller's preview alone");
+            }, cases: 80));
+
+        // d349ad0
+        tests.Test("tooltips: a tooltip shows only after the delay over a rendered owner, and hides and is released once its owner goes", () =>
+            Prop.ForAll(g => g.List(1, 14, g => (Op: g.Int(0, 3), Ms: g.Int(0, 160))), ops =>
+            {
+                const int Delay = 100;
+                bool visible = true;
+                var (cx, _) = Harness.Open((_, _) => visible
+                    ? Ui.Div().Id("owner").W(60).H(30).TooltipShowDelay(TimeSpan.FromMilliseconds(Delay)).Tooltip("tip")
+                    : Ui.Div());
+                using var dispose = cx;
+                var window = cx.Window!;
+                cx.SimulateMouseMove(new Point(250, 150));
+                int baseline = cx.App.EntityCount;
+                bool over = false, shown = false;
+                long now = 0, pendingSince = -1;
+                foreach (var (op, ms) in ops)
+                {
+                    switch (op)
+                    {
+                        case 0:
+                            cx.SimulateMouseMove(new Point(10 + ms % 40, 10));
+                            over = true;
+                            if (visible && pendingSince < 0 && !shown) pendingSince = now;
+                            break;
+                        case 1:
+                            cx.SimulateMouseMove(new Point(250, 150));
+                            over = false;
+                            pendingSince = -1;
+                            shown = false;
+                            break;
+                        case 2:
+                            visible = !visible;
+                            cx.Update(_ => window.Refresh());
+                            cx.RunUntilParked();
+                            if (!visible) { pendingSince = -1; shown = false; }
+                            break;
+                        default:
+                            cx.AdvanceClock(TimeSpan.FromMilliseconds(ms));
+                            now += ms;
+                            if (pendingSince >= 0 && now - pendingSince >= Delay) { shown = true; pendingSince = -1; }
+                            break;
+                    }
+                    Assert.Equal(shown, window.ActiveTooltip is not null, $"tooltip shown (owner rendered {visible}, mouse over {over})");
+                    if (!shown) Assert.Equal(baseline, cx.App.EntityCount, "a hidden tooltip's view is released");
+                }
+            }, cases: 100));
     });
 }
