@@ -80,10 +80,10 @@ internal static unsafe class WaylandInterfaces
         // ---- Core Wayland (wayland.xml) ----
         Init(WlDisplay, "wl_display", 1,
             [Msg("sync", "n", [P(WlCallback)]), Msg("get_registry", "n", [P(WlRegistry)])],
-            [Msg("error", "ous"), Msg("delete_id", "u")]);
+            [Msg("error", "ous", [0, 0, 0]), Msg("delete_id", "u")]);
 
         // Untyped new_id expands to (name: u, interface: s, version: u, id: n)
-        Init(WlRegistry, "wl_registry", 1, [Msg("bind", "usun")], [Msg("global", "usu"), Msg("global_remove", "u")]);
+        Init(WlRegistry, "wl_registry", 1, [Msg("bind", "usun", [0, 0, 0, 0])], [Msg("global", "usu"), Msg("global_remove", "u")]);
         Init(WlCallback, "wl_callback", 1, [], [Msg("done", "u")]);
         Init(WlCompositor, "wl_compositor", 6,
             [Msg("create_surface", "n", [P(WlSurface)]), Msg("create_region", "n", [P(WlRegion)])],
@@ -232,7 +232,10 @@ internal static unsafe class WaylandInterfaces
     static MsgSpec Msg(string name, string signature, nint[]? types = null)
     {
         int argCount = CountSignatureArgs(signature);
-        var t = types ?? new nint[argCount]; // omitted: no typed object arguments
+        // An omitted list means no object or new_id argument; those must name their interface (or an explicit 0 for any).
+        if (types is null && signature.AsSpan().IndexOfAny('o', 'n') >= 0)
+            throw new InvalidOperationException($"Wayland message '{name}' signature '{signature}' has object arguments but no type list.");
+        var t = types ?? new nint[argCount];
         if (t.Length != argCount)
             throw new InvalidOperationException($"Wayland message '{name}' signature '{signature}' expects {argCount} type entries, got {t.Length}.");
         return new MsgSpec(name, signature, t);
