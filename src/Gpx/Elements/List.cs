@@ -151,7 +151,7 @@ public sealed class ListState
         CheckThread("ListState.ScrollBy");
         if (ItemCount == 0 || dy == 0 || !float.IsFinite(dy)) return;
         float est = Estimate();
-        int ix = _top.ItemIndex; float off = _top.OffsetInItem + dy;
+        int ix = _top.ItemIndex; float off = MathF.Min(_top.OffsetInItem + dy, float.MaxValue);
         while (off < 0 && ix > 0) { ix--; off += ScrollHeight(ix, est); }
         if (off < 0) off = 0;
         while (ix < ItemCount - 1)

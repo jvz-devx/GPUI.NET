@@ -9,11 +9,11 @@ static class RegressElementPropertyTests
 
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
-        // d4f6a98
+        // d4f6a98 (non-finite deltas); huge finite deltas once summed past float.MaxValue to an infinite offset
         g.Test("list-scroll: any wheel delta leaves a finite, in-range logical scroll top", () => Prop.ForAll(r => (
                 Count: r.Int(1, 40),
                 Heights: r.List(0, 10, x => (x.Int(0, 39), x.Float(1, 80))),
-                Deltas: r.List(1, 8, x => x.Chance(0.4) ? x.Pick(NonFinite) : x.Float(-500, 500))),
+                Deltas: r.List(1, 8, x => x.Chance(0.4) ? x.Pick(NonFinite) : x.Chance(0.3) ? x.Pick(float.MaxValue, -float.MaxValue) : x.Float(-500, 500))),
             c =>
             {
                 var state = new ListState(c.Count);
