@@ -1,0 +1,221 @@
+# When Gpx runs each callback parameter (CallbackTimingTable in CallbackTiming.cs).
+# type | member | parameter | timing
+# member: method name, .ctor, property or event name, or *. parameter: name, *, or <body> for an overriding/implementing method body.
+# Timings: Unknown InlineLeased InlineUnleased FrameLayout FramePrepaint FramePaint Deferred DeferredLeased SpawnBody OffThread.
+# Unknown is a real classification: the callback runs in more than one context, or it is a pure function (style, easing,
+# predicate, formatter) whose timing no rule needs. Every public delegate parameter of Gpx, Gpx.Components, Gpx.Kit,
+# Gpx.Platform.Headless and Gpx.Testing must match a line (Gpx.Analyzers.Tests, "infrastructure/timing table").
+
+# ---- method bodies the framework calls ----
+Gpx.IRender`1 | Render | <body> | FrameLayout
+Gpx.IRenderOnce | Render | <body> | FrameLayout
+Gpx.Element`2 | RequestLayout | <body> | FrameLayout
+Gpx.Element`2 | Prepaint | <body> | FramePrepaint
+Gpx.Element`2 | Paint | <body> | FramePaint
+
+# ---- entities and windows ----
+Gpx.Entity`1 | Update | f | InlineLeased
+Gpx.Entity`1 | Read | f | InlineUnleased
+Gpx.WeakEntity`1 | Update | f | InlineLeased
+Gpx.WeakEntity`1 | TryUpdate | f | InlineLeased
+Gpx.WeakEntity`1 | Read | f | InlineUnleased
+Gpx.WindowHandle`1 | Update | f | InlineLeased
+Gpx.AnyWindowHandle | Update | f | InlineUnleased
+
+# ---- App ----
+Gpx.App | New | build | InlineLeased
+Gpx.App | OpenWindow | build | InlineUnleased
+Gpx.App | UpdateGlobal | f | InlineUnleased
+Gpx.App | GlobalOrDefault | create | InlineUnleased
+Gpx.App | Spawn | f | SpawnBody
+Gpx.App | ObserveNew | f | DeferredLeased
+Gpx.App | Defer | f | Deferred
+Gpx.App | Observe | f | Deferred
+Gpx.App | ObserveAppearance | f | Deferred
+Gpx.App | ObserveDisplays | f | Deferred
+Gpx.App | ObserveGlobal | f | Deferred
+Gpx.App | ObserveKeyboardLayout | f | Deferred
+Gpx.App | ObserveRelease | f | Deferred
+Gpx.App | Subscribe | f | Deferred
+Gpx.App | OnAction | listener | Deferred
+Gpx.App | AddGlobalActionListener | listener | Deferred
+Gpx.App | OnPowerModeChange | f | Deferred
+Gpx.App | OnThermalStateChange | f | Deferred
+Gpx.App | OnQuit | f | Deferred
+Gpx.App | OnWindowClosed | f | Deferred
+Gpx.App | SetPromptBuilder | builder | Unknown
+
+# ---- Context<T> ----
+Gpx.Context`1 | Spawn | f | SpawnBody
+Gpx.Context`1 | Listener | f | DeferredLeased
+Gpx.Context`1 | Observe | f | DeferredLeased
+Gpx.Context`1 | ObserveIn | f | DeferredLeased
+Gpx.Context`1 | ObserveSelf | f | DeferredLeased
+Gpx.Context`1 | Subscribe | f | DeferredLeased
+Gpx.Context`1 | SubscribeIn | f | DeferredLeased
+Gpx.Context`1 | SubscribeSelf | f | DeferredLeased
+Gpx.Context`1 | DeferIn | f | DeferredLeased
+Gpx.Context`1 | OnNextFrame | f | DeferredLeased
+Gpx.Context`1 | ObserveWindowActivation | f | DeferredLeased
+Gpx.Context`1 | ObserveWindowAppearance | f | DeferredLeased
+Gpx.Context`1 | ObserveWindowBounds | f | DeferredLeased
+# Release and quit callbacks read the entity (no lease).
+Gpx.Context`1 | ObserveRelease | f | Deferred
+Gpx.Context`1 | ObserveReleaseIn | f | Deferred
+Gpx.Context`1 | OnRelease | f | Deferred
+Gpx.Context`1 | OnReleaseIn | f | Deferred
+Gpx.Context`1 | OnAppQuit | f | Deferred
+
+# ---- Window ----
+Gpx.Window | PaintLayer | f | FramePaint
+Gpx.Window | WithElementId | f | InlineUnleased
+Gpx.Window | WithElementState | f | InlineUnleased
+Gpx.Window | WithOptionalElementState | f | InlineUnleased
+Gpx.Window | WithAbsoluteElementOffset | f | InlineUnleased
+Gpx.Window | WithContentMask | f | InlineUnleased
+Gpx.Window | WithElementOffset | f | InlineUnleased
+Gpx.Window | WithElementOpacity | f | InlineUnleased
+Gpx.Window | WithRemSize | f | InlineUnleased
+Gpx.Window | WithTextStyle | f | InlineUnleased
+Gpx.Window | UseState | init | InlineLeased
+Gpx.Window | UseKeyedState | init | InlineLeased
+Gpx.Window | ReplaceRoot | build | InlineUnleased
+Gpx.Window | RequestMeasuredLayout | measure | FrameLayout
+Gpx.Window | ListenerFor | f | DeferredLeased
+Gpx.Window | HandlerFor | f | DeferredLeased
+Gpx.Window | ObserveActivation | f | Deferred
+Gpx.Window | ObserveAppearance | f | Deferred
+Gpx.Window | ObserveBounds | f | Deferred
+Gpx.Window | ObserveSystemWindowTabActions | f | Deferred
+Gpx.Window | ObserveWindowVisibility | f | Deferred
+Gpx.Window | OnAction | listener | Deferred
+Gpx.Window | OnActionListener | listener | Deferred
+Gpx.Window | OnFocusIn | listener | Deferred
+Gpx.Window | OnFocusOut | listener | Deferred
+Gpx.Window | OnKeyEvent | listener | Deferred
+Gpx.Window | OnModifiersChanged | listener | Deferred
+Gpx.Window | OnMouseEvent | listener | Deferred
+Gpx.Window | OnNextFrame | f | Deferred
+Gpx.Window | OnShouldClose | f | Deferred
+# Synchronous hooks that may run in several phases or on other threads.
+Gpx.Window | InputInterceptor | value | Unknown
+Gpx.Window | AccessibilityTreeChanged | value | Unknown
+Gpx.WindowDiagnostics | PaintOverlay | value | FramePaint
+
+# ---- elements: listeners run later, outside the frame ----
+Gpx.InteractiveElementExtensions | * | l | Deferred
+Gpx.InteractiveElementExtensions | * | * | Unknown
+Gpx.InteractiveElementGenericExtensions | * | l | Deferred
+Gpx.InteractiveElementGenericExtensions | * | * | Unknown
+Gpx.DivInteractivityExtensions | * | listener | Deferred
+Gpx.DivInteractivityExtensions | * | * | Unknown
+Gpx.GestureExtensions | * | * | Deferred
+Gpx.SurfaceInputExtensions | * | * | Deferred
+Gpx.AccessibilityExtensions | * | * | Deferred
+Gpx.InteractiveText | * | * | Deferred
+Gpx.SystemWindowTabController | * | * | Deferred
+Gpx.Styling.ThemeExtensions | ObserveTheme | f | Deferred
+Gpx.Application | * | * | Deferred
+Gpx.Subscription | .ctor | onDispose | Unknown
+# Fluent helpers apply their callback at once, in the caller.
+Gpx.FluentExtensions | * | * | InlineUnleased
+
+# ---- frame primitives ----
+Gpx.Ui | Canvas | prepaint | FramePrepaint
+Gpx.Ui | Canvas | paint | FramePaint
+Gpx.Canvas`1 | .ctor | prepaint | FramePrepaint
+Gpx.Canvas`1 | .ctor | paint | FramePaint
+Gpx.Style | Paint | * | FramePaint
+Gpx.Ui | * | * | FrameLayout
+Gpx.UniformList | .ctor | * | FrameLayout
+Gpx.ListElement | .ctor | * | FrameLayout
+Gpx.ContainerQuery | .ctor | * | FrameLayout
+
+# ---- background work ----
+Gpx.BackgroundExecutor | * | * | OffThread
+System.Threading.Tasks.Task | Run | * | OffThread
+System.Threading.Tasks.TaskFactory | StartNew | * | OffThread
+System.Threading.Tasks.TaskFactory`1 | StartNew | * | OffThread
+System.Threading.ThreadPool | QueueUserWorkItem | * | OffThread
+System.Threading.ThreadPool | UnsafeQueueUserWorkItem | * | OffThread
+System.Threading.Thread | .ctor | * | OffThread
+System.Threading.Tasks.Parallel | * | * | OffThread
+System.Threading.Timer | .ctor | callback | OffThread
+
+# ---- Gpx.Components ----
+Gpx.Components.TextInput | SetOnChange | * | Deferred
+Gpx.Components.TextInput | SetOnSubmit | * | Deferred
+Gpx.Components.GridActions | Wire | changed | Deferred
+Gpx.Components.GridActions | Wire | * | Unknown
+Gpx.Components.Tsv | * | * | Unknown
+
+# ---- Gpx.Kit: change and click callbacks run later; builders and formatters vary ----
+Gpx.ComponentKit.Button | OnClick | * | Deferred
+Gpx.ComponentKit.Checkbox | OnChange | * | Deferred
+Gpx.ComponentKit.Switch | OnChange | * | Deferred
+Gpx.ComponentKit.Select | OnChange | * | Deferred
+Gpx.ComponentKit.Tabs | OnChange | * | Deferred
+Gpx.ComponentKit.Dialog | OnOpenChange | * | Deferred
+Gpx.ComponentKit.Popover | OnOpenChange | * | Deferred
+Gpx.ComponentKit.CommandPalette | OnOpenChange | * | Deferred
+Gpx.ComponentKit.MenuItem | OnSelect | * | Deferred
+Gpx.ComponentKit.Command | OnRun | * | Deferred
+Gpx.ComponentKit.DataGrid`1 | OnActivate | * | Deferred
+Gpx.ComponentKit.Tree`1 | OnActivate | * | Deferred
+Gpx.ComponentKit.Tree`1 | OnSelect | * | Deferred
+Gpx.ComponentKit.DataGridColumn`1 | Editable | onCommit | Deferred
+Gpx.ComponentKit.Base.BehaviorExtensions | Pressable | onPress | Deferred
+Gpx.ComponentKit.Base.BehaviorExtensions | Toggle | onChange | Deferred
+Gpx.ComponentKit.Base.DismissableLayerExtensions | DismissableLayer | onDismiss | Deferred
+Gpx.ComponentKit.Base.RovingFocusGroup | OnFocusItem | * | Deferred
+Gpx.ComponentKit.Base.Collapsible | Build | onOpenChange | Deferred
+# Content builders, formatters, predicates and theme hooks: called from Kit's own render code, or more than once.
+Gpx.ComponentKit.Base.Collapsible | Build | content | Unknown
+Gpx.ComponentKit.Base.DismissableLayerExtensions | DismissableLayer | ignore | Unknown
+Gpx.ComponentKit.Base.FocusScope | OnState | f | Unknown
+Gpx.ComponentKit.Base.KitState | Get | create | Unknown
+Gpx.ComponentKit.Base.ListNavigator | * | * | Unknown
+Gpx.ComponentKit.Base.OverlayRequest | * | * | Unknown
+Gpx.ComponentKit.DataGridColumn`1 | .ctor | text | Unknown
+Gpx.ComponentKit.DataGrid`1 | Column | * | Unknown
+Gpx.ComponentKit.Kit | Tree | * | Unknown
+Gpx.ComponentKit.KitThemeExtensions | * | * | Unknown
+Gpx.ComponentKit.Popover | Content | * | Unknown
+Gpx.ComponentKit.Tabs | Content | * | Unknown
+Gpx.ComponentKit.Tree`1 | .ctor | * | Unknown
+
+# ---- test hosts ----
+Gpx.Headless.TestAppContext | Update | f | InlineUnleased
+Gpx.Headless.TestAppContext | Read | f | InlineUnleased
+Gpx.Headless.TestAppContext | New | build | InlineLeased
+Gpx.Headless.TestAppContext | OpenWindow | build | InlineUnleased
+Gpx.Headless.VisualTestContext | Update | f | InlineUnleased
+Gpx.Headless.VisualTestContext | Draw | build | Unknown
+Gpx.Headless.TestAppContext | AddWindowView | build | InlineUnleased
+Gpx.Headless.TestAppContext | Iterations | body | InlineUnleased
+Gpx.Headless.HeadlessPlatform | * | * | Unknown
+Gpx.Headless.HeadlessWindow | * | * | Unknown
+Gpx.Testing.UiSession | OpenHeadless | * | InlineUnleased
+Gpx.Testing.UiSession | * | * | Unknown
+Gpx.Testing.Locator | * | * | Unknown
+Gpx.Testing.UiTestOptions | * | * | Unknown
+
+# ---- pure functions and hooks no rule needs a timing for ----
+Gpx.ActionRegistry | Register | factory | Unknown
+Gpx.Animation | * | * | Unknown
+Gpx.AnimationElement`1 | * | * | Unknown
+Gpx.SpringAnimationElement`1 | * | * | Unknown
+Gpx.AnimationExtensions | * | * | Unknown
+Gpx.TimedTransformation | * | * | Unknown
+Gpx.Easing | * | * | Unknown
+Gpx.AnyView | Cached | style | Unknown
+Gpx.Img | * | * | Unknown
+Gpx.IPlatformAtlas | * | * | Unknown
+Gpx.RecordingOptions | * | * | Unknown
+Gpx.Styling.Refinements | * | * | Unknown
+Gpx.Styling.StateStyles | * | * | Unknown
+Gpx.Styling.StyleProvenance | * | * | Unknown
+# Process-wide or platform notifications, possibly off the main thread.
+Gpx.CallbackDiagnostics | OnCallbackException | value | Unknown
+Gpx.HotReload | Updated | value | Unknown
+Gpx.SurfaceSource | * | * | Unknown

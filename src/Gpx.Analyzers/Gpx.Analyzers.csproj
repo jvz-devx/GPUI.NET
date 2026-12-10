@@ -23,6 +23,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
     <!-- RS2008 release tracking: every new rule gets a line in AnalyzerReleases.Unshipped.md. -->
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
+    <!-- The callback-timing table (Infrastructure/CallbackTiming.cs). -->
+    <EmbeddedResource Include="Infrastructure/CallbackTiming.txt" LogicalName="Gpx.Analyzers.CallbackTiming.txt" />
     <InternalsVisibleTo Include="Gpx.Analyzers.CodeFixes" />
     <InternalsVisibleTo Include="Gpx.Analyzers.Tests" />
   </ItemGroup>

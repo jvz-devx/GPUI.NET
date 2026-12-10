@@ -32,6 +32,99 @@ internal sealed class GpxSymbols
     /// <summary><c>System.ObsoleteAttribute</c>.</summary>
     public INamedTypeSymbol? Obsolete { get; }
 
+    // The Gpx types the rules key on (RULE-CATALOG "GpxSymbols"). Null when the defining assembly is not referenced; Kit, Testing
+    // and Headless are optional, the Gpx ones are present whenever App is.
+
+    /// <summary><c>Gpx.Entity&lt;T&gt;</c> (unconstructed).</summary>
+    public INamedTypeSymbol? Entity { get; private set; }
+
+    /// <summary><c>Gpx.WeakEntity&lt;T&gt;</c> (unconstructed).</summary>
+    public INamedTypeSymbol? WeakEntity { get; private set; }
+
+    /// <summary><c>Gpx.AnyEntity</c>.</summary>
+    public INamedTypeSymbol? AnyEntity { get; private set; }
+
+    /// <summary><c>Gpx.Window</c>.</summary>
+    public INamedTypeSymbol? Window { get; private set; }
+
+    /// <summary><c>Gpx.AnyWindowHandle</c>.</summary>
+    public INamedTypeSymbol? AnyWindowHandle { get; private set; }
+
+    /// <summary><c>Gpx.WindowHandle&lt;V&gt;</c> (unconstructed).</summary>
+    public INamedTypeSymbol? WindowHandle { get; private set; }
+
+    /// <summary><c>Gpx.IRender&lt;T&gt;</c> (unconstructed).</summary>
+    public INamedTypeSymbol? IRender { get; private set; }
+
+    /// <summary><c>Gpx.IRenderOnce</c>.</summary>
+    public INamedTypeSymbol? IRenderOnce { get; private set; }
+
+    /// <summary><c>Gpx.Element&lt;TLayout, TPrepaint&gt;</c> (unconstructed).</summary>
+    public INamedTypeSymbol? Element { get; private set; }
+
+    /// <summary><c>Gpx.AnyElement</c>.</summary>
+    public INamedTypeSymbol? AnyElement { get; private set; }
+
+    /// <summary><c>Gpx.Subscription</c>.</summary>
+    public INamedTypeSymbol? Subscription { get; private set; }
+
+    /// <summary><c>Gpx.FocusHandle</c>.</summary>
+    public INamedTypeSymbol? FocusHandle { get; private set; }
+
+    /// <summary><c>Gpx.BackgroundExecutor</c>.</summary>
+    public INamedTypeSymbol? BackgroundExecutor { get; private set; }
+
+    /// <summary><c>Gpx.SurfaceSource</c>.</summary>
+    public INamedTypeSymbol? SurfaceSource { get; private set; }
+
+    /// <summary><c>Gpx.SurfaceFrame</c>.</summary>
+    public INamedTypeSymbol? SurfaceFrame { get; private set; }
+
+    /// <summary><c>Gpx.IAction</c>.</summary>
+    public INamedTypeSymbol? IAction { get; private set; }
+
+    /// <summary><c>Gpx.ActionRegistry</c>.</summary>
+    public INamedTypeSymbol? ActionRegistry { get; private set; }
+
+    /// <summary><c>Gpx.KeyBinding</c>.</summary>
+    public INamedTypeSymbol? KeyBinding { get; private set; }
+
+    /// <summary><c>Gpx.Keystroke</c>.</summary>
+    public INamedTypeSymbol? Keystroke { get; private set; }
+
+    /// <summary><c>Gpx.KeyContext</c>.</summary>
+    public INamedTypeSymbol? KeyContext { get; private set; }
+
+    /// <summary><c>Gpx.KeyBindingContextPredicate</c>.</summary>
+    public INamedTypeSymbol? KeyBindingContextPredicate { get; private set; }
+
+    /// <summary><c>Gpx.ListState</c>.</summary>
+    public INamedTypeSymbol? ListState { get; private set; }
+
+    /// <summary><c>Gpx.UniformListScrollHandle</c>.</summary>
+    public INamedTypeSymbol? UniformListScrollHandle { get; private set; }
+
+    /// <summary><c>Gpx.ScrollHandle</c>.</summary>
+    public INamedTypeSymbol? ScrollHandle { get; private set; }
+
+    /// <summary><c>Gpx.Ui</c>.</summary>
+    public INamedTypeSymbol? Ui { get; private set; }
+
+    /// <summary><c>Gpx.Div</c>.</summary>
+    public INamedTypeSymbol? Div { get; private set; }
+
+    /// <summary><c>Gpx.IInteractiveElement</c>.</summary>
+    public INamedTypeSymbol? IInteractiveElement { get; private set; }
+
+    /// <summary><c>Gpx.ComponentKit.Kit</c>, when Gpx.Kit is referenced.</summary>
+    public INamedTypeSymbol? Kit { get; private set; }
+
+    /// <summary><c>Gpx.Testing.UiSession</c>, when Gpx.Testing is referenced.</summary>
+    public INamedTypeSymbol? UiSession { get; private set; }
+
+    /// <summary><c>Gpx.Headless.TestAppContext</c>, when Gpx.Platform.Headless is referenced.</summary>
+    public INamedTypeSymbol? TestAppContext { get; private set; }
+
     public static GpxSymbols? TryCreate(Compilation compilation)
     {
         var app = compilation.GetTypeByMetadataName("Gpx.App");
@@ -43,8 +136,39 @@ internal sealed class GpxSymbols
         var tasks = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
         foreach (var name in new[] { "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1", "System.Threading.Tasks.ValueTask", "System.Threading.Tasks.ValueTask`1" })
             if (compilation.GetTypeByMetadataName(name) is { } type) tasks.Add(type);
-        return new GpxSymbols(app, compilation.GetTypeByMetadataName("Gpx.Context`1"), compilation.GetTypeByMetadataName("System.ObsoleteAttribute"),
+        var symbols = new GpxSymbols(app, compilation.GetTypeByMetadataName("Gpx.Context`1"), compilation.GetTypeByMetadataName("System.ObsoleteAttribute"),
             family.ToImmutable(), tasks.ToImmutable(), compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.AsyncMethodBuilderAttribute"));
+        symbols.Entity = compilation.GetTypeByMetadataName("Gpx.Entity`1");
+        symbols.WeakEntity = compilation.GetTypeByMetadataName("Gpx.WeakEntity`1");
+        symbols.AnyEntity = compilation.GetTypeByMetadataName("Gpx.AnyEntity");
+        symbols.Window = compilation.GetTypeByMetadataName("Gpx.Window");
+        symbols.AnyWindowHandle = compilation.GetTypeByMetadataName("Gpx.AnyWindowHandle");
+        symbols.WindowHandle = compilation.GetTypeByMetadataName("Gpx.WindowHandle`1");
+        symbols.IRender = compilation.GetTypeByMetadataName("Gpx.IRender`1");
+        symbols.IRenderOnce = compilation.GetTypeByMetadataName("Gpx.IRenderOnce");
+        symbols.Element = compilation.GetTypeByMetadataName("Gpx.Element`2");
+        symbols.AnyElement = compilation.GetTypeByMetadataName("Gpx.AnyElement");
+        symbols.Subscription = compilation.GetTypeByMetadataName("Gpx.Subscription");
+        symbols.FocusHandle = compilation.GetTypeByMetadataName("Gpx.FocusHandle");
+        symbols.BackgroundExecutor = compilation.GetTypeByMetadataName("Gpx.BackgroundExecutor");
+        symbols.SurfaceSource = compilation.GetTypeByMetadataName("Gpx.SurfaceSource");
+        symbols.SurfaceFrame = compilation.GetTypeByMetadataName("Gpx.SurfaceFrame");
+        symbols.IAction = compilation.GetTypeByMetadataName("Gpx.IAction");
+        symbols.ActionRegistry = compilation.GetTypeByMetadataName("Gpx.ActionRegistry");
+        symbols.KeyBinding = compilation.GetTypeByMetadataName("Gpx.KeyBinding");
+        symbols.Keystroke = compilation.GetTypeByMetadataName("Gpx.Keystroke");
+        symbols.KeyContext = compilation.GetTypeByMetadataName("Gpx.KeyContext");
+        symbols.KeyBindingContextPredicate = compilation.GetTypeByMetadataName("Gpx.KeyBindingContextPredicate");
+        symbols.ListState = compilation.GetTypeByMetadataName("Gpx.ListState");
+        symbols.UniformListScrollHandle = compilation.GetTypeByMetadataName("Gpx.UniformListScrollHandle");
+        symbols.ScrollHandle = compilation.GetTypeByMetadataName("Gpx.ScrollHandle");
+        symbols.Ui = compilation.GetTypeByMetadataName("Gpx.Ui");
+        symbols.Div = compilation.GetTypeByMetadataName("Gpx.Div");
+        symbols.IInteractiveElement = compilation.GetTypeByMetadataName("Gpx.IInteractiveElement");
+        symbols.Kit = compilation.GetTypeByMetadataName("Gpx.ComponentKit.Kit");
+        symbols.UiSession = compilation.GetTypeByMetadataName("Gpx.Testing.UiSession");
+        symbols.TestAppContext = compilation.GetTypeByMetadataName("Gpx.Headless.TestAppContext");
+        return symbols;
     }
 
     /// <summary>True for a symbol declared in Gpx, Gpx.Components or Gpx.Kit.</summary>
@@ -57,6 +181,10 @@ internal sealed class GpxSymbols
             if (SymbolEqualityComparer.Default.Equals(t, App)) return true;
         return false;
     }
+
+    /// <summary>True when <paramref name="type"/> is <paramref name="definition"/> or a construction of it.</summary>
+    public static bool Is(ITypeSymbol? type, INamedTypeSymbol? definition) =>
+        definition is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, definition);
 
     /// <summary>True for a constructed <c>Context&lt;T&gt;</c>.</summary>
     public bool IsContext(ITypeSymbol? type) => Context is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, Context);

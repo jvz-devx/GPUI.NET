@@ -3,6 +3,26 @@ conventions/rule IDs are GPXnnnn and unique
 conventions/every help link points at the rule's anchor in docs/ANALYZERS.md, and the anchor exists
 conventions/every message ends with a 'Fix:' sentence and every rule has a title and category
 conventions/every rule is reported by exactly one analyzer
+infrastructure/timing table: every public delegate parameter of Gpx, Components, Kit, Headless and Testing has a line
+infrastructure/timing table: every exact line names a parameter or method body that exists
+infrastructure/timing table: a malformed or duplicate line is rejected with its line number
+infrastructure/timing table: an exact member and parameter win over wildcards
+infrastructure/classifier: Render is layout; listeners, Spawn, Update and Canvas callbacks inside it have their own timing
+infrastructure/classifier: the chain looks through inline callbacks to the frame phase or deferred context around them
+infrastructure/classifier: stored or user-passed lambdas, and plain methods, are Unknown
+infrastructure/classifier: a local function takes the common context of its uses, else Unknown
+infrastructure/classifier: Element overrides run in their own phase
+infrastructure/unconditional: branches, loops, ?? and ?., catch, lambdas and local functions are conditional; conditions are not
+infrastructure/same entity: one symbol, a never-reassigned alias, cx.Entity, and the Context of an Update lambda
+infrastructure/use-after: straight line: B after A on every path
+infrastructure/use-after: B before A is not after it
+infrastructure/use-after: B in one branch: some path, not every path
+infrastructure/use-after: a reassignment in between resets the symbol
+infrastructure/use-after: a reassignment on one branch leaves the other path
+infrastructure/use-after: a loop brings B round after A
+infrastructure/use-after: a lambda body is not after the code around it
+infrastructure/use-after: inside one lambda, its own flow counts
+infrastructure/use-after: after an await in an async method
 GPX0001/an async void method group bound to OnClick is reported on the method group and has no fix
 GPX0001/a cast to Action escapes the guard overload; the fix renames the App discard and spawns
 GPX0001/Update<Task> escapes the guard; the fix spawns from the Context parameter

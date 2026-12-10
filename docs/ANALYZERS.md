@@ -129,6 +129,26 @@ To add a rule:
 5. Add tests in [`tests/Gpx.Analyzers.Tests`](../tests/Gpx.Analyzers.Tests), one `<Rule>Tests.cs` per rule, registered in
    `Program.cs`. Then add the exact test IDs to `scripts/gx/pr-gpx.analyzers.tests.only`.
 
+Shared helpers in [`src/Gpx.Analyzers/Infrastructure`](../src/Gpx.Analyzers/Infrastructure). Use these instead of writing your
+own:
+
+- `CallbackTiming.txt` and `CallbackTimingTable` record when Gpx runs each callback parameter. The timings are inline (leased or
+  not), a frame phase, deferred (leased or not), the `Spawn` body, off-thread, or `Unknown`. Each line has the form
+  `type | member | parameter | timing`. A test fails when a public delegate parameter has no line. Add one when you add a
+  callback API.
+- `ExecutionContexts.Classify(operation, table)` returns where an operation runs. The innermost lambda or local function
+  decides. A lambda passed to a method that has no table line is `Unknown`. Inline callbacks such as `Update` have their own
+  timing. `Chain` and `Effective` look through them to the frame phase or deferred context around them.
+- `UseAfter.IsReachedAfter(first, then, symbol, onEveryPath)` checks whether `then` runs after `first` in the same function, on
+  some path or on every path, with no write to `symbol` in between. It uses the control-flow graph.
+- `Statements.IsUnconditional(operation)` checks that the operation is not inside a branch, loop, `catch`, `??`, `?.`,
+  short-circuit operand, lambda or local function.
+- `Statements.IsSameEntity(a, b, ...)` treats as the same entity: the same symbol, a `var` alias that is never reassigned,
+  `cx.Entity`, and the `Context` of an `Update` lambda.
+- `GpxSymbols` holds the Gpx types the rules key on, resolved once per compilation.
+
+A rule fires only where the context is known to be wrong. An `Unknown` context means the rule stays silent.
+
 The test helpers in `Harness/` compile against the real built Gpx assemblies:
 
 - `Verify.Diagnostics(markup)`: `{|GPX0001:async|}` marks the exact span of each expected diagnostic. Unmarked code must produce
