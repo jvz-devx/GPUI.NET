@@ -10,7 +10,8 @@ public static class HeadlessPng
 {
     static ReadOnlySpan<byte> Signature => [137, 80, 78, 71, 13, 10, 26, 10];
 
-    /// <summary>Decodes data, or returns null when it is not a supported PNG.</summary>
+    /// <summary>Decodes data, or returns null when it is not a supported PNG (also for a damaged file, corrupt image data or a
+    /// side over 32768 or more than 32M pixels). Never throws for malformed input.</summary>
     public static DecodedImage? Decode(ReadOnlySpan<byte> data)
     {
         if (data.Length < 8 || !data[..8].SequenceEqual(Signature)) return null;
@@ -24,6 +25,7 @@ public static class HeadlessPng
             var body = data.Slice(pos + 8, len);
             if (type == Ihdr)
             {
+                if (len != 13) return null;
                 width = BinaryPrimitives.ReadInt32BigEndian(body); height = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
                 int depth = body[8]; colorType = body[9]; int interlace = body[12];
                 if (depth != 8 || interlace != 0 || colorType is not (0 or 2 or 4 or 6)) return null;
@@ -32,17 +34,20 @@ public static class HeadlessPng
             else if (type == Iend) break;
             pos += 12 + len;
         }
-        if (width <= 0 || height <= 0 || colorType < 0) return null;
+        // The Linux decoder's limits (ImageLimits.Fits): a header can't make the buffers below overflow or reach gigabytes.
+        if (width is <= 0 or > 32768 || height is <= 0 or > 32768 || (long)width * height > 32L * 1024 * 1024 || colorType < 0) return null;
         int channels = colorType switch { 0 => 1, 2 => 3, 4 => 2, _ => 4 };
         int stride = width * channels;
         var raw = new byte[(stride + 1) * height];
         idat.Position = 0;
-        using (var z = new ZLibStream(idat, CompressionMode.Decompress))
+        try
         {
+            using var z = new ZLibStream(idat, CompressionMode.Decompress);
             int read = 0, n;
             while (read < raw.Length && (n = z.Read(raw, read, raw.Length - read)) > 0) read += n;
             if (read != raw.Length) return null;
         }
+        catch (InvalidDataException) { return null; }   // corrupt zlib data
         var rgba = new byte[width * height * 4];
         ReadOnlySpan<byte> prev = new byte[stride];   // the row above the first one is all zero
         for (int y = 0; y < height; y++)

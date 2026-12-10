@@ -101,3 +101,5 @@ regress/session/failure text keeps every exception type and stack and hides app 
 regress/session/input to a secure field that throws partway is redacted and suppresses the capture
 regress/session/failure.txt names the same unfinished spawn count as the failure message, also when spawns finish while artifacts are written
 regress/mac renderer: GPX_RENDERER beats the window preference, which beats the platform default
+regress/png/Decode returns null or an image of the header's size for any damage to a valid file and never throws
+regress/window-state/an invalid state blob changes nothing and a valid one restores bounds and zoom exactly

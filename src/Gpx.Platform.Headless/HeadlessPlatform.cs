@@ -502,17 +502,17 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
         IsFullscreen ? null : System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"gpx-headless-1;{_origin.X};{_origin.Y};{ContentSize.Width};{ContentSize.Height};{(IsZoomed ? 1 : 0)}"));
     internal void RestoreNativeWindowState(ReadOnlySpan<byte> state)
     {
+        // Invalid data is ignored as a whole (IPlatformWindow contract): every field is checked before anything is applied.
         var parts = System.Text.Encoding.UTF8.GetString(state).Split(';');
-        if (parts.Length != 6 || parts[0] != "gpx-headless-1") return;
-        static float F(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
-        try
-        {
-            var size = new Size(F(parts[3]), F(parts[4]));
-            if (size != ContentSize) SimulateResize(size, ScaleFactor);
-            SimulateMove(new Point(F(parts[1]), F(parts[2])));
-            if ((parts[5] == "1") != IsZoomed) Zoom();
-        }
-        catch (FormatException) { }
+        if (parts.Length != 6 || parts[0] != "gpx-headless-1" || parts[5] is not ("0" or "1")) return;
+        var v = new float[4];
+        for (int i = 0; i < 4; i++)
+            if (!float.TryParse(parts[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[i])
+                || !float.IsFinite(v[i]) || i >= 2 && v[i] < 0) return;
+        var size = new Size(v[2], v[3]);
+        if (size != ContentSize) SimulateResize(size, ScaleFactor);
+        SimulateMove(new Point(v[0], v[1]));
+        if ((parts[5] == "1") != IsZoomed) Zoom();
     }
     internal Size ContentSize { get; private set; }
     internal float ScaleFactor { get; private set; }
