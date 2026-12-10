@@ -4,8 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 files=("$@"); [ ${#files[@]} -gt 0 ] || mapfile -t files < <(find . -name '*.dfy' | sort)
-if grep -nE '\bassume\b|\{:axiom\}|\{:verify +false\}|\{:extern\}' "${files[@]}"; then
+if grep -nE '\bassume\b|\{:axiom\b|\{:verify +false\}|\{:extern\b' "${files[@]}"; then
   echo "proofs/check.sh: escape hatch found (assume, {:axiom}, {:verify false} or {:extern}); a proof must not use them" >&2
   exit 1
 fi
-exec nix shell nixpkgs#dafny --command dafny verify --allow-warnings "${files[@]}"
+# No --allow-warnings: Dafny 4 reports a lemma or function without a body, and an {:extern} contract, as a warning, and a
+# warning must fail the check.
+exec nix shell nixpkgs#dafny --command dafny verify "${files[@]}"

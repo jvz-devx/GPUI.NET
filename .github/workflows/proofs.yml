@@ -1,0 +1,29 @@
+name: Proofs
+
+# Verifies the Dafny models under proofs/ (proofs/check.sh). They are not part of pr-check, so this runs when they change
+# and nightly, which catches a Dafny release in nixpkgs that stops accepting them.
+on:
+  push:
+    branches: [main]
+    paths: [proofs/**, .github/workflows/proofs.yml]
+  pull_request:
+    paths: [proofs/**, .github/workflows/proofs.yml]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dafny:
+    name: Dafny models
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+      - name: proofs/check.sh
+        run: proofs/check.sh
