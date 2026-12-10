@@ -25,4 +25,5 @@ return TestRunner.Run("Gpx.Input.Tests", args,
     UnfocusedKeyDispatchTests.Register,
     SecureTextTests.Register,
     RecorderSecureFocusTests.Register,
-    KeymapAndPointerTests.Register);
+    KeymapAndPointerTests.Register,
+    RegressSuspectsInputTests.Register);
