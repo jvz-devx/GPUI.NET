@@ -221,7 +221,7 @@ static unsafe class SurfaceTests
                 keep.Render(s);
                 keep.UploadSurface(id, 2, new IntSize(20, 12), Checker(20, 12, 3));
                 keep.Draw(s);
-                if (i % 10 == 0) { using var target = keep.CreateSurfaceTarget(NewId(), new IntSize(16, 16)); ClearTarget(target, 0, 0, 1, 1); target.Present(1); }
+                if (i % 10 == 0) { using var target = keep.CreateSurfaceTarget(NewId(), new IntSize(16, 16)); ClearTarget(target, 0, 0, 1, 1); target.PresentOrThrow(1); }
                 keep.DestroySurface(id);
             }
             int refs = WgpuContext.References;
@@ -261,11 +261,11 @@ static unsafe class SurfaceTests
             r.DestroySurface(new SurfaceId(1));                       // host destroys the id → the app's handle becomes invalid
             Assert.False(target.IsValid);
             Assert.Throws<ObjectDisposedException>(() => _ = target.Texture);
-            Assert.Throws<ObjectDisposedException>(() => target.Present(1));
+            Assert.Throws<ObjectDisposedException>(() => target.PresentOrThrow(1));
             target.Dispose();                                         // idempotent
             var t2 = r.CreateSurfaceTarget(new SurfaceId(1), new IntSize(8, 8));   // the id can be reused
-            ClearTarget(t2, 1, 0, 0, 1); t2.Present(1);
-            Assert.Throws<ArgumentOutOfRangeException>(() => t2.Present(1));      // generations increase strictly
+            ClearTarget(t2, 1, 0, 0, 1); t2.PresentOrThrow(1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => t2.PresentOrThrow(1));      // generations increase strictly
             r.UploadSurface(new SurfaceId(2), 1, new IntSize(2, 2), new byte[16]);
             r.Dispose();
             Assert.False(t2.IsValid);
@@ -313,13 +313,13 @@ static unsafe class SurfaceTests
             s.Insert(Sprite(id, new Bounds(4, 4, 32, 32), radius: 6));
             Color(W(s), 20, 20, 255, 255, 255, what: "nothing before the first Present");
             ClearTarget(target, 0, 0.5, 0, 0.5);   // premultiplied: green at 50 %
-            target.Present(1);
+            target.PresentOrThrow(1);
             Assert.Equal(1ul, target.PresentedGeneration);
             var img = W(s, "surface-native-target");
             Color(img, 20, 20, 128, 255, 128, tol: 2, what: "premultiplied green over white");
             Color(img, 4, 4, 255, 255, 255, what: "rounded corner");
             ClearTarget(target, 0.8, 0, 0, 0.8);
-            target.Present(2);
+            target.PresentOrThrow(2);
             Color(W(s), 20, 20, 255, 51, 51, tol: 2, what: "second frame");
         });
 
@@ -334,7 +334,7 @@ static unsafe class SurfaceTests
                 {
                     double v = g / (double)frames;
                     ClearTarget(target, 0, 0, v, 1);
-                    target.Present((ulong)g);
+                    target.PresentOrThrow((ulong)g);
                     Thread.Sleep(1);
                 }
             }) { IsBackground = true, Name = "surface producer" };

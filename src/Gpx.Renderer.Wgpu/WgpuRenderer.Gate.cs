@@ -23,32 +23,38 @@ public sealed unsafe partial class WgpuRenderer
     bool _needsConfigure = true, _fallbackRaised;
     long _blockedSince;
 
+    /// <summary>Asked before acquiring a surface texture; a non-null reason blocks presenting (IPresentGatedRenderer).</summary>
+    internal Func<string?>? PresentPrecondition { get; set; }
+    /// <summary>Why the last frame was not presented, or null when it was (IPresentGatedRenderer).</summary>
+    internal string? PresentBlockedReason { get; private set; }
+    /// <summary>Raised once when presenting stayed blocked past <see cref="FallbackAfter"/> or the device was lost (IPresentGatedRenderer).</summary>
+    internal event Action<string>? FallbackRequested;
     /// <inheritdoc/>
-    public Func<string?>? PresentPrecondition { get; set; }
+    Func<string?>? IPresentGatedRenderer.PresentPrecondition { get => PresentPrecondition; set => PresentPrecondition = value; }
     /// <inheritdoc/>
-    public string? PresentBlockedReason { get; private set; }
+    string? IPresentGatedRenderer.PresentBlockedReason => PresentBlockedReason;
     /// <inheritdoc/>
-    public event Action<string>? FallbackRequested;
+    event Action<string>? IPresentGatedRenderer.FallbackRequested { add => FallbackRequested += value; remove => FallbackRequested -= value; }
     /// <summary>How long presenting may stay blocked before <see cref="FallbackRequested"/> fires (null: never for a blocked period; a lost
     /// device always requests it at once). Default 3 s, or GPX_WGPU_FALLBACK_AFTER_MS (milliseconds; "off" disables).</summary>
-    public TimeSpan? FallbackAfter { get; set; } = DefaultFallbackAfter();
+    internal TimeSpan? FallbackAfter { get; set; } = DefaultFallbackAfter();
 
     /// <summary>wgpuSurfaceConfigure calls made (initial, resize, recovery). Every one passed the gate first.</summary>
-    public long ConfigureCount { get; private set; }
+    internal long ConfigureCount { get; private set; }
     /// <summary>Draw calls whose frame was skipped because presenting was blocked (precondition, capabilities or device loss).</summary>
-    public long BlockedFrames { get; private set; }
+    internal long BlockedFrames { get; private set; }
     /// <summary>Times presenting resumed after a blocked period (a surface texture was acquired again).</summary>
-    public long Recoveries { get; private set; }
+    internal long Recoveries { get; private set; }
     /// <summary>Times <see cref="FallbackRequested"/> was raised.</summary>
-    public long FallbackRequests { get; private set; }
+    internal long FallbackRequests { get; private set; }
     /// <summary>Times the surface configuration was chosen again because the surface's capabilities no longer listed it.</summary>
-    public long CapsReselections { get; private set; }
+    internal long CapsReselections { get; private set; }
     /// <summary>Acquires that returned Lost / Outdated and went through the validated reconfigure.</summary>
-    public long SurfaceLostRecoveries { get; private set; }
+    internal long SurfaceLostRecoveries { get; private set; }
     /// <inheritdoc cref="SurfaceLostRecoveries"/>
-    public long SurfaceOutdatedRecoveries { get; private set; }
+    internal long SurfaceOutdatedRecoveries { get; private set; }
     /// <summary>wgpuSurfacePresent calls that returned an error status (logged by wgpu-native; never fatal).</summary>
-    public long PresentErrors { get; private set; }
+    internal long PresentErrors { get; private set; }
 
     static TimeSpan? DefaultFallbackAfter()
     {

@@ -294,12 +294,12 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     /// views or pipelines with their own wgpu binding.</summary>
     public uint WgpuTextureFormat => (uint)WGPUTextureFormat.RGBA8Unorm;
     /// <summary>The texture format name ("RGBA8Unorm"); content is premultiplied alpha.</summary>
-    public string FormatName => "RGBA8Unorm";
+    internal string FormatName => "RGBA8Unorm";
     /// <summary>False once disposed, destroyed through ISurfaceHost.DestroySurface, the renderer was disposed or the device was lost.</summary>
     public bool IsValid => _valid && !OwnerDisposed && !_owner.Context.DeviceLost;
     internal bool OwnerDisposed => _owner.IsDisposed;
     /// <summary>The last generation passed to <see cref="Present"/> (0 = none yet).</summary>
-    public ulong PresentedGeneration { get { lock (_entry) return _entry.HasContent ? _entry.Generation : 0; } }
+    internal ulong PresentedGeneration { get { lock (_entry) return _entry.HasContent ? _entry.Generation : 0; } }
     /// <summary>WGPUDevice to render with (the renderer's; do not release). Throws once the target is invalid.</summary>
     public nint Device => Checked(_owner.Context.Device);
     /// <summary>WGPUQueue to submit on before <see cref="Present"/> (do not release). Throws once the target is invalid.</summary>
@@ -310,18 +310,19 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     /// <summary>A WGPUTextureView of <see cref="Texture"/> usable as a color attachment. Owned by the renderer.</summary>
     public nint TextureView => Checked(_entry.View);
 
-    /// <summary>Marks the texture content submitted so far as frame <paramref name="generation"/> (strictly increasing). Sprites
-    /// with this surface id draw it from the next frame on.</summary>
-    public void Present(ulong generation)
+    /// <summary>Marks the texture content submitted so far as frame <paramref name="generation"/>. Sprites with this surface id draw
+    /// it from the next frame on. Returns false (and changes nothing) when the target is invalid, the device was lost or the
+    /// generation is not newer than the last upload or present for <see cref="Id"/>; same contract as
+    /// <see cref="INativeSurfaceTarget.Present"/>.</summary>
+    public bool Present(ulong generation) => _valid && _store.TryPresent(_entry, generation);
+
+    /// <summary>Like <see cref="Present"/>, but throws: ObjectDisposedException for an invalid target, InvalidOperationException
+    /// after device loss, ArgumentOutOfRangeException for a generation that is not newer (tests).</summary>
+    internal void PresentOrThrow(ulong generation)
     {
         Checked(0);
         lock (_entry) _store.Present(_entry, generation);
     }
-
-    /// <summary>INativeSurfaceTarget.Present (core's SurfaceSource.PresentNative): like <see cref="Present"/>, but returns
-    /// false instead of throwing when the target is invalid, the device was lost or the generation is not newer than the last
-    /// upload/present for <see cref="Id"/>.</summary>
-    bool INativeSurfaceTarget.Present(ulong generation) => _valid && _store.TryPresent(_entry, generation);
 
     nint Checked(nint value)
     {

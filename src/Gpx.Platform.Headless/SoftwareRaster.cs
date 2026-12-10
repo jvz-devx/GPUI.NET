@@ -1,7 +1,7 @@
 namespace Gpx.Headless;
 
 /// <summary>Rasterizes a scene on the CPU for screenshot tests (quads, borders, shadows, sprites, surfaces).</summary>
-public static class SoftwareRaster
+internal static class SoftwareRaster
 {
     /// <summary>A surface image uploaded through ISurfaceHost (straight RGBA8).</summary>
     public readonly record struct SurfaceImage(ulong Generation, IntSize Size, byte[] Pixels);

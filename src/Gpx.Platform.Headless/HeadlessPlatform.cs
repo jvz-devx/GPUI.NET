@@ -30,7 +30,7 @@ public sealed class HeadlessPlatform : IPlatform
     // ---- system services (PARITY 3.3), simulated for tests
     readonly List<Action> _appearanceCallbacks = new(), _layoutCallbacks = new();
     /// <summary>Displays reported to the app, primary first. Default: one 1920x1080 display (25 px menu bar) at the platform scale, 60 Hz.</summary>
-    public List<PlatformDisplay> SimulatedDisplays { get; }
+    internal List<PlatformDisplay> SimulatedDisplays { get; }
     /// <inheritdoc/>
     public IReadOnlyList<PlatformDisplay> Displays => SimulatedDisplays;
     /// <inheritdoc/>
@@ -44,21 +44,24 @@ public sealed class HeadlessPlatform : IPlatform
         foreach (var cb in _appearanceCallbacks.ToArray()) cb();
     }
     /// <summary>URLs passed to OpenUrl (nothing is opened).</summary>
-    public List<string> OpenedUrls { get; } = new();
+    public IReadOnlyList<string> OpenedUrls => _openedUrls;
+    readonly List<string> _openedUrls = new();
     /// <summary>Paths passed to RevealPath.</summary>
-    public List<string> RevealedPaths { get; } = new();
+    public IReadOnlyList<string> RevealedPaths => _revealedPaths;
+    readonly List<string> _revealedPaths = new();
     /// <inheritdoc/>
     public void OpenUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ArgumentException($"'{url}' is not an absolute URL", nameof(url));
-        OpenedUrls.Add(url);
+        _openedUrls.Add(url);
     }
     /// <inheritdoc/>
-    public void RevealPath(string path) => RevealedPaths.Add(path);
+    public void RevealPath(string path) => _revealedPaths.Add(path);
     /// <summary>Paths passed to OpenWithSystem (nothing is opened).</summary>
-    public List<string> OpenedWithSystem { get; } = new();
+    public IReadOnlyList<string> OpenedWithSystem => _openedWithSystem;
+    readonly List<string> _openedWithSystem = new();
     /// <inheritdoc/>
-    public void OpenWithSystem(string path) => OpenedWithSystem.Add(path);
+    public void OpenWithSystem(string path) => _openedWithSystem.Add(path);
 
     // ---- display hot-plug (GPUI on_displays_changed). Callbacks run deferred on the main-thread queue, as the macOS screen
     // parameters notification and the Win32/X11 display messages arrive from the run loop, not inside the call that changed displays.
@@ -90,7 +93,8 @@ public sealed class HeadlessPlatform : IPlatform
         SimulateDisplaysChanged();
     }
     /// <summary>Options of every open-panel request.</summary>
-    public List<PathPromptOptions> PathPrompts { get; } = new();
+    public IReadOnlyList<PathPromptOptions> PathPrompts => _pathPrompts;
+    readonly List<PathPromptOptions> _pathPrompts = new();
     /// <summary>Answers open-panel requests; null (or no responder) means the user cancelled.</summary>
     public Func<PathPromptOptions, IReadOnlyList<string>?>? PathPromptResponder { get; set; }
     /// <summary>Answers save-panel requests (directory, suggested name); null means cancelled.</summary>
@@ -98,7 +102,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <inheritdoc/>
     public Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
-        PathPrompts.Add(options);
+        _pathPrompts.Add(options);
         return Task.FromResult(PathPromptResponder?.Invoke(options));
     }
     /// <inheritdoc/>
@@ -123,7 +127,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>Headless has no SVG renderer: RasterizeSvg calls this (tests supply a fake), or returns null.</summary>
     public Func<byte[], IntSize, RgbaImage?>? SvgRasterizer { get; set; }
     /// <summary>SVG rasterizations requested (tests: one per distinct size).</summary>
-    public int SvgRasterizations { get; private set; }
+    internal int SvgRasterizations { get; private set; }
     /// <inheritdoc/>
     public RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size)
     {
@@ -140,9 +144,9 @@ public sealed class HeadlessPlatform : IPlatform
     public bool SimulateValidateMenuAction(IAction action) => OnValidateMenuAction?.Invoke(action) ?? true;
 
     /// <summary>Size of new windows without explicit bounds.</summary>
-    public Size DefaultWindowSize { get; set; }
+    internal Size DefaultWindowSize { get; set; }
     /// <summary>Scale factor of new windows.</summary>
-    public float DefaultScaleFactor { get; set; }
+    internal float DefaultScaleFactor { get; set; }
     /// <summary>The virtual-clock dispatcher.</summary>
     public HeadlessDispatcher HeadlessDispatcher => _dispatcher;
     /// <inheritdoc/>
@@ -166,7 +170,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>True after Quit.</summary>
     public bool IsQuit => Volatile.Read(ref _quit) != 0;
     /// <summary>Number of Activate calls.</summary>
-    public int ActivateCount { get; private set; }
+    internal int ActivateCount { get; private set; }
 
     /// <summary>Runs onFinishLaunching, then processes queued work and frame requests until Quit. When idle, the virtual
     /// clock jumps to the next timer; with nothing left to do it blocks until work is dispatched from another thread.</summary>
@@ -439,7 +443,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     /// the platform has no native prompt, so Window.Prompt draws its in-window prompt.</summary>
     public Func<PromptLevel, string, string?, IReadOnlyList<PromptButton>, Task<int>?>? PromptResponder { get; set; }
     /// <summary>Native prompts shown so far (only recorded while PromptResponder is set).</summary>
-    public List<(PromptLevel Level, string Message, string? Detail, PromptButton[] Answers)> NativePrompts { get; } = new();
+    internal List<(PromptLevel Level, string Message, string? Detail, PromptButton[] Answers)> NativePrompts { get; } = new();
     /// <inheritdoc/>
     public Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
     {
@@ -630,7 +634,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     /// <inheritdoc/>
     public IPlatformInputHandler? InputHandler { get; private set; }
     /// <summary>The window atlas.</summary>
-    public HeadlessAtlas Atlas { get; } = new();
+    internal HeadlessAtlas Atlas { get; } = new();
     /// <inheritdoc/>
     public IPlatformAtlas SpriteAtlas => Atlas;
 
@@ -734,9 +738,16 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     /// <summary>Uploads received (tests: count frames handed to the "renderer").</summary>
     public int SurfaceUploads { get; private set; }
     /// <summary>Surfaces currently held.</summary>
-    public IReadOnlyDictionary<SurfaceId, SoftwareRaster.SurfaceImage> Surfaces => _surfaces;
+    internal IReadOnlyDictionary<SurfaceId, SoftwareRaster.SurfaceImage> Surfaces => _surfaces;
     /// <inheritdoc/>
-    public void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
+    void ISurfaceHost.UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba) => UploadSurface(id, generation, size, rgba);
+    /// <inheritdoc/>
+    void ISurfaceHost.DestroySurface(SurfaceId id) => DestroySurface(id);
+    /// <inheritdoc/>
+    INativeSurfaceTarget? INativeSurfaceHost.CreateNativeTarget(SurfaceId id, IntSize size) => CreateNativeTarget(id, size);
+
+    /// <summary>Stores a CPU surface frame (ISurfaceHost); generations must increase.</summary>
+    internal void UploadSurface(SurfaceId id, ulong generation, IntSize size, ReadOnlySpan<byte> rgba)
     {
         lock (_surfaceGate)
         {
@@ -746,8 +757,8 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
             SurfaceUploads++;
         }
     }
-    /// <inheritdoc/>
-    public void DestroySurface(SurfaceId id)
+    /// <summary>Drops a surface and invalidates its native target (ISurfaceHost).</summary>
+    internal void DestroySurface(SurfaceId id)
     {
         lock (_surfaceGate)
         {
@@ -762,8 +773,8 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
     public int NativePresents { get; private set; }
     /// <summary>Native targets currently valid, by surface.</summary>
     public int NativeTargetCount { get { lock (_surfaceGate) return _targets.Count; } }
-    /// <inheritdoc/>
-    public INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
+    /// <summary>Creates a CPU-backed native target for id, invalidating an earlier one (INativeSurfaceHost).</summary>
+    internal INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
     {
         if (!SupportsNativeSurfaces || IsDisposed || size.Width <= 0 || size.Height <= 0) return null;
         lock (_surfaceGate)
@@ -858,7 +869,7 @@ public sealed class HeadlessWindow : IPlatformWindow, ISurfaceHost, INativeSurfa
 /// bottom). Present copies it into the window's surface store, which the software raster samples. It exists to test core's
 /// native-target plumbing (generations, repaint, lifetime); it is CPU memory, not a GPU resource.
 /// </summary>
-public sealed class HeadlessNativeTarget : INativeSurfaceTarget
+internal sealed class HeadlessNativeTarget : INativeSurfaceTarget
 {
     readonly HeadlessWindow _window;
     volatile bool _valid = true;

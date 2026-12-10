@@ -26,14 +26,20 @@ public sealed class HeadlessDispatcher : IPlatformDispatcher, IDeterministicSche
     public int? Seed { get; }
     /// <summary>Seeded random source (null without a seed); tests may draw from it for their own randomized steps.</summary>
     public Random? Random { get; }
+    /// <summary>True with a seed: background work runs on the test thread in seeded order (IDeterministicScheduler).</summary>
+    internal bool RunsBackgroundDeterministically => Seed is not null;
+    /// <summary>True while seeded background work runs (IDeterministicScheduler).</summary>
+    internal bool InBackground => _inBackground;
     /// <inheritdoc/>
-    public bool RunsBackgroundDeterministically => Seed is not null;
+    bool IDeterministicScheduler.RunsBackgroundDeterministically => RunsBackgroundDeterministically;
     /// <inheritdoc/>
-    public bool InBackground => _inBackground;
+    bool IDeterministicScheduler.InBackground => InBackground;
+    /// <inheritdoc/>
+    void IDeterministicScheduler.DispatchBackground(Action work) => DispatchBackground(work);
     /// <summary>Background items queued (seeded mode).</summary>
-    public int BackgroundQueuedCount { get { lock (_backgroundLock) return _background.Count; } }
-    /// <inheritdoc/>
-    public void DispatchBackground(Action work)
+    internal int BackgroundQueuedCount { get { lock (_backgroundLock) return _background.Count; } }
+    /// <summary>Queues background work for the seeded scheduler (IDeterministicScheduler).</summary>
+    internal void DispatchBackground(Action work)
     {
         lock (_backgroundLock) _background.Add(work);
         _signal.Release();

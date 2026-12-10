@@ -3,7 +3,7 @@ using Gpx.Rendering;
 namespace Gpx.Headless;
 
 /// <summary>In-memory sprite atlas for tests: counts builds and retains pixels for live tiles.</summary>
-public sealed class HeadlessAtlas : IPlatformAtlas
+internal sealed class HeadlessAtlas : IPlatformAtlas
 {
     readonly object _lock = new();
     /// <summary>Creates an empty atlas.</summary>

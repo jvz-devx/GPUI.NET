@@ -47,41 +47,41 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     struct KindBuffer { public nint Buffer; public nint BindGroup; public ulong Capacity; }
 
     /// <summary>Format the render pipelines target (offscreen: RGBA8Unorm; surface: the non-sRGB view of the surface format).</summary>
-    public string TargetFormat => (_offscreen ? WGPUTextureFormat.RGBA8Unorm : _viewFormat).ToString();
+    internal string TargetFormat => (_offscreen ? WGPUTextureFormat.RGBA8Unorm : _viewFormat).ToString();
     /// <summary>Renderer, backend and adapter of the shared context (see <see cref="WgpuContext.Info"/>).</summary>
     public RendererInfo Info => _ctx.Info;
     /// <summary>The glyph/image atlas whose tiles this renderer samples.</summary>
     public IPlatformAtlas Atlas => _atlas;
     /// <summary>The atlas with its wgpu-specific diagnostics.</summary>
-    public WgpuAtlas WgpuAtlas => _atlas;
+    internal WgpuAtlas WgpuAtlas => _atlas;
     /// <summary>The process-wide wgpu context (instance, adapter, device, queue) this renderer uses.</summary>
-    public WgpuContext Context => _ctx;
+    internal WgpuContext Context => _ctx;
     /// <summary>Target size in device pixels.</summary>
-    public IntSize Size => _size;
+    internal IntSize Size => _size;
     /// <summary>Device pixels per logical pixel.</summary>
-    public float ScaleFactor => _scale;
+    internal float ScaleFactor => _scale;
     /// <summary>True for an offscreen renderer (no native surface).</summary>
-    public bool IsOffscreen => _offscreen;
+    internal bool IsOffscreen => _offscreen;
     /// <summary>Batches drawn in the last frame.</summary>
-    public int LastBatchCount => _batchCount;
+    internal int LastBatchCount => _batchCount;
     /// <summary>CPU time to encode + submit the last frame (ms).</summary>
-    public double LastCpuMs { get; private set; }
+    internal double LastCpuMs { get; private set; }
     /// <summary>True when Capture() copies the presented swapchain texture itself (surface supports COPY_SRC).</summary>
-    public bool CapturesSwapchainTexture => !_offscreen && _surfaceCopySrc;
+    internal bool CapturesSwapchainTexture => !_offscreen && _surfaceCopySrc;
     /// <summary>Frames presented to the native surface (Draw), and frames skipped because no surface texture was available.</summary>
-    public long PresentedFrames { get; private set; }
+    internal long PresentedFrames { get; private set; }
     /// <summary>Frames not presented because wgpu gave no surface texture (e.g. Occluded); a deferred present may show them later.</summary>
-    public long SkippedFrames { get; private set; }
+    internal long SkippedFrames { get; private set; }
     /// <summary>Status of the last skipped frame (e.g. Timeout, Occluded), null if none.</summary>
-    public string? LastSkipReason { get; private set; }
+    internal string? LastSkipReason { get; private set; }
     /// <summary>Where the last Capture() read pixels from: "swapchain" (the presented surface texture), "offscreen" (offscreen
     /// renderer target) or "rerender" (surface texture unavailable, e.g. occluded window: the last frame re-rendered into a temporary
     /// texture of the surface format). Null before the first capture.</summary>
-    public string? LastCaptureSource { get; private set; }
+    internal string? LastCaptureSource { get; private set; }
     /// <summary>DX13 surfaces currently held (CPU uploads + native targets).</summary>
-    public int SurfaceCount => _surfaces?.Count ?? 0;
+    internal int SurfaceCount => _surfaces?.Count ?? 0;
     /// <summary>Cumulative counters: CPU uploads accepted, surface sprites drawn, and sprites skipped (no content for their id).</summary>
-    public (long Uploads, long Drawn, long Skipped) SurfaceStats => (_surfaces.Uploads, _surfaces.SpritesDrawn, _surfaces.SpritesSkipped);
+    internal (long Uploads, long Drawn, long Skipped) SurfaceStats => (_surfaces.Uploads, _surfaces.SpritesDrawn, _surfaces.SpritesSkipped);
 
     // --------------------------------------------------------------------------------------------- ISurfaceHost (DX13)
     /// <inheritdoc/>
@@ -103,7 +103,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     /// (see <see cref="WgpuSurfaceTarget"/>). SurfaceSprites with this id sample it after the first Present. From a window:
     /// <c>if (window.SurfaceHost is WgpuRenderer wgpu) target = wgpu.CreateSurfaceTarget(id, size);</c>
     /// </summary>
-    public WgpuSurfaceTarget CreateSurfaceTarget(SurfaceId id, IntSize devicePixels)
+    internal WgpuSurfaceTarget CreateSurfaceTarget(SurfaceId id, IntSize devicePixels)
     {
         using var operation = EnterOperation();
         return _surfaces.CreateTarget(this, id, devicePixels, replace: false);
@@ -153,7 +153,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     public static WgpuRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => new(PlatformSurface.None, devicePixels, scaleFactor, true);
     /// <summary>Creates a renderer that presents to a native surface (CAMetalLayer, HWND, Wayland or Xlib) with Fifo present mode.
     /// Call from the thread that owns the window (main thread on macOS). Throws for a missing handle or when wgpu cannot configure it.</summary>
-    public static WgpuRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
+    internal static WgpuRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor)
     {
         if (surface.Kind == SurfaceKind.None || surface.Handle0 == 0) throw new ArgumentException("no native surface handle", nameof(surface));
         return new(surface, devicePixels, scaleFactor, false);
@@ -223,11 +223,15 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     };
 
     bool _waylandAlpha, _alphaSelectionDirty;
+    /// <summary>Whether the last Draw presented a frame (IPresentationResult).</summary>
+    internal bool LastDrawPresented { get; private set; }
     /// <inheritdoc/>
-    public bool LastDrawPresented { get; private set; }
+    bool IPresentationResult.LastDrawPresented => LastDrawPresented;
+    /// <inheritdoc/>
+    void ISurfaceTransparency.RequestTransparency(bool transparent) => RequestTransparency(transparent);
 
-    /// <inheritdoc/>
-    public void RequestTransparency(bool transparent)
+    /// <summary>Selects a premultiplied-alpha surface on Wayland when the window is transparent (ISurfaceTransparency).</summary>
+    internal void RequestTransparency(bool transparent)
     {
         using var operation = TryEnterOperation(windowOperation: true);
         if (!operation.Acquired) return;
@@ -365,14 +369,14 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     IntSize _lastPresentedSize;
     /// <summary>Frames presented synchronously because the surface size changed since the previous present (live resize):
     /// Draw waits until the GPU finished the frame before it returns to AppKit's resize handler.</summary>
-    public long SyncResizePresents { get; private set; }
+    internal long SyncResizePresents { get; private set; }
     /// <summary>Wait time of the last synchronous resize present (ms).</summary>
-    public double LastSyncPresentWaitMs { get; private set; }
+    internal double LastSyncPresentWaitMs { get; private set; }
     /// <summary>Test/diagnostic hook: read back every presented surface texture into <see cref="LastPresentedImage"/>
     /// (copy before present, synchronous map). Slow; off by default.</summary>
-    public bool ReadBackPresentedFrames { get; set; }
+    internal bool ReadBackPresentedFrames { get; set; }
     /// <summary>The last presented frame when <see cref="ReadBackPresentedFrames"/> is on (straight-alpha RGBA8, device px).</summary>
-    public RgbaImage? LastPresentedImage { get; private set; }
+    internal RgbaImage? LastPresentedImage { get; private set; }
 
     /// <summary>Encodes the current frame (instance data already uploaded) into the acquired surface texture and presents it.
     /// A frame whose size differs from the previous present (live resize: MacWindow draws synchronously inside the resize
@@ -426,9 +430,9 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     GCHandle _retryHandle;
     int _retryTicks;
     /// <summary>Frames that were skipped at Draw time and presented later by the retry timer.</summary>
-    public long DeferredPresents { get; private set; }
+    internal long DeferredPresents { get; private set; }
     /// <summary>True while a skipped frame waits to be presented.</summary>
-    public bool HasPendingPresent => _pendingPresent;
+    internal bool HasPendingPresent => _pendingPresent;
 
     void ArmRetry()
     {
@@ -773,7 +777,7 @@ public sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INati
     }
 
     /// <summary>Primitives of kinds this renderer cannot draw (e.g. Path) that were skipped, summed over drawn frames.</summary>
-    public long UnsupportedPrimitivesSkipped { get; private set; }
+    internal long UnsupportedPrimitivesSkipped { get; private set; }
 
     static readonly HashSet<string> s_reported = new();
     /// <summary>Logs an unsupported feature once per process (stderr, "[gpx] wgpu: ...").</summary>

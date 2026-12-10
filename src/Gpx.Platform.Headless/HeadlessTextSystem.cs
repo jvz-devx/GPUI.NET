@@ -25,10 +25,10 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
     /// Families this fake "has installed". Null (default): every family exists. When set, a font whose Family is not in it resolves to its
     /// first known <see cref="Font.Fallbacks"/> family, else to <see cref="Font.SystemUi"/> (always known). Comparison is ordinal, ignoring case.
     /// </summary>
-    public ISet<string>? KnownFamilies { get; set; }
+    internal ISet<string>? KnownFamilies { get; set; }
     readonly HashSet<FontId> _laidOut = new();
     /// <summary>Every font id that LayoutLine has shaped text with, in the order first used (test observability).</summary>
-    public IReadOnlyCollection<FontId> LaidOutFonts => _laidOut;
+    internal IReadOnlyCollection<FontId> LaidOutFonts => _laidOut;
 
     /// <inheritdoc/>
     public FontId ResolveFont(Font font)
@@ -46,7 +46,7 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
         return id;
     }
     /// <inheritdoc/>
-    public Font FontFor(FontId id) => _fonts[id.Value];
+    internal Font FontFor(FontId id) => _fonts[id.Value];
     /// <inheritdoc/>
     public FontMetrics GetFontMetrics(FontId font) => Metrics;
     /// <inheritdoc/>
@@ -55,7 +55,7 @@ public sealed class HeadlessTextSystem : IPlatformTextSystem
     public GlyphId? GlyphForChar(FontId font, int codePoint) => new GlyphId((uint)codePoint);
 
     /// <summary>True for code points the headless shaper treats as emoji (two advances wide, full color).</summary>
-    public static bool IsEmoji(int cp) => cp is >= 0x1F000 and <= 0x1FAFF or >= 0x2600 and <= 0x27BF or 0x2B50 or 0x2B55 or 0x231A or 0x231B;
+    internal static bool IsEmoji(int cp) => cp is >= 0x1F000 and <= 0x1FAFF or >= 0x2600 and <= 0x27BF or 0x2B50 or 0x2B55 or 0x231A or 0x231B;
     static bool IsBlank(int cp) => cp is ' ' or '\t' or 0xA0 or 0x3000 || (cp < 0x10000 && char.IsWhiteSpace((char)cp));
 
     /// <inheritdoc/>

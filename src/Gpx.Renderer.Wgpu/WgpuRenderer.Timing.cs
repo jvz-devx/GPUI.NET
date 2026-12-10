@@ -18,7 +18,7 @@ namespace Gpx.Renderer.Wgpu;
 /// presentation-time feedback, so this is the hand-off to the compositor, not the time the frame appeared on screen.</param>
 /// <param name="GpuDoneUptimeNs">When the timing thread observed the GPU finished the frame (wgpuDevicePoll returned); an upper bound.</param>
 /// <param name="Presented">True for a frame presented to a window surface, false for offscreen renders.</param>
-public readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string? GpuMsUnavailableReason,
+internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string? GpuMsUnavailableReason,
     ulong SubmitUptimeNs, ulong? PresentCallUptimeNs, ulong? GpuDoneUptimeNs, bool Presented)
 {
     /// <summary>The JSON payload of the <c>GPX_FRAME</c> trace line for this frame:
@@ -77,20 +77,20 @@ public sealed unsafe partial class WgpuRenderer
     ulong _intervalNs;
 
     /// <summary>True when this renderer measures GPU time per frame (device has TIMESTAMP_QUERY).</summary>
-    public bool GpuTimingSupported => _querySet != 0;
+    internal bool GpuTimingSupported => _querySet != 0;
     /// <summary>Why GPU time per frame is not measured; null when <see cref="GpuTimingSupported"/>.</summary>
-    public string? GpuTimingUnavailableReason => _querySet != 0 ? null : _ctx.TimestampsUnavailableReason ?? "timestamp query set could not be created";
+    internal string? GpuTimingUnavailableReason => _querySet != 0 ? null : _ctx.TimestampsUnavailableReason ?? "timestamp query set could not be created";
     /// <summary>GPU time of the most recently completed frame (ms), null before the first one or without timestamps.</summary>
-    public double? LastGpuMs { get; private set; }
+    internal double? LastGpuMs { get; private set; }
     /// <summary>Frames whose timing is complete (GPU time read back, or recorded without GPU time).</summary>
-    public long TimedFrames { get; private set; }
+    internal long TimedFrames { get; private set; }
     /// <summary>Frames submitted with timestamp writes whose GPU time is not read back yet.</summary>
-    public int PendingFrameTimings { get { lock (_timingLock) return (int)(_timingHead - _timingTail); } }
+    internal int PendingFrameTimings { get { lock (_timingLock) return (int)(_timingHead - _timingTail); } }
     /// <summary>Nominal display refresh interval in ns (macOS: the window's NSScreen.maximumFramesPerSecond), 0 when unknown.</summary>
-    public ulong DisplayIntervalNs => _intervalNs;
+    internal ulong DisplayIntervalNs => _intervalNs;
 
     /// <summary>Moves the frame timings completed since the last call into <paramref name="into"/> (oldest first, at most 256 are kept).</summary>
-    public int DrainFrameTimings(List<WgpuFrameTiming> into)
+    internal int DrainFrameTimings(List<WgpuFrameTiming> into)
     {
         lock (_timingLock)
         {
@@ -101,7 +101,7 @@ public sealed unsafe partial class WgpuRenderer
     }
 
     /// <summary>Waits until every submitted frame's GPU time has been read back (tests, benchmarks). False on timeout.</summary>
-    public bool WaitForFrameTimings(TimeSpan timeout)
+    internal bool WaitForFrameTimings(TimeSpan timeout)
     {
         var sw = Stopwatch.StartNew();
         lock (_timingLock)

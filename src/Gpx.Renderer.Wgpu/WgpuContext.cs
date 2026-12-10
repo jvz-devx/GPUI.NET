@@ -12,7 +12,7 @@ namespace Gpx.Renderer.Wgpu;
 /// Shared wgpu objects: instance, adapter, device, queue, shaders, layouts, sampler and pipelines.
 /// New renderers share a context until its device is lost. Each context is torn down on its last <see cref="Release"/>.
 /// </summary>
-public sealed unsafe class WgpuContext
+internal sealed unsafe class WgpuContext
 {
     /// <summary>The wgpu-native release this binding was written and ABI-checked against (native/wgpu/fetch.sh).</summary>
     public const string PinnedVersion = "29.0.1.1";

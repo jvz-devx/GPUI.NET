@@ -1,13 +1,6 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Platform.Headless
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Headless.HeadlessAtlas
-  decl public sealed class : Gpx.IPlatformAtlas
-  ctor public HeadlessAtlas()
-  method public Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
-  method public System.ValueTuple<Gpx.IntSize, byte[], Gpx.AtlasTextureKind>? TilePixels(uint tileId)
-  property public int BuildCount { get; }
-  property public int TileCount { get; }
 Gpx.Headless.HeadlessDispatcher
   decl public sealed class : Gpx.IDeterministicScheduler, Gpx.IPlatformDispatcher
   ctor public HeadlessDispatcher(int? seed = null)
@@ -15,26 +8,13 @@ Gpx.Headless.HeadlessDispatcher
   method public int RunQueued()
   method public void AdvanceClock(System.TimeSpan by)
   method public void DispatchAfter(System.TimeSpan delay, System.Action action)
-  method public void DispatchBackground(System.Action work)
   method public void DispatchOnMainThread(System.Action action)
   property public System.Random Random { get; }
   property public System.TimeSpan Now { get; }
-  property public bool InBackground { get; }
   property public bool IsMainThread { get; }
-  property public bool RunsBackgroundDeterministically { get; }
-  property public int BackgroundQueuedCount { get; }
   property public int PendingTimers { get; }
   property public int QueuedCount { get; }
   property public int? Seed { get; }
-Gpx.Headless.HeadlessNativeTarget
-  decl public sealed class : Gpx.INativeSurfaceTarget, System.IDisposable
-  method public bool Present(ulong generation)
-  method public void Dispose()
-  property public Gpx.IntSize Size { get; }
-  property public Gpx.SurfaceId Id { get; }
-  property public System.Span<byte> Pixels { get; }
-  property public bool IsValid { get; }
-  property public string Backend { get; }
 Gpx.Headless.HeadlessPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public HeadlessPlatform(Gpx.Size? defaultWindowSize = null, float scaleFactor = 1, int? seed = null)
@@ -90,19 +70,17 @@ Gpx.Headless.HeadlessPlatform
   property public Gpx.IPlatformTextSystem TextSystem { get; }
   property public Gpx.KeyboardLayout KeyboardLayout { get; }
   property public Gpx.PowerMode PowerMode { get; }
-  property public Gpx.Size DefaultWindowSize { get; set; }
   property public Gpx.ThermalState ThermalState { get; }
   property public Gpx.WindowAppearance Appearance { get; }
   property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.Headless.HeadlessWindow> OpenWindows { get; }
+  property public System.Collections.Generic.IReadOnlyList<Gpx.PathPromptOptions> PathPrompts { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> Menus { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenuItem> DockMenu { get; }
-  property public System.Collections.Generic.List<Gpx.PathPromptOptions> PathPrompts { get; }
-  property public System.Collections.Generic.List<Gpx.PlatformDisplay> SimulatedDisplays { get; }
-  property public System.Collections.Generic.List<string> OpenedUrls { get; }
-  property public System.Collections.Generic.List<string> OpenedWithSystem { get; }
-  property public System.Collections.Generic.List<string> RevealedPaths { get; }
+  property public System.Collections.Generic.IReadOnlyList<string> OpenedUrls { get; }
+  property public System.Collections.Generic.IReadOnlyList<string> OpenedWithSystem { get; }
+  property public System.Collections.Generic.IReadOnlyList<string> RevealedPaths { get; }
   property public System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
   property public System.Func<Gpx.PathPromptOptions, System.Collections.Generic.IReadOnlyList<string>> PathPromptResponder { get; set; }
   property public System.Func<byte[], Gpx.DecodedImage> ImageDecoder { get; set; }
@@ -113,9 +91,6 @@ Gpx.Headless.HeadlessPlatform
   property public bool ShouldAutoHideScrollbars { get; set; }
   property public bool ThrottlesFramesByDefault { get; }
   property public bool UsesDesktopQuitPolicy { get; }
-  property public float DefaultScaleFactor { get; set; }
-  property public int ActivateCount { get; }
-  property public int SvgRasterizations { get; }
   property public int? SimulatedClipboardReadDelayMs { get; set; }
   property public string Name { get; }
 Gpx.Headless.HeadlessPng
@@ -126,7 +101,6 @@ Gpx.Headless.HeadlessTextSystem
   decl public sealed class : Gpx.IPlatformTextSystem
   ctor public HeadlessTextSystem()
   field public const float AdvanceEm = 0.5
-  method public Gpx.Font FontFor(Gpx.FontId id)
   method public Gpx.FontId ResolveFont(Gpx.Font font)
   method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
   method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
@@ -135,14 +109,10 @@ Gpx.Headless.HeadlessTextSystem
   method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
   method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
-  method public static bool IsEmoji(int cp)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
-  property public System.Collections.Generic.IReadOnlyCollection<Gpx.FontId> LaidOutFonts { get; }
-  property public System.Collections.Generic.ISet<string> KnownFamilies { get; set; }
 Gpx.Headless.HeadlessWindow
   decl public sealed class : Gpx.INativeSurfaceHost, Gpx.IPlatformWindow, Gpx.ISurfaceHost, System.IDisposable
   method public Gpx.DispatchEventResult SimulateInput(Gpx.PlatformInput e)
-  method public Gpx.INativeSurfaceTarget CreateNativeTarget(Gpx.SurfaceId id, Gpx.IntSize size)
   method public Gpx.RgbaImage CaptureFrame()
   method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
   method public bool SimulateUserClose()
@@ -150,7 +120,6 @@ Gpx.Headless.HeadlessWindow
   method public int ProcessFrameRequest(bool force = false)
   method public void Activate()
   method public void Close()
-  method public void DestroySurface(Gpx.SurfaceId id)
   method public void Dispose()
   method public void Draw(Gpx.Scene scene)
   method public void MergeAllWindows()
@@ -181,12 +150,10 @@ Gpx.Headless.HeadlessWindow
   method public void TitlebarDoubleClick(bool resizable, bool minimizable)
   method public void ToggleFullscreen()
   method public void ToggleWindowTabOverview()
-  method public void UploadSurface(Gpx.SurfaceId id, ulong generation, Gpx.IntSize size, System.ReadOnlySpan<byte> rgba)
   method public void Zoom()
   property public Gpx.Bounds RestoreBounds { get; }
   property public Gpx.Bounds ScreenBounds { get; }
   property public Gpx.Decorations Decorations { get; }
-  property public Gpx.Headless.HeadlessAtlas Atlas { get; }
   property public Gpx.Headless.HeadlessWindow SelectedTab { get; }
   property public Gpx.IPlatformAtlas SpriteAtlas { get; }
   property public Gpx.IPlatformInputHandler InputHandler { get; }
@@ -207,9 +174,7 @@ Gpx.Headless.HeadlessWindow
   property public System.Action<Gpx.SystemWindowTabAction> OnSystemWindowTabAction { get; set; }
   property public System.Action<Gpx.WindowVisibility> OnVisibilityChange { get; set; }
   property public System.Action<bool> OnActiveStatusChange { get; set; }
-  property public System.Collections.Generic.IReadOnlyDictionary<Gpx.SurfaceId, Gpx.Headless.SoftwareRaster.SurfaceImage> Surfaces { get; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.IPlatformWindow> TabbedWindows { get; }
-  property public System.Collections.Generic.List<System.ValueTuple<Gpx.PromptLevel, string, string, Gpx.PromptButton[]>> NativePrompts { get; }
   property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
   property public System.Func<Gpx.PromptLevel, string, string, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton>, System.Threading.Tasks.Task<int>> PromptResponder { get; set; }
   property public System.Func<bool> OnShouldClose { get; set; }
@@ -251,23 +216,6 @@ Gpx.Headless.SeedFailedException
   decl public sealed class : System.Exception
   ctor public SeedFailedException(int seed, System.Exception inner)
   property public int Seed { get; }
-Gpx.Headless.SoftwareRaster
-  decl public static class
-  method public static Gpx.RgbaImage Render(Gpx.Scene scene, Gpx.Headless.HeadlessAtlas atlas)
-  method public static Gpx.RgbaImage Render(Gpx.Scene scene, Gpx.Headless.HeadlessAtlas atlas, System.Collections.Generic.IReadOnlyDictionary<Gpx.SurfaceId, Gpx.Headless.SoftwareRaster.SurfaceImage> surfaces)
-Gpx.Headless.SoftwareRaster.SurfaceImage
-  decl public readonly struct : System.IEquatable<Gpx.Headless.SoftwareRaster.SurfaceImage>
-  ctor public SurfaceImage(ulong Generation, Gpx.IntSize Size, byte[] Pixels)
-  method public bool Equals(Gpx.Headless.SoftwareRaster.SurfaceImage other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Headless.SoftwareRaster.SurfaceImage left, Gpx.Headless.SoftwareRaster.SurfaceImage right)
-  method public static bool op_Inequality(Gpx.Headless.SoftwareRaster.SurfaceImage left, Gpx.Headless.SoftwareRaster.SurfaceImage right)
-  method public void Deconstruct(out ulong Generation, out Gpx.IntSize Size, out byte[] Pixels)
-  property public Gpx.IntSize Size { get; init; }
-  property public byte[] Pixels { get; init; }
-  property public ulong Generation { get; init; }
 Gpx.Headless.TestAppContext
   decl public sealed class : System.IDisposable
   method [Obsolete] public void Update(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)

@@ -10,7 +10,7 @@ namespace Gpx.Renderer.Wgpu;
 /// A regular texture starts at <see cref="InitialSize"/> and can double within the resident budget. Larger tiles get their
 /// own page. Empty pages are released once their tiles are no longer reachable.
 /// </summary>
-public sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
+internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 {
     /// <summary>Edge of a new regular atlas texture in pixels.</summary>
     public const int InitialSize = 512;
