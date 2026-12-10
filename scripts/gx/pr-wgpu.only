@@ -16,6 +16,7 @@ native-lifetime/atlas admits fitted images at a 4096 device limit
 native-lifetime/closed atlas diagnostics and maintenance do not drain pending retirements
 abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
+atlas/skyline packing: the shared packer places tiles exactly as the Metal copy did and never overlaps
 gate/Windows present gate decision table
 context-lifetime/concurrent acquisition and release tear down each context once
 regress/atlas: a dedicated page is the tile plus its gap and no page exceeds the device limit

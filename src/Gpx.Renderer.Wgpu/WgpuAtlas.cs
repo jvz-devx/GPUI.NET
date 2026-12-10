@@ -38,7 +38,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         public nint Texture, View, BindGroup;
         public IntSize Size;
         public int Tiles;
-        public Skyline? Packer;
+        public AtlasSkyline? Packer;
     }
 
     internal delegate nint CreateTexture(nint device, WGPUTextureDescriptor* descriptor);
@@ -138,7 +138,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
             int side = w <= InitialSize && h <= InitialSize ? InitialSize : OrdinaryMaxSize;
             var pageSize = shared ? new IntSize(side, side) : new IntSize(w, h);
             _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
-            var created = CreatePage(kind, pageSize, new Skyline(pageSize.Width, pageSize.Height));
+            var created = CreatePage(kind, pageSize, new AtlasSkyline(pageSize.Width, pageSize.Height));
             index = pages.IndexOf(null);
             if (index < 0) { index = pages.Count; pages.Add(created); }
             else pages[index] = created;
@@ -197,7 +197,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     static WGPUTextureFormat FormatOf(AtlasTextureKind kind) => kind == AtlasTextureKind.Monochrome ? WGPUTextureFormat.R8Unorm : WGPUTextureFormat.BGRA8Unorm;
 
-    Page CreatePage(AtlasTextureKind kind, IntSize size, Skyline? packer)
+    Page CreatePage(AtlasTextureKind kind, IntSize size, AtlasSkyline? packer)
     {
         var d = new WGPUTextureDescriptor
         {
@@ -306,75 +306,6 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
             }
             _freeFramePages.Clear();
             _residency.Close();
-        }
-    }
-
-    /// <summary>Skyline bottom-left packer. Extend() enlarges the area after a texture growth.</summary>
-    internal sealed class Skyline
-    {
-        readonly List<(int X, int Y, int W)> _nodes;
-        int _width, _height;
-
-        public Skyline(int width, int height) { _width = width; _height = height; _nodes = [(0, 0, width)]; }
-
-        public void Extend(int width, int height)
-        {
-            if (width > _width)
-            {
-                var last = _nodes[^1];
-                if (last.Y == 0) _nodes[^1] = (last.X, 0, last.W + width - _width);
-                else _nodes.Add((_width, 0, width - _width));
-                _width = width;
-            }
-            _height = Math.Max(_height, height);
-        }
-
-        public bool TryAllocate(int w, int h, out int x, out int y)
-        {
-            x = y = 0;
-            int best = -1, bestY = int.MaxValue, bestWidth = int.MaxValue;
-            for (int i = 0; i < _nodes.Count; i++)
-            {
-                int top = FitAt(i, w, h);
-                if (top < 0) continue;
-                if (top < bestY || (top == bestY && _nodes[i].W < bestWidth)) { best = i; bestY = top; bestWidth = _nodes[i].W; x = _nodes[i].X; }
-            }
-            if (best < 0) return false;
-            y = bestY;
-            _nodes.Insert(best, (x, y + h, w));
-            // Trim the nodes now covered by the new segment.
-            for (int i = best + 1; i < _nodes.Count;)
-            {
-                var prev = _nodes[i - 1]; var n = _nodes[i];
-                int prevEnd = prev.X + prev.W;
-                if (n.X >= prevEnd) break;
-                int overlap = prevEnd - n.X;
-                if (n.W <= overlap) { _nodes.RemoveAt(i); continue; }
-                _nodes[i] = (n.X + overlap, n.Y, n.W - overlap);
-                break;
-            }
-            // Merge neighbours at equal height.
-            for (int i = 0; i + 1 < _nodes.Count;)
-            {
-                if (_nodes[i].Y == _nodes[i + 1].Y) { _nodes[i] = (_nodes[i].X, _nodes[i].Y, _nodes[i].W + _nodes[i + 1].W); _nodes.RemoveAt(i + 1); }
-                else i++;
-            }
-            return true;
-        }
-
-        int FitAt(int index, int w, int h)
-        {
-            int x = _nodes[index].X;
-            if (x + w > _width) return -1;
-            int remaining = w, top = 0;
-            for (int i = index; remaining > 0; i++)
-            {
-                if (i >= _nodes.Count) return -1;
-                top = Math.Max(top, _nodes[i].Y);
-                if (top + h > _height) return -1;
-                remaining -= _nodes[i].W;
-            }
-            return top;
         }
     }
 }

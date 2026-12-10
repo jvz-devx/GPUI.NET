@@ -22,10 +22,10 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
     uint _nextTileId;
     internal FrameAtlasImages FrameImages { get; }
 
-    sealed class Page(IntSize size, Skyline? packer)
+    sealed class Page(IntSize size, AtlasSkyline? packer)
     {
         internal IntSize Size = size;
-        internal Skyline? Packer { get; } = packer;
+        internal AtlasSkyline? Packer { get; } = packer;
         internal int Tiles;
     }
 
@@ -88,7 +88,7 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         if (index < 0)
         {
             _pageBudget.MakeRoom(kind, pageSize, _residency, nativePage: true);
-            var packer = new Skyline(pageSize.Width, pageSize.Height);
+            var packer = new AtlasSkyline(pageSize.Width, pageSize.Height);
             var created = new Page(pageSize, packer);
             if (!packer.TryAllocate(width + Gap, height + Gap, out x, out y)) throw new InvalidOperationException("atlas packing failed");
             index = pages.IndexOf(null);
@@ -154,55 +154,5 @@ internal sealed unsafe class MetalAtlas : IPlatformAtlas
         else _freeFramePages.Push(page);
         pages[index] = null;
         while (pages.Count > 0 && pages[^1] is null) pages.RemoveAt(pages.Count - 1);
-    }
-
-    sealed class Skyline(int width, int height)
-    {
-        readonly List<(int X, int Y, int W)> _nodes = [(0, 0, width)];
-
-        public bool TryAllocate(int w, int h, out int x, out int y)
-        {
-            x = y = 0;
-            int bestIndex = -1, bestY = int.MaxValue, bestW = int.MaxValue;
-            for (int i = 0; i < _nodes.Count; i++)
-            {
-                int fy = Fit(i, w, h);
-                if (fy < 0) continue;
-                if (fy < bestY || (fy == bestY && _nodes[i].W < bestW))
-                { bestIndex = i; bestY = fy; bestW = _nodes[i].W; x = _nodes[i].X; }
-            }
-            if (bestIndex < 0) return false;
-            y = bestY;
-            _nodes.Insert(bestIndex, (x, y + h, w));
-            for (int i = bestIndex + 1; i < _nodes.Count; i++)
-            {
-                var prev = _nodes[i - 1];
-                var n = _nodes[i];
-                if (n.X >= prev.X + prev.W) break;
-                int shrink = prev.X + prev.W - n.X;
-                if (n.W - shrink <= 0) { _nodes.RemoveAt(i); i--; continue; }
-                _nodes[i] = (n.X + shrink, n.Y, n.W - shrink);
-                break;
-            }
-            for (int i = 0; i < _nodes.Count - 1; i++)
-                if (_nodes[i].Y == _nodes[i + 1].Y) { _nodes[i] = (_nodes[i].X, _nodes[i].Y, _nodes[i].W + _nodes[i + 1].W); _nodes.RemoveAt(i + 1); i--; }
-            return true;
-        }
-
-        int Fit(int index, int w, int h)
-        {
-            int x = _nodes[index].X;
-            if (x + w > width) return -1;
-            int remaining = w, y = 0, i = index;
-            while (remaining > 0)
-            {
-                if (i >= _nodes.Count) return -1;
-                y = Math.Max(y, _nodes[i].Y);
-                if (y + h > height) return -1;
-                remaining -= _nodes[i].W;
-                i++;
-            }
-            return y;
-        }
     }
 }
