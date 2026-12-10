@@ -272,6 +272,15 @@ regress/wayland-ime: any preedit sequence and its commit undo in one step to the
 regress/wayland-ime: surrounding text while composing omits the preedit, fits 4000 UTF-8 bytes and splits no scalar
 regress/wayland-ime: a done older than the current field's enable edits nothing
 regress/gif-lzw: every code before the end code decodes, including codes left in the last byte
+regress/png: every colour type, bit depth, row filter, tRNS and Adam7 image decodes to its samples
+regress/gif: dictionary LZW, interlaced rows, local tables and every disposal composite like the GIF89a model
+regress/gif: every truncation of an animation decodes without throwing to a prefix of its frames
+regress/gif: a colour table cut short ends the decode, and its bytes never parse as more blocks
+regress/gif: a frame descriptor past the image limits returns null, also as the last bytes of the file
+regress/image-sniff: IsGif and IsPng accept their signatures from exactly their length
+regress/png: truncated files and every kind of damaged or unsupported chunk decode to null
+regress/image-limits: sides up to 32768 and 32 Mi pixels, animations up to 4096 frames and 256 MiB
+regress/gif: an animation of 4096 frames decodes and one of 4097 returns null
 regress/x11-renderer: device loss in any order switches renderers at most once, later on the UI thread, and disposes each renderer once
 regress/renderer: a CPU request in any spelling tries no GPU factory and reports no fallback; a GPU request reports one only when the GPU fails
 regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives

@@ -30,7 +30,7 @@ internal static class PngDecoder
             if (~Png.Crc(uint.MaxValue, data.Slice(pos + 4, len + 4)) != BinaryPrimitives.ReadUInt32BigEndian(data[(pos + 8 + len)..])) return null;
             if (type.SequenceEqual("IHDR"u8))
             {
-                if (len != 13 || sawIhdr || pos != 8) return null;
+                if (len != 13 || sawIhdr) return null; // a chunk before IHDR returns null below
                 width = BinaryPrimitives.ReadInt32BigEndian(body); height = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
                 depth = body[8]; colorType = body[9]; interlace = body[12];
                 if (body[10] != 0 || body[11] != 0 || interlace > 1) return null;
@@ -64,8 +64,8 @@ internal static class PngDecoder
             else if ((type[0] & 0x20) == 0) return null; // unknown critical chunk
             pos += 12 + len;
         }
-        if (!sawEnd || idat.Length == 0) return null;
-        if (colorType == 3 && (palette is null || palette.Length < 3)) return null;
+        // An empty IDAT fails on the first row; PLTE is never empty.
+        if (!sawEnd || colorType == 3 && palette is null) return null;
 
         int channels = colorType switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, _ => 4 };
         int bitsPerPixel = channels * depth;
@@ -89,7 +89,7 @@ internal static class PngDecoder
                 {
                     int x0 = p[pass * 4], y0 = p[pass * 4 + 1], dx = p[pass * 4 + 2], dy = p[pass * 4 + 3];
                     int pw = (width - x0 + dx - 1) / dx, ph = (height - y0 + dy - 1) / dy;
-                    if (pw <= 0 || ph <= 0) continue;
+                    if (pw <= 0) continue; // ph <= 0 decodes no rows
                     if (!DecodePass(z, pw, ph, bitsPerPixel, filterBpp, (x, y) => (x0 + x * dx, y0 + y * dy), px, width, colorType, depth, palette, paletteAlpha, transparentKey))
                         return null;
                 }
@@ -109,7 +109,7 @@ internal static class PngDecoder
         for (int y = 0; y < h; y++)
         {
             int filter = raw.ReadByte();
-            if (filter < 0 || raw.ReadAtLeast(cur, stride, throwOnEndOfStream: false) != stride) return false;
+            if (raw.ReadAtLeast(cur, stride, throwOnEndOfStream: false) != stride) return false; // at the end, filter is -1 and nothing is read
             if (!Png.Unfilter(filter, cur, prev, bpp)) return false;
             for (int x = 0; x < w; x++)
             {

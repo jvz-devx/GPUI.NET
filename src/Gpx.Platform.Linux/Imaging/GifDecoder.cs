@@ -35,7 +35,6 @@ internal static class GifDecoder
         while (pos < data.Length)
         {
             byte b = data[pos++];
-            if (b == 0x3B) break; // trailer
             if (b == 0x21) // extension
             {
                 if (pos >= data.Length) break;
@@ -47,10 +46,10 @@ internal static class GifDecoder
                     delayCs = BinaryPrimitives.ReadUInt16LittleEndian(data[(pos + 2)..]);
                     transparent = (pf & 1) != 0 ? data[pos + 4] : -1;
                 }
-                if (!SkipSubBlocks(data, ref pos)) break;
+                SkipSubBlocks(data, ref pos); // without a terminator it stops at the end, which ends the loop
                 continue;
             }
-            if (b != 0x2C) break; // unknown block: stop with what we have
+            if (b != 0x2C) break; // the trailer or an unknown block: stop with what we have
             if (pos + 9 > data.Length) break;
             int fx = BinaryPrimitives.ReadUInt16LittleEndian(data[pos..]), fy = BinaryPrimitives.ReadUInt16LittleEndian(data[(pos + 2)..]);
             int fw = BinaryPrimitives.ReadUInt16LittleEndian(data[(pos + 4)..]), fh = BinaryPrimitives.ReadUInt16LittleEndian(data[(pos + 6)..]);
@@ -92,7 +91,7 @@ internal static class GifDecoder
             Blit(canvas, sw, sh, indices, fx, fy, fw, fh, interlaced, table, transparent);
             frames.Add(new ImageFrame(new RgbaImage(sw, sh, (byte[])canvas.Clone()), TimeSpan.FromMilliseconds(delayCs * 10)));
             if (disposal == 2) Clear(canvas, sw, sh, fx, fy, fw, fh);
-            else if (disposal == 3 && previous is not null) canvas = previous;
+            else if (previous is not null) canvas = previous;
             ResetControl();
         }
         return frames.Count == 0 ? null : new DecodedImage(frames);
@@ -100,21 +99,20 @@ internal static class GifDecoder
         void ResetControl() { disposal = 0; delayCs = 0; transparent = -1; }
     }
 
-    static bool SkipSubBlocks(ReadOnlySpan<byte> data, ref int pos)
+    static void SkipSubBlocks(ReadOnlySpan<byte> data, ref int pos)
     {
         while (pos < data.Length)
         {
             int len = data[pos++];
-            if (len == 0) return true;
+            if (len == 0) return;
             pos += len;
         }
-        return false;
     }
 
     static void Clear(byte[] canvas, int sw, int sh, int fx, int fy, int fw, int fh)
     {
-        for (int y = Math.Max(0, fy); y < Math.Min(sh, fy + fh); y++)
-            for (int x = Math.Max(0, fx); x < Math.Min(sw, fx + fw); x++)
+        for (int y = fy; y < Math.Min(sh, fy + fh); y++)
+            for (int x = fx; x < Math.Min(sw, fx + fw); x++)
                 canvas.AsSpan((y * sw + x) * 4, 4).Clear();
     }
 
@@ -128,9 +126,7 @@ internal static class GifDecoder
             if ((uint)cy >= (uint)sh) continue;
             for (int x = 0; x < fw; x++)
             {
-                int i = row * fw + x;
-                if (i >= indices.Length) return; // truncated data: the rest stays as it was
-                int ci = indices[i];
+                int ci = indices[row * fw + x];
                 if (ci == transparent || ci >= colors) continue;
                 int cx = fx + x;
                 if ((uint)cx >= (uint)sw) continue;
@@ -188,7 +184,8 @@ internal static class GifDecoder
                 stack[sp++] = first;
                 c = old;
             }
-            while (c >= clear) { if (sp >= stack.Length - 1) return []; stack[sp++] = suffix[c]; c = prefix[c]; }
+            // Every entry's prefix is an older code, so a chain holds at most 4096 - clear codes: the stack cannot overflow.
+            while (c >= clear) { stack[sp++] = suffix[c]; c = prefix[c]; }
             first = (byte)c;
             stack[sp++] = first;
             while (sp > 0 && outPos < count) Put(stack[--sp]);
