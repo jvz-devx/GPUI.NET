@@ -114,3 +114,15 @@ GPX2003/notify of the observed entity, emit to itself and set or update of the o
 GPX2003/notifying the observer, conditional re-triggers, other entities, other events and terminating global calls are not reported
 GPX2003/adversarial renames: the report survives renamed parameters, entities and globals
 GPX2003/no fix is offered
+GPX5002/discarded results and locals, fields and properties that are never disposed are reported
+GPX5002/disposed, using, returned, passed on and Context<T> sources are not reported
+GPX5002/adversarial renames: the report survives renamed sources, apps and types
+GPX5002/the fix removes a cast to App so the Context<T> overload binds
+GPX5002/the fix passes the entity's Context<T> parameter instead of an App
+GPX5002/no fix without a Context<T> for the containing type
+GPX5003/evidence: after Close, Focus, ReplaceRoot and handle Update and Read throw
+GPX5003/Focus, ReplaceRoot, handle Update and Read after Close are reported, in methods, lambdas and local functions
+GPX5003/a use on every path after the Close is an error, on some paths a warning
+GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and calls before Close are not reported
+GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
+GPX5003/no fix is offered

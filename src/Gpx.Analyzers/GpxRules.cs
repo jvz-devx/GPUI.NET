@@ -26,6 +26,16 @@ internal static class GpxRules
         "This {1} callback {0} on every run, so each delivery queues the next one and the effect loop never empties: the UI thread hangs the first time the callback runs. Fix: re-trigger only when something changed (if (changed) ...), or notify, emit or update something other than the source.",
         "Gpx delivers notifications, events and global changes in a loop that runs until no effect is queued. A callback that unconditionally re-triggers its own source keeps that loop running forever.");
 
+    public static readonly DiagnosticDescriptor WindowUsedAfterClose = Rule("GPX5003", "Gpx.Lifetime", DiagnosticSeverity.Error,
+        "Window used after Close",
+        "'{0}' runs on window '{1}' after it was closed ({2}), and throws because the window is closed. Fix: do the work before calling Close(), or check the handle's IsOpen first.",
+        "Window.Close releases the window's views. Focus, ReplaceRoot and window handle Update and Read throw on a closed window. Error when every path from Close reaches the call, Warning when some path does.");
+
+    public static readonly DiagnosticDescriptor UndisposedSurfaceSource = Rule("GPX5002", "Gpx.Lifetime", DiagnosticSeverity.Warning,
+        "SurfaceSource.Create(App) is never disposed",
+        "The SurfaceSource from SurfaceSource.Create(App) {0}, so its renderer resources stay allocated until the app quits. Fix: inside an entity, create it with SurfaceSource.Create(cx) on the entity's Context<T>, which disposes it when the entity is released; otherwise call Dispose() when you are done with it.",
+        "SurfaceSource.Create(App) leaves disposal to the caller. SurfaceSource.Create(Context<T>) disposes the source when the entity is released.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

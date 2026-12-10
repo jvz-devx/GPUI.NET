@@ -18,6 +18,8 @@ the analyzer DLLs ship.
 | [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
 | [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
 | [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
+| [GPX5002](#gpx5002) | Warning | `SurfaceSource.Create(App)` is never disposed |
+| [GPX5003](#gpx5003) | Error or Warning | Window used after `Close` |
 
 ## Suppressing a diagnostic
 
@@ -185,6 +187,88 @@ nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it
 
 Blind spots: two observers that notify each other (A notifies B, B notifies A); a re-trigger through a helper method, a local
 copy of the context or entity, or a nested callback; a condition that is always true.
+
+<a id="gpx5002"></a>
+## GPX5002: `SurfaceSource.Create(App)` is never disposed
+
+**Severity:** Warning. **Category:** `Gpx.Lifetime`. **Code fix:** yes, when a `Context<T>` for the containing type is in reach.
+
+`SurfaceSource.Create` has two overloads. `Create(cx)` with an entity's `Context<T>` disposes the source when the entity is
+released. `Create(app)` with a plain `App` leaves disposal to you: until you call `Dispose()`, the source keeps its renderer
+resources.
+
+The rule reports `Create(App)` when its result:
+
+- is discarded (`SurfaceSource.Create(app);` or `_ = SurfaceSource.Create(app);`), or
+- is stored in a local, field or auto-property that is never disposed and never handed on. Each use of it only assigns it or
+  calls a member other than `Dispose` on it.
+
+Passing the source to a method, returning it, storing it elsewhere, `using` it or calling `?.Dispose()` counts as handing it
+on, and the rule stays silent. Fields and properties are checked across the whole type, including the other parts of a partial
+class. Locals are checked across the member.
+
+```csharp
+sealed class Panel
+{
+    SurfaceSource? _source;
+    public Panel(Context<Panel> cx, App app) => _source = SurfaceSource.Create(app); // GPX5002: never disposed
+}
+```
+
+Fix: inside an entity, pass its context so the source is disposed with the entity. Otherwise dispose it yourself:
+
+```csharp
+public Panel(Context<Panel> cx, App app) => _source = SurfaceSource.Create(cx);
+```
+
+The code fix makes that change. It removes a cast such as `SurfaceSource.Create((App)cx)`, or passes the member's
+`Context<T>` parameter for its own type. It offers nothing when neither exists.
+
+Blind spots: a source disposed through another variable or object, or a field disposed from a nested type.
+
+<a id="gpx5003"></a>
+## GPX5003: window used after `Close`
+
+**Severity:** Error, or Warning when only some paths reach the call. **Category:** `Gpx.Lifetime`. **Code fix:** no.
+
+`Window.Close()` releases the window's views. After it, these calls throw:
+
+- `Window.Focus` throws `ObjectDisposedException`;
+- `Window.ReplaceRoot`, `AnyWindowHandle.Update` and `WindowHandle<V>.Update` throw `InvalidOperationException`;
+- `WindowHandle<V>.Read` throws `EntityReleasedException`.
+
+The analyzer test suite checks each of these headless (`GPX5003/evidence: ...`).
+
+The rule follows the control flow of one method, lambda or local function from a `Close()` call to those calls. It handles
+two cases:
+
+- the same window variable, parameter or field: `w.Close(); w.Focus(h);`;
+- the same handle: `h.Window.Close(); h.Update(...)`.
+
+It reports an Error when every path from the `Close()` reaches such a call, and a Warning when only some paths do. A path ends
+without a report when:
+
+- it returns or throws first;
+- it reassigns the variable;
+- it checks `h.IsOpen` or `w.IsClosed`.
+
+```csharp
+void Finish(Window window, FocusHandle next)
+{
+    window.Close();
+    window.Focus(next); // GPX5003 (Error): Focus throws on a closed window
+}
+```
+
+Fix: do the work before closing the window, or check `IsOpen` before using its handle. There is no code fix, because moving the
+call can change what it does.
+
+Blind spots:
+
+- a close in a helper method, or by the user or the platform;
+- a use through a copy of the variable (`var copy = w;`) or through a different handle to the same window;
+- `w?.Close()`;
+- a use inside a lambda that runs later, such as `app.Defer(a => w.Focus(h))` after the `Close()`.
 
 ## Writing a rule
 

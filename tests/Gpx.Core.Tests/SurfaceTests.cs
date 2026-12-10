@@ -211,7 +211,7 @@ static class SurfaceTests
         t.Test("GPU target: reasons when unavailable, replaced and disposed targets refuse presents, resize recreates", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100), 1);
-            var unpainted = SurfaceSource.Create(cx.App);
+            using var unpainted = SurfaceSource.Create(cx.App);
             Assert.True(unpainted.TryCreateNativeTarget(out var r0) is null);
             Assert.True(r0!.Contains("not been painted"), r0);
             var src = SurfaceSource.Create(cx.App);
