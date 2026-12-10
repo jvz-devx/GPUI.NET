@@ -71,10 +71,6 @@ public sealed class VisualTestContext
     public void SimulateScroll(Point position, Point pixelDelta, Modifiers modifiers = default) { Cx.SimulateScroll(position, pixelDelta, modifiers, Window); Cx.RunUntilParked(); }
     /// <summary>Dispatches an action from the focused element. Returns false when nothing handled it.</summary>
     public bool DispatchAction(IAction action) { var r = Cx.DispatchAction(action, Window); Cx.RunUntilParked(); return r; }
-    /// <summary>Simulates the window becoming active.</summary>
-    public void ActivateWindow() { Cx.SimulateWindowActivation(true, Window); Cx.RunUntilParked(); }
-    /// <summary>Simulates the window losing activation (GPUI: deactivate_window).</summary>
-    public void DeactivateWindow() { Cx.SimulateWindowActivation(false, Window); Cx.RunUntilParked(); }
     /// <summary>Resizes the window content (logical px) and runs until parked.</summary>
     public void Resize(Size size, float? scaleFactor = null) { PlatformWindow.SimulateResize(size, scaleFactor ?? PlatformWindow.ScaleFactor); Cx.RunUntilParked(); }
 

@@ -171,9 +171,7 @@ Gpx.Headless.VisualTestContext
   method public System.Collections.Generic.IReadOnlyList<Gpx.Bounds> AllBoundsOf(Gpx.ElementId id)
   method public T Read<T>(Gpx.Entity<T> entity) where T : class
   method public bool DispatchAction(Gpx.IAction action)
-  method public void ActivateWindow()
   method public void AdvanceClock(System.TimeSpan by)
-  method public void DeactivateWindow()
   method public void Resize(Gpx.Size size, float? scaleFactor = null)
   method public void RunUntilParked()
   method public void SimulateClick(Gpx.Point position, Gpx.Modifiers modifiers = default, Gpx.MouseButton button = (Gpx.MouseButton)0)

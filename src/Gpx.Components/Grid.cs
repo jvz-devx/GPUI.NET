@@ -237,9 +237,6 @@ public static class Tsv
         return sb.ToString();
     }
 
-    /// <summary>Quotes one cell value if needed.</summary>
-    public static string QuoteCell(string value) { var sb = new System.Text.StringBuilder(); AppendCell(sb, value); return sb.ToString(); }
-
     static void AppendCell(System.Text.StringBuilder sb, string v)
     {
         if (v.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 && !v.Contains('"')) { sb.Append(v); return; }

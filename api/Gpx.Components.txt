@@ -668,4 +668,3 @@ Gpx.Components.Tsv
   decl public static class
   method public static System.Collections.Generic.List<string[]> Parse(string text)
   method public static string Format<TKey>(System.Collections.Generic.IEnumerable<TKey> rows, System.ValueTuple<int, int> columns, System.Func<TKey, int, string> cell)
-  method public static string QuoteCell(string value)
