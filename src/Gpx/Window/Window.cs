@@ -1093,16 +1093,21 @@ public sealed partial class Window
         _scene.Insert(new PathPrimitive { ContentMask = DeviceMask, Color = Fade(color) }, buf);
     }
 
+    // One enum compare per paint call; the throw lives in a separate method so this one stays small enough to inline.
     void RequirePaintPhase(string operation)
     {
-        if (_phase != FramePhase.Paint)
-            throw new InvalidOperationException($"Window.{operation} was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
+        if (_phase != FramePhase.Paint) ThrowOutsidePaint(operation);
     }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    void ThrowOutsidePaint(string operation) =>
+        throw new InvalidOperationException($"Window.{operation} was called during {_phase}. Fix: call it from an element's Paint or a Canvas paint callback.");
 
     /// <summary>Paints box shadows for a rounded rectangle (GPUI: paint_shadows).</summary>
     public void PaintShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintShadows");
+        RequirePaintPhase(nameof(PaintShadows));
         for (int i = 0; i < shadows.Count; i++)   // an index loop: foreach over the interface allocates an enumerator
         {
             var s = shadows[i];
@@ -1128,6 +1133,7 @@ public sealed partial class Window
     public void PaintInsetShadows(Bounds bounds, Corners cornerRadii, IReadOnlyList<BoxShadow> shadows)
     {
         _core.CheckThread("Window.PaintInsetShadows");
+        RequirePaintPhase(nameof(PaintInsetShadows));
         for (int i = 0; i < shadows.Count; i++)
         {
             var s = shadows[i];
@@ -1153,6 +1159,7 @@ public sealed partial class Window
     public void PaintUnderline(Point origin, float width, UnderlineStyle style, Rgba color)
     {
         _core.CheckThread("Window.PaintUnderline");
+        RequirePaintPhase(nameof(PaintUnderline));
         float t = style.Thickness;
         float h = style.Wavy ? t * 3 : t;
         _scene.Insert(new Underline
@@ -1169,6 +1176,7 @@ public sealed partial class Window
     public void PaintStrikethrough(Point origin, float width, StrikethroughStyle style, Rgba color)
     {
         _core.CheckThread("Window.PaintStrikethrough");
+        RequirePaintPhase(nameof(PaintStrikethrough));
         _scene.Insert(new Underline
         {
             Bounds = new Bounds(origin, new Size(width, style.Thickness)).Scale(_scale),
@@ -1185,6 +1193,7 @@ public sealed partial class Window
     public void PaintGlyph(Point origin, FontId font, GlyphId glyph, float fontSize, Rgba color)
     {
         _core.CheckThread("Window.PaintGlyph");
+        RequirePaintPhase(nameof(PaintGlyph));
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         byte sx = (byte)Math.Clamp((int)((o.X - fx) * SubpixelVariants), 0, SubpixelVariants - 1);
@@ -1206,6 +1215,7 @@ public sealed partial class Window
     public void PaintEmoji(Point origin, FontId font, GlyphId glyph, float fontSize)
     {
         _core.CheckThread("Window.PaintEmoji");
+        RequirePaintPhase(nameof(PaintEmoji));
         var o = origin * _scale;
         float fx = MathF.Floor(o.X), fy = MathF.Floor(o.Y);
         var p = new RenderGlyphParams(font, glyph, fontSize, 0, 0, _scale, true);
@@ -1237,6 +1247,7 @@ public sealed partial class Window
     internal GlyphRun BeginGlyphRun()
     {
         _core.CheckThread("Window.PaintGlyph");
+        RequirePaintPhase(nameof(PaintGlyph));
         return new(_core.TextSystem, PlatformWindow.SpriteAtlas, DeviceMask, ElementOpacity, _scale);
     }
 
@@ -1290,7 +1301,7 @@ public sealed partial class Window
 
     /// <summary>Paints f's primitives as a layer clipped to bounds (GPUI: paint_layer). Gpx keeps global paint order,
     /// so this only intersects the content mask.</summary>
-    public void PaintLayer(Bounds bounds, Action f) { _core.CheckThread("Window.PaintLayer"); WithContentMask(bounds, f); }
+    public void PaintLayer(Bounds bounds, Action f) { _core.CheckThread("Window.PaintLayer"); RequirePaintPhase(nameof(PaintLayer)); WithContentMask(bounds, f); }
 }
 
 /// <summary>Per-window frame counters (tests/benchmarks). Layout and paint invalidation are distinct: a paint-only frame

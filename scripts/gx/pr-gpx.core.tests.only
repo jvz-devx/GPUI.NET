@@ -747,3 +747,11 @@ differential/div style cache: random refinements, in-place edits and previous st
 differential/text culling: random clips, offsets, scales, sizes and decorations paint what painting every line and glyph paints
 differential/text shaping cache: random shape, wrap, frame and run-list edit sequences equal a cold TextSystem
 differential/incremental layout: frames of random edits, request orders, rem, scale and space changes equal a fresh engine
+guards/paint-phase: Window.PaintShadows throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintInsetShadows throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintUnderline throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintStrikethrough throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintGlyph throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintEmoji throws outside Paint and runs during Paint
+guards/paint-phase: Window.PaintLayer throws outside Paint and runs during Paint
+guards/paint-phase: ShapedLine.Paint throws outside Paint and runs during Paint
