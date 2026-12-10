@@ -34,6 +34,27 @@ static class HazardLifetimeTests
                 Assert.Equal(before, calls, $"observer kind {input.Kind} ran after its entity was released");
                 Assert.False(sub!.IsActive, "subscription still active after its entity was released");
             }, cases: 60));
+
+        // fix "R11-HAZ: Load cached images outside the requesting spawn's scope"
+        tests.Test("regress/lifetime: an image first requested from a cancelled spawn still finishes loading", () =>
+            Prop.ForAll(g => (DelayMs: g.Int(1, 5000), Pixels: g.Int(1, 8)), input =>
+            {
+                using var test = TestAppContext.New();
+                var source = ImageSource.Bytes($"cancelled-{input.Pixels}", HeadlessPng.Encode(new RgbaImage(input.Pixels, 1, new byte[input.Pixels * 4])));
+                var owner = test.New(() => new Counter());
+                test.Update(app => owner.Update(app, (_, cx) => cx.Spawn(async (_, a) =>
+                {
+                    try { await a.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(input.DelayMs)); }
+                    catch (OperationCanceledException) { a.PreloadImage(source); }
+                })));
+                test.RunUntilParked();
+                test.Update(app => owner.Release(app));
+                test.RunUntilParked();
+                Assert.True(test.App.ImageState(source) != ImageLoadState.None, "the cancelled spawn's cleanup requested the image");
+                test.AdvanceClock(TimeSpan.FromSeconds(10));
+                test.RunUntilParked();
+                Assert.Equal(ImageLoadState.Loaded, test.App.ImageState(source), "a shared image load must not die with the requesting spawn");
+            }, cases: 40));
     }
 
     sealed class Marker;

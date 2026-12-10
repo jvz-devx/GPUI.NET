@@ -739,3 +739,4 @@ regress/scroll-move-replay: a cached row holding a hidden or invisible scroll co
 hazard/leak: registries return to baseline after random subscribe, notify, release and close cycles
 hazard/leak: released entity state and closed windows become collectable
 regress/lifetime: app observers registered from an entity context stop when the entity is released
+regress/lifetime: an image first requested from a cancelled spawn still finishes loading

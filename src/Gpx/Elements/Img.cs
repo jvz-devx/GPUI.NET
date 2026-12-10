@@ -222,8 +222,8 @@ internal sealed class ImageCache
                 }
                 e.Waiters.Clear();
             }));
-            return 0; // Run<T>(Func<Task<T>>): the async overload (deterministic under the headless scheduler)
-        });
+            return 0; // the async overload (deterministic under the headless scheduler)
+        }, CancellationToken.None); // a shared entry: a load started from a cancelled Spawn would otherwise stay Loading
         return e;
     }
 

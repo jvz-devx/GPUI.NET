@@ -342,9 +342,11 @@ public sealed class BackgroundExecutor
     public Task Run(Func<Task> work) => Run<bool>(async () => { await work(); return true; });
     /// <summary>Runs async work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
-    public Task<T> Run<T>(Func<Task<T>> work)
+    public Task<T> Run<T>(Func<Task<T>> work) => Run(work, SpawnScope.CurrentToken(_dispatcher));
+
+    /// <summary>Runs app-owned work (shared caches) that must not stop with the calling Spawn: pass CancellationToken.None.</summary>
+    internal Task<T> Run<T>(Func<Task<T>> work, CancellationToken token)
     {
-        var token = SpawnScope.CurrentToken(_dispatcher);
         if (token.IsCancellationRequested) return new TaskCompletionSource<T>().Task;
         if (_det is not null) return RunPumpable(() => new ValueTask<T>(work()), cancelOnOperationCanceled: true).WaitAsync(token);
         Interlocked.Increment(ref _pending);
