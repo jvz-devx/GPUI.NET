@@ -11,7 +11,7 @@ static class RegressInspectorTests
     {
         // 0b2f999; 011def5 (held repeats); lost releases: the R9-REVIEW finding 1 fix (a fresh press forgets a stale consumed key)
         t.Test("the inspector consumes whole key and click pairs, never leaks its hotkey and leaves Escape to the app when idle", () =>
-            Prop.ForAll(g => g.List(1, 12, g => (Kind: g.Pick(0, 0, 1, 2, 3, 4, 4, 5), Held: g.Int(0, 2), X: g.Float(0, 200), Y: g.Float(0, 120), Drop: g.Chance(0.35))), steps =>
+            Prop.ForAll(g => g.List(1, 12, g => (Kind: g.Pick(0, 0, 1, 2, 3, 4, 4, 5), Held: g.Int(0, 2), X: g.Float(0, 200), Y: g.Float(0, 120), Drop: g.Chance(0.35), Late: g.Chance(0.5), Right: g.Chance(0.3))), steps =>
             {
                 var f = new Fixture();
                 var ins = Inspector.Install(f.Window);
@@ -20,6 +20,8 @@ static class RegressInspectorTests
                 var pw = f.Cx.PlatformWindow();
                 int Count(RecordedKind kind, string key) => rec.Events.Count(e => e.Kind == kind && e.Keystroke == key);
                 void Send(PlatformInput e) { pw.SimulateInput(e); f.Cx.RunUntilParked(); }
+                MouseUpEvent? late = null;   // a release that arrives after the next click's press
+                bool lateIsApps = false;     // whether its press reached the app (then the release does too)
 
                 foreach (var s in steps)
                 {
@@ -30,10 +32,17 @@ static class RegressInspectorTests
                         bool appsClick = !ins.PickMode;
                         int downsBefore = rec.Events.Count(e => e.Kind == RecordedKind.MouseDown), upsBefore = rec.Events.Count(e => e.Kind == RecordedKind.MouseUp);
                         Send(new MouseMoveEvent(p, null, default));
-                        Send(new MouseDownEvent(MouseButton.Left, p, default));
-                        if (!s.Drop) Send(new MouseUpEvent(MouseButton.Left, p, default));   // Drop: the release never arrives
+                        var button = s.Right ? MouseButton.Right : MouseButton.Left;
+                        Send(new MouseDownEvent(button, p, default));
+                        // An earlier release arrives now, while this other button is down. A fresh press of its own button means it was lost.
+                        bool other = late is { } pending && pending.Button != button;
+                        if (other) { if (lateIsApps) upsBefore++; Send(late!); }
+                        late = null;
+                        if (!s.Drop) Send(new MouseUpEvent(button, p, default));
+                        else if (s.Late) (late, lateIsApps) = (new MouseUpEvent(button, p, default), appsClick);   // Drop: lost, or comes late
+                        int appUps = rec.Events.Count(e => e.Kind == RecordedKind.MouseUp) - upsBefore;
                         Assert.Equal(appsClick ? (1, s.Drop ? 0 : 1) : (0, 0), (rec.Events.Count(e => e.Kind == RecordedKind.MouseDown) - downsBefore,
-                            rec.Events.Count(e => e.Kind == RecordedKind.MouseUp) - upsBefore), "a click outside pick mode reaches the app whole");
+                            appUps), "a click outside pick mode reaches the app whole");
                         continue;
                     }
                     var key = Keystroke.Parse(s.Kind switch { 0 => "cmd-alt-i", 1 => "escape", 2 => "a", _ => "i" });   // "i": the hotkey's key, unmodified
@@ -58,7 +67,7 @@ static class RegressInspectorTests
 
                 Assert.Equal(0, rec.Events.Count(e => e.Keystroke == "cmd-alt-i"), "the hotkey never reaches the app");
                 var down = new Dictionary<string, int>();
-                int buttons = 0;
+                var buttons = new List<MouseButton?>();
                 foreach (var e in rec.Events)
                 {
                     switch (e.Kind)
@@ -68,8 +77,8 @@ static class RegressInspectorTests
                             Assert.True(down.GetValueOrDefault(e.Keystroke!) > 0, $"key-up {e.Keystroke} without its key-down");
                             down[e.Keystroke!] = 0;
                             break;
-                        case RecordedKind.MouseDown: buttons++; break;
-                        case RecordedKind.MouseUp: Assert.True(buttons > 0, "mouse-up without its mouse-down"); buttons--; break;
+                        case RecordedKind.MouseDown: buttons.Add(e.Button); break;
+                        case RecordedKind.MouseUp: Assert.True(buttons.Remove(e.Button), $"{e.Button} mouse-up without its mouse-down"); break;
                     }
                 }
             }, cases: 150));

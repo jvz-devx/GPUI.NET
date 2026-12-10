@@ -20,7 +20,7 @@ public sealed class Inspector : IWindowInspector
     readonly Func<PlatformInput, Window, App, bool>? _previousInterceptor;
     Point? _hoverPoint;
     string? _swallowKeyUp;      // key of a consumed key-down: its key-up is consumed too
-    bool _swallowMouseUp;       // a consumed mouse-down: its mouse-up is consumed too (pick mode ends on the down)
+    MouseButton? _swallowMouseUp; // button of a consumed mouse-down: its mouse-up is consumed too (pick mode ends on the down)
 
     Inspector(Window window)
     {
@@ -129,16 +129,16 @@ public sealed class Inspector : IWindowInspector
             _swallowKeyUp = null;
             return true;
         }
-        if (e is MouseUpEvent && _swallowMouseUp)
+        if (e is MouseUpEvent mouseUp && mouseUp.Button == _swallowMouseUp)
         {
-            _swallowMouseUp = false;
+            _swallowMouseUp = null;
             return true;
         }
         // A fresh press means the consumed press before it lost its release (focus moved away, or macOS sent no keyUp for a
         // Cmd key equivalent). Forget that press, so this one's repeats and release reach the app.
         if (e is KeyDownEvent { IsHeld: false } fresh && string.Equals(fresh.Keystroke.Key, _swallowKeyUp, StringComparison.OrdinalIgnoreCase))
             _swallowKeyUp = null;
-        if (e is MouseDownEvent) _swallowMouseUp = false;
+        if (e is MouseDownEvent { Button: var pressed } && pressed == _swallowMouseUp) _swallowMouseUp = null;
         if (e is KeyDownEvent k)
         {
             // A repeat of a consumed key stays consumed even when that key changed what Escape means (Escape left pick mode).
@@ -161,7 +161,7 @@ public sealed class Inspector : IWindowInspector
             switch (e)
             {
                 case MouseMoveEvent m: HoverAt(m.Position); return true;
-                case MouseDownEvent d: _swallowMouseUp = true; SelectAt(d.Position); return true;
+                case MouseDownEvent d: _swallowMouseUp = d.Button; SelectAt(d.Position); return true;
                 case MouseUpEvent: return true;
             }
         }
