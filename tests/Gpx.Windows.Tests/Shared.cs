@@ -50,5 +50,14 @@ static class Shared
         if (OperatingSystem.IsWindows()) t.Test(name, body);
         else t.Skip(name, reason);
     }
+
+    /// <summary>Registers body only where a window starts on wgpu: Windows, an interactive desktop, no forced non-wgpu renderer.</summary>
+    public static void WgpuDesktop(this TestRegistry t, string name, Action body)
+    {
+        if (!OperatingSystem.IsWindows()) t.Skip(name, "Windows only (HWND surface, DXGI)");
+        else if (!WindowsEnvironment.WindowStationVisible) t.Skip(name, "no interactive desktop: windows start on software-gdi (W2 preflight)");
+        else if (NonWgpuRendererForced is not null) t.Skip(name, ForcedRendererSkipReason);
+        else t.Test(name, body);
+    }
 }
 #pragma warning restore CA1416

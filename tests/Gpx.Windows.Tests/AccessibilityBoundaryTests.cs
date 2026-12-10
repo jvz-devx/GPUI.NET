@@ -4,6 +4,7 @@ using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Accessibility;
 using Gpx.Platform.Windows.Interop;
 using Gpx.Testing;
+using static Gpx.Windows.Tests.AccessibilityTests;
 
 namespace Gpx.Windows.Tests;
 
@@ -25,20 +26,15 @@ sealed class RemovableForm : IRender<RemovableForm>
                 .Bg(new Rgba(0.95f, 0.95f, 0.95f, 1)));
 }
 
-/// <summary>
-/// Lane W1: the UI Automation COM boundary (UiaCom, UiaTextRange) and the provider lifecycle.
-/// "boundary/*" tests are portable: they build the real provider objects and call every vtable slot through its function pointer,
-/// exactly as UIAutomationCore would, so they also run on macOS/Linux (no UIA, no window: elements without a live tree).
-/// "lifecycle/*" and "regression/*" need Windows (a real HWND, UIAutomationCore). In-process calls only: no Narrator, no screen reader.
-/// </summary>
-#pragma warning disable CA1416 // the boundary tests never call into Windows APIs on other OSes (any P/Invoke that is reached fails inside the guard)
+/// <summary>W1: the UIA COM boundary and provider lifecycle. "boundary/*" calls every vtable slot of real provider objects as
+/// UIAutomationCore would and runs on every OS (no window); the other groups need a real HWND.</summary>
+#pragma warning disable CA1416 // boundary tests reach no Windows API off Windows (a reached P/Invoke fails inside the guard)
 static unsafe class AccessibilityBoundaryTests
 {
     const BindingFlags All = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (UI Automation)", body);
 
-    /// <summary>Every [UnmanagedCallersOnly] method of the bridge (reflection over the two COM classes).</summary>
     static List<MethodInfo> UnmanagedEntryMethods() =>
         [.. typeof(UiaCom).GetMethods(All).Concat(typeof(UiaTextRange).GetMethods(All)).Where(m => m.IsDefined(typeof(UnmanagedCallersOnlyAttribute), false))];
 
@@ -57,14 +53,14 @@ static unsafe class AccessibilityBoundaryTests
         _ => '?',
     }).ToArray());
 
-    /// <summary>True when the last parameter is an out-pointer (SetValue's char* is an input string).</summary>
+    // SetValue's char* is an input string, not an out-pointer
     static bool HasOut(MethodInfo m) => Shape(m).EndsWith('p') && m.Name != "SetValue" && m.Name != "QueryInterface";
 
     static Type OutElement(MethodInfo m) => m.GetParameters()[^1].ParameterType.GetElementType()!;
 
     static readonly HashSet<string> s_shapes = ["", "p", "pp", "ip", "iip", "ddp", "d", "i", "Pp", "ipip", "iVip", "piip", "iiip", "ipi"];
 
-    /// <summary>Calls vtable slot fn with benign arguments (ints 0, input pointers null) and outp as the out-parameter.</summary>
+    /// <summary>Calls fn with benign arguments (ints 0, input pointers null) and outp as the out-parameter.</summary>
     static int Call(void* fn, void* self, MethodInfo m, void* outp)
     {
         switch (Shape(m))
@@ -89,9 +85,7 @@ static unsafe class AccessibilityBoundaryTests
         }
     }
 
-    /// <summary>The interface pointer an entry is called on: a provider interface of a UiaCom object, or a text range object.</summary>
     static void* Self(UiaEntryPoint e, nint* obj, void* range) => e.InterfaceIndex == UiaTextRange.InterfaceIndex ? range : UiaCom.Iface(obj, e.InterfaceIndex);
-    /// <summary>The function pointer in the entry's vtable slot.</summary>
     static void* Fn(UiaEntryPoint e) => (e.InterfaceIndex == UiaTextRange.InterfaceIndex ? UiaTextRange.Vtable : UiaCom.Vtable(e.InterfaceIndex))[e.Slot];
 
     const uint Sentinel = 0xCDCDCDCD;
@@ -261,9 +255,7 @@ static unsafe class AccessibilityBoundaryTests
 
             t.Test("an invalid non-null out-pointer faults on its first write: failure HRESULT, one recorded fault per call, never written again from the handler (AOT 0xC0000409)", () =>
             {
-                // The a Windows test VM Native AOT crash: the catch handler wrote through ret again after the write through ret was what faulted; that
-                // second fault inside the handler left the [UnmanagedCallersOnly] method. Null-page address: a NullReferenceException on
-                // every OS (Windows: < 64 KiB, the a Windows test VM value 10007; elsewhere 0x10, inside the first page).
+                // VM AOT crash: the catch handler wrote through the faulting ret again. Null-page address: NullReferenceException on every OS.
                 var methods = UnmanagedEntryMethods();
                 var bogus = (void*)(OperatingSystem.IsWindows() ? 10007 : 0x10);
                 var orphan = new UiaElement(null!, "orphan", 13);
@@ -331,10 +323,8 @@ static unsafe class AccessibilityBoundaryTests
         {
             W(t, "a Windows test VM crash: an IRawElementProviderSimple slot called on a Fragment pointer reaches GetRuntimeId with a bogus out-pointer; it now fails with E_FAIL instead of killing the process", () =>
             {
-                // RESULTS-WINDOWS.md bug 2: the Grid/Table test called vtable slot 4 (Simple::GetPatternProvider) on the Fragment pointer
-                // Navigate returns; slot 4 of IRawElementProviderFragment is GetRuntimeId, which got ret = (nint*)UIA_GridItemPatternId and
-                // wrote through it outside any try block (NullReferenceException out of an [UnmanagedCallersOnly] method).
-                using var f = new LifecycleHost();
+                // RESULTS-WINDOWS.md bug 2: slot 4 of a Fragment is GetRuntimeId, which wrote through ret = (nint*)UIA_GridItemPatternId.
+                using var f = Lifecycle();
                 long faults = UiaBoundary.Faults;
                 void* frag = f.A11y.Element(f.NodeId("Keep")).Ref(UiaCom.Fragment);
                 void* unused = null;
@@ -350,35 +340,31 @@ static unsafe class AccessibilityBoundaryTests
         {
             W(t, "a secure TextInput: UIA_IsPasswordPropertyId TRUE; Value pattern, ValueValue property and TextPattern give U+2022 bullets, never the text", () =>
             {
-                using var f = new LifecycleHost();
+                using var f = Lifecycle();
                 long faults = UiaBoundary.Faults;
                 var node = f.A11y.Tree.Nodes.First(n => n.Label == "Password");
                 Assert.True(node.IsSecure && node.Value is null && node.ValueLength == 8, $"core exported a secure node without its value ({node.ValueLength})");
-                var el = f.A11y.Element(node.Id);
-                void* simple = el.Ref(UiaCom.Simple);
+                void* simple = f.A11y.Element(node.Id).Ref(UiaCom.Simple);
                 string bullets = new('\u2022', 8);
                 try
                 {
-                    VARIANT v = default;
-                    Com.Hr(((delegate* unmanaged[Stdcall]<void*, int, VARIANT*, int>)V(simple)[Vt.IRawElementProviderSimple.GetPropertyValue])(simple, UiaIds.UIA_IsPasswordPropertyId, &v), "IsPassword");
+                    Com.Hr(AccessibilityTests.Prop(simple, UiaIds.UIA_IsPasswordPropertyId, out var v), "IsPassword");
                     Assert.True(v.vt == VARIANT.VT_BOOL && v.boolVal == -1, $"IsPassword VT_BOOL TRUE (vt {v.vt}, {v.boolVal})");
                     Assert.Equal(bullets, PropString(simple, UiaIds.UIA_ValueValuePropertyId), "ValueValue");
                     Assert.Equal(UiaIds.UIA_EditControlTypeId, PropInt(simple, UiaIds.UIA_ControlTypePropertyId), "still an Edit control");
 
                     void* vp = null;
-                    Com.Hr(((delegate* unmanaged[Stdcall]<void*, int, void**, int>)V(simple)[Vt.IRawElementProviderSimple.GetPatternProvider])(simple, UiaIds.UIA_ValuePatternId, &vp), "GetPatternProvider(Value)");
+                    Com.Hr(PatternProvider(simple, UiaIds.UIA_ValuePatternId, &vp), "GetPatternProvider(Value)");
                     Assert.True(vp != null, "Value pattern");
-                    nint b = 0;
-                    Com.Hr(((delegate* unmanaged[Stdcall]<void*, nint*, int>)V(vp)[Vt.IValueProvider.get_Value])(vp, &b), "get_Value");
+                    nint b = GetNint(vp, Vt.IValueProvider.get_Value, "get_Value");
                     var value = OleAut32.FromBstr(b); OleAut32.SysFreeString(b);
                     Assert.Equal(bullets, value, "ValuePattern.Value");
                     Com.Release(vp);
 
                     void* tp = null;
-                    Com.Hr(((delegate* unmanaged[Stdcall]<void*, int, void**, int>)V(simple)[Vt.IRawElementProviderSimple.GetPatternProvider])(simple, UiaIds.UIA_TextPatternId, &tp), "GetPatternProvider(Text)");
+                    Com.Hr(PatternProvider(simple, UiaIds.UIA_TextPatternId, &tp), "GetPatternProvider(Text)");
                     Assert.True(tp != null, "TextPattern");
-                    void* doc = null;
-                    Com.Hr(((delegate* unmanaged[Stdcall]<void*, void**, int>)V(tp)[Vt.ITextProvider.get_DocumentRange])(tp, &doc), "DocumentRange");
+                    void* doc = GetPtr(tp, Vt.ITextProvider.get_DocumentRange, "DocumentRange");
                     nint tb = 0;
                     Com.Hr(((delegate* unmanaged[Stdcall]<void*, int, nint*, int>)V(doc)[Vt.ITextRangeProvider.GetText])(doc, -1, &tb), "GetText");
                     var text = OleAut32.FromBstr(tb) ?? ""; OleAut32.SysFreeString(tb);
@@ -395,7 +381,7 @@ static unsafe class AccessibilityBoundaryTests
         {
             W(t, "a node removed by a re-render is disconnected; a stale provider held by a client answers UIA_E_ELEMENTNOTAVAILABLE on every interface and is freed by the client's last Release", () =>
             {
-                using var f = new LifecycleHost();
+                using var f = Lifecycle();
                 long faults = UiaBoundary.Faults;
                 string extraId = f.NodeId("Extra");
                 var el = f.A11y.Element(extraId);
@@ -408,8 +394,7 @@ static unsafe class AccessibilityBoundaryTests
                 f.SetExtra(false);
                 Assert.False(el.Alive, "element disconnected after the re-render");
                 Assert.Equal(disconnectedBefore + 1, f.A11y.ElementsDisconnected, "one element disconnected");
-                // Precise, not a global count: on an interactive desktop OS-side UIA clients (WM_GETOBJECT from ctfmon, explorer, …) may
-                // register elements for live nodes at any time (a Windows test VM console session).
+                // Not a global count: on an interactive desktop OS clients (ctfmon, explorer) register live elements at any time.
                 Assert.False(f.A11y.IsRegistered(el), "the removed element is no longer registered");
                 var leaked = f.A11y.RegisteredOutsideTree();
                 Assert.Equal(0, leaked.Count, "no registered element outside the served tree: " + string.Join(", ", leaked));
@@ -417,8 +402,7 @@ static unsafe class AccessibilityBoundaryTests
                 // The client's two references are the only ones left: the element released its own when it disconnected.
                 Assert.Equal(2L, UiaCom.RefCount((nint*)simple), "only the client's references remain");
 
-                VARIANT v = default;
-                Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(((delegate* unmanaged[Stdcall]<void*, int, VARIANT*, int>)V(simple)[Vt.IRawElementProviderSimple.GetPropertyValue])(simple, UiaIds.UIA_NamePropertyId, &v)), "GetPropertyValue");
+                Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(AccessibilityTests.Prop(simple, UiaIds.UIA_NamePropertyId, out var v)), "GetPropertyValue");
                 Assert.Equal(0, (int)v.vt);
                 void* nav = (void*)1;
                 Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(((delegate* unmanaged[Stdcall]<void*, int, void**, int>)V(frag)[Vt.IRawElementProviderFragment.Navigate])(frag, UiaIds.NavigateDirection_Parent, &nav)), "Navigate");
@@ -428,7 +412,7 @@ static unsafe class AccessibilityBoundaryTests
                 Assert.Equal((nint)0, rid);
                 void* pattern = null;
                 Assert.Equal(UiaCom.E_NOINTERFACE, Com.QueryInterface(simple, Iid.IID_IInvokeProvider, &pattern), "pattern interfaces are gone");
-                Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(((delegate* unmanaged[Stdcall]<void*, int>)V(frag)[Vt.IRawElementProviderFragment.SetFocus])(frag)), "SetFocus");
+                Assert.Equal(Hr(UiaIds.UIA_E_ELEMENTNOTAVAILABLE), Hr(AccessibilityTests.Call(frag, Vt.IRawElementProviderFragment.SetFocus)), "SetFocus");
                 Com.Release(frag);
                 Assert.Equal(1L, UiaCom.RefCount((nint*)simple));
                 Com.Release(simple); // last reference: frees the object and its GCHandle (no crash = refcounting holds)
@@ -444,7 +428,7 @@ static unsafe class AccessibilityBoundaryTests
 
             W(t, "a real UIA client (CUIAutomation, MTA thread) holding an element whose node was removed gets UIA_E_ELEMENTNOTAVAILABLE, and the process lives", () =>
             {
-                using var f = new LifecycleHost();
+                using var f = Lifecycle();
                 long faults = UiaBoundary.Faults;
                 nint hwnd = f.Native.Hwnd;
                 string? error = null;
@@ -508,45 +492,9 @@ static unsafe class AccessibilityBoundaryTests
         });
     }
 
-    sealed class LifecycleHost : IDisposable
-    {
-        public readonly WindowHandle<RemovableForm> Handle;
-        public readonly WindowsWindow Native;
-        public readonly WindowsAccessibility A11y;
-        public App App => Shared.Application.App;
-        public LifecycleHost()
-        {
-            Handle = App.OpenWindow(new WindowOptions { Title = "gpx-a11y-lifecycle", Show = false, Focus = false, Bounds = new Bounds(new Point(90, 90), new Size(300, 160)) },
-                (w, cx) => cx.New<RemovableForm>(_ => new RemovableForm()));
-            Native = Shared.Platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
-            Handle.Window.AccessibilityActive = true;
-            Frame();
-            A11y = Native.UiAutomation ?? throw new AssertionException("core did not hand the accessibility tree to the Windows window");
-        }
-        public void Frame() { Shared.Pump(); Native.DrawNow(); Shared.Pump(); }
-        public void SetExtra(bool show) { Handle.Update(App, (v, _, c) => { v.ShowExtra = show; c.Notify(); }); Frame(); }
-        public string NodeId(string label) => (A11y.Tree.Nodes.FirstOrDefault(n => n.Label == label) ?? throw new AssertionException($"no node {label}")).Id;
-        public void Dispose() { Native.Close(); Shared.Pump(); }
-    }
+    static UiaWindow<RemovableForm> Lifecycle() => new("gpx-a11y-lifecycle", new Point(90, 90), new Size(300, 160), _ => new RemovableForm(), active: true);
 
-    static nint* V(void* p) => *(nint**)p;
-    static void* QI(void* p, Guid iid) { void* r = null; Com.Hr(Com.QueryInterface(p, iid, &r), "QueryInterface"); return r; }
-    static string? PropString(void* simple, int prop)
-    {
-        VARIANT r = default;
-        ((delegate* unmanaged[Stdcall]<void*, int, VARIANT*, int>)V(simple)[Vt.IRawElementProviderSimple.GetPropertyValue])(simple, prop, &r);
-        if (r.vt != VARIANT.VT_BSTR) return null;
-        var s = OleAut32.FromBstr(r.ptr);
-        OleAut32.VariantClear(&r);
-        return s;
-    }
-
-    static int? PropInt(void* simple, int prop)
-    {
-        VARIANT r = default;
-        ((delegate* unmanaged[Stdcall]<void*, int, VARIANT*, int>)V(simple)[Vt.IRawElementProviderSimple.GetPropertyValue])(simple, prop, &r);
-        return r.vt == VARIANT.VT_I4 ? r.lVal : null;
-    }
+    static void SetExtra(this UiaWindow<RemovableForm> f, bool show) { f.Handle.Update(f.App, (v, _, c) => { v.ShowExtra = show; c.Notify(); }); f.Frame(); }
 
     static int Probe(nint* obj, int k, int slot, byte* buf)
     {

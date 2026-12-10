@@ -270,11 +270,7 @@ static class PlatformShutdownTests
         sealed class ThrowingTimer(ThrowingClock clock) : ITimer
         {
             public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-            public void Dispose()
-            {
-                clock.DisposeAttempts++;
-                throw new InvalidOperationException("timer disposal injection");
-            }
+            public void Dispose() { clock.DisposeAttempts++; throw new InvalidOperationException("timer disposal injection"); }
             public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
         }
     }
@@ -285,11 +281,8 @@ static class PlatformShutdownTests
         public readonly List<nint> Created = [], Destroyed = [];
         public readonly HashSet<nint> Live = [];
         public int OleInitializes, OleUninitializes, QuitMessages, DispatcherWakes, ThreadQuits;
-        public bool FailPowerRead, FailBroadcastCreate;
-        public bool PendingQuit;
-        public Action? BeforeDestroy;
-        public Action? NextMessage;
-        public Action? BeforeBlockingReceive, NextPendingMessage;
+        public bool FailPowerRead, FailBroadcastCreate, PendingQuit;
+        public Action? BeforeDestroy, NextMessage, BeforeBlockingReceive, NextPendingMessage;
 
         public nint GetModuleHandle() => 10;
         public bool TrySetDpiAwareness() => true;
@@ -305,8 +298,7 @@ static class PlatformShutdownTests
         {
             if (broadcast && FailBroadcastCreate) throw new InvalidOperationException("broadcast creation failed");
             nint window = broadcast ? 12 : 11;
-            Created.Add(window);
-            Live.Add(window);
+            Created.Add(window); Live.Add(window);
             return window;
         }
         public void DestroyWindow(nint window)

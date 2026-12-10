@@ -5,11 +5,8 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// System integration members of the Win32 platform/window: displays, screen position,
-/// fullscreen, appearance, keyboard layout. Hidden windows, read-only system queries; nothing here opens a browser or Explorer
-/// (OpenUrl/RevealPath are not run: they would launch other apps on the test machine).
-/// </summary>
+/// <summary>Win32 system integration: displays, screen position, fullscreen, appearance, keyboard layout. Hidden windows only;
+/// OpenUrl/RevealPath are not run (they would launch other apps).</summary>
 #pragma warning disable CA1416 // every body runs only on Windows
 static unsafe class SystemTests
 {
@@ -17,8 +14,10 @@ static unsafe class SystemTests
 
     static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 system integration)", body);
 
-    static WindowsWindow Open() => (WindowsWindow)P.OpenWindow(new WindowOptions
+    static WindowsWindow Open(WindowOptions? o = null) => (WindowsWindow)P.OpenWindow(o ?? new WindowOptions
         { Title = "gpx-system-test", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(300, 200)) });
+
+    static void Closing(WindowsWindow w, Action<WindowsWindow> body) { try { body(w); } finally { w.Close(); Shared.Pump(); } }
 
     static void Near(Bounds expected, Bounds actual, string what)
     {
@@ -56,16 +55,13 @@ static unsafe class SystemTests
                 Assert.True(d.Bounds.Size.Width > 0 && d.Bounds.Size.Height > 0, "non-empty bounds");
                 Assert.True(d.VisibleBounds.Size.Width <= d.Bounds.Size.Width + 0.5f && d.VisibleBounds.Size.Height <= d.Bounds.Size.Height + 0.5f, "work area inside monitor");
             }
-            var w = Open();
-            try { Assert.True(ds.Any(d => d.Id == w.DisplayId), $"window display {w.DisplayId} listed"); }
-            finally { w.Close(); Shared.Pump(); }
+            Closing(Open(), w => Assert.True(ds.Any(d => d.Id == w.DisplayId), $"window display {w.DisplayId} listed"));
             Assert.Equal(ds.Count, Shared.Application.App.Displays.Count);
         });
 
         W(t, "system/window: SetScreenPosition puts the client origin there; ScreenBounds reports it; min/max/edited states", () =>
         {
-            var w = Open();
-            try
+            Closing(Open(), w =>
             {
                 int moves = 0;
                 w.OnMoved = () => moves++;
@@ -82,14 +78,12 @@ static unsafe class SystemTests
                 Assert.False(w.IsEdited, "not edited");
                 w.SetEdited(true);
                 Assert.True(w.IsEdited, "edited flag round-trips");
-            }
-            finally { w.Close(); Shared.Pump(); }
+            });
         });
 
         W(t, "system/fullscreen: covers the monitor, borderless; toggling back restores size and style; stays hidden", () =>
         {
-            var w = Open();
-            try
+            Closing(Open(), w =>
             {
                 var before = w.ContentSize;
                 nint style = User32.GetWindowLongPtrW(w.Hwnd, User32.GWL_STYLE);
@@ -106,25 +100,21 @@ static unsafe class SystemTests
                 Assert.False(w.IsFullscreen, "left fullscreen");
                 Assert.True(MathF.Abs(w.ContentSize.Width - before.Width) <= 1 && MathF.Abs(w.ContentSize.Height - before.Height) <= 1, $"size restored: {w.ContentSize} vs {before}");
                 Assert.Equal((long)style, (long)User32.GetWindowLongPtrW(w.Hwnd, User32.GWL_STYLE));
-            }
-            finally { w.Close(); Shared.Pump(); }
+            });
         });
 
         W(t, "system/window options (PARITY 2.1.6): Minimizable, DisplayId centering, Fullscreen and Maximized start with restore bounds, AppId as AppUserModelID", () =>
         {
-            var noMin = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-nomin", Show = false, Focus = false, Minimizable = false,
-                Bounds = new Bounds(new Point(60, 60), new Size(300, 200)) });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-nomin", Show = false, Focus = false, Minimizable = false,
+                Bounds = new Bounds(new Point(60, 60), new Size(300, 200)) }), noMin =>
             {
                 long style = User32.GetWindowLongPtrW(noMin.Hwnd, User32.GWL_STYLE);
                 Assert.True((style & User32.WS_MINIMIZEBOX) == 0, "Minimizable=false drops WS_MINIMIZEBOX");
                 Assert.True((style & User32.WS_MAXIMIZEBOX) != 0, "maximize box kept");
-            }
-            finally { noMin.Close(); Shared.Pump(); }
+            });
 
             var primary = P.Displays.First(d => d.IsPrimary);
-            var centered = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-centered", Show = false, Focus = false, DisplayId = primary.Id });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-centered", Show = false, Focus = false, DisplayId = primary.Id }), centered =>
             {
                 Assert.Equal(primary.Id, centered.DisplayId);
                 var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
@@ -133,17 +123,15 @@ static unsafe class SystemTests
                 int dl = wr.left - info.rcWork.left, dr = info.rcWork.right - wr.right, dt = wr.top - info.rcWork.top, db = info.rcWork.bottom - wr.bottom;
                 var work = info.rcWork;
                 Console.WriteLine($"   work area {work.right - work.left}x{work.bottom - work.top}; default content {centered.ContentSize}; centered frame margins l={dl} r={dr} t={dt} b={db}");
-                // Work-area aware: the default size (1024x700) shrinks so the whole frame fits a small work area (a Windows test VM: 640x432).
+                // The default size (1024x700) shrinks so the whole frame fits a small work area (VM: 640x432).
                 Assert.True(dl >= 0 && dr >= 0 && dt >= 0 && db >= 0, "the default frame fits inside the work area");
                 Assert.True(Math.Abs(dl - dr) <= 1 && Math.Abs(dt - db) <= 1, "frame centered in the work area");
                 bool roomy = work.right - work.left >= 1100 * centered.ScaleFactor && work.bottom - work.top >= 800 * centered.ScaleFactor;
                 if (roomy) Assert.True(MathF.Abs(centered.ContentSize.Width - 1024) <= 1 && MathF.Abs(centered.ContentSize.Height - 700) <= 1, $"full default size on a large work area, got {centered.ContentSize}");
-            }
-            finally { centered.Close(); Shared.Pump(); }
+            });
 
             var restore = new Bounds(new Point(80, 90), new Size(320, 220));
-            var full = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-full", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Fullscreen });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-full", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Fullscreen }), full =>
             {
                 Assert.True(full.IsFullscreen, "opened fullscreen");
                 var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
@@ -155,19 +143,15 @@ static unsafe class SystemTests
                 full.ToggleFullscreen();
                 Assert.True(MathF.Abs(full.ContentSize.Width - 320) <= 1 && MathF.Abs(full.ContentSize.Height - 220) <= 1, $"restored to the Bounds size, got {full.ContentSize}");
                 Near(full.ScreenBounds, fullRestore, "RestoreBounds while fullscreen = bounds after leaving it");
-            }
-            finally { full.Close(); Shared.Pump(); }
+            });
 
-            var grouped = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-appid", Show = false, Focus = false, AppId = "Gpx.Tests.WindowAppId", Bounds = restore });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-appid", Show = false, Focus = false, AppId = "Gpx.Tests.WindowAppId", Bounds = restore }), grouped =>
             {
                 Assert.Equal(0, grouped.AppIdResult);
                 Assert.Equal("Gpx.Tests.WindowAppId", PropSys.GetAppUserModelId(grouped.Hwnd));
-            }
-            finally { grouped.Close(); Shared.Pump(); }
+            });
 
-            var max = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-max", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Maximized });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-max", Show = false, Focus = false, Bounds = restore, StartState = WindowStartState.Maximized }), max =>
             {
                 Assert.False(max.IsMaximized, "hidden: maximized when first shown");
                 max.Activate();
@@ -181,8 +165,7 @@ static unsafe class SystemTests
                 Near(max.ScreenBounds, max.RestoreBounds, "RestoreBounds of a normal window = ScreenBounds");
                 max.PlaySystemBell(); // MessageBeep(MB_OK): only checks that it returns
                 Assert.True(MathF.Abs(max.ContentSize.Width - 320) <= 1 && MathF.Abs(max.ContentSize.Height - 220) <= 1, $"restores to the Bounds size, got {max.ContentSize}");
-            }
-            finally { max.Close(); Shared.Pump(); }
+            });
         });
 
         W(t, "system/window larger than the work area: explicit Bounds are not clamped to the work area (as upstream gpui_windows); the client keeps the asked size up to the system maximum tracking size and the frame overhangs", () =>
@@ -191,14 +174,11 @@ static unsafe class SystemTests
             var work = primary.VisibleBounds;
             // Client fits the work area, the frame (title bar + borders) does not: what upstream creates as asked.
             var asked = new Size(MathF.Floor(work.Size.Width - 40), MathF.Floor(work.Size.Height - 10));
-            var w = (WindowsWindow)P.OpenWindow(new WindowOptions { Title = "gpx-oversize", Show = false, Focus = false,
-                Bounds = new Bounds(work.Origin, asked) });
-            try
+            Closing(Open(new WindowOptions { Title = "gpx-oversize", Show = false, Focus = false,
+                Bounds = new Bounds(work.Origin, asked) }), w =>
             {
-                // Lane B1: like upstream, the product leaves WM_GETMINMAXINFO's ptMaxTrackSize at the system default
-                // (SM_CXMAXTRACK/SM_CYMAXTRACK: the virtual screen plus a few px), so Windows caps the frame there. On a display without a
-                // taskbar (the session-0 1024x768 virtual display: work area = monitor) the asked frame is taller than that cap and the
-                // client comes out a few px shorter; with a taskbar (console, 640x480) the cap is not reached and the client is as asked.
+                // B1: ptMaxTrackSize stays at the system default (virtual screen + a few px), so without a taskbar (session-0 1024x768)
+                // Windows caps the frame and the client comes out a few px short; with a taskbar the client is as asked.
                 RECT wr; User32.GetWindowRect(w.Hwnd, &wr);
                 int frameW = wr.right - wr.left, frameH = wr.bottom - wr.top;
                 var client = w.DevicePixelSize;
@@ -212,8 +192,7 @@ static unsafe class SystemTests
                 Assert.True(frameW <= maxTrackW && frameH <= maxTrackH, $"frame {frameW}x{frameH} within the system max track size {maxTrackW}x{maxTrackH}");
                 Assert.True(MathF.Abs(w.ContentSize.Width - expected.Width) <= 1 && MathF.Abs(w.ContentSize.Height - expected.Height) <= 1, $"content size as asked (capped only by the max track size): expected {expected}, got {w.ContentSize}");
                 Assert.True(frameH / scale > work.Size.Height, "the frame is taller than the work area (not clamped to it)");
-            }
-            finally { w.Close(); Shared.Pump(); }
+            });
         });
 
         W(t, "system/fullscreen with a menu bar: the menu bar is detached while fullscreen (client = monitor) and comes back on exit; SetMenus([]) removes it", () =>
@@ -341,15 +320,13 @@ static unsafe class SystemTests
             Assert.Equal(raw == 0 ? WindowAppearance.Dark : WindowAppearance.Light, P.Appearance);
             int fired = 0;
             P.OnAppearanceChange(() => fired++);
-            var w = Open();
-            try
+            Closing(Open(), w =>
             {
                 Assert.Equal(P.Appearance, w.Appearance);
                 fixed (char* s = "ImmersiveColorSet") User32.SendMessageW(w.Hwnd, WM.SETTINGCHANGE, 0, (nint)s);
                 Shared.Pump();
                 Assert.Equal(0, fired);
-            }
-            finally { w.Close(); Shared.Pump(); }
+            });
         });
 
         W(t, "system/file dialogs: FileOpenDialog/FileSaveDialog objects accept Gpx's options (created on an STA thread, not shown)", () =>
@@ -370,20 +347,17 @@ static unsafe class SystemTests
             Assert.Equal(kl, Shared.Application.App.KeyboardLayout);
             int fired = 0;
             P.OnKeyboardLayoutChange(() => fired++);
-            var w = Open();
-            try
+            Closing(Open(), w =>
             {
                 User32.SendMessageW(w.Hwnd, WM.INPUTLANGCHANGE, 0, 0);
                 Shared.Pump();
                 Assert.Equal(1, fired);
-            }
-            finally { w.Close(); Shared.Pump(); }
+            });
         });
     }
 }
 
-/// <summary>Lane B1: the system's default maximum tracking size (what Windows caps a window's frame at when WM_GETMINMAXINFO leaves
-/// ptMaxTrackSize alone, as the product and upstream do), in device px for a DPI.</summary>
+/// <summary>The system's default maximum tracking size (Windows' frame cap when WM_GETMINMAXINFO leaves it alone), device px.</summary>
 static partial class MaxTrack
 {
     const int SM_CXMAXTRACK = 59, SM_CYMAXTRACK = 60;

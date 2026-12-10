@@ -5,11 +5,8 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Image decoding (WIC), SVG rasterization (Direct2D) and the cursor table (PARITY 2.13 / 2.5). The fixtures are tiny hand-made
-/// files whose pixels were checked with macOS ImageIO when they were made; the portable tests check the OS-independent parts
-/// (SVG preprocessing, unpremultiply, cursor ids), the Windows tests run the real codecs and Direct2D.
-/// </summary>
+/// <summary>WIC image decoding, Direct2D SVG rasterization and the cursor table (PARITY 2.13 / 2.5). Fixture pixels were checked
+/// with macOS ImageIO; the portable tests cover the OS-independent parts.</summary>
 #pragma warning disable CA1416 // the Windows-only bodies run only on Windows; the portable ones call pure managed helpers
 static class ImagingTests
 {
@@ -37,11 +34,8 @@ static class ImagingTests
     {
         t.Test("svg/preprocess: root stretched to the viewport, viewBox from width/height, non-SVG and DTDs handled", () =>
         {
-            string P(string s, float w = 40, float h = 20)
-            {
-                var b = D2DSvgRasterizer.Parse(System.Text.Encoding.UTF8.GetBytes(s), w, h);
-                return b is null ? "null" : System.Text.Encoding.UTF8.GetString(b);
-            }
+            string P(string s, float w = 40, float h = 20) =>
+                D2DSvgRasterizer.Parse(System.Text.Encoding.UTF8.GetBytes(s), w, h) is { } b ? System.Text.Encoding.UTF8.GetString(b) : "null";
             var a = P(System.Text.Encoding.UTF8.GetString(HalvesSvg));
             Assert.True(a.Contains("viewBox=\"0 0 10 10\"") && a.Contains("width=\"40\"") && a.Contains("height=\"20\"") && a.Contains("preserveAspectRatio=\"none\""), a);
             var kept = P("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='1em'><path d='M0 0h24v24z'/></svg>", 16, 16);

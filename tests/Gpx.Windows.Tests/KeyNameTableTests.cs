@@ -49,37 +49,18 @@ static class KeyNameTableTests
     /// <summary>The translation as it was written before the tables: one string per call.</summary>
     static string? Reference(int vk, char unshiftedChar)
     {
-        switch (vk)
+        string? named = vk switch
         {
-            case 0x08: return "backspace";
-            case 0x09: return "tab";
-            case 0x0D: return "enter";
-            case 0x1B: return "escape";
-            case 0x20: return "space";
-            case 0x21: return "pageup";
-            case 0x22: return "pagedown";
-            case 0x23: return "end";
-            case 0x24: return "home";
-            case 0x25: return "left";
-            case 0x26: return "up";
-            case 0x27: return "right";
-            case 0x28: return "down";
-            case 0x2D: return "insert";
-            case 0x2E: return "delete";
-            case 0x5D: return "menu";
-        }
+            0x08 => "backspace", 0x09 => "tab", 0x0D => "enter", 0x1B => "escape", 0x20 => "space", 0x21 => "pageup", 0x22 => "pagedown",
+            0x23 => "end", 0x24 => "home", 0x25 => "left", 0x26 => "up", 0x27 => "right", 0x28 => "down", 0x2D => "insert",
+            0x2E => "delete", 0x5D => "menu", _ => null,
+        };
+        if (named is not null) return named;
         if (vk is >= 0x30 and <= 0x39) return ((char)vk).ToString();
         if (vk is >= 0x41 and <= 0x5A) return ((char)(vk + 32)).ToString();
         if (vk is >= 0x70 and <= 0x87) return "f" + (vk - 0x70 + 1);
         if (vk is >= 0x60 and <= 0x69) return ((char)('0' + vk - 0x60)).ToString();
-        switch (vk)
-        {
-            case 0x6A: return "*";
-            case 0x6B: return "+";
-            case 0x6D: return "-";
-            case 0x6E: return ".";
-            case 0x6F: return "/";
-        }
+        if ((vk switch { 0x6A => "*", 0x6B => "+", 0x6D => "-", 0x6E => ".", 0x6F => "/", _ => null }) is { } numpad) return numpad;
         if (unshiftedChar >= ' ' && !char.IsControl(unshiftedChar)) return char.ToLowerInvariant(unshiftedChar).ToString();
         return null;
     }

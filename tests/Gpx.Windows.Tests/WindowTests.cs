@@ -1,4 +1,5 @@
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
 using Gpx.Testing;
 
@@ -96,8 +97,8 @@ static unsafe class WindowTests
         W(t, "mouse/wheel forward → +y lines at the cursor position", () =>
         {
             using var h = new Harness();
-            var pt = new Gpx.Platform.Windows.Interop.POINT { x = (int)(30 * h.Window.ScaleFactor), y = (int)(20 * h.Window.ScaleFactor) };
-            unsafe { Gpx.Platform.Windows.Interop.User32.ClientToScreen(h.Window.Hwnd, &pt); }
+            var pt = new POINT { x = (int)(30 * h.Window.ScaleFactor), y = (int)(20 * h.Window.ScaleFactor) };
+            User32.ClientToScreen(h.Window.Hwnd, &pt);
             h.Window.SendMessage(0x020A, (nuint)(120 << 16), WindowsWindow.MakeLParam(pt.x, pt.y));
             var e = h.Last<ScrollWheelEvent>();
             Assert.False(e.Delta.Precise);
@@ -160,8 +161,8 @@ static unsafe class WindowTests
             using var h = new Harness(new Size(300, 200));
             uint newDpi = h.Window.Dpi == 144 ? 192u : 144u;
             float s = newDpi / 96f;
-            var r = new Gpx.Platform.Windows.Interop.RECT { left = 100, top = 100, right = 100 + (int)(320 * s), bottom = 100 + (int)(260 * s) };
-            unsafe { h.Window.SendMessage(0x02E0, (nuint)(newDpi | (newDpi << 16)), (nint)(&r)); }
+            var r = new RECT { left = 100, top = 100, right = 100 + (int)(320 * s), bottom = 100 + (int)(260 * s) };
+            h.Window.SendMessage(0x02E0, (nuint)(newDpi | (newDpi << 16)), (nint)(&r));
             Assert.Near(s, h.Window.ScaleFactor, 0.001f);
             Assert.True(h.Resizes.Count > 0 && MathF.Abs(h.Resizes[^1].Scale - s) < 0.001f, "OnResize with new scale");
             h.Window.SendMessage(0x0201, 1, WindowsWindow.MakeLParam(150, 75));
@@ -204,8 +205,7 @@ static unsafe class WindowTests
         });
         W(t, "render/software fallback draws a scene and CaptureFrame reads it back (CPU, labelled)", () =>
         {
-            // Lane W2: 100x80 was narrower than Windows' minimum tracking width for an overlapped window (VM: client clamped to 120 px,
-            // "expected <100> but got <120>"); use a legal size and draw at the client size the window really has.
+            // 100x80 is below Windows' minimum tracking width (VM clamped the client to 120 px): legal size, draw at the real client size.
             using var h = new Harness(new Size(200, 120));
             Assert.True(h.Window.Renderer is SoftwareGdiRenderer || !h.Window.RendererInfo.IsSoftware, "fallback is labelled software");
             var dev = h.Window.DevicePixelSize;
@@ -243,11 +243,11 @@ static unsafe class WindowTests
             {
                 P.OnValidateMenuAction = a => a is TestAction;
                 P.SetMenus([new PlatformMenu("Edit", [new PlatformMenuItem("Handled", new TestAction()), new PlatformMenuItem("Unhandled", new OtherAction())])]);
-                nint popup = Gpx.Platform.Windows.Interop.User32.GetSubMenu(Gpx.Platform.Windows.Interop.User32.GetMenu(h.Window.Hwnd), 0);
+                nint popup = User32.GetSubMenu(User32.GetMenu(h.Window.Hwnd), 0);
                 h.Window.SendMessage(0x0117, (nuint)popup, 0); // WM_INITMENUPOPUP
-                uint handled = Gpx.Platform.Windows.Interop.User32.GetMenuItemID(popup, 0), unhandled = Gpx.Platform.Windows.Interop.User32.GetMenuItemID(popup, 1);
-                Assert.Equal(0u, Gpx.Platform.Windows.Interop.User32.GetMenuState(popup, handled, 0) & 1u);
-                Assert.Equal(1u, Gpx.Platform.Windows.Interop.User32.GetMenuState(popup, unhandled, 0) & 1u);
+                uint handled = User32.GetMenuItemID(popup, 0), unhandled = User32.GetMenuItemID(popup, 1);
+                Assert.Equal(0u, User32.GetMenuState(popup, handled, 0) & 1u);
+                Assert.Equal(1u, User32.GetMenuState(popup, unhandled, 0) & 1u);
             }
             finally { P.OnValidateMenuAction = saved; P.SetMenus([]); }
         });
@@ -257,12 +257,12 @@ static unsafe class WindowTests
             using var h = new Harness();
             string[] paths = [@"C:\Windows\win.ini", @"C:\gpx test\ünïcode.txt"];
             var chars = string.Join("\0", paths) + "\0\0";
-            int header = sizeof(Gpx.Platform.Windows.Interop.DROPFILES);
-            nint mem = Gpx.Platform.Windows.Interop.Kernel32.GlobalAlloc(Gpx.Platform.Windows.Interop.Kernel32.GMEM_MOVEABLE, (nuint)(header + chars.Length * 2));
-            var p = (byte*)Gpx.Platform.Windows.Interop.Kernel32.GlobalLock(mem);
-            *(Gpx.Platform.Windows.Interop.DROPFILES*)p = new Gpx.Platform.Windows.Interop.DROPFILES { pFiles = (uint)header, pt = new Gpx.Platform.Windows.Interop.POINT { x = 30, y = 40 }, fWide = 1 };
+            int header = sizeof(DROPFILES);
+            nint mem = Kernel32.GlobalAlloc(Kernel32.GMEM_MOVEABLE, (nuint)(header + chars.Length * 2));
+            var p = (byte*)Kernel32.GlobalLock(mem);
+            *(DROPFILES*)p = new DROPFILES { pFiles = (uint)header, pt = new POINT { x = 30, y = 40 }, fWide = 1 };
             fixed (char* c = chars) Buffer.MemoryCopy(c, p + header, chars.Length * 2, chars.Length * 2);
-            Gpx.Platform.Windows.Interop.Kernel32.GlobalUnlock(mem);
+            Kernel32.GlobalUnlock(mem);
             h.Window.SendMessage(0x0233, (nuint)mem, 0); // WM_DROPFILES; the window frees the HDROP (DragFinish)
             var drops = h.Events.OfType<FileDropEvent>().ToList();
             Console.WriteLine("   drag-drop mode: " + P.DragDropMode + "; events: " + string.Join(", ", drops.Select(d => d.Phase + "@" + d.Position)));
@@ -283,24 +283,24 @@ static unsafe class WindowTests
             var target = h.Window.DropTargetObject;
             Assert.True(target != null, "IDropTarget registered");
             var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "win.ini");
-            Gpx.Platform.Windows.Interop.Unk* item = null, data = null;
-            var iidItem = Gpx.Platform.Windows.Interop.Iid.IID_IShellItem;
-            fixed (char* f = file) Gpx.Platform.Windows.Interop.Com.Hr(Gpx.Platform.Windows.Interop.FD.SHCreateItemFromParsingName(f, null, &iidItem, (void**)&item), "SHCreateItemFromParsingName");
-            var bhid = Gpx.Platform.Windows.Interop.Ole.BHID_DataObject; var iidData = Gpx.Platform.Windows.Interop.Iid.IID_IDataObject;
-            Gpx.Platform.Windows.Interop.Com.Hr(Gpx.Platform.Windows.Interop.Ole.BindToHandler(item, null, &bhid, &iidData, (void**)&data), "BindToHandler(BHID_DataObject)");
+            Unk* item = null, data = null;
+            var iidItem = Iid.IID_IShellItem;
+            fixed (char* f = file) Com.Hr(FD.SHCreateItemFromParsingName(f, null, &iidItem, (void**)&item), "SHCreateItemFromParsingName");
+            var bhid = Ole.BHID_DataObject; var iidData = Iid.IID_IDataObject;
+            Com.Hr(Ole.BindToHandler(item, null, &bhid, &iidData, (void**)&data), "BindToHandler(BHID_DataObject)");
             try
             {
                 var vt = *(nint**)target;
                 var (ox, oy) = h.Window.ClientOriginOnScreen();
-                var pt = new Gpx.Platform.Windows.Interop.POINTL { x = ox + 20, y = oy + 24 };
+                var pt = new POINTL { x = ox + 20, y = oy + 24 };
                 uint effect = 0;
                 h.Result = e => e is FileDropEvent { Phase: FileDropPhase.Submit } ? DispatchEventResult.Handled : DispatchEventResult.Unhandled;
-                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, Gpx.Platform.Windows.Interop.POINTL, uint*, int>)vt[3])(target, data, 0, pt, &effect));
+                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, POINTL, uint*, int>)vt[3])(target, data, 0, pt, &effect));
                 Assert.Equal(1u, effect); // DROPEFFECT_COPY
-                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, uint, Gpx.Platform.Windows.Interop.POINTL, uint*, int>)vt[4])(target, 0, pt, &effect));
-                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, Gpx.Platform.Windows.Interop.POINTL, uint*, int>)vt[6])(target, data, 0, pt, &effect));
+                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, uint, POINTL, uint*, int>)vt[4])(target, 0, pt, &effect));
+                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, POINTL, uint*, int>)vt[6])(target, data, 0, pt, &effect));
                 Assert.Equal(1u, effect); // a target took the files → copy
-                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, Gpx.Platform.Windows.Interop.POINTL, uint*, int>)vt[3])(target, data, 0, pt, &effect));
+                Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, void*, uint, POINTL, uint*, int>)vt[3])(target, data, 0, pt, &effect));
                 Assert.Equal(0, ((delegate* unmanaged[Stdcall]<void*, int>)vt[5])(target));
                 var drops = h.Events.OfType<FileDropEvent>().ToList();
                 Console.WriteLine("   events: " + string.Join(", ", drops.Select(d => d.Phase + "@" + d.Position)));
@@ -309,7 +309,7 @@ static unsafe class WindowTests
                 var s = h.Window.ScaleFactor;
                 Assert.True(MathF.Abs(drops[1].Position.X - 20 / s) < 0.01f && MathF.Abs(drops[1].Position.Y - 24 / s) < 0.01f, "position " + drops[1].Position);
             }
-            finally { Gpx.Platform.Windows.Interop.Com.Release(data); Gpx.Platform.Windows.Interop.Com.Release(item); }
+            finally { Com.Release(data); Com.Release(item); }
         });
     });
 }

@@ -5,17 +5,13 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Lane W4, OS-independent parts (run on macOS too): the open_with_system launcher seam, the clipboard byte formats (text wire format,
-/// metadata hash, DIB→BMP, the PNG copy encoder, the private-clipboard model) and the UI-thread dispatcher queue without its window.
-/// Nothing here calls Win32; the Win32 halves are in ServicesTests and DispatcherTests.
-/// </summary>
+/// <summary>W4, OS-independent parts: the open_with_system seam, clipboard byte formats and the dispatcher queue without its
+/// window. Nothing here calls Win32.</summary>
 #pragma warning disable CA1416 // WindowsDispatcher is Windows-annotated; with no message window it makes no Win32 call
 static class ServicesPortableTests
 {
     public static void Register(TestRegistry t) => t.Group("portable", t =>
     {
-        // ---- open_with_system -------------------------------------------------------------------------------------------------
         t.Test("open-with-system/request: ShellExecuteW(no owner, \"open\", the path unchanged, no parameters, no directory, SW_SHOWDEFAULT) on a named background thread; an empty path starts nothing", () =>
         {
             const string path = @"C:\Users\tester\My Documents\report — draft (2).pdf";
@@ -52,8 +48,6 @@ static class ServicesPortableTests
             Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "completed");
             Assert.True(error is not null && error.Contains("InvalidOperationException") && error.Contains("boom"), "exception reported: " + error);
         });
-
-        // ---- clipboard byte formats ---------------------------------------------------------------------------------------------
 
         t.Test("clipboard/image formats: PNG/GIF/JFIF/image/svg+xml registered names (as upstream); every format except PNG and SVG also gets a PNG copy", () =>
         {
@@ -123,7 +117,6 @@ static class ServicesPortableTests
             Assert.Equal<ClipboardEntry>(img2, ClipboardCodec.PrivateRoundTrip(ClipboardItem.FromImage(img2))!.Entries.Single());
         });
 
-        // ---- dispatcher queue (no window: no Win32 call) -----------------------------------------------------------------------
         t.Test("dispatcher/queue: work from many threads runs on the draining (UI) thread, FIFO per producer; IsMainThread only on the creating thread", () =>
         {
             var d = new WindowsDispatcher();
@@ -188,10 +181,7 @@ static class ServicesPortableTests
             while (fired.Count < 3 && sw.Elapsed < TimeSpan.FromSeconds(10)) { d.Drain(); Thread.Sleep(1); }
             Console.WriteLine("   timers: " + string.Join(" ", fired.Select(f => $"{f.Ms}ms->{f.At:F1}")));
             Assert.SequenceEqual(new[] { 30, 60, 90 }, fired.Select(f => f.Ms), "delay order");
-            foreach (var f in fired)
-            {
-                Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms not early ({f.At:F1})");
-            }
+            foreach (var f in fired) Assert.True(f.At >= f.Ms - 1, $"{f.Ms} ms not early ({f.At:F1})");
         });
     });
 }

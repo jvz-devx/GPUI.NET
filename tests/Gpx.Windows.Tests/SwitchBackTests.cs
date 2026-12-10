@@ -5,17 +5,12 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Lane C2: after WG1's fallback to software-gdi (presenting stayed blocked), the window switches back to wgpu once the present gate
-/// has stayed open (RDP reconnect), from the message loop, with hysteresis, backoff and bounded attempts
-/// (src/Gpx.Platform.Windows/Rendering/RendererSwitcher.cs). The portable group drives the real switcher and the real
-/// WindowsPresentGate with fake facts, probe and clock; the wgpu/switch-back group needs a Windows desktop.
-/// </summary>
-#pragma warning disable CA1416 // Windows-only bodies are guarded by Win()
+/// <summary>C2: after the fallback to software-gdi the window switches back to wgpu once the present gate stayed open (RDP
+/// reconnect), with hysteresis, backoff and bounded attempts. Portable tests drive the real RendererSwitcher and WindowsPresentGate
+/// with fake facts, probe and clock.</summary>
+#pragma warning disable CA1416 // Windows-only bodies are guarded by WgpuDesktop()
 static class SwitchBackTests
 {
-    // ---------------------------------------------------------------- fakes
-
     sealed class FakeGpu : IRenderer, IPresentGatedRenderer
     {
         public RendererInfo Info { get; } = new("wgpu", "Dx12", "fake", "IntegratedGpu", false, "fake");
@@ -49,20 +44,14 @@ static class SwitchBackTests
         public string? FallbackReason { get; set; }
         public bool InDraw { get; set; }
         public bool Disposed { get; set; }
-        public int Posted, AfterSwitches, GpuCreates, FailGpuCreates;
-        public int Closes;
+        public int Posted, AfterSwitches, GpuCreates, FailGpuCreates, Closes;
         public bool FailSoftwareCreate;
         public TimeSpan Timer = TimeSpan.Zero;
         public readonly List<string> Log = [];
         public readonly List<FakeGpu> Gpus = [];
         public IRenderer CreateSoftware(string reason) => FailSoftwareCreate
             ? throw new InvalidOperationException("no GDI renderer") : new FakeSoftware(reason);
-        public void Close()
-        {
-            Closes++;
-            Disposed = true;
-            rendering.Dispose();
-        }
+        public void Close() { Closes++; Disposed = true; rendering.Dispose(); }
         public IRenderer? TryCreateGpu(out string? reason)
         {
             GpuCreates++;
@@ -77,8 +66,7 @@ static class SwitchBackTests
         public void ReportException(string what, Exception e) => Log.Add("exception " + what + ": " + e.Message);
     }
 
-    /// <summary>A simulated window: fake host + real switcher + real WindowsPresentGate over mutable facts, a fake DXGI probe and a
-    /// virtual clock. Frames and timer ticks are driven by the test.</summary>
+    /// <summary>A simulated window: fake host, real switcher and gate over mutable facts, a fake DXGI probe and a virtual clock.</summary>
     sealed class Sim
     {
         public long Now = 1_000_000;
@@ -114,8 +102,7 @@ static class SwitchBackTests
             Switcher.HandleFallbackRequest();
         }
 
-        /// <summary>Advances the clock by ms, firing the poll timer at its interval while it runs. Returns the time of the switch back
-        /// (relative to the start of this call) or -1.</summary>
+        /// <summary>Advances the clock by ms, firing the poll timer at its interval; returns when it switched back (from now) or -1.</summary>
         public long Run(long ms)
         {
             long start = Now, end = Now + ms, switchedAt = -1;
@@ -132,14 +119,6 @@ static class SwitchBackTests
             }
             return switchedAt;
         }
-    }
-
-    static void Win(TestRegistry t, string name, Action body)
-    {
-        if (!OperatingSystem.IsWindows()) t.Skip(name, "Windows only (HWND surface, DXGI)");
-        else if (!WindowsEnvironment.WindowStationVisible) t.Skip(name, "no interactive desktop: windows start on software-gdi (W2 preflight)");
-        else if (Shared.NonWgpuRendererForced is not null) t.Skip(name, Shared.ForcedRendererSkipReason);
-        else t.Test(name, body);
     }
 
     public static void Register(TestRegistry t)
@@ -356,21 +335,32 @@ static class SwitchBackTests
 
         t.Group("wgpu/switch-back", t =>
         {
-            static WindowsWindow Open() => (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-            {
-                Title = "gpx-wgpu-switch-back", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(160, 100)),
-                Renderer = RendererPreference.Wgpu,
-            });
             static void DrawSolid(WindowsWindow w, Rgba c) => w.Draw(new Scene { ViewportSize = w.DevicePixelSize, ClearColor = c, ScaleFactor = w.ScaleFactor });
-            static void ForceFallback(WindowsWindow w)
+            // A wgpu window forced onto software-gdi by a present block, with switch-back after `after`; cleans both variables up.
+            static void FallenBack(string after, Action<WindowsWindow> body)
             {
-                var r = (WgpuRenderer)w.Renderer!;
-                r.FallbackAfter = TimeSpan.FromMilliseconds(100);
-                DrawSolid(w, Rgba.White);
-                Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
-                DrawSolid(w, Rgba.White); Thread.Sleep(150); DrawSolid(w, Rgba.White);
-                Shared.Pump();
-                Assert.Equal("software-gdi", w.RendererName, "fell back");
+                Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, after);
+                var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
+                {
+                    Title = "gpx-wgpu-switch-back", Show = false, Focus = false, Bounds = new Bounds(new Point(60, 60), new Size(160, 100)),
+                    Renderer = RendererPreference.Wgpu,
+                });
+                try
+                {
+                    ((WgpuRenderer)w.Renderer!).FallbackAfter = TimeSpan.FromMilliseconds(100);
+                    DrawSolid(w, Rgba.White);
+                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, "1");
+                    DrawSolid(w, Rgba.White); Thread.Sleep(150); DrawSolid(w, Rgba.White);
+                    Shared.Pump();
+                    Assert.Equal("software-gdi", w.RendererName, "fell back");
+                    body(w);
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
+                    Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, null);
+                    w.Dispose();
+                }
             }
             static bool PumpUntil(Func<bool> done, int ms)
             {
@@ -379,13 +369,9 @@ static class SwitchBackTests
                 return done();
             }
 
-            Win(t, "clearing a forced block switches the window back to wgpu after the gate stayed open; RendererSwitches = 2; drawing and capture work", () =>
-            {
-                Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, "300");
-                var w = Open();
-                try
+            t.WgpuDesktop("clearing a forced block switches the window back to wgpu after the gate stayed open; RendererSwitches = 2; drawing and capture work", () =>
+                FallenBack("300", w =>
                 {
-                    ForceFallback(w);
                     Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
                     Assert.True(PumpUntil(() => w.RendererName == "wgpu", 5_000), "switched back within 5 s: " + w.FallbackReason);
                     Assert.Equal(2, w.RendererSwitches);
@@ -397,51 +383,20 @@ static class SwitchBackTests
                     var img = Assert.NotNull(w.CaptureFrame());
                     Assert.Equal(w.DevicePixelSize.Width, img.Width);
                     Assert.Equal(0, WgpuContext.DrainErrors().Length);
-                }
-                finally
-                {
-                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
-                    Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, null);
-                    w.Dispose();
-                }
-            });
+                }));
 
-            Win(t, "while the block persists the window stays on software-gdi (no flapping)", () =>
+            t.WgpuDesktop("while the block persists the window stays on software-gdi (no flapping)", () => FallenBack("300", w =>
             {
-                Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, "300");
-                var w = Open();
-                try
-                {
-                    ForceFallback(w);
-                    Assert.False(PumpUntil(() => w.RendererName == "wgpu", 1_500), "no switch back while blocked");
-                    Assert.Equal(1, w.RendererSwitches);
-                }
-                finally
-                {
-                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
-                    Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, null);
-                    w.Dispose();
-                }
-            });
+                Assert.False(PumpUntil(() => w.RendererName == "wgpu", 1_500), "no switch back while blocked");
+                Assert.Equal(1, w.RendererSwitches);
+            }));
 
-            Win(t, "GPX_WINDOWS_SWITCH_BACK_AFTER_MS=off keeps the window on software-gdi after the block clears", () =>
+            t.WgpuDesktop("GPX_WINDOWS_SWITCH_BACK_AFTER_MS=off keeps the window on software-gdi after the block clears", () => FallenBack("off", w =>
             {
-                Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, "off");
-                var w = Open();
-                try
-                {
-                    ForceFallback(w);
-                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
-                    Assert.False(PumpUntil(() => w.RendererName == "wgpu", 1_500), "switching back disabled");
-                    Assert.Equal(1, w.RendererSwitches);
-                }
-                finally
-                {
-                    Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
-                    Environment.SetEnvironmentVariable(SwitchBackOptions.AfterVariable, null);
-                    w.Dispose();
-                }
-            });
+                Environment.SetEnvironmentVariable(WindowsPresentGate.ForceBlockVariable, null);
+                Assert.False(PumpUntil(() => w.RendererName == "wgpu", 1_500), "switching back disabled");
+                Assert.Equal(1, w.RendererSwitches);
+            }));
         });
     }
 }

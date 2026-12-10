@@ -6,13 +6,9 @@ using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Child scenario "clipboard-isolated": the real Win32 clipboard, proven without touching the user's. The clipboard
-/// belongs to a window station, so the child creates its own (GpxClipboardTest-&lt;pid&gt;, CWF_CREATE_ONLY), makes it the process window
-/// station, creates a desktop in it and runs a fresh UI thread on that desktop. Only after reading back the station name does it turn
-/// the private clipboard off (GPX_PASTEBOARD_NAME) and write the real clipboard. Any isolation failure exits before a clipboard call.
-/// Prints "child: ok|FAIL &lt;case&gt; ..." lines; exit 0 = all ok.
-/// </summary>
+/// <summary>Child scenario "clipboard-isolated": the real Win32 clipboard without touching the user's. The clipboard belongs to a
+/// window station, so the child creates its own (CWF_CREATE_ONLY) with a desktop and UI thread, and turns the private clipboard off
+/// only after reading the station name back. Prints "child: ok|FAIL &lt;case&gt;" lines; exit 0 = all ok.</summary>
 #pragma warning disable CA1416 // Windows only
 static unsafe partial class ChildProcess
 {
@@ -24,12 +20,7 @@ static unsafe partial class ChildProcess
         string name = "GpxClipboardTest-" + Environment.ProcessId;
         nint ws;
         fixed (char* n = name) ws = User32.CreateWindowStationW(n, User32.CWF_CREATE_ONLY, User32.WINSTA_ALL_ACCESS, null);
-        if (ws == 0)
-        {
-            int error = Marshal.GetLastPInvokeError();
-            Console.Error.WriteLine(CreateStationFailure + error);
-            return 10;
-        }
+        if (ws == 0) { Console.Error.WriteLine(CreateStationFailure + Marshal.GetLastPInvokeError()); return 10; }
         if (User32.SetProcessWindowStation(ws) == 0) { Console.WriteLine($"child: isolation failed: SetProcessWindowStation error {Marshal.GetLastPInvokeError()}"); return 11; }
         nint desk;
         fixed (char* d = "Default") desk = User32.CreateDesktopW(d, null, null, 0, User32.DESKTOP_ALL_ACCESS, null);
@@ -160,8 +151,7 @@ static unsafe partial class ChildProcess
         if (User32.SetClipboardData(format, h) == 0) { Kernel32.GlobalFree(h); throw new InvalidOperationException($"SetClipboardData({format}) failed"); }
     }
 
-    /// <summary>The formats on the clipboard in placement order, without the ones Windows synthesizes for text (CF_TEXT, CF_OEMTEXT,
-    /// CF_LOCALE).</summary>
+    /// <summary>Clipboard formats in placement order, without the ones Windows synthesizes for text (CF_TEXT, CF_OEMTEXT, CF_LOCALE).</summary>
     static string Formats()
     {
         if (User32.OpenClipboard(0) == 0) return "(open failed)";

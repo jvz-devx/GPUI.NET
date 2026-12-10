@@ -79,7 +79,6 @@ static class DispatcherTurnTests
             Assert.True(dropped.All(reference => !reference.IsAlive), "dropped work is no longer referenced");
             GC.KeepAlive(dispatcher);
         });
-
     });
 
     static WindowsDispatcher New() => new(postWake: static _ => { }) { MessageWindow = 1 };

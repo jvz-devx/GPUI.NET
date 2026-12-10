@@ -4,19 +4,12 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// The wgpu renderer driven from the Windows platform: adapter/backend report (DX12 expected on Windows), offscreen pixel
-/// readback, and the HWND surface path (WindowsWindow.Surface = (Win32Hwnd, hwnd, hinstance)) with a hidden window.
-/// The offscreen pixel test also runs on macOS (Metal) when the dylib is present, which checks the test itself.
-/// </summary>
+/// <summary>The wgpu renderer on the Windows platform: adapter report (DX12), offscreen readback and the HWND surface path. The
+/// offscreen pixel test also runs on macOS (Metal) when the dylib is present.</summary>
 #pragma warning disable CA1416 // Windows-only bodies are guarded by Win()
 static class WgpuTests
 {
-    static bool LibraryAvailable()
-    {
-        try { return WgpuContext.IsLibraryAvailable; }
-        catch (Exception) { return false; }
-    }
+    static bool LibraryAvailable() { try { return WgpuContext.IsLibraryAvailable; } catch (Exception) { return false; } }
 
     static Scene NewScene(int w, int h, Rgba clear) => new() { ViewportSize = new IntSize(w, h), ClearColor = clear, ScaleFactor = 1 };
 
@@ -49,11 +42,7 @@ static class WgpuTests
             if (lib || OperatingSystem.IsWindows()) t.Test(name, body); // on Windows a missing wgpu_native.dll is a failure
             else t.Skip(name, "wgpu-native library not loadable on this machine");
         }
-        void Win(string name, Action body)
-        {
-            if (OperatingSystem.IsWindows()) t.Test(name, body);
-            else t.Skip(name, "Windows only (DX12 backend, HWND surface)");
-        }
+        void Win(string name, Action body) => t.WindowsOnly(name, "Windows only (DX12 backend, HWND surface)", body);
 
         Win("library loads and the registered factory supports Win32Hwnd surfaces", () =>
         {
@@ -91,8 +80,7 @@ static class WgpuTests
             t.Skip(resize, Shared.ForcedRendererSkipReason);
         else Win(resize, CheckPresentedResize);
 
-        // Lane W2: without a visible window station (OpenSSH, session 0) DXGI cannot create a swap chain, so the window falls back to
-        // software-gdi by design (RendererFallbackTests); this GPU test only means something on an interactive desktop.
+        // Without a visible window station (OpenSSH, session 0) DXGI has no swap chain and the window falls back to software-gdi.
         if (OperatingSystem.IsWindows() && !WindowsEnvironment.WindowStationVisible)
             t.Skip("HWND surface: hidden window renders through wgpu (Renderer = Wgpu) and reads back the frame",
                 $"no interactive desktop (window station not visible, session {WindowsEnvironment.SessionId}): no swap chain possible; see wgpu/fallback tests");
@@ -100,11 +88,8 @@ static class WgpuTests
             t.Skip("HWND surface: hidden window renders through wgpu (Renderer = Wgpu) and reads back the frame", Shared.ForcedRendererSkipReason);
         else Win("HWND surface: hidden window renders through wgpu (Renderer = Wgpu) and reads back the frame", () =>
         {
-            var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-            {
-                Title = "gpx-wgpu-test", Show = false, Focus = false, Bounds = new Bounds(new Point(50, 50), new Size(120, 80)),
-                Renderer = RendererPreference.Wgpu,
-            });
+            var w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-wgpu-test", Show = false, Focus = false,
+                Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu });
             try
             {
                 Console.WriteLine("   window renderer: " + Describe(w.RendererInfo) + " fallback=" + (w.FallbackReason ?? "-"));
@@ -151,10 +136,7 @@ static class WgpuTests
             int references = WgpuContext.References;
             var baseline = WgpuRegistryCounts.Read(context);
             var window = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-            {
-                Title = "gpx-hwnd-resize", Show = false, Focus = false,
-                Bounds = new Bounds(40, 40, 176, 112), Renderer = RendererPreference.Wgpu,
-            });
+                { Title = "gpx-hwnd-resize", Show = false, Focus = false, Bounds = new Bounds(40, 40, 176, 112), Renderer = RendererPreference.Wgpu });
             try
             {
                 Assert.Equal("wgpu", window.RendererName, window.FallbackReason);
@@ -176,6 +158,5 @@ static class WgpuTests
         var errors = WgpuContext.DrainErrors();
         Assert.True(errors.Length == 0, string.Join(" | ", errors));
     }
-
 }
 #pragma warning restore CA1416

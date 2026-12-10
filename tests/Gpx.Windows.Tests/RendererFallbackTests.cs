@@ -8,15 +8,11 @@ using Gpx.TestShared;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Lane W2: a wgpu swap chain that cannot be created (DXGI 0x887A0022 without an interactive desktop, RESULTS-WINDOWS.md bug 3) must
-/// give the labelled software-gdi renderer, never a wgpu-native abort. Portable tests drive the pure selection logic with fakes;
-/// Windows tests open real windows with a forced failure and run the real preflight. Also: Windows menu shortcut text (bug 6).
-/// </summary>
+/// <summary>W2: a swap chain that cannot be created (DXGI 0x887A0022 without an interactive desktop, RESULTS-WINDOWS.md bug 3)
+/// gives the labelled software-gdi renderer, never a wgpu-native abort. Also Windows menu shortcut text (bug 6).</summary>
 #pragma warning disable CA1416 // Windows-only bodies are guarded by W()
 static class RendererFallbackTests
 {
-    /// <summary>A "wgpu" factory that counts CreateForSurface calls and never creates anything.</summary>
     sealed class CountingFactory(bool supports = true, Exception? fail = null) : IRendererFactoryBackend
     {
         public int Created;
@@ -123,10 +119,7 @@ static class RendererFallbackTests
 
             t.Test("renderer/GPX_WINDOWS_FORCE_SURFACE_FAILURE: unset, empty, 0 = off; 1/true = 0x887A0022; hex and decimal HRESULTs", () =>
             {
-                Assert.Null(RendererSelection.ParseForcedFailure(null));
-                Assert.Null(RendererSelection.ParseForcedFailure(""));
-                Assert.Null(RendererSelection.ParseForcedFailure("0"));
-                Assert.Null(RendererSelection.ParseForcedFailure("0x0"));
+                foreach (var off in new[] { null, "", "0", "0x0" }) Assert.Null(RendererSelection.ParseForcedFailure(off));
                 Assert.Equal(NotAvailable, RendererSelection.ParseForcedFailure("1"));
                 Assert.Equal(NotAvailable, RendererSelection.ParseForcedFailure("TRUE"));
                 Assert.Equal(unchecked((int)0x887A0005), RendererSelection.ParseForcedFailure("0x887A0005"));
@@ -178,10 +171,8 @@ static class RendererFallbackTests
                 WindowsWindow? w = null;
                 try
                 {
-                    w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions
-                    {
-                        Title = "gpx-fallback-test", Show = false, Focus = false, Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu,
-                    });
+                    w = (WindowsWindow)Shared.Platform.OpenWindow(new WindowOptions { Title = "gpx-fallback-test", Show = false, Focus = false,
+                        Bounds = new Bounds(new Point(50, 50), new Size(120, 80)), Renderer = RendererPreference.Wgpu });
                     Console.WriteLine("   renderer: " + w.RendererInfo + " | reason: " + w.FallbackReason);
                     Assert.Equal(0, counting.Created, "wgpu CreateForSurface was never called");
                     Assert.Equal("software-gdi", w.RendererName);

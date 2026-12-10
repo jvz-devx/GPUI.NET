@@ -5,13 +5,8 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Win32 display-change reports (WM_DISPLAYCHANGE → IPlatformBackend.OnDisplaysChange → App.ObserveDisplays), open_with_system
-/// through the launcher seam (nothing is ever opened) and the typed clipboard. No display setting is changed: the tests send
-/// WM_DISPLAYCHANGE to the platform's own broadcast window and rewrite the Displays list in-process. The real Win32 clipboard is only
-/// written inside a child process that moved itself to a private window station (its own clipboard); this process keeps the private
-/// clipboard (GPX_PASTEBOARD_NAME) and checks that its window station's clipboard sequence number did not move.
-/// </summary>
+/// <summary>WM_DISPLAYCHANGE reports, open_with_system through the launcher seam (nothing is opened) and the typed clipboard. No
+/// display setting changes; the real clipboard is only written by a child on its own window station.</summary>
 #pragma warning disable CA1416 // every body runs only on Windows
 static unsafe class ServicesTests
 {
@@ -52,7 +47,6 @@ static unsafe class ServicesTests
 
     public static void Register(TestRegistry t)
     {
-        // ---- displays ----------------------------------------------------------------------------------------------------------
         W(t, "displays/broadcast window: a hidden top-level tool window on the UI thread (not message-only), so WM_DISPLAYCHANGE broadcasts reach the platform with no Gpx window open", () =>
         {
             nint bw = P.BroadcastWindow, mw = P.WinDispatcher.MessageWindow;
@@ -120,7 +114,6 @@ static unsafe class ServicesTests
             Assert.Equal(primary.RefreshHz, app.Displays.First(d => d.Id == primary.Id).RefreshHz, "restored");
         });
 
-        // ---- open_with_system --------------------------------------------------------------------------------------------------
         W(t, "open-with-system: App.OpenWithSystem → ShellExecuteW(0, \"open\", path, null, null, SW_SHOWDEFAULT) on a background STA thread via the launcher seam (nothing is opened); the result lands in LastShellError on the UI thread; empty paths never reach the shell", () =>
         {
             var app = Shared.Application.App;
@@ -158,7 +151,6 @@ static unsafe class ServicesTests
             finally { P.ShellLauncher = real; }
         });
 
-        // ---- clipboard -----------------------------------------------------------------------------------------------------------
         W(t, "clipboard/private typed items: text with metadata + PNG image round trip through IPlatform.WriteToClipboard/ReadFromClipboard; the system clipboard is never written (sequence number unchanged)", () =>
         {
             Assert.True(WindowsPlatform.UsesPrivateClipboard, "the test process uses the private clipboard");

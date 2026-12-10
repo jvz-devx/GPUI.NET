@@ -4,12 +4,8 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Lane W5 (ACCEPTANCE WC3, Windows part): WindowKind → Win32 style, extended style and owner, as upstream
-/// crates/gpui_windows/src/window.rs (WindowsWindow::new) and events.rs (handle_destroy_msg) at zed 7c643f45. The portable group checks
-/// the mapping on every OS; the window-kind group reads the bits and the owner back from real HWNDs (hidden windows, never activated)
-/// and skips elsewhere.
-/// </summary>
+/// <summary>W5: WindowKind → Win32 style, extended style and owner, as upstream gpui_windows window.rs at zed 7c643f45. The portable
+/// group checks the mapping; window-kind reads it back from hidden HWNDs.</summary>
 #pragma warning disable CA1416 // Windows-only bodies are guarded by W()
 static unsafe class WindowKindTests
 {
@@ -27,11 +23,7 @@ static unsafe class WindowKindTests
     sealed class FailingFactory(Action checkWindow) : IRendererFactoryBackend
     {
         public string Name => "wgpu";
-        public bool Supports(SurfaceKind kind)
-        {
-            checkWindow();
-            throw new InvalidOperationException("injected renderer lookup failure");
-        }
+        public bool Supports(SurfaceKind kind) { checkWindow(); throw new InvalidOperationException("injected renderer lookup failure"); }
         public IRenderer CreateForSurface(PlatformSurface surface, IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
         public IRenderer CreateOffscreen(IntSize devicePixels, float scaleFactor) => throw new NotSupportedException();
     }
@@ -51,10 +43,10 @@ static unsafe class WindowKindTests
         });
 
     /// <summary>Opens a Dialog whose owner lookup returns <paramref name="owner"/> instead of GetActiveWindow.</summary>
-    static WindowsWindow OpenDialog(nint owner, string title, Bounds? bounds = null)
+    static WindowsWindow OpenDialog(nint owner, string title, Bounds? bounds = null, bool resizable = true, bool minimizable = true)
     {
         WindowsWindow.DialogOwnerSourceForTests = () => owner;
-        try { return Open(WindowKind.Dialog, title, bounds); }
+        try { return Open(WindowKind.Dialog, title, bounds, resizable, minimizable); }
         finally { WindowsWindow.DialogOwnerSourceForTests = null; }
     }
 
@@ -69,9 +61,7 @@ static unsafe class WindowKindTests
     {
         t.Group("portable", t =>
         {
-            // Dialog is the only owned, modal kind: WS_POPUP|WS_CAPTION|WS_SYSMENU + WS_EX_DLGMODALFRAME, no WS_EX_APPWINDOW; not resizable
-            // drops WS_THICKFRAME|WS_MAXIMIZEBOX, not minimizable drops WS_MINIMIZEBOX. Floating = Normal at the pin (no owner, no
-            // WS_EX_TOPMOST). PopUp keeps its taskbar window style.
+            // Dialog is the only owned, modal kind; Floating = Normal at the pin (no owner, no WS_EX_TOPMOST).
             t.Test("window-kind/style: each kind maps to the upstream style, extended style and modal ownership (window.rs)", () =>
             {
                 const uint Dialog = Popup | Caption | SysMenu;
@@ -103,10 +93,8 @@ static unsafe class WindowKindTests
             {
                 foreach (bool movable in new[] { false, true })
                 {
-                    using var window = (WindowsWindow)P.OpenWindow(new WindowOptions
-                    {
-                        Movable = movable, Show = false, Focus = false, Bounds = new Bounds(60, 60, 80, 60)
-                    });
+                    using var window = (WindowsWindow)P.OpenWindow(
+                        new WindowOptions { Movable = movable, Show = false, Focus = false, Bounds = new Bounds(60, 60, 80, 60) });
                     MSG msg = default;
                     Assert.Equal(0, User32.PeekMessageW(&msg, window.Hwnd, WM.NCLBUTTONDOWN, WM.NCLBUTTONDOWN, User32.PM_REMOVE));
                     window.StartWindowMove();
@@ -134,35 +122,26 @@ static unsafe class WindowKindTests
 
             W(t, "dialog/not resizable, not minimizable: no WS_THICKFRAME, WS_MAXIMIZEBOX or WS_MINIMIZEBOX on the HWND", () =>
             {
-                WindowsWindow.DialogOwnerSourceForTests = () => 0;
-                try
-                {
-                    using var dlg = Open(WindowKind.Dialog, "w5-dialog-fixed", resizable: false, minimizable: false);
-                    uint s = Style(dlg.Hwnd);
-                    Has(s, Popup | Caption | SysMenu, "fixed dialog style");
-                    Lacks(s, Thick | Max | Min, "fixed dialog style");
-                }
-                finally { WindowsWindow.DialogOwnerSourceForTests = null; }
+                using var dlg = OpenDialog(0, "w5-dialog-fixed", resizable: false, minimizable: false);
+                uint s = Style(dlg.Hwnd);
+                Has(s, Popup | Caption | SysMenu, "fixed dialog style");
+                Lacks(s, Thick | Max | Min, "fixed dialog style");
             });
 
             W(t, "dialog/owner: the active window owns the dialog (GW_OWNER) and is disabled while it is open, enabled again after WM_CLOSE", () =>
             {
                 using var owner = Open(WindowKind.Normal, "w5-owner");
                 Assert.True(Enabled(owner.Hwnd), "owner enabled before");
-                var dlg = OpenDialog(owner.Hwnd, "w5-dialog-owned");
-                try
-                {
-                    Assert.Equal(owner.Hwnd, Owner(dlg.Hwnd), "GW_OWNER");
-                    Assert.Equal(owner.Hwnd, dlg.DialogOwner, "DialogOwner");
-                    Assert.False(Enabled(owner.Hwnd), "owner disabled while the dialog is open (modal, as upstream)");
-                    nint hwnd = dlg.Hwnd;
-                    User32.PostMessageW(hwnd, WM.CLOSE, 0, 0); // synthetic, same message as the close button
-                    PumpUntil(() => User32.IsWindow(hwnd) == 0);
-                    Assert.True(User32.IsWindow(hwnd) == 0, "dialog destroyed");
-                    Assert.True(Enabled(owner.Hwnd), "owner enabled again after the dialog was destroyed");
-                    Assert.Equal((nint)0, dlg.DialogOwner, "owner released");
-                }
-                finally { dlg.Dispose(); }
+                using var dlg = OpenDialog(owner.Hwnd, "w5-dialog-owned");
+                Assert.Equal(owner.Hwnd, Owner(dlg.Hwnd), "GW_OWNER");
+                Assert.Equal(owner.Hwnd, dlg.DialogOwner, "DialogOwner");
+                Assert.False(Enabled(owner.Hwnd), "owner disabled while the dialog is open (modal, as upstream)");
+                nint hwnd = dlg.Hwnd;
+                User32.PostMessageW(hwnd, WM.CLOSE, 0, 0); // synthetic, same message as the close button
+                PumpUntil(() => User32.IsWindow(hwnd) == 0);
+                Assert.True(User32.IsWindow(hwnd) == 0, "dialog destroyed");
+                Assert.True(Enabled(owner.Hwnd), "owner enabled again after the dialog was destroyed");
+                Assert.Equal((nint)0, dlg.DialogOwner, "owner released");
             });
 
             W(t, "dialog/owner: Dispose (DestroyWindow without WM_CLOSE) also enables the owner", () =>

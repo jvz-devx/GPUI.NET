@@ -5,25 +5,15 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// The executor on the real Win32 dispatcher, no seeded scheduler; the Windows counterpart of the Mac
-/// Render "dispatcher" group (tests/Gpx.Render.Tests/MacDispatcherTests.cs). Background work runs on real OS threads off the UI thread
-/// (several at once), awaits marshal back to the UI thread through WM_GPX_DISPATCH on the message-only window, releasing the owning
-/// entity cancels the task, timers fire on the real clock within bounds and in order, and a batch of cross-thread work posts one
-/// wake-up message. Upstream: gpui_windows/src/dispatcher.rs (main-thread queue + one posted wake message per batch; background work and
-/// timers on the Windows thread pool). Gpx's background work runs on the .NET thread pool (core BackgroundExecutor).
-/// </summary>
+/// <summary>The executor on the real Win32 dispatcher (no seeded scheduler), the Windows counterpart of MacDispatcherTests: real
+/// background threads, awaits marshalled back through WM_GPX_DISPATCH, cancellation, real-clock timers, one wake-up per batch.</summary>
 #pragma warning disable CA1416 // every body runs only on Windows
 static class DispatcherTests
 {
     static WindowsPlatform P => Shared.Platform;
     sealed class Holder { }
 
-    static void W(TestRegistry t, string name, Action body)
-    {
-        if (OperatingSystem.IsWindows()) t.Test(name, body);
-        else t.Skip(name, "Windows only (Win32 message loop)");
-    }
+    static void W(TestRegistry t, string name, Action body) => t.WindowsOnly(name, "Windows only (Win32 message loop)", body);
 
     static void PumpUntil(Func<bool> done, double seconds, string what)
     {

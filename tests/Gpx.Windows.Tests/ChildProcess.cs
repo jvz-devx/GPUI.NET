@@ -12,11 +12,8 @@ sealed class ChildView : IRender<ChildView>
     public IIntoElement Render(Window window, Context<ChildView> cx) => Ui.Div().SizeFull().Bg(Rgba.White);
 }
 
-/// <summary>
-/// Scenarios that need a process of their own: the test exe starts itself again with <c>--gpx-child &lt;scenario&gt;</c>, so
-/// "the process exits" and "the UI thread's apartment" are observed for real instead of inside the shared test platform. The child
-/// prints "child: ..." lines on stdout; the parent asserts on them and on the exit code.
-/// </summary>
+/// <summary>Scenarios that need their own process (process exit, UI thread apartment): the exe restarts itself with
+/// <c>--gpx-child &lt;scenario&gt;</c>, prints "child: ..." lines, and the parent asserts on them and the exit code.</summary>
 #pragma warning disable CA1416 // every scenario runs only on Windows
 static unsafe partial class ChildProcess
 {
@@ -43,9 +40,8 @@ static unsafe partial class ChildProcess
         catch (Exception e) { Console.WriteLine("child: exception " + e); return 70; }
     }
 
-    /// <summary>Opens one hidden window, posts WM_CLOSE to it after 200 ms (the same message the close button and Alt+F4 produce;
-    /// synthetic, not a real click), and reports whether Application.Run returned by itself. A 2 s timer quits explicitly and prints
-    /// "still-running-after-close" if the app was still running then.</summary>
+    /// <summary>Posts WM_CLOSE to one hidden window after 200 ms and reports whether Application.Run returned by itself; a 2 s timer
+    /// quits explicitly and prints "still-running-after-close".</summary>
     static int Quit(QuitMode mode)
     {
         Renderers.Register(new WgpuRendererFactory());
@@ -60,23 +56,16 @@ static unsafe partial class ChildProcess
                 (w, c) => c.New(() => new ChildView()));
             var native = platform.LastOpenedPlatformWindow as WindowsWindow ?? throw new InvalidOperationException("no native window");
             Console.WriteLine($"child: mode={mode} renderer={native.RendererName} ole={platform.DragDropMode}");
-            platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(200), () =>
-            {
-                Console.WriteLine("child: post WM_CLOSE");
-                User32.PostMessageW(native.Hwnd, WM.CLOSE, 0, 0);
-            });
-            platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(2000), () =>
-            {
-                Console.WriteLine($"child: still-running-after-close windows={cx.Windows.Count}");
-                cx.Quit();
-            });
+            platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(200),
+                () => { Console.WriteLine("child: post WM_CLOSE"); User32.PostMessageW(native.Hwnd, WM.CLOSE, 0, 0); });
+            platform.Dispatcher.DispatchAfter(TimeSpan.FromMilliseconds(2000),
+                () => { Console.WriteLine($"child: still-running-after-close windows={cx.Windows.Count}"); cx.Quit(); });
         });
         Console.WriteLine($"child: run-returned closed={closed}");
         return closed ? 0 : 3;
     }
 
-    /// <summary>Creates the platform on a thread that joined the MTA first (what a .NET Main without [STAThread] does) and prints the
-    /// resulting drag-and-drop mode.</summary>
+    /// <summary>Creates the platform on an MTA thread (a Main without [STAThread]) and prints the drag-and-drop mode.</summary>
     static int OleOnMtaThread()
     {
         string? mode = null; int hr = 0; ApartmentState apt = ApartmentState.Unknown;
@@ -87,8 +76,7 @@ static unsafe partial class ChildProcess
             mode = p.DragDropMode; hr = p.OleInitializeResult;
         });
         t.SetApartmentState(ApartmentState.MTA);
-        t.Start();
-        t.Join();
+        t.Start(); t.Join();
         Console.WriteLine($"child: apartment={apt} ole-hr=0x{hr:X8} drag-drop-mode={mode}");
         return 0;
     }

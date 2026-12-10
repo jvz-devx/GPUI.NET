@@ -6,8 +6,7 @@ using Gpx.Windows.Tests;
 
 static class Program
 {
-    // [STAThread]: the UI thread must be STA for OLE drag and drop (OleInitialize fails with RPC_E_CHANGED_MODE on .NET's default
-    // MTA Main). Native AOT honours the attribute on Main too.
+    // OLE drag and drop needs an STA UI thread (OleInitialize fails with RPC_E_CHANGED_MODE on MTA); Native AOT honours it too.
     [STAThread]
     static int Main(string[] args)
     {
@@ -20,11 +19,8 @@ static class Program
             return 2;
         }
 
-        // Extra args (stripped before the TestKit runner):
-        //   --env-json <file>   writes the environment facts (OS build, arch, runtime, aot/jit mode, session kind)
-        //   --evidence <file>   writes one self-contained result file: environment,
-        //                       build provenance, wgpu adapter, utc, exact command line, exit code, counts, per-test results, full log.
-        //                       The file is produced on the machine that ran the tests, by the tests themselves.
+        // Stripped before the TestKit runner: --env-json <file> (environment facts) and --evidence <file> (one self-contained result
+        // file written on the machine that ran the tests: environment, build, adapter, command, counts, per-test results, log).
         var rest = new List<string>();
         string? evidence = null, envJson = null;
         for (int index = 0; index < args.Length; index++)
@@ -40,8 +36,7 @@ static class Program
         }
         // Every test uses the process-private clipboard: nothing here may write the real Windows clipboard.
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"))) Environment.SetEnvironmentVariable("GPX_PASTEBOARD_NAME", "gpx-windows-tests");
-        // The wgpu renderer is the GPU path on Windows (DX12). GPX_RENDERER=software keeps every window on the labelled CPU
-        // fallback, so the same suite can run once per renderer.
+        // wgpu (DX12) is the GPU path; GPX_RENDERER=software keeps every window on the CPU fallback so the suite runs per renderer.
         Renderers.Register(new WgpuRendererFactory());
 
         var startUtc = DateTime.UtcNow;

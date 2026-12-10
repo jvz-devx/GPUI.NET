@@ -9,7 +9,6 @@ static class DispatcherDeadlineTests
 {
     public static void Register(TestRegistry suite) => suite.Group("portable/dispatcher/DispatchAfter", tests =>
     {
-
         tests.Test("shutdown releases queued and future timers and ignores a stale alarm", () =>
         {
             var clock = new ManualDispatcherClock();

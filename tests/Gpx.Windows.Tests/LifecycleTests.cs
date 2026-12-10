@@ -3,12 +3,8 @@ using Gpx.Testing;
 
 namespace Gpx.Windows.Tests;
 
-/// <summary>
-/// Lane W2: app lifecycle on Win32 (quit when the last window closes, QuitMode.Default as upstream: quits on Windows) and the UI
-/// thread's COM apartment (STA for OLE drag and drop). Quit is observed in child processes (ChildProcess.cs), because "the process
-/// exits" cannot be observed inside the shared test platform. WM_CLOSE is posted to the window (synthetic, same message as the close
-/// button or Alt+F4; not a real mouse click).
-/// </summary>
+/// <summary>W2: app lifecycle on Win32 (QuitMode.Default quits on Windows, as upstream), observed in child processes, and the UI
+/// thread's COM apartment (STA for OLE drag and drop).</summary>
 #pragma warning disable CA1416 // Windows-only bodies are guarded by W()
 static class LifecycleTests
 {
@@ -55,10 +51,7 @@ static class LifecycleTests
                 Assert.True(r.Stdout.Contains("child: still-running-after-close windows=0"), "still running with no window\n" + Show(r));
                 Assert.True(r.Stdout.Contains("child: run-returned"), Show(r));
             });
-        });
 
-        t.Group("lifecycle", t =>
-        {
             W(t, "popup: WindowKind.AnchoredPopup is rejected with PopupNotSupportedException and opens no window (as upstream)", () =>
             {
                 var p = Shared.Platform;

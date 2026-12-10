@@ -10,18 +10,9 @@ static class PortableTests
     {
         t.Test("keyname/letters digits named", () =>
         {
-            Assert.Equal("a", Win32InputMapping.KeyName(0x41));
-            Assert.Equal("z", Win32InputMapping.KeyName(0x5A));
-            Assert.Equal("0", Win32InputMapping.KeyName(0x30));
-            Assert.Equal("enter", Win32InputMapping.KeyName(0x0D));
-            Assert.Equal("backspace", Win32InputMapping.KeyName(0x08));
-            Assert.Equal("tab", Win32InputMapping.KeyName(0x09));
-            Assert.Equal("escape", Win32InputMapping.KeyName(0x1B));
-            Assert.Equal("pageup", Win32InputMapping.KeyName(0x21));
-            Assert.Equal("left", Win32InputMapping.KeyName(0x25));
-            Assert.Equal("delete", Win32InputMapping.KeyName(0x2E));
-            Assert.Equal("f1", Win32InputMapping.KeyName(0x70));
-            Assert.Equal("f12", Win32InputMapping.KeyName(0x7B));
+            foreach (var (vk, name) in new[] { (0x41, "a"), (0x5A, "z"), (0x30, "0"), (0x0D, "enter"), (0x08, "backspace"), (0x09, "tab"),
+                         (0x1B, "escape"), (0x21, "pageup"), (0x25, "left"), (0x2E, "delete"), (0x70, "f1"), (0x7B, "f12") })
+                Assert.Equal(name, Win32InputMapping.KeyName(vk));
         });
         t.Test("keyname/oem keys use the layout's unshifted char", () =>
         {

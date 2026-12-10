@@ -14,11 +14,7 @@ static class TextTests
 
     static FontId Ui(FontWeight w = default, FontStyle s = FontStyle.Normal) => Ts.ResolveFont(new Font(Font.SystemUi, w, s));
 
-    static LineLayout Layout(string text, float size = 16, FontId? font = null)
-    {
-        var f = font ?? Ui();
-        return Ts.LayoutLine(text, size, [new FontRun(text.Length, f)]);
-    }
+    static LineLayout Layout(string text, float size = 16, FontId? font = null) => Ts.LayoutLine(text, size, [new FontRun(text.Length, font ?? Ui())]);
 
     public static void Register(TestRegistry t) => t.Group("text", t =>
     {
@@ -116,8 +112,7 @@ static class TextTests
         });
         W(t, "fonts/AddFonts registers an in-memory font: custom family resolves first, lays out and rasterizes; bad bytes rejected", () =>
         {
-            // A separate text system so the shared one keeps resolving system fonts. The font bytes come from the OS font folder
-            // (read only); registering them in memory exercises the same path as an app-bundled font.
+            // A separate text system keeps the shared one on system fonts; OS font bytes in memory take the app-bundled font path.
             using var ts = new DirectWriteTextSystem();
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "consola.ttf");
             Assert.True(File.Exists(path), "font file " + path);

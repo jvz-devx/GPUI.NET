@@ -13,11 +13,7 @@ sealed class Pad : IRender<Pad>
     public readonly Entity<TextInput> A, B;
     public int Clicks, Bumps;
 
-    public Pad(Context<Pad> cx)
-    {
-        A = TextInput.New(cx, placeholder: "first");
-        B = TextInput.New(cx, placeholder: "second");
-    }
+    public Pad(Context<Pad> cx) { A = TextInput.New(cx, placeholder: "first"); B = TextInput.New(cx, placeholder: "second"); }
 
     public IIntoElement Render(Window window, Context<Pad> cx) =>
         Ui.Div().Id("pad").KeyContext("Pad")
@@ -28,12 +24,8 @@ sealed class Pad : IRender<Pad>
                 .OnClick(cx.Listener<ClickEvent>((self, _, _, c) => { self.Clicks++; c.Notify(); })));
 }
 
-/// <summary>
-/// End-to-end tests of the core App (Gpx.Window, focus, keymap, Components.TextInput) on the real Win32 platform: every input
-/// is a Win32 message sent to the HWND (WM_LBUTTONDOWN, WM_KEYDOWN, WM_CHAR, WM_DPICHANGED, WM_SIZE) and goes through
-/// WndProc → WindowsWindow translation → Window dispatch. Synthetic and offscreen: hidden windows, no real keyboard/IME,
-/// no OS permissions. Real-input parity (physical keys, a real IME, Narrator) is the parked interactive-console lane.
-/// </summary>
+/// <summary>The core App (window, focus, keymap, TextInput) on the real Win32 platform: every input is a Win32 message sent to a
+/// hidden HWND and goes through WndProc and Window dispatch. No real keyboard or IME.</summary>
 #pragma warning disable CA1416 // every body runs only on Windows
 static class AppTests
 {
@@ -58,11 +50,8 @@ static class AppTests
             Frame();
         }
 
-        /// <summary>Drain posted work, draw one frame synchronously, drain again.</summary>
         public void Frame() { Shared.Pump(); Native.DrawNow(); Shared.Pump(); }
-
         public void Focus(Entity<TextInput> input) { Window.Focus(input.Read(App).FocusHandle); Frame(); }
-
         public void Dispose() { Native.Close(); Shared.Pump(); }
     }
 
@@ -85,7 +74,7 @@ static class AppTests
 
     public static void Register(TestRegistry t) => t.Group("app", t =>
     {
-        // W2 (resize/hit) + W1 (per-monitor DPI change): clicks are routed by the hitboxes of the last frame, in logical px.
+        // Clicks are routed by the hitboxes of the last frame, in logical px.
         W(t, "hit/click lands on the element under the cursor at 1x, after resize, after WM_DPICHANGED", () =>
         {
             using var s = new Session(new Size(400, 240));
@@ -123,7 +112,6 @@ static class AppTests
             Assert.Equal(w.DevicePixelSize.Width, img.Width);
         });
 
-        // W3: Tab / Shift-Tab traverse tab stops; text goes to the focused input.
         W(t, "focus/tab moves focus between TextInputs, shift-tab back; WM_CHAR text lands in the focused one", () =>
         {
             using var s = new Session(new Size(400, 240));
@@ -146,7 +134,6 @@ static class AppTests
             Assert.True(s.Window.FocusedHandle?.Id == s.View.A.Read(s.App).FocusHandle.Id, "shift-tab focused A");
         });
 
-        // W4: a ctrl shortcut dispatches its action through the keymap and its WM_CHAR (0x0B for ctrl-k) is not inserted.
         W(t, "shortcuts/ctrl-k dispatches the bound action from inside a focused TextInput; no text inserted", () =>
         {
             using var s = new Session(new Size(400, 240));
@@ -164,7 +151,6 @@ static class AppTests
             Assert.Equal(1, s.View.Bumps);
         });
 
-        // W4: Windows text-field shortcuts from C's WindowsLinuxBindings, through real WM_KEYDOWN messages (private clipboard).
         W(t, "shortcuts/TextInput Windows keymap: ctrl-a, ctrl-c, ctrl-v, ctrl-z, ctrl-backspace via WM_KEYDOWN (private clipboard)", () =>
         {
             Assert.True(WindowsPlatform.UsesPrivateClipboard, "GPX_PASTEBOARD_NAME must be set (Program sets it)");
@@ -187,7 +173,6 @@ static class AppTests
             Assert.Equal("hello world", s.View.A.Read(s.App).Text);
         });
 
-        // W6: IME composition while editing (our IMM32 bridge, driven synthetically; a real IME is the interactive lane).
         W(t, "ime/composition marks text inside TextInput, keys go to the IME while composing, commit replaces marked text", () =>
         {
             using var s = new Session(new Size(400, 240));
@@ -214,7 +199,6 @@ static class AppTests
             Assert.Equal("ab日", s.View.A.Read(s.App).Text);
         });
 
-        // W5: DirectWrite glyphs reach the frame (atlas upload + sprite draw in whichever renderer the window uses).
         W(t, "text/typed text is drawn: DirectWrite glyphs add ink in the input's area of the captured frame", () =>
         {
             using var s = new Session(new Size(400, 240));
