@@ -11,7 +11,8 @@ static class RegressSuspectsTests
     {
         t.Group("regress/png", t =>
         {
-            // R12-SUSPECTS item 1: HeadlessPng.Decode threw raw exceptions on a short IHDR, corrupt zlib and oversized dimensions
+            // R12-SUSPECTS item 1: HeadlessPng.Decode threw raw exceptions on a short IHDR, corrupt zlib, oversized dimensions and a
+            // chunk length so close to int.MaxValue that the bounds check wrapped
             t.Test("Decode returns null or an image of the header's size for any damage to a valid file and never throws", () =>
                 Prop.ForAll(g =>
                 {
@@ -19,13 +20,14 @@ static class RegressSuspectsTests
                     var px = new byte[w * h * 4];
                     for (int i = 0; i < px.Length; i++) px[i] = (byte)g.Int(0, 255);
                     var png = HeadlessPng.Encode(new RgbaImage(w, h, px));
-                    int kind = g.Int(0, 4);
+                    int kind = g.Int(0, 5);
                     var (damaged, what) = kind switch
                     {
                         1 => ShortHeader(png, g.Int(0, 12)),
                         2 => FlipIdatBytes(png, g),
                         3 => Oversize(png, g),
                         4 => RandomIdat(png, g),
+                        5 => HugeChunkLength(png, g),
                         _ => (png, "undamaged"),
                     };
                     return (What: what, Png: damaged, Pixels: px, W: w, H: h);
@@ -58,6 +60,7 @@ static class RegressSuspectsTests
                         (g.Float(-3000, 3000), g.Float(-3000, 3000), g.Float(1, 4000), g.Float(1, 4000), g.Bool());
                     int field = g.Int(1, 5);
                     string junk = field == 5 ? g.Pick("2", "", "yes", "01", " 1", "true")
+                        : field >= 3 && g.Chance(0.3) ? g.Pick("-1", "-1500.25", "-1e-3")   // a negative size
                         : g.Pick("NaN", "Infinity", "-Infinity", "1e39", "-1e39", "abc", "", "0x10", "1.5.2", "∞");
                     return (First: State(), Second: State(), Field: field, Junk: junk);
                 }, c =>
@@ -117,6 +120,14 @@ static class RegressSuspectsTests
             at.Add(p - IdatBody);
         }
         return (o, "IDAT bytes flipped at " + string.Join(",", at));
+    }
+
+    static (byte[], string) HugeChunkLength(byte[] png, Gen g)
+    {
+        var o = (byte[])png.Clone();
+        int at = g.Pick(8, IhdrEnd, IdatBody + IdatLength(png) + 4), length = g.Int(int.MaxValue - 40, int.MaxValue);
+        BinaryPrimitives.WriteInt32BigEndian(o.AsSpan(at), length);
+        return (o, $"chunk length {length} at byte {at}");
     }
 
     static (byte[], string) RandomIdat(byte[] png, Gen g)

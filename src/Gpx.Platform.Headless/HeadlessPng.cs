@@ -21,7 +21,7 @@ public static class HeadlessPng
         {
             int len = BinaryPrimitives.ReadInt32BigEndian(data[pos..]);
             uint type = BinaryPrimitives.ReadUInt32BigEndian(data[(pos + 4)..]);
-            if (len < 0 || pos + 12 + len > data.Length) return null;
+            if (len < 0 || pos + 12L + len > data.Length) return null;   // long: a length near int.MaxValue must not wrap
             var body = data.Slice(pos + 8, len);
             if (type == Ihdr)
             {
