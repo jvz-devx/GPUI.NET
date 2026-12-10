@@ -91,7 +91,7 @@ GPX_RENDERER=software ./out/KitGalleryLinux-cpu/KitGalleryLinux
 
 ### Optional Vulkan rendering with wgpu
 
-Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free required) before publishing these variants. Run the last two commands from a Linux Wayland session with a Vulkan-capable GPU and driver.
+Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive before publishing these variants. The script needs 30 GiB free by default; `GPX_MIN_FREE_GIB` lowers that to as little as 10. Run the last two commands from a Linux Wayland session with a Vulkan-capable GPU and driver.
 
 ```sh
 native/wgpu/fetch.sh linux-x64

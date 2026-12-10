@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# native/wgpu/fetch.sh — download the pinned official wgpu-native release assets (agent W).
+# native/wgpu/fetch.sh — download the pinned official wgpu-native release assets.
 # Source: https://github.com/gfx-rs/wgpu-native/releases/tag/$TAG (official GitHub release assets only).
 # Usage: native/wgpu/fetch.sh [rid ...]   rids: osx-arm64 (default on macOS arm64), win-x64, linux-x64, osx-x64, win-arm64
-# Result: .tools/wgpu-native/<tag>/<rid>/{lib,include}/... ; refuses on SHA-256 mismatch; refuses with < 30 GiB free.
+# Result: .tools/wgpu-native/<tag>/<rid>/{lib,include}/... ; refuses on SHA-256 mismatch; refuses with less than GPX_MIN_FREE_GIB
+# (default 30, at least 10, as in scripts/gx.cs) GiB free on the project volume.
 # No install scripts, no package managers, no cargo. Idempotent: a verified, already-extracted asset is not downloaded again.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -36,10 +37,18 @@ host_rid() {
   esac
 }
 
-# Disk guard: refuse below 30 GiB free on the project volume.
+# Disk guard: refuse below GPX_MIN_FREE_GIB (default 30, minimum 10) GiB free on the project volume.
+min_free_gib="${GPX_MIN_FREE_GIB:-30}"
+case "$min_free_gib" in
+  ''|*[!0-9]*) echo "fetch.sh: GPX_MIN_FREE_GIB must be a whole number of GiB, at least 10 (got '$min_free_gib')" >&2; exit 2 ;;
+esac
+min_free_gib=$((10#$min_free_gib))
+if [ "$min_free_gib" -lt 10 ]; then
+  echo "fetch.sh: GPX_MIN_FREE_GIB must be at least 10 (got $min_free_gib)" >&2; exit 2
+fi
 free_kb=$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')
-if [ "$free_kb" -lt $((30 * 1024 * 1024)) ]; then
-  echo "fetch.sh: refusing, only $((free_kb / 1024 / 1024)) GiB free on the project volume (need >= 30 GiB)" >&2; exit 3
+if [ "$free_kb" -lt $((min_free_gib * 1024 * 1024)) ]; then
+  echo "fetch.sh: refusing, only $((free_kb / 1024 / 1024)) GiB free on the project volume (need >= $min_free_gib GiB; set GPX_MIN_FREE_GIB to lower it)" >&2; exit 3
 fi
 
 rids=("$@"); [ ${#rids[@]} -eq 0 ] && rids=("$(host_rid)")

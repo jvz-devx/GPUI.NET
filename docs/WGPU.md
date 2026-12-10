@@ -1,6 +1,6 @@
 # wgpu renderer (Gpx.Renderer.Wgpu)
 
-The hardware Metal backend was verified on macOS arm64. See [platform verification](PLATFORMS.md) for Windows and Linux coverage.
+The hardware Metal backend was verified on macOS arm64. See [Platforms](PLATFORMS.md) for Windows and Linux coverage.
 This renderer draws the same scene primitives as Gpx's Metal renderer. It is not a port of GPUI's renderers and claims no parity
 with Zed beyond the tests below.
 
@@ -27,7 +27,7 @@ internal. Apps read the result through `Window.RendererInfo`.
 | win-arm64 | wgpu-windows-aarch64-msvc-release.zip | 4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f |
 | linux-x64 | wgpu-linux-x86_64-release.zip | 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a |
 
-- `native/wgpu/fetch.sh [rid…]` (default: host rid): disk guard (≥ 30 GiB free), `curl --proto =https --tlsv1.2`, SHA-256 check,
+- `native/wgpu/fetch.sh [rid…]` (default: host rid): disk guard (`GPX_MIN_FREE_GIB`, default 30 GiB free, minimum 10), `curl --proto =https --tlsv1.2`, SHA-256 check,
   unzip into `.tools/wgpu-native/v29.0.1.1/<rid>/`, a check that the release contains `include/webgpu/{webgpu.h,wgpu.h}`, and a
   `.verified` marker. The checkout has no copy of these headers; the zip's SHA-256 pins them. `./gx bootstrap` runs it and
   `./gx doctor` reports it.
@@ -50,7 +50,7 @@ layouts (`Unsafe.SizeOf` and field-address differences on blittable structs). Fu
 pin (29.0.1.1), and scene primitive sizes must match the WGSL storage layouts (Quad 136 B, Shadow 72, Underline 64, Mono 88, Poly 96,
 Surface 80, InsetShadow 104; the renderer-built GPath is 112).
 The raw binding (`Gpx.Renderer.Wgpu.Native`) is `internal` (visible to Gpx.Wgpu.Tests only); the public API is documented and the
-project builds with CS1591 enabled (DX2, 0 warnings).
+project builds with CS1591 enabled and 0 warnings.
 
 ## 5. Architecture
 ```
@@ -77,7 +77,7 @@ as `native/shaders/gpx.metal`.
 **InsetShadow** has its own pipeline (element rrect coverage × (1 − blurred
 hole coverage), the hole uses the same blurred-rrect function as drop shadows). Quad backgrounds go through one WGSL `bg_fill`:
 solid, sRGB gradient, **slash pattern** (≈1 px AA edge), **checkerboard**, **Oklab gradient** (sRGB → linear → Oklab, mix, back; alpha
-linear). **Paths** (PARITY 2.13, same method as the Metal renderer): a pre-pass on the frame's encoder shelf-packs one region per path
+linear). **Paths** (same method as the Metal renderer): a pre-pass on the frame's encoder shelf-packs one region per path
 (Bounds ∩ ContentMask ∩ viewport, rounded out) into a 4x MSAA R16Float texture and draws its triangles there with additive ±1 winding
 (sign of (b−a)×(c−a), y-down) and the Loop-Blinn test s² − t ≤ 0 per sample (scissored to the region). In the main pass each path is one
 quad at its paint order: coverage = fraction of the 4 samples with non-zero winding × its Background (all kinds above). Separate regions
@@ -248,9 +248,9 @@ Frame intervals from the two renderers are not directly comparable: wgpu's come 
    fresh context without waiting for existing renderers or native surface targets to let go. The lost context is torn down when its
    last holder releases it. Windows can switch back to wgpu on the fresh context once the present gate stays open. See section 5a
    for fallback behavior on each platform.
-6. The Windows static-link library list is unverified. On Linux, [platform verification](PLATFORMS.md#linux) records
-   72 passed, 0 failed and 22 skipped for wgpu Native AOT on native Wayland with Intel UHD 630 Vulkan
-   (that run did not cover Xlib or lavapipe; separate Xvfb/Xlib/lavapipe test runs are recorded in [LINUX-BACKEND.md](LINUX-BACKEND.md)).
+6. The Windows static-link library list is unverified. On Linux, the wgpu suite under Native AOT passed 72 checks with 22 skips
+   and no failures on native Wayland with Intel UHD 630 Vulkan. That run did not cover Xlib or
+   lavapipe; [LINUX-BACKEND.md](LINUX-BACKEND.md) describes the separate Xvfb, Xlib and lavapipe tests.
 7. GPU surface producers are wgpu-specific (`WgpuSurfaceTarget`). The portable core contract covers CPU uploads only.
 
 ## 11. Windows and Linux

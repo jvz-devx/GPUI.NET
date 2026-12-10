@@ -1,6 +1,6 @@
 # Gpx API guide: how to do things
 
-The examples illustrate common calls in the local development API. Some table entries abbreviate arguments with `...`. For complete programs, see the [examples](../examples). The [platform report](PLATFORMS.md) records which revisions and hosts ran the tests.
+The examples illustrate common calls in the local development API. Some table entries abbreviate arguments with `...`. For complete programs, see the [examples](../examples). [Platforms](PLATFORMS.md) lists what was tested on each desktop.
 
 Reference docs, by topic:
 - Styling methods and the parity matrix: [STYLING.md](STYLING.md)
@@ -299,7 +299,7 @@ See the [Linux command table](DEV-LOOP.md#linux-commands) for build and diagnost
 
 For a real macOS window with synthetic NSEvents and frame readback, see the [Counter self-test](../examples/Counter/CounterSelfTest.cs) and its [shared runner](../examples/Shared/SelfTestRunner.cs).
 
-## Pitfalls (each one cost us a failing test)
+## Pitfalls
 
 1. **Give pressed and clickable elements a stable id.** `.Active(...)` remembers a press until release, so use
    `.Id("save").Active(...)`. `.OnClick` and `.OverflowYScroll()` without a tracked scroll handle also need an id.

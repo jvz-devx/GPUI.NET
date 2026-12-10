@@ -183,12 +183,12 @@ device space) wherever it covers, except outside a curve (Loop-Blinn: `s² − t
 - **CoreGraphics**: the same windings are counted on the CPU at the same 4 sample positions, turned into an 8-bit mask and used as a clip.
 - More than 16384 rows of packed regions in one frame: the remaining paths are skipped (counted), never drawn as something else.
 
-## Inset shadows and pattern backgrounds (style #7/#8)
+## Inset shadows and pattern backgrounds
 - `InsetShadow` has its own pipeline: alpha = coverage(element rounded rect) × (1 − blurred coverage(hole)), with the drop-shadow blur.
 - Background kinds for quads and paths: 0 solid, 1 sRGB gradient, 2 slash stripes, 3 checkerboard, 4 Oklab gradient. All are evaluated in
   the fragment shader (`background_at`). The CoreGraphics lane draws kinds 2–4 from a per-pixel CPU image with the same formulas.
 
-## Limits (v0.1)
+## Limits
 
 - No opacity layers.
 - The atlas budget is soft. Pages with live tiles cannot be reclaimed.

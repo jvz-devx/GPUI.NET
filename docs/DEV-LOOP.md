@@ -86,7 +86,7 @@ For the macOS app isolation check, run `./gx publish Workbench` and inspect the 
 
 ## Linux commands
 
-The default minimum is 30 GiB free. Set `GPX_MIN_FREE_GIB=10` for small CI VMs, as the headless workflow does.
+The default minimum is 30 GiB free. Set `GPX_MIN_FREE_GIB=10` for small CI VMs, as the headless workflow does. `native/wgpu/fetch.sh` reads the same variable.
 
 Run these from the checkout root with the SDK pinned in `global.json` on `PATH`. No `.tools` bootstrap, display or wgpu download is needed. The `./gx` shell wrapper is macOS-only; on Linux, call `dotnet` directly.
 
@@ -117,7 +117,7 @@ From the repository root in an x64 Windows checkout, run:
 
 The checkout volume needs 30 GiB free by default. On a smaller test VM, set `$env:GPX_MIN_FREE_GIB = '10'` before running the commands. The minimum is 10 GiB. Smaller values and non-integers produce an error.
 
-`bootstrap` looks for the exact SDK in `global.json`, first under `.tools` and then on PATH. If both are missing, it downloads the Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It also fetches the repository's pinned wgpu-native Windows release, verifies its SHA-256, restores KitGalleryWin and builds it. This command ends after the build. Use `bootstrap --no-wgpu` to skip fetching the renderer. The launcher keeps NuGet and CLI caches under `.cache`. With the pinned SDK on PATH and the renderer already staged, you can start at `doctor`. Offline builds and tests also need their NuGet packages in the cache or a local feed, and `-p:DisableTransitiveFrameworkReferenceDownloads=true` so restore does not try to download framework reference packs.
+`bootstrap` looks for the exact SDK in `global.json`, first under `.tools` and then on PATH. If both are missing, it downloads the Microsoft win-x64 SDK ZIP, verifies its SHA-512 and extracts it under `.tools`. It also fetches the repository's pinned wgpu-native Windows release, verifies its SHA-256, restores KitGalleryWin and builds it. This command ends after the build. Use `bootstrap --no-wgpu` to skip fetching the renderer. The launcher keeps NuGet and CLI caches under `.cache`. With the pinned SDK on PATH and the renderer already staged, you can start at `doctor`. Offline builds and tests also need their NuGet packages in the cache or a local feed. The staged offline build on the Windows test VM used `-p:DisableTransitiveFrameworkReferenceDownloads=true`.
 
 `doctor` reports the SDK, checkout disk space, renderer request, wgpu DLL and Windows SDK x64 import libraries. The MSVC line shows whether a Visual Studio developer shell is selected. A successful Native AOT publish on Windows checks that the compiler, linker and SDK work together.
 
@@ -171,9 +171,8 @@ its window. Everything stays inside the checkout: no global SDK, no PATH changes
   (it is SHA-512-checked like a download).
 - Re-running bootstrap reuses the extracted SDK if `dotnet --version` matches the pin.
 
-To start from a copy without build output, tools or caches: `./gx export <dir>` (copies everything except `artifacts/ .tools/ .cache/
-.reference/ .locks/ results/ .dx-trial/ milestones/` and `bin/ obj/`). In a copy on a machine where other work shares the lock,
-add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
+To start from a copy without build output, tools, caches or results: `./gx export <dir>`. If that copy should share the heavy-command
+lock with the original checkout, set `GPX_LOCK_FILE=<original checkout>/.locks/heavy.lock` there.
 
 ## macOS-only wrapper commands
 
@@ -187,13 +186,14 @@ add `GPX_LOCK_FILE=<main checkout>/.locks/heavy.lock`.
 | `./gx publish [Example]` | Native AOT, Release, osx-arm64; **fails on any IL2xxx/IL3xxx (trim/AOT) warning** or if the output is not one arm64 Mach-O executable | `artifacts/gx/publish/<Example>/<Example>`, `results/publish/*.json` |
 | `./gx package [Example]` | publish + `<Example>.app` + UDZO DMG, with checks | `artifacts/gx/package/`, `results/package/*.json` |
 | `./gx smoke [Example] [--renderer metal\|wgpu]` | package, then launch the .app in the background in self-test mode and check its evidence | `results/smoke/<stamp>/` |
-| `./gx replay <fixture>` / `./gx record <fixture>` | replay or re-record an input fixture through its owning tests (DX11) | `results/replay/` |
-| `./gx add <component...>` | copy Gpx.Kit component source into your app (K6) | files in your app |
+| `./gx replay <fixture>` / `./gx record <fixture>` | replay or re-record an input fixture through its owning tests | `results/replay/` |
+| `./gx add <component...>` | copy Gpx.Kit component source into your app | files in your app |
 | `./gx doctor` | environment report (SDK + SHA record, NuGet, Xcode/clang/Metal toolchain, GPU, native shim state, disk, lock, renderer probe) | `results/doctor/` |
 | `./gx clean [--dry-run]` | deletes `artifacts/` and stray `bin/ obj/` only (never `results/ .tools/ .cache/`) | |
 
-Heavy commands (build, test, publish, package, smoke, dev) run under a shared lock (`scripts/locked.sh`, one at a
-time, `-m:4`), because this Mac is shared. `GPX_AGENT=<name>` labels your lock requests.
+Heavy commands (build, test, publish, package, smoke, dev) run one at a time under a lock (`scripts/locked.sh`, `-m:4`), so two
+terminals or tools on the same Mac do not build at once. `GPX_AGENT=<name>` sets the label shown in lock messages and the default
+`results/<label>/` folder of the packaging scripts.
 
 ### Renderer variants (Metal baseline, wgpu)
 `--wgpu on|off` on publish/package builds with or without the wgpu-native static library (MSBuild property `GpxWgpu`, name
@@ -259,13 +259,13 @@ Workbench key bindings: `cmd-k` command palette, `cmd-1` orders grid, `cmd-2` li
   startup (baselined only under `dotnet watch`, so normal runs pay nothing); they do not check whether instances of the type are
   alive, and they are not in Release or Native AOT builds (`src/Gpx/App/HotReload.cs` compiles them only into Debug builds of Gpx).
 - **Rude edits → automatic rebuild + restart** (`DOTNET_WATCH_RESTART_ON_RUDE_EDIT=1`; app state is lost): edits hot reload rejects,
-  such as changing a type's kind or modifiers (`static class` → `sealed class` restarted the app in 2.97 s), its base type or
+  such as changing a type's kind or modifiers (`static class` → `sealed class` restarts the app in about 3 s), its base type or
   generic signatures. `dotnet watch` prints "Restart is needed" when this happens.
-- **`native/` (Objective-C shim, Metal shaders)**: with hot reload, `dotnet watch` notices the change (A's `<Watch>` items) but only
-  prints "No managed code changes to apply": no rebuild, no restart (results/dx/native-watch-20261206T010109Z/). For native work use
-  `./gx dev --no-hot-reload <Example>`: classic watch mode rebuilds and restarts on every watched change, C# or native. Measured
-  02:22: a comment line in native/src/gpx_app.m → app restarted and drew its first frame 1.59 s after the save
-  (results/dx/native-watch-20261206T012207Z/; the build runs native/build.sh first, watch does not print its output).
+- **`native/` (Objective-C shim, Metal shaders)**: with hot reload, `dotnet watch` notices the change (the native files are `<Watch>`
+  items) but only prints "No managed code changes to apply": no rebuild, no restart. For native work use
+  `./gx dev --no-hot-reload <Example>`: classic watch mode rebuilds and restarts on every watched change, C# or native. A comment edit
+  in `native/src/gpx_app.m` restarts the app and draws its first frame about 1.6 s after the save (the build runs `native/build.sh`
+  first; watch does not print its output).
 - **Never hot reloaded**: Native AOT release builds (`./gx publish/package`). AOT compiles everything ahead of time, has no JIT and no
   metadata-update support; to see a change in the .app you republish.
 
@@ -287,7 +287,7 @@ interactive terminal, quit it and run `./gx dev` again.
 - `Contents/Info.plist` from [`packaging/Info.plist.in`](../packaging/Info.plist.in): bundle id `dev.scratch.gpx.<example>`,
   version from `Directory.Build.props`, `NSHighResolutionCapable`, `LSMinimumSystemVersion` read from the executable's
   `LC_BUILD_VERSION` (`minos`).
-- Signature: the bundle is re-signed ad-hoc (`codesign --force --sign - --timestamp=none`, lead decision 2026-12-06) so Info.plist
+- Signature: the bundle is re-signed ad-hoc (`codesign --force --sign - --timestamp=none`) so Info.plist
   is sealed and `codesign -v --strict <App>.app` passes; that check is a package gate. `--no-seal` / `GPX_PACKAGE_SEAL=0` keeps only
   the linker's ad-hoc signature (`adhoc,linker-signed`; `codesign -v` of the bundle then fails). No signing identity, keychain,
   timestamp server or notarization, no Gatekeeper/TCC changes. A downloaded copy of this DMG would be quarantined and blocked by Gatekeeper; it is meant
@@ -310,7 +310,7 @@ passes only if both pass. `./gx doctor`'s renderer probe and `./gx bootstrap --e
 
 ## Input recordings (`./gx replay`, `./gx record`)
 
-Fixtures in `tests/fixtures/input/<name>.json` are recordings made with C's recorder (`Window.StartRecording`, format
+Fixtures in `tests/fixtures/input/<name>.json` are recordings made with the window recorder (`Window.StartRecording`, format
 `gpx-input-recording`). Each one belongs to a test that sets up its scene. `./gx replay <name>` finds the test suites whose
 sources name the fixture, builds them and runs only those tests; they replay it headless and compare the final focus and the
 re-recorded JSON. `./gx record <name>` passes `--record-fixture` to the owning test. It validates the new replay before
@@ -331,11 +331,11 @@ scripts/dev.sh test Gpx.DevTools.Tests --filter mac-recording   # opens one back
 ## Copying Kit components (`./gx add`)
 
 `./gx add button dialog --to src/MyApp/Ui` copies Gpx.Kit component sources into your app so you own and can restyle them.
-Agent K wrote the script (`scripts/gx/add.sh`) and its registry (`src/Gpx.Kit/registry.json`). It reads local files only and adds a
+The script is `scripts/gx/add.sh` and its registry is `src/Gpx.Kit/registry.json`. It reads local files only and adds a
 provenance header (version, source path, sha256, date). It refuses to overwrite a file unless you pass `--force`. `./gx add --list`
 lists the components and `--dry-run` shows what it would write.
 
-## Element inspector (DX10, dev builds only)
+## Element inspector (dev builds only)
 
 `src/Gpx.DevTools` is a dev-only package. Add the import after your app's `<PropertyGroup>` elements. For a project outside the repository, use the path to the checkout relative to the `.csproj` file. For example, if the project directory and the `GPUI.NET` checkout are siblings:
 
@@ -369,19 +369,19 @@ Gpx.DevTools.Inspector.Install(handle.Window);   // inactive: only an input inte
 The selection gets a 2 px magenta outline (`#ff00ff`) and an orange dashed outline for its clip when the clip cuts it. The panel places
 itself so it does not cover the node and shows these sections:
 - **element**: type, element id, view, path;
-- **frame**: frame number, why it ran (B's InvalidationReason), layout/paint/platform ms, scene counts, text cache;
+- **frame**: frame number, why it ran (`InvalidationReason`), layout/paint/platform ms, scene counts, text cache;
 - **layout**: bounds, clip, clipped, available space for layout roots, size/min/max, flex, padding, margin, gap, overflow;
 - **paint**: background, border, text color, opacity, the scene primitives it added;
-- **state**: C's hovered/active/focus/tab/key context/listeners/actions/scroll, and `disabled` (yes/no for elements styled with
-  `.Disabled(true)`, S's StateStyles);
+- **state**: hovered/active/focus/tab/key context/listeners/actions/scroll, and `disabled` (yes/no for elements styled with
+  `.Disabled(true)`, see StateStyles);
 - **focus**: focused handle, dispatch path, modality, focus path;
-- **tokens**: S's StyleProvenance: for each value, the theme token(s), the preset that set it (`via ThemeStyles.CardHover`) and the
+- **tokens**: `StyleProvenance`: for each value, the theme token(s), the preset that set it (`via ThemeStyles.CardHover`) and the
   state layer (`[base]`, `[hover]`, …). The inspector turns provenance on when it activates, so preset names appear for presets that
   run during render after that; start with `GPX_STYLE_PROVENANCE=1` to cover presets created earlier.
 
 Nothing is uploaded or written to disk.
 
-**With input recording (DX11).** Everything the inspector consumes (the hotkey, Escape, pick-mode moves and clicks, and the key-up or
+**With input recording.** Everything the inspector consumes (the hotkey, Escape, pick-mode moves and clicks, and the key-up or
 mouse-up that belongs to a consumed key-down or mouse-down) is consumed before the window's recorder sees it, so it never appears in a
 recording, and recordings stay redacted by default while the inspector is on. Checked headless and on a real Mac window
 (`tests/Gpx.DevTools.Tests`: `replay+inspector/*`, `mac-recording/*`): a dialog session with inspector use between the steps records

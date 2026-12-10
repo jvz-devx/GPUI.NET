@@ -116,7 +116,7 @@ On Linux, use the SDK pinned in `global.json` or enter `nix develop` first. The 
 package feed. On Windows, run `dotnet run --file scripts/gx.cs -- api-check --update` with the pinned SDK, or `gx.cmd api-check --update`
 after bootstrap. To update from existing packages, pass `--feed DIR --update` explicitly.
 
-The report (`results/<GPX_AGENT>/api-check-<stamp>/report.txt`) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
+The report (`results/<label>/api-check-<stamp>/report.txt`, where `<label>` is `$GPX_AGENT` or `N2` when unset) lists, per assembly, **BREAKING OR CHANGED** lines (removed types and
 members, changed declarations, a changed signature shown as the old line and its replacement, new abstract members) apart from
 **ADDITIONS**. A baseline without a matching assembly (a package that disappeared) is reported as breaking too. `summary.json` has the
 counts; `<Assembly>.current.txt` the full current listing.
@@ -133,10 +133,9 @@ an unreviewed API change never reaches the feed as a good build (`--no-api-check
 3. `packaging/api-check.sh --update`, then read `git diff -- api/` and keep it in the same change as the code. That diff is the API
    review record.
 
-Verified behaviour of the check (2026-12-06): two runs on the same feed and a separate Release build gave byte-identical
-listings for all 10 assemblies; a mutated baseline produced the expected classes (removed member, removed type, changed `decl`, new
-abstract member flagged breaking, plain addition) and exit 1; an orphan baseline was reported as breaking:
-`results/N2/apicheck-selftest-20261206T094521Z/`.
+The listing is deterministic: two runs on the same feed and a separate Release build give byte-identical listings for all 10
+assemblies. A mutated baseline produces the expected classes (removed member, removed type, changed `decl`, new abstract member
+flagged breaking, plain addition) and exit 1, and an orphan baseline is reported as breaking.
 
 ## What the version promise does not cover
 
@@ -163,9 +162,9 @@ list, `new`, a tagged `TextSystem` member). Code that reaches the same types thr
 (`window.Scene.Quads`, `PathBuilder.Vertices`) gets no warning, and is just as exposed to changes. No diagnostic means the build did not
 name a tagged type. It does not mean the code avoids the render data plane.
 
-## Round 4 API cleanup (record)
+## Breaking changes before the first stable release
 
-Round 4 removed the following from the public surface before the first stable release. The removal lines are in the `api/` history.
+These were removed from the public API before the first stable release. The removal lines are in the `api/` history.
 
 - Platform and renderer SPI (listed above): 16 Gpx types became internal, `SurfaceKind` among them, and so did `WgpuRenderer`.
   `IPlatform` and `IRendererFactory` lost every member except `Name`. The platform classes implement the backend contracts explicitly, so
@@ -187,8 +186,7 @@ Round 4 removed the following from the public surface before the first stable re
 `packaging/nuget/Gpx.Packaging.props` sets `EnablePackageValidation=true` for every packed project. Without a baseline version the SDK
 validates the package against itself: all compatible target frameworks and RID-specific assets must expose compatible APIs. With one
 `net11.0` library per package this is a small check today; it starts to matter if a package ever gains a second TFM or
-`runtimes/<rid>/lib/` assemblies. Its warnings fail `pack.sh` like any other warning. Evidence that it runs:
-`results/N2/package-validation-check/pack-detailed.log` (target `RunPackageValidation`).
+`runtimes/<rid>/lib/` assemblies. Its warnings fail `pack.sh` like any other warning. A detailed build log shows it as the `RunPackageValidation` target.
 
 ### `PackageValidationBaselineVersion`: only against the first stable release
 
@@ -198,8 +196,7 @@ validates the package against itself: all compatible target frameworks and RID-s
 - Never set it to a `-local` build or any other prerelease (`0.1.0-local` is not a release, and prereleases promise nothing). The props
   refuse this: with a prerelease value, baseline validation is switched off at evaluation (so NuGet never goes looking for the package)
   and a guard target stops the pack with an explanation. Tested: `-p:PackageValidationBaselineVersion=0.1.0-local` fails with
-  "PackageValidationBaselineVersion=0.1.0-local is a prerelease..." and no restore lookup
-  (`results/N2/package-validation-check/pack-guard-2.log`).
+  "PackageValidationBaselineVersion=0.1.0-local is a prerelease..." and no restore lookup.
 - Never set it to a stable version that has not been released: the restore fails (the SDK adds a `PackageDownload` for it), and, worse,
   it queries every configured feed for that package ID.
 

@@ -75,7 +75,7 @@ never matched log the dispatch path and the likely fix (nothing focused: call `h
 
 ## Text input
 
-`Gpx.Components.TextInput` is a single-line field with grapheme-aware editing, IME composition (marked text underlined, candidate
+`Gpx.Components.TextInput` is a text field, single-line unless `MultiLine` is set, with grapheme-aware editing, IME composition (marked text underlined, candidate
 window placement through `BoundsForRange`), selection, clipboard, undo/redo and a blinking caret. Its actions are nested in
 `TextInputActions` (`TextInputActions.Copy`, names `input::Copy`), so `using Gpx.Components;` does not clash with an app's own
 `Copy` or `Undo`. Default bindings follow the OS: `TextInputActions.MacBindings` (cmd, alt words, emacs ctrl keys) or
@@ -87,6 +87,40 @@ The field cannot see the label next to it, so its owner names it for assistive t
 `AccessibleDescription` (help or error text) and `AccessibleDisabled` (semantic only). They are rendered as `.AriaLabel/.AriaDescription/
 .AriaDisabled` on the TextInput node; null means none. Set them before the frame renders (Kit's TextField does this in its own Render)
 or call `cx.Notify()` on the input.
+
+### TextInput options
+
+Set these on the input (`input.Update(cx, (t, c) => t.ReadOnly = true)`), before the frame renders or followed by `cx.Notify()`:
+
+| Property | Default | Effect |
+|---|---|---|
+| `ReadOnly` | `false` | The field still takes focus, moves the caret, selects and copies. Typing, paste, cut, deletion, undo/redo, line breaks and IME composition change nothing. `SetText` still replaces the text, since it is the app's own call. |
+| `MaxLength` | `null` (no limit) | Limit in UTF-16 code units. Typing, paste and IME commits insert only the whole graphemes that fit, so a surrogate pair or combining sequence is never split; an insertion where nothing fits changes nothing. IME preedit may run past the limit while composing and is trimmed on commit. `SetText` is not clamped, lowering the limit does not shorten existing text, and deletion always works. Values below 0 throw `ArgumentOutOfRangeException`. |
+| `SelectionColor` | `null` | Fill of the selection while the field is focused. With `null`, the field uses the active theme's accent at 35 % of its alpha; without a theme, or with the built-in light accent, it keeps the classic blue `Rgba(0.2, 0.5, 1, 0.35)`. An unfocused selection is always neutral gray. |
+| `MultiLine` | `false` | Keeps line breaks (CRLF and CR become LF). See below. |
+
+A multi-line field gets the key context `TextInput multiline`, and its extra bindings use the predicate
+`TextInputActions.MultiLineKeyContext` (`"TextInput && multiline"`), so they apply only there:
+
+| Action | macOS | Windows and Linux |
+|---|---|---|
+| `Newline` | enter, shift-enter | enter, shift-enter |
+| `Submit` (raises `TextInputSubmitted`) | cmd-enter | ctrl-enter |
+| `Up` / `Down` (keep the caret's x) | up / down, ctrl-p / ctrl-n | up / down |
+| `SelectUp` / `SelectDown` | shift-up / shift-down | shift-up / shift-down |
+| `LineStart` / `LineEnd` | home / end, cmd-left / cmd-right, ctrl-a / ctrl-e | home / end |
+| `SelectToLineStart` / `SelectToLineEnd` | shift-home / shift-end, cmd-shift-left / cmd-shift-right | shift-home / shift-end |
+| start / end of the text | cmd-up / cmd-down (shift to select) | ctrl-home / ctrl-end (shift to select) |
+
+Up from the first line goes to the start of the text and down from the last line goes to the end. The field is one line height
+tall per line. Lines do not wrap; a long line scrolls horizontally. A `Secure` field always keeps the single-line layout and keys,
+and turning `MultiLine` off does not remove line breaks already in the text. A single-line field keeps the plain `TextInput`
+context, its bindings and its enter-to-submit behavior.
+
+`TextEditModel` exposes the same `ReadOnly` and `MaxLength` rules, plus `LineStart(offset)`, `LineEnd(offset)` and
+`MoveLineStart(extend)` / `MoveLineEnd(extend)` for custom editors. Kit's `TextField` forwards `.ReadOnly()` and `.MaxLength(n)`
+but not `MultiLine`, because its box has a fixed height. The accessibility tree does not yet mark a field as read-only or
+multi-line.
 
 ## Testing helpers (Gpx.Headless.TestAppContext)
 

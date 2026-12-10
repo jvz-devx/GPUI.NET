@@ -4,10 +4,10 @@ Gpx mirrors the observable behavior of GPUI's `Styled` / `StyleRefinement` API (
 `styled.rs`, `gpui_macros/src/styles.rs`, `elements/div.rs`) with typed fluent C#. GPUI styling is Tailwind-flavored method
 chaining over a Taffy flexbox layout; it is **not CSS**, and neither is Gpx: no selectors, no cascade beyond the text-style
 inheritance GPUI has, no stylesheets. This page lists what matches upstream, what differs, and which parts are .NET conveniences
-that upstream does not have. It does not claim full GPUI parity; the gaps are listed below with their issue files.
+that upstream does not have. It does not claim full GPUI parity; the gaps are listed below.
 
-Owners: B (style model, layout, paint, invalidation: `src/Gpx/Style/**`), C (state refinements, `src/Gpx/Interactivity/**`),
-S (this page, `src/Gpx/Styling/**`, `tests/Gpx.Style.Tests`, `examples/StyleGallery`).
+Code: the style model, layout, paint and invalidation are in `src/Gpx/Style/**`, state refinements in `src/Gpx/Interactivity/**`, and
+themes, presets and provenance in `src/Gpx/Styling/**`. Tests are in `tests/Gpx.Style.Tests`; the demo app is `examples/StyleGallery`.
 
 ## Using it
 
@@ -35,7 +35,7 @@ Gpx generates the base scale only. Upstream's negative helpers (`m_neg_4`), othe
 
 Legend. **Kind**: *exact* = same API name (PascalCase) and values as upstream; *exact+* = same plus a typed .NET overload;
 *.NET* = convenience upstream does not have (labelled in XML docs). **Status**: PASS = covered by a passing test in
-`tests/Gpx.Style.Tests`; GAP = test exists and runs as a known gap (see issue); MISSING = upstream API not available in Gpx yet.
+`tests/Gpx.Style.Tests`; GAP = test exists and runs as a known gap; MISSING = upstream API not available in Gpx yet.
 Test names are `group/name` from `Gpx.Style.Tests --list`.
 
 | Area | Upstream API | Gpx API | Kind | Test | Status |
@@ -75,20 +75,20 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | Typography | `underline`, `line_through`, `text_decoration_*` (color, solid, wavy, 0/1/2/4/8, none) | same names | exact | surface/text decoration helpers…; text/underline inherits…; text/decoration helpers…; text/line_through… | PASS |
 | Typography | `whitespace_normal/nowrap`, `text_ellipsis`, `truncate`, `text_overflow`, `text_align`, `text_left/center/right` | same names | exact | text/whitespace_nowrap…; text/truncate…; text/text_center / text_right… | PASS |
 | Typography | `line_clamp(n)` (also hides overflow on both axes) | `LineClamp(n)` | exact | text/line_clamp(2) limits…; surface/text: line_clamp clips both axes | PASS |
-| Typography | `text_ellipsis_start/middle` (`TextOverflow::TruncateStart/Middle`) | `TextEllipsisStart()`, `TextEllipsisMiddle()` | exact | surface/text_ellipsis_start / middle… (+ B's `truncate/*` geometry tests) | PASS |
+| Typography | `text_ellipsis_start/middle` (`TextOverflow::TruncateStart/Middle`) | `TextEllipsisStart()`, `TextEllipsisMiddle()` | exact | surface/text_ellipsis_start / middle… (+ `truncate/*` geometry tests) | PASS |
 | Inheritance | text style inherits through nested elements; nearer refinements override only the fields they set | — | exact | text/color and size inherit…; text/a nearer refinement overrides… | PASS |
 | Refinement | `StyleRefinement` merge: set fields win, unset fall through | `StyleRefinement.Refine` | exact | surface/refinement merge…; state/refinements merge per field… | PASS |
-| States | `hover`, `active`, `focus`, `in_focus`, `focus_visible`, `group`, `group_hover`, `group_active` (C) | same names | exact | state/hover applies…; state/active…; state/precedence…; state/in_focus…; state/group_hover…; state/group_active… | PASS |
+| States | `hover`, `active`, `focus`, `in_focus`, `focus_visible`, `group`, `group_hover`, `group_active` | same names | exact | state/hover applies…; state/active…; state/precedence…; state/in_focus…; state/group_hover…; state/group_active… | PASS |
 | States | hover text style reaches child text in the same frame | same API | exact | state/state text style cascades… | PASS |
 | States | disabled | `.Disabled(bool, style?)` (`Gpx.Styling.StateStyles`) | .NET | state/Disabled (.NET convenience)… | PASS (upstream has no disabled refinement) |
 | Debug | `debug`, `debug_below` (red 1px outlines, debug builds only) | `Debug()`, `DebugBelow()` | exact | scene/debug / debug_below… | PASS |
 | Themes | (none upstream) | `Theme`, `ThemeColors/Spacing/Radii/Typography`, `App.Theme()/SetTheme/ToggleTheme/ObserveTheme` | .NET | theme/* | PASS |
 | Presets | (none upstream; Zed's ui crate builds its own) | `Refinements.Apply/Compose/Then/Build`, `ThemeStyles.Card/ButtonPrimary/FocusRing/…` | .NET | surface/presets…; theme/theme presets resolve… | PASS |
-| Invalidation | notify → render+layout+paint; scroll offset / `RefreshPaint` → paint-only frame | B's `Window.Diagnostics` | exact (paint-only frames are B's .NET extension) | invalidation/* | PASS |
-| Invalidation | color-only re-render reuses the previous layout (`Diagnostics.LayoutReuses`) | — | .NET (B's extension; upstream always re-lays out) | invalidation/theme switch with unchanged sizes reuses layout | PASS |
+| Invalidation | notify → render+layout+paint; scroll offset / `RefreshPaint` → paint-only frame | `Window.Diagnostics` | exact (paint-only frames are a .NET extension) | invalidation/* | PASS |
+| Invalidation | color-only re-render reuses the previous layout (`Diagnostics.LayoutReuses`) | — | .NET (Gpx extension; upstream always re-lays out) | invalidation/theme switch with unchanged sizes reuses layout | PASS |
 | HiDPI | scene in device pixels | — | exact | scene/HiDPI… | PASS |
 | Pixels | the same scenes on both GPU backends | — | — | pixels/metal: … and pixels/wgpu: … (7 each, offscreen) | PASS |
-| DX10 | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on B's InspectorNode.Interactivity) | PASS (used by E's DevTools inspector) |
+| Dev tools | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on `InspectorNode.Interactivity`) | PASS (used by the DevTools inspector) |
 
 ### Generated surface
 From the repository root, run `python3 tools/stylegen/generate.py` to regenerate both generated files:
@@ -110,7 +110,7 @@ checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` chec
 field by field against upstream (`gpui_macros/src/styles.rs` at Zed commit `7c643f45`). The generator does not read or
 write those expectations.
 
-## State precedence (C's Interactivity, mirrors div.rs compute_style)
+## State precedence (mirrors div.rs compute_style)
 
 `base < in_focus < focus < focus_visible < group_hover < hover < group_drag_over < drag_over < group_active < active`, applied
 field by field. Observable rules verified by `state/*`:
@@ -128,19 +128,19 @@ GPUI has no built-in theme; Zed's app defines its own. Gpx ships a small typed o
 global: `cx.Theme()` reads it, `cx.SetTheme(t)` stores it and refreshes every window (no-op if equal), `cx.ToggleTheme()`,
 `cx.ObserveTheme((theme, app) => …)`. Derive variants with `with`: `Theme.Light with { Colors = Theme.Light.Colors with { Accent = … } }`.
 A color-only switch keeps every bound identical (`theme/switching light → dark changes paint only`) and reuses the previous
-layout (B's layout reuse, a Gpx extension: `invalidation/theme switch with unchanged sizes reuses layout`).
+layout (layout reuse, a Gpx extension: `invalidation/theme switch with unchanged sizes reuses layout`).
 
 Presets are `Func<StyleRefinement, StyleRefinement>`: `el.Apply(theme.Card())`, compose with `Refinements.Compose(a, b)` or
 `a.Then(b)`, inspect with `.Build()`. They work in state refinements too: `.Hover(theme.CardHover())`.
 
-## Token provenance (DX10, dev-only .NET convenience)
+## Token provenance (dev-only .NET convenience)
 
 `StyleProvenance` answers "where did this value come from?" for an inspector. Off by default; enable with
 `StyleProvenance.Enabled = true` or `GPX_STYLE_PROVENANCE=1` before rendering. While off, presets are returned unwrapped (no
 per-frame cost); release builds can trim it with the `Gpx.Styling.StyleProvenance.IsSupported` feature switch.
 
 ```csharp
-var rows = StyleProvenance.Explain(node.LayoutStyle!, node.Interactivity, cx.Theme()); // node: B's InspectorNode
+var rows = StyleProvenance.Explain(node.LayoutStyle!, node.Interactivity, cx.Theme()); // node: an InspectorNode
 // Background = #27272A  layer=Hover  source=ThemeStyles.CardHover  tokens=[Colors.SurfaceRaised]
 // PaddingLeft = 1rem    layer=Base   source=ThemeStyles.Card       tokens=[Spacing.Md]
 ```
@@ -151,7 +151,7 @@ by value within the field's token group (colors for color fields, Spacing for bo
 A real Mac app: layout playground (⌘D direction, ⌘J justify), typography, borders/radii/shadows/gradients, state styles (hover,
 press, disabled, focus-visible via Tab, group hover) and a light/dark switch on ⌘T. `GPX_SELFTEST=1` drives it through
 synthesized AppKit events and checks the presented frame's pixels (17 steps; evidence JSON + PNGs in artifacts/selftest/).
-Run: `GPX_AGENT=<you> scripts/locked.sh sh -c 'GPX_RENDERER=metal GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 artifacts/bin/StyleGallery/debug_osx-arm64/StyleGallery'`
+Run: `scripts/locked.sh sh -c 'GPX_RENDERER=metal GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 artifacts/bin/StyleGallery/debug_osx-arm64/StyleGallery'`
 after building examples/StyleGallery (`GPX_RENDERER=wgpu` for the wgpu renderer).
 
 ## Test formats
@@ -159,9 +159,9 @@ after building examples/StyleGallery (`GPX_RENDERER=wgpu` for the wgpu renderer)
 - Scene snapshot (`Snapshot.Text`): one line per primitive in paint order, device px:
   `quad [x,y wxh] r=tl/tr/br/bl bg=#RRGGBBAA|grad(angle,#from@p,#to@p) b=t/r/b/l #color dashed clip=[x,y wxh]`,
   `shadow [..] blur=… r=… #color`, `underline [..] t=… wavy #color`, `glyph …`; `clip` is omitted when it covers the viewport.
-- Pixels: headless software raster (approximate), A's Metal `OffscreenRenderer` (`pixels/metal: …`) and W's wgpu offscreen
+- Pixels: headless software raster (approximate), the Metal `OffscreenRenderer` (`pixels/metal: …`) and the wgpu offscreen
   renderer (`pixels/wgpu: …`), both on the real GPU. examples/StyleGallery self-test checks the presented window frame on both.
-- Known gaps run on every invocation and print `SKIP KNOWN GAP (issue): <current failure>`; when the owner fixes the behavior
+- Known gaps run on every invocation and print `SKIP KNOWN GAP (issue): <current failure>`; once the behavior is fixed
   they pass without an edit. `GPX_STYLE_STRICT=1` reports them as failures.
 
-Run: `GPX_AGENT=<you> scripts/locked.sh sh -c '.tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Style.Tests -m:4 -nodeReuse:false -v:q; artifacts/bin/Gpx.Style.Tests/debug_osx-arm64/Gpx.Style.Tests [--filter text] [--list]'`
+Run: `scripts/locked.sh sh -c '.tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Style.Tests -m:4 -nodeReuse:false -v:q; artifacts/bin/Gpx.Style.Tests/debug_osx-arm64/Gpx.Style.Tests [--filter text] [--list]'`

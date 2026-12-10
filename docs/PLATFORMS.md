@@ -72,6 +72,13 @@ Known limitations:
   cached replay buffers through private reflection metadata that AOT trims. The JIT suite passes.
 - The live Wayland cursor test skips unless a person moves the pointer into its window. See the
   [operator check](WAYLAND-BACKEND.md#operator-check-for-the-live-wayland-cursor).
+- On Sway, a standalone Floating window stays tiled; a Floating child of a Normal window stays above its parent.
+- Mesa maps `libX11-xcb.so.1` while discovering the Vulkan driver, even on native Wayland.
+- The KitGalleryLinux self-test skips desktop clipboard and native accessibility export.
+- Without a running input-method daemon, the live IME tests skip, and two of them report a pass without reaching an editor.
+- Under XWayland, the Linux suite passed only after retries of its focus fixture.
+- The stock package verifier runs with a clean `PATH`, which hides NixOS clang and gcc. Native AOT consumer checks on NixOS need
+  the installed tools exposed under the verifier's scratch SDK path.
 - The example self-tests send synthetic input to their own window. They do not exercise the compositor, the X server or a system
   input method.
 

@@ -1,6 +1,6 @@
 # Window chrome, decorations and display options (macOS)
 
-Milestone 2 slice, lead, 2026-12-06. Reference: upstream zed @7c643f45 `crates/gpui/src/platform.rs` (PlatformWindow, WindowOptions),
+Reference: upstream zed @7c643f45 `crates/gpui/src/platform.rs` (PlatformWindow, WindowOptions),
 `crates/gpui/src/window.rs` (Window API) and `crates/gpui_macos/src/window.rs` (macOS behavior). Behavior was read from upstream;
 the code is original. The titlebar drag rectangle uses the private AppKit selector described below.
 
@@ -12,9 +12,9 @@ in the headless platform so app code is testable without a window server.
 
 | Option | GPUI | macOS behavior | Test |
 |---|---|---|---|
-| `Titlebar` (AppearsTransparent, TrafficLightPosition) | `titlebar` | full-size content view under a transparent titlebar, title hidden; buttons at the given window px | Render chrome/window opened blurred… (M1) |
-| `WindowBackground` | `window_background` | opaque / transparent / blurred (public NSVisualEffectView; upstream uses a private blur call) | Render chrome/background appearance… (M1) |
-| `StartState` Windowed/Maximized/Fullscreen + `Bounds` as restore bounds | `window_bounds` | Maximized: open at Bounds, then zoom. Fullscreen: queues a native toggle on open, including hidden windows. The test records the request without changing Spaces | Render chrome/WindowOptions 2.1.6… (M1), Core system/WindowOptions start state… |
+| `Titlebar` (AppearsTransparent, TrafficLightPosition) | `titlebar` | full-size content view under a transparent titlebar, title hidden; buttons at the given window px | Render chrome/window opened blurred… |
+| `WindowBackground` | `window_background` | opaque / transparent / blurred (public NSVisualEffectView; upstream uses a private blur call) | Render chrome/background appearance… |
+| `StartState` Windowed/Maximized/Fullscreen + `Bounds` as restore bounds | `window_bounds` | Maximized: open at Bounds, then zoom. Fullscreen: queues a native toggle on open, including hidden windows. The test records the request without changing Spaces | Render chrome/WindowOptions 2.1.6…, Core system/WindowOptions start state… |
 | `DisplayId` | `display_id` | centered in that screen's visible frame when Bounds is null | same |
 | `Minimizable` | `is_minimizable` | drops NSWindowStyleMaskMiniaturizable | same |
 | `TabbingIdentifier` | `tabbing_identifier` | NSWindow.tabbingIdentifier, tabbing mode Preferred, app-wide automatic tabbing on | same + M2 tabs test |
@@ -58,7 +58,7 @@ frontmost app keeps focus. Checked by `MacPlatform.DescribeFocus()` (NSApp.isAct
 count, dropped requests), `MacPlatform.ActivationCount` and a stderr warning `[gpx] warning: the app became active in no-activation mode`.
 
 Without the no-activation policy, the test process became the active app, which made "chrome/M2: native tabs … the moved tab did not take focus" fail
-(AppKit makes a moved tab key in an active app). Two causes, both measured (raw output under results/M/):
+(AppKit makes a moved tab key in an active app). Two causes, both measured:
 
 1. A process launched by the frontmost app is still "launching" for the window server until it first asks AppKit for an event. A window
    ordered in before that (even `orderBack:` of an Accessory app) makes the window server activate the process and key that window: a
@@ -74,7 +74,7 @@ Without the no-activation policy, the test process became the active app, which 
 Tests: Render focus/no-activation launch (a fresh child process whose first act is opening a window; fails without the fix, see
 fix1-negative-control), focus/no-activation mode… (start of the window tests), chrome/no-activation mode: still never activated after the
 chrome tests, the prompt test's no-activation assertion, and the native-tabs test. The launch check only proves something when the
-frontmost app launched the process tree (an agent or terminal in front), which is how tests normally run.
+frontmost app launched the process tree (a terminal or IDE in front), which is how tests normally run.
 
 ## WindowOptions audit for macOS
 
@@ -130,7 +130,7 @@ src/Gpx.Platform.Mac/MacPasteboard.cs, MacPlatform.Clipboard.cs, MacPlatform.Pow
   notification names on a private NSNotificationCenter; the system state is never changed.
 - Headless: items stored as written; `SimulatedClipboardReadDelayMs` / `SimulatedClipboardReadError` for the async read;
   `SimulateThermalStateChange` / `SimulatePowerModeChange`.
-- Tests: Render clipboard/*, power/*, dispatcher/* (X2 real threads), window-options/*.
+- Tests: Render clipboard/*, power/*, dispatcher/* (real threads), window-options/*.
 
 ## Frame throttle on macOS
 
@@ -158,8 +158,7 @@ Bounds (I = the limit, P = display-link period measured in the same run, W = mea
   gap can be that much shorter);
 - unlimited runs: at least 45 frames/s and at least 90 % of the display-link ticks.
 
-Distribution over 10 runs of the full Render suite (MacBook panel at 120 Hz, P = 8.33 ms; raw lines in
-results/M3/render-x10/m3-measurements.txt, table in results/M3/render-x10/throttle-distribution.txt):
+Distribution over 10 runs of the full Render suite on a 120 Hz MacBook panel (P = 8.33 ms):
 
 | Scenario | frames in 1 s (min / median / max) | deferred | gap p50 (ms) | gap min / max (ms, over all runs) |
 |---|---|---|---|---|
@@ -170,8 +169,8 @@ results/M3/render-x10/m3-measurements.txt, table in results/M3/render-x10/thrott
 | default + 5 forced resizes | 32 / 33 / 34 | 28–30 | 33.33–33.34 | 0.83 / 41.89 |
 
 Each forced resize drew its frame inside the call (+1 frame, +0 deferred, 1.4–9.2 ms per call including the synchronous Metal present) in
-all 50 resizes. Bounds for these runs: default 19–31 frames, 100 ms 7–11 frames. The same group passed in the two Native AOT runs
-(results/M3/aot-render). Not measured on macOS: Low Power Mode and thermal limits (cannot be forced on a shared Mac; Core
+all 50 resizes. Bounds for these runs: default 19–31 frames, 100 ms 7–11 frames. The same group passed in two Native AOT runs.
+Not measured on macOS: Low Power Mode and thermal limits (a test cannot force them; Core
 frame-throttle/* tests cover them), and the high-rate-input exception (needs ≥ 60 real input events per second into a background window;
 Core tests cover the tracker).
 
@@ -195,7 +194,7 @@ Core tests cover the tracker).
 `App.OpenWithSystem(path)` (GPUI `open_with_system`) runs `/usr/bin/open -- <path>` on a background thread and returns at once, as
 gpui_macos platform.rs does. The path is passed verbatim as one argv entry (no shell); `--` keeps a path that starts with `-` from being
 read as an option. A non-zero exit or a launch failure is written to stderr, never thrown. `open` activates the application that opens
-the file; that is the requested behaviour, so tests never reach the real launcher on the shared Mac.
+the file; that is the requested behaviour, so tests never reach the real launcher.
 
 Display changes: the NSApplicationDidChangeScreenParametersNotification observer (posted when a display is connected, disconnected,
 rearranged or changes mode, which includes its refresh rate) calls the `IPlatformBackend.OnDisplaysChange` callbacks on the main thread, on a
@@ -216,6 +215,6 @@ The sheet tests use real AppKit panels and a test-owned main window. They cover 
 
 The private titlebar selector's response rectangle was read back. Physical mouse dragging, real fullscreen Space transitions and animations, and visible menu-bar and Dock behavior still need a person at a Mac. Tab overview, tab selection in an active app and restoring the original Space also remain unverified. Low Power Mode and thermal pressure have headless coverage only here.
 
-On macOS, anchored native popups are rejected. The separate platform reports describe Windows and X11 window kinds and their host evidence. [Platform reports](PLATFORMS.md).
+On macOS, anchored native popups are rejected. Windows rejects them too and callers fall back to an in-window overlay ([WINDOWS-BACKEND.md](WINDOWS-BACKEND.md)); native Wayland opens them as `xdg_popup` surfaces ([WAYLAND-BACKEND.md](WAYLAND-BACKEND.md)). [Platforms](PLATFORMS.md) lists what was tested.
 
 Quick Look previews, client corner radii and native Wayland layer-shell windows remain outside this Mac implementation. The macOS window icon option is inapplicable because the pinned upstream defines it for X11 only.

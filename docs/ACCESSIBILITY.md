@@ -10,7 +10,7 @@ This page says what exists, what is missing, and how it compares with upstream G
 
 ## Summary
 
-| Area | Gpx v0.1 (macOS arm64) | Upstream GPUI (zed main @ 7c643f45) |
+| Area | Gpx (macOS arm64) | Upstream GPUI (zed main @ 7c643f45) |
 |---|---|---|
 | Accessibility tree exposed to the OS (NSAccessibility / VoiceOver) | **Yes, in-process verified; VoiceOver not tried.** Elements with a role become `NSAccessibilityElement`s under the content view (native/src/gpx_ax.m); collection stays off until an assistive client first asks. Tree changes post layout/value/focus/destroyed notifications. | Yes, via AccessKit (`accesskit`, `accesskit_macos`): nodes are built per frame from elements that have an `id` and a `role` (`gpui/src/window/a11y.rs`, `gpui/src/_accessibility.rs`). |
 | Roles, labels, values (`.role()`, `.aria_label()`, `.aria_*()`, `on_a11y_action`) | **Yes** (src/Gpx/Interactivity/Accessibility.cs): `.Role(..)`, `.AriaLabel/Description/Value/Placeholder(..)`, `.AriaToggled/Selected/Expanded/Disabled(..)`, `.AriaNumericValue(..)`, `.AriaPositionInSet(..)`, `.AriaGridPosition/Size(..)`, `.AriaActiveDescendant(..)`, `.OnAccessibilityAction(..)`. Gpx.Components TextInput sets its role. Gpx.Kit sets roles on Button, Switch, Checkbox, Tabs (TabList/Tab/TabPanel), Dialog, Select (ComboBox), lists, Tooltip and DataGrid (Grid/Row/Cell/ColumnHeader with grid positions, selection and the cursor cell as active descendant). | Implemented on `div` (`gpui/src/elements/div.rs`), demo in `gpui/examples/a11y.rs`. |
@@ -121,12 +121,12 @@ subrole; it passes the app's value through, so upstream apps supply masked text 
 - Secure event input (keyboard isolation while the field has focus) is described in [WINDOW-CHROME.md](WINDOW-CHROME.md#secure-text-fields).
   The core forwards secure focus through the input handler, including when assistive tree collection is off.
 - Verified in-process (no permission prompt, no VoiceOver): Render `secure-text-mac/` (a fake tree, plus the real core with
-  `Div().Role(TextInput).AriaValue(secret).AriaSecure()`). The dump is checked for the absence of the secret. 10/10 locked runs:
-  results/M3/render-x10.
+  `Div().Role(TextInput).AriaValue(secret).AriaSecure()`). The dump is checked for the absence of the secret. It passed
+  10 of 10 consecutive runs.
 
 ## Windows: UI Automation
 
-On C2, every full Windows console run passed all 20 accessibility cases, and five dedicated console Native AOT runs passed 100/100. The wider Windows acceptance run had failures. Narrator, physical input and DPI changes were not verified in these runs. See the [platform report](PLATFORMS.md#windows) for later runs and their limits.
+On the Windows test VM's console, every full run passed all 20 accessibility cases, and five dedicated Native AOT runs passed 100 of 100. Narrator speech, physical input and DPI changes were not verified. See [Platforms](PLATFORMS.md#windows) for the open items.
 
 Gpx serves UI Automation itself (`src/Gpx.Platform.Windows/Accessibility/`). Upstream GPUI uses AccessKit's Windows adapter instead.
 The HWND answers `WM_GETOBJECT(UiaRootObjectId)` with a fragment root. Every node of the window's accessibility tree is a fragment
@@ -210,9 +210,9 @@ Mac (portable, JIT): `Gpx.Windows.Tests --filter a11y/boundary/`, 8 tests:
 - `a11y/boundary/null out-pointers and null interface pointers are rejected with E_INVALIDARG …`
 - `a11y/boundary/a provider method that throws returns a failure HRESULT, resets its out-parameter and is recorded; …`
 - `a11y/boundary/HRESULT policy: …`
-- `a11y/boundary/an invalid non-null out-pointer faults on its first write: …` (W3)
-- `a11y/boundary/IDropTarget guard: …` (W3)
-- `a11y/boundary/secure (password) nodes: …` (W3)
+- `a11y/boundary/an invalid non-null out-pointer faults on its first write: …`
+- `a11y/boundary/IDropTarget guard: …`
+- `a11y/boundary/secure (password) nodes: …`
 
 The provider objects are real, and every slot is called through its function pointer. On the Mac, provider code that reaches a Windows
 API fails inside the guard; that failure is what the throwing-provider test relies on.
@@ -221,7 +221,7 @@ The Windows console AOT tests covered removed-node lifetimes, secure fields and 
 
 ## Linux AT-SPI2
 
-On C2, 16 fake-bus cases and one read-only accessibility-bus status check passed on Linux. Registry embedding was omitted because accessibility was disabled on that desktop. The later cache, editing and Unicode tests ran against a fake bus on macOS under JIT and Native AOT. These runs did not verify Orca or the later cases on Linux.
+On a Linux host, 16 fake-bus cases and one read-only accessibility-bus status check passed. Registry embedding was skipped because accessibility was disabled on that desktop. The later cache, editing and Unicode tests ran against a fake bus on macOS under JIT and Native AOT. These runs did not cover Orca; [Platforms](PLATFORMS.md#linux) lists the later Orca checks on Linux desktops.
 
 Gpx serves AT-SPI2 itself (`src/Gpx.Platform.Linux/Accessibility/`), over the project's own D-Bus client (`src/Gpx.Platform.Linux/DBus/`).
 Upstream GPUI uses AccessKit's Unix adapter (accesskit_unix 0.22.1 and accesskit_atspi_common 0.19.1, as locked by zed 7c643f45 Cargo.lock).
@@ -320,7 +320,7 @@ Nobody has tried Orca. A person on a Linux desktop (GNOME or another with at-spi
 8. After the metadata work is integrated, check how Orca follows a link, navigates controller relations and speaks a live change.
 
 ### Verification
-Mac (portable, JIT), `Gpx.Linux.Tests`, group `atspi`: 16 portable tests, all passing (results/L2/linux-portable-5.json). They cover:
+Mac (portable, JIT), `Gpx.Linux.Tests`, group `atspi`: 16 portable tests, all passing. They cover:
 - role numbers and names against at-spi2-core;
 - code-point text and boundaries;
 - `RegisterObjectTree`;
@@ -337,4 +337,4 @@ Mac (portable, JIT), `Gpx.Linux.Tests`, group `atspi`: 16 portable tests, all pa
 - window activation, title and close;
 - D-Bus errors.
 
-The later L7 runs passed all 21 portable AT-SPI cases on macOS under JIT and osx-arm64 Native AOT. The five added cases cover cache snapshots, cache changes, consecutive edits, rejected edits and Unicode ranges. They use a fake bus and a private in-memory clipboard. The real-bus tests skipped there.
+Later runs passed all 21 portable AT-SPI cases on macOS under JIT and osx-arm64 Native AOT. The five added cases cover cache snapshots, cache changes, consecutive edits, rejected edits and Unicode ranges. They use a fake bus and a private in-memory clipboard. The real-bus tests skipped there.

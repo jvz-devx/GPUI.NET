@@ -21,7 +21,7 @@ are MIT-licensed ([LICENSE](../LICENSE)). Versioning and API compatibility:
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
 | `Gpx.Testing` | UI testing library (locators, actions, assertions on the headless platform; docs/TESTING.md) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked, see below). `Gpx.Testing.Mac` (real-window driver) is not packed |
 
-Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. There is no new package. Round 4 made the Headless backend SPI members and helper types internal; see the [Round 4 record](VERSIONING.md#round-4-api-cleanup-record).
+Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. There is no new package. The Headless backend SPI members and helper types are internal; see [breaking changes before the first stable release](VERSIONING.md#breaking-changes-before-the-first-stable-release).
 
 Every package has `lib/net11.0/<Id>.dll` with its PDB embedded and paths mapped to `/_/`, the XML docs
 (`lib/net11.0/<Id>.xml`), a `README.md`, `LICENSE.txt` (the root [LICENSE](../LICENSE)), the repository's
@@ -58,21 +58,21 @@ with an error (no x64 shim is shipped).
 
 ## Per-RID claims
 
-| RID | Shipped | Verified from the packages | Evidence |
-|---|---|---|---|
-| **osx-arm64** | managed + Mac shim (dylib + static) + wgpu-native (dylib + static) | **Yes**: JIT and Native AOT, headless self-test, real background window with the Metal and the wgpu renderer, input + pixel checks, 0 coded warnings, system libraries only, no checkout paths; twice from scratch | `results/N/consumer-20261206T090443Z/` |
-| osx-x64 | managed only; Mac shim **not** shipped | No. Native AOT with Gpx.Platform.Mac fails on purpose | n/a |
-| win-x64 | managed (Gpx.Platform.Windows) + `wgpu_native.dll` | **No, UNVERIFIED.** Packed on macOS; the consumer's Windows code branch only compiles against the packages | compile check in `results/N/consumer-*/r*/build-compilecheck-windows.log` |
-| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **No, UNVERIFIED.** Packed on macOS; the consumer's Linux code branch only compiles against the packages | `results/N/consumer-*/r*/build-compilecheck-linux.log` |
-| win-arm64, linux-arm64 | managed only, no wgpu-native | No | n/a |
+| RID | Shipped | Verified from the packages |
+|---|---|---|
+| **osx-arm64** | managed + Mac shim (dylib + static) + wgpu-native (dylib + static) | **Yes**: JIT and Native AOT, headless self-test, real background window with the Metal and the wgpu renderer, input + pixel checks, 0 coded warnings, system libraries only, no checkout paths; twice from scratch |
+| osx-x64 | managed only; Mac shim **not** shipped | No. Native AOT with Gpx.Platform.Mac fails on purpose |
+| win-x64 | managed (Gpx.Platform.Windows) + `wgpu_native.dll` | **Yes**, on the Windows 11 test VM: both clean package consumers passed all their checks |
+| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes**: on the headless Linux host two clean consumers each passed 37 checks with the four desktop checks skipped, and a packages-only Native AOT consumer passed its headless and window checks on native Wayland and XWayland (see [Platforms](PLATFORMS.md#linux)) |
+| win-arm64, linux-arm64 | managed only, no wgpu-native | No |
 
-"Verified" means the clean-consumer check below passed on that host. win-x64 and linux-x64 need `packaging/verify-consumer.cs` (the
-.NET-only verifier) run on a Windows and a Linux host before anything is claimed for them.
+"Verified" means the clean-consumer check below passed on that host. Re-run `packaging/verify-consumer.cs` (the .NET-only
+verifier) on each host after a change that affects that RID.
 
 ## Build the packages
 
 ```sh
-packaging/pack.sh                      # 0.1.0-local -> artifacts/packages (folder feed) + SHA256SUMS; record in results/<GPX_AGENT>/pack-<stamp>/
+packaging/pack.sh                      # 0.1.0-local -> artifacts/packages (folder feed) + SHA256SUMS; record in results/<label>/pack-<stamp>/ ($GPX_AGENT, default N2)
 packaging/pack.sh --version 0.1.0-local.2 --out /some/feed   # another local build
 packaging/pack.sh --release --version 0.1.0-preview.1         # a public version (prerelease or stable), full set, API-checked
 packaging/pack.sh --without-testing    # leave out Gpx.Testing (packed by default; refused with --release)
@@ -96,7 +96,7 @@ end with the version's status: "Local test build; not a released package." for `
 for other prereleases, nothing for stable versions. Policy: [VERSIONING.md](VERSIONING.md).
 
 `pack.sh` takes the shared heavy-work lock (`scripts/locked.sh`) and refuses with less than 30 GiB free (`--min-free-gib N` or
-`GPX_MIN_FREE_GIB` lowers the gate, for CI runners). `native/wgpu/fetch.sh` (step 2) keeps its own fixed 30 GiB gate. Steps:
+`GPX_MIN_FREE_GIB` lowers the gate, for CI runners). `native/wgpu/fetch.sh` (step 2) reads the same `GPX_MIN_FREE_GIB` (default 30, minimum 10). Steps:
 
 1. Builds the native shim for packing into `artifacts/packbuild/native` from `native/Makefile` with `-ffile-prefix-map=<checkout>/=/_/gpx/`,
    the shader passed by a relative path, `ZERO_AR_DATE=1`, and `strip -S` on the dylib. The normal `artifacts/native` output is not touched.
@@ -116,15 +116,14 @@ SDK package validation (`EnablePackageValidation`, no baseline version) runs ins
 `PackageValidationBaselineVersion` is refused before restore (VERSIONING.md). The build fails on any compiler/NuGet/package-validation
 warning.
 
-**Determinism (round 2, final tree, 10 packages incl. Gpx.Testing):** two packs gave byte-identical `.nupkg` files and the package
-inputs were unchanged during both (`packaging/source-hash.sh` before and after): `results/N2/determinism-final-20261206T095840Z/summary.txt`.
-An earlier attempt differed only in Gpx.Platform.Linux because its source changed between the two packs. The check now records source hashes. Round 1: two independent packs 61 s apart gave byte-identical `.nupkg` files (all 9 SHA-256 equal), and the feed built after
-them has the same hashes: `results/N/determinism-*.txt`. This holds for identical sources. Packing after a source change can produce different packages.
+**Determinism:** two packs of the same sources give byte-identical `.nupkg` files for all 10 packages. Run
+`packaging/source-hash.sh` before and after to confirm the package inputs did not change in between. Packing after a source change can
+produce different packages.
 
 ## Check the packages
 
 ```sh
-packaging/verify-packages.sh [FEED]    # report: results/N/verify-packages-<stamp>/report.txt + summary.json
+packaging/verify-packages.sh [FEED]    # report: results/<label>/verify-packages-<stamp>/report.txt + summary.json ($GPX_AGENT, default N2)
 packaging/verify-packages.sh FEED --release --version 0.1.0-preview.1   # a release feed: exactly that version, nothing local
 ```
 
@@ -139,11 +138,10 @@ notices that package must carry, and a binary-safe leak scan of every file for t
 and host name. Third-party build paths inside the official wgpu-native binaries (`/Users/runner/…` from upstream CI) are reported as
 info, not failures. When `.tools/wgpu-native/<tag>/` holds the verified upstream files, each packed wgpu-native library must be
 byte-identical to its upstream file, and a forbidden string inside such an identical file is info as well: on a GitHub-hosted macOS
-runner `$HOME/` is `/Users/runner/`, the same prefix upstream's CI left in its binaries. Round 2 adds: the full expected package set (10) and nothing else; dev/test-only isolation (no package depends on or
+runner `$HOME/` is `/Users/runner/`, the same prefix upstream's CI left in its binaries. It also checks the full expected package set (10) and nothing else, dev/test-only isolation (no package depends on or
 bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on exactly Gpx + Gpx.Platform.Headless and its metadata names no test
-framework, platform backend or DevTools); an `api/<Id>.txt` baseline per package. Latest: 173 checks, 0 failures
-(`results/N2/verify-packages-20261206T095924Z/`). Negative test (a Gpx.Kit nuspec made to depend on Gpx.Testing and bundle its DLL,
-Gpx.DevTools removed): 3 failures as expected (`results/N2/verify-packages-negative/report/`).
+framework, platform backend or DevTools), and an `api/<Id>.txt` baseline per package. A negative test (a Gpx.Kit nuspec made to depend on Gpx.Testing and bundle its DLL,
+with Gpx.DevTools removed) produces the 3 expected failures.
 
 ## Clean-consumer check
 
@@ -206,12 +204,11 @@ archive. The AOT executable itself is not byte-identical across runs (each run h
 
 ### Paths with spaces
 
-- **Windows:** supported by design (ProcessStartInfo.ArgumentList, quoted nuget.config values); the first VM run uses a work path with a
+- **Windows:** supported by design (ProcessStartInfo.ArgumentList, quoted nuget.config values); the Windows run uses a work path with a
   space on purpose.
 - **macOS/Linux:** Native AOT cannot build from a path containing whitespace with ILCompiler 11.0.0: its Unix targets pass the
   `NativeLibrary` items and the runtime's own `.a` archives to clang unquoted, and MSBuild Exec probes (`command -v clang`) break with a
   TMPDIR containing spaces. This is .NET behaviour, not Gpx; the .NET verifier refuses such a `--work` with exit 2.
-  Evidence: `results/N3/spaces-probe/README.txt`, `results/N3/smoke-net-1/`.
 
 ### Feed portability: pack on macOS, verify anywhere
 
@@ -263,7 +260,7 @@ scripts/gx/kit-add-check.sh                                  # ProjectReference 
 scripts/gx/kit-add-check.sh --feed artifacts/packages        # PackageReference to Gpx.Kit from the feed (private NuGet cache)
 ```
 
-Results: `results/<GPX_AGENT>/kit-add-check-<stamp>/` (`summary.txt`, `files.txt`, `add.log`, `build.log`).
+Results: `results/<label>/kit-add-check-<stamp>/` (`$GPX_AGENT`, default `dx`) (`summary.txt`, `files.txt`, `add.log`, `build.log`).
 
 ## CI and release workflow
 
@@ -277,7 +274,7 @@ Results: `results/<GPX_AGENT>/kit-add-check-<stamp>/` (`summary.txt`, `files.txt
 | Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites |
 
 The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK to `.tools/dotnet-sdk-11.0.100`, where
-`scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh`; `native/wgpu/fetch.sh` still needs 30 GiB free.
+`scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh`; `native/wgpu/fetch.sh` reads the job's `GPX_MIN_FREE_GIB=10`.
 
 ### Release workflow
 

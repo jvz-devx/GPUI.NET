@@ -1,4 +1,4 @@
-# Windows backend (Gpx.Platform.Windows) — design, status, test lanes
+# Windows backend (Gpx.Platform.Windows): design and status
 
 Unofficial C# port of GPUI's Windows platform behavior; not affiliated with Zed Industries.
 Upstream reference: `zed-industries/zed` @ 7c643f4538453dab53a963456a0eed06f12fc8c2, crates `gpui_windows` and `gpui_d3d11`.
@@ -19,9 +19,9 @@ Upstream source was read as a reference for behavior and the code here is origin
 
 ```
 App code (Entities, IRender views, actions)           — unchanged across platforms
-Gpx core (B/C): Window frame loop, layout, Scene, dispatch, focus, keymap
+Gpx core: Window frame loop, layout, Scene, dispatch, focus, keymap
 ──── IPlatform / IPlatformWindow / IPlatformTextSystem / IRenderer seam ────
-Gpx.Platform.Windows (G)
+Gpx.Platform.Windows
   WindowsPlatform     UI thread: GetMessage/TranslateMessage/DispatchMessage; message-only window for cross-thread wakeups;
                       hidden top-level broadcast window (WM_DISPLAYCHANGE);
                       VsyncThread (DwmFlush-paced, runs only while a frame is requested); menus (HMENU per window); clipboard
@@ -33,8 +33,8 @@ Gpx.Platform.Windows (G)
   DirectWriteTextSystem  IDWriteFactory/Factory2: font resolution, metrics, IDWriteTextLayout shaping + fallback + bidi read through a
                       hand-built IDWriteTextRenderer, IDWriteGlyphRunAnalysis grayscale raster with 4 sub-pixel variants, color
                       glyph layers (TranslateColorGlyphRun) composited to premultiplied BGRA for emoji
-  Rendering/SoftwareGdiRenderer  labelled CPU fallback: B's SoftwareRaster + GDI StretchDIBits (only when no wgpu renderer)
-Gpx.Renderer.Wgpu (W)  wgpu-native: DX12 swap chain on the HWND, atlas textures, instanced WGSL pipelines
+  Rendering/SoftwareGdiRenderer  labelled CPU fallback: SoftwareRaster + GDI StretchDIBits (only when no wgpu renderer)
+Gpx.Renderer.Wgpu      wgpu-native: DX12 swap chain on the HWND, atlas textures, instanced WGSL pipelines
 ```
 
 Renderer selection per window (`WindowsWindow.CreateRenderer` → `Rendering/RendererSelection.cs`): `GPX_RENDERER` env, else
@@ -76,16 +76,15 @@ records why in `IPlatformWindow.FallbackReason` (public: `WindowsWindowSimulatio
 | direct_write.rs | Text/DirectWriteTextSystem.cs | Segoe UI as system font, fallback, grayscale raster with sub-pixel variants, color glyph layers |
 | clipboard.rs | WindowsPlatform.Clipboard.cs, ClipboardCodec.cs | CF_UNICODETEXT (CRLF) + metadata formats, PNG/GIF/JFIF/SVG images + PNG copy, CF_DIB read as BMP, CF_HDROP read as paths (§6c) |
 | platform.rs (open_with_system, on_displays_changed + its WM_DISPLAYCHANGE window) | ShellOpen.cs, WindowsPlatform.Displays.cs | ShellExecuteW "open" off the UI thread; display-change reports (§6c) |
-| util.rs (cursor style → IDC_*) | WindowsPlatform.cs (CursorId) | system cursors for the PARITY 2.5 styles; Open/ClosedHand keep hand/size-all here (upstream: arrow) |
+| util.rs (cursor style → IDC_*) | WindowsPlatform.cs (CursorId) | system cursors for every CursorStyle; Open/ClosedHand keep hand/size-all here (upstream: arrow) |
 | (gpui: image crate + resvg) | Imaging/WicImageDecoder.cs, Imaging/D2DSvgRasterizer.cs | native codecs instead, as the Mac backend uses ImageIO/NSImage (see §6) |
 | display.rs, platform.rs (open_url, reveal_path, keyboard_layout, appearance), events.rs (WM_SETTINGCHANGE, WM_INPUTLANGCHANGE), window.rs (toggle_fullscreen, dark title bar) | WindowsPlatform.System.cs, WindowsWindow.System.cs | displays, appearance, keyboard layout, shell, screen position, fullscreen |
 
-## 5. Test lanes
-WorkbenchWin, KitGalleryWin and the focused Windows tests still need JIT and Native AOT runs on a GPU-backed desktop larger than 640×480.
-The interactive console and session 0 exercise different Win32 behavior.
+## 5. Test environments
+The interactive console and session 0 exercise different Win32 behavior, so every result says which environment produced it.
+[Platforms](PLATFORMS.md#windows) lists what is still open.
 
-Test lanes (every result says which lane produced it):
-| Lane | How | Can show | Cannot show |
+| Environment | How | Can show | Cannot show |
 |---|---|---|---|
 | **mac-portable** | `./gx test` on macOS | input mapping logic, compile/AOT-analyzer cleanliness, ABI check | anything Windows actually does |
 | **vm-ssh-offscreen/synthetic** | test executable in session 0 | DirectWrite shaping/raster on real Windows fonts; HWND creation + message translation driven by `SendMessage` (synthetic, in-process); dispatcher/vsync; CPU fallback readback; wgpu offscreen render + adapter report | real keyboard/mouse/IME, anything a user sees, DWM-composed output (the SSH window station is not visible) |
@@ -100,7 +99,7 @@ Test lanes (every result says which lane produced it):
 
 ### Portable suites that reference Gpx.Platform.Mac
 Gpx.Style.Tests, Gpx.DevTools.Tests, Gpx.Testing.Tests, Gpx.Testing.Validation and Gpx.Wgpu.Tests reference Gpx.Platform.Mac (directly,
-or through Gpx.Testing.Mac). Until B1, Gpx.Platform.Mac's `GpxBuildNative` target ran `native/build.sh` on every host: on Windows, cmd.exe
+or through Gpx.Testing.Mac). Gpx.Platform.Mac's `GpxBuildNative` target used to run `native/build.sh` on every host: on Windows, cmd.exe
 was handed the .sh file and the Native AOT publish hung for 50 minutes. Now:
 - `native/build.sh` runs only on a macOS host for a macOS target (property `GpxMacNative`, default true only there). On Windows and
   Linux it is skipped; a build for a win-/linux- RID on the Mac passes `GpxMacNative=false` to every project reference
@@ -127,7 +126,7 @@ These notes describe the initial backend. The platform guide records the later d
   private), cursors, frame pacing, dispatcher.
 - DirectWrite text system (all IPlatformTextSystem members). AddFonts: IDWriteFactory5 in-memory font file loader →
   IDWriteFontSetBuilder1 → IDWriteFactory3 custom collection; custom families are searched before system ones and layouts set the
-  per-run collection (test `text/fonts/AddFonts…`; Windows run pending the VM). Font features (B's FontFeatures) → IDWriteTypography per
+  per-run collection (test `text/fonts/AddFonts…`; not yet confirmed on a Windows host). Font features (`FontFeatures`) → IDWriteTypography per
   run; font fallbacks (FontFallbacks) → IDWriteFontFallbackBuilder mapping per base family in front of the system fallback, set with
   IDWriteTextLayout2.SetFontFallback; fonts with features/fallbacks get their own FontId (tests `text/fonts/features…`,
   `text/fonts/fallbacks…`).
@@ -136,7 +135,7 @@ These notes describe the initial backend. The platform guide records the later d
   SimulateText, SimulateImeComposition/Commit (drives our bridge, not a real IME), `GetFrameMetrics` (draw count, device pixels), `GetHwnd`
   (for in-process UI Automation clients) and `GetRendererFallbackReason`.
   `WindowsWindow` itself is internal.
-- UI Automation provider over C's AccessibilityTree (`Accessibility/`): WM_GETOBJECT(UiaRootObjectId) → fragment root (host =
+- UI Automation provider over the core AccessibilityTree (`Accessibility/`): WM_GETOBJECT(UiaRootObjectId) → fragment root (host =
   the HWND), one fragment per node with stable runtime ids, Navigate/BoundingRectangle (screen px)/ElementProviderFromPoint/GetFocus,
   properties (control type from role, name, automation id, help text, enabled, focus, offscreen, toggle state, value, level,
   position/size of set, IsDialog, range value/min/max/step, expand state, selected), Invoke/Toggle/Value patterns, RangeValue
@@ -160,24 +159,24 @@ These notes describe the initial backend. The platform guide records the later d
   loop), `SetEdited` (stored only: Windows has no edited indicator), file dialogs (`PromptForPaths`/`PromptForNewPath`: IFileOpenDialog/IFileSaveDialog on their own
   STA thread, owned by the active window, files/folders/multi-select, start folder, suggested name, overwrite prompt, result
   delivered on the UI thread; test `system/file dialogs…` creates and configures both dialogs without showing them — showing one
-  needs the interactive console), `OnMoved` (B's 01:46 contract: WM_MOVE when the frame kept its size), WindowOptions PARITY 2.1.6 (StartState Maximized/Fullscreen
+  needs the interactive console), `OnMoved` (WM_MOVE when the frame kept its size), WindowOptions (StartState Maximized/Fullscreen
   with Bounds as the restore rectangle — a hidden Maximized window maximizes when first shown; DisplayId centers the frame in that monitor's
   work area; Minimizable=false drops WS_MINIMIZEBOX; AppId becomes the window's AppUserModelID (shell property store, cleared at WM_DESTROY);
-  TabbingIdentifier/Decorations ignored; test `system/window options…`), OS file drag & drop → C's FileDropEvent
+  TabbingIdentifier/Decorations ignored; test `system/window options…`), OS file drag & drop → the core FileDropEvent
   (OLE IDropTarget registered per window, plus the shell's IDropTargetHelper so Explorer's drag image draws over the window, when the platform's OleInitialize succeeded — that needs an STA UI thread, see section 6a; CF_HDROP paths; Entered/Pending/Submit/Exited, the drop is accepted when a target took the files — otherwise
   DragAcceptFiles/WM_DROPFILES, drop only; `DesktopFacts()` `drag_drop_mode` says which; tests `window/dragdrop/…` drive the real
   IDropTarget with a shell IDataObject for %WINDIR%\win.ini and a hand-built HDROP), menu validation (WM_INITMENUPOPUP greys out items whose action
   `OnValidateMenuAction` reports unhandled; test `window/menus/validation…`). Upstream reads appearance/auto-hide via WinRT UISettings; Gpx
-  reads the registry values behind them (read-only). Tests `system/*` (5, Windows run pending the VM); OpenUrl/RevealPath are not
+  reads the registry values behind them (read-only). Tests `system/*` (5; not yet confirmed on a Windows host); OpenUrl/RevealPath are not
   run by tests (they would launch a browser/Explorer).
-- Images (PARITY 2.13): `DecodeImage` uses Windows Imaging Component: PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR and any installed codec
+- Images: `DecodeImage` uses Windows Imaging Component: PNG, JPEG, GIF, BMP, TIFF, ICO, JPEG XR and any installed codec
   (WebP/HEIF when present), converted to straight-alpha RGBA. Animated GIFs come back as full composited frames (frame offset,
   disposal 2/3, delay; 0–1 cs → 100 ms like browsers); other multi-frame files (ICO sizes, TIFF pages) return their largest frame.
   `RasterizeSvg` uses Direct2D's SVG renderer (ID2D1DeviceContext5, Windows 10 1703+) on a software WIC bitmap target: the root
   `<svg>` is sized to the viewport with preserveAspectRatio="none" (stretched, like the Mac backend), and the transformed overload
   draws the vectors with the transform as Direct2D's world transform (no bitmap resampling). Tests `imaging/…`, `svg/…` (fixture
-  and preprocessing checks run on macOS; codec/Direct2D pixel checks pending the VM).
-- Window prompt, restore bounds, bell (B's PARITY 3.3.4 / 2.1.6 members): `Prompt` shows a comctl32 v6 task dialog owned by the window
+  and preprocessing checks run on macOS; codec/Direct2D pixel checks not yet confirmed on a Windows host).
+- Window prompt, restore bounds, bell: `Prompt` shows a comctl32 v6 task dialog owned by the window
   on its own STA thread (upstream window.rs prompt + dialog.rs): title = window title, icon by level, Ok → IDOK, Cancel → IDCANCEL,
   other answers → negative ids; Escape/close answer only when a Cancel button exists; a new Prompt call or WM_DESTROY closes the open
   dialog and cancels its Task (as the Mac sheet and the in-window prompt do). TaskDialogIndirect comes from the process's comctl32 when the exe has a Common-Controls 6
@@ -185,7 +184,7 @@ These notes describe the initial backend. The platform guide records the later d
   `Prompt` returns null and the core draws its in-window prompt (`WindowsWindow.PromptSupport` says which). `RestoreBounds`: the
   pre-fullscreen bounds, or the placement's normal rectangle (workspace → screen, frame removed) while maximized/minimized.
   `PlaySystemBell` = MessageBeep(MB_OK). Test `system/prompt …` clicks the dialog's buttons in-process with TDM_CLICK_BUTTON.
-- DX13 app surfaces: `WindowsWindow.SurfaceHost` is the renderer when it implements ISurfaceHost (W's WgpuRenderer, also
+- App surfaces: `WindowsWindow.SurfaceHost` is the renderer when it implements ISurfaceHost (WgpuRenderer, also
   INativeSurfaceHost); null on the software-gdi fallback (core reports SurfaceStatus.Unsupported). The wgpu HWND test uploads a CPU
   surface through the window's host and checks the SurfaceSprite's pixels.
 - Cursors: all CursorStyle values map to system cursors (CursorId; Crosshair → IDC_CROSS, edge/column/row resizes → SIZEWE/SIZENS,
@@ -201,7 +200,7 @@ Gaps (not implemented):
   is known); text attributes: only IsReadOnly (others answer UIA's "not supported" value); no row headers, Scroll or MultipleView patterns, no LiveRegion/notification events. Wiring is automatic: core hands each window's tree to
   `IPlatformWindow.Accessibility` on the first frame and `WindowsWindow` builds its provider from it.
 - Prompt: the shell32.dll resource-124 activation context is a widely used
-  technique, not a documented contract; it is unverified here until the VM run (fallback: null → in-window prompt).
+  technique, not a documented contract, and it has not been verified on a live Windows desktop (fallback: null → in-window prompt).
 - SVG: Direct2D draws the static SVG 1.1 subset only: no <text>, filters, masks or animation (resvg in upstream draws more); no
   supersampling, so abutting shapes can show faint antialiasing seams where the Mac backend's 4x supersampling hides them. Images: no
   APNG frame handling here (an APNG decodes to whatever single frame WIC's PNG codec returns) and no progressive/streamed decoding.
@@ -212,8 +211,8 @@ Gaps (not implemented):
   keymaps still have to bind `ctrl-…` themselves (no `secondary-` modifier yet).
 
 ## 6a. App lifecycle, swap-chain preflight, UI-thread apartment
-Source of the bugs: the Windows VM run. Everything below is **fixed in code and
-checked on macOS only (portable tests, build); NOT yet verified on Windows.** The Windows test ids are listed at the end.
+These bugs were found on the Windows test VM. The fixes are checked by portable tests and the build on macOS and are **not yet
+confirmed on a Windows host**. The Windows test ids are listed at the end.
 
 **Quit when the last window closes.** `QuitMode.Default` now matches upstream (crates/gpui/src/app.rs, window removal:
 `Explicit => false, LastWindowClosed => true, Default => cfg!(not(target_os = "macos"))`): on Windows and Linux the app quits when its
@@ -318,7 +317,7 @@ display (`default_bounds`), `Bounds::centered` clips to the visible bounds, and 
 Explicit `Bounds` stay as asked, even when the frame overhangs (test `system/window larger than the work area…`). Like upstream,
 Gpx leaves `ptMaxTrackSize` in WM_GETMINMAXINFO at the system default (SM_CXMAXTRACK/SM_CYMAXTRACK, a few px larger than the virtual
 screen), so Windows caps the frame there: on a display without a taskbar (the session-0 1024x768 virtual display) a frame taller than
-that cap loses a few px of client height (WV2: 758 asked, 749 got). The test expects exactly that cap.
+that cap loses a few px of client height (for example, 758 px asked and 749 px received). The test expects exactly that cap.
 
 **Fullscreen and the menu bar.** `system/fullscreen` failed only in a full JIT run: the `window/menus/*` tests left an HMENU on the shared
 platform, and a window with a menu bar has a client area 20 px shorter than the monitor. Two fixes: fullscreen now detaches the menu bar
@@ -344,7 +343,7 @@ the surface step now hides the sidebar and, if the surface is still under 64 px,
 `surface laid out at a non-zero size` (not informational) plus facts `surface_size_on_tab`, `surface_layout`, `surface_size`. Its UIA summary uses its own small
 UIA client interop, so the product needs no InternalsVisibleTo.
 
-## 6c. open_with_system, display changes, clipboard images, dispatcher X2
+## 6c. open_with_system, display changes, clipboard images, dispatcher
 
 This section records macOS-side verification only. The Win32 cases below still need a Windows host run.
 
@@ -370,7 +369,7 @@ in-process (`DisplaysForTest`), so the path Win32 message → platform callback 
 host yet: that Windows delivers the real broadcast to this window when a monitor changes (the test checks the preconditions:
 top-level, owned by the UI thread, listed by `EnumThreadWindows`, not message-only).
 
-**Clipboard (G11; upstream clipboard.rs).** `IPlatformBackend.ReadFromClipboard`/`WriteToClipboard` (explicit members) now carry typed items.
+**Clipboard (upstream clipboard.rs).** `IPlatformBackend.ReadFromClipboard`/`WriteToClipboard` (explicit members) now carry typed items.
 Write: `EmptyClipboard`, then in item order the strings once as `ClipboardItem.CombinedString` (CF_UNICODETEXT with CRLF, NUL → space; with
 metadata also "Gpx internal text hash" + "Gpx internal metadata") and each image in its registered format ("PNG", "GIF", "JFIF",
 "image/svg+xml") plus a PNG copy for every format except PNG and SVG (WIC decodes, `ClipboardCodec.EncodePng` encodes; upstream uses the
@@ -389,7 +388,7 @@ The parent asserts its own window station's clipboard sequence number did not ch
 clipboard call. Not covered: interop with other apps' own image formats (e.g. browsers' "HTML Format") and CF_DIBV5 written by others
 (read as CF_DIB, which Windows synthesizes).
 
-**Dispatcher X2 (G8; upstream dispatcher.rs).** `WindowsDispatcher`: one `WM_GPX_DISPATCH` per batch (upstream's `wake_posted`), each
+**Dispatcher (upstream dispatcher.rs).** `WindowsDispatcher`: one `WM_GPX_DISPATCH` per batch (upstream's `wake_posted`), each
 drain runs only what was queued before it and re-posts for the rest. `DispatchAfter` now re-arms a .NET timer that fires before its
 Stopwatch due time (Windows .NET timers follow the ~15.6 ms system tick and can run up to one tick early); upstream's kernel thread-pool
 timers never fire early. Background work is the core `BackgroundExecutor` on the .NET thread pool; upstream uses the Win32 thread pool

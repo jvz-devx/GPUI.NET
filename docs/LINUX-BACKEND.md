@@ -22,35 +22,35 @@ src/Gpx.Platform.Linux
   X11Window          IPlatformWindow: XCreateWindow, WM_DELETE_WINDOW, events → PlatformInput, Surface = (XlibWindow, Display*, Window)
   X11Keyboard        xkbcommon-x11 keymap/state (fallback: XLookupString) → Keystroke
   X11Clipboard       CLIPBOARD and PRIMARY selection owner/requestor (UTF8_STRING/STRING/TEXT/TARGETS)
-  X11Cursors         Xcursor theme/size resolution, theme directory search, names per CursorStyle, core-font fallback (L1)
-  LinuxPlatform.Desktop  portal file dialogs + appearance over the session bus (L1, see 3.10)
+  X11Cursors         Xcursor theme/size resolution, theme directory search, names per CursorStyle, core-font fallback
+  LinuxPlatform.Desktop  portal file dialogs + appearance over the session bus (see 3.10)
   DBus/*             dependency-free D-Bus client: wire format, SASL EXTERNAL, calls, signals/match rules, exported objects;
-                     xdg-desktop-portal FileChooser + Settings clients (L1; pure managed, tested on macOS against a fake bus)
+                     xdg-desktop-portal FileChooser + Settings clients (pure managed, tested on macOS against a fake bus)
   Text/LinuxTextSystem  fontconfig match + fallback, FreeType metrics/advances/kerning/raster (A8 + BGRA emoji)
-  Rendering/X11SoftwareRenderer  labelled CPU fallback: SoftwareRaster (B) + XPutImage
+  Rendering/X11SoftwareRenderer  labelled CPU fallback: SoftwareRaster + XPutImage
   Input/X11InputMapping  pure keysym/modifier/button/scale rules (unit-tested on macOS too)
   Interop/*          LibraryImport bindings; XEvent/FreeType struct offsets checked against the real headers
-src/Gpx.Renderer.Wgpu (W)  WgpuRendererFactory: CreateForSurface(XlibWindow) → Vulkan surface; CreateOffscreen
+src/Gpx.Renderer.Wgpu      WgpuRendererFactory: CreateForSurface(XlibWindow) → Vulkan surface; CreateOffscreen
 ```
 
 | Upstream (gpui_linux) | Gpx | Notes |
 |---|---|---|
 | `linux/platform.rs` LinuxPlatform, `x11/client.rs` X11Client event loop | `LinuxPlatform` and `X11Backend` | Upstream uses calloop and x11rb (XCB); Gpx uses Xlib and `poll()` for X11. |
-| `linux/dispatcher.rs` | `LinuxDispatcher` | wakeup fd instead of a calloop channel; X2 real-thread tests (3.12) |
+| `linux/dispatcher.rs` | `LinuxDispatcher` | wakeup fd instead of a calloop channel; real-thread tests (3.12) |
 | `linux/platform.rs` open_with_system | `IPlatformBackend.OpenWithSystem` → `XdgOpen` | same: `xdg-open <path>` off the UI thread, failure logged (3.12) |
 | `linux/platform.rs` on_displays_changed | `IPlatformBackend.OnDisplaysChange` | **Gpx also selects RandR change events on X11**; upstream X11 reports only on a connection switch (3.12) |
 | `linux/power.rs` monitor_power_mode, `platform.rs` power_mode | `IPlatformBackend.PowerMode/OnPowerModeChange` → `DBus/PowerProfilesMonitor` | same names, order, rules; own D-Bus client instead of zbus (3.12) |
 | `x11/window.rs` X11Window | `X11Window` | same close protocol, resize/expose/focus semantics |
 | `linux/platform.rs` keystroke_from_xkb | `X11Keyboard` + `X11InputMapping` | **one deliberate difference**, see 3.2 |
-| `x11/clipboard.rs` | `X11Clipboard` | plain text only; CLIPBOARD and PRIMARY (L1); no INCR, no clipboard-manager handover |
+| `x11/clipboard.rs` | `X11Clipboard` | plain text only; CLIPBOARD and PRIMARY; no INCR, no clipboard-manager handover |
 | `linux/platform.rs` prompt_for_paths / prompt_for_new_path (ashpd FileChooser) | `LinuxPlatform.PromptForPaths/PromptForNewPath` → `DBus/XdgFileChooser` | own D-Bus client instead of ashpd/zbus; same options, titles, cancel → null, missing portal → error (3.10) |
 | `linux/xdg_desktop_portal.rs` (ashpd Settings color-scheme) | `LinuxPlatform.Appearance/OnAppearanceChange` → `DBus/XdgSettings` | color-scheme only (upstream also reads cursor theme/size, button layout, text scale there) |
 | `linux/platform.rs` cursor_style_to_icon_names, `x11/client.rs` get_cursor_icon | `X11Cursors` (`XcursorTheme`, `X11CursorCache`) | same names in the same order; fallback differs (3.10) |
 | `x11/xim_handler.rs` | `X11ImeManager` | XIM or IBus over D-Bus. See section 3.11 for protocol coverage and live IME checks. |
 | `text_system.rs` → gpui_wgpu CosmicTextSystem (rustybuzz + swash) | `LinuxTextSystem` (fontconfig + FreeType) | HarfBuzz or simple shaping, with managed bidi reordering checked against FriBidi (section 3.6) |
-| gpui_wgpu WgpuRenderer on a raw X11 window | W's `WgpuRenderer` via `IRendererFactory` + `PlatformSurface(XlibWindow)` | |
+| gpui_wgpu WgpuRenderer on a raw X11 window | `WgpuRenderer` via `IRendererFactory` + `PlatformSurface(XlibWindow)` | |
 | `wayland/*` | `WaylandBackend`, `WaylandWindow` | Native compositor connection, input and rendering. See the [Wayland backend](WAYLAND-BACKEND.md). |
-| `headless.rs` | `Gpx.Platform.Headless` (B) | Gpx already has a headless platform; Linux does not duplicate it |
+| `headless.rs` | `Gpx.Platform.Headless` | Gpx already has a headless platform; Linux does not duplicate it |
 
 All Linux code is `[SupportedOSPlatform("linux")]` and the project compiles on macOS (it is in `Gpx.slnx`; nothing runs there).
 Native libraries are loaded by soname at first call (`LibraryImport`, `DisableRuntimeMarshalling`, no reflection, no delegates;
@@ -100,8 +100,8 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
 ### 3.5 Clipboard, cursors, menus, windows
 - Clipboard: CLIPBOARD selection via a hidden owner window; answers TARGETS/UTF8_STRING/STRING/TEXT; reads other owners via
   ConvertSelection with a 1 s timeout. Tested between two X connections on our own Xvfb (never a user session). The PRIMARY
-  selection uses the same owner window (L1, 3.10). Not supported: INCR (large data), images, handover to a clipboard manager at exit.
-- Cursors: the user's Xcursor theme first (names as upstream), X core cursor font shapes as fallback (L1, 3.10).
+  selection uses the same owner window (section 3.10). Not supported: INCR (large data), images, handover to a clipboard manager at exit.
+- Cursors: the user's Xcursor theme first (names as upstream), X core cursor font shapes as fallback (section 3.10).
 - Menus: X11 has no global menu bar. `SetMenus` stores the menus; their actions remain reachable through key bindings.
 - Window: title (WM_NAME + _NET_WM_NAME UTF-8), _NET_WM_PID, min-size / non-resizable size hints, `Resize`, `Close` with
   `OnShouldClose` (WM_DELETE_WINDOW), focus at map (`XSetInputFocus`, since Xvfb has no WM), `ScreenBounds` (XTranslateCoordinates
@@ -111,9 +111,9 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   `_NET_WM_STATE` and `WM_STATE` (PropertyNotify), never the request. Tested without a WM: a second X client listening on the root
   sees the three requests with the right atoms; a second client writing the properties (what a WM does) flips the state; size hints and
   the UTF-8 title are read back by another client. Nothing claims that a real WM honours them: that test is an explicit SKIP.
-- Activation: an explicit activation request asks the window manager for focus with `_NET_ACTIVE_WINDOW`, carrying the server time of
-  the last eligible key or button press (also written to `_NET_WM_USER_TIME`) and the requesting app's active toplevel. A WM can
-  refuse a request with no recent user input; Mutter does (see [Platforms](PLATFORMS.md#linux)).
+- Activation: an explicit activation request asks the window manager for focus with `_NET_ACTIVE_WINDOW`, carrying the last eligible
+  server press time and the requester's active toplevel; `_NET_WM_USER_TIME` holds the same time. On Mutter, a request without a recent
+  press did not restore a minimized window (see [Platforms](PLATFORMS.md#linux)).
 - XDND (`X11Dnd.cs`, protocol 5): every window is `XdndAware` and acts as drop target (behaviour as upstream): XdndEnter
   picks `text/uri-list`, the first XdndPosition converts `XdndSelection` once and answers XdndStatus (accept + copy), the paths arrive
   as the core's `FileDropEvent(Entered, pos, ExternalPaths)`, later positions are `Pending`, XdndDrop gives `Submit` + XdndFinished
@@ -143,7 +143,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   - **Simple** (fallback; also `GPX_SHAPING=simple`): one glyph per code point from the cmap, legacy `kern` pairs, combining marks
     at the pen. No GSUB/GPOS, no complex scripts, first emoji of a ZWJ cluster only.
   - Not done by either: font features, synthetic bold/italic. Upstream uses cosmic-text (rustybuzz).
-- **Bidi** (`Text/Bidi.cs`, `Text/BidiLine.cs`): a clean-room subset of UAX #9 written from the algorithm text (no library
+- **Bidi** (`Text/Bidi.cs`, `Text/BidiLine.cs`): a subset of UAX #9 written from the algorithm text (no library
   code): bidi classes from a compact table (UnicodeCategory + explicit R/AL/AN/ET/… ranges), paragraph level P2/P3 (or forced), X9
   removal of BN, W1–W7, N0 bracket pairs (63-deep stack, canonical equivalents of U+2329/232A), N1/N2, I1/I2, L1 (trailing/segment
   whitespace), L2 reordering and L4 mirroring. **Not done**: explicit embeddings, overrides and isolates (LRE…PDI are treated as BN),
@@ -174,7 +174,7 @@ HierarchyChanged/DeviceChanged; core pointer events then stop arriving for those
   source. Without RandR: one display per core screen. On Xvfb: one monitor per `-screen`, `screen` 1280×1024 at 339×271 mm, refresh 0
   (Xvfb reports none); `xrandr --setmonitor`/`--dpi` and Xvfb `-dpi` did not change the monitor list or mm, so multi-monitor on one
   screen and non-96-dpi monitors are untested.
-- Native AOT: wgpu-native is loaded as `libwgpu_native.so` next to the executable (dlopen); W's targets copy it. Static linking of
+- Native AOT: wgpu-native is loaded as `libwgpu_native.so` next to the executable (dlopen); the Gpx.Renderer.Wgpu build targets copy it. Static linking of
   `libwgpu_native.a` on Linux was not attempted.
 
 ### 3.8 Limits of the initial Xvfb run
@@ -283,7 +283,7 @@ ordering, ForwardKeyEvent, reply timeout, focus loss, cursor location) and addre
 
 The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/Anthy on XWayland, Japanese composition and visible candidate placement passed at scale 1, including after a caret click and a window drag. Wider input-method coverage still includes scale 2, focus changes during composition, XIM property transfer and COMPOUND_TEXT across real servers, Chinese punctuation and Korean passthrough ordering, comparison with KDE/Fcitx5, the trimmed Native AOT code-pages path and round-trip latency. For native Wayland preedit and commit handling, see [Wayland input](WAYLAND-BACKEND.md).
 
-### 3.12 System services: open_with_system, display changes, power mode, X2 dispatcher
+### 3.12 System services: open_with_system, display changes, power mode, dispatcher
 - **OpenWithSystem** (upstream platform.rs open_with_system @7c643f45): `xdg-open` with the path as its only argument (no shell), stdio
   inherited, `DISPLAY` = the X display this platform is connected to, run and waited for on a thread-pool thread; a missing program or a
   non-zero exit is logged to stderr, never thrown (upstream logs "invoking xdg-open"). Upstream does not use the OpenURI portal for this
@@ -296,7 +296,7 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
   events and reports display changes only when the display connection is replaced (platform.rs) and on Wayland from wl_output events, so
   on upstream X11 a monitor plugged in later is not reported. Without RandR nothing is reported. Tests send RandR events to our own
   window (XSendEvent, empty mask: only we receive them) and never change a display setting.
-- **PowerMode / OnPowerModeChange** (N1; upstream power.rs @7c643f45): power-profiles-daemon on the **system** bus
+- **PowerMode / OnPowerModeChange** (upstream power.rs @7c643f45): power-profiles-daemon on the **system** bus
   (`DBUS_SYSTEM_BUS_ADDRESS`, else `unix:path=/var/run/dbus/system_bus_socket`), connected in the background on the first
   `OnPowerModeChange` (the core registers one at startup, as upstream's App does). Both names are watched,
   `org.freedesktop.UPower.PowerProfiles` (daemon ≥ 0.20) first, `net.hadess.PowerProfiles` second; match rules are added before the first
@@ -306,7 +306,7 @@ The X11 desktop runs exercised a live XIM handshake and IBus input. With IBus/An
   callbacks only when the mode changed. No system bus: PowerMode stays Unknown (reason in `DesktopFacts()` `power_mode`). Read-only: only
   AddMatch/RemoveMatch and Properties.Get are sent. Not ported: upstream's login1 PrepareForSleep sleep/wake listener (Gpx has no
   system sleep/wake API yet).
-- **X2 dispatcher** (G8; upstream dispatcher.rs): tests in group `x2/`. `dispatcher/*` drive `LinuxDispatcher` directly (Linux, no X
+- **Dispatcher** (upstream dispatcher.rs): tests in group `x2/`. `dispatcher/*` drive `LinuxDispatcher` directly (Linux, no X
   server): 8 threads × 400 items enqueued at once all run once, on the main thread, FIFO per thread; the eventfd is readable after a
   cross-thread enqueue and cleared by Drain; work queued during a turn runs on the next turn and re-arms the wakeup; DispatchAfter fires
   in order, not early, within 500 ms; Dispose cancels pending timers. `executor/*` run a Gpx App on a live platform (X server), as the

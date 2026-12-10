@@ -235,7 +235,7 @@ headless) but are not exported to NSAccessibility yet.
 Tests: `a11y/*` in Gpx.Kit.Tests (tree shape, labels, state after interaction, actions reaching app state). On the Mac, the
 KitGallery self-test reads its own window's NSAccessibility tree in-process (`MacWindowSimulation.AccessibilityDump`, no VoiceOver, no
 TCC permission): `a11y:kit-roles-and-labels` (expects `AXTextField label=Name`), `a11y:grid-visible-cells-only`, `a11y:press-checkbox`, `a11y:dialog`, `a11y:menu`,
-`a11y:palette-active-descendant` (C2: open the palette by an AX press, the focused element is "Open dialog", after Down "Show toast")
+`a11y:palette-active-descendant` (open the palette by an AX press, the focused element is "Open dialog", after Down "Show toast")
 (dumps in artifacts/selftest/KitGallery*/a11y-dump*.txt).
 
 ## DataGrid
