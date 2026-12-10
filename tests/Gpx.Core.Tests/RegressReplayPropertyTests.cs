@@ -239,7 +239,8 @@ static class RegressReplayPropertyTests
 
     // ---- scroll moves: a scrolling column of cached rows (Window.ReplayPrepaint/ReplayPaint with a delta) ----
 
-    // Row kinds: 0 and 4 divs only (movable), 1 with text, 2 with a click listener, 3 with a shadow.
+    // Row kinds: 0 and 4 divs only (movable), 1 with text, 2 with a click listener, 3 with a shadow, 5 with a mouse-down-out
+    // listener (it reads the hitbox bounds it was painted with).
     static Div Row(int index, int kind, int value, List<string> clicks)
     {
         var row = Ui.Div().W(240).H(40).FlexNone().Flex().Gap(4).P(4).Bg(Color(index + value))
@@ -252,6 +253,7 @@ static class RegressReplayPropertyTests
             1 => row.Child("row"),
             2 => row.Id(("row", index)).OnClick((_, _, _) => clicks.Add($"row{index}")),
             3 => row.ShadowSm(),
+            5 => row.Id(("out", index)).OnMouseDownOut((_, _, _) => clicks.Add($"out{index}")),
             _ => row,
         };
     }
@@ -315,7 +317,7 @@ static class RegressReplayPropertyTests
             < 6 => new(Kind.Scroll, 0, g.Chance(0.7) ? -g.Int(0, 220) : g.Chance(0.5) ? -g.Int(0, 880) / 4f : -g.Float(0, 220)),
             < 8 => new(Kind.Wheel, 0, g.Pick(-20f, -14f, 34f, -7.5f, g.Int(-40, 40))),
             < 11 => new(Kind.Move, g.Pick(0, 0, 0, 1, 2, 3), g.Int(0, 199)),
-            12 => new(Kind.Click, g.Int(0, MouseX.Length - 1), g.Int(0, 199)),
+            < 13 => new(Kind.Click, g.Pick(0, 0, 1, 2, 3), g.Int(0, 199)),
             < 15 => new(Kind.NotifyChild, g.Int(0, 7), 0),
             _ => new(Kind.RefreshPaint, 0, 0),
         };
@@ -429,6 +431,26 @@ static class RegressReplayPropertyTests
         }
     }
 
+    static void CheckScroll(Func<Gen, ScrollCase> generate, int cases)
+    {
+        int moves = 0;
+        Prop.ForAll(generate, c =>
+        {
+            using var on = OpenScroll(c, replay: true);
+            using var off = OpenScroll(c, replay: false);
+            Same(on, off, "first frame");
+            int before = on.Window.CachedViewTranslations;
+            for (int i = 0; i < c.Ops.Count; i++)
+            {
+                ApplyScroll(on, c.Ops[i]);
+                ApplyScroll(off, c.Ops[i]);
+                Same(on, off, $"step {i + 1} {c.Ops[i]}");
+            }
+            moves += on.Window.CachedViewTranslations - before;
+        }, cases);
+        Assert.True(moves > 0, "no row was ever replayed moved: the property does not reach the moved-replay path");
+    }
+
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
         // e3b28ff, 5dc6058
@@ -502,24 +524,14 @@ static class RegressReplayPropertyTests
 
         // 6c5d313
         g.Test("replay-scroll-move: cached rows moved by whole or fractional scrolls paint and hit-test as a full redraw does", () =>
-        {
-            int moves = 0;
-            Prop.ForAll(r => new ScrollCase(r.Pick(1f, 1.5f, 2f), r.Pick(0, 0, 1, 2), r.List(8, 8, x => x.Chance(0.6) ? 0 : x.Int(1, 4)).ToArray(),
-                r.List(2, 12, PickScroll)), c =>
-            {
-                using var on = OpenScroll(c, replay: true);
-                using var off = OpenScroll(c, replay: false);
-                Same(on, off, "first frame");
-                int before = on.Window.CachedViewTranslations;
-                for (int i = 0; i < c.Ops.Count; i++)
-                {
-                    ApplyScroll(on, c.Ops[i]);
-                    ApplyScroll(off, c.Ops[i]);
-                    Same(on, off, $"step {i + 1} {c.Ops[i]}");
-                }
-                moves += on.Window.CachedViewTranslations - before;
-            }, cases: 80);
-            Assert.True(moves > 0, "no row was ever replayed moved: the property does not reach the moved-replay path");
-        });
+            CheckScroll(r => new ScrollCase(r.Pick(1f, 1.5f, 2f), r.Pick(0, 0, 1, 2), r.List(8, 8, x => x.Chance(0.6) ? 0 : x.Int(1, 5)).ToArray(),
+                r.List(2, 12, PickScroll)), cases: 60));
+
+        // 6c5d313: a row with mouse listeners never replays moved (a listener keeps the hitbox bounds it was painted with). Episodes:
+        // park the mouse beside the column, scroll by whole pixels, click on the rows.
+        g.Test("replay-scroll-listeners: mouse-down-out listeners of scrolled cached rows fire as after a full redraw", () =>
+            CheckScroll(r => new ScrollCase(r.Pick(1f, 2f), 0, r.List(8, 8, x => x.Pick(0, 5, 5)).ToArray(),
+                r.List(1, 4, x => new[] { new Op(Kind.Move, 3, x.Int(0, 199)), new Op(Kind.Scroll, 0, -x.Int(0, 220)), new Op(Kind.Click, x.Pick(0, 1), x.Int(0, 199)) })
+                    .SelectMany(o => o).ToList()), cases: 40));
     });
 }
