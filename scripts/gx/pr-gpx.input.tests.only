@@ -131,6 +131,15 @@ surface/focus/a focused surface receives keys and actions; Tab reaches it; occlu
 surface/hit-test/pointer events arrive in surface-local device px; drags keep delivering outside; scroll in device px
 text-edit-ranges/clamped composition keeps mark and caret in bounds
 text-edit-ranges/edit ranges do not split surrogate pairs
+textinput-options/maxlength/typing, paste and IME commits stop at the limit
+textinput-options/model/MaxLength clamps typing, paste and IME commits to whole graphemes; SetText is not clamped; deletion still works
+textinput-options/model/ReadOnly refuses typing, paste, cut, deletion, undo/redo and IME; movement, selection and SetText still work
+textinput-options/model/multi-line keeps line breaks (CRLF and CR become LF); line start/end and cmd-backspace stay on the line
+textinput-options/multiline/enter inserts a line break and secondary-enter submits; up/down keep the x; home/end stay on the line
+textinput-options/multiline/single-line fields keep their keys: enter submits, up and down go to the ends, line breaks become spaces
+textinput-options/multiline/the field grows a line height per line; clicks, drags, selection quads and IME bounds follow the lines
+textinput-options/readonly/typing, paste, cut, deletion, undo and IME change nothing and fire no event; caret, selection and copy work
+textinput-options/selection color/the classic blue by default and with the light theme, SelectionColor overrides, a dark theme uses its accent
 textinput/clipboard/cut, copy and paste use the (headless) clipboard
 textinput/editing/backspace removes whole emoji and combining clusters; alt-backspace deletes a word
 textinput/ime/marked text is underlined, replaced while composing and committed once

@@ -16,7 +16,9 @@ public sealed class TextField : IRenderOnce
     readonly Entity<TextInput> _input;
     string? _label, _description, _error;
     bool _disabled;
-    bool? _secure;
+    bool? _secure, _readOnly;
+    int? _maxLength;
+    bool _maxLengthSet;
     KitSize _size = KitSize.Medium;
     Length? _width;
 
@@ -34,6 +36,12 @@ public sealed class TextField : IRenderOnce
     /// <summary>Password entry: sets the input's <see cref="TextInput.Secure"/> (masked bullets, no copy/cut, value kept out of the
     /// accessibility tree, only its length). Without this call the input's own Secure setting is left as it is.</summary>
     public TextField Secure(bool secure = true) { _secure = secure; return this; }
+    /// <summary>Read-only: sets the input's <see cref="TextInput.ReadOnly"/> (focusable, selectable and copyable, but not editable).
+    /// Without this call the input's own setting is left as it is.</summary>
+    public TextField ReadOnly(bool readOnly = true) { _readOnly = readOnly; return this; }
+    /// <summary>Maximum length in UTF-16 code units (null: no limit): sets the input's <see cref="TextInput.MaxLength"/>. Without this
+    /// call the input's own setting is left as it is.</summary>
+    public TextField MaxLength(int? maxLength) { _maxLength = maxLength; _maxLengthSet = true; return this; }
     /// <summary>Height scale.</summary>
     public TextField Size(KitSize size) { _size = size; return this; }
     /// <summary>Fixed width (default: fill the parent).</summary>
@@ -53,6 +61,8 @@ public sealed class TextField : IRenderOnce
         input.AccessibleDescription = _error ?? _description;
         input.AccessibleDisabled = _disabled;
         if (_secure is { } secure) input.Secure = secure;
+        if (_readOnly is { } readOnly) input.ReadOnly = readOnly;
+        if (_maxLengthSet) input.MaxLength = _maxLength;
         handle.TabStop(!_disabled);
         if (_disabled && handle.IsFocused(window)) cx.Defer(_ => window.Blur());
         if (!_disabled) KitState.RegisterFocusable(handle);

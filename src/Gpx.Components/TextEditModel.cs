@@ -47,9 +47,48 @@ public sealed class TextEditModel
         _undo.Clear(); _redo.Clear(); _lastEdit = EditKind.None;
     }
 
-    /// <summary>Single-line fields drop line breaks from inserted text.</summary>
+    /// <summary>Single-line fields drop line breaks from inserted text; multi-line fields (false) keep them, with CRLF and CR
+    /// normalized to LF.</summary>
     public bool SingleLine { get; set; } = true;
-    string Sanitize(string s) => SingleLine ? s.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ') : s;
+    string Sanitize(string s) => SingleLine ? s.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ')
+        : s.Contains('\r') ? s.Replace("\r\n", "\n").Replace('\r', '\n') : s;
+
+    /// <summary>
+    /// Read-only: typing, paste, cut, deletion, undo/redo and IME composition change nothing (they return false, or null for
+    /// <see cref="Cut"/>). Caret movement, selection and <see cref="SelectedText"/> (copy) still work, and <see cref="SetText"/> still
+    /// replaces the text, since it is the app's own call.
+    /// </summary>
+    public bool ReadOnly { get; set; }
+
+    /// <summary>
+    /// Maximum text length in UTF-16 code units, or null for no limit. Typing, paste and IME commits insert only as many whole
+    /// graphemes as fit; an insertion of which no grapheme fits changes nothing. IME preedit (marked text) may run past the limit
+    /// while composing, like browser fields; the commit is clamped, and <see cref="UnmarkText"/> trims marked text that does not fit.
+    /// <see cref="SetText"/> is not clamped, and lowering the limit does not shorten the text; deletion always works.
+    /// </summary>
+    public int? MaxLength
+    {
+        get => _maxLength;
+        set => _maxLength = value is < 0 ? throw new ArgumentOutOfRangeException(nameof(value), value, "MaxLength must be 0 or more (null: no limit).") : value;
+    }
+    int? _maxLength;
+
+    // The longest prefix of text made of whole graphemes that is at most available code units (callers check text.Length > available).
+    static string FitText(string text, int available)
+    {
+        if (available <= 0) return "";
+        int end = 0;
+        while (end < text.Length)
+        {
+            int len = StringInfo.GetNextTextElementLength(text, end);
+            if (len <= 0 || end + len > available) break;
+            end += len;
+        }
+        return text[..end];
+    }
+
+    // Room left for text replacing r under MaxLength (int.MaxValue without a limit).
+    int Room(Utf16Range r) => _maxLength is { } max ? max - (_text.Length - r.Length) : int.MaxValue;
 
     // ------------------------------------------------------------------ grapheme / word boundaries
 
@@ -143,6 +182,23 @@ public sealed class TextEditModel
         return new(s, e);
     }
 
+    // ------------------------------------------------------------------ lines (multi-line fields)
+
+    /// <summary>Start of the line containing offset: just after the previous LF, or 0.</summary>
+    public int LineStart(int offset)
+    {
+        offset = Math.Clamp(offset, 0, _text.Length);
+        return offset == 0 ? 0 : _text.LastIndexOf('\n', offset - 1) + 1;
+    }
+
+    /// <summary>End of the line containing offset: the next LF, or the text length.</summary>
+    public int LineEnd(int offset)
+    {
+        offset = Math.Clamp(offset, 0, _text.Length);
+        int i = _text.IndexOf('\n', offset);
+        return i < 0 ? _text.Length : i;
+    }
+
     // ------------------------------------------------------------------ selection
 
     /// <summary>Sets the selection (clamped to grapheme boundaries); head is where the caret goes.</summary>
@@ -183,6 +239,10 @@ public sealed class TextEditModel
     public void MoveHome(bool extend) => MoveTo(0, extend);
     /// <summary>Moves to the end of the text.</summary>
     public void MoveEnd(bool extend) => MoveTo(_text.Length, extend);
+    /// <summary>Moves to the start of the caret's line (the start of the text in a single-line field).</summary>
+    public void MoveLineStart(bool extend) => MoveTo(LineStart(_head), extend);
+    /// <summary>Moves to the end of the caret's line (the end of the text in a single-line field).</summary>
+    public void MoveLineEnd(bool extend) => MoveTo(LineEnd(_head), extend);
     /// <summary>Selects the whole text.</summary>
     public void SelectAll() { _anchor = 0; _head = _text.Length; _lastEdit = EditKind.None; }
 
@@ -226,8 +286,14 @@ public sealed class TextEditModel
     /// <summary>Pastes text over the selection as its own undo step (never coalesced with typing or another paste).</summary>
     public bool Paste(string text)
     {
+        if (ReadOnly) return false;
         text = Sanitize(text);
         var r = MarkedRange ?? Selection;
+        if (text.Length > 0 && text.Length > Room(r))
+        {
+            text = FitText(text, Room(r));
+            if (text.Length == 0) return false;   // nothing fits: keep the selection rather than delete it
+        }
         if (r.IsEmpty && text.Length == 0) return false;
         PushUndo(EditKind.Other);
         Replace(r, text);
@@ -251,9 +317,16 @@ public sealed class TextEditModel
 
     bool ReplaceText(Utf16Range? range, string text, bool isCommit, bool followsPreeditRemoval)
     {
+        if (ReadOnly) return false;
         bool removingPreedit = isCommit && text.Length == 0 && MarkedRange is not null;
         text = Sanitize(text);
         var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
+        if (text.Length > 0 && text.Length > Room(r))   // deleting (empty text) always works, even above the limit
+        {
+            // A commit that fits nothing still removes the marked text; plain typing that fits nothing changes nothing.
+            text = FitText(text, Room(r));
+            if (text.Length == 0 && MarkedRange is null) return false;
+        }
         if (r.IsEmpty && text.Length == 0 && MarkedRange is null) return false;
         // Committing a composition belongs to the undo step pushed when the composition started.
         bool continuing = followsPreeditRemoval && _preeditRemoved && _lastEdit == EditKind.Other;
@@ -271,6 +344,7 @@ public sealed class TextEditModel
     /// newSelectedRange is relative to the start of the inserted text (null = caret at its end). Empty text unmarks.</summary>
     public void ReplaceAndMarkTextInRange(Utf16Range? range, string text, Utf16Range? newSelectedRange)
     {
+        if (ReadOnly) return;
         text = Sanitize(text);
         var r = NormalizeEditRange(range ?? MarkedRange ?? Selection);
         if (MarkedRange is null) PushUndo(EditKind.Other);
@@ -285,8 +359,22 @@ public sealed class TextEditModel
         _lastEdit = EditKind.Other;
     }
 
-    /// <summary>Commits the marked text as-is.</summary>
-    public void UnmarkText() => MarkedRange = null;
+    /// <summary>Commits the marked text as-is (with <see cref="MaxLength"/>, only the whole graphemes of it that fit).</summary>
+    public void UnmarkText()
+    {
+        if (MarkedRange is { } mr && _maxLength is { } max && _text.Length > max && mr.Length > 0)
+        {
+            int keep = FitText(_text.Substring(mr.Start, mr.Length), max - (_text.Length - mr.Length)).Length;
+            if (keep < mr.Length)
+            {
+                int end = mr.Start + keep, removed = mr.End - end;
+                Replace(new Utf16Range(end, mr.End), "");
+                _anchor = _anchor >= mr.End ? _anchor - removed : Math.Min(_anchor, end);
+                _head = _head >= mr.End ? _head - removed : Math.Min(_head, end);
+            }
+        }
+        MarkedRange = null;
+    }
 
     /// <summary>Deletes the selection, or the grapheme before the caret.</summary>
     public bool Backspace()
@@ -318,16 +406,20 @@ public sealed class TextEditModel
         return _head < _text.Length && DeleteRange(new Utf16Range(_head, NextWordBoundary(_head)), EditKind.Other);
     }
 
-    /// <summary>cmd-backspace: deletes to the start of the line (or the selection).</summary>
+    /// <summary>cmd-backspace: deletes to the start of the line (or the selection). In a multi-line field (<see cref="SingleLine"/>
+    /// false) that is the caret's line; at a line start it joins the line with the previous one.</summary>
     public bool BackspaceToStart()
     {
         if (_anchor != _head) return DeleteRange(Selection, EditKind.Other);
-        return _head > 0 && DeleteRange(new Utf16Range(0, _head), EditKind.Other);
+        if (_head == 0) return false;
+        int start = SingleLine ? 0 : LineStart(_head);
+        if (start == _head) start = PrevBoundary(_head);
+        return DeleteRange(new Utf16Range(start, _head), EditKind.Other);
     }
 
     bool DeleteRange(Utf16Range r, EditKind kind)
     {
-        if (r.IsEmpty) return false;
+        if (r.IsEmpty || ReadOnly) return false;
         PushUndo(kind);
         Replace(r, "");
         _anchor = _head = r.Start;
@@ -338,7 +430,7 @@ public sealed class TextEditModel
     /// <summary>Returns the selected text and removes it (cut). Null when the selection is empty.</summary>
     public string? Cut()
     {
-        if (_anchor == _head) return null;
+        if (_anchor == _head || ReadOnly) return null;
         var t = SelectedText;
         DeleteRange(Selection, EditKind.Other);
         return t;
@@ -347,7 +439,7 @@ public sealed class TextEditModel
     /// <summary>Restores the previous undo step. Returns false when there is none.</summary>
     public bool Undo()
     {
-        if (_undo.Count == 0) return false;
+        if (_undo.Count == 0 || ReadOnly) return false;
         _preeditRemoved = false;
         _redo.Add(new Snapshot(_text, _anchor, _head));
         var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
@@ -359,7 +451,7 @@ public sealed class TextEditModel
     /// <summary>Re-applies the last undone step. Returns false when there is none.</summary>
     public bool Redo()
     {
-        if (_redo.Count == 0) return false;
+        if (_redo.Count == 0 || ReadOnly) return false;
         _preeditRemoved = false;
         _undo.Add(new Snapshot(_text, _anchor, _head));
         var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);

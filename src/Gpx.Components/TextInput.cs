@@ -1,7 +1,9 @@
-// Single-line text field (behavior modeled on GPUI's examples/input.rs and the editor's single-line mode).
+// Text field (behavior modeled on GPUI's examples/input.rs and the editor's single-line mode), single-line by default.
 // Text is UTF-16; caret movement and deletion are grapheme-aware (TextEditModel). IME composition goes through
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
 // Secure (password) mode: masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
+// MultiLine: LF-separated lines without soft wrap, painted by TextInputMultiLineElement; the single-line path is unchanged.
+// ReadOnly and MaxLength live in TextEditModel.
 using System.Globalization;
 using static Gpx.Components.TextInputActions;
 
@@ -69,8 +71,32 @@ public static class TextInputActions
     public sealed record Undo : ITextInputAction;
     /// <summary>Redo the last undone edit.</summary>
     public sealed record Redo : ITextInputAction;
-    /// <summary>Submit (enter): raises TextInputSubmitted and the SetOnSubmit callback.</summary>
+    /// <summary>Submit (enter; cmd-enter or ctrl-enter in a multi-line field): raises TextInputSubmitted and the SetOnSubmit callback.</summary>
     public sealed record Submit : ITextInputAction;
+    /// <summary>Multi-line: move the caret one line up, keeping its x (from the first line: to the start).</summary>
+    public sealed record Up : ITextInputAction;
+    /// <summary>Multi-line: move the caret one line down, keeping its x (from the last line: to the end).</summary>
+    public sealed record Down : ITextInputAction;
+    /// <summary>Multi-line: extend the selection one line up.</summary>
+    public sealed record SelectUp : ITextInputAction;
+    /// <summary>Multi-line: extend the selection one line down.</summary>
+    public sealed record SelectDown : ITextInputAction;
+    /// <summary>Multi-line: move to the start of the caret's line.</summary>
+    public sealed record LineStart : ITextInputAction;
+    /// <summary>Multi-line: move to the end of the caret's line.</summary>
+    public sealed record LineEnd : ITextInputAction;
+    /// <summary>Multi-line: extend the selection to the start of the caret's line.</summary>
+    public sealed record SelectToLineStart : ITextInputAction;
+    /// <summary>Multi-line: extend the selection to the end of the caret's line.</summary>
+    public sealed record SelectToLineEnd : ITextInputAction;
+    /// <summary>Multi-line: insert a line break (enter, shift-enter).</summary>
+    public sealed record Newline : ITextInputAction;
+
+    /// <summary>
+    /// The key context predicate of the multi-line bindings. A field with <see cref="TextInput.MultiLine"/> set has the context
+    /// <c>TextInput multiline</c>, so these bindings, which come after the single-line ones, win there and nowhere else.
+    /// </summary>
+    public const string MultiLineKeyContext = "TextInput && multiline";
 
     /// <summary>
     /// The default bindings for the current OS, all in the <c>TextInput</c> context: <see cref="MacBindings"/> on macOS,
@@ -117,6 +143,31 @@ public static class TextInputActions
         new("cmd-z", new Undo(), KeyContext),
         new("cmd-shift-z", new Redo(), KeyContext),
         new("enter", new Submit(), KeyContext),
+        // Multi-line fields: arrows move between lines, home/end and cmd-left/right stay on the line, cmd-up/down go to the ends,
+        // enter inserts a line break and cmd-enter submits.
+        new("up", new Up(), MultiLineKeyContext),
+        new("down", new Down(), MultiLineKeyContext),
+        new("ctrl-p", new Up(), MultiLineKeyContext),
+        new("ctrl-n", new Down(), MultiLineKeyContext),
+        new("shift-up", new SelectUp(), MultiLineKeyContext),
+        new("shift-down", new SelectDown(), MultiLineKeyContext),
+        new("home", new LineStart(), MultiLineKeyContext),
+        new("cmd-left", new LineStart(), MultiLineKeyContext),
+        new("ctrl-a", new LineStart(), MultiLineKeyContext),
+        new("end", new LineEnd(), MultiLineKeyContext),
+        new("cmd-right", new LineEnd(), MultiLineKeyContext),
+        new("ctrl-e", new LineEnd(), MultiLineKeyContext),
+        new("shift-home", new SelectToLineStart(), MultiLineKeyContext),
+        new("cmd-shift-left", new SelectToLineStart(), MultiLineKeyContext),
+        new("shift-end", new SelectToLineEnd(), MultiLineKeyContext),
+        new("cmd-shift-right", new SelectToLineEnd(), MultiLineKeyContext),
+        new("cmd-up", new Home(), MultiLineKeyContext),
+        new("cmd-down", new End(), MultiLineKeyContext),
+        new("cmd-shift-up", new SelectToHome(), MultiLineKeyContext),
+        new("cmd-shift-down", new SelectToEnd(), MultiLineKeyContext),
+        new("enter", new Newline(), MultiLineKeyContext),
+        new("shift-enter", new Newline(), MultiLineKeyContext),
+        new("cmd-enter", new Submit(), MultiLineKeyContext),
     ];
 
     /// <summary>Windows and Linux conventions: ctrl-a/c/x/v/z/y, ctrl-shift-z, ctrl-insert/shift-insert/shift-delete,
@@ -153,6 +204,23 @@ public static class TextInputActions
         new("ctrl-y", new Redo(), KeyContext),
         new("ctrl-shift-z", new Redo(), KeyContext),
         new("enter", new Submit(), KeyContext),
+        // Multi-line fields: arrows move between lines, home/end stay on the line, ctrl-home/end go to the ends, enter inserts a
+        // line break and ctrl-enter submits.
+        new("up", new Up(), MultiLineKeyContext),
+        new("down", new Down(), MultiLineKeyContext),
+        new("shift-up", new SelectUp(), MultiLineKeyContext),
+        new("shift-down", new SelectDown(), MultiLineKeyContext),
+        new("home", new LineStart(), MultiLineKeyContext),
+        new("end", new LineEnd(), MultiLineKeyContext),
+        new("shift-home", new SelectToLineStart(), MultiLineKeyContext),
+        new("shift-end", new SelectToLineEnd(), MultiLineKeyContext),
+        new("ctrl-home", new Home(), MultiLineKeyContext),
+        new("ctrl-end", new End(), MultiLineKeyContext),
+        new("ctrl-shift-home", new SelectToHome(), MultiLineKeyContext),
+        new("ctrl-shift-end", new SelectToEnd(), MultiLineKeyContext),
+        new("enter", new Newline(), MultiLineKeyContext),
+        new("shift-enter", new Newline(), MultiLineKeyContext),
+        new("ctrl-enter", new Submit(), MultiLineKeyContext),
     ];
 
     /// <summary>Always binds <paramref name="bindings"/> (e.g. <see cref="WindowsLinuxBindings"/> to test them on macOS) and marks the
@@ -178,11 +246,12 @@ public static class TextInputActions
 
 /// <summary>Emitted by <see cref="TextInput"/> after every change of its text (typing, IME commit, paste, undo...).</summary>
 public sealed record TextInputChanged(string Text);
-/// <summary>Emitted by <see cref="TextInput"/> when Enter is pressed (the <see cref="TextInputActions.Submit"/> action).</summary>
+/// <summary>Emitted by <see cref="TextInput"/> on the <see cref="TextInputActions.Submit"/> action (Enter; cmd-enter or ctrl-enter
+/// in a multi-line field).</summary>
 public sealed record TextInputSubmitted(string Text);
 
 /// <summary>
-/// A single-line text field view. Create it with <see cref="New"/>, render it as a child (<c>.Child(input)</c>), and listen with
+/// A text field view, single-line unless <see cref="MultiLine"/> is set. Create it with <see cref="New"/>, render it as a child (<c>.Child(input)</c>), and listen with
 /// <c>cx.Subscribe&lt;TextInput, TextInputChanged&gt;(input, ...)</c> or register callbacks with <see cref="SetOnChange(Action{string, Window, App})"/>/<see cref="SetOnSubmit(Action{string, Window, App})"/>.
 /// <code>
 /// var name = TextInput.New(cx, placeholder: "Your name");
@@ -190,7 +259,9 @@ public sealed record TextInputSubmitted(string Text);
 /// </code>
 /// Supports grapheme-aware editing, word movement (alt-arrows), selection with shift and the mouse (double click = word,
 /// triple click = all), clipboard, undo/redo, IME composition with an underlined marked range, a placeholder, horizontal
-/// scrolling that keeps the caret visible, and a blinking caret.
+/// scrolling that keeps the caret visible, and a blinking caret. <see cref="ReadOnly"/>, <see cref="MaxLength"/>,
+/// <see cref="MultiLine"/> and <see cref="SelectionColor"/> are set like <see cref="Secure"/>:
+/// <c>name.Update(cx, (t, c) => { t.MaxLength = 40; t.ReadOnly = locked; })</c>.
 /// </summary>
 public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInput>,
     IEventEmitter<TextInputChanged>, IEventEmitter<TextInputSubmitted>
@@ -226,6 +297,49 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public bool Secure { get; set; }
     /// <summary>The character a secure field shows per grapheme (U+2022 BULLET).</summary>
     public const char MaskChar = '\u2022';
+
+    /// <summary>
+    /// Read-only (<see cref="TextEditModel.ReadOnly"/>): the field still takes focus, moves the caret, selects and copies, but typing,
+    /// paste, cut, deletion, undo/redo, line breaks and IME composition change nothing. <see cref="SetText"/> still works.
+    /// </summary>
+    public bool ReadOnly { get => Model.ReadOnly; set => Model.ReadOnly = value; }
+
+    /// <summary>
+    /// Maximum length in UTF-16 code units, or null for none (<see cref="TextEditModel.MaxLength"/>): typing, paste and IME commits
+    /// insert only the whole graphemes that fit. <see cref="SetText"/> is not clamped.
+    /// </summary>
+    public int? MaxLength { get => Model.MaxLength; set => Model.MaxLength = value; }
+
+    /// <summary>
+    /// Multi-line entry: line breaks are kept (CRLF and CR become LF), enter and shift-enter insert one, cmd-enter (macOS) or
+    /// ctrl-enter submits, up/down move between lines keeping the caret's x, home/end (and cmd-left/right) stay on the line, and
+    /// cmd-up/down (ctrl-home/end) go to the start and end. The field is one line-height per line tall; lines do not wrap and long
+    /// ones scroll horizontally. A <see cref="Secure"/> field keeps the single-line layout and keys. Turning it off does not remove
+    /// line breaks already in the text. Set it before the frame renders, or call <c>cx.Notify()</c> on the input.
+    /// </summary>
+    public bool MultiLine { get => !Model.SingleLine; set => Model.SingleLine = !value; }
+
+    /// <summary>
+    /// Fill of the selection while the field is focused. Null (the default): the active theme's accent at 35 % alpha, or with the
+    /// built-in light accent (and without a theme) the field's classic blue, RGBA (0.2, 0.5, 1, 0.35). An unfocused selection is
+    /// always neutral gray.
+    /// </summary>
+    public Rgba? SelectionColor { get; set; }
+
+    internal static readonly Rgba DefaultSelectionColor = new(0.2f, 0.5f, 1f, 0.35f);
+    internal static readonly Rgba InactiveSelectionColor = new(0.5f, 0.5f, 0.5f, 0.25f);
+
+    /// <summary>The focused selection fill: <see cref="SelectionColor"/>, else the theme accent, else the classic blue.</summary>
+    internal Rgba FocusedSelectionColor(App cx)
+    {
+        if (SelectionColor is { } color) return color;
+        var accent = global::Gpx.Styling.ThemeExtensions.Theme(cx).Colors.Accent;
+        return accent == global::Gpx.Styling.Theme.Light.Colors.Accent ? DefaultSelectionColor : accent with { A = accent.A * DefaultSelectionColor.A };
+    }
+
+    // The multi-line layout and keys apply (a secure field stays on one line).
+    internal bool MultiLineLayout => MultiLine && !Secure;
+    const string MultiLineContext = TextInputActions.KeyContext + " multiline";
     Action<string, Window, App>? _onChange;
     Action<string, Window, App>? _onSubmit;
 
@@ -258,6 +372,14 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     // Horizontal scroll of the text in the last frame (≤ 0; negative when the start is scrolled out of view).
     internal float ScrollX { get; set; }
     internal float LastLineHeight;
+    // Multi-line layout of the last frame: one shaped line per LF-separated line and the UTF-16 offset it starts at.
+    internal ShapedLine[]? LastLines;
+    internal int[]? LastLineStarts;
+    // Font size and base run of the last multi-line frame: up/down shape the lines they cross with them.
+    float _lineFontSize;
+    TextRun _lineRun;
+    // Caret x that up/down keep across lines of different lengths; any other move or edit clears it.
+    float? _goalX;
     bool _selecting;
     bool _blinkOn = true;
     int _blinkEpoch;
@@ -289,6 +411,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     void Changed(Window window, Context<TextInput> cx)
     {
+        _goalX = null;
         ResetBlink(cx);
         var text = Model.Text;
         cx.Emit(new TextInputChanged(text));
@@ -296,7 +419,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         cx.Notify();
     }
 
-    void Moved(Context<TextInput> cx) { ResetBlink(cx); cx.Notify(); }
+    void Moved(Context<TextInput> cx) { _goalX = null; ResetBlink(cx); cx.Notify(); }
 
     void Edit(Func<TextEditModel, bool> f, Window w, Context<TextInput> cx) { if (f(Model)) Changed(w, cx); else Moved(cx); }
     void Move(Action<TextEditModel> f, Context<TextInput> cx) { f(Model); Moved(cx); }
@@ -374,11 +497,12 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (focused && !_focusedLastRender) ResetBlink(cx);
         _focusedLastRender = focused;
         var self = cx.Entity;
-        return Ui.Div()
+        bool multiLine = MultiLineLayout;
+        var root = Ui.Div()
             .Id(("text-input", (int)cx.EntityId.Value))
             .Role(AccessibilityRole.TextInput).AriaValue(Model.Text).AriaSecure(Secure).AriaPlaceholder(Placeholder)   // secure: core exports the length only
             .AriaLabel(AccessibleLabel!).AriaDescription(AccessibleDescription!).AriaDisabled(AccessibleDisabled)   // null: no label/description
-            .KeyContext(TextInputActions.KeyContext)
+            .KeyContext(multiLine ? MultiLineContext : TextInputActions.KeyContext)
             .TrackFocus(FocusHandle)
             .CursorText()
             .W(Length.Full)
@@ -400,15 +524,16 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             .OnAction<SelectToHome>(cx.Listener<SelectToHome>((t, _, w, c) => t.Move(m => m.MoveHome(true), c)))
             .OnAction<SelectToEnd>(cx.Listener<SelectToEnd>((t, _, w, c) => t.Move(m => m.MoveEnd(true), c)))
             .OnAction<SelectAll>(cx.Listener<SelectAll>((t, _, w, c) => t.Move(m => m.SelectAll(), c)))
-            // Secure fields never put their text on the clipboard (copy and cut are no-ops, as in NSSecureTextField).
+            // Secure fields never put their text on the clipboard (copy and cut are no-ops, as in NSSecureTextField). Read-only fields
+            // copy but do not cut or paste.
             .OnAction<Copy>(cx.Listener<Copy>((t, _, w, c) => { if (!t.Secure && t.Model.SelectedText is { Length: > 0 } s) c.WriteClipboardText(s); }))
             .OnAction<Cut>(cx.Listener<Cut>((t, _, w, c) =>
             {
-                if (t.Secure || t.Model.SelectedText is not { Length: > 0 } s) return;
+                if (t.Secure || t.ReadOnly || t.Model.SelectedText is not { Length: > 0 } s) return;
                 c.WriteClipboardText(s);
                 t.Edit(m => m.Cut() is { Length: > 0 }, w, c);
             }))
-            .OnAction<Paste>(cx.Listener<Paste>((t, _, w, c) => { if (c.ReadClipboardText() is { } s) t.Edit(m => m.Paste(s), w, c); }))
+            .OnAction<Paste>(cx.Listener<Paste>((t, _, w, c) => { if (!t.ReadOnly && c.ReadClipboardText() is { } s) t.Edit(m => m.Paste(s), w, c); }))
             .OnAction<Undo>(cx.Listener<Undo>((t, _, w, c) => t.Edit(m => m.Undo(), w, c)))
             .OnAction<Redo>(cx.Listener<Redo>((t, _, w, c) => t.Edit(m => m.Redo(), w, c)))
             .OnAction<Submit>(cx.Listener<Submit>((t, _, w, c) =>
@@ -419,14 +544,84 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             }))
             .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((t, e, w, c) => t.MouseDown(e, w, c)))
             .OnAnyMouseMove(cx.Listener<MouseMoveEvent>((t, e, w, c) => t.MouseDrag(e, c)))
-            .OnAnyMouseUp(cx.Listener<MouseUpEvent>((t, e, w, c) => t._selecting = false))
-            .Child(new TextInputElement(self));
+            .OnAnyMouseUp(cx.Listener<MouseUpEvent>((t, e, w, c) => t._selecting = false));
+        if (!multiLine) return root.Child(new TextInputElement(self));
+        WireMultiLine(root, cx);
+        return root.Child(new TextInputMultiLineElement(self));
+    }
+
+    // Multi-line actions; a single-line field registers none of them.
+    static void WireMultiLine(Div root, Context<TextInput> cx) => root
+        .OnAction<Up>(cx.Listener<Up>((t, _, w, c) => t.VerticalMove(-1, false, w, c)))
+        .OnAction<Down>(cx.Listener<Down>((t, _, w, c) => t.VerticalMove(1, false, w, c)))
+        .OnAction<SelectUp>(cx.Listener<SelectUp>((t, _, w, c) => t.VerticalMove(-1, true, w, c)))
+        .OnAction<SelectDown>(cx.Listener<SelectDown>((t, _, w, c) => t.VerticalMove(1, true, w, c)))
+        .OnAction<LineStart>(cx.Listener<LineStart>((t, _, w, c) => t.Move(m => m.MoveLineStart(false), c)))
+        .OnAction<LineEnd>(cx.Listener<LineEnd>((t, _, w, c) => t.Move(m => m.MoveLineEnd(false), c)))
+        .OnAction<SelectToLineStart>(cx.Listener<SelectToLineStart>((t, _, w, c) => t.Move(m => m.MoveLineStart(true), c)))
+        .OnAction<SelectToLineEnd>(cx.Listener<SelectToLineEnd>((t, _, w, c) => t.Move(m => m.MoveLineEnd(true), c)))
+        .OnAction<Newline>(cx.Listener<Newline>((t, _, w, c) => t.Edit(m => m.Insert("\n"), w, c)));
+
+    // ------------------------------------------------------------------------------------------------ multi-line
+
+    /// <summary>Index of the line that contains offset: the last line start at or before it.</summary>
+    internal static int LineOf(int[] starts, int offset)
+    {
+        int lo = 0, hi = starts.Length - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) >> 1;
+            if (starts[mid] <= offset) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
+
+    internal void SetLineStyle(float fontSize, TextRun run) { _lineFontSize = fontSize; _lineRun = run; }
+
+    // The model's text [start, end) shaped like the last multi-line frame, or null before the first one.
+    ShapedLine? ShapeModelLine(Window window, int start, int end)
+    {
+        if (!(_lineFontSize > 0)) return null;
+        string text = Model.Text.Substring(start, end - start);
+        return window.TextSystem.ShapeLine(text, _lineFontSize, [_lineRun with { Length = text.Length }]);
+    }
+
+    // Up/down: from the caret (or, collapsing, the selection's start/end) to the closest offset at the same x on the next line. From
+    // the first line up goes to the start, from the last line down to the end. The x carries over consecutive up/down presses.
+    void VerticalMove(int dir, bool extend, Window window, Context<TextInput> cx)
+    {
+        var m = Model;
+        var sel = m.Selection;
+        int from = !extend && !sel.IsEmpty ? (dir < 0 ? sel.Start : sel.End) : m.Caret;
+        int ls = m.LineStart(from), le = m.LineEnd(from);
+        var line = ShapeModelLine(window, ls, le);
+        float x = _goalX ?? (line is null ? from - ls : line.XForIndex(from - ls));
+        int target;
+        if (dir < 0 ? ls == 0 : le >= m.Text.Length) target = dir < 0 ? 0 : m.Text.Length;
+        else
+        {
+            int ns = dir < 0 ? m.LineStart(ls - 1) : le + 1, ne = dir < 0 ? ls - 1 : m.LineEnd(le + 1);
+            var next = ShapeModelLine(window, ns, ne);
+            int col = next is null ? (int)MathF.Round(x) : next.ClosestIndexForX(x);
+            target = ns + Math.Clamp(col, 0, ne - ns);
+        }
+        m.MoveTo(target, extend);
+        Moved(cx);
+        if (line is not null) _goalX = x;
     }
 
     // ------------------------------------------------------------------------------------------------ mouse
 
     int IndexForPosition(Point p)
     {
+        if (MultiLineLayout)
+        {
+            if (LastLines is not { Length: > 0 } lines || LastLineStarts is not { } starts || LastBounds is not { } mb) return Model.Caret;
+            if (Model.Text.Length == 0) return 0;
+            float lh = LastLineHeight > 0 ? LastLineHeight : mb.Height;
+            int li = lh > 0 ? Math.Clamp((int)MathF.Floor((p.Y - mb.Top) / lh), 0, Math.Min(lines.Length, starts.Length) - 1) : 0;
+            return Math.Clamp(starts[li] + lines[li].ClosestIndexForX(p.X - mb.Left - ScrollX), 0, Model.Text.Length);
+        }
         if (LastLine is not { } line || LastBounds is not { } b) return Model.Caret;
         if (Model.Text.Length == 0) return 0;
         return Math.Clamp(ToModel(line.ClosestIndexForX(p.X - b.Left - ScrollX)), 0, Model.Text.Length);
@@ -507,27 +702,37 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     Utf16Range? IEntityInputHandler<TextInput>.MarkedTextRange(Window window, Context<TextInput> cx) => Model.MarkedRange;
 
-    void IEntityInputHandler<TextInput>.UnmarkText(Window window, Context<TextInput> cx) { Model.UnmarkText(); cx.Notify(); }
+    void IEntityInputHandler<TextInput>.UnmarkText(Window window, Context<TextInput> cx)
+    {
+        var before = Model.Text;
+        Model.UnmarkText();   // with MaxLength it may trim marked text that does not fit
+        if (!ReferenceEquals(before, Model.Text)) Changed(window, cx); else cx.Notify();
+    }
 
+    // Read-only fields ignore the input method's edits (the model would refuse them too; this also keeps Changed from firing).
     void IEntityInputHandler<TextInput>.ReplaceTextInRange(Utf16Range? range, string text, Window window, Context<TextInput> cx)
     {
+        if (ReadOnly) return;
         bool hadMarked = Model.MarkedRange is not null;
         if (Model.ReplaceTextInRange(range, text) || hadMarked) Changed(window, cx);
     }
 
     void IEntityInputHandler<TextInput>.CommitComposition(Utf16Range? replacementRange, string text, bool followsPreeditRemoval, Window window, Context<TextInput> cx)
     {
+        if (ReadOnly) return;
         if (Model.CommitComposition(replacementRange, text, followsPreeditRemoval)) Changed(window, cx);
     }
 
     void IEntityInputHandler<TextInput>.ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TextInput> cx)
     {
+        if (ReadOnly) return;
         Model.ReplaceAndMarkTextInRange(range, newText, newSelectedRange);
         Changed(window, cx);
     }
 
     Bounds? IEntityInputHandler<TextInput>.BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TextInput> cx)
     {
+        if (MultiLineLayout) return MultiLineBoundsForRange(range, elementBounds);
         if (LastLine is not { } line) return null;
         var b = LastBounds ?? elementBounds;
         int len = Model.Text.Length;
@@ -537,9 +742,25 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return new Bounds(b.Left + ScrollX + x0, b.Top + (b.Height - lh) / 2, x1 - x0, lh);
     }
 
+    // Multi-line: the range on the line where it starts (to that line's end when it runs past it), in the last frame's layout.
+    Bounds? MultiLineBoundsForRange(Utf16Range range, Bounds elementBounds)
+    {
+        if (LastLines is not { Length: > 0 } lines || LastLineStarts is not { } starts || starts.Length != lines.Length) return null;
+        var b = LastBounds ?? elementBounds;
+        int len = Model.Text.Length;
+        int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
+        int li = LineOf(starts, s);
+        var line = lines[li];
+        int ls = starts[li], le = ls + line.Length;
+        float x0 = len == 0 ? 0 : line.XForIndex(Math.Clamp(s - ls, 0, line.Length));
+        float x1 = len == 0 ? 0 : e <= le ? line.XForIndex(Math.Clamp(e - ls, 0, line.Length)) : line.Width;
+        float lh = LastLineHeight > 0 ? LastLineHeight : b.Height / lines.Length;
+        return new Bounds(b.Left + ScrollX + MathF.Min(x0, x1), b.Top + li * lh, MathF.Abs(x1 - x0), lh);
+    }
+
     int? IEntityInputHandler<TextInput>.CharacterIndexForPoint(Point point, Window window, Context<TextInput> cx)
     {
-        if (LastLine is null || LastBounds is not { } b || !b.Contains(point)) return null;
+        if ((MultiLineLayout ? LastLines is null : LastLine is null) || LastBounds is not { } b || !b.Contains(point)) return null;
         return IndexForPosition(point);
     }
 }
@@ -616,10 +837,151 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         window.WithContentMask(bounds, () =>
         {
             if (f.Selection is { } sel)
-                window.PaintQuad(new PaintQuad(sel, Corners.Zero, focused ? new Rgba(0.2f, 0.5f, 1f, 0.35f) : new Rgba(0.5f, 0.5f, 0.5f, 0.25f), Edges.Zero, Rgba.Transparent));
+                window.PaintQuad(new PaintQuad(sel, Corners.Zero, focused ? t.FocusedSelectionColor(cx) : TextInput.InactiveSelectionColor, Edges.Zero, Rgba.Transparent));
             float x = bounds.Left + (f.Placeholder ? 0 : t.ScrollX);
             f.Line.Paint(new Point(x, bounds.Top + (bounds.Height - f.LineHeight) / 2), f.LineHeight, window, cx);
             if (focused && t.CaretVisible && f.Selection is null && f.Caret is { } caret)
+                window.PaintQuad(new PaintQuad(caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
+        });
+    }
+}
+
+/// <summary>
+/// Paints a multi-line <see cref="TextInput"/> (<see cref="TextInput.MultiLine"/>): one shaped line per LF-separated line, one line
+/// height apart, with a selection rectangle per line, the marked range underlined and the caret on its line. Lines do not wrap; the
+/// field scrolls horizontally to keep the caret visible. Registers the IME handler while focused.
+/// </summary>
+internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Element<bool, TextInputMultiLineElement.Frame>
+{
+    internal sealed class Frame
+    {
+        public ShapedLine[] Lines = [];
+        public float LineHeight;
+        public List<Bounds> Selection = [];
+        public Bounds? Caret;
+        public bool Placeholder;
+    }
+
+    public override (LayoutId LayoutId, bool State) RequestLayout(GlobalElementId? id, Window window, App cx)
+    {
+        float lh = window.TextStyle().LineHeightPx(window.RemSize);
+        var text = input.Read(cx).Model.Text;
+        int lines = text.Length == 0 ? 1 : 1 + text.AsSpan().Count('\n');
+        var style = new Style { Width = Length.Full, Height = Length.Px(lh * lines) };
+        return (window.RequestLayout(style, [], cx), true);
+    }
+
+    public override Frame Prepaint(GlobalElementId? id, Bounds bounds, ref bool layout, Window window, App cx)
+    {
+        var t = input.Read(cx);
+        var m = t.Model;
+        var ts = window.TextStyle();
+        var system = window.TextSystem;
+        float rem = window.RemSize, fontSize = ts.FontSizePx(rem), lh = ts.LineHeightPx(rem);
+        string text = m.Text;
+        bool placeholder = text.Length == 0;
+        var baseRun = ts.ToRun(0);
+        ShapedLine[] lines;
+        int[] starts;
+        if (placeholder)
+        {
+            string p = t.Placeholder;
+            lines = [system.ShapeLine(p, fontSize, [baseRun with { Length = p.Length, Color = baseRun.Color with { A = baseRun.Color.A * 0.45f } }])];
+            starts = [0];
+        }
+        else
+        {
+            int count = 1 + text.AsSpan().Count('\n');
+            lines = new ShapedLine[count];
+            starts = new int[count];
+            var marked = m.MarkedRange;
+            for (int i = 0, start = 0; i < count; i++)
+            {
+                int end = i == count - 1 ? text.Length : text.IndexOf('\n', start);
+                starts[i] = start;
+                lines[i] = Shape(system, text, start, end, fontSize, baseRun, marked);
+                start = end + 1;
+            }
+        }
+
+        int caretLine = placeholder ? 0 : TextInput.LineOf(starts, m.Caret);
+        float caretX = placeholder ? 0 : lines[caretLine].XForIndex(m.Caret - starts[caretLine]);
+        const float CaretWidth = 1.5f;
+        float avail = MathF.Max(0, bounds.Width - CaretWidth);
+        float widest = 0;
+        if (!placeholder) foreach (var line in lines) widest = MathF.Max(widest, line.Width);
+        float scroll = t.ScrollX;
+        if (caretX + scroll > avail) scroll = avail - caretX;
+        if (caretX + scroll < 0) scroll = -caretX;
+        scroll = Math.Clamp(scroll, MathF.Min(0, avail - widest), 0);
+        t.ScrollX = scroll;
+        // While the placeholder shows, hit testing sees one empty line.
+        t.LastLines = placeholder ? [system.ShapeLine("", fontSize, [baseRun with { Length = 0 }])] : lines;
+        t.LastLineStarts = starts;
+        t.LastBounds = bounds; t.LastLineHeight = lh;
+        t.SetLineStyle(fontSize, baseRun);
+
+        var frame = new Frame { Lines = lines, LineHeight = lh, Placeholder = placeholder };
+        var sel = m.Selection;
+        if (!placeholder && !sel.IsEmpty)
+        {
+            // A selected line break shows as a quarter em past the end of its line.
+            float breakWidth = fontSize * 0.25f;
+            for (int i = TextInput.LineOf(starts, sel.Start); i < lines.Length && starts[i] <= sel.End; i++)
+            {
+                var line = lines[i];
+                int ls = starts[i], le = ls + line.Length;
+                float x0 = line.XForIndex(Math.Clamp(sel.Start - ls, 0, line.Length)), x1 = line.XForIndex(Math.Clamp(sel.End - ls, 0, line.Length));
+                float left = MathF.Min(x0, x1), right = MathF.Max(x0, x1);
+                if (sel.End > le) right = MathF.Max(right, line.Width) + breakWidth;
+                if (right > left) frame.Selection.Add(new Bounds(bounds.Left + scroll + left, bounds.Top + i * lh, right - left, lh));
+            }
+        }
+        frame.Caret = new Bounds(bounds.Left + scroll + caretX, bounds.Top + caretLine * lh, CaretWidth, lh);
+        return frame;
+    }
+
+    // Text [start, end) as one line, with the part inside the marked range underlined.
+    static ShapedLine Shape(TextSystem system, string text, int start, int end, float fontSize, TextRun baseRun, Utf16Range? marked)
+    {
+        string s = text.Substring(start, end - start);
+        if (marked is { } mr && mr.Start < end && mr.End > start && s.Length > 0)
+        {
+            int a = Math.Max(mr.Start, start) - start, b = Math.Min(mr.End, end) - start;
+            var runs = new List<TextRun>(3);
+            if (a > 0) runs.Add(baseRun with { Length = a });
+            runs.Add(baseRun with { Length = b - a, Underline = new UnderlineStyle(1, baseRun.Color) });
+            if (b < s.Length) runs.Add(baseRun with { Length = s.Length - b });
+            return system.ShapeLine(s, fontSize, runs);
+        }
+        return system.ShapeLine(s, fontSize, [baseRun with { Length = s.Length }]);
+    }
+
+    public override void Paint(GlobalElementId? id, Bounds bounds, ref bool layout, ref Frame frame, Window window, App cx)
+    {
+        var t = input.Read(cx);
+        bool focused = t.FocusHandle.IsFocused(window);
+        if (focused) window.HandleInput(t.FocusHandle, new ElementInputHandler<TextInput>(input, bounds), cx);
+        var f = frame;
+        var color = window.TextStyle().Color;
+        window.WithContentMask(bounds, () =>
+        {
+            if (f.Selection.Count > 0)
+            {
+                var fill = focused ? t.FocusedSelectionColor(cx) : TextInput.InactiveSelectionColor;
+                foreach (var sel in f.Selection) window.PaintQuad(new PaintQuad(sel, Corners.Zero, fill, Edges.Zero, Rgba.Transparent));
+            }
+            var mask = window.ContentMask;
+            float x = bounds.Left + (f.Placeholder ? 0 : t.ScrollX);
+            for (int i = 0; i < f.Lines.Length; i++)
+            {
+                // Rows more than a line height outside the mask paint nothing (the margin covers ink that overhangs its row).
+                float y = bounds.Top + i * f.LineHeight;
+                if (y + 2 * f.LineHeight < mask.Top) continue;
+                if (y - f.LineHeight > mask.Bottom) break;
+                f.Lines[i].Paint(new Point(x, y), f.LineHeight, window, cx);
+            }
+            if (focused && t.CaretVisible && f.Selection.Count == 0 && f.Caret is { } caret)
                 window.PaintQuad(new PaintQuad(caret, Corners.Zero, color, Edges.Zero, Rgba.Transparent));
         });
     }

@@ -1,4 +1,5 @@
 // Lane C2: Kit.TextField(...).Secure() puts its TextInput in secure mode (masked, no copy/cut, length-only accessibility node).
+// .ReadOnly() and .MaxLength() forward to TextInput.ReadOnly and TextInput.MaxLength the same way.
 using Gpx;
 using Gpx.ComponentKit;
 using Gpx.Components;
@@ -78,6 +79,34 @@ static class SecureTextFieldTests
             cx.RunUntilParked();
             Assert.True(cx.Read(pw!).Secure);
             Assert.True(cx.Window!.AccessibilityTree.Nodes.Single(n => n.Role == AccessibilityRole.TextInput).IsSecure);
+        });
+
+        t.Test("TextField.ReadOnly() and .MaxLength() set the input; without them the input keeps its own settings", () =>
+        {
+            Entity<TextInput>? code = null, other = null;
+            bool readOnly = true;
+            var cx = H.Open((w, app) =>
+            {
+                code ??= TextInput.New(app, "abc", "");
+                if (other is null) { other = TextInput.New(app, "", ""); other.Read(app).ReadOnly = true; other.Read(app).MaxLength = 2; }
+                return Div().P(10).W(300).Child(Kit.TextField(code).Label("Code").ReadOnly(readOnly).MaxLength(5))
+                    .Child(Kit.TextField(other).Label("Other"));
+            });
+            cx.RunUntilParked();
+            Assert.True(cx.Read(code!).ReadOnly);
+            Assert.Equal<int?>(5, cx.Read(code!).MaxLength);
+            Assert.True(cx.Read(other!).ReadOnly, "no .ReadOnly(): the input's own setting");
+            Assert.Equal<int?>(2, cx.Read(other!).MaxLength, "no .MaxLength(): the input's own setting");
+            cx.Update(app => code!.Read(app).FocusHandle.Focus(cx.Window!));
+            cx.RunUntilParked();
+            cx.SimulateInput("x");
+            Assert.Equal("abc", cx.Read(code!).Text, "read-only");
+            readOnly = false;
+            cx.Update(_ => cx.Window!.Refresh());
+            cx.RunUntilParked();
+            Assert.False(cx.Read(code!).ReadOnly);
+            cx.SimulateInput("defgh");
+            Assert.Equal("abcde", cx.Read(code!).Text, "at most 5");
         });
     });
 }
