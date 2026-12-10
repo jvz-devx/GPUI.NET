@@ -14,23 +14,29 @@ static class EffectLoopGuardTests
 
     public static void Register(TestRegistry tests)
     {
+        // Every kind runs (no random pick), so each enqueue path's check is exercised.
         tests.Test("guards/effect-loop: a self-retriggering observer, subscriber, global observer or defer throws instead of spinning", () =>
-            Prop.ForAll(g => g.Pick("observe-self", "observe-other", "mutual", "subscribe-self", "observe-global", "defer"), kind =>
+        {
+            foreach (var kind in new[] { "observe-self", "observe-other", "mutual", "subscribe-self", "observe-global", "defer" })
             {
                 using var cx = TestAppContext.New();
                 int runs = 0;
+                bool looping = true;
                 var subscriptions = new List<Subscription>();
-                Action start = SetUp(cx, kind, () => ++runs < Bound, subscriptions);
-                var error = Assert.Throws<InvalidOperationException>(() => cx.Update(_ => start()));
+                Action start = SetUp(cx, kind, () => ++runs < Bound && looping, subscriptions);
+                InvalidOperationException error;
+                try { error = Assert.Throws<InvalidOperationException>(() => cx.Update(_ => start())); }
+                catch (Exception failure) { throw new InvalidOperationException($"{kind}: {failure.Message}", failure); }
                 Assert.True(error.Message.Contains("Fix:") && error.Message.Contains($"past {AppCore.MaxEffectDepth} steps"), error.Message);
                 Assert.True(runs <= AppCore.MaxEffectDepth + 2, $"{kind}: {runs} runs");
-                // The app keeps working: the failed callback is skipped for that flush only, and the entity can notify again.
-                var other = cx.New(() => new Counter());
-                int seen = 0;
-                subscriptions.Add(cx.App.Observe(other, (_, _) => seen++));
-                cx.Update(app => other.Update(app, (_, c) => c.Notify()));
-                Assert.Equal(1, seen);
-            }, cases: 24));
+                // The same source still works once it stops looping: the failed callback was skipped for that flush only and
+                // the entity was not left marked as pending.
+                looping = false;
+                int before = runs;
+                cx.Update(_ => start());
+                Assert.Equal(before + 1, runs, $"{kind}: the callback runs once on the next trigger");
+            }
+        });
 
         tests.Test("guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit", () =>
             Prop.ForAll(g => (Steps: g.Int(0, 200), Width: g.Int(1, 2000)), input =>

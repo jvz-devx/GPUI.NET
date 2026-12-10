@@ -52,16 +52,18 @@ static class HazardReproTests
         tests.Test("hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost", () =>
         {
             using var cx = TestAppContext.New(new Size(100, 100));
-            int calls = 0;
-            Task FailAsync() { calls++; return Task.FromException(new InvalidOperationException("lost")); }
+            var dropped = new List<Task>();
+            Task FailAsync() { var task = Task.FromException(new InvalidOperationException("lost")); dropped.Add(task); return task; }
             Action<ClickEvent, Window, App> bound = (_, _, _) => FailAsync();
             cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("save").Size(50).OnClick((_, _, _) => FailAsync())));
             cx.RunUntilParked();
             cx.SimulateClick(new Point(10, 10));
             cx.RunUntilParked();
-            Assert.Equal(1, calls);
+            Assert.Equal(1, dropped.Count);
             bound(null!, null!, null!);
-            Assert.Equal(2, calls);
+            Assert.Equal(2, dropped.Count);
+            // Nothing in Gpx saw the faults; observe them here so they are not left to the finalizer.
+            foreach (var task in dropped) Assert.True(task.IsFaulted && task.Exception!.InnerException is InvalidOperationException);
         });
     }
 }
