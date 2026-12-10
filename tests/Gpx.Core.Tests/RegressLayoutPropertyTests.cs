@@ -22,6 +22,31 @@ static class RegressLayoutPropertyTests
                 Assert.Near(600f * Math.Min(c.Span, c.Cols) / c.Cols, engine.LayoutBounds(item).Width, 0.01f, $"span {c.Span} of {c.Cols} columns");
             }));
 
+        // R11-INV counterexample: an item with a definite row and an auto column searched for a free column forever when its row was
+        // full, so more row-pinned items than columns hung the layout.
+        g.Test("grid-row-pinned: items pinned to a full row get new columns, never overlap, and layout ends", () => Prop.ForAll(r => (
+                Cols: r.Int(1, 4), Items: r.List(1, 9, x => (Row: (short)x.Int(0, 3), Span: (ushort)(x.Chance(0.7) ? 1 : x.Int(2, 3))))),
+            c =>
+            {
+                var engine = new LayoutEngine();
+                var items = c.Items.Select(it => engine.RequestLayout(new Style
+                {
+                    GridLocation = new GridLocation(new GridLine(GridPlacement.Span(it.Span), GridPlacement.Span(it.Span)),
+                        it.Row == 0 ? GridLine.Auto : new GridLine(GridPlacement.Line(it.Row), GridPlacement.Auto)),
+                    Width = Length.Px(20), Height = Length.Px(10),
+                }, 16, [])).ToArray();
+                var root = engine.RequestLayout(new Style { Display = Display.Grid, GridCols = new GridTemplate((ushort)c.Cols), Width = Length.Px(400) }, 16, items);
+                var done = Task.Run(() => engine.ComputeLayout(root, AvailableSize.MaxContent, 1));
+                Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "grid layout did not finish");
+                // Multi-track items do not grow tracks (a documented limit of this grid), so boxes are compared only when every
+                // item spans one column; then a shared cell would show as overlapping boxes.
+                if (c.Items.Any(it => it.Span > 1)) return;
+                var boxes = items.Select(engine.LayoutBounds).ToArray();
+                for (int i = 0; i < boxes.Length; i++)
+                    for (int j = i + 1; j < boxes.Length; j++)
+                        Assert.False(boxes[i].Intersects(boxes[j]), $"items {i} {boxes[i]} and {j} {boxes[j]} overlap");
+            }, cases: 100));
+
         // 59fef0a
         g.Test("layout-id: an id past the active pass range throws instead of reading a pooled node", () => Prop.ForAll(r => (
                 First: r.Int(1, 30), Keep: r.Int(0, 30), Truncate: r.Bool()),

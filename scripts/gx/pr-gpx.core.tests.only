@@ -716,26 +716,10 @@ window-tabs/system Window menu actions (headless platform performs them, then re
 window-tabs/upstream: add_tab after a sync keeps the existing groups
 window-tabs/upstream: sync keeps an order the app set (dragged tabs); windows joining take the platform's positions
 window-tabs/upstream: sync_tab_group follows the platform's grouping; an unchanged membership is left alone
-regress/run direction: a one-glyph run takes the direction of its scalar, and a lone surrogate is left to right
 regress/wrapped hit test: the closest index is a grapheme boundary, also at the end of a wrapped line
-regress/cached-list-readout: a cached view reading list scroll state shows what a full redraw shows
-regress/cached-opacity: a cached view under a translucent div, list, uniform list or image fallback replays at that opacity
-regress/cached-scroll-readout: a cached view reading a scroll offset before its container attaches shows what a full redraw shows
-regress/cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children
-regress/element-app: every element phase rejects the App of another application
-regress/image-cache: images shown over the decode budget settle without decoding again, and DropImage reports each
-regress/image-thread: a worker call to the image cache or image painting throws and changes nothing
-regress/image-tile: a decoded image tile fits the atlas tile limit and keeps its aspect ratio
-regress/layout-id: an id issued by another engine is rejected and adds no node
 regress/grid-span: an auto-placed item spans min(n, columns) columns for every ushort span n
-regress/layout-id: an id past the active pass range throws instead of reading a pooled node
-regress/layout-pool: nodes dropped by a smaller frame or a truncate release their style, measure and reuse key
-regress/layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value
+regress/grid-row-pinned: items pinned to a full row get new columns, never overlap, and layout ends
 regress/list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item
-regress/list-scroll: any wheel delta leaves a finite, in-range logical scroll top
-regress/list-thread: a worker call on list or uniform-list scroll state throws and changes nothing
-regress/scroll-thread: a worker write to a scroll handle throws and changes nothing
-regress/text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames
 invariant/LineOf: matches the linear-scan model on sorted starts
 invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
 regress/standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached

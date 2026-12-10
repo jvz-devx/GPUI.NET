@@ -96,6 +96,15 @@ internal sealed partial class LayoutEngine
         return true;
     }
 
+    // Re-lays the row-major occupancy out at a larger column count.
+    static void Widen(GridScratch g, ref int cols, int wider)
+    {
+        var occ = new bool[Math.Max(g.OccRows * wider, g.Occ.Length)];
+        for (int y = 0; y < g.OccRows; y++) Array.Copy(g.Occ, y * cols, occ, y * wider, cols);
+        g.Occ = occ;
+        cols = wider;
+    }
+
     static void Mark(GridScratch g, int cols, GridItem it)
     {
         int rows = it.Row + it.RowSpan;
@@ -154,7 +163,10 @@ internal sealed partial class LayoutEngine
             if (!it.ColAuto && !it.RowAuto) continue;
             if (!it.RowAuto)
             {
-                int c = 0; while (!Free(g, cols, it.Row, c, it.RowSpan, it.ColSpan)) c++;
+                // A full row gets new implicit columns (CSS grid does the same) rather than a search that never ends.
+                int c = 0;
+                while (!Free(g, cols, it.Row, c, it.RowSpan, it.ColSpan))
+                    if (++c + it.ColSpan > cols) Widen(g, ref cols, c + it.ColSpan);
                 it.Col = c;
             }
             else if (!it.ColAuto)
