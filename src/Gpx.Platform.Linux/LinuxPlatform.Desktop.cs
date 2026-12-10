@@ -19,13 +19,13 @@ public sealed partial class LinuxPlatform
     static bool PortalsDisabled => Environment.GetEnvironmentVariable("GPX_LINUX_PORTAL") == "0";
 
     /// <summary>Why the session bus is unavailable (null while connected or before the first attempt).</summary>
-    public string? SessionBusError { get; private set; }
+    internal string? SessionBusError { get; private set; }
     /// <summary>Our unique name on the session bus, once connected.</summary>
-    public string? SessionBusName => _bus?.UniqueName;
+    internal string? SessionBusName => _bus?.UniqueName;
     /// <summary>Where <see cref="Appearance"/> came from: "portal color-scheme=N", or "default Light: reason".</summary>
-    public string AppearanceSource { get; private set; } = "not read yet";
+    internal string AppearanceSource { get; private set; } = "not read yet";
     /// <summary>The portal's color-scheme value (0 no preference, 1 dark, 2 light), null when it could not be read.</summary>
-    public uint? ColorScheme { get; private set; }
+    internal uint? ColorScheme { get; private set; }
 
     /// <summary>The session bus connection, opened on first use (reopened if it closed). Null with <see cref="SessionBusError"/> set when
     /// there is no bus (or GPX_LINUX_PORTAL=0). Thread-safe; handlers run on the UI thread.</summary>
@@ -58,7 +58,7 @@ public sealed partial class LinuxPlatform
     }
 
     /// <summary>Parent for portal dialogs: "x11:&lt;xid&gt;" of the keyboard-focused X11 window. Empty on Wayland or if no X11 window is focused.</summary>
-    public string PortalParentWindow => _backend.PortalParentWindow;
+    internal string PortalParentWindow => _backend.PortalParentWindow;
 
     /// <summary>Open dialog through org.freedesktop.portal.FileChooser.OpenFile (modal to the focused window). Completes on the UI thread
     /// with the chosen paths or null when the user cancels. The task also fails if the portal leaves the bus or the connection closes.</summary>
@@ -79,10 +79,10 @@ public sealed partial class LinuxPlatform
     }
 
     /// <summary>Closes open portal dialogs (Request.Close); their prompts complete with null. For tests and app shutdown.</summary>
-    public void ClosePortalDialogs() { lock (_busLock) _chooser?.CloseAll(); }
+    internal void ClosePortalDialogs() { lock (_busLock) _chooser?.CloseAll(); }
 
     /// <summary>Portal dialogs waiting for the user.</summary>
-    public int OpenPortalDialogs { get { lock (_busLock) return _chooser?.ActiveRequests ?? 0; } }
+    internal int OpenPortalDialogs { get { lock (_busLock) return _chooser?.ActiveRequests ?? 0; } }
 
     Task<T> OnUiThread<T>(Task<T> work)
     {
@@ -153,10 +153,18 @@ public sealed partial class LinuxPlatform
         }
     }
 
-    /// <summary>Desktop-service facts for logs and results JSON: session bus, appearance, cursor theme.</summary>
+    /// <summary>Desktop facts for logs and results JSON: session bus, appearance, cursor theme, power mode, RandR events, pointer and
+    /// keyboard backends, input method, display scale (and where it came from) and the AT-SPI accessibility state. Pass them to
+    /// <see cref="LinuxEnvironment.Json"/> to write one evidence object.</summary>
     public IEnumerable<KeyValuePair<string, string>> DesktopFacts()
     {
         var cs = CursorSettings;
+        yield return new("pointer_backend", PointerBackend);
+        yield return new("keyboard_backend", KeyboardBackend);
+        yield return new("input_method", InputMethod);
+        yield return new("scale_factor", ScaleFactor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        yield return new("scale_source", ScaleSource);
+        yield return new("accessibility", AccessibilityState);
         yield return new("session_bus", SessionBusName ?? "unavailable: " + SessionBusError);
         yield return new("appearance", Appearance + " (" + AppearanceSource + ")");
         yield return new("cursor_theme", $"{cs.Theme} ({cs.ThemeSource}), size {cs.Size} ({cs.SizeSource})");

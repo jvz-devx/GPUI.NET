@@ -2,32 +2,45 @@ using System.Runtime.Versioning;
 
 namespace Gpx.Platform.Windows.Testing;
 
-/// <summary>Injects synthetic input into a window for tests and diagnostics.</summary>
+/// <summary>Injects synthetic input into a window opened by <see cref="WindowsPlatform"/> and reads its frame metrics, for tests and
+/// diagnostics. Every method throws <see cref="ArgumentException"/> for a window another platform opened.</summary>
 [SupportedOSPlatform("windows")]
 public static class WindowsWindowSimulation
 {
+    static WindowsWindow Win(IPlatformWindow window) =>
+        window as WindowsWindow ?? throw new ArgumentException("The window was not opened by WindowsPlatform.", nameof(window));
+
+    /// <summary>Reads the number of draws and the client size in device pixels.</summary>
+    /// <exception cref="ArgumentException">The window was not opened by <see cref="WindowsPlatform"/>.</exception>
+    public static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(IPlatformWindow window)
+    {
+        var w = Win(window);
+        return (w.DrawCount, w.DevicePixelSize);
+    }
+
     /// <summary>Sends a synthetic mouse click.</summary>
-    public static void SimulateClick(this WindowsWindow window, Point logical) =>
-        window.SimulateClick(logical);
+    public static void SimulateClick(this IPlatformWindow window, Point logical) =>
+        Win(window).SimulateClick(logical);
 
     /// <summary>Sends a synthetic virtual keystroke with a scoped modifier override.</summary>
-    public static void SimulateVirtualKey(this WindowsWindow window, int vk, char? typedChar = null, Modifiers? modifiers = null)
+    public static void SimulateVirtualKey(this IPlatformWindow window, int vk, char? typedChar = null, Modifiers? modifiers = null)
     {
-        var previous = window.SimulatedModifiers;
-        window.SimulatedModifiers = modifiers;
-        try { window.SimulateVirtualKey(vk, typedChar); }
-        finally { window.SimulatedModifiers = previous; }
+        var w = Win(window);
+        var previous = w.SimulatedModifiers;
+        w.SimulatedModifiers = modifiers;
+        try { w.SimulateVirtualKey(vk, typedChar); }
+        finally { w.SimulatedModifiers = previous; }
     }
 
     /// <summary>Inserts synthetic text.</summary>
-    public static void SimulateText(this WindowsWindow window, string text) =>
-        window.SimulateText(text);
+    public static void SimulateText(this IPlatformWindow window, string text) =>
+        Win(window).SimulateText(text);
 
     /// <summary>Sends a synthetic IME composition update.</summary>
-    public static void SimulateImeComposition(this WindowsWindow window, string composing, int cursor) =>
-        window.SimulateImeComposition(composing, cursor);
+    public static void SimulateImeComposition(this IPlatformWindow window, string composing, int cursor) =>
+        Win(window).SimulateImeComposition(composing, cursor);
 
     /// <summary>Sends a synthetic IME commit.</summary>
-    public static void SimulateImeCommit(this WindowsWindow window, string text) =>
-        window.SimulateImeCommit(text);
+    public static void SimulateImeCommit(this IPlatformWindow window, string text) =>
+        Win(window).SimulateImeCommit(text);
 }

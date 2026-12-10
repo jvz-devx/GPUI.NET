@@ -17,7 +17,7 @@ namespace Gpx.Platform.Windows.Accessibility;
 /// Accessibility Insights, inspect.exe).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class WindowsAccessibility : IDisposable
+internal sealed unsafe class WindowsAccessibility : IDisposable
 {
     readonly WindowsWindow _native;
     readonly IPlatformAccessibility _source;

@@ -206,7 +206,7 @@ public sealed unsafe partial class WindowsPlatform
         });
 
     /// <summary>Last dialog failure (COM error other than cancel), for diagnostics.</summary>
-    public string? LastDialogError { get; private set; }
+    internal string? LastDialogError { get; private set; }
 
     Task<T> RunDialog<T>(bool open, uint fos, string? folder, string? fileName, string? okLabel, Func<nint, T> result) where T : class?
     {
@@ -300,7 +300,7 @@ public sealed unsafe partial class WindowsPlatform
     public void RevealPath(string path) => Shell("open", "explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
 
     /// <summary>Last ShellExecuteW failure from OpenUrl/RevealPath (null after a success).</summary>
-    public string? LastShellError { get; private set; }
+    internal string? LastShellError { get; private set; }
 
     void Shell(string op, string file, string? args)
     {

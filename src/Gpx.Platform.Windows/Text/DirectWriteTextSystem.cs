@@ -14,7 +14,7 @@ namespace Gpx.Platform.Windows.Text;
 /// through IDWriteTextLayout, and grayscale glyph rasterization on the CPU. Thread-safe (one internal lock); the platform creates
 /// one lazily as <see cref="WindowsPlatform.TextSystem"/>.</summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposable
+internal sealed unsafe class DirectWriteTextSystem : IPlatformTextSystem, IDisposable
 {
     /// <summary>Family used for Font.SystemUi / "system-ui" (gpui_windows also defaults to Segoe UI).</summary>
     public const string SystemUiFamily = "Segoe UI";

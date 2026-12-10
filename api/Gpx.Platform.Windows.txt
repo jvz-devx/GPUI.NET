@@ -1,59 +1,21 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Platform.Windows
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Platform.Windows.Accessibility.WindowsAccessibility
-  decl public sealed class : System.IDisposable
-  method public void Dispose()
-  property public Gpx.AccessibilityTree Tree { get; }
-  property public int ElementsDisconnected { get; }
-  property public int EventsRaised { get; }
-  property public int RootRequests { get; }
 Gpx.Platform.Windows.Testing.WindowsWindowSimulation
   decl public static class
-  method public static void SimulateClick(this Gpx.Platform.Windows.WindowsWindow window, Gpx.Point logical)
-  method public static void SimulateImeCommit(this Gpx.Platform.Windows.WindowsWindow window, string text)
-  method public static void SimulateImeComposition(this Gpx.Platform.Windows.WindowsWindow window, string composing, int cursor)
-  method public static void SimulateText(this Gpx.Platform.Windows.WindowsWindow window, string text)
-  method public static void SimulateVirtualKey(this Gpx.Platform.Windows.WindowsWindow window, int vk, char? typedChar = null, Gpx.Modifiers? modifiers = null)
-Gpx.Platform.Windows.Text.DirectWriteTextSystem
-  decl public sealed class : Gpx.IPlatformTextSystem, System.IDisposable
-  ctor public DirectWriteTextSystem()
-  field public const string SystemUiFamily = "Segoe UI"
-  method public Gpx.FontFeatures FeaturesOf(Gpx.FontId id)
-  method public Gpx.FontId ResolveFont(Gpx.Font font)
-  method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
-  method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
-  method public Gpx.IntBounds GlyphRasterBounds(in Gpx.RenderGlyphParams p)
-  method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
-  method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
-  method public System.ValueTuple<string, Gpx.FontWeight, Gpx.FontStyle, bool> Describe(Gpx.FontId id)
-  method public bool IsCustomFont(Gpx.FontId id)
-  method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
-  method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
-  method public static string MapFamily(string family)
-  method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
-  method public void Dispose()
-  property public System.Collections.Generic.IReadOnlyList<string> CustomFamilies { get; }
-  property public int CustomFontFileCount { get; }
+  method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
+  method public static void SimulateClick(this Gpx.IPlatformWindow window, Gpx.Point logical)
+  method public static void SimulateImeCommit(this Gpx.IPlatformWindow window, string text)
+  method public static void SimulateImeComposition(this Gpx.IPlatformWindow window, string composing, int cursor)
+  method public static void SimulateText(this Gpx.IPlatformWindow window, string text)
+  method public static void SimulateVirtualKey(this Gpx.IPlatformWindow window, int vk, char? typedChar = null, Gpx.Modifiers? modifiers = null)
 Gpx.Platform.Windows.WindowsApiException
   decl public sealed class : System.Exception
   ctor public WindowsApiException(string operation, int hresult)
-  property public int HResult32 { get; }
   property public string Operation { get; }
-Gpx.Platform.Windows.WindowsDispatcher
-  decl public sealed class : Gpx.IPlatformDispatcher
-  method public void DispatchAfter(System.TimeSpan delay, System.Action action)
-  method public void DispatchOnMainThread(System.Action action)
-  property public bool IsMainThread { get; }
-  property public int MainThreadId { get; }
 Gpx.Platform.Windows.WindowsEnvironment
   decl public static class
-  method public static string Json()
-  property public static bool WindowStationVisible { get; }
-  property public static string ExecutionMode { get; }
-  property public static string SessionKind { get; }
-  property public static uint ActiveConsoleSessionId { get; }
-  property public static uint SessionId { get; }
+  method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> extra = default)
 Gpx.Platform.Windows.WindowsPlatform
   decl public sealed class : Gpx.IPlatform
   ctor public WindowsPlatform()
@@ -61,9 +23,9 @@ Gpx.Platform.Windows.WindowsPlatform
   method public Gpx.IPlatformWindow OpenWindow(Gpx.WindowOptions options)
   method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size)
   method public Gpx.RgbaImage RasterizeSvg(System.ReadOnlySpan<byte> svg, Gpx.IntSize size, Gpx.TransformationMatrix unitToOutput)
+  method public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> DesktopFacts()
   method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
   method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
-  method public static Gpx.Application Application()
   method public string ReadClipboardText()
   method public void Activate(bool ignoringOtherApps)
   method public void Hide()
@@ -88,67 +50,5 @@ Gpx.Platform.Windows.WindowsPlatform
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
   property public System.Func<Gpx.IAction, bool> OnValidateMenuAction { get; set; }
   property public bool ShouldAutoHideScrollbars { get; }
-  property public int OleInitializeResult { get; }
   property public static bool UsesPrivateClipboard { get; }
-  property public string DpiAwareness { get; }
-  property public string DragDropMode { get; }
-  property public string LastDialogError { get; }
-  property public string LastShellError { get; }
   property public string Name { get; }
-Gpx.Platform.Windows.WindowsWindow
-  decl public sealed class : Gpx.IPlatformWindow, System.IDisposable
-  method public Gpx.RgbaImage CaptureFrame()
-  method public System.Threading.Tasks.Task<int> Prompt(Gpx.PromptLevel level, string message, string detail, System.Collections.Generic.IReadOnlyList<Gpx.PromptButton> answers)
-  method public System.ValueTuple<int, int> ClientOriginOnScreen()
-  method public void Activate()
-  method public void Close()
-  method public void Dispose()
-  method public void Draw(Gpx.Scene scene)
-  method public void DrawNow()
-  method public void Minimize()
-  method public void PlaySystemBell()
-  method public void RequestFrame()
-  method public void Resize(Gpx.Size contentSize)
-  method public void SetEdited(bool edited)
-  method public void SetInputHandler(Gpx.IPlatformInputHandler handler)
-  method public void SetScreenPosition(Gpx.Point origin)
-  method public void SetTitle(string title)
-  method public void StartWindowMove()
-  method public void ToggleFullscreen()
-  method public void Zoom()
-  property public Gpx.Bounds RestoreBounds { get; }
-  property public Gpx.Bounds ScreenBounds { get; }
-  property public Gpx.IPlatformAtlas SpriteAtlas { get; }
-  property public Gpx.IRenderer Renderer { get; }
-  property public Gpx.ISurfaceHost SurfaceHost { get; }
-  property public Gpx.IntSize DevicePixelSize { get; }
-  property public Gpx.Modifiers Modifiers { get; }
-  property public Gpx.Platform.Windows.Accessibility.WindowsAccessibility UiAutomation { get; }
-  property public Gpx.PlatformSurface Surface { get; }
-  property public Gpx.Point MousePosition { get; }
-  property public Gpx.RendererInfo RendererInfo { get; }
-  property public Gpx.Size ContentSize { get; }
-  property public Gpx.WindowAppearance Appearance { get; }
-  property public System.Action OnClose { get; set; }
-  property public System.Action OnMoved { get; set; }
-  property public System.Action<Gpx.RequestFrameOptions> OnRequestFrame { get; set; }
-  property public System.Action<Gpx.Size, float> OnResize { get; set; }
-  property public System.Action<bool> OnActiveStatusChange { get; set; }
-  property public System.Func<Gpx.PlatformInput, Gpx.DispatchEventResult> OnInput { get; set; }
-  property public System.Func<bool> OnShouldClose { get; set; }
-  property public bool IsActive { get; }
-  property public bool IsEdited { get; }
-  property public bool IsFullscreen { get; }
-  property public bool IsMaximized { get; }
-  property public bool IsMinimized { get; }
-  property public double LastDrawMs { get; }
-  property public float ScaleFactor { get; }
-  property public int AppIdResult { get; }
-  property public int RendererSwitches { get; }
-  property public long DrawCount { get; }
-  property public nint Hwnd { get; }
-  property public static string PromptSupport { get; }
-  property public string FallbackReason { get; }
-  property public string RendererName { get; }
-  property public uint DisplayId { get; }
-  property public uint Dpi { get; }

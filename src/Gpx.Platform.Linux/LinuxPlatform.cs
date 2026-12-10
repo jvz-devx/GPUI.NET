@@ -30,7 +30,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
 
     /// <summary>Frame interval in milliseconds. X11 uses 60 Hz unless overridden by GPX_FRAME_HZ.
     /// Wayland paces frames with compositor callbacks.</summary>
-    public double FrameIntervalMs => _backend.FrameIntervalMs;
+    internal double FrameIntervalMs => _backend.FrameIntervalMs;
 
     /// <summary>Connects using GPX_LINUX_BACKEND (auto, wayland or x11). An explicit X display selects X11 in auto mode.</summary>
     public LinuxPlatform(string? displayName = null) : this(displayName, null) { }
@@ -58,13 +58,10 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
         }
     }
 
-    /// <summary>GPUI-style entry point: <c>LinuxPlatform.Application().Run(cx =&gt; ...)</c>.</summary>
-    public static Gpx.Application Application() => Gpx.Application.New(new LinuxPlatform());
-
     /// <summary>The Xlib Display* (also the wgpu XlibWindow surface's Handle0). Zero on Wayland.</summary>
     internal nint Display => _x11?.Display ?? 0;
     /// <summary>The connected X display name, or the value of WAYLAND_DISPLAY (empty if unset) on Wayland.</summary>
-    public string DisplayName => _backend.DisplayName;
+    internal string DisplayName => _backend.DisplayName;
     /// <summary>Default X screen number of the display (XDefaultScreen). Zero on Wayland.</summary>
     internal int Screen => _x11?.Screen ?? 0;
     /// <summary>Root window of <see cref="Screen"/> (XID). Zero on Wayland.</summary>
@@ -72,7 +69,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Why XInput 2 is not used. Null if XInput 2 is active or this is a Wayland session.</summary>
     internal string? XInput2UnavailableReason => _x11?.XInput2UnavailableReason;
     /// <summary>Pointer event path: "xinput2 &lt;major&gt;.&lt;minor&gt;", "core" or "wl_pointer".</summary>
-    public string PointerBackend => _backend.PointerBackend;
+    internal string PointerBackend => _backend.PointerBackend;
     /// <summary>Input devices reported by XIQueryDevice. Empty without XInput 2 and on Wayland.</summary>
     internal IReadOnlyList<XInputDevice> InputDevices => _x11?.XInput2?.Devices ?? [];
     /// <summary>Re-reads the XInput device list. Does nothing without XInput 2 or on Wayland.</summary>
@@ -84,11 +81,11 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// <summary>Whether the X11 server honors detectable auto-repeat. Always false on Wayland.</summary>
     internal bool DetectableAutoRepeat => _x11?.DetectableAutoRepeat ?? false;
     /// <summary>Device pixels per logical pixel at connection time.</summary>
-    public float ScaleFactor => _backend.ScaleFactor;
+    internal float ScaleFactor => _backend.ScaleFactor;
     /// <summary>Where <see cref="ScaleFactor"/> came from: "GPX_X11_SCALE_FACTOR", "Xft.dpi", "randr", "default" or "wl_output".</summary>
-    public string ScaleSource => _backend.ScaleSource;
+    internal string ScaleSource => _backend.ScaleSource;
     /// <summary>Keyboard translation in use (xkbcommon, xkbcommon-x11 or the Xlib fallback).</summary>
-    public string KeyboardBackend => _backend.KeyboardBackend;
+    internal string KeyboardBackend => _backend.KeyboardBackend;
     /// <summary>Identifier of the active backend, linux-wayland or linux-x11.</summary>
     public string Name => _backend.Name;
     /// <summary>Dispatcher of the UI thread that created this platform; background work wakes the run loop through an eventfd.</summary>
@@ -132,7 +129,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     }
 
     /// <summary>Test/driver helper: runs the loop until done() is true or the timeout passes. Returns done().</summary>
-    public bool RunUntil(Func<bool> done, TimeSpan timeout)
+    internal bool RunUntil(Func<bool> done, TimeSpan timeout)
     {
         var end = _clock.Elapsed + timeout;
         while (!done() && _clock.Elapsed < end && !_quitting) RunOnce(10);
@@ -181,7 +178,7 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     /// Their actions stay reachable through keybindings.</summary>
     public void SetMenus(IReadOnlyList<PlatformMenu> menus) => Menus = menus;
     /// <summary>The menus last passed to <see cref="SetMenus"/> (stored only; X11 shows no menu bar).</summary>
-    public IReadOnlyList<PlatformMenu> Menus { get; private set; } = [];
+    internal IReadOnlyList<PlatformMenu> Menus { get; private set; } = [];
 
     /// <summary>Reads the clipboard selection as text, or returns null when no text is available.</summary>
     public string? ReadClipboardText() => _backend.ReadClipboardText();
@@ -200,11 +197,11 @@ public sealed partial class LinuxPlatform : IPlatform, IDisposable
     }
 
     /// <summary>The cursor style last set with <see cref="SetCursorStyle"/> (Arrow initially).</summary>
-    public CursorStyle CursorStyle => _cursor;
+    internal CursorStyle CursorStyle => _cursor;
     /// <summary>Xcursor theme and size in use, and where they came from. On Wayland, reports the environment defaults.</summary>
     internal XcursorSettings CursorSettings => _backend.CursorSettings;
     /// <summary>Where the cursor style comes from: a theme path, an X11 fallback, or a Wayland cursor protocol.</summary>
-    public string CursorSource(CursorStyle style) => _backend.CursorSource(style);
+    internal string CursorSource(CursorStyle style) => _backend.CursorSource(style);
 
     internal static void ReportException(string where, Exception error) => CallbackDiagnostics.Report("gpx-linux", where, error);
 

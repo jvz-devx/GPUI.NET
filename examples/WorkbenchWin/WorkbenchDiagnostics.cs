@@ -15,6 +15,7 @@ using System.Runtime.Versioning;
 using System.Text.Json;
 using Gpx;
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Testing;
 
 namespace WorkbenchExample;
 
@@ -38,7 +39,7 @@ sealed class WorkbenchDiagnostics
     double? _firstFrameMs;
     long _drawsAtFirstFrame;
     WindowsPlatform? _platform;
-    WindowsWindow? _native;
+    IPlatformWindow? _native;
     Window? _window;
     App? _app;
     string? _fatal;
@@ -106,7 +107,7 @@ sealed class WorkbenchDiagnostics
 
     public void Platform(WindowsPlatform platform) { _platform = platform; Phase("platform created"); }
 
-    public void Attach(App cx, Window window, WindowsWindow native)
+    public void Attach(App cx, Window window, IPlatformWindow native)
     {
         _app = cx; _window = window; _native = native;
         // Chain after the core's handler (Gpx.Window installed it in OpenWindow): every resize and DPI change is recorded.
@@ -114,11 +115,11 @@ sealed class WorkbenchDiagnostics
         native.OnResize = (size, scale) =>
         {
             core?.Invoke(size, scale);
-            var d = native.DevicePixelSize;
+            var d = NativeFacts.DevicePixelSize(native);
             lock (_gate)
             {
                 _resizeCount++;
-                _resizes.Add(new ResizeEvent(Ms, size.Width, size.Height, scale, d.Width, d.Height, native.Dpi));
+                _resizes.Add(new ResizeEvent(Ms, size.Width, size.Height, scale, d.Width, d.Height, NativeFacts.Dpi(native)));
                 if (_resizes.Count > 64) _resizes.RemoveAt(0);
             }
             WriteSoon();
@@ -127,8 +128,9 @@ sealed class WorkbenchDiagnostics
         Snapshot("opened");
         window.OnNextFrame((_, _) =>
         {
-            lock (_gate) { _firstFrameMs = Ms; _drawsAtFirstFrame = native.DrawCount; }
-            Log($"first frame callback at {Ms:F0} ms (DrawCount {native.DrawCount})");
+            long draws = NativeFacts.DrawCount(native);
+            lock (_gate) { _firstFrameMs = Ms; _drawsAtFirstFrame = draws; }
+            Log($"first frame callback at {Ms:F0} ms (DrawCount {draws})");
             Snapshot("first-frame");
         });
     }
@@ -205,14 +207,14 @@ sealed class WorkbenchDiagnostics
         Write();
     }
 
-    static string WindowJson(WindowsWindow n, Window? w)
+    static string WindowJson(IPlatformWindow n, Window? w)
     {
         using var ms = new MemoryStream();
         using (var j = new Utf8JsonWriter(ms))
         {
             var ri = n.RendererInfo;
             j.WriteStartObject();
-            j.WriteString("hwnd", "0x" + n.Hwnd.ToString("X"));
+            j.WriteString("hwnd", "0x" + NativeFacts.Hwnd(n).ToString("X"));
             j.WriteStartObject("renderer_info");
             j.WriteString("renderer", ri.Renderer); j.WriteString("backend", ri.Backend); j.WriteString("adapter", ri.Adapter);
             j.WriteString("device_type", ri.DeviceType); j.WriteBoolean("is_software", ri.IsSoftware); j.WriteString("driver", ri.Driver);
@@ -220,9 +222,9 @@ sealed class WorkbenchDiagnostics
             j.WriteString("renderer_fallback_reason", n.FallbackReason);
             j.WriteBoolean("backend_is_dx12", ri.Backend == "Dx12");
             j.WriteBoolean("software_or_warp", SoftwareOrWarp(ri));
-            j.WriteNumber("dpi", n.Dpi);
+            j.WriteNumber("dpi", NativeFacts.Dpi(n));
             j.WriteNumber("scale_factor", n.ScaleFactor);
-            var d = n.DevicePixelSize; var c = n.ContentSize;
+            var d = NativeFacts.DevicePixelSize(n); var c = n.ContentSize;
             j.WriteStartObject("client_device_px"); j.WriteNumber("w", d.Width); j.WriteNumber("h", d.Height); j.WriteEndObject();
             j.WriteStartObject("client_logical"); j.WriteNumber("w", c.Width); j.WriteNumber("h", c.Height); j.WriteEndObject();
             if (w is not null)
@@ -233,9 +235,7 @@ sealed class WorkbenchDiagnostics
             j.WriteBoolean("is_maximized", n.IsMaximized);
             j.WriteBoolean("is_minimized", n.IsMinimized);
             j.WriteBoolean("is_active", n.IsActive);
-            j.WriteNumber("draw_count", n.DrawCount);
-            j.WriteNumber("last_draw_ms", Math.Round(n.LastDrawMs, 3));
-            j.WriteBoolean("uia_provider_created", n.UiAutomation is not null);
+            j.WriteNumber("draw_count", NativeFacts.DrawCount(n));
             j.WriteEndObject();
         }
         return System.Text.Encoding.UTF8.GetString(ms.ToArray());
@@ -292,9 +292,8 @@ sealed class WorkbenchDiagnostics
             j.WriteString("log_file", _logPath);
             j.WriteString("mode", RuntimeFeature.IsDynamicCodeSupported ? "jit" : "aot");
             j.WriteBoolean("is_dynamic_code_supported", RuntimeFeature.IsDynamicCodeSupported);
-            j.WriteString("execution_mode", WindowsEnvironment.ExecutionMode);
             j.WritePropertyName("environment");
-            j.WriteRawValue(WindowsEnvironment.Json());
+            j.WriteRawValue(WindowsEnvironment.Json());   // includes execution_mode
             j.WriteStartObject("os_build");
             j.WriteString("os_version", Environment.OSVersion.Version.ToString());
             if (OperatingSystem.IsWindows())
@@ -320,8 +319,7 @@ sealed class WorkbenchDiagnostics
             {
                 j.WriteStartObject("platform");
                 j.WriteString("name", _platform.Name);
-                j.WriteString("dpi_awareness", _platform.DpiAwareness);
-                j.WriteString("drag_drop_mode", _platform.DragDropMode);
+                foreach (var (key, value) in _platform.DesktopFacts()) j.WriteString(key, value);   // dpi_awareness, drag_drop_mode, ...
                 j.WriteEndObject();
             }
             if (_app is not null)
@@ -336,10 +334,10 @@ sealed class WorkbenchDiagnostics
                 catch (Exception e) { j.WriteString("app_error", e.Message); }
             }
             j.WriteStartObject("frames");
-            j.WriteString("note", "first_frame_callback_ms: Window.OnNextFrame callback after the window opened, ms since process start of the recorder; draw_count: WindowsWindow.DrawCount (frames drawn and presented)");
+            j.WriteString("note", "first_frame_callback_ms: Window.OnNextFrame callback after the window opened, ms since process start of the recorder; draw_count: WindowsWindowSimulation.GetFrameMetrics(window).DrawCount (frames drawn and presented)");
             if (_firstFrameMs is { } ff) j.WriteNumber("first_frame_callback_ms", Math.Round(ff, 1)); else j.WriteNull("first_frame_callback_ms");
             j.WriteNumber("draw_count_at_first_frame_callback", _drawsAtFirstFrame);
-            j.WriteNumber("draw_count_now", _native?.DrawCount ?? 0);
+            j.WriteNumber("draw_count_now", _native is null ? 0 : NativeFacts.DrawCount(_native));
             j.WriteEndObject();
             j.WriteStartArray("windows");
             if (_native is not null) { try { j.WriteRawValue(WindowJson(_native, _window)); } catch (Exception e) { j.WriteStringValue("window snapshot failed: " + e.Message); } }
@@ -391,4 +389,15 @@ sealed class WorkbenchDiagnostics
         }
         return ms.ToArray();
     }
+}
+
+/// <summary>Windows-only facts about the native window, read through public API only (this sample has no friend access to
+/// Gpx.Platform.Windows): the HWND from the renderer surface, the DPI from the scale factor, and the frame metrics.</summary>
+[SupportedOSPlatform("windows")]
+static class NativeFacts
+{
+    public static nint Hwnd(IPlatformWindow window) => window.Surface.Handle0;
+    public static uint Dpi(IPlatformWindow window) => (uint)MathF.Round(window.ScaleFactor * 96f);
+    public static long DrawCount(IPlatformWindow window) => WindowsWindowSimulation.GetFrameMetrics(window).DrawCount;
+    public static IntSize DevicePixelSize(IPlatformWindow window) => WindowsWindowSimulation.GetFrameMetrics(window).DevicePixelSize;
 }

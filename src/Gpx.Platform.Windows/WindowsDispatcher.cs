@@ -8,7 +8,7 @@ namespace Gpx.Platform.Windows;
 /// <summary>Main-thread dispatcher: work queued from any thread runs on the UI thread, which is woken by a message posted to the
 /// platform's message-only window.</summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsDispatcher : IPlatformDispatcher
+internal sealed class WindowsDispatcher : IPlatformDispatcher
 {
     internal const uint WM_GPX_DISPATCH = WM.APP + 1;
     readonly DispatcherTimers _timers;

@@ -4,7 +4,7 @@
 //   1 renderer   : backend Dx12 or labelled fallback, adapter, device type, software/WARP (informational), frames drawn, frame capture
 //   2 window     : client size before/after a programmatic Resize(1000x700), after maximize (Zoom) and after restore
 //   3 synthetic  : keyboard shortcuts, Tab focus traversal and TextInput editing driven by SendMessage(WM_KEYDOWN/WM_CHAR/WM_KEYUP)
-//                  into the HWND (WindowsWindow.SimulateVirtualKey/SimulateText): SYNTHETIC, not real keyboard/IME input
+//                  into the HWND (WindowsWindowSimulation.SimulateVirtualKey/SimulateText): SYNTHETIC, not real keyboard/IME input
 //   4 surface    : the "Live surface" tab (DX13 app surface) status. Lane B1: on small work areas (a Windows test VM 640x480: client ~512x302) the
 //                  sidebar plus the 230 px controls column leave the surface no width, so it never lays out ("Pending"). The step
 //                  hides the sidebar (ctrl-b) and, if the surface is still not laid out, maximizes the window; both are undone after.
@@ -26,7 +26,7 @@ static class WorkbenchAutomation
 
     static WindowsPlatform? s_platform;
 
-    public static void Start(WorkbenchDiagnostics d, App cx, WindowsPlatform platform, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, WindowsWindow native)
+    public static void Start(WorkbenchDiagnostics d, App cx, WindowsPlatform platform, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
     {
         s_platform = platform;
         bool done = false;
@@ -62,13 +62,13 @@ static class WorkbenchAutomation
         catch (Exception e) { d.Exception("step " + name, e); d.Add(name, "step-threw", false, e.GetType().Name + ": " + e.Message); }
     }
 
-    static async Task Run(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, WindowsWindow native)
+    static async Task Run(WorkbenchDiagnostics d, App cx, WindowHandle<WorkbenchView> handle, Entity<WorkbenchState> state, IPlatformWindow native)
     {
         var w = handle.Window;
         WorkbenchView V() => handle.Read(cx);
         WorkbenchState S() => state.Read(cx);
         Task Settle(int n = 2) => Frames(w, n);
-        string Sz() { var c = native.ContentSize; var p = native.DevicePixelSize; return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {native.Dpi}, maximized {native.IsMaximized}"; }
+        string Sz() { var c = native.ContentSize; var p = NativeFacts.DevicePixelSize(native); return $"{c.Width}x{c.Height} logical = {p.Width}x{p.Height} device px, scale {native.ScaleFactor}, dpi {NativeFacts.Dpi(native)}, maximized {native.IsMaximized}"; }
         void Key(int vk, char? ch, Modifiers mods) => native.SimulateVirtualKey(vk, ch, mods);
         void Ctrl(int vk, char? ch) => Key(vk, ch, new Modifiers(Control: true));
         void Plain(int vk, char? ch) => Key(vk, ch, Modifiers.None);
@@ -79,12 +79,13 @@ static class WorkbenchAutomation
 
         await Step(d, "renderer", async () =>
         {
-            for (int i = 0; i < 20 && native.DrawCount == 0; i++) await Settle(1);
+            for (int i = 0; i < 20 && NativeFacts.DrawCount(native) == 0; i++) await Settle(1);
             var ri = native.RendererInfo;
             d.Add("renderer", "backend-dx12", ri.Backend == "Dx12", WorkbenchDiagnostics.Describe(ri));
             d.Add("renderer", "no-fallback", native.FallbackReason is null, native.FallbackReason ?? "wgpu renderer in use");
             d.Add("renderer", "hardware-adapter", !WorkbenchDiagnostics.SoftwareOrWarp(ri), WorkbenchDiagnostics.Describe(ri) + " (informational: a WARP/CPU adapter is labelled, not failed)", informational: true);
-            d.Add("renderer", "frames-drawn", native.DrawCount > 0, $"DrawCount={native.DrawCount}, LastDrawMs={native.LastDrawMs:F2}");
+            long draws = NativeFacts.DrawCount(native);
+            d.Add("renderer", "frames-drawn", draws > 0, $"DrawCount={draws}");
             d.Fact("renderer_backend", ri.Backend); d.Fact("renderer_adapter", ri.Adapter); d.Fact("renderer_device_type", ri.DeviceType);
             d.Fact("renderer_is_software", ri.IsSoftware); d.Fact("renderer_software_or_warp", WorkbenchDiagnostics.SoftwareOrWarp(ri));
             d.Fact("renderer_fallback_reason", native.FallbackReason);
@@ -218,9 +219,9 @@ static class WorkbenchAutomation
 
         await Step(d, "uia", async () =>
         {
-            var first = await UiaSummary.Collect(native.Hwnd, TimeSpan.FromSeconds(10));
+            var first = await UiaSummary.Collect(NativeFacts.Hwnd(native), TimeSpan.FromSeconds(10));
             await Settle(3);                                         // the first WM_GETOBJECT turns tree collection on; let a frame build it
-            var second = await UiaSummary.Collect(native.Hwnd, TimeSpan.FromSeconds(15));
+            var second = await UiaSummary.Collect(NativeFacts.Hwnd(native), TimeSpan.FromSeconds(15));
             d.Raw("uia_in_process", second.Json(first.Elements));
             d.Add("uia", "in-process UIA client walks the window", second.Error is null && second.Elements > 1,
                 $"IN-PROCESS client (CUIAutomation on an MTA thread of this process, not Narrator): {second.Elements} elements; types {second.TypeSummary()}; error={second.Error ?? "-"}", informational: true);
@@ -231,18 +232,18 @@ static class WorkbenchAutomation
 
     /// <summary>The resize check's target: 1000x700 logical, at most 80 % of the work area's width and 70 % of its height, so the
     /// whole frame fits and maximizing still makes the client larger.</summary>
-    static Size ResizeTarget(WindowsWindow native)
+    static Size ResizeTarget(IPlatformWindow native)
     {
         var display = s_platform?.Displays.FirstOrDefault(x => x.Id == native.DisplayId);
         var work = display?.VisibleBounds.Size ?? new Size(1280, 800);
         return new Size(MathF.Floor(MathF.Min(1000, work.Width * 0.8f)), MathF.Floor(MathF.Min(700, work.Height * 0.7f)));
     }
 
-    static void Capture(WorkbenchDiagnostics d, WindowsWindow native, string name)
+    static void Capture(WorkbenchDiagnostics d, IPlatformWindow native, string name)
     {
         try
         {
-            var img = ((IPlatformWindow)native).CaptureFrame();
+            var img = native.CaptureFrame();
             if (img is null) { d.Add("renderer", "capture " + name, false, "CaptureFrame returned null", informational: true); return; }
             var colors = new HashSet<uint>();
             for (int i = 0; i + 3 < img.Pixels.Length && colors.Count < 4096; i += 4 * 97)

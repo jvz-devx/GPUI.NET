@@ -8,7 +8,7 @@ namespace Gpx.Platform.Linux;
 
 /// <summary>Main-thread work queue for the Linux platform. Thread-safe enqueue; the UI thread drains it.</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
+internal sealed unsafe class LinuxDispatcher : IPlatformDispatcher, IDisposable
 {
     readonly DispatcherTimers _timers;
     // Waiting work and the running turn, guarded by the timers' gate.

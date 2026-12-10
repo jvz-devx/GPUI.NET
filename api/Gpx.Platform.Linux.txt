@@ -1,17 +1,9 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Platform.Linux
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Platform.Linux.LinuxDispatcher
-  decl public sealed class : Gpx.IPlatformDispatcher, System.IDisposable
-  method public void DispatchAfter(System.TimeSpan delay, System.Action action)
-  method public void DispatchOnMainThread(System.Action action)
-  method public void Dispose()
-  property public bool IsMainThread { get; }
-  property public int MainThreadId { get; }
 Gpx.Platform.Linux.LinuxEnvironment
   decl public static class
   method public static string Json(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> extra = default)
-  property public static string BuildKind { get; }
 Gpx.Platform.Linux.LinuxPlatform
   decl public sealed class : Gpx.IPlatform, System.IDisposable
   ctor public LinuxPlatform(string displayName = null)
@@ -22,13 +14,9 @@ Gpx.Platform.Linux.LinuxPlatform
   method public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, string>> DesktopFacts()
   method public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> PromptForPaths(Gpx.PathPromptOptions options)
   method public System.Threading.Tasks.Task<string> PromptForNewPath(string directory, string suggestedName = null)
-  method public bool RunUntil(System.Func<bool> done, System.TimeSpan timeout)
-  method public static Gpx.Application Application()
-  method public string CursorSource(Gpx.CursorStyle style)
   method public string ReadClipboardText()
   method public string ReadPrimaryText()
   method public void Activate(bool ignoringOtherApps)
-  method public void ClosePortalDialogs()
   method public void Dispose()
   method public void Hide()
   method public void OnAppearanceChange(System.Action callback)
@@ -41,29 +29,13 @@ Gpx.Platform.Linux.LinuxPlatform
   method public void SetMenus(System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> menus)
   method public void WriteClipboardText(string text)
   method public void WritePrimaryText(string text)
-  property public Gpx.CursorStyle CursorStyle { get; }
   property public Gpx.IPlatformDispatcher Dispatcher { get; }
   property public Gpx.IPlatformTextSystem TextSystem { get; }
   property public Gpx.IPlatformWindow LastOpenedPlatformWindow { get; }
   property public Gpx.WindowAppearance Appearance { get; }
   property public System.Action<Gpx.IAction> OnMenuAction { get; set; }
   property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformDisplay> Displays { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.PlatformMenu> Menus { get; }
-  property public double FrameIntervalMs { get; }
-  property public float ScaleFactor { get; }
-  property public int OpenPortalDialogs { get; }
-  property public string AccessibilityState { get; }
-  property public string AppearanceSource { get; }
-  property public string DisplayName { get; }
-  property public string InputMethod { get; }
-  property public string KeyboardBackend { get; }
   property public string Name { get; }
-  property public string PointerBackend { get; }
-  property public string PortalParentWindow { get; }
-  property public string ScaleSource { get; }
-  property public string SessionBusError { get; }
-  property public string SessionBusName { get; }
-  property public uint? ColorScheme { get; }
 Gpx.Platform.Linux.PortalNotFoundException
   decl public sealed class : System.Exception
   ctor public PortalNotFoundException(string message, System.Exception inner = default)
@@ -73,20 +45,3 @@ Gpx.Platform.Linux.Testing.LinuxWindowSimulation
   method public static Gpx.RgbaImage CaptureFromServer(Gpx.IPlatformWindow window)
   method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.IPlatformWindow window)
   method public static void InsertSyntheticText(Gpx.IPlatformWindow window, string text)
-Gpx.Platform.Linux.Text.LinuxTextSystem
-  decl public sealed class : Gpx.IPlatformTextSystem, System.IDisposable
-  ctor public LinuxTextSystem()
-  method public Gpx.FontId ResolveFont(Gpx.Font font)
-  method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
-  method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
-  method public Gpx.IntBounds GlyphRasterBounds(in Gpx.RenderGlyphParams p)
-  method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
-  method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
-  method public System.ValueTuple<string, string, string, bool, bool> Describe(Gpx.FontId id)
-  method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
-  method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
-  method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
-  method public void Dispose()
-  property public string HarfBuzzUnavailableReason { get; }
-  property public string ShapingEngine { get; }
-  property public string Versions { get; }

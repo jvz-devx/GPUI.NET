@@ -73,8 +73,8 @@ sealed class LinuxEvidence
     {
         if (!Enabled) return;
         Fact("platform", p.Name);
-        Fact("pointer_backend", p.PointerBackend);
-        Fact("scale_factor", p.ScaleFactor.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // pointer_backend, scale_factor, keyboard_backend, input_method, session bus, appearance, cursor theme, ...
+        foreach (var (key, value) in p.DesktopFacts()) Fact(key, value);
         Fact("text_shaping_hint", Environment.GetEnvironmentVariable("GPX_HARFBUZZ_LIB") is { Length: > 0 } ? "GPX_HARFBUZZ_LIB set" : "default (HarfBuzz only if libharfbuzz.so.0 loads)");
     }
 

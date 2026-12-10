@@ -17,5 +17,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Gpx.Linux.Tests" />
     <InternalsVisibleTo Include="BusFixture" />
+    <InternalsVisibleTo Include="Gpx.HeadlessBench" />
   </ItemGroup>
 </Project>

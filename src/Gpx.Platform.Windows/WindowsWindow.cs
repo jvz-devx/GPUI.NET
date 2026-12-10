@@ -14,7 +14,7 @@ namespace Gpx.Platform.Windows;
 /// use it on the UI thread only. Sizes and positions are logical pixels (device pixels / <see cref="ScaleFactor"/>) unless a
 /// member says otherwise.</summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe partial class WindowsWindow : IPlatformWindow
+internal sealed unsafe partial class WindowsWindow : IPlatformWindow
 {
     readonly WindowsPlatform _platform;
     readonly WindowOptions _options;

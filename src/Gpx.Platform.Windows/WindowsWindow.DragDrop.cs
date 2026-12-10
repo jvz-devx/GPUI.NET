@@ -7,7 +7,7 @@ using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
 
-public sealed unsafe partial class WindowsWindow
+internal sealed unsafe partial class WindowsWindow
 {
     Unk* _dropTarget;
     ExternalPaths? _osDrag;

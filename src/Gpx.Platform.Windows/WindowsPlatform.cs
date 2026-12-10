@@ -9,7 +9,7 @@ using Gpx.Platform.Windows.Text;
 namespace Gpx.Platform.Windows;
 
 /// <summary>Win32 implementation of <see cref="IPlatform"/>: message loop, windows, menus, clipboard, cursors, displays, file dialogs,
-/// appearance and keyboard layout. Create it on the thread that will run the UI (see <see cref="Application"/>); that thread
+/// appearance and keyboard layout. Create it on the thread that will run the UI (see <see cref="Gpx.Application"/>); that thread
 /// becomes the UI thread and every member except the dispatcher must be called on it.</summary>
 [SupportedOSPlatform("windows")]
 public sealed unsafe partial class WindowsPlatform : IPlatform
@@ -69,19 +69,28 @@ public sealed unsafe partial class WindowsPlatform : IPlatform
         }
     }
 
-    /// <summary>GPUI-style entry point: <c>WindowsPlatform.Application().Run(cx => ...)</c>.</summary>
-    public static Gpx.Application Application() => Gpx.Application.New(new WindowsPlatform());
-
     internal static WindowsPlatform? Current => s_current;
     /// <summary>Result of the per-monitor-v2 DPI awareness request: "per-monitor-v2", or "unchanged (already set)" when the manifest or host
     /// already chose a mode.</summary>
-    public string DpiAwareness { get; }
+    internal string DpiAwareness { get; }
     /// <summary>"ole" (IDropTarget: hover + drop) or "wm-dropfiles (...)" (drop only; the text names the cause and the fix).</summary>
-    public string DragDropMode { get; }
+    internal string DragDropMode { get; }
     /// <summary>The HRESULT OleInitialize returned on the UI thread (S_OK/S_FALSE, or RPC_E_CHANGED_MODE when the thread was MTA).</summary>
-    public int OleInitializeResult { get; }
+    internal int OleInitializeResult { get; }
+
+    /// <summary>Desktop-integration facts for logs and results JSON: DPI awareness ("per-monitor-v2" or why it was unchanged), drag and
+    /// drop mode ("ole", or "wm-dropfiles (...)" with the cause), the OleInitialize HRESULT, and the last file-dialog and shell errors.
+    /// Pass them to <see cref="WindowsEnvironment.Json"/> to write one evidence object.</summary>
+    public IEnumerable<KeyValuePair<string, string>> DesktopFacts()
+    {
+        yield return new("dpi_awareness", DpiAwareness);
+        yield return new("drag_drop_mode", DragDropMode);
+        yield return new("ole_initialize", "0x" + OleInitializeResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+        yield return new("last_dialog_error", LastDialogError ?? "");
+        yield return new("last_shell_error", LastShellError ?? "");
+    }
     internal bool OleDragDrop { get; }
-    /// <summary>The UI-thread dispatcher (<see cref="WindowsDispatcher"/>).</summary>
+    /// <summary>The UI-thread dispatcher.</summary>
     public IPlatformDispatcher Dispatcher => _dispatcher;
     internal WindowsDispatcher WinDispatcher => _dispatcher;
     /// <summary>The DirectWrite text system, created on first use.</summary>

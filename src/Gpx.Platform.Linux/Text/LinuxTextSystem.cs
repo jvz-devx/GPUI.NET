@@ -19,7 +19,7 @@ namespace Gpx.Platform.Linux.Text;
 
 /// <summary>fontconfig + FreeType implementation of <see cref="IPlatformTextSystem"/>. Thread-safe (one lock around FreeType).</summary>
 [SupportedOSPlatform("linux")]
-public sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
+internal sealed unsafe class LinuxTextSystem : IPlatformTextSystem, IDisposable
 {
     sealed class Face
     {

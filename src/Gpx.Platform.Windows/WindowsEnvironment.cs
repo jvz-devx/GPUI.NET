@@ -12,7 +12,7 @@ public static unsafe class WindowsEnvironment
 {
     /// <summary>"aot" (Native AOT, no JIT), "jit-selfcontained" (runtime files next to the app, e.g. a win-x64 self-contained
     /// publish) or "jit-framework" (shared runtime from DOTNET_ROOT).</summary>
-    public static string ExecutionMode
+    internal static string ExecutionMode
     {
         get
         {
@@ -24,17 +24,17 @@ public static unsafe class WindowsEnvironment
 
     /// <summary>Remote Desktop Services session id of this process (0 for services).</summary>
     [SupportedOSPlatform("windows")]
-    public static uint SessionId { get { uint s = 0; Kernel32.ProcessIdToSessionId((uint)Environment.ProcessId, &s); return s; } }
+    internal static uint SessionId { get { uint s = 0; Kernel32.ProcessIdToSessionId((uint)Environment.ProcessId, &s); return s; } }
 
     /// <summary>Session id attached to the physical console; equals <see cref="SessionId"/> when this process runs on the visible desktop.</summary>
     [SupportedOSPlatform("windows")]
-    public static uint ActiveConsoleSessionId => Kernel32.WTSGetActiveConsoleSessionId();
+    internal static uint ActiveConsoleSessionId => Kernel32.WTSGetActiveConsoleSessionId();
 
     /// <summary>True when this process's window station is visible (an interactive desktop a user can see). OpenSSH sessions
     /// run on a non-visible window station: windows can be created and driven with messages, but nobody sees them and DWM
     /// does not compose them to a display.</summary>
     [SupportedOSPlatform("windows")]
-    public static bool WindowStationVisible
+    internal static bool WindowStationVisible
     {
         get
         {
@@ -46,13 +46,15 @@ public static unsafe class WindowsEnvironment
 
     /// <summary>"interactive-console" | "ssh" | "service-or-other", from the session and window-station facts.</summary>
     [SupportedOSPlatform("windows")]
-    public static string SessionKind =>
+    internal static string SessionKind =>
         WindowStationVisible && SessionId == ActiveConsoleSessionId ? "interactive-console"
         : Environment.GetEnvironmentVariable("SSH_CONNECTION") is { Length: > 0 } ? "ssh" : "service-or-other";
 
-    /// <summary>The environment facts as one JSON object: OS, .NET runtime and RID, execution mode, processor count and, on Windows, session
-    /// and window-station facts. Built by hand (no reflection serialization).</summary>
-    public static string Json()
+    /// <summary>The environment facts as one JSON object: OS, .NET runtime and RID, execution mode ("aot", "jit-selfcontained" or
+    /// "jit-framework"), processor count and, on Windows, session and window-station facts (session kind "interactive-console", "ssh" or
+    /// "service-or-other"), followed by <paramref name="extra"/> (for example <see cref="WindowsPlatform.DesktopFacts"/>). Built by hand
+    /// (no reflection serialization).</summary>
+    public static string Json(IEnumerable<KeyValuePair<string, string>>? extra = null)
     {
         var sb = new System.Text.StringBuilder("{");
         void P(string k, string? v, bool last = false) => sb.Append('"').Append(k).Append("\":").Append(v is null ? "null" : "\"" + Esc(v) + "\"").Append(last ? "" : ",");
@@ -63,6 +65,7 @@ public static unsafe class WindowsEnvironment
         P("dotnet", RuntimeInformation.FrameworkDescription);
         P("rid", RuntimeInformation.RuntimeIdentifier);
         P("mode", ExecutionMode);
+        P("execution_mode", ExecutionMode);
         P("processors", Environment.ProcessorCount.ToString());
         if (OperatingSystem.IsWindows())
         {
@@ -71,6 +74,8 @@ public static unsafe class WindowsEnvironment
             P("window_station_visible", WindowStationVisible ? "true" : "false");
             P("session", SessionKind);
         }
+        if (extra is not null)
+            foreach (var (key, value) in extra) P(key, value);
         P("utc", DateTime.UtcNow.ToString("O"), last: true);
         return sb.Append('}').ToString();
     }

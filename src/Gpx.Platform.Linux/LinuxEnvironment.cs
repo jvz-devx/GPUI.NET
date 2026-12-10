@@ -9,7 +9,7 @@ namespace Gpx.Platform.Linux;
 public static class LinuxEnvironment
 {
     /// <summary>"native-aot" when dynamic code is unsupported (Native AOT), else "jit".</summary>
-    public static string BuildKind => RuntimeFeature.IsDynamicCodeSupported ? "jit" : "native-aot";
+    internal static string BuildKind => RuntimeFeature.IsDynamicCodeSupported ? "jit" : "native-aot";
 
     static int s_wayland, s_x11;
     static string? s_lastBackend;

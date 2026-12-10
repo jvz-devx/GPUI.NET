@@ -31,9 +31,9 @@ public static class Program
 
             Application.New(platform).Run(cx =>
             {
-                WindowsWindow? native = null;
+                IPlatformWindow? native = null;
                 var (handle, state) = WorkbenchApp.OpenWorkbench(cx, "Gpx Workbench", () => native?.RendererInfo);
-                native = (WindowsWindow)platform.LastOpenedPlatformWindow!;
+                native = platform.LastOpenedPlatformWindow!;
                 diag.Attach(cx, handle.Window, native);
                 if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") != "1") cx.Activate(true);
                 if (diag.Smoke) WorkbenchAutomation.Start(diag, cx, platform, handle, state, native);

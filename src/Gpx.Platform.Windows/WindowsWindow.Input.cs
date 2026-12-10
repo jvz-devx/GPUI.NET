@@ -6,7 +6,7 @@ using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
 
-public sealed unsafe partial class WindowsWindow
+internal sealed unsafe partial class WindowsWindow
 {
     readonly ClickCounter _clicks = new();
     Modifiers _lastModifiers;

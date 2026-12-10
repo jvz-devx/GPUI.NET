@@ -8,7 +8,7 @@ using static Gpx.Platform.Windows.Interop.TaskDialogApi;
 
 namespace Gpx.Platform.Windows;
 
-public sealed unsafe partial class WindowsWindow
+internal sealed unsafe partial class WindowsWindow
 {
     Bounds? _fullscreenRestore;
 

@@ -13,7 +13,7 @@ public sealed partial class LinuxPlatform
 
     /// <summary>AT-SPI2 bridge state: "not started", "off: …" (no session bus, no assistive technology, disabled by GPX_LINUX_A11Y=0 /
     /// NO_AT_BRIDGE=1) or "on (…): embedded as :1.N under …". See docs/ACCESSIBILITY.md, Linux section.</summary>
-    public string AccessibilityState => _atspi?.State ?? "not started (no window has handed over an accessibility tree)";
+    internal string AccessibilityState => _atspi?.State ?? "not started (no window has handed over an accessibility tree)";
 
     internal AtspiBridge A11yBridge => _atspi ??= new AtspiBridge(AtspiBridgeOptions.FromEnvironment(
         SessionBus,
