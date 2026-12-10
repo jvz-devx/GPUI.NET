@@ -128,6 +128,7 @@ public static class TestRunner
                     foreach (var callback in body.GetInvocationList())
                         if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
                             throw new AssertionException("Test callbacks must run synchronously; async void is not supported. Complete async setup before the callback; keep test work and assertions synchronous on the runner thread.");
+                    AppContext.SetData("GpxCurrentTest", name); // per-test coverage for tools/mutate
                     body(); status = "pass"; pass++;
                 }
                 catch (TestSkippedException e) { status = "skip"; skip++; error = e.Message; }
