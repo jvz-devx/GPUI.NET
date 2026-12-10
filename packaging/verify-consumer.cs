@@ -1,26 +1,22 @@
 #:property PublishAot=false
 #:property InvariantGlobalization=true
 #:include VersionRules.cs
-// packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages, needing nothing but the .NET SDK.
-// Runs on macOS, Windows and Linux. Each run writes result.json and summary.txt/summary.json; --compare diffs two result dirs.
-//
+// packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages on macOS, Windows or Linux; needs only the .NET SDK.
 //   dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V] [--release]
 //        [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--results DIR] [--min-free-gib N]
 //        [--app-timeout S] [--clean-work] [--negative-app-package ID]...
 //   dotnet run --file packaging/verify-consumer.cs -- --compare RESULTS_A RESULTS_B [--out FILE]
 //   dotnet run --file packaging/verify-consumer.cs -- --pe-imports FILE        (debug: list a PE file's imported DLLs)
-//
-// Per run, in <work>/consumer-<stamp>-r<N>/ (fresh each run): copies the feed's Gpx*.nupkg into feed/, writes nuget.config (that feed for
-// Gpx*, nuget.org for the rest, fallback folders cleared) and global.json (pinned SDK), runs every dotnet command with a cleared
-// environment (private HOME/TMP/NUGET_PACKAGES), "dotnet new console" + "dotnet add package" x6, copies consumer/app in, JIT build +
-// self-tests (headless; real window per renderer where a desktop exists, else a recorded skip), compile checks of the other OS branches,
-// Native AOT publish for the RID + the same self-tests, a second project with "dotnet add package Gpx.Testing" + "dotnet add reference"
-// running consumer/uitests (3/3), then checks: 0 coded warnings, publish file set, native dependencies (otool -L / PE imports / ldd),
-// no forbidden path in obj/bin/publish, restore sources, resolved versions, no Gpx.Testing/Gpx.DevTools in the app's restore graph or AOT
-// binary. With --runs >= 2 it compares restored hashes, resolution, publish list and warnings across runs.
-// Versions follow packaging/version.sh (SemVer 2.0, lower-case labels, no +build metadata). Without --version the verifier takes the
-// version of the feed's Gpx package and accepts only a local build (X.Y.Z-local[.N]); a public version (0.1.0-preview.1, 1.0.0) must
-// be named with --version or allowed with --release. --release refuses local versions (the release workflow passes it).
+// Each run gets a fresh <work>/consumer-<stamp>-r<N>/ with the feed's Gpx*.nupkg, a nuget.config (that feed for Gpx*, nuget.org for the
+// rest, fallback folders cleared), a global.json pinning the SDK, and a cleared environment (private HOME/TMP/NUGET_PACKAGES). It runs
+// "dotnet new console" + "dotnet add package" x6 with consumer/app; JIT build + self-tests (headless, plus a real window per renderer
+// where a desktop exists, else a recorded skip); compile checks of the other OS branches; Native AOT publish for the RID + the same
+// self-tests; and a second project with Gpx.Testing + a reference running consumer/uitests (3/3). Checks: 0 coded warnings, publish
+// file set, native dependencies (otool -L / PE imports / ldd), no forbidden path in obj/bin/publish, restore sources, resolved versions,
+// and no Gpx.Testing/Gpx.DevTools in the app's restore graph or AOT binary. --runs >= 2 compares hashes, resolution, publish list and
+// warnings across runs. Each run writes result.json and summary.txt/summary.json.
+// Versions follow packaging/version.sh. Without --version the feed's Gpx version is used and must be local (X.Y.Z-local[.N]); a public
+// version needs --version or --release, and --release (the release workflow) refuses local versions.
 // Exit: 0 all passed, 1 a step or check failed, 2 usage/setup error (incl. a feed without the RID's native assets), 3 disk gate.
 using System.Diagnostics;
 using System.IO.Compression;

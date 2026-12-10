@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
-# packaging/api-check.sh — public API compatibility check of the packaged Gpx assemblies (lane N2).
+# packaging/api-check.sh — public API compatibility check of the packaged Gpx assemblies (policy: docs/VERSIONING.md).
 #   packaging/api-check.sh [--feed DIR | --build] [--update] [--report DIR] [--baselines DIR]
-#
-# Compares the public + protected surface of every packaged assembly with its reviewed baseline in api/<Assembly>.txt and fails on
-# ANY difference, listing breaking/changed lines (removed or changed types/members, new abstract members) apart from additions.
-# The listing is generated from compiled metadata by packaging/api-tool (System.Reflection.Metadata; no package references, the
-# inspected code is never loaded or run): fully qualified names, sorted, invariant formatting, so the same assembly always gives
-# byte-identical text. Policy (what is breaking, when baselines change, the road to PackageValidationBaselineVersion): docs/VERSIONING.md.
-#
-# Sources (Release builds only; Debug assemblies differ: #if DEBUG members):
-#   --feed DIR  (default artifacts/packages for checks) lib/net11.0/<Id>.dll of every Gpx*.nupkg in the feed: exactly what pack.sh shipped.
-#   --build     Release build of the managed solution (no pack needed); default with --update.
-# --baselines   baseline folder (default api/; another folder is for testing the check itself)
-# --update      write the current surface to api/*.txt instead of failing. The api/*.txt diff IS the review: accept it only after
-#               reading it (git diff -- api/).
-# Report: results/<GPX_AGENT|N2>/api-check-<stamp>/ (report.txt, summary.json, <Assembly>.current.txt). Exit 0 = every assembly
-# matches its baseline (or --update); 1 = a difference, a missing baseline or a baseline without an assembly; 2 = usage/build error.
-# On macOS, runs under the shared heavy-work lock (scripts/locked.sh).
+# Fails on ANY difference between an assembly's public + protected surface and api/<Assembly>.txt, listing breaking or changed lines
+# apart from additions. packaging/api-tool reads compiled metadata without loading it and prints sorted, fully qualified, invariant text.
+# Release builds only (Debug has #if DEBUG members). --feed DIR (default artifacts/packages) checks lib/net11.0/<Id>.dll of every
+# Gpx*.nupkg; --build (default with --update) checks a Release build of the managed solution; --baselines swaps api/ for tests of the
+# check itself; --update rewrites api/*.txt, and that diff is the review (git diff -- api/).
+# Report: results/<GPX_AGENT|N2>/api-check-<stamp>/ (report.txt, summary.json, <Assembly>.current.txt). Exit 0 match (or --update),
+# 1 a difference, a missing baseline or a baseline without an assembly, 2 usage or build error. On macOS it runs under scripts/locked.sh.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"

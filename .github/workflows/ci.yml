@@ -51,20 +51,16 @@ jobs:
             2>&1 | tee test-evidence/linux-release-build.log
       - name: Build managed.slnx (Release, -warnaserror) and check the public API
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
+        run: dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
       - name: Style generator tests
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          python3 tools/stylegen/test_generate.py 2>&1 | tee test-evidence/stylegen.log
+        run: python3 tools/stylegen/test_generate.py 2>&1 | tee test-evidence/stylegen.log
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+        run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
       - name: Documentation links
         if: ${{ !cancelled() }}
-        run: |
-          python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
+        run: python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
       - name: Upload logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -109,41 +105,33 @@ jobs:
           xcrun -sdk macosx metal --version 2>&1 | head -n1
           df -h "$GITHUB_WORKSPACE"
       - name: Fetch wgpu-native (pinned, SHA-256 checked)
-        run: |
-          native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee test-evidence/wgpu-fetch.log
+        run: native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee test-evidence/wgpu-fetch.log
       - name: Build Gpx.slnx (Release, -warnaserror)
         run: |
           dotnet build Gpx.slnx -c Release -warnaserror -m:3 -nodeReuse:false -p:UseSharedCompilation=false \
             2>&1 | tee test-evidence/gpx-release-build.log
       - name: Check the public API
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
+        run: dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+        run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
       - name: Gpx.Render.Tests
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --results test-evidence/render 2>&1 | tee test-evidence/render.log
+        run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --results test-evidence/render 2>&1 | tee test-evidence/render.log
       - name: ./gx add check (project reference)
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          scripts/gx/kit-add-check.sh --work "$RUNNER_TEMP/kit-add-src" --out test-evidence/kit-add-check-src
+        run: scripts/gx/kit-add-check.sh --work "$RUNNER_TEMP/kit-add-src" --out test-evidence/kit-add-check-src
       - name: Pack (0.1.0-local)
         id: pack
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          packaging/pack.sh --no-fetch --min-free-gib 10 2>&1 | tee test-evidence/pack.log
+        run: packaging/pack.sh --no-fetch --min-free-gib 10 2>&1 | tee test-evidence/pack.log
       - name: Verify packages
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
-        run: |
-          packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --out test-evidence/verify-packages
+        run: packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --out test-evidence/verify-packages
       - name: ./gx add check (packages)
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
-        run: |
-          scripts/gx/kit-add-check.sh --feed "$GITHUB_WORKSPACE/artifacts/packages" --work "$RUNNER_TEMP/kit-add-feed" --out test-evidence/kit-add-check-feed
+        run: scripts/gx/kit-add-check.sh --feed "$GITHUB_WORKSPACE/artifacts/packages" --work "$RUNNER_TEMP/kit-add-feed" --out test-evidence/kit-add-check-feed
       - name: Upload logs, test results and packages
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -181,8 +169,7 @@ jobs:
           done
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+        run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
       - name: Upload logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

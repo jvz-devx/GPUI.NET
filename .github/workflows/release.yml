@@ -100,8 +100,7 @@ jobs:
           xcrun -sdk macosx metal --version 2>&1 | head -n1
           df -h "$GITHUB_WORKSPACE"
       - name: Fetch wgpu-native (pinned, SHA-256 checked)
-        run: |
-          native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee evidence/wgpu-fetch.log
+        run: native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee evidence/wgpu-fetch.log
       - name: Pack ${{ steps.version.outputs.version }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -112,8 +111,7 @@ jobs:
       - name: Verify packages
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --release --version "$VERSION" --out evidence/verify-packages
+        run: packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --release --version "$VERSION" --out evidence/verify-packages
       - name: ./gx add check against the packages
         env:
           VERSION: ${{ steps.version.outputs.version }}

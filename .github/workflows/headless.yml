@@ -34,8 +34,7 @@ jobs:
           dotnet run --file scripts/gx.cs -- pr-check 2>&1 | tee test-evidence/pr-check.log
       - name: Build examples and run headless UI self-tests
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
-        run: |
-          bash scripts/gx/examples-check.sh "$PWD/test-evidence"
+        run: bash scripts/gx/examples-check.sh "$PWD/test-evidence"
       - name: Check shell wrappers
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: |

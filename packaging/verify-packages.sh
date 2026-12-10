@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
-# packaging/verify-packages.sh — check the GPUI.NET packages (lane N; round 2: lane N2). Read-only on the feed;
-# portable bash (macOS, Linux, Git Bash).
+# packaging/verify-packages.sh — check the GPUI.NET packages; read-only on the feed; portable bash (macOS, Linux, Git Bash).
 #   packaging/verify-packages.sh [FEED] [--managed-desktop] [--version VERSION] [--release] [--out DIR] [--forbid STRING]...
-# FEED defaults to artifacts/packages. --managed-desktop verifies a feed with only Gpx and the Linux and Windows platforms.
-# Versions (packaging/version.sh): every package must have the same valid version (local, prerelease or stable). --version requires
-# exactly that version; --release additionally refuses local versions (what the release workflow passes).
-# Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json.
-# Checks per package: nuspec (id, valid lockstep version, MIT licence expression, authors, copyright, project and repository url without a
-# commit, readme, description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md,
-# the native assets / buildTransitive targets / notices each package must carry, and a leak scan of
-# every file (binaries included) for absolute paths of this machine: the checkout, the user's home, temp dirs, the host name.
-# The wgpu-native libraries in Gpx.Renderer.Wgpu must be byte-identical to the pinned upstream files in .tools/wgpu-native/<tag>/ when
-# those are present. A forbidden string inside such a byte-identical upstream file is reported as info, not failed: upstream builds on
-# GitHub-hosted runners, so its binaries contain /Users/runner/... paths, which equal $HOME/ on a hosted macOS runner.
-# Round 2 (N2): the expected package set is complete; dev/test-only isolation (no package depends on or bundles Gpx.Testing or
-# Gpx.DevTools; Gpx.Testing depends on exactly Gpx + Gpx.Platform.Headless and names no test framework or platform backend in its
-# metadata strings); an API baseline api/<Id>.txt exists for every package (when api/ is present).
-# Exit 0 only if every check passes.
+# FEED defaults to artifacts/packages; --managed-desktop expects only Gpx and the Linux and Windows platforms. Every package must carry
+# the same valid version (packaging/version.sh); --version requires exactly that one, --release also refuses local versions.
+# Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json. Exit 0 only if every check passes.
+# Per package: nuspec (id, lockstep version, MIT expression, authors, copyright, project and repository url without a commit, readme,
+# description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md, its native
+# assets, buildTransitive targets and notices, and a leak scan of every file (binaries too) for this machine's checkout, home, temp
+# dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
+# string inside such an identical upstream file is info only (upstream builds on hosted runners, whose /Users/runner/ is $HOME there).
+# Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
+# exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; api/<Id>.txt exists for every package.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"

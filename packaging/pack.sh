@@ -1,33 +1,21 @@
 #!/usr/bin/env bash
-# packaging/pack.sh — build the GPUI.NET NuGet packages (lane N; round 2: lane N2).
+# packaging/pack.sh — build the GPUI.NET NuGet packages. macOS only (step 1 builds the Mac shim); runs under scripts/locked.sh; publishes nothing.
 #   packaging/pack.sh [--out DIR] [--version VERSION [--release]] [--no-fetch] [--without-testing] [--no-api-check] [--min-free-gib N]
-#   packaging/pack.sh --help
-# Output: DIR (default artifacts/packages) = a local folder feed with one .nupkg per src/ library + SHA256SUMS.
+# Output: DIR (default artifacts/packages), a folder feed with one .nupkg per src/ library + SHA256SUMS.
 # Log + record: results/<GPX_AGENT, default N2>/pack-<stamp>/ (pack.log, warnings.txt, record.json, api-check/).
-# Runs under the shared heavy-work lock (scripts/locked.sh). macOS only (step 1 builds the Mac shim). Nothing is published here.
-#
-# Versions (rules in packaging/version.sh, policy in docs/VERSIONING.md):
-#   no --version                      0.1.0-local (<Version> in Directory.Build.props + -local): a local test build
-#   --version 0.1.0-local.2           another local build; any X.Y.Z-local[.N]
-#   --release --version 0.1.0-preview.1 | 0.1.0-rc.1 | 1.0.0
-#                                     a public prerelease or stable version. --release refuses -local (or any "local") versions,
-#                                     --no-api-check and --without-testing, so a release is always the full, API-checked set.
-# A public version without --release, an invalid SemVer string, build metadata (+...) or upper-case labels are refused (exit 2).
-# --min-free-gib N (default $GPX_MIN_FREE_GIB, else 30): disk gate on the checkout volume (CI runners have less than a workstation).
-#
+# Versions (packaging/version.sh, docs/VERSIONING.md): no --version means 0.1.0-local (<Version> in Directory.Build.props + -local);
+# --version takes any X.Y.Z-local[.N]; --release --version 0.1.0-preview.1 | 0.1.0-rc.1 | 1.0.0 packs a public version and refuses
+# "local" versions, --no-api-check and --without-testing. A public version without --release, invalid SemVer, +build metadata or
+# upper-case labels exit 2. --min-free-gib N (default $GPX_MIN_FREE_GIB, else 30): disk gate on the checkout volume.
 # Steps
-#  1. Native shim for packing: native/Makefile into artifacts/packbuild/native (fresh), with -ffile-prefix-map so no checkout path is
-#     compiled in, the shader passed by relative path, ZERO_AR_DATE=1 (no timestamps in the archive / debug map, so the same
-#     sources give byte-identical libraries), and the dylib's debug map stripped (strip -S).
-#  2. wgpu-native release assets for osx-arm64, win-x64 and linux-x64 via native/wgpu/fetch.sh (SHA-256 pinned; skipped with --no-fetch).
-#  3. dotnet pack of every src/ library from a fresh MSBuild artifacts dir with -p:GpxPack=true (packaging/nuget/Gpx.Packaging.props).
-#  4. Normalise each .nupkg: NuGet stamps zip entries with file mtimes / the current time, so the same content gives different
-#     bytes. Entries are re-zipped in sorted order with a fixed timestamp (2000-01-01 00:00 UTC, no extra fields); content unchanged.
-#  5. API compatibility: packaging/api-check.sh --feed DIR compares every packed assembly with its reviewed baseline in api/*.txt
-#     and fails the pack on any unreviewed difference (docs/VERSIONING.md). SDK package validation (EnablePackageValidation, no
-#     baseline version) already ran inside step 3; its warnings fail the pack like any other warning.
-# Gpx.Testing (dev/test-only, lane T) is packed by default since lane T marked it ready (coord/issues/T-N-package.md);
-# --without-testing leaves it out (--with-testing is still accepted and changes nothing).
+#  1. Native shim from native/Makefile into a fresh artifacts/packbuild/native: -ffile-prefix-map, shader by relative path, ZERO_AR_DATE=1
+#     and strip -S, so no checkout path or timestamp is compiled in and the same sources give byte-identical libraries.
+#  2. wgpu-native for osx-arm64, win-x64 and linux-x64 via native/wgpu/fetch.sh (SHA-256 pinned; --no-fetch skips it).
+#  3. dotnet pack of every src/ library into a fresh artifacts dir with -p:GpxPack=true (packaging/nuget/Gpx.Packaging.props); SDK
+#     package validation runs here and its warnings fail the pack.
+#  4. Re-zip each .nupkg in sorted order with a fixed timestamp (2000-01-01 00:00 UTC, no extra fields) so equal content gives equal bytes.
+#  5. packaging/api-check.sh --feed DIR fails the pack on any unreviewed difference from api/*.txt.
+# Gpx.Testing (dev/test-only) is packed by default; --without-testing leaves it out (--with-testing is accepted and changes nothing).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -44,7 +32,7 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || die2 "--version needs a value"; VERSION="$2"; shift ;;
     --release) RELEASE=1 ;;
     --no-fetch) FETCH=0 ;;
-    --with-testing) TESTING=1 ;;   # default since round 2 (kept for old command lines)
+    --with-testing) TESTING=1 ;;
     --without-testing) TESTING=0 ;;
     --no-api-check) APICHECK=0 ;;  # recorded in record.json; a pack without the API check is not a release candidate
     --min-free-gib) [ $# -ge 2 ] || die2 "--min-free-gib needs a number"; MIN_FREE_GIB="$2"; shift ;;
