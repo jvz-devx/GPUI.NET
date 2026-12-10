@@ -6,12 +6,7 @@ using Gpx.Platform.Mac.Testing;
 
 namespace KitGalleryExample;
 
-/// <summary>
-/// GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events (MacWindowSimulation.Simulate*) and checks state
-/// and presented-frame pixels: variant colors, dialog focus restore (Escape then Space reopens from the restored opener),
-/// dropdown keyboard selection, command palette (cmd-k, typing, Enter), DataGrid keyboard selection and sort-stable selection,
-/// light/dark switch without layout change. Evidence: artifacts/selftest/KitGallery/selftest.json + PNGs.
-/// </summary>
+/// <summary>GPX_SELFTEST=1 / --self-test: drives the real window with synthesized AppKit events and checks state and presented pixels.</summary>
 static class KitGallerySelfTest
 {
     static uint Rgb(Rgba c) => (uint)((int)MathF.Round(c.R * 255) << 16 | (int)MathF.Round(c.G * 255) << 8 | (int)MathF.Round(c.B * 255));
@@ -110,8 +105,7 @@ static class KitGallerySelfTest
             t.Capture("dark", native,
                 At("primary-fill", "btn-primary", 5, -1, dark.Primary),
                 At("destructive-fill", "btn-destructive", 5, -1, dark.Destructive));
-            // Accessibility (Kit a11y): walk this window's NSAccessibility tree in-process, as an assistive client would
-            // (MacWindowSimulation.AccessibilityDump/Perform call the NSAccessibility protocol on our own view: no VoiceOver, no TCC permission).
+            // Accessibility: walk the NSAccessibility tree in-process (no VoiceOver, no TCC permission).
             async Task<string> DumpUntil(Func<string, bool> ready)
             {
                 string d = native.AccessibilityDump();      // the first query counts as a client asking: collection turns on
@@ -158,8 +152,7 @@ static class KitGallerySelfTest
             native.SimulateKeystrokes("escape");
             await Frames(2);
 
-            // Command palette (C2's AriaActiveDescendantFor): focus stays in the query field, the highlighted command is what the
-            // NSAccessibility export reports as the focused element, and it follows Down.
+            // Command palette: focus stays in the query field; the highlighted command is the reported focused element and follows Down.
             pressed = native.AccessibilityPerform(GalleryView.PaletteButtonLabel(cx), AccessibilityAction.Click);
             var palDump = await DumpUntil(d => d.Contains("AXGroup/AXDialog label=Command palette", StringComparison.Ordinal)
                 && d.StartsWith("AXGroup focused-element=Open dialog", StringComparison.Ordinal));

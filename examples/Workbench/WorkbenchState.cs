@@ -3,7 +3,7 @@ using Gpx.Components;
 
 namespace WorkbenchExample;
 
-// Actions (GPUI: actions!(workbench, [...])). Key bindings are in Program.cs; the palette lists the same commands.
+// Actions; the palette lists the same commands as the key bindings.
 public sealed record OpenPalette : IAction;
 public sealed record ShowOrders : IAction;
 public sealed record ShowSurface : IAction;
@@ -12,10 +12,10 @@ public sealed record WidenSidebar : IAction;
 public sealed record NarrowSidebar : IAction;
 public sealed record FocusFilter : IAction;
 
-/// <summary>Emitted by <see cref="WorkbenchState"/> after every change (the sidebar log subscribes to it).</summary>
+/// <summary>Emitted by <see cref="WorkbenchState"/> after every change.</summary>
 public sealed record WorkbenchEvent(string What);
 
-/// <summary>100,000 synthetic orders, generated deterministically. Rows are identified by their index (the grid's row key).</summary>
+/// <summary>100,000 deterministic synthetic orders; the row index is the grid's row key.</summary>
 public sealed class Orders
 {
     public const int Count = 100_000;
@@ -47,10 +47,7 @@ public sealed class Orders
     public static string Money(long cents) => (cents / 100m).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture);
 }
 
-/// <summary>
-/// The app state, shared by every view in the window (GPUI: one model entity that views observe and subscribe to).
-/// Mutate it only through its methods: each one bumps <see cref="Revision"/>, notifies observers and emits a <see cref="WorkbenchEvent"/>.
-/// </summary>
+/// <summary>Shared app state. Mutate it only through its methods: each bumps <see cref="Revision"/>, notifies and emits a <see cref="WorkbenchEvent"/>.</summary>
 public sealed class WorkbenchState : IEventEmitter<WorkbenchEvent>
 {
     public const float MinSidebar = 200, MaxSidebar = 520;
@@ -59,7 +56,7 @@ public sealed class WorkbenchState : IEventEmitter<WorkbenchEvent>
     public Orders Data { get; } = new();
     public string DatasetName { get; private set; } = "Orders 2026";
     public string Filter { get; private set; } = "";
-    /// <summary>The rows the grid shows (filtered, without deleted rows). A new object after every change, so the grid reconciles its selection by key.</summary>
+    /// <summary>A new object after every change, so the grid reconciles its selection by key.</summary>
     public IGridRows<int> Rows { get; private set; }
     public int DeletedCount => _deleted.Count;
     public float SidebarWidth { get; private set; } = 300;
@@ -67,7 +64,6 @@ public sealed class WorkbenchState : IEventEmitter<WorkbenchEvent>
     public string Tab { get; private set; } = "orders";
     public bool Animate { get; private set; } = true;
     public float Speed { get; private set; } = 1f;
-    /// <summary>Render the live surface with a WGSL shader on the GPU (wgpu renderer) instead of CPU frames.</summary>
     public bool GpuSurface { get; private set; }
     public bool PaletteOpen { get; private set; }
     public bool DeleteDialogOpen { get; private set; }
@@ -110,7 +106,7 @@ public sealed class WorkbenchState : IEventEmitter<WorkbenchEvent>
         Changed(filter.Length == 0 ? "filter cleared" : $"filter “{filter}”: {Rows.Count:N0} rows", cx);
     }
 
-    /// <summary>Live while dragging the splitter: notifies without logging every pixel.</summary>
+    /// <summary>Notifies without logging every pixel.</summary>
     public void SetSidebarWidth(float width, Context<WorkbenchState> cx)
     {
         width = Math.Clamp(width, MinSidebar, MaxSidebar);

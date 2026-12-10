@@ -2,11 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace WorkbenchExample.WebGpu;
 
-// The small part of the webgpu.h C ABI (wgpu-native v29, the version native/wgpu/fetch.sh pins) that the GPU surface mode needs.
-// Gpx.Renderer.Wgpu keeps its own binding internal and hands producers plain handles (WgpuSurfaceTarget.Device/Queue/TextureView,
-// WgpuTextureFormat as the webgpu.h value), so an app brings its own declarations. Layouts follow webgpu.h field by field.
-// Same library name as the renderer: under JIT the copied libwgpu_native.dylib, under Native AOT the statically linked
-// libwgpu_native.a (the renderer's build targets add DirectPInvoke "wgpu_native" for the whole app). Handles are shared.
+// The part of the webgpu.h C ABI (wgpu-native v29, pinned by native/wgpu/fetch.sh) the GPU surface mode needs. Gpx.Renderer.Wgpu keeps
+// its binding internal, so an app brings its own declarations; same library name as the renderer, so handles are shared.
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct StringView
@@ -90,7 +87,6 @@ internal unsafe struct RenderPassDescriptor
     public void* TimestampWrites;
 }
 
-/// <summary>webgpu.h enum and flag values used here.</summary>
 internal static class C
 {
     public const uint STypeShaderSourceWgsl = 0x2;

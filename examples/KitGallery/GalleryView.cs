@@ -7,18 +7,16 @@ using static Gpx.Ui;
 
 namespace KitGalleryExample;
 
-/// <summary>Opens the command palette (bound to cmd-k on macOS, ctrl-k elsewhere, in the KitGallery context).</summary>
 public sealed record OpenPalette : IAction;
 
-/// <summary>The gallery: one card per component group. All values are owned here and passed into Kit components.</summary>
+/// <summary>One card per component group; all values are owned here and passed into Kit components.</summary>
 public sealed class GalleryView : IRender<GalleryView>
 {
     public static GalleryView? Current { get; private set; }
 
-    /// <summary>The palette button text (and accessible name), with the OpenPalette binding read from the keymap ("Search commands  ⌘K" on macOS).</summary>
+    /// <summary>Also the accessible name; the binding is read from the keymap.</summary>
     public static string PaletteButtonLabel(App cx) => KeyDisplay.ForAction(cx, new OpenPalette()) is { } k ? "Search commands  " + k : "Search commands";
 
-    /// <summary>Grid rows.</summary>
     public const int RowCount = 10_000;
     static readonly string[] s_first = ["Ada", "Grace", "Alan", "Edsger", "Barbara", "Donald", "Margaret", "Ken", "Frances", "John"];
     static readonly string[] s_roles = ["Engineer", "Designer", "Researcher", "Manager", "Writer"];

@@ -6,12 +6,7 @@ using Gpx.Styling;
 
 namespace WorkbenchExample;
 
-/// <summary>
-/// The window's root view: header, a resizable sidebar (dataset name, filter, selection stats, delete), and tabs with the
-/// 100,000-row DataGrid and the live surface. The command palette and the delete dialog are Kit overlays hosted by Kit.Root.
-/// All app data lives in the shared <see cref="WorkbenchState"/> entity; this view keeps only UI state (grid selection,
-/// splitter drag, the text inputs).
-/// </summary>
+/// <summary>Root view. App data lives in <see cref="WorkbenchState"/>; this view keeps only UI state.</summary>
 public sealed class WorkbenchView : IRender<WorkbenchView>
 {
 
@@ -27,7 +22,6 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
     public Entity<SurfacePanel> Surface { get; }
     public Entity<TextInput> NameInput => _name;
     public Entity<TextInput> FilterInput => _filter;
-    /// <summary>What the last Render showed (the self-test checks the header followed the state).</summary>
     public string RenderedTitle { get; private set; } = "";
 
     public WorkbenchView(Entity<WorkbenchState> state, Func<string> rendererLabel, Window window, Context<WorkbenchView> cx)
@@ -41,7 +35,6 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
         _sidebarFocus = cx.FocusHandle();
         Surface = cx.New<SurfacePanel>(c => new SurfacePanel(state, c));
 
-        // GPUI: cx.observe(&state, |_, _, cx| cx.notify()) and cx.subscribe(&input, ...).
         cx.Observe(state, (_, _, cx) => cx.Notify()).Detach();
         cx.Subscribe<WorkbenchState, WorkbenchEvent>(state, (self, _, e, _) => self._lastEvent = e.What).Detach();
         cx.Subscribe<TextInput, TextInputChanged>(_name, (self, _, e, cx) => self._state.Update(cx, (st, c) => st.SetDatasetName(e.Text, c))).Detach();
@@ -63,7 +56,6 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
         string K(IAction a) => WorkbenchKeys.Label(cx, a);
         Gpx.ComponentKit.Command Keys(Gpx.ComponentKit.Command command, IAction a) => KeyDisplay.BindingFor(cx, a) is { } keys ? command.Shortcut(keys) : command;
 
-        // Header: title follows the editable "Dataset name" field through the shared state.
         var header = Ui.Div().Flex().FlexRow().ItemsCenter().JustifyBetween().H(Length.Px(52)).Px(20).FlexShrink0()
             .BorderB(1).BorderColor(c.Border).Bg(c.Background)
             .Child(Ui.Div().Flex().FlexRow().ItemsCenter().Gap(12)
@@ -74,7 +66,6 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
                 .Child(Probe.Wrap("palette-button", Kit.Button(WorkbenchKeys.PaletteButton(cx)).Outline().Small().Id("palette-button")
                     .OnClick((_, _, app) => Update(state, app, (st, c2) => st.SetPaletteOpen(true, c2))))));
 
-        // Sidebar.
         var sidebar = Ui.Div().Id("sidebar").TrackFocus(_sidebarFocus).Flex().FlexCol().Gap(16).P(16).W(Length.Px(s.SidebarWidth)).FlexShrink0()
             .Bg(c.Card).OverflowYScroll()
             .Child(Probe.Wrap("name-field", Kit.TextField(_name).Label("Dataset name")))
@@ -89,12 +80,10 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
                 .Child(Ui.Div().FontWeight(t.Typography.Semibold).Child("RECENT CHANGES"))
                 .Children(s.Log.Count == 0 ? new[] { "—" } : s.Log.ToArray()));
 
-        // Splitter: drag to resize the sidebar (the NarrowSidebar / WidenSidebar bindings do the same from the keyboard).
         var splitter = Probe.Wrap("splitter", Ui.Div().Id("splitter").W(Length.Px(6)).H(Length.Full).FlexShrink0().CursorEwResize()
             .Bg(_drag is null ? c.Border : c.Ring).Hover(st => st.Bg(c.Ring))
             .OnMouseDown(MouseButton.Left, (e, _, app) => { _drag = (e.Position.X, s.SidebarWidth); app.StopPropagation(); }));
 
-        // Main pane: tabs with the grid and the surface.
         var grid = Probe.Wrap("grid", Kit.DataGrid("orders", Grid, rows).AriaLabel("Orders")
             .Fill()                                   // take the tab panel's remaining height (Kit.Tabs(..).Fill() below)
             .RowHeight(28)
@@ -155,8 +144,7 @@ public sealed class WorkbenchView : IRender<WorkbenchView>
             .OnAction<ShowSurface>((_, _, app) => Update(state, app, (st, c2) => st.SetTab("surface", c2)))
             .OnAction<ToggleSidebar>((_, w, app) =>
             {
-                // Hiding the sidebar removes a focused field or button with it. With no rendered focus, keys dispatch from the
-                // window root, outside the "Workbench" key context (same as GPUI), so move focus to the root view first.
+                // With no rendered focus keys dispatch outside the "Workbench" key context, so move focus to the root view first.
                 if (state.Read(app).SidebarVisible && _sidebarFocus.ContainsFocused(w)) w.Focus(_rootFocus);
                 Update(state, app, (st, c2) => st.ToggleSidebar(c2));
             })

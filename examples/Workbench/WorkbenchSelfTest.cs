@@ -6,11 +6,7 @@ using Gpx.Platform.Mac.Testing;
 
 namespace WorkbenchExample;
 
-/// <summary>
-/// GPX_SELFTEST=1: drives the Workbench through real AppKit events (MacWindowSimulation.Simulate*: NSEvents via [NSWindow sendEvent:],
-/// text via NSTextInputClient) and checks app state, focus and presented pixels. Clipboard steps only run with GPX_PASTEBOARD_NAME
-/// (a private pasteboard); steps the renderer cannot support are recorded as BLOCKED, never as passed.
-/// </summary>
+/// <summary>GPX_SELFTEST=1: clipboard steps only run with GPX_PASTEBOARD_NAME; steps the renderer cannot support are BLOCKED, never passed.</summary>
 static class WorkbenchSelfTest
 {
     static readonly float[] ColumnWidths = [80, 220, 90, 70, 100, 120, 90];
@@ -20,8 +16,6 @@ static class WorkbenchSelfTest
     {
         t.Start(cx, async cx =>
         {
-            // Pixel probes on the window chrome, with the colours the Kit theme says they must have: the header's top-left corner and
-            // the status bar's bottom-right corner are plain c.Background (WorkbenchView: header and status bar .Bg(c.Background)).
             // The expected theme is passed explicitly, so a capture labelled "dark" fails when the app did not switch.
             SelfTestRunner.PixelProbe[] ChromeProbes(Gpx.ComponentKit.KitTheme theme)
             {
@@ -259,8 +253,7 @@ static class WorkbenchSelfTest
                     $"paused: generation {g1} → {g2} in 300 ms; resumed: {g2} → {g3}; animate now={S().Animate}");
             }
 
-            // 11b. GPU producer (DX13 phase 2): "Render on the GPU" renders the surface with a WGSL shader straight into the
-            // renderer's texture (wgpu). On Metal the switch falls back to CPU frames and says why.
+            // 11b. GPU producer: "Render on the GPU" renders the surface with a shader straight into the renderer's texture.
             {
                 SurfacePanel P() => V().Surface.Read(cx);
                 string rname = native.RendererInfo?.Renderer ?? "?";
@@ -403,7 +396,6 @@ static class WorkbenchSelfTest
         return (changed, sampled);
     }
 
-    /// <summary>Small read-only view of the grid selection for the checks.</summary>
     readonly record struct DataGridStateView(Gpx.ComponentKit.DataGridState<int> Grid, IGridRows<int> Rows)
     {
         public (int Row, int Col)? Cursor => Grid.Selection.Cursor is { } c ? (c.Row, c.Column) : null;

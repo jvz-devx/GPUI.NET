@@ -8,8 +8,7 @@ public static class Program
 {
     public static int Main(string[] args)
     {
-        // Register the wgpu renderer. With it registered, windows use wgpu; GPX_RENDERER=metal picks the built-in
-        // Metal renderer instead. Without this line every window uses Metal.
+        // With wgpu registered windows use it; GPX_RENDERER=metal picks the built-in Metal renderer instead.
         Renderers.Register(new WgpuRendererFactory());
         var platform = new MacPlatform();
         var selfTest = Gpx.Examples.SelfTestRunner.Requested(args) ? new Gpx.Examples.SelfTestRunner("Workbench", platform, args) : null;

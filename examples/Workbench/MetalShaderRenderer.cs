@@ -5,12 +5,8 @@ using Gpx.Platform.Mac;
 
 namespace WorkbenchExample;
 
-/// <summary>
-/// The Metal backend of the GPU surface mode: the same picture as the WGSL shader, written in MSL, compiled at startup with
-/// <c>-[MTLDevice newLibraryWithSource:options:error:]</c> and encoded into <see cref="MetalSurfaceTarget.Texture"/> with command
-/// buffers from <see cref="MetalSurfaceTarget.Queue"/> (the renderer's queue, as the target's contract asks). Gpx has no public
-/// Objective-C helper, so this file calls the Objective-C runtime directly (objc_msgSend with one declaration per signature, AOT-safe).
-/// </summary>
+/// <summary>MSL version of the WGSL shader, encoded on <see cref="MetalSurfaceTarget.Queue"/> as the target's contract asks. Gpx has no
+/// public Objective-C helper, so this calls objc_msgSend directly (one declaration per signature, AOT-safe).</summary>
 public sealed unsafe class MetalShaderRenderer : GpuSurfaceRenderer
 {
     const string Shader = """
@@ -131,7 +127,6 @@ public sealed unsafe class MetalShaderRenderer : GpuSurfaceRenderer
     public override void Dispose() { _target = null; Release(); }
 }
 
-/// <summary>The few Objective-C runtime calls <see cref="MetalShaderRenderer"/> needs (libobjc, one objc_msgSend declaration per signature).</summary>
 internal static unsafe partial class ObjC
 {
     const string Lib = "/usr/lib/libobjc.A.dylib";
@@ -165,7 +160,7 @@ internal static unsafe partial class ObjC
         var b = Encoding.UTF8.GetBytes(name + "\0");
         fixed (byte* p = b) return objc_getClass(p);
     }
-    /// <summary>An autoreleased NSString (call inside an autorelease pool).</summary>
+    /// <summary>Autoreleased: call inside an autorelease pool.</summary>
     public static nint String(string s)
     {
         var b = Encoding.UTF8.GetBytes(s + "\0");

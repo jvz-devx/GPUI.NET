@@ -4,11 +4,7 @@ using Gpx.Examples;
 
 namespace WorkbenchExample;
 
-/// <summary>
-/// Produces animated frames for a <see cref="SurfaceSource"/> on a background thread (DX13). The pixels are computed on the CPU
-/// (a moving interference pattern plus a live sine chart and a crosshair at the last pointer position); the renderer uploads each
-/// submitted frame into a GPU texture it owns and composites it like any other element. Frames are sized to the element in device px.
-/// </summary>
+/// <summary>Produces CPU frames for a <see cref="SurfaceSource"/> on a background thread, sized to the element in device px.</summary>
 public sealed class SurfaceProducer
 {
     readonly SurfaceSource _source;
@@ -41,9 +37,9 @@ public sealed class SurfaceProducer
     public long Produced => Interlocked.Read(ref _produced);
     public bool Animate { get => _animate; set => _animate = value; }
     public float Speed { get => _speed; set => _speed = value; }
-    /// <summary>True while the GPU mode draws the surface: the thread stops producing CPU frames (they would win, being newer).</summary>
+    /// <summary>True while GPU mode draws: CPU frames would win, being newer.</summary>
     public bool Suspended { get => _suspended; set => _suspended = value; }
-    /// <summary>Last pointer position in surface device px (from <c>OnSurfacePointer</c>); the producer draws a crosshair there.</summary>
+    /// <summary>Surface device px.</summary>
     public void Pointer(Point p) { _px = (int)p.X; _py = (int)p.Y; }
 
     void Run()
@@ -81,14 +77,12 @@ public sealed class SurfaceProducer
                 row[o] = _palette[c * 3]; row[o + 1] = _palette[c * 3 + 1]; row[o + 2] = _palette[c * 3 + 2]; row[o + 3] = 255;
             }
         }
-        // Live chart: a sine wave scrolling with time, 3 px thick.
         for (int x = 0; x < w; x++)
         {
             double phase = (x / (double)Math.Max(1, w)) * Math.PI * 4 + t * 3;
             int cy = (int)(h * 0.5 + Math.Sin(phase) * h * 0.3);
             for (int d = -2; d <= 2; d++) Put(px, w, h, x, cy + d, 255, 255, 255);
         }
-        // Crosshair at the last pointer position.
         int pxp = _px, pyp = _py;
         if (pxp >= 0 && pyp >= 0)
         {
@@ -104,9 +98,7 @@ public sealed class SurfaceProducer
     }
 }
 
-/// <summary>The "Live surface" tab: controls on the left, the surface on the right. Pointer input on the surface reaches the app state.
-/// Two producers: CPU frames from a background thread (both renderers), or, with "Render on the GPU", a WGSL shader that renders
-/// into the renderer's own texture (wgpu only; on Metal the switch falls back to CPU frames and shows why).</summary>
+/// <summary>The "Live surface" tab: CPU frames from a background thread, or with "Render on the GPU" a shader into the renderer's texture.</summary>
 public sealed class SurfacePanel : IRender<SurfacePanel>
 {
     readonly Entity<WorkbenchState> _state;
@@ -117,15 +109,13 @@ public sealed class SurfacePanel : IRender<SurfacePanel>
     double _gpuTime;
     Point _pointer = new(-1, -1);
 
-    /// <summary>The GPU renderer while GPU mode is active, else null.</summary>
     public GpuSurfaceRenderer? Gpu => _gpu;
-    /// <summary>Why GPU mode is not active although it was requested (null when it is active or not requested).</summary>
     public string? GpuReason { get; private set; }
 
     public SurfacePanel(Entity<WorkbenchState> state, Context<SurfacePanel> cx)
     {
         _state = state;
-        // Disposed when this entity is released (the window closes); the producer thread then ends.
+        // Disposed when this entity is released; the producer thread then ends.
         Producer = new SurfaceProducer(SurfaceSource.Create(cx));
         SurfaceFocus = cx.FocusHandle().TabStop(true);
         cx.Observe(state, (self, s, cx) =>
@@ -156,8 +146,7 @@ public sealed class SurfacePanel : IRender<SurfacePanel>
         _gpuDrewPaused = false;
         if (_gpuLoop) return;
         _gpuLoop = true;
-        // The GPU frames are encoded on the main thread (about 60 per second): the renderer releases target textures on the main
-        // thread, so a frame can never be encoded into a texture that is being released.
+        // Main thread: the renderer releases target textures there, so a frame is never encoded into a texture being released.
         cx.Spawn(async (weak, app) =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();

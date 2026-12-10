@@ -8,12 +8,8 @@ using static WorkbenchExample.WebGpu.Api;
 namespace WorkbenchExample;
 
 /// <summary>
-/// GPU mode of the live surface (DX13 phase 2). Renders a plasma, a live two-line chart and a crosshair at the last pointer
-/// position with a full-screen triangle straight into the renderer-owned texture from <see cref="SurfaceSource.TryCreateNativeTarget"/>,
-/// then calls <see cref="SurfaceSource.PresentNative"/>. No pixels go through the CPU. Two backends draw the same picture: a WGSL
-/// shader on the wgpu renderer (<see cref="WgpuShaderRenderer"/>) and an MSL shader on the Metal renderer (<c>MetalShaderRenderer</c>, macOS builds only).
-/// All calls happen on the main thread: targets are replaced and released on the main thread (resize, window close), so a frame is
-/// never encoded into a texture that is being released.
+/// GPU mode of the live surface: renders straight into the texture from <see cref="SurfaceSource.TryCreateNativeTarget"/>, no CPU
+/// pixels. Main thread only: targets are released there, so a frame is never encoded into a texture being released.
 /// </summary>
 public abstract class GpuSurfaceRenderer : IDisposable
 {
@@ -22,15 +18,13 @@ public abstract class GpuSurfaceRenderer : IDisposable
 
     /// <summary>"wgpu · WGSL" or "metal · MSL".</summary>
     public abstract string Name { get; }
-    /// <summary>Frames rendered and presented.</summary>
     public long Frames { get; private set; }
-    /// <summary>Size of the current GPU target in device px.</summary>
+    /// <summary>Device px.</summary>
     public IntSize Size => Target?.Size ?? default;
     public bool IsValid => Target is { IsValid: true };
     protected abstract INativeSurfaceTarget? Target { get; }
 
-    /// <summary>Main thread, after the surface was painted once. Null with a reason when no renderer showing the surface has GPU
-    /// targets, or the target belongs to a backend this sample has no shader for.</summary>
+    /// <summary>Main thread, after the surface was painted once.</summary>
     public static GpuSurfaceRenderer? TryStart(SurfaceSource source, out string reason)
     {
         var t = source.TryCreateNativeTarget(out var why);
@@ -53,7 +47,7 @@ public abstract class GpuSurfaceRenderer : IDisposable
         return null;
     }
 
-    /// <summary>Main thread: takes a new target at the source's current size (call it from <see cref="SurfaceSource.Resized"/>).</summary>
+    /// <summary>Call it from <see cref="SurfaceSource.Resized"/>.</summary>
     public bool Retarget(out string reason)
     {
         var t = _source.TryCreateNativeTarget(out var why);
@@ -61,7 +55,7 @@ public abstract class GpuSurfaceRenderer : IDisposable
         return Attach(t, out reason);
     }
 
-    /// <summary>Main thread: renders one frame and presents it. False when the target is gone (window closed, device lost).</summary>
+    /// <summary>False when the target is gone (window closed, device lost).</summary>
     public bool Render(float time, Point pointer)
     {
         var t = Target;
@@ -73,19 +67,17 @@ public abstract class GpuSurfaceRenderer : IDisposable
         return true;
     }
 
-    /// <summary>The shader's uniforms (32 bytes, same layout in WGSL and MSL).</summary>
+    /// <summary>32 bytes, same layout in WGSL and MSL.</summary>
     [StructLayout(LayoutKind.Sequential)]
     protected struct Uniforms { public float W, H, Px, Py, Time, Pad0, Pad1, Pad2; }
 
     protected abstract bool Attach(INativeSurfaceTarget target, out string reason);
     protected abstract void Detach();
     protected abstract bool Encode(Uniforms u);
-    /// <summary>Releases the shader objects. The target itself belongs to the SurfaceSource (replaced or disposed with it); CPU
-    /// frames submitted afterwards take over because they carry newer generations.</summary>
+    /// <summary>The target belongs to the SurfaceSource; later CPU frames take over because they carry newer generations.</summary>
     public abstract void Dispose();
 }
 
-/// <summary>The wgpu backend: a WGSL pipeline on the renderer's device, encoded into <see cref="WgpuSurfaceTarget.TextureView"/>.</summary>
 public sealed unsafe class WgpuShaderRenderer : GpuSurfaceRenderer
 {
     const string Shader = """
