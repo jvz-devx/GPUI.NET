@@ -265,6 +265,37 @@ scripts/gx/kit-add-check.sh --feed artifacts/packages        # PackageReference 
 
 Results: `results/<GPX_AGENT>/kit-add-check-<stamp>/` (`summary.txt`, `files.txt`, `add.log`, `build.log`).
 
+## CI and release workflow
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main` and on pull requests, next to the Linux pr-check in
+[`headless.yml`](../.github/workflows/headless.yml):
+
+| Job | Checks |
+|---|---|
+| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; doc links |
+| macOS arm64 (`macos-15`) | wgpu-native fetch; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
+| Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites |
+
+The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK to `.tools/dotnet-sdk-11.0.100`, where
+`scripts/env.sh` expects it. They pass `--min-free-gib 10` to `pack.sh`; `native/wgpu/fetch.sh` still needs 30 GiB free.
+
+### Release workflow
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) publishes a version:
+
+1. Push a tag `v<version>` (`git tag v0.1.0-preview.1 && git push origin v0.1.0-preview.1`), or start the workflow by hand with
+   `version` and `dry_run`. A manual run defaults to a dry run. With `dry_run` off it creates the tag at the selected commit, and it
+   refuses a tag that already exists.
+2. On `macos-15` the job validates the version (`packaging/version.sh`: releasable, not local), fetches wgpu-native, runs
+   `pack.sh --release --version <version>`, `verify-packages.sh --release --version <version>`, `kit-add-check.sh --feed` and the
+   clean-consumer check (`verify-consumer.cs --release`, one osx-arm64 run, headless, no window).
+3. It uploads the `.nupkg` files and `SHA256SUMS` as a workflow artifact and writes release notes: the package list, the checks, the
+   commits since the previous `v*` tag and the SHA-256 sums.
+4. Unless this is a dry run, it creates the GitHub Release with the packages attached, marked as a prerelease for `-preview.N` and
+   `-rc.N`. A re-run leaves an existing release unchanged.
+5. Unless this is a dry run, it pushes each package to nuget.org with `--skip-duplicate`, only when the repository secret
+   `NUGET_API_KEY` is set. Without it the step logs a warning and the packages stay on the GitHub Release.
+
 ## Using the packages in an app
 
 ```xml

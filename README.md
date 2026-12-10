@@ -87,7 +87,7 @@ On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doc
 
 ## Verification
 
-[docs/VERIFICATION.md](docs/VERIFICATION.md) lists the headless checks every change must pass and their latest results. [Platform verification](docs/PLATFORMS.md) records desktop runs on macOS, Windows and Linux and their limits.
+[docs/VERIFICATION.md](docs/VERIFICATION.md) lists the headless checks every change must pass and their latest results. [Platform verification](docs/PLATFORMS.md) records desktop runs on macOS, Windows and Linux and their limits. GitHub Actions builds Release with `-warnaserror` and runs the portable suites on Linux x64, macOS arm64 and Windows x64; tags `v*` run the [release workflow](docs/PACKAGING.md#release-workflow).
 
 ## Packages and releases
 

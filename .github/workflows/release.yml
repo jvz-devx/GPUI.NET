@@ -1,0 +1,231 @@
+name: Release
+
+# Packs, verifies and publishes the Gpx.* NuGet packages (docs/PACKAGING.md#release-workflow).
+#   Tag push v<version> (v0.1.0-preview.1, v1.0.0): GitHub Release + nuget.org push (the push only when NUGET_API_KEY is set).
+#   Manual run: version + dry_run. A dry run (the default) builds and verifies only: no tag, no GitHub Release, no push.
+#   A manual run with dry_run=false creates tag v<version> at the selected commit and refuses a tag that already exists.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version, for example 0.1.0-preview.1 (a leading v is accepted)
+        required: true
+        type: string
+      dry_run:
+        description: Build and verify only (no tag, GitHub Release or NuGet push)
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+
+jobs:
+  release:
+    name: Pack, verify and publish
+    runs-on: macos-15
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      GPX_MAXCPU: '3'
+      GPX_MIN_FREE_GIB: '10'
+      GPX_AGENT: release
+      EVENT_NAME: ${{ github.event_name }}
+      REF_NAME: ${{ github.ref_name }}
+      INPUT_VERSION: ${{ inputs.version }}
+      INPUT_DRY_RUN: ${{ inputs.dry_run }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the version
+        id: version
+        run: |
+          source packaging/version.sh
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            version="${INPUT_VERSION#v}"
+            dry_run="$INPUT_DRY_RUN"
+          else
+            version="${REF_NAME#v}"
+            dry_run=false
+          fi
+          tag="v$version"
+          if ! gpx_release_version_ok "$version"; then
+            echo "::error::'$version' is not a releasable version: SemVer 2.0 without build metadata, lower-case labels, not a -local build (packaging/version.sh)"
+            exit 1
+          fi
+          kind="$(gpx_version_kind "$version")"
+          props_version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n1)"
+          if [ "${version%%-*}" != "$props_version" ]; then
+            echo "::warning::$version does not match <Version>$props_version</Version> in Directory.Build.props (packages take the release version)"
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "kind=$kind"
+            echo "dry_run=$dry_run"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $version ($kind), tag $tag, dry run: $dry_run"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Use the pinned SDK from .tools (scripts/env.sh and pack.sh expect it there)
+        run: |
+          pin="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+          sdk_root="${DOTNET_ROOT:-$(dirname "$(python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("dotnet")))')")}"
+          mkdir -p .tools evidence
+          ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
+          got="$(".tools/dotnet-sdk-$pin/dotnet" --version)"
+          echo "SDK $got from $sdk_root (pin $pin)"
+          [ "$got" = "$pin" ]
+          echo "GPX_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          sw_vers
+          xcrun clang --version | head -n1
+          xcrun -sdk macosx metal --version 2>&1 | head -n1
+          df -h "$GITHUB_WORKSPACE"
+      - name: Fetch wgpu-native (pinned, SHA-256 checked)
+        run: |
+          native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee evidence/wgpu-fetch.log
+      - name: Pack ${{ steps.version.outputs.version }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          packaging/pack.sh --release --version "$VERSION" --no-fetch --min-free-gib 10 --out "$GITHUB_WORKSPACE/artifacts/packages" \
+            2>&1 | tee evidence/pack.log
+          ls -l artifacts/packages
+      - name: Verify packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --release --version "$VERSION" --out evidence/verify-packages
+      - name: ./gx add check against the packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/gx/kit-add-check.sh --feed "$GITHUB_WORKSPACE/artifacts/packages" --version "$VERSION" --work "$RUNNER_TEMP/kit-add" \
+            --out evidence/kit-add-check
+      - name: Clean-consumer check (osx-arm64, JIT and Native AOT, headless)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          GPX_NO_LOCK=1 dotnet run --file packaging/verify-consumer.cs -- --feed "$GITHUB_WORKSPACE/artifacts/packages" \
+            --version "$VERSION" --release --sdk "$GPX_SDK_ROOT" --work "$RUNNER_TEMP/consumer" \
+            --results "$GITHUB_WORKSPACE/evidence/consumer" --runs 1 --no-window --min-free-gib 10 --clean-work
+      - name: Upload packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gpx-packages-${{ steps.version.outputs.version }}
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/SHA256SUMS
+          if-no-files-found: error
+      - name: Write release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          KIND: ${{ steps.version.outputs.kind }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          prev="$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)"
+          {
+            echo "GPUI.NET $VERSION ($KIND). All \`Gpx.*\` packages share this version; reference one version of the whole set."
+            echo
+            echo "## Packages"
+            echo
+            for p in artifacts/packages/*.nupkg; do id="$(basename "$p" ".$VERSION.nupkg")"; echo "- \`$id\`"; done
+            echo
+            echo '```sh'
+            echo "dotnet add package Gpx.Platform.Mac --version $VERSION"
+            echo "dotnet add package Gpx.Kit --version $VERSION"
+            echo '```'
+            echo
+            echo "## Checks in this workflow"
+            echo
+            echo "- \`packaging/pack.sh --release\`: Release build with 0 warnings, SDK package validation, public API equal to \`api/*.txt\`."
+            echo "- \`packaging/verify-packages.sh --release\`: metadata (MIT, authors, repository), contents, dev/test-only isolation, leak scan."
+            echo "- \`scripts/gx/kit-add-check.sh\`: \`./gx add\` copies of every Kit component build in a standalone app with \`-warnaserror\`."
+            echo "- \`packaging/verify-consumer.cs\`: a clean osx-arm64 consumer restores the packages, builds, runs headless, publishes Native AOT."
+            echo
+            echo "win-x64 and linux-x64 assets are packed but not run from the packages here. Per-RID claims:"
+            echo "[docs/PACKAGING.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/PACKAGING.md#per-rid-claims)."
+            echo "Licence: MIT. Security reports: [SECURITY.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/SECURITY.md)."
+            echo
+            if [ -n "$prev" ]; then
+              echo "## Changes since $prev"
+              echo
+              git log --no-merges --format='- %s (%h)' "$prev..$GITHUB_SHA"
+            else
+              echo "## Changes"
+              echo
+              echo "First release."
+            fi
+            echo
+            echo "## SHA-256"
+            echo
+            echo '```'
+            cat artifacts/packages/SHA256SUMS
+            echo '```'
+          } > evidence/release-notes.md
+          cat evidence/release-notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          KIND: ${{ steps.version.outputs.kind }}
+          TAG: ${{ steps.version.outputs.tag }}
+          DRY_RUN: ${{ steps.version.outputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then echo "::notice::Dry run: no tag and no GitHub Release for $TAG."; exit 0; fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists (re-run); its assets are left unchanged."
+            exit 0
+          fi
+          args=("$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS --repo "$GITHUB_REPOSITORY"
+                --title "GPUI.NET $VERSION" --notes-file evidence/release-notes.md)
+          [ "$KIND" = prerelease ] && args+=(--prerelease)
+          if [ "$EVENT_NAME" = push ]; then
+            args+=(--verify-tag)
+          else
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::Tag $TAG already exists. Re-run that tag's workflow run instead of a manual release."
+              exit 1
+            fi
+            args+=(--target "$GITHUB_SHA")
+          fi
+          gh release create "${args[@]}"
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          DRY_RUN: ${{ steps.version.outputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then echo "::notice::Dry run: nothing pushed to nuget.org."; exit 0; fi
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::warning::NUGET_API_KEY is not configured: packages were not pushed to nuget.org. They are attached to the GitHub Release."
+            exit 0
+          fi
+          for p in artifacts/packages/*.nupkg; do
+            dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+      - name: Upload evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-evidence-${{ steps.version.outputs.version || 'unresolved' }}
+          path: |
+            evidence/
+            results/release/

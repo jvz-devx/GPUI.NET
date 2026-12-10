@@ -1,0 +1,191 @@
+name: CI
+
+# Release builds with -warnaserror and the portable suites on the three desktop hosts. headless.yml keeps running the Linux
+# pr-check (exact headless test ids, negative compile, examples) on pull requests; this workflow complements it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GPX_MAXCPU: '2'
+      GPX_MIN_FREE_GIB: '10'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        id: sdk
+        with:
+          global-json-file: global.json
+      - name: Install Linux contract dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-client0 libwayland-server0 libwayland-cursor0 libxkbcommon0 \
+            libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 librsvg2-2 libwebp7 libwebpdemux2 \
+            fonts-dejavu fonts-noto-cjk fonts-noto-color-emoji
+          mkdir -p test-evidence
+      - name: Build linux.slnf (Release, -warnaserror)
+        run: |
+          dotnet build scripts/gx/linux.slnf -c Release -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false \
+            2>&1 | tee test-evidence/linux-release-build.log
+      - name: Build managed.slnx (Release, -warnaserror) and check the public API
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
+      - name: Style generator tests
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          python3 tools/stylegen/test_generate.py 2>&1 | tee test-evidence/stylegen.log
+      - name: Portable test suites
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+      - name: Documentation links
+        if: ${{ !cancelled() }}
+        run: |
+          python3 scripts/qa/doc-links.py 2>&1 | tee test-evidence/doc-links.log
+      - name: Upload logs and test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-linux-x64
+          path: test-evidence/
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      GPX_MAXCPU: '3'
+      GPX_MIN_FREE_GIB: '10'
+      GPX_AGENT: ci
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        id: sdk
+        with:
+          global-json-file: global.json
+      - name: Use the pinned SDK from .tools (scripts/env.sh, pack.sh and ./gx expect it there)
+        run: |
+          pin="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+          sdk_root="${DOTNET_ROOT:-$(dirname "$(python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("dotnet")))')")}"
+          mkdir -p .tools
+          ln -sfn "$sdk_root" ".tools/dotnet-sdk-$pin"
+          got="$(".tools/dotnet-sdk-$pin/dotnet" --version)"
+          echo "SDK $got from $sdk_root (pin $pin)"
+          [ "$got" = "$pin" ]
+          mkdir -p test-evidence
+      - name: Toolchain and disk
+        run: |
+          sw_vers
+          xcode-select -p
+          xcrun clang --version | head -n1
+          xcrun -sdk macosx metal --version 2>&1 | head -n1
+          df -h "$GITHUB_WORKSPACE"
+      - name: Fetch wgpu-native (pinned, SHA-256 checked)
+        run: |
+          native/wgpu/fetch.sh osx-arm64 win-x64 linux-x64 2>&1 | tee test-evidence/wgpu-fetch.log
+      - name: Build Gpx.slnx (Release, -warnaserror)
+        run: |
+          dotnet build Gpx.slnx -c Release -warnaserror -m:3 -nodeReuse:false -p:UseSharedCompilation=false \
+            2>&1 | tee test-evidence/gpx-release-build.log
+      - name: Check the public API
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- api-check --report test-evidence/api-check 2>&1 | tee test-evidence/api-check.log
+      - name: Portable test suites
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+      - name: Gpx.Render.Tests
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- test --suite Gpx.Render.Tests --results test-evidence/render 2>&1 | tee test-evidence/render.log
+      - name: ./gx add check (project reference)
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          scripts/gx/kit-add-check.sh --work "$RUNNER_TEMP/kit-add-src" --out test-evidence/kit-add-check-src
+      - name: Pack (0.1.0-local)
+        id: pack
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          packaging/pack.sh --no-fetch --min-free-gib 10 2>&1 | tee test-evidence/pack.log
+      - name: Verify packages
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: |
+          packaging/verify-packages.sh "$GITHUB_WORKSPACE/artifacts/packages" --out test-evidence/verify-packages
+      - name: ./gx add check (packages)
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: |
+          scripts/gx/kit-add-check.sh --feed "$GITHUB_WORKSPACE/artifacts/packages" --work "$RUNNER_TEMP/kit-add-feed" --out test-evidence/kit-add-check-feed
+      - name: Upload logs, test results and packages
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-macos-arm64
+          path: |
+            test-evidence/
+            results/ci/
+            artifacts/packages/
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GPX_MAXCPU: '2'
+      GPX_MIN_FREE_GIB: '10'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        id: sdk
+        with:
+          global-json-file: global.json
+      - name: Build Windows and portable test projects (Release, -warnaserror)
+        run: |
+          mkdir -p test-evidence
+          for suite in Gpx.Windows.Tests Gpx.Core.Tests Gpx.Kit.Tests Gpx.Input.Tests; do
+            dotnet build "tests/$suite/$suite.csproj" -c Release -r win-x64 -warnaserror -m:2 -nodeReuse:false \
+              -p:UseSharedCompilation=false -p:GpxWgpu=false 2>&1 | tee "test-evidence/$suite.release-build.log"
+          done
+      - name: Portable test suites
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+      - name: Upload logs and test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-windows-x64
+          path: test-evidence/
