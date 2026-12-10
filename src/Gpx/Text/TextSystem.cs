@@ -13,11 +13,7 @@ public sealed class TextSystem
     readonly ThreadAffinity _affinity;
     readonly Dictionary<Font, FontId> _fonts = new();
     readonly Dictionary<FontId, FontMetrics> _metrics = new();
-    // Glyph raster recipes in a CLOCK cache (slot index per key). A hit stamps its slot with the current raster epoch. A miss in a
-    // full cache takes the first slot within RasterSweep steps of the hand that was not used in this epoch or the last one. When
-    // there is none, the working set is larger than the cache and the recipe is returned uncached: the cache keeps most of a
-    // working set that is too large instead of evicting each key just before it is used again. The epoch advances once per
-    // round of line frames (see FinishFrame), so windows age their glyphs together however often each one draws.
+    // Glyph raster recipes in a CLOCK cache (slot index per key); the contract is on Raster.
     const int RasterSweep = 8;
     readonly Dictionary<RenderGlyphParams, int> _rasters = new();
     RasterSlot[] _rasterSlots = [];
@@ -86,6 +82,22 @@ public sealed class TextSystem
         internal long Frame;
     }
 
+    /// <summary>The raster recipe of a glyph: its bounds (a platform call on a miss) and a pixel builder the sprite atlas runs
+    /// when it lacks the glyph. Recipes live in a cache of at most RasterCacheLimit slots, with this contract (pinned by
+    /// regress/text and regress/glyph rounds in Gpx.Core.Tests):
+    /// <list type="bullet">
+    /// <item>Retention: a hit stamps its slot with the current raster epoch, and only a slot unused in this epoch and the last
+    /// one is replaced. The epoch advances once per round of line frames (see FinishFrame), so a window that draws every round
+    /// finds every glyph its last draw cached, however often other windows draw in between. The exception is a round ended
+    /// early: a window that draws again while the round waits on others, and meets turned-away misses for an eighth of the
+    /// cache, ends the round so that the glyphs of windows that stopped drawing age out.</item>
+    /// <item>Admission: a miss in a full cache takes the first replaceable slot within RasterSweep steps of the hand. When all
+    /// of them were used in this epoch or the last, the recipe is returned uncached and misses again on its next use. That keeps
+    /// most of a working set larger than the cache instead of evicting each key just before it is used again, but it also
+    /// happens while the working set fits, with stale slots elsewhere: each turned-away miss passed RasterSweep recently used
+    /// slots in a row, so a draw turns away at most (recent slots the hand passes) / RasterSweep misses. A window that draws
+    /// next to another window's 46 glyphs can miss 5 of its own glyphs again in its second frame.</item>
+    /// </list></summary>
     internal GlyphRaster Raster(in RenderGlyphParams glyph)
     {
         if (_rasters.TryGetValue(glyph, out int index))

@@ -790,3 +790,4 @@ hazard/edge: wrapped flex lines honour align-content without overlap or leaving 
 differential/image cache: random preload, drop and budget sequences keep the images a scan of a recency list keeps
 differential/glyph raster cache: random glyph, frame-finish and line-frame sequences return what the platform rasterizes
 differential/hover index: random overlapping boxes, behaviors and mouse moves report and paint the hover a top-down walk gives
+regress/glyph rounds/short-lived windows beside a steady window miss again only glyphs their last draw turned away, at most Steady/8 per draw
