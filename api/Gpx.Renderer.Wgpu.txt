@@ -5,7 +5,7 @@ Gpx.Renderer.Wgpu.WgpuAtlas
   decl public sealed class : Gpx.IPlatformAtlas, System.IDisposable
   field public const int InitialSize = 512
   method public Gpx.AtlasTile Insert(Gpx.AtlasTextureKind kind, Gpx.IntSize size, byte[] pixels)
-  method public Gpx.AtlasTile? GetOrInsertWith(ref Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
+  method public Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
   method public Gpx.IntSize TextureSize(Gpx.AtlasTextureId id)
   method public int TextureCount(Gpx.AtlasTextureKind kind)
   method public void Dispose()

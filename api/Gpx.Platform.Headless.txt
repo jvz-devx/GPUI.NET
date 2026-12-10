@@ -4,7 +4,7 @@
 Gpx.Headless.HeadlessAtlas
   decl public sealed class : Gpx.IPlatformAtlas
   ctor public HeadlessAtlas()
-  method public Gpx.AtlasTile? GetOrInsertWith(ref Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
+  method public Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
   method public System.ValueTuple<Gpx.IntSize, byte[], Gpx.AtlasTextureKind>? TilePixels(uint tileId)
   property public int BuildCount { get; }
   property public int TileCount { get; }
@@ -130,10 +130,10 @@ Gpx.Headless.HeadlessTextSystem
   method public Gpx.FontId ResolveFont(Gpx.Font font)
   method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
   method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
-  method public Gpx.IntBounds GlyphRasterBounds(ref Gpx.RenderGlyphParams p)
+  method public Gpx.IntBounds GlyphRasterBounds(in Gpx.RenderGlyphParams p)
   method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
-  method public byte[] RasterizeGlyph(ref Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
+  method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
   method public static bool IsEmoji(int cp)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)

@@ -3008,7 +3008,7 @@ Gpx.PrimitiveList<T>
   decl public sealed class where T : struct
   ctor public PrimitiveList()
   method public System.Span<T> AsSpan()
-  method public void Add(ref T item)
+  method public void Add(in T item)
   method public void Clear()
   property public int Count { get; }
   property public ref T Item[int index] { get; }

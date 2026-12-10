@@ -7,3 +7,10 @@ out-*/
 .cache/
 *.dSYM/
 .DS_Store
+results/
+.reference/
+.locks/
+.dx-trial/
+milestones/
+TestResults/
+*.trx

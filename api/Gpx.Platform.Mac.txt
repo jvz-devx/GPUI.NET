@@ -152,11 +152,11 @@ Gpx.Platform.Mac.MacTextSystem
   method public Gpx.FontId ResolveFont(Gpx.Font font)
   method public Gpx.FontMetrics GetFontMetrics(Gpx.FontId font)
   method public Gpx.GlyphId? GlyphForChar(Gpx.FontId font, int codePoint)
-  method public Gpx.IntBounds GlyphRasterBounds(ref Gpx.RenderGlyphParams p)
+  method public Gpx.IntBounds GlyphRasterBounds(in Gpx.RenderGlyphParams p)
   method public Gpx.LineLayout LayoutLine(string text, float fontSize, System.ReadOnlySpan<Gpx.FontRun> runs)
   method public System.Collections.Generic.IReadOnlyList<string> AllFontNames()
   method public bool IsColorFont(Gpx.FontId font)
-  method public byte[] RasterizeGlyph(ref Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
+  method public byte[] RasterizeGlyph(in Gpx.RenderGlyphParams p, Gpx.IntBounds rasterBounds)
   method public float Advance(Gpx.FontId font, Gpx.GlyphId glyph, float fontSize)
   method public string FontName(Gpx.FontId font)
   method public void AddFonts(System.Collections.Generic.IEnumerable<byte[]> fonts)
@@ -259,7 +259,7 @@ Gpx.Platform.Mac.MetalAtlas
   decl public sealed class : Gpx.IPlatformAtlas
   field public const int TextureSize = 1024
   method public Gpx.AtlasTile Insert(Gpx.AtlasTextureKind kind, Gpx.IntSize size, byte[] pixels)
-  method public Gpx.AtlasTile? GetOrInsertWith(ref Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
+  method public Gpx.AtlasTile? GetOrInsertWith(in Gpx.AtlasKey key, System.Func<System.ValueTuple<Gpx.IntSize, byte[]>?> build)
   method public int TextureCount(Gpx.AtlasTextureKind kind)
   property public int Count { get; }
 Gpx.Platform.Mac.MetalContext

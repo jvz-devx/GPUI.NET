@@ -17,8 +17,6 @@ Gpx.Components.TextInput.set_OnChange`0(System.Action<string, Gpx.Window, Gpx.Ap
 Gpx.Components.TextInput.set_OnSubmit`0(System.Action<string, Gpx.Window, Gpx.App>)#1 | Delegate property cannot be overloaded; SetOnSubmit is the checked registration API.
 Gpx.HotReload.add_Updated`0(System.Action<System.Type[]>)#1 | CLR event exposes the runtime's metadata-update notification, not an app listener registration.
 Gpx.HotReload.remove_Updated`0(System.Action<System.Type[]>)#1 | CLR event removal does not invoke the delegate.
-Gpx.HotReloadHints.add_Hint`0(System.Action<string>)#1 | CLR event exposes debugging output (including non-UI threads), not an app listener registration.
-Gpx.HotReloadHints.remove_Hint`0(System.Action<string>)#1 | CLR event removal does not invoke the delegate.
 Gpx.IPlatform.set_OnMenuAction`0(System.Action<Gpx.IAction>)#1 | Backend callback slot; app code registers typed actions through guarded OnAction.
 Gpx.IPlatformAccessibility.add_TreeChanged`0(System.Action<Gpx.AccessibilityTree>)#1 | CLR event is part of the backend's accessibility bridge, not an app listener registration.
 Gpx.IPlatformAccessibility.remove_TreeChanged`0(System.Action<Gpx.AccessibilityTree>)#1 | CLR event removal does not invoke the delegate.

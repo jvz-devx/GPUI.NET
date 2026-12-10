@@ -477,6 +477,8 @@ sealed class ApiDump
                 {
                     if (t.EndsWith(TypeNameProvider.InMarker, StringComparison.Ordinal)) t = "in " + t[4..^TypeNameProvider.InMarker.Length];
                     else if (HasAttribute(pa, "System.Runtime.CompilerServices.RequiresLocationAttribute")) t = "ref readonly " + t[4..];
+                    // Non-virtual 'in' parameters carry [IsReadOnly] on the parameter instead of the modreq(InAttribute) marker.
+                    else if (HasAttribute(pa, "System.Runtime.CompilerServices.IsReadOnlyAttribute")) t = "in " + t[4..];
                     else if ((p.Attributes & ParameterAttributes.Out) != 0 && (p.Attributes & ParameterAttributes.In) == 0) t = "out " + t[4..];
                 }
                 sb.Append(t).Append(' ').Append(names[i] ?? "arg" + i);

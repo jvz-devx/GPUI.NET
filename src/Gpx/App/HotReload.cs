@@ -84,14 +84,14 @@ public static class HotReload
 /// <param name="InstanceFields">Declared instance field names, sorted (compiler-generated backing fields included).</param>
 /// <param name="ConstructorHash">SHA-256 of the instance constructors' IL, or "" when there is none.</param>
 /// <param name="SetupHash">SHA-256 of Main and of lambdas declared in Main (Application.Run setup), or null for other types.</param>
-public sealed record HotReloadShape(string TypeName, IReadOnlyList<string> InstanceFields, string ConstructorHash, string? SetupHash);
+internal sealed record HotReloadShape(string TypeName, IReadOnlyList<string> InstanceFields, string ConstructorHash, string? SetupHash);
 
 /// <summary>
 /// Dev-loop restart hints (Debug builds of Gpx only): after a metadata update, compares each updated type with what it looked like
 /// before and prints one <c>GPX_HOT_RELOAD_HINT</c> line when the edit was applied but the running app cannot show it. Uses reflection
 /// (fields, constructor IL); it exists only in Debug builds, which are never trimmed by ./gx, and is not part of Release / AOT output.
 /// </summary>
-public static class HotReloadHints
+internal static class HotReloadHints
 {
     const string Why = "Debug-only dev-loop check (compiled only into Debug builds of Gpx, which ./gx never trims or AOT-compiles); it inspects the app's own types after a hot-reload update.";
     static readonly Lock Gate = new();
