@@ -16,6 +16,8 @@ the analyzer DLLs ship.
 | ID | Severity | Title |
 | --- | --- | --- |
 | [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
+| [GPX2002](#gpx2002) | Warning | Render notifies the view it is rendering |
+| [GPX2003](#gpx2003) | Error | Observer re-triggers the source it observes |
 
 ## Suppressing a diagnostic
 
@@ -95,6 +97,94 @@ The rule follows an async function only to the argument it is passed as. It does
 - your own wrapper methods: `ClickTarget(async (e, w, app) => ...)`, where `ClickTarget` passes the delegate on to `OnClick`;
 - a delegate stored in a local, field or property first, then passed;
 - CLR events such as `window.AccessibilityTreeChanged += async (w, tree) => ...`.
+
+<a id="gpx2002"></a>
+## GPX2002: Render notifies the view it is rendering
+
+**Severity:** Warning. **Category:** `Gpx.Notify`. **Code fix:** yes, when Render's `Window` parameter has a name.
+
+A notification marks every window that rendered the entity dirty. When `Render` notifies its own view, the notification is
+delivered after the frame, the window schedules another frame, and that frame notifies again. The view renders on every vsync
+for as long as the window is open, and observers of the view run on every frame too. Nothing throws.
+
+The rule reports `cx.Notify()`, `cx.Entity.Notify(cx)` and `cx.Notify(cx.EntityId)` (or `cx.Notify(cx.Entity.Id)`) on Render's own
+`Context<T>` parameter, when the call is a statement that runs every time Render runs: not inside `if`, `switch`, `?:`, `??`, `?.`,
+`&&`/`||`, a loop or a `catch`, and not after an earlier `return` or `throw`.
+
+```csharp
+public IIntoElement Render(Window window, Context<Ticker> cx)
+{
+    Ticks++;
+    cx.Notify(); // GPX2002
+    return Ui.Div().Child(Ticks.ToString());
+}
+```
+
+Fix: notify from the event or update that changed the state. For an animation, request the next frame instead:
+
+```csharp
+public IIntoElement Render(Window window, Context<Ticker> cx)
+{
+    Ticks++;
+    window.RequestAnimationFrame();
+    return Ui.Div().Child(Ticks.ToString());
+}
+```
+
+The code fix makes that replacement. `RequestAnimationFrame` still renders the view on the next frame, without notifying its
+observers. If the view does not animate, delete the call instead.
+
+Not reported:
+
+- calls inside lambdas and local functions in Render, such as a `cx.Listener(...)` body. They run later, after an event;
+- conditional notifies, such as `if (changed) cx.Notify();`.
+
+Blind spots: a notify through a helper method that Render calls, through a local copy of the context (`var c = cx; c.Notify();`),
+or a conditional notify whose condition is true on every frame.
+
+<a id="gpx2003"></a>
+## GPX2003: observer re-triggers the source it observes
+
+**Severity:** Error. **Category:** `Gpx.Notify`. **Code fix:** no.
+
+Gpx delivers notifications, events and global changes from one loop that runs until nothing is queued. Delivery takes the
+entry off the queue before it calls the observers. An observer that notifies the entity it observes queues the same delivery
+again, so the loop never empties and the UI thread hangs inside it the first time the observer runs. Nothing throws. The
+analyzer test suite reproduces the loop headless with a callback that stops after 1000 runs (`GPX2003/evidence/...`): every
+run happens inside the one update that started it.
+
+The rule reports these calls when they run every time the callback runs (not inside `if`, `?:`, `??`, `&&`/`||`, a loop or a
+`catch`, and not after an earlier `return`):
+
+- In `cx.ObserveSelf`: `c.Notify()`, `cx.Notify()`, `c.Entity.Notify(c)` or `c.Notify(c.EntityId)`.
+- In `cx.Observe(e, ...)`, `cx.ObserveIn(e, ...)` and `app.Observe(e, ...)`: a notify of the observed entity, through the
+  callback's entity parameter or through `e` itself.
+- In `cx.SubscribeSelf<E>`, and `cx.Subscribe<T, E>(cx.Entity, ...)`: `c.Emit(...)` of an event that is always an `E`.
+- In `app.ObserveGlobal<G>`: `SetGlobal<G>` or `UpdateGlobal<G>` of the same `G`. Both notify `G`'s observers every time.
+- In `app.ObserveTheme` and `app.ObserveGlobal<ActiveTheme>`: `ToggleTheme()`.
+
+```csharp
+cx.ObserveSelf((self, c) => c.Notify());                                       // GPX2003
+cx.Observe(store, (self, s, c) => s.Notify(c));                                // GPX2003
+cx.SubscribeSelf<Ping>((self, e, c) => c.Emit(e));                             // GPX2003
+app.ObserveGlobal<Settings>(a => a.UpdateGlobal<Settings>((g, _) => g.Seen++)); // GPX2003
+```
+
+Fix: re-trigger only when something changed, or notify something other than the source. Notifying the observer itself is the
+normal pattern and is not reported:
+
+```csharp
+cx.Observe(store, (self, s, c) => c.Notify());           // re-render this view when the store changes
+cx.ObserveSelf((self, c) => { if (self.Dirty) { self.Dirty = false; c.Notify(); } });
+```
+
+There is no code fix, because the right condition depends on the code.
+
+Not reported, because they stop on their own: `SetTheme(theme)` in a theme observer (setting the active theme again does
+nothing) and `RemoveGlobal<G>()` in an observer of `G` (it notifies only when it removed something).
+
+Blind spots: two observers that notify each other (A notifies B, B notifies A); a re-trigger through a helper method, a local
+copy of the context or entity, or a nested callback; a condition that is always true.
 
 ## Writing a rule
 

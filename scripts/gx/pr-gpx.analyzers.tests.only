@@ -99,3 +99,18 @@ corpus/src/Gpx.Testing/Gpx.Testing.csproj has no error and no GPX diagnostic
 corpus/src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj has no error and no GPX diagnostic
 corpus/src/Gpx/Gpx.csproj has no error and no GPX diagnostic
 corpus/tests/Gpx.TestKit/Gpx.TestKit.csproj has no error and no GPX diagnostic
+GPX2002/cx.Notify(), cx.Entity.Notify(cx) and cx.Notify(cx.EntityId) in Render are reported
+GPX2002/explicit interface implementations, generic views, nested blocks, try bodies and partial classes are reported
+GPX2002/listeners, local functions, conditional notifies, other entities and RequestAnimationFrame are not reported
+GPX2002/a method named Render that does not implement IRender<T>.Render is not reported
+GPX2002/adversarial renames: the report survives renamed parameters, types and locals
+GPX2002/the fix replaces the notify with window.RequestAnimationFrame()
+GPX2002/no fix when the Window parameter is a discard
+GPX2003/evidence/an ObserveSelf callback that notifies runs again in the same flush for as long as it notifies
+GPX2003/evidence/a SubscribeSelf handler that emits the event it handles runs again in the same flush for as long as it emits
+GPX2003/evidence/an ObserveGlobal callback that updates its global runs again in the same flush for as long as it updates
+GPX2003/evidence/a theme observer that toggles the theme runs again for as long as it toggles; SetTheme of the active theme stops
+GPX2003/notify of the observed entity, emit to itself and set or update of the observed global are reported
+GPX2003/notifying the observer, conditional re-triggers, other entities, other events and terminating global calls are not reported
+GPX2003/adversarial renames: the report survives renamed parameters, entities and globals
+GPX2003/no fix is offered

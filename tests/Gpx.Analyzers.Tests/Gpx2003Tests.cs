@@ -1,0 +1,177 @@
+using Gpx.Headless;
+using Gpx.Styling;
+using Gpx.Testing;
+
+namespace Gpx.Analyzers.Tests;
+
+/// <summary>GPX2003: an observer or subscriber that unconditionally re-triggers its own source. The evidence tests run the real effect
+/// loop headless with a bounded callback (it stops re-triggering after <see cref="Limit"/> runs): the loop keeps delivering inside one
+/// update for as long as the callback re-triggers, so an unconditional one never returns. A real hang is not run.</summary>
+public static class Gpx2003Tests
+{
+    const int Limit = 1000;
+
+    sealed record Ping(int N);
+    sealed class Box : IEventEmitter<Ping> { public int Runs; }
+    sealed class Setting { public int Runs; }
+
+    public static void Register(TestRegistry t) => t.Group("GPX2003", t =>
+    {
+        t.Group("evidence", t =>
+        {
+            t.Test("an ObserveSelf callback that notifies runs again in the same flush for as long as it notifies", () =>
+            {
+                using var test = TestAppContext.New();
+                var box = test.New<Box>(_ => new Box());
+                test.Update(app => box.Update(app, (_, cx) => cx.ObserveSelf((self, c) => { if (++self.Runs < Limit) c.Notify(); })));
+                test.Update(app => box.Notify(app));
+                Assert.Equal(Limit, test.Read(box).Runs, "observer runs inside one Update");
+            });
+
+            t.Test("a SubscribeSelf handler that emits the event it handles runs again in the same flush for as long as it emits", () =>
+            {
+                using var test = TestAppContext.New();
+                var box = test.New<Box>(_ => new Box());
+                test.Update(app => box.Update(app, (_, cx) => cx.SubscribeSelf<Ping>((self, e, c) => { if (++self.Runs < Limit) c.Emit(e); })));
+                test.Update(app => box.Update(app, (_, cx) => cx.Emit(new Ping(0))));
+                Assert.Equal(Limit, test.Read(box).Runs, "handler runs inside one Update");
+            });
+
+            t.Test("an ObserveGlobal callback that updates its global runs again in the same flush for as long as it updates", () =>
+            {
+                using var test = TestAppContext.New();
+                var setting = new Setting();
+                test.Update(app =>
+                {
+                    app.SetGlobal(setting);
+                    app.ObserveGlobal<Setting>(a => { if (++setting.Runs < Limit) a.UpdateGlobal<Setting>((_, _) => { }); });
+                });
+                test.Update(app => app.UpdateGlobal<Setting>((_, _) => { }));
+                Assert.Equal(Limit, setting.Runs, "observer runs inside one Update");
+            });
+
+            t.Test("a theme observer that toggles the theme runs again for as long as it toggles; SetTheme of the active theme stops", () =>
+            {
+                using var test = TestAppContext.New();
+                int toggles = 0, sets = 0;
+                Subscription? toggle = null;
+                test.Update(app =>
+                {
+                    app.SetTheme(Theme.Light);
+                    toggle = app.ObserveTheme((_, a) => { if (++toggles < Limit) a.ToggleTheme(); });
+                });
+                test.Update(app => app.SetTheme(Theme.Dark));
+                test.Update(app => { toggle!.Dispose(); app.SetTheme(Theme.Light); });
+                test.Update(app => app.ObserveTheme((_, a) => { sets++; a.SetTheme(Theme.Light); }));
+                test.Update(app => app.SetTheme(Theme.Dark));
+                Assert.Equal(Limit, toggles, "toggling observer runs");
+                Assert.Equal(2, sets, "SetTheme(active theme) does not notify again");
+            });
+        });
+
+        t.Test("notify of the observed entity, emit to itself and set or update of the observed global are reported", () => Verify.Diagnostics("""
+            using Gpx;
+            using Gpx.Styling;
+
+            sealed class Ping { }
+            sealed class Store : IEventEmitter<Ping> { public int Value; }
+            sealed class Settings { public int Seen; }
+            sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { }
+
+            static class Probe
+            {
+                public static void Check(Entity<Me> me, Entity<Store> store, App app)
+                {
+                    me.Update(app, (s, cx) =>
+                    {
+                        cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|});
+                        cx.ObserveSelf((self, c) => { {|GPX2003:cx.Notify()|}; });
+                        cx.ObserveSelf((self, c) => {|GPX2003:c.Entity.Notify(c)|});
+                        cx.ObserveSelf((self, c) => {|GPX2003:c.Notify(c.EntityId)|});
+                        cx.Observe(store, (self, st, c) => {|GPX2003:st.Notify(c)|});
+                        cx.Observe(store, (self, st, c) => {|GPX2003:store.Notify(c)|});
+                        cx.Observe(store, (self, st, c) => {|GPX2003:c.Notify(st.Id)|});
+                        cx.Observe(cx.Entity, (self, e, c) => {|GPX2003:c.Notify()|});
+                        cx.SubscribeSelf<Ping>((self, e, c) => {|GPX2003:c.Emit(e)|});
+                        cx.SubscribeSelf<Ping>((self, e, c) => { s.ToString(); {|GPX2003:c.Emit(new Ping())|}; });
+                        cx.Subscribe<Me, Ping>(cx.Entity, (self, em, e, c) => {|GPX2003:c.Emit(e)|});
+                    });
+                    app.Observe(store, (st, a) => {|GPX2003:st.Notify(a)|});
+                    app.ObserveGlobal<Settings>(a => {|GPX2003:a.UpdateGlobal<Settings>((g, _) => g.Seen++)|});
+                    app.ObserveGlobal<Settings>(a => { try { {|GPX2003:a.SetGlobal(new Settings())|}; } finally { } });
+                    app.ObserveGlobal<ActiveTheme>(a => {|GPX2003:a.ToggleTheme()|});
+                    app.ObserveTheme((theme, a) => {|GPX2003:a.ToggleTheme()|});
+                }
+            }
+            """));
+
+        t.Test("notifying the observer, conditional re-triggers, other entities, other events and terminating global calls are not reported", () => Verify.Diagnostics("""
+            using Gpx;
+            using Gpx.Styling;
+
+            sealed class Ping { }
+            sealed class Store : IEventEmitter<Ping> { public int Value; }
+            sealed class Settings { public int Seen; }
+            sealed class Other { }
+            sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { public bool Dirty; }
+
+            static class Probe
+            {
+                public static void Check(Entity<Me> me, Entity<Store> store, Entity<Store> other, App app)
+                {
+                    me.Update(app, (s, cx) =>
+                    {
+                        cx.Observe(store, (self, st, c) => c.Notify());
+                        cx.Observe(store, (self, _, cx) => cx.Notify());
+                        cx.Observe(store, (self, st, c) => other.Notify(c));
+                        cx.ObserveSelf((self, c) => { if (self.Dirty) c.Notify(); });
+                        cx.ObserveSelf((self, c) => { if (!self.Dirty) return; c.Notify(); });
+                        cx.ObserveSelf((self, c) => { self.Dirty = false; other.Notify(c); });
+                        cx.ObserveSelf((self, c) => { void Later() => c.Notify(); });
+                        cx.ObserveSelf((self, c) => c.Spawn(async (weak, a) => { await Task.Yield(); weak.Update(a, (_, c2) => c2.Notify()); }));
+                        cx.SubscribeSelf<Ping>((self, e, c) => c.Emit("text"));
+                        cx.Subscribe<Store, Ping>(store, (self, em, e, c) => c.Emit(e));
+                        cx.SubscribeSelf<Ping>((self, e, c) => _ = self.Dirty && Emit(c, e));
+                    });
+                    app.Observe(store, (st, a) => other.Notify(a));
+                    app.ObserveGlobal<Settings>(a => a.SetTheme(Theme.Dark));
+                    app.ObserveTheme((t, a) => a.SetTheme(Theme.Dark));
+                    app.ObserveGlobal<Settings>(a => a.RemoveGlobal<Settings>());
+                    app.ObserveGlobal<Settings>(a => a.SetGlobal(new Other()));
+                    app.ObserveGlobal<Settings>(a => { if (a.Global<Settings>().Seen < 3) a.UpdateGlobal<Settings>((g, _) => g.Seen++); });
+                    app.ObserveGlobal<Settings>(a => a.ToggleTheme());
+                }
+
+                static bool Emit(Context<Me> c, Ping e) { c.Emit(e); return true; }
+            }
+            """));
+
+        t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll("""
+            using Gpx;
+
+            sealed class $G$ { public int Seen; }
+            sealed class $V$ { }
+
+            static class Probe
+            {
+                public static void Check(Entity<$V$> $entity$, App $app$)
+                {
+                    $entity$.Update($app$, ($s$, $cx$) => $cx$.ObserveSelf(($self$, $c$) => {|GPX2003:$c$.Notify()|}));
+                    $app$.Observe($entity$, ($e$, $a$) => { {|GPX2003:$entity$.Notify($a$)|}; });
+                    $app$.ObserveGlobal<$G$>($a$ => {|GPX2003:$a$.UpdateGlobal<$G$>(($g$, _) => $g$.Seen++)|});
+                }
+            }
+            """));
+
+        t.Test("no fix is offered", () => Verify.NoCodeFix("""
+            using Gpx;
+
+            sealed class Me { }
+
+            static class Probe
+            {
+                public static void Check(Entity<Me> me, App app) => me.Update(app, (s, cx) => cx.ObserveSelf((self, c) => {|GPX2003:c.Notify()|}));
+            }
+            """));
+    });
+}

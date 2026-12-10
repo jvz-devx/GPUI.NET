@@ -16,6 +16,16 @@ internal static class GpxRules
         "Async {0} passed to synchronous callback '{1}' of '{2}'. Gpx does not await it, so everything after the first await runs after the callback returned, outside its update or lease. Fix: keep the callback synchronous and start the async work inside it with cx.Spawn(async ...).",
         "Gpx calls this callback synchronously and ignores the task an async lambda would produce. Start async work with cx.Spawn inside a synchronous callback, then apply its result in a separate synchronous update.");
 
+    public static readonly DiagnosticDescriptor NotifyInRender = Rule("GPX2002", "Gpx.Notify", DiagnosticSeverity.Warning,
+        "Render notifies the view it is rendering",
+        "Render of '{0}' notifies its own view. The notification marks the window dirty after this frame, so the window renders again on every frame and the view never goes idle. Fix: notify from the event or update that changed the state, or call window.RequestAnimationFrame() for an animation.",
+        "Notifying the rendering view from its own Render schedules another frame after every frame. Notify where the state changes, or request an animation frame when the view animates.");
+
+    public static readonly DiagnosticDescriptor SelfTriggeringObserver = Rule("GPX2003", "Gpx.Notify", DiagnosticSeverity.Error,
+        "Observer re-triggers the source it observes",
+        "This {1} callback {0} on every run, so each delivery queues the next one and the effect loop never empties: the UI thread hangs the first time the callback runs. Fix: re-trigger only when something changed (if (changed) ...), or notify, emit or update something other than the source.",
+        "Gpx delivers notifications, events and global changes in a loop that runs until no effect is queued. A callback that unconditionally re-triggers its own source keeps that loop running forever.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }
