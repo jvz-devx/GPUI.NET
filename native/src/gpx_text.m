@@ -1,6 +1,5 @@
-// CoreText text system: font resolution, metrics, shaping with fallback, glyph rasterization.
-// Behavior modeled on gpui_macos's text system (font ids per actual post-fallback font, UTF-16 indices,
-// color-glyph fonts reported as emoji); implementation is original.
+// CoreText text system: font resolution, metrics, shaping with fallback, glyph rasterization. As gpui_macos: font ids per actual
+// post-fallback font, UTF-16 indices, color-glyph fonts reported as emoji.
 #import "gpx_internal.h"
 #import <CoreText/CoreText.h>
 #import <AppKit/AppKit.h>
@@ -184,9 +183,8 @@ static int32_t gpx_text_resolve(void* p, const uint16_t* family, int32_t len, fl
     }
 }}
 
-// Style #12: a resolved font plus OpenType feature settings and a fallback cascade (upstream gpui_macos text_system.rs applies
-// features through kCTFontFeatureSettingsAttribute). Each distinct (font, features, fallbacks) gets its own FontId; the
-// features and the cascade list live on the CTFont's descriptor, so shaping and glyph lookup pick them up.
+// A resolved font plus OpenType features and a fallback cascade; each distinct (font, features, fallbacks) gets its own FontId.
+// Features and cascade live on the CTFont's descriptor (kCTFontFeatureSettingsAttribute), so shaping and glyph lookup pick them up.
 // features: "tag=value;tag=value" (4-char OpenType tags), fallbacks: family names separated by '\n'.
 int32_t gpx_text_resolve_ex(void* p, const uint16_t* family, int32_t len, float weight, int32_t italic,
                             const uint16_t* features, int32_t flen, const uint16_t* fallbacks, int32_t fblen) { @autoreleasepool {

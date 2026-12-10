@@ -1,6 +1,5 @@
-// CoreGraphics CPU fallback renderer. Replays the same GpxFrame as the Metal renderer for bring-up and
-// as a reference in tests. CPU rasterization only; NOT the GPU path. Known differences vs Metal: dashed borders are
-// drawn solid, shadows use CG's own blur kernel, gradients interpolate in CG's (unpremultiplied) space.
+// CoreGraphics CPU fallback: replays the same GpxFrame as the Metal renderer, as a reference in tests. Known differences vs Metal:
+// dashed borders are drawn solid, shadows use CG's own blur kernel, gradients interpolate in CG's (unpremultiplied) space.
 #import "gpx_internal.h"
 #import <CoreGraphics/CoreGraphics.h>
 #include <math.h>

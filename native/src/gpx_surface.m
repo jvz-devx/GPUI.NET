@@ -1,9 +1,8 @@
-// App surfaces and GPU producers: the latest content per SurfaceId, as an MTLTexture (sampled by surface_fragment)
-// and, for CPU uploads, a CPU copy (drawn by the CoreGraphics lane). Uploads always go into a fresh texture: frames still in flight keep
-// the previous one alive (Metal retains resources referenced by a command buffer), so a producer never tears a frame being displayed.
-// Phase 2: a native target is one renderer-owned texture that a GPU producer renders into on the renderer's MTLCommandQueue; Present
-// (any thread) makes it the entry's content. Ordering comes from the single queue (work committed before Present runs before any
-// frame committed after it); no MTLSharedEvent is used. Content of native targets is premultiplied.
+// App surfaces and GPU producers: the latest content per SurfaceId, as an MTLTexture (sampled by surface_fragment) and, for CPU
+// uploads, a CPU copy (drawn by the CoreGraphics lane). Uploads go into a fresh texture: frames in flight keep the previous one alive
+// (Metal retains resources a command buffer references), so a producer never tears a displayed frame. A native target is one
+// renderer-owned texture a GPU producer renders into on the renderer's MTLCommandQueue; Present (any thread) makes it the entry's
+// (premultiplied) content. Ordering comes from the single queue (work committed before Present runs before any later frame).
 #import "gpx_internal.h"
 
 @implementation GpxNativeTarget

@@ -1,6 +1,4 @@
-// System services: appearance + change notification, keyboard layout, scrollbar style, open_url,
-// reveal_path, open/save panels. Behaviour mirrors gpui_macos/src/platform.rs (appearance, open_url, reveal_path, prompt_for_paths,
-// prompt_for_new_path, keyboard_layout, should_auto_hide_scrollbars); the implementation is original.
+// System services: appearance + change notification, keyboard layout, scrollbar style, open_url, reveal_path, open/save panels.
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
@@ -22,9 +20,8 @@ static void appearance_maybe_changed(void) {
 - (void)observeValueForKeyPath:(NSString*)k ofObject:(id)o change:(NSDictionary*)c context:(void*)ctx { appearance_maybe_changed(); }
 - (void)themeChanged:(NSNotification*)n { appearance_maybe_changed(); }
 - (void)keyboardChanged:(NSNotification*)n { if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_KEYBOARD); }
-// NSApplicationDidChangeScreenParametersNotification arrives for any change to the screen setup: plugging or unplugging a
-// monitor, moving it in the arrangement, or a new resolution or refresh rate. AppKit posts it synchronously and the app may be in
-// the middle of its own update at that moment, so the managed callback is queued with dispatch_async and runs on a later main-queue turn.
+// NSApplicationDidChangeScreenParametersNotification arrives for any screen setup change (monitor plugged, moved, new resolution or
+// refresh rate). AppKit posts it synchronously, maybe mid-update, so the managed callback is queued with dispatch_async for a later turn.
 - (void)screensChanged:(NSNotification*)n {
     dispatch_async(dispatch_get_main_queue(), ^{ if (g_gpx_cb.app_event) g_gpx_cb.app_event(GPX_APP_EVENT_DISPLAYS); });
 }

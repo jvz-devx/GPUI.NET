@@ -3,7 +3,6 @@
 #import <AppKit/AppKit.h>
 #import "gpx_internal.h"
 
-// ---------------------------------------------------------------- accessibility (gpx_ax.m)
 @interface GpxAxElement : NSAccessibilityElement
 @property(nonatomic, copy) NSString* nodeId;
 @property(nonatomic, assign) NSRect local;          // view coordinates (flipped, logical px)

@@ -1,7 +1,5 @@
-// NSAccessibility export of the core accessibility tree. Behaviour follows upstream GPUI's role:
-// gpui_macos exposes the window's accessibility tree to VoiceOver (upstream does it through AccessKit, crates/gpui/src/platform/mac).
-// Here the C# side sends the core's AccessibilityTree as flat GpxAxNode records; each node becomes an NSAccessibilityElement
-// whose identity is kept across updates by the stable node id. Implementation is original.
+// NSAccessibility export of the core accessibility tree (upstream gpui_macos uses AccessKit). The C# side sends it as flat GpxAxNode
+// records; each node becomes an NSAccessibilityElement whose identity is kept across updates by the stable node id.
 #import "gpx_ax.h"
 
 // The AXValue of a secure field: one U+2022 per hidden character, as NSSecureTextField reports it. The text never reaches this file.
@@ -52,8 +50,7 @@ static NSString* ax_bullets(NSInteger n) {
 - (void)gpxSetExpanded:(BOOL)e { self.mirroring = YES; [super setAccessibilityExpanded:e]; self.mirroring = NO; }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-// NSAccessibilityElement implements only part of the attribute-based API (accessibilityActionNames is missing): call super only
-// where it exists.
+// NSAccessibilityElement implements only part of the attribute-based API (no accessibilityActionNames): call super only where it exists.
 static BOOL super_has(SEL s) { return [NSAccessibilityElement instancesRespondToSelector:s]; }
 // Extra attributes go through the attribute-based NSAccessibility entry points (what the accessibility server calls for a named
 // attribute); everything else falls through to the property-based implementation.

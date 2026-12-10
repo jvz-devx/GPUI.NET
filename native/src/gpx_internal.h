@@ -110,7 +110,6 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
                       const GpxBatch* batches, int32_t batch_count, int32_t width, int32_t height, GpxSurfaceHost* surfaces,
                       GpxPathPass* paths);
 
-// gpx_surface.m — latest upload per surface id.
 // GPU producers: a renderer-owned texture a GPU producer renders into; Present (any thread) makes it the entry's content.
 @class GpxSurfaceHost;
 @interface GpxNativeTarget : NSObject
@@ -141,7 +140,6 @@ void gpx_encode_frame(GpxGpu* gpu, id<MTLRenderCommandEncoder> enc, id<MTLBuffer
 MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]);
 void gpx_bgra_to_rgba_straight(const uint8_t* src, size_t src_stride, uint8_t* dst, int32_t w, int32_t h);
 int32_t gpx_cg_render_into(GpxGpu* gpu, const GpxFrame* frame, uint8_t* out_rgba_premul_or_straight, int32_t straight);
-int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind);   // live atlas textures of a kind (gpx_metal.m)
 NSString* gpx_str(const uint16_t* s, int32_t len);
 
 // gpx_services.m

@@ -1,6 +1,4 @@
 // NSApplication lifecycle, main-thread dispatch, menus, clipboard, cursors.
-// Behavior mirrors gpui_macos/src/platform.rs (run loop ownership, quit via applicationShouldTerminate,
-// reopen on Dock click, menu items dispatching actions); implementation is original.
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 #include <pthread.h>
@@ -10,11 +8,10 @@
 @end
 
 static GpxAppDelegate* g_delegate;
-// No-activation modes. A process the frontmost app launches is still "launching" for the window server until it first asks
-// AppKit for an event; a window ordered in before that makes the window server activate the process and make that window key, even
-// for orderBack: and the Accessory policy (observed with NSApplicationWillBecomeActive: a KitDefined subtype-1 "activated" event in
-// the first pump; results/M/probe6). In GPX_NO_ACTIVATE / Background mode Gpx therefore finishes launching and checks in with one
-// non-dequeuing event peek before it creates its first window. Activations are counted so tests can check the mode.
+// No-activation modes. A process the frontmost app launches is "launching" to the window server until it first asks AppKit for an
+// event; a window ordered in before that activates the process and makes the window key, even with orderBack: and the Accessory
+// policy (results/M/probe6). So in GPX_NO_ACTIVATE / Background mode Gpx finishes launching and checks in with one non-dequeuing
+// event peek before it creates its first window. Activations are counted so tests can check the mode.
 static BOOL g_launch_started, g_checked_in, g_explicit_activation;
 static int32_t g_no_activate;
 static _Atomic int32_t g_activations, g_activation_requests_dropped;
@@ -24,8 +21,7 @@ int32_t gpx_app_activation_requests_dropped(void) { return atomic_load(&g_activa
 // AppKit asks for activation on its own, e.g. -[NSAlert beginSheetModalForWindow:completionHandler:] calls
 // -[NSApplication activateIgnoringOtherApps:] for every sheet (results/M/prompt-swizzle), and the window server may honour such a
 // request later (seen when the sheet's window closed). In the no-activation modes those implicit requests are dropped and counted;
-// gpx_app_activate (an explicit app request) still goes through. Upstream registers its own NSApplication subclass too
-// (GPUIApplication); this one only adds the activation gate.
+// gpx_app_activate (an explicit app request) still goes through. This subclass only adds that gate.
 @interface GpxApplication : NSApplication
 @end
 @implementation GpxApplication
@@ -439,9 +435,8 @@ int32_t gpx_process_info_notifications(int32_t which) {
     return which == GPX_APP_EVENT_THERMAL ? atomic_load(&g_pi_thermal_seen) : which == GPX_APP_EVENT_POWER ? atomic_load(&g_pi_power_seen) : 0;
 }
 
-// CursorStyle (Gpx.Platform.Input.cs order) → NSCursor; upstream gpui_macos platform.rs set_cursor_style. Public API only: the
-// diagonal resize cursors and the column/row dividers use the macOS 15 frame/column/row resize cursors; before macOS 15 the
-// diagonals fall back to the arrow (upstream uses private selectors there; Gpx does not).
+// CursorStyle (Gpx.Platform.Input.cs order) → NSCursor, public API only: the diagonal resize cursors and column/row dividers use the
+// macOS 15 frame/column/row resize cursors; before macOS 15 the diagonals fall back to the arrow (upstream uses private selectors).
 static NSCursor* cursor_for(int32_t style, const char** name) {
     #define C(n, expr) do { *name = n; return (expr); } while (0)
     switch (style) {

@@ -1,6 +1,5 @@
-// Image decode (ImageIO), SVG rasterization (NSImage) and image encoding for tests.
-// Upstream decodes with the `image` crate and renders SVG with resvg (crates/gpui/src/svg_renderer.rs, elements/img.rs); here the
-// platform does both with system frameworks. Implementation is original. All pixels are straight-alpha RGBA8, rows top-down.
+// Image decode (ImageIO), SVG rasterization (NSImage) and image encoding for tests (upstream uses the image crate and resvg).
+// All pixels are straight-alpha RGBA8, rows top-down.
 #import "gpx_internal.h"
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
@@ -102,9 +101,8 @@ int32_t gpx_svg_rasterize(const uint8_t* data, int32_t len, int32_t w, int32_t h
 //   X = M11 u + M12 v + Dx,  Y = H - (M21 u + M22 v + Dy)
 // i.e. a = M11/sx, b = -M21/sx, c = -M12/sy, d = M22/sy, tx = M12 + Dx, ty = H - M22 - Dy. The rect is (0,0,sx,sy) with sx, sy the
 // lengths the unit axes map to, so the image is asked for its output-sized rendering (not a 1x1 one).
-// Drawn at ss x ss supersampling (4 when the buffer stays under 16 Mpx, else 2 or 1) and box-filtered down in premultiplied space:
-// coverage is then close to exact, and the seam CoreGraphics antialiasing leaves between abutting shapes (each edge antialiased on
-// its own) shrinks to a fraction of a pixel instead of a visible line in the alpha mask.
+// Drawn at ss x ss supersampling (4 while the buffer stays under 16 Mpx, else 2 or 1), box-filtered down in premultiplied space: coverage
+// is near exact, and the seam CG antialiasing leaves between abutting shapes (each edge antialiased alone) shrinks below a pixel.
 static void draw_svg_transformed(NSImage* img, uint8_t* rgba, int32_t w, int32_t h, const double m[6]) {
     double m11 = m[0], m12 = m[1], m21 = m[2], m22 = m[3], dx = m[4], dy = m[5];
     double sx = fmax(1.0, sqrt(m11 * m11 + m21 * m21)), sy = fmax(1.0, sqrt(m12 * m12 + m22 * m22));

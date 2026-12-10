@@ -1,7 +1,5 @@
-// Gpx Metal shaders. Original implementation; behavior modeled on the primitive set of
-// gpui/src/scene.rs (quads, shadows, underlines, monochrome/polychrome sprites) — no upstream shader code is used.
-// All positions are device pixels with a top-left origin. Colors arrive straight-alpha and are premultiplied here;
-// the pipelines blend with (ONE, ONE_MINUS_SRC_ALPHA).
+// Gpx Metal shaders for gpui's scene.rs primitive set; no upstream shader code is used. Positions are device pixels, top-left origin.
+// Colors arrive straight-alpha and are premultiplied here; the pipelines blend with (ONE, ONE_MINUS_SRC_ALPHA).
 #include <metal_stdlib>
 using namespace metal;
 

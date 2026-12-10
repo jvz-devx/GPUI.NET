@@ -24,8 +24,7 @@ typedef struct { float viewport[2]; float atlas_size[2]; } GpxUniforms;
 
 // Path pre-pass scratch kept across frames (gpx_paths_prepass): a frame's instance buffer and 4x MSAA coverage texture go back to a
 // free list when its command buffer completes, and later frames take the smallest free one that fits instead of allocating.
-// Bounded: per list at most kPathPoolKeep entries and kPathPoolBytes, entries unused for kPathPoolIdle pre-pass calls are released,
-// and gpx_gpu_destroy releases the rest.
+// Bounded: per list at most kPathPoolKeep entries and kPathPoolBytes; entries unused for kPathPoolIdle pre-pass calls are released.
 static const NSUInteger kPathPoolKeep = 2 * GPX_FRAMES_IN_FLIGHT;   // two windows drawing paths, each with every frame in flight
 static const NSUInteger kPathPoolBytes = 128u << 20;
 static const uint64_t kPathPoolIdle = 240;
@@ -44,7 +43,6 @@ static const NSUInteger kPathSamples = 4;                           // pathRaste
 - (GpxPathScratch*)takePathInstances:(NSUInteger)length;
 - (GpxPathScratch*)takePathCoverageWidth:(NSUInteger)width height:(NSUInteger)height;
 - (void)recyclePathInstances:(GpxPathScratch*)instances coverage:(GpxPathScratch*)coverage;
-- (void)closePathPool;
 @end
 
 @implementation GpxGpu {
@@ -52,7 +50,6 @@ static const NSUInteger kPathSamples = 4;                           // pathRaste
     NSMutableArray<GpxPathScratch*>* _freePathInstances;  // oldest-freed first; none is referenced by a pending command buffer
     NSMutableArray<GpxPathScratch*>* _freePathCoverage;
     uint64_t _pathPoolTick;                               // pre-pass calls so far (frames with and without paths)
-    BOOL _pathPoolClosed;                                 // gpx_gpu_destroy ran: scratch returned later is released
 }
 
 - (instancetype)init {
@@ -152,19 +149,8 @@ static void keep_scratch(NSMutableArray<GpxPathScratch*>* list, GpxPathScratch* 
 // Command buffer completion: the GPU no longer reads them.
 - (void)recyclePathInstances:(GpxPathScratch*)instances coverage:(GpxPathScratch*)coverage {
     os_unfair_lock_lock(&_pathPoolLock);
-    if (!_pathPoolClosed) {
-        keep_scratch(_freePathInstances, instances, _pathPoolTick);
-        keep_scratch(_freePathCoverage, coverage, _pathPoolTick);
-    }
-    os_unfair_lock_unlock(&_pathPoolLock);
-}
-
-// gpx_gpu_destroy: releases the free scratch now (a GpxSurfaceHost may keep this object alive) and every later return.
-- (void)closePathPool {
-    os_unfair_lock_lock(&_pathPoolLock);
-    _pathPoolClosed = YES;
-    [_freePathInstances removeAllObjects];
-    [_freePathCoverage removeAllObjects];
+    keep_scratch(_freePathInstances, instances, _pathPoolTick);
+    keep_scratch(_freePathCoverage, coverage, _pathPoolTick);
     os_unfair_lock_unlock(&_pathPoolLock);
 }
 @end
@@ -178,7 +164,6 @@ static id<MTLLibrary> load_library(id<MTLDevice> device, BOOL* fromSource) {
         if (lib) { *fromSource = NO; return lib; }
         NSLog(@"gpx: embedded metallib failed (%@); compiling shader source at runtime", err);
     }
-    // Fallback only: compile the embedded shader source.
     NSString* src = [NSString stringWithUTF8String:gpx_metal_source];
     id<MTLLibrary> lib = [device newLibraryWithSource:src options:nil error:&err];
     if (!lib) NSLog(@"gpx: runtime shader compile failed: %@", err);
@@ -245,15 +230,6 @@ void* gpx_gpu_create(void) {
     }
 }
 
-void gpx_gpu_destroy(void* gpu) { @autoreleasepool {
-    if (!gpu) return;
-    GpxGpu* g = (__bridge_transfer GpxGpu*)gpu;
-    void* handle = (__bridge void*)g;
-    [g closePathPool];   // path pre-pass scratch: released now, and by in-flight frames as they complete
-    GPX_COUNT(atlas_textures_live, -(int64_t)(gpx_gpu_atlas_texture_count(handle, 0) + gpx_gpu_atlas_texture_count(handle, 1)));
-    GPX_COUNT(gpu_contexts_live, -1);
-}}
-
 int32_t gpx_gpu_device_name(void* gpu, uint16_t* buf, int32_t cap) { @autoreleasepool {
     GpxGpu* g = (__bridge GpxGpu*)gpu;
     NSString* name = [NSString stringWithFormat:@"%@%@", g.device.name, g.libraryFromSource ? @" (runtime-compiled shaders)" : @""];
@@ -308,15 +284,6 @@ void gpx_gpu_atlas_upload(void* gpu, int32_t kind, int32_t index, int32_t x, int
            withBytes:pixels bytesPerRow:(NSUInteger)bytes_per_row];
 }}
 
-int32_t gpx_gpu_atlas_texture_count(void* gpu, int32_t kind) {
-    GpxGpu* g = (__bridge GpxGpu*)gpu;
-    @synchronized (g) {
-        int32_t count = 0;
-        for (id texture in (kind == 0 ? g.monoTextures : g.polyTextures)) if (texture != NSNull.null) count++;
-        return count;
-    }
-}
-
 GpxFrameLayout gpx_frame_layout(const GpxFrame* f) {
     GpxFrameLayout l = {0};
     int32_t counts[GPX_PRIM_KINDS] = {f->shadow_count, f->quad_count, f->underline_count, f->mono_count, f->poly_count, f->surface_count,
@@ -354,9 +321,8 @@ MTLRenderPassDescriptor* gpx_pass(id<MTLTexture> target, const float clear[4]) {
 }
 
 // ------------------------------------------------------------------------------------------------ paths
-// GPUI reference: crates/gpui/src/platform/mac/metal_renderer.rs (paths rasterized to an intermediate texture, then drawn
-// as sprites at their paint order). This is an independent design: winding numbers instead of colors, one shelf-packed
-// region per path so overlapping paths never mix, and the non-zero rule applied per sample in the composite shader.
+// As gpui's metal_renderer.rs, paths rasterize to an intermediate texture and draw as sprites at paint order; here as winding
+// numbers (non-zero rule per sample in the composite shader), one shelf-packed region per path so overlapping paths never mix.
 typedef struct { float dst[4]; float atlas[2]; float pad[2]; GBounds bounds, mask; GBackground bg; } GPathInst;
 _Static_assert(sizeof(GPathInst) == 112, "path instance size");
 typedef struct { float off[2]; float size[2]; uint32_t base, pad[3]; } GPathRasterUniforms;
@@ -393,8 +359,7 @@ GpxPathPass* gpx_paths_prepass(GpxGpu* gpu, id<MTLCommandBuffer> cb, id<MTLBuffe
     }
     int32_t atlasH = y + shelf;
     GpxPathScratch* coverage = atlasH > 0 ? [gpu takePathCoverageWidth:(NSUInteger)atlasW height:(NSUInteger)atlasH] : nil;
-    // Both go back to the pool when the GPU is done with this frame. Weak: a destroyed context does not wait for in-flight
-    // frames; their scratch is then released with this block.
+    // Both go back to the pool when the GPU is done with this frame. Weak: a released context does not wait for in-flight frames.
     __weak GpxGpu* owner = gpu;
     [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { [owner recyclePathInstances:instances coverage:coverage]; }];
     if (atlasH <= 0 || !coverage) return pass;   // no coverage: gpx_encode_frame skips the path batches
