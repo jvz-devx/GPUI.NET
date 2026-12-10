@@ -145,5 +145,37 @@ static class RegressKitTests
                     Assert.True(cx.Window!.FocusedHandle is not null && !Equals(gridFocus, cx.Window!.FocusedHandle), "the editor has focus, not the grid");
                 }, cases: 40));
         });
+
+        t.Group("regress/kit-state", t =>
+        {
+            // 2cb598f (KitState clears its pending create in a finally block)
+            t.Test("a create that throws leaves nothing it captured reachable once the call returns", () =>
+                Prop.ForAll(g => g.List(1, 5, g => g.Bool()), throws =>
+                {
+                    var payloads = new List<WeakReference>();
+                    var cx = H.Open((w, app) =>
+                    {
+                        for (int i = 0; i < throws.Count; i++) payloads.Add(GetWithPayload(w, "s" + i, throws[i]));
+                        return Div();
+                    });
+                    GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                    for (int i = 0; i < payloads.Count; i++)
+                        Assert.False(payloads[i].IsAlive, $"call {i} ({(throws[i] ? "throwing" : "returning")} create) left its captured payload reachable");
+                    GC.KeepAlive(cx);
+                }, cases: 40));
+        });
+    }
+
+    sealed class Payload { public readonly byte[] Bytes = new byte[256]; }
+    sealed class PayloadState;
+
+    // Not inlined, so no local of the test keeps the payload alive.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static WeakReference GetWithPayload(Window w, string id, bool throws)
+    {
+        var payload = new Payload();
+        try { KitState.Get(w, id, () => throws ? throw new InvalidOperationException(payload.Bytes.Length.ToString()) : new PayloadState()); }
+        catch (InvalidOperationException) { }
+        return new WeakReference(payload);
     }
 }
