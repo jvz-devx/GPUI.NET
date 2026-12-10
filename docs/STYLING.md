@@ -93,7 +93,7 @@ runs as a known gap; MISSING = not in Gpx yet. Test names are `group/name` from 
 
 `python3 tools/stylegen/generate.py` (from the repository root) regenerates `src/Gpx/Style/Styled.cs` (the fluent
 setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` auto-properties, the `StyleRefinement` and
-`TextStyleRefinement` properties with presence masks and per-field loops, and the provenance field table). It needs only
+`TextStyleRefinement` properties with presence masks and per-field bit tests, and the provenance field table). It needs only
 the Python standard library, no network or upstream checkout.
 
 Edit the inputs in `tools/stylegen/`, not the C#. `families.tsv` maps method prefixes to style fields;
