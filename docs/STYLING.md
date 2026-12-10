@@ -1,13 +1,14 @@
 # Styling in Gpx
 
-Gpx mirrors the observable behavior of GPUI's `Styled` / `StyleRefinement` API (zed @ 7c643f45: `crates/gpui/src/style.rs`,
-`styled.rs`, `gpui_macros/src/styles.rs`, `elements/div.rs`) with typed fluent C#. GPUI styling is Tailwind-flavored method
-chaining over a Taffy flexbox layout; it is **not CSS**, and neither is Gpx: no selectors, no cascade beyond the text-style
-inheritance GPUI has, no stylesheets. This page lists what matches upstream, what differs, and which parts are .NET conveniences
-that upstream does not have. It does not claim full GPUI parity; the gaps are listed below.
+Gpx mirrors the observable behavior of GPUI's `Styled` / `StyleRefinement` API (zed @ 7c643f45:
+`crates/gpui/src/style.rs`, `styled.rs`, `gpui_macros/src/styles.rs`, `elements/div.rs`) with typed fluent C#:
+Tailwind-flavored method chaining over a Taffy flexbox layout. It is **not CSS**: no selectors, stylesheets or cascade
+beyond GPUI's text-style inheritance. Below: what matches upstream, what differs, which parts are .NET additions, and the
+gaps (Gpx does not claim full parity).
 
-Code: the style model, layout, paint and invalidation are in `src/Gpx/Style/**`, state refinements in `src/Gpx/Interactivity/**`, and
-themes, presets and provenance in `src/Gpx/Styling/**`. Tests are in `tests/Gpx.Style.Tests`; the demo app is `examples/StyleGallery`.
+Code: style model, layout, paint and invalidation in `src/Gpx/Style/**`, state refinements in
+`src/Gpx/Interactivity/**`, themes, presets and provenance in `src/Gpx/Styling/**`. Tests: `tests/Gpx.Style.Tests`.
+Demo app: `examples/StyleGallery`.
 
 ## Using it
 
@@ -20,23 +21,21 @@ Ui.Div().Flex().FlexCol().Gap2().P4().RoundedMd().Bg(theme.Colors.Surface).Borde
     .Child("Save");
 ```
 
-Naming: upstream snake_case becomes PascalCase, and Tailwind suffixes keep their meaning: `p_4` → `P4()`, `rounded_md` →
-`RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `size_full` → `SizeFull()`.
-Spacing scale: one unit = 0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px1` = 1px. Fractions (`1_2`, `1_3`, `2_3`, `1_4`,
-`3_4`, `Full`) are relative to the parent and exist for width, height, size, min width, min height, max width and max height
-(`MinSize` and `MaxSize` take only a `Length`). `Auto` exists for margin, width,
-height and size.
+Naming: snake_case becomes PascalCase and Tailwind suffixes keep their meaning: `p_4` → `P4()`, `rounded_md` →
+`RoundedMd()`, `text_color(c)` → `TextColor(c)`, `w_1_2` → `W1_2()`, `size_full` → `SizeFull()`. One spacing unit is
+0.25rem (`P4()` = 1rem); suffix `0` = 0px, `Px1` = 1px. Fractions (`1_2`, `1_3`, `2_3`, `1_4`, `3_4`, `Full`) are
+relative to the parent and exist for width, height, size, min/max width and min/max height (`MinSize` and `MaxSize` take
+only a `Length`). `Auto` exists for margin, width, height and size.
 
-Gpx generates the base scale only. Upstream's negative helpers (`m_neg_4`), other fractions (`w_1_5`, `pl_1_4`), extra steps
-(`p_112`, `border_7`) and inset, min and max `auto` take a `Length` argument instead: `M(-Length.Rems(1))`,
-`W(Length.Fraction(0.2f))`, `P(Length.Rems(28))`, `Border(7)`, `Left(Length.Auto)`. Unary minus on `Length` flips the sign.
+Only the base scale is generated. Upstream's negative helpers (`m_neg_4`), other fractions (`w_1_5`, `pl_1_4`), extra
+steps (`p_112`, `border_7`) and inset, min and max `auto` take a `Length` instead: `M(-Length.Rems(1))`,
+`W(Length.Fraction(0.2f))`, `P(Length.Rems(28))`, `Border(7)`, `Left(Length.Auto)`. Unary minus flips a `Length`.
 
 ## Parity matrix
 
-Legend. **Kind**: *exact* = same API name (PascalCase) and values as upstream; *exact+* = same plus a typed .NET overload;
-*.NET* = convenience upstream does not have (labelled in XML docs). **Status**: PASS = covered by a passing test in
-`tests/Gpx.Style.Tests`; GAP = test exists and runs as a known gap; MISSING = upstream API not available in Gpx yet.
-Test names are `group/name` from `Gpx.Style.Tests --list`.
+**Kind**: *exact* = same name (PascalCase) and values as upstream; *exact+* = plus a typed .NET overload; *.NET* = not
+in upstream (labelled in XML docs). **Status**: PASS = covered by a passing test in `tests/Gpx.Style.Tests`; GAP = a test
+runs as a known gap; MISSING = not in Gpx yet. Test names are `group/name` from `Gpx.Style.Tests --list`.
 
 | Area | Upstream API | Gpx API | Kind | Test | Status |
 |---|---|---|---|---|---|
@@ -69,7 +68,7 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | Opacity | `opacity(f)` multiplies through descendants | `Opacity(f)` | exact | scene/opacity multiplies…; pixels/metal: opacity 0.5 blends… | PASS |
 | Paint order | drop shadows → background → children → border | — | exact | scene/shadow, background, children, border in paint order | PASS |
 | Cursor | `cursor_default/pointer/text/move/not_allowed/no_drop/grab/grabbing/ew_resize/ns_resize`, `cursor(style)` | same names | exact | surface/color/border/background/opacity/cursor helpers | PASS |
-| Cursor | `cursor_crosshair/context_menu/vertical_text/alias/copy/nesw/nwse/col/row/n/e/s/w_resize` | — | — | — | MISSING (S-lead-cursor-styles.md: 13 enum members) |
+| Cursor | `cursor_crosshair/context_menu/vertical_text/alias/copy/nesw/nwse/col/row/n/e/s/w_resize` | — | — | — | MISSING (13 enum members) |
 | Typography | `font_family`, `font(Font)`, `text_*` sizes (xs…3xl), `text_size`, `font_weight`, `italic`, `not_italic`, `line_height`, `text_color` | same names | exact | surface/text size scale…; surface/text helpers…; text/line height… | PASS (`font` sets family/weight/style/features/fallbacks) |
 | Typography | `font_features(FontFeatures)`, `font_fallbacks(FontFallbacks)`, `Font { features, fallbacks }` | `FontFeatures(..)`, `FontFallbacks(..)`, `Font.Features/Fallbacks` | model exact; rendering per platform | style-model-fonts/FontFeatures: canonical order…; …Font identity includes features and fallbacks…; …features and fallbacks inherit…; headless fallback simulation… | PARTIAL: modelled, inherited and part of the font identity on every platform. Applied by CoreText on macOS (Render text-features/liga=0 turns the ffi ligature off, text-features/fallbacks…). Windows uses IDWriteTypography and IDWriteFontFallback; the tests had not run on Windows. **Linux: features are modelled but not applied** (no HarfBuzz feature pass). Headless simulates fallbacks only. |
 | Typography | `underline`, `line_through`, `text_decoration_*` (color, solid, wavy, 0/1/2/4/8, none) | same names | exact | surface/text decoration helpers…; text/underline inherits…; text/decoration helpers…; text/line_through… | PASS |
@@ -91,77 +90,82 @@ Test names are `group/name` from `Gpx.Style.Tests --list`.
 | Dev tools | token provenance: which theme token / preset / state layer produced each resolved value | `StyleProvenance.Explain/Of/Named` (`Gpx.Styling`) | .NET (dev-only, off by default) | provenance/* (8, incl. end to end on `InspectorNode.Interactivity`) | PASS (used by the DevTools inspector) |
 
 ### Generated surface
-From the repository root, run `python3 tools/stylegen/generate.py` to regenerate both generated files:
-`src/Gpx/Style/Styled.cs` (the fluent setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` auto-properties, the `StyleRefinement`
-and `TextStyleRefinement` properties with their presence masks and per-field loops, and the provenance field table). It uses
-the Python standard library and needs no network or upstream checkout.
 
-Edit the inputs in `tools/stylegen/`, not the generated C#. `families.tsv` maps method prefixes to style fields.
-`base-values.tsv` lists each scale's method suffixes, C# values and descriptions in emission order. In `Styled.cs.tmpl`,
-`@expand` applies a scale to the named prefixes. Methods outside a scale are written directly in the template.
-`style-fields.tsv` and `text-fields.tsv` list each style and text field once, in order, with its type, flags (`layout`, `ref` for a
-reference type,
-`noprovenance`) and doc comment. `noprovenance` leaves a field out of the style provenance table (`Debug` and `DebugBelow` use it). Style rows also carry the field's default and an optional `refinement_doc` that replaces the refinement property's
-doc. Adding a row adds the `Style` auto-property, its refinement property and its presence bit. `Style` has no public fields, so
-code cannot take a `ref` to a style value.
+`python3 tools/stylegen/generate.py` (from the repository root) regenerates `src/Gpx/Style/Styled.cs` (the fluent
+setters) and `src/Gpx/Style/StyleFields.g.cs` (the `Style` auto-properties, the `StyleRefinement` and
+`TextStyleRefinement` properties with presence masks and per-field loops, and the provenance field table). It needs only
+the Python standard library, no network or upstream checkout.
 
-`python3 tools/stylegen/test_generate.py` regenerates twice in a temporary directory and compares both outputs against the
-checked-in bytes. The independent `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers
-field by field against upstream (`gpui_macros/src/styles.rs` at Zed commit `7c643f45`). The generator does not read or
-write those expectations.
+Edit the inputs in `tools/stylegen/`, not the C#. `families.tsv` maps method prefixes to style fields;
+`base-values.tsv` lists each scale's suffixes, C# values and descriptions in emission order; in `Styled.cs.tmpl`,
+`@expand` applies a scale to named prefixes and other methods are written directly. `style-fields.tsv` and
+`text-fields.tsv` list each field once with its type, flags (`layout`, `ref` for a reference type, `noprovenance` to
+skip the provenance table, as `Debug` and `DebugBelow` do) and doc; style rows add the default and an optional
+`refinement_doc`. A row adds the `Style` auto-property, its refinement property and presence bit. `Style` has no public
+fields, so code cannot take a `ref` to a style value.
+
+`python3 tools/stylegen/test_generate.py` regenerates twice in a temp directory and compares both outputs with the
+checked-in bytes. Separately, `tests/Gpx.Style.Tests/SurfaceTable.g.cs` checks 1009 box, border and corner helpers field
+by field against upstream (`gpui_macros/src/styles.rs` at `7c643f45`); the generator does not touch it.
 
 ## State precedence (mirrors div.rs compute_style)
 
-`base < in_focus < focus < focus_visible < group_hover < hover < group_drag_over < drag_over < group_active < active`, applied
-field by field. Observable rules verified by `state/*`:
-- Keyboard input makes nothing hovered until the next mouse move (upstream `HitboxId::is_hovered`), so hover and focus_visible
-  never apply at the same time.
-- `in_focus` means "inside the focused element (or focused itself)" and needs the element's own tracked focus handle. There is no
-  "focus-within" style for ancestors.
-- `active` and `group_active` need an element id. `.Disabled(true)` (.NET) removes hover/active refinements and applies its look
-  to the base; it does not remove listeners.
+`base < in_focus < focus < focus_visible < group_hover < hover < group_drag_over < drag_over < group_active < active`,
+applied field by field. Rules checked by `state/*`:
+- Keyboard input makes nothing hovered until the next mouse move (upstream `HitboxId::is_hovered`), so hover and
+  focus_visible never apply together.
+- `in_focus` means "inside the focused element, or focused itself" and needs the element's own tracked focus handle.
+  There is no "focus-within" style for ancestors.
+- `active` and `group_active` need an element id. `.Disabled(true)` (.NET) removes hover/active refinements and applies
+  its look to the base; it keeps listeners.
 
 ## Themes and refinements (.NET conveniences)
 
-GPUI has no built-in theme; Zed's app defines its own. Gpx ships a small typed one so apps and Gpx.Kit share tokens:
-`Theme(Name, Appearance, Colors, Spacing, Radii, Typography)` records with `Theme.Light` and `Theme.Dark`. It is an `App`
-global: `cx.Theme()` reads it, `cx.SetTheme(t)` stores it and refreshes every window (no-op if equal), `cx.ToggleTheme()`,
-`cx.ObserveTheme((theme, app) => …)`. Derive variants with `with`: `Theme.Light with { Colors = Theme.Light.Colors with { Accent = … } }`.
-A color-only switch keeps every bound identical (`theme/switching light → dark changes paint only`) and reuses the previous
-layout (layout reuse, a Gpx extension: `invalidation/theme switch with unchanged sizes reuses layout`).
-
-Presets are `Func<StyleRefinement, StyleRefinement>`: `el.Apply(theme.Card())`, compose with `Refinements.Compose(a, b)` or
-`a.Then(b)`, inspect with `.Build()`. They work in state refinements too: `.Hover(theme.CardHover())`.
+GPUI has no built-in theme (Zed defines its own). Gpx ships a small typed one shared by apps and Gpx.Kit:
+`Theme(Name, Appearance, Colors, Spacing, Radii, Typography)` records with `Theme.Light` and `Theme.Dark`. It is an
+`App` global: `cx.Theme()` reads it, `cx.SetTheme(t)` stores it and refreshes every window (no-op if equal), plus
+`cx.ToggleTheme()` and `cx.ObserveTheme((theme, app) => …)`. Derive variants with `with`:
+`Theme.Light with { Colors = Theme.Light.Colors with { Accent = … } }`. A color-only switch keeps every bound
+(`theme/switching light → dark changes paint only`) and reuses the previous layout, a Gpx extension
+(`invalidation/theme switch with unchanged sizes reuses layout`). Presets are `Func<StyleRefinement, StyleRefinement>`:
+`el.Apply(theme.Card())`, `Refinements.Compose(a, b)` or `a.Then(b)`, `.Build()` to inspect, and in state refinements
+`.Hover(theme.CardHover())`.
 
 ## Token provenance (dev-only .NET convenience)
 
-`StyleProvenance` answers "where did this value come from?" for an inspector. Off by default; enable with
-`StyleProvenance.Enabled = true` or `GPX_STYLE_PROVENANCE=1` before rendering. While off, presets are returned unwrapped (no
-per-frame cost); release builds can trim it with the `Gpx.Styling.StyleProvenance.IsSupported` feature switch.
+`StyleProvenance` tells an inspector where a value came from. Enable it with `StyleProvenance.Enabled = true` or
+`GPX_STYLE_PROVENANCE=1` before rendering; while off, presets are returned unwrapped (no per-frame cost). Release builds
+can trim it with the `Gpx.Styling.StyleProvenance.IsSupported` feature switch.
 
 ```csharp
 var rows = StyleProvenance.Explain(node.LayoutStyle!, node.Interactivity, cx.Theme()); // node: an InspectorNode
 // Background = #27272A  layer=Hover  source=ThemeStyles.CardHover  tokens=[Colors.SurfaceRaised]
 // PaddingLeft = 1rem    layer=Base   source=ThemeStyles.Card       tokens=[Spacing.Md]
 ```
-Name your own presets with `StyleProvenance.Named("MyApp.Toolbar", s => …, theme)`. Without a recorded preset, tokens are matched
-by value within the field's token group (colors for color fields, Spacing for box lengths, Radii for corners, Typography for text).
+
+Name your own presets with `StyleProvenance.Named("MyApp.Toolbar", s => …, theme)`. Without a recorded preset, tokens
+are matched by value within the field's group (colors for color fields, Spacing for box lengths, Radii for corners,
+Typography for text).
 
 ## StyleGallery (examples/StyleGallery)
-A real Mac app: layout playground (⌘D direction, ⌘J justify), typography, borders/radii/shadows/gradients, state styles (hover,
-press, disabled, focus-visible via Tab, group hover) and a light/dark switch on ⌘T. `GPX_SELFTEST=1` drives it through
-synthesized AppKit events and checks the presented frame's pixels (17 steps; evidence JSON + PNGs in artifacts/selftest/).
-Run: `scripts/locked.sh sh -c 'GPX_RENDERER=metal GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 artifacts/bin/StyleGallery/debug_osx-arm64/StyleGallery'`
-after building examples/StyleGallery (`GPX_RENDERER=wgpu` for the wgpu renderer).
+
+A Mac app: layout playground (⌘D direction, ⌘J justify), typography, borders/radii/shadows/gradients, state styles
+(hover, press, disabled, focus-visible via Tab, group hover) and a light/dark switch on ⌘T. `GPX_SELFTEST=1` drives it
+with synthesized AppKit events and checks the presented frame's pixels (17 steps; evidence JSON + PNGs in
+artifacts/selftest/). After building examples/StyleGallery, run
+`scripts/locked.sh sh -c 'GPX_RENDERER=metal GPX_SELFTEST=1 GPX_NO_ACTIVATE=1 artifacts/bin/StyleGallery/debug_osx-arm64/StyleGallery'`
+(`GPX_RENDERER=wgpu` for wgpu).
 
 ## Test formats
+
 - Geometry: hand-computed bounds (`layout/*`), never read back from the engine to build the expectation.
 - Scene snapshot (`Snapshot.Text`): one line per primitive in paint order, device px:
   `quad [x,y wxh] r=tl/tr/br/bl bg=#RRGGBBAA|grad(angle,#from@p,#to@p) b=t/r/b/l #color dashed clip=[x,y wxh]`,
   `shadow [..] blur=… r=… #color`, `underline [..] t=… wavy #color`, `glyph …`; `clip` is omitted when it covers the viewport.
-- Pixels: headless software raster (approximate), the Metal `OffscreenRenderer` (`pixels/metal: …`) and the wgpu offscreen
-  renderer (`pixels/wgpu: …`), both on the real GPU. examples/StyleGallery self-test checks the presented window frame on both.
-- Known gaps run on every invocation and print `SKIP KNOWN GAP (issue): <current failure>`; once the behavior is fixed
-  they pass without an edit. `GPX_STYLE_STRICT=1` reports them as failures.
+- Pixels: the headless software raster (approximate), and on the real GPU the Metal `OffscreenRenderer`
+  (`pixels/metal: …`) and the wgpu offscreen renderer (`pixels/wgpu: …`). The StyleGallery self-test checks the
+  presented window frame on both.
+- Known gaps run every time and print `SKIP KNOWN GAP (issue): <current failure>`; once fixed they pass without an edit.
+  `GPX_STYLE_STRICT=1` reports them as failures.
 
 Run: `scripts/locked.sh sh -c '.tools/dotnet-sdk-11.0.100/dotnet build tests/Gpx.Style.Tests -m:4 -nodeReuse:false -v:q; artifacts/bin/Gpx.Style.Tests/debug_osx-arm64/Gpx.Style.Tests [--filter text] [--list]'`

@@ -1,16 +1,16 @@
 # Native GPU UI for .NET
 
-GPUI.NET is an independent, unofficial reimplementation of the programming model of
-[GPUI](https://www.gpui.rs/), the UI framework of the [Zed](https://github.com/zed-industries/zed) editor, in C# for
-.NET 11 with [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/). The toolkit's working name is Gpx.
+GPUI.NET is an independent, unofficial reimplementation of the programming model of [GPUI](https://www.gpui.rs/), the UI
+framework of the [Zed](https://github.com/zed-industries/zed) editor, in C# for .NET 11 with
+[Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/). The toolkit's working name is Gpx.
 
 It is not affiliated with or endorsed by Zed Industries. GPUI's source (Apache-2.0) at commit 7c643f45 was read as a
-reference for API shape and behavior; the implementation is original code. Some comments name the upstream API or file
-they mirror. [Security and rights](docs/SECURITY-AND-RIGHTS.md) records the provenance scan and its limits.
+reference for API shape and behavior; the implementation is original code, and some comments name the upstream API or
+file they mirror. [Security and rights](docs/SECURITY-AND-RIGHTS.md) records the provenance scan and its limits.
 
 ## Platform status
 
-GPUI.NET is under development. The public source implements part of GPUI's API.
+GPUI.NET is under development and implements part of GPUI's API.
 
 | Platform | Desktop backend |
 |---|---|
@@ -18,21 +18,17 @@ GPUI.NET is under development. The public source implements part of GPUI's API.
 | macOS arm64 | AppKit, CoreText and Metal, with optional wgpu on Metal |
 | Windows x64 | Win32, DirectWrite and wgpu on Direct3D 12 |
 
-See [Platforms and support policy](docs/PLATFORMS.md) for what was tested on each desktop and the known limitations.
+[Platforms and support policy](docs/PLATFORMS.md) lists what was tested on each desktop and the known limitations.
 
 ## Documentation
 
-New to GPUI.NET? Read these in order:
+Read in this order: this README; [Getting started](docs/GETTING-STARTED.md) (write and test a counter, then run
+Workbench on Linux, Windows or macOS); the [API guide](docs/API-GUIDE.md) ("to do X, write Y"). Then, as needed:
+[input, focus and key bindings](docs/API-INPUT.md), [styling](docs/STYLING.md), [Kit components](docs/KIT.md),
+[testing your UI](docs/TESTING.md) with `Gpx.Testing`, [accessibility](docs/ACCESSIBILITY.md) and
+[platforms](docs/PLATFORMS.md).
 
-1. This README, for what the project is and how to run it.
-2. [Getting started](docs/GETTING-STARTED.md): write and test a counter app, then run Workbench on Linux, Windows or macOS.
-3. [API guide](docs/API-GUIDE.md): "to do X, write Y" for entities, views, elements, actions, focus and lists.
-4. As you need them: [input, focus and key bindings](docs/API-INPUT.md), [styling](docs/STYLING.md) and
-   [Kit components](docs/KIT.md).
-5. [Testing your UI](docs/TESTING.md) with `Gpx.Testing`, and [accessibility](docs/ACCESSIBILITY.md).
-6. [Platforms and support policy](docs/PLATFORMS.md): what runs where, and what does not work yet.
-
-Contributing, or want to know how it works inside:
+For contributors:
 
 | Topic | Read |
 |---|---|
@@ -60,16 +56,17 @@ Contributing, or want to know how it works inside:
 
 ## Run on Linux x64
 
-Start with [Your first counter](docs/GETTING-STARTED.md#your-first-counter) to create a Linux app in an empty directory and test mouse and keyboard input without opening a window or fetching a GPU library.
+[Your first counter](docs/GETTING-STARTED.md#your-first-counter) creates a Linux app in an empty directory and tests
+mouse and keyboard input without a window or GPU library. From this checkout, run [WorkbenchLinux](examples/WorkbenchLinux)
+and [KitGalleryLinux](examples/KitGalleryLinux) on a desktop, or [Gpx.Testing.Sample](examples/Gpx.Testing.Sample) and
+[CounterTests](examples/CounterTests) headless. `Counter`, `ActionsTodo`, `Canvas`, `StyleGallery`, `KitGallery` and
+`Workbench` target `osx-arm64` and run only on macOS.
 
-To run examples from this checkout, use [WorkbenchLinux](examples/WorkbenchLinux) and [KitGalleryLinux](examples/KitGalleryLinux) for desktop apps, or [Gpx.Testing.Sample](examples/Gpx.Testing.Sample) and [CounterTests](examples/CounterTests) for headless tests. The `Counter`, `ActionsTodo`, `Canvas`, `StyleGallery`, `KitGallery` and `Workbench` desktop projects target `osx-arm64` by default and only run on macOS.
-
-On Linux x64 with Nix flakes enabled, run `nix develop` at the checkout root.
-It supplies SDK 11.0.100, `clang`, `lld` and the native libraries listed below, without downloading a GPU renderer.
-
-From the checkout root, use the .NET SDK **11.0.100** pinned in `global.json`. Build Native AOT on Linux x64 with `clang` and `lld`.
-
-Build the Linux launchers, test projects and their libraries with `dotnet build scripts/gx/linux.slnf`. Run `dotnet run --file scripts/gx.cs -- test --group portable` for headless tests with no GPU, compositor or session bus. The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
+Use the .NET SDK **11.0.100** pinned in `global.json`; Native AOT on Linux x64 needs `clang` and `lld`. With Nix flakes,
+`nix develop` at the checkout root supplies the SDK, `clang`, `lld` and the native libraries below, without a GPU
+renderer. `dotnet build scripts/gx/linux.slnf` builds the Linux launchers, test projects and their libraries;
+`dotnet run --file scripts/gx.cs -- test --group portable` runs the headless tests (no GPU, compositor or session bus).
+The full `Gpx.slnx` also builds AppKit apps and needs a Mac.
 
 | For | Libraries and environment |
 |---|---|
@@ -80,7 +77,7 @@ Build the Linux launchers, test projects and their libraries with `dotnet build 
 
 ### CPU rendering without wgpu
 
-Publish these self-contained JIT examples without wgpu-native. The builds do not need a display. Run the last two commands from a Linux desktop session.
+These self-contained JIT builds need no display; run the last two commands in a Linux desktop session.
 
 ```sh
 dotnet publish examples/WorkbenchLinux/WorkbenchLinux.csproj -c Release -r linux-x64 --self-contained -p:PublishAot=false -p:GpxWgpu=false -o out/WorkbenchLinux-cpu
@@ -91,7 +88,9 @@ GPX_RENDERER=software ./out/KitGalleryLinux-cpu/KitGalleryLinux
 
 ### Optional Vulkan rendering with wgpu
 
-Fetch the SHA-256-checked wgpu-native v29.0.1.1 archive before publishing these variants. The script needs 30 GiB free by default; `GPX_MIN_FREE_GIB` lowers that to as little as 10. Run the last two commands from a Linux Wayland session with a Vulkan-capable GPU and driver.
+`native/wgpu/fetch.sh` fetches the SHA-256-checked wgpu-native v29.0.1.1 archive (30 GiB free by default;
+`GPX_MIN_FREE_GIB` lowers it to as little as 10). Run the last two commands in a Wayland session with a Vulkan-capable
+GPU and driver.
 
 ```sh
 native/wgpu/fetch.sh linux-x64
@@ -101,34 +100,34 @@ GPX_RENDERER=wgpu GPX_LINUX_BACKEND=wayland ./out/WorkbenchLinux/Workbench --evi
 GPX_RENDERER=wgpu ./out/KitGalleryLinux/KitGalleryLinux
 ```
 
-For Native AOT in either path, change `-p:PublishAot=false` to `-p:PublishAot=true` and use a separate output directory.
-
-Workbench's evidence command checks for a hardware Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The default `GPX_LINUX_BACKEND=auto` prefers Wayland with a display name or socket and a loadable client library. Set `GPX_LINUX_BACKEND=x11` to use X11.
+For Native AOT, use `-p:PublishAot=true` and a separate output directory. Workbench's `--evidence` checks for a hardware
+Vulkan adapter, records the backend, adapter and frame checks in `out/wb/workbench-evidence.json`, and exits. The
+default `GPX_LINUX_BACKEND=auto` prefers Wayland when there is a display name or socket and a loadable client library;
+`GPX_LINUX_BACKEND=x11` forces X11.
 
 ## Run on macOS or Windows
 
-On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64, start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. [Workbench on macOS](docs/GETTING-STARTED.md#workbench-on-macos), [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
+On Apple silicon, install Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64,
+start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. See [Workbench on macOS](docs/GETTING-STARTED.md#workbench-on-macos)
+and the [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
 
 ## Verification
 
-[Before a pull request](docs/DEV-LOOP.md#before-a-pull-request-linux-macos-windows) lists the headless checks every change must pass. [Platforms](docs/PLATFORMS.md) records what was tested on macOS, Windows and Linux desktops and the known limitations. GitHub Actions builds Release with `-warnaserror` and runs the portable suites on Linux x64, macOS arm64 and Windows x64; tags `v*` run the [release workflow](docs/PACKAGING.md#release-workflow).
+[Before a pull request](docs/DEV-LOOP.md#before-a-pull-request-linux-macos-windows) lists the headless checks every
+change must pass. GitHub Actions builds Release with `-warnaserror` and runs the portable suites on Linux x64, macOS
+arm64 and Windows x64; `v*` tags run the [release workflow](docs/PACKAGING.md#release-workflow).
 
 ## Packages and releases
 
-The `Gpx.*` NuGet packages are released together at one version. Public prereleases use versions such as
-`0.1.0-preview.1` and make no compatibility promise before 1.0. Builds ending in `-local` are local test builds that are never
-published. [Packaging](docs/PACKAGING.md) ·
-[Versioning](docs/VERSIONING.md) · [Support policy](docs/PLATFORMS.md#support-policy).
+The `Gpx.*` NuGet packages are released together at one version. Public prereleases such as `0.1.0-preview.1` make no
+compatibility promise before 1.0; `-local` builds are local test builds and never published.
+[Packaging](docs/PACKAGING.md) · [Versioning](docs/VERSIONING.md) · [Support policy](docs/PLATFORMS.md#support-policy).
 
 ## Security
 
-Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open public issues for them.
-
-## Third-party components
-
-[Third-party notices](THIRD_PARTY_NOTICES.md).
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 ## License
 
 GPUI.NET is licensed under the [MIT License](LICENSE), Copyright (c) 2026 jvz-devx. Third-party material keeps its own
-license; see the notices above.
+license; see the [third-party notices](THIRD_PARTY_NOTICES.md).

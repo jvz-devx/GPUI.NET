@@ -1,30 +1,29 @@
 # Testing Gpx UIs with Gpx.Testing
 
-Gpx.Testing is a dev-only library for UI tests of Gpx apps. It finds elements in the accessibility tree (role, name, label, test
-id), waits until they can take input, drives them through the app's real input path, and checks the result. It is a library,
-not a test runner: use it from xUnit, NUnit, MSTest or a plain console program.
+Gpx.Testing is a dev-only library for UI tests of Gpx apps. It finds elements in the accessibility tree (role, name,
+label, test id), waits until they can take input, drives them through the app's real input path and checks the result.
+It is not a test runner: use it from xUnit, NUnit, MSTest or a console program.
 
-Status: 0.x, local. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window). The
-Gpx.Testing package contains only the headless library. Gpx.Testing.Mac is not packed: reference it as a project from a repo checkout.
+Status: 0.x. Source: `src/Gpx.Testing` (headless, AOT/trim clean) and `src/Gpx.Testing/Mac` (opt-in real window). The
+Gpx.Testing package holds only the headless library; reference Gpx.Testing.Mac as a project from a checkout.
 
-`UiDriver` is not an extension point. Its public surface is `Mode`, `Window`, `App` and `Dispose`; the driver protocol (input, frames,
-clock, clipboard, capture) is internal, so only the headless driver and `MacRealWindowDriver` implement it. Start a session with
-`UiSession.Headless(...)` or `new UiSession(MacRealWindowDriver.Open(...))`.
+`UiDriver` is not an extension point. Its public members are `Mode`, `Window`, `App` and `Dispose`; the driver protocol
+(input, frames, clock, clipboard, capture) is internal, implemented only by the headless driver and
+`MacRealWindowDriver`. Start a session with `UiSession.Headless(...)` or `new UiSession(MacRealWindowDriver.Open(...))`.
 
 ## Keep it out of your app
 
-Reference Gpx.Testing only from a test project. Your app project never references it, so a Release or Native AOT build of the app
-contains none of it. The Workbench check in [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check) publishes Workbench with Native AOT and greps the
-binary for Gpx.Testing names: 0 hits.
+Reference Gpx.Testing only from a test project, so a Release or Native AOT build of the app contains none of it. The
+Workbench check in [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check) greps the AOT binary for Gpx.Testing names
+and expects 0 hits.
 
-Gpx.Testing needs nothing from your app's code. Elements are found through accessibility data you already ship
-(`.Role(...)`, `.AriaLabel(...)`, `.AccessibilityId(...)`). The test id is `.AccessibilityId("...")`, which is also the AXIdentifier, so it
-costs nothing extra.
+Your app needs no test code. Elements are found through accessibility data you already ship (`.Role(...)`,
+`.AriaLabel(...)`, `.AccessibilityId(...)`). The test id is `.AccessibilityId("...")`, which is also the AXIdentifier.
 
 ## Quick start (headless)
 
-Copy [SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) from the sample into a console project. Add project references to
-`src/Gpx.Components/Gpx.Components.csproj` and `src/Gpx.Testing/Gpx.Testing.csproj`, then use this as `Program.cs`:
+Copy [SignUp.cs](../examples/Gpx.Testing.Sample/SignUp.cs) into a console project, add project references to
+`src/Gpx.Components/Gpx.Components.csproj` and `src/Gpx.Testing/Gpx.Testing.csproj`, and use this `Program.cs`:
 
 ```csharp
 using Gpx;
@@ -45,22 +44,22 @@ const string welcome = "Welcome, ada@example.com";
 ui.Expect(ui.GetByRole(AccessibilityRole.StaticText, welcome)).ToHaveText(welcome);
 ```
 
-`OpenHeadless` creates a fresh `TestAppContext` (headless platform, virtual clock, private clipboard), runs the setup (key bindings,
-globals), opens the window and returns a session that owns the app. The quick start writes no artifacts: set
-`UiTestOptions.ArtifactsDirectory` to keep them on failure ([Artifacts](#artifacts)). To test a context you already have, use
+`OpenHeadless` creates a fresh `TestAppContext` (headless platform, virtual clock, private clipboard), runs the setup
+(key bindings, globals), opens the window and returns a session that owns the app. It writes no artifacts unless you set
+`UiTestOptions.ArtifactsDirectory` ([Artifacts](#artifacts)). For a context you already have, use
 `UiSession.Headless(testAppContext, window)` or `UiSession.Headless(visualTestContext)`.
 
-Run the full headless [sample](../examples/Gpx.Testing.Sample/Program.cs) from the checkout root on Linux, macOS or Windows:
+The full [sample](../examples/Gpx.Testing.Sample/Program.cs) runs on Linux, macOS and Windows:
 
 ```sh
 dotnet run --project examples/Gpx.Testing.Sample
 ```
 
-For a larger example, see [Workbench UI tests](../examples/WorkbenchUiTests/Scenarios.cs).
+A larger example: [Workbench UI tests](../examples/WorkbenchUiTests/Scenarios.cs).
 
 ## Locators
 
-A locator is a query, re-run on every frame. Nothing is resolved until an action or assertion runs.
+A locator is a query that re-runs every frame. Nothing resolves until an action or assertion runs.
 
 | Query | Matches |
 |---|---|
@@ -71,26 +70,20 @@ A locator is a query, re-run on every frame. Nothing is resolved until an action
 | `GetByPlaceholder(text)` | the placeholder of a text input |
 | `Where(predicate, description)` | any `AccessibilityNode` predicate |
 
-Names take a `TextMatch`: a string is exact, a `Regex` is a pattern, `TextMatch.Contains("x")` is a case-insensitive substring.
+Names take a `TextMatch`: a string is exact, a `Regex` is a pattern, `TextMatch.Contains("x")` is a case-insensitive
+substring. Chain to scope: `ui.GetByRole(Dialog, "Command palette").GetByRole(ListItem, "Toggle sidebar")`. Pick with
+`Nth(i)` (negative counts from the end), `First()`, `Last()`. Narrow with
+`Filter(hasText:, has:, hasNot:, visible:, predicate:)`; `has`/`hasNot` run inside each candidate.
 
-Chain to scope: `ui.GetByRole(Dialog, "Command palette").GetByRole(ListItem, "Toggle sidebar")`. Pick with `Nth(i)` (negative counts
-from the end), `First()`, `Last()`. Narrow with `Filter(hasText:, has:, hasNot:, visible:, predicate:)`; `has`/`hasNot` locators are run
-inside each candidate.
+Only elements with both `.Id(...)` and `.Role(...)` are in the tree. Gpx.Testing turns accessibility collection on.
 
-Only elements with both `.Id(...)` and `.Role(...)` are in the tree. Gpx.Testing turns accessibility collection on for its window.
-
-### Strict mode and diagnostics
-
-Actions and single-element assertions need exactly one match.
-
-- More than one: fails at once (no waiting) and lists every candidate with role, name, test id, bounds, visible/hidden,
-  enabled/disabled, element id and tree path, then suggests a narrower locator (`.First()`, `GetByTestId`, scoping).
-- None: the action waits (see below). On timeout the message lists the elements with the asked role (near misses), or the top of the
-  tree, and reminds you that only elements with `.Id(...)` and `.Role(...)` are in the tree.
+Actions and single-element assertions need exactly one match. Several matches fail at once and list every candidate
+(role, name, test id, bounds, visible, enabled, element id, tree path) with a narrower locator to try. No match makes the
+action wait; on timeout the message lists elements with the requested role, or the top of the tree.
 
 ## Actionability
 
-Before acting, Gpx.Testing waits until all of these hold for the target:
+Before acting, Gpx.Testing waits until all of these hold:
 
 | Condition | Meaning |
 |---|---|
@@ -99,60 +92,56 @@ Before acting, Gpx.Testing waits until all of these hold for the target:
 | enabled | neither it nor an ancestor is disabled |
 | editable | (Fill/Type/Clear) it is a text input; anything else fails at once |
 | stable | its bounds are the same on two frames in a row |
-| receives pointer events | (pointer actions) the pointer is moved to the click point and a frame is drawn; the locator still resolves to the same element with the same bounds there (an element that a hover handler removes or moves fails as "attached"/"stable" and the action retries, so no press lands on empty space); and the window's own hit test there, the hovered hitboxes the dispatcher delivers the press to, includes it or a descendant. Non-blocking overlays in front do not count as occluding; a blocking one (`.Occlude()`) does and is named |
+| receives pointer events | (pointer actions) after moving the pointer to the click point and drawing a frame, the locator still resolves to the same element with the same bounds (if a hover handler removes or moves it, the action retries), and the window's hit test there includes it or a descendant. Non-blocking overlays do not occlude; a blocking one (`.Occlude()`) does and is named |
 
-Waiting never uses the wall clock. Each retry advances the virtual clock by `FrameStep` (16 ms), runs until parked and draws a frame.
-The budget is `TimeoutFrames` (60) and `Timeout` (1 s of virtual time), whichever runs out first. The last retry step is clamped to
-the virtual time left, so the last attempt lands exactly on `Timeout`, never past it (with `Timeout` = 100 ms and 16 ms frames: attempts at
-0, 16, …, 96 and 100 ms). A 1 s timeout takes a few milliseconds of real time. On timeout, `ActionabilityTimeoutException` names the condition that never held, the last value seen (for
-example both bounds when the element kept moving, or the element in front of it) and a tree excerpt.
-
-Use `await app.BackgroundExecutor.Timer(delay)` for delays and `await app.BackgroundExecutor.Run(...)` for background work in headless tests. The virtual clock does not drive real-time awaits such as `Task.Delay` and `Task.Run`. `UiSession.Run` includes the number of unfinished spawns on timeout if any are still pending. By default, `RunUntilParked` and `AdvanceClock` throw and clear the first Spawn fault, and `UiSession.Run` includes its message in the failure and `failure.txt`. If the test intentionally awaits or inspects a faulted task, set `TestAppContext.FailOnSpawnFault = false` before starting it.
-
+Waiting never uses the wall clock. Each retry advances the virtual clock by `FrameStep` (16 ms), runs until parked and
+draws a frame. The budget is `TimeoutFrames` (60) or `Timeout` (1 s virtual), whichever ends first. The last step is
+clamped so the last attempt lands exactly on `Timeout` (100 ms timeout, 16 ms frames: attempts at 0, 16, …, 96, 100 ms).
+A 1 s timeout costs a few real milliseconds. `ActionabilityTimeoutException` names the condition that never held, the
+last value seen (both bounds of a moving element, or the element in front) and a tree excerpt.
 `ClickOptions { Force = true }` skips the checks.
+
+The virtual clock does not drive `Task.Delay` or `Task.Run`; see
+[waiting on async work](API-GUIDE.md#to-do-x-write-y) for the `BackgroundExecutor` replacements and
+`FailOnSpawnFault`. `UiSession.Run` reports the number of unfinished spawns on timeout, and includes the first Spawn
+fault's message in the failure and `failure.txt`.
 
 ## Actions
 
 | Action | How the input arrives |
 |---|---|
-| `Click`, `DoubleClick` (`ClickOptions`: modifiers, button, position, click count) | mouse move, down, up through the platform window, as the OS would send them |
+| `Click`, `DoubleClick` (`ClickOptions`: modifiers, button, position, click count) | mouse move, down, up through the platform window, as the OS sends them |
 | `Hover` | mouse move |
 | `Wheel(dx, dy)` | scroll-wheel event at the element (positive dy scrolls down) |
-| `Fill(text)`, `Clear()` | focus (below), then replace the whole text through the window's input handler (the IME/NSTextInputClient path) |
-| `Type(text)` | focus (below), then text input events one after another (insertText path) |
-| `Press("cmd-shift-k")` | focus (below), then keystrokes through the keymap (bindings, key contexts) |
+| `Fill(text)`, `Clear()` | focus, then replace the whole text through the window's input handler (IME/NSTextInputClient path) |
+| `Type(text)` | focus, then text input events one at a time (insertText path) |
+| `Press("cmd-shift-k")` | focus, then keystrokes through the keymap (bindings, key contexts) |
 | `Focus()` | the element's accessibility Focus action (its tracked focus handle); never a click |
 | `Blur()` | `Window.Blur()` when the element has focus |
 | `Perform(AccessibilityAction)` | the element's accessibility action |
 | `ui.Keyboard.Press/Type/InsertText` | the same, to whatever has focus |
-| `ui.Clipboard.ReadText/WriteText` | the private clipboard only (headless: in memory; real window: the driver's private named pasteboard) |
+| `ui.Clipboard.ReadText/WriteText` | the private clipboard only (headless: in memory; real window: the driver's named pasteboard) |
 | `ui.Mouse` | raw pointer input without checks |
 
-How `Fill`, `Type` and `Press` focus the element (nothing happens when it already has keyboard or accessibility focus):
+How `Fill`, `Type` and `Press` focus (nothing happens when the element already has keyboard or accessibility focus):
 
-1. Every element with a focus handle, text inputs and buttons alike, is focused through it: the accessibility Focus action, exactly
-   what `Focus()` does. No click is sent, so `Press("x")` on a button never fires its click handler. The window's input recording
-   stores the step as a `focus` event (format version 2) with the element's id, and `TestAppContext.Replay` focuses the same element
-   again, so the artifacts' recording replays the typing into the right field without a click.
-2. Caret placement on a text input: focusing does not move the caret. It stays where the field had it: at the end of text set with
-   `TextInput.New(cx, text)` / `SetText`, otherwise after the last edit or selection. `Fill` replaces the whole text whatever the caret;
-   `Type` inserts at the caret (replacing a selection); `Press` sends keys to the field as it is. To type somewhere else, move the caret
-   first (`Press("home")`, `Press("cmd-a")`, or `Click` with a position).
-3. A text input without a focus handle (no Focus action) is focused with one click at its center when the hit test reaches it (the
-   only way to focus it; the click places the caret there). Any other element without a focus handle fails with `LocatorException`
-   and a fix-it: Gpx.Testing does not click it to focus it; click it (or focus its container) yourself and send keys with
-   `ui.Keyboard.Press`.
+1. An element with a focus handle is focused through it, as `Focus()` does. No click is sent, so `Press("x")` on a
+   button never fires its click handler. The recording stores a `focus` event (format version 2) with the element id,
+   and `TestAppContext.Replay` focuses the same element, so recorded typing replays into the right field.
+2. Focusing does not move a text input's caret: it stays at the end of text set with `TextInput.New(cx, text)` /
+   `SetText`, otherwise after the last edit or selection. `Fill` replaces all text; `Type` inserts at the caret
+   (replacing a selection); `Press` sends keys as is. Move the caret first with `Press("home")`, `Press("cmd-a")` or a
+   positioned `Click`.
+3. A text input without a focus handle gets one click at its center when the hit test reaches it, which also places the
+   caret. Any other element without a focus handle fails with `LocatorException`; click it (or focus its container)
+   yourself and send keys with `ui.Keyboard.Press`.
 
 ## Assertions
 
-`ui.Expect(locator)` retries until the condition holds or the same frame/time budget runs out. `.Not` negates,
-`.WithTimeoutFrames(n)` changes the budget.
-
-`ToBeVisible`, `ToBeHidden`, `ToBeEnabled`, `ToBeDisabled`, `ToBeFocused`, `ToBeAttached`, `ToBeSelected`, `ToBeChecked`,
-`ToHaveText` (name, else value), `ToHaveValue`, `ToHaveAccessibleName`, `ToHaveAccessibleDescription`, `ToHaveRole`, `ToHaveTestId`,
-`ToHaveCount`.
-
-A failure reads:
+`ui.Expect(locator)` retries within the same frame/time budget. `.Not` negates; `.WithTimeoutFrames(n)` changes the
+budget. Assertions: `ToBeVisible`, `ToBeHidden`, `ToBeEnabled`, `ToBeDisabled`, `ToBeFocused`, `ToBeAttached`,
+`ToBeSelected`, `ToBeChecked`, `ToHaveText` (name, else value), `ToHaveValue`, `ToHaveAccessibleName`,
+`ToHaveAccessibleDescription`, `ToHaveRole`, `ToHaveTestId`, `ToHaveCount`. A failure reads:
 
 ```
 Expect(GetByRole(Grid, "Orders") >> GetByRole(TextInput)).ToBeFocused() failed after 60 retry frames (960 ms virtual; budget 60 frames / 1000 ms).
@@ -163,71 +152,63 @@ Tree excerpt (last frame):
   …
 ```
 
-(This one was a real Kit bug the Workbench tests found; it is fixed.)
-
-All exceptions derive from `GpxTestingException`: `LocatorException`, `ActionabilityTimeoutException`, `ExpectationFailedException`,
-`WaitTimeoutException`, `ModeBoundaryException`, `UiTestFailedException`.
+All exceptions derive from `GpxTestingException`: `LocatorException`, `ActionabilityTimeoutException`,
+`ExpectationFailedException`, `WaitTimeoutException`, `ModeBoundaryException`, `UiTestFailedException`.
 
 ## Artifacts
 
-Artifacts are off until you set a directory: `UiTestOptions.ArtifactsDirectory` defaults to null, and then nothing is written,
-whatever the policy (a failure message then ends with `artifacts: off (set UiTestOptions.ArtifactsDirectory …)`). Pick a test-scoped
-directory, for example under the runner's output (see the adapters below). `UiTestOptions.Artifacts`: `OnFailure` (default),
-`Always` or `Never`. They go to `ArtifactsDirectory/<sanitized TestName>`: letters, digits, `.`, `_` and `-` are kept, anything else
-becomes `-`, and a name that had to change gets `-` plus 8 hex digits of a hash of the full name, so two different test names never share
-a directory (`"login: ok"` → `login-ok-<hash>`; `"login-ok"` stays `login-ok`). Wrap a test body in `ui.Run(() => ...)` so a
-failure writes them and is rethrown as `UiTestFailedException` with the directory and mode in the message; `ui.WriteArtifacts()` writes
-them on demand.
+Artifacts are off until `UiTestOptions.ArtifactsDirectory` is set (default null); a failure message then ends with
+`artifacts: off (set UiTestOptions.ArtifactsDirectory …)`. Use a test-scoped directory, such as the runner's output.
+`UiTestOptions.Artifacts` is `OnFailure` (default), `Always` or `Never`. Files go to
+`ArtifactsDirectory/<sanitized TestName>`: letters, digits, `.`, `_` and `-` stay, anything else becomes `-`, and a
+changed name gets `-` plus 8 hex digits of a hash of the full name, so different names never share a directory
+(`"login: ok"` → `login-ok-<hash>`; `"login-ok"` stays). Wrap a test body in `ui.Run(() => ...)` so a failure writes
+them and is rethrown as `UiTestFailedException` with the directory and mode; `ui.WriteArtifacts()` writes on demand.
 
-Await asynchronous setup before entering the callback. Call `ui.Run` on the session's owning UI thread, and keep UI work and
-assertions synchronous on that thread. Do not start work that outlives the callback or block the UI thread waiting for it.
-`Run` checks the target method's metadata for an async state-machine marker and records a failure if it finds one.
-It does not detect async work hidden behind a synchronous callback, including an `asyncAction.Invoke` method group or a lambda
-that calls an `async void` method.
+Await async setup before `ui.Run`. Call it on the session's UI thread and keep UI work and assertions synchronous there;
+do not start work that outlives the callback or block the UI thread on it. `Run` records a failure when the target
+method has an async state-machine marker. It cannot see async work behind a synchronous callback, such as an
+`asyncAction.Invoke` method group or a lambda that calls an `async void` method.
 
-The outcome is only known inside `ui.Run`: `metadata.json` says `"outcome": "passed"` or `"failed"` there. Artifacts written outside
-`Run` (`WriteArtifacts()` or the `Always` policy at dispose) say `"no-failure-observed"` with an `outcomeNote`, even when the test
-threw outside `Run`, and carry no failure.txt.
+Only `ui.Run` knows the outcome: `metadata.json` says `"outcome": "passed"` or `"failed"`. Artifacts written outside it
+(`WriteArtifacts()`, or `Always` at dispose) say `"no-failure-observed"` with an `outcomeNote`, even if the test threw
+outside `Run`, and have no failure.txt.
 
 | File | Content |
 |---|---|
 | `failure.txt` | the failure message |
-| `input-recording.json` | every input the test sent, in the existing `gpx-input-recording` format; `TestAppContext.Replay(recording, window)` replays it |
+| `input-recording.json` | every input the test sent, `gpx-input-recording` format; `TestAppContext.Replay(recording, window)` replays it |
 | `semantic-tree.txt`, `semantic-tree.json` | the accessibility tree of the last frame, with focus, bounds, states |
-| `capture.png` | headless only: the rendered frame (skipped, with the reason in `capture-skipped.txt`, when a secure field holds text: typed by the test or set by the app) |
+| `capture.png` | headless only: the rendered frame (skipped, with the reason in `capture-skipped.txt`, while a secure field holds text) |
 | `metadata.json` | format, test, `mode` (headless or real-window), outcome, failure, frames, virtual time, recording notes, what the mode proves and does not prove |
 
-Headless artifacts are deterministic: the same test writes byte-identical files every run, except `writtenAtUtc` in metadata.json.
-Focus changes made outside input events (accessibility Focus action, `Focus()`, `Blur()`, the focus step of Fill/Type/Press) are
-recorded as `focus` / `blur` events and replay. Steps that still do not go through input events (accessibility Perform, a focus
-step on an element without an id) are listed under `recording.replayNotes`, since a replay cannot repeat them.
+Headless artifacts are byte-identical across runs except `writtenAtUtc` in metadata.json. Focus changes outside input
+events (accessibility Focus, `Focus()`, `Blur()`, the focus step of Fill/Type/Press) are recorded as `focus` / `blur`
+and replay. Steps that cannot replay (accessibility Perform, focusing an element without an id) are listed under
+`recording.replayNotes`.
 
 ### Secrets
 
-Gpx.Testing treats a node as secure, in this order:
-1. the core flag: `AccessibilityNode.IsSecure`, set by `.AriaSecure()` and by `TextInput.Secure` / `Kit.TextField(..).Secure()`.
-   Core never exports such a node's value (`Value` is null, `ValueLength` holds the grapheme count), so nothing downstream can leak it;
-2. `ui.MarkSecure(locator)` (one element) and `UiTestOptions.IsSecure` (your own rule);
-3. fallback for fields that do not set the flag: a text input (or combo box) whose label, placeholder, description or test id matches
-   `password`, `passcode`, `passphrase`, `secret`, `token`, `pin`, `api key` or `otp` (as words). This label heuristic is kept for
-   apps that render their own password fields without `.AriaSecure()`; prefer the flag.
+A node is secure when, in this order:
+1. core flags it: `AccessibilityNode.IsSecure`, set by `.AriaSecure()`, `TextInput.Secure` and
+   `Kit.TextField(..).Secure()`. Core never exports its value (`Value` is null, `ValueLength` is the grapheme count);
+2. you mark it: `ui.MarkSecure(locator)` or your own rule in `UiTestOptions.IsSecure`;
+3. as a fallback for fields without the flag, a text input or combo box whose label, placeholder, description or test id
+   contains the word `password`, `passcode`, `passphrase`, `secret`, `token`, `pin`, `api key` or `otp`. Prefer the flag.
 
 For secure elements:
-- recorded text is replaced by `"redacted": true` and the length; the text never reaches `input-recording.json`,
-- values in the tree, in messages and in assertions read `[redacted: N chars]` (N = UTF-16 length for heuristic matches, graphemes for
-  flagged nodes, whose value core never exports),
-- the expected value of a failing `ToHaveValue` / `ToHaveText` on a secure field is redacted too (`ToHaveValue([redacted: 8 chars])`,
-  a regex as `/[redacted pattern]/`), in the message, failure.txt and metadata.json: the expected password is itself the secret,
-- no `capture.png` is written while one holds text, whether the test typed it or the app put it there (a restored session, "remember
-  me"). Flagged `TextInput.Secure` fields paint bullets, but heuristic and `MarkSecure` fields may paint the text unmasked, so
-  captures stay off for all of them; `capture-skipped.txt` names the field.
+- recorded text becomes `"redacted": true` plus the length and never reaches `input-recording.json`;
+- values in the tree, messages and assertions read `[redacted: N chars]` (UTF-16 length for heuristic matches,
+  graphemes for flagged nodes);
+- the expected value of a failing `ToHaveValue` / `ToHaveText` is redacted too (`ToHaveValue([redacted: 8 chars])`, a
+  regex as `/[redacted pattern]/`) in the message, failure.txt and metadata.json;
+- no `capture.png` is written while one holds text, typed by the test or set by the app. `TextInput.Secure` paints
+  bullets, but heuristic and `MarkSecure` fields may not; `capture-skipped.txt` names the field.
 
-The DevTools inspector shows no element values at all (its rows are type, ids, layout, paint, input state, focus and tokens), so a
-secure field's text never appears in it (test `findings/DevTools inspector …` in Gpx.Testing.Tests). A Gpx.Testing recording redacts
-secure-field text whatever `RecordText` says. A recording you start yourself with `Window.StartRecording` stores text as lengths
-by default, and text sent to a secure field is redacted even with `RecordingOptions.IncludeText = true`; see "Input recordings" below.
-
-`RecordText = false` stores only lengths for every field. Still, do not use real credentials in UI tests.
+The DevTools inspector shows no element values at all (test `findings/DevTools inspector …` in Gpx.Testing.Tests).
+Gpx.Testing redacts secure-field text whatever `RecordText` says; `RecordText = false` stores only lengths for every
+field. For your own `Window.StartRecording` see [below](#input-recordings-core-recorder). Do not use real credentials in
+UI tests.
 
 ## Modes: headless and real window
 
@@ -242,54 +223,46 @@ by default, and text sent to a secure field is redacted even with `RecordingOpti
 | Proves | layout, hit testing, focus, keymap, actions, a11y tree, app logic | that plus the AppKit event bridge, the real renderer presenting frames, OS window facts |
 | Does not prove | OS keyboard focus and window activation, DPI and hardware pixels, IME candidate windows, real screen readers | presented pixels, IME candidate windows, screen readers, behaviour while active/frontmost |
 
-The mode is in `ui.Mode`, in every failure message and in `metadata.json`. `ui.RealWindow` (scale factor, active, visible, renderer)
-throws `ModeBoundaryException` in headless mode and says what headless cannot tell you. `ui.Require(UiTestMode.RealWindow, "why")` guards
-a test that only makes sense in a real window.
+The mode is in `ui.Mode`, every failure message and `metadata.json`. `ui.RealWindow` (scale factor, active, visible,
+renderer) throws `ModeBoundaryException` in headless mode. `ui.Require(UiTestMode.RealWindow, "why")` guards a test that
+only makes sense in a real window.
 
 ### Real window
 
-Use the same `SignUp.cs` and project references as the headless example, plus `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj` (repo-only,
-not published as a package).
-Import `src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets` in your executable project, using a path relative to its `.csproj`,
-so the build copies the native shim. On macOS, set `GPX_NO_ACTIVATE=1` before running this `Program.cs`:
+Use the headless example's `SignUp.cs` and references plus `src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj` (repo-only).
+Import `src/Gpx.Platform.Mac/build/Gpx.Platform.Mac.targets` in the executable project (path relative to its `.csproj`)
+so the build copies the native shim. Set `GPX_NO_ACTIVATE=1` before running:
 
 ```csharp
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-using Gpx.Testing.Mac;
-using GpxTestingSample;
+using Gpx.Testing.Mac;   // plus the quick start's using lines
 
 using var driver = MacRealWindowDriver.Open<SignUp>(null, (w, c) => new SignUp(w, c), out _,
     new Size(400, 240), setup: TextInputActions.EnsureBindings);
 using var ui = new UiSession(driver, new UiTestOptions { TestName = "real: sign up" });
 ```
 
-The driver refuses to start without `GPX_NO_ACTIVATE=1`. The app runs in the background without activating, taking keyboard focus,
-or showing a Dock icon or menus. It posts no CGEvents and no global input, captures nothing and needs no TCC permission.
+The driver refuses to start without `GPX_NO_ACTIVATE=1`. The app runs in the background without activating, taking
+keyboard focus, or showing a Dock icon or menus. It posts no CGEvents or global input, captures nothing and needs no TCC
+permission. `AdvanceClock` throws in this mode.
 
-The app under test can never reach your general pasteboard. `MacRealWindowDriver.SharedPlatform` (what `Open(null, …)` uses) creates
-its platform with a private named pasteboard before the app starts: GPX_PASTEBOARD_NAME when set, otherwise a unique name
-`dev.gpx.testing.<pid>.<random>`; the Find pasteboard is private too (GPX_FIND_PASTEBOARD_NAME, else the clipboard name + `.find`). So
-the app's own copy and paste (cmd-c in a grid, a Copy command) and `ui.Clipboard` all use that pasteboard. The constructor and `Open`
-refuse (`ModeBoundaryException`, before any app starts) a `MacPlatform` whose clipboard is the general pasteboard, for example one you
-created yourself without `MacPlatformOptions.PasteboardName`. AppKit keeps a named pasteboard until logout; the generated ones hold
-only what the tests copied. `AdvanceClock` throws in this mode (no virtual clock).
+The app never reaches your general pasteboard. `MacRealWindowDriver.SharedPlatform` (used by `Open(null, …)`) creates
+its platform with a private named pasteboard: GPX_PASTEBOARD_NAME, else `dev.gpx.testing.<pid>.<random>`. The Find
+pasteboard is private too (GPX_FIND_PASTEBOARD_NAME, else the clipboard name + `.find`). The app's own copy and paste and
+`ui.Clipboard` all use it. The constructor and `Open` refuse a `MacPlatform` whose clipboard is the general pasteboard
+(for example one created without `MacPlatformOptions.PasteboardName`) with `ModeBoundaryException` before the app
+starts. AppKit keeps named pasteboards until logout; the generated ones hold only what the tests copied.
 
 ## Runner adapters
 
-Gpx.Testing has no runner dependency. A test is a method that throws on failure, so every runner works. One session per test; dispose
-it at the end. In each runner's test project, add the same `SignUp.cs` and project references as the headless example.
+A test is a method that throws on failure, so every runner works. Use one session per test and dispose it. Each project
+needs the headless example's `SignUp.cs`, references and `using` lines, plus the runner's namespace (`Xunit`,
+`NUnit.Framework` or `Microsoft.VisualStudio.TestTools.UnitTesting`).
 
 xUnit:
 
 ```csharp
 using System;
 using System.IO;
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-using GpxTestingSample;
 using Xunit;
 
 public sealed class SignUpTests
@@ -297,7 +270,7 @@ public sealed class SignUpTests
     [Fact]
     public void CreatesAccount()
     {
-        // ArtifactsDirectory turns artifacts on (off by default); a failure then leaves them under bin/…/ui-artifacts/CreatesAccount.
+        // ArtifactsDirectory turns artifacts on; a failure leaves them under bin/…/ui-artifacts/CreatesAccount.
         using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out _,
             new() { TestName = nameof(CreatesAccount), ArtifactsDirectory = Path.Combine(AppContext.BaseDirectory, "ui-artifacts") },
             new Size(400, 240), TextInputActions.EnsureBindings);
@@ -315,10 +288,6 @@ public sealed class SignUpTests
 NUnit (one session per test through SetUp/TearDown):
 
 ```csharp
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-using GpxTestingSample;
 using NUnit.Framework;
 
 public sealed class SignUpTests
@@ -336,10 +305,6 @@ public sealed class SignUpTests
 MSTest:
 
 ```csharp
-using Gpx;
-using Gpx.Components;
-using Gpx.Testing;
-using GpxTestingSample;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 [TestClass]
@@ -365,49 +330,48 @@ public sealed class SignUpTests
 }
 ```
 
-Tests that share nothing can run in parallel: each `OpenHeadless` has its own app, clock and clipboard. Real-window tests share
-one AppKit main thread; run them one at a time on the main thread.
+Headless tests that share nothing can run in parallel: each `OpenHeadless` has its own app, clock and clipboard.
+Real-window tests share one AppKit main thread; run them one at a time on it.
 
 ## Input recordings (core recorder)
 
-`Window.StartRecording(RecordingOptions)` / `TestAppContext.StartRecording` record what reaches the window's own input dispatch into the
-`gpx-input-recording` JSON format; `TestAppContext.Replay` plays it back headlessly. Gpx.Testing's `input-recording.json` is the same format.
+`Window.StartRecording(RecordingOptions)` / `TestAppContext.StartRecording` record what reaches the window's input
+dispatch as `gpx-input-recording` JSON; `TestAppContext.Replay` plays it back headless. Gpx.Testing's
+`input-recording.json` uses the same format. API example: [API-INPUT.md](API-INPUT.md#record-and-replay).
 
 Format versions (`InputRecording.CurrentVersion` = 2):
 - 1: mouse, scroll, key, modifiers, text, marked text, unmark, action, resize, activate.
 - 2: adds `focus` (`target` = element id path) and `blur` events, and `"secure": true` on redacted events.
-`ToJson` writes the lowest version that holds the events, so a recording without focus/blur or secure events stays version 1 and older
-builds read it. `Parse` reads versions 1 and 2 and rejects newer ones with a FormatException.
 
-Focus events: a focus change made outside window input (code calling `Window.Focus` / `FocusHandle.Focus` / `Window.Blur` directly,
-an accessibility Focus action, Gpx.Testing's focus step) is recorded. Not recorded, because the replay repeats them by itself: a change
-caused by recorded input (a click, Tab) and a change the app makes while it flushes effects (`cx.Defer`, observers, subscriptions; e.g.
-a Kit dialog's auto-focus and focus restore). A focus on an element without an id cannot be targeted and is not recorded. On replay a `focus` event focuses the element with that id
-through its tracked focus handle; if the replayed window has no such element, Replay throws.
+`ToJson` writes the lowest version that holds the events, so older builds read recordings without focus, blur or secure
+events. `Parse` reads versions 1 and 2 and rejects newer ones with a FormatException.
 
-Secure fields: text that goes to a secure field is always stored as its length with `"redacted": true, "secure": true`, also with
+A focus change made outside window input is recorded: code calling `Window.Focus` / `FocusHandle.Focus` /
+`Window.Blur`, an accessibility Focus action, Gpx.Testing's focus step. Not recorded, because the replay repeats them:
+changes caused by recorded input (a click, Tab) and changes the app makes while flushing effects (`cx.Defer`, observers,
+subscriptions, such as a Kit dialog's auto-focus and focus restore). A focus on an element without an id is not recorded.
+On replay a `focus` event focuses the element with that id through its tracked handle; Replay throws if it is missing.
+
+Text sent to a secure field is always stored as its length with `"redacted": true, "secure": true`, even with
 `IncludeText = true`. A field is secure when the focused element is marked `.AriaSecure()` (`TextInput.Secure`,
-`Kit.TextField(..).Secure()`) or its input handler's `IElementInputHandler.IsSecure` is true (`Window.FocusIsSecure`). This covers
-printable key downs and key ups, IME marked text and commits, and every commit through the input handler (Fill, Type, a platform
-paste). A paste shortcut (`cmd-v`) is recorded as the keystroke only; the pasted text is never recorded.
+`Kit.TextField(..).Secure()`) or its input handler's `IElementInputHandler.IsSecure` is true (`Window.FocusIsSecure`).
+This covers printable key downs and ups, IME marked text and commits, and every commit through the input handler (Fill,
+Type, a platform paste). A paste shortcut (`cmd-v`) is recorded as the keystroke; the pasted text never is.
 
-Replaying secure text: the secret is not in the recording, so `Replay` refuses a recording with secure-redacted events before it sends
-any event (InvalidOperationException naming the first such event). Pass `new ReplayOptions { SecureTextPlaceholder = 'x' }` to type that
-character for each redacted UTF-16 unit instead; the replay then ends with placeholders in the secure field, by that documented rule.
-Text redacted only because `IncludeText` was off (not secure) replays as `x` placeholders of the recorded length, as before.
+`Replay` refuses a recording with secure-redacted events before sending anything (InvalidOperationException naming the
+first one). `new ReplayOptions { SecureTextPlaceholder = 'x' }` types that character per redacted UTF-16 unit instead.
+Text redacted only because `IncludeText` was off replays as `x` placeholders of the recorded length.
 
 ## Limitations
 
-- `GetByText` reads accessible names and values, not painted text that has no accessibility node.
-- Occlusion follows the dispatcher's hit test: the target is reachable when its hitbox (or a descendant's) is among the hovered
-  hitboxes. For a target without a hitbox of its own, an anonymous hitbox inside its bounds is treated as part of it. An anonymous
-  element in front of the target is reported by its bounds only.
-- Accessibility Perform is not an input event; it is listed in `replayNotes` and does not replay. Focus/Blur steps are recorded as
-  focus/blur events and replay (they need an element id; one without is listed in `replayNotes`).
-- Secure fields: the core flag first; the label heuristic only catches fields that do not set it (above).
-- Real-window mode is macOS only and frame-bounded rather than time-bounded; it does not produce byte-identical artifacts.
+- `GetByText` reads accessible names and values, not painted text without an accessibility node.
+- Occlusion follows the dispatcher's hit test: the target is reachable when its hitbox or a descendant's is hovered. For
+  a target without its own hitbox, an anonymous hitbox inside its bounds counts as part of it. An anonymous element in
+  front of the target is reported by its bounds only.
+- Accessibility Perform is not an input event and does not replay (listed in `replayNotes`).
+- Real-window mode is macOS only, frame-bounded rather than time-bounded, and not byte-identical.
 
 ## Running the repository's own suites
 
-The test projects in this repository are console executables with their own runner, not `dotnet test` projects. How to run them,
-what `pr-check` enforces and what the exit codes mean is in [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check).
+The repository's test projects are console executables, not `dotnet test` projects. How to run them, what `pr-check`
+enforces and the exit codes: [Tests and pr-check](DEV-LOOP.md#tests-and-pr-check).

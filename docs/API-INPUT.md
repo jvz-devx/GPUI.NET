@@ -1,10 +1,8 @@
 # Gpx input, focus, actions and keymap
 
-Reference for the interactivity layer: mouse and keyboard listeners, focus, actions and key bindings, text input, testing
-helpers, input record/replay, grid selection and surface input.
-
-Use the following imports for the examples. The testing blocks use `TestAppContext` from Gpx.Platform.Headless and
-`Assert` from the repository's `tests/Gpx.TestKit` runner.
+Mouse and keyboard listeners, focus, actions and key bindings, text input, testing helpers, record/replay, grid
+selection and surface input. The examples use these imports; the test blocks use `TestAppContext` from
+Gpx.Platform.Headless and `Assert` from the repository's `tests/Gpx.TestKit` runner.
 
 ```csharp
 using System.Collections.Generic;
@@ -28,12 +26,11 @@ Ui.Div().Id("save")                    // listeners that keep state between fram
 ```
 
 Listeners: `OnMouseDown/Up/Move`, `OnScrollWheel`, `OnClick`, `OnAuxClick`, `OnHover`, `OnDrag(value, preview)`,
-`OnDrop<T>`, `DragOver<T>(style)`, `GroupDragOver<T>(group, style)`, and `Capture*` variants. Dispatch runs capture root-to-leaf, then bubble leaf-to-root;
-`cx.StopPropagation()` ends it. Style precedence matches div.rs compute_style: base, in-focus, focus, focus-visible, group
-hover, hover, group drag-over, drag-over, group active, active. Hover state is updated by a capture-phase mouse-move
-listener (as upstream), so it changes on the frame after the pointer moves, never during layout.
-
-Forgetting `.Id(...)` throws with the fix: "…keeps state between frames, so the element needs an id. Add .Id(\"some-name\")…".
+`OnDrop<T>`, `DragOver<T>(style)`, `GroupDragOver<T>(group, style)`, and `Capture*` variants. Dispatch runs capture
+root-to-leaf, then bubble leaf-to-root; `cx.StopPropagation()` ends it. Style precedence follows div.rs compute_style
+([STYLING.md](STYLING.md#state-precedence-mirrors-divrs-compute_style)). A capture-phase mouse-move listener updates
+hover state (as upstream), so it changes on the frame after the pointer moves, never during layout. Forgetting
+`.Id(...)` throws with the fix: "…keeps state between frames, so the element needs an id. Add .Id(\"some-name\")…".
 
 ## Focus
 
@@ -44,13 +41,12 @@ var subscription = window.OnFocusIn(focus, cx, (w, app) => w.Refresh());
 focus.Focus(window);
 ```
 
-Keep the focus handle in view state and render `field`. The window retains the listener even if you drop the `IDisposable` handle.
-Keep `subscription` if you want to call `Dispose()` to stop listening early. Tab and Shift-Tab move focus when unhandled.
-To move it from code, use `window.FocusNext()` or `window.FocusPrev()`.
-
-`FocusHandle.TabIndex(n)` sets the order but does not make a tab stop. Call `FocusHandle.TabStop(true)` for that.
-On an element, `.TabIndex(n)` makes it a tab stop unless you explicitly disable it with `.TabStop(false)`.
-`.TabGroup()` keeps children together in tab order. Deactivating the window fires focus-out but keeps focus; reactivation fires focus-in.
+Keep the focus handle in view state and render `field`. The window retains the listener even if you drop the
+`IDisposable`; keep `subscription` only to `Dispose()` it early. Unhandled Tab and Shift-Tab move focus;
+`window.FocusNext()` / `window.FocusPrev()` do it from code. `FocusHandle.TabIndex(n)` sets the order but does not make
+a tab stop (`FocusHandle.TabStop(true)` does). On an element, `.TabIndex(n)` makes a tab stop unless `.TabStop(false)`.
+`.TabGroup()` keeps children together in tab order. Deactivating the window fires focus-out but keeps focus;
+reactivation fires focus-in.
 
 ## Actions and key bindings
 
@@ -65,42 +61,44 @@ Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w,
 window.DispatchAction(new SaveAction(), app);                      // from code or menus
 ```
 
-Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for the next
-key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)` and
-`app.KeyEquivalentFor(action)` give menu shortcut text.
+Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for
+the next key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)`
+and `app.KeyEquivalentFor(action)` give menu shortcut text.
 
-Diagnostics: set the environment variable `GPX_DEBUG_INPUT=1`. Unhandled actions and keystrokes with bindings whose context
-never matched log the dispatch path and the likely fix (nothing focused: call `handle.Focus(window)` and attach it with
-`.TrackFocus(handle)`; handle not attached; element outside the context). Unknown action names in keymap JSON suggest the closest name.
+Diagnostics: with `GPX_DEBUG_INPUT=1`, unhandled actions and keystrokes whose binding context never matched log the
+dispatch path and the likely fix (nothing focused: call `handle.Focus(window)` and attach it with `.TrackFocus(handle)`;
+handle not attached; element outside the context). Unknown action names in keymap JSON suggest the closest name.
 
 ## Text input
 
-`Gpx.Components.TextInput` is a text field, single-line unless `MultiLine` is set, with grapheme-aware editing, IME composition (marked text underlined, candidate
-window placement through `BoundsForRange`), selection, clipboard, undo/redo and a blinking caret. Its actions are nested in
-`TextInputActions` (`TextInputActions.Copy`, names `input::Copy`), so `using Gpx.Components;` does not clash with an app's own
-`Copy` or `Undo`. Default bindings follow the OS: `TextInputActions.MacBindings` (cmd, alt words, emacs ctrl keys) or
-`TextInputActions.WindowsLinuxBindings` (ctrl-a/c/x/v/z/y, ctrl-arrows, ctrl-backspace/delete). `TextInputActions.EnsureBindings(app)`
-binds the OS set once; `TextInputActions.UseBindings(app, set)` picks a set explicitly. Custom editors implement
-`IEntityInputHandler<T>` and call `window.HandleInput(focus, new ElementInputHandler<T>(view, bounds), cx)` in paint.
+`Gpx.Components.TextInput` is a text field (single-line unless `MultiLine`) with grapheme-aware editing, IME
+composition (marked text underlined, candidate window placed through `BoundsForRange`), selection, clipboard, undo/redo
+and a blinking caret. Its actions are nested in `TextInputActions` (`TextInputActions.Copy`, name `input::Copy`), so
+they do not clash with an app's own `Copy` or `Undo`. Default bindings follow the OS: `TextInputActions.MacBindings`
+(cmd, alt words, emacs ctrl keys) or `TextInputActions.WindowsLinuxBindings` (ctrl-a/c/x/v/z/y, ctrl-arrows,
+ctrl-backspace/delete). `TextInputActions.EnsureBindings(app)` binds the OS set once;
+`TextInputActions.UseBindings(app, set)` picks one. Custom editors implement `IEntityInputHandler<T>` and call
+`window.HandleInput(focus, new ElementInputHandler<T>(view, bounds), cx)` in paint.
 
-The field cannot see the label next to it, so its owner names it for assistive technology: `input.Read(cx).AccessibleLabel = "Name"`,
-`AccessibleDescription` (help or error text) and `AccessibleDisabled` (semantic only). They are rendered as `.AriaLabel/.AriaDescription/
-.AriaDisabled` on the TextInput node; null means none. Set them before the frame renders (Kit's TextField does this in its own Render)
-or call `cx.Notify()` on the input.
+The field cannot see a label next to it, so its owner sets `input.Read(cx).AccessibleLabel = "Name"`,
+`AccessibleDescription` (help or error text) and `AccessibleDisabled` (semantic only). They render as
+`.AriaLabel/.AriaDescription/.AriaDisabled` on the TextInput node; null means none. Set them before the frame renders
+(Kit's TextField does this in its Render) or call `cx.Notify()` on the input.
 
 ### TextInput options
 
-Set these on the input (`input.Update(cx, (t, c) => t.ReadOnly = true)`), before the frame renders or followed by `cx.Notify()`:
+Set these on the input (`input.Update(cx, (t, c) => t.ReadOnly = true)`) before the frame renders, or follow with
+`cx.Notify()`:
 
 | Property | Default | Effect |
 |---|---|---|
 | `ReadOnly` | `false` | The field still takes focus, moves the caret, selects and copies. Typing, paste, cut, deletion, undo/redo, line breaks and IME composition change nothing. `SetText` still replaces the text, since it is the app's own call. |
-| `MaxLength` | `null` (no limit) | Limit in UTF-16 code units. Typing, paste and IME commits insert only the whole graphemes that fit, so a surrogate pair or combining sequence is never split; an insertion where nothing fits changes nothing. IME preedit may run past the limit while composing and is trimmed on commit. `SetText` is not clamped, lowering the limit does not shorten existing text, and deletion always works. Values below 0 throw `ArgumentOutOfRangeException`. |
-| `SelectionColor` | `null` | Fill of the selection while the field is focused. With `null`, the field uses the active theme's accent at 35 % of its alpha; without a theme, or with the built-in light accent, it keeps the classic blue `Rgba(0.2, 0.5, 1, 0.35)`. An unfocused selection is always neutral gray. |
+| `MaxLength` | `null` (no limit) | Limit in UTF-16 code units. Typing, paste and IME commits insert only the whole graphemes that fit (a surrogate pair or combining sequence is never split); if nothing fits, nothing changes. IME preedit may exceed the limit while composing and is trimmed on commit. `SetText` is not clamped, lowering the limit keeps existing text, and deletion always works. Values below 0 throw `ArgumentOutOfRangeException`. |
+| `SelectionColor` | `null` | Selection fill while focused. `null` uses the active theme's accent at 35 % of its alpha; without a theme, or with the built-in light accent, the classic blue `Rgba(0.2, 0.5, 1, 0.35)`. An unfocused selection is always neutral gray. |
 | `MultiLine` | `false` | Keeps line breaks (CRLF and CR become LF). See below. |
 
-A multi-line field gets the key context `TextInput multiline`, and its extra bindings use the predicate
-`TextInputActions.MultiLineKeyContext` (`"TextInput && multiline"`), so they apply only there:
+A multi-line field gets the key context `TextInput multiline`; its extra bindings use the predicate
+`TextInputActions.MultiLineKeyContext` (`"TextInput && multiline"`):
 
 | Action | macOS | Windows and Linux |
 |---|---|---|
@@ -112,15 +110,15 @@ A multi-line field gets the key context `TextInput multiline`, and its extra bin
 | `SelectToLineStart` / `SelectToLineEnd` | shift-home / shift-end, cmd-shift-left / cmd-shift-right | shift-home / shift-end |
 | start / end of the text | cmd-up / cmd-down (shift to select) | ctrl-home / ctrl-end (shift to select) |
 
-Up from the first line goes to the start of the text and down from the last line goes to the end. The field is one line height
-tall per line. Lines do not wrap; a long line scrolls horizontally. A `Secure` field always keeps the single-line layout and keys,
-and turning `MultiLine` off does not remove line breaks already in the text. A single-line field keeps the plain `TextInput`
-context, its bindings and its enter-to-submit behavior.
+Up from the first line goes to the start of the text, down from the last line to the end. The field is one line
+height tall per line; lines do not wrap, a long line scrolls horizontally. A `Secure` field keeps the single-line layout
+and keys. Turning `MultiLine` off keeps line breaks already in the text. A single-line field keeps the plain `TextInput`
+context, its bindings and enter-to-submit.
 
-`TextEditModel` exposes the same `ReadOnly` and `MaxLength` rules, plus `LineStart(offset)`, `LineEnd(offset)` and
-`MoveLineStart(extend)` / `MoveLineEnd(extend)` for custom editors. Kit's `TextField` forwards `.ReadOnly()` and `.MaxLength(n)`
-but not `MultiLine`, because its box has a fixed height. The accessibility tree does not yet mark a field as read-only or
-multi-line.
+`TextEditModel` has the same `ReadOnly` and `MaxLength` rules, plus `LineStart(offset)`, `LineEnd(offset)` and
+`MoveLineStart(extend)` / `MoveLineEnd(extend)` for custom editors. Kit's `TextField` forwards `.ReadOnly()` and
+`.MaxLength(n)` but not `MultiLine` (its box has a fixed height). The accessibility tree does not yet mark a field as
+read-only or multi-line.
 
 ## Testing helpers (Gpx.Headless.TestAppContext)
 
@@ -136,15 +134,16 @@ cx.SimulateWindowActivation(false); cx.DispatchAction(new SaveAction()); cx.Simu
 Assert.Equal("hi", cx.Read(input).Text);
 ```
 
-Each helper runs the app until parked. The clipboard in tests is the headless platform's own (`cx.ClipboardText`), never the
+Each helper runs the app until parked. Tests use the headless platform's own clipboard (`cx.ClipboardText`), never the
 user's pasteboard.
 
 ## Inspector data
 
-`window.InputSnapshot()` returns focus, dispatch path, keyboard modality, pending keystrokes, hovered hitboxes, cursor, tab order,
-drag/tooltip state and, while `window.CollectInputNodes` is true, one `InputNodeInfo` per interactive element (hover, active,
-focus, focus-visible, contains-focus, tab stop, key context, listeners, scroll). `window.FocusPath` lists element ids and key
-contexts from the root to the focus. `window.InputInterceptor` sees (and may consume) every input event first, for pick modes.
+`window.InputSnapshot()` returns focus, dispatch path, keyboard modality, pending keystrokes, hovered hitboxes, cursor,
+tab order, drag/tooltip state and, while `window.CollectInputNodes` is true, one `InputNodeInfo` per interactive element
+(hover, active, focus, focus-visible, contains-focus, tab stop, key context, listeners, scroll). `window.FocusPath` lists
+element ids and key contexts from the root to the focus. `window.InputInterceptor` sees (and may consume) every input
+event first, for pick modes.
 
 ## Record and replay
 
@@ -157,11 +156,12 @@ File.WriteAllText("tests/fixtures/input/flow.json", rec.ToJson());
 Assert.Equal(rec.FinalFocus, cx2.Replay(InputRecording.Parse(json)));
 ```
 
-Recording is opt-in and local to one window: no global hooks, no screen or clipboard capture. Typed text and printable keys are
-stored as lengths unless `IncludeText`; replay types `x` placeholders of the same length. Mouse events store the
-GlobalElementId path under the pointer and the offset inside it, so replays follow layout changes. Actions are recorded only
-when dispatched from code (not when caused by recorded input). The JSON uses Utf8JsonWriter/JsonDocument (Native AOT safe).
-Example fixture: tests/fixtures/input/dialog-focus-restore.json (Gpx.Input.Tests replay/*).
+Recording is opt-in and local to one window: no global hooks, no screen or clipboard capture. Typed text and printable
+keys are stored as lengths unless `IncludeText`; replay types `x` placeholders of that length. Mouse events store the
+GlobalElementId path under the pointer and the offset in it, so replays follow layout changes. Actions are recorded only
+when dispatched from code, not when caused by recorded input. The JSON uses Utf8JsonWriter/JsonDocument (Native AOT
+safe). Example fixture: tests/fixtures/input/dialog-focus-restore.json (Gpx.Input.Tests replay/*). Format versions,
+focus events and secure fields: [TESTING.md](TESTING.md#input-recordings-core-recorder).
 
 ## Grid selection and keyboard
 
@@ -174,8 +174,8 @@ GridActions.Wire(Ui.Div().Id("grid").KeyContext(GridActions.KeyContext).TrackFoc
 sel.Reconcile(GridRows.From(newKeys));                // after sort/filter/insert/delete: selection follows row identity
 ```
 
-Copy writes TSV (`Tsv.Format`, Excel quoting for tabs, newlines and quotes; `Tsv.Parse` reads it back) to the app clipboard
-(`App.WriteClipboardText`; the headless platform's own clipboard in tests, read it with `cx.ClipboardText`).
+Copy writes TSV (`Tsv.Format`, Excel quoting for tabs, newlines and quotes; `Tsv.Parse` reads it back) to the app
+clipboard (`App.WriteClipboardText`; in tests read it with `cx.ClipboardText`).
 
 ## Surface input
 
@@ -185,9 +185,9 @@ Ui.Surface(source).Id("chart").TrackFocus(focus)
     .OnKeyDown((e, w, cx) => producer.Key(e.Keystroke));
 ```
 
-Events: Enter, Leave, Down, Up, Move, Scroll. A press that starts inside keeps delivering Move/Up outside (with `Inside = false`)
-until release. Scroll deltas are device px for precise (trackpad) scrolling. A surface with `.TrackFocus` is focused by a press
-and takes part in Tab order; an occluding element above it takes the pointer.
+Events: Enter, Leave, Down, Up, Move, Scroll. A press that starts inside keeps delivering Move/Up outside
+(`Inside = false`) until release. Precise (trackpad) scroll deltas are device px. A surface with `.TrackFocus` is
+focused by a press and is in the Tab order; an occluding element above it takes the pointer.
 
 ## Files from the OS, force touch, pinch
 
@@ -198,10 +198,10 @@ Ui.Div().Id("map").OnPinch((e, w, cx) => zoom *= 1 + e.Delta)              // De
     .OnMousePressure((e, w, cx) => { if (e.Stage == PressureStage.Force) Peek(); });
 ```
 
-Platforms send `FileDropEvent` (Entered with paths, Pending, Submit, Exited); core turns it into mouse moves with the left button held and a
-mouse up, so drag-over styles and drop listeners behave as for in-app drags. Recordings never contain file paths, pressure or pinch.
-Tests: `cx.SimulateFileDrop(point, ["/tmp/a.txt"])` (returns true when a target took them), `SimulateFileDragOver`, `SimulateFileDragExit`,
-`SimulatePinch`, `SimulateMousePressure`.
+Platforms send `FileDropEvent` (Entered with paths, Pending, Submit, Exited); core turns it into left-button-held
+mouse moves and a mouse up, so drag-over styles and drop listeners work as for in-app drags. Recordings never contain
+file paths, pressure or pinch. Tests: `cx.SimulateFileDrop(point, ["/tmp/a.txt"])` (true when a target took them),
+`SimulateFileDragOver`, `SimulateFileDragExit`, `SimulatePinch`, `SimulateMousePressure`.
 
 ## Scrolling
 
@@ -213,14 +213,15 @@ scroll.ScrollToBottomAfterLayout();      // e.g. chat logs
 int top = scroll.TopItem, bottom = scroll.BottomItem;
 ```
 
-Precise (trackpad) deltas are pixels, line deltas use the line height. Inner containers consume the delta until they hit their
-limit, then the outer container scrolls. Started/Moved/Ended (momentum) phases all apply their deltas.
-Test helper: `cx.SimulateScroll(point, new Point(0, -120))`.
+Precise (trackpad) deltas are pixels; line deltas use the line height. Inner containers consume the delta until they
+hit their limit, then the outer one scrolls. Started/Moved/Ended (momentum) phases all apply. Test helper:
+`cx.SimulateScroll(point, new Point(0, -120))`.
 
 ## Character palette
 
-`window.ShowCharacterPalette()` opens the system emoji & symbols picker (macOS: NSApp orderFrontCharacterPalette). The chosen
-character arrives through the focused element's text input handler like typed text. Platforms without one ignore the call.
+`window.ShowCharacterPalette()` opens the system emoji & symbols picker (macOS: NSApp orderFrontCharacterPalette).
+The chosen character arrives like typed text through the focused element's input handler. Platforms without one ignore
+the call.
 
 ## Accessibility
 
@@ -235,12 +236,14 @@ foreach (var node in tree.Nodes)
         window.PerformAccessibilityAction(node.Id, AccessibilityAction.Increment, cx);
 ```
 
-Only elements with an id and a role become nodes; children attach to the nearest node above them. `OnClick` adds the Click
-action, `TrackFocus` adds Focus. The focused node follows keyboard focus; `.AriaActiveDescendant(true)` marks the current item of
-a focused list or grid. When focus stays somewhere else (a combobox or command-palette query field while Up/Down move the highlight
-in a sibling list), use `.AriaActiveDescendantFor(queryFocusHandle, isHighlighted)` on the option: it is reported as the focused node
-(`AccessibilityTree.Focused`, `Focused` on the node) while that handle has focus, wherever the handle's element is; the last claim
-painted wins and it overrides the ancestor rule. Typing still goes to the focused field. Elements with a role but no id produce no node;
-each such case is listed once in `Window.AccessibilityWarnings` and printed once as `[gpx] a11y: ...` on stderr (only while
-collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed the tree. TextInput and the Gpx.Kit
-controls carry their roles, labels and toggle state. The window hands an internal `IPlatformAccessibility` adapter to its platform window; the macOS adapter exports the tree through NSAccessibility.
+Only elements with an id and a role become nodes; children attach to the nearest node above. `OnClick` adds the Click
+action, `TrackFocus` adds Focus. The focused node follows keyboard focus; `.AriaActiveDescendant(true)` marks the
+current item of a focused list or grid. When focus stays elsewhere (a combobox or palette query field while Up/Down move
+the highlight in a sibling list), put `.AriaActiveDescendantFor(queryFocusHandle, isHighlighted)` on the option: while
+that handle has focus, wherever its element is, the option is the focused node (`AccessibilityTree.Focused`, `Focused`
+on the node). The last claim painted wins and overrides the ancestor rule; typing still goes to the field.
+
+A role without an id produces no node; each case is listed once in `Window.AccessibilityWarnings` and printed once as
+`[gpx] a11y: ...` on stderr (while collection is on). `Window.AccessibilityTreeChanged` fires after a frame that changed
+the tree. TextInput and the Gpx.Kit controls carry their roles, labels and toggle state. The window hands an internal
+`IPlatformAccessibility` adapter to its platform window; on macOS it exports the tree through NSAccessibility.
