@@ -693,3 +693,4 @@ window-tabs/system Window menu actions (headless platform performs them, then re
 window-tabs/upstream: add_tab after a sync keeps the existing groups
 window-tabs/upstream: sync keeps an order the app set (dragged tabs); windows joining take the platform's positions
 window-tabs/upstream: sync_tab_group follows the platform's grouping; an unchanged membership is left alone
+regress/run direction: a one-glyph run takes the direction of its scalar, and a lone surrogate is left to right
