@@ -32,13 +32,10 @@ static class MacFocusTests
             t.Test("launch child: window opened before the first event pump", () =>
             {
                 var w = (MacWindow)WindowTests.P.OpenWindow(new WindowOptions { Title = "focus-launch", Bounds = new Bounds(400, 240, 200, 100) });
-                try
-                {
-                    for (int i = 0; i < 20; i++) WindowTests.P.PumpEvents(0.01);
-                    Assert.True(!w.IsActive, "the first window did not become key: " + MacPlatform.DescribeFocus());
-                    AssertNeverActivated("first window + 0.2 s of events");
-                }
-                finally { w.Dispose(); WindowTests.P.PumpEvents(0.02); }
+                using var _ = H.Closing(w);
+                for (int i = 0; i < 20; i++) WindowTests.P.PumpEvents(0.01);
+                Assert.True(!w.IsActive, "the first window did not become key: " + MacPlatform.DescribeFocus());
+                AssertNeverActivated("first window + 0.2 s of events");
             });
             return;
         }

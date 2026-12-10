@@ -47,21 +47,18 @@ static class AccessibilityCoreTests
             app.OpenWindow(new WindowOptions { Title = "a11y-core", Bounds = new Bounds(320, 320, 300, 200) },
                 (w, cx) => form.Self = cx.New<Form>(_ => form));
             var mw = P.NativeWindows[^1];
-            try
-            {
-                string d = "";
-                for (int i = 0; i < 100 && !d.Contains("label=I agree "); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
-                Assert.True(mw.Accessibility is not null, "core set IPlatformWindow.Accessibility");
-                Assert.True(d.Contains("AXGroup label=Profile ") && d.Contains("AXCheckBox label=I agree value=0") && d.Contains("AXButton label=Save "), d);
-                Assert.True(!d.Contains("plain"), "elements without a role are not exported");
-                Assert.Equal(1, mw.AccessibilityPerform("I agree", AccessibilityAction.Click), "press handled by the core");
-                Assert.True(form.Agreed, "OnClick ran");
-                for (int i = 0; i < 100 && !d.Contains("label=I agree value=1"); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
-                Assert.True(d.Contains("AXCheckBox label=I agree value=1"), "new toggled value mirrored:\n" + d);
-                Assert.Equal(1, mw.AccessibilityPerform("Save", AccessibilityAction.Click));
-                Assert.Equal(1, form.Saves);
-            }
-            finally { mw.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(mw);
+            string d = "";
+            for (int i = 0; i < 100 && !d.Contains("label=I agree "); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
+            Assert.True(mw.Accessibility is not null, "core set IPlatformWindow.Accessibility");
+            Assert.True(d.Contains("AXGroup label=Profile ") && d.Contains("AXCheckBox label=I agree value=0") && d.Contains("AXButton label=Save "), d);
+            Assert.True(!d.Contains("plain"), "elements without a role are not exported");
+            Assert.Equal(1, mw.AccessibilityPerform("I agree", AccessibilityAction.Click), "press handled by the core");
+            Assert.True(form.Agreed, "OnClick ran");
+            for (int i = 0; i < 100 && !d.Contains("label=I agree value=1"); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
+            Assert.True(d.Contains("AXCheckBox label=I agree value=1"), "new toggled value mirrored:\n" + d);
+            Assert.Equal(1, mw.AccessibilityPerform("Save", AccessibilityAction.Click));
+            Assert.Equal(1, form.Saves);
         });
 
         t.Test("Kit properties from Aria* builders reach NSAccessibility; Expand and ShowMenu run the element's handlers", () =>
@@ -71,23 +68,20 @@ static class AccessibilityCoreTests
             app.OpenWindow(new WindowOptions { Title = "a11y-core-kit", Bounds = new Bounds(330, 330, 300, 200) },
                 (w, cx) => view.Self = cx.New<Outline>(_ => view));
             var mw = P.NativeWindows[^1];
-            try
-            {
-                string d = "";
-                for (int i = 0; i < 100 && !d.Contains("label=Ada "); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
-                string L(string label) => d.Split('\n').FirstOrDefault(l => l.Contains(" label=" + label + " ")) ?? throw new AssertionException("no " + label + ":\n" + d);
-                Assert.True(L("Docs").Contains("level=1") && L("Docs").Contains("disclosing=0") && L("Docs").Contains("pos=1/3")
-                    && L("Docs").Contains("keys=⇧⌘D") && L("Docs").Contains("expand,collapse"), L("Docs"));
-                Assert.True(L("People").Contains("rows=100001 cols=4") && L("People").Contains("showmenu"), L("People"));
-                Assert.True(L("Row 5001").Contains("index=5001") && L("Ada").Contains("cell=5001,1"), L("Row 5001") + "\n" + L("Ada"));
-                Assert.Equal(1, mw.AccessibilityPerform("Docs", AccessibilityAction.Expand));
-                Assert.True(view.Open, "Expand handler ran");
-                for (int i = 0; i < 100 && !L("Docs").Contains("disclosing=1"); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
-                Assert.True(L("Docs").Contains("disclosing=1"), "expanded state mirrored:\n" + L("Docs"));
-                Assert.Equal(1, mw.AccessibilityPerform("People", AccessibilityAction.ShowMenu));
-                Assert.Equal(1, view.Menus);
-            }
-            finally { mw.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(mw);
+            string d = "";
+            for (int i = 0; i < 100 && !d.Contains("label=Ada "); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
+            string L(string label) => d.Split('\n').FirstOrDefault(l => l.Contains(" label=" + label + " ")) ?? throw new AssertionException("no " + label + ":\n" + d);
+            Assert.True(L("Docs").Contains("level=1") && L("Docs").Contains("disclosing=0") && L("Docs").Contains("pos=1/3")
+                && L("Docs").Contains("keys=⇧⌘D") && L("Docs").Contains("expand,collapse"), L("Docs"));
+            Assert.True(L("People").Contains("rows=100001 cols=4") && L("People").Contains("showmenu"), L("People"));
+            Assert.True(L("Row 5001").Contains("index=5001") && L("Ada").Contains("cell=5001,1"), L("Row 5001") + "\n" + L("Ada"));
+            Assert.Equal(1, mw.AccessibilityPerform("Docs", AccessibilityAction.Expand));
+            Assert.True(view.Open, "Expand handler ran");
+            for (int i = 0; i < 100 && !L("Docs").Contains("disclosing=1"); i++) { P.PumpEvents(0.01); d = mw.AccessibilityDump(); }
+            Assert.True(L("Docs").Contains("disclosing=1"), "expanded state mirrored:\n" + L("Docs"));
+            Assert.Equal(1, mw.AccessibilityPerform("People", AccessibilityAction.ShowMenu));
+            Assert.Equal(1, view.Menus);
         });
     });
 }

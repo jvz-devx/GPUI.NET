@@ -28,36 +28,33 @@ static class SurfaceCoreTests
             app.OpenWindow(new WindowOptions { Title = "surface-core", Bounds = new Bounds(340, 200, 120, 80), Renderer = RendererPreference.Metal },
                 (w, cx) => { src = SurfaceSource.Create(cx); return cx.New<View>(_ => new View(src)); });
             var mw = P.NativeWindows[^1];
-            try
-            {
-                for (int i = 0; i < 200 && src!.Size.Width == 0; i++) P.PumpEvents(0.01);
-                float sc = mw.ScaleFactor;
-                Assert.True(src!.Size == new IntSize((int)MathF.Round(40 * sc), (int)MathF.Round(40 * sc)), "surface painted at 40x40 logical: " + src.Size);
-                var target = src.TryCreateNativeTarget(out var reason) as MetalSurfaceTarget
-                    ?? throw new AssertionException("no MetalSurfaceTarget: " + reason);
-                Assert.True(target.Size == src.Size && ReferenceEquals(src.NativeTarget, target), "target at the surface size");
+            using var _ = H.Closing(mw);
+            for (int i = 0; i < 200 && src!.Size.Width == 0; i++) P.PumpEvents(0.01);
+            float sc = mw.ScaleFactor;
+            Assert.True(src!.Size == new IntSize((int)MathF.Round(40 * sc), (int)MathF.Round(40 * sc)), "surface painted at 40x40 logical: " + src.Size);
+            var target = src.TryCreateNativeTarget(out var reason) as MetalSurfaceTarget
+                ?? throw new AssertionException("no MetalSurfaceTarget: " + reason);
+            Assert.True(target.Size == src.Size && ReferenceEquals(src.NativeTarget, target), "target at the surface size");
 
-                int c = (int)(20 * sc);
-                void Show(Rgba color, byte r, byte g, byte b, string what)
+            int c = (int)(20 * sc);
+            void Show(Rgba color, byte r, byte g, byte b, string what)
+            {
+                Assert.True(target.DebugClear(color), "producer committed");
+                Assert.True(src.PresentNative(target), "PresentNative");
+                RgbaImage? img = null;
+                for (int i = 0; i < 100; i++)
                 {
-                    Assert.True(target.DebugClear(color), "producer committed");
-                    Assert.True(src.PresentNative(target), "PresentNative");
-                    RgbaImage? img = null;
-                    for (int i = 0; i < 100; i++)
-                    {
-                        P.PumpEvents(0.01);
-                        img = mw.CaptureFrame();
-                        if (img is not null && Math.Abs(H.Px(img, c, c).R - r) <= 2 && Math.Abs(H.Px(img, c, c).G - g) <= 2) break;
-                    }
-                    H.Color(img ?? throw new AssertionException("capture"), c, c, r, g, b, tol: 2, what: what);
-                    H.Color(img, (int)(80 * sc), c, 255, 255, 255, tol: 2, what: "outside the surface stays white");
+                    P.PumpEvents(0.01);
+                    img = mw.CaptureFrame();
+                    if (img is not null && Math.Abs(H.Px(img, c, c).R - r) <= 2 && Math.Abs(H.Px(img, c, c).G - g) <= 2) break;
                 }
-                Show(new Rgba(1, 0, 0, 1), 255, 0, 0, "first GPU frame (red)");
-                Show(new Rgba(0, 1, 0, 1), 0, 255, 0, "second GPU frame (green)");
-                Assert.True(src.NativePresentedGeneration >= 2 && src.Status == SurfaceStatus.Active, $"gen {src.NativePresentedGeneration}, {src.Status}");
-                Assert.True(MacTestDiagnostics.Counters().SurfaceSpritesDrawn > 0, "drawn by the Metal surface pipeline");
+                H.Color(img ?? throw new AssertionException("capture"), c, c, r, g, b, tol: 2, what: what);
+                H.Color(img, (int)(80 * sc), c, 255, 255, 255, tol: 2, what: "outside the surface stays white");
             }
-            finally { mw.Dispose(); P.PumpEvents(0.02); }
+            Show(new Rgba(1, 0, 0, 1), 255, 0, 0, "first GPU frame (red)");
+            Show(new Rgba(0, 1, 0, 1), 0, 255, 0, "second GPU frame (green)");
+            Assert.True(src.NativePresentedGeneration >= 2 && src.Status == SurfaceStatus.Active, $"gen {src.NativePresentedGeneration}, {src.Status}");
+            Assert.True(MacTestDiagnostics.Counters().SurfaceSpritesDrawn > 0, "drawn by the Metal surface pipeline");
         });
     });
 }

@@ -75,6 +75,25 @@ static class H
         return (sum / (double)a.Pixels.Length, over / (double)(a.Width * a.Height));
     }
 
+    /// <summary>The native window's DescribeChrome() key=value pairs.</summary>
+    public static Dictionary<string, string> Chrome(MacWindow w) =>
+        w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
+
+    /// <summary>Disposes <paramref name="items"/> in order when the scope ends, like a try/finally.</summary>
+    public static Teardown Disposing(params IDisposable[] items) => new(items, false);
+
+    /// <summary>Like <see cref="Disposing"/>, then pumps the shared platform for 20 ms so AppKit releases the windows.</summary>
+    public static Teardown Closing(params IDisposable[] items) => new(items, true);
+
+    public sealed class Teardown(IDisposable[] items, bool pump) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var item in items) item.Dispose();
+            if (pump) WindowTests.P.PumpEvents(0.02);
+        }
+    }
+
     /// <summary>Rasterizes a glyph through the real text system into the shared atlas (what the core Window does).</summary>
     public static (AtlasTile Tile, IntBounds Raster)? GlyphTile(FontId font, GlyphId glyph, float size, float scale, bool emoji)
     {

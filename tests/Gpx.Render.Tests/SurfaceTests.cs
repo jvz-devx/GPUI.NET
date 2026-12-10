@@ -225,26 +225,22 @@ static class SurfaceTests
         t.Test("window: SurfaceHost uploads appear in the presented frame", () =>
         {
             var P = WindowTests.P;
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "surface", Bounds = new Bounds(320, 160, 80, 60) });
-            try
-            {
-                var host = ((IPlatformWindow)w).SurfaceHost ?? throw new AssertionException("metal window must expose SurfaceHost");
-                host.UploadSurface(new SurfaceId(7), 1, new IntSize(2, 2), Quadrants);
-                float sc = w.ScaleFactor;
-                var s = new Scene { ScaleFactor = sc, ViewportSize = new IntSize((int)(80 * sc), (int)(60 * sc)), ClearColor = new Rgba(1, 1, 1, 1) };
-                s.Insert(Sprite(7, new Bounds(10, 10, 40, 40).Scale(sc)));
-                w.Draw(s);
-                var img = w.CaptureFrame() ?? throw new AssertionException("capture");
-                H.Color(img, (int)(20 * sc), (int)(20 * sc), 255, 0, 0, tol: 20, what: "TL red in window");
-                H.Color(img, (int)(40 * sc), (int)(40 * sc), 255, 255, 255, tol: 20, what: "BR white in window");
-                host.UploadSurface(new SurfaceId(7), 2, new IntSize(1, 1), [0, 0, 255, 255]);
-                w.Draw(s);
-                H.Color(w.CaptureFrame()!, (int)(20 * sc), (int)(20 * sc), 0, 0, 255, tol: 3, what: "new generation (resized 1x1) shown");
-                host.DestroySurface(new SurfaceId(7));
-                w.Draw(s);
-                H.Color(w.CaptureFrame()!, (int)(20 * sc), (int)(20 * sc), 255, 255, 255, tol: 2, what: "destroyed surface no longer drawn");
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "surface", Bounds = new Bounds(320, 160, 80, 60) });
+            var host = ((IPlatformWindow)w).SurfaceHost ?? throw new AssertionException("metal window must expose SurfaceHost");
+            host.UploadSurface(new SurfaceId(7), 1, new IntSize(2, 2), Quadrants);
+            float sc = w.ScaleFactor;
+            var s = new Scene { ScaleFactor = sc, ViewportSize = new IntSize((int)(80 * sc), (int)(60 * sc)), ClearColor = new Rgba(1, 1, 1, 1) };
+            s.Insert(Sprite(7, new Bounds(10, 10, 40, 40).Scale(sc)));
+            w.Draw(s);
+            var img = w.CaptureFrame() ?? throw new AssertionException("capture");
+            H.Color(img, (int)(20 * sc), (int)(20 * sc), 255, 0, 0, tol: 20, what: "TL red in window");
+            H.Color(img, (int)(40 * sc), (int)(40 * sc), 255, 255, 255, tol: 20, what: "BR white in window");
+            host.UploadSurface(new SurfaceId(7), 2, new IntSize(1, 1), [0, 0, 255, 255]);
+            w.Draw(s);
+            H.Color(w.CaptureFrame()!, (int)(20 * sc), (int)(20 * sc), 0, 0, 255, tol: 3, what: "new generation (resized 1x1) shown");
+            host.DestroySurface(new SurfaceId(7));
+            w.Draw(s);
+            H.Color(w.CaptureFrame()!, (int)(20 * sc), (int)(20 * sc), 255, 255, 255, tol: 2, what: "destroyed surface no longer drawn");
         });
     });
 }

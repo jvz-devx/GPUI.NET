@@ -12,8 +12,6 @@ namespace Gpx.Render.Tests;
 static class MacWindowOptionsTests
 {
     static MacPlatform P => WindowTests.P;
-    static Dictionary<string, string> Chrome(MacWindow w) =>
-        w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);
 
     public static void Register(TestRegistry t) => t.Group("window-options", t =>
     {
@@ -27,32 +25,25 @@ static class MacWindowOptionsTests
                 BackgroundColor = new Rgba(0.2f, 0.4f, 0.6f, 1), Renderer = RendererPreference.CoreGraphics,
             };
             var w = (MacWindow)P.OpenWindow(o);
-            try
-            {
-                P.PumpEvents(0.02);
-                var c = Chrome(w);
-                Assert.Equal("a3 options ✓", c["title"], "Title → NSWindow.title");
-                Assert.Equal("a3 options ✓", ((IPlatformWindow)w).Title);
-                Assert.Equal("340,160,240x130", c["content"], "Bounds → content rect in Gpx screen coordinates: " + w.DescribeChrome());
-                Assert.Equal(new Bounds(340, 160, 240, 130), w.ScreenBounds);
-                Assert.Equal("200x100", c["min"], "MinSize → contentMinSize");
-                Assert.True(c["resizable"] == "0" && !w.IsResizable, "Resizable=false drops NSWindowStyleMaskResizable");
-                Assert.True(c["fullscreen_primary"] == "0", "not resizable → no fullscreen-primary collection behavior");
-                Assert.Equal("0", c["movable"], "Movable=false → NSWindow.movable NO");
-                Assert.Equal("0.200,0.400,0.600,1.000", c["bg"], "BackgroundColor → NSWindow.backgroundColor (sRGB)");
-                if (Renderers.EnvironmentOverride is null)
-                    Assert.True(c["renderer"] == "1" && w.RendererName == "coregraphics", "Renderer=CoreGraphics → CG lane: " + w.RendererName);
+            using var _ = H.Closing(w);
+            P.PumpEvents(0.02);
+            var c = H.Chrome(w);
+            Assert.Equal("a3 options ✓", c["title"], "Title → NSWindow.title");
+            Assert.Equal("a3 options ✓", ((IPlatformWindow)w).Title);
+            Assert.Equal("340,160,240x130", c["content"], "Bounds → content rect in Gpx screen coordinates: " + w.DescribeChrome());
+            Assert.Equal(new Bounds(340, 160, 240, 130), w.ScreenBounds);
+            Assert.Equal("200x100", c["min"], "MinSize → contentMinSize");
+            Assert.True(c["resizable"] == "0" && !w.IsResizable, "Resizable=false drops NSWindowStyleMaskResizable");
+            Assert.True(c["fullscreen_primary"] == "0", "not resizable → no fullscreen-primary collection behavior");
+            Assert.Equal("0", c["movable"], "Movable=false → NSWindow.movable NO");
+            Assert.Equal("0.200,0.400,0.600,1.000", c["bg"], "BackgroundColor → NSWindow.backgroundColor (sRGB)");
+            if (Renderers.EnvironmentOverride is null)
+                Assert.True(c["renderer"] == "1" && w.RendererName == "coregraphics", "Renderer=CoreGraphics → CG lane: " + w.RendererName);
 
-                var d = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a3 defaults", Bounds = new Bounds(360, 180, 200, 100) });
-                try
-                {
-                    var cd = Chrome(d);
-                    Assert.True(cd["resizable"] == "1" && cd["movable"] == "1" && cd["min"] == "0x0" && cd["bg"] == "1.000,1.000,1.000,1.000",
-                        "defaults: resizable, movable, no min size, white: " + d.DescribeChrome());
-                }
-                finally { d.Dispose(); }
-            }
-            finally { w.Dispose(); P.PumpEvents(0.02); }
+            using var d = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a3 defaults", Bounds = new Bounds(360, 180, 200, 100) });
+            var cd = H.Chrome(d);
+            Assert.True(cd["resizable"] == "1" && cd["movable"] == "1" && cd["min"] == "0x0" && cd["bg"] == "1.000,1.000,1.000,1.000",
+                "defaults: resizable, movable, no min size, white: " + d.DescribeChrome());
         });
 
         t.Test("A3: Show=false opens hidden; Focus never keys a window in the no-activation modes (Focus=true and false alike)", () =>
@@ -61,16 +52,13 @@ static class MacWindowOptionsTests
             var hidden = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a3 hidden", Bounds = new Bounds(380, 200, 160, 90), Show = false });
             var focused = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a3 focus", Bounds = new Bounds(400, 220, 160, 90), Focus = true });
             var unfocused = (MacWindow)P.OpenWindow(new WindowOptions { Title = "a3 nofocus", Bounds = new Bounds(420, 240, 160, 90), Focus = false });
-            try
-            {
-                for (int i = 0; i < 10; i++) P.PumpEvents(0.01);
-                Assert.Equal("0", Chrome(hidden)["visible"], "Show=false → not ordered in");
-                Assert.True(Chrome(focused)["visible"] == "1" && Chrome(unfocused)["visible"] == "1", "Show=true → ordered in (behind, background mode)");
-                Assert.True(Chrome(focused)["key"] == "0" && !focused.IsActive, "Focus=true does not key a window here (would activate the app)");
-                Assert.True(Chrome(unfocused)["key"] == "0" && !unfocused.IsActive, "Focus=false: not key");
-                Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
-            }
-            finally { hidden.Dispose(); focused.Dispose(); unfocused.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(hidden, focused, unfocused);
+            for (int i = 0; i < 10; i++) P.PumpEvents(0.01);
+            Assert.Equal("0", H.Chrome(hidden)["visible"], "Show=false → not ordered in");
+            Assert.True(H.Chrome(focused)["visible"] == "1" && H.Chrome(unfocused)["visible"] == "1", "Show=true → ordered in (behind, background mode)");
+            Assert.True(H.Chrome(focused)["key"] == "0" && !focused.IsActive, "Focus=true does not key a window here (would activate the app)");
+            Assert.True(H.Chrome(unfocused)["key"] == "0" && !unfocused.IsActive, "Focus=false: not key");
+            Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
         });
 
         t.Test("A3: AppId, Decorations, Popup (non-AnchoredPopup kinds) and the frame intervals do not change the macOS window", () =>
@@ -84,14 +72,11 @@ static class MacWindowOptionsTests
                 Title = "a3 hints", Bounds = b, AppId = "dev.gpx.a3", Decorations = WindowDecorations.Client,
                 InactiveFrameInterval = TimeSpan.FromMilliseconds(100), LowPowerFrameInterval = null, ThermalFrameInterval = TimeSpan.FromMilliseconds(50),
             });
-            try
-            {
-                P.PumpEvents(0.02);
-                var cp = Chrome(plain); var ch = Chrome(hinted);
-                foreach (var k in keys) Assert.Equal(cp[k], ch[k], $"{k} unchanged by Linux hints / frame intervals");
-                Assert.Equal(Decorations.Server, ((IPlatformWindow)hinted).Decorations, "macOS always reports server decorations");
-            }
-            finally { plain.Dispose(); hinted.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(plain, hinted);
+            P.PumpEvents(0.02);
+            var cp = H.Chrome(plain); var ch = H.Chrome(hinted);
+            foreach (var k in keys) Assert.Equal(cp[k], ch[k], $"{k} unchanged by Linux hints / frame intervals");
+            Assert.Equal(Decorations.Server, ((IPlatformWindow)hinted).Decorations, "macOS always reports server decorations");
         });
 
         t.Test("no-activation mode: still never activated after the clipboard, dispatcher, power and window-options tests", () =>

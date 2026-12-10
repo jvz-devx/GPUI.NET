@@ -15,8 +15,6 @@ namespace Gpx.Render.Tests;
 static class MacWindowModesTests
 {
     static MacPlatform P => WindowTests.P;
-    static Dictionary<string, string> Chrome(MacWindow w) =>
-        w.DescribeChrome().Split(';', StringSplitOptions.RemoveEmptyEntries).Select(kv => kv.Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
 
     /// <summary>Records what would change the screen; PresentationOptions is a plain value.</summary>
     sealed class Recorder : IMacWindowStateOps
@@ -59,25 +57,22 @@ static class MacWindowModesTests
             var owns = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-owns", Bounds = new Bounds(380, 220, 260, 140), Titlebar = tb, AppOwnsTitlebarDrag = true });
             var plain = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-plain", Bounds = new Bounds(400, 240, 260, 140), Titlebar = tb });
             var fixedOwns = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-fixed", Bounds = new Bounds(420, 260, 200, 100), AppOwnsTitlebarDrag = true, Movable = false });
-            try
-            {
-                Pump();
-                var c = Chrome(owns);
-                Console.WriteLine($"[m5] appkit_titlebar_hook={c["appkit_titlebar_hook"]} (1 = AppKit's NSView has _opaqueRectForWindowMoveWhenInTitlebar on this macOS)");
-                Assert.Equal("1", c["app_owns_titlebar_drag"], "option carried to the native window: " + owns.DescribeChrome());
-                var sz = owns.ContentSize;
-                Assert.Equal($"0,0,{sz.Width:0}x{sz.Height:0}", c["titlebar_opaque_rect"], "the whole view is app-owned titlebar content");
-                Assert.Equal("1", c["movable"], "still movable (independent of is_movable, as upstream)");
-                var p = Chrome(plain);
-                Assert.True(p["app_owns_titlebar_drag"] == "0" && p["titlebar_opaque_rect"] == "0,0,0x0", "default: nothing claimed, AppKit drags: " + plain.DescribeChrome());
-                var f = Chrome(fixedOwns);
-                var fs = fixedOwns.ContentSize;
-                Assert.True(f["movable"] == "0" && f["titlebar_opaque_rect"] == $"0,0,{fs.Width:0}x{fs.Height:0}", "Movable=false does not change the claim: " + fixedOwns.DescribeChrome());
-                owns.Resize(new Size(300, 160));
-                Pump();
-                Assert.Equal("0,0,300x160", Chrome(owns)["titlebar_opaque_rect"], "follows the view's bounds after a resize");
-            }
-            finally { owns.Dispose(); plain.Dispose(); fixedOwns.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(owns, plain, fixedOwns);
+            Pump();
+            var c = H.Chrome(owns);
+            Console.WriteLine($"[m5] appkit_titlebar_hook={c["appkit_titlebar_hook"]} (1 = AppKit's NSView has _opaqueRectForWindowMoveWhenInTitlebar on this macOS)");
+            Assert.Equal("1", c["app_owns_titlebar_drag"], "option carried to the native window: " + owns.DescribeChrome());
+            var sz = owns.ContentSize;
+            Assert.Equal($"0,0,{sz.Width:0}x{sz.Height:0}", c["titlebar_opaque_rect"], "the whole view is app-owned titlebar content");
+            Assert.Equal("1", c["movable"], "still movable (independent of is_movable, as upstream)");
+            var p = H.Chrome(plain);
+            Assert.True(p["app_owns_titlebar_drag"] == "0" && p["titlebar_opaque_rect"] == "0,0,0x0", "default: nothing claimed, AppKit drags: " + plain.DescribeChrome());
+            var f = H.Chrome(fixedOwns);
+            var fs = fixedOwns.ContentSize;
+            Assert.True(f["movable"] == "0" && f["titlebar_opaque_rect"] == $"0,0,{fs.Width:0}x{fs.Height:0}", "Movable=false does not change the claim: " + fixedOwns.DescribeChrome());
+            owns.Resize(new Size(300, 160));
+            Pump();
+            Assert.Equal("0,0,300x160", H.Chrome(owns)["titlebar_opaque_rect"], "follows the view's bounds after a resize");
         });
 
         t.Test("A3/fullscreen start requests native fullscreen for shown and hidden windows", () =>
@@ -89,22 +84,19 @@ static class MacWindowModesTests
                 var full = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-start-full", Bounds = restore, StartState = WindowStartState.Fullscreen });
                 var hidden = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-start-hidden", Bounds = restore, StartState = WindowStartState.Fullscreen, Show = false });
                 var windowed = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-start-windowed", Bounds = restore });
-                try
-                {
-                    Pump();
-                    Assert.True(rec.Fullscreen.SequenceEqual([full, hidden]), $"one request for each Fullscreen window ({rec.Fullscreen.Count})");
-                    Assert.True(!full.IsFullscreen && Chrome(full)["fullscreen_primary"] == "1", "not entered (recorded only); the window can go fullscreen: " + full.DescribeChrome());
-                    Assert.Equal(restore, full.ScreenBounds, "Bounds is the restore frame the window opens with");
-                    Assert.Equal(restore, full.RestoreBounds, "restore bounds = WindowOptions.Bounds");
-                    full.ToggleSimpleFullscreen();
-                    full.ToggleFullscreen();
-                    full.Close();
-                    ((IPlatformWindow)windowed).ToggleFullscreen();
-                    Pump();
-                    Assert.True(rec.Fullscreen.SequenceEqual([full, hidden, windowed]), "queued requests for the closed window were discarded");
-                    Assert.Equal(0, rec.Applied.Count, "the closed window never entered simple fullscreen");
-                }
-                finally { full.Dispose(); hidden.Dispose(); windowed.Dispose(); P.PumpEvents(0.02); }
+                using var _ = H.Closing(full, hidden, windowed);
+                Pump();
+                Assert.True(rec.Fullscreen.SequenceEqual([full, hidden]), $"one request for each Fullscreen window ({rec.Fullscreen.Count})");
+                Assert.True(!full.IsFullscreen && H.Chrome(full)["fullscreen_primary"] == "1", "not entered (recorded only); the window can go fullscreen: " + full.DescribeChrome());
+                Assert.Equal(restore, full.ScreenBounds, "Bounds is the restore frame the window opens with");
+                Assert.Equal(restore, full.RestoreBounds, "restore bounds = WindowOptions.Bounds");
+                full.ToggleSimpleFullscreen();
+                full.ToggleFullscreen();
+                full.Close();
+                ((IPlatformWindow)windowed).ToggleFullscreen();
+                Pump();
+                Assert.True(rec.Fullscreen.SequenceEqual([full, hidden, windowed]), "queued requests for the closed window were discarded");
+                Assert.Equal(0, rec.Applied.Count, "the closed window never entered simple fullscreen");
             });
         });
 
@@ -118,58 +110,55 @@ static class MacWindowModesTests
                 var b = new Bounds(380, 230, 260, 150);
                 var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-simple-1", Bounds = b });
                 var w2 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-simple-2", Bounds = new Bounds(400, 250, 200, 110) });
-                try
-                {
-                    Pump();
-                    var g = w.ReadStyleFrame();
-                    Assert.True(g is not null, "the window is on a screen");
-                    var (mask, frame, screen) = g!.Value;
-                    string chromeBefore = Chrome(w)["style_mask"];
+                using var _ = H.Closing(w, w2);
+                Pump();
+                var g = w.ReadStyleFrame();
+                Assert.True(g is not null, "the window is on a screen");
+                var (mask, frame, screen) = g!.Value;
+                string chromeBefore = H.Chrome(w)["style_mask"];
 
-                    w.ToggleSimpleFullscreen();
-                    Assert.True(!w.IsSimpleFullscreen && rec.Applied.Count == 0, "deferred to the next run-loop turn, as upstream");
-                    Pump();
-                    Assert.True(w.IsSimpleFullscreen && !w.IsFullscreen, "simple fullscreen, not native fullscreen");
-                    Assert.Equal(1, rec.Applied.Count, "one style/frame change");
-                    Assert.True(ReferenceEquals(rec.Applied[0].Window, w) && rec.Applied[0].Mask == MacWindow.BorderlessStyleMask && rec.Applied[0].Frame == screen,
-                        $"borderless, framed to its screen {screen}: {rec.Applied[0]}");
-                    Assert.True(rec.PresentationSets.SequenceEqual([SimpleFullscreenPresentation.AutoHideDock | SimpleFullscreenPresentation.AutoHideMenuBar]),
-                        "first window: Dock and menu bar auto-hide: " + string.Join(",", rec.PresentationSets));
-                    Assert.Equal(1, SimpleFullscreenPresentation.WindowCount);
-                    Assert.Equal(b, w.RestoreBounds, "RestoreBounds = the bounds before simple fullscreen (upstream window_bounds)");
-                    Assert.True(w.ScreenBounds == b && Chrome(w)["style_mask"] == chromeBefore, "recorded only: the real window is unchanged");
-                    Assert.Equal("none", w.PerformTitlebarAction("Maximize", true, true), "titlebar double-click does nothing in simple fullscreen");
-                    Assert.False(w.TryStartWindowMove(), "start_window_move does nothing in simple fullscreen");
-                    Assert.True(w.NativeWindowState() is null, "no native window state in simple fullscreen");
+                w.ToggleSimpleFullscreen();
+                Assert.True(!w.IsSimpleFullscreen && rec.Applied.Count == 0, "deferred to the next run-loop turn, as upstream");
+                Pump();
+                Assert.True(w.IsSimpleFullscreen && !w.IsFullscreen, "simple fullscreen, not native fullscreen");
+                Assert.Equal(1, rec.Applied.Count, "one style/frame change");
+                Assert.True(ReferenceEquals(rec.Applied[0].Window, w) && rec.Applied[0].Mask == MacWindow.BorderlessStyleMask && rec.Applied[0].Frame == screen,
+                    $"borderless, framed to its screen {screen}: {rec.Applied[0]}");
+                Assert.True(rec.PresentationSets.SequenceEqual([SimpleFullscreenPresentation.AutoHideDock | SimpleFullscreenPresentation.AutoHideMenuBar]),
+                    "first window: Dock and menu bar auto-hide: " + string.Join(",", rec.PresentationSets));
+                Assert.Equal(1, SimpleFullscreenPresentation.WindowCount);
+                Assert.Equal(b, w.RestoreBounds, "RestoreBounds = the bounds before simple fullscreen (upstream window_bounds)");
+                Assert.True(w.ScreenBounds == b && H.Chrome(w)["style_mask"] == chromeBefore, "recorded only: the real window is unchanged");
+                Assert.Equal("none", w.PerformTitlebarAction("Maximize", true, true), "titlebar double-click does nothing in simple fullscreen");
+                Assert.False(w.TryStartWindowMove(), "start_window_move does nothing in simple fullscreen");
+                Assert.True(w.NativeWindowState() is null, "no native window state in simple fullscreen");
 
-                    w2.ToggleSimpleFullscreen(); Pump();
-                    Assert.True(w2.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 2 && rec.PresentationSets.Count == 1, "second window: counted, options not set again");
+                w2.ToggleSimpleFullscreen(); Pump();
+                Assert.True(w2.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 2 && rec.PresentationSets.Count == 1, "second window: counted, options not set again");
 
-                    w.ToggleSimpleFullscreen(); Pump();
-                    Assert.True(!w.IsSimpleFullscreen && rec.Applied.Count == 3, "left");
-                    Assert.True(ReferenceEquals(rec.Applied[2].Window, w) && rec.Applied[2].Mask == mask && rec.Applied[2].Frame == frame,
-                        $"exit restores style mask {mask} and frame {frame}: {rec.Applied[2]}");
-                    Assert.True(SimpleFullscreenPresentation.WindowCount == 1 && rec.PresentationSets.Count == 1, "another window still in it: options kept");
-                    Assert.Equal(w.ScreenBounds, w.RestoreBounds, "RestoreBounds back to the current bounds");
+                w.ToggleSimpleFullscreen(); Pump();
+                Assert.True(!w.IsSimpleFullscreen && rec.Applied.Count == 3, "left");
+                Assert.True(ReferenceEquals(rec.Applied[2].Window, w) && rec.Applied[2].Mask == mask && rec.Applied[2].Frame == frame,
+                    $"exit restores style mask {mask} and frame {frame}: {rec.Applied[2]}");
+                Assert.True(SimpleFullscreenPresentation.WindowCount == 1 && rec.PresentationSets.Count == 1, "another window still in it: options kept");
+                Assert.Equal(w.ScreenBounds, w.RestoreBounds, "RestoreBounds back to the current bounds");
 
-                    w2.ToggleSimpleFullscreen(); Pump();
-                    Assert.True(!w2.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 0, "both left");
-                    Assert.True(rec.PresentationSets.Count == 2 && rec.PresentationSets[1] == savedOptions && rec.Presentation == savedOptions, "last window out restores the saved options");
+                w2.ToggleSimpleFullscreen(); Pump();
+                Assert.True(!w2.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 0, "both left");
+                Assert.True(rec.PresentationSets.Count == 2 && rec.PresentationSets[1] == savedOptions && rec.Presentation == savedOptions, "last window out restores the saved options");
 
-                    w.ToggleSimpleFullscreen(); Pump();
-                    Assert.True(w.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 1, "entered again");
-                    int applied = rec.Applied.Count;
-                    w.Dispose(); P.PumpEvents(0.02);
-                    Assert.True(SimpleFullscreenPresentation.WindowCount == 0 && rec.Presentation == savedOptions, "closing a window in simple fullscreen gives back its share (upstream close_window)");
-                    Assert.Equal(applied, rec.Applied.Count, "closing does not restyle the closed window");
-                    w.ToggleSimpleFullscreen(); Pump();
-                    Assert.Equal(applied, rec.Applied.Count, "a disposed window ignores the toggle");
-                    w2.ToggleSimpleFullscreen(); Pump();
-                    w2.Close();
-                    Assert.True(!w2.IsSimpleFullscreen && rec.Presentation == savedOptions && SimpleFullscreenPresentation.WindowCount == 0,
-                        "the native close notification restores the presentation options before disposal");
-                }
-                finally { w.Dispose(); w2.Dispose(); P.PumpEvents(0.02); }
+                w.ToggleSimpleFullscreen(); Pump();
+                Assert.True(w.IsSimpleFullscreen && SimpleFullscreenPresentation.WindowCount == 1, "entered again");
+                int applied = rec.Applied.Count;
+                w.Dispose(); P.PumpEvents(0.02);
+                Assert.True(SimpleFullscreenPresentation.WindowCount == 0 && rec.Presentation == savedOptions, "closing a window in simple fullscreen gives back its share (upstream close_window)");
+                Assert.Equal(applied, rec.Applied.Count, "closing does not restyle the closed window");
+                w.ToggleSimpleFullscreen(); Pump();
+                Assert.Equal(applied, rec.Applied.Count, "a disposed window ignores the toggle");
+                w2.ToggleSimpleFullscreen(); Pump();
+                w2.Close();
+                Assert.True(!w2.IsSimpleFullscreen && rec.Presentation == savedOptions && SimpleFullscreenPresentation.WindowCount == 0,
+                    "the native close notification restores the presentation options before disposal");
             });
             Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
         });
@@ -195,28 +184,25 @@ static class MacWindowModesTests
         {
             int activations = MacPlatform.ActivationCount;
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-apply", Bounds = new Bounds(420, 260, 220, 120) });
-            try
-            {
-                Pump();
-                var (mask, frame, _) = w.ReadStyleFrame()!.Value;
-                var before = w.ScreenBounds;
-                var small = new NsRect(frame.X + 20, frame.Y, 200, 100);
-                w.ApplyStyleAndFrameNative(MacWindow.BorderlessStyleMask, small);
-                Pump();
-                var c = Chrome(w);
-                Assert.True(c["style_mask"] == "0" && c["titled"] == "0", "borderless: " + w.DescribeChrome());
-                Assert.Equal(small, w.ReadStyleFrame()!.Value.Frame, "frame applied");
-                Assert.True(c["first_responder_is_view"] == "1" && c["key"] == "0" && !w.IsActive, "view stays first responder; not keyed in the no-activation mode");
-                w.ApplyStyleAndFrameNative(mask, frame);
-                Pump();
-                var c2 = Chrome(w);
-                Assert.True(c2["style_mask"] == mask.ToString() && c2["titled"] == "1" && c2["first_responder_is_view"] == "1", "restored: " + w.DescribeChrome());
-                Assert.Equal(frame, w.ReadStyleFrame()!.Value.Frame, "frame restored");
-                Assert.Equal(before, w.ScreenBounds, "content bounds restored");
-                Console.WriteLine($"[m5] NSApp.presentationOptions (read only) = {P.WindowStateOps.PresentationOptions}");
-                Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
-            }
-            finally { w.Dispose(); P.PumpEvents(0.02); }
+            using var _ = H.Closing(w);
+            Pump();
+            var (mask, frame, _) = w.ReadStyleFrame()!.Value;
+            var before = w.ScreenBounds;
+            var small = new NsRect(frame.X + 20, frame.Y, 200, 100);
+            w.ApplyStyleAndFrameNative(MacWindow.BorderlessStyleMask, small);
+            Pump();
+            var c = H.Chrome(w);
+            Assert.True(c["style_mask"] == "0" && c["titled"] == "0", "borderless: " + w.DescribeChrome());
+            Assert.Equal(small, w.ReadStyleFrame()!.Value.Frame, "frame applied");
+            Assert.True(c["first_responder_is_view"] == "1" && c["key"] == "0" && !w.IsActive, "view stays first responder; not keyed in the no-activation mode");
+            w.ApplyStyleAndFrameNative(mask, frame);
+            Pump();
+            var c2 = H.Chrome(w);
+            Assert.True(c2["style_mask"] == mask.ToString() && c2["titled"] == "1" && c2["first_responder_is_view"] == "1", "restored: " + w.DescribeChrome());
+            Assert.Equal(frame, w.ReadStyleFrame()!.Value.Frame, "frame restored");
+            Assert.Equal(before, w.ScreenBounds, "content bounds restored");
+            Console.WriteLine($"[m5] NSApp.presentationOptions (read only) = {P.WindowStateOps.PresentationOptions}");
+            Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
         });
 
         t.Test("A3/dialogs attach to the main window or its sheet and detach on close", () =>
@@ -230,31 +216,31 @@ static class MacWindowModesTests
             {
                 Pump();
                 d1 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-sheet-1", Kind = WindowKind.Dialog, Bounds = new Bounds(0, 0, 220, 110) });
-                for (int i = 0; i < 100 && Chrome(d1)["sheet"] != "1"; i++) P.PumpEvents(0.01);
-                var c1 = Chrome(d1);
+                for (int i = 0; i < 100 && H.Chrome(d1)["sheet"] != "1"; i++) P.PumpEvents(0.01);
+                var c1 = H.Chrome(d1);
                 Assert.True(c1["sheet"] == "1" && c1["sheet_parent"] == "m5-sheet-parent", "a sheet on the main window: " + d1.DescribeChrome());
-                Assert.Equal("m5-sheet-1", Chrome(parent)["attached_sheet"], "the parent holds it");
+                Assert.Equal("m5-sheet-1", H.Chrome(parent)["attached_sheet"], "the parent holds it");
 
                 d2 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-sheet-2", Kind = WindowKind.Dialog, Bounds = new Bounds(0, 0, 180, 90) });
-                for (int i = 0; i < 100 && Chrome(d2)["sheet"] != "1"; i++) P.PumpEvents(0.01);
-                Assert.True(Chrome(d2)["sheet_parent"] == "m5-sheet-1", "a second dialog goes on the main window's attached sheet (upstream): " + d2.DescribeChrome());
+                for (int i = 0; i < 100 && H.Chrome(d2)["sheet"] != "1"; i++) P.PumpEvents(0.01);
+                Assert.True(H.Chrome(d2)["sheet_parent"] == "m5-sheet-1", "a second dialog goes on the main window's attached sheet (upstream): " + d2.DescribeChrome());
 
                 d2.Dispose(); d2 = null;
-                for (int i = 0; i < 100 && Chrome(d1)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
-                Assert.Equal("-", Chrome(d1)["attached_sheet"], "closing the nested dialog ends its sheet");
+                for (int i = 0; i < 100 && H.Chrome(d1)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
+                Assert.Equal("-", H.Chrome(d1)["attached_sheet"], "closing the nested dialog ends its sheet");
                 d1.Dispose(); d1 = null;
-                for (int i = 0; i < 100 && Chrome(parent)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
-                Assert.Equal("-", Chrome(parent)["attached_sheet"], "closing the dialog ends the sheet");
+                for (int i = 0; i < 100 && H.Chrome(parent)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
+                Assert.Equal("-", H.Chrome(parent)["attached_sheet"], "closing the dialog ends the sheet");
 
                 d3 = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-sheet-hidden", Kind = WindowKind.Dialog, Bounds = new Bounds(0, 0, 160, 80), Show = false });
-                for (int i = 0; i < 100 && Chrome(d3)["sheet"] != "1"; i++) P.PumpEvents(0.01);
-                Assert.True(Chrome(d3)["sheet"] == "1" && Chrome(d3)["sheet_parent"] == "m5-sheet-parent", "Show=false: still begun as a sheet (upstream begins it before looking at show): " + d3.DescribeChrome());
+                for (int i = 0; i < 100 && H.Chrome(d3)["sheet"] != "1"; i++) P.PumpEvents(0.01);
+                Assert.True(H.Chrome(d3)["sheet"] == "1" && H.Chrome(d3)["sheet_parent"] == "m5-sheet-parent", "Show=false: still begun as a sheet (upstream begins it before looking at show): " + d3.DescribeChrome());
                 d3.Dispose(); d3 = null;
-                for (int i = 0; i < 100 && Chrome(parent)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
+                for (int i = 0; i < 100 && H.Chrome(parent)["attached_sheet"] != "-"; i++) P.PumpEvents(0.01);
 
                 P.MainWindowForSheets = prevMain;
                 var free = (MacWindow)P.OpenWindow(new WindowOptions { Title = "m5-free-dialog", Kind = WindowKind.Dialog, Bounds = new Bounds(380, 220, 160, 80) });
-                try { Pump(); Assert.True(Chrome(free)["sheet"] == "0" && Chrome(free)["sheet_parent"] == "-", "no main window: a free-standing dialog"); }
+                try { Pump(); Assert.True(H.Chrome(free)["sheet"] == "0" && H.Chrome(free)["sheet_parent"] == "-", "no main window: a free-standing dialog"); }
                 finally { free.Dispose(); }
                 Assert.Equal(activations, MacPlatform.ActivationCount, "no activation");
             }

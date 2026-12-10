@@ -117,106 +117,86 @@ static class WindowTests
 
         t.Test("resize redraws synchronously at the new size", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "resize", Bounds = new Bounds(100, 100, 160, 100) });
-            try
-            {
-                Size last = default; bool forced = false;
-                w.OnResize = (s, _) => last = s;
-                w.OnRequestFrame = o => { forced |= o.ForceRender; w.Draw(SceneFor(w, Rgba.White, Rgba.Black)); };
-                w.Resize(new Size(240, 150));
-                Assert.Equal(new Size(240, 150), last);
-                Assert.True(forced, "resize triggered a forced synchronous frame");
-                var img = w.CaptureFrame()!;
-                Assert.Equal((int)(240 * w.ScaleFactor), img.Width);
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "resize", Bounds = new Bounds(100, 100, 160, 100) });
+            Size last = default; bool forced = false;
+            w.OnResize = (s, _) => last = s;
+            w.OnRequestFrame = o => { forced |= o.ForceRender; w.Draw(SceneFor(w, Rgba.White, Rgba.Black)); };
+            w.Resize(new Size(240, 150));
+            Assert.Equal(new Size(240, 150), last);
+            Assert.True(forced, "resize triggered a forced synchronous frame");
+            var img = w.CaptureFrame()!;
+            Assert.Equal((int)(240 * w.ScaleFactor), img.Width);
         });
 
         t.Test("synthetic keys reach OnInput through AppKit", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "keys", Bounds = new Bounds(120, 120, 160, 100) });
-            try
-            {
-                var got = new List<PlatformInput>();
-                w.OnInput = e => { got.Add(e); return DispatchEventResult.Unhandled; };
-                w.SimulateKeystrokes("cmd-a shift-1 enter left a");
-                var downs = got.OfType<KeyDownEvent>().Select(k => k.Keystroke).ToList();
-                Assert.SequenceEqual(["cmd-a", "shift-1", "enter", "left", "a"], downs.Select(k => k.ToString()));
-                Assert.Equal("!", downs[1].KeyChar); Assert.Null(downs[0].KeyChar); Assert.Equal("a", downs[4].KeyChar);
-                Assert.False(downs[3].Modifiers.Function, "arrow keys don't report fn");
-                Assert.True(got.OfType<KeyUpEvent>().Count() == 5, "key ups");
-                w.SimulateKey(Keystroke.Parse("x"), down: true, isRepeat: true);
-                Assert.True(got.OfType<KeyDownEvent>().Last().IsHeld, "repeat → IsHeld");
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "keys", Bounds = new Bounds(120, 120, 160, 100) });
+            var got = new List<PlatformInput>();
+            w.OnInput = e => { got.Add(e); return DispatchEventResult.Unhandled; };
+            w.SimulateKeystrokes("cmd-a shift-1 enter left a");
+            var downs = got.OfType<KeyDownEvent>().Select(k => k.Keystroke).ToList();
+            Assert.SequenceEqual(["cmd-a", "shift-1", "enter", "left", "a"], downs.Select(k => k.ToString()));
+            Assert.Equal("!", downs[1].KeyChar); Assert.Null(downs[0].KeyChar); Assert.Equal("a", downs[4].KeyChar);
+            Assert.False(downs[3].Modifiers.Function, "arrow keys don't report fn");
+            Assert.True(got.OfType<KeyUpEvent>().Count() == 5, "key ups");
+            w.SimulateKey(Keystroke.Parse("x"), down: true, isRepeat: true);
+            Assert.True(got.OfType<KeyDownEvent>().Last().IsHeld, "repeat → IsHeld");
         });
 
         t.Test("unhandled keys go to the input handler as text; handled keys don't", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "ime", Bounds = new Bounds(140, 140, 160, 100) });
-            try
-            {
-                var input = new FakeInput();
-                w.SetInputHandler(input);
-                w.OnInput = e => e is KeyDownEvent { Keystroke.Key: "b" } ? DispatchEventResult.Handled : DispatchEventResult.Unhandled;
-                w.SimulateKeystrokes("a b c shift-d");
-                Assert.Equal("acD", input.Text);
-                w.SetInputHandler(null);
-                w.SimulateKeystrokes("e");
-                Assert.Equal("acD", input.Text, "no handler → no text");
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "ime", Bounds = new Bounds(140, 140, 160, 100) });
+            var input = new FakeInput();
+            w.SetInputHandler(input);
+            w.OnInput = e => e is KeyDownEvent { Keystroke.Key: "b" } ? DispatchEventResult.Handled : DispatchEventResult.Unhandled;
+            w.SimulateKeystrokes("a b c shift-d");
+            Assert.Equal("acD", input.Text);
+            w.SetInputHandler(null);
+            w.SimulateKeystrokes("e");
+            Assert.Equal("acD", input.Text, "no handler → no text");
         });
 
         t.Test("NSTextInputClient marked text round trip", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "marked", Bounds = new Bounds(160, 160, 160, 100) });
-            try
-            {
-                var input = new FakeInput { Text = "ab", Selection = new(2, 2) };
-                w.SetInputHandler(input);
-                w.SimulateImeSetMarkedText("にh", new Utf16Range(2, 2));
-                Assert.Equal("abにh", input.Text); Assert.Equal(new Utf16Range(2, 4), input.Marked);
-                w.SimulateImeSetMarkedText("日本", new Utf16Range(2, 2));
-                Assert.Equal("ab日本", input.Text);
-                var rect = w.ImeFirstRect(new Utf16Range(2, 4)) ?? throw new AssertionException("no first rect");
-                Assert.True(rect.Width == 8 && rect.Height == 16, $"screen rect {rect}");
-                w.SimulateImeInsert("日本");
-                Assert.Equal("ab日本", input.Text); Assert.Null(input.Marked);
-                Assert.SequenceEqual(["mark:にh", "mark:日本", "replace:日本"], input.Log);
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "marked", Bounds = new Bounds(160, 160, 160, 100) });
+            var input = new FakeInput { Text = "ab", Selection = new(2, 2) };
+            w.SetInputHandler(input);
+            w.SimulateImeSetMarkedText("にh", new Utf16Range(2, 2));
+            Assert.Equal("abにh", input.Text); Assert.Equal(new Utf16Range(2, 4), input.Marked);
+            w.SimulateImeSetMarkedText("日本", new Utf16Range(2, 2));
+            Assert.Equal("ab日本", input.Text);
+            var rect = w.ImeFirstRect(new Utf16Range(2, 4)) ?? throw new AssertionException("no first rect");
+            Assert.True(rect.Width == 8 && rect.Height == 16, $"screen rect {rect}");
+            w.SimulateImeInsert("日本");
+            Assert.Equal("ab日本", input.Text); Assert.Null(input.Marked);
+            Assert.SequenceEqual(["mark:にh", "mark:日本", "replace:日本"], input.Log);
         });
 
         t.Test("synthetic mouse and scroll events", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "mouse", Bounds = new Bounds(180, 180, 200, 150) });
-            try
-            {
-                var got = new List<PlatformInput>();
-                w.OnInput = e => { got.Add(e); return DispatchEventResult.Unhandled; };
-                w.SimulateMouseMove(new Point(30, 40));
-                w.SimulateClick(new Point(50, 60), clickCount: 2);
-                w.SimulateMouseDown(new Point(10, 10), MouseButton.Right);
-                w.SimulateMouseMove(new Point(20, 20), MouseButton.Right);
-                w.SimulateMouseUp(new Point(20, 20), MouseButton.Right);
-                w.SimulateScroll(new Point(100, 70), new Point(0, -12), precise: true, phase: TouchPhase.Started);
-                w.SimulateScroll(new Point(100, 70), new Point(0, 3), precise: false);
-                w.SimulateMouseExit(new Point(-5, 5));
-                var mv = got.OfType<MouseMoveEvent>().First();
-                Assert.Near(30, mv.Position.X, 0.01f); Assert.Near(40, mv.Position.Y, 0.01f); Assert.Null(mv.PressedButton);
-                var down = got.OfType<MouseDownEvent>().First();
-                Assert.Equal(MouseButton.Left, down.Button); Assert.Equal(2, down.ClickCount); Assert.Near(60, down.Position.Y, 0.01f);
-                Assert.Equal(MouseButton.Right, got.OfType<MouseDownEvent>().Last().Button);
-                Assert.Equal(MouseButton.Right, got.OfType<MouseMoveEvent>().Last().PressedButton);
-                var sc = got.OfType<ScrollWheelEvent>().ToList();
-                Assert.Equal(2, sc.Count);
-                Assert.True(sc[0].Delta.Precise && sc[0].Delta.Delta.Y == -12 && sc[0].Phase == TouchPhase.Started, $"precise {sc[0]}");
-                Assert.True(!sc[1].Delta.Precise && sc[1].Delta.Delta.Y > 0, $"line {sc[1]}");
-                Assert.Near(70, sc[0].Position.Y, 0.6f);
-                Assert.True(got.Last() is MouseExitEvent);
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "mouse", Bounds = new Bounds(180, 180, 200, 150) });
+            var got = new List<PlatformInput>();
+            w.OnInput = e => { got.Add(e); return DispatchEventResult.Unhandled; };
+            w.SimulateMouseMove(new Point(30, 40));
+            w.SimulateClick(new Point(50, 60), clickCount: 2);
+            w.SimulateMouseDown(new Point(10, 10), MouseButton.Right);
+            w.SimulateMouseMove(new Point(20, 20), MouseButton.Right);
+            w.SimulateMouseUp(new Point(20, 20), MouseButton.Right);
+            w.SimulateScroll(new Point(100, 70), new Point(0, -12), precise: true, phase: TouchPhase.Started);
+            w.SimulateScroll(new Point(100, 70), new Point(0, 3), precise: false);
+            w.SimulateMouseExit(new Point(-5, 5));
+            var mv = got.OfType<MouseMoveEvent>().First();
+            Assert.Near(30, mv.Position.X, 0.01f); Assert.Near(40, mv.Position.Y, 0.01f); Assert.Null(mv.PressedButton);
+            var down = got.OfType<MouseDownEvent>().First();
+            Assert.Equal(MouseButton.Left, down.Button); Assert.Equal(2, down.ClickCount); Assert.Near(60, down.Position.Y, 0.01f);
+            Assert.Equal(MouseButton.Right, got.OfType<MouseDownEvent>().Last().Button);
+            Assert.Equal(MouseButton.Right, got.OfType<MouseMoveEvent>().Last().PressedButton);
+            var sc = got.OfType<ScrollWheelEvent>().ToList();
+            Assert.Equal(2, sc.Count);
+            Assert.True(sc[0].Delta.Precise && sc[0].Delta.Delta.Y == -12 && sc[0].Phase == TouchPhase.Started, $"precise {sc[0]}");
+            Assert.True(!sc[1].Delta.Precise && sc[1].Delta.Delta.Y > 0, $"line {sc[1]}");
+            Assert.Near(70, sc[0].Position.Y, 0.6f);
+            Assert.True(got.Last() is MouseExitEvent);
         });
 
         t.Test("close: OnShouldClose veto, OnClose fires once", () =>
@@ -253,15 +233,11 @@ static class WindowTests
         t.Test("coregraphics window renderer", () =>
         {
             var p = new MacPlatform(new MacPlatformOptions { Background = true, Renderer = "cg", InstallDefaultMenus = false, ActivationPolicy = MacActivationPolicy.Accessory });
-            var w = (MacWindow)p.OpenWindow(new WindowOptions { Title = "cg", Bounds = new Bounds(240, 240, 120, 80) });
-            try
-            {
-                Assert.Equal("coregraphics", w.RendererName);
-                w.Draw(SceneFor(w, Rgba.White, new Rgba(0, 0.5f, 0, 1)));
-                var img = w.CaptureFrame()!;
-                H.Color(img, (int)(50 * w.ScaleFactor), (int)(40 * w.ScaleFactor), 0, 128, 0, tol: 2);
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)p.OpenWindow(new WindowOptions { Title = "cg", Bounds = new Bounds(240, 240, 120, 80) });
+            Assert.Equal("coregraphics", w.RendererName);
+            w.Draw(SceneFor(w, Rgba.White, new Rgba(0, 0.5f, 0, 1)));
+            var img = w.CaptureFrame()!;
+            H.Color(img, (int)(50 * w.ScaleFactor), (int)(40 * w.ScaleFactor), 0, 128, 0, tol: 2);
         });
 
         t.Test("external renderer factory gets the CAMetalLayer and receives Draw/Resize/Capture", () =>
@@ -347,26 +323,22 @@ static class WindowTests
 
         t.Test("occlusion change to visible forces a frame (wgpu skips occluded frames)", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "occlusion", Bounds = new Bounds(340, 180, 120, 80) });
-            try
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "occlusion", Bounds = new Bounds(340, 180, 120, 80) });
+            int frames = 0;
+            ((IPlatformWindow)w).OnRequestFrame = _ => frames++;
+            var before = w.Occlusion;
+            w.SimulateOcclusionChange();
+            var after = w.Occlusion;
+            Assert.Equal(before.Changes + 1, after.Changes, "delegate saw the notification");
+            if (after.VisibleNow)
             {
-                int frames = 0;
-                ((IPlatformWindow)w).OnRequestFrame = _ => frames++;
-                var before = w.Occlusion;
-                w.SimulateOcclusionChange();
-                var after = w.Occlusion;
-                Assert.Equal(before.Changes + 1, after.Changes, "delegate saw the notification");
-                if (after.VisibleNow)
-                {
-                    Assert.Equal(before.ForcedRedraws + 1, after.ForcedRedraws, "visible: one forced frame");
-                    Assert.True(frames >= 1, "OnRequestFrame ran for the forced frame");
-                }
-                else Assert.Equal(before.ForcedRedraws, after.ForcedRedraws, "still occluded (background test window): no frame forced");
-                w.Dispose();
-                w.SimulateOcclusionChange();
-                Assert.Equal(default, w.Occlusion, "inert after close");
+                Assert.Equal(before.ForcedRedraws + 1, after.ForcedRedraws, "visible: one forced frame");
+                Assert.True(frames >= 1, "OnRequestFrame ran for the forced frame");
             }
-            finally { w.Dispose(); }
+            else Assert.Equal(before.ForcedRedraws, after.ForcedRedraws, "still occluded (background test window): no frame forced");
+            w.Dispose();
+            w.SimulateOcclusionChange();
+            Assert.Equal(default, w.Occlusion, "inert after close");
         });
 
         t.Test("screen geometry, positioning and displays (PARITY 2.1)", () =>
@@ -377,22 +349,19 @@ static class WindowTests
             Assert.True(displays[0].ScaleFactor >= 1 && displays[0].VisibleBounds.Height <= displays[0].Bounds.Height, "scale + visible area");
             var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "geometry", Bounds = new Bounds(120, 140, 200, 100) });
             var popup = (MacWindow)P.OpenWindow(new WindowOptions { Title = "popup", Kind = WindowKind.PopUp, Resizable = false, Bounds = new Bounds(150, 150, 80, 40) });
-            try
-            {
-                var b = w.ScreenBounds;
-                Assert.True(Math.Abs(b.Left - 120) < 1 && Math.Abs(b.Top - 140) < 1 && b.Width == 200 && b.Height == 100, $"opened at {b}");
-                Assert.True(w.FrameBounds.Top < b.Top, "titlebar above the content");
-                w.SetScreenPosition(new Point(160, 180));
-                b = w.ScreenBounds;
-                Assert.True(Math.Abs(b.Left - 160) < 1 && Math.Abs(b.Top - 180) < 1, $"moved to {b}");
-                Assert.True(displays.Any(d => d.Id == w.DisplayId), "window reports a known display");
-                Assert.True(w.CanFullscreen && !w.IsFullscreen, "normal resizable window can enter fullscreen");
-                Assert.True(!popup.CanFullscreen, "popup cannot");
-                Assert.True(!w.IsMinimized && w.IsVisible, "visible, not minimized");
-                IPlatformWindow iw = w;   // contract members route to the implementation, not the defaults
-                Assert.Equal(b, iw.ScreenBounds); Assert.Equal(w.DisplayId, iw.DisplayId);
-            }
-            finally { w.Dispose(); popup.Dispose(); }
+            using var _ = H.Disposing(w, popup);
+            var b = w.ScreenBounds;
+            Assert.True(Math.Abs(b.Left - 120) < 1 && Math.Abs(b.Top - 140) < 1 && b.Width == 200 && b.Height == 100, $"opened at {b}");
+            Assert.True(w.FrameBounds.Top < b.Top, "titlebar above the content");
+            w.SetScreenPosition(new Point(160, 180));
+            b = w.ScreenBounds;
+            Assert.True(Math.Abs(b.Left - 160) < 1 && Math.Abs(b.Top - 180) < 1, $"moved to {b}");
+            Assert.True(displays.Any(d => d.Id == w.DisplayId), "window reports a known display");
+            Assert.True(w.CanFullscreen && !w.IsFullscreen, "normal resizable window can enter fullscreen");
+            Assert.True(!popup.CanFullscreen, "popup cannot");
+            Assert.True(!w.IsMinimized && w.IsVisible, "visible, not minimized");
+            IPlatformWindow iw = w;   // contract members route to the implementation, not the defaults
+            Assert.Equal(b, iw.ScreenBounds); Assert.Equal(w.DisplayId, iw.DisplayId);
         });
 
         t.Test("native counters prove AppKit handlers ran; windows released", () =>
@@ -421,18 +390,14 @@ static class WindowTests
 
         t.Test("frame timings drain with gpu time", () =>
         {
-            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "timings", Bounds = new Bounds(300, 300, 100, 60) });
-            try
-            {
-                for (int i = 0; i < 3; i++) w.Draw(SceneFor(w, Rgba.White, Rgba.Black));
-                var list = new List<FrameTiming>();
-                for (int i = 0; i < 50 && list.Count < 3; i++) { P.PumpEvents(0.01); w.DrainFrameTimings(list); }
-                Assert.Equal(3, list.Count);
-                Assert.True(list.All(f => f.GpuMs is >= 0 && f.CpuMs >= 0 && f.CommitUptimeNs > 0), "timings filled");
-                Assert.True(list[0].FrameIndex < list[2].FrameIndex);
-                Assert.Equal(0, w.DrainFrameTimings(list), "drained");
-            }
-            finally { w.Dispose(); }
+            using var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "timings", Bounds = new Bounds(300, 300, 100, 60) });
+            for (int i = 0; i < 3; i++) w.Draw(SceneFor(w, Rgba.White, Rgba.Black));
+            var list = new List<FrameTiming>();
+            for (int i = 0; i < 50 && list.Count < 3; i++) { P.PumpEvents(0.01); w.DrainFrameTimings(list); }
+            Assert.Equal(3, list.Count);
+            Assert.True(list.All(f => f.GpuMs is >= 0 && f.CpuMs >= 0 && f.CommitUptimeNs > 0), "timings filled");
+            Assert.True(list[0].FrameIndex < list[2].FrameIndex);
+            Assert.Equal(0, w.DrainFrameTimings(list), "drained");
         });
 
         t.Test("diagnostics describe renderer and device", () =>

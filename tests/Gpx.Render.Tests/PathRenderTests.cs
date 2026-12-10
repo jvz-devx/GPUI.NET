@@ -160,23 +160,19 @@ static class PathRenderTests
 
         t.Test("window: paths present through the drawable (metal pre-pass on the window command buffer)", () =>
         {
-            var w = (MacWindow)WindowTests.P.OpenWindow(new WindowOptions { Title = "gpx path test", Bounds = new Bounds(90, 90, 120, 100) });
-            try
+            using var w = (MacWindow)WindowTests.P.OpenWindow(new WindowOptions { Title = "gpx path test", Bounds = new Bounds(90, 90, 120, 100) });
+            var scale = w.ScaleFactor; var size = w.ContentSize;
+            Scene Make()
             {
-                var scale = w.ScaleFactor; var size = w.ContentSize;
-                Scene Make()
-                {
-                    var s = new Scene { ScaleFactor = scale, ViewportSize = new IntSize((int)(size.Width * scale), (int)(size.Height * scale)), ClearColor = Rgba.White };
-                    Fill(s, new Tris().Contour((10 * scale, 10 * scale), (90 * scale, 10 * scale), (10 * scale, 90 * scale)), Background.Solid(Red));
-                    return s;
-                }
-                w.OnRequestFrame = _ => w.Draw(Make());
-                w.Draw(Make());
-                var img = w.CaptureFrame() ?? throw new AssertionException("capture failed");
-                H.Color(img, (int)(20 * scale), (int)(20 * scale), 255, 0, 0, tol: 3, what: w.RendererName + " inside");
-                H.Color(img, (int)(80 * scale), (int)(80 * scale), 255, 255, 255, tol: 3, what: w.RendererName + " outside");
+                var s = new Scene { ScaleFactor = scale, ViewportSize = new IntSize((int)(size.Width * scale), (int)(size.Height * scale)), ClearColor = Rgba.White };
+                Fill(s, new Tris().Contour((10 * scale, 10 * scale), (90 * scale, 10 * scale), (10 * scale, 90 * scale)), Background.Solid(Red));
+                return s;
             }
-            finally { w.Dispose(); }
+            w.OnRequestFrame = _ => w.Draw(Make());
+            w.Draw(Make());
+            var img = w.CaptureFrame() ?? throw new AssertionException("capture failed");
+            H.Color(img, (int)(20 * scale), (int)(20 * scale), 255, 0, 0, tol: 3, what: w.RendererName + " inside");
+            H.Color(img, (int)(80 * scale), (int)(80 * scale), 255, 255, 255, tol: 3, what: w.RendererName + " outside");
         });
     });
 }
