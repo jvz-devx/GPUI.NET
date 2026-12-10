@@ -66,7 +66,7 @@ public static class Gpx2002Tests
                     foreach (var i in new[] { 1 }) cx.Notify();
                     try { } catch { cx.Notify(); }
                     window.RequestAnimationFrame();
-                    return Ui.Div().OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
+                    return Ui.Div().Id("bump").OnClick(cx.Listener<ClickEvent>((self, e, w, c) => { self.Count++; c.Notify(); }));
                 }
                 static bool Notify(Context<Calm> c) { c.Notify(); return true; }
                 public void Bump(Context<Calm> cx) { Count++; cx.Notify(); }
@@ -110,7 +110,7 @@ public static class Gpx2002Tests
                     var $local$ = $cx$;
                     {|GPX2002:$cx$.Notify()|};
                     $local$.Notify();
-                    return Ui.Div().OnClick($cx$.Listener<ClickEvent>(($self$, $e$, $w2$, $c$) => $c$.Notify()));
+                    return Ui.Div().Id("bump").OnClick($cx$.Listener<ClickEvent>(($self$, $e$, $w2$, $c$) => $c$.Notify()));
                 }
             }
             """));

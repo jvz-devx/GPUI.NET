@@ -389,3 +389,13 @@ infrastructure/use-after: a return through a finally does not reach the code aft
 infrastructure/use-after: normal completion of the try runs the finally, then the code after it
 infrastructure/use-after: from inside a finally, the code after the try
 infrastructure/use-after: a write in the finally resets the symbol
+GPX6006/OnClick on a child Div without an id is reported at OnClick; the fix inserts .Id named after the label
+GPX6006/each stateful method the runtime lists is reported when the chain is returned from Render
+GPX6006/one report per chain, at the first stateful call, listing every need like the runtime
+GPX6006/constructors, Img and List roots, ?: and ?? branches, params arrays and IntoElement are sinks
+GPX6006/static, alias and extension-as-static-call syntax are reported
+GPX6006/ids, own handles and later calls that undo the state are not reported
+GPX6006/chains that may still get an id are not reported: locals, helpers, user wrappers, When, unknown extensions
+GPX6006/the fix falls back to the member name and line, and keeps the name distinct from ids in the type
+GPX6006/no fix inside a loop or lambda, where every element would get the same id
+GPX6006/adversarial: the diagnostic survives syntax rewrites and every exemption silences it

@@ -31,3 +31,4 @@ GPX1005 | Gpx.Ownership | Error | ElementStateBorrowAnalyzer
 GPX1006 | Gpx.Ownership | Error | ReleasedEntityAnalyzer
 GPX1003 | Gpx.Ownership | Warning | EntityPerRenderAnalyzer
 GPX1004 | Gpx.Ownership | Warning | ContextStoredAnalyzer
+GPX6006 | Gpx.RenderPhase | Error | MissingElementIdAnalyzer

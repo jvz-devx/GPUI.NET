@@ -142,6 +142,10 @@ internal static class GpxRules
         "Context<T> stored beyond its callback",
         "'{0}' keeps a {1} after the callback that received it returns, so later code can change the entity without its lease or after it was released, when Notify does nothing. Fix: store the entity handle or cx.WeakEntity and update it later with the App you have then.",
         "A Context<T> is valid only inside the callback Gpx handed it to, while the entity is leased. Kept in a field, a property or a captured primary-constructor parameter, it lets later code act on the entity outside that lease.");
+    public static readonly DiagnosticDescriptor MissingElementId = Rule("GPX6006", "Gpx.RenderPhase", DiagnosticSeverity.Error,
+        "Element keeps state between frames but has no id",
+        "{0} keeps state between frames, so this element needs an id, and Gpx throws during layout without one. Fix: add .Id(\"name\") (unique among its siblings) to the element, or for focus and scrolling pass your own handle with .TrackFocus(handle) or .TrackScroll(handle).",
+        "Click, active, drag, tooltip, surface-pointer, focus and scroll state is stored per element id between frames. An element that uses one of them without .Id(...) throws InvalidOperationException in the first layout that renders it.");
 
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());

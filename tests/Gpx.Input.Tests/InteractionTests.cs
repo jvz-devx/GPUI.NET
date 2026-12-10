@@ -126,11 +126,14 @@ static class InteractionTests
         });
         t.Test("errors/OnClick and Active without Id name the feature and the fix", () =>
         {
+            // These elements lack an id on purpose: the test pins the runtime guard that GPX6006 reports at compile time.
+#pragma warning disable GPX6006
             var ex = Assert.Throws<InvalidOperationException>(() =>
                 Harness.Open((w, c) => Div().W(10).H(10).OnClick((_, _, _) => { })));
             Assert.True(ex.Message.Contains(".OnClick") && ex.Message.Contains(".Id(\""), ex.Message);
             var error = Assert.Throws<InvalidOperationException>(() =>
                 Harness.Open((_, _) => Div().Active(style => style.Bg(Rgba.White))));
+#pragma warning restore GPX6006
             Assert.True(error.Message.Contains(".Active") && error.Message.Contains(".Id(\""), error.Message);
         });
     });

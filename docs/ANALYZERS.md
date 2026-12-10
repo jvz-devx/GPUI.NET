@@ -42,6 +42,7 @@ the analyzer DLLs ship.
 | [GPX1006](#gpx1006) | Error/Warning | Entity read or updated after it was released |
 | [GPX1003](#gpx1003) | Warning | Entity created on every render |
 | [GPX1004](#gpx1004) | Warning | Context<T> stored beyond its callback |
+| [GPX6006](#gpx6006) | Error | Element keeps state between frames but has no id |
 
 ## Suppressing a diagnostic
 
@@ -1072,6 +1073,53 @@ field or property of this object or a static one. It also reports a
 Storing a parameter typed `App` is not reported. It does not see a context put in a tuple or a collection, passed to a method
 that stores it, kept as a positional record property, or captured by a handler set on another object
 (`new Dialog { OnClose = () => cx.Notify() }`).
+<a id="gpx6006"></a>
+## GPX6006: element keeps state between frames but has no id
+
+**Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** yes, outside loops and lambdas.
+
+Gpx stores click, active, drag, tooltip, surface-pointer, focus and scroll state per element id from one frame to the next. An
+element that uses `.Active`, `.OnClick`, `.OnAuxClick`, `.OnDrag`, `.Tooltip`, `.HoverableTooltip`, `.OnSurfacePointer`,
+`.Focusable` or `.TabIndex` (without `.TrackFocus`), or `.OverflowScroll`, `.OverflowXScroll` or `.OverflowYScroll` (without
+`.TrackScroll`) needs `.Id(...)`. Without one, the first layout that renders it throws `InvalidOperationException` and lists the
+methods. GPX6006 reports the same thing at compile time, on the first of those calls.
+
+```csharp
+// GPX6006 on OnClick: the Div has no id.
+Ui.Div().Child("Save").OnClick(cx.Listener<ClickEvent>((self, e, w, cx) => self.Save(cx)))
+```
+
+Fix: give the element an id that is unique among its siblings. For focus and scrolling you can pass your own handle instead.
+
+```csharp
+Ui.Div().Id("save").Child("Save").OnClick(cx.Listener<ClickEvent>((self, e, w, cx) => self.Save(cx)))
+Ui.Div().TrackFocus(_focus).Focusable()
+Ui.Div().OverflowYScroll().TrackScroll(_scroll)
+```
+
+The code fix inserts `.Id("name")` right after `Ui.Div()` (or the other factory or constructor). The name comes from the first string
+passed to `.Child(...)` in the chain, in kebab case, or else from the method name and the line. A numeric suffix keeps it distinct
+from the literal ids already in the type. Check the name: it shows up in tests and inspectors. There is no fix inside a loop, lambda
+or local function, because every element built there would get the same id and share its state, and no Fix All, because each id is
+a name you should choose.
+
+The rule reports a chain only when it is sure the element can't get an id later:
+
+- The chain starts at `Ui.Div()`, `Ui.Img(...)`, `Ui.Svg()`, `Ui.Surface(...)`, `Ui.List(...)` or the matching constructor.
+  `Ui.UniformList` takes its id as an argument.
+- Every call in it is a Gpx method. A call to your own extension method, or a callback over the element such as
+  `.When(flag, d => d.Id("x"))`, could add the id, so the rule stays silent.
+- Its value goes straight into an `IIntoElement` or another Gpx type that can't take an id: a `.Child(...)` argument, the value
+  `Render` returns, an element of `.Children(...)`, a branch of `?:` or `??`, or `.IntoElement()`.
+- Calls that undo the state count: `.OverflowScroll().OverflowHidden()` and `.Active(...).Disabled(true)` don't need an id.
+
+### What GPX6006 does not see
+
+- A chain stored in a local, returned from a helper typed `Div`, or passed to your own method first. Any of those could still add
+  an id.
+- Elements built in a LINQ `Select` whose lambda returns `Div`: the value reaches `.Children(...)` as `IEnumerable<Div>`, so it never
+  converts to `IIntoElement` by itself.
+- State set with `.Apply(...)`, by your own extension methods, or inside a callback such as `.When(flag, d => d.OnClick(...))`.
 
 ## Writing a rule
 

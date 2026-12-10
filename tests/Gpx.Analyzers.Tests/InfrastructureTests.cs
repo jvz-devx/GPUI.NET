@@ -235,7 +235,7 @@ public static class InfrastructureTests
                     _ = cx.BackgroundExecutor.Run(() => {|OffThread:count++|});
                     _ = Task.Run(() => {|OffThread:count++|});
                     _ = Ui.Canvas((b, w, a) => {|FramePrepaint:count|}, (b, s, w, a) => {|FramePaint:count++|});
-                    return Ui.Div().OnClick((e, w, a) => {|Deferred:count++|});
+                    return Ui.Div().Id("root").OnClick((e, w, a) => {|Deferred:count++|});
                 }
 
                 static App app(App a) => a;
