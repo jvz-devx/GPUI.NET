@@ -3,22 +3,15 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Gpx.Analyzers;
 
-/// <summary>The Gpx types the notification and lifetime rules (GPX2xxx, GPX5xxx) key on, resolved once per compilation. Lane-local
-/// until the shared GpxSymbols grows these members; null when the compilation does not reference Gpx.</summary>
+/// <summary>The Gpx types and recognisers the notification and lifetime rules (GPX2xxx, GPX5xxx) key on. The types come from the
+/// shared <see cref="GpxSymbols"/>, plus the three extension and theme types it does not resolve; null when the compilation does
+/// not reference Gpx.</summary>
 internal sealed class NotifySymbols
 {
     NotifySymbols(GpxSymbols gpx, Compilation compilation)
     {
         Gpx = gpx;
         Compilation = compilation;
-        Entity = compilation.GetTypeByMetadataName("Gpx.Entity`1");
-        AnyEntity = compilation.GetTypeByMetadataName("Gpx.AnyEntity");
-        Window = compilation.GetTypeByMetadataName("Gpx.Window");
-        AnyWindowHandle = compilation.GetTypeByMetadataName("Gpx.AnyWindowHandle");
-        WindowHandle = compilation.GetTypeByMetadataName("Gpx.WindowHandle`1");
-        Render = compilation.GetTypeByMetadataName("Gpx.IRender`1");
-        SurfaceSource = compilation.GetTypeByMetadataName("Gpx.SurfaceSource");
-        Subscription = compilation.GetTypeByMetadataName("Gpx.Subscription");
         ContextExtensions = compilation.GetTypeByMetadataName("Gpx.ContextExtensions");
         ThemeExtensions = compilation.GetTypeByMetadataName("Gpx.Styling.ThemeExtensions");
         ActiveTheme = compilation.GetTypeByMetadataName("Gpx.Styling.ActiveTheme");
@@ -28,14 +21,16 @@ internal sealed class NotifySymbols
     public Compilation Compilation { get; }
     public INamedTypeSymbol App => Gpx.App;
     public INamedTypeSymbol? Context => Gpx.Context;
-    public INamedTypeSymbol? Entity { get; }
-    public INamedTypeSymbol? AnyEntity { get; }
-    public INamedTypeSymbol? Window { get; }
-    public INamedTypeSymbol? AnyWindowHandle { get; }
-    public INamedTypeSymbol? WindowHandle { get; }
-    public INamedTypeSymbol? Render { get; }
-    public INamedTypeSymbol? SurfaceSource { get; }
-    public INamedTypeSymbol? Subscription { get; }
+    public INamedTypeSymbol? Entity => Gpx.Entity;
+    public INamedTypeSymbol? AnyEntity => Gpx.AnyEntity;
+    public INamedTypeSymbol? Window => Gpx.Window;
+    public INamedTypeSymbol? AnyWindowHandle => Gpx.AnyWindowHandle;
+    public INamedTypeSymbol? WindowHandle => Gpx.WindowHandle;
+    public INamedTypeSymbol? Render => Gpx.IRender;
+    public INamedTypeSymbol? SurfaceSource => Gpx.SurfaceSource;
+    public INamedTypeSymbol? Subscription => Gpx.Subscription;
+
+    // Types the shared GpxSymbols does not resolve.
     public INamedTypeSymbol? ContextExtensions { get; }
     public INamedTypeSymbol? ThemeExtensions { get; }
     public INamedTypeSymbol? ActiveTheme { get; }
@@ -48,8 +43,7 @@ internal sealed class NotifySymbols
     public static bool Is(IMethodSymbol method, INamedTypeSymbol? type, string name) =>
         type is not null && method.Name == name && SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, type);
 
-    public static bool IsType(ITypeSymbol? type, INamedTypeSymbol? definition) =>
-        definition is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, definition);
+    public static bool IsType(ITypeSymbol? type, INamedTypeSymbol? definition) => GpxSymbols.Is(type, definition);
 
     /// <summary>True for a constructed <c>Context&lt;T&gt;</c>.</summary>
     public bool IsContext(ITypeSymbol? type) => Gpx.IsContext(type);
@@ -110,7 +104,7 @@ internal sealed class NotifySymbols
     }
 }
 
-/// <summary>Operation-tree helpers shared by the GPX2xxx and GPX5xxx rules (lane-local; see <see cref="NotifySymbols"/>).</summary>
+/// <summary>Operation-tree helpers shared by the GPX2xxx and GPX5xxx rules, on top of the shared <see cref="Statements"/>.</summary>
 internal static class NotifyFlow
 {
     /// <summary>Strips conversions and parentheses.</summary>
@@ -155,32 +149,13 @@ internal static class NotifyFlow
         return null;
     }
 
-    /// <summary>True when <paramref name="operation"/> runs every time <paramref name="body"/> runs to its end: it is not nested in a
-    /// branch (if, ?:, switch, ??, ??=, ?., the right side of &amp;&amp; or ||), a loop, a catch clause or a nested function, and no
-    /// return, throw, break, continue or goto of the same function comes before it.</summary>
+    /// <summary>True when <paramref name="operation"/> runs every time <paramref name="body"/> runs to its end: it lies in the same
+    /// function as <paramref name="body"/>, the shared <see cref="Statements.IsUnconditional"/> holds (no branch, loop, catch,
+    /// short-circuit operand or nested function around it), and, stricter than the shared helper, no return, throw, break, continue
+    /// or goto of the same function comes before it.</summary>
     public static bool IsUnconditional(IOperation operation, IOperation body)
     {
-        IOperation child = operation;
-        for (var parent = operation.Parent; ; child = parent, parent = parent.Parent)
-        {
-            if (parent is null) return false;
-            if (ReferenceEquals(parent, body)) break;
-            switch (parent)
-            {
-                case IConditionalOperation conditional when !ReferenceEquals(child, conditional.Condition):
-                case ISwitchOperation switchStatement when !ReferenceEquals(child, switchStatement.Value):
-                case ISwitchExpressionOperation switchExpression when !ReferenceEquals(child, switchExpression.Value):
-                case ICoalesceOperation coalesce when !ReferenceEquals(child, coalesce.Value):
-                case ICoalesceAssignmentOperation coalesceAssignment when ReferenceEquals(child, coalesceAssignment.Value):
-                case IConditionalAccessOperation access when ReferenceEquals(child, access.WhenNotNull):
-                case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr } binary when ReferenceEquals(child, binary.RightOperand):
-                case ILoopOperation:
-                case ICatchClauseOperation:
-                case IAnonymousFunctionOperation:
-                case ILocalFunctionOperation:
-                    return false;
-            }
-        }
+        if (!InSameFunction(operation, body) || !Statements.IsUnconditional(operation)) return false;
         int start = operation.Syntax.SpanStart;
         foreach (var jump in body.Descendants())
         {
