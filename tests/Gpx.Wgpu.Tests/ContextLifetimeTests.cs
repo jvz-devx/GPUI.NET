@@ -7,8 +7,6 @@ static class ContextLifetimeTests
 {
     public static void Register(TestRegistry tests) => tests.Group("context-lifetime", group =>
     {
-        group.Test("device loss replaces a shared context with live holders", () => ReleaseInOrder(lostFirst: true));
-        group.Test("replacement can be released before the lost context", () => ReleaseInOrder(lostFirst: false));
         group.Test("concurrent acquisition and release tear down each context once", ConcurrentAcquireRelease);
     });
 
@@ -20,42 +18,6 @@ static class ContextLifetimeTests
         H.ResetWgpu();
         Assert.Null(WgpuContext.Current, "no shared wgpu context may be alive when the test starts");
         Assert.Equal(0, WgpuContext.References, "no shared wgpu context may be alive when the test starts");
-    }
-
-    static void ReleaseInOrder(bool lostFirst)
-    {
-        StartWithoutSharedContext();
-        var lost = new TrackedContext();
-        var replacement = new TrackedContext();
-        var first = WgpuContext.Acquire(() => lost.Context);
-        var second = WgpuContext.Acquire(() => replacement.Context);
-        first.SimulateDeviceLost();
-        var next = WgpuContext.Acquire(() => replacement.Context);
-        int releasesOnAcquire = lost.Releases;
-
-        first.Release();
-        int releasesAfterOneHolder = lost.Releases;
-        WgpuContext releaseFirst = lostFirst ? second : next;
-        WgpuContext releaseLast = lostFirst ? next : second;
-        releaseFirst.Release();
-        var currentAfterFirst = WgpuContext.Current;
-        int refsAfterFirst = WgpuContext.References;
-        var releasesAfterFirst = (lost.Releases, replacement.Releases);
-        releaseFirst.Release();
-        releaseLast.Release();
-        releaseLast.Release();
-
-        Assert.True(ReferenceEquals(first, second), "the two initial holders share a context");
-        Assert.False(ReferenceEquals(first, next), "new holders must not get the lost context");
-        Assert.False(next.DeviceLost, "the replacement must be healthy");
-        Assert.Equal(0, releasesOnAcquire, "replacement must not tear down the lost context");
-        Assert.Equal(0, releasesAfterOneHolder, "the lost context still has a holder");
-        Assert.True(ReferenceEquals(lostFirst ? next : null, currentAfterFirst));
-        Assert.Equal(lostFirst ? 1 : 0, refsAfterFirst);
-        Assert.Equal(lostFirst ? (1, 0) : (0, 1), releasesAfterFirst);
-        Assert.Equal((1, 1), (lost.Releases, replacement.Releases));
-        Assert.Null(WgpuContext.Current);
-        Assert.Equal(0, WgpuContext.References);
     }
 
     static void ConcurrentAcquireRelease()

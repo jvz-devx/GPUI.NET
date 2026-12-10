@@ -5,14 +5,12 @@ native-lifetime/borrowed atlas rejects writes during deferred GPU cleanup
 native-lifetime/cleanup waits for an admitted atlas mutation
 native-lifetime/reentrant disposal retains an admitted frame
 native-lifetime/readback timeout leaves no stack userdata for a late callback
-native-lifetime/pipeline creation releases partial handles before retrying
 native-lifetime/atlas backing texture admissions bound the sweep peak
 native-lifetime/atlas pressure backs off with pinned pages
 native-lifetime/atlas admits unrelated keys and shares one in-flight build per key
 native-lifetime/renderer closes atlas admission before a cold builder returns
 native-lifetime/atlas emergency bounds unpaced churn above the pinned ceiling
 native-lifetime/atlas replaces a maximum-size page without an emergency collection
-native-lifetime/atlas fits dedicated pages to each image dimension
 native-lifetime/atlas frame photos release native pages with retained scenes
 native-lifetime/atlas frame photo churn above the emergency ceiling does not collect
 native-lifetime/atlas admits fitted images at a 4096 device limit
@@ -20,6 +18,9 @@ native-lifetime/closed atlas diagnostics and maintenance do not drain pending re
 abi/scene primitive sizes match the WGSL storage layouts
 atlas/skyline packing: tiles never overlap
 gate/Windows present gate decision table
-context-lifetime/device loss replaces a shared context with live holders
-context-lifetime/replacement can be released before the lost context
 context-lifetime/concurrent acquisition and release tear down each context once
+regress/atlas: a dedicated page is the tile plus its gap and no page exceeds the device limit
+regress/atlas: MaxTileSize is the exact admission bound at every device limit
+regress/atlas: frame photo pages are exactly the photos the current frame shows
+regress/pipelines: a failed set releases every handle it created and a later set is cached whole
+regress/context: holders never get a lost context and each context is torn down once, after its last holder

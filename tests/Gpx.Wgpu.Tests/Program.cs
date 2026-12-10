@@ -6,7 +6,7 @@ bool selected = args.Contains("--filter") || args.Contains("--only");
 if (Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS") is null) Environment.SetEnvironmentVariable("GPX_WGPU_TIMESTAMPS", "1");
 string? windowSkip = Environment.GetEnvironmentVariable("GPX_SKIP_WINDOW") == "1" ? "GPX_SKIP_WINDOW=1" : null;
 return TestRunner.Run("Gpx.Wgpu.Tests", args, NativeLifetimeTests.Register, AbiTests.Register, AtlasTests.Register, StyleTests.Register, SurfaceGateTests.RegisterManaged,
-    ContextLifetimeTests.Register,
+    ContextLifetimeTests.Register, RegressionTests.Register,
     t => WgpuChecks.Native.Register(t, selected, null, AbiTests.RegisterNative, PixelTests.Register, ParityTests.Register, PathTests.Register,
         SurfaceTests.Register, NativeTargetTests.Register, TimingTests.Register, LifecycleTests.Register, SurfaceGateTests.Register),
     t => WgpuChecks.Native.Register(t, selected || OperatingSystem.IsMacOS(), windowSkip, WindowTests.Register));
