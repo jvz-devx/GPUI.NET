@@ -24,19 +24,19 @@ public sealed class ElementStateBorrowAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (BorrowSymbols.TryCreate(start.Compilation) is not { Window: { } window } symbols) return;
+            if (GpxSymbols.TryCreate(start.Compilation) is not { Window: { } window } symbols) return;
             start.RegisterOperationAction(operation =>
             {
                 var call = (IInvocationOperation)operation.Operation;
                 if (!IsStateCall(call.TargetMethod, window) || Key(call, symbols) is not { } inner) return;
-                for (IOperation current = call; current.Parent is { } parent; current = parent)
+                // The inline callbacks around the call, innermost first; the chain ends at the first one that does not run inline.
+                foreach (var timing in ExecutionContexts.Chain(call, CallbackTimingTable.Default))
                 {
-                    if (parent is ILocalFunctionOperation) return;
-                    if (parent is not IAnonymousFunctionOperation function) continue;
-                    if (Leases.Binding(function) is not ({ } outerCall, { ContainingSymbol: IMethodSymbol method }) ||
-                        !symbols.InFamily(method) || !Leases.IsInline(method, symbols, out _))
+                    if (timing.Function is not IAnonymousFunctionOperation function || timing.Timing is not (CallbackTiming.InlineLeased or CallbackTiming.InlineUnleased))
                         return;
-                    if (outerCall is IInvocationOperation outer && IsStateCall(method, window) && Key(outer, symbols) is { } held && Borrows(outer) && Borrows(call) &&
+                    var outerCall = function.Parent;
+                    while (outerCall is not null and not IInvocationOperation) outerCall = outerCall.Parent;
+                    if (outerCall is IInvocationOperation outer && IsStateCall(outer.TargetMethod, window) && Key(outer, symbols) is { } held && Borrows(outer) && Borrows(call) &&
                         SymbolEqualityComparer.Default.Equals(held.Id, inner.Id) &&
                         SymbolEqualityComparer.Default.Equals(StateType(outer), StateType(call)) &&
                         (SymbolEqualityComparer.Default.Equals(held.Window, inner.Window) ||
@@ -56,8 +56,8 @@ public sealed class ElementStateBorrowAnalyzer : DiagnosticAnalyzer
         method.Name is "WithElementState" or "WithOptionalElementState" && SymbolEqualityComparer.Default.Equals(method.ContainingType, window) && method.IsGenericMethod;
 
     /// <summary>The window and id symbols of a state call, or null when either is not a plain local, parameter, field or property.</summary>
-    static (ISymbol Window, ISymbol Id)? Key(IInvocationOperation call, BorrowSymbols symbols) =>
-        call.Arguments.Length > 0 && Keys.Of(call.Instance, symbols) is { } window && Keys.Of(call.Arguments[0].Value, symbols) is { } id ? (window, id) : null;
+    static (ISymbol Window, ISymbol Id)? Key(IInvocationOperation call, GpxSymbols symbols) =>
+        call.Arguments.Length > 0 && Statements.EntitySymbol(call.Instance, symbols) is { } window && Statements.EntitySymbol(call.Arguments[0].Value, symbols) is { } id ? (window, id) : null;
 
     /// <summary>The type the window keys the borrow on: <c>S</c>. <c>WithOptionalElementState&lt;S, R&gt;</c> borrows under
     /// <c>S?</c>, which for an unconstrained S is S itself, also for value types.</summary>

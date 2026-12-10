@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Gpx.Analyzers;
 
 /// <summary>GPX1001: <c>Read</c>, <c>Update</c> or <c>TryUpdate</c> of an entity inside a callback that already leases it. The leases
-/// come from <see cref="Leases"/>; the entity identity from <see cref="Keys"/>.</summary>
+/// come from <see cref="Leases"/>; the entity identity from <see cref="Statements.EntitySymbol"/>.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
 {
@@ -24,7 +24,7 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (BorrowSymbols.TryCreate(start.Compilation) is not { } symbols) return;
+            if (GpxSymbols.TryCreate(start.Compilation) is not { } symbols) return;
             start.RegisterOperationAction(operation =>
             {
                 var call = (IInvocationOperation)operation.Operation;
@@ -52,21 +52,21 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The borrow conflict at <paramref name="call"/>, or null. Cheap type checks run first; the lease walk only for entity
     /// reads and updates.</summary>
-    internal static Borrow? Find(IInvocationOperation call, BorrowSymbols symbols, CancellationToken cancellation)
+    internal static Borrow? Find(IInvocationOperation call, GpxSymbols symbols, CancellationToken cancellation)
     {
-        if (Target(call, symbols) is not { } target || Keys.Of(target.Entity, symbols) is not { } key) return null;
-        if (symbols.Gpx.IsObsoleteError(call.TargetMethod)) return null;
+        if (Target(call, symbols) is not { } target || Statements.EntitySymbol(target.Entity, symbols) is not { } key) return null;
+        if (symbols.IsObsoleteError(call.TargetMethod)) return null;
         foreach (var lease in Leases.At(call, symbols, cancellation))
             if (lease.Keys.Contains(key, SymbolEqualityComparer.Default))
                 // A handle reassigned inside the lease may name another entity by now.
-                return key is IParameterSymbol { Type: var type } && symbols.ContextEntityType(type) is not null || !Keys.IsWrittenIn(key, lease.Region)
+                return key is IParameterSymbol { Type: var type } && symbols.ContextEntityType(type) is not null || !Statements.IsWrittenIn(key, lease.Region)
                     ? new Borrow(target.Entity, target.Verb, lease) : null;
         return null;
     }
 
     /// <summary>The entity operand of a call that takes the entity's lease or reads it: Entity/WeakEntity/WindowHandle Read, Update
     /// and TryUpdate, and the headless hosts' Read and Update(entity, ...).</summary>
-    static (IOperation Entity, string Verb)? Target(IInvocationOperation call, BorrowSymbols symbols)
+    static (IOperation Entity, string Verb)? Target(IInvocationOperation call, GpxSymbols symbols)
     {
         var method = call.TargetMethod;
         var type = method.ContainingType.OriginalDefinition;
@@ -75,7 +75,7 @@ public sealed class EntityBorrowAnalyzer : DiagnosticAnalyzer
         if (Same(type, symbols.Entity) || Same(type, symbols.WindowHandle) || Same(type, symbols.WeakEntity))
             return method.Name == "TryUpdate" && !Same(type, symbols.WeakEntity) || call.Instance is null ? null : (call.Instance, verb);
         if (Same(type, symbols.TestAppContext) && method.Name == "Read" || Same(type, symbols.VisualTestContext) && (method.Name == "Read" || method.TypeParameters.Length == 2))
-            return call.Arguments.FirstOrDefault(a => BorrowSymbols.Is(a.Parameter?.Type, symbols.Entity))?.Value is { } entity ? (entity, verb) : null;
+            return call.Arguments.FirstOrDefault(a => GpxSymbols.Is(a.Parameter?.Type, symbols.Entity))?.Value is { } entity ? (entity, verb) : null;
         return null;
     }
 

@@ -35,7 +35,7 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
         var document = context.Document;
         var root = await document.GetSyntaxRootAsync(context.CancellationToken).ConfigureAwait(false);
         var model = await document.GetSemanticModelAsync(context.CancellationToken).ConfigureAwait(false);
-        if (root is null || model is null || BorrowSymbols.TryCreate(model.Compilation) is not { } symbols) return;
+        if (root is null || model is null || GpxSymbols.TryCreate(model.Compilation) is not { } symbols) return;
         foreach (var diagnostic in context.Diagnostics)
         {
             if (root.FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } invocation ||
@@ -54,9 +54,9 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
 
     /// <summary><c>e.Read(c)</c> (one argument, entity or window handle) to the lease's state parameter or <c>this</c>.</summary>
     static (string, SyntaxNode, ImmutableArray<SyntaxNode>)? UseState(InvocationExpressionSyntax invocation, IInvocationOperation call, EntityBorrowAnalyzer.Borrow borrow,
-        SemanticModel model, BorrowSymbols symbols)
+        SemanticModel model, GpxSymbols symbols)
     {
-        if (call.Arguments.Length != 1 || BorrowSymbols.Is(call.TargetMethod.ContainingType, symbols.WeakEntity)) return null;
+        if (call.Arguments.Length != 1 || GpxSymbols.Is(call.TargetMethod.ContainingType, symbols.WeakEntity)) return null;
         if (StateExpression(borrow.Lease, invocation, model) is not { } state) return null;
         return ($"Use '{state}' (the leased state)", invocation, ImmutableArray.Create<SyntaxNode>(state.WithTriviaFrom(invocation)));
     }
@@ -77,11 +77,11 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
 
     /// <summary>A nested <c>Update</c>/<c>TryUpdate</c> statement (or expression body) inlined into the outer lease.</summary>
     static (string, SyntaxNode, ImmutableArray<SyntaxNode>)? Inline(InvocationExpressionSyntax invocation, IInvocationOperation call, EntityBorrowAnalyzer.Borrow borrow,
-        SemanticModel model, BorrowSymbols symbols)
+        SemanticModel model, GpxSymbols symbols)
     {
         var type = call.TargetMethod.ContainingType;
-        if (!BorrowSymbols.Is(type, symbols.Entity) && !BorrowSymbols.Is(type, symbols.WeakEntity)) return null;
-        if (call.Arguments.Length != 2 || Keys.Unwrap(call.Arguments[1].Value) is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation function } ||
+        if (!GpxSymbols.Is(type, symbols.Entity) && !GpxSymbols.Is(type, symbols.WeakEntity)) return null;
+        if (call.Arguments.Length != 2 || Unwrap(call.Arguments[1].Value) is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation function } ||
             function.Syntax is not LambdaExpressionSyntax lambda || lambda.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword) || function.Symbol.Parameters.Length != 2)
             return null;
         bool statement = invocation.Parent is ExpressionStatementSyntax;
@@ -122,5 +122,11 @@ public sealed class EntityBorrowCodeFix : CodeFixProvider
         if (!declares && statementNode.Parent is BlockSyntax or SwitchSectionSyntax && inner.Statements.Count > 0)
             return (title, statementNode, inner.Statements.Select(s => (SyntaxNode)s.WithAdditionalAnnotations(Formatter.Annotation)).ToImmutableArray());
         return (title, statementNode, ImmutableArray.Create<SyntaxNode>(inner.WithTriviaFrom(statementNode).WithAdditionalAnnotations(Formatter.Annotation)));
+    }
+
+    static IOperation? Unwrap(IOperation? operation)
+    {
+        while (operation is IConversionOperation conversion) operation = conversion.Operand;
+        return operation;
     }
 }

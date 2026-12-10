@@ -25,7 +25,7 @@ public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (BorrowSymbols.TryCreate(start.Compilation) is not { IRender: { } render, IIntoElement: { } element } symbols) return;
+            if (GpxSymbols.TryCreate(start.Compilation) is not { IRender: { } render, IIntoElement: { } element } symbols) return;
             start.RegisterOperationAction(operation =>
             {
                 var conversion = (IConversionOperation)operation.Operation;
@@ -37,19 +37,19 @@ public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
             {
                 var call = (IInvocationOperation)operation.Operation;
                 var method = call.TargetMethod;
-                if (method.Name is "IntoElement" or "ToAnyView" && BorrowSymbols.Is(method.ContainingType, symbols.Entity))
+                if (method.Name is "IntoElement" or "ToAnyView" && GpxSymbols.Is(method.ContainingType, symbols.Entity))
                 {
                     if (NonView(method.ContainingType.TypeArguments[0], render) is { } model)
                         Report(operation.ReportDiagnostic, Name(call), model);
                     return;
                 }
-                if (method.IsGenericMethod && symbols.InFamily(method))
+                if (method.IsGenericMethod && symbols.IsGpx(method))
                     CheckTypeArguments(method.TypeParameters, method.TypeArguments, call, operation.ReportDiagnostic, symbols, render, element);
             }, OperationKind.Invocation);
             start.RegisterOperationAction(operation =>
             {
                 var creation = (IObjectCreationOperation)operation.Operation;
-                if (creation.Type is INamedTypeSymbol { IsGenericType: true } type && symbols.InFamily(type))
+                if (creation.Type is INamedTypeSymbol { IsGenericType: true } type && symbols.IsGpx(type))
                     CheckTypeArguments(type.TypeParameters, type.TypeArguments, creation, operation.ReportDiagnostic, symbols, render, element);
             }, OperationKind.ObjectCreation);
         });
@@ -65,11 +65,11 @@ public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
     /// <summary>A Gpx type parameter constrained to <c>IIntoElement</c> bound to <c>Entity&lt;Model&gt;</c>: no conversion happens, so
     /// the type argument is the only trace.</summary>
     static void CheckTypeArguments(ImmutableArray<ITypeParameterSymbol> parameters, ImmutableArray<ITypeSymbol> arguments, IOperation at, Action<Diagnostic> report,
-        BorrowSymbols symbols, INamedTypeSymbol render, INamedTypeSymbol element)
+        GpxSymbols symbols, INamedTypeSymbol render, INamedTypeSymbol element)
     {
         for (int i = 0; i < parameters.Length && i < arguments.Length; i++)
             if (parameters[i].ConstraintTypes.Any(c => SymbolEqualityComparer.Default.Equals(c, element)) &&
-                BorrowSymbols.Is(arguments[i], symbols.Entity) && NonView(((INamedTypeSymbol)arguments[i]).TypeArguments[0], render) is { } model)
+                GpxSymbols.Is(arguments[i], symbols.Entity) && NonView(((INamedTypeSymbol)arguments[i]).TypeArguments[0], render) is { } model)
             {
                 Report(report, Name(at), model);
                 return;
@@ -87,10 +87,10 @@ public sealed class EntityElementAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The model type T when converting <paramref name="source"/> to <paramref name="target"/> turns an
     /// <c>Entity&lt;T&gt;</c> of a non-view T into an element: directly, or through a covariant generic or array.</summary>
-    static ITypeSymbol? NonView(ITypeSymbol source, ITypeSymbol target, BorrowSymbols symbols, INamedTypeSymbol render, INamedTypeSymbol element)
+    static ITypeSymbol? NonView(ITypeSymbol source, ITypeSymbol target, GpxSymbols symbols, INamedTypeSymbol render, INamedTypeSymbol element)
     {
         if (SymbolEqualityComparer.Default.Equals(target, element))
-            return BorrowSymbols.Is(source, symbols.Entity) ? NonView(((INamedTypeSymbol)source).TypeArguments[0], render) : null;
+            return GpxSymbols.Is(source, symbols.Entity) ? NonView(((INamedTypeSymbol)source).TypeArguments[0], render) : null;
         if (target is IArrayTypeSymbol targetArray)
             return source is IArrayTypeSymbol sourceArray ? NonView(sourceArray.ElementType, targetArray.ElementType, symbols, render, element) : null;
         if (target is not INamedTypeSymbol { IsGenericType: true } named) return null;

@@ -125,6 +125,12 @@ internal sealed class GpxSymbols
     /// <summary><c>Gpx.Headless.TestAppContext</c>, when Gpx.Platform.Headless is referenced.</summary>
     public INamedTypeSymbol? TestAppContext { get; private set; }
 
+    /// <summary><c>Gpx.Headless.VisualTestContext</c>, when Gpx.Platform.Headless is referenced.</summary>
+    public INamedTypeSymbol? VisualTestContext { get; private set; }
+
+    /// <summary><c>Gpx.IIntoElement</c>.</summary>
+    public INamedTypeSymbol? IIntoElement { get; private set; }
+
     public static GpxSymbols? TryCreate(Compilation compilation)
     {
         var app = compilation.GetTypeByMetadataName("Gpx.App");
@@ -168,6 +174,8 @@ internal sealed class GpxSymbols
         symbols.Kit = compilation.GetTypeByMetadataName("Gpx.ComponentKit.Kit");
         symbols.UiSession = compilation.GetTypeByMetadataName("Gpx.Testing.UiSession");
         symbols.TestAppContext = compilation.GetTypeByMetadataName("Gpx.Headless.TestAppContext");
+        symbols.VisualTestContext = compilation.GetTypeByMetadataName("Gpx.Headless.VisualTestContext");
+        symbols.IIntoElement = compilation.GetTypeByMetadataName("Gpx.IIntoElement");
         return symbols;
     }
 
@@ -188,6 +196,9 @@ internal sealed class GpxSymbols
 
     /// <summary>True for a constructed <c>Context&lt;T&gt;</c>.</summary>
     public bool IsContext(ITypeSymbol? type) => Context is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, Context);
+
+    /// <summary>The <c>T</c> of a <c>Context&lt;T&gt;</c>, else null.</summary>
+    public ITypeSymbol? ContextEntityType(ITypeSymbol? type) => IsContext(type) && type is INamedTypeSymbol { TypeArguments.Length: 1 } named ? named.TypeArguments[0] : null;
 
     /// <summary>True for Task, Task&lt;T&gt;, ValueTask, ValueTask&lt;T&gt; and any other awaitable type an async method can return
     /// (a type with [AsyncMethodBuilder]). A type parameter is not task-like: its argument is chosen by the caller.</summary>

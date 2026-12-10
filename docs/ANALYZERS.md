@@ -836,12 +836,13 @@ projections, for a block that returns a value, or for a `TryUpdate` whose result
 
 A `Context<T>` reaches a callback only while T is leased. So a lambda passed to a Gpx callback parameter with a `Context<T>`
 parameter runs under that lease, and so does a method that implements a Gpx member taking one (`IRender<T>.Render`). The rule
-walks outward from the read or update and collects leases through the callbacks Gpx runs inline (`Update`, `TryUpdate`, `Read`
-projections, `New`, `UpdateGlobal`, `AnyWindowHandle.Update`, `WithElementState`, the headless `TestAppContext.Update`). It stops at
-any other lambda, because that lambda may run later without the lease: element listeners such as `OnClick`, `Spawn`, `Defer`,
+walks outward from the read or update along `ExecutionContexts.Chain` and collects leases through the callbacks that
+`CallbackTiming.txt` lists as inline (`Update`, `TryUpdate`, `Read` projections, `New`, `UpdateGlobal`, `AnyWindowHandle.Update`,
+`WithElementState`, the headless `TestAppContext.Update`, and the rest of the table's `InlineLeased` and `InlineUnleased` lines).
+It stops at any other lambda, because that lambda may run later without the lease: element listeners such as `OnClick`, `Spawn`, `Defer`,
 `OnRelease`, `ObserveRelease`, LINQ and your own delegates.
 
-The same entity is the same local, parameter, field or `this` property; `c.Entity`, `c.WeakEntity` and `c.Entity.Downgrade()` of a
+The same entity (`Statements.EntitySymbol`) is the same local, parameter, field or `this` property; `c.Entity`, `c.WeakEntity` and `c.Entity.Downgrade()` of a
 leased context; a local initialized once from one of these and never assigned again; and `handle.RootView` for a window handle.
 A local function counts only when it is never used as a delegate, and only with the leases held at all of its call sites.
 
@@ -907,8 +908,8 @@ window.WithElementState<Scroll, float>(id, (scroll, w) =>
 Fix: use the state the outer callback received, or keep the inner state under its own id.
 
 The rule matches the window when it is the same local, parameter or field, or the outer callback's `Window` parameter. It
-matches the id when it is the same local, parameter or field. It follows the outer callback through Gpx callbacks that run inline
-(`WithElementId`, `Update`). `WithOptionalElementState` counts only when the nullable analysis knows its id is not null: with a
+matches the id when it is the same local, parameter or field. It follows the outer callback through the callbacks the timing table
+lists as inline (`WithElementId`, `Update`). `WithOptionalElementState` counts only when the nullable analysis knows its id is not null: with a
 null id it borrows nothing. The rule does not see nesting through your own helper methods, or two different id expressions that
 are equal at run time.
 
