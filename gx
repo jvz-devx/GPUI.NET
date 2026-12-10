@@ -47,6 +47,9 @@ usage: ./gx <command> [args]
                               launch the packaged .app exe in the background with GPX_SELFTEST=1 and a private
                               pasteboard, wait for exit (kill on timeout), check exit code + selftest JSON + PNG
                               -> results/smoke/<stamp>/
+  perf [Example] [--no-package] [--workload startup|animate|scroll|resize|soak|idle] [runner options]
+                              real-window performance run of the packaged .app (Gpx.BenchRunner perf; options pass
+                              through) -> results/perf/<stamp>/ (perf.json, gzipped process logs)
   replay <fixture>            DX11: run the tests that replay tests/fixtures/input/<fixture>.json (C's recorder, headless)
   record <fixture>            DX11: re-record that fixture through its owning test (--record-fixture) and print the diff
                               -> results/replay/<stamp>-<mode>-<fixture>/
@@ -67,6 +70,7 @@ case "$cmd" in
   publish) "$L" "$S/publish.sh" "$@" ;;
   package) "$L" "$S/package.sh" "$@" ;;
   smoke)   "$L" "$S/smoke.sh" "$@" ;;
+  perf)    "$L" "$S/perf.sh" "$@" ;;
   replay)  "$L" "$S/replay.sh" replay "$@" ;;
   record)  "$L" "$S/replay.sh" record "$@" ;;
   clean)   "$L" "$S/clean.sh" "$@" ;;

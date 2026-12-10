@@ -6,13 +6,11 @@ using System.Text.Json.Nodes;
 
 namespace Gpx.BenchRunner;
 
-/// <summary>System-wide monotonic clock shared with the measured apps: clock_gettime_nsec_np(CLOCK_UPTIME_RAW).</summary>
-static partial class Clock
+/// <summary>System-wide monotonic clock shared with the measured apps, in ns: Stopwatch, which the renderers' trace lines use too
+/// (CLOCK_UPTIME_RAW on macOS, CLOCK_MONOTONIC on Linux, QueryPerformanceCounter on Windows).</summary>
+static class Clock
 {
-    const int CLOCK_UPTIME_RAW = 8;
-    [LibraryImport("/usr/lib/libSystem.B.dylib")]
-    private static partial ulong clock_gettime_nsec_np(int clockId);
-    public static long UptimeNs() => (long)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    public static long UptimeNs() => (long)(Stopwatch.GetTimestamp() * (1e9 / Stopwatch.Frequency));
 }
 
 static class Sh

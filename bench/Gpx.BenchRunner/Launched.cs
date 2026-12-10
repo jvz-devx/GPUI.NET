@@ -26,21 +26,29 @@ sealed class Launched : IDisposable
     readonly List<OutLine> _lines = [];
     readonly object _gate = new();
     public string Label { get; }
+    bool _group;
 
     Launched(Process p, long spawn, long started, string label) { Proc = p; SpawnNs = spawn; StartedNs = started; Label = label; }
 
-    /// <summary>Starts file in its OWN process group (perl setpgrp + exec, so pid == pgid): Stop() signals the whole group, which
-    /// also reaches grandchildren that outlive their parent (e.g. dotnet-watch.dll after the dotnet watch launcher exits).</summary>
-    public static Launched Start(string file, IEnumerable<string> args, IDictionary<string, string?> env, string label, string? cwd = null)
+    /// <summary>On macOS and Linux, starts file in its OWN process group (perl setpgrp + exec, so pid == pgid): Stop() signals the
+    /// whole group, which also reaches grandchildren that outlive their parent (e.g. dotnet-watch.dll after the dotnet watch
+    /// launcher exits). On Windows, or with group false (perf: one process, and no wrapper start-up in the measured launch time),
+    /// starts it directly; Stop() then kills the process tree.</summary>
+    public static Launched Start(string file, IEnumerable<string> args, IDictionary<string, string?> env, string label, string? cwd = null,
+        bool group = true)
     {
-        var psi = new ProcessStartInfo("/usr/bin/perl")
+        group &= !OperatingSystem.IsWindows();
+        var psi = new ProcessStartInfo(group ? "/usr/bin/perl" : file)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false,
         };
         if (cwd is not null) psi.WorkingDirectory = cwd;
-        psi.ArgumentList.Add("-e");
-        psi.ArgumentList.Add("setpgrp(0,0); exec { $ARGV[0] } @ARGV or die \"exec $ARGV[0]: $!\\n\";");
-        psi.ArgumentList.Add(file);
+        if (group)
+        {
+            psi.ArgumentList.Add("-e");
+            psi.ArgumentList.Add("setpgrp(0,0); exec { $ARGV[0] } @ARGV or die \"exec $ARGV[0]: $!\\n\";");
+            psi.ArgumentList.Add(file);
+        }
         foreach (var a in args) psi.ArgumentList.Add(a);
         foreach (var kv in env) { if (kv.Value is null) psi.Environment.Remove(kv.Key); else psi.Environment[kv.Key] = kv.Value; }
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -58,7 +66,7 @@ sealed class Launched : IDisposable
         long t0 = Clock.UptimeNs();
         p.Start();
         long t1 = Clock.UptimeNs();
-        self = new Launched(p, t0, t1, label);
+        self = new Launched(p, t0, t1, label) { _group = group };
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         lock (pending) lock (self._gate) self._lines.InsertRange(0, pending);
@@ -112,13 +120,14 @@ sealed class Launched : IDisposable
         string group = "-" + Proc.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string how;
         if (HasExited) how = "exited";
+        else if (!_group) { try { Proc.Kill(entireProcessTree: true); } catch { } how = "kill"; }
         else
         {
             Sh.Run("/bin/kill", "-TERM", group);
             how = Proc.WaitForExit(grace ?? TimeSpan.FromSeconds(3)) ? "term" : "kill";
         }
         // Always clear the whole group (grandchildren too), then a bounded drain.
-        Sh.Run("/bin/kill", "-KILL", group);
+        if (_group) Sh.Run("/bin/kill", "-KILL", group);
         try { if (!Proc.HasExited) Proc.Kill(entireProcessTree: true); } catch { }
         Proc.WaitForExit(3000);
         return how;

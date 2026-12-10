@@ -215,6 +215,7 @@ the original, set `GPX_LOCK_FILE=<original checkout>/.locks/heavy.lock` in the c
 | `./gx publish [Example]` | Native AOT, Release, osx-arm64; **fails on any IL2xxx/IL3xxx warning** or if the output is not one arm64 Mach-O executable | `artifacts/gx/publish/<Example>/<Example>`, `results/publish/*.json` |
 | `./gx package [Example]` | publish + `<Example>.app` + UDZO DMG, with checks | `artifacts/gx/package/`, `results/package/*.json` |
 | `./gx smoke [Example] [--renderer metal\|wgpu]` | package, launch the .app in the background in self-test mode, check its evidence | `results/smoke/<stamp>/` |
+| `./gx perf [Example] --workload <w>` | package, then measure startup, frame pacing, GPU time and memory on a real window ([Performance runs](#performance-runs)) | `results/perf/<stamp>/` |
 | `./gx replay <fixture>` / `./gx record <fixture>` | replay or re-record an input fixture through its owning tests | `results/replay/` |
 | `./gx add <component...>` | copy Gpx.Kit component source into your app ([KIT.md](KIT.md#source-ownership)) | files in your app |
 | `./gx doctor` | SDK + SHA record, NuGet, Xcode/clang/Metal toolchain, GPU, native shim, disk, lock, renderer probe | `results/doctor/` |
@@ -325,6 +326,26 @@ adapter, matches `--renderer` when given, and is the one that presented and the 
 no process is left. Result: `results/smoke/<stamp>/smoke.json`. Without `--renderer` it runs the app's default (wgpu when
 linked) and a `GPX_RENDERER=metal` pass, and both must pass. The `./gx doctor` renderer probe and
 `./gx bootstrap --exit-after-first-frame` launch the same way.
+
+## Performance runs
+
+`./gx perf [Example] --workload startup|animate|scroll|resize|soak|idle` runs `Gpx.BenchRunner perf` on the packaged app,
+launched the same way as the smoke test. On Windows and Linux, publish the launcher with Native AOT and run the driver
+directly: `Gpx.BenchRunner perf --exe <app> --workload <w>`. Options: `--renderer metal|wgpu`, `--runs N` (startup),
+`--frames N` or `--seconds N` (workloads, after 120 warm-up frames), `--phases` (layout, paint and platform-draw split, in a
+separate run because the inspector allocates), `--sample-ms N`, `--sha`, `--label`, `--out DIR`.
+
+- `startup` launches the app `--runs` times (default 6) and times spawn to `GPX_FIRST_PRESENT`. Run 1 is a first launch, not
+  a cold-cache start.
+- The other workloads set `GPX_PERF`, and `examples/Shared/PerfProbe.cs` runs one Workbench step per display frame: `animate`
+  moves the sidebar edge, `scroll` moves the grid 8 px a frame, `resize` sweeps the window size, `soak` cycles scrolling with
+  cell edits, filter typing, a second window opening and closing, and the animation. `idle` requests no frames.
+- `perf.json` holds CPU and GPU frame times (wgpu timestamp queries are turned on), present-to-present intervals, the
+  allocations and GCs of the measured span, the app's memory samples (working set, managed heap, threads) and the driver's
+  OS samples: phys_footprint and IOAccelerator/IOSurface bytes on macOS, RSS and file descriptors on Linux, and private
+  bytes, handles, GDI/USER objects and GPU process memory on Windows. Runs over 30 s also get 10 s windows to show drift.
+- Present intervals come from Metal's presentedTime when the Metal renderer reports it. wgpu has no presentation feedback, so
+  its intervals are present-call times (the hand-off to the compositor), and `perf.json` names the source.
 
 ## Input recordings (`./gx replay`, `./gx record`)
 
