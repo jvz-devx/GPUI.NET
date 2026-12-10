@@ -344,6 +344,8 @@ public sealed partial class Window
             catch (Exception error) { errors.Add(error); }
             if (IsClosed) break;
         }
+        // A callback that registers another one runs while _dirty is still set for this frame, so MarkDirty requested nothing.
+        if (_nextFrameCallbacks.Count != 0 && !IsClosed && !errors.HasErrors) PlatformWindow.RequestFrame();
         if (!errors.HasErrors) return;
         if (!IsClosed)
         {

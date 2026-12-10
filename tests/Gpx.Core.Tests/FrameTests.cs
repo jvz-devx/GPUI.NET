@@ -17,6 +17,18 @@ static class FrameTests
             Assert.Equal(1, pw.DrawCount);
             Assert.False(pw.FrameRequested);
         });
+        t.Test("next-frame callback that registers another one without other changes gets one frame each", () =>
+        {
+            var (cx, h) = H.Window((v, w, c) => Ui.Div());
+            using var _ = cx;
+            int runs = 0;
+            void Tick(Window w, App a) { if (++runs < 5) w.OnNextFrame(Tick); }
+            cx.Update(app => h.Window.OnNextFrame(Tick));
+            cx.RunUntilParked();
+            Assert.Equal(5, runs);
+            Assert.Equal(6, cx.PlatformWindow().DrawCount);
+            Assert.False(cx.PlatformWindow().FrameRequested);
+        });
         t.Test("notify of rendered view → exactly one frame", () =>
         {
             var (cx, h) = H.Window((v, w, c) => Ui.Div().Child(v.Value.ToString()));
