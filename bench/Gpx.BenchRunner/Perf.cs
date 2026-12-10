@@ -264,6 +264,7 @@ static class OsMemory
                     o[key] = key == "threads" ? long.Parse(val, CultureInfo.InvariantCulture) : long.Parse(val, CultureInfo.InvariantCulture) * 1024;
                 }
                 o["fds"] = Directory.GetFiles($"/proc/{pid}/fd").Length;
+                AddDrmFdinfo(o, pid);
                 return o;
             }
             if (OperatingSystem.IsMacOS())
@@ -295,5 +296,44 @@ static class OsMemory
             return w;
         }
         catch { return null; }
+    }
+
+    // Linux DRM client stats (/proc/<pid>/fdinfo, drm-usage-stats): GPU buffer memory and render-engine busy time per DRM
+    // client, summed once per drm-client-id because several fds can share one client.
+    static void AddDrmFdinfo(JsonObject o, int pid)
+    {
+        var clients = new Dictionary<string, (long Total, long Resident, long RenderNs)>();
+        foreach (var path in Directory.GetFiles($"/proc/{pid}/fdinfo"))
+        {
+            string? id = null; long total = 0, resident = 0, render = 0;
+            try
+            {
+                foreach (var line in File.ReadLines(path))
+                {
+                    var parts = line.Split(':', 2);
+                    if (parts.Length != 2 || !parts[0].StartsWith("drm-", StringComparison.Ordinal)) continue;
+                    var v = parts[1].Trim().Split(' ');
+                    if (!long.TryParse(v[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long n)) { if (parts[0] == "drm-client-id") id = v[0]; continue; }
+                    long scale = v.Length > 1 ? v[1] switch { "KiB" => 1024, "MiB" => 1024 * 1024, "GiB" => 1L << 30, _ => 1 } : 1;
+                    switch (parts[0])
+                    {
+                        case "drm-client-id": id = v[0]; break;
+                        case "drm-engine-render": render = n; break;
+                        default:
+                            if (parts[0].StartsWith("drm-total-", StringComparison.Ordinal)) total += n * scale;
+                            else if (parts[0].StartsWith("drm-resident-", StringComparison.Ordinal)) resident += n * scale;
+                            break;
+                    }
+                }
+            }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            if (id is not null) clients[id] = (total, resident, render);
+        }
+        if (clients.Count == 0) return;
+        o["drm_clients"] = clients.Count;
+        o["gpu_total_bytes"] = clients.Values.Sum(c => c.Total);
+        o["gpu_resident_bytes"] = clients.Values.Sum(c => c.Resident);
+        o["gpu_render_busy_ns"] = clients.Values.Sum(c => c.RenderNs);
     }
 }

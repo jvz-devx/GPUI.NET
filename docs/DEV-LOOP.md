@@ -342,8 +342,9 @@ separate run because the inspector allocates), `--sample-ms N`, `--sha`, `--labe
   cell edits, filter typing, a second window opening and closing, and the animation. `idle` requests no frames.
 - `perf.json` holds CPU and GPU frame times (wgpu timestamp queries are turned on), present-to-present intervals, the
   allocations and GCs of the measured span, the app's memory samples (working set, managed heap, threads) and the driver's
-  OS samples: phys_footprint and IOAccelerator/IOSurface bytes on macOS, RSS and file descriptors on Linux, and private
-  bytes, handles, GDI/USER objects and GPU process memory on Windows. Runs over 30 s also get 10 s windows to show drift.
+  OS samples: phys_footprint and IOAccelerator/IOSurface bytes on macOS, RSS, file descriptors and the DRM client's GPU
+  memory and render busy time (`/proc/<pid>/fdinfo`) on Linux, and private bytes, handles, GDI/USER objects and GPU process
+  memory on Windows. Runs over 30 s also get 10 s windows to show drift.
 - Present intervals come from Metal's presentedTime when the Metal renderer reports it. wgpu has no presentation feedback, so
   its intervals are present-call times (the hand-off to the compositor), and `perf.json` names the source.
 
