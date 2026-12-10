@@ -123,6 +123,35 @@ static class RegressionProperties
                 Assert.Equal(want, cx.ClipboardText, $"columns {sel.Columns} of {columns}");
             }, cases: 60));
 
+        // R11-INV counterexample: IME bounds came from the last painted frame, so after an edit that had not been painted yet (keys
+        // queued ahead of the frame, then a composition) Windows placed the candidate window over the old text. A platform that asks
+        // right after the edit must get the same rectangle as after the next frame.
+        tests.Test("ime bounds: the marked range's bounds right after an edit match the bounds after the next frame", () =>
+            Prop.ForAll(g => (MultiLine: g.Bool(), Text: g.String(0, 8, "ab\n"), Insert: g.String(1, 6, "xy\n"), Mark: g.String(1, 3, "kq")), x =>
+            {
+                Entity<TextInput> input = null!;
+                var (cx, _) = Harness.Open((w, ctx) =>
+                {
+                    if (input is null)
+                    {
+                        input = TextInput.New(ctx, "", "");
+                        input.Read(ctx).MultiLine = x.MultiLine;
+                        input.Read(ctx).Model.SetText(x.Text);
+                    }
+                    return Ui.Div().W(200).H(120).Child(input);
+                });
+                cx.Update(app => input.Read(app).FocusHandle.Focus(cx.Window!));
+                cx.RunUntilParked();
+                var h = cx.PlatformWindow().InputHandler!;
+                h.ReplaceTextInRange(null, x.Insert);
+                h.ReplaceAndMarkTextInRange(null, x.Mark, null);
+                var marked = h.MarkedTextRange()!.Value;
+                var early = h.BoundsForRange(marked);
+                cx.RunUntilParked();
+                var late = cx.PlatformWindow().InputHandler!.BoundsForRange(marked);
+                Assert.Equal(late, early, $"marked {marked} in \"{cx.Read(input).Text}\"");
+            }));
+
         // 1bc494e
         tests.Test("text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds", () =>
             Prop.ForAll(g =>

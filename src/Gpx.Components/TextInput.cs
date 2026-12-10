@@ -375,7 +375,9 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     // Multi-line layout of the last frame: one shaped line per LF-separated line and the UTF-16 offset it starts at.
     internal ShapedLine[]? LastLines;
     internal int[]? LastLineStarts;
-    // Font size and base run of the last multi-line frame: up/down shape the lines they cross with them.
+    // Model text of the last frame; it differs from Text between an edit and the next frame.
+    internal string? LastText;
+    // Font size and base run of the last frame: up/down shape the lines they cross with them, and IME bounds the unpainted text.
     float _lineFontSize;
     TextRun _lineRun;
     // Caret x that up/down keep across lines of different lengths; any other move or edit clears it.
@@ -570,7 +572,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     internal void SetLineStyle(float fontSize, TextRun run) { _lineFontSize = fontSize; _lineRun = run; }
 
-    // The model's text [start, end) shaped like the last multi-line frame, or null before the first one.
+    // The model's text [start, end) shaped like the last frame, or null before the first one.
     ShapedLine? ShapeModelLine(Window window, int start, int end)
     {
         if (!(_lineFontSize > 0)) return null;
@@ -718,26 +720,48 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     Bounds? IEntityInputHandler<TextInput>.BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TextInput> cx)
     {
-        if (MultiLineLayout) return MultiLineBoundsForRange(range, elementBounds);
-        if (LastLine is not { } line) return null;
+        if (MultiLineLayout) return MultiLineBoundsForRange(range, elementBounds, window);
+        if (LastLine is not { } painted) return null;
         var b = LastBounds ?? elementBounds;
         int len = Model.Text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
+        // Between an edit and the next frame the painted line shows older text (Windows asks right after the edit): measure the
+        // current text, through the field's shaper so a long line reshapes only the chunks the edit touched. The scroll stays the
+        // last frame's.
+        var line = painted;
+        if (Model.Text != LastText && _lineFontSize > 0)
+        {
+            string display = DisplayText;
+            line = Shaper.Shape(window.TextSystem, display, _lineFontSize, [_lineRun with { Length = display.Length }]);
+        }
         float x0 = len == 0 ? 0 : line.XForIndex(ToDisplay(s)), x1 = len == 0 ? 0 : line.XForIndex(ToDisplay(e));
         float lh = LastLineHeight > 0 ? LastLineHeight : b.Height;
         return new Bounds(b.Left + ScrollX + x0, b.Top + (b.Height - lh) / 2, x1 - x0, lh);
     }
 
-    // Multi-line: the range on the line where it starts (to that line's end when it runs past it), in the last frame's layout.
-    Bounds? MultiLineBoundsForRange(Utf16Range range, Bounds elementBounds)
+    // Multi-line: the range on the line where it starts (to that line's end when it runs past it), in the last frame's layout, or,
+    // between an edit and the next frame, in the current text's lines shaped like the last frame.
+    Bounds? MultiLineBoundsForRange(Utf16Range range, Bounds elementBounds, Window window)
     {
         if (LastLines is not { Length: > 0 } lines || LastLineStarts is not { } starts || starts.Length != lines.Length) return null;
         var b = LastBounds ?? elementBounds;
-        int len = Model.Text.Length;
+        var text = Model.Text;
+        int len = text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
-        int li = LineOf(starts, s);
-        var line = lines[li];
-        int ls = starts[li], le = ls + line.Length;
+        int li, ls;
+        ShapedLine line;
+        if (text != LastText && ShapeModelLine(window, ls = Model.LineStart(s), Model.LineEnd(s)) is { } current)
+        {
+            line = current;
+            li = text.AsSpan(0, ls).Count('\n');
+        }
+        else
+        {
+            li = LineOf(starts, s);
+            line = lines[li];
+            ls = starts[li];
+        }
+        int le = ls + line.Length;
         float x0 = len == 0 ? 0 : line.XForIndex(Math.Clamp(s - ls, 0, line.Length));
         float x1 = len == 0 ? 0 : e <= le ? line.XForIndex(Math.Clamp(e - ls, 0, line.Length)) : line.Width;
         float lh = LastLineHeight > 0 ? LastLineHeight : b.Height / lines.Length;
@@ -800,7 +824,8 @@ internal sealed class TextInputElement(Entity<TextInput> input) : Element<bool, 
         float minScroll = MathF.Min(0, avail - (placeholder ? 0 : line.Width));
         scroll = Math.Clamp(scroll, minScroll, 0);
         t.ScrollX = scroll; t.LastLine = placeholder ? t.Shaper.Empty(window.TextSystem.ShapeLine("", fontSize, [baseRun with { Length = 0 }])) : line;
-        t.LastBounds = bounds; t.LastLineHeight = lh;
+        t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = m.Text;
+        t.SetLineStyle(fontSize, baseRun);
 
         float top = bounds.Top + (bounds.Height - lh) / 2;
         var frame = new Frame { Line = line, LineHeight = lh, Placeholder = placeholder };
@@ -904,7 +929,7 @@ internal sealed class TextInputMultiLineElement(Entity<TextInput> input) : Eleme
         // While the placeholder shows, hit testing sees one empty line.
         t.LastLines = placeholder ? [system.ShapeLine("", fontSize, [baseRun with { Length = 0 }])] : lines;
         t.LastLineStarts = starts;
-        t.LastBounds = bounds; t.LastLineHeight = lh;
+        t.LastBounds = bounds; t.LastLineHeight = lh; t.LastText = text;
         t.SetLineStyle(fontSize, baseRun);
 
         var frame = new Frame { Lines = lines, LineHeight = lh, Placeholder = placeholder };
