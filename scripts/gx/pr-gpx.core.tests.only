@@ -731,3 +731,6 @@ regress/gx: the missing-SDK hint names the current host's setup command only
 regress/api-tool: in, ref, out and ref readonly parameters dump with their own modifier
 regress/api-tool: a type declaration names no interface its declaring assembly keeps internal
 regress/packaging: a package file name splits into its id and any valid version
+regress/dev.sh: test SUITE runs that suite's runner with file arguments resolved from the caller's directory
+regress/dev.sh: on Linux every macOS command stops with the Linux pointer before it touches a macOS tool
+regress/bench: the compare script runs bare binary names from the current directory, not from PATH
