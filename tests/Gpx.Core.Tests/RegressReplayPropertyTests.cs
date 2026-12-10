@@ -397,7 +397,7 @@ static class RegressReplayPropertyTests
         var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(100).Bg(Rgba.White).Child(Ui.Surface(source).Size(40))));
         cx.RunUntilParked();
         HeadlessNativeTarget? target = null;
-        Rgba? shown = null;
+        Rgba? shown = null, cpu = null;
         int color = 0;
         for (int i = 0; i < ops.Count; i++)
         {
@@ -411,11 +411,12 @@ static class RegressReplayPropertyTests
                     var pixels = frame.Pixels;
                     for (int p = 0; p < pixels.Length; p += 4) { pixels[p] = r; pixels[p + 1] = gr; pixels[p + 2] = b; pixels[p + 3] = 255; }
                     frame.Submit();
-                    shown = c;
+                    shown = cpu = c;
                     break;
                 case 1:
                     target = source.TryCreateNativeTarget(out var why) as HeadlessNativeTarget;
                     Assert.True(target is not null, why ?? "no target");
+                    shown = cpu ?? Rgba.White;   // a new target starts empty: the newest CPU frame is uploaded again, if any
                     break;
                 default:
                     if (target is null) continue;
@@ -427,7 +428,7 @@ static class RegressReplayPropertyTests
             }
             cx.Update(app => handle.RootView.Notify(app));
             cx.RunUntilParked();
-            if (shown is { } expected && ops[i] != 1) Assert.Equal(expected, cx.Capture(handle.Window)!.GetPixel(20, 20), $"step {i + 1}");
+            if (shown is { } expected) Assert.Equal(expected, cx.Capture(handle.Window)!.GetPixel(20, 20), $"step {i + 1}");
         }
     }
 
