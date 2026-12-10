@@ -384,6 +384,51 @@ static class RegressReplayPropertyTests
         cx.RunUntilParked();
     }
 
+    // ---- headless surface host: native targets created after CPU frames ----
+
+    static readonly uint[] SurfaceColors = [0x336699, 0x993366, 0x669933, 0xcc6633, 0x00ff00];
+
+    static void SurfaceTarget(List<int> ops)
+    {
+        using var cx = TestAppContext.New(new Size(100, 100));
+        var source = SurfaceSource.Create(cx.App);
+        var handle = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(100).Bg(Rgba.White).Child(Ui.Surface(source).Size(40))));
+        cx.RunUntilParked();
+        HeadlessNativeTarget? target = null;
+        Rgba? shown = null;
+        int color = 0;
+        for (int i = 0; i < ops.Count; i++)
+        {
+            uint hex = SurfaceColors[++color % SurfaceColors.Length];
+            byte r = (byte)(hex >> 16), gr = (byte)(hex >> 8), b = (byte)hex;
+            var c = Rgba.FromRgb(hex);
+            switch (ops[i])
+            {
+                case 0:
+                    var frame = source.TryBeginFrame()!;
+                    var pixels = frame.Pixels;
+                    for (int p = 0; p < pixels.Length; p += 4) { pixels[p] = r; pixels[p + 1] = gr; pixels[p + 2] = b; pixels[p + 3] = 255; }
+                    frame.Submit();
+                    shown = c;
+                    break;
+                case 1:
+                    target = source.TryCreateNativeTarget(out var why) as HeadlessNativeTarget;
+                    Assert.True(target is not null, why ?? "no target");
+                    break;
+                default:
+                    if (target is null) continue;
+                    var texture = target.Pixels;
+                    for (int p = 0; p < texture.Length; p += 4) { texture[p] = r; texture[p + 1] = gr; texture[p + 2] = b; texture[p + 3] = 255; }
+                    Assert.True(source.PresentNative(target), "present on the current target");
+                    shown = c;
+                    break;
+            }
+            cx.Update(app => handle.RootView.Notify(app));
+            cx.RunUntilParked();
+            if (shown is { } expected && ops[i] != 1) Assert.Equal(expected, cx.Capture(handle.Window)!.GetPixel(20, 20), $"step {i + 1}");
+        }
+    }
+
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
         // e3b28ff, 5dc6058
@@ -449,6 +494,11 @@ static class RegressReplayPropertyTests
                         Assert.Equal(replays + 2, on.Window.CachedViewReplays, $"step {i + 1}: the cell and the unrelated view replay");
                 }
             }, cases: 60));
+
+        // R12-REPLAY headless fix: HeadlessWindow kept a surface's CPU frame when a native target was created and then threw on the
+        // re-upload of that frame which core sends after creating a target (the wgpu store replaces the entry).
+        g.Test("surface-target: a native target created after CPU frames never rejects the re-upload and shows the newest frame", () =>
+            Prop.ForAll(r => r.List(1, 8, x => x.Int(0, 2)), SurfaceTarget, cases: 60));
 
         // 6c5d313
         g.Test("replay-scroll-move: cached rows moved by whole or fractional scrolls paint and hit-test as a full redraw does", () =>

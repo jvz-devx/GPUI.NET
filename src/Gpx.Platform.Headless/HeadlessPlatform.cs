@@ -667,7 +667,8 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
     public int NativePresents { get; private set; }
     /// <summary>Native targets currently valid, by surface.</summary>
     public int NativeTargetCount { get { lock (_surfaceGate) return _targets.Count; } }
-    /// <summary>Creates a CPU-backed native target for id, invalidating an earlier one (INativeSurfaceHost).</summary>
+    /// <summary>Creates a CPU-backed native target for id, invalidating an earlier one and dropping the surface's stored frame, as
+    /// the wgpu store replaces its entry (INativeSurfaceHost). Core uploads its current CPU frame again after creating a target.</summary>
     internal INativeSurfaceTarget? CreateNativeTarget(SurfaceId id, IntSize size)
     {
         // Like a GPU texture over the device limit, a size whose pixels do not fit in one array gets no target.
@@ -675,6 +676,7 @@ public sealed partial class HeadlessWindow : IPlatformWindow, ISurfaceHost, INat
             return null;
         lock (_surfaceGate)
         {
+            _surfaces.Remove(id);
             if (_targets.Remove(id, out var old)) old.Invalidate();
             var t = new HeadlessNativeTarget(this, id, size);
             _targets[id] = t;
