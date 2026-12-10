@@ -1,6 +1,5 @@
-// Win32 platform (GPUI: Platform; behavior mirrors gpui_windows/src/platform.rs: per-monitor-v2 DPI awareness, one UI thread
-// running GetMessage/TranslateMessage/DispatchMessage, a message-only window for cross-thread wakeups, vsync-paced frame callbacks
-// only while a window asked for one).
+// Win32 platform (mirrors gpui_windows platform.rs): per-monitor-v2 DPI, one UI thread running the message loop, a message-only window
+// for cross-thread wakeups, vsync-paced frame callbacks only while a window asked for one.
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
@@ -8,9 +7,8 @@ using Gpx.Platform.Windows.Text;
 
 namespace Gpx.Platform.Windows;
 
-/// <summary>Win32 implementation of <see cref="IPlatform"/>: message loop, windows, menus, clipboard, cursors, displays, file dialogs,
-/// appearance and keyboard layout. Create it on the thread that will run the UI (see <see cref="Gpx.Application"/>); that thread
-/// becomes the UI thread and every member except the dispatcher must be called on it.</summary>
+/// <summary>Win32 implementation of <see cref="IPlatform"/>. Create it on the thread that will run the UI (see
+/// <see cref="Gpx.Application"/>); that thread becomes the UI thread and every member except the dispatcher must be called on it.</summary>
 [SupportedOSPlatform("windows")]
 public sealed unsafe partial class WindowsPlatform : IPlatformBackend
 {
@@ -19,34 +17,28 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     readonly WindowsDispatcher _dispatcher;
     readonly IWindowsPlatformNative _native;
     readonly Lazy<DirectWriteTextSystem> _textSystem = new(() => new DirectWriteTextSystem());
-    readonly List<Action> _onQuit = [], _onReopen = [];
+    readonly List<Action> _onQuit = [];
     internal readonly Dictionary<nint, WindowsWindow> Windows = new();
     internal readonly VsyncThread Vsync;
     internal nint Instance { get; }
     IReadOnlyList<PlatformMenu> _menus = [];
     readonly Dictionary<uint, PlatformMenuItem> _menuItems = new();
     CursorStyle _cursor = CursorStyle.Arrow;
-    bool _running, _quitting, _shutdown;
-    bool _oleInitialized, _processingMessages;
+    bool _running, _quitting, _shutdown, _oleInitialized, _processingMessages;
 
     /// <summary>Creates the platform on the calling thread, which becomes the UI thread.</summary>
     public WindowsPlatform() : this(GetNative()) { }
 
-    static IWindowsPlatformNative GetNative()
-    {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Gpx.Platform.Windows runs only on Windows");
-        return Win32PlatformNative.Instance;
-    }
+    static IWindowsPlatformNative GetNative() => OperatingSystem.IsWindows() ? Win32PlatformNative.Instance
+        : throw new PlatformNotSupportedException("Gpx.Platform.Windows runs only on Windows");
 
     internal WindowsPlatform(IWindowsPlatformNative native, TimeProvider? clock = null)
     {
         _native = native;
         _dispatcher = new WindowsDispatcher(clock, native.PostDispatcherWake);
         Instance = native.GetModuleHandle();
-        // Per-monitor v2: we get WM_DPICHANGED and real device pixels (no bitmap stretching by DWM).
         DpiAwareness = native.TrySetDpiAwareness() ? "per-monitor-v2" : "unchanged (already set)";
-        // OLE drag & drop needs an STA UI thread (upstream calls OleInitialize too). If the host already made this thread MTA
-        // (RPC_E_CHANGED_MODE: a .NET Main without [STAThread]) windows fall back to WM_DROPFILES and we say how to fix it, once.
+        // OLE drag and drop needs an STA UI thread; an MTA one falls back to WM_DROPFILES with a one-time warning naming the fix.
         try
         {
             int ole = native.InitializeOle();
@@ -58,7 +50,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
             native.RegisterWindowClass(Instance);
             _dispatcher.MessageWindow = native.CreateHelperWindow(Instance, broadcast: false);
             _broadcastWindow = native.CreateHelperWindow(Instance, broadcast: true);
-            Vsync = new VsyncThread(this);
+            Vsync = new VsyncThread();
             _lowPowerMode = native.ReadLowPowerMode();
             s_current = this;
         }
@@ -70,17 +62,13 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
 
     internal static WindowsPlatform? Current => s_current;
-    /// <summary>Result of the per-monitor-v2 DPI awareness request: "per-monitor-v2", or "unchanged (already set)" when the manifest or host
-    /// already chose a mode.</summary>
     internal string DpiAwareness { get; }
-    /// <summary>"ole" (IDropTarget: hover + drop) or "wm-dropfiles (...)" (drop only; the text names the cause and the fix).</summary>
     internal string DragDropMode { get; }
-    /// <summary>The HRESULT OleInitialize returned on the UI thread (S_OK/S_FALSE, or RPC_E_CHANGED_MODE when the thread was MTA).</summary>
     internal int OleInitializeResult { get; }
+    internal bool OleDragDrop { get; }
 
-    /// <summary>Desktop-integration facts for logs and results JSON: DPI awareness ("per-monitor-v2" or why it was unchanged), drag and
-    /// drop mode ("ole", or "wm-dropfiles (...)" with the cause), the OleInitialize HRESULT, and the last file-dialog and shell errors.
-    /// Pass them to <see cref="WindowsEnvironment.Json"/> to write one evidence object.</summary>
+    /// <summary>Desktop-integration facts for logs and results JSON: DPI awareness, drag and drop mode, the OleInitialize HRESULT, and the
+    /// last file-dialog and shell errors. Pass them to <see cref="WindowsEnvironment.Json"/> to write one evidence object.</summary>
     public IEnumerable<KeyValuePair<string, string>> DesktopFacts()
     {
         yield return new("dpi_awareness", DpiAwareness);
@@ -89,19 +77,14 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         yield return new("last_dialog_error", LastDialogError ?? "");
         yield return new("last_shell_error", LastShellError ?? "");
     }
-    internal bool OleDragDrop { get; }
-    /// <summary>The UI-thread dispatcher.</summary>
     internal IPlatformDispatcher Dispatcher => _dispatcher;
     internal WindowsDispatcher WinDispatcher => _dispatcher;
-    /// <summary>The DirectWrite text system, created on first use.</summary>
     internal IPlatformTextSystem TextSystem => _textSystem.Value;
     /// <summary>Always "windows-win32".</summary>
     public string Name => "windows-win32";
-    /// <summary>Called on the UI thread with the action of a clicked menu bar item (WM_COMMAND).</summary>
     internal Action<IAction>? OnMenuAction { get; set; }
 
-    /// <summary>Calls <paramref name="onFinishLaunching"/>, then runs the Win32 message loop until <see cref="Quit"/>. Blocks. Throws
-    /// unless the caller is the UI thread, the one that constructed this platform. On exit runs OnQuit callbacks and disposes the remaining windows.</summary>
+    // Calls onFinishLaunching, then runs the message loop until Quit. UI thread only; on exit runs OnQuit and disposes the windows.
     internal void Run(Action onFinishLaunching)
     {
         if (!_dispatcher.IsMainThread) throw new InvalidOperationException("Run is only allowed on the UI thread that constructed this WindowsPlatform");
@@ -122,7 +105,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         }
     }
 
-    /// <summary>Processes pending messages without blocking on the platform's UI thread. If used outside <see cref="Run"/>,
+    /// <summary>Processes pending messages without blocking on the platform's UI thread. If used outside the message loop,
     /// consuming WM_QUIT shuts down the platform.</summary>
     public void PumpEvents() => PumpMessages();
 
@@ -153,8 +136,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         _quitting = true;
         _running = false;
         Release(_dispatcher.Shutdown, "stop dispatcher");
-        if (notifyQuit)
-            foreach (var callback in _onQuit.ToArray()) Release(callback, "OnQuit");
+        if (notifyQuit) foreach (var callback in _onQuit.ToArray()) Release(callback, "OnQuit");
         foreach (var window in Windows.Values.ToArray()) Release(window.Dispose, "close window");
         Release(UnregisterPowerNotification, "unregister power notifications");
         if (Vsync is not null) Release(Vsync.Dispose, "stop vsync");
@@ -170,20 +152,18 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
             _oleInitialized = false;
             Release(_native.UninitializeOle, "uninitialize OLE");
         }
+        // Drain every pending WM_QUIT: one left behind would shut down the next platform on this thread.
         if (notifyQuit) Release(DiscardQuitMessages, "remove quit messages");
     }
 
-    void DiscardQuitMessages()
-    {
-        while (_native.TryDiscardQuitMessage()) { }
-    }
+    void DiscardQuitMessages() { while (_native.TryDiscardQuitMessage()) { } }
 
     static void Release(Action release, string operation)
     {
         try { release(); } catch (Exception e) { ReportException(operation, e); }
     }
 
-    /// <summary>Ends the message loop or shuts down a manually pumped platform. Safe from any thread: off the UI thread it is dispatched there.</summary>
+    // Ends the message loop or shuts down a manually pumped platform. From another thread it is dispatched to the UI thread.
     internal void Quit()
     {
         if (!_dispatcher.IsMainThread) { _dispatcher.DispatchOnMainThread(Quit); return; }
@@ -194,21 +174,19 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         if (_processingMessages) _native.PostQuitMessage();
     }
 
-    /// <summary>Shows and foregrounds the first open window. Windows may refuse to move a background process to the foreground, in which case
-    /// the taskbar button flashes instead; <paramref name="ignoringOtherApps"/> has no Win32 equivalent. GPX_NO_ACTIVATE=1 disables it.</summary>
+    // Foregrounds the first window (Windows may flash the taskbar button instead). GPX_NO_ACTIVATE=1 disables it.
     internal void Activate(bool ignoringOtherApps)
     {
         if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1") return;
         foreach (var w in Windows.Values) { w.Activate(); break; }
     }
 
-    /// <summary>Minimizes every window (Windows has no app-wide hide).</summary>
+    // Windows has no app-wide hide: minimize every window.
     internal void Hide() { foreach (var w in Windows.Values) User32.ShowWindow(w.Hwnd, User32.SW_MINIMIZE); }
 
-    /// <summary>Creates a top-level window (<see cref="WindowsWindow"/>) with its renderer. UI thread only.</summary>
     internal IPlatformWindow OpenWindow(WindowOptions options)
     {
-        // As upstream gpui_windows: no native anchored popup; callers fall back to an in-window Ui.Anchored overlay.
+        // As upstream: no native anchored popup; callers fall back to an in-window Ui.Anchored overlay.
         if (options.Kind == WindowKind.AnchoredPopup) throw new PopupNotSupportedException();
         var w = new WindowsWindow(this, options);
         if (_menus.Count > 0) w.InstallMenu(BuildMenu());
@@ -216,17 +194,11 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         return w;
     }
 
-    /// <summary>The most recently opened native window, for renderer readback and diagnostics.</summary>
     internal IPlatformWindow? LastOpenedPlatformWindow { get; private set; }
-
-    /// <summary>Registers a callback that runs on the UI thread when the message loop ends.</summary>
     internal void OnQuit(Action callback) => _onQuit.Add(callback);
-    /// <summary>Stored for API parity only: Windows has no Dock "reopen" event, so the callback never runs.</summary>
-    internal void OnReopen(Action callback) => _onReopen.Add(callback); // Windows has no Dock re-open; kept for API parity
+    internal void OnReopen(Action callback) { } // Windows has no Dock re-open event
 
-    // ---- menus -----------------------------------------------------------------------------------------------------------
-    /// <summary>Builds a Win32 menu bar from <paramref name="menus"/> and attaches it to every window, current and future. Items whose action
-    /// fails <see cref="IPlatformBackend.OnValidateMenuAction"/> are grayed when their menu opens.</summary>
+    // ---- menus: one Win32 menu bar per window; items failing OnValidateMenuAction are grayed when their menu opens ----
     internal void SetMenus(IReadOnlyList<PlatformMenu> menus)
     {
         _menus = menus;
@@ -266,8 +238,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         else if (item.OsAction == "quit") Quit();
     }
 
-    // ---- cursor --------------------------------------------------------------------------------------------------------------
-    /// <summary>Sets the mouse cursor shape; the window re-applies it on every WM_SETCURSOR over its client area.</summary>
+    // ---- cursor: the window re-applies it on every WM_SETCURSOR over its client area ----
     internal void SetCursorStyle(CursorStyle style)
     {
         _cursor = style;
@@ -275,12 +246,10 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
 
     internal nint CurrentCursor => CursorHandle(_cursor);
-
     static nint CursorHandle(CursorStyle s) => User32.LoadCursorW(0, CursorId(s));
 
-    /// <summary>The system cursor resource (IDC_*) for a style. Follows upstream's Windows mapping (crates/gpui_windows/src/util.rs)
-    /// for the newer styles; Open/ClosedHand keep this backend's earlier hand/size-all choice (upstream uses the arrow): Windows has no separate edge, column/row, vertical-text, link, copy or context-menu cursors, so those use the
-    /// nearest system shape, and DragCopy/ContextualMenu fall back to the arrow.</summary>
+    // Upstream's Windows mapping (gpui_windows util.rs) for the newer styles; Open/ClosedHand keep hand/size-all; styles Windows has no
+    // cursor for use the nearest system shape, DragCopy/ContextualMenu the arrow.
     internal static int CursorId(CursorStyle s) => s switch
     {
         CursorStyle.IBeam or CursorStyle.IBeamCursorForVerticalLayout => User32.IDC_IBEAM,
@@ -295,7 +264,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
         _ => User32.IDC_ARROW,
     };
 
-    // ---- window procedure -------------------------------------------------------------------------------------------------
+    // ---- window procedure ----
     [ThreadStatic] internal static WindowsWindow? t_creating;
 
     [UnmanagedCallersOnly]
@@ -331,7 +300,7 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     internal static void ReportException(string where, Exception e) => CallbackDiagnostics.Report("gpx-windows", where, e);
 
     static int s_warned;
-    /// <summary>One stderr line per process for start-up configuration problems (e.g. an MTA UI thread).</summary>
+    // One stderr line per process for start-up configuration problems (e.g. an MTA UI thread).
     internal static void ReportWarning(string message)
     {
         if (Interlocked.Exchange(ref s_warned, 1) != 0) return;
@@ -339,25 +308,17 @@ public sealed unsafe partial class WindowsPlatform : IPlatformBackend
     }
 }
 
-/// <summary>Frame pacing: one background thread waits for the compositor (DwmFlush ≈ vblank) only while some window has requested a
-/// frame, then posts WM_GPX_FRAME to it. With no requests the thread blocks on an event (idle = no wakeups).</summary>
+// Frame pacing: one background thread waits for the compositor (DwmFlush ≈ vblank) only while a window requested a frame, then posts
+// WM_GPX_FRAME to it. With no requests it blocks on an event (idle = no wakeups).
 [SupportedOSPlatform("windows")]
 internal sealed class VsyncThread : IDisposable
 {
     internal const uint WM_GPX_FRAME = WM.APP + 2;
-    readonly WindowsPlatform _platform;
     readonly HashSet<nint> _requested = [];
     readonly AutoResetEvent _wake = new(false);
-    readonly Thread _thread;
     volatile bool _stop;
-    public long Ticks;
 
-    public VsyncThread(WindowsPlatform platform)
-    {
-        _platform = platform;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "gpx-vsync" };
-        _thread.Start();
-    }
+    public VsyncThread() => new Thread(Loop) { IsBackground = true, Name = "gpx-vsync" }.Start();
 
     public void Request(nint hwnd)
     {
@@ -375,7 +336,6 @@ internal sealed class VsyncThread : IDisposable
             if (Dwmapi.DwmFlush() < 0) Thread.Sleep(16); // no compositor (e.g. some service sessions): ~60 Hz timer
             nint[] targets;
             lock (_requested) { targets = [.. _requested]; _requested.Clear(); }
-            Interlocked.Increment(ref Ticks);
             foreach (var h in targets) User32.PostMessageW(h, WM_GPX_FRAME, 0, 0);
         }
     }

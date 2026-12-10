@@ -1,7 +1,5 @@
-// Win32 window (GPUI: PlatformWindow; behavior mirrors gpui_windows/src/window.rs and events.rs).
-// The registered "wgpu" factory renders through DX12 to Surface = (Win32Hwnd, hwnd, hinstance),
-// or the labelled CPU fallback (SoftwareGdiRenderer) when no GPU renderer is registered / it failed to start.
-using System.Diagnostics;
+// Win32 window (upstream gpui_windows window.rs and events.rs). Renders through the registered "wgpu" factory (DX12, Win32Hwnd
+// surface) or the labelled software-gdi fallback. UI thread only; sizes are logical pixels unless a member says device pixels.
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;
@@ -9,10 +7,6 @@ using Gpx.Platform.Windows.Rendering;
 
 namespace Gpx.Platform.Windows;
 
-/// <summary>A Win32 top-level window: per-monitor DPI, keyboard/mouse/IME input, UI Automation, drag and drop, and a renderer drawing into
-/// its HWND (wgpu/DX12 when registered, otherwise the labelled software fallback). Created by <see cref="WindowsPlatform.OpenWindow"/>;
-/// use it on the UI thread only. Sizes and positions are logical pixels (device pixels / <see cref="ScaleFactor"/>) unless a
-/// member says otherwise.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe partial class WindowsWindow : IPlatformWindow
 {
@@ -81,15 +75,10 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     }
 
     internal void AttachHandle(nint hwnd) { _hwnd = hwnd; _platform.Windows[hwnd] = this; }
-    /// <summary>The window handle (0 after it was destroyed).</summary>
-    public nint Hwnd => _hwnd;
+    public nint Hwnd => _hwnd; // 0 after it was destroyed
 
-    // ---- renderer ----------------------------------------------------------------------------------------------------------
-    /// <inheritdoc/>
     public string? FallbackReason { get; private set; }
-
-    /// <summary>The swap-chain preflight this window ran before creating a wgpu surface (null when wgpu was not asked for).</summary>
-    internal SurfacePreflight? Preflight { get; private set; }
+    internal SurfacePreflight? Preflight { get; private set; } // null when wgpu was not asked for
 
     void CreateRenderer()
     {
@@ -114,20 +103,13 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         }
     }
 
-    /// <summary>The present gate handed to the wgpu renderer (null on software-gdi from the start).</summary>
-    internal WindowsPresentGate? PresentGate { get; private set; }
+    internal WindowsPresentGate? PresentGate { get; private set; } // null on software-gdi from the start
     DesktopRendererRequest _rendererChoice = new("auto");
     bool _inDraw;
 
-    /// <summary>Switches between the gated wgpu renderer and software-gdi in both directions (null when the window started
-    /// on software-gdi).</summary>
     internal RendererSwitcher? Switcher { get; private set; }
+    public int RendererSwitches => Switcher?.Switches ?? 0; // both directions count
 
-    /// <summary>Times this window switched renderer: wgpu → software-gdi after its presenting stayed blocked, and back to wgpu once the
-    /// present gate stayed open again (both directions count).</summary>
-    public int RendererSwitches => Switcher?.Switches ?? 0;
-
-    /// <summary>The window side of <see cref="RendererSwitcher"/>.</summary>
     sealed class SwitchHost(WindowsWindow w) : IRendererSwitchHost
     {
         public string? FallbackReason { get => w.FallbackReason; set => w.FallbackReason = value; }
@@ -151,40 +133,29 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         public void ReportException(string what, Exception e) => WindowsPlatform.ReportException(what, e);
     }
 
-    /// <summary>The active renderer, or null after the window was destroyed.</summary>
     public IRenderer? Renderer => _renderer;
-    /// <summary>App surfaces: the renderer when it implements <see cref="ISurfaceHost"/> (WgpuRenderer, which also
-    /// offers INativeSurfaceHost); null on the software-gdi fallback, so core reports SurfaceStatus.Unsupported there.</summary>
+    // Null on software-gdi, so core reports SurfaceStatus.Unsupported there.
     public ISurfaceHost? SurfaceHost => _renderer as ISurfaceHost;
-    /// <summary>Short renderer name ("wgpu", "software-gdi", or "none").</summary>
     public string RendererName => _renderer?.Info.Renderer ?? "none";
-    /// <summary>Renderer, backend and adapter facts (for evidence files and the DevTools overlay).</summary>
     public RendererInfo RendererInfo => _renderer?.Info ?? new RendererInfo("none", "None", "", "Unknown", false, "");
-    /// <summary>The native surface handed to renderers: <see cref="SurfaceKind.Win32Hwnd"/> with the HWND and the module's HINSTANCE.</summary>
     public PlatformSurface Surface => new(SurfaceKind.Win32Hwnd, _hwnd, _platform.Instance);
-    /// <summary>Glyph and image atlas of the active renderer.</summary>
     public IPlatformAtlas SpriteAtlas => _renderer!.Atlas;
 
-    /// <summary>Renders <paramref name="scene"/> and presents it. UI thread; ignored after the window was destroyed.</summary>
     public void Draw(Scene scene)
     {
         if (_disposed) return;
         UiAutomation?.RefreshText(_inputHandler);
         if (_renderer is null) return;
-        var sw = Stopwatch.StartNew();
         _inDraw = true;
         try { _renderer.Draw(scene); }
         finally { _inDraw = false; }
-        LastDrawMs = sw.Elapsed.TotalMilliseconds;
         DrawCount++;
     }
 
-    /// <summary>Number of frames drawn (diagnostics and tests).</summary>
     public long DrawCount { get; private set; }
 
     const uint WM_GETOBJECT = 0x003D;
-    /// <summary>UI Automation export of this window: created when core hands over the accessibility tree
-    /// (<see cref="IPlatformWindow.Accessibility"/>, first frame); null before that and after the window is destroyed.</summary>
+    // Created when core hands over the accessibility tree (first frame); null before that and after destroy.
     public global::Gpx.Platform.Windows.Accessibility.WindowsAccessibility? UiAutomation { get; internal set; }
 
     IPlatformAccessibility? _a11ySource;
@@ -202,31 +173,23 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
     internal IPlatformInputHandler? InputHandler => _inputHandler;
     internal IPlatformDispatcher PlatformDispatcher => _platform.Dispatcher;
 
-    /// <summary>Screen position of the client area's top-left corner (device pixels).</summary>
+    // Device pixels.
     public (int X, int Y) ClientOriginOnScreen()
     {
         var p = new POINT();
         User32.ClientToScreen(_hwnd, &p);
         return (p.x, p.y);
     }
-    /// <summary>Wall-clock time of the last <see cref="Draw"/> in milliseconds (CPU side, including the renderer's submit).</summary>
-    public double LastDrawMs { get; private set; }
-    /// <summary>Reads back the last frame (RGBA, device pixels) when the renderer supports it, else null.</summary>
     public RgbaImage? CaptureFrame() => _renderer?.Capture();
 
-    // ---- geometry ------------------------------------------------------------------------------------------------------------
-    /// <summary>Device pixels per logical pixel (DPI / 96). Changes with WM_DPICHANGED when the window moves to another monitor.</summary>
     public float ScaleFactor => _dpi / 96f;
-    /// <summary>Current DPI of the window's monitor (96 = 100 %).</summary>
     public uint Dpi => _dpi;
 
-    /// <summary>Client area in device pixels (GetClientRect).</summary>
     public IntSize DevicePixelSize
     {
         get { RECT r; User32.GetClientRect(_hwnd, &r); return new IntSize(Math.Max(1, r.right - r.left), Math.Max(1, r.bottom - r.top)); }
     }
 
-    /// <summary>Client area size in logical pixels.</summary>
     public Size ContentSize { get { var s = DevicePixelSize; return new Size(s.Width / ScaleFactor, s.Height / ScaleFactor); } }
 
     void SetClientSizeDevice(int w, int h)
@@ -236,20 +199,15 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         User32.SetWindowPos(_hwnd, 0, 0, 0, r.right - r.left, r.bottom - r.top, User32.SWP_NOZORDER | User32.SWP_NOACTIVATE | User32.SWP_NOMOVE);
     }
 
-    /// <summary>Sets the client area to <paramref name="contentSize"/> logical pixels (rounded to device pixels); the frame grows around it.</summary>
     public void Resize(Size contentSize) => SetClientSizeDevice((int)MathF.Round(contentSize.Width * ScaleFactor), (int)MathF.Round(contentSize.Height * ScaleFactor));
-    /// <summary>Last mouse position over the client area, logical pixels from its top-left corner.</summary>
     public Point MousePosition => _mouse;
-    /// <summary>Modifier keys held right now (GetKeyState, so it reflects the message being processed).</summary>
     public Modifiers Modifiers => CurrentModifiers();
-    /// <summary>True while this window is the active (foreground) window.</summary>
     public bool IsActive => _active;
 
-    /// <summary>Sets the title bar and taskbar text.</summary>
     public void SetTitle(string title) { fixed (char* t = title) User32.SetWindowTextW(_hwnd, t); }
-    /// <summary>Shows the window and asks Windows to bring it to the foreground. Windows may refuse for a background process (the taskbar
-    /// button flashes instead). A hidden window opened with <see cref="WindowStartState.Maximized"/> is maximized here, when it is first
-    /// shown. GPX_NO_ACTIVATE=1 disables it.</summary>
+
+    // Windows may refuse the foreground for a background process (the taskbar button flashes). A hidden window opened Maximized is
+    // maximized on first show. GPX_NO_ACTIVATE=1 disables it.
     public void Activate()
     {
         if (Environment.GetEnvironmentVariable("GPX_NO_ACTIVATE") == "1") return;
@@ -257,19 +215,15 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         else User32.ShowWindow(_hwnd, User32.SW_SHOW);
         User32.SetForegroundWindow(_hwnd);
     }
-    /// <summary>Minimizes the window.</summary>
     public void Minimize() => User32.ShowWindow(_hwnd, User32.SW_MINIMIZE);
-    /// <summary>Maximizes the window, or restores it when it is already maximized.</summary>
     public void Zoom() => User32.ShowWindow(_hwnd, User32.IsZoomed(_hwnd) != 0 ? User32.SW_RESTORE : User32.SW_MAXIMIZE);
-    /// <summary>Destroys the window (WM_DESTROY runs OnClose). Does not ask OnShouldClose; the close button and Alt+F4 do.</summary>
+    // WM_DESTROY runs OnClose. Does not ask OnShouldClose; the close button and Alt+F4 do.
     public void Close() { if (!_closed && _hwnd != 0) User32.DestroyWindow(_hwnd); }
 
-    /// <summary>Asks for a frame at the next vsync tick; <see cref="OnRequestFrame"/> runs on the UI thread then. Repeated requests merge.</summary>
     public void RequestFrame() { if (!_disposed) _platform.Vsync.Request(_hwnd); }
-    /// <summary>Sets the text input target used for WM_CHAR and IME composition (null: typed text is not delivered).</summary>
     public void SetInputHandler(IPlatformInputHandler? handler) => _inputHandler = handler;
 
-    /// <summary>Replaces the window's menu bar (0 removes it). While fullscreen the bar is only stored and comes back on exit.</summary>
+    // 0 removes the bar. While fullscreen the menu bar is detached: it is only stored and comes back on exit.
     internal void InstallMenu(nint menu)
     {
         nint old = _menu;
@@ -278,32 +232,28 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
         if (old != 0) User32.DestroyMenu(old);
     }
 
-    /// <summary>True while a Win32 menu bar is attached (a menu exists and the window is not fullscreen).</summary>
     bool MenuBarShown => _menu != 0 && !_fullscreen;
-    /// <summary>The menu bar handle installed by SetMenus (0: none); attached unless the window is fullscreen (tests).</summary>
     internal nint MenuHandle => _menu;
 
-    /// <summary>Called on the UI thread when a requested frame is due (vsync) or the window must repaint (WM_PAINT, resize).</summary>
     public Action<RequestFrameOptions>? OnRequestFrame { get; set; }
-    /// <summary>Called on the UI thread for every keyboard, mouse, wheel and file-drop event; the result decides whether default handling
-    /// (e.g. Alt menu activation) still runs.</summary>
     public Func<PlatformInput, DispatchEventResult>? OnInput { get; set; }
-    /// <summary>Called with true when the window becomes active and false when it loses activation (WM_ACTIVATE).</summary>
     public Action<bool>? OnActiveStatusChange { get; set; }
-    /// <summary>Called after the client size or DPI changed: new size in logical pixels and the new scale factor.</summary>
     public Action<Size, float>? OnResize { get; set; }
-    /// <summary>Asked when the user closes the window (close button, Alt+F4, WM_CLOSE); return false to keep it open.</summary>
     public Func<bool>? OnShouldClose { get; set; }
-    /// <summary>Called once when the window is destroyed.</summary>
     public Action? OnClose { get; set; }
 
     void ForceFrame() => OnRequestFrame?.Invoke(new RequestFrameOptions(false, true));
+    public void DrawNow() => ForceFrame(); // one synchronous frame for tests and smoke runs
 
-    /// <summary>Runs one forced frame synchronously (render → layout → paint → Draw) instead of waiting for the vsync thread.
-    /// For tests and smoke runs; normal apps let RequestFrame pace frames.</summary>
-    public void DrawNow() => ForceFrame();
+    // Synchronous redraw after a size or DPI change, so resized content never shows stretched/stale frames.
+    void ResizeAndRedraw()
+    {
+        var size = DevicePixelSize;
+        _renderer?.Resize(size, ScaleFactor);
+        OnResize?.Invoke(new Size(size.Width / ScaleFactor, size.Height / ScaleFactor), ScaleFactor);
+        ForceFrame();
+    }
 
-    // ---- message handling ----------------------------------------------------------------------------------------------------
     internal bool HandleMessage(uint msg, nuint wParam, nint lParam, out nint result)
     {
         result = 0;
@@ -327,24 +277,16 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
                 result = 1;
                 return true;
             case WM.SIZE:
-            {
                 RecordFrame();
-                var size = DevicePixelSize;
-                _renderer?.Resize(size, ScaleFactor);
-                OnResize?.Invoke(new Size(size.Width / ScaleFactor, size.Height / ScaleFactor), ScaleFactor);
-                ForceFrame(); // synchronous redraw so resized content never shows stretched/stale frames
+                ResizeAndRedraw();
                 return true;
-            }
             case WM.DPICHANGED:
             {
                 _dpi = (uint)(wParam & 0xFFFF);
                 var suggested = (RECT*)lParam;
                 User32.SetWindowPos(_hwnd, 0, suggested->left, suggested->top, suggested->right - suggested->left, suggested->bottom - suggested->top,
                     User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
-                var size = DevicePixelSize;
-                _renderer?.Resize(size, ScaleFactor);
-                OnResize?.Invoke(new Size(size.Width / ScaleFactor, size.Height / ScaleFactor), ScaleFactor);
-                ForceFrame();
+                ResizeAndRedraw();
                 return true;
             }
             case WM.GETMINMAXINFO:
@@ -399,20 +341,17 @@ internal sealed unsafe partial class WindowsWindow : IPlatformWindow
                 _platform.Windows.Remove(_hwnd);
                 ReleaseDialogOwner(activate: true); // As in upstream handle_destroy_msg, before the close callback.
                 try { OnClose?.Invoke(); }
-                finally { ReleaseRenderer(); }
+                finally { _rendering.Dispose(); }
                 return true;
         }
         return HandleInputMessage(msg, wParam, lParam, out result);
     }
 
-    void ReleaseRenderer() => _rendering.Dispose();
-
-    /// <summary>Destroys the HWND if it still exists and releases the renderer. Idempotent.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         if (!_closed && _hwnd != 0 && User32.IsWindow(_hwnd) != 0) User32.DestroyWindow(_hwnd);
-        ReleaseRenderer();
+        _rendering.Dispose();
     }
 }

@@ -1,10 +1,6 @@
-// Display-change reports and open_with_system on Windows (GPUI Platform::on_displays_changed and open_with_system,
-// gpui_windows/src/platform.rs at the pinned zed revision). Own implementation.
-// Displays: like upstream, a hidden top-level tool window (never shown, WS_EX_TOOLWINDOW, no parent) receives the WM_DISPLAYCHANGE
-// broadcast even when no Gpx window is open (the dispatcher's message-only window gets no broadcasts). The message only posts; the
-// callbacks run from the dispatcher queue on the UI thread after it returned (upstream posts WM_GPUI_DISPLAYS_CHANGED to itself for the
-// same reason: broadcasts can arrive while the app is inside a nested call). The core then re-reads Displays and diffs them (bounds,
-// refresh rate). Work-area changes (WM_SETTINGCHANGE SPI_SETWORKAREA) are not reported, as upstream; the core diff ignores them too.
+// Displays (upstream gpui_windows platform.rs): a hidden top-level tool window receives the WM_DISPLAYCHANGE broadcast (the message-only
+// dispatcher window gets none). It only posts; the callbacks run later from the dispatcher queue, since broadcasts can arrive inside a
+// nested call. Work-area changes are not reported, as upstream.
 namespace Gpx.Platform.Windows;
 
 public sealed unsafe partial class WindowsPlatform
@@ -12,17 +8,12 @@ public sealed unsafe partial class WindowsPlatform
     nint _broadcastWindow;
     readonly List<Action> _onDisplaysChanged = [];
 
-    /// <summary>The hidden top-level window that receives system broadcasts (0 when it could not be created). Tests and diagnostics.</summary>
     internal nint BroadcastWindow => _broadcastWindow;
-    /// <summary>WM_DISPLAYCHANGE messages received by the broadcast window.</summary>
     internal int DisplayChangeMessages { get; private set; }
-    /// <summary>Times the display-change callbacks ran (once per WM_DISPLAYCHANGE, on the UI thread).</summary>
     internal int DisplayChangeDispatches { get; private set; }
-    /// <summary>Test hook: rewrites the list Displays returns (simulates a changed monitor without touching any display setting).</summary>
+    // Test hook: rewrites the list Displays returns (simulates a changed monitor without touching any display setting).
     internal Func<IReadOnlyList<PlatformDisplay>, IReadOnlyList<PlatformDisplay>>? DisplaysForTest { get; set; }
 
-    /// <summary>Calls <paramref name="callback"/> on the UI thread after a WM_DISPLAYCHANGE broadcast (a monitor was connected,
-    /// disconnected, or changed resolution, arrangement or refresh rate). Every registration runs.</summary>
     void IPlatformBackend.OnDisplaysChange(Action callback) => _onDisplaysChanged.Add(callback);
 
     void OnDisplayChangeMessage()
@@ -38,15 +29,10 @@ public sealed unsafe partial class WindowsPlatform
             try { cb(); } catch (Exception e) { ReportException("OnDisplaysChange", e); }
     }
 
-    // ---- open_with_system --------------------------------------------------------------------------------------------------------
-    /// <summary>The ShellExecuteW call behind OpenWithSystem (tests replace it with a recorder; nothing is opened then).</summary>
+    // open_with_system: tests replace the launcher with a recorder. A failure lands in LastShellError (UI thread) and on stderr.
     internal Func<ShellExecuteRequest, nint> ShellLauncher { get; set; } = ShellOpen.Execute;
-    /// <summary>OpenWithSystem requests that finished (counted on the UI thread, after LastShellError was set).</summary>
     internal int OpenWithSystemCompleted { get; private set; }
 
-    /// <summary>Opens the file or folder with its default application: ShellExecuteW "open" with SW_SHOWDEFAULT on a background thread,
-    /// as upstream. Returns at once; a failure lands in <see cref="LastShellError"/> (on the UI thread) and on stderr. An empty path
-    /// does nothing.</summary>
     void IPlatformBackend.OpenWithSystem(string path) => OpenWithSystem(path);
 
     internal bool OpenWithSystem(string path) => ShellOpen.Start(path, ShellLauncher, (request, error) =>

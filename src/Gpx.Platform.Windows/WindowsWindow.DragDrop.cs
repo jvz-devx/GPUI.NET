@@ -1,7 +1,6 @@
-// OS file drag & drop into a window → FileDropEvent: Entered with the paths, Pending while
-// moving, Submit on drop (the drop is accepted when a target took the files: result.Propagate == false), Exited when the drag
-// leaves. OLE IDropTarget when the UI thread could initialize OLE (STA), else WM_DROPFILES (drop only: Entered + Pending + Submit
-// at the drop point, no hover feedback while dragging). Upstream: gpui_windows window.rs / events.rs.
+// OS file drag & drop → FileDropEvent (upstream gpui_windows window.rs / events.rs): Entered with the paths, Pending while moving,
+// Submit on drop (accepted when a target took the files: Propagate == false), Exited on leave. OLE IDropTarget when the UI thread
+// has OLE (STA), else WM_DROPFILES (drop only: Entered + Pending + Submit at the drop point, no hover feedback).
 using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;
 
@@ -12,8 +11,7 @@ internal sealed unsafe partial class WindowsWindow
     Unk* _dropTarget;
     ExternalPaths? _osDrag;
 
-    /// <summary>The registered IDropTarget (null in WM_DROPFILES mode or after destroy); tests call it directly.</summary>
-    internal Unk* DropTargetObject => _dropTarget;
+    internal Unk* DropTargetObject => _dropTarget; // null in WM_DROPFILES mode or after destroy; tests call it directly
 
     void RegisterDropTarget()
     {
@@ -89,7 +87,7 @@ internal sealed unsafe partial class WindowsWindow
         return effect;
     }
 
-    /// <summary>WM_DROPFILES (DragAcceptFiles mode): the whole drag arrives at once on drop.</summary>
+    // WM_DROPFILES (DragAcceptFiles mode): the whole drag arrives at once on drop.
     void HandleDropFiles(nint hdrop)
     {
         try

@@ -1,5 +1,3 @@
-// Explicit implementations of the internal backend contracts. The members they forward to are internal, so the
-// public type exposes no backend SPI.
 namespace Gpx.Platform.Windows;
 
 public sealed partial class WindowsPlatform

@@ -14,11 +14,8 @@ internal sealed unsafe partial class WindowsWindow
     char _highSurrogate;
     MouseButton? _pressed;
 
-    /// <summary>Counters for diagnostics/tests (synthetic or real input).</summary>
     internal int KeyDownCount { get; private set; }
-
-    /// <summary>Test/diagnostic override for the modifier state (null = read the real keyboard with GetKeyState). Lets synthetic
-    /// WM_KEYDOWN messages carry ctrl/alt/shift without touching the system keyboard state.</summary>
+    // Overrides GetKeyState for synthetic messages (null: the real keyboard).
     internal Modifiers? SimulatedModifiers { get; set; }
 
     Modifiers CurrentModifiers() => SimulatedModifiers ?? new(
@@ -225,7 +222,7 @@ internal sealed unsafe partial class WindowsWindow
         return new string(buf);
     }
 
-    /// <summary>Places the IME candidate list under the caret/marked text (BoundsForRange is window logical px).</summary>
+    // IME candidate list under the caret/marked text (BoundsForRange is window logical px).
     void PositionImeWindows()
     {
         var h = _inputHandler;
@@ -245,14 +242,12 @@ internal sealed unsafe partial class WindowsWindow
         finally { Imm32.ImmReleaseContext(_hwnd, imc); }
     }
 
-    // ---- synthetic input (tests/diagnostics; same path as real messages, no OS permissions needed) -----------------------------
-    /// <summary>Sends a Win32 message to this window synchronously (WndProc → translation → OnInput).</summary>
+    // Synthetic input for tests/diagnostics: the same WndProc path as real messages, no OS permissions needed.
     internal nint SendMessage(uint msg, nuint wParam, nint lParam) => User32.SendMessageW(_hwnd, msg, wParam, lParam);
 
-    /// <summary>Packs client coordinates (device pixels) into a mouse message LPARAM, as Windows does (low word x, high word y).</summary>
+    // Client device pixels packed as Windows does (low word x, high word y).
     internal static nint MakeLParam(int x, int y) => (nint)(((y & 0xFFFF) << 16) | (x & 0xFFFF));
 
-    /// <summary>Synthetic click at a logical position (WM_LBUTTONDOWN + WM_LBUTTONUP).</summary>
     internal void SimulateClick(Point logical)
     {
         var lp = MakeLParam((int)MathF.Round(logical.X * ScaleFactor), (int)MathF.Round(logical.Y * ScaleFactor));
@@ -261,8 +256,7 @@ internal sealed unsafe partial class WindowsWindow
         SendMessage(WM.LBUTTONUP, 0, lp);
     }
 
-    /// <summary>Synthetic key press of a virtual key (WM_KEYDOWN, then the WM_CHAR TranslateMessage would produce, then WM_KEYUP).
-    /// Modifier state comes from the real keyboard (GetKeyState) unless <see cref="SimulatedModifiers"/> is set.</summary>
+    // WM_KEYDOWN, the WM_CHAR TranslateMessage would post, WM_KEYUP. Modifiers come from GetKeyState unless SimulatedModifiers is set.
     internal void SimulateVirtualKey(int vk, char? typedChar = null)
     {
         SendMessage(WM.KEYDOWN, (nuint)vk, 1);
@@ -270,24 +264,17 @@ internal sealed unsafe partial class WindowsWindow
         SendMessage(WM.KEYUP, (nuint)vk, unchecked((nint)0xC0000001));
     }
 
-    /// <summary>Synthetic text input as WM_CHAR messages (UTF-16 units, surrogate pairs as two messages like the OS sends).</summary>
+    // One WM_CHAR per UTF-16 unit (surrogate pairs as two messages, as the OS sends them).
     internal void SimulateText(string text) { foreach (var c in text) SendMessage(WM.CHAR, c, 1); }
 
-    /// <summary>Synthetic IME session driven through the same input-handler calls WM_IME_COMPOSITION makes (IMM32 itself
-    /// cannot be driven without a real IME; this exercises our marked-text bridge, not the OS IME).</summary>
+    // IMM32 cannot be driven without a real IME: these make the input-handler calls WM_IME_COMPOSITION makes (marked text, result).
     internal void SimulateImeComposition(string composing, int cursor)
     {
-        var h = _inputHandler;
-        if (h is null || !h.AcceptsTextInput) return;
-        h.ReplaceAndMarkTextInRange(null, composing, new Utf16Range(cursor, cursor));
+        if (_inputHandler is { AcceptsTextInput: true } h) h.ReplaceAndMarkTextInRange(null, composing, new Utf16Range(cursor, cursor));
     }
 
-    /// <summary>Commits <paramref name="text"/> as an IME result would (GCS_RESULTSTR): replaces the marked text, or inserts at the selection.
-    /// For tests without a real IME.</summary>
     internal void SimulateImeCommit(string text)
     {
-        var h = _inputHandler;
-        if (h is null || !h.AcceptsTextInput) return;
-        h.ReplaceTextInRange(null, text);
+        if (_inputHandler is { AcceptsTextInput: true } h) h.ReplaceTextInRange(null, text);
     }
 }

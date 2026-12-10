@@ -1,12 +1,8 @@
-// Byte-level parts of the Windows clipboard (GPUI gpui_windows/src/clipboard.rs at the pinned zed revision, read for
-// behaviour only). Pure functions, no Win32 calls, so the portable tests run them on every OS. What mirrors upstream: CF_UNICODETEXT
-// carries CRLF line ends and no embedded NUL (NUL -> space), reads normalise CRLF to LF; metadata travels in two registered formats,
-// a 64-bit text hash and the UTF-16 metadata, and is dropped when the hash no longer matches the text; PNG, GIF, JPEG and SVG images
-// use the registered formats "PNG", "GIF", "JFIF" and "image/svg+xml"; every image except PNG and SVG also gets a PNG copy; CF_DIB is
-// read as a BMP file (a 14-byte file header is prepended). Differences: Gpx's format names are "Gpx internal text hash" and "Gpx
-// internal metadata" and the hash is Gpx's FNV-1a (ClipboardString.TextHash), so Gpx metadata and GPUI metadata never mix; several
-// string entries are written as one combined string (ClipboardItem.CombinedString, the Gpx contract on every platform); the BMP
-// header counts BI_BITFIELDS masks only for a 40-byte BITMAPINFOHEADER (in V4/V5 headers they are part of the header).
+// Byte-level parts of the Windows clipboard (upstream gpui_windows clipboard.rs, behaviour only); pure, so portable tests run them.
+// As upstream: CF_UNICODETEXT has CRLF and no NUL (NUL -> space), reads normalise to LF; metadata rides in a hash format plus a
+// metadata format and is dropped when the hash no longer matches; images use "PNG", "GIF", "JFIF", "image/svg+xml", all but PNG/SVG
+// also get a PNG copy; CF_DIB reads as BMP. Differences: Gpx format names and FNV-1a hash (no mixing with GPUI metadata); strings are
+// written combined; BI_BITFIELDS masks count only after a 40-byte header (V4/V5 headers include them).
 using System.Buffers.Binary;
 using System.IO.Compression;
 
@@ -17,34 +13,22 @@ internal static class ClipboardCodec
     public const string HashFormatName = "Gpx internal text hash";
     public const string MetadataFormatName = "Gpx internal metadata";
 
-    /// <summary>The registered clipboard format name an image format is written under, or null when Windows has no common one
-    /// (those images are only offered as the PNG copy).</summary>
+    // Null: Windows has no common format, so the image is only offered as the PNG copy.
     public static string? NativeFormatName(ImageFormat format) => format switch
     {
-        ImageFormat.Png => "PNG",
-        ImageFormat.Gif => "GIF",
-        ImageFormat.Jpeg => "JFIF",
-        ImageFormat.Svg => "image/svg+xml",
-        _ => null,
+        ImageFormat.Png => "PNG", ImageFormat.Gif => "GIF", ImageFormat.Jpeg => "JFIF", ImageFormat.Svg => "image/svg+xml", _ => null,
     };
 
-    /// <summary>The image format of a registered clipboard format name, or null.</summary>
     public static ImageFormat? FromFormatName(string name) => name switch
     {
-        "PNG" => ImageFormat.Png,
-        "GIF" => ImageFormat.Gif,
-        "JFIF" => ImageFormat.Jpeg,
-        "image/svg+xml" => ImageFormat.Svg,
-        _ => null,
+        "PNG" => ImageFormat.Png, "GIF" => ImageFormat.Gif, "JFIF" => ImageFormat.Jpeg, "image/svg+xml" => ImageFormat.Svg, _ => null,
     };
 
-    /// <summary>True when a PNG copy is written next to the image (every format except PNG itself and SVG, which WIC cannot raster).</summary>
-    public static bool NeedsPngCopy(ImageFormat format) => format is not (ImageFormat.Png or ImageFormat.Svg);
+    public static bool NeedsPngCopy(ImageFormat format) => format is not (ImageFormat.Png or ImageFormat.Svg); // WIC cannot raster SVG
 
-    /// <summary>The text as hashed and as read back: NUL replaced by a space, CRLF by LF.</summary>
     public static string NormalizedText(string text) => text.Replace('\0', ' ').Replace("\r\n", "\n");
 
-    /// <summary>The CF_UNICODETEXT payload: the normalized text with CRLF line ends and a terminating NUL.</summary>
+    // The CF_UNICODETEXT payload: normalized text with CRLF line ends and a terminating NUL.
     public static char[] WireText(string text)
     {
         var s = NormalizedText(text).Replace("\n", "\r\n");
@@ -53,14 +37,12 @@ internal static class ClipboardCodec
         return chars;
     }
 
-    /// <summary>Text read from a CF_UNICODETEXT block: up to the first NUL (or the block end), CRLF normalised to LF.</summary>
     public static string ReadWireText(ReadOnlySpan<char> data)
     {
         int end = data.IndexOf('\0');
         return new string(end >= 0 ? data[..end] : data).Replace("\r\n", "\n");
     }
 
-    /// <summary>The 8-byte hash block stored next to metadata (little-endian FNV-1a of the normalized text).</summary>
     public static byte[] HashBlock(string normalizedText)
     {
         var b = new byte[8];
@@ -68,12 +50,10 @@ internal static class ClipboardCodec
         return b;
     }
 
-    /// <summary>True when a stored hash block belongs to <paramref name="text"/> (the text as read back).</summary>
     public static bool HashMatches(ReadOnlySpan<byte> block, string text) =>
         block.Length >= 8 && BinaryPrimitives.ReadUInt64LittleEndian(block) == ClipboardString.TextHash(text);
 
-    /// <summary>A BMP file for a CF_DIB block (BITMAPINFOHEADER or later, colour table, pixels): prepends the 14-byte file header with
-    /// the pixel offset. Null when the block is too short to hold a header.</summary>
+    // Prepends the 14-byte BMP file header with the pixel offset; null when the block cannot hold a header.
     public static byte[]? DibToBmp(ReadOnlySpan<byte> dib)
     {
         if (dib.Length < 40) return null;
@@ -95,7 +75,7 @@ internal static class ClipboardCodec
         return bmp;
     }
 
-    /// <summary>A PNG file (8-bit RGBA, no interlace, filter 0 on every row, zlib-compressed) for straight-alpha RGBA pixels.</summary>
+    // 8-bit RGBA PNG, no interlace, filter 0 on every row.
     public static byte[] EncodePng(RgbaImage image)
     {
         if (image.Width <= 0 || image.Height <= 0 || image.Pixels.Length < image.Width * image.Height * 4)
@@ -112,11 +92,7 @@ internal static class ClipboardCodec
             using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
             {
                 int stride = image.Width * 4;
-                for (int y = 0; y < image.Height; y++)
-                {
-                    z.WriteByte(0);
-                    z.Write(image.Pixels, y * stride, stride);
-                }
+                for (int y = 0; y < image.Height; y++) { z.WriteByte(0); z.Write(image.Pixels, y * stride, stride); }
             }
             Chunk(png, "IDAT", raw.ToArray());
         }
@@ -131,8 +107,7 @@ internal static class ClipboardCodec
         for (int i = 0; i < 4; i++) head[4 + i] = (byte)type[i];
         s.Write(head);
         s.Write(data);
-        uint crc = Crc32(head[4..], 0xFFFFFFFFu);
-        crc = Crc32(data, crc) ^ 0xFFFFFFFFu;
+        uint crc = Crc32(data, Crc32(head[4..], 0xFFFFFFFFu)) ^ 0xFFFFFFFFu;
         Span<byte> tail = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(tail, crc);
         s.Write(tail);
@@ -140,7 +115,7 @@ internal static class ClipboardCodec
 
     static uint[]? s_crcTable;
 
-    /// <summary>Running CRC-32 (ISO-HDLC polynomial, as PNG uses) over <paramref name="data"/>; pass 0xFFFFFFFF to start and xor the end.</summary>
+    // Running CRC-32 (ISO-HDLC, as PNG uses); start with 0xFFFFFFFF and xor the end.
     internal static uint Crc32(ReadOnlySpan<byte> data, uint crc)
     {
         var table = s_crcTable ??= MakeCrcTable();
@@ -160,9 +135,8 @@ internal static class ClipboardCodec
         return t;
     }
 
-    /// <summary>What the process-private clipboard (GPX_PASTEBOARD_NAME) keeps for an item: what a read of the real clipboard returns
-    /// apart from PNG conversion. Strings become one normalized string (metadata kept), at the position of the first string entry; the
-    /// first image is kept as written; paths are dropped (Windows writes none, as upstream). Null when nothing would be written.</summary>
+    // What the process-private clipboard keeps: what a real read returns apart from PNG conversion. Strings become one normalized
+    // string (metadata kept) at the first string's position; the first image is kept; paths are dropped. Null when nothing is written.
     public static ClipboardItem? PrivateRoundTrip(ClipboardItem item)
     {
         var entries = new List<ClipboardEntry>(2);

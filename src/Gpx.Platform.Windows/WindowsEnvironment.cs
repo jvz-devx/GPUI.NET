@@ -1,4 +1,3 @@
-// Facts about the process environment that decide what can be tested (for results/windows/*.json).
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -6,33 +5,20 @@ using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
 
-/// <summary>Facts about the process environment that decide what can be tested (execution mode, session kind, window station), written
-/// into results/windows/*.json as evidence.</summary>
+/// <summary>Facts about the process environment (execution mode, session kind, window station), written into test evidence.</summary>
 public static unsafe class WindowsEnvironment
 {
-    /// <summary>"aot" (Native AOT, no JIT), "jit-selfcontained" (runtime files next to the app, e.g. a win-x64 self-contained
-    /// publish) or "jit-framework" (shared runtime from DOTNET_ROOT).</summary>
-    internal static string ExecutionMode
-    {
-        get
-        {
-            if (!RuntimeFeature.IsDynamicCodeSupported) return "aot";
-            // A self-contained publish carries the runtime (System.Private.CoreLib.dll) next to the app.
-            return File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Private.CoreLib.dll")) ? "jit-selfcontained" : "jit-framework";
-        }
-    }
+    // "aot", "jit-selfcontained" (System.Private.CoreLib.dll next to the app) or "jit-framework".
+    internal static string ExecutionMode => !RuntimeFeature.IsDynamicCodeSupported ? "aot"
+        : File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Private.CoreLib.dll")) ? "jit-selfcontained" : "jit-framework";
 
-    /// <summary>Remote Desktop Services session id of this process (0 for services).</summary>
     [SupportedOSPlatform("windows")]
     internal static uint SessionId { get { uint s = 0; Kernel32.ProcessIdToSessionId((uint)Environment.ProcessId, &s); return s; } }
 
-    /// <summary>Session id attached to the physical console; equals <see cref="SessionId"/> when this process runs on the visible desktop.</summary>
     [SupportedOSPlatform("windows")]
     internal static uint ActiveConsoleSessionId => Kernel32.WTSGetActiveConsoleSessionId();
 
-    /// <summary>True when this process's window station is visible (an interactive desktop a user can see). OpenSSH sessions
-    /// run on a non-visible window station: windows can be created and driven with messages, but nobody sees them and DWM
-    /// does not compose them to a display.</summary>
+    // False on OpenSSH and service window stations: windows still work with messages, but nothing reaches a display.
     [SupportedOSPlatform("windows")]
     internal static bool WindowStationVisible
     {
@@ -44,16 +30,13 @@ public static unsafe class WindowsEnvironment
         }
     }
 
-    /// <summary>"interactive-console" | "ssh" | "service-or-other", from the session and window-station facts.</summary>
     [SupportedOSPlatform("windows")]
     internal static string SessionKind =>
         WindowStationVisible && SessionId == ActiveConsoleSessionId ? "interactive-console"
         : Environment.GetEnvironmentVariable("SSH_CONNECTION") is { Length: > 0 } ? "ssh" : "service-or-other";
 
-    /// <summary>The environment facts as one JSON object: OS, .NET runtime and RID, execution mode ("aot", "jit-selfcontained" or
-    /// "jit-framework"), processor count and, on Windows, session and window-station facts (session kind "interactive-console", "ssh" or
-    /// "service-or-other"), followed by <paramref name="extra"/> (for example <see cref="WindowsPlatform.DesktopFacts"/>). Built by hand
-    /// (no reflection serialization).</summary>
+    /// <summary>The environment facts as one JSON object (OS, runtime, RID, execution mode, processors and, on Windows, session and
+    /// window-station facts), followed by <paramref name="extra"/>, e.g. <see cref="WindowsPlatform.DesktopFacts"/>.</summary>
     public static string Json(IEnumerable<KeyValuePair<string, string>>? extra = null)
     {
         var sb = new System.Text.StringBuilder("{");
@@ -74,8 +57,7 @@ public static unsafe class WindowsEnvironment
             P("window_station_visible", WindowStationVisible ? "true" : "false");
             P("session", SessionKind);
         }
-        if (extra is not null)
-            foreach (var (key, value) in extra) P(key, value);
+        if (extra is not null) foreach (var (key, value) in extra) P(key, value);
         P("utc", DateTime.UtcNow.ToString("O"), last: true);
         return sb.Append('}').ToString();
     }

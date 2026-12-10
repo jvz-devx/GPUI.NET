@@ -44,11 +44,8 @@ public sealed unsafe partial class WindowsPlatform
                     cbSize = (uint)sizeof(WNDCLASSEXW), style = User32.CS_HREDRAW | User32.CS_VREDRAW,
                     lpfnWndProc = &WindowProc, hInstance = instance, hCursor = User32.LoadCursorW(0, User32.IDC_ARROW), lpszClassName = cls,
                 };
-                if (User32.RegisterClassExW(&windowClass) == 0)
-                {
-                    int error = Marshal.GetLastPInvokeError();
-                    if (error != 1410) throw new WindowsApiException("RegisterClassExW", error);
-                }
+                if (User32.RegisterClassExW(&windowClass) == 0 && Marshal.GetLastPInvokeError() is var error && error != 1410) // class exists
+                    throw new WindowsApiException("RegisterClassExW", error);
             }
         }
 

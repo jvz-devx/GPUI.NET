@@ -1,12 +1,6 @@
-// Power mode (GPUI Platform power_mode / on_power_mode_change, gpui_windows/src/platform.rs at the pinned zed revision):
-// Windows reports Battery Saver ("energy saver") through the GUID_POWER_SAVING_STATUS power setting. Like upstream: the state is read
-// once at start-up (GetSystemPowerStatus, SystemStatusFlag == 1), the notification is registered when the first OnPowerModeChange
-// callback arrives, a notification whose value did not change calls nothing, PowerMode is LowPower while the saver is on and
-// HighPower otherwise. Windows has no thermal-state API, so ThermalState stays Nominal and OnThermalStateChange never fires (upstream
-// does the same). Own implementation; one difference in mechanism: upstream registers its hidden top-level platform window
-// (WM_POWERBROADCAST), Gpx's dispatcher window is message-only, so the notification is a powrprof callback
-// (PowerSettingRegisterNotification + DEVICE_NOTIFY_CALLBACK) whose value is posted to the UI thread. Callbacks therefore always run
-// on the UI thread and never inside the OS notification.
+// Power mode (upstream gpui_windows platform.rs): Battery Saver is GUID_POWER_SAVING_STATUS. Read once at start-up, subscribed on the
+// first OnPowerModeChange; unchanged values call nothing; no thermal API (ThermalState stays Nominal). Upstream registers its hidden
+// window for WM_POWERBROADCAST; Gpx's dispatcher window is message-only, so it uses a powrprof callback that posts to the UI thread.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -22,21 +16,11 @@ public sealed unsafe partial class WindowsPlatform
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS* _powerSubscription;
     GCHandle _powerSelf;
 
-    /// <summary>Win32 error of PowerSettingRegisterNotification (0 = registered or not tried yet).</summary>
-    internal uint PowerRegistrationError { get; private set; }
-    /// <summary>True once the power-saving notification is registered.</summary>
+    internal uint PowerRegistrationError { get; private set; } // Win32 error of PowerSettingRegisterNotification (0 = ok or not tried)
     internal bool PowerNotificationRegistered => _powerNotification != 0;
+    PowerMode IPlatformBackend.PowerMode => _lowPowerMode ? PowerMode.LowPower : PowerMode.HighPower;
 
-    /// <summary>LowPower while Windows Battery Saver is on, else HighPower (upstream gpui_windows: power_mode). UI thread.</summary>
-    /// (Explicit interface members: no new public API on WindowsPlatform; callers use IPlatformBackend or App.PowerMode.)
-    PowerMode IPlatformBackend.PowerMode => CurrentPowerMode;
-    internal PowerMode CurrentPowerMode => _lowPowerMode ? PowerMode.LowPower : PowerMode.HighPower;
-
-    /// <summary>Calls <paramref name="callback"/> on the UI thread whenever Battery Saver turns on or off (every registration runs).
-    /// The first registration subscribes to GUID_POWER_SAVING_STATUS, as upstream does.</summary>
-    void IPlatformBackend.OnPowerModeChange(Action callback) => AddPowerModeCallback(callback);
-
-    internal void AddPowerModeCallback(Action callback)
+    void IPlatformBackend.OnPowerModeChange(Action callback)
     {
         _onPowerModeChange.Add(callback);
         if (_powerNotification != 0 || PowerRegistrationError != 0) return;
@@ -82,8 +66,7 @@ public sealed unsafe partial class WindowsPlatform
         return 0;
     }
 
-    /// <summary>One POWERBROADCAST_SETTING from the OS (any thread): a GUID_POWER_SAVING_STATUS value is applied on the UI thread.
-    /// Tests call this with a hand-built setting.</summary>
+    // One POWERBROADCAST_SETTING from any thread (tests pass a hand-built one); applied on the UI thread.
     internal void OnPowerSetting(void* setting)
     {
         if (PowerSettings.PowerSavingStatus(setting) is not { } enabled) return;
@@ -99,17 +82,14 @@ public sealed unsafe partial class WindowsPlatform
     }
 }
 
-/// <summary>The power-setting notification payload (winnt.h / winuser.h). Pure parsing, no OS calls (portable tests use it).</summary>
+// The POWERBROADCAST_SETTING payload; pure parsing (portable tests).
 internal static unsafe class PowerSettings
 {
-    /// <summary>GUID_POWER_SAVING_STATUS {E00958C0-C213-4ACE-AC77-FECCED2EEEA5}: Battery Saver off (0) / on (1).</summary>
     public static readonly Guid GUID_POWER_SAVING_STATUS = new(0xE00958C0, 0xC213, 0x4ACE, 0xAC, 0x77, 0xFE, 0xCC, 0xED, 0x2E, 0xEE, 0xA5);
     public const uint PBT_POWERSETTINGCHANGE = 0x8013;
-    /// <summary>Offset of POWERBROADCAST_SETTING.Data (GUID 16 bytes + DWORD DataLength).</summary>
-    public const int DataOffset = 20;
+    public const int DataOffset = 20; // GUID (16 bytes) + DWORD DataLength
 
-    /// <summary>true/false for a GUID_POWER_SAVING_STATUS setting whose 4-byte value is 1/0; null for any other setting, length or value
-    /// (as upstream's power_saving_status).</summary>
+    // true/false for a GUID_POWER_SAVING_STATUS setting whose 4-byte value is 1/0; null for any other setting, length or value.
     public static bool? PowerSavingStatus(void* setting)
     {
         if (setting == null) return null;

@@ -1,7 +1,5 @@
-// System integration of the Win32 platform. Behaviors mirror
-// gpui_windows/src/platform.rs + display.rs + keyboard.rs + events.rs (WM_SETTINGCHANGE "ImmersiveColorSet", WM_INPUTLANGCHANGE):
-// own implementation. Upstream reads appearance and scrollbar auto-hide through WinRT UISettings; Gpx reads the per-user registry
-// values those settings are stored in (read-only RegGetValueW, nothing is created or written).
+// System integration (upstream gpui_windows platform.rs, display.rs, keyboard.rs, events.rs). Upstream reads appearance and
+// scrollbar auto-hide through WinRT UISettings; Gpx reads the per-user registry values behind them (read-only RegGetValueW).
 using System.Runtime.InteropServices;
 using Gpx.Platform.Windows.Interop;
 
@@ -13,21 +11,25 @@ public sealed unsafe partial class WindowsPlatform
     readonly List<Action> _onAppearance = [], _onKeyboardLayout = [];
     WindowAppearance? _appearance;
 
-    // ---- displays (EnumDisplayMonitors + GetMonitorInfoW + GetDpiForMonitor + EnumDisplaySettingsW) ----------------------------
-    /// <summary>All monitors. Id = the HMONITOR's low 32 bits (stable while the display configuration is unchanged); bounds are
-    /// in the monitor's own logical pixels (device pixels / its scale factor), like upstream.</summary>
+    // Id = the HMONITOR's low 32 bits; bounds are in the monitor's own logical pixels, like upstream.
     internal IReadOnlyList<PlatformDisplay> Displays
     {
         get
         {
-            var monitors = new List<nint>();
-            var h = GCHandle.Alloc(monitors);
-            try { User32.EnumDisplayMonitors(0, null, &CollectMonitor, GCHandle.ToIntPtr(h)); }
-            finally { h.Free(); }
+            var monitors = EnumMonitors();
             var list = new List<PlatformDisplay>(monitors.Count);
             foreach (var m in monitors) if (Display(m) is { } d) list.Add(d);
             return DisplaysForTest is { } rewrite ? rewrite(list) : list;
         }
+    }
+
+    static List<nint> EnumMonitors()
+    {
+        var monitors = new List<nint>();
+        var h = GCHandle.Alloc(monitors);
+        try { User32.EnumDisplayMonitors(0, null, &CollectMonitor, GCHandle.ToIntPtr(h)); }
+        finally { h.Free(); }
+        return monitors;
     }
 
     [UnmanagedCallersOnly]
@@ -38,30 +40,16 @@ public sealed unsafe partial class WindowsPlatform
         return 1;
     }
 
-    /// <summary>Decodes PNG, JPEG, GIF (animated: composited full frames with delays), BMP, TIFF, ICO and any other format a
-    /// Windows Imaging Component codec is installed for, to straight-alpha RGBA. Null when no codec reads it. Any thread.</summary>
     internal DecodedImage? DecodeImage(ReadOnlySpan<byte> data) => Imaging.WicImageDecoder.Decode(data);
-
-    /// <summary>Rasterizes an SVG with Direct2D (static SVG 1.1 subset: shapes, paths, gradients, clips; no text, filters or
-    /// masks), stretched to fill size like the Mac backend. Straight-alpha RGBA; null when the data is not an SVG Direct2D parses or
-    /// this Windows predates 10 1703. Any thread.</summary>
     internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size) => Imaging.D2DSvgRasterizer.Rasterize(svg, size);
-
-    /// <summary>Rasterizes an SVG through an affine transform from the unit box to output pixels (GPUI svg().with_transformation).
-    /// Direct2D draws the vectors with the transform, so rotated edges are antialiased at output resolution, not resampled.</summary>
     internal RgbaImage? RasterizeSvg(ReadOnlySpan<byte> svg, IntSize size, TransformationMatrix unitToOutput) =>
         Imaging.D2DSvgRasterizer.Rasterize(svg, size, unitToOutput);
 
     internal static uint DisplayIdOf(nint monitor) => (uint)((ulong)monitor & 0xFFFFFFFF);
 
-    /// <summary>The HMONITOR whose <see cref="DisplayIdOf"/> is <paramref name="id"/>, or 0 when no monitor has it.</summary>
     internal static nint MonitorById(uint id)
     {
-        var monitors = new List<nint>();
-        var h = GCHandle.Alloc(monitors);
-        try { User32.EnumDisplayMonitors(0, null, &CollectMonitor, GCHandle.ToIntPtr(h)); }
-        finally { h.Free(); }
-        foreach (var m in monitors) if (DisplayIdOf(m) == id) return m;
+        foreach (var m in EnumMonitors()) if (DisplayIdOf(m) == id) return m;
         return 0;
     }
 
@@ -79,18 +67,14 @@ public sealed unsafe partial class WindowsPlatform
             Logical(info.rcMonitor, scale), Logical(info.rcWork, scale), scale, hz);
     }
 
-    // ---- appearance (AppsUseLightTheme; WM_SETTINGCHANGE "ImmersiveColorSet") ---------------------------------------------------
-    /// <summary>Light/Dark from the per-user "app mode" setting (Settings → Personalization → Colors). Missing value = Light.</summary>
+    // Appearance: AppsUseLightTheme (missing = Light); WM_SETTINGCHANGE "ImmersiveColorSet" reaches every window, the cache detects it once.
     internal WindowAppearance Appearance => _appearance ??= ReadAppearance();
 
     internal static WindowAppearance ReadAppearance() =>
         Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, PersonalizeKey, "AppsUseLightTheme") == 0 ? WindowAppearance.Dark : WindowAppearance.Light;
 
-    /// <summary>Registers a callback for light/dark theme changes (WM_SETTINGCHANGE "ImmersiveColorSet" that changes AppsUseLightTheme).</summary>
     internal void OnAppearanceChange(Action callback) => _onAppearance.Add(callback);
 
-    /// <summary>Top-level windows get WM_SETTINGCHANGE broadcasts; every window forwards them here, so the change is detected once
-    /// (by comparing with the cached value) and each window's title bar follows.</summary>
     internal void OnSettingChange(nint lParam)
     {
         if (lParam == 0 || new string((char*)lParam) != "ImmersiveColorSet") return;
@@ -102,8 +86,7 @@ public sealed unsafe partial class WindowsPlatform
         foreach (var cb in _onAppearance.ToArray()) cb();
     }
 
-    // ---- keyboard layout (GetKeyboardLayoutNameW + "Layout Text"; WM_INPUTLANGCHANGE) --------------------------------------------
-    /// <summary>Id = the KLID (e.g. "00000409"), Name = its "Layout Text" from HKLM (e.g. "US"); read-only.</summary>
+    // Id = the KLID (e.g. "00000409"), Name = its "Layout Text" from HKLM (e.g. "US").
     internal KeyboardLayout KeyboardLayout
     {
         get
@@ -116,21 +99,18 @@ public sealed unsafe partial class WindowsPlatform
         }
     }
 
-    /// <summary>Registers a callback for input language changes (WM_INPUTLANGCHANGE in any window).</summary>
     internal void OnKeyboardLayoutChange(Action callback) => _onKeyboardLayout.Add(callback);
 
-    /// <summary>WM_INPUTLANGCHANGE arrives at the window whose thread switched input language; posted so the callbacks run after
-    /// the message (the new layout is active by then).</summary>
+    // Posted so the callbacks run after WM_INPUTLANGCHANGE, when the new layout is active.
     internal void OnInputLanguageChange() => _dispatcher.DispatchOnMainThread(() => { foreach (var cb in _onKeyboardLayout.ToArray()) cb(); });
 
-    /// <summary>Windows 11 "Always show scrollbars" off (the default) = DynamicScrollbars 1 = auto-hide.</summary>
+    // Windows 11 "Always show scrollbars" off (the default) = DynamicScrollbars 1 = auto-hide.
     internal bool ShouldAutoHideScrollbars => Advapi32.ReadDword(Advapi32.HKEY_CURRENT_USER, @"Control Panel\Accessibility", "DynamicScrollbars") is not 0;
 
-    // ---- shell drag image helper (CLSID_DragDropHelper; only in OLE drag & drop mode) ------------------------------------------
     Unk* _dropTargetHelper;
     bool _dropTargetHelperTried;
 
-    /// <summary>The shell's IDropTargetHelper (draws Explorer's drag image over our windows); null when unavailable.</summary>
+    // The shell's IDropTargetHelper (Explorer's drag image over our windows), OLE drag & drop mode only; null when unavailable.
     internal Unk* DropTargetHelper
     {
         get
@@ -144,12 +124,9 @@ public sealed unsafe partial class WindowsPlatform
         }
     }
 
-    // ---- menu validation (WM_INITMENUPOPUP) ------------------------------------------------------------------------------------
-    /// <summary>Set by core (GPUI: on_validate_app_menu_command): whether an action has a handler right now.</summary>
     internal Func<IAction, bool>? OnValidateMenuAction { get; set; }
 
-    /// <summary>Right before a menu opens, greys out items whose action has no handler (the native equivalent of macOS
-    /// validateMenuItem), so the menu matches what WM_COMMAND would do.</summary>
+    // WM_INITMENUPOPUP: greys out items whose action has no handler right now (macOS validateMenuItem).
     internal void OnInitMenuPopup(nint popup)
     {
         if (OnValidateMenuAction is not { } validate) return;
@@ -162,10 +139,8 @@ public sealed unsafe partial class WindowsPlatform
         }
     }
 
-    // ---- file dialogs (Common Item Dialog; upstream platform.rs uses IFileOpenDialog / IFileSaveDialog too) ---------------------
-    /// <summary>Open dialog for files and/or folders. Runs on its own STA thread (the shell's dialogs need a single-threaded
-    /// apartment; the UI thread's apartment is the host's choice), owned by the active Gpx window so it is modal to it. The task
-    /// completes on the UI thread with the chosen paths, or null when cancelled.</summary>
+    // File dialogs (Common Item Dialog, as upstream) run on their own STA thread, owned by the active window; the task completes on
+    // the UI thread with the result, or null when cancelled.
     internal Task<IReadOnlyList<string>?> PromptForPaths(PathPromptOptions options)
     {
         uint fos = FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST;
@@ -194,8 +169,6 @@ public sealed unsafe partial class WindowsPlatform
         });
     }
 
-    /// <summary>Save dialog starting in <paramref name="directory"/> with an optional suggested file name; asks before
-    /// overwriting. Completes on the UI thread with the path, or null when cancelled.</summary>
     internal Task<string?> PromptForNewPath(string directory, string? suggestedName = null) =>
         RunDialog<string?>(open: false, FD.FOS_FORCEFILESYSTEM | FD.FOS_PATHMUSTEXIST | FD.FOS_OVERWRITEPROMPT, directory, suggestedName, null, d =>
         {
@@ -205,8 +178,7 @@ public sealed unsafe partial class WindowsPlatform
             finally { Com.Release(item); }
         });
 
-    /// <summary>Last dialog failure (COM error other than cancel), for diagnostics.</summary>
-    internal string? LastDialogError { get; private set; }
+    internal string? LastDialogError { get; private set; } // last COM failure other than cancel
 
     Task<T> RunDialog<T>(bool open, uint fos, string? folder, string? fileName, string? okLabel, Func<nint, T> result) where T : class?
     {
@@ -230,8 +202,16 @@ public sealed unsafe partial class WindowsPlatform
         return tcs.Task;
     }
 
-    /// <summary>Creates the dialog object, applies options and reads them back without showing anything (tests: proves the CLSIDs,
-    /// IIDs and vtable slots at run time on Windows). Runs on its own STA thread like the real dialogs.</summary>
+    static Unk* CreateDialog(bool open, string what)
+    {
+        Unk* d = null;
+        var clsid = open ? FD.CLSID_FileOpenDialog : FD.CLSID_FileSaveDialog;
+        var iid = open ? Iid.IID_IFileOpenDialog : Iid.IID_IFileSaveDialog;
+        Com.Hr(Ole32.CoCreateInstance(&clsid, null, FD.CLSCTX_INPROC_SERVER, &iid, (void**)&d), what);
+        return d;
+    }
+
+    // Tests: creates the dialog, applies options and reads them back without showing anything, on its own STA thread.
     internal static uint ProbeDialogOptions(bool open, uint fos)
     {
         uint got = 0; Exception? error = null;
@@ -239,10 +219,7 @@ public sealed unsafe partial class WindowsPlatform
         {
             try
             {
-                Unk* d = null;
-                var clsid = open ? FD.CLSID_FileOpenDialog : FD.CLSID_FileSaveDialog;
-                var iid = open ? Iid.IID_IFileOpenDialog : Iid.IID_IFileSaveDialog;
-                Com.Hr(Ole32.CoCreateInstance(&clsid, null, FD.CLSCTX_INPROC_SERVER, &iid, (void**)&d), "CoCreateInstance");
+                Unk* d = CreateDialog(open, "CoCreateInstance");
                 try
                 {
                     uint o = 0;
@@ -265,10 +242,7 @@ public sealed unsafe partial class WindowsPlatform
 
     static T ShowDialog<T>(bool open, uint fos, string? folder, string? fileName, string? okLabel, nint owner, Func<nint, T> result) where T : class?
     {
-        Unk* d = null;
-        var clsid = open ? FD.CLSID_FileOpenDialog : FD.CLSID_FileSaveDialog;
-        var iid = open ? Iid.IID_IFileOpenDialog : Iid.IID_IFileSaveDialog;
-        Com.Hr(Ole32.CoCreateInstance(&clsid, null, FD.CLSCTX_INPROC_SERVER, &iid, (void**)&d), open ? "CoCreateInstance(FileOpenDialog)" : "CoCreateInstance(FileSaveDialog)");
+        Unk* d = CreateDialog(open, open ? "CoCreateInstance(FileOpenDialog)" : "CoCreateInstance(FileSaveDialog)");
         try
         {
             uint existing = 0;
@@ -291,15 +265,9 @@ public sealed unsafe partial class WindowsPlatform
         finally { Com.Release(d); }
     }
 
-    // ---- shell (ShellExecuteW) -------------------------------------------------------------------------------------------------
-    /// <summary>Opens the URL with its registered handler (default browser for http/https). Errors are reported in
-    /// <see cref="LastShellError"/>, not thrown (upstream logs them).</summary>
+    // ShellExecuteW: failures land in LastShellError (null after a success), not thrown (upstream logs them).
     internal void OpenUrl(string url) => Shell("open", url, null);
-
-    /// <summary>Shows the file or folder selected in a new Explorer window (explorer.exe /select).</summary>
     internal void RevealPath(string path) => Shell("open", "explorer.exe", "/select,\"" + System.IO.Path.GetFullPath(path) + "\"");
-
-    /// <summary>Last ShellExecuteW failure from OpenUrl/RevealPath (null after a success).</summary>
     internal string? LastShellError { get; private set; }
 
     void Shell(string op, string file, string? args)

@@ -1,12 +1,10 @@
-// Shortcut text for native Win32 menus: "cmd-shift-p" must not show macOS glyphs on Windows. Pure logic (portable tests).
+// Shortcut text for native Win32 menus (pure; portable tests): "ctrl-shift-p" → "Ctrl+Shift+P", "cmd-k cmd-s" → "Win+K, Win+S".
+// Modifier order and the platform key = Windows key follow upstream (gpui keystroke.rs); words use the Win32 menu convention.
 namespace Gpx.Platform.Windows.Input;
 
-/// <summary>Formats binding syntax for Windows UI text: "ctrl-shift-p" → "Ctrl+Shift+P", "cmd-k cmd-s" → "Win+K, Win+S". Modifier order
-/// follows upstream's display order (ctrl, alt, platform, shift); the platform modifier is the Windows key on Windows, as upstream
-/// (crates/gpui/src/platform/keystroke.rs shows it as "win-"/"⊞" there). Words use the Win32 menu convention ("Ctrl+S").</summary>
 internal static class WindowsKeyDisplay
 {
-    /// <summary>Formats binding syntax for menus. Other text is shown as written; null or blank yields an empty string.</summary>
+    // Unparseable text is shown as written; null or blank yields "".
     public static string Format(string? keystrokes)
     {
         if (string.IsNullOrWhiteSpace(keystrokes)) return "";
@@ -28,7 +26,6 @@ internal static class WindowsKeyDisplay
         return string.Join(", ", strokes);
     }
 
-    /// <summary>Win32 names for named keys ("escape" → "Esc", "pageup" → "PgUp", "f5" → "F5"); single characters upper-cased.</summary>
     public static string KeyName(string key) => key switch
     {
         "" => "",

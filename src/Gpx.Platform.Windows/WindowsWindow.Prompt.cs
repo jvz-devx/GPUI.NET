@@ -1,7 +1,6 @@
-// Win32 implementations of restore bounds, the system alert sound and native prompts.
-// Prompt mirrors upstream crates/gpui_windows/src/window.rs (prompt) and dialog.rs: a comctl32 v6 task dialog on its own thread,
-// owned by the window, buttons mapped to IDOK / IDCANCEL / negative ids, one dialog at a time per window, a new prompt or closing the
-// window cancels the open dialog. Own implementation.
+// Restore bounds, the system bell and native prompts. Prompt (upstream gpui_windows window.rs + dialog.rs): a comctl32 v6 task
+// dialog on its own thread owned by the window, buttons IDOK / IDCANCEL / negative ids, one at a time per window; a new prompt or
+// closing the window cancels the open one.
 using System.Runtime.InteropServices;
 using Gpx.Platform.Windows.Interop;
 using static Gpx.Platform.Windows.Interop.TaskDialogApi;
@@ -12,9 +11,8 @@ internal sealed unsafe partial class WindowsWindow
 {
     Bounds? _fullscreenRestore;
 
-    /// <summary>Content (client) bounds the window returns to when it leaves maximized, minimized or fullscreen, in logical screen
-    /// coordinates like <see cref="ScreenBounds"/>. Fullscreen: the bounds before <see cref="ToggleFullscreen"/>; maximized or
-    /// minimized: the window placement's normal rectangle; otherwise the current bounds.</summary>
+    // Client bounds after leaving maximized/minimized/fullscreen, like ScreenBounds: fullscreen = the bounds before it; maximized or
+    // minimized = the placement's normal rectangle; otherwise the current bounds.
     public Bounds RestoreBounds
     {
         get
@@ -28,8 +26,7 @@ internal sealed unsafe partial class WindowsWindow
             long ex = User32.GetWindowLongPtrW(_hwnd, GWL_EXSTYLE);
             if ((ex & WS_EX_TOOLWINDOW) == 0)
             {
-                // workspace coordinates: relative to the work area of the monitor, which differs from the screen when the taskbar is
-                // at the top or left
+                // workspace coordinates: relative to the work area, which differs from the screen with a top or left taskbar
                 var info = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
                 if (User32.GetMonitorInfoW(User32.MonitorFromWindow(_hwnd, User32.MONITOR_DEFAULTTONEAREST), &info) != 0)
                 {
@@ -47,10 +44,8 @@ internal sealed unsafe partial class WindowsWindow
         }
     }
 
-    /// <summary>Plays the default system sound (MessageBeep(MB_OK), as upstream).</summary>
-    public void PlaySystemBell() => User32.MessageBeep(0);
+    public void PlaySystemBell() => User32.MessageBeep(0); // MB_OK, as upstream
 
-    // ---- native prompt ---------------------------------------------------------------------------------------------------------
     sealed class PromptState
     {
         public required bool HasCancel;
@@ -61,23 +56,15 @@ internal sealed unsafe partial class WindowsWindow
     readonly List<PromptState> _prompts = [];
     readonly SemaphoreSlim _promptGate = new(1, 1);
 
-    /// <summary>The task dialog currently shown for this window, or 0 (tests use it to read the dialog and click its buttons
-    /// with TDM_CLICK_BUTTON).</summary>
+    // Tests read the shown dialog (0: none) and click its buttons with TDM_CLICK_BUTTON.
     internal nint ActivePromptDialog { get { lock (_prompts) return _prompts.Select(p => Volatile.Read(ref p.Dialog)).FirstOrDefault(h => h != 0); } }
 
-    /// <summary>How task dialogs are reached in this process ("app manifest", "activation context …") or why they are not
-    /// ("unavailable: …"; then <see cref="Prompt"/> returns null and the core draws its in-window prompt).</summary>
+    // How task dialogs are reached, or "unavailable: …" (Prompt then returns null and the core draws its in-window prompt).
     public static string PromptSupport => TaskDialogLoader.Describe;
 
-    /// <summary>
-    /// Shows a modal task dialog (comctl32 v6) owned by this window: title = the window title (else the level's name), main
-    /// instruction = message, content = detail, icon by level, one button per answer (Ok → IDOK, Cancel → IDCANCEL, others → negative
-    /// ids). Escape and the close button answer Cancel only when a Cancel button exists. A new call closes the dialog still open
-    /// and cancels its Task before showing the new one. The dialog runs on its own STA thread, so
-    /// this window keeps rendering while it is open; the Task completes on the UI thread with the chosen index, or is cancelled when
-    /// the window closes first. Dialogs for the same window are shown one after another. Null when task dialogs are unavailable
-    /// (<see cref="PromptSupport"/>).
-    /// </summary>
+    // Title = window title (else the level), instruction = message, content = detail. Escape and the close button answer Cancel only
+    // when a Cancel button exists. Runs on its own STA thread so the window keeps rendering; the Task completes on the UI thread with
+    // the chosen index, or is cancelled when the window closes first.
     public Task<int>? Prompt(PromptLevel level, string message, string? detail, IReadOnlyList<PromptButton> answers)
     {
         if (_closed || answers.Count == 0 || !TaskDialogLoader.Available) return null;
@@ -120,8 +107,7 @@ internal sealed unsafe partial class WindowsWindow
         return n > 0 ? new string(buf, 0, n) : "";
     }
 
-    /// <summary>Called from WM_DESTROY and before a new prompt: every open or queued dialog of this window closes and its Task is
-    /// cancelled.</summary>
+    // WM_DESTROY and a new prompt: every open or queued dialog closes and its Task is cancelled.
     void CancelPrompts()
     {
         lock (_prompts)
@@ -199,9 +185,8 @@ internal sealed unsafe partial class WindowsWindow
     }
 }
 
-/// <summary>Finds TaskDialogIndirect once per process: in the comctl32 the process already gets (an executable with a
-/// Common-Controls 6 manifest), else through an activation context built from the comctl32 v6 manifest that shell32.dll carries as
-/// resource 124, which is kept active on the dialog thread around each call.</summary>
+// Finds TaskDialogIndirect once: in the comctl32 the process already has (Common-Controls 6 manifest), else through an activation
+// context from shell32.dll's comctl32 v6 manifest (resource 124), activated on the dialog thread around each call.
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 static unsafe class TaskDialogLoader
 {
@@ -244,7 +229,6 @@ static unsafe class TaskDialogLoader
         }
     }
 
-    /// <summary>TaskDialogIndirect with the comctl32 v6 context active on this thread (when one was needed).</summary>
     public static int Show(TASKDIALOGCONFIG* config, int* clicked)
     {
         Resolve();

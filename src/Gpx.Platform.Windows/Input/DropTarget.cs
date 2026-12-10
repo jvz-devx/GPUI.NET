@@ -1,7 +1,5 @@
-// OLE drop target for one window (GPUI gpui_windows window.rs WindowsDragDropHandler: IDropTarget registered with
-// RegisterDragDrop, CF_HDROP paths → FileDropEvent Entered/Pending/Submit/Exited). Own implementation: a hand-built COM object
-// (native-memory vtable of [UnmanagedCallersOnly] functions, AOT-safe) that forwards to the WindowsWindow.
-//   object = [vtable][GCHandle → WindowsWindow][reference count]
+// OLE drop target for one window (upstream gpui_windows WindowsDragDropHandler): a hand-built, AOT-safe COM object (native vtable
+// of [UnmanagedCallersOnly] functions) forwarding to the WindowsWindow. Layout: [vtable][GCHandle → WindowsWindow][reference count]
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Gpx.Platform.Windows.Interop;
@@ -15,7 +13,6 @@ internal static unsafe class DropTarget
     const int S_OK = 0, E_NOINTERFACE = unchecked((int)0x80004002), E_UNEXPECTED = unchecked((int)0x8000FFFF);
     static readonly void** s_vtbl = Build();
 
-    /// <summary>New drop target for the window, reference count 1 (the window's).</summary>
     public static Unk* Create(WindowsWindow w)
     {
         var o = (nint*)NativeMemory.AllocZeroed(3, (nuint)sizeof(nint));
@@ -94,8 +91,7 @@ internal static unsafe class DropTarget
         catch (Exception) { return 0; }
     }
 
-    /// <summary>Runs one IDropTarget call: effect starts as DROPEFFECT_NONE, gets the body's answer on success, and goes back to
-    /// DROPEFFECT_NONE after an exception only if it was writable (never written from the catch handler).</summary>
+    // effect starts as DROPEFFECT_NONE and gets the body's answer; after an exception it is reset only if it was writable.
     internal static int Guard(void* self, uint* effect, Func<WindowsWindow?, uint> body)
     {
         bool writable = false;

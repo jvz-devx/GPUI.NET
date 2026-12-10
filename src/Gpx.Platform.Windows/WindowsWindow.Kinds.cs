@@ -1,7 +1,6 @@
-// WindowKind.Dialog ownership. As upstream crates/gpui_windows/src/window.rs + events.rs
-// (handle_destroy_msg) at zed 7c643f45: a Dialog is owned by the window active on the UI thread when it opens (GetActiveWindow), that
-// window is disabled while the dialog exists (modal), and it is enabled and brought to the foreground again when the dialog is
-// destroyed. With no active window the dialog is unowned and nothing is disabled. Own implementation.
+// WindowKind.Dialog ownership (upstream gpui_windows window.rs + events.rs handle_destroy_msg): a Dialog is owned by the window
+// active when it opens, which stays disabled while the dialog exists and is enabled and brought forward on destroy. With no active
+// window the dialog is unowned and nothing is disabled.
 using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
@@ -11,16 +10,11 @@ internal sealed unsafe partial class WindowsWindow
     uint _style, _exStyle;
     nint _owner;
 
-    /// <summary>Tests only: replaces GetActiveWindow when a Dialog picks its owner (null: the real active window).</summary>
-    internal static Func<nint>? DialogOwnerSourceForTests { get; set; }
-
-    /// <summary>The window this Dialog disabled and is owned by (0: not a Dialog, no active window at open, or already destroyed).</summary>
+    internal static Func<nint>? DialogOwnerSourceForTests { get; set; } // replaces GetActiveWindow (null: the real one)
     internal nint DialogOwner => _owner;
+    internal (uint Style, uint ExStyle) CreationStyle => (_style, _exStyle); // before any fullscreen change
 
-    /// <summary>Style and extended style this window was created with (before any fullscreen change).</summary>
-    internal (uint Style, uint ExStyle) CreationStyle => (_style, _exStyle);
-
-    /// <summary>Upstream: the active window becomes the owner and is disabled before the dialog is created.</summary>
+    // The owner is disabled before the dialog is created.
     void TakeDialogOwner()
     {
         if (!WindowKindStyle.IsModalOwned(_options.Kind)) return;
@@ -30,8 +24,7 @@ internal sealed unsafe partial class WindowsWindow
         _owner = owner;
     }
 
-    /// <summary>Win32 ignores CW_USEDEFAULT for popup windows. Give an unplaced dialog a restore position in the primary
-    /// work area before applying the requested start state. ApplyStartPlacement handles an explicit display.</summary>
+    // Win32 ignores CW_USEDEFAULT for popups: center an unplaced dialog in the primary work area (ApplyStartPlacement handles DisplayId).
     void CenterUnplacedDialog()
     {
         if (_options.Kind != WindowKind.Dialog || _options.Bounds is not null || _options.DisplayId is not null) return;
@@ -39,8 +32,8 @@ internal sealed unsafe partial class WindowsWindow
         if (monitor != 0) CenterInWorkArea(monitor);
     }
 
-    /// <summary>Enables the owner again; on destroy a visible owner is also brought to the foreground as upstream (skipped with
-    /// GPX_NO_ACTIVATE=1, and for a hidden owner, which upstream would activate without showing).</summary>
+    // On destroy a visible owner is also brought to the foreground (not with GPX_NO_ACTIVATE=1, nor for a hidden owner, which
+    // upstream would activate without showing).
     void ReleaseDialogOwner(bool activate)
     {
         nint owner = _owner;

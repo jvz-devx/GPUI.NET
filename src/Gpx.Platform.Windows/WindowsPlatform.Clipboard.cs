@@ -1,8 +1,6 @@
-// The Win32 clipboard (GPUI: read_from_clipboard / write_to_clipboard, gpui_windows/src/clipboard.rs at the pinned zed revision,
-// with typed items). Writing empties the clipboard and offers, in the item's order, CF_UNICODETEXT (+ the metadata formats)
-// and the image's own registered format plus a PNG copy; file paths are not written (as upstream). Reading walks the formats in the
-// order they were placed and takes the first text, the first image (PNG/GIF/JFIF/SVG or CF_DIB as BMP) and the first CF_HDROP file
-// list. Byte formats are in ClipboardCodec. GPX_PASTEBOARD_NAME keeps everything in a process-private store instead (tests).
+// The Win32 clipboard (upstream gpui_windows clipboard.rs, typed items). Writing offers CF_UNICODETEXT (+ metadata formats) and
+// each image's own format plus a PNG copy; file paths are not written (as upstream). Reading takes the first text, image (CF_DIB as
+// BMP) and CF_HDROP list in placement order. GPX_PASTEBOARD_NAME keeps everything in a process-private store instead (tests).
 using Gpx.Platform.Windows.Interop;
 
 namespace Gpx.Platform.Windows;
@@ -17,11 +15,8 @@ public sealed unsafe partial class WindowsPlatform
     /// <summary>When GPX_PASTEBOARD_NAME is set, the clipboard is private to this process (tests never touch the user's clipboard).</summary>
     public static bool UsesPrivateClipboard => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GPX_PASTEBOARD_NAME"));
 
-    /// <summary>The last clipboard failure (OpenClipboard, SetClipboardData, image conversion), null after a clean write. Diagnostics.</summary>
-    internal string? LastClipboardError { get; private set; }
+    internal string? LastClipboardError { get; private set; } // null after a clean write
 
-    /// <summary>CF_UNICODETEXT from the clipboard with CRLF read as LF, or null when there is none or the clipboard stays locked by
-    /// another process. With GPX_PASTEBOARD_NAME set, reads the process-private clipboard instead.</summary>
     internal string? ReadClipboardText()
     {
         if (UsesPrivateClipboard) return s_privateItem?.CombinedString()?.Text;
@@ -30,17 +25,10 @@ public sealed unsafe partial class WindowsPlatform
         finally { User32.CloseClipboard(); }
     }
 
-    /// <summary>Replaces the clipboard with <paramref name="text"/> as CF_UNICODETEXT (CRLF line ends). With GPX_PASTEBOARD_NAME set,
-    /// writes the process-private clipboard and never touches the user's.</summary>
     internal void WriteClipboardText(string text) => WriteItem(ClipboardItem.FromString(text));
+    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => WriteItem(item); // no entries: empties the clipboard
 
-    /// <summary>Typed read: text (with metadata when its hash still matches), image, file paths.</summary>
-    ClipboardItem? IPlatformBackend.ReadFromClipboard() => ReadItem();
-
-    /// <summary>Typed write: an item with no entries empties the clipboard.</summary>
-    void IPlatformBackend.WriteToClipboard(ClipboardItem item) => WriteItem(item);
-
-    internal ClipboardItem? ReadItem()
+    ClipboardItem? IPlatformBackend.ReadFromClipboard()
     {
         if (UsesPrivateClipboard) return s_privateItem;
         EnsureFormats();
@@ -109,7 +97,6 @@ public sealed unsafe partial class WindowsPlatform
         s_hashFormat = RegisterFormat(ClipboardCodec.HashFormatName);
     }
 
-    /// <summary>RegisterClipboardFormatW (the same id for the same name in every process of the window station).</summary>
     internal static uint RegisterFormat(string name) { fixed (char* n = name) return User32.RegisterClipboardFormatW(n); }
 
     static string? WriteText(ClipboardString s)
@@ -151,7 +138,7 @@ public sealed unsafe partial class WindowsPlatform
         return false;
     }
 
-    /// <summary>The bytes of a clipboard format (GlobalSize-bounded), or null. The clipboard must be open.</summary>
+    // GlobalSize-bounded bytes of a format, or null; the clipboard must be open.
     internal static byte[]? ReadBytes(uint format)
     {
         nint h = User32.GetClipboardData(format);
@@ -163,14 +150,13 @@ public sealed unsafe partial class WindowsPlatform
         finally { Kernel32.GlobalUnlock(h); }
     }
 
-    static string? ReadText() =>
-        ReadBytes(User32.CF_UNICODETEXT) is { } b ? ClipboardCodec.ReadWireText(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, char>(b.AsSpan(0, b.Length & ~1))) : null;
+    static string? ReadText() => WireText(ReadBytes(User32.CF_UNICODETEXT));
 
-    static string? ReadMetadata(string text)
-    {
-        if (s_hashFormat == 0 || ReadBytes(s_hashFormat) is not { } hash || !ClipboardCodec.HashMatches(hash, text)) return null;
-        return ReadBytes(s_metadataFormat) is { } m ? ClipboardCodec.ReadWireText(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, char>(m.AsSpan(0, m.Length & ~1))) : null;
-    }
+    static string? ReadMetadata(string text) => s_hashFormat == 0 || ReadBytes(s_hashFormat) is not { } hash
+        || !ClipboardCodec.HashMatches(hash, text) ? null : WireText(ReadBytes(s_metadataFormat));
+
+    static string? WireText(byte[]? b) => b is null ? null
+        : ClipboardCodec.ReadWireText(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, char>(b.AsSpan(0, b.Length & ~1)));
 
     static ClipboardImage? ReadImage(uint format)
     {
