@@ -252,6 +252,31 @@ static class RegressTestingTests
                     }
                     finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
                 }, cases: 24));
+
+            // 22d6b1e
+            t.Test("failure.txt names the same unfinished spawn count as the failure message, also when spawns finish while artifacts are written", () =>
+                Prop.ForAll(g => (Finishing: g.Int(0, 3), Stuck: g.Int(0, 3)), c =>
+                {
+                    var root = Path.Combine(Path.GetTempPath(), "gpx-regress-spawns-" + Guid.NewGuid().ToString("N"));
+                    var never = new TaskCompletionSource();
+                    try
+                    {
+                        using var rig = Rig.Open((_, _, _) => Ui.Empty(), new UiTestOptions { ArtifactsDirectory = root });
+                        var error = Assert.Throws<UiTestFailedException>(() => rig.Ui.Run(() =>
+                        {
+                            for (int i = 0; i < c.Finishing; i++) _ = rig.Cx.App.Spawn(async _ => await Task.Yield());
+                            for (int i = 0; i < c.Stuck; i++) _ = rig.Cx.App.Spawn(async _ => await never.Task);
+                            throw new ExpectationFailedException("expected failure");
+                        }));
+                        int count = c.Finishing + c.Stuck;
+                        string hint = count == 0 ? "" : $"{count} unfinished spawned task";
+                        string artifact = File.ReadAllText(Path.Combine(Assert.NotNull(error.ArtifactsDirectory), "failure.txt"));
+                        Assert.Equal(count > 0, error.Message.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "message: " + error.Message);
+                        Assert.Equal(count > 0, artifact.Contains(hint == "" ? "unfinished spawned" : hint, StringComparison.Ordinal), "failure.txt: " + artifact);
+                        rig.Cx.Quit();
+                    }
+                    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+                }, cases: 32));
         });
     }
 
