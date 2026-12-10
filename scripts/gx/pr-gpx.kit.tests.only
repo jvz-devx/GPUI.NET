@@ -76,3 +76,5 @@ regress/theme/KitTheme returns one instance per change and runs the override at 
 regress/tree/keys batched before a frame end where the same keys with a frame after each end
 regress/datagrid/double-clicking any editable cell leaves the editor focused
 regress/kit-state/a create that throws leaves nothing it captured reachable once the call returns
+regress/tree-mouse/a click batched after keys acts on the node painted under it, or on nothing once that row is gone
+regress/tsv/Parse(Format(rows)) returns the rows for any cells and at least one column

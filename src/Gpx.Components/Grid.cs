@@ -218,22 +218,26 @@ public static class Tsv
     /// <summary>
     /// Formats rows × columns [columns.Start, columns.End) as TSV: cells separated by tabs, rows by "\n" (no trailing newline).
     /// A cell containing a tab, newline, carriage return or double quote is wrapped in double quotes with inner quotes
-    /// doubled (Excel-compatible).
+    /// doubled (Excel-compatible). A last row of one empty cell is written as <c>""</c>, so <see cref="Parse"/> does not read
+    /// it as a trailing newline.
     /// </summary>
     public static string Format<TKey>(IEnumerable<TKey> rows, (int Start, int End) columns, Func<TKey, int, string?> cell)
     {
         var sb = new System.Text.StringBuilder();
         bool firstRow = true;
+        int rowStart = 0;
         foreach (var row in rows)
         {
             if (!firstRow) sb.Append('\n');
             firstRow = false;
+            rowStart = sb.Length;
             for (int c = columns.Start; c < columns.End; c++)
             {
                 if (c > columns.Start) sb.Append('\t');
                 AppendCell(sb, cell(row, c) ?? "");
             }
         }
+        if (!firstRow && sb.Length == rowStart && columns.End - columns.Start == 1) sb.Append("\"\"");
         return sb.ToString();
     }
 

@@ -113,11 +113,17 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
             onSelect?.Invoke(rows[ix].Key, w, app);
             w.Refresh();
         }
-        void Toggle(int ix, Window w)
+        void Toggle(TKey k, Window w)
         {
-            var k = rows[ix].Key;
             if (!st.Expanded.Remove(k)) st.Expanded.Add(k);
             w.Refresh();
+        }
+        // Row handlers find their node in the current rows: keys handled since the frame was painted may have re-flattened them.
+        // -1 when the node is no longer shown (a key collapsed its parent).
+        int RowOf(TKey key)
+        {
+            rows = FlattenRows(roots, children, st.Expanded);
+            return rows.FindIndex(r => EqualityComparer<TKey>.Default.Equals(r.Key, key));
         }
 
         var nav = st.Typeahead;
@@ -134,7 +140,6 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
             var items = new List<IIntoElement>(range.Count);
             for (int i = range.Start; i < range.End; i++)
             {
-                int ix = i;
                 var (key, depth, _, hasKids, position, setSize) = rows[i];
                 var text = label(key);
                 bool expanded = hasKids && st.Expanded.Contains(key);
@@ -145,25 +150,29 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                         .OnMouseDown(MouseButton.Left, (_, w2, a2) =>
                         {
                             if (!hasKids) return;
-                            w2.Focus(focus); Toggle(ix, w2); SelectAt(ix, w2, a2); a2.StopPropagation();
+                            a2.StopPropagation();
+                            w2.Focus(focus);
+                            if (RowOf(key) is not (>= 0 and var at)) return;
+                            Toggle(key, w2); SelectAt(at, w2, a2);
                         }))
                     .Child(text)
                     // Accessibility (List/ListItem with level, expanded, selection; the selected row is the active descendant
                     // while the tree has focus). Click selects; Expand/Collapse toggle nodes with children.
                     .Role(AccessibilityRole.ListItem).AriaLabel(text).AriaLevel(depth + 1).AriaPositionInSet(position, setSize)
                     .AriaSelected(selected).AriaActiveDescendant(selected)
-                    .OnAccessibilityAction(AccessibilityAction.Click, (w2, a2) => { w2.Focus(focus); SelectAt(ix, w2, a2); })
+                    .OnAccessibilityAction(AccessibilityAction.Click, (w2, a2) => { w2.Focus(focus); SelectAt(RowOf(key), w2, a2); })
                     .OnMouseDown(MouseButton.Left, (e, w2, a2) =>
                     {
                         w2.Focus(focus);
-                        SelectAt(ix, w2, a2);
-                        if (e.ClickCount == 2) { if (hasKids) Toggle(ix, w2); else onActivate?.Invoke(key, w2, a2); }
+                        if (RowOf(key) is not (>= 0 and var at)) return;
+                        SelectAt(at, w2, a2);
+                        if (e.ClickCount == 2) { if (hasKids) Toggle(key, w2); else onActivate?.Invoke(key, w2, a2); }
                     });
                 if (hasKids)
                 {
                     row.AriaExpanded(expanded)
-                       .OnAccessibilityAction(AccessibilityAction.Expand, (w2, _) => { if (!st.Expanded.Contains(key)) Toggle(ix, w2); })
-                       .OnAccessibilityAction(AccessibilityAction.Collapse, (w2, _) => { if (st.Expanded.Contains(key)) Toggle(ix, w2); });
+                       .OnAccessibilityAction(AccessibilityAction.Expand, (w2, _) => { if (!st.Expanded.Contains(key)) Toggle(key, w2); })
+                       .OnAccessibilityAction(AccessibilityAction.Collapse, (w2, _) => { if (st.Expanded.Contains(key)) Toggle(key, w2); });
                 }
                 if (selected) row.Bg(focus.IsFocused(w) ? c.Accent : KitColor.Fade(c.Accent, 0.6f)).TextColor(c.AccentForeground);
                 else row.Hover(rowHover);
@@ -194,15 +203,15 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                     case "home": SelectAt(0, w, app); break;
                     case "end": SelectAt(rows.Count - 1, w, app); break;
                     case "right" when cur >= 0:
-                        if (rows[cur].HasChildren && !st.Expanded.Contains(rows[cur].Key)) Toggle(cur, w);
+                        if (rows[cur].HasChildren && !st.Expanded.Contains(rows[cur].Key)) Toggle(rows[cur].Key, w);
                         else if (rows[cur].HasChildren) SelectAt(cur + 1, w, app);
                         break;
                     case "left" when cur >= 0:
-                        if (rows[cur].HasChildren && st.Expanded.Contains(rows[cur].Key)) Toggle(cur, w);
+                        if (rows[cur].HasChildren && st.Expanded.Contains(rows[cur].Key)) Toggle(rows[cur].Key, w);
                         else if (rows[cur].Parent >= 0) SelectAt(rows[cur].Parent, w, app);
                         break;
                     case "enter" when cur >= 0:
-                        if (rows[cur].HasChildren) Toggle(cur, w); else onActivate?.Invoke(rows[cur].Key, w, app);
+                        if (rows[cur].HasChildren) Toggle(rows[cur].Key, w); else onActivate?.Invoke(rows[cur].Key, w, app);
                         break;
                     default:
                         if (k.KeyChar is { Length: 1 } ch && !char.IsControl(ch[0]) && nav.Typeahead(ch, app.Now)) SelectAt(nav.Highlighted, w, app);

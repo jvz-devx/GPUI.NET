@@ -156,7 +156,7 @@
     "Components/Dialog.cs": "d55ac3cca6b2264c45de257c6b524c9b222d44348cd4e8fb4a668b69d908b452",
     "Components/CommandPalette.cs": "7028e76eb6fa4d2ee3a866a475b1742be0cc35e9f383ec11ae38db1f21e15b59",
     "Components/DataGrid.cs": "8739555859bdb76442bbc48c44b62989a2dce902df1434d38e154f00a7ffcea1",
-    "Components/Tree.cs": "6a47759ef6aed72ca23839c72d584941791ce378af4b9c787893f0483655e1fd",
+    "Components/Tree.cs": "058ae68dce6feec2042587b4e03be6fbe91224de53a5e167a9f2303f6a461a3d",
     "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",

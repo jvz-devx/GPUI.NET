@@ -1,0 +1,99 @@
+using Gpx;
+using Gpx.ComponentKit;
+using Gpx.ComponentKit.Base;
+using Gpx.Components;
+using Gpx.Headless;
+using Gpx.Testing;
+using static Gpx.Ui;
+
+namespace Gpx.ComponentKit.Tests;
+
+// Property tests for suspects settled by R12-SUSPECTS: Tree mouse handlers after batched keys, and the Tsv round trip.
+static class RegressSuspectsKitTests
+{
+    public static void Register(TestRegistry t)
+    {
+        t.Group("regress/tree-mouse", t =>
+        {
+            // R12-SUSPECTS item 6: row mouse handlers indexed rows the key handler had re-flattened since the frame was painted
+            t.Test("a click batched after keys acts on the node painted under it, or on nothing once that row is gone", () =>
+            {
+                int gone = 0;
+                Prop.ForAll(g =>
+                {
+                    var kids = new Dictionary<string, string[]>();
+                    int next = 0;
+                    string[] Level(int depth) => [.. Enumerable.Range(0, g.Int(depth == 0 ? 1 : 0, 3)).Select(_ =>
+                    {
+                        var n = "n" + next++;
+                        if (depth < 2) kids[n] = Level(depth + 1);
+                        return n;
+                    })];
+                    var roots = Level(0);
+                    return (Roots: roots, Kids: kids, Open: kids.Keys.Where(_ => g.Bool()).ToArray(), Keys: g.List(0, 6, g => g.Pick("up", "down", "left", "right", "home", "end", "enter")),
+                        Row: g.Int(0, 40), Click: g.Pick("single", "double", "chevron"));
+                }, c =>
+                {
+                    IReadOnlyList<string> Children(string n) => c.Kids.TryGetValue(n, out var k) ? k : [];
+                    var state = new TreeState<string>();
+                    state.Expanded.UnionWith(c.Open);
+                    var a = new KitAnchor();
+                    var cx = H.Open((w, app) => Div().P(10).Child(Kit.Tree("t", state, c.Roots, Children, n => n)
+                        .Height(Length.Px(1200)).AnchoredBy(a)), new Size(640, 1300));
+                    cx.SimulateClick(new Point(H.B(a).Left + 9, H.B(a).Top + 5 + 14));
+                    cx.RunUntilParked();
+                    Assert.Equal(c.Roots[0], state.HasSelection ? state.Selected : null, "the first click selects the first row");
+                    var painted = Tree<string>.FlattenRows(c.Roots, Children, state.Expanded);
+                    var pw = cx.PlatformWindow();
+                    foreach (var k in c.Keys) pw.SimulateInput(new KeyDownEvent(Keystroke.Parse(k)));
+                    string? selected = state.HasSelection ? state.Selected : null;
+                    var expanded = state.Expanded.ToHashSet();
+                    var current = Tree<string>.FlattenRows(c.Roots, Children, expanded);
+
+                    var row = painted[c.Row % painted.Count];
+                    var b = H.B(a);
+                    var p = new Point(c.Click == "chevron" ? b.Left + 5 + 8 + row.Depth * 16 + 7 : b.Left + 5 + 4 + row.Depth * 16, b.Top + 5 + 28 * (c.Row % painted.Count) + 14);
+                    pw.SimulateInput(new MouseDownEvent(MouseButton.Left, p, default, 1));
+                    pw.SimulateInput(new MouseUpEvent(MouseButton.Left, p, default, 1));
+                    if (c.Click == "double")
+                    {
+                        pw.SimulateInput(new MouseDownEvent(MouseButton.Left, p, default, 2));
+                        pw.SimulateInput(new MouseUpEvent(MouseButton.Left, p, default, 2));
+                    }
+                    cx.RunUntilParked();
+
+                    bool shown = current.Any(r => r.Key == row.Key);
+                    if (!shown) gone++;
+                    if (shown)   // a leaf's empty chevron slot passes the press on to its row
+                    {
+                        selected = row.Key;
+                        if (c.Click != "single" && row.HasChildren && !expanded.Remove(row.Key)) expanded.Add(row.Key);
+                    }
+                    string what = $"keys [{string.Join(" ", c.Keys)}] then a {c.Click} click on painted row {c.Row % painted.Count} ({row.Key}) of [{string.Join(" ", painted.Select(r => r.Key))}], {(shown ? "still shown" : "gone")} in [{string.Join(" ", current.Select(r => r.Key))}]";
+                    Assert.Equal(selected, state.HasSelection ? state.Selected : null, what + ": selection");
+                    Assert.Equal(string.Join(",", expanded.Order()), string.Join(",", state.Expanded.Order()), what + ": expanded nodes");
+                }, cases: 120);
+                if (Environment.GetEnvironmentVariable("GPX_PROP_CASES") is null)   // a replay runs one case
+                    Assert.True(gone > 0, "some cases click a row whose parent the keys collapsed");
+            });
+        });
+
+        t.Group("regress/tsv", t =>
+        {
+            // R12-SUSPECTS item 7: Format wrote a last row of one empty cell as nothing, which Parse reads as the trailing newline
+            t.Test("Parse(Format(rows)) returns the rows for any cells and at least one column", () =>
+                Prop.ForAll(g =>
+                {
+                    int cols = g.Int(1, 3);
+                    return g.List(0, 4, g => Enumerable.Range(0, cols).Select(_ => g.Chance(0.4) ? "" : g.String(0, 5, "ab \t\n\r\"")).ToArray());
+                }, rows =>
+                {
+                    int cols = rows.Count == 0 ? 1 : rows[0].Length;
+                    var text = Tsv.Format(Enumerable.Range(0, rows.Count), (0, cols), (r, col) => rows[r][col]);
+                    var back = Tsv.Parse(text);
+                    Assert.Equal(rows.Count, back.Count, $"row count of \"{text}\"");
+                    for (int r = 0; r < rows.Count; r++) Assert.SequenceEqual(rows[r], back[r], $"row {r} of \"{text}\"");
+                }));
+        });
+    }
+}
