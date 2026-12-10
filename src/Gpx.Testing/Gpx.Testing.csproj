@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Gpx.Testing: dev-only UI testing library for Gpx apps. A library, not a test runner: use it from any .NET test
        framework or a plain console Program. Apps must never reference it (tests reference it; release builds of apps contain
-       none of it: see docs/TESTING.md "Not in your app"). Headless by default (Gpx.Platform.Headless, virtual clock); the
+       none of it: see docs/TESTING.md "Keep it out of your app"). Headless by default (Gpx.Platform.Headless, virtual clock); the
        real-window Mac driver lives in Mac/Gpx.Testing.Mac.csproj so this assembly stays platform-neutral. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>

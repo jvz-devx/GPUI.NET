@@ -68,7 +68,7 @@ Without the no-activation policy, the test process became the active app, which 
    `Run()`-mode apps (examples, smoke, bench) were not affected (runmode-counter-bg0*).
 2. `-[NSAlert beginSheetModalForWindow:completionHandler:]` calls `[NSApp activateIgnoringOtherApps:]` for every sheet; the request was
    honoured when the sheet's window closed (prompt-swizzle). Gpx's NSApplication subclass (GpxApplication, like upstream's
-   GPUIApplication) drops such implicit requests in these modes and counts them (`MacPlatform.DroppedActivationRequests`); an explicit
+   GPUIApplication) drops such implicit requests in these modes and reports how many it dropped in its focus description; an explicit
    `IPlatformBackend.Activate` still goes through outside GPX_NO_ACTIVATE.
 
 Tests: Render focus/no-activation launch (a fresh child process whose first act is opening a window; fails without the fix, see

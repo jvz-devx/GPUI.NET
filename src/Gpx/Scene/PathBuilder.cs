@@ -1,4 +1,4 @@
-// Path geometry for PARITY 2.13 (GPUI: Path in scene.rs + window.paint_path; PathBuilder in path_builder.rs).
+// Path geometry for filled paths (GPUI: Path in scene.rs + window.paint_path; PathBuilder in path_builder.rs).
 // Fill: each contour is triangulated as a fan from its first point (non-zero winding comes from triangle orientation) plus one
 // Loop-Blinn triangle per quadratic curve. Stroke: polylines and flattened curves become quads (two triangles per segment) plus
 // join wedges (miter / miter-clip / bevel / round) and caps (butt / square / round), all oriented the same way so overlaps stay

@@ -25,7 +25,7 @@
   <!-- ABI probe: compile native/wgpu/abi_probe.c with clang against the pinned release headers (fetched and SHA-256 checked by
        native/wgpu/fetch.sh into .tools/wgpu-native/<tag>/<rid>/include) and store its output next to the test exe.
        Without the fetched headers, or with -p:GpxWgpu=false, a macOS build skips the probe with a note and the abi test skips,
-       so a Metal-only checkout still builds (QUICKSTART: "Without it: every build is Metal-only"). -->
+       so a Metal-only checkout still builds (docs/GETTING-STARTED.md "Workbench on macOS"). -->
   <PropertyGroup>
     <_GpxAbiInclude>$(_GpxWgpuRoot)$(_GpxWgpuRid)/include</_GpxAbiInclude>
     <_GpxAbiHeaders Condition="Exists('$(_GpxAbiInclude)/webgpu/webgpu.h') and Exists('$(_GpxAbiInclude)/webgpu/wgpu.h')">true</_GpxAbiHeaders>

@@ -81,11 +81,11 @@ public sealed class Scene
     public PrimitiveList<PolychromeSprite> PolychromeSprites { get; } = new();
     /// <summary>App-produced surfaces.</summary>
     public PrimitiveList<SurfaceSprite> Surfaces { get; } = new();
-    /// <summary>Filled paths, sorted by Order (see remarks) (PARITY 2.13); their triangles are in <see cref="PathVertices"/>.</summary>
+    /// <summary>Filled paths, sorted by Order (see remarks); their triangles are in <see cref="PathVertices"/>.</summary>
     public PrimitiveList<PathPrimitive> Paths { get; } = new();
     /// <summary>Triangle vertices of all paths (3 per triangle, device px).</summary>
     public PrimitiveList<PathVertex> PathVertices { get; } = new();
-    /// <summary>Inset shadows, sorted by Order (see remarks) (S #7).</summary>
+    /// <summary>Inset shadows, sorted by Order (see remarks).</summary>
     public PrimitiveList<InsetShadow> InsetShadows { get; } = new();
     /// <summary>Device pixels per logical pixel this scene was painted at.</summary>
     public float ScaleFactor { get; set; } = 1;

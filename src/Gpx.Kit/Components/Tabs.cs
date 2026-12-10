@@ -1,4 +1,4 @@
-// Tabs (K3): roving-focus tab list (arrow keys move focus and select, Home/End), app-owned selection,
+// Tabs: roving-focus tab list (arrow keys move focus and select, Home/End), app-owned selection,
 // selected tab shown by its own surface (design guide: no one-sided selection bars).
 using Gpx.ComponentKit.Base;
 

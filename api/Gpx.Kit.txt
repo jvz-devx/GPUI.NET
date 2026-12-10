@@ -464,6 +464,8 @@ Gpx.ComponentKit.TextField
   method public Gpx.ComponentKit.TextField Disabled(bool disabled = true)
   method public Gpx.ComponentKit.TextField Error(string message)
   method public Gpx.ComponentKit.TextField Label(string label)
+  method public Gpx.ComponentKit.TextField MaxLength(int? maxLength)
+  method public Gpx.ComponentKit.TextField ReadOnly(bool readOnly = true)
   method public Gpx.ComponentKit.TextField Secure(bool secure = true)
   method public Gpx.ComponentKit.TextField Size(Gpx.ComponentKit.KitSize size)
   method public Gpx.ComponentKit.TextField Width(Gpx.Length width)

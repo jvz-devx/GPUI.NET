@@ -83,7 +83,7 @@ linear). **Paths** (same method as the Metal renderer): a pre-pass on the frame'
 quad at its paint order: coverage = fraction of the 4 samples with non-zero winding × its Background (all kinds above). Separate regions
 keep paths' windings apart; regions that do not fit in one texture (max 2D dimension rows) are skipped and counted (`PathsSkipped`).
 When timed, the frame's begin timestamp is written by the pre-pass, so `gpu_ms` covers both passes. A primitive kind without a
-pipeline (a future PrimitiveKind) is skipped and logged once (`UnsupportedPrimitivesSkipped`); a background kind above 4 is drawn as an
+pipeline (a future PrimitiveKind) is skipped and logged once; a background kind above 4 is drawn as an
 sRGB gradient and logged once.
 
 **Where the work happens:**
@@ -181,7 +181,7 @@ built-in Metal; a window covered by another and uncovered presents again without
   `wgpuSurfacePresent` returned, `gpu_done_ns` = when the timing thread saw the frame complete.
 - **presented_ns stays null**: wgpu-native has no presentation-time callback (no CAMetalDrawable addPresentedHandler equivalent).
   wgpu frame intervals therefore come from commit-side `uptime_ns`; Metal intervals come from `GPX_PRESENTED`.
-- The timing ring (`DrainFrameTimings`, `WaitForFrameTimings`, `LastGpuMs`, `TimedFrames`, `PendingFrameTimings`, `DisplayIntervalNs`)
+- The timing ring (`DrainFrameTimings`, `WaitForFrameTimings`, `LastGpuMs`, `PendingFrameTimings`, `DisplayIntervalNs`)
   is internal to the renderer and its tests. Apps read wgpu GPU time from `GPX_FRAME`'s `gpu_ms` field. The Mac window's own frame
   statistics cover Metal only, so apps' `gpu_samples_ms` stay empty on wgpu.
 

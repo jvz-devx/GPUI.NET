@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# packaging/verify-packages.sh — check the GPUI.NET packages (lane N; round 2: lane N2; round 5: release versions). Read-only on the feed;
+# packaging/verify-packages.sh — check the GPUI.NET packages (lane N; round 2: lane N2). Read-only on the feed;
 # portable bash (macOS, Linux, Git Bash).
 #   packaging/verify-packages.sh [FEED] [--managed-desktop] [--version VERSION] [--release] [--out DIR] [--forbid STRING]...
 # FEED defaults to artifacts/packages. --managed-desktop verifies a feed with only Gpx and the Linux and Windows platforms.

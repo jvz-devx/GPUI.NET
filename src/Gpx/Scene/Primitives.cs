@@ -12,16 +12,16 @@ public enum BackgroundKind : uint
 {
     /** <summary>One color.</summary> */ Solid = 0,
     /** <summary>Two-stop linear gradient, interpolated in (gamma-encoded) sRGB.</summary> */ LinearGradient = 1,
-    /// <summary>Diagonal stripes (GPUI: pattern_slash) in Color0, transparent between them. Added 2026-12-06 (B, S #8, lead pre-approved).
+    /// <summary>Diagonal stripes (GPUI: pattern_slash) in Color0, transparent between them.
     /// Stop0 = stripe width, Stop1 = gap (interval), both device px in scene primitives. Stripes are lines of constant x + y ("/" shaped in y-down space); width and gap are measured along the x axis:
     /// with u = ((x − left) + (y − top)) / √2 and period P = (Stop0 + Stop1) / √2, a pixel is painted where
     /// min(u mod P, P − u mod P) ≤ Stop0 / (2√2).</summary>
     PatternSlash = 2,
     /// <summary>Checkerboard (GPUI: checkerboard): cells of Stop0 device px from the primitive's top-left; cells with odd
-    /// floor((x − left)/Stop0) + floor((y − top)/Stop0) are Color0, even ones transparent. Added 2026-12-06 (B, S #8).</summary>
+    /// floor((x − left)/Stop0) + floor((y − top)/Stop0) are Color0, even ones transparent.</summary>
     Checkerboard = 3,
     /// <summary>Two-stop linear gradient like LinearGradient, interpolated in Oklab (GPUI: ColorSpace::Oklab): convert both stop colors
-    /// sRGB → linear → Oklab, interpolate, convert back. Added 2026-12-06 (B, S #8).</summary>
+    /// sRGB → linear → Oklab, interpolate, convert back.</summary>
     LinearGradientOklab = 4,
 }
 
@@ -106,7 +106,7 @@ public struct Shadow
 }
 
 /// <summary>
-/// Inset box shadow (GPUI: Shadow with inset = true; S #7, appended 2026-12-06 by B, lead pre-approved). A separate primitive so the
+/// Inset box shadow (GPUI: Shadow with inset = true). A separate primitive so the
 /// 72-byte <see cref="Shadow"/> ABI that renderers upload stays unchanged. Painted after the element's background, inside its rounded
 /// rect: alpha = Color.A × coverage(Bounds, CornerRadii) × (1 − blurredCoverage(HoleBounds, HoleCornerRadii, BlurRadius)). The hole
 /// is the element bounds offset by the shadow offset and shrunk by the spread; its radii are the element radii minus the spread
@@ -199,13 +199,13 @@ public struct PolychromeSprite
 
 /// <summary>Kind of scene primitive.</summary>
 [Experimental("GPXRENDER")]
-public enum PrimitiveKind { /** <summary>Shadow.</summary> */ Shadow, /** <summary>Quad.</summary> */ Quad, /** <summary>Underline.</summary> */ Underline, /** <summary>Single-color sprite.</summary> */ MonochromeSprite, /** <summary>Full-color sprite.</summary> */ PolychromeSprite, /** <summary>Surface sprite.</summary> */ Surface, /** <summary>Filled path (triangles with curve coordinates).</summary> */ Path, /** <summary>Inset box shadow (S #7, appended 2026-12-06).</summary> */ InsetShadow }
+public enum PrimitiveKind { /** <summary>Shadow.</summary> */ Shadow, /** <summary>Quad.</summary> */ Quad, /** <summary>Underline.</summary> */ Underline, /** <summary>Single-color sprite.</summary> */ MonochromeSprite, /** <summary>Full-color sprite.</summary> */ PolychromeSprite, /** <summary>Surface sprite.</summary> */ Surface, /** <summary>Filled path (triangles with curve coordinates).</summary> */ Path, /** <summary>Inset box shadow (appended last so earlier values keep their numbers).</summary> */ InsetShadow }
 
-/// <summary>Identifies an app-produced surface (DX13; see SurfaceSource in core and ISurfaceHost for renderers).</summary>
+/// <summary>Identifies an app-produced surface (see SurfaceSource in core and ISurfaceHost for renderers).</summary>
 public readonly record struct SurfaceId(ulong Value);
 
 /// <summary>
-/// Draws the latest presented frame of a surface into Bounds (DX13). The renderer samples the image it received for
+/// Draws the latest presented frame of a surface into Bounds. The renderer samples the image it received for
 /// SurfaceId through <see cref="ISurfaceHost"/> (generation &lt;= Generation; never a newer one), scaled to Bounds, clipped
 /// to ContentMask and CornerRadii, multiplied by Opacity. A renderer without ISurfaceHost must report surfaces as
 /// unsupported (core does: SurfaceSource.Status) rather than draw something else.
@@ -240,7 +240,7 @@ public struct SurfaceSprite
 public readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, int Count, AtlasTextureId TextureId);
 
 /// <summary>
-/// One vertex of a path triangle (PARITY 2.13; GPUI: PathVertex). Xy is in device pixels. St are Loop-Blinn coordinates: a fragment
+/// One vertex of a path triangle (GPUI: PathVertex). Xy is in device pixels. St are Loop-Blinn coordinates: a fragment
 /// of the triangle is inside when St.X² − St.Y ≤ 0, so solid triangles use (0, 1) on every vertex and a quadratic-curve triangle
 /// (from, control, to) uses (0, 0), (0.5, 0), (1, 1).
 /// </summary>
@@ -257,7 +257,7 @@ public struct PathVertex
 }
 
 /// <summary>
-/// A filled path (PARITY 2.13; GPUI: scene Path). Its triangles are Scene.PathVertices[VertexStart .. VertexStart+VertexCount).
+/// A filled path (GPUI: scene Path). Its triangles are Scene.PathVertices[VertexStart .. VertexStart+VertexCount).
 /// Fill rule: non-zero winding. Each triangle adds +1 or −1 where it covers (sign = orientation of its vertices, after the curve
 /// test), and a pixel is filled where the sum is not 0. Color is the fill, clipped to ContentMask. Bounds = the vertices'
 /// bounding box (device px).

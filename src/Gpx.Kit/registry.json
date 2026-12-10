@@ -148,9 +148,9 @@
   },
   "fileHashes": {
     "Components/Button.cs": "2b0085598820a81c2416d0ab8844aabf9a15d9b90b8748aa9c22123480a35931",
-    "Components/Toggles.cs": "8080c3d6fb95d92f788e925390a1bb1eb822a16beb559d4692501bf0c1a3e611",
+    "Components/Toggles.cs": "923b4e6dfc8c35266695d5641debcfe0df27d61937e2e8e61e0814bf6ef15b96",
     "Components/TextField.cs": "67c666553804dadcebfdbcbc5a3825d830c747a5d6d66513f537ae52a9b9b703",
-    "Components/Tabs.cs": "0a96f65f796c45005c18a32ff9f777c9e069fb08dc5f2297b9fe1d14e3251b05",
+    "Components/Tabs.cs": "653ed5e1b14cad195aedd8d06cb0364ed0995770472f720bdd02c3ccc93610ad",
     "Components/Menu.cs": "59cbf14ff3aeb220aebf2d15dd5baaadc6c5eb7b05dfc4258f9b9677141da8df",
     "Components/Select.cs": "ae2a0e6237696b14e53681c4bf14d5ab324e8b001fec9f4abccb68c808ab13ad",
     "Components/Dialog.cs": "d55ac3cca6b2264c45de257c6b524c9b222d44348cd4e8fb4a668b69d908b452",

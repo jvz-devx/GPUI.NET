@@ -58,7 +58,7 @@ callback guidance. Each build log is under `artifacts/pr-check/negative-compile/
 Put a new suite under `tests/<name>/<name>.csproj` and add it to `Suite.Catalog` in `scripts/gx.cs`. Choose `portable`,
 `desktop`, or `soak` and restrict it to a host only if it cannot build or run elsewhere. Add non-soak suites to
 `Gpx.slnx` and to `scripts/gx/linux.slnf` if they belong in the Linux solution filter. Leave soak suites out of both.
-`gx catalog-check` and `scripts/gx/catalog-check.sh` use the same catalog to catch uncataloged projects under `tests/`
+`dotnet run --file scripts/gx.cs -- catalog-check` (also run by `pr-check`) uses the same catalog to catch uncataloged projects under `tests/`
 and `examples/*Tests*/`. For CI on Linux, put a required suite in the portable group or give it an exact-ID contract if
 it has expected skips. Examples under `examples/` are built automatically by `scripts/gx/examples-check.sh`.
 

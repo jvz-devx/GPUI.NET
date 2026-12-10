@@ -76,10 +76,20 @@
 
   <ItemGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
     <None Include="$(_GpxPackMeta)readme/$(MSBuildProjectName).md" Pack="true" PackagePath="README.md" Visible="false" />
-    <!-- PackageLicenseExpression and PackageLicenseFile are mutually exclusive: the text ships as a plain file beside the expression. -->
-    <None Include="$(GpxRoot)LICENSE" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
     <None Include="$(GpxRoot)THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="THIRD_PARTY_NOTICES.md" Visible="false" />
   </ItemGroup>
+  <!-- PackageLicenseExpression and PackageLicenseFile are mutually exclusive: the licence text ships as a plain LICENSE.txt beside the
+       expression. NuGet reads a PackagePath whose extension differs from the source file's as a folder (the extension-less root
+       LICENSE would land at LICENSE.txt/LICENSE), so the pack copies it to obj/LICENSE.txt first. -->
+  <Target Name="GpxPackLicenseText" BeforeTargets="_GetPackageFiles" Condition="'$(_GpxPackIsSrc)' == 'true'">
+    <PropertyGroup>
+      <_GpxLicenseText>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'LICENSE.txt'))</_GpxLicenseText>
+    </PropertyGroup>
+    <Copy SourceFiles="$(GpxRoot)LICENSE" DestinationFiles="$(_GpxLicenseText)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <None Include="$(_GpxLicenseText)" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    </ItemGroup>
+  </Target>
 
   <!-- Per-package descriptions. Each gets the status of the version being packed appended (see the group after them). -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx'">

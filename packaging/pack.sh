@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# packaging/pack.sh — build the GPUI.NET NuGet packages (lane N; round 2: lane N2; round 5: release versions).
+# packaging/pack.sh — build the GPUI.NET NuGet packages (lane N; round 2: lane N2).
 #   packaging/pack.sh [--out DIR] [--version VERSION [--release]] [--no-fetch] [--without-testing] [--no-api-check] [--min-free-gib N]
 #   packaging/pack.sh --help
 # Output: DIR (default artifacts/packages) = a local folder feed with one .nupkg per src/ library + SHA256SUMS.

@@ -80,7 +80,8 @@ doctor() {
   if [ -f "$lib/.verified" ] && [ -f "$lib/lib/libwgpu_native.a" ]; then ok "wgpu-native $WGPU_TAG present (SHA-256 verified by fetch.sh)"
   else warn "wgpu-native not fetched: builds are Metal-only (optional: scripts/dev.sh fetch-wgpu)"; fi
   local free_gib; free_gib=$(( $(df -Pk "$ROOT" | awk 'NR==2 {print $4}') / 1024 / 1024 ))
-  if [ "$free_gib" -lt 30 ]; then warn "${free_gib} GiB free: native/wgpu/fetch.sh refuses to run below 30 GiB free"; else ok "${free_gib} GiB free"; fi
+  local min_gib="${GPX_MIN_FREE_GIB:-30}"; case "$min_gib" in ''|*[!0-9]*) min_gib=30 ;; esac; min_gib=$((10#$min_gib)); [ "$min_gib" -lt 10 ] && min_gib=10
+  if [ "$free_gib" -lt "$min_gib" ]; then warn "${free_gib} GiB free: native/wgpu/fetch.sh refuses to run below ${min_gib} GiB free (GPX_MIN_FREE_GIB, default 30, minimum 10)"; else ok "${free_gib} GiB free"; fi
   [ "$bad" -eq 0 ] && echo "doctor: ready" || { echo "doctor: fix the FAIL lines above" >&2; return 1; }
 }
 

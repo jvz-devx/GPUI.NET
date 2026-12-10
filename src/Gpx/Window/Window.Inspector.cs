@@ -58,7 +58,7 @@ public readonly record struct InvalidationReason(InvalidationKind Kind, EntityId
 /// <param name="SceneFirst">Scene.PrimitiveCount when the element started painting.</param>
 /// <param name="SceneCount">Primitives the element and its descendants added to the scene.</param>
 /// <param name="Interactivity">The element's Interactivity (base + hover/active/focus/group refinements and listeners) for Div and other
-/// IInteractiveElement elements; null otherwise. Lets the inspector explain which state layer produced a value (S-E-token-provenance).</param>
+/// IInteractiveElement elements; null otherwise. Lets the inspector explain which state layer produced a value (docs/STYLING.md "Token provenance").</param>
 public sealed record InspectorNode(int Index, int Parent, int Depth, string ElementType, GlobalElementId? Id, EntityId? View,
     Bounds Bounds, Bounds ContentMask, Style? LayoutStyle, AvailableSize? AvailableSpace, int SceneFirst = 0, int SceneCount = 0,
     Interactivity? Interactivity = null);
