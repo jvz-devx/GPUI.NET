@@ -12,10 +12,8 @@ internal static unsafe class WaylandNative
     public const uint WL_MARSHAL_FLAG_DESTROY = 1u << 0;
 
     static readonly Lock s_lock = new();
-    static bool s_clientTried;
-    static nint s_clientLib;
-    static bool s_cursorTried;
-    static nint s_cursorLib;
+    static bool s_clientTried, s_cursorTried;
+    static nint s_clientLib, s_cursorLib;
 
     public static string? ClientLoadedFrom { get; private set; }
     public static string? ClientLoadError { get; private set; }
@@ -48,82 +46,53 @@ internal static unsafe class WaylandNative
     static delegate* unmanaged[Cdecl]<WlCursorImage*, nint> s_wl_cursor_image_get_buffer;
 
     /// <summary>True when <c>libwayland-client</c> loaded and every required symbol resolved. Safe on any OS.</summary>
-    public static bool IsAvailable
-    {
-        get
-        {
-            if (!OperatingSystem.IsLinux()) return false;
-            if (Volatile.Read(ref s_clientTried)) return Volatile.Read(ref s_clientLib) != 0;
-            return EnsureClientLoaded();
-        }
-    }
+    public static bool IsAvailable => OperatingSystem.IsLinux()
+        && (Volatile.Read(ref s_clientTried) ? Volatile.Read(ref s_clientLib) != 0 : EnsureClientLoaded());
 
     /// <summary>True when <c>libwayland-cursor</c> loaded and every required symbol resolved. Safe on any OS.</summary>
-    public static bool IsCursorAvailable
-    {
-        get
-        {
-            if (!OperatingSystem.IsLinux()) return false;
-            if (Volatile.Read(ref s_cursorTried)) return Volatile.Read(ref s_cursorLib) != 0;
-            return EnsureCursorLoaded();
-        }
-    }
+    public static bool IsCursorAvailable => OperatingSystem.IsLinux()
+        && (Volatile.Read(ref s_cursorTried) ? Volatile.Read(ref s_cursorLib) != 0 : EnsureCursorLoaded());
 
     static bool EnsureClientLoaded()
     {
         lock (s_lock)
         {
             if (s_clientTried) return s_clientLib != 0;
-            if (!OperatingSystem.IsLinux())
+            nint lib = Load("GPX_WAYLAND_CLIENT_LIB", "libwayland-client.so.0", "libwayland-client.so", null, out var from, out string? error);
+            if (lib != 0)
             {
-                ClientLoadError = "Wayland is only available on Linux";
-                Volatile.Write(ref s_clientTried, true);
-                return false;
+                try
+                {
+                    s_wl_display_connect = (delegate* unmanaged[Cdecl]<byte*, nint>)NativeLibrary.GetExport(lib, "wl_display_connect");
+                    s_wl_display_connect_to_fd = (delegate* unmanaged[Cdecl]<int, nint>)NativeLibrary.GetExport(lib, "wl_display_connect_to_fd");
+                    s_wl_display_disconnect = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_display_disconnect");
+                    s_wl_display_get_fd = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_get_fd");
+                    s_wl_display_dispatch_pending = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_dispatch_pending");
+                    s_wl_display_prepare_read = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_prepare_read");
+                    s_wl_display_read_events = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_read_events");
+                    s_wl_display_cancel_read = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_display_cancel_read");
+                    s_wl_display_flush = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_flush");
+                    s_wl_display_roundtrip = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_roundtrip");
+                    s_wl_display_get_error = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_get_error");
+                    s_wl_display_get_protocol_error = (delegate* unmanaged[Cdecl]<nint, WlInterface**, uint*, uint>)NativeLibrary.GetExport(lib, "wl_display_get_protocol_error");
+                    s_wl_proxy_marshal_array_flags = (delegate* unmanaged[Cdecl]<nint, uint, WlInterface*, uint, uint, WlArgument*, nint>)NativeLibrary.GetExport(lib, "wl_proxy_marshal_array_flags");
+                    s_wl_proxy_add_dispatcher = (delegate* unmanaged[Cdecl]<nint, delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int>, nint, nint, int>)NativeLibrary.GetExport(lib, "wl_proxy_add_dispatcher");
+                    s_wl_proxy_destroy = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_destroy");
+                    s_wl_proxy_get_id = (delegate* unmanaged[Cdecl]<nint, uint>)NativeLibrary.GetExport(lib, "wl_proxy_get_id");
+                    s_wl_proxy_set_user_data = (delegate* unmanaged[Cdecl]<nint, nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_set_user_data");
+                    s_wl_proxy_get_user_data = (delegate* unmanaged[Cdecl]<nint, nint>)NativeLibrary.GetExport(lib, "wl_proxy_get_user_data");
+                    ClientLoadedFrom = from;
+                    Volatile.Write(ref s_clientLib, lib);
+                }
+                catch (EntryPointNotFoundException ex)
+                {
+                    error = $"libwayland-client missing required symbol (requires Wayland >= 1.20): {ex.Message}";
+                    NativeLibrary.Free(lib);
+                }
             }
-
-            nint lib = TryLoadLibrary("GPX_WAYLAND_CLIENT_LIB", "libwayland-client.so.0", "libwayland-client.so", siblingOf: null, out var from);
-            if (lib == 0)
-            {
-                var env = Environment.GetEnvironmentVariable("GPX_WAYLAND_CLIENT_LIB");
-                ClientLoadError = "libwayland-client.so.0 not found" + (string.IsNullOrEmpty(env) ? "" : $" (GPX_WAYLAND_CLIENT_LIB={env} did not load)");
-                Volatile.Write(ref s_clientTried, true);
-                return false;
-            }
-
-            try
-            {
-                s_wl_display_connect = (delegate* unmanaged[Cdecl]<byte*, nint>)NativeLibrary.GetExport(lib, "wl_display_connect");
-                s_wl_display_connect_to_fd = (delegate* unmanaged[Cdecl]<int, nint>)NativeLibrary.GetExport(lib, "wl_display_connect_to_fd");
-                s_wl_display_disconnect = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_display_disconnect");
-                s_wl_display_get_fd = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_get_fd");
-                s_wl_display_dispatch_pending = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_dispatch_pending");
-                s_wl_display_prepare_read = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_prepare_read");
-                s_wl_display_read_events = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_read_events");
-                s_wl_display_cancel_read = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_display_cancel_read");
-                s_wl_display_flush = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_flush");
-                s_wl_display_roundtrip = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_roundtrip");
-                s_wl_display_get_error = (delegate* unmanaged[Cdecl]<nint, int>)NativeLibrary.GetExport(lib, "wl_display_get_error");
-                s_wl_display_get_protocol_error = (delegate* unmanaged[Cdecl]<nint, WlInterface**, uint*, uint>)NativeLibrary.GetExport(lib, "wl_display_get_protocol_error");
-                s_wl_proxy_marshal_array_flags = (delegate* unmanaged[Cdecl]<nint, uint, WlInterface*, uint, uint, WlArgument*, nint>)NativeLibrary.GetExport(lib, "wl_proxy_marshal_array_flags");
-                s_wl_proxy_add_dispatcher = (delegate* unmanaged[Cdecl]<nint, delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int>, nint, nint, int>)NativeLibrary.GetExport(lib, "wl_proxy_add_dispatcher");
-                s_wl_proxy_destroy = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_destroy");
-                s_wl_proxy_get_id = (delegate* unmanaged[Cdecl]<nint, uint>)NativeLibrary.GetExport(lib, "wl_proxy_get_id");
-                s_wl_proxy_set_user_data = (delegate* unmanaged[Cdecl]<nint, nint, void>)NativeLibrary.GetExport(lib, "wl_proxy_set_user_data");
-                s_wl_proxy_get_user_data = (delegate* unmanaged[Cdecl]<nint, nint>)NativeLibrary.GetExport(lib, "wl_proxy_get_user_data");
-
-                ClientLoadedFrom = from;
-                ClientLoadError = null;
-                Volatile.Write(ref s_clientLib, lib);
-                Volatile.Write(ref s_clientTried, true);
-                return true;
-            }
-            catch (EntryPointNotFoundException ex)
-            {
-                ClientLoadError = $"libwayland-client missing required symbol (requires Wayland >= 1.20): {ex.Message}";
-                NativeLibrary.Free(lib);
-                Volatile.Write(ref s_clientTried, true);
-                return false;
-            }
+            ClientLoadError = error;
+            Volatile.Write(ref s_clientTried, true);
+            return s_clientLib != 0;
         }
     }
 
@@ -134,333 +103,120 @@ internal static unsafe class WaylandNative
         lock (s_lock)
         {
             if (s_cursorTried) return s_cursorLib != 0;
-            if (!OperatingSystem.IsLinux())
+            nint lib = Load("GPX_WAYLAND_CURSOR_LIB", "libwayland-cursor.so.0", "libwayland-cursor.so", ClientLoadedFrom, out _, out string? error);
+            if (lib != 0)
             {
-                CursorLoadError = "Wayland is only available on Linux";
-                Volatile.Write(ref s_cursorTried, true);
-                return false;
+                try
+                {
+                    s_wl_cursor_theme_load = (delegate* unmanaged[Cdecl]<byte*, int, nint, nint>)NativeLibrary.GetExport(lib, "wl_cursor_theme_load");
+                    s_wl_cursor_theme_destroy = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_cursor_theme_destroy");
+                    s_wl_cursor_theme_get_cursor = (delegate* unmanaged[Cdecl]<nint, byte*, WlCursor*>)NativeLibrary.GetExport(lib, "wl_cursor_theme_get_cursor");
+                    s_wl_cursor_image_get_buffer = (delegate* unmanaged[Cdecl]<WlCursorImage*, nint>)NativeLibrary.GetExport(lib, "wl_cursor_image_get_buffer");
+                    Volatile.Write(ref s_cursorLib, lib);
+                }
+                catch (EntryPointNotFoundException ex)
+                {
+                    error = $"libwayland-cursor missing required symbol: {ex.Message}";
+                    NativeLibrary.Free(lib);
+                }
             }
-
-            nint lib = TryLoadLibrary("GPX_WAYLAND_CURSOR_LIB", "libwayland-cursor.so.0", "libwayland-cursor.so", ClientLoadedFrom, out _);
-            if (lib == 0)
-            {
-                var env = Environment.GetEnvironmentVariable("GPX_WAYLAND_CURSOR_LIB");
-                CursorLoadError = "libwayland-cursor.so.0 not found" + (string.IsNullOrEmpty(env) ? "" : $" (GPX_WAYLAND_CURSOR_LIB={env} did not load)");
-                Volatile.Write(ref s_cursorTried, true);
-                return false;
-            }
-
-            try
-            {
-                s_wl_cursor_theme_load = (delegate* unmanaged[Cdecl]<byte*, int, nint, nint>)NativeLibrary.GetExport(lib, "wl_cursor_theme_load");
-                s_wl_cursor_theme_destroy = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(lib, "wl_cursor_theme_destroy");
-                s_wl_cursor_theme_get_cursor = (delegate* unmanaged[Cdecl]<nint, byte*, WlCursor*>)NativeLibrary.GetExport(lib, "wl_cursor_theme_get_cursor");
-                s_wl_cursor_image_get_buffer = (delegate* unmanaged[Cdecl]<WlCursorImage*, nint>)NativeLibrary.GetExport(lib, "wl_cursor_image_get_buffer");
-
-                CursorLoadError = null;
-                Volatile.Write(ref s_cursorLib, lib);
-                Volatile.Write(ref s_cursorTried, true);
-                return true;
-            }
-            catch (EntryPointNotFoundException ex)
-            {
-                CursorLoadError = $"libwayland-cursor missing required symbol: {ex.Message}";
-                NativeLibrary.Free(lib);
-                Volatile.Write(ref s_cursorTried, true);
-                return false;
-            }
+            CursorLoadError = error;
+            Volatile.Write(ref s_cursorTried, true);
+            return s_cursorLib != 0;
         }
     }
 
-    static nint TryLoadLibrary(string envVar, string soname, string unversioned, string? siblingOf, out string? loadedFrom)
+    static nint Load(string envVar, string soname, string unversioned, string? siblingOf, out string? loadedFrom, out string? error)
     {
-        loadedFrom = null;
         var env = Environment.GetEnvironmentVariable(envVar);
-        if (!string.IsNullOrWhiteSpace(env) && NativeLibrary.TryLoad(env, out var envLib))
+        foreach (var candidate in Candidates(env, soname, unversioned, siblingOf))
         {
-            loadedFrom = env;
-            return envLib;
-        }
-
-        if (NativeLibrary.TryLoad(soname, out var stdLib))
-        {
-            loadedFrom = soname;
-            return stdLib;
-        }
-
-        if (NativeLibrary.TryLoad(unversioned, out var unvLib))
-        {
-            loadedFrom = unversioned;
-            return unvLib;
-        }
-
-        if (!string.IsNullOrEmpty(siblingOf) && Path.IsPathRooted(siblingOf))
-        {
-            var dir = Path.GetDirectoryName(siblingOf);
-            if (!string.IsNullOrEmpty(dir))
+            if (NativeLibrary.TryLoad(candidate, out var lib))
             {
-                var sibling = Path.Combine(dir, soname);
-                if (File.Exists(sibling) && NativeLibrary.TryLoad(sibling, out var sibLib))
-                {
-                    loadedFrom = sibling;
-                    return sibLib;
-                }
-            }
-        }
-
-        // NixOS / standard system fallbacks when LD_LIBRARY_PATH omits wayland.
-        ReadOnlySpan<string> staticDirs =
-        [
-            "/run/current-system/sw/lib",
-            "/usr/lib/x86_64-linux-gnu",
-            "/usr/lib/aarch64-linux-gnu",
-            "/usr/lib64",
-            "/usr/lib",
-        ];
-        foreach (var dir in staticDirs)
-        {
-            var path = Path.Combine(dir, soname);
-            if (File.Exists(path) && NativeLibrary.TryLoad(path, out var lib))
-            {
-                loadedFrom = path;
+                (loadedFrom, error) = (candidate, null);
                 return lib;
             }
         }
-
-        if (Directory.Exists("/nix/store"))
-        {
-            try
-            {
-                foreach (var pkgDir in Directory.EnumerateDirectories("/nix/store", "*-wayland-*"))
-                {
-                    var candidate = Path.Combine(pkgDir, "lib", soname);
-                    if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out var nixLib))
-                    {
-                        loadedFrom = candidate;
-                        return nixLib;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore restricted /nix/store permissions.
-            }
-        }
-
+        loadedFrom = null;
+        error = soname + " not found" + (string.IsNullOrEmpty(env) ? "" : $" ({envVar}={env} did not load)");
         return 0;
     }
 
-    static void ThrowIfClientUnavailable()
+    // The override, the sonames, a sibling of an already loaded library, then NixOS and standard system directories for when
+    // LD_LIBRARY_PATH omits wayland. Absolute candidates are tried only when the file exists.
+    static IEnumerable<string> Candidates(string? env, string soname, string unversioned, string? siblingOf)
     {
-        if (!IsAvailable)
-            throw new DllNotFoundException(ClientLoadError ?? "libwayland-client.so.0 is not available");
+        if (!string.IsNullOrWhiteSpace(env)) yield return env;
+        yield return soname;
+        yield return unversioned;
+        var paths = new List<string>();
+        if (Path.IsPathRooted(siblingOf) && Path.GetDirectoryName(siblingOf) is { Length: > 0 } dir) paths.Add(Path.Combine(dir, soname));
+        foreach (var system in new[] { "/run/current-system/sw/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib" })
+            paths.Add(Path.Combine(system, soname));
+        foreach (var path in paths)
+            if (File.Exists(path)) yield return path;
+        if (!Directory.Exists("/nix/store")) yield break;
+        var store = new List<string>();
+        try { store.AddRange(Directory.EnumerateDirectories("/nix/store", "*-wayland-*").Select(pkg => Path.Combine(pkg, "lib", soname)).Where(File.Exists)); }
+        catch { } // restricted /nix/store permissions
+        foreach (var path in store) yield return path;
     }
 
-    static void ThrowIfCursorUnavailable()
-    {
-        if (!IsCursorAvailable)
-            throw new DllNotFoundException(CursorLoadError ?? "libwayland-cursor.so.0 is not available");
-    }
+    static void Client() { if (!IsAvailable) throw new DllNotFoundException(ClientLoadError ?? "libwayland-client.so.0 is not available"); }
+    static void Cursor() { if (!IsCursorAvailable) throw new DllNotFoundException(CursorLoadError ?? "libwayland-cursor.so.0 is not available"); }
 
     // ---- libwayland-client wrappers ----
+    [SupportedOSPlatform("linux")] public static nint wl_display_connect(byte* name) { Client(); return s_wl_display_connect(name); }
+    [SupportedOSPlatform("linux")] public static nint wl_display_connect_to_fd(int fd) { Client(); return s_wl_display_connect_to_fd(fd); }
+    [SupportedOSPlatform("linux")] public static void wl_display_disconnect(nint display) { Client(); s_wl_display_disconnect(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_get_fd(nint display) { Client(); return s_wl_display_get_fd(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_dispatch_pending(nint display) { Client(); return s_wl_display_dispatch_pending(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_prepare_read(nint display) { Client(); return s_wl_display_prepare_read(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_read_events(nint display) { Client(); return s_wl_display_read_events(display); }
+    [SupportedOSPlatform("linux")] public static void wl_display_cancel_read(nint display) { Client(); s_wl_display_cancel_read(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_flush(nint display) { Client(); return s_wl_display_flush(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_roundtrip(nint display) { Client(); return s_wl_display_roundtrip(display); }
+    [SupportedOSPlatform("linux")] public static int wl_display_get_error(nint display) { Client(); return s_wl_display_get_error(display); }
 
     [SupportedOSPlatform("linux")]
-    public static nint wl_display_connect(byte* name)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_connect(name);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static nint wl_display_connect_to_fd(int fd)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_connect_to_fd(fd);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static void wl_display_disconnect(nint display)
-    {
-        ThrowIfClientUnavailable();
-        s_wl_display_disconnect(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_get_fd(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_get_fd(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_dispatch_pending(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_dispatch_pending(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_prepare_read(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_prepare_read(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_read_events(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_read_events(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static void wl_display_cancel_read(nint display)
-    {
-        ThrowIfClientUnavailable();
-        s_wl_display_cancel_read(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_flush(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_flush(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_roundtrip(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_roundtrip(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static int wl_display_get_error(nint display)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_get_error(display);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static uint wl_display_get_protocol_error(nint display, WlInterface** iface, uint* id)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_display_get_protocol_error(display, iface, id);
-    }
+    public static uint wl_display_get_protocol_error(nint display, WlInterface** iface, uint* id) { Client(); return s_wl_display_get_protocol_error(display, iface, id); }
 
     [SupportedOSPlatform("linux")]
     public static nint wl_proxy_marshal_array_flags(nint proxy, uint opcode, WlInterface* iface, uint version, uint flags, WlArgument* args)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_proxy_marshal_array_flags(proxy, opcode, iface, version, flags, args);
-    }
+    { Client(); return s_wl_proxy_marshal_array_flags(proxy, opcode, iface, version, flags, args); }
 
     [SupportedOSPlatform("linux")]
-    public static int wl_proxy_add_dispatcher(
-        nint proxy,
-        delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int> dispatcher,
-        nint implementation,
-        nint data)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_proxy_add_dispatcher(proxy, dispatcher, implementation, data);
-    }
+    public static int wl_proxy_add_dispatcher(nint proxy, delegate* unmanaged[Cdecl]<nint, nint, uint, WlMessage*, WlArgument*, int> dispatcher,
+        nint implementation, nint data) { Client(); return s_wl_proxy_add_dispatcher(proxy, dispatcher, implementation, data); }
 
-    [SupportedOSPlatform("linux")]
-    public static void wl_proxy_destroy(nint proxy)
-    {
-        ThrowIfClientUnavailable();
-        s_wl_proxy_destroy(proxy);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static uint wl_proxy_get_id(nint proxy)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_proxy_get_id(proxy);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static void wl_proxy_set_user_data(nint proxy, nint data)
-    {
-        ThrowIfClientUnavailable();
-        s_wl_proxy_set_user_data(proxy, data);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static nint wl_proxy_get_user_data(nint proxy)
-    {
-        ThrowIfClientUnavailable();
-        return s_wl_proxy_get_user_data(proxy);
-    }
+    [SupportedOSPlatform("linux")] public static void wl_proxy_destroy(nint proxy) { Client(); s_wl_proxy_destroy(proxy); }
+    [SupportedOSPlatform("linux")] public static uint wl_proxy_get_id(nint proxy) { Client(); return s_wl_proxy_get_id(proxy); }
+    [SupportedOSPlatform("linux")] public static void wl_proxy_set_user_data(nint proxy, nint data) { Client(); s_wl_proxy_set_user_data(proxy, data); }
+    [SupportedOSPlatform("linux")] public static nint wl_proxy_get_user_data(nint proxy) { Client(); return s_wl_proxy_get_user_data(proxy); }
 
     // ---- libwayland-cursor wrappers ----
-
-    [SupportedOSPlatform("linux")]
-    public static nint wl_cursor_theme_load(byte* name, int size, nint shm)
-    {
-        ThrowIfCursorUnavailable();
-        return s_wl_cursor_theme_load(name, size, shm);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static void wl_cursor_theme_destroy(nint theme)
-    {
-        ThrowIfCursorUnavailable();
-        s_wl_cursor_theme_destroy(theme);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static WlCursor* wl_cursor_theme_get_cursor(nint theme, byte* name)
-    {
-        ThrowIfCursorUnavailable();
-        return s_wl_cursor_theme_get_cursor(theme, name);
-    }
-
-    [SupportedOSPlatform("linux")]
-    public static nint wl_cursor_image_get_buffer(WlCursorImage* image)
-    {
-        ThrowIfCursorUnavailable();
-        return s_wl_cursor_image_get_buffer(image);
-    }
+    [SupportedOSPlatform("linux")] public static nint wl_cursor_theme_load(byte* name, int size, nint shm) { Cursor(); return s_wl_cursor_theme_load(name, size, shm); }
+    [SupportedOSPlatform("linux")] public static void wl_cursor_theme_destroy(nint theme) { Cursor(); s_wl_cursor_theme_destroy(theme); }
+    [SupportedOSPlatform("linux")] public static WlCursor* wl_cursor_theme_get_cursor(nint theme, byte* name) { Cursor(); return s_wl_cursor_theme_get_cursor(theme, name); }
+    [SupportedOSPlatform("linux")] public static nint wl_cursor_image_get_buffer(WlCursorImage* image) { Cursor(); return s_wl_cursor_image_get_buffer(image); }
 }
 
-/// <summary>Wayland-scoped libc constants and helpers (keeps Interop/Libs.cs untouched).</summary>
+/// <summary>Wayland-scoped libc constants and helpers.</summary>
 [SupportedOSPlatform("linux")]
 internal static unsafe partial class WaylandLibC
 {
     const string Lib = "libc.so.6";
 
-    public const short POLLIN = 0x0001;
-    public const short POLLOUT = 0x0004;
-    public const short POLLERR = 0x0008;
-    public const short POLLHUP = 0x0010;
-    public const short POLLNVAL = 0x0020;
+    public const short POLLIN = 0x0001, POLLOUT = 0x0004, POLLERR = 0x0008, POLLHUP = 0x0010, POLLNVAL = 0x0020;
+    public const int EINTR = 4, EAGAIN = 11, EPIPE = 32;
+    public const int F_GETFD = 1, F_SETFD = 2, FD_CLOEXEC = 1;
 
-    public const int EINTR = 4;
-    public const int EAGAIN = 11;
-    public const int EPIPE = 32;
-
-    public const int F_GETFD = 1;
-    public const int F_SETFD = 2;
-    public const int FD_CLOEXEC = 1;
-
-    [LibraryImport(Lib, SetLastError = true)]
-    public static partial int fcntl(int fd, int cmd, int arg);
-
-    [LibraryImport(Lib)]
-    private static partial int* __errno_location();
+    [LibraryImport(Lib, SetLastError = true)] public static partial int fcntl(int fd, int cmd, int arg);
+    [LibraryImport(Lib)] private static partial int* __errno_location();
 
     public static int GetErrno()
     {
-        try
-        {
-            int* p = __errno_location();
-            return p != null ? *p : 0;
-        }
-        catch
-        {
-            return 0;
-        }
+        try { int* p = __errno_location(); return p != null ? *p : 0; }
+        catch { return 0; }
     }
 }
