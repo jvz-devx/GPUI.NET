@@ -1,7 +1,6 @@
 # Required portable PASS ids. One exact id per line.
 SVG sources and glyph recipes stay bounded until the last window closes
 a11y incremental/AccessibilityValues covers every backing field of AccessibilityNode
-a11y incremental/a culture switch whose first frame throws re-keys the nodes on the next frame and announces it once
 a11y incremental/a long-lived window exports exactly what a fresh window exports after every kind of change
 a11y incremental/a replayed cached view keeps the published tree and its handlers keep working
 a11y incremental/a secure field exports StringInfo.ParseCombiningCharacters' grapheme count and never its value
@@ -226,7 +225,6 @@ executor-threads/App PRIMARY selection wrappers round-trip on the headless platf
 executor-threads/a second background worker runs while the first is held
 executor-threads/entity access off the main thread throws with a fix; dispatching to the main thread is thread-safe and FIFO per sender
 executor-threads/results from pool threads reach entities through the main thread; timers stay on the virtual clock
-focusing a closed window throws before changing focus
 frame invalidation/cached render tracks a scroll offset before its container attaches
 frame invalidation/list scroll invalidates a cached render that reads logical scroll top
 frame invalidation/list scroll invalidates a cached render that reads tail following
@@ -450,6 +448,7 @@ quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
 quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
+regress/a11y: node keys follow the culture of the last published frame, whatever frames threw before
 regress/animation chain: a chain that shrinks under its running index keeps rendering its last animation
 regress/animation steps: at time T a stepped animation shows floor(T * steps / duration) / steps
 regress/animation synced phase: the shown phase is uptime mod duration, also after months of uptime
@@ -465,6 +464,7 @@ regress/cull: a clipped list paints the same primitives with and without culling
 regress/element-app: every element phase rejects the App of another application
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
 regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept
+regress/focus: focusing a closed window throws and leaves its focus unchanged
 regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn
 regress/gated renderer: a fallback is created at most once, never after a replace, and a failure closes once
 regress/image-cache: images shown over the decode budget settle without decoding again, and DropImage reports each

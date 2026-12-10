@@ -187,7 +187,59 @@ static class AccessibilityIncrementalTests
         return w.AccessibilityTree;
     }
 
-    public static void Register(TestRegistry tests) => tests.Group("a11y incremental", tests =>
+    public static void Register(TestRegistry tests)
+    {
+        // 8acdc24: a frame recorded its culture as the key culture before it rendered; when it threw, the next good frame reused the
+        // old keys under the new culture's latch and announced nothing.
+        tests.Test("regress/a11y: node keys follow the culture of the last published frame, whatever frames threw before", () =>
+        {
+            var cultures = new[] { CultureInfo.InvariantCulture, (CultureInfo)CultureInfo.InvariantCulture.Clone(), (CultureInfo)CultureInfo.InvariantCulture.Clone() };
+            cultures[1].NumberFormat.NegativeSign = "~";
+            cultures[2].NumberFormat.NegativeSign = "!";
+            var original = CultureInfo.CurrentCulture;
+            try
+            {
+                Prop.ForAll(g => g.List(1, 8, g => (Culture: g.Int(0, 2), Throws: g.Chance(0.4))), steps =>
+                {
+                    CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+                    bool boom = false;
+                    var events = new List<AccessibilityTree>();
+                    using var cx = TestAppContext.New(new Size(300, 100));
+                    var w = cx.OpenWindow(() => new FnView((_, _, _) => boom ? throw new InvalidOperationException("render throws")
+                        : Ui.Div().Id("root").Child(Ui.Div().Id(-5).W(20).H(20).Role(AccessibilityRole.Button).AriaLabel("neg")))).Window;
+                    w.AccessibilityActive = true;
+                    cx.RunUntilParked();
+                    w.AccessibilityTreeChanged += (_, tree) => events.Add(tree);
+                    string published = w.AccessibilityTree.Nodes.Single().Id;
+                    Assert.Equal("view-1/root/-5", published, "key under the original culture");
+                    foreach (var (culture, throws) in steps)
+                    {
+                        CultureInfo.CurrentCulture = cultures[culture];
+                        boom = throws;
+                        int before = events.Count;
+                        if (throws)
+                        {
+                            Assert.Throws<InvalidOperationException>(() => Frame(cx, w));
+                            Assert.False(w.IsClosed, "the window survives the throwing frame");
+                            Assert.Equal(before, events.Count, "an aborted frame announces nothing");
+                            continue;
+                        }
+                        Frame(cx, w);
+                        string expected = "view-1/root/" + (-5).ToString(cultures[culture]);
+                        Assert.Equal(expected, w.AccessibilityTree.Nodes.Single().Id, "the key is formatted under the frame's culture");
+                        Assert.True(w.AccessibilityTree.Find(expected) is not null, "the node is found by its key");
+                        Assert.Equal(before + (expected == published ? 0 : 1), events.Count, "TreeChanged fires once per re-keyed tree");
+                        if (expected != published) Assert.True(ReferenceEquals(events[^1], w.AccessibilityTree), "the announced tree is the published one");
+                        published = expected;
+                    }
+                }, cases: 100);
+            }
+            finally { CultureInfo.CurrentCulture = original; }
+        });
+        RegisterIncremental(tests);
+    }
+
+    static void RegisterIncremental(TestRegistry tests) => tests.Group("a11y incremental", tests =>
     {
         tests.Test("a long-lived window exports exactly what a fresh window exports after every kind of change", () =>
         {
@@ -303,58 +355,6 @@ static class AccessibilityIncrementalTests
                 }
             }
             finally { CultureInfo.CurrentCulture = culture; }
-        });
-
-        tests.Test("a culture switch whose first frame throws re-keys the nodes on the next frame and announces it once", () =>
-        {
-            var original = CultureInfo.CurrentCulture;
-            try
-            {
-                CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-                bool boom = false;
-                var events = new List<AccessibilityTree>();
-                static IIntoElement Root() =>
-                    Ui.Div().Id("root").Child(Ui.Div().Id(-5).W(20).H(20).Role(AccessibilityRole.Button).AriaLabel("neg"));
-                using var cx = TestAppContext.New(new Size(300, 100));
-                var w = cx.OpenWindow(() => new FnView((_, _, _) =>
-                {
-                    if (boom) throw new InvalidOperationException("render throws");
-                    return Root();
-                })).Window;
-                w.AccessibilityActive = true;
-                cx.RunUntilParked();
-                w.AccessibilityTreeChanged += (_, tree) => events.Add(tree);
-                Assert.Equal("view-1/root/-5", w.AccessibilityTree.Nodes.Single().Id, "key under the original culture");
-
-                var custom = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-                custom.NumberFormat.NegativeSign = "~";
-                CultureInfo.CurrentCulture = custom;
-                boom = true;
-                bool threw = false;
-                try { Frame(cx, w); }
-                catch (InvalidOperationException) { threw = true; }
-                Assert.True(threw, "the culture-switch frame throws");
-                Assert.False(w.IsClosed, "the window survives the throwing frame");
-                Assert.Equal(0, events.Count, "an aborted frame announces nothing");
-
-                boom = false;
-                Frame(cx, w);
-                Frame(cx, w);
-                string expected;
-                using (var fresh = TestAppContext.New(new Size(300, 100)))
-                {
-                    var fw = fresh.OpenWindow(() => new FnView((_, _, _) => Root())).Window;
-                    fw.AccessibilityActive = true;
-                    fresh.RunUntilParked();
-                    expected = fw.AccessibilityTree.Nodes.Single().Id;
-                }
-                Assert.Equal("view-1/root/~5", expected, "a fresh window formats the key under the new culture");
-                Assert.Equal(expected, w.AccessibilityTree.Nodes.Single().Id, "key after a culture switch whose first frame aborted");
-                Assert.True(w.AccessibilityTree.Find(expected) is not null, "the node is found by its new key");
-                Assert.Equal(1, events.Count, "TreeChanged fires once for the re-keyed tree");
-                Assert.True(ReferenceEquals(events[0], w.AccessibilityTree), "the announced tree is the published one");
-            }
-            finally { CultureInfo.CurrentCulture = original; }
         });
 
         tests.Test("an unchanged frame keeps the tree, its nodes and handlers, and a changed node replaces only itself", () =>
