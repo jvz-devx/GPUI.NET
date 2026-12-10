@@ -12,7 +12,7 @@ public sealed class Checkbox : IRenderOnce
 {
     readonly ElementId _id;
     readonly bool _checked;
-    string? _label, _description;
+    string? _label, _description, _ariaLabel;
     bool _disabled;
     Action<bool, Window, App>? _onChange;
 
@@ -21,6 +21,9 @@ public sealed class Checkbox : IRenderOnce
 
     /// <summary>Label to the right of the box (clicking it toggles too).</summary>
     public Checkbox Label(string label) { _label = label; return this; }
+    /// <summary>Name read by screen readers when the checkbox has no <see cref="Label"/> of its own (its label is a separate element,
+    /// as in a table row); takes precedence over <see cref="Label"/> for assistive technology.</summary>
+    public Checkbox AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Muted helper text under the label.</summary>
     public Checkbox Description(string text) { _description = text; return this; }
     /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
@@ -57,7 +60,7 @@ public sealed class Checkbox : IRenderOnce
             .Flex().FlexRow().ItemsStart().Gap(Length.Rems(0.5f)).Rounded(t.Radius.Sm).Border(1).BorderColor(Rgba.Transparent)
             .Child(box)
             .Role(AccessibilityRole.CheckBox).AriaToggled(_checked).AriaDisabled(_disabled);
-        if (_label is not null) row.AriaLabel(_label);
+        if ((_ariaLabel ?? _label) is { } name) row.AriaLabel(name);
         if (_description is not null) row.AriaDescription(_description);
         if (_label is not null || _description is not null)
         {
@@ -80,7 +83,7 @@ public sealed class Switch : IRenderOnce
 {
     readonly ElementId _id;
     readonly bool _on;
-    string? _label;
+    string? _label, _ariaLabel;
     bool _disabled;
     KitSize _size = KitSize.Medium;
     Action<bool, Window, App>? _onChange;
@@ -90,6 +93,9 @@ public sealed class Switch : IRenderOnce
 
     /// <summary>Label to the right of the switch.</summary>
     public Switch Label(string label) { _label = label; return this; }
+    /// <summary>Name read by screen readers when the switch has no <see cref="Label"/> of its own (a settings row whose label is a
+    /// separate element); takes precedence over <see cref="Label"/> for assistive technology.</summary>
+    public Switch AriaLabel(string label) { _ariaLabel = label; return this; }
     /// <summary>Disabled: ignores input, skipped by Tab, dimmed.</summary>
     public Switch Disabled(bool disabled = true) { _disabled = disabled; return this; }
     /// <summary>Small or medium (large renders as medium).</summary>
@@ -122,7 +128,7 @@ public sealed class Switch : IRenderOnce
         var row = Ui.Div().Pressable(window, cx, _id, onChange is null ? null : (_, w2, app) => onChange(!on, w2, app), out var focus, _disabled)
             .Flex().FlexRow().ItemsCenter().Gap(Length.Rems(0.5f)).Child(track)
             .Role(AccessibilityRole.Switch).AriaToggled(_on).AriaDisabled(_disabled);
-        if (_label is not null) row.AriaLabel(_label);
+        if ((_ariaLabel ?? _label) is { } name) row.AriaLabel(name);
         if (_label is not null) row.Child(Ui.Div().FontWeight(t.Typography.Medium).Child(_label));
         if (_disabled) return row.Opacity(0.5f).CursorNotAllowed();
         // The ring goes around the track, not the label: read the row's focus state during render (focus changes re-render).

@@ -13,15 +13,17 @@ public sealed class TreeState<TKey> where TKey : notnull
     internal readonly ListNavigator Typeahead = new();
     /// <summary>Expanded nodes.</summary>
     public HashSet<TKey> Expanded { get; } = [];
-    /// <summary>Selected node, or null.</summary>
-    public TKey? Selected { get; set; }
+    /// <summary>Selected node (meaningful only while <see cref="HasSelection"/>; for value-type keys it is default otherwise).</summary>
+    public TKey? Selected { get; private set; }
     /// <summary>Whether a node is selected.</summary>
-    public bool HasSelection { get; set; }
+    public bool HasSelection { get; private set; }
     /// <summary>The rows' scroll handle.</summary>
     public UniformListScrollHandle ScrollHandle => Scroll;
 
     /// <summary>Selects a node.</summary>
     public void Select(TKey key) { Selected = key; HasSelection = true; }
+    /// <summary>Clears the selection.</summary>
+    public void ClearSelection() { Selected = default; HasSelection = false; }
 }
 
 /// <summary>
@@ -68,8 +70,8 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
     /// <summary>Row height in px (default 28).</summary>
     public Tree<TKey> RowHeight(float px) { _rowHeight = px; return this; }
 
-    /// <summary>The visible rows (depth-first through expanded nodes) with depth and parent index.</summary>
-    public static List<(TKey Key, int Depth, int Parent, bool HasChildren)> Flatten(IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, ISet<TKey> expanded)
+    // The visible rows (depth-first through expanded nodes) with depth and parent index (tests).
+    internal static List<(TKey Key, int Depth, int Parent, bool HasChildren)> Flatten(IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, ISet<TKey> expanded)
         => FlattenRows(roots, children, expanded).Select(r => (r.Key, r.Depth, r.Parent, r.HasChildren)).ToList();
 
     internal readonly record struct Row(TKey Key, int Depth, int Parent, bool HasChildren, int Position, int SetSize);
@@ -207,7 +209,7 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
                         if (rows[cur].HasChildren) Toggle(cur, w); else onActivate?.Invoke(rows[cur].Key, w, app);
                         break;
                     default:
-                        if (k.KeyChar is { Length: 1 } ch && !char.IsControl(ch[0]) && nav.Typeahead(ch, KitClock.Now)) SelectAt(nav.Highlighted, w, app);
+                        if (k.KeyChar is { Length: 1 } ch && !char.IsControl(ch[0]) && nav.Typeahead(ch, app.Now)) SelectAt(nav.Highlighted, w, app);
                         else return;
                         break;
                 }

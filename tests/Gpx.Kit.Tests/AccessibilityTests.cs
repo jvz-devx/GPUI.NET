@@ -66,7 +66,11 @@ static class AccessibilityTests
                     .Child(Kit.Button("×").Id("close").AriaLabel("Close panel").Ghost())
                     .Child(Kit.Button("Archive").Disabled().OnClick((_, _, _) => saves += 100))
                     .Child(Kit.Checkbox("terms", terms).Label("Accept terms").Description("Required").OnChange((v, w2, _) => { terms = v; w2.Refresh(); }))
-                    .Child(Kit.Switch("wifi", wifi).Label("Wi-Fi").OnChange((v, w2, _) => { wifi = v; w2.Refresh(); })));
+                    .Child(Kit.Switch("wifi", wifi).Label("Wi-Fi").OnChange((v, w2, _) => { wifi = v; w2.Refresh(); }))
+                    // No visible label: the row's own text names them, so AriaLabel gives the toggle its accessible name.
+                    .Child(Div().Flex().Gap(8).Child("Bluetooth").Child(Kit.Switch("bt", false).AriaLabel("Bluetooth")))
+                    .Child(Kit.Checkbox("row-3", true).AriaLabel("Select row 3"))
+                    .Child(Kit.Checkbox("named", false).Label("Visible").AriaLabel("Spoken")));
                 var tree = Ax(cx);
                 var save = Node(tree, AccessibilityRole.Button, "Save");
                 Assert.True(save.Actions.HasFlag(AccessibilityActions.Click) && save.Actions.HasFlag(AccessibilityActions.Focus), $"save actions {save.Actions}");
@@ -78,6 +82,10 @@ static class AccessibilityTests
                 Assert.Equal("Required", box.Description);
                 var sw = Node(tree, AccessibilityRole.Switch, "Wi-Fi");
                 Assert.Equal(AccessibilityToggled.True, sw.Toggled);
+                Assert.Equal(AccessibilityToggled.False, Node(tree, AccessibilityRole.Switch, "Bluetooth").Toggled);
+                Assert.Equal(AccessibilityToggled.True, Node(tree, AccessibilityRole.CheckBox, "Select row 3").Toggled);
+                Assert.True(Has(tree, AccessibilityRole.CheckBox, "Spoken") && !Has(tree, AccessibilityRole.CheckBox, "Visible"),
+                    "AriaLabel takes precedence over the visible label");
 
                 tree = Do(cx, save, AccessibilityAction.Click);
                 Assert.Equal(1, saves);

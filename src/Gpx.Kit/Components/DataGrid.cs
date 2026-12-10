@@ -13,16 +13,12 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     public DataGridColumn(string header, Func<TKey, string> text) { Header = header; Text = text; }
-    /// <summary>Header text.</summary>
-    public string Header { get; }
-    /// <summary>Cell text of a row.</summary>
-    public Func<TKey, string> Text { get; }
-    /// <summary>Initial width in px (the grid state keeps resized widths).</summary>
-    public float InitialWidth { get; private set; } = 140;
-    /// <summary>Minimum width when resizing.</summary>
-    public float MinWidth { get; private set; } = 40;
-    /// <summary>Right-aligned cells (numbers).</summary>
-    public bool AlignRight { get; private set; }
+    // Read back by the grid only. InitialWidth: the grid state keeps resized widths.
+    internal string Header { get; }
+    internal Func<TKey, string> Text { get; }
+    internal float InitialWidth { get; private set; } = 140;
+    internal float MinWidth { get; private set; } = 40;
+    internal bool AlignRight { get; private set; }
     internal Action<TKey, string, Window, App>? Commit;
 
     /// <summary>Initial width in px.</summary>
@@ -38,8 +34,7 @@ public sealed class DataGridColumn<TKey> where TKey : notnull
 
     /// <summary>Makes cells editable: Enter, F2 or double-click edits; Enter commits by calling onCommit(row, newText); Escape cancels.</summary>
     public DataGridColumn<TKey> Editable(Action<TKey, string, Window, App> onCommit) { Commit = onCommit; return this; }
-    /// <summary>Whether cells of this column can be edited.</summary>
-    public bool IsEditable => Commit is not null;
+    internal bool IsEditable => Commit is not null;
 }
 
 /// <summary>
@@ -66,8 +61,8 @@ public sealed class DataGridState<TKey> where TKey : notnull
     public FocusHandle? FocusHandle => GridFocus;
     /// <summary>Moves keyboard focus to the grid (after a filter field's Enter, after a dialog). False before the first render.</summary>
     public bool Focus(Window window) { if (GridFocus is not { } h) return false; window.Focus(h); return true; }
-    /// <summary>A column's width after user resizing, or null while it has its initial width.</summary>
-    public float? ColumnWidth(int column) => Widths.TryGetValue(column, out var w) ? w : null;
+    // A column's width after user resizing, or null while it has its initial width (tests).
+    internal float? ColumnWidth(int column) => Widths.TryGetValue(column, out var w) ? w : null;
 }
 
 /// <summary>

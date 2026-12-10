@@ -14,18 +14,20 @@ public sealed class KitFocusScopeState
     internal bool RestoreOnUnmount;
     internal KitWindowState? Owner;
 
+    internal KitFocusScopeState() { }
+
     /// <summary>The scope container's own focus handle (focused when the scope holds no tab stops).</summary>
     public FocusHandle ContainerHandle => Handle;
-    /// <summary>Focus handles registered by Kit controls rendered inside the scope in the last render, in render order.</summary>
-    public IReadOnlyList<FocusHandle> Members => _members;
+    // Focus handles registered by Kit controls rendered inside the scope in the last render, in render order.
+    internal IReadOnlyList<FocusHandle> Members => _members;
     /// <summary>What was focused before the scope mounted (focus returns here on unmount when restore is on).</summary>
     public FocusHandle? FocusBeforeMount => RestoreTarget;
 
     internal void Register(FocusHandle h) { if (!_members.Contains(h)) _members.Add(h); }
     internal void BeginRender() => _members.Clear();
 
-    /// <summary>Tab stops of the scope in traversal order: members ordered by the window's tab order, unrendered ones dropped.</summary>
-    public List<FocusHandle> TabStops(Window window)
+    // Tab stops of the scope in traversal order: members ordered by the window's tab order, unrendered ones dropped.
+    internal List<FocusHandle> TabStops(Window window)
     {
         var order = window.TabOrder;
         var list = new List<FocusHandle>();
@@ -115,8 +117,8 @@ public sealed class FocusScope(ElementId id, Div content) : IRenderOnce
         return new ScopeElement(() => { st.BeginRender(); KitState.PushScope(st); }, KitState.PopScope, content.IntoElement());
     }
 
-    /// <summary>Moves focus to the next (or previous) tab stop of the scope, wrapping around; focuses the container when it has none.</summary>
-    public static void CycleFocus(KitFocusScopeState st, Window window, bool backwards)
+    // Moves focus to the next (or previous) tab stop of the scope, wrapping around; focuses the container when it has none.
+    internal static void CycleFocus(KitFocusScopeState st, Window window, bool backwards)
     {
         var stops = st.TabStops(window);
         if (stops.Count == 0) { window.Focus(st.Handle); return; }

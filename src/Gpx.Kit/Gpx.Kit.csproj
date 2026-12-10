@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Gpx.Kit: starter component kit on top of Gpx core (Base behavior primitives + styled components).
+  <!-- Gpx.Kit (namespace Gpx.ComponentKit): starter component kit on top of Gpx core and Gpx.Components. Everything that runs on
+       Kit's runtime lives here: Base behaviors, overlays, KitState, KitTheme and the styled controls. Building blocks that work
+       without that runtime (text editing, grid selection) belong in Gpx.Components.
        GPUI Kit / shadcn docs were read for behavior and visual direction only; no code from them is used. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
@@ -9,6 +11,10 @@
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Tests reach the overlay bookkeeping, placement math, state keys and read-back members. -->
+    <InternalsVisibleTo Include="Gpx.Kit.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Gpx/Gpx.csproj" />
     <ProjectReference Include="../Gpx.Components/Gpx.Components.csproj" />

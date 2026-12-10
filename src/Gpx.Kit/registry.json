@@ -147,17 +147,17 @@
     }
   },
   "fileHashes": {
-    "Components/Button.cs": "1886f8ee133e72e94f90dcacbe5d98f9074bb25a1807e15b5d937660fb49ed58",
-    "Components/Toggles.cs": "0b0688c720ae7e2d9848621d7eadb671d70aeb96938e9bb5c372608c0e52747d",
+    "Components/Button.cs": "e512c6df9fca772eddf03d28cc799a1e63ba0a1caab29dc867e2a047e03df8e8",
+    "Components/Toggles.cs": "738be5f8c3198167a0701618659414ac736e0d5d56714a8c16d9b921ee8811d5",
     "Components/TextField.cs": "0840351ed4096cb19e66bf50ed2862b6fcbe264588897129b1e256395d8ffe03",
     "Components/Tabs.cs": "d3f218941dbd804d3e0a2f23314bd4cd0389bc57dce7fbfa9f7ef2dda038f6aa",
-    "Components/Menu.cs": "c4cfad78488f036b1aa5f27a3d6257bf57eabdac1fc953f44f892484399c3a48",
+    "Components/Menu.cs": "15ccb1c0ba0ab16c002973580acf6ae2595b7bb5d6b77cb7f72b4d18f72ee465",
     "Components/Select.cs": "0899eb3114f0d18f9a62b19a29b4758e83c5a37d702a35cfebebd33ab95b6f3b",
-    "Components/Dialog.cs": "0d9cec1b7f413dce5a861fef11f71e2da19fa54676dbf460b3137e83ace59ddd",
-    "Components/CommandPalette.cs": "80325ca49cc82e7608da8f2fb6e4ce9769ebb80948c0d809a07b1a81bc28cbd0",
-    "Components/DataGrid.cs": "af04290534df0ceed42a9daedfcb26f110a8d53d859d1493f83891d67f62a7d1",
-    "Components/Tree.cs": "326665606a1de124b2d2a6140b4a60b9dd9a44866ad39d119edcdda901431497",
-    "Components/Common.cs": "cef76ed53c5b271656824f618bea9899f7e16d405f446d6b6ee57b26c1ded6a3"
+    "Components/Dialog.cs": "6274a31d6038563b478e56507de096674a3c82703f4577f4d228204dc6b191ae",
+    "Components/CommandPalette.cs": "4490b3635f89d33e87ceb7dc41841f611e608430479bbcaa4f912dc662a422f5",
+    "Components/DataGrid.cs": "4be4b4c5a7da902ada0a707eea386a9ddae330892b29a56883b20d4516587137",
+    "Components/Tree.cs": "d945b9d6dc20df50f40f440c71cc28ca79c4048af9540ca45861c626c446fd2a",
+    "Components/Common.cs": "0fab269da3a435e8cef9deae19136b8406df29271b82d3979c7f5ef5b5c5def8"
   },
   "fileHashesAbout": "sha256 of each listed file at the last registry update. Gpx.Kit.Tests registry/* fails when a component file changes without updating its hash here (copies carry their own sha256 header from ./gx add).",
   "aliases": {
@@ -176,11 +176,5 @@
   "notCopyable": {
     "toast": "Kit.Root draws Gpx.Kit's own toast queue, so a copied Toaster would never be shown. Restyle toasts through the theme instead.",
     "base": "Base (focus scope, overlays, roving focus, list navigation) is shared runtime the components depend on. Keep it as a reference."
-  },
-  "typeAliases": [
-    "Button",
-    "Checkbox",
-    "Switch"
-  ],
-  "typeAliasesAbout": "Gpx.Kit types whose names also exist in Gpx.Components. Copies get `using X = Gpx.ComponentKit.X;` for each so a copy that is not itself X still resolves X to Gpx.Kit (a copied X in your namespace wins over the alias)."
+  }
 }

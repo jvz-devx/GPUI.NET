@@ -35,7 +35,4 @@ public static class KitStyle
 
     /// <summary>Muted secondary text.</summary>
     public static Div Muted(Div d, KitTheme t) => d.TextColor(t.Colors.MutedForeground).TextSize(t.Typography.Sm);
-
-    /// <summary>A text element.</summary>
-    public static Div Label(string text) => Ui.Div().Child(text);
 }

@@ -185,13 +185,3 @@ public sealed class ListNavigator
         return false;
     }
 }
-
-/// <summary>Clock used by Kit for typeahead and tooltips: monotonic, from the app's dispatcher where available.</summary>
-public static class KitClock
-{
-    static readonly System.Diagnostics.Stopwatch s_watch = System.Diagnostics.Stopwatch.StartNew();
-    /// <summary>Override for deterministic tests (e.g. the headless dispatcher's virtual clock).</summary>
-    public static Func<TimeSpan>? Source { get; set; }
-    /// <summary>Monotonic time now.</summary>
-    public static TimeSpan Now => Source?.Invoke() ?? s_watch.Elapsed;
-}

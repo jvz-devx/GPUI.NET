@@ -187,13 +187,16 @@ public sealed class Tooltip : IRenderOnce
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     public Tooltip(ElementId id, IIntoElement content, string text) { _id = id; _content = content; _text = text; }
 
-    /// <summary>Hover delay before a tooltip shows (default 500 ms).</summary>
-    public static TimeSpan Delay { get; set; } = TimeSpan.FromMilliseconds(500);
+    TimeSpan _delay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Hover delay before the tooltip shows (default 500 ms).</summary>
+    public Tooltip Delay(TimeSpan delay) { _delay = delay; return this; }
 
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
         var st = KitState.Get(window, _id, () => new TipState());
+        var delay = _delay;
         var wrapper = Ui.Div().Id(_id).Child(_content)
             .OnHover((hovered, w, app) =>
             {
@@ -202,7 +205,7 @@ public sealed class Tooltip : IRenderOnce
                 if (!hovered) { if (st.Visible) { st.Visible = false; w.Refresh(); } return; }
                 app.Spawn(async a =>
                 {
-                    await a.BackgroundExecutor.Timer(Delay);
+                    await a.BackgroundExecutor.Timer(delay);
                     if (st.Epoch != epoch || !st.Hovered || w.IsClosed) return;
                     st.Visible = true;
                     w.Refresh();
@@ -231,8 +234,4 @@ public sealed class Tooltip : IRenderOnce
         }
         return wrapper.AnchoredBy(st.Anchor);
     }
-
-    /// <summary>Whether the tooltip with id is currently shown in window (for tests and diagnostics).</summary>
-    public static bool IsVisible(Window window, ElementId id)
-        => KitWindowState.Last(window)?.Overlays.Any(o => o.Key.Equals(id)) == true;
 }

@@ -1,7 +1,10 @@
 # Gpx.Kit: a starter component kit
 
-Project: `src/Gpx.Kit` (namespace `Gpx.ComponentKit`, base layer `Gpx.ComponentKit.Base`).
+Project: `src/Gpx.Kit` (package `Gpx.Kit`, namespace `Gpx.ComponentKit`, base layer `Gpx.ComponentKit.Base`).
 Tests: `tests/Gpx.Kit.Tests`. Gallery: `examples/KitGallery`.
+
+The namespace is not `Gpx.Kit` on purpose. Code in a `Gpx.*` namespace (the examples live in `Gpx.Examples`) would bind the
+simple name `Kit` to the namespace `Gpx.Kit` before the static class `Kit`, so `Kit.Button(...)` would stop compiling.
 
 Gpx.Kit is a **starter kit**. It borrows two ideas from GPUI Kit (gpui-kit.com) and shadcn/ui: a split between unstyled
 behavior (Base) and styled components, and source you own and can change. It does **not** cover all of GPUI Kit. The code is
@@ -28,6 +31,13 @@ public IIntoElement Render(Window window, Context<MyView> cx) =>
 - **State is app-owned.** Checked, selected, open and text values live in your view. You pass them in and update them in the
   change handlers, as in GPUI. Kit keeps only interaction state, such as menu highlight, focus handles and scroll position,
   keyed by element id.
+- **Handlers can update just the view.** `(v, w, _) => { _x = v; w.Refresh(); }` redraws the whole window. Inside a view,
+  `cx.Listener` gives a handler of the same shape that updates the view and notifies only it:
+  `Kit.Switch("wifi", _wifi).OnChange(cx.Listener<bool>((self, v, w, c) => { self._wifi = v; c.Notify(); }))`.
+  `MenuItem.OnSelect` and `Command.OnRun` take no value, so they keep the `(w, cx)` form.
+- **Controlled and uncontrolled open state.** `Dialog(id, open)` and `CommandPalette(id, open)` take the open flag from you
+  (a dialog has no trigger). `Popover(id, label)` opens from its trigger and accepts `.Open(bool)` when you want to control it.
+  `DropdownMenu` and `Select` keep their open state themselves.
 - **Wrap your root view in `Kit.Root(...)`.** It paints the theme background and hosts overlays: dialogs, menus, popovers,
   tooltips, toasts and the command palette. Without it, the first overlay throws an error that says this.
 - Ids: controls default to an id derived from their label (`"button:Save"`). If two controls in one view share an id, Kit
@@ -41,6 +51,20 @@ public IIntoElement Render(Window window, Context<MyView> cx) =>
 | Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree. |
 
 Use Base to build a component with your own look. Use Component when the default look fits.
+
+### Gpx.Components vs Gpx.Kit
+
+The two packages split by dependency, not by styled versus unstyled:
+
+- **`Gpx.Components`** holds interactive building blocks that run on core Gpx alone, with no `Kit.Root`, `KitTheme` or
+  `KitState`: `TextInput` and `TextEditModel` (text editing and IME) and the grid selection and keyboard model (`GridSelection`,
+  `GridActions`, `Tsv`). Their actions are nested in `TextInputActions` and `GridActions`, so `using Gpx.Components;` adds no
+  names such as `Copy`, `Undo` or `Delete` next to your own actions. A multi-line text area or an editor buffer would go here.
+- **`Gpx.Kit`** holds everything that runs on Kit's runtime: the Base behaviors, overlays, `KitState`, the theme and the styled
+  controls. A styled wrapper such as `Kit.TextField` goes here.
+
+Kit's API takes Components types (`Kit.TextField(Entity<TextInput>)`, `Kit.DataGrid(id, state, IGridRows<TKey>)`), so a Kit
+app usually imports both namespaces. The Gpx.Kit package depends on Gpx.Components, so referencing Gpx.Kit is enough.
 
 ## Theming
 
@@ -148,13 +172,14 @@ TextInput labels and an active descendant for the palette, the suites recorded 5
 explicit operating system (crates/gpui/src/platform/keystroke.rs at the pinned commit). Menus, the command palette and the examples
 use it, so no Kit UI hard-codes `⌘`.
 
-| `KeyDisplay.Os` | "cmd-shift-p" / "ctrl-shift-p" | Multi-stroke "ctrl-k ctrl-s" |
+| `KeyDisplayOs` | "cmd-shift-p" / "ctrl-shift-p" | Multi-stroke "ctrl-k ctrl-s" |
 |---|---|---|
 | `MacOS` | ⇧⌘P (glyphs in AppKit menu order ⌃⌥⇧⌘; ↩ ⌫ ⌦ ⇥ arrows) | ⌃K ⌃S |
 | `Windows` | Ctrl+Shift+P (same words as the native Win32 menu text, `WindowsKeyDisplay`; the platform key is "Win") | Ctrl+K, Ctrl+S |
 | `Linux` | ctrl-shift-P (upstream's non-macOS display; super is "❖") | ctrl-K ctrl-S |
 
-- `KeyDisplay.Os` defaults to `KeyDisplay.HostOs`. Tests may set it (and restore it), or call `Format(keys, os)` / `ForAction(cx, action, os)`.
+- `Format(keys)` and `ForAction(cx, action)` use the host OS. Pass a `KeyDisplayOs` (`Format(keys, os)`, `ForAction(cx, action, os)`)
+  to show another OS's labels; there is no process-wide setting.
 - `KeyDisplay.ForAction(cx, action)` reads the label from the app's keymap, so a label always matches the chord that is bound.
 - Bind app shortcuts once for every OS with GPUI's `secondary-` modifier: `new KeyBinding("secondary-k", new OpenPalette())` is cmd-k on
   macOS and ctrl-k on Windows and Linux (`Keystroke.Parse` resolves it for the host; `new KeyBinding(keys, action, context,

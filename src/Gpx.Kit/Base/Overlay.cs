@@ -29,7 +29,7 @@ public enum OverlayAlign
 }
 
 /// <summary>Pure placement math for anchored overlays (flip to the other side, then shift into the viewport).</summary>
-public static class Placement
+internal static class Placement
 {
     /// <summary>
     /// Top-left position for content of size next to anchor inside viewport: on side (flipped when it does not fit and the
@@ -88,7 +88,7 @@ public sealed class OverlayRequest
 }
 
 /// <summary>Per-window Kit bookkeeping: the overlay stack of the current frame and mounted focus scopes.</summary>
-public sealed class KitWindowState
+internal sealed class KitWindowState
 {
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, KitWindowState> s_table = new();
     readonly List<OverlayRequest> _overlays = [];

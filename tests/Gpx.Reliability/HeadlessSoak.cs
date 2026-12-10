@@ -28,7 +28,6 @@ static class HeadlessSoak
     {
         TextInput.DefaultBlinkInterval = null;
         var cx = TestAppContext.New(size);
-        KitClock.Source = () => cx.Dispatcher.Now;
         cx.OpenWindow(() => new SoakView((w, c) => Kit.Root(body(w, c))));
         cx.SimulateWindowActivation(true);
         return cx;

@@ -27,17 +27,16 @@ public static class Toaster
 {
     sealed class ToastQueue { public readonly List<ToastItem> Items = []; public long Next; }
 
-    /// <summary>Default time a toast stays visible.</summary>
-    public static TimeSpan DefaultDuration { get; set; } = TimeSpan.FromSeconds(4);
+    static readonly TimeSpan s_defaultDuration = TimeSpan.FromSeconds(4);
 
-    /// <summary>Shows a toast in every window with a Kit.Root; returns its id. duration null = <see cref="DefaultDuration"/>; TimeSpan.Zero = until closed.</summary>
+    /// <summary>Shows a toast in every window with a Kit.Root; returns its id. duration null = 4 seconds; TimeSpan.Zero = until closed.</summary>
     public static long ShowToast(this App cx, string title, string? description = null, ToastVariant variant = ToastVariant.Default, TimeSpan? duration = null)
     {
         var q = cx.GlobalOrDefault(() => new ToastQueue());
         var item = new ToastItem(++q.Next, title, description, variant);
         q.Items.Add(item);
         cx.Refresh();
-        var d = duration ?? DefaultDuration;
+        var d = duration ?? s_defaultDuration;
         if (d > TimeSpan.Zero)
             cx.Spawn(async app =>
             {

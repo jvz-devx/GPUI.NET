@@ -19,7 +19,6 @@ static class H
     {
         TextInput.DefaultBlinkInterval = null;
         var cx = TestAppContext.New(size ?? new Size(640, 480));
-        KitClock.Source = () => cx.Dispatcher.Now;
         cx.OpenWindow(() => new KitView((w, c) => root ? Kit.Root(body(w, c)) : body(w, c)));
         cx.SimulateWindowActivation(true);
         return cx;

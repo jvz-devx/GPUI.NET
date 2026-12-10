@@ -22,7 +22,7 @@ public static class KitState
     static readonly ElementId s_root = "gpx-kit";
 
     /// <summary>The state key for id in the current view/overlay scope.</summary>
-    public static GlobalElementId Key(Window window, ElementId id)
+    internal static GlobalElementId Key(Window window, ElementId id)
     {
         // Every Kit control builds at least one key per frame, so the path goes straight into one exact-size array.
         var prefix = t_prefix;
@@ -66,7 +66,7 @@ public static class KitState
     /// Like <see cref="Get{S}"/>, but throws when two Kit controls of the same view claim the same id in one frame (their
     /// focus/press state would be shared, which shows up as "both buttons focus together").
     /// </summary>
-    public static S Claim<S>(Window window, ElementId id, Func<S> create, string what) where S : class
+    internal static S Claim<S>(Window window, ElementId id, Func<S> create, string what) where S : class
     {
         var key = Key(window, id);
         var ids = s_claimed.GetOrCreateValue(window);

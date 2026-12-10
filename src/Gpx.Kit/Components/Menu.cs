@@ -20,23 +20,19 @@ public sealed class MenuItem
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     public MenuItem(MenuItemKind kind, string label) { Kind = kind; Text = label; }
-    /// <summary>The entry kind.</summary>
-    public MenuItemKind Kind { get; }
-    /// <summary>Label text.</summary>
-    public string Text { get; }
-    /// <summary>Shortcut shown on the right (display only), in binding syntax, e.g. "secondary-s" (⌘S on macOS, Ctrl+S on Windows; see <see cref="KeyDisplay"/>).</summary>
-    public string? ShortcutText { get; private set; }
-    /// <summary>Whether the item is disabled.</summary>
-    public bool IsDisabled { get; private set; }
-    /// <summary>Destructive styling.</summary>
-    public bool IsDestructive { get; private set; }
-    /// <summary>Check mark state (null = not checkable).</summary>
-    public bool? IsChecked { get; private set; }
-    /// <summary>Action dispatched to the focused element when chosen (see <see cref="Action"/>).</summary>
-    public IAction? BoundAction { get; private set; }
+    // Read back by the menu panel, Select and the command palette (copies of those carry this file along: registry "requires").
+    internal MenuItemKind Kind { get; }
+    internal string Text { get; }
+    // Shortcut shown on the right (display only), in binding syntax, e.g. "secondary-s"; formatted through KeyDisplay.
+    internal string? ShortcutText { get; private set; }
+    internal bool IsDisabled { get; private set; }
+    internal bool IsDestructive { get; private set; }
+    internal bool? IsChecked { get; private set; }
+    internal IAction? BoundAction { get; private set; }
     internal Action<Window, App>? Handler;
 
-    /// <summary>Shortcut hint, written like a key binding ("cmd-shift-p").</summary>
+    /// <summary>Shortcut hint shown on the right (display only), written like a key binding: "secondary-s" shows ⌘S on macOS and
+    /// Ctrl+S on Windows (see <see cref="KeyDisplay"/>).</summary>
     public MenuItem Shortcut(string keystrokes) { ShortcutText = keystrokes; return this; }
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -74,24 +70,25 @@ public enum KeyDisplayOs
 /// <summary>
 /// Formats key bindings for display in the conventions of an operating system (upstream: Keystroke's display with an explicit
 /// OperatingSystem in crates/gpui/src/platform/keystroke.rs). Kit menus, the command palette and examples show shortcuts through
-/// this, so a Windows or Linux build never shows macOS glyphs. <see cref="Os"/> defaults to the host and can be set for tests.
+/// this, so a Windows or Linux build never shows macOS glyphs. The overloads without an OS follow the host; pass a
+/// <see cref="KeyDisplayOs"/> to show another OS's labels.
 /// </summary>
 public static class KeyDisplay
 {
-    /// <summary>The operating system this process runs on.</summary>
-    public static KeyDisplayOs HostOs { get; } =
+    // The operating system this process runs on.
+    internal static KeyDisplayOs HostOs { get; } =
         OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst() ? KeyDisplayOs.MacOS
         : OperatingSystem.IsWindows() ? KeyDisplayOs.Windows
         : KeyDisplayOs.Linux;
 
-    /// <summary>The conventions <see cref="Format(string)"/>, <see cref="ForAction(App, IAction)"/> and Kit components use
-    /// (default <see cref="HostOs"/>). Set it to render another OS's labels, e.g. in portable tests; restore it afterwards.</summary>
-    public static KeyDisplayOs Os { get; set; } = HostOs;
+    // The conventions the overloads without an OS and Kit components use (default HostOs). Not public: it is process-wide, so
+    // apps pass a KeyDisplayOs instead; Kit's tests set it (and restore it) to render another OS's labels.
+    internal static KeyDisplayOs Os { get; set; } = HostOs;
 
-    /// <summary>Formats binding syntax for <see cref="Os"/>: "cmd-shift-p" → "⇧⌘P" on macOS, "ctrl-shift-p" → "Ctrl+Shift+P" on
+    /// <summary>Formats binding syntax for the host OS: "cmd-shift-p" → "⇧⌘P" on macOS, "ctrl-shift-p" → "Ctrl+Shift+P" on
     /// Windows, "ctrl-shift-P" on Linux. Multi-stroke "cmd-k cmd-s" → "⌘K ⌘S" (macOS). GPUI's "secondary-" is resolved for that OS:
-    /// "secondary-s" → "⌘S" on macOS, "Ctrl+S" on Windows, "ctrl-S" on Linux.</summary>
-    public static string Format(string keystrokes) => Format(keystrokes, Os);
+    /// "secondary-s" → "⌘S" on macOS, "Ctrl+S" on Windows, "ctrl-S" on Linux. Null or blank yields an empty string.</summary>
+    public static string Format(string? keystrokes) => Format(keystrokes, Os);
 
     /// <summary>Formats binding syntax in the conventions of <paramref name="os"/>. Other text is shown as written; null or blank yields an empty string.</summary>
     public static string Format(string? keystrokes, KeyDisplayOs os)
@@ -176,7 +173,7 @@ public static class KeyDisplay
         return null;
     }
 
-    /// <summary>The display text (for <see cref="Os"/>) of the first binding of action in the app's keymap, or null.</summary>
+    /// <summary>The display text (for the host OS) of the first binding of action in the app's keymap, or null.</summary>
     public static string? ForAction(App cx, IAction action) => ForAction(cx, action, Os);
 
     /// <summary>The display text (for os) of the first binding of action in the app's keymap, or null.</summary>
@@ -241,7 +238,7 @@ internal static class MenuPanel
                 var k = e.Keystroke;
                 if (k.Key == "tab") { app.StopPropagation(); close(w, app); return; }
                 if ((k.Key is "enter" or "space") && !k.Modifiers.Any) { app.StopPropagation(); Choose(nav.Highlighted, w, app); return; }
-                if (nav.HandleKey(k, KitClock.Now)) { app.StopPropagation(); w.Refresh(); }
+                if (nav.HandleKey(k, app.Now)) { app.StopPropagation(); w.Refresh(); }
             });
         if (ariaLabel is not null) panel.AriaLabel(ariaLabel);
         bool anyCheck = items.Any(i => i.IsChecked is not null);

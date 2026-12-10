@@ -41,7 +41,7 @@ and the headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [Count
 | hover / pressed styles | `.Hover(s => s.Bg(c)).Active(s => s.Bg(c2)).CursorPointer()` | Counter.Button |
 | define actions | `public sealed record Increment : IAction;` | Counter.cs |
 | bind keys | `cx.BindKeys(new KeyBinding("up", new Increment(), "Counter"))` | Counter/Program.cs |
-| format a shortcut for another OS | `KeyDisplay.Format("secondary-s", KeyDisplayOs.Windows)` in `Gpx.ComponentKit`. Omit the OS to use `KeyDisplay.Os`, which defaults to `HostOs`. | [Kit API](../api/Gpx.Kit.txt) |
+| format a shortcut for another OS | `KeyDisplay.Format("secondary-s", KeyDisplayOs.Windows)` in `Gpx.ComponentKit`. Omit the OS to use the host's conventions. | [Kit API](../api/Gpx.Kit.txt) |
 | disable one lower-priority binding | `cx.BindKeys(new KeyBinding("tab", new Unbind("editor::Indent"), "Editor"))` uses the registered action name and the matching keystrokes. | [Keymap](API-INPUT.md) |
 | handle an action | `.KeyContext("Counter").TrackFocus(focus).OnAction(cx.Listener<Increment>((self, a, w, cx) => ...))` | Counter |
 | make something focusable / tabbable | `var focus = cx.FocusHandle().TabStop(true);` then `.TrackFocus(focus)` on its element | TodoListView |

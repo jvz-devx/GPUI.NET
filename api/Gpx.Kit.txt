@@ -32,7 +32,6 @@ Gpx.ComponentKit.Base.FocusScope
   method public Gpx.ComponentKit.Base.FocusScope Restore(bool restore = true)
   method public Gpx.ComponentKit.Base.FocusScope Trap(bool trap = true)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-  method public static void CycleFocus(Gpx.ComponentKit.Base.KitFocusScopeState st, Gpx.Window window, bool backwards)
 Gpx.ComponentKit.Base.KitAnchor
   decl public sealed class
   ctor public KitAnchor()
@@ -40,18 +39,11 @@ Gpx.ComponentKit.Base.KitAnchor
 Gpx.ComponentKit.Base.KitAnchorExtensions
   decl public static class
   method public static Gpx.IIntoElement AnchoredBy(this Gpx.IIntoElement element, Gpx.ComponentKit.Base.KitAnchor anchor)
-Gpx.ComponentKit.Base.KitClock
-  decl public static class
-  property public static System.Func<System.TimeSpan> Source { get; set; }
-  property public static System.TimeSpan Now { get; }
 Gpx.ComponentKit.Base.KitFocusScopeState
   decl public sealed class
-  ctor public KitFocusScopeState()
-  method public System.Collections.Generic.List<Gpx.FocusHandle> TabStops(Gpx.Window window)
   method public bool ContainsFocus(Gpx.Window window)
   property public Gpx.FocusHandle ContainerHandle { get; }
   property public Gpx.FocusHandle FocusBeforeMount { get; }
-  property public System.Collections.Generic.IReadOnlyList<Gpx.FocusHandle> Members { get; }
 Gpx.ComponentKit.Base.KitRoot
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public KitRoot(Gpx.IIntoElement content)
@@ -59,17 +51,8 @@ Gpx.ComponentKit.Base.KitRoot
 Gpx.ComponentKit.Base.KitState
   decl public static class
   method public static Gpx.FocusHandle FocusHandle(Gpx.Window window, Gpx.App cx, Gpx.ElementId id, string what = "focusable")
-  method public static Gpx.GlobalElementId Key(Gpx.Window window, Gpx.ElementId id)
-  method public static S Claim<S>(Gpx.Window window, Gpx.ElementId id, System.Func<S> create, string what) where S : class
   method public static S Get<S>(Gpx.Window window, Gpx.ElementId id, System.Func<S> create) where S : class
   method public static void RegisterFocusable(Gpx.FocusHandle handle)
-Gpx.ComponentKit.Base.KitWindowState
-  decl public sealed class
-  ctor public KitWindowState()
-  method public bool IsInsideOverlayAbove(int index, Gpx.Point point)
-  method public static Gpx.ComponentKit.Base.KitWindowState Last(Gpx.Window window)
-  method public static Gpx.ComponentKit.Base.KitWindowState TryGet(Gpx.Window window)
-  property public System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.Base.OverlayRequest> Overlays { get; }
 Gpx.ComponentKit.Base.ListNavigator
   decl public sealed class
   ctor public ListNavigator()
@@ -113,9 +96,6 @@ Gpx.ComponentKit.Base.OverlaySide
 Gpx.ComponentKit.Base.Overlays
   decl public static class
   method public static Gpx.ComponentKit.Base.OverlayRequest Request(Gpx.Window window, Gpx.ComponentKit.Base.OverlayRequest request)
-Gpx.ComponentKit.Base.Placement
-  decl public static class
-  method public static Gpx.Point Compute(Gpx.Bounds anchor, Gpx.Size content, Gpx.Size viewport, Gpx.ComponentKit.Base.OverlaySide side, Gpx.ComponentKit.Base.OverlayAlign align, float gap = 4, float margin = 8)
 Gpx.ComponentKit.Base.RovingFocusGroup
   decl public sealed class
   method [Obsolete] public Gpx.ComponentKit.Base.RovingFocusGroup OnFocusItem(System.Func<int, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> f)
@@ -124,9 +104,7 @@ Gpx.ComponentKit.Base.RovingFocusGroup
   method public Gpx.ComponentKit.Base.RovingFocusGroup Orientation(Gpx.ComponentKit.Base.RovingOrientation o)
   method public Gpx.FocusHandle Item(Gpx.ElementId itemId, bool current = false, bool disabled = false)
   method public T Attach<T>(T container) where T : Gpx.IInteractiveElement
-  method public int TabStopIndex()
   method public static Gpx.ComponentKit.Base.RovingFocusGroup Begin(Gpx.Window window, Gpx.App cx, Gpx.ElementId id)
-  property public int Count { get; }
 Gpx.ComponentKit.Base.RovingOrientation
   decl public enum : int
   value Both = 2
@@ -157,7 +135,6 @@ Gpx.ComponentKit.Button
   method public Gpx.ComponentKit.Button Trailing(Gpx.IIntoElement element)
   method public Gpx.ComponentKit.Button Variant(Gpx.ComponentKit.ButtonVariant variant)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-  property public Gpx.ElementId EffectiveId { get; }
 Gpx.ComponentKit.ButtonVariant
   decl public enum : int
   value Destructive = 4
@@ -170,6 +147,7 @@ Gpx.ComponentKit.Checkbox
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Checkbox(Gpx.ElementId id, bool isChecked)
   method [Obsolete] public Gpx.ComponentKit.Checkbox OnChange(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.Checkbox AriaLabel(string label)
   method public Gpx.ComponentKit.Checkbox Description(string text)
   method public Gpx.ComponentKit.Checkbox Disabled(bool disabled = true)
   method public Gpx.ComponentKit.Checkbox Label(string label)
@@ -184,10 +162,6 @@ Gpx.ComponentKit.Command
   method public Gpx.ComponentKit.Command Keywords(string words)
   method public Gpx.ComponentKit.Command OnRun(System.Action<Gpx.Window, Gpx.App> run)
   method public Gpx.ComponentKit.Command Shortcut(string keystrokes)
-  property public string GroupName { get; }
-  property public string KeywordText { get; }
-  property public string ShortcutText { get; }
-  property public string Title { get; }
 Gpx.ComponentKit.CommandPalette
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public CommandPalette(Gpx.ElementId id, bool open)
@@ -197,8 +171,6 @@ Gpx.ComponentKit.CommandPalette
   method public Gpx.ComponentKit.CommandPalette OnOpenChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.CommandPalette Placeholder(string text)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-  method public static System.Collections.Generic.List<Gpx.ComponentKit.Command> Filter(System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.Command> commands, string query)
-  method public static int? Score(string query, string text)
 Gpx.ComponentKit.CommandPaletteActions
   decl public static class
   method public static void EnsureBindings(Gpx.App cx)
@@ -259,17 +231,10 @@ Gpx.ComponentKit.DataGridColumn<TKey>
   method public Gpx.ComponentKit.DataGridColumn<TKey> MinimumWidth(float px)
   method public Gpx.ComponentKit.DataGridColumn<TKey> RightAligned(bool right = true)
   method public Gpx.ComponentKit.DataGridColumn<TKey> Width(float px)
-  property public System.Func<TKey, string> Text { get; }
-  property public bool AlignRight { get; }
-  property public bool IsEditable { get; }
-  property public float InitialWidth { get; }
-  property public float MinWidth { get; }
-  property public string Header { get; }
 Gpx.ComponentKit.DataGridState<TKey>
   decl public sealed class
   ctor public DataGridState()
   method public bool Focus(Gpx.Window window)
-  method public float? ColumnWidth(int column)
   property public Gpx.Components.GridCell<TKey>? EditingCell { get; }
   property public Gpx.Components.GridSelection<TKey> Selection { get; }
   property public Gpx.FocusHandle FocusHandle { get; }
@@ -303,8 +268,6 @@ Gpx.ComponentKit.KeyDisplay
   method public static string ForAction(Gpx.App cx, Gpx.IAction action, Gpx.ComponentKit.KeyDisplayOs os)
   method public static string Format(string keystrokes)
   method public static string Format(string keystrokes, Gpx.ComponentKit.KeyDisplayOs os)
-  property public static Gpx.ComponentKit.KeyDisplayOs HostOs { get; }
-  property public static Gpx.ComponentKit.KeyDisplayOs Os { get; set; }
 Gpx.ComponentKit.KeyDisplayOs
   decl public enum : int
   value Linux = 2
@@ -387,7 +350,6 @@ Gpx.ComponentKit.KitSize
   value Small = 0
 Gpx.ComponentKit.KitStyle
   decl public static class
-  method public static Gpx.Div Label(string text)
   method public static Gpx.Div Muted(Gpx.Div d, Gpx.ComponentKit.KitTheme t)
   method public static Gpx.Div PopoverSurface(Gpx.Div d, Gpx.ComponentKit.KitTheme t)
   method public static Gpx.Length Height(Gpx.ComponentKit.KitSize size)
@@ -447,13 +409,6 @@ Gpx.ComponentKit.MenuItem
   method public Gpx.ComponentKit.MenuItem Disabled(bool disabled = true)
   method public Gpx.ComponentKit.MenuItem OnSelect(System.Action<Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.MenuItem Shortcut(string keystrokes)
-  property public Gpx.ComponentKit.MenuItemKind Kind { get; }
-  property public Gpx.IAction BoundAction { get; }
-  property public bool IsDestructive { get; }
-  property public bool IsDisabled { get; }
-  property public bool? IsChecked { get; }
-  property public string ShortcutText { get; }
-  property public string Text { get; }
 Gpx.ComponentKit.MenuItemKind
   decl public enum : int
   value Item = 0
@@ -484,6 +439,7 @@ Gpx.ComponentKit.Switch
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Switch(Gpx.ElementId id, bool on)
   method [Obsolete] public Gpx.ComponentKit.Switch OnChange(System.Func<bool, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.Switch AriaLabel(string label)
   method public Gpx.ComponentKit.Switch Disabled(bool disabled = true)
   method public Gpx.ComponentKit.Switch Label(string label)
   method public Gpx.ComponentKit.Switch OnChange(System.Action<bool, Gpx.Window, Gpx.App> handler)
@@ -536,13 +492,11 @@ Gpx.ComponentKit.Toaster
   method public static System.Collections.Generic.IReadOnlyList<Gpx.ComponentKit.ToastItem> Toasts(this Gpx.App cx)
   method public static long ShowToast(this Gpx.App cx, string title, string description = null, Gpx.ComponentKit.ToastVariant variant = (Gpx.ComponentKit.ToastVariant)0, System.TimeSpan? duration = null)
   method public static void DismissToast(this Gpx.App cx, long id)
-  property public static System.TimeSpan DefaultDuration { get; set; }
 Gpx.ComponentKit.Tooltip
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Tooltip(Gpx.ElementId id, Gpx.IIntoElement content, string text)
+  method public Gpx.ComponentKit.Tooltip Delay(System.TimeSpan delay)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-  method public static bool IsVisible(Gpx.Window window, Gpx.ElementId id)
-  property public static System.TimeSpan Delay { get; set; }
 Gpx.ComponentKit.Tree<TKey>
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Tree(Gpx.ElementId id, Gpx.ComponentKit.TreeState<TKey> state, System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Func<TKey, string> label)
@@ -554,12 +508,12 @@ Gpx.ComponentKit.Tree<TKey>
   method public Gpx.ComponentKit.Tree<TKey> OnSelect(System.Action<TKey, Gpx.Window, Gpx.App> handler)
   method public Gpx.ComponentKit.Tree<TKey> RowHeight(float px)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
-  method public static System.Collections.Generic.List<System.ValueTuple<TKey, int, int, bool>> Flatten(System.Collections.Generic.IReadOnlyList<TKey> roots, System.Func<TKey, System.Collections.Generic.IReadOnlyList<TKey>> children, System.Collections.Generic.ISet<TKey> expanded)
 Gpx.ComponentKit.TreeState<TKey>
   decl public sealed class
   ctor public TreeState()
+  method public void ClearSelection()
   method public void Select(TKey key)
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
   property public System.Collections.Generic.HashSet<TKey> Expanded { get; }
-  property public TKey Selected { get; set; }
-  property public bool HasSelection { get; set; }
+  property public TKey Selected { get; }
+  property public bool HasSelection { get; }

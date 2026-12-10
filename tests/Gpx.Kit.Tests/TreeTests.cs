@@ -53,8 +53,15 @@ static class TreeTests
                 Assert.Equal("build.sh", state.Selected);
                 cx.SimulateKeystrokes("enter");
                 Assert.SequenceEqual(new[] { "build.sh" }, activated);
+                cx.SimulateKeystrokes("end");
+                Assert.Equal("build.sh", state.Selected);
                 cx.SimulateKeystrokes("home");
                 Assert.Equal("src", state.Selected);
+                state.ClearSelection();
+                Assert.False(state.HasSelection, "ClearSelection clears HasSelection");
+                Assert.Null(state.Selected, "no selected key after ClearSelection");
+                cx.SimulateKeystrokes("down");
+                Assert.True(state.HasSelection && state.Selected == "src", "down without a selection selects the first row");
             });
 
             t.Test("keys handled before the next frame act on the current rows (D-K-workbench-gaps 5)", () =>

@@ -10,14 +10,11 @@ public sealed class Command
 {
     /// <summary>Creates the component; same as the <c>Kit</c> factory (public so copied source from <c>./gx add</c> can build it).</summary>
     public Command(string title) { Title = title; }
-    /// <summary>Title (searched).</summary>
-    public string Title { get; }
-    /// <summary>Group heading.</summary>
-    public string? GroupName { get; private set; }
-    /// <summary>Extra search terms.</summary>
-    public string? KeywordText { get; private set; }
-    /// <summary>Shortcut hint.</summary>
-    public string? ShortcutText { get; private set; }
+    // Read back by the palette only.
+    internal string Title { get; }
+    internal string? GroupName { get; private set; }
+    internal string? KeywordText { get; private set; }
+    internal string? ShortcutText { get; private set; }
     internal Action<Window, App>? Run;
     internal IAction? BoundAction;
 
@@ -120,7 +117,7 @@ public sealed class CommandPalette : IRenderOnce
     /// Match score of query against text (higher is better), or null when it does not match: exact prefix &gt; word-start
     /// initials/prefix &gt; substring &gt; in-order subsequence. Case-insensitive.
     /// </summary>
-    public static int? Score(string query, string text)
+    internal static int? Score(string query, string text)
     {
         query = query.Trim();
         if (query.Length == 0) return 0;
@@ -139,7 +136,7 @@ public sealed class CommandPalette : IRenderOnce
     }
 
     /// <summary>Commands matching query, best first (stable for equal scores).</summary>
-    public static List<Command> Filter(IReadOnlyList<Command> commands, string query)
+    internal static List<Command> Filter(IReadOnlyList<Command> commands, string query)
         // Keyword matches rank 100 below title matches. A missing match stays int.MinValue (subtracting from it would wrap around to
         // a huge score and rank every command with non-matching keywords first).
         => commands.Select((c, i) => (c, i, s: Math.Max(Score(query, c.Title) ?? int.MinValue,

@@ -65,11 +65,11 @@ public sealed class RovingFocusGroup
         return h;
     }
 
-    /// <summary>Number of items added so far.</summary>
-    public int Count => _items.Count;
+    // Number of items added so far.
+    internal int Count => _items.Count;
 
-    /// <summary>Index of the item Tab lands on: the focused item, else the last focused, else the current, else the first enabled.</summary>
-    public int TabStopIndex()
+    // Index of the item Tab lands on: the focused item, else the last focused, else the current, else the first enabled.
+    internal int TabStopIndex()
     {
         // Plain loops: this runs for every group on every render, and predicates over _window or the last focus id
         // would allocate delegates.

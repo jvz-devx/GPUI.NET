@@ -90,18 +90,15 @@ static class KitSuite
     sealed class Host
     {
         public required Stage Stage { get; init; }
-        Func<TimeSpan>? _clock;
         TimeSpan? _blink;
 
         public static Host Open(Func<TestAppContext, Func<FnView, Window, Context<FnView>, IIntoElement>> build, int quads, int glyphs)
         {
-            var clock = KitClock.Source;
             var blink = TextInput.DefaultBlinkInterval;
             var cx = TestAppContext.New(WindowSize, seed: Stage.Seed);
             try
             {
                 TextInput.DefaultBlinkInterval = null;
-                KitClock.Source = () => cx.Dispatcher.Now;
                 cx.Update(app => app.SetKitTheme(KitTheme.Light));
                 var stage = Stage.Open(cx, build(cx));
                 cx.SimulateWindowActivation(true);
@@ -109,11 +106,10 @@ static class KitSuite
                 stage.Refresh();
                 Expect.AtLeast(stage.Scene.Quads.Count, quads, "kit quads");
                 Expect.AtLeast(stage.Scene.MonochromeSprites.Count, glyphs, "kit glyphs");
-                return new Host { Stage = stage, _clock = clock, _blink = blink };
+                return new Host { Stage = stage, _blink = blink };
             }
             catch
             {
-                KitClock.Source = clock;
                 TextInput.DefaultBlinkInterval = blink;
                 cx.Dispose();
                 throw;
@@ -122,7 +118,6 @@ static class KitSuite
 
         public ScenarioRun Run(Action step, int canonicalSteps = 2) => Stage.Run(step, canonicalSteps, cleanup: () =>
         {
-            KitClock.Source = _clock;
             TextInput.DefaultBlinkInterval = _blink;
         });
     }
@@ -179,7 +174,7 @@ static class KitSuite
             for (int i = 900; i < 920; i++) root.Child(Kit.Popover(Ids[i], Labels[i]).Content(PopoverBody));
             for (int i = 1000; i < 1030; i++)
                 root.Child(KitStyle.PopoverSurface(Div(), theme).P(8).Flex().FlexCol().Gap(2).W(120)
-                    .Child(KitStyle.Label(Labels[i]))
+                    .Child(Div().Child(Labels[i]))
                     .Child(KitStyle.Muted(Div(), theme).Child("Muted detail")));
             return Kit.Root(root);
         };

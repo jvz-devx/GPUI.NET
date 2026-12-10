@@ -87,8 +87,8 @@ public sealed class Button : IRenderOnce
     /// <summary>Called on click or keyboard activation.</summary>
     public Button OnClick(Action<ClickEvent, Window, App> handler) { _onClick = handler; return this; }
 
-    /// <summary>The effective id.</summary>
-    public ElementId EffectiveId => _id ?? new ElementId("button:" + _label);
+    // The id the button's retained press/focus state is keyed by.
+    internal ElementId EffectiveId => _id ?? new ElementId("button:" + _label);
 
     // Colors and state styles that depend only on the theme and the variant. One set per theme is shared by every button,
     // instead of mixing the colors and building hover, pressed and focus-ring refinements per button per frame. The
