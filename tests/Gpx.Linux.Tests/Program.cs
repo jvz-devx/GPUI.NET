@@ -39,7 +39,7 @@ int code = TestRunner.Run("Gpx.Linux.Tests", rest.ToArray(),
     WaylandRendererStartupTests.Register,
     LinuxWindowSimulationTests.Register,
     LinuxBackendDispatchTests.Register,
-    WaylandInputTests.Register,
+    WaylandInputTests.Register, WaylandInputTests.RegisterRegressions,
     WaylandTextInputTests.Register,
     WaylandIntegrationTests.Register,
     SoftwarePresenterTests.Register);

@@ -166,7 +166,6 @@ x2/dispatcher/close/waits for an in-flight timer arm and ignores its stale callb
 x2/dispatcher/send/returns after app quit drops a queued send
 x2/dispatcher/send/returns for queued and future sends when the dispatcher closes
 x2/dispatcher/send/executes once and propagates the original callback exception
-x11 renderer: X11 device loss defers one switch and requests a full frame
 linux renderer: Linux honors a registered explicit renderer and rejects an unknown name
 wayland-core/abi/wl_argument size is 8 and WlFixed 24.8 round-trip
 wayland-core/interfaces/table integrity across all descriptors
@@ -191,7 +190,6 @@ wayland-window/socketpair/modal dialog, fractional scale and ordered parent clos
 software-presenter/socketpair/wayland captures keep their pixels while later frames reuse the renderer's frames
 wayland-renderer/skipped draw schedules a retry without a compositor callback
 wayland-renderer/forwards opaque and transparent surface requests
-wayland-renderer-startup/rejects d3d11, unregistered and incompatible factories before creating a surface
 wayland-renderer-startup/first configure closes and notifies when explicit factory throws
 wayland-renderer-startup/reports a fallback reason only when the requested GPU renderer fails
 Linux examples have no friend access
@@ -206,7 +204,6 @@ wayland-input/drop cancels stale reads and delivers accepted paths before submit
 wayland-input/IME batches byte ranges commits cursor and secure transitions
 wayland-input/IME deletes UTF-8 around caret and ignores events after leave
 wayland-input/socketpair/pointer capabilities clicks scrolling shapes and release
-wayland-input/socketpair/input fault reaches callback diagnostics
 wayland-input/socketpair/SHM cursor scale hotspot and hide
 wayland-input/socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat
 wayland-input/socketpair/clipboard and PRIMARY read write and self offers
@@ -238,7 +235,6 @@ wayland-integration/xdg-open-environment
 wayland-integration/wgpu-alpha
 wayland-integration/socketpair-inherited-fd
 wayland-integration/socketpair-counter
-x11 renderer: X11 ignores stale fallback and closes once on replacement failure
 wayland-renderer-startup/missing SHM during deferred fallback closes once
 linux-backend-dispatch/Wayland opens and minimizes through the compositor without X11 state
 dispatcher/turn/bursts of every size around the buffer growth points run once each in submission order, one eventfd write and one read per burst
@@ -259,3 +255,8 @@ regress/wayland-ime: any preedit sequence and its commit undo in one step to the
 regress/wayland-ime: surrounding text while composing omits the preedit, fits 4000 UTF-8 bytes and splits no scalar
 regress/wayland-ime: a done older than the current field's enable edits nothing
 regress/gif-lzw: every code before the end code decodes, including codes left in the last byte
+regress/x11-renderer: device loss in any order switches renderers at most once, later on the UI thread, and disposes each renderer once
+regress/renderer: a CPU request in any spelling tries no GPU factory and reports no fallback; a GPU request reports one only when the GPU fails
+regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives
+regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs
+regress/run: OnQuit callbacks run once, in order, whether onFinishLaunching quits or throws, and a later Run does not rerun them

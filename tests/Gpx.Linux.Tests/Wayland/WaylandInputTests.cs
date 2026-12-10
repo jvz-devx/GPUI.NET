@@ -138,7 +138,6 @@ internal static unsafe partial class WaylandInputTests
         t.Test("IME batches byte ranges commits cursor and secure transitions", TextInput);
         t.Test("IME deletes UTF-8 around caret and ignores events after leave", Delete);
         t.Test("socketpair/pointer capabilities clicks scrolling shapes and release", () => Live(0));
-        t.Test("socketpair/input fault reaches callback diagnostics", InputFault);
         t.Test("socketpair/SHM cursor scale hotspot and hide", () => Live(5));
         t.Test("socketpair/keymap SCM_RIGHTS layout modifiers and timer repeat", () => Live(1));
         t.Test("socketpair/clipboard and PRIMARY read write and self offers", () => Live(2));
@@ -289,26 +288,51 @@ internal static unsafe partial class WaylandInputTests
         Assert.Equal(before, wire.Calls.Count, "stale done applies edits but sends no new context");
     }
 
-    static void InputFault()
+    // e2cf072
+    internal static void RegisterRegressions(TestRegistry t) => t.Test(
+        "regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
+                throw new TestSkippedException("requires Linux libwayland-client and a local socketpair");
+            InputFaults();
+        });
+
+    [SupportedOSPlatform("linux")]
+    static void InputFaults()
     {
-        if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable)
-            throw new TestSkippedException("requires Linux libwayland-client and a local socketpair");
         using var fixture = new Fixture(shape: true);
         fixture.EnterPointer();
         fixture.Sync();
-        var fault = new FormatException("Wayland input callback fault");
-        var reports = new List<Exception>();
         var previousHook = CallbackDiagnostics.OnCallbackException;
-        var before = CallbackDiagnostics.CallbackExceptionCount;
+        var reports = new List<Exception>();
+        uint time = 12;
         try
         {
             CallbackDiagnostics.OnCallbackException = reports.Add;
-            fixture.Target.InputFault = fault;
-            fixture.Event(fixture.Pointer, WlPointerEvt.Motion, writer => { writer.WriteUInt(12); writer.WriteFixed(8.5); writer.WriteFixed(9.5); });
-            fixture.Event(fixture.Pointer, WlPointerEvt.Frame);
-            fixture.Sync();
-            Assert.SequenceEqual(new Exception[] { fault }, reports);
-            Assert.Equal(before + 1, CallbackDiagnostics.CallbackExceptionCount);
+            Prop.ForAll(g => g.List(1, 6, s => s.Int(0, 3) switch
+            {
+                0 => null,
+                1 => new FormatException("Wayland input callback fault"),
+                2 => new InvalidOperationException("fault " + s.Int(0, 99)),
+                _ => (Exception)new ArgumentException("bad input"),
+            }), faults =>
+            {
+                reports.Clear();
+                int before = CallbackDiagnostics.CallbackExceptionCount, delivered = fixture.Target.Events.Count;
+                foreach (var fault in faults)
+                {
+                    fixture.Target.InputFault = fault;
+                    double x = 8.5 + time++ % 200;
+                    fixture.Event(fixture.Pointer, WlPointerEvt.Motion, w => { w.WriteUInt(time); w.WriteFixed(x); w.WriteFixed(x + 1); });
+                    fixture.Event(fixture.Pointer, WlPointerEvt.Frame);
+                    fixture.Sync();
+                }
+                fixture.Target.InputFault = null;
+                var expected = faults.OfType<Exception>().ToArray();
+                Assert.SequenceEqual(expected, reports);
+                Assert.Equal(before + expected.Length, CallbackDiagnostics.CallbackExceptionCount);
+                Assert.Equal(delivered + faults.Count(fault => fault is null), fixture.Target.Events.Count);
+            }, cases: 40);
         }
         finally
         {

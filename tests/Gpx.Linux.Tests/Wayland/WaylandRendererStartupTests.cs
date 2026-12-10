@@ -40,18 +40,83 @@ static class WaylandRendererStartupTests
         public void Dispose() => Disposals++;
     }
 
-    public static void Register(TestRegistry tests) => tests.Group("wayland-renderer-startup", group =>
+    public static void Register(TestRegistry tests)
     {
-        group.Test("rejects d3d11, unregistered and incompatible factories before creating a surface", () =>
+        // 5bfa718
+        tests.Test("regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
-            Reject<PlatformNotSupportedException>("d3d11", "Direct3D11");
-            Reject<InvalidOperationException>("wayland-test-unregistered", "IRendererFactory registered");
-            var factory = new Factory("wayland-test-incompatible", compatible: false);
-            Renderers.Register(factory);
-            Reject<InvalidOperationException>(factory.Name, "does not support WaylandSurface");
-            Assert.Equal(0, factory.Attempts);
+            RejectsBeforeSurface();
         });
+        // 9508582
+        tests.Test("regress/run: OnQuit callbacks run once, in order, whether onFinishLaunching quits or throws, and a later Run does not rerun them", () =>
+        {
+            if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
+            var previousHook = CallbackDiagnostics.OnCallbackException;
+            try { Prop.ForAll(g => (Before: g.List(0, 4, s => s.Bool()), During: g.List(0, 3, s => s.Bool()), Launch: g.Int(0, 2), Again: g.Bool()), CheckRun, cases: 30); }
+            finally { CallbackDiagnostics.OnCallbackException = previousHook; }
+        });
+        tests.Group("wayland-renderer-startup", Startup);
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void RejectsBeforeSurface()
+    {
+        var incompatible = new Factory("wayland-test-incompatible", compatible: false);
+        Renderers.Register(incompatible);
+        Prop.ForAll(g => (Name: g.Int(0, 2) switch
+        {
+            0 => "d3d11",
+            1 => "wayland-test-unregistered-" + g.Int(0, 999),
+            _ => incompatible.Name,
+        }, Upper: g.Bool(), Pad: g.Pick("", " ")), x => WithPlatform(x.Pad + (x.Upper ? x.Name.ToUpperInvariant() : x.Name), (server, connection, platform) =>
+        {
+            var error = Assert.Throws<Exception>(() => platform.OpenWindow(new()));
+            Assert.Equal(x.Name == "d3d11" ? typeof(PlatformNotSupportedException) : typeof(InvalidOperationException), error.GetType());
+            string expected = x.Name == "d3d11" ? "Direct3D11" : x.Name == incompatible.Name ? "does not support WaylandSurface" : "IRendererFactory registered";
+            Assert.True(error.Message.Contains(expected, StringComparison.Ordinal), error.Message);
+            Assert.True(platform.LastOpenedPlatformWindow is null);
+            Assert.True(connection.Roundtrip() >= 0);
+            Assert.False(server.ReceivedRequests.Any(request => request.Interface == "wl_compositor" && request.Opcode == WlCompositorOp.CreateSurface));
+            Assert.Equal(0, incompatible.Attempts);
+        }), cases: 24);
+    }
+
+    // Launch 0 quits and returns, 1 throws without quitting, 2 quits and throws. Before/During: OnQuit callbacks added before Run and
+    // inside onFinishLaunching, true where the callback throws.
+    [SupportedOSPlatform("linux")]
+    static void CheckRun((List<bool> Before, List<bool> During, int Launch, bool Again) x) => WithPlatform("software", (_, _, platform) =>
+    {
+        var ran = new List<int>();
+        var reports = new List<Exception>();
+        var expectedReports = new List<Exception>();
+        CallbackDiagnostics.OnCallbackException = reports.Add;
+        int next = 0;
+        void Add(bool throws)
+        {
+            int id = next++;
+            var error = new InvalidOperationException("OnQuit " + id);
+            if (throws) expectedReports.Add(error);
+            platform.OnQuit(() => { ran.Add(id); if (throws) throw error; });
+        }
+        foreach (bool throws in x.Before) Add(throws);
+        var launchError = new FormatException("launch failed");
+        if (x.Launch != 0) expectedReports.Insert(0, launchError);
+        void Launch()
+        {
+            foreach (bool throws in x.During) Add(throws);
+            if (x.Launch != 1) platform.Quit();
+            if (x.Launch != 0) throw launchError;
+        }
+        if (x.Launch == 0) platform.Run(Launch);
+        else Assert.True(ReferenceEquals(launchError, Assert.Throws<FormatException>(() => platform.Run(Launch))), "Run rethrows the launch failure");
+        if (x.Again) platform.Run(() => { });
+        Assert.SequenceEqual(Enumerable.Range(0, x.Before.Count + x.During.Count), ran);
+        Assert.SequenceEqual(expectedReports, reports);
+    });
+
+    static void Startup(TestRegistry group)
+    {
         group.Test("first configure closes and notifies when explicit factory throws", () =>
         {
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
@@ -69,7 +134,7 @@ static class WaylandRendererStartupTests
             if (!OperatingSystem.IsLinux() || !WaylandNative.IsAvailable) throw new TestSkippedException("requires Linux libwayland-client");
             CheckFailingFallback();
         });
-    });
+    }
 
     [SupportedOSPlatform("linux")]
     static void CheckSoftwareRenderer(string? environmentOverride, RendererPreference preference, string? expectedReason)
@@ -133,20 +198,6 @@ static class WaylandRendererStartupTests
             window.Close();
             Assert.Equal(1, closes);
         }, advertiseShm: false);
-    }
-
-    [SupportedOSPlatform("linux")]
-    static void Reject<TException>(string renderer, string message) where TException : Exception
-    {
-        WithPlatform(renderer, (server, connection, platform) =>
-        {
-            var error = Assert.Throws<TException>(() => platform.OpenWindow(new()));
-            Assert.True(error.Message.Contains(message, StringComparison.Ordinal), error.Message);
-            Assert.True(platform.LastOpenedPlatformWindow is null);
-            Assert.True(connection.Roundtrip() >= 0);
-            Assert.False(server.ReceivedRequests.Any(request => request.Interface == "wl_compositor"
-                && request.Opcode == WlCompositorOp.CreateSurface));
-        });
     }
 
     [SupportedOSPlatform("linux")]
