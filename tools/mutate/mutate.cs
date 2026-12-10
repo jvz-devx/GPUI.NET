@@ -38,6 +38,7 @@ async Task<int> Run()
         if (t.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } d) return Fail($"{f}: parse error {d}");
     List<Mutant> all = [];
     var exes = new Dictionary<string, string>();
+    var restored = new HashSet<string>();
     for (int round = 1; ; round++)
     {
         all = [];
@@ -53,12 +54,12 @@ async Task<int> Run()
         foreach (var (f, text) in texts) File.WriteAllText(f, text);
         Console.WriteLine($"round {round}: {all.Count} mutants, {excluded.Count} excluded for compile errors");
         var errors = new List<(string File, int Line, int Col, string Message)>();
+        var start = DateTime.UtcNow;
         foreach (var s in o.Suites)
         {
-            var start = DateTime.UtcNow;
             var (code, output) = await Exec("dotnet", ["build", $"tests/{s.Name}/{s.Name}.csproj", "-r", "linux-x64", $"-p:ArtifactsPath={art}",
                 "-p:GpxMacNative=false", "-p:GpxWgpu=false", "-p:TreatWarningsAsErrors=false", "-p:WarningsAsErrors=", "-nologo", "-v", "q", "-m:8",
-                .. round > 1 ? new[] { "--no-restore" } : []], TimeSpan.FromMinutes(20));
+                .. restored.Contains(s.Name) ? new[] { "--no-restore" } : []], TimeSpan.FromMinutes(20));
             foreach (Match m in Regex.Matches(output, @"^\s*(?<f>[^\s(][^(]*?)\((?<l>\d+),(?<c>\d+)\): error (?<m>[^\[\r\n]*)", RegexOptions.Multiline))
             {
                 var path = Path.GetFullPath(m.Groups["f"].Value);
@@ -68,6 +69,7 @@ async Task<int> Run()
             }
             if (errors.Count > 0) break;
             if (code != 0) return Fail($"build of {s.Name} failed without a mappable error:\n{output}");
+            restored.Add(s.Name);
             var exe = Directory.GetFiles(Path.Combine(art, "bin", s.Name), s.Name, SearchOption.AllDirectories).Single(p => p.Contains("debug"));
             // Stale-binary guard: every assembly that compiles a target must have been rewritten by this build.
             foreach (var lib in o.Files.Select(AssemblyOf).Distinct())
