@@ -399,3 +399,13 @@ GPX6006/chains that may still get an id are not reported: locals, helpers, user 
 GPX6006/the fix falls back to the member name and line, and keeps the name distinct from ids in the type
 GPX6006/no fix inside a loop or lambda, where every element would get the same id
 GPX6006/adversarial: the diagnostic survives syntax rewrites and every exemption silences it
+GPX6001/every paint method is reported in Render, a Prepaint lambda, a listener and a Spawn body
+GPX6001/paint calls in Paint overrides, the Canvas paint callback and inline WithContentMask callbacks there are not reported
+GPX6001/element overrides: Paint calls in RequestLayout and Prepaint are reported
+GPX6003/DeferDraw is reported in Render, RequestLayout, Paint and listeners, and not in Prepaint or item builders
+GPX6004/UseState is reported in listeners, Paint, Spawn and OnNextFrame, and not in Render, Prepaint or item builders
+GPX6004/inline callbacks inherit the context: Entity.Update in a listener is reported, in Render it is not
+GPX6005/every window registration is reported in listeners, observers, OnNextFrame and Spawn bodies
+GPX6005/registrations during Render, Prepaint and Paint are not reported
+frame-phase/unknown contexts stay silent: helpers, local functions, method groups, constructors, stored lambdas and LINQ
+frame-phase/adversarial: each misuse survives syntax rewrites, and the same call in its right phase stays clean

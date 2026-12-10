@@ -32,3 +32,7 @@ GPX1006 | Gpx.Ownership | Error | ReleasedEntityAnalyzer
 GPX1003 | Gpx.Ownership | Warning | EntityPerRenderAnalyzer
 GPX1004 | Gpx.Ownership | Warning | ContextStoredAnalyzer
 GPX6006 | Gpx.RenderPhase | Error | MissingElementIdAnalyzer
+GPX6001 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
+GPX6003 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
+GPX6004 | Gpx.RenderPhase | Error | FramePhaseAnalyzer
+GPX6005 | Gpx.RenderPhase | Error | FramePhaseAnalyzer

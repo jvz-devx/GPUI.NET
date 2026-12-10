@@ -42,6 +42,10 @@ the analyzer DLLs ship.
 | [GPX1006](#gpx1006) | Error/Warning | Entity read or updated after it was released |
 | [GPX1003](#gpx1003) | Warning | Entity created on every render |
 | [GPX1004](#gpx1004) | Warning | Context<T> stored beyond its callback |
+| [GPX6001](#gpx6001) | Error | Paint call outside the paint phase |
+| [GPX6003](#gpx6003) | Error | `DeferDraw` outside the prepaint phase |
+| [GPX6004](#gpx6004) | Error | `UseState` or `UseKeyedState` outside rendering |
+| [GPX6005](#gpx6005) | Error | Frame-scoped input registration outside a frame |
 | [GPX6006](#gpx6006) | Error | Element keeps state between frames but has no id |
 
 ## Suppressing a diagnostic
@@ -1073,6 +1077,109 @@ field or property of this object or a static one. It also reports a
 Storing a parameter typed `App` is not reported. It does not see a context put in a tuple or a collection, passed to a method
 that stores it, kept as a positional record property, or captured by a handler set on another object
 (`new Dialog { OnClose = () => cx.Notify() }`).
+## Render phases (GPX6001-GPX6005)
+
+A window builds each frame in three phases. Layout runs every `Render` and each element's `RequestLayout`. Prepaint runs each
+element's `Prepaint` and the first `Ui.Canvas` callback. Paint runs each element's `Paint` and the second `Ui.Canvas` callback. Event listeners, observers, `Defer`, `OnNextFrame` callbacks and `Spawn` bodies run outside any frame.
+Several `Window` methods only work in one of these places and throw anywhere else. GPX6001 to GPX6005 report those calls when the
+analyzer knows where the code runs:
+
+- `Render` of an `IRender<T>` or `IRenderOnce`, and `RequestLayout`, `Prepaint` and `Paint` overrides of `Element<,>`;
+- a lambda passed straight to a Gpx parameter with known timing: the two `Ui.Canvas` (or `new Canvas<T>`) callbacks,
+  `Ui.List`/`Ui.UniformList`/`Ui.ContainerQuery` builders (layout or prepaint), `Spawn`, and listener-style parameters (`On...`,
+  `Capture...`, `Observe...`, `Subscribe...`, `Listener`, `Defer`, `DeferIn`) of public Gpx, Gpx.Components and Gpx.Kit methods;
+- a lambda passed to `Entity<T>.Update` or `Read`, `WeakEntity<T>.Update` or `Read`, `Window.WithElementId`, `WithContentMask` and similar, or `.When`,
+  which runs at once and takes the context around it.
+
+Anything else is unknown, and the rules stay silent there: a method you call from `Render`, a constructor, a local function, a
+method group such as `.OnClick(Clicked)`, a lambda stored in a variable, or a lambda passed to your own or a LINQ method.
+
+<a id="gpx6001"></a>
+## GPX6001: paint call outside the paint phase
+
+**Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+`PaintQuad`, `PaintPath`, `PaintSurface`, `PaintImage`, `PaintSvg`, `PaintShadows`, `PaintInsetShadows`, `PaintUnderline`,
+`PaintStrikethrough`, `PaintGlyph` and `PaintEmoji` on `Window`, and `ShapedLine.Paint` and `WrappedLine.Paint`, add
+primitives to the scene being painted. Gpx throws `InvalidOperationException` when they are called during layout, during prepaint or
+outside a frame. GPX6001 reports them in `Render`, `RequestLayout` and `Prepaint` overrides, the first `Ui.Canvas` callback, list item
+builders, listeners and `Spawn` bodies.
+
+```csharp
+public IIntoElement Render(Window w, Context<Chart> cx)
+{
+    w.PaintQuad(Ui.Fill(_bounds, _color));   // GPX6001
+    return Ui.Div();
+}
+```
+
+Fix: paint where the frame paints, from state the earlier phase or the event stored:
+
+```csharp
+public IIntoElement Render(Window w, Context<Chart> cx) =>
+    Ui.Canvas((bounds, win, app) => bounds, (bounds, _, win, app) => win.PaintQuad(Ui.Fill(bounds, _color)));
+```
+
+There is no code fix: moving the call into a `Paint` callback changes what the code captures and when it runs.
+
+<a id="gpx6003"></a>
+## GPX6003: `DeferDraw` outside the prepaint phase
+
+**Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+`Window.DeferDraw` schedules an element to be prepainted and painted after its siblings, and throws `InvalidOperationException`
+outside prepaint. GPX6003 reports it in `Render`, `RequestLayout` and `Paint` overrides, the second `Ui.Canvas` callback, listeners
+and `Spawn` bodies. List item builders and `ContainerQuery` can run in prepaint, so the rule does not report calls there.
+
+Fix: call it from your element's `Prepaint` override, or wrap the child in `Ui.Deferred(child)`, which does that for you.
+
+<a id="gpx6004"></a>
+## GPX6004: `UseState` or `UseKeyedState` outside rendering
+
+**Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+`Window.UseState` and `Window.UseKeyedState` tie an entity to the element being rendered, and throw `InvalidOperationException` outside
+layout and prepaint. GPX6004 reports them in `Paint` overrides, the second `Ui.Canvas` callback, listeners,
+`OnNextFrame` callbacks and `Spawn` bodies.
+
+```csharp
+Ui.Div().Id("add").OnClick((e, w, app) =>
+{
+    var draft = w.UseState(app, () => new Draft());   // GPX6004
+});
+```
+
+Fix: call it in `Render` and capture the entity:
+
+```csharp
+var draft = w.UseState(cx, () => new Draft());
+return Ui.Div().Id("add").OnClick((e, win, app) => draft.Update(app, (d, c) => d.Clear(c)));
+```
+
+<a id="gpx6005"></a>
+## GPX6005: frame-scoped input registration outside a frame
+
+**Severity:** Error. **Category:** `Gpx.RenderPhase`. **Code fix:** no.
+
+`Window.OnMouseEvent`, `OnKeyEvent`, `OnModifiersChanged`, `OnAction`, `OnActionListener`, `SetKeyContext`, `SetFocusHandle`,
+`HandleInput`, `InsertHitbox`, `SetCursorStyle` and `SetWindowCursorStyle` register for the frame being built. Outside a frame the
+registration lands in a buffer the next frame clears first, so it never takes effect. Current Gpx throws
+`InvalidOperationException` there. GPX6005 reports these calls in listeners, observers, `OnNextFrame` callbacks and `Spawn` bodies.
+
+```csharp
+Ui.Div().Id("edit").OnClick((e, w, app) =>
+    w.OnKeyEvent<KeyDownEvent>((key, phase, win, cx) => Handle(key)));   // GPX6005: dropped
+```
+
+Fix: register while the frame is built, from an element's `Prepaint` or `Paint` or a `Ui.Canvas` callback, or use the element methods
+in `Render`, driven by state the click sets:
+
+```csharp
+Ui.Div().Id("edit").When(_editing, d => d.OnKeyDown((key, w, app) => Handle(key)))
+```
+
+GPX6005 does not report registrations in `Render`. The frame is being built then, so they are not dropped.
+
 <a id="gpx6006"></a>
 ## GPX6006: element keeps state between frames but has no id
 

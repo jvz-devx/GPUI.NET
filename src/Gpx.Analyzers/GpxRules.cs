@@ -142,6 +142,26 @@ internal static class GpxRules
         "Context<T> stored beyond its callback",
         "'{0}' keeps a {1} after the callback that received it returns, so later code can change the entity without its lease or after it was released, when Notify does nothing. Fix: store the entity handle or cx.WeakEntity and update it later with the App you have then.",
         "A Context<T> is valid only inside the callback Gpx handed it to, while the entity is leased. Kept in a field, a property or a captured primary-constructor parameter, it lets later code act on the entity outside that lease.");
+    public static readonly DiagnosticDescriptor PaintOutsidePaint = Rule("GPX6001", "Gpx.RenderPhase", DiagnosticSeverity.Error,
+        "Paint call outside the paint phase",
+        "{0} is called {1}, and Gpx throws when it is called outside the paint phase. Fix: paint from an element's Paint override or the second Ui.Canvas callback, using state the earlier phase or the event stored.",
+        "Window.Paint* methods, ShapedLine.Paint and WrappedLine.Paint add primitives to the scene that is being painted. They throw InvalidOperationException during layout, prepaint and outside a frame.");
+
+    public static readonly DiagnosticDescriptor DeferDrawOutsidePrepaint = Rule("GPX6003", "Gpx.RenderPhase", DiagnosticSeverity.Error,
+        "DeferDraw outside the prepaint phase",
+        "{0} is called {1}, and Gpx throws when it is called outside prepaint. Fix: call it from an element's Prepaint override, or wrap the child in Ui.Deferred(child).",
+        "Window.DeferDraw schedules an element to be prepainted and painted after its siblings. It throws InvalidOperationException outside the prepaint phase.");
+
+    public static readonly DiagnosticDescriptor UseStateOutsideRender = Rule("GPX6004", "Gpx.RenderPhase", DiagnosticSeverity.Error,
+        "UseState or UseKeyedState outside rendering",
+        "{0} is called {1}, and Gpx throws when render-scoped state is requested outside layout or prepaint. Fix: call it in Render and capture the returned Entity<T> in the callback.",
+        "Window.UseState and UseKeyedState tie an entity to the element being rendered. They throw InvalidOperationException during paint and outside a frame.");
+
+    public static readonly DiagnosticDescriptor RegistrationOutsideFrame = Rule("GPX6005", "Gpx.RenderPhase", DiagnosticSeverity.Error,
+        "Frame-scoped input registration outside a frame",
+        "{0} is called {1}. It registers for the frame being built, so outside a frame the registration is dropped (newer Gpx versions throw). Fix: register it from an element's Prepaint or Paint or a Ui.Canvas callback, or use the element methods (.OnKeyDown, .OnMouseMove, .OnAction) in Render.",
+        "Window input registrations (OnMouseEvent, OnKeyEvent, OnAction, InsertHitbox, SetKeyContext, SetCursorStyle and the others) go into the frame being built. The next frame starts with none, so a registration made in a listener, observer, OnNextFrame callback or Spawn body never takes effect.");
+
     public static readonly DiagnosticDescriptor MissingElementId = Rule("GPX6006", "Gpx.RenderPhase", DiagnosticSeverity.Error,
         "Element keeps state between frames but has no id",
         "{0} keeps state between frames, so this element needs an id, and Gpx throws during layout without one. Fix: add .Id(\"name\") (unique among its siblings) to the element, or for focus and scrolling pass your own handle with .TrackFocus(handle) or .TrackScroll(handle).",

@@ -32,16 +32,16 @@ public sealed class MissingElementIdAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>Where a call-site diagnostic points: the called method's name (<c>OnClick</c> in <c>x.OnClick(...)</c>, <c>x?.OnClick(...)</c>
+/// <summary>Where a call-site diagnostic points: the called method's name without type arguments (<c>OnClick</c> in <c>x.OnClick(...)</c>, <c>x?.OnClick(...)</c>
 /// or <c>OnClick(...)</c>), or the whole call when the syntax has no name.</summary>
 internal static class CallName
 {
     public static Location Location(IInvocationOperation call) => call.Syntax is InvocationExpressionSyntax invocation
         ? invocation.Expression switch
         {
-            MemberAccessExpressionSyntax member => member.Name.GetLocation(),
-            MemberBindingExpressionSyntax binding => binding.Name.GetLocation(),
-            SimpleNameSyntax name => name.GetLocation(),
+            MemberAccessExpressionSyntax member => member.Name.Identifier.GetLocation(),
+            MemberBindingExpressionSyntax binding => binding.Name.Identifier.GetLocation(),
+            SimpleNameSyntax name => name.Identifier.GetLocation(),
             _ => invocation.GetLocation(),
         }
         : call.Syntax.GetLocation();
