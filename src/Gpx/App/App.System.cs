@@ -9,7 +9,7 @@ public partial class App
     public WindowAppearance Appearance => Core.Platform.Appearance;
     /// <summary>Calls f on the main thread after the system (or app) appearance changed. Windows whose appearance changed re-render
     /// and run their <see cref="Window.ObserveAppearance(Action{Window, App})"/> observers first.</summary>
-    public Subscription ObserveAppearance(Action<App> f) => Core.AddListObserver(Core.AppearanceObservers, f);
+    public Subscription ObserveAppearance(Action<App> f) => Core.AddListObserver(Core.AppearanceObservers, f, OwnerSlot);
     /// <summary>Connected displays, primary first (GPUI: displays). Empty when the platform does not report them.</summary>
     public IReadOnlyList<PlatformDisplay> Displays => Core.Platform.Displays;
     /// <summary>The primary display (GPUI: primary_display), or null when unknown.</summary>
@@ -60,7 +60,7 @@ public partial class App
     /// <summary>Current keyboard layout (GPUI: keyboard_layout).</summary>
     public KeyboardLayout KeyboardLayout => Core.Platform.KeyboardLayout;
     /// <summary>Calls f on the main thread after the keyboard layout changed (GPUI: on_keyboard_layout_change).</summary>
-    public Subscription ObserveKeyboardLayout(Action<App> f) => Core.AddListObserver(Core.KeyboardLayoutObservers, f);
+    public Subscription ObserveKeyboardLayout(Action<App> f) => Core.AddListObserver(Core.KeyboardLayoutObservers, f, OwnerSlot);
     /// <summary>True when the system wants overlay (auto-hiding) scrollbars (GPUI: should_auto_hide_scrollbars).</summary>
     public bool ShouldAutoHideScrollbars => Core.Platform.ShouldAutoHideScrollbars;
 
@@ -69,13 +69,13 @@ public partial class App
     public ThermalState ThermalState => Core.Platform.ThermalState;
     /// <summary>Calls f on the main thread after the platform reported a thermal-state change (GPUI: on_thermal_state_change). Read
     /// <see cref="ThermalState"/> inside f.</summary>
-    public Subscription OnThermalStateChange(Action<App> f) => Core.AddListObserver(Core.ThermalStateObservers, f);
+    public Subscription OnThermalStateChange(Action<App> f) => Core.AddListObserver(Core.ThermalStateObservers, f, OwnerSlot);
     /// <summary>The OS energy/performance preference, or Unknown (GPUI: power_mode). Windows limit their frame rate in LowPower
     /// (WindowOptions.LowPowerFrameInterval).</summary>
     public PowerMode PowerMode => Core.Platform.PowerMode;
     /// <summary>Calls f on the main thread after the platform reported a power-mode change (.NET extension; upstream updates its cached
     /// power_mode from the same platform callback without app observers).</summary>
-    public Subscription OnPowerModeChange(Action<App> f) => Core.AddListObserver(Core.PowerModeObservers, f);
+    public Subscription OnPowerModeChange(Action<App> f) => Core.AddListObserver(Core.PowerModeObservers, f, OwnerSlot);
 
     /// <summary>The app-wide record of native window tab groups (GPUI: the SystemWindowTabController global).</summary>
     public SystemWindowTabController SystemWindowTabs => Core.WindowTabs;

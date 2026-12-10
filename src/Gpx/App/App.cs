@@ -123,7 +123,7 @@ public partial class App
     /// window being built or drawn when the entity was created, or null.</summary>
     public Subscription ObserveNew<T>(Action<T, Window?, Context<T>> f) where T : class
         => Core.AddNewObserver(typeof(T), (entity, window, app) =>
-            ((Entity<T>)entity).Update(app, (state, context) => f(state, window, context)));
+            ((Entity<T>)entity).Update(app, (state, context) => f(state, window, context)), OwnerSlot);
 
     /// <summary>When the app quits by itself (GPUI: set_quit_mode / QuitMode).</summary>
     public void SetQuitMode(QuitMode mode) { Core.CheckThread(nameof(SetQuitMode)); Core.QuitMode = mode; }
@@ -169,7 +169,7 @@ public partial class App
     /// <summary>Removes the global of type G; true when one was set.</summary>
     public bool RemoveGlobal<G>() where G : class => Core.RemoveGlobal(typeof(G));
     /// <summary>Calls f whenever global G is set or updated.</summary>
-    public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.AddGlobalObserver(typeof(G), f);
+    public Subscription ObserveGlobal<G>(Action<App> f) where G : class => Core.AddGlobalObserver(typeof(G), f, OwnerSlot);
 
     // ---------------- windows ----------------
     /// <summary>

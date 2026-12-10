@@ -183,24 +183,31 @@ internal sealed class AppCore
     readonly Lock _newObserversLock = new();
     readonly Dictionary<Type, List<NewObserver>> _newObservers = new();
 
-    public Subscription AddNewObserver(Type type, Action<AnyEntity, Window?, App> callback)
+    public Subscription AddNewObserver(Type type, Action<AnyEntity, Window?, App> callback, EntitySlot? subscriber)
     {
         CheckThread(nameof(App.ObserveNew));
+        if (subscriber is { Released: true }) return InactiveSubscription;
         var observer = new NewObserver(callback);
         lock (_newObserversLock)
         {
             if (!_newObservers.TryGetValue(type, out var observers)) _newObservers[type] = observers = new();
             observers.Add(observer);
         }
-        return new Subscription(Affinity, () =>
+        var entry = new SubEntry
         {
-            Interlocked.Exchange(ref observer.Callback, null);
-            lock (_newObserversLock)
+            Fn = static (_, _) => { },
+            Unlink = _ =>
             {
-                if (_newObservers.TryGetValue(type, out var observers) && observers.Remove(observer) && observers.Count == 0)
-                    _newObservers.Remove(type);
-            }
-        });
+                Interlocked.Exchange(ref observer.Callback, null);
+                lock (_newObserversLock)
+                {
+                    if (_newObservers.TryGetValue(type, out var observers) && observers.Remove(observer) && observers.Count == 0)
+                        _newObservers.Remove(type);
+                }
+            },
+        };
+        TrackSubscriber(entry, subscriber);
+        return new Subscription(Affinity, entry);
     }
     ulong _nextWindowId = 1;
     /// <summary>Set while an OpenWindow builder runs: unowned entities created then belong to that window.</summary>
@@ -302,11 +309,8 @@ internal sealed class AppCore
         foreach (var change in events) RunListObservers(DisplayObservers, change, ref errors);
         errors.ThrowPrimary();
     }
-    public Subscription AddListObserver(List<SubEntry> list, Action<App> f)
-    {
-        CheckThread("Observe");
-        return AddListObserver(list, (_, app) => f(app));
-    }
+    public Subscription AddListObserver(List<SubEntry> list, Action<App> f, EntitySlot? subscriber = null)
+        => AddListObserver(list, (_, app) => f(app), subscriber);
 
     internal Subscription AddListObserver(List<SubEntry> list, Action<object?, App> callback, EntitySlot? subscriber = null, Window? window = null)
     {
@@ -586,11 +590,13 @@ internal sealed class AppCore
         CheckOwner(slot);
         Notify(slot.Id);
     }
-    public Subscription AddGlobalObserver(Type t, Action<App> fn)
+    public Subscription AddGlobalObserver(Type t, Action<App> fn, EntitySlot? subscriber)
     {
         CheckThread(nameof(App.ObserveGlobal));
+        if (subscriber is { Released: true }) return InactiveSubscription;
         var e = new SubEntry { Fn = (_, app) => fn(app) };
         Link(_globalObservers, t, e);
+        TrackSubscriber(e, subscriber);
         return new Subscription(Affinity, e);
     }
 

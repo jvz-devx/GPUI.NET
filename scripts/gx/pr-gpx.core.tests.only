@@ -736,3 +736,6 @@ regress/dev.sh: on Linux every macOS command stops with the Linux pointer before
 regress/bench: the compare script runs bare binary names from the current directory, not from PATH
 regress/cached-rem: a cached view after a rem change and a scroll or notify shows what a full redraw shows
 regress/scroll-move-replay: a cached row holding a hidden or invisible scroll container keeps its handle and pixels as without replay
+hazard/leak: registries return to baseline after random subscribe, notify, release and close cycles
+hazard/leak: released entity state and closed windows become collectable
+regress/lifetime: app observers registered from an entity context stop when the entity is released

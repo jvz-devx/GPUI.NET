@@ -1,0 +1,168 @@
+using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Gpx.Headless;
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+// R11 leak hunt: random open/subscribe/notify/release/close sequences must leave the app's registries at their baseline
+// size, and released entity state and closed windows must become collectable.
+static class HazardLeakTests
+{
+    public static void Register(TestRegistry tests)
+    {
+        tests.Test("hazard/leak: registries return to baseline after random subscribe, notify, release and close cycles", () =>
+            Prop.ForAll(g => g.List(1, 40, g => (Op: g.Int(0, 13), A: g.Int(0, 99), B: g.Int(0, 99))), RunCycle, cases: 60));
+        tests.Test("hazard/leak: released entity state and closed windows become collectable", CollectReleased);
+    }
+
+    sealed class Marker;
+
+    static void RunCycle(List<(int Op, int A, int B)> ops)
+    {
+        using var test = TestAppContext.New();
+        test.RunUntilParked();
+        var core = test.App.Core;
+        long baseline = Footprint(core, out string before);
+        var entities = new List<Entity<Counter>>();
+        var subs = new List<Subscription>();
+        var windows = new List<Window>();
+        Entity<Counter> Pick(int i) => entities[i % entities.Count];
+        foreach (var (op, a, b) in ops)
+        {
+            test.Update(app =>
+            {
+                if (entities.Count == 0 || op == 0) { entities.Add(app.New(() => new Counter())); return; }
+                var x = Pick(a); var y = Pick(b);
+                switch (op)
+                {
+                    case 1 when !x.IsReleased:
+                        entities.Add(x.Update(app, (_, cx) => cx.New(() => new Counter()))); break;
+                    case 2 when !x.IsReleased && !y.IsReleased:
+                        subs.Add(x.Update(app, (_, cx) => cx.Observe(y, (s, _, _) => s.Count++))); break;
+                    case 3 when !x.IsReleased && !y.IsReleased:
+                        subs.Add(x.Update(app, (_, cx) => cx.Subscribe<Counter, CountChanged>(y, (s, _, e, _) => s.Count += e.Value))); break;
+                    case 4 when !x.IsReleased && !y.IsReleased:
+                        subs.Add(x.Update(app, (_, cx) => cx.ObserveRelease(y, (s, _, _) => s.Count++))); break;
+                    case 5 when !x.IsReleased:
+                        x.Update(app, (_, cx) => cx.OnRelease((s, _) => s.Count++)); break;
+                    case 6 when !y.IsReleased:
+                        subs.Add(app.Observe(y, (_, _) => { })); subs.Add(app.Subscribe<Counter, CountChanged>(y, (_, _, _) => { })); break;
+                    case 7:
+                        subs.Add(app.ObserveGlobal<Marker>(_ => { })); subs.Add(app.OnWindowClosed((_, _) => { })); subs.Add(app.OnQuit(_ => { })); break;
+                    case 8 when !x.IsReleased:
+                        x.Update(app, (s, cx) => { s.Count++; cx.Notify(); cx.Emit(new CountChanged(1)); }); app.SetGlobal(new Marker()); break;
+                    case 9 when subs.Count > 0:
+                        subs[a % subs.Count].Dispose(); break;
+                    case 10 when !x.IsReleased:
+                        x.Release(app); break;
+                    case 11:
+                        var model = x;
+                        windows.Add(app.OpenWindow(new WindowOptions(), (w, app) => app.New<FnView>(cx =>
+                        {
+                            if (!model.IsReleased) cx.Observe(model, (_, _, c) => c.Notify());
+                            cx.ObserveWindowBounds(w, (_, _, _) => { });
+                            cx.ObserveWindowActivation(w, (_, _, _) => { });
+                            var focus = cx.FocusHandle();
+                            focus.Focus(w);
+                            return new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus));
+                        })).Window);
+                        break;
+                    case 12 when windows.Count > 0:
+                        var window = windows[a % windows.Count];
+                        if (!window.IsClosed) window.Close();
+                        break;
+                    case 13 when !x.IsReleased && windows.Count > 0 && !windows[b % windows.Count].IsClosed:
+                        var target = windows[b % windows.Count];
+                        subs.Add(x.Update(app, (_, cx) => cx.ObserveWindowBounds(target, (_, _, _) => { })));
+                        x.Update(app, (_, cx) => cx.OnReleaseIn(target, (_, _, _) => { }));
+                        break;
+                }
+            });
+            test.RunUntilParked();
+        }
+        test.Update(app =>
+        {
+            foreach (var sub in subs) sub.Dispose();
+            foreach (var e in entities) if (!e.IsReleased) e.Release(app);
+            foreach (var w in windows) if (!w.IsClosed) w.Close();
+            app.RemoveGlobal<Marker>();
+        });
+        test.RunUntilParked();
+        long after = Footprint(core, out string now);
+        Assert.True(after == baseline, $"registries grew from {baseline} to {after}:\n before: {before}\n after:  {now}");
+    }
+
+    static void CollectReleased()
+    {
+        using var test = TestAppContext.New();
+        var refs = Churn(test);
+        test.RunUntilParked();
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        var alive = refs.Where(r => r.Weak.IsAlive).Select(r => r.Name).ToArray();
+        Assert.True(alive.Length == 0, "still reachable after release/close: " + string.Join(", ", alive.Distinct()));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static List<(string Name, WeakReference Weak)> Churn(TestAppContext test)
+    {
+        var refs = new List<(string, WeakReference)>();
+        var root = test.New(() => new Counter());
+        var models = new List<Entity<Counter>>();
+        for (int i = 0; i < 20; i++)
+        {
+            test.Update(app =>
+            {
+                var model = app.New(() => new Counter());
+                models.Add(model);
+                refs.Add(("entity state", new WeakReference(model.Read(app))));
+                refs.Add(("entity handle", new WeakReference(model)));
+                var sub = root.Update(app, (_, cx) => cx.Observe(model, (s, _, _) => s.Count++));
+                root.Update(app, (_, cx) => cx.ObserveRelease(model, (s, _, _) => s.Count++));
+                var window = app.OpenWindow(new WindowOptions(), (w, app) => app.New<FnView>(cx =>
+                {
+                    cx.Observe(model, (_, _, c) => c.Notify());
+                    cx.ObserveWindowBounds(w, (_, _, _) => { });
+                    var focus = cx.FocusHandle();
+                    focus.Focus(w);
+                    return new FnView((_, _, _) => Ui.Div().Size(10).TrackFocus(focus));
+                })).Window;
+                refs.Add(("window", new WeakReference(window)));
+                refs.Add(("window view", new WeakReference(window.Root!.Entity)));
+                model.Update(app, (s, cx) => { s.Count++; cx.Notify(); });
+                if (i % 2 == 0) sub.Dispose();
+            });
+            test.RunUntilParked();
+            test.Update(app =>
+            {
+                foreach (var w in app.Core.Windows.ToArray()) w.Close();
+            });
+            test.RunUntilParked();
+            test.Update(app => models[^1].Release(app));
+            test.RunUntilParked();
+        }
+        models.Clear();
+        return refs;
+    }
+
+    // Sum of the element counts of every collection field on the app core (one level of nesting for dictionaries of lists).
+    static long Footprint(AppCore owner, out string detail)
+    {
+        long total = 0;
+        var parts = new List<string>();
+        {
+            foreach (var field in typeof(AppCore).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (field.GetValue(owner) is not ICollection collection || field.FieldType.IsArray) continue;
+                long count = collection.Count;
+                if (collection is IDictionary dictionary)
+                    foreach (var value in dictionary.Values) if (value is ICollection inner) count += inner.Count;
+                if (count != 0) parts.Add($"{field.Name}={count}");
+                total += count;
+            }
+        }
+        detail = string.Join(" ", parts);
+        return total;
+    }
+}
