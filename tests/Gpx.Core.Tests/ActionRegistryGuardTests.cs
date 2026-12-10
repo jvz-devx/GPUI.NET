@@ -1,0 +1,69 @@
+using Gpx.Testing;
+
+namespace Gpx.Core.Tests;
+
+// ActionRegistry used to overwrite a name silently, so a keymap entry built whichever type registered last
+// (analyzer catalog GPX8003: Editor.Copy and Terminal.Copy share the default name "Tests::Copy").
+static class ActionRegistryGuardTests
+{
+    static class Editor { public sealed record Copy : IAction; }
+    static class Terminal { public sealed record Copy : IAction; }
+    sealed record Save : IAction;
+
+    public static void Register(TestRegistry tests)
+    {
+        tests.Test("guards/action-registry: a name keeps its first type, another type throws, the same type re-registers", () =>
+            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2))), ops =>
+            {
+                var registry = new ActionRegistry();
+                var owner = new Dictionary<string, Type>(StringComparer.Ordinal);
+                var nameOf = new Dictionary<Type, string>();
+                foreach (var (typeIndex, explicitName, form) in ops)
+                {
+                    IAction sample = typeIndex switch { 0 => new Editor.Copy(), 1 => new Terminal.Copy(), _ => new Save() };
+                    var type = sample.GetType();
+                    string name = explicitName ?? sample.Name;
+                    Action register = sample switch
+                    {
+                        Editor.Copy a => Registration(registry, explicitName, form, a),
+                        Terminal.Copy a => Registration(registry, explicitName, form, a),
+                        Save a => Registration(registry, explicitName, form, a),
+                        _ => throw new InvalidOperationException(),
+                    };
+                    bool conflict = owner.TryGetValue(name, out var first) && first != type;
+                    if (conflict)
+                    {
+                        var error = Assert.Throws<ArgumentException>(register);
+                        Assert.True(error.Message.Contains($"'{name}'") && error.Message.Contains("Fix:"), error.Message);
+                    }
+                    else
+                    {
+                        register();
+                        owner[name] = type;
+                        nameOf[type] = name;
+                    }
+                    foreach (var (n, t) in owner) Assert.Equal(t, registry.Build(n).GetType(), n);
+                    foreach (var (t, n) in nameOf) Assert.Equal(n, registry.NameOf(t), t.Name);
+                }
+            }));
+
+        tests.Test("guards/action-registry: two action types with the same default name cannot both register", () =>
+        {
+            Assert.Equal(((IAction)new Editor.Copy()).Name, ((IAction)new Terminal.Copy()).Name);
+            var registry = new ActionRegistry();
+            registry.Register(new Editor.Copy());
+            var error = Assert.Throws<ArgumentException>(() => registry.Register(new Terminal.Copy()));
+            Assert.True(error.Message.Contains("Editor+Copy") && error.Message.Contains("Terminal+Copy"), error.Message);
+            Assert.Equal(typeof(Editor.Copy), registry.Build(((IAction)new Editor.Copy()).Name).GetType());
+        });
+    }
+
+    // Each public Register overload, with the action's concrete type as A.
+    static Action Registration<A>(ActionRegistry registry, string? name, int form, A sample) where A : IAction => (name, form) switch
+    {
+        (null, 0) => () => registry.Register(sample),
+        (null, _) => () => registry.Register(() => sample),
+        (_, 0) => () => registry.Register(name, () => sample),
+        _ => () => registry.Register(name, _ => sample),
+    };
+}

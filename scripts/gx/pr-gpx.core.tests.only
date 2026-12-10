@@ -764,3 +764,5 @@ regress/lifetime: after quit, menu actions, reopen, posted continuations and foc
 regress/surface-size/a headless GPU target has a pixel array of its full size, or there is none and the reason says so
 regress/surface-size/TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array
 regress/glyph rounds/windows that open, draw and close one after another miss their own glyphs only in their first frame
+guards/action-registry: a name keeps its first type, another type throws, the same type re-registers
+guards/action-registry: two action types with the same default name cannot both register

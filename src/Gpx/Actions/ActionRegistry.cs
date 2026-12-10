@@ -8,13 +8,15 @@ namespace Gpx;
 public sealed class ActionBuildException(string message) : Exception(message);
 
 /// <summary>
-/// Maps action names ("editor::Undo") to factories so actions can be built from keymap text and menus.
+/// Maps action names ("editor::Undo") to factories so actions can be built from keymap text and menus. A name belongs to one
+/// action type: registering it again for the same type replaces the factory, for another type throws (GPUI panics on any
+/// duplicate name).
 /// <code>registry.Register("editor::Undo", () => new Undo());
 /// registry.Register("editor::MoveBy", args => new MoveBy(args?.GetProperty("lines").GetInt32() ?? 1));</code>
 /// </summary>
 public sealed class ActionRegistry
 {
-    readonly Dictionary<string, Func<JsonElement?, IAction>> _byName = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (Type Type, Func<JsonElement?, IAction> Build)> _byName = new(StringComparer.Ordinal);
     readonly Dictionary<Type, string> _nameByType = [];
 
     /// <summary>Registers a parameterless action under its own Name.</summary>
@@ -28,18 +30,20 @@ public sealed class ActionRegistry
     public void Register<A>(string name, Func<A> factory) where A : IAction => Register(name, _ => factory());
 
     /// <summary>Registers an action whose arguments come from JSON (null when the keymap gave none).</summary>
-    public void Register<A>(string name, Func<JsonElement?, A> factory) where A : IAction
-    {
-        _byName[name] = args => factory(args);
-        _nameByType[typeof(A)] = name;
-    }
+    public void Register<A>(string name, Func<JsonElement?, A> factory) where A : IAction => Add(name, typeof(A), args => factory(args));
 
     /// <summary>Registers a parameterless action instance under its <see cref="IAction.Name"/> (action records are immutable,
     /// so the instance is reused for every keymap entry).</summary>
-    public void Register(IAction action)
+    public void Register(IAction action) => Add(action.Name, action.GetType(), _ => action);
+
+    void Add(string name, Type type, Func<JsonElement?, IAction> build)
     {
-        _byName[action.Name] = _ => action;
-        _nameByType[action.GetType()] = action.Name;
+        if (_byName.TryGetValue(name, out var existing) && existing.Type != type)
+            throw new ArgumentException($"Action name '{name}' is already registered for {existing.Type.FullName}, so {type.FullName} can't use it: " +
+                "keymaps and menus would build the wrong action. Fix: give one of them its own name (override IAction.Name, e.g. " +
+                "public string Name => \"terminal::Copy\";) or register it under a different name.", nameof(name));
+        _byName[name] = (type, build);
+        _nameByType[type] = name;
     }
 
     /// <summary>True when an action with this name is registered.</summary>
@@ -80,7 +84,7 @@ public sealed class ActionRegistry
     public IAction Build(string name, JsonElement? args = null)
     {
         if (!_byName.TryGetValue(name, out var f)) throw new ActionBuildException(UnknownMessage(name));
-        try { return f(args); }
+        try { return f.Build(args); }
         catch (Exception e) when (e is not ActionBuildException) { throw new ActionBuildException($"invalid arguments for '{name}': {e.Message}"); }
     }
 }

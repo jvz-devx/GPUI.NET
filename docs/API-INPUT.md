@@ -55,7 +55,7 @@ sealed record SaveAction : IAction;
 ```
 
 ```csharp
-app.ActionRegistry.Register(new SaveAction());                    // name for keymap JSON (default: type name)
+app.ActionRegistry.Register(new SaveAction());                    // name for keymap JSON (default: "Namespace::Type")
 app.BindKeys(new KeyBinding("cmd-s", new SaveAction(), "Editor")); // context predicate: "Editor", "a && !b", "Workspace > Editor"
 Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w, context) => Save());
 window.DispatchAction(new SaveAction(), app);                      // from code or menus
@@ -64,6 +64,10 @@ window.DispatchAction(new SaveAction(), app);                      // from code 
 Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for
 the next key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)`
 and `app.KeyEquivalentFor(action)` give menu shortcut text.
+
+A name belongs to one action type. Registering it again for the same type replaces the factory; registering it for
+another type throws `ArgumentException`. Two types such as `Editor.Copy` and `Terminal.Copy` in one namespace share the
+default name `Ui::Copy`, so give one of them its own `Name`.
 
 Diagnostics: with `GPX_DEBUG_INPUT=1`, unhandled actions and keystrokes whose binding context never matched log the
 dispatch path and the likely fix (nothing focused: call `handle.Focus(window)` and attach it with `.TrackFocus(handle)`;
