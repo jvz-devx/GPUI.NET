@@ -774,3 +774,4 @@ hazards/GPX2002: a view that notifies itself in Render draws another frame after
 hazards/GPX3003: a main-thread wait on a Spawn task cannot complete until the main thread is released
 hazards/GPX0001: a Task-returning expression lambda binds to OnClick's Action overload and its fault is lost
 differential/cached views: random model, pane, root, hover, hide, show and paint-only changes draw what uncached views refreshed every time draw
+differential/atlas residency: random remember, lookup, collect, budget and shed sequences keep the warm set a scan of the entries keeps
