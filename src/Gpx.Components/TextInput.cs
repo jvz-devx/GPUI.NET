@@ -3,68 +3,182 @@
 // IEntityInputHandler, so the platform's input method (marked text, candidate window, dead keys, emoji palette) drives it.
 // Secure (password) mode: masked display, no copy/cut, value kept out of the accessibility tree; editing and IME unchanged.
 using System.Globalization;
+using static Gpx.Components.TextInputActions;
 
 namespace Gpx.Components;
 
-/// <summary>Actions of <see cref="TextInput"/>, bound in the <c>TextInput</c> key context (see <see cref="TextInput.DefaultBindings"/>).
-/// Their names are <c>text_input::Backspace</c> etc., so keymap JSON can rebind them.</summary>
+/// <summary>Actions of <see cref="TextInput"/>, bound in the <c>TextInput</c> key context (see <see cref="TextInputActions.DefaultBindings"/>).
+/// Their names are <c>input::Backspace</c> etc., so keymap JSON can rebind them.</summary>
 public interface ITextInputAction : IAction
 {
-    string IAction.Name => "text_input::" + GetType().Name;
+    string IAction.Name => "input::" + GetType().Name;
 }
 
-/// <summary>Delete the selection or the grapheme before the caret.</summary>
-public sealed record Backspace : ITextInputAction;
-/// <summary>Delete the selection or the grapheme after the caret.</summary>
-public sealed record Delete : ITextInputAction;
-/// <summary>Delete to the previous word start (alt/ctrl-backspace).</summary>
-public sealed record DeleteWordLeft : ITextInputAction;
-/// <summary>Delete to the next word end (alt/ctrl-delete).</summary>
-public sealed record DeleteWordRight : ITextInputAction;
-/// <summary>Delete to the start of the line (cmd-backspace).</summary>
-public sealed record DeleteToLineStart : ITextInputAction;
-/// <summary>Move the caret one grapheme left.</summary>
-public sealed record Left : ITextInputAction;
-/// <summary>Move the caret one grapheme right.</summary>
-public sealed record Right : ITextInputAction;
-/// <summary>Extend the selection one grapheme left.</summary>
-public sealed record SelectLeft : ITextInputAction;
-/// <summary>Extend the selection one grapheme right.</summary>
-public sealed record SelectRight : ITextInputAction;
-/// <summary>Move to the previous word start.</summary>
-public sealed record WordLeft : ITextInputAction;
-/// <summary>Move to the next word end.</summary>
-public sealed record WordRight : ITextInputAction;
-/// <summary>Extend the selection to the previous word start.</summary>
-public sealed record SelectWordLeft : ITextInputAction;
-/// <summary>Extend the selection to the next word end.</summary>
-public sealed record SelectWordRight : ITextInputAction;
-/// <summary>Move to the start of the text.</summary>
-public sealed record Home : ITextInputAction;
-/// <summary>Move to the end of the text.</summary>
-public sealed record End : ITextInputAction;
-/// <summary>Extend the selection to the start.</summary>
-public sealed record SelectToHome : ITextInputAction;
-/// <summary>Extend the selection to the end.</summary>
-public sealed record SelectToEnd : ITextInputAction;
-/// <summary>Select all text.</summary>
-public sealed record SelectAll : ITextInputAction;
-/// <summary>Copy the selection to the clipboard.</summary>
-public sealed record Copy : ITextInputAction;
-/// <summary>Cut the selection to the clipboard.</summary>
-public sealed record Cut : ITextInputAction;
-/// <summary>Paste clipboard text (one undo step).</summary>
-public sealed record Paste : ITextInputAction;
-/// <summary>Undo the last edit.</summary>
-public sealed record Undo : ITextInputAction;
-/// <summary>Redo the last undone edit.</summary>
-public sealed record Redo : ITextInputAction;
-/// <summary>Submit (enter): raises TextInputSubmitted and OnSubmit.</summary>
-public sealed record Submit : ITextInputAction;
+/// <summary>
+/// <see cref="TextInput"/>'s actions and their default bindings. The actions are nested here so that <c>using Gpx.Components;</c>
+/// does not put names such as <c>Copy</c>, <c>Undo</c> or <c>Delete</c> into scope next to an app's own actions.
+/// </summary>
+public static class TextInputActions
+{
+    /// <summary>The key context the default bindings use (set by <see cref="TextInput"/> on its element).</summary>
+    public const string KeyContext = "TextInput";
+
+    /// <summary>Delete the selection or the grapheme before the caret.</summary>
+    public sealed record Backspace : ITextInputAction;
+    /// <summary>Delete the selection or the grapheme after the caret.</summary>
+    public sealed record Delete : ITextInputAction;
+    /// <summary>Delete to the previous word start (alt/ctrl-backspace).</summary>
+    public sealed record DeleteWordLeft : ITextInputAction;
+    /// <summary>Delete to the next word end (alt/ctrl-delete).</summary>
+    public sealed record DeleteWordRight : ITextInputAction;
+    /// <summary>Delete to the start of the line (cmd-backspace).</summary>
+    public sealed record DeleteToLineStart : ITextInputAction;
+    /// <summary>Move the caret one grapheme left.</summary>
+    public sealed record Left : ITextInputAction;
+    /// <summary>Move the caret one grapheme right.</summary>
+    public sealed record Right : ITextInputAction;
+    /// <summary>Extend the selection one grapheme left.</summary>
+    public sealed record SelectLeft : ITextInputAction;
+    /// <summary>Extend the selection one grapheme right.</summary>
+    public sealed record SelectRight : ITextInputAction;
+    /// <summary>Move to the previous word start.</summary>
+    public sealed record WordLeft : ITextInputAction;
+    /// <summary>Move to the next word end.</summary>
+    public sealed record WordRight : ITextInputAction;
+    /// <summary>Extend the selection to the previous word start.</summary>
+    public sealed record SelectWordLeft : ITextInputAction;
+    /// <summary>Extend the selection to the next word end.</summary>
+    public sealed record SelectWordRight : ITextInputAction;
+    /// <summary>Move to the start of the text.</summary>
+    public sealed record Home : ITextInputAction;
+    /// <summary>Move to the end of the text.</summary>
+    public sealed record End : ITextInputAction;
+    /// <summary>Extend the selection to the start.</summary>
+    public sealed record SelectToHome : ITextInputAction;
+    /// <summary>Extend the selection to the end.</summary>
+    public sealed record SelectToEnd : ITextInputAction;
+    /// <summary>Select all text.</summary>
+    public sealed record SelectAll : ITextInputAction;
+    /// <summary>Copy the selection to the clipboard.</summary>
+    public sealed record Copy : ITextInputAction;
+    /// <summary>Cut the selection to the clipboard.</summary>
+    public sealed record Cut : ITextInputAction;
+    /// <summary>Paste clipboard text (one undo step).</summary>
+    public sealed record Paste : ITextInputAction;
+    /// <summary>Undo the last edit.</summary>
+    public sealed record Undo : ITextInputAction;
+    /// <summary>Redo the last undone edit.</summary>
+    public sealed record Redo : ITextInputAction;
+    /// <summary>Submit (enter): raises TextInputSubmitted and the SetOnSubmit callback.</summary>
+    public sealed record Submit : ITextInputAction;
+
+    /// <summary>
+    /// The default bindings for the current OS, all in the <c>TextInput</c> context: <see cref="MacBindings"/> on macOS,
+    /// <see cref="WindowsLinuxBindings"/> elsewhere (ctrl-based clipboard, undo, select-all and word movement).
+    /// </summary>
+    public static IReadOnlyList<KeyBinding> DefaultBindings => OperatingSystem.IsMacOS() ? MacBindings : WindowsLinuxBindings;
+
+    /// <summary>macOS conventions: cmd for clipboard/undo/select-all, alt for words, emacs-style ctrl-a/e/b/f/d.</summary>
+    public static IReadOnlyList<KeyBinding> MacBindings { get; } =
+    [
+        new("backspace", new Backspace(), KeyContext),
+        new("shift-backspace", new Backspace(), KeyContext),
+        new("delete", new Delete(), KeyContext),
+        new("ctrl-d", new Delete(), KeyContext),
+        new("alt-backspace", new DeleteWordLeft(), KeyContext),
+        new("alt-delete", new DeleteWordRight(), KeyContext),
+        new("cmd-backspace", new DeleteToLineStart(), KeyContext),
+        new("left", new Left(), KeyContext),
+        new("right", new Right(), KeyContext),
+        new("ctrl-b", new Left(), KeyContext),
+        new("ctrl-f", new Right(), KeyContext),
+        new("shift-left", new SelectLeft(), KeyContext),
+        new("shift-right", new SelectRight(), KeyContext),
+        new("alt-left", new WordLeft(), KeyContext),
+        new("alt-right", new WordRight(), KeyContext),
+        new("alt-shift-left", new SelectWordLeft(), KeyContext),
+        new("alt-shift-right", new SelectWordRight(), KeyContext),
+        new("cmd-left", new Home(), KeyContext),
+        new("home", new Home(), KeyContext),
+        new("ctrl-a", new Home(), KeyContext),
+        new("up", new Home(), KeyContext),
+        new("cmd-right", new End(), KeyContext),
+        new("end", new End(), KeyContext),
+        new("ctrl-e", new End(), KeyContext),
+        new("down", new End(), KeyContext),
+        new("cmd-shift-left", new SelectToHome(), KeyContext),
+        new("shift-home", new SelectToHome(), KeyContext),
+        new("cmd-shift-right", new SelectToEnd(), KeyContext),
+        new("shift-end", new SelectToEnd(), KeyContext),
+        new("cmd-a", new SelectAll(), KeyContext),
+        new("cmd-c", new Copy(), KeyContext),
+        new("cmd-x", new Cut(), KeyContext),
+        new("cmd-v", new Paste(), KeyContext),
+        new("cmd-z", new Undo(), KeyContext),
+        new("cmd-shift-z", new Redo(), KeyContext),
+        new("enter", new Submit(), KeyContext),
+    ];
+
+    /// <summary>Windows and Linux conventions: ctrl-a/c/x/v/z/y, ctrl-shift-z, ctrl-insert/shift-insert/shift-delete,
+    /// ctrl-arrows for words, ctrl-backspace/ctrl-delete for word deletion, home/end for line start/end.</summary>
+    public static IReadOnlyList<KeyBinding> WindowsLinuxBindings { get; } =
+    [
+        new("backspace", new Backspace(), KeyContext),
+        new("shift-backspace", new Backspace(), KeyContext),
+        new("delete", new Delete(), KeyContext),
+        new("ctrl-backspace", new DeleteWordLeft(), KeyContext),
+        new("ctrl-delete", new DeleteWordRight(), KeyContext),
+        new("left", new Left(), KeyContext),
+        new("right", new Right(), KeyContext),
+        new("shift-left", new SelectLeft(), KeyContext),
+        new("shift-right", new SelectRight(), KeyContext),
+        new("ctrl-left", new WordLeft(), KeyContext),
+        new("ctrl-right", new WordRight(), KeyContext),
+        new("ctrl-shift-left", new SelectWordLeft(), KeyContext),
+        new("ctrl-shift-right", new SelectWordRight(), KeyContext),
+        new("home", new Home(), KeyContext),
+        new("up", new Home(), KeyContext),
+        new("end", new End(), KeyContext),
+        new("down", new End(), KeyContext),
+        new("shift-home", new SelectToHome(), KeyContext),
+        new("shift-end", new SelectToEnd(), KeyContext),
+        new("ctrl-a", new SelectAll(), KeyContext),
+        new("ctrl-c", new Copy(), KeyContext),
+        new("ctrl-insert", new Copy(), KeyContext),
+        new("ctrl-x", new Cut(), KeyContext),
+        new("shift-delete", new Cut(), KeyContext),
+        new("ctrl-v", new Paste(), KeyContext),
+        new("shift-insert", new Paste(), KeyContext),
+        new("ctrl-z", new Undo(), KeyContext),
+        new("ctrl-y", new Redo(), KeyContext),
+        new("ctrl-shift-z", new Redo(), KeyContext),
+        new("enter", new Submit(), KeyContext),
+    ];
+
+    /// <summary>Always binds <paramref name="bindings"/> (e.g. <see cref="WindowsLinuxBindings"/> to test them on macOS) and marks the
+    /// defaults as installed, so <see cref="EnsureBindings"/> and <see cref="TextInput.New"/> do not add the OS defaults on top.</summary>
+    public static void UseBindings(App cx, IReadOnlyList<KeyBinding> bindings)
+    {
+        cx.SetGlobal(new BindingsMarker());
+        cx.BindKeys(bindings);
+        foreach (var b in bindings)
+            if (!cx.ActionRegistry.Contains(b.Action.Name)) cx.ActionRegistry.Register(b.Action);
+    }
+
+    sealed class BindingsMarker;
+
+    /// <summary>Adds <see cref="DefaultBindings"/> to the keymap once per app (<see cref="TextInput.New"/> calls it). Call it at
+    /// startup yourself if your own TextInput bindings must take precedence (later bindings win at equal context depth).</summary>
+    public static void EnsureBindings(App cx)
+    {
+        if (cx.HasGlobal<BindingsMarker>()) return;
+        UseBindings(cx, DefaultBindings);
+    }
+}
 
 /// <summary>Emitted by <see cref="TextInput"/> after every change of its text (typing, IME commit, paste, undo...).</summary>
 public sealed record TextInputChanged(string Text);
-/// <summary>Emitted by <see cref="TextInput"/> when Enter is pressed (the <see cref="Submit"/> action).</summary>
+/// <summary>Emitted by <see cref="TextInput"/> when Enter is pressed (the <see cref="TextInputActions.Submit"/> action).</summary>
 public sealed record TextInputSubmitted(string Text);
 
 /// <summary>
@@ -81,9 +195,6 @@ public sealed record TextInputSubmitted(string Text);
 public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInput>,
     IEventEmitter<TextInputChanged>, IEventEmitter<TextInputSubmitted>
 {
-    /// <summary>The key context the default bindings use.</summary>
-    public const string KeyContextName = "TextInput";
-
     /// <summary>Caret blink half-period for new inputs; null disables blinking (tests set this for deterministic frames).</summary>
     public static TimeSpan? DefaultBlinkInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 
@@ -115,13 +226,11 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public bool Secure { get; set; }
     /// <summary>The character a secure field shows per grapheme (U+2022 BULLET).</summary>
     public const char MaskChar = '\u2022';
-    /// <summary>Called after every text change (in addition to the <see cref="TextInputChanged"/> event).</summary>
-    public Action<string, Window, App>? OnChange { get; set; }
-    /// <summary>Called when Enter is pressed (in addition to the <see cref="TextInputSubmitted"/> event).</summary>
-    public Action<string, Window, App>? OnSubmit { get; set; }
+    Action<string, Window, App>? _onChange;
+    Action<string, Window, App>? _onSubmit;
 
     /// <summary>Sets the callback invoked after a text change, in addition to the <see cref="TextInputChanged"/> event.</summary>
-    public void SetOnChange(Action<string, Window, App> callback) => OnChange = callback;
+    public void SetOnChange(Action<string, Window, App> callback) => _onChange = callback;
 
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -129,7 +238,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     public void SetOnChange(Func<string, Window, App, ValueTask> callback) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Sets the callback invoked on Enter, in addition to the <see cref="TextInputSubmitted"/> event.</summary>
-    public void SetOnSubmit(Action<string, Window, App> callback) => OnSubmit = callback;
+    public void SetOnSubmit(Action<string, Window, App> callback) => _onSubmit = callback;
 
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
@@ -144,10 +253,10 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
     // Layout of the last frame, used for mouse hit testing and IME geometry.
     internal TextInputLine? LastLine;
     internal readonly TextInputShaper Shaper = new();
-    /// <summary>Bounds of the text line in the last frame (window logical px), or null before the first paint.</summary>
-    public Bounds? LastBounds { get; internal set; }
-    /// <summary>Horizontal scroll of the text in the last frame (≤ 0; negative when the start is scrolled out of view).</summary>
-    public float ScrollX { get; internal set; }
+    // Bounds of the text line in the last frame (window logical px), or null before the first paint.
+    internal Bounds? LastBounds { get; set; }
+    // Horizontal scroll of the text in the last frame (≤ 0; negative when the start is scrolled out of view).
+    internal float ScrollX { get; set; }
     internal float LastLineHeight;
     bool _selecting;
     bool _blinkOn = true;
@@ -156,119 +265,16 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     TextInput(FocusHandle focus) { FocusHandle = focus; }
 
-    /// <summary>Creates a text input entity. Binds the default keys (<see cref="DefaultBindings"/>) the first time per app.</summary>
+    /// <summary>Creates a text input entity. Binds the default keys (<see cref="TextInputActions.DefaultBindings"/>) the first time per app.</summary>
     public static Entity<TextInput> New(App cx, string text = "", string placeholder = "")
     {
-        EnsureDefaultBindings(cx);
+        TextInputActions.EnsureBindings(cx);
         return cx.New<TextInput>(c =>
         {
             var t = new TextInput(c.FocusHandle().TabStop(true)) { Placeholder = placeholder };
             t.Model.SetText(text);
             return t;
         });
-    }
-
-    /// <summary>
-    /// The default bindings for the current OS, all in the <c>TextInput</c> context: <see cref="MacBindings"/> on macOS,
-    /// <see cref="WindowsLinuxBindings"/> elsewhere (ctrl-based clipboard, undo, select-all and word movement).
-    /// </summary>
-    public static IReadOnlyList<KeyBinding> DefaultBindings => OperatingSystem.IsMacOS() ? MacBindings : WindowsLinuxBindings;
-
-    /// <summary>macOS conventions: cmd for clipboard/undo/select-all, alt for words, emacs-style ctrl-a/e/b/f/d.</summary>
-    public static IReadOnlyList<KeyBinding> MacBindings { get; } =
-    [
-        new("backspace", new Backspace(), KeyContextName),
-        new("shift-backspace", new Backspace(), KeyContextName),
-        new("delete", new Delete(), KeyContextName),
-        new("ctrl-d", new Delete(), KeyContextName),
-        new("alt-backspace", new DeleteWordLeft(), KeyContextName),
-        new("alt-delete", new DeleteWordRight(), KeyContextName),
-        new("cmd-backspace", new DeleteToLineStart(), KeyContextName),
-        new("left", new Left(), KeyContextName),
-        new("right", new Right(), KeyContextName),
-        new("ctrl-b", new Left(), KeyContextName),
-        new("ctrl-f", new Right(), KeyContextName),
-        new("shift-left", new SelectLeft(), KeyContextName),
-        new("shift-right", new SelectRight(), KeyContextName),
-        new("alt-left", new WordLeft(), KeyContextName),
-        new("alt-right", new WordRight(), KeyContextName),
-        new("alt-shift-left", new SelectWordLeft(), KeyContextName),
-        new("alt-shift-right", new SelectWordRight(), KeyContextName),
-        new("cmd-left", new Home(), KeyContextName),
-        new("home", new Home(), KeyContextName),
-        new("ctrl-a", new Home(), KeyContextName),
-        new("up", new Home(), KeyContextName),
-        new("cmd-right", new End(), KeyContextName),
-        new("end", new End(), KeyContextName),
-        new("ctrl-e", new End(), KeyContextName),
-        new("down", new End(), KeyContextName),
-        new("cmd-shift-left", new SelectToHome(), KeyContextName),
-        new("shift-home", new SelectToHome(), KeyContextName),
-        new("cmd-shift-right", new SelectToEnd(), KeyContextName),
-        new("shift-end", new SelectToEnd(), KeyContextName),
-        new("cmd-a", new SelectAll(), KeyContextName),
-        new("cmd-c", new Copy(), KeyContextName),
-        new("cmd-x", new Cut(), KeyContextName),
-        new("cmd-v", new Paste(), KeyContextName),
-        new("cmd-z", new Undo(), KeyContextName),
-        new("cmd-shift-z", new Redo(), KeyContextName),
-        new("enter", new Submit(), KeyContextName),
-    ];
-
-    /// <summary>Windows and Linux conventions: ctrl-a/c/x/v/z/y, ctrl-shift-z, ctrl-insert/shift-insert/shift-delete,
-    /// ctrl-arrows for words, ctrl-backspace/ctrl-delete for word deletion, home/end for line start/end.</summary>
-    public static IReadOnlyList<KeyBinding> WindowsLinuxBindings { get; } =
-    [
-        new("backspace", new Backspace(), KeyContextName),
-        new("shift-backspace", new Backspace(), KeyContextName),
-        new("delete", new Delete(), KeyContextName),
-        new("ctrl-backspace", new DeleteWordLeft(), KeyContextName),
-        new("ctrl-delete", new DeleteWordRight(), KeyContextName),
-        new("left", new Left(), KeyContextName),
-        new("right", new Right(), KeyContextName),
-        new("shift-left", new SelectLeft(), KeyContextName),
-        new("shift-right", new SelectRight(), KeyContextName),
-        new("ctrl-left", new WordLeft(), KeyContextName),
-        new("ctrl-right", new WordRight(), KeyContextName),
-        new("ctrl-shift-left", new SelectWordLeft(), KeyContextName),
-        new("ctrl-shift-right", new SelectWordRight(), KeyContextName),
-        new("home", new Home(), KeyContextName),
-        new("up", new Home(), KeyContextName),
-        new("end", new End(), KeyContextName),
-        new("down", new End(), KeyContextName),
-        new("shift-home", new SelectToHome(), KeyContextName),
-        new("shift-end", new SelectToEnd(), KeyContextName),
-        new("ctrl-a", new SelectAll(), KeyContextName),
-        new("ctrl-c", new Copy(), KeyContextName),
-        new("ctrl-insert", new Copy(), KeyContextName),
-        new("ctrl-x", new Cut(), KeyContextName),
-        new("shift-delete", new Cut(), KeyContextName),
-        new("ctrl-v", new Paste(), KeyContextName),
-        new("shift-insert", new Paste(), KeyContextName),
-        new("ctrl-z", new Undo(), KeyContextName),
-        new("ctrl-y", new Redo(), KeyContextName),
-        new("ctrl-shift-z", new Redo(), KeyContextName),
-        new("enter", new Submit(), KeyContextName),
-    ];
-
-    /// <summary>Binds <paramref name="bindings"/> (e.g. <see cref="WindowsLinuxBindings"/> to test them on macOS) and marks the
-    /// defaults as installed, so <see cref="New"/> does not add the OS defaults on top.</summary>
-    public static void UseBindings(App cx, IReadOnlyList<KeyBinding> bindings)
-    {
-        cx.SetGlobal(new BindingsMarker());
-        cx.BindKeys(bindings);
-        foreach (var b in bindings)
-            if (!cx.ActionRegistry.Contains(b.Action.Name)) cx.ActionRegistry.Register(b.Action);
-    }
-
-    sealed class BindingsMarker;
-
-    /// <summary>Adds <see cref="DefaultBindings"/> to the keymap unless this app already has them. Call it at startup yourself
-    /// if your own TextInput bindings must take precedence (later bindings win at equal context depth).</summary>
-    public static void EnsureDefaultBindings(App cx)
-    {
-        if (cx.HasGlobal<BindingsMarker>()) return;
-        UseBindings(cx, DefaultBindings);
     }
 
     // ------------------------------------------------------------------------------------------------ public editing API
@@ -286,7 +292,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         ResetBlink(cx);
         var text = Model.Text;
         cx.Emit(new TextInputChanged(text));
-        OnChange?.Invoke(text, window, cx);
+        _onChange?.Invoke(text, window, cx);
         cx.Notify();
     }
 
@@ -297,9 +303,8 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     // ------------------------------------------------------------------------------------------------ secure mode
 
-    /// <summary>The text the field paints (placeholder aside): <see cref="Text"/>, or in <see cref="Secure"/> mode one
-    /// <see cref="MaskChar"/> per grapheme.</summary>
-    public string DisplayText => Secure ? new string(MaskChar, GraphemeCount(Model.Text)) : Model.Text;
+    // The text the field paints (placeholder aside): Text, or in Secure mode one MaskChar per grapheme.
+    internal string DisplayText => Secure ? new string(MaskChar, GraphemeCount(Model.Text)) : Model.Text;
 
     static int GraphemeCount(string text)
     {
@@ -373,7 +378,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             .Id(("text-input", (int)cx.EntityId.Value))
             .Role(AccessibilityRole.TextInput).AriaValue(Model.Text).AriaSecure(Secure).AriaPlaceholder(Placeholder)   // secure: core exports the length only
             .AriaLabel(AccessibleLabel!).AriaDescription(AccessibleDescription!).AriaDisabled(AccessibleDisabled)   // null: no label/description
-            .KeyContext(KeyContextName)
+            .KeyContext(TextInputActions.KeyContext)
             .TrackFocus(FocusHandle)
             .CursorText()
             .W(Length.Full)
@@ -410,7 +415,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
             {
                 var text = t.Model.Text;
                 c.Emit(new TextInputSubmitted(text));
-                t.OnSubmit?.Invoke(text, w, c);
+                t._onSubmit?.Invoke(text, w, c);
             }))
             .OnMouseDown(MouseButton.Left, cx.Listener<MouseDownEvent>((t, e, w, c) => t.MouseDown(e, w, c)))
             .OnAnyMouseMove(cx.Listener<MouseMoveEvent>((t, e, w, c) => t.MouseDrag(e, c)))
@@ -478,12 +483,11 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
 
     // ------------------------------------------------------------------------------------------------ IME (IEntityInputHandler)
 
-    /// <summary>True in <see cref="Secure"/> mode: the input recorder redacts the text sent here and the platform may protect the keyboard
-    /// (macOS secure event input). (The element's .AriaSecure() gives the core the same answer.)</summary>
-    public bool IsSecure(Window window, Context<TextInput> cx) => Secure;
+    // True in Secure mode: the input recorder redacts the text sent here and the platform may protect the keyboard
+    // (macOS secure event input). (The element's .AriaSecure() gives the core the same answer.)
+    bool IEntityInputHandler<TextInput>.IsSecure(Window window, Context<TextInput> cx) => Secure;
 
-    /// <inheritdoc/>
-    public string? TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, Context<TextInput> cx)
+    string? IEntityInputHandler<TextInput>.TextForRange(Utf16Range range, out Utf16Range adjustedRange, Window window, Context<TextInput> cx)
     {
         int len = Model.Text.Length;
         int s = Math.Clamp(range.Start, 0, len), e = Math.Clamp(range.End, s, len);
@@ -498,18 +502,14 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return new string(chars);
     }
 
-    /// <inheritdoc/>
-    public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, Context<TextInput> cx)
+    Utf16Selection? IEntityInputHandler<TextInput>.SelectedTextRange(bool ignoreDisabledInput, Window window, Context<TextInput> cx)
         => new Utf16Selection(Model.Selection, Model.SelectionReversed);
 
-    /// <inheritdoc/>
-    public Utf16Range? MarkedTextRange(Window window, Context<TextInput> cx) => Model.MarkedRange;
+    Utf16Range? IEntityInputHandler<TextInput>.MarkedTextRange(Window window, Context<TextInput> cx) => Model.MarkedRange;
 
-    /// <inheritdoc/>
-    public void UnmarkText(Window window, Context<TextInput> cx) { Model.UnmarkText(); cx.Notify(); }
+    void IEntityInputHandler<TextInput>.UnmarkText(Window window, Context<TextInput> cx) { Model.UnmarkText(); cx.Notify(); }
 
-    /// <inheritdoc/>
-    public void ReplaceTextInRange(Utf16Range? range, string text, Window window, Context<TextInput> cx)
+    void IEntityInputHandler<TextInput>.ReplaceTextInRange(Utf16Range? range, string text, Window window, Context<TextInput> cx)
     {
         bool hadMarked = Model.MarkedRange is not null;
         if (Model.ReplaceTextInRange(range, text) || hadMarked) Changed(window, cx);
@@ -520,15 +520,13 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         if (Model.CommitComposition(replacementRange, text, followsPreeditRemoval)) Changed(window, cx);
     }
 
-    /// <inheritdoc/>
-    public void ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TextInput> cx)
+    void IEntityInputHandler<TextInput>.ReplaceAndMarkTextInRange(Utf16Range? range, string newText, Utf16Range? newSelectedRange, Window window, Context<TextInput> cx)
     {
         Model.ReplaceAndMarkTextInRange(range, newText, newSelectedRange);
         Changed(window, cx);
     }
 
-    /// <inheritdoc/>
-    public Bounds? BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TextInput> cx)
+    Bounds? IEntityInputHandler<TextInput>.BoundsForRange(Utf16Range range, Bounds elementBounds, Window window, Context<TextInput> cx)
     {
         if (LastLine is not { } line) return null;
         var b = LastBounds ?? elementBounds;
@@ -539,8 +537,7 @@ public sealed class TextInput : IRender<TextInput>, IEntityInputHandler<TextInpu
         return new Bounds(b.Left + ScrollX + x0, b.Top + (b.Height - lh) / 2, x1 - x0, lh);
     }
 
-    /// <inheritdoc/>
-    public int? CharacterIndexForPoint(Point point, Window window, Context<TextInput> cx)
+    int? IEntityInputHandler<TextInput>.CharacterIndexForPoint(Point point, Window window, Context<TextInput> cx)
     {
         if (LastLine is null || LastBounds is not { } b || !b.Contains(point)) return null;
         return IndexForPosition(point);

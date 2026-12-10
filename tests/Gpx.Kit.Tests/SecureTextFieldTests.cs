@@ -17,7 +17,7 @@ static class SecureTextFieldTests
             using var test = H.Open((_, app) => Div().Child(Kit.TextField(input ??= TextInput.New(app))));
             var field = input!.Read(test.App);
             var failure = new FormatException("text change failed");
-            field.OnChange = (_, _, _) => throw failure;
+            field.SetOnChange((Action<string, Window, App>)((_, _, _) => throw failure));
             field.FocusHandle.Focus(test.Window!);
             test.RunUntilParked();
 

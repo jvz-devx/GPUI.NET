@@ -2,7 +2,8 @@
   <!-- Headless performance benchmark harness. One console app, public Gpx API only, so the same source builds against the
        base commit and every later tree: run it as JIT (dotnet build) and as Native AOT (dotnet publish -r linux-x64) and compare
        two builds with bench/run-headless-bench.sh. Usage and scenario list: README.md next to this file.
-       The assembly name is deliberately not on any InternalsVisibleTo list in src/, so the compiler keeps it on public API.
+       Public API only, with one exception: src/Gpx.Components lists this assembly in InternalsVisibleTo so the input suite can read
+       TextInput's last-frame layout (LastBounds, ScrollX), which were public in older trees. No other src/ project lists it.
        No RuntimeIdentifier here: the JIT build uses the host, the AOT publish passes -r. To build against another checkout pass
        -p:GpxRoot=<tree>/ -p:ArtifactsPath=<out> (run-headless-bench.sh build does this). -->
   <PropertyGroup>

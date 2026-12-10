@@ -19,7 +19,7 @@ static class RealWindowChecks
     static RW Open(string test, Func<Probe, Window, Context<Probe>, IIntoElement> body, Action<Probe, Window, Context<Probe>>? init = null)
     {
         var d = MacRealWindowDriver.Open<Probe>(null, (w, c) => { var p = new Probe { Body = body, RootFocus = c.FocusHandle() }; init?.Invoke(p, w, c); return p; },
-            out var view, new Size(420, 300), app => { app.BindKeys(new KeyBinding("cmd-p", new PingAction(), "Probe")); TextInput.EnsureDefaultBindings(app); }, "TV real-window check");
+            out var view, new Size(420, 300), app => { app.BindKeys(new KeyBinding("cmd-p", new PingAction(), "Probe")); TextInputActions.EnsureBindings(app); }, "TV real-window check");
         try
         {
             var o = new UiTestOptions { TestName = "tv-real-" + test, TimeoutFrames = 240 };

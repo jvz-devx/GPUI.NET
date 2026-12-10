@@ -140,7 +140,7 @@ TextInput labels and an active descendant for the palette, the suites recorded 5
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
 | Tree | Up/Down, Right expands then enters, Left collapses then goes to the parent, Home/End, Enter activates, letters jump |
 | CommandPalette | Type to filter; Up/Down (Ctrl+P/N) move; Enter runs; Escape closes and focus returns |
-| DataGrid | `GridKeys`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
+| DataGrid | `GridActions`: arrows, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C (TSV); Kit adds Enter/F2 to edit, Enter commits, Escape cancels |
 
 ### Shortcut labels per OS
 
@@ -167,7 +167,7 @@ use it, so no Kit UI hard-codes `⌘`.
 ### Password fields
 
 `Kit.TextField(input).Label("Password").Secure()` sets `TextInput.Secure` on the input. A secure input:
-- paints one `TextInput.MaskChar` (U+2022) per grapheme (`DisplayText`), caret, selection, clicks and IME geometry follow the bullets;
+- paints one `TextInput.MaskChar` (U+2022) per grapheme; caret, selection, clicks and IME geometry follow the bullets;
 - ignores copy and cut (paste works), moves/deletes by word to the start/end, and selects everything on double click, so word
   boundaries are not revealed;
 - keeps IME composition working (the marked text is shown masked and underlined; an input method reading text back gets mask
@@ -214,11 +214,11 @@ TCC permission): `a11y:kit-roles-and-labels` (expects `AXTextField label=Name`),
 
 ## DataGrid
 
-`Kit.DataGrid(id, state, rows)` builds on `GridSelection<TKey>`, `GridKeys`, `Tsv` and `IClipboardAdapter`
+`Kit.DataGrid(id, state, rows)` builds on `GridSelection<TKey>`, `GridActions` and `Tsv`
 (`src/Gpx.Components/Grid.cs`) and on `UniformList`. Only visible rows become elements. Selection is keyed by row
 identity. When you pass a new `IGridRows` after sorting, filtering or reloading, the grid calls `Reconcile`, and the
-same records stay selected. Copy goes through `DataGridState.Clipboard`: the app clipboard by default, or a
-`MemoryClipboard` in tests. Rows span the full grid width, so row separators reach the right edge even when the columns are
+same records stay selected. Copy writes TSV to the app clipboard (in headless tests, the test platform's own clipboard:
+`cx.ClipboardText`). Rows span the full grid width, so row separators reach the right edge even when the columns are
 narrower than the grid. `DataGridState.Focus(window)` / `.FocusHandle` put focus on the grid or check it. `.Fill()` makes the
 grid take the remaining height of a flex-column parent; with `Kit.Tabs(..).Fill()` a grid can fill a tab panel.
 

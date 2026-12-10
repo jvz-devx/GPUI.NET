@@ -24,12 +24,12 @@ static class GridTests
         FocusHandle? focus = null;
         TextInput.DefaultBlinkInterval = null;
         var cx = TestAppContext.New(new Size(400, 300));
-        cx.Update(app => GridKeys.EnsureBindings(app, bindings));
+        cx.Update(app => GridActions.UseBindings(app, bindings));
         cx.OpenWindow(() => new TestView((w, c) =>
         {
             focus ??= c.FocusHandle().TabStop(true);
-            return GridKeys.Wire(Div().Id("grid").KeyContext(GridKeys.Context).Size(Length.Full).TrackFocus(focus), sel, () => data.Rows,
-                columnCount: 3, pageRows: () => 10, cell: (r, col) => Data.Cell(r, col), clipboard: new AppClipboard(c));
+            return GridActions.Wire(Div().Id("grid").KeyContext(GridActions.KeyContext).Size(Length.Full).TrackFocus(focus), sel, () => data.Rows,
+                columnCount: 3, pageRows: () => 10, cell: (r, col) => Data.Cell(r, col));
         }));
         cx.SimulateWindowActivation(true);
         cx.Update(app => focus!.Focus(cx.Window!));
@@ -41,7 +41,7 @@ static class GridTests
     {
         t.Test("keyboard-navigation/arrows, page keys, row edges and first/last over 100k rows (mac and windows bindings)", () =>
         {
-            foreach (var (name, bindings, first, last) in new[] { ("mac", GridKeys.MacBindings, "cmd-up", "cmd-down"), ("win", GridKeys.WindowsLinuxBindings, "ctrl-home", "ctrl-end") })
+            foreach (var (name, bindings, first, last) in new[] { ("mac", GridActions.MacBindings, "cmd-up", "cmd-down"), ("win", GridActions.WindowsLinuxBindings, "ctrl-home", "ctrl-end") })
             {
                 var (cx, sel, data, _) = Open(bindings);
                 cx.SimulateKeystrokes("down");
@@ -62,7 +62,7 @@ static class GridTests
 
         t.Test("range/shift extends a rectangle from the anchor; shift-click; toggle click adds rows", () =>
         {
-            var (cx, sel, data, _) = Open(GridKeys.MacBindings);
+            var (cx, sel, data, _) = Open(GridActions.MacBindings);
             cx.SimulateKeystrokes("down down shift-down shift-down shift-right");
             Assert.SequenceEqual(new[] { 1, 2, 3 }, sel.SelectedRows(data.Rows));
             Assert.Equal((0, 2), sel.Columns);
@@ -78,7 +78,7 @@ static class GridTests
 
         t.Test("selection-stable-on-refresh/selection follows row identity through sort, delete and insert", () =>
         {
-            var (cx, sel, data, _) = Open(GridKeys.MacBindings);
+            var (cx, sel, data, _) = Open(GridActions.MacBindings);
             sel.Click(data.Rows, new GridCell<int>(5, 0));
             sel.Click(data.Rows, new GridCell<int>(7, 1), extend: true);     // rows 5,6,7
             data.Keys.Reverse(); data.Refresh(); sel.Reconcile(data.Rows);  // sort descending
@@ -99,7 +99,7 @@ static class GridTests
 
         t.Test("copy-tsv/copies the selection through the app clipboard adapter (headless clipboard) with Excel quoting", () =>
         {
-            var (cx, sel, data, _) = Open(GridKeys.MacBindings);
+            var (cx, sel, data, _) = Open(GridActions.MacBindings);
             cx.SimulateKeystrokes("down down shift-down shift-right");
             cx.SimulateKeystrokes("cmd-c");
             Assert.Equal("r1\todd\nr2\teven", cx.ClipboardText);

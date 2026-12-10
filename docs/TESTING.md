@@ -33,7 +33,7 @@ using Gpx.Testing;
 using GpxTestingSample;
 
 using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out var view,
-    new UiTestOptions { TestName = "sign up" }, new Size(400, 240), TextInput.EnsureDefaultBindings);
+    new UiTestOptions { TestName = "sign up" }, new Size(400, 240), TextInputActions.EnsureBindings);
 
 var create = ui.GetByRole(AccessibilityRole.Button, "Create account");
 ui.Expect(create).ToBeDisabled();
@@ -261,7 +261,7 @@ using Gpx.Testing.Mac;
 using GpxTestingSample;
 
 using var driver = MacRealWindowDriver.Open<SignUp>(null, (w, c) => new SignUp(w, c), out _,
-    new Size(400, 240), setup: TextInput.EnsureDefaultBindings);
+    new Size(400, 240), setup: TextInputActions.EnsureBindings);
 using var ui = new UiSession(driver, new UiTestOptions { TestName = "real: sign up" });
 ```
 
@@ -300,7 +300,7 @@ public sealed class SignUpTests
         // ArtifactsDirectory turns artifacts on (off by default); a failure then leaves them under bin/…/ui-artifacts/CreatesAccount.
         using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out _,
             new() { TestName = nameof(CreatesAccount), ArtifactsDirectory = Path.Combine(AppContext.BaseDirectory, "ui-artifacts") },
-            new Size(400, 240), TextInput.EnsureDefaultBindings);
+            new Size(400, 240), TextInputActions.EnsureBindings);
         ui.Run(() =>
         {
             ui.GetByLabel("Email").Fill("ada@example.com");
@@ -326,7 +326,7 @@ public sealed class SignUpTests
     UiSession _ui = null!;
     [SetUp] public void Open() => _ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out _,
         new() { TestName = TestContext.CurrentContext.Test.Name, ArtifactsDirectory = TestContext.CurrentContext.WorkDirectory + "/ui-artifacts" },
-        new Size(400, 240), TextInput.EnsureDefaultBindings);
+        new Size(400, 240), TextInputActions.EnsureBindings);
     [TearDown] public void Close() => _ui.Dispose();
 
     [Test] public void CreateIsDisabledAtFirst() => _ui.Run(() => _ui.Expect(_ui.GetByRole(AccessibilityRole.Button, "Create account")).ToBeDisabled());
@@ -352,7 +352,7 @@ public sealed class SignUpTests
     {
         using var ui = UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out var view,
             new() { TestName = TestContext.TestName!, ArtifactsDirectory = TestContext.TestResultsDirectory + "/ui-artifacts" },
-            new Size(400, 240), TextInput.EnsureDefaultBindings);
+            new Size(400, 240), TextInputActions.EnsureBindings);
         ui.Run(() =>
         {
             ui.GetByLabel("Email").Fill("ada@example.com");

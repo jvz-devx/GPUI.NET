@@ -202,6 +202,8 @@ Gpx.ComponentKit.CommandPalette
 Gpx.ComponentKit.CommandPaletteActions
   decl public static class
   method public static void EnsureBindings(Gpx.App cx)
+  method public static void UseBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings)
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
 Gpx.ComponentKit.CommandPaletteActions.Next
   decl public sealed class : Gpx.IAction, System.IEquatable<Gpx.ComponentKit.CommandPaletteActions.Next>
   ctor public Next()
@@ -270,7 +272,6 @@ Gpx.ComponentKit.DataGridState<TKey>
   method public float? ColumnWidth(int column)
   property public Gpx.Components.GridCell<TKey>? EditingCell { get; }
   property public Gpx.Components.GridSelection<TKey> Selection { get; }
-  property public Gpx.Components.IClipboardAdapter Clipboard { get; set; }
   property public Gpx.FocusHandle FocusHandle { get; }
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
 Gpx.ComponentKit.Dialog

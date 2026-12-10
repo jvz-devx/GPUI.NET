@@ -53,16 +53,30 @@ public static class CommandPaletteActions
 
     sealed class Marker;
 
-    /// <summary>Binds up/down/ctrl-p/ctrl-n/enter for the palette once per app (after TextInput's own bindings, so they win).</summary>
+    const string Ctx = "KitCommandPalette > TextInput";
+
+    /// <summary>The default palette bindings: down/ctrl-n, up/ctrl-p and enter in the "KitCommandPalette &gt; TextInput" context.</summary>
+    public static IReadOnlyList<KeyBinding> DefaultBindings { get; } =
+    [
+        new("down", new Next(), Ctx), new("ctrl-n", new Next(), Ctx),
+        new("up", new Prev(), Ctx), new("ctrl-p", new Prev(), Ctx),
+        new("enter", new Run(), Ctx),
+    ];
+
+    /// <summary>Always binds <paramref name="bindings"/> (after TextInput's own bindings, so they win) and marks the defaults as
+    /// installed, so <see cref="EnsureBindings"/> does not add <see cref="DefaultBindings"/> on top.</summary>
+    public static void UseBindings(App cx, IReadOnlyList<KeyBinding> bindings)
+    {
+        TextInputActions.EnsureBindings(cx);
+        cx.SetGlobal(new Marker());
+        cx.BindKeys(bindings);
+    }
+
+    /// <summary>Binds <see cref="DefaultBindings"/> for the palette once per app (after TextInput's own bindings, so they win).</summary>
     public static void EnsureBindings(App cx)
     {
         if (cx.HasGlobal<Marker>()) return;
-        TextInput.EnsureDefaultBindings(cx);
-        cx.SetGlobal(new Marker());
-        const string ctx = "KitCommandPalette > TextInput";
-        cx.BindKeys(new KeyBinding("down", new Next(), ctx), new KeyBinding("ctrl-n", new Next(), ctx),
-                    new KeyBinding("up", new Prev(), ctx), new KeyBinding("ctrl-p", new Prev(), ctx),
-                    new KeyBinding("enter", new Run(), ctx));
+        UseBindings(cx, DefaultBindings);
     }
 }
 

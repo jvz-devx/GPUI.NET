@@ -1,5 +1,5 @@
-// Keyboard grid navigation and range selection keyed by row identity, plus TSV copy through an app clipboard
-// adapter (Gpx.Kit's DataGrid builds on these). Not an upstream GPUI API: Zed's tables build this per
+// Keyboard grid navigation and range selection keyed by row identity, plus TSV copy to the app clipboard
+// (Gpx.Kit's DataGrid builds on these). Not an upstream GPUI API: Zed's tables build this per
 // view. Behavior follows spreadsheet conventions (Excel/Numbers): arrows move the active cell, shift extends from the anchor,
 // page keys move by the visible row count, home/end go to the row edges, ctrl/cmd + home/end (or cmd-up/down on macOS) go to
 // the first/last row. Rows are identified by key, so selection survives sorting, filtering, inserts and deletes.
@@ -80,8 +80,6 @@ public sealed class GridSelection<TKey> where TKey : notnull
     public (int Start, int End) Columns { get; private set; }
     /// <summary>True after <see cref="SelectAll"/> (stays true across refreshes until the selection changes).</summary>
     public bool AllRows => _all;
-    /// <summary>Raised after every change.</summary>
-    public event Action? Changed;
 
     /// <summary>Number of selected rows given the current rows.</summary>
     public int SelectedCount(IGridRows<TKey> rows) => _all ? rows.Count : _rows.Count;
@@ -107,7 +105,7 @@ public sealed class GridSelection<TKey> where TKey : notnull
     }
 
     /// <summary>Clears the selection and the cursor.</summary>
-    public void Clear() { _rows.Clear(); _all = false; Cursor = Anchor = null; Columns = (0, 0); Changed?.Invoke(); }
+    public void Clear() { _rows.Clear(); _all = false; Cursor = Anchor = null; Columns = (0, 0); }
 
     /// <summary>Selects every row and the given column count; the cursor stays where it was (first cell if none).</summary>
     public void SelectAll(IGridRows<TKey> rows, int columnCount)
@@ -117,7 +115,6 @@ public sealed class GridSelection<TKey> where TKey : notnull
         Cursor ??= new GridCell<TKey>(rows.KeyAt(0), 0);
         Anchor = new GridCell<TKey>(rows.KeyAt(0), 0);
         Columns = (0, columnCount);
-        Changed?.Invoke();
     }
 
     /// <summary>
@@ -137,7 +134,6 @@ public sealed class GridSelection<TKey> where TKey : notnull
             if (Columns.End <= Columns.Start) Columns = (cell.Column, cell.Column + 1);
         }
         else { SetCursor(rows, cell); Anchor = cell; SelectRange(rows); }
-        Changed?.Invoke();
     }
 
     /// <summary>
@@ -153,7 +149,7 @@ public sealed class GridSelection<TKey> where TKey : notnull
         {
             // No cursor yet: any movement lands on the first cell (spreadsheets do the same when focus enters the grid).
             var first = new GridCell<TKey>(rows.KeyAt(0), 0);
-            SetCursor(rows, first); Anchor = first; SelectRange(rows); Changed?.Invoke();
+            SetCursor(rows, first); Anchor = first; SelectRange(rows);
             return true;
         }
         int page = Math.Max(1, pageRows);
@@ -176,7 +172,6 @@ public sealed class GridSelection<TKey> where TKey : notnull
         SetCursor(rows, cell);
         if (!extend || Anchor is null || rows.IndexOf(Anchor.Value.Row) < 0) Anchor = cell;
         SelectRange(rows);
-        Changed?.Invoke();
         return true;
     }
 
@@ -201,7 +196,6 @@ public sealed class GridSelection<TKey> where TKey : notnull
             _lastCursorIndex = rows.IndexOf(Cursor!.Value.Row);
         }
         if (Anchor is { } a && rows.IndexOf(a.Row) < 0) Anchor = Cursor;
-        Changed?.Invoke();
     }
 
     void SetCursor(IGridRows<TKey> rows, GridCell<TKey> cell) { Cursor = cell; _lastCursorIndex = rows.IndexOf(cell.Row); }
@@ -289,51 +283,18 @@ public static class Tsv
     }
 }
 
-/// <summary>
-/// The clipboard a component writes to and reads from. Apps use <see cref="AppClipboard"/> (the platform clipboard through
-/// <see cref="App.WriteClipboardText"/>; in tests that is the headless platform's private clipboard). Tests can also pass
-/// <see cref="MemoryClipboard"/>. Never write to the user's general pasteboard from tests.
-/// </summary>
-public interface IClipboardAdapter
-{
-    /// <summary>Current text, or null.</summary>
-    string? ReadText();
-    /// <summary>Replaces the clipboard text.</summary>
-    void WriteText(string text);
-}
-
-/// <summary>Clipboard adapter over the app's platform (IPlatform.ReadClipboardText/WriteClipboardText).</summary>
-public sealed class AppClipboard(App app) : IClipboardAdapter
-{
-    /// <inheritdoc/>
-    public string? ReadText() => app.ReadClipboardText();
-    /// <inheritdoc/>
-    public void WriteText(string text) => app.WriteClipboardText(text);
-}
-
-/// <summary>In-memory clipboard adapter (tests, previews).</summary>
-public sealed class MemoryClipboard : IClipboardAdapter
-{
-    /// <summary>The stored text.</summary>
-    public string? Text { get; set; }
-    /// <inheritdoc/>
-    public string? ReadText() => Text;
-    /// <inheritdoc/>
-    public void WriteText(string text) => Text = text;
-}
-
 /// <summary>Grid keyboard actions (names <c>grid::MoveDown</c> etc.), bound in the <c>Grid</c> key context by
-/// <see cref="GridKeys.DefaultBindings"/>.</summary>
+/// <see cref="GridActions.DefaultBindings"/>.</summary>
 public interface IGridAction : IAction
 {
     string IAction.Name => "grid::" + GetType().Name;
 }
 
 /// <summary>Grid actions and their default bindings.</summary>
-public static class GridKeys
+public static class GridActions
 {
-    /// <summary>The key context the default bindings use. Put <c>.KeyContext(GridKeys.Context)</c> on the focused grid element.</summary>
-    public const string Context = "Grid";
+    /// <summary>The key context the default bindings use. Put <c>.KeyContext(GridActions.KeyContext)</c> on the focused grid element.</summary>
+    public const string KeyContext = "Grid";
 
     /// <summary>Cursor one row up (up).</summary>
     public sealed record MoveUp : IGridAction;
@@ -392,7 +353,7 @@ public static class GridKeys
         _ => null,
     };
 
-    static KeyBinding B(string keys, IAction a) => new(keys, a, Context);
+    static KeyBinding B(string keys, IAction a) => new(keys, a, KeyContext);
 
     static IEnumerable<KeyBinding> Common() =>
     [
@@ -427,35 +388,42 @@ public static class GridKeys
 
     sealed class Marker;
 
-    /// <summary>Binds <see cref="DefaultBindings"/> once per app (or the given set) and registers the actions by name.</summary>
-    public static void EnsureBindings(App cx, IReadOnlyList<KeyBinding>? bindings = null)
+    /// <summary>Always binds <paramref name="bindings"/> (e.g. <see cref="MacBindings"/> to test them on another OS), registers the
+    /// actions by name and marks the defaults as installed, so <see cref="EnsureBindings"/> does not add the OS defaults on top.</summary>
+    public static void UseBindings(App cx, IReadOnlyList<KeyBinding> bindings)
+    {
+        cx.SetGlobal(new Marker());
+        cx.BindKeys(bindings);
+        foreach (var b in bindings) if (!cx.ActionRegistry.Contains(b.Action.Name)) cx.ActionRegistry.Register(b.Action);
+    }
+
+    /// <summary>Binds <see cref="DefaultBindings"/> once per app and registers the actions by name.</summary>
+    public static void EnsureBindings(App cx)
     {
         if (cx.HasGlobal<Marker>()) return;
-        cx.SetGlobal(new Marker());
-        var set = bindings ?? DefaultBindings;
-        cx.BindKeys(set);
-        foreach (var b in set) if (!cx.ActionRegistry.Contains(b.Action.Name)) cx.ActionRegistry.Register(b.Action);
+        UseBindings(cx, DefaultBindings);
     }
 
     /// <summary>Rejects asynchronous callbacks.</summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     [Obsolete(SynchronousCallback.UseSpawn, error: true)]
     public static Div Wire<TKey, TTask>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
-        Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Func<TTask> changed) where TKey : notnull where TTask : Task
+        Func<int> pageRows, Func<TKey, int, string?> cell, Func<TTask> changed) where TKey : notnull where TTask : Task
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>
     /// Wires the grid actions on a focusable grid element: movement and selection update <paramref name="selection"/>, select-all
-    /// selects every cell, copy writes the selection as TSV through <paramref name="clipboard"/>. Call it in render on the element
-    /// that tracks the grid's focus handle and has <c>.KeyContext(GridKeys.Context)</c>:
+    /// selects every cell, copy writes the selection as TSV to the app clipboard (<see cref="App.WriteClipboardText"/>; the headless
+    /// platform's private clipboard in tests). Call it in render on the element that tracks the grid's focus handle and has
+    /// <c>.KeyContext(GridActions.KeyContext)</c>:
     /// <code>
-    /// GridKeys.Wire(Div().Id("grid").KeyContext(GridKeys.Context).TrackFocus(focus), sel, () =&gt; rows, columnCount: 4,
-    ///     pageRows: () =&gt; 20, cell: (row, col) =&gt; data[row][col], clipboard: new AppClipboard(app))
+    /// GridActions.Wire(Div().Id("grid").KeyContext(GridActions.KeyContext).TrackFocus(focus), sel, () =&gt; rows, columnCount: 4,
+    ///     pageRows: () =&gt; 20, cell: (row, col) =&gt; data[row][col])
     /// </code>
     /// An explicitly typed call with an async lambda is not rejected at compile time; use <c>cx.Spawn</c>.
     /// </summary>
     public static Div Wire<TKey>(Div grid, GridSelection<TKey> selection, Func<IGridRows<TKey>> rows, int columnCount,
-        Func<int> pageRows, Func<TKey, int, string?> cell, IClipboardAdapter clipboard, Action? changed = null) where TKey : notnull
+        Func<int> pageRows, Func<TKey, int, string?> cell, Action? changed = null) where TKey : notnull
     {
         void Move(IAction a, Window w)
         {
@@ -474,11 +442,11 @@ public static class GridKeys
             .OnAction<SelectToRowStart>((a, w, _) => Move(a, w)).OnAction<SelectToRowEnd>((a, w, _) => Move(a, w))
             .OnAction<SelectToFirst>((a, w, _) => Move(a, w)).OnAction<SelectToLast>((a, w, _) => Move(a, w))
             .OnAction<SelectAllCells>((_, w, _) => { selection.SelectAll(rows(), columnCount); changed?.Invoke(); w.Refresh(); })
-            .OnAction<CopyCells>((_, _, _) =>
+            .OnAction<CopyCells>((_, _, app) =>
             {
                 var r = rows();
                 if (selection.SelectedCount(r) == 0) return;
-                clipboard.WriteText(Tsv.Format(selection.SelectedRows(r), selection.Columns, cell));
+                app.WriteClipboardText(Tsv.Format(selection.SelectedRows(r), selection.Columns, cell));
             });
     }
 }

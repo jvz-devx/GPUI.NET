@@ -149,7 +149,7 @@ static class MoreInteractionTests
             {
                 TextInput.DefaultBlinkInterval = null;
                 var cx = TestAppContext.New(new Size(400, 300));
-                cx.Update(app => TextInput.UseBindings(app, TextInput.WindowsLinuxBindings));
+                cx.Update(app => TextInputActions.UseBindings(app, TextInputActions.WindowsLinuxBindings));
                 Entity<TextInput> input = null!;
                 cx.OpenWindow(() => new TestView((w, ctx) => { input ??= TextInput.New(ctx, "alpha beta", ""); return Div().W(200).H(30).Child(input); }));
                 cx.SimulateWindowActivation(true);
@@ -167,7 +167,7 @@ static class MoreInteractionTests
                 Assert.Equal(" betaalpha beta", cx.Read(input).Text);
                 cx.SimulateKeystrokes("end ctrl-backspace");
                 Assert.Equal(" betaalpha ", cx.Read(input).Text);
-                Assert.True(TextInput.MacBindings.Any(b => b.Keystrokes[0].ToString() == "cmd-a"), "mac set keeps cmd");
+                Assert.True(TextInputActions.MacBindings.Any(b => b.Keystrokes[0].ToString() == "cmd-a"), "mac set keeps cmd");
             });
         });
 

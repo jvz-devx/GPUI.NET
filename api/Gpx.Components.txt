@@ -1,83 +1,215 @@
 # Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
 # assembly: Gpx.Components
 # Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
-Gpx.Components.AppClipboard
-  decl public sealed class : Gpx.Components.IClipboardAdapter
-  ctor public AppClipboard(Gpx.App app)
-  method public string ReadText()
-  method public void WriteText(string text)
-Gpx.Components.Backspace
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Backspace>
-  ctor public Backspace()
-  method public bool Equals(Gpx.Components.Backspace other)
+Gpx.Components.GridActions
+  decl public static class
+  field public const string KeyContext = "Grid"
+  method [Obsolete] public static Gpx.Div Wire<TKey, TTask>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, System.Func<TTask> changed) where TTask : System.Threading.Tasks.Task
+  method public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, System.Action changed = default)
+  method public static System.ValueTuple<Gpx.Components.GridMove, bool>? MoveFor(Gpx.IAction action)
+  method public static void EnsureBindings(Gpx.App cx)
+  method public static void UseBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings)
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> MacBindings { get; }
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> WindowsLinuxBindings { get; }
+Gpx.Components.GridActions.CopyCells
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.CopyCells>
+  ctor public CopyCells()
+  method public bool Equals(Gpx.Components.GridActions.CopyCells other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Backspace left, Gpx.Components.Backspace right)
-  method public static bool op_Inequality(Gpx.Components.Backspace left, Gpx.Components.Backspace right)
-Gpx.Components.Copy
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Copy>
-  ctor public Copy()
-  method public bool Equals(Gpx.Components.Copy other)
+  method public static bool op_Equality(Gpx.Components.GridActions.CopyCells left, Gpx.Components.GridActions.CopyCells right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.CopyCells left, Gpx.Components.GridActions.CopyCells right)
+Gpx.Components.GridActions.First
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.First>
+  ctor public First()
+  method public bool Equals(Gpx.Components.GridActions.First other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Copy left, Gpx.Components.Copy right)
-  method public static bool op_Inequality(Gpx.Components.Copy left, Gpx.Components.Copy right)
-Gpx.Components.Cut
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Cut>
-  ctor public Cut()
-  method public bool Equals(Gpx.Components.Cut other)
+  method public static bool op_Equality(Gpx.Components.GridActions.First left, Gpx.Components.GridActions.First right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.First left, Gpx.Components.GridActions.First right)
+Gpx.Components.GridActions.Last
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.Last>
+  ctor public Last()
+  method public bool Equals(Gpx.Components.GridActions.Last other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Cut left, Gpx.Components.Cut right)
-  method public static bool op_Inequality(Gpx.Components.Cut left, Gpx.Components.Cut right)
-Gpx.Components.Delete
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Delete>
-  ctor public Delete()
-  method public bool Equals(Gpx.Components.Delete other)
+  method public static bool op_Equality(Gpx.Components.GridActions.Last left, Gpx.Components.GridActions.Last right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.Last left, Gpx.Components.GridActions.Last right)
+Gpx.Components.GridActions.MoveDown
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.MoveDown>
+  ctor public MoveDown()
+  method public bool Equals(Gpx.Components.GridActions.MoveDown other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Delete left, Gpx.Components.Delete right)
-  method public static bool op_Inequality(Gpx.Components.Delete left, Gpx.Components.Delete right)
-Gpx.Components.DeleteToLineStart
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.DeleteToLineStart>
-  ctor public DeleteToLineStart()
-  method public bool Equals(Gpx.Components.DeleteToLineStart other)
+  method public static bool op_Equality(Gpx.Components.GridActions.MoveDown left, Gpx.Components.GridActions.MoveDown right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.MoveDown left, Gpx.Components.GridActions.MoveDown right)
+Gpx.Components.GridActions.MoveLeft
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.MoveLeft>
+  ctor public MoveLeft()
+  method public bool Equals(Gpx.Components.GridActions.MoveLeft other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.DeleteToLineStart left, Gpx.Components.DeleteToLineStart right)
-  method public static bool op_Inequality(Gpx.Components.DeleteToLineStart left, Gpx.Components.DeleteToLineStart right)
-Gpx.Components.DeleteWordLeft
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.DeleteWordLeft>
-  ctor public DeleteWordLeft()
-  method public bool Equals(Gpx.Components.DeleteWordLeft other)
+  method public static bool op_Equality(Gpx.Components.GridActions.MoveLeft left, Gpx.Components.GridActions.MoveLeft right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.MoveLeft left, Gpx.Components.GridActions.MoveLeft right)
+Gpx.Components.GridActions.MoveRight
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.MoveRight>
+  ctor public MoveRight()
+  method public bool Equals(Gpx.Components.GridActions.MoveRight other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.DeleteWordLeft left, Gpx.Components.DeleteWordLeft right)
-  method public static bool op_Inequality(Gpx.Components.DeleteWordLeft left, Gpx.Components.DeleteWordLeft right)
-Gpx.Components.DeleteWordRight
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.DeleteWordRight>
-  ctor public DeleteWordRight()
-  method public bool Equals(Gpx.Components.DeleteWordRight other)
+  method public static bool op_Equality(Gpx.Components.GridActions.MoveRight left, Gpx.Components.GridActions.MoveRight right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.MoveRight left, Gpx.Components.GridActions.MoveRight right)
+Gpx.Components.GridActions.MoveUp
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.MoveUp>
+  ctor public MoveUp()
+  method public bool Equals(Gpx.Components.GridActions.MoveUp other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.DeleteWordRight left, Gpx.Components.DeleteWordRight right)
-  method public static bool op_Inequality(Gpx.Components.DeleteWordRight left, Gpx.Components.DeleteWordRight right)
-Gpx.Components.End
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.End>
-  ctor public End()
-  method public bool Equals(Gpx.Components.End other)
+  method public static bool op_Equality(Gpx.Components.GridActions.MoveUp left, Gpx.Components.GridActions.MoveUp right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.MoveUp left, Gpx.Components.GridActions.MoveUp right)
+Gpx.Components.GridActions.PageDown
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.PageDown>
+  ctor public PageDown()
+  method public bool Equals(Gpx.Components.GridActions.PageDown other)
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.End left, Gpx.Components.End right)
-  method public static bool op_Inequality(Gpx.Components.End left, Gpx.Components.End right)
+  method public static bool op_Equality(Gpx.Components.GridActions.PageDown left, Gpx.Components.GridActions.PageDown right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.PageDown left, Gpx.Components.GridActions.PageDown right)
+Gpx.Components.GridActions.PageUp
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.PageUp>
+  ctor public PageUp()
+  method public bool Equals(Gpx.Components.GridActions.PageUp other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.PageUp left, Gpx.Components.GridActions.PageUp right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.PageUp left, Gpx.Components.GridActions.PageUp right)
+Gpx.Components.GridActions.RowEnd
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.RowEnd>
+  ctor public RowEnd()
+  method public bool Equals(Gpx.Components.GridActions.RowEnd other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.RowEnd left, Gpx.Components.GridActions.RowEnd right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.RowEnd left, Gpx.Components.GridActions.RowEnd right)
+Gpx.Components.GridActions.RowStart
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.RowStart>
+  ctor public RowStart()
+  method public bool Equals(Gpx.Components.GridActions.RowStart other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.RowStart left, Gpx.Components.GridActions.RowStart right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.RowStart left, Gpx.Components.GridActions.RowStart right)
+Gpx.Components.GridActions.SelectAllCells
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectAllCells>
+  ctor public SelectAllCells()
+  method public bool Equals(Gpx.Components.GridActions.SelectAllCells other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectAllCells left, Gpx.Components.GridActions.SelectAllCells right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectAllCells left, Gpx.Components.GridActions.SelectAllCells right)
+Gpx.Components.GridActions.SelectDown
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectDown>
+  ctor public SelectDown()
+  method public bool Equals(Gpx.Components.GridActions.SelectDown other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectDown left, Gpx.Components.GridActions.SelectDown right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectDown left, Gpx.Components.GridActions.SelectDown right)
+Gpx.Components.GridActions.SelectLeft
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectLeft>
+  ctor public SelectLeft()
+  method public bool Equals(Gpx.Components.GridActions.SelectLeft other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectLeft left, Gpx.Components.GridActions.SelectLeft right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectLeft left, Gpx.Components.GridActions.SelectLeft right)
+Gpx.Components.GridActions.SelectPageDown
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectPageDown>
+  ctor public SelectPageDown()
+  method public bool Equals(Gpx.Components.GridActions.SelectPageDown other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectPageDown left, Gpx.Components.GridActions.SelectPageDown right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectPageDown left, Gpx.Components.GridActions.SelectPageDown right)
+Gpx.Components.GridActions.SelectPageUp
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectPageUp>
+  ctor public SelectPageUp()
+  method public bool Equals(Gpx.Components.GridActions.SelectPageUp other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectPageUp left, Gpx.Components.GridActions.SelectPageUp right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectPageUp left, Gpx.Components.GridActions.SelectPageUp right)
+Gpx.Components.GridActions.SelectRight
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectRight>
+  ctor public SelectRight()
+  method public bool Equals(Gpx.Components.GridActions.SelectRight other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectRight left, Gpx.Components.GridActions.SelectRight right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectRight left, Gpx.Components.GridActions.SelectRight right)
+Gpx.Components.GridActions.SelectToFirst
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectToFirst>
+  ctor public SelectToFirst()
+  method public bool Equals(Gpx.Components.GridActions.SelectToFirst other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectToFirst left, Gpx.Components.GridActions.SelectToFirst right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectToFirst left, Gpx.Components.GridActions.SelectToFirst right)
+Gpx.Components.GridActions.SelectToLast
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectToLast>
+  ctor public SelectToLast()
+  method public bool Equals(Gpx.Components.GridActions.SelectToLast other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectToLast left, Gpx.Components.GridActions.SelectToLast right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectToLast left, Gpx.Components.GridActions.SelectToLast right)
+Gpx.Components.GridActions.SelectToRowEnd
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectToRowEnd>
+  ctor public SelectToRowEnd()
+  method public bool Equals(Gpx.Components.GridActions.SelectToRowEnd other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectToRowEnd left, Gpx.Components.GridActions.SelectToRowEnd right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectToRowEnd left, Gpx.Components.GridActions.SelectToRowEnd right)
+Gpx.Components.GridActions.SelectToRowStart
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectToRowStart>
+  ctor public SelectToRowStart()
+  method public bool Equals(Gpx.Components.GridActions.SelectToRowStart other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectToRowStart left, Gpx.Components.GridActions.SelectToRowStart right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectToRowStart left, Gpx.Components.GridActions.SelectToRowStart right)
+Gpx.Components.GridActions.SelectUp
+  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridActions.SelectUp>
+  ctor public SelectUp()
+  method public bool Equals(Gpx.Components.GridActions.SelectUp other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.GridActions.SelectUp left, Gpx.Components.GridActions.SelectUp right)
+  method public static bool op_Inequality(Gpx.Components.GridActions.SelectUp left, Gpx.Components.GridActions.SelectUp right)
 Gpx.Components.GridCell<TKey>
   decl public readonly struct : System.IEquatable<Gpx.Components.GridCell<TKey>>
   ctor public GridCell(TKey Row, int Column)
@@ -90,214 +222,6 @@ Gpx.Components.GridCell<TKey>
   method public void Deconstruct(out TKey Row, out int Column)
   property public TKey Row { get; init; }
   property public int Column { get; init; }
-Gpx.Components.GridKeys
-  decl public static class
-  field public const string Context = "Grid"
-  method [Obsolete] public static Gpx.Div Wire<TKey, TTask>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Func<TTask> changed) where TTask : System.Threading.Tasks.Task
-  method public static Gpx.Div Wire<TKey>(Gpx.Div grid, Gpx.Components.GridSelection<TKey> selection, System.Func<Gpx.Components.IGridRows<TKey>> rows, int columnCount, System.Func<int> pageRows, System.Func<TKey, int, string> cell, Gpx.Components.IClipboardAdapter clipboard, System.Action changed = default)
-  method public static System.ValueTuple<Gpx.Components.GridMove, bool>? MoveFor(Gpx.IAction action)
-  method public static void EnsureBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings = default)
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> MacBindings { get; }
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> WindowsLinuxBindings { get; }
-Gpx.Components.GridKeys.CopyCells
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.CopyCells>
-  ctor public CopyCells()
-  method public bool Equals(Gpx.Components.GridKeys.CopyCells other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.CopyCells left, Gpx.Components.GridKeys.CopyCells right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.CopyCells left, Gpx.Components.GridKeys.CopyCells right)
-Gpx.Components.GridKeys.First
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.First>
-  ctor public First()
-  method public bool Equals(Gpx.Components.GridKeys.First other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.First left, Gpx.Components.GridKeys.First right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.First left, Gpx.Components.GridKeys.First right)
-Gpx.Components.GridKeys.Last
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.Last>
-  ctor public Last()
-  method public bool Equals(Gpx.Components.GridKeys.Last other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.Last left, Gpx.Components.GridKeys.Last right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.Last left, Gpx.Components.GridKeys.Last right)
-Gpx.Components.GridKeys.MoveDown
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.MoveDown>
-  ctor public MoveDown()
-  method public bool Equals(Gpx.Components.GridKeys.MoveDown other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.MoveDown left, Gpx.Components.GridKeys.MoveDown right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.MoveDown left, Gpx.Components.GridKeys.MoveDown right)
-Gpx.Components.GridKeys.MoveLeft
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.MoveLeft>
-  ctor public MoveLeft()
-  method public bool Equals(Gpx.Components.GridKeys.MoveLeft other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.MoveLeft left, Gpx.Components.GridKeys.MoveLeft right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.MoveLeft left, Gpx.Components.GridKeys.MoveLeft right)
-Gpx.Components.GridKeys.MoveRight
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.MoveRight>
-  ctor public MoveRight()
-  method public bool Equals(Gpx.Components.GridKeys.MoveRight other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.MoveRight left, Gpx.Components.GridKeys.MoveRight right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.MoveRight left, Gpx.Components.GridKeys.MoveRight right)
-Gpx.Components.GridKeys.MoveUp
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.MoveUp>
-  ctor public MoveUp()
-  method public bool Equals(Gpx.Components.GridKeys.MoveUp other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.MoveUp left, Gpx.Components.GridKeys.MoveUp right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.MoveUp left, Gpx.Components.GridKeys.MoveUp right)
-Gpx.Components.GridKeys.PageDown
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.PageDown>
-  ctor public PageDown()
-  method public bool Equals(Gpx.Components.GridKeys.PageDown other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.PageDown left, Gpx.Components.GridKeys.PageDown right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.PageDown left, Gpx.Components.GridKeys.PageDown right)
-Gpx.Components.GridKeys.PageUp
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.PageUp>
-  ctor public PageUp()
-  method public bool Equals(Gpx.Components.GridKeys.PageUp other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.PageUp left, Gpx.Components.GridKeys.PageUp right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.PageUp left, Gpx.Components.GridKeys.PageUp right)
-Gpx.Components.GridKeys.RowEnd
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.RowEnd>
-  ctor public RowEnd()
-  method public bool Equals(Gpx.Components.GridKeys.RowEnd other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.RowEnd left, Gpx.Components.GridKeys.RowEnd right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.RowEnd left, Gpx.Components.GridKeys.RowEnd right)
-Gpx.Components.GridKeys.RowStart
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.RowStart>
-  ctor public RowStart()
-  method public bool Equals(Gpx.Components.GridKeys.RowStart other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.RowStart left, Gpx.Components.GridKeys.RowStart right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.RowStart left, Gpx.Components.GridKeys.RowStart right)
-Gpx.Components.GridKeys.SelectAllCells
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectAllCells>
-  ctor public SelectAllCells()
-  method public bool Equals(Gpx.Components.GridKeys.SelectAllCells other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectAllCells left, Gpx.Components.GridKeys.SelectAllCells right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectAllCells left, Gpx.Components.GridKeys.SelectAllCells right)
-Gpx.Components.GridKeys.SelectDown
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectDown>
-  ctor public SelectDown()
-  method public bool Equals(Gpx.Components.GridKeys.SelectDown other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectDown left, Gpx.Components.GridKeys.SelectDown right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectDown left, Gpx.Components.GridKeys.SelectDown right)
-Gpx.Components.GridKeys.SelectLeft
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectLeft>
-  ctor public SelectLeft()
-  method public bool Equals(Gpx.Components.GridKeys.SelectLeft other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectLeft left, Gpx.Components.GridKeys.SelectLeft right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectLeft left, Gpx.Components.GridKeys.SelectLeft right)
-Gpx.Components.GridKeys.SelectPageDown
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectPageDown>
-  ctor public SelectPageDown()
-  method public bool Equals(Gpx.Components.GridKeys.SelectPageDown other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectPageDown left, Gpx.Components.GridKeys.SelectPageDown right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectPageDown left, Gpx.Components.GridKeys.SelectPageDown right)
-Gpx.Components.GridKeys.SelectPageUp
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectPageUp>
-  ctor public SelectPageUp()
-  method public bool Equals(Gpx.Components.GridKeys.SelectPageUp other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectPageUp left, Gpx.Components.GridKeys.SelectPageUp right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectPageUp left, Gpx.Components.GridKeys.SelectPageUp right)
-Gpx.Components.GridKeys.SelectRight
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectRight>
-  ctor public SelectRight()
-  method public bool Equals(Gpx.Components.GridKeys.SelectRight other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectRight left, Gpx.Components.GridKeys.SelectRight right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectRight left, Gpx.Components.GridKeys.SelectRight right)
-Gpx.Components.GridKeys.SelectToFirst
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectToFirst>
-  ctor public SelectToFirst()
-  method public bool Equals(Gpx.Components.GridKeys.SelectToFirst other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectToFirst left, Gpx.Components.GridKeys.SelectToFirst right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectToFirst left, Gpx.Components.GridKeys.SelectToFirst right)
-Gpx.Components.GridKeys.SelectToLast
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectToLast>
-  ctor public SelectToLast()
-  method public bool Equals(Gpx.Components.GridKeys.SelectToLast other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectToLast left, Gpx.Components.GridKeys.SelectToLast right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectToLast left, Gpx.Components.GridKeys.SelectToLast right)
-Gpx.Components.GridKeys.SelectToRowEnd
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectToRowEnd>
-  ctor public SelectToRowEnd()
-  method public bool Equals(Gpx.Components.GridKeys.SelectToRowEnd other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectToRowEnd left, Gpx.Components.GridKeys.SelectToRowEnd right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectToRowEnd left, Gpx.Components.GridKeys.SelectToRowEnd right)
-Gpx.Components.GridKeys.SelectToRowStart
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectToRowStart>
-  ctor public SelectToRowStart()
-  method public bool Equals(Gpx.Components.GridKeys.SelectToRowStart other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectToRowStart left, Gpx.Components.GridKeys.SelectToRowStart right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectToRowStart left, Gpx.Components.GridKeys.SelectToRowStart right)
-Gpx.Components.GridKeys.SelectUp
-  decl public sealed class : Gpx.Components.IGridAction, Gpx.IAction, System.IEquatable<Gpx.Components.GridKeys.SelectUp>
-  ctor public SelectUp()
-  method public bool Equals(Gpx.Components.GridKeys.SelectUp other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.GridKeys.SelectUp left, Gpx.Components.GridKeys.SelectUp right)
-  method public static bool op_Inequality(Gpx.Components.GridKeys.SelectUp left, Gpx.Components.GridKeys.SelectUp right)
 Gpx.Components.GridMove
   decl public enum : int
   value Down = 1
@@ -316,7 +240,6 @@ Gpx.Components.GridRows
 Gpx.Components.GridSelection<TKey>
   decl public sealed class
   ctor public GridSelection()
-  event public System.Action Changed
   method public System.Collections.Generic.IEnumerable<TKey> SelectedRows(Gpx.Components.IGridRows<TKey> rows)
   method public bool IsRowSelected(TKey row)
   method public bool IsSelected(TKey row, int column)
@@ -330,19 +253,6 @@ Gpx.Components.GridSelection<TKey>
   property public Gpx.Components.GridCell<TKey>? Cursor { get; }
   property public System.ValueTuple<int, int> Columns { get; }
   property public bool AllRows { get; }
-Gpx.Components.Home
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Home>
-  ctor public Home()
-  method public bool Equals(Gpx.Components.Home other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Home left, Gpx.Components.Home right)
-  method public static bool op_Inequality(Gpx.Components.Home left, Gpx.Components.Home right)
-Gpx.Components.IClipboardAdapter
-  decl public interface
-  method public abstract string ReadText()
-  method public abstract void WriteText(string text)
 Gpx.Components.IGridAction
   decl public interface : Gpx.IAction
 Gpx.Components.IGridRows<TKey>
@@ -352,120 +262,6 @@ Gpx.Components.IGridRows<TKey>
   property public abstract int Count { get; }
 Gpx.Components.ITextInputAction
   decl public interface : Gpx.IAction
-Gpx.Components.Left
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Left>
-  ctor public Left()
-  method public bool Equals(Gpx.Components.Left other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Left left, Gpx.Components.Left right)
-  method public static bool op_Inequality(Gpx.Components.Left left, Gpx.Components.Left right)
-Gpx.Components.MemoryClipboard
-  decl public sealed class : Gpx.Components.IClipboardAdapter
-  ctor public MemoryClipboard()
-  method public string ReadText()
-  method public void WriteText(string text)
-  property public string Text { get; set; }
-Gpx.Components.Paste
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Paste>
-  ctor public Paste()
-  method public bool Equals(Gpx.Components.Paste other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Paste left, Gpx.Components.Paste right)
-  method public static bool op_Inequality(Gpx.Components.Paste left, Gpx.Components.Paste right)
-Gpx.Components.Redo
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Redo>
-  ctor public Redo()
-  method public bool Equals(Gpx.Components.Redo other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Redo left, Gpx.Components.Redo right)
-  method public static bool op_Inequality(Gpx.Components.Redo left, Gpx.Components.Redo right)
-Gpx.Components.Right
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Right>
-  ctor public Right()
-  method public bool Equals(Gpx.Components.Right other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Right left, Gpx.Components.Right right)
-  method public static bool op_Inequality(Gpx.Components.Right left, Gpx.Components.Right right)
-Gpx.Components.SelectAll
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectAll>
-  ctor public SelectAll()
-  method public bool Equals(Gpx.Components.SelectAll other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectAll left, Gpx.Components.SelectAll right)
-  method public static bool op_Inequality(Gpx.Components.SelectAll left, Gpx.Components.SelectAll right)
-Gpx.Components.SelectLeft
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectLeft>
-  ctor public SelectLeft()
-  method public bool Equals(Gpx.Components.SelectLeft other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectLeft left, Gpx.Components.SelectLeft right)
-  method public static bool op_Inequality(Gpx.Components.SelectLeft left, Gpx.Components.SelectLeft right)
-Gpx.Components.SelectRight
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectRight>
-  ctor public SelectRight()
-  method public bool Equals(Gpx.Components.SelectRight other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectRight left, Gpx.Components.SelectRight right)
-  method public static bool op_Inequality(Gpx.Components.SelectRight left, Gpx.Components.SelectRight right)
-Gpx.Components.SelectToEnd
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectToEnd>
-  ctor public SelectToEnd()
-  method public bool Equals(Gpx.Components.SelectToEnd other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectToEnd left, Gpx.Components.SelectToEnd right)
-  method public static bool op_Inequality(Gpx.Components.SelectToEnd left, Gpx.Components.SelectToEnd right)
-Gpx.Components.SelectToHome
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectToHome>
-  ctor public SelectToHome()
-  method public bool Equals(Gpx.Components.SelectToHome other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectToHome left, Gpx.Components.SelectToHome right)
-  method public static bool op_Inequality(Gpx.Components.SelectToHome left, Gpx.Components.SelectToHome right)
-Gpx.Components.SelectWordLeft
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectWordLeft>
-  ctor public SelectWordLeft()
-  method public bool Equals(Gpx.Components.SelectWordLeft other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectWordLeft left, Gpx.Components.SelectWordLeft right)
-  method public static bool op_Inequality(Gpx.Components.SelectWordLeft left, Gpx.Components.SelectWordLeft right)
-Gpx.Components.SelectWordRight
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.SelectWordRight>
-  ctor public SelectWordRight()
-  method public bool Equals(Gpx.Components.SelectWordRight other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.SelectWordRight left, Gpx.Components.SelectWordRight right)
-  method public static bool op_Inequality(Gpx.Components.SelectWordRight left, Gpx.Components.SelectWordRight right)
-Gpx.Components.Submit
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Submit>
-  ctor public Submit()
-  method public bool Equals(Gpx.Components.Submit other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Submit left, Gpx.Components.Submit right)
-  method public static bool op_Inequality(Gpx.Components.Submit left, Gpx.Components.Submit right)
 Gpx.Components.TextEditModel
   decl public sealed class
   ctor public TextEditModel()
@@ -513,43 +309,247 @@ Gpx.Components.TextEditModel
 Gpx.Components.TextInput
   decl public sealed class : Gpx.IEntityInputHandler<Gpx.Components.TextInput>, Gpx.IEventEmitter<Gpx.Components.TextInputChanged>, Gpx.IEventEmitter<Gpx.Components.TextInputSubmitted>, Gpx.IRender<Gpx.Components.TextInput>
   field public const char MaskChar = '\u2022'
-  field public const string KeyContextName = "TextInput"
   method [Obsolete] public void SetOnChange(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> callback)
   method [Obsolete] public void SetOnSubmit(System.Func<string, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> callback)
-  method public Gpx.Bounds? BoundsForRange(Gpx.Utf16Range range, Gpx.Bounds elementBounds, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public Gpx.Utf16Range? MarkedTextRange(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public Gpx.Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public bool IsSecure(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public int? CharacterIndexForPoint(Gpx.Point point, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public static Gpx.Entity<Gpx.Components.TextInput> New(Gpx.App cx, string text = "", string placeholder = "")
-  method public static void EnsureDefaultBindings(Gpx.App cx)
-  method public static void UseBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings)
-  method public string TextForRange(Gpx.Utf16Range range, out Gpx.Utf16Range adjustedRange, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public void ReplaceAndMarkTextInRange(Gpx.Utf16Range? range, string newText, Gpx.Utf16Range? newSelectedRange, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public void ReplaceTextInRange(Gpx.Utf16Range? range, string text, Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
   method public void SetOnChange(System.Action<string, Gpx.Window, Gpx.App> callback)
   method public void SetOnSubmit(System.Action<string, Gpx.Window, Gpx.App> callback)
   method public void SetText(string text, Gpx.Context<Gpx.Components.TextInput> cx)
-  method public void UnmarkText(Gpx.Window window, Gpx.Context<Gpx.Components.TextInput> cx)
-  property public Gpx.Bounds? LastBounds { get; }
   property public Gpx.Components.TextEditModel Model { get; }
   property public Gpx.FocusHandle FocusHandle { get; }
-  property public System.Action<string, Gpx.Window, Gpx.App> OnChange { get; set; }
-  property public System.Action<string, Gpx.Window, Gpx.App> OnSubmit { get; set; }
   property public System.TimeSpan? BlinkInterval { get; set; }
   property public bool AccessibleDisabled { get; set; }
   property public bool Secure { get; set; }
-  property public float ScrollX { get; }
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> MacBindings { get; }
-  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> WindowsLinuxBindings { get; }
   property public static System.TimeSpan? DefaultBlinkInterval { get; set; }
   property public string AccessibleDescription { get; set; }
   property public string AccessibleLabel { get; set; }
-  property public string DisplayText { get; }
   property public string Placeholder { get; set; }
   property public string Text { get; }
+Gpx.Components.TextInputActions
+  decl public static class
+  field public const string KeyContext = "TextInput"
+  method public static void EnsureBindings(Gpx.App cx)
+  method public static void UseBindings(Gpx.App cx, System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> bindings)
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> DefaultBindings { get; }
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> MacBindings { get; }
+  property public static System.Collections.Generic.IReadOnlyList<Gpx.KeyBinding> WindowsLinuxBindings { get; }
+Gpx.Components.TextInputActions.Backspace
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Backspace>
+  ctor public Backspace()
+  method public bool Equals(Gpx.Components.TextInputActions.Backspace other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Backspace left, Gpx.Components.TextInputActions.Backspace right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Backspace left, Gpx.Components.TextInputActions.Backspace right)
+Gpx.Components.TextInputActions.Copy
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Copy>
+  ctor public Copy()
+  method public bool Equals(Gpx.Components.TextInputActions.Copy other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Copy left, Gpx.Components.TextInputActions.Copy right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Copy left, Gpx.Components.TextInputActions.Copy right)
+Gpx.Components.TextInputActions.Cut
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Cut>
+  ctor public Cut()
+  method public bool Equals(Gpx.Components.TextInputActions.Cut other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Cut left, Gpx.Components.TextInputActions.Cut right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Cut left, Gpx.Components.TextInputActions.Cut right)
+Gpx.Components.TextInputActions.Delete
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Delete>
+  ctor public Delete()
+  method public bool Equals(Gpx.Components.TextInputActions.Delete other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Delete left, Gpx.Components.TextInputActions.Delete right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Delete left, Gpx.Components.TextInputActions.Delete right)
+Gpx.Components.TextInputActions.DeleteToLineStart
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.DeleteToLineStart>
+  ctor public DeleteToLineStart()
+  method public bool Equals(Gpx.Components.TextInputActions.DeleteToLineStart other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.DeleteToLineStart left, Gpx.Components.TextInputActions.DeleteToLineStart right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.DeleteToLineStart left, Gpx.Components.TextInputActions.DeleteToLineStart right)
+Gpx.Components.TextInputActions.DeleteWordLeft
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.DeleteWordLeft>
+  ctor public DeleteWordLeft()
+  method public bool Equals(Gpx.Components.TextInputActions.DeleteWordLeft other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.DeleteWordLeft left, Gpx.Components.TextInputActions.DeleteWordLeft right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.DeleteWordLeft left, Gpx.Components.TextInputActions.DeleteWordLeft right)
+Gpx.Components.TextInputActions.DeleteWordRight
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.DeleteWordRight>
+  ctor public DeleteWordRight()
+  method public bool Equals(Gpx.Components.TextInputActions.DeleteWordRight other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.DeleteWordRight left, Gpx.Components.TextInputActions.DeleteWordRight right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.DeleteWordRight left, Gpx.Components.TextInputActions.DeleteWordRight right)
+Gpx.Components.TextInputActions.End
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.End>
+  ctor public End()
+  method public bool Equals(Gpx.Components.TextInputActions.End other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.End left, Gpx.Components.TextInputActions.End right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.End left, Gpx.Components.TextInputActions.End right)
+Gpx.Components.TextInputActions.Home
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Home>
+  ctor public Home()
+  method public bool Equals(Gpx.Components.TextInputActions.Home other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Home left, Gpx.Components.TextInputActions.Home right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Home left, Gpx.Components.TextInputActions.Home right)
+Gpx.Components.TextInputActions.Left
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Left>
+  ctor public Left()
+  method public bool Equals(Gpx.Components.TextInputActions.Left other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Left left, Gpx.Components.TextInputActions.Left right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Left left, Gpx.Components.TextInputActions.Left right)
+Gpx.Components.TextInputActions.Paste
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Paste>
+  ctor public Paste()
+  method public bool Equals(Gpx.Components.TextInputActions.Paste other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Paste left, Gpx.Components.TextInputActions.Paste right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Paste left, Gpx.Components.TextInputActions.Paste right)
+Gpx.Components.TextInputActions.Redo
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Redo>
+  ctor public Redo()
+  method public bool Equals(Gpx.Components.TextInputActions.Redo other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Redo left, Gpx.Components.TextInputActions.Redo right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Redo left, Gpx.Components.TextInputActions.Redo right)
+Gpx.Components.TextInputActions.Right
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Right>
+  ctor public Right()
+  method public bool Equals(Gpx.Components.TextInputActions.Right other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Right left, Gpx.Components.TextInputActions.Right right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Right left, Gpx.Components.TextInputActions.Right right)
+Gpx.Components.TextInputActions.SelectAll
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectAll>
+  ctor public SelectAll()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectAll other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectAll left, Gpx.Components.TextInputActions.SelectAll right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectAll left, Gpx.Components.TextInputActions.SelectAll right)
+Gpx.Components.TextInputActions.SelectLeft
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectLeft>
+  ctor public SelectLeft()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectLeft other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectLeft left, Gpx.Components.TextInputActions.SelectLeft right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectLeft left, Gpx.Components.TextInputActions.SelectLeft right)
+Gpx.Components.TextInputActions.SelectRight
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectRight>
+  ctor public SelectRight()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectRight other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectRight left, Gpx.Components.TextInputActions.SelectRight right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectRight left, Gpx.Components.TextInputActions.SelectRight right)
+Gpx.Components.TextInputActions.SelectToEnd
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectToEnd>
+  ctor public SelectToEnd()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectToEnd other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectToEnd left, Gpx.Components.TextInputActions.SelectToEnd right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectToEnd left, Gpx.Components.TextInputActions.SelectToEnd right)
+Gpx.Components.TextInputActions.SelectToHome
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectToHome>
+  ctor public SelectToHome()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectToHome other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectToHome left, Gpx.Components.TextInputActions.SelectToHome right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectToHome left, Gpx.Components.TextInputActions.SelectToHome right)
+Gpx.Components.TextInputActions.SelectWordLeft
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectWordLeft>
+  ctor public SelectWordLeft()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectWordLeft other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectWordLeft left, Gpx.Components.TextInputActions.SelectWordLeft right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectWordLeft left, Gpx.Components.TextInputActions.SelectWordLeft right)
+Gpx.Components.TextInputActions.SelectWordRight
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.SelectWordRight>
+  ctor public SelectWordRight()
+  method public bool Equals(Gpx.Components.TextInputActions.SelectWordRight other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.SelectWordRight left, Gpx.Components.TextInputActions.SelectWordRight right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.SelectWordRight left, Gpx.Components.TextInputActions.SelectWordRight right)
+Gpx.Components.TextInputActions.Submit
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Submit>
+  ctor public Submit()
+  method public bool Equals(Gpx.Components.TextInputActions.Submit other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Submit left, Gpx.Components.TextInputActions.Submit right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Submit left, Gpx.Components.TextInputActions.Submit right)
+Gpx.Components.TextInputActions.Undo
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.Undo>
+  ctor public Undo()
+  method public bool Equals(Gpx.Components.TextInputActions.Undo other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.Undo left, Gpx.Components.TextInputActions.Undo right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.Undo left, Gpx.Components.TextInputActions.Undo right)
+Gpx.Components.TextInputActions.WordLeft
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.WordLeft>
+  ctor public WordLeft()
+  method public bool Equals(Gpx.Components.TextInputActions.WordLeft other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.WordLeft left, Gpx.Components.TextInputActions.WordLeft right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.WordLeft left, Gpx.Components.TextInputActions.WordLeft right)
+Gpx.Components.TextInputActions.WordRight
+  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.TextInputActions.WordRight>
+  ctor public WordRight()
+  method public bool Equals(Gpx.Components.TextInputActions.WordRight other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static bool op_Equality(Gpx.Components.TextInputActions.WordRight left, Gpx.Components.TextInputActions.WordRight right)
+  method public static bool op_Inequality(Gpx.Components.TextInputActions.WordRight left, Gpx.Components.TextInputActions.WordRight right)
 Gpx.Components.TextInputChanged
   decl public sealed class : System.IEquatable<Gpx.Components.TextInputChanged>
   ctor public TextInputChanged(string Text)
@@ -577,30 +577,3 @@ Gpx.Components.Tsv
   method public static System.Collections.Generic.List<string[]> Parse(string text)
   method public static string Format<TKey>(System.Collections.Generic.IEnumerable<TKey> rows, System.ValueTuple<int, int> columns, System.Func<TKey, int, string> cell)
   method public static string QuoteCell(string value)
-Gpx.Components.Undo
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.Undo>
-  ctor public Undo()
-  method public bool Equals(Gpx.Components.Undo other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.Undo left, Gpx.Components.Undo right)
-  method public static bool op_Inequality(Gpx.Components.Undo left, Gpx.Components.Undo right)
-Gpx.Components.WordLeft
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.WordLeft>
-  ctor public WordLeft()
-  method public bool Equals(Gpx.Components.WordLeft other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.WordLeft left, Gpx.Components.WordLeft right)
-  method public static bool op_Inequality(Gpx.Components.WordLeft left, Gpx.Components.WordLeft right)
-Gpx.Components.WordRight
-  decl public sealed class : Gpx.Components.ITextInputAction, Gpx.IAction, System.IEquatable<Gpx.Components.WordRight>
-  ctor public WordRight()
-  method public bool Equals(Gpx.Components.WordRight other)
-  method public override bool Equals(object obj)
-  method public override int GetHashCode()
-  method public override string ToString()
-  method public static bool op_Equality(Gpx.Components.WordRight left, Gpx.Components.WordRight right)
-  method public static bool op_Inequality(Gpx.Components.WordRight left, Gpx.Components.WordRight right)

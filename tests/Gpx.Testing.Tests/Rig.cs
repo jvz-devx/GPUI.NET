@@ -31,7 +31,7 @@ sealed class Rig : IDisposable
         Action<Host, Window, Context<Host>>? init = null, Size? size = null)
     {
         var cx = TestAppContext.New(size ?? new Size(400, 300));
-        cx.Update(app => { app.BindKeys(new KeyBinding("cmd-s", new SaveAction(), "TestHost")); TextInput.EnsureDefaultBindings(app); });
+        cx.Update(app => { app.BindKeys(new KeyBinding("cmd-s", new SaveAction(), "TestHost")); TextInputActions.EnsureBindings(app); });
         var (host, vcx) = cx.AddWindowView<Host>((w, c) =>
         {
             var h = new Host { Body = body, RootFocus = c.FocusHandle() };

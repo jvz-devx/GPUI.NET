@@ -23,7 +23,7 @@ static class ComponentTests
 
     static string Text(TestAppContext cx, Entity<TextInput> e) => cx.Read(e).Text;
 
-    // Keys as TextInput.DefaultBindings binds them on this host (src/Gpx.Components/TextInput.cs): "secondary-" is cmd on macOS and
+    // Keys as TextInputActions.DefaultBindings binds them on this host (src/Gpx.Components/TextInput.cs): "secondary-" is cmd on macOS and
     // ctrl on Windows/Linux (select-all, clipboard, undo/redo). Word motion differs: alt on macOS, ctrl on Windows/Linux; the line
     // start is cmd-left on macOS and home on Windows/Linux. So each OS exercises its own binding set.
     static readonly string Word = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
@@ -118,7 +118,7 @@ static class ComponentTests
                 var (cx, input) = OpenInput("", "Search…");
                 string? submitted = null; string? cb = null;
                 cx.Update(app => app.Subscribe<TextInput, TextInputSubmitted>(input, (_, e, _) => submitted = e.Text));
-                cx.Update(app => input.Update(app, (t, _) => t.OnSubmit = (s, _, _) => cb = s));
+                cx.Update(app => input.Update(app, (t, _) => t.SetOnSubmit((s, _, _) => cb = s)));
                 var glyphsEmpty = cx.Scene()!.MonochromeSprites.Count;
                 Assert.True(glyphsEmpty > 0, "placeholder glyphs painted");
                 cx.SimulateInput("q");

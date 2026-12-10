@@ -16,16 +16,16 @@ static class CallbackCoverageTests
     public static void Register(TestRegistry tests) =>
         tests.Test("async callback coverage/each public Action parameter has an error overload or exception", Check);
 
-    static void OptionalCallbacksAcceptNullAndDefault(Window window, App app, GridSelection<int> selection, IClipboardAdapter clipboard)
+    static void OptionalCallbacksAcceptNullAndDefault(Window window, App app, GridSelection<int> selection)
     {
         Ui.Div().Pressable(window, app, "press", null, out _);
         Ui.Div().Pressable(window, app, "press", null);
         Ui.Div().Pressable(window, app, "press", onPress: null, disabled: true);
         Ui.Div().Pressable(window, app, "press", default, out _);
         Ui.Div().Toggle(window, app, "toggle", true, null);
-        GridKeys.Wire(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", clipboard, null);
-        GridKeys.Wire(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", clipboard, changed: null);
-        GridKeys.Wire<int>(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", clipboard, changed: default);
+        GridActions.Wire(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", null);
+        GridActions.Wire(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", changed: null);
+        GridActions.Wire<int>(Ui.Div(), selection, () => default!, 2, () => 1, (key, col) => "", changed: default);
     }
 
     static void Check()

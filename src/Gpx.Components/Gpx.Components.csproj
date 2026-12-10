@@ -1,11 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Proof components built on the core API: TextInput, grid primitives,... Styled controls live in Gpx.Kit. -->
+  <!-- Interactive building blocks that run on core Gpx alone, with no Kit runtime (no Kit.Root, KitTheme or KitState):
+       TextInput and TextEditModel (text editing, IME) and the grid selection/keyboard model. Styled controls live in Gpx.Kit. -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- DX2: public API docs are required (same opt-in as src/Gpx/Gpx.csproj). -->
     <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Tests and the headless bench read TextInput's last-frame layout (LastBounds, ScrollX, DisplayText). -->
+    <InternalsVisibleTo Include="Gpx.Core.Tests" />
+    <InternalsVisibleTo Include="Gpx.Input.Tests" />
+    <InternalsVisibleTo Include="Gpx.Linux.Tests" />
+    <InternalsVisibleTo Include="Gpx.HeadlessBench" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Gpx/Gpx.csproj" />
   </ItemGroup>

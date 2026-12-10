@@ -1,7 +1,7 @@
 # Each entry names a single public Action parameter and why it lacks a complete guard.
 # An entry that no longer matches an exception fails the sweep.
 # A partial guard rejects inferred calls but needs an extra type argument on explicitly typed calls.
-Gpx.Components.GridKeys.Wire`1(Gpx.Div, Gpx.Components.GridSelection<!!0>, System.Func<Gpx.Components.IGridRows<!!0>>, int, System.Func<int>, System.Func<!!0, int, string>, Gpx.Components.IClipboardAdapter, System.Action)#8 | Partial guard: Inferred calls reject async lambdas; explicitly supplying Wire<TKey>(..., async ...) bypasses the guard. Preserve bare and named null/default calls; use cx.Spawn.
+Gpx.Components.GridActions.Wire`1(Gpx.Div, Gpx.Components.GridSelection<!!0>, System.Func<Gpx.Components.IGridRows<!!0>>, int, System.Func<int>, System.Func<!!0, int, string>, System.Action)#7 | Partial guard: Inferred calls reject async lambdas; explicitly supplying Wire<TKey>(..., async ...) bypasses the guard. Preserve bare and named null/default calls; use cx.Spawn.
 
 # The delegate output is produced by Kit, not supplied by callers.
 Gpx.ComponentKit.Base.Collapsible.Uncontrolled`0(Gpx.Window, Gpx.ElementId, bool, ref System.Action<bool, Gpx.Window, Gpx.App>)#4 | An out parameter returns a Kit-generated setter; no callback is registered.
@@ -11,10 +11,6 @@ Gpx.BackgroundExecutor.Run`0(System.Action)#1 | The matching Func<Task> overload
 
 # Event/property accessors cannot be overloaded. Unsubscribe receives an existing delegate.
 Gpx.CallbackDiagnostics.set_OnCallbackException`0(System.Action<System.Exception>)#1 | Process-wide synchronous logging hook, invoked even on the finalizer thread; it has no UI scope.
-Gpx.Components.GridSelection`1.add_Changed`0(System.Action)#1 | CLR event reports selection changes and does not have an overloadable registration accessor.
-Gpx.Components.GridSelection`1.remove_Changed`0(System.Action)#1 | CLR event removal does not invoke the delegate.
-Gpx.Components.TextInput.set_OnChange`0(System.Action<string, Gpx.Window, Gpx.App>)#1 | Delegate property cannot be overloaded; SetOnChange is the checked registration API.
-Gpx.Components.TextInput.set_OnSubmit`0(System.Action<string, Gpx.Window, Gpx.App>)#1 | Delegate property cannot be overloaded; SetOnSubmit is the checked registration API.
 Gpx.HotReload.add_Updated`0(System.Action<System.Type[]>)#1 | CLR event exposes the runtime's metadata-update notification, not an app listener registration.
 Gpx.HotReload.remove_Updated`0(System.Action<System.Type[]>)#1 | CLR event removal does not invoke the delegate.
 Gpx.IPlatform.set_OnMenuAction`0(System.Action<Gpx.IAction>)#1 | Backend callback slot; app code registers typed actions through guarded OnAction.

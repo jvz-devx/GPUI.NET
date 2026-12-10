@@ -26,7 +26,7 @@ static class SecureTextTests
         return (cx, input);
     }
 
-    // Keys as TextInput.DefaultBindings binds them on this host: "secondary-" = cmd (macOS) / ctrl (Windows, Linux); word motion and
+    // Keys as TextInputActions.DefaultBindings binds them on this host: "secondary-" = cmd (macOS) / ctrl (Windows, Linux); word motion and
     // word deletion use alt on macOS and ctrl on Windows/Linux; the line start is cmd-left on macOS and home on Windows/Linux.
     static readonly string Word = OperatingSystem.IsMacOS() ? "alt" : "ctrl";
     static readonly string LineStart = OperatingSystem.IsMacOS() ? "cmd-left" : "home";

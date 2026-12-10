@@ -1,5 +1,5 @@
 // DataGrid (DX12, K5 table). Built on grid primitives in Gpx.Components/Grid.cs (GridSelection keyed by
-// row identity, GridKeys bindings + Wire, Tsv, IClipboardAdapter) and UniformList (only the visible rows become elements;
+// row identity, GridActions bindings + Wire, Tsv) and UniformList (only the visible rows become elements;
 // they are rebuilt each frame from the row index, so the element tree never holds all rows). Kit adds the styled surface,
 // header with column resize, inline editing on TextInput (Enter commits, Escape cancels, focus returns to the grid),
 // scroll-to-cursor and automatic selection reconcile when the app passes new rows.
@@ -58,8 +58,6 @@ public sealed class DataGridState<TKey> where TKey : notnull
 
     /// <summary>Cursor, anchor and selected range. Survives data refreshes: rows are matched by key.</summary>
     public GridSelection<TKey> Selection { get; } = new();
-    /// <summary>Clipboard for copy (default: the app clipboard; tests can pass a <see cref="MemoryClipboard"/>).</summary>
-    public IClipboardAdapter? Clipboard { get; set; }
     /// <summary>The cell being edited, or null.</summary>
     public GridCell<TKey>? EditingCell => Editing;
     /// <summary>The rows' scroll handle (ScrollToItem, VisibleRange).</summary>
@@ -79,7 +77,7 @@ public sealed class DataGridState<TKey> where TKey : notnull
 ///    .Column("Name", id =&gt; people[id].Name, c =&gt; c.Width(200).Editable((id, text, w, cx) =&gt; people[id].Name = text))
 ///    .Column("Age", id =&gt; people[id].Age.ToString(), c =&gt; c.RightAligned())
 /// </code>
-/// Keys (<see cref="GridKeys"/> bindings): arrows move, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C copies
+/// Keys (<see cref="GridActions"/> bindings): arrows move, Shift extends, Home/End, Cmd+Up/Down, Page Up/Down, Cmd+A, Cmd+C copies
 /// TSV; Kit adds Enter/F2 to edit. Mouse: click selects, Shift+click extends, Cmd+click toggles rows, double-click edits, drag a
 /// header edge to resize. Pass a new <see cref="IGridRows{TKey}"/> after sorting/filtering/reloading and the selection follows
 /// the same records. Only visible rows are built, so 100,000 rows cost about the same as 30.
@@ -125,7 +123,7 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
     /// <inheritdoc/>
     public IIntoElement Render(Window window, App cx)
     {
-        GridKeys.EnsureBindings(cx);
+        GridActions.EnsureBindings(cx);
         var t = cx.KitTheme();
         var c = t.Colors;
         var st = _state;
@@ -157,14 +155,14 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
             editor.Update(app, (ti, c2) =>
             {
                 ti.SetText(text, c2);
-                ti.OnSubmit = (value, w2, app2) =>
+                ti.SetOnSubmit((value, w2, app2) =>
                 {
                     if (st.Editing is not { } e) return;
                     st.Editing = null;
                     cols[e.Column].Commit?.Invoke(e.Row, value, w2, app2);
                     w2.Focus(gridFocus);
                     w2.Refresh();
-                };
+                });
             });
             w.Focus(editor.Read(app).FocusHandle);
             w.Refresh();
@@ -253,7 +251,7 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
         var grid = Ui.Div().Id(_id).TrackFocus(gridFocus)
             .Role(AccessibilityRole.Grid).AriaLabel(_ariaLabel ?? _id.ToString()).AriaGridSize(rows.Count + 1, cols.Length)
             // While a cell is edited the grid context is dropped, so grid bindings (arrows, page keys, cmd-a/c) go to the editor.
-            .KeyContext(st.Editing is null ? GridKeys.Context : "KitDataGridEditing")
+            .KeyContext(st.Editing is null ? GridActions.KeyContext : "KitDataGridEditing")
             .Flex().FlexCol().Border(1).BorderColor(c.Border).Rounded(t.Radius.Md).OverflowHidden()
             .Bg(c.Background).TextSize(t.Typography.Sm)
             .FocusVisible(KitStyle.FocusRing(t))
@@ -273,10 +271,9 @@ public sealed class DataGrid<TKey> : IRenderOnce where TKey : notnull
                 if ((k.Key == "enter" || k.Key == "f2") && !k.Modifiers.Any) { BeginEdit(w, app); app.StopPropagation(); }
             });
         if (_fill) grid.Flex1().MinH(Length.Px(0)); else grid.H(_height);
-        return GridKeys.Wire(grid, sel, () => rows, cols.Length,
+        return GridActions.Wire(grid, sel, () => rows, cols.Length,
             pageRows: () => Math.Max(1, st.Scroll.VisibleRange.Count - 1),
             cell: (key, col) => cols[col].Text(key),
-            clipboard: st.Clipboard ?? new AppClipboard(cx),
             changed: ScrollToCursor);
     }
 }

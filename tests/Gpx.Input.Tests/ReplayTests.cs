@@ -172,7 +172,7 @@ static class ReplayTests
             cx.RunUntilParked();
             cx.StartRecording();
             cx.SimulateInput("hunter2");
-            cx.SimulateKeystrokes("secondary-a backspace");   // cmd-a on macOS, ctrl-a on Windows/Linux (TextInput.DefaultBindings)
+            cx.SimulateKeystrokes("secondary-a backspace");   // cmd-a on macOS, ctrl-a on Windows/Linux (TextInputActions.DefaultBindings)
             cx.SimulateImeCommit("日本");
             var rec = cx.Window!.StopRecording()!;
             var json = rec.ToJson();

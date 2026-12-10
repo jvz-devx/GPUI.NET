@@ -30,7 +30,7 @@ static UiTestOptions Options(string test) => new()
 
 // A fresh headless app per test: deterministic, virtual clock, private clipboard. The session owns the app.
 static UiSession Open(string test, out Entity<SignUp> view) =>
-    UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out view, Options(test), new Size(400, 240), TextInput.EnsureDefaultBindings);
+    UiSession.OpenHeadless<SignUp>((w, c) => new SignUp(w, c), out view, Options(test), new Size(400, 240), TextInputActions.EnsureBindings);
 
 static void SignUpFlow()
 {

@@ -57,7 +57,7 @@ static class DataGridTests
                 // Keyboard to the last row: cursor and scroll follow, node count stays bounded.
                 cx.SimulateClick(Cell(H.B(a), 0, 0));
                 textCalls = 0;
-                cx.SimulateKeystrokes(OperatingSystem.IsMacOS() ? "cmd-down" : "ctrl-end");   // GridKeys.DefaultBindings: last row
+                cx.SimulateKeystrokes(OperatingSystem.IsMacOS() ? "cmd-down" : "ctrl-end");   // GridActions.DefaultBindings: last row
                 cx.RunUntilParked();
                 Assert.Equal(N - 1, state.Selection.Cursor!.Value.Row);
                 Assert.True(state.ScrollHandle.VisibleRange.Contains(N - 1), $"last row visible, range {state.ScrollHandle.VisibleRange}");
@@ -147,17 +147,17 @@ static class DataGridTests
             t.Test("copy-tsv", () =>
             {
                 string[][] data = [["a", "b\tc", "plain"], ["say \"hi\"", "x\ny", "z"], ["1", "2", "3"]];
-                var state = new DataGridState<int> { Clipboard = new MemoryClipboard() };
+                var state = new DataGridState<int>();
                 var a = new KitAnchor();
                 var cx = H.Open((w, app) => Div().P(10).Child(Kit.DataGrid("tsv", state, new IndexRows(data.Length))
                     .Column("A", k => data[k][0]).Column("B", k => data[k][1]).Column("C", k => data[k][2]).AnchoredBy(a)));
                 cx.SimulateClick(Cell(H.B(a), 0, 0));
                 cx.SimulateKeystrokes("shift-right shift-down secondary-c");   // cmd-c on macOS, ctrl-c on Windows/Linux
-                Assert.Equal("a\t\"b\tc\"\n\"say \"\"hi\"\"\"\t\"x\ny\"", ((MemoryClipboard)state.Clipboard!).Text);
-                Assert.SequenceEqual(new[] { "a", "b\tc", "say \"hi\"", "x\ny" }, Tsv.Parse(((MemoryClipboard)state.Clipboard!).Text!).SelectMany(r => r), "round-trips through Tsv.Parse");
+                // Copy goes to the app clipboard (the headless platform's private clipboard in tests).
+                Assert.Equal("a\t\"b\tc\"\n\"say \"\"hi\"\"\"\t\"x\ny\"", cx.ClipboardText);
+                Assert.SequenceEqual(new[] { "a", "b\tc", "say \"hi\"", "x\ny" }, Tsv.Parse(cx.ClipboardText!).SelectMany(r => r), "round-trips through Tsv.Parse");
 
-                // Default adapter: the app clipboard (headless platform's private clipboard in tests). Cmd+A copies everything.
-                state.Clipboard = null;
+                // Cmd+A copies everything.
                 cx.SimulateKeystrokes("secondary-a secondary-c");
                 Assert.Equal(3, Tsv.Parse(cx.ClipboardText!).Count);
                 Assert.Equal("1\t2\t3", cx.ClipboardText!.Split('\n')[^1]);

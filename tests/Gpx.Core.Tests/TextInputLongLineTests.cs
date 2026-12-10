@@ -336,7 +336,7 @@ sealed class LongLineRig : IDisposable
             ref var platform = ref PlatformField(Cx.App.TextSystem);
             platform = wrapText(platform);
         }
-        TextInput.UseBindings(Cx.App, TextInput.WindowsLinuxBindings);
+        TextInputActions.UseBindings(Cx.App, TextInputActions.WindowsLinuxBindings);
         Entity<TextInput>? input = null;
         var field = Cx.OpenWindow((_, app) =>
         {

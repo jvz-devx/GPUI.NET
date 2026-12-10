@@ -178,7 +178,7 @@ sealed class RealLineRig : IDisposable
         PlatformField(ts) = s_linux ??= new LinuxTextSystem();
         FontsField(ts).Clear();
         MetricsField(ts).Clear();
-        TextInput.UseBindings(Cx.App, TextInput.WindowsLinuxBindings);
+        TextInputActions.UseBindings(Cx.App, TextInputActions.WindowsLinuxBindings);
         Entity<TextInput>? input = null;
         var field = Cx.OpenWindow((_, app) =>
         {

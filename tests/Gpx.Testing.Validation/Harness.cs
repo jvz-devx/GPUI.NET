@@ -39,7 +39,7 @@ sealed class Bench : IDisposable
         Action<Probe, Window, Context<Probe>>? init = null, Size? size = null)
     {
         var cx = TestAppContext.New(size ?? new Size(400, 300));
-        cx.Update(app => { app.BindKeys(new KeyBinding("cmd-p", new PingAction(), "Probe")); TextInput.EnsureDefaultBindings(app); });
+        cx.Update(app => { app.BindKeys(new KeyBinding("cmd-p", new PingAction(), "Probe")); TextInputActions.EnsureBindings(app); });
         var (view, vcx) = cx.AddWindowView<Probe>((w, c) =>
         {
             var p = new Probe { Body = body, RootFocus = c.FocusHandle() };

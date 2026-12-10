@@ -76,9 +76,11 @@ never matched log the dispatch path and the likely fix (nothing focused: call `h
 ## Text input
 
 `Gpx.Components.TextInput` is a single-line field with grapheme-aware editing, IME composition (marked text underlined, candidate
-window placement through `BoundsForRange`), selection, clipboard, undo/redo and a blinking caret. Default bindings follow the
-OS: `TextInput.MacBindings` (cmd, alt words, emacs ctrl keys) or `TextInput.WindowsLinuxBindings` (ctrl-a/c/x/v/z/y,
-ctrl-arrows, ctrl-backspace/delete). `TextInput.UseBindings(app, set)` picks a set explicitly. Custom editors implement
+window placement through `BoundsForRange`), selection, clipboard, undo/redo and a blinking caret. Its actions are nested in
+`TextInputActions` (`TextInputActions.Copy`, names `input::Copy`), so `using Gpx.Components;` does not clash with an app's own
+`Copy` or `Undo`. Default bindings follow the OS: `TextInputActions.MacBindings` (cmd, alt words, emacs ctrl keys) or
+`TextInputActions.WindowsLinuxBindings` (ctrl-a/c/x/v/z/y, ctrl-arrows, ctrl-backspace/delete). `TextInputActions.EnsureBindings(app)`
+binds the OS set once; `TextInputActions.UseBindings(app, set)` picks a set explicitly. Custom editors implement
 `IEntityInputHandler<T>` and call `window.HandleInput(focus, new ElementInputHandler<T>(view, bounds), cx)` in paint.
 
 The field cannot see the label next to it, so its owner names it for assistive technology: `input.Read(cx).AccessibleLabel = "Name"`,
@@ -132,14 +134,14 @@ Example fixture: tests/fixtures/input/dialog-focus-restore.json (Gpx.Input.Tests
 ```csharp
 var rows = GridRows.From(keys);                     // display order + key index; rebuild after each refresh
 var sel = new GridSelection<int>();
-GridKeys.EnsureBindings(app);                        // arrows, page keys, home/end, cmd/ctrl first/last, select-all, copy
-GridKeys.Wire(Ui.Div().Id("grid").KeyContext(GridKeys.Context).TrackFocus(focus), sel, () => rows, columnCount: 4,
-    pageRows: () => visibleRows, cell: (row, col) => data[row][col], clipboard: new AppClipboard(app));
+GridActions.EnsureBindings(app);                     // arrows, page keys, home/end, cmd/ctrl first/last, select-all, copy
+GridActions.Wire(Ui.Div().Id("grid").KeyContext(GridActions.KeyContext).TrackFocus(focus), sel, () => rows, columnCount: 4,
+    pageRows: () => visibleRows, cell: (row, col) => data[row][col]);
 sel.Reconcile(GridRows.From(newKeys));                // after sort/filter/insert/delete: selection follows row identity
 ```
 
-Copy writes TSV (`Tsv.Format`, Excel quoting for tabs, newlines and quotes; `Tsv.Parse` reads it back) through an
-`IClipboardAdapter`: `AppClipboard` uses the platform clipboard (headless in tests), `MemoryClipboard` keeps it in memory.
+Copy writes TSV (`Tsv.Format`, Excel quoting for tabs, newlines and quotes; `Tsv.Parse` reads it back) to the app clipboard
+(`App.WriteClipboardText`; the headless platform's own clipboard in tests, read it with `cx.ClipboardText`).
 
 ## Surface input
 
