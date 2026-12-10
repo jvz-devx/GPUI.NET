@@ -3,15 +3,9 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-/// <summary>
-/// App surfaces on wgpu: one host-owned RGBA8Unorm texture per <see cref="SurfaceId"/>, created on the renderer's device,
-/// with a bind group (texture + the shared linear sampler) that the surface pipeline samples. Two ways to fill it:
-/// CPU uploads through <see cref="ISurfaceHost.UploadSurface"/> (wgpuQueueWriteTexture; the texture is reused while the size is
-/// unchanged and recreated when it changes), or GPU producers through <see cref="WgpuRenderer.CreateSurfaceTarget"/>, which hands
-/// the app a scoped <see cref="WgpuSurfaceTarget"/> to render into on the same device and queue. All members take one lock, so
-/// GPU producers may present from a background thread while the main thread uploads, destroys and draws.
-/// Textures are only released (never destroyed) while frames may still sample them; wgpu frees them when the GPU is done.
-/// </summary>
+/// <summary>One RGBA8Unorm texture + bind group per SurfaceId, filled by CPU uploads or by GPU producers through a
+/// <see cref="WgpuSurfaceTarget"/>. All members take one lock, so producers may present from a background thread.
+/// Textures are only released (never destroyed) while frames may still sample them; wgpu frees them when the GPU is done.</summary>
 internal sealed unsafe class WgpuSurfaceStore : IDisposable
 {
     internal sealed class Entry
@@ -251,19 +245,12 @@ internal sealed unsafe class WgpuSurfaceStore : IDisposable
 }
 
 /// <summary>
-/// A host-owned wgpu texture that an app renders into on the renderer's own device and queue (GPU producers).
-/// Scoped handle: <see cref="Device"/>, <see cref="Queue"/>, <see cref="Texture"/> and <see cref="TextureView"/> are borrowed from
-/// the renderer (do not release them). The accessors work until this target is disposed, the surface id is destroyed (core does that
-/// when the window closes) or the renderer is disposed; after that they throw <see cref="ObjectDisposedException"/> and
-/// <see cref="IsValid"/> is false. The target holds its own reference on the shared wgpu context, so a device handle a producer thread
-/// is still using never dangles: the device lives until the renderer and every target are disposed — always dispose the target.
-/// Usage per frame (any thread): encode a render pass (or copies) into <see cref="TextureView"/>, submit it on <see cref="Queue"/>,
-/// call <see cref="Present"/> with a newer generation, then ask the window to repaint (core's SurfaceSource does not drive native
-/// targets yet). Submission order on the single wgpu queue puts the producer's work before the frame that samples it, so no fence is
-/// needed. Content is premultiplied-alpha RGBA8Unorm (non-sRGB,
-/// like every other texture of this renderer). Size is fixed: to resize, dispose and create a new target.
-/// This is not a zero-copy path for external decoders (video, other APIs): their frames still have to be uploaded or rendered
-/// into this texture.
+/// A host-owned wgpu texture an app renders into on the renderer's device and queue. Device, Queue, Texture and TextureView are
+/// borrowed (do not release); they throw <see cref="ObjectDisposedException"/> once the target is disposed, its surface destroyed or
+/// the renderer disposed. The target keeps the device alive, so always dispose it. Per frame (any thread): render into
+/// <see cref="TextureView"/>, submit on <see cref="Queue"/>, <see cref="Present"/> a newer generation, then request a repaint.
+/// The single queue orders that work before the frame that samples it, so no fence is needed. Content is premultiplied-alpha
+/// RGBA8Unorm (non-sRGB). Size is fixed: to resize, dispose and create a new target.
 /// </summary>
 public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
 {
@@ -288,10 +275,8 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     public IntSize Size { get; }
     /// <summary>"wgpu" (INativeSurfaceTarget.Backend).</summary>
     public string Backend => "wgpu";
-    /// <summary>Always RGBA8Unorm.</summary>
     internal WGPUTextureFormat Format => WGPUTextureFormat.RGBA8Unorm;
-    /// <summary>The texture format as its webgpu.h value (<c>WGPUTextureFormat_RGBA8Unorm</c> = 0x16), for producers that create
-    /// views or pipelines with their own wgpu binding.</summary>
+    /// <summary>The texture format as its webgpu.h value (<c>WGPUTextureFormat_RGBA8Unorm</c> = 0x16).</summary>
     public uint WgpuTextureFormat => (uint)WGPUTextureFormat.RGBA8Unorm;
     /// <summary>False once disposed, destroyed through ISurfaceHost.DestroySurface, the renderer was disposed or the device was lost.</summary>
     public bool IsValid => _valid && !OwnerDisposed && !_owner.Context.DeviceLost;
@@ -302,20 +287,16 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     public nint Device => Checked(_owner.Context.Device);
     /// <summary>WGPUQueue to submit on before <see cref="Present"/> (do not release). Throws once the target is invalid.</summary>
     public nint Queue => Checked(_owner.Context.Queue);
-    /// <summary>WGPUTexture to render into (RGBA8Unorm, premultiplied alpha, <see cref="Size"/>; usage RenderAttachment | TextureBinding
-    /// | CopyDst | CopySrc). Owned by the renderer. Throws once the target is invalid.</summary>
+    /// <summary>WGPUTexture to render into (usage RenderAttachment | TextureBinding | CopyDst | CopySrc). Throws once the target is invalid.</summary>
     public nint Texture => Checked(_entry.Texture);
     /// <summary>A WGPUTextureView of <see cref="Texture"/> usable as a color attachment. Owned by the renderer.</summary>
     public nint TextureView => Checked(_entry.View);
 
-    /// <summary>Marks the texture content submitted so far as frame <paramref name="generation"/>. Sprites with this surface id draw
-    /// it from the next frame on. Returns false (and changes nothing) when the target is invalid, the device was lost or the
-    /// generation is not newer than the last upload or present for <see cref="Id"/>; same contract as
-    /// <see cref="INativeSurfaceTarget.Present"/>.</summary>
+    /// <summary>Marks the content submitted so far as frame <paramref name="generation"/>, drawn from the next frame on. Returns false
+    /// when the target is invalid, the device was lost or the generation is not newer than the last upload or present.</summary>
     public bool Present(ulong generation) => _valid && _store.TryPresent(_entry, generation);
 
-    /// <summary>Like <see cref="Present"/>, but throws: ObjectDisposedException for an invalid target, InvalidOperationException
-    /// after device loss, ArgumentOutOfRangeException for a generation that is not newer (tests).</summary>
+    /// <summary>Throwing <see cref="Present"/> for tests.</summary>
     internal void PresentOrThrow(ulong generation)
     {
         Checked(0);

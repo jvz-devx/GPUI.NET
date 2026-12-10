@@ -7,23 +7,14 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-/// <summary>Timing of one frame this renderer submitted (window present or offscreen render).</summary>
-/// <param name="Frame">Process-wide frame number, the same <c>n</c> as the GPX_FRAME trace line.</param>
-/// <param name="CpuMs">CPU time from the start of Draw to queue submit (upload + surface acquire + encode + submit).</param>
-/// <param name="GpuMs">GPU time of the frame's render pass from TIMESTAMP_QUERY pass timestamps (end − begin × timestamp period);
-/// null when the adapter has no timestamps (see <see cref="GpuMsUnavailableReason"/>).</param>
-/// <param name="GpuMsUnavailableReason">Why <paramref name="GpuMs"/> is null; null when it has a value.</param>
-/// <param name="SubmitUptimeNs">CLOCK_UPTIME_RAW (Stopwatch) right after wgpuQueueSubmit.</param>
-/// <param name="PresentCallUptimeNs">Right after wgpuSurfacePresent returned (surface frames only). wgpu-native has no
-/// presentation-time feedback, so this is the hand-off to the compositor, not the time the frame appeared on screen.</param>
-/// <param name="GpuDoneUptimeNs">When the timing thread observed the GPU finished the frame (wgpuDevicePoll returned); an upper bound.</param>
-/// <param name="Presented">True for a frame presented to a window surface, false for offscreen renders.</param>
+/// <summary>Timing of one submitted frame. Frame is the GPX_FRAME <c>n</c>; CpuMs runs from the start of Draw to queue submit;
+/// GpuMs comes from TIMESTAMP_QUERY pass timestamps (null, with a reason, without them). Uptime values are Stopwatch ns:
+/// PresentCallUptimeNs is the hand-off to the compositor (wgpu-native has no presentation-time feedback), not the time the
+/// frame appeared on screen; GpuDoneUptimeNs (the timing thread saw the frame finish) is an upper bound.</summary>
 internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double? GpuMs, string? GpuMsUnavailableReason,
     ulong SubmitUptimeNs, ulong? PresentCallUptimeNs, ulong? GpuDoneUptimeNs, bool Presented)
 {
-    /// <summary>The JSON payload of the <c>GPX_FRAME</c> trace line for this frame:
-    /// n, uptime_ns (after submit), presented_ns (always null: wgpu-native has no presentation feedback), cpu_ms, gpu_ms (null with
-    /// gpu_ms_reason when unavailable), interval_ns (when known), present_call_ns, gpu_done_ns, renderer "wgpu".</summary>
+    /// <summary>The <c>GPX_FRAME</c> JSON payload; presented_ns is always null (wgpu-native has no presentation feedback).</summary>
     public string ToTraceJson(ulong intervalNs)
     {
         var inv = CultureInfo.InvariantCulture;
@@ -40,11 +31,9 @@ internal readonly record struct WgpuFrameTiming(long Frame, double CpuMs, double
     }
 }
 
-// GPU frame timing. Each timed frame writes a timestamp at the start and the end of its render pass into a query set
-// slot (WGPUPassTimestampWrites), resolves the two values into a 256-byte-aligned resolve buffer and copies them into a small
-// mappable buffer, all in the frame's own command buffer. A background thread blocks in wgpuDevicePoll(wait) after each submit,
-// maps the finished slots in submission order and prints the GPX_FRAME line with gpu_ms, the way
-// Metal reports timing from the command buffer's completed handler. Frames never wait for the GPU unless all slots are in flight.
+// GPU frame timing: each timed frame writes pass begin/end timestamps into a query set slot, which is resolved and copied into a
+// small mappable buffer. A background thread blocks in wgpuDevicePoll(wait), maps finished slots in submission order and prints
+// GPX_FRAME with gpu_ms. Frames never wait for the GPU unless all slots are in flight.
 internal sealed unsafe partial class WgpuRenderer
 {
     const int TimingSlots = 8;
@@ -76,15 +65,12 @@ internal sealed unsafe partial class WgpuRenderer
     readonly Queue<WgpuFrameTiming> _completedTimings = new();
     ulong _intervalNs;
 
-    /// <summary>True when this renderer measures GPU time per frame (device has TIMESTAMP_QUERY).</summary>
     internal bool GpuTimingSupported => _querySet != 0;
-    /// <summary>Why GPU time per frame is not measured; null when <see cref="GpuTimingSupported"/>.</summary>
     internal string? GpuTimingUnavailableReason => _querySet != 0 ? null : _ctx.TimestampsUnavailableReason ?? "timestamp query set could not be created";
     /// <summary>GPU time of the most recently completed frame (ms), null before the first one or without timestamps.</summary>
     internal double? LastGpuMs { get; private set; }
     /// <summary>Frames submitted with timestamp writes whose GPU time is not read back yet.</summary>
     internal int PendingFrameTimings { get { lock (_timingLock) return (int)(_timingHead - _timingTail); } }
-    /// <summary>Nominal display refresh interval in ns (macOS: the window's NSScreen.maximumFramesPerSecond), 0 when unknown.</summary>
     internal ulong DisplayIntervalNs => _intervalNs;
 
     /// <summary>Moves the frame timings completed since the last call into <paramref name="into"/> (oldest first, at most 256 are kept).</summary>
@@ -164,7 +150,6 @@ internal sealed unsafe partial class WgpuRenderer
         QuerySet = _querySet, BeginningOfPassWriteIndex = (uint)(slot * 2), EndOfPassWriteIndex = (uint)(slot * 2 + 1),
     };
 
-    /// <summary>Appends the resolve + copy of the slot's two timestamps to the frame's encoder (after the render pass).</summary>
     static readonly bool s_lateResolve = Environment.GetEnvironmentVariable("GPX_WGPU_TS_RESOLVE") != "inline";
 
     internal void MapSlot(int slot)
@@ -354,8 +339,8 @@ internal sealed unsafe partial class WgpuRenderer
         for (int i = 0; i < TimingSlots; i++)
             if (_readBuffers[i] != 0) { wgpuBufferDestroy(_readBuffers[i]); wgpuBufferRelease(_readBuffers[i]); _readBuffers[i] = 0; }
         if (_resolveBuffer != 0) { wgpuBufferDestroy(_resolveBuffer); wgpuBufferRelease(_resolveBuffer); _resolveBuffer = 0; }
-        // Release only: wgpu-native 29's wgpuQuerySetDestroy already removes the query set from wgpu-core's registry, so a following
-        // Releasing the same resource twice aborts when wgpu shuts down.
+        // Release only: wgpu-native 29's wgpuQuerySetDestroy already removes the query set from wgpu-core's registry, so
+        // destroying and then releasing it frees it twice, which aborts when wgpu shuts down.
         if (_querySet != 0) { wgpuQuerySetRelease(_querySet); _querySet = 0; }
         if (_slots != null)
         {

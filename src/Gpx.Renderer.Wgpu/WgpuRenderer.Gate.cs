@@ -4,18 +4,14 @@ using Gpx.Renderer.Wgpu.Native;
 
 namespace Gpx.Renderer.Wgpu;
 
-// Configure/reconfigure must never abort the process. wgpu-native v29.0.1.1 panics inside wgpuSurfaceConfigure on any
-// configure error (and inside wgpuSurfaceGetCurrentTexture when the surface is unconfigured or the device is invalid); the panic cannot
-// unwind through the C ABI, so the process aborts. Nothing can catch it, so every configure and acquire goes through this gate:
-//   1. device lost → blocked (and the window is asked to fall back right away: this renderer cannot present again);
-//   2. the platform precondition (IPresentGatedRenderer.PresentPrecondition; Windows: desktop/session checks, see
-//      src/Gpx.Platform.Windows/Rendering/PresentGate.cs; Mac/Linux: none) → blocked with its reason;
-//   3. before wgpuSurfaceConfigure: the surface's current capabilities must list the chosen format, alpha mode, present mode and usage
-//      (wgpu-core 29 configure_surface re-queries them and fails otherwise); if they changed, the configuration is chosen again.
-// While blocked, Draw skips the frame (uploads still happen, so Capture re-renders it offscreen) and the surface is neither configured
-// nor acquired. The first acquire after the gate opens again reconfigures from scratch. A block that lasts FallbackAfter raises
-// FallbackRequested once, so the window can switch to its CPU renderer. Residual risk (not predictable from here): a hal-level configure
-// failure while the precondition says yes, and device loss that has not been reported yet (docs/WGPU.md section 5a).
+// wgpu-native v29.0.1.1 panics inside wgpuSurfaceConfigure on any configure error (and inside wgpuSurfaceGetCurrentTexture when
+// the surface is unconfigured or the device is invalid); the panic cannot unwind through the C ABI, so the process aborts.
+// Every configure and acquire therefore goes through this gate: 1. device lost → blocked, fallback requested at once;
+// 2. platform precondition (Windows: src/Gpx.Platform.Windows/Rendering/PresentGate.cs) → blocked; 3. the surface's current
+// capabilities must list the chosen format, alpha mode, present mode and usage (wgpu-core 29 configure_surface re-queries them).
+// While blocked, Draw skips the frame and the surface is neither configured nor acquired; the next acquire reconfigures from
+// scratch. A block lasting FallbackAfter raises FallbackRequested once. Residual risk: a hal-level configure failure while the
+// precondition says yes, and unreported device loss (docs/WGPU.md section 5a).
 internal sealed unsafe partial class WgpuRenderer
 {
     internal const string DeviceLostReason = "wgpu device lost";
@@ -29,29 +25,22 @@ internal sealed unsafe partial class WgpuRenderer
     internal string? PresentBlockedReason { get; private set; }
     /// <summary>Raised once when presenting stayed blocked past <see cref="FallbackAfter"/> or the device was lost (IPresentGatedRenderer).</summary>
     internal event Action<string>? FallbackRequested;
-    /// <inheritdoc/>
     Func<string?>? IPresentGatedRenderer.PresentPrecondition { get => PresentPrecondition; set => PresentPrecondition = value; }
-    /// <inheritdoc/>
     string? IPresentGatedRenderer.PresentBlockedReason => PresentBlockedReason;
-    /// <inheritdoc/>
     event Action<string>? IPresentGatedRenderer.FallbackRequested { add => FallbackRequested += value; remove => FallbackRequested -= value; }
     /// <summary>How long presenting may stay blocked before <see cref="FallbackRequested"/> fires (null: never for a blocked period; a lost
     /// device always requests it at once). Default 3 s, or GPX_WGPU_FALLBACK_AFTER_MS (milliseconds; "off" disables).</summary>
     internal TimeSpan? FallbackAfter { get; set; } = DefaultFallbackAfter();
 
-    /// <summary>wgpuSurfaceConfigure calls made (initial, resize, recovery). Every one passed the gate first.</summary>
     internal long ConfigureCount { get; private set; }
-    /// <summary>Draw calls whose frame was skipped because presenting was blocked (precondition, capabilities or device loss).</summary>
     internal long BlockedFrames { get; private set; }
     /// <summary>Times presenting resumed after a blocked period (a surface texture was acquired again).</summary>
     internal long Recoveries { get; private set; }
-    /// <summary>Times <see cref="FallbackRequested"/> was raised.</summary>
     internal long FallbackRequests { get; private set; }
     /// <summary>Times the surface configuration was chosen again because the surface's capabilities no longer listed it.</summary>
     internal long CapsReselections { get; private set; }
     /// <summary>Acquires that returned Lost / Outdated and went through the validated reconfigure.</summary>
     internal long SurfaceLostRecoveries { get; private set; }
-    /// <inheritdoc cref="SurfaceLostRecoveries"/>
     internal long SurfaceOutdatedRecoveries { get; private set; }
     /// <summary>wgpuSurfacePresent calls that returned an error status (logged by wgpu-native; never fatal).</summary>
     internal long PresentErrors { get; private set; }

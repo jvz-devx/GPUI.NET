@@ -2,12 +2,9 @@ using System.Runtime.InteropServices;
 
 namespace Gpx.Renderer.Wgpu.Native;
 
-/// <summary>
-/// Nominal refresh interval of the display a CAMetalLayer is on (macOS), for the GPX_FRAME <c>interval_ns</c> field that the bench
-/// driver uses to count dropped frames. Reads <c>layer.delegate.window.screen.maximumFramesPerSecond</c> (the layer's view is its
-/// delegate for AppKit backing layers), falling back to <c>NSScreen.mainScreen</c>. Plain objc_msgSend calls, no ObjC bridge.
-/// Returns 0 on other platforms or when anything is missing.
-/// </summary>
+/// <summary>Display refresh interval in ns for GPX_FRAME <c>interval_ns</c> (bench dropped-frame count), from
+/// <c>layer.delegate.window.screen.maximumFramesPerSecond</c> (an AppKit backing layer's delegate is its view), else
+/// <c>NSScreen.mainScreen</c>. Returns 0 on other platforms or when anything is missing.</summary>
 internal static unsafe partial class DisplayInterval
 {
     const string ObjC = "/usr/lib/libobjc.A.dylib";

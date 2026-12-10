@@ -4,11 +4,10 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-// Path primitives on wgpu use the same method as the Metal
-// lane: per frame, a pre-pass shelf-packs one region per path (Bounds ∩ ContentMask ∩ viewport, rounded out) into a 4x MSAA R16Float
-// texture and draws the path's triangles there with additive ±1 winding (sign of (b−a)×(c−a), y-down) and the Loop-Blinn curve test per
-// sample. In the main pass each path is one quad at its paint order: coverage = fraction of the 4 samples with non-zero winding, times
-// its Background (solid, gradients, patterns via bg_fill). Separate regions keep separate paths' windings apart. Code is original.
+// Paths (same method as the Metal lane): a pre-pass shelf-packs one region per path (Bounds ∩ ContentMask ∩ viewport, rounded out)
+// into a 4x MSAA R16Float texture and draws the path's triangles there with additive ±1 winding (sign of (b−a)×(c−a), y-down) and the
+// Loop-Blinn curve test per sample. The main pass draws each path as one quad at its paint order: coverage = fraction of the 4 samples
+// with non-zero winding, times its Background. Separate regions keep separate paths' windings apart.
 internal sealed unsafe partial class WgpuRenderer
 {
     [StructLayout(LayoutKind.Sequential)]

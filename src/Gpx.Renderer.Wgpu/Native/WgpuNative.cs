@@ -1,9 +1,6 @@
-// Hand-written, AOT-safe binding for the subset of the wgpu-native C ABI that Gpx uses.
-// Mirrors include/webgpu/{webgpu.h,wgpu.h} of the wgpu-native v29.0.1.1 release (pinned and fetched by native/wgpu/fetch.sh).
-// Every struct here is blittable and laid out like its C counterpart; tests/Gpx.Wgpu.Tests checks size and every field offset
-// against a clang-compiled probe of the same headers (native/wgpu/abi_probe.c). No marshalling stubs, no delegates, no reflection.
-// Platform-neutral: the library name "wgpu_native" resolves to libwgpu_native.dylib (macOS, JIT), wgpu_native.dll (Windows),
-// libwgpu_native.so (Linux), or to the statically linked libwgpu_native.a under Native AOT (DirectPInvoke).
+// AOT-safe binding for the subset of the wgpu-native v29.0.1.1 C ABI (webgpu.h, wgpu.h; pinned by native/wgpu/fetch.sh) Gpx uses.
+// Structs are blittable; tests/Gpx.Wgpu.Tests checks every size and field offset against native/wgpu/abi_probe.c.
+// "wgpu_native" resolves to the shared library under JIT, or to the static libwgpu_native.a under Native AOT (DirectPInvoke).
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -11,7 +8,6 @@ using System.Runtime.InteropServices;
 
 namespace Gpx.Renderer.Wgpu.Native;
 
-// ------------------------------------------------------------------------------------------------ basic types
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUStringView
 {
@@ -47,7 +43,6 @@ internal static class SType
     public const uint SurfaceSourceXlibWindow = 0x00000006;
     public const uint SurfaceSourceWaylandSurface = 0x00000007;
     public const uint InstanceExtras = 0x00030004;          // wgpu.h WGPUNativeSType
-    public const uint SurfaceConfigurationExtras = 0x00030008;
 }
 
 internal enum WGPUBackendType : uint { Undefined = 0, Null = 1, WebGPU = 2, D3D11 = 3, D3D12 = 4, Metal = 5, Vulkan = 6, OpenGL = 7, OpenGLES = 8 }
@@ -56,7 +51,6 @@ internal enum WGPUCallbackMode : uint { WaitAnyOnly = 1, AllowProcessEvents = 2,
 internal enum WGPURequestAdapterStatus : uint { Success = 1, CallbackCancelled = 2, Unavailable = 3, Error = 4 }
 internal enum WGPURequestDeviceStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
 internal enum WGPUMapAsyncStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3, Aborted = 4 }
-/// <summary>WGPUFeatureName subset used by Gpx (webgpu.h).</summary>
 internal enum WGPUFeatureName : uint { TimestampQuery = 0x00000009 }
 internal enum WGPUQueryType : uint { Occlusion = 1, Timestamp = 2 }
 internal enum WGPUQueueWorkDoneStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
@@ -88,7 +82,6 @@ internal enum WGPUCompareFunction : uint { Undefined = 0 }
 internal enum WGPUStatus : uint { Success = 1, Error = 2 }
 internal enum WGPULogLevel : uint { Off = 0, Error = 1, Warn = 2, Info = 3, Debug = 4, Trace = 5 }
 internal enum WGPUErrorFilter : uint { Validation = 1, OutOfMemory = 2, Internal = 3 }
-internal enum WGPUPopErrorScopeStatus : uint { Success = 1, CallbackCancelled = 2, Error = 3 }
 
 internal enum WGPUTextureFormat : uint
 {
@@ -111,14 +104,9 @@ internal static class Usage
 
 internal static class Sentinel
 {
-    public const uint MipLevelCountUndefined = uint.MaxValue;
-    public const uint ArrayLayerCountUndefined = uint.MaxValue;
     public const uint DepthSliceUndefined = uint.MaxValue;
-    public const uint CopyStrideUndefined = uint.MaxValue;
-    public const ulong WholeSize = ulong.MaxValue;
 }
 
-// ------------------------------------------------------------------------------------------------ instance / adapter / device
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUInstanceDescriptor
 {
@@ -176,7 +164,6 @@ internal unsafe struct WGPUCallbackInfo
     public void* Userdata2;
 }
 
-/// <summary>WGPUUncapturedErrorCallbackInfo (no mode field).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUUncapturedErrorCallbackInfo
 {
@@ -238,7 +225,6 @@ internal unsafe struct WGPUDeviceDescriptor
     public WGPUUncapturedErrorCallbackInfo UncapturedErrorCallbackInfo;
 }
 
-// ------------------------------------------------------------------------------------------------ surface
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUSurfaceDescriptor
 {
@@ -294,7 +280,6 @@ internal unsafe struct WGPUSurfaceTexture
     public WGPUSurfaceGetCurrentTextureStatus Status;
 }
 
-// ------------------------------------------------------------------------------------------------ resources
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUBufferDescriptor
 {
@@ -497,7 +482,6 @@ internal unsafe struct WGPURenderPipelineDescriptor
     public WGPUFragmentState* Fragment;
 }
 
-// ------------------------------------------------------------------------------------------------ commands
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUCommandEncoderDescriptor { public WGPUChainedStruct* NextInChain; public WGPUStringView Label; }
 [StructLayout(LayoutKind.Sequential)]
@@ -530,7 +514,6 @@ internal unsafe struct WGPURenderPassDescriptor
     public void* TimestampWrites;
 }
 
-/// <summary>WGPUPassTimestampWrites: GPU timestamps written at the start and end of a render pass (TIMESTAMP_QUERY).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUPassTimestampWrites
 {
@@ -564,7 +547,6 @@ internal struct WGPUTexelCopyBufferLayout { public ulong Offset; public uint Byt
 [StructLayout(LayoutKind.Sequential)]
 internal struct WGPUTexelCopyBufferInfo { public WGPUTexelCopyBufferLayout Layout; public nint Buffer; }
 
-// ------------------------------------------------------------------------------------------------ wgpu.h diagnostics
 [StructLayout(LayoutKind.Sequential)]
 internal struct WGPURegistryReport { public nuint NumAllocated, NumKeptFromUser, NumReleasedFromUser, ElementSize; }
 
@@ -578,7 +560,6 @@ internal struct WGPUHubReport
 [StructLayout(LayoutKind.Sequential)]
 internal struct WGPUGlobalReport { public WGPURegistryReport Surfaces; public WGPUHubReport Hub; }
 
-// ------------------------------------------------------------------------------------------------ functions
 internal static unsafe partial class Wgpu
 {
     public const string Lib = "wgpu_native";
@@ -615,15 +596,12 @@ internal static unsafe partial class Wgpu
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateBindGroup(nint device, WGPUBindGroupDescriptor* descriptor);
     [LibraryImport(Lib)] public static partial nint wgpuDeviceCreateCommandEncoder(nint device, WGPUCommandEncoderDescriptor* descriptor);
     [LibraryImport(Lib)] public static partial void wgpuDevicePushErrorScope(nint device, WGPUErrorFilter filter);
-    [LibraryImport(Lib)] public static partial WGPUFuture wgpuDevicePopErrorScope(nint device, WGPUCallbackInfo callbackInfo);
     [LibraryImport(Lib)] public static partial void wgpuDeviceDestroy(nint device);
     [LibraryImport(Lib)] public static partial void wgpuDeviceRelease(nint device);
 
     [LibraryImport(Lib)] public static partial nint wgpuTextureCreateView(nint texture, WGPUTextureViewDescriptor* descriptor);
     [LibraryImport(Lib)] public static partial void wgpuTextureDestroy(nint texture);
     [LibraryImport(Lib)] public static partial void wgpuTextureRelease(nint texture);
-    [LibraryImport(Lib)] public static partial uint wgpuTextureGetWidth(nint texture);
-    [LibraryImport(Lib)] public static partial uint wgpuTextureGetHeight(nint texture);
     [LibraryImport(Lib)] public static partial void wgpuTextureViewRelease(nint view);
     [LibraryImport(Lib)] public static partial void wgpuSamplerRelease(nint sampler);
     [LibraryImport(Lib)] public static partial void wgpuShaderModuleRelease(nint module);

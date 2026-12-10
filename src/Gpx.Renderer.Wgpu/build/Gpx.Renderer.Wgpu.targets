@@ -1,15 +1,10 @@
 <Project>
   <!--
-    Gpx.Renderer.Wgpu native assets. Import from any app/test project that references Gpx.Renderer.Wgpu:
-      <Import Project="$(GpxRoot)src/Gpx.Renderer.Wgpu/build/Gpx.Renderer.Wgpu.targets" />
-    Native binaries come from the pinned official wgpu-native release (native/wgpu/fetch.sh, SHA-256 checked) in
-    .tools/wgpu-native/$(GpxWgpuTag)/<rid>/lib. Run native/wgpu/fetch.sh [rid] first (the build fails with that hint otherwise).
-
-    GpxWgpu (default: true when the pinned library was fetched, else false with a build message): false = do not link/copy wgpu-native at all (the managed renderer stays, WgpuRendererFactory.Supports
-    returns false at runtime and the platform falls back to its built-in renderer). Used by gx to measure size without wgpu.
-    Native AOT, macOS: static link of libwgpu_native.a (DirectPInvoke) + the frameworks it needs -> one executable.
-    Native AOT, Windows: wgpu_native.dll next to the exe by default (GpxWgpuStaticWindows=true tries the static .lib; untested).
-    JIT (dotnet build/run): copies the shared library (libwgpu_native.dylib / wgpu_native.dll / libwgpu_native.so) to the output.
+    Native assets for projects that reference Gpx.Renderer.Wgpu. Binaries come from the pinned wgpu-native release fetched by
+    native/wgpu/fetch.sh [rid] (SHA-256 checked) into .tools/wgpu-native/$(GpxWgpuTag)/<rid>/lib.
+    GpxWgpu=false: do not link/copy wgpu-native (WgpuRendererFactory.Supports returns false and the platform falls back to its
+    built-in renderer; gx uses it to measure size). Native AOT: macOS links libwgpu_native.a statically (DirectPInvoke);
+    Windows ships wgpu_native.dll (GpxWgpuStaticWindows=true tries the untested static .lib). JIT copies the shared library.
   -->
   <PropertyGroup>
     <GpxWgpuTag Condition="'$(GpxWgpuTag)' == ''">v29.0.1.1</GpxWgpuTag>

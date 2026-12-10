@@ -3,26 +3,21 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-// The native-surface calls of WgpuRenderer behind one small seam, so the configure/acquire state machine can be tested
-// with a fake surface (tests/Gpx.Wgpu.Tests/SurfaceGateTests.cs) and never reaches wgpuSurfaceConfigure in a state where wgpu-native
-// would panic. Pinned wgpu-native v29.0.1.1 (src/lib.rs, wgpuSurfaceConfigure → handle_error_fatal) turns every
-// ConfigureSurfaceError into a Rust panic inside an extern "C" function, which aborts the process; there is no error-returning
-// variant and the error never reaches the device's error sink, so error scopes do not help (docs/WGPU.md section 5a).
+// Seam so the configure/acquire state machine is testable with a fake surface (SurfaceGateTests). wgpu-native v29.0.1.1
+// wgpuSurfaceConfigure (handle_error_fatal) turns every ConfigureSurfaceError into a panic in extern "C", which aborts the
+// process; it never reaches the error sink, so error scopes do not help (docs/WGPU.md section 5a). Callers validate first.
 
 /// <summary>Surface capabilities copied out of WGPUSurfaceCapabilities (the native arrays are freed right away).</summary>
 internal sealed record SurfaceCaps(WGPUTextureFormat[] Formats, WGPUCompositeAlphaMode[] AlphaModes, WGPUPresentMode[] PresentModes, ulong Usages);
 
-/// <summary>The native surface operations the renderer needs. The native implementation calls wgpu-native directly;
-/// <see cref="Configure"/> there aborts the process on any error, so callers validate first (WgpuRenderer.TryConfigure).</summary>
 internal unsafe interface ISurfaceBackend : IDisposable
 {
     /// <summary>Current capabilities for the adapter, or null when wgpu reports an error. Never aborts.</summary>
     SurfaceCaps? GetCapabilities(nint adapter);
-    /// <summary>wgpuSurfaceConfigure. Aborts the process (native) on any configure error.</summary>
+    /// <summary>Aborts the process (native) on any configure error; see WgpuRenderer.TryConfigure.</summary>
     void Configure(WGPUSurfaceConfiguration* config);
-    /// <summary>wgpuSurfaceGetCurrentTexture: status and texture (0 when none). Aborts (native) when the surface is not configured.</summary>
+    /// <summary>Texture is 0 when none. Aborts (native) when the surface is not configured.</summary>
     WGPUSurfaceGetCurrentTextureStatus GetCurrentTexture(out nint texture);
-    /// <summary>wgpuSurfacePresent.</summary>
     WGPUStatus Present();
 }
 

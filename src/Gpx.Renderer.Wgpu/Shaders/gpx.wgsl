@@ -1,11 +1,8 @@
-// Gpx wgpu shaders. Original WGSL. Primitive semantics match the Metal shaders (native/shaders/gpx.metal)
-// so both renderers produce the same pixels within a small tolerance; the primitive set mirrors gpui/src/scene.rs.
-// Coordinates: device pixels, top-left origin. Colors arrive straight-alpha sRGB-encoded and are premultiplied here; the
-// pipelines blend with (One, OneMinusSrcAlpha) into a non-sRGB (unorm) target, i.e. blending happens on sRGB-encoded values
-// exactly like the Metal lane and GPUI.
-// Instance data: one read-only storage buffer per primitive kind holding the C# structs verbatim (all members are 4-byte scalars,
-// so WGSL's struct layout equals the C# sequential layout). Draws are instanced triangle strips (4 vertices per primitive) and
-// use first_instance to address a batch inside the buffer.
+// Primitive semantics match native/shaders/gpx.metal within a small pixel tolerance. Coordinates: device pixels, top-left origin.
+// Colors arrive straight-alpha sRGB-encoded and are premultiplied here; blending (One, OneMinusSrcAlpha) into a non-sRGB (unorm)
+// target happens on sRGB-encoded values, like the Metal lane. Instance data: one read-only storage buffer per kind holding the C#
+// structs verbatim (all members are 4-byte scalars, so WGSL's struct layout equals the C# sequential layout). Draws are
+// instanced triangle strips (4 vertices per primitive) using first_instance to address a batch.
 
 struct Globals { viewport: vec2<f32>, pad: vec2<f32> }
 
@@ -133,7 +130,6 @@ fn rrect_sdf(p: vec2<f32>, origin: vec2<f32>, size: vec2<f32>, radii: vec4<f32>)
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// ------------------------------------------------------------------------------------------------ quads
 @vertex
 fn vs_quad(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
     let q = quads[iid];
@@ -262,7 +258,6 @@ fn fs_quad(in: VOut) -> @location(0) vec4<f32> {
     return mix(ring, fill, inner) * coverage;
 }
 
-// ------------------------------------------------------------------------------------------------ shadows
 // Gaussian blur of a rounded rectangle: closed form (erf) along x, 6-tap numeric integration along y.
 fn erf2(x: vec2<f32>) -> vec2<f32> {
     let s = sign(x);
@@ -321,7 +316,6 @@ fn fs_shadow(in: VOut) -> @location(0) vec4<f32> {
     return premultiply(vec4<f32>(s.cr, s.cg, s.cb, s.ca)) * alpha;
 }
 
-// ------------------------------------------------------------------------------------------------ inset shadows
 // Color x coverage(element rounded rect) x (1 - blurred coverage(hole rounded rect)), clipped to the content mask; drawn over the
 // element's bounds only. The hole uses the drop-shadow blur (blurred_rrect), so inset and outset shadows fall off alike.
 @vertex
@@ -345,7 +339,6 @@ fn fs_inset_shadow(in: VOut) -> @location(0) vec4<f32> {
     return premultiply(vec4<f32>(s.cr, s.cg, s.cb, s.ca)) * (element * (1.0 - hole));
 }
 
-// ------------------------------------------------------------------------------------------------ underlines
 @vertex
 fn vs_underline(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
     let u = underlines[iid];
@@ -373,7 +366,6 @@ fn fs_underline(in: VOut) -> @location(0) vec4<f32> {
     return color * alpha;
 }
 
-// ------------------------------------------------------------------------------------------------ sprites
 // textureSampleLevel (explicit LOD 0) keeps sampling legal after the non-uniform discard; the atlas has one mip level.
 @vertex
 fn vs_mono(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOut {
@@ -421,7 +413,6 @@ fn fs_poly(in: VOut) -> @location(0) vec4<f32> {
     return c * (s.opacity * edge);
 }
 
-// ------------------------------------------------------------------------------------------------ surfaces
 // App-produced images (ISurfaceHost): one texture per surface, bound in group 1 like an atlas page, stretched to the bounds
 // with linear filtering, clipped to the content mask and the rounded-corner SDF, multiplied by opacity. One draw per sprite.
 @vertex
@@ -447,7 +438,6 @@ fn fs_surface(in: VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb * a, a);
 }
 
-// ------------------------------------------------------------------------------------------------ paths
 // Pass 1 (coverage): each path's triangles go into its own region of a 4x MSAA R16Float texture with additive blending, +1 for a
 // triangle with (b-a)x(c-a) > 0 in y-down device space and -1 for < 0. Per-sample st interpolation runs the fragment
 // per sample; Loop-Blinn: a sample is inside a curve triangle when s^2 - t <= 0 (solid triangles use st = (0, 1)). Scissored to the

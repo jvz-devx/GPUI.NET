@@ -8,10 +8,7 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-/// <summary>
-/// Shared wgpu objects: instance, adapter, device, queue, shaders, layouts, sampler and pipelines.
-/// New renderers share a context until its device is lost. Each context is torn down on its last <see cref="Release"/>.
-/// </summary>
+/// <summary>Shared wgpu objects. New renderers share a context until its device is lost; the last <see cref="Release"/> tears it down.</summary>
 internal sealed unsafe class WgpuContext
 {
     /// <summary>The wgpu-native release this binding was written and ABI-checked against (native/wgpu/fetch.sh).</summary>
@@ -44,29 +41,19 @@ internal sealed unsafe class WgpuContext
         else wgpuBufferMapAsync(buffer, Usage.MapRead, 0, size, callback);
     }
 
-    /// <summary>WGPUInstance handle (owned by the context; do not release).</summary>
+    // Owned by the context; do not release.
     public nint Instance { get; private set; }
-    /// <summary>WGPUAdapter handle (owned by the context; do not release).</summary>
     public nint Adapter { get; private set; }
-    /// <summary>WGPUDevice handle shared by this context's renderers (owned by the context; do not release).</summary>
     public nint Device { get; private set; }
     /// <summary>The device's single WGPUQueue. Submissions from any thread are ordered on it.</summary>
     public nint Queue { get; private set; }
-    /// <summary>Renderer "wgpu", backend, adapter name, device type and whether the adapter is a software rasterizer.</summary>
     public RendererInfo Info { get; }
-    /// <summary>Device limits actually granted.</summary>
     internal WGPULimits Limits { get; }
-    /// <summary>Largest 2D texture edge the device allows (px).</summary>
     public uint MaxTextureDimension2D => Limits.MaxTextureDimension2D;
-    /// <summary>Time to create instance + adapter + device + shader module (ms).</summary>
     public double StartupMs { get; }
-    /// <summary>True when the device was created with TIMESTAMP_QUERY, so renderers measure GPU time per frame with pass timestamps.
-    /// Opt-in: only with GPX_WGPU_TIMESTAMPS=1 and an adapter that offers the feature.</summary>
+    /// <summary>Opt-in: only with GPX_WGPU_TIMESTAMPS=1 and an adapter that offers TIMESTAMP_QUERY.</summary>
     public bool TimestampsSupported { get; private set; }
-    /// <summary>Why GPU timestamps are unavailable (null when <see cref="TimestampsSupported"/>): GPX_WGPU_TIMESTAMPS is not 1, or the
-    /// adapter lacks TIMESTAMP_QUERY.</summary>
     public string? TimestampsUnavailableReason { get; private set; }
-    /// <summary>Nanoseconds per timestamp tick (wgpuQueueGetTimestampPeriod); 0 when timestamps are unavailable.</summary>
     public double TimestampPeriodNs { get; private set; }
     /// <summary>Set when the device reported loss; renderers stop drawing.</summary>
     public bool DeviceLost => _deviceLost;
@@ -90,7 +77,6 @@ internal sealed unsafe class WgpuContext
     /// <summary>Validation/internal errors reported by wgpu since the last <see cref="DrainErrors"/> (uncaptured error callback).</summary>
     public static string[] DrainErrors() { var l = new List<string>(); while (s_errors.TryDequeue(out var e)) l.Add(e); return [.. l]; }
 
-    /// <summary>Whether the wgpu-native library can be called in this process (dylib/dll found, or statically linked).</summary>
     public static bool IsLibraryAvailable
     {
         get
@@ -102,7 +88,6 @@ internal sealed unsafe class WgpuContext
         }
     }
 
-    /// <summary>wgpuGetVersion decoded as major.minor.patch.build.</summary>
     public static string LibraryVersion
     {
         get { uint v = wgpuGetVersion(); return $"{v >> 24}.{(v >> 16) & 0xFF}.{(v >> 8) & 0xFF}.{v & 0xFF}"; }
@@ -158,7 +143,6 @@ internal sealed unsafe class WgpuContext
         }
     }
 
-    // --------------------------------------------------------------------------------------------- creation
     WgpuContext()
     {
         var sw = Stopwatch.StartNew();
@@ -202,9 +186,8 @@ internal sealed unsafe class WgpuContext
             WGPULimits limits = default;
             if (wgpuAdapterGetLimits(Adapter, &limits) != WGPUStatus.Success) throw new InvalidOperationException("wgpuAdapterGetLimits failed");
             limits.NextInChain = null;
-            // GPU frame timing (pass begin/end timestamps per frame) is opt-in: each renderer then keeps a query set, readback buffers
-            // and a polling thread, and every frame writes, resolves and copies timestamps. GPX_WGPU_TIMESTAMPS=1 requests
-            // TIMESTAMP_QUERY when the adapter offers it.
+            // GPU frame timing is opt-in: each renderer then keeps a query set, readback buffers and a polling thread, and every
+            // frame writes, resolves and copies timestamps.
             bool adapterTs = wgpuAdapterHasFeature(Adapter, WGPUFeatureName.TimestampQuery) != 0;
             string? tsSetting = Environment.GetEnvironmentVariable("GPX_WGPU_TIMESTAMPS");
             bool tsDisabled = tsSetting != "1";
@@ -427,7 +410,6 @@ internal sealed unsafe class WgpuContext
         }
     }
 
-    // --------------------------------------------------------------------------------------------- shared objects
     static string LoadShaderSource()
     {
         using var s = typeof(WgpuContext).Assembly.GetManifestResourceStream("Gpx.Renderer.Wgpu.gpx.wgsl")
@@ -438,7 +420,7 @@ internal sealed unsafe class WgpuContext
 
     void CreateSharedObjects()
     {
-        // Shader module (WGSL). Compile errors surface through the uncaptured-error callback; we check with an error scope.
+        // Compile errors surface through the uncaptured-error callback.
         var src = Encoding.UTF8.GetBytes(LoadShaderSource());
         fixed (byte* code = src)
         {
@@ -622,7 +604,6 @@ internal sealed unsafe class WgpuContext
         }
     }
 
-    /// <summary>Blocks until the GPU finished all submitted work.</summary>
     public void WaitIdle() => PollWait();
 
     /// <summary>wgpuDevicePoll(wait) unless the device was reported lost: wgpu-native panics (aborts the process) when the poll returns

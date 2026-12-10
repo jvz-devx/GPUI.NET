@@ -3,16 +3,11 @@ using static Gpx.Renderer.Wgpu.Native.Wgpu;
 
 namespace Gpx.Renderer.Wgpu;
 
-/// <summary>
-/// Glyph/image atlas on wgpu textures. Monochrome tiles live in R8Unorm textures (A8 coverage), polychrome tiles in
-/// BGRA8Unorm textures (premultiplied BGRA, as the text system rasterizes emoji). Packing: skyline (bottom-left) per texture with
-/// a 1-texel gap so linear filtering never bleeds a neighbour in. Uploads: wgpuQueueWriteTexture.
-/// A regular texture starts at <see cref="InitialSize"/> and can double within the resident budget. Larger tiles get their
-/// own page. Empty pages are released once their tiles are no longer reachable.
-/// </summary>
+/// <summary>Glyph/image atlas: monochrome tiles in R8Unorm, polychrome in BGRA8Unorm (premultiplied, as the text system
+/// rasterizes emoji). Skyline packing with a 1-texel gap so linear filtering never bleeds a neighbour in. A regular texture starts
+/// at <see cref="InitialSize"/> and can double within the resident budget; larger tiles get their own page.</summary>
 internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 {
-    /// <summary>Edge of a new regular atlas texture in pixels.</summary>
     public const int InitialSize = 512;
     const int OrdinaryMaxSize = 1024;
     const int Gap = 1;
@@ -32,10 +27,8 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
     uint _nextTileId;
     bool _disposed;
 
-    /// <summary>Largest texture edge (min of 4096 and the device limit).</summary>
     public int MaxSize { get; }
     int IPlatformAtlas.MaxTileSize => MaxSize - Gap;
-    /// <summary>Number of GPU texture growths performed (for tests/diagnostics).</summary>
     public int GrowCount { get; private set; }
     internal AtlasResidency Residency => _residency;
     internal FrameAtlasImages FrameImages { get; }
@@ -68,9 +61,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
 
     /// <summary>Cached keys (including empty glyphs that produced no tile).</summary>
     public int Count { get { lock (_lock) return _residency.KeyCount; } }
-    /// <summary>Number of GPU textures of a kind (monochrome R8 or polychrome BGRA8) currently allocated.</summary>
     public int TextureCount(AtlasTextureKind kind) { lock (_lock) return _pages[(int)kind].Count(static page => page is not null); }
-    /// <summary>Current size in pixels of one atlas texture.</summary>
     public IntSize TextureSize(AtlasTextureId id) { lock (_lock) return _pages[(int)id.Kind][(int)id.Index]!.Size; }
 
     internal void Collect()
@@ -318,7 +309,7 @@ internal sealed unsafe class WgpuAtlas : IPlatformAtlas, IDisposable
         }
     }
 
-    /// <summary>Skyline bottom-left packer (own implementation). Extend() enlarges the area after a texture growth.</summary>
+    /// <summary>Skyline bottom-left packer. Extend() enlarges the area after a texture growth.</summary>
     internal sealed class Skyline
     {
         readonly List<(int X, int Y, int W)> _nodes;
