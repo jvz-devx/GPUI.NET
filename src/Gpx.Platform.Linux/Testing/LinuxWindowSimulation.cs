@@ -17,15 +17,6 @@ public static class LinuxWindowSimulation
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     public static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(Gpx.Window window) => GetFrameMetrics(Platform(window));
 
-    /// <summary>True when the window is a Wayland surface, false when it is an X11 window.</summary>
-    /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
-    public static bool IsWayland(Gpx.Window window) => Platform(window) switch
-    {
-        X11Window => false,
-        WaylandWindow => true,
-        _ => throw new ArgumentException("Expected a window opened by LinuxPlatform.", nameof(window)),
-    };
-
     /// <summary>Returns the Xlib <c>Display*</c> of an X11 window, or 0 on Wayland.</summary>
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     public static nint GetX11Display(Gpx.Window window) => Platform(window) switch
@@ -56,8 +47,7 @@ public static class LinuxWindowSimulation
     /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     public static void InsertSyntheticText(Gpx.Window window, string text) => InsertSyntheticText(Platform(window), text);
 
-    /// <summary>Reads the number of draws and current renderer size in device pixels.</summary>
-    /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
+    // The IPlatformWindow overloads behind the public ones; tests call them on windows they build directly.
     internal static (long DrawCount, IntSize DevicePixelSize) GetFrameMetrics(IPlatformWindow window) => window switch
     {
         X11Window x11 => (x11.DrawCount, x11.DevicePixelSize),
@@ -65,8 +55,6 @@ public static class LinuxWindowSimulation
         _ => throw new ArgumentException("Expected a window opened by LinuxPlatform.", nameof(window)),
     };
 
-    /// <summary>Captures the window from the X server. Returns null on Wayland or if readback is unavailable.</summary>
-    /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     internal static RgbaImage? CaptureFromServer(IPlatformWindow window) => window switch
     {
         X11Window x11 => x11.CaptureFromServer(),
@@ -74,8 +62,6 @@ public static class LinuxWindowSimulation
         _ => throw new ArgumentException("Expected a window opened by LinuxPlatform.", nameof(window)),
     };
 
-    /// <summary>Sends synthetic Gpx input to this window only, without sending events to the desktop or other apps.</summary>
-    /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     internal static DispatchEventResult DispatchSyntheticInput(IPlatformWindow window, PlatformInput input) => window switch
     {
         X11Window x11 => x11.OnInput?.Invoke(input) ?? DispatchEventResult.Unhandled,
@@ -83,8 +69,6 @@ public static class LinuxWindowSimulation
         _ => throw new ArgumentException("Expected a window opened by LinuxPlatform.", nameof(window)),
     };
 
-    /// <summary>Inserts diagnostic text into the window's focused input handler, if present. Does not use the system IME.</summary>
-    /// <exception cref="ArgumentException">The window is not a Linux platform window.</exception>
     internal static void InsertSyntheticText(IPlatformWindow window, string text)
     {
         var handler = window switch

@@ -19,7 +19,6 @@ Gpx.Platform.Linux.Testing.LinuxWindowSimulation
   method public static Gpx.DispatchEventResult DispatchSyntheticInput(Gpx.Window window, Gpx.PlatformInput input)
   method public static Gpx.RgbaImage CaptureFromServer(Gpx.Window window)
   method public static System.ValueTuple<long, Gpx.IntSize> GetFrameMetrics(Gpx.Window window)
-  method public static bool IsWayland(Gpx.Window window)
   method public static nint GetX11Display(Gpx.Window window)
   method public static string GetRendererFallbackReason(Gpx.Window window)
   method public static void InsertSyntheticText(Gpx.Window window, string text)

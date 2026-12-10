@@ -170,7 +170,7 @@ These were removed from the public API before the first stable release. The remo
   `IPlatform` and `IRendererFactory` lost every member except `Name`. The platform classes implement the backend contracts explicitly, so
   their SPI members (`Dispatcher`, `Windows`, `LastOpenedPlatformWindow`, `OpenWindow`, clipboard, menus) are gone from their public
   surface. Replacements: `Window.CaptureFrame()`, `Window.RendererInfo`, `App.IsMainThread`, the `Testing` helpers taking
-  `Gpx.Window` (with `WindowsWindowSimulation.GetHwnd`, `LinuxWindowSimulation.IsWayland` / `GetX11Display`,
+  `Gpx.Window` (with `WindowsWindowSimulation.GetHwnd`, `LinuxWindowSimulation.GetX11Display`,
   `GetRendererFallbackReason` on both) and `HeadlessWindow.SimulateTextInsertion`.
 - `Interactivity` state is read-only from outside Gpx (`{ get; internal set; }`). `AriaProperties` and `ActiveDrag` are internal,
   and element state styles share one `StyleRefinement` through `.Hover(style)`, `.Active(style)`, `.Focus(style)`,

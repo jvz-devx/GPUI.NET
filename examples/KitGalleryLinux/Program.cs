@@ -8,9 +8,9 @@ namespace KitGalleryExample;
 [SupportedOSPlatform("linux")]
 static class Program
 {
-    static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryLinux", () => new LinuxPlatform(), (_, window) =>
+    static int Main(string[] args) => DesktopGallery.MainLoop(args, "KitGalleryLinux", () => new LinuxPlatform(), (platform, window) =>
     {
-        var name = LinuxWindowSimulation.IsWayland(window) ? "wayland-platforminput" : "x11-platforminput";
+        var name = platform.Name == "linux-wayland" ? "wayland-platforminput" : "x11-platforminput";
         return new CallbackKitDriver(input => LinuxWindowSimulation.DispatchSyntheticInput(window, input),
             text => LinuxWindowSimulation.InsertSyntheticText(window, text), name, false);
     });
