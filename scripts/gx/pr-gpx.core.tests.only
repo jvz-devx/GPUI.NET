@@ -785,3 +785,4 @@ regress/replay-groups-inner: a cached view using only its own group replays on e
 regress/surface-target: a native target created after CPU frames never rejects the re-upload and shows the newest frame
 regress/replay-scroll-move: cached rows moved by whole or fractional scrolls paint and hit-test as a full redraw does
 regress/replay-scroll-listeners: mouse-down-out listeners of scrolled cached rows fire as after a full redraw
+regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached

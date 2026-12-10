@@ -8,7 +8,7 @@ namespace Gpx;
 /// <summary>Font resolution, shaping cache (frame-to-frame reuse), line wrapping and truncation.</summary>
 public sealed class TextSystem
 {
-    const int StandaloneShapeCacheCapacity = 512;
+    const int StandaloneShapeCacheCapacity = 512, StandaloneLineCapacity = 4096;
     readonly IPlatformTextSystem _platform;
     readonly ThreadAffinity _affinity;
     readonly Dictionary<Font, FontId> _fonts = new();
@@ -343,7 +343,10 @@ public sealed class TextSystem
 
     void OwnCurrent(LineFrame frame, LineKey key, LineLayout layout)
     {
-        if (!frame.Released && frame.Current.Add(key)) AddOwner(_current, key, layout);
+        if (frame.Released || !frame.Current.Add(key)) return;
+        AddOwner(_current, key, layout);
+        // Standalone use has no frame boundary until a window draws: roll it like a frame once it holds a cache's worth of lines.
+        if (ReferenceEquals(frame, _standaloneLines) && frame.Current.Count >= StandaloneLineCapacity) FinishLineFrame(frame, paintOnly: false);
     }
 
     /// <summary>Shapes text (no newlines) with the platform, cached by (text, font size, font runs). Entries used in a frame

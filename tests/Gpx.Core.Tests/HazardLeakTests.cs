@@ -15,7 +15,30 @@ static class HazardLeakTests
         tests.Test("hazard/leak: registries return to baseline after random subscribe, notify, release and close cycles", () =>
             Prop.ForAll(g => g.List(1, 40, g => (Op: g.Int(0, 13), A: g.Int(0, 99), B: g.Int(0, 99))), RunCycle, cases: 60));
         tests.Test("hazard/leak: released entity state and closed windows become collectable", CollectReleased);
+        // fix "R11-HAZ: Bound the standalone text line cache when no frames are drawn"
+        tests.Test("regress/leak: shaping unique lines outside any frame keeps the line cache bounded and recent lines cached", () =>
+            Prop.ForAll(g => (Lines: g.Int(1, 12_000), Size: g.Float(8, 40), Repeat: g.Int(1, 3)), input =>
+            {
+                var text = new TextSystem(new HeadlessTextSystem());
+                TextRun[] runs = [new(1, new Font(Font.SystemUi), Rgba.Black)];
+                for (int i = 0; i < input.Lines; i++)
+                {
+                    string line = "line " + i;
+                    runs[0] = runs[0] with { Length = line.Length };
+                    for (int r = 0; r < input.Repeat; r++) text.ShapeLine(line, input.Size, runs);
+                }
+                Assert.True(RetainedLines(text) <= 8192, $"{RetainedLines(text)} line layouts retained after {input.Lines} unique lines without a frame");
+                string last = "line " + (input.Lines - 1);
+                runs[0] = runs[0] with { Length = last.Length };
+                long misses = text.CacheMisses;
+                text.ShapeLine(last, input.Size, runs);
+                Assert.Equal(misses, text.CacheMisses, "the most recent line is still cached");
+            }, cases: 12));
     }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Cache retention probe reads private fields.")]
+    static int RetainedLines(TextSystem text) => ((IDictionary)typeof(TextSystem).GetField("_current", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count +
+        ((IDictionary)typeof(TextSystem).GetField("_previous", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(text)!).Count;
 
     sealed class Marker;
 
