@@ -144,7 +144,8 @@ formats. Fixing these needs an error-returning configure in wgpu-native.
 every call that would have aborted; each test asserts none happened (precondition closed from the start / while running, Outdated and
 Lost, capability changes, fallback timing, a throwing precondition, device loss, the Windows gate driven with portable facts, its
 decision table). `window/gate…` and `window/occlusion…` (macOS real windows): blocked frames and a live resize without configure, one
-reconfigure on recovery at the new size; a window covered by another and uncovered presents again without reconfigure or errors.
+reconfigure on recovery at the new size; a block that lasts `FallbackAfter` requests fallback once and the window keeps drawing on
+built-in Metal; a window covered by another and uncovered presents again without reconfigure or errors.
 
 ## 6. Adapter and backend selection
 - Backends: macOS Metal, Windows DX12, Linux Vulkan + GL. Override with `GPX_WGPU_BACKEND=metal|vulkan|dx12|gl|all`.

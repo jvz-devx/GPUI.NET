@@ -249,7 +249,9 @@ static class WindowTests
                 IPresentGatedRenderer gated = r;
                 gated.PresentPrecondition = () => block;
                 gated.FallbackRequested += reasons.Add;
-                r.FallbackAfter = TimeSpan.FromMilliseconds(150);
+                // No timed fallback here: on FallbackRequested the macOS window swaps this renderer for built-in Metal (next test),
+                // and this test checks that the same wgpu renderer recovers.
+                r.FallbackAfter = null;
                 for (int i = 0; i < 6; i++) { w.RequestFrame(); P.PumpEvents(0.03); }
                 w.Resize(new Size(260, 160));     // native resize callback: Resize + synchronous Draw, both while blocked
                 for (int i = 0; i < 6; i++) { w.RequestFrame(); P.PumpEvents(0.03); }
@@ -257,7 +259,7 @@ static class WindowTests
                 Assert.Equal(presented, r.PresentedFrames, "nothing presented while blocked");
                 Assert.True(r.BlockedFrames > blocked0, "frames were skipped as blocked");
                 Assert.Equal("test: desktop unavailable", gated.PresentBlockedReason);
-                Assert.Equal(1, reasons.Count, "fallback requested once after FallbackAfter");
+                Assert.Equal(0, reasons.Count, "no fallback requested while FallbackAfter is off");
                 r.ReadBackPresentedFrames = true;
                 block = null;
                 wait.Restart();
@@ -275,6 +277,43 @@ static class WindowTests
                 Assert.Equal(0, WgpuContext.DrainErrors().Length);
             }
             finally { r.PresentPrecondition = null; r.ReadBackPresentedFrames = false; w.Close(); w.Dispose(); }
+        });
+
+        t.MacOnly("gate: a block that lasts FallbackAfter requests fallback once; the window swaps to built-in Metal and keeps drawing", NeedsMacWindow, () =>
+        {
+            var w = (MacWindow)P.OpenWindow(new WindowOptions { Title = "wgpu gate fallback", Bounds = new Bounds(200, 200, 200, 120), Renderer = RendererPreference.Wgpu });
+            var r = (WgpuRenderer)w.ExternalRenderer!;
+            try
+            {
+                int frames = 0;
+                w.OnRequestFrame = _ => { frames++; w.Draw(SceneFor(w, w.SpriteAtlas, new Rgba(0.1f, 0.2f, 0.6f, 1), Red)); };
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                while (r.PresentedFrames == 0 && wait.ElapsedMilliseconds < 1500) { w.RequestFrame(); P.PumpEvents(0.03); }
+                Assert.True(r.PresentedFrames >= 1, $"window presented (skipped {r.SkippedFrames}: {r.LastSkipReason})");
+                var reasons = new List<string>();
+                IPresentGatedRenderer gated = r;
+                gated.PresentPrecondition = () => "test: desktop unavailable";
+                gated.FallbackRequested += reasons.Add;
+                r.FallbackAfter = TimeSpan.FromMilliseconds(150);
+                wait.Restart();
+                while (w.ExternalRenderer is not null && wait.ElapsedMilliseconds < 2000) { w.RequestFrame(); P.PumpEvents(0.03); }
+                Console.WriteLine($"    fallback after {wait.ElapsedMilliseconds} ms: renderer {w.RendererName}, blocked frames {r.BlockedFrames}, fallback requests {r.FallbackRequests}");
+                Assert.Equal(1, reasons.Count, "fallback requested once after FallbackAfter");
+                Assert.Equal(1, r.FallbackRequests);
+                Assert.Null(w.ExternalRenderer, "the window dropped the wgpu renderer");
+                Assert.True(r.IsDisposed, "the replaced wgpu renderer was disposed");
+                Assert.Equal("metal", w.RendererName);
+                Assert.Equal("test: desktop unavailable", w.FallbackReason);
+                int before = frames;
+                wait.Restart();
+                while (frames == before && wait.ElapsedMilliseconds < 1500) { w.RequestFrame(); P.PumpEvents(0.03); }
+                Assert.True(frames > before, "the window keeps requesting frames after the swap");
+                var img = w.CaptureFrame() ?? throw new AssertionException("capture failed after the swap");
+                float sc = w.ScaleFactor;
+                Color(img, (int)(50 * sc), (int)(40 * sc), 255, 0, 0, what: "quad drawn by built-in Metal");
+                Assert.Equal(0, WgpuContext.DrainErrors().Length);
+            }
+            finally { w.Close(); w.Dispose(); }
         });
 
         t.MacOnly("occlusion: a window covered by another of ours and uncovered again presents without reconfigure, block or wgpu error", NeedsMacWindow, () =>

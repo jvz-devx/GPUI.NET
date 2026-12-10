@@ -4,5 +4,6 @@ obj/
 out/
 out-*/
 .tools/
+.cache/
 *.dSYM/
 .DS_Store

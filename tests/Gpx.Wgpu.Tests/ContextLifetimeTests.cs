@@ -12,8 +12,19 @@ static class ContextLifetimeTests
         group.Test("concurrent acquisition and release tear down each context once", ConcurrentAcquireRelease);
     });
 
+    // WgpuContext.Acquire returns the process-wide shared context while a healthy one is alive, so these tests need an empty shared
+    // slot to get their tracked contexts. The suite's long-lived offscreen renderer (H.WR, used by the style tests registered before
+    // this group) holds the real context; marking it lost and releasing it here would tear its device down under that renderer.
+    static void StartWithoutSharedContext()
+    {
+        H.ResetWgpu();
+        Assert.Null(WgpuContext.Current, "no shared wgpu context may be alive when the test starts");
+        Assert.Equal(0, WgpuContext.References, "no shared wgpu context may be alive when the test starts");
+    }
+
     static void ReleaseInOrder(bool lostFirst)
     {
+        StartWithoutSharedContext();
         var lost = new TrackedContext();
         var replacement = new TrackedContext();
         var first = WgpuContext.Acquire(() => lost.Context);
@@ -49,6 +60,7 @@ static class ContextLifetimeTests
 
     static void ConcurrentAcquireRelease()
     {
+        StartWithoutSharedContext();
         var lost = new TrackedContext();
         var first = WgpuContext.Acquire(() => lost.Context);
         first.SimulateDeviceLost();
