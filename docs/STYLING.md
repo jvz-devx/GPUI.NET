@@ -98,7 +98,8 @@ the Python standard library, no network or upstream checkout.
 
 Edit the inputs in `tools/stylegen/`, not the C#. `families.tsv` maps method prefixes to style fields;
 `base-values.tsv` lists each scale's suffixes, C# values and descriptions in emission order; in `Styled.cs.tmpl`,
-`@expand` applies a scale to named prefixes and other methods are written directly. `style-fields.tsv` and
+`@expand` applies a scale to named prefixes. Setters that are not one value of a scale are hand-written in
+`src/Gpx/Style/StyledExtensions.cs`, the other part of the partial class, which the generator does not touch. `style-fields.tsv` and
 `text-fields.tsv` list each field once with its type, flags (`layout`, `ref` for a reference type, `noprovenance` to
 skip the provenance table, as `Debug` and `DebugBelow` do) and doc; style rows add the default and an optional
 `refinement_doc`. A row adds the `Style` auto-property, its refinement property and presence bit. `Style` has no public
