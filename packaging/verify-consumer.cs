@@ -1,5 +1,6 @@
 #:property PublishAot=false
 #:property InvariantGlobalization=true
+#:include VersionRules.cs
 // packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages, needing nothing but the .NET SDK.
 // Runs on macOS, Windows and Linux. Each run writes result.json and summary.txt/summary.json; --compare diffs two result dirs.
 //
@@ -29,6 +30,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using static GpxPackaging.VersionRules;
 
 return Verifier.Start(args);
 
@@ -110,13 +112,6 @@ static class Verifier
         return Verify(forbidArgs);
     }
 
-    // Package version rules, the same as packaging/version.sh.
-    const string SemVerId = "(0|[1-9][0-9]*|[0-9]*[a-z-][0-9a-z-]*)";
-    static readonly Regex PackageVersion = new($"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-{SemVerId}(\\.{SemVerId})*)?$", RegexOptions.CultureInvariant);
-    // Gpx.<version>.nupkg (the core package only: other ids continue with a letter) and the <.version>.nupkg tail of any package file.
-    static readonly Regex GpxCoreFile = new(@"^Gpx\.([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\.nupkg$", RegexOptions.CultureInvariant);
-    static readonly Regex PackageFileVersion = new(@"\.[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\.nupkg$", RegexOptions.CultureInvariant);
-    static bool IsLocalVersion(string v) => v.EndsWith("-local", StringComparison.Ordinal) || v.Contains("-local.", StringComparison.Ordinal);
 
     const string Help = "usage: dotnet run --file verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V] [--release] [--forbid PATH]... [--window auto|on|off|--no-window] [--no-uitests] [--results DIR] [--min-free-gib N] [--app-timeout S] [--clean-work] [--negative-app-package ID]...\n       dotnet run --file verify-consumer.cs -- --compare RESULTS_A RESULTS_B [--out FILE]";
 

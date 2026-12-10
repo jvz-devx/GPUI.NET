@@ -13,6 +13,8 @@
     <ProjectReference Include="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
     <Compile Include="../../packaging/api-tool/Signatures.cs" Link="TypeNames.cs" />
+    <!-- Dev tooling under regress/ property tests (ToolingRegressionTests.cs). -->
+    <Compile Include="../../packaging/api-tool/ApiDump.cs;../../packaging/VersionRules.cs;../../scripts/gx/Policy.cs" LinkBase="Tooling" />
     <Compile Include="../Shared/StubRenderers.cs" Link="Shared/StubRenderers.cs" />
     <EmbeddedResource Include="NegativeCompile/ActionAllowlist.txt" LogicalName="ActionAllowlist" />
   </ItemGroup>

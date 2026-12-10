@@ -719,3 +719,15 @@ invariant/LineOf: matches the linear-scan model on sorted starts
 invariant/LineOf: any non-empty input gives an in-range local boundary, sorted or not
 regress/standalone shaping: without frames, a key shaped 512 or more distinct keys ago is evicted and the newest stays cached
 regress/glyph rasters: windows drawing at any ratio keep every live glyph cached once drawn, after any other window stops or closes
+regress/gx: an option value that is missing, blank or another option is a usage error
+regress/gx: the wrapper rejects repeated or foreign runner options and accepts the allowed ones
+regress/gx: a runner that skipped everything or rejected its arguments stays skipped or invalid in the summary
+regress/gx: a run in which no suite passed never succeeds
+regress/gx: a filter that matches in only some suites passes when one suite passed and none failed
+regress/gx: the exact-ID check reports duplicate, missing and unlisted ids without throwing
+regress/gx: wrapper file arguments resolve from the caller's directory
+regress/gx: pr-check leaves no host display, session, accessibility, IBus or system bus address
+regress/gx: the missing-SDK hint names the current host's setup command only
+regress/api-tool: in, ref, out and ref readonly parameters dump with their own modifier
+regress/api-tool: a type declaration names no interface its declaring assembly keeps internal
+regress/packaging: a package file name splits into its id and any valid version
