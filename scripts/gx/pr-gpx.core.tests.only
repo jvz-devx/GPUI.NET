@@ -453,6 +453,9 @@ quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
 quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
+regress/animation chain: a chain that shrinks under its running index keeps rendering its last animation
+regress/animation steps: at time T a stepped animation shows floor(T * steps / duration) / steps
+regress/animation synced phase: the shown phase is uptime mod duration, also after months of uptime
 regress/atlas budget: no emergency collection while resident native pages stay within the ceiling
 regress/coalescer budget: a scene that got layers inserted no more grid cells than its work budget
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
