@@ -4,6 +4,7 @@ portable/keyname/oem keys use the layout's unshifted char
 portable/modifier vks
 portable/wheel/vertical forward = +y lines, shift = horizontal, hwheel right = -x
 portable/clicks/double click within time and slop, reset otherwise
+portable/clicks/double click follows the same-button interval and half-rectangle rule on random presses
 a11y/boundary/every [UnmanagedCallersOnly] method of the UIA bridge sits in a provider vtable slot, and every slot is a listed entry point
 a11y/boundary/removed (disconnected) elements answer UIA_E_ELEMENTNOTAVAILABLE from every provider method and reset its out-parameter
 a11y/boundary/null out-pointers and null interface pointers are rejected with E_INVALIDARG (QueryInterface ppv: E_POINTER) before provider code runs

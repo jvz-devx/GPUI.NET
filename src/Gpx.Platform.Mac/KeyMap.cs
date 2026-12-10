@@ -39,7 +39,6 @@ internal static class KeyMap
     static readonly string?[] s_nameForCode = new string?[128];
     static readonly bool[] s_functionKey = new bool[128];
     static readonly string?[] s_usBaseForCode = new string?[128];
-    static readonly string[] s_chars = new string[256];
     static readonly string[] s_lowerChars = new string[256];
 
     static KeyMap()
@@ -48,18 +47,17 @@ internal static class KeyMap
         foreach (var (code, name) in s_named) s_codeForName.TryAdd(name, code);
         s_codeForChar = new();
         foreach (var (code, (b, s)) in s_us) { s_codeForChar.TryAdd(b, code); s_codeForChar.TryAdd(s, code); }
-        for (int c = 0; c < s_chars.Length; c++) s_chars[c] = ((char)c).ToString();
         for (int c = 0; c < s_lowerChars.Length; c++)
         {
-            string lower = s_chars[c].ToLowerInvariant();
-            s_lowerChars[c] = lower.Length == 1 && lower[0] < s_chars.Length ? s_chars[lower[0]] : lower;
+            string lower = KeyText.Char(c).ToLowerInvariant();
+            s_lowerChars[c] = lower.Length == 1 ? KeyText.Char(lower[0]) : lower;
         }
         foreach (var (code, name) in s_named)
         {
             s_nameForCode[code] = name;
             s_functionKey[code] = name is not ("enter" or "tab" or "escape" or "backspace" or "space");
         }
-        foreach (var (code, (b, _)) in s_us) s_usBaseForCode[code] = b < s_chars.Length ? s_chars[b] : b.ToString();
+        foreach (var (code, (b, _)) in s_us) s_usBaseForCode[code] = KeyText.Char(b);
     }
 
     /// <summary>Keys whose AppKit events always carry the Function flag; it is not reported as a modifier for them.</summary>
@@ -67,7 +65,7 @@ internal static class KeyMap
 
     /// <summary>One character up to U+00FF is a shared string.</summary>
     public static string Text(ReadOnlySpan<char> characters) =>
-        characters.Length == 1 && characters[0] < s_chars.Length ? s_chars[characters[0]] : characters.ToString();
+        characters.Length == 1 ? KeyText.Char(characters[0]) : characters.ToString();
 
     public static string KeyName(ushort code, ReadOnlySpan<char> unmodified)
     {

@@ -550,7 +550,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
                 {
                     Count("xi2-button-press");
                     _mods = mods;
-                    int clicks = _clicks.Register(b, p, _clock.ElapsedMilliseconds);
+                    int clicks = X11InputMapping.RegisterClick(_clicks, b, p, _clock.ElapsedMilliseconds);
                     Send(new MouseDownEvent(b, p, mods, clicks, FirstMouse: !_active));
                     LastClickCount = clicks;
                 }
@@ -635,7 +635,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
                 if (X11InputMapping.WheelLines(btn) is { } lines) { Count("wheel"); Send(new ScrollWheelEvent(p, new ScrollDelta(lines, false), mods)); break; }
                 if (X11InputMapping.Button(btn) is { } b)
                 {
-                    int clicks = _clicks.Register(b, p, _clock.ElapsedMilliseconds);
+                    int clicks = X11InputMapping.RegisterClick(_clicks, b, p, _clock.ElapsedMilliseconds);
                     Send(new MouseDownEvent(b, p, mods, clicks, FirstMouse: !_active));
                     LastClickCount = clicks;
                 }
@@ -800,7 +800,7 @@ internal sealed unsafe class X11Window : IPlatformWindow
             return;
         }
         bool held = !_downKeys.Add(keycode);
-        string? keyChar = X11InputMapping.KeyChar(composed.ReplacesKeyChar ? composed.KeyChar : typed, before);
+        string? keyChar = KeyText.KeyChar(composed.ReplacesKeyChar ? composed.KeyChar : typed, before);
         // Shift is part of the keystroke only where it changes meaning, as upstream does for named keys; the key name stays unshifted.
         var ks = new Keystroke(before, key, keyChar);
         Count("key-down");

@@ -27,6 +27,7 @@ portable/modifiers/state bits and press-release updates
 portable/keychar/contract rules
 portable/mouse/buttons wheel and pressed state
 portable/mouse/click counting interval and slop
+portable/mouse/click counting follows the same-button interval and slop rule on random presses
 portable/scale/Xft.dpi and GPX_X11_SCALE_FACTOR parsing
 text/versions
 text/resolve/system ui font + metrics

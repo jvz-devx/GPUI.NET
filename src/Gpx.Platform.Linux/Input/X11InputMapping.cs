@@ -37,16 +37,8 @@ internal static class X11InputMapping
 
     // Key events hand out strings from these tables instead of building one per event. Each entry is made with the expression the
     // event path used before, so the names are the same strings by value.
-    static readonly string[] s_chars = CreateChars();                 // one-character strings for U+0000..U+00FF
     static readonly string[] s_functionKeys = CreateFunctionKeys();   // "f1".."f35"
     static readonly string?[] s_printableNames = CreatePrintableNames();
-
-    static string[] CreateChars()
-    {
-        var chars = new string[256];
-        for (int i = 0; i < chars.Length; i++) chars[i] = ((char)i).ToString();
-        return chars;
-    }
 
     static string[] CreateFunctionKeys()
     {
@@ -62,7 +54,7 @@ internal static class X11InputMapping
         {
             if (c is >= 0x7f and < 0xa0) continue;
             string name = char.ConvertFromUtf32(c).ToLowerInvariant();
-            names[c] = name.Length == 1 && name[0] < 256 ? s_chars[name[0]] : name;
+            names[c] = name.Length == 1 ? KeyText.Char(name[0]) : name;
         }
         return names;
     }
@@ -70,15 +62,15 @@ internal static class X11InputMapping
     /// <summary>Text typed by a key, from the UTF-8 bytes the keymap gives for it. One character up to U+00FF is a shared string.</summary>
     public static string TypedUtf8(ReadOnlySpan<byte> utf8)
     {
-        if (utf8.Length == 1 && utf8[0] < 0x80) return s_chars[utf8[0]];
+        if (utf8.Length == 1 && utf8[0] < 0x80) return KeyText.Char(utf8[0]);
         // U+0080..U+00FF is the lead byte C2 or C3 and one continuation byte.
-        if (utf8.Length == 2 && (utf8[0] is 0xc2 or 0xc3) && (utf8[1] & 0xc0) == 0x80) return s_chars[((utf8[0] & 0x1f) << 6) | (utf8[1] & 0x3f)];
+        if (utf8.Length == 2 && (utf8[0] is 0xc2 or 0xc3) && (utf8[1] & 0xc0) == 0x80) return KeyText.Char(((utf8[0] & 0x1f) << 6) | (utf8[1] & 0x3f));
         return System.Text.Encoding.UTF8.GetString(utf8);
     }
 
     /// <summary>Text typed by a key, from the Latin-1 bytes XLookupString gives for it. One character is a shared string.</summary>
     public static string TypedLatin1(ReadOnlySpan<byte> latin1) =>
-        latin1.Length == 1 ? s_chars[latin1[0]] : System.Text.Encoding.Latin1.GetString(latin1);
+        latin1.Length == 1 ? KeyText.Char(latin1[0]) : System.Text.Encoding.Latin1.GetString(latin1);
 
     /// <summary>Gpx key name for a keysym. levelZeroKeysym is the key's unshifted keysym (layout level 0), levelZeroChar its
     /// Unicode value (0 when none). Returns null for keys Gpx does not name (modifiers, dead keys without a character).</summary>
@@ -109,7 +101,7 @@ internal static class X11InputMapping
             case 0xffaf: return "/";
         }
         if (keysym is >= 0xffbe and <= 0xffe0) return s_functionKeys[keysym - 0xffbe];   // F1..F35
-        if (keysym is >= 0xffb0 and <= 0xffb9) return s_chars['0' + keysym - 0xffb0];     // KP_0..KP_9
+        if (keysym is >= 0xffb0 and <= 0xffb9) return KeyText.Char((int)('0' + keysym - 0xffb0));     // KP_0..KP_9
         if (ModifierOf(keysym) is not null) return null;
         // Printable keys: the unshifted character of the key (contract: punctuation as the unshifted character).
         uint c = levelZeroChar != 0 ? levelZeroChar : (levelZeroKeysym is >= 0x20 and <= 0x7e or >= 0xa0 and <= 0xff ? levelZeroKeysym : 0);
@@ -118,16 +110,9 @@ internal static class X11InputMapping
         return null;
     }
 
-    /// <summary>KeyChar per the input contract: the typed text, or null for non-printing keys and while ctrl (without alt, so
-    /// AltGr-style combinations still type) or the platform (super) key is held.</summary>
-    public static string? KeyChar(string? typed, Modifiers m)
-    {
-        if (string.IsNullOrEmpty(typed)) return null;
-        if (m.Platform) return null;
-        if (m.Control && !m.Alt) return null;
-        foreach (var ch in typed) if (char.IsControl(ch)) return null;
-        return typed;
-    }
+    /// <summary>X11 has no click count: GPUI's Linux double-click interval (400 ms) and at most 4 logical px of movement on each
+    /// axis between clicks of one multi-click.</summary>
+    public static int RegisterClick(ClickCounter clicks, MouseButton button, Point p, long nowMs) => clicks.Register(button, p, nowMs, 400, 4, 4);
 
     /// <summary>Mouse button for an X button number (1 left, 2 middle, 3 right, 8/9 back/forward); null for wheel buttons 4–7.</summary>
     public static MouseButton? Button(uint xButton) => xButton switch
@@ -169,26 +154,5 @@ internal static class X11InputMapping
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 && float.IsFinite(s)) return s;
         throw new ArgumentException($"GPX_X11_SCALE_FACTOR must be a positive number such as 1, 1.5 or 2 (got '{value}'). Unset it to use Xft.dpi.");
-    }
-}
-
-/// <summary>Click counting for button presses (X11 has no click count): same button within the interval and slop counts up.</summary>
-internal sealed class ClickCounter
-{
-    MouseButton? _button;
-    long _lastMs = long.MinValue / 2;
-    float _x, _y;
-    int _count;
-    /// <summary>Double-click interval (GPUI's Linux default is 400 ms).</summary>
-    public int IntervalMs { get; init; } = 400;
-    /// <summary>Maximum movement in logical px between clicks of one multi-click.</summary>
-    public float Slop { get; init; } = 4;
-    /// <summary>Registers a press and returns its click count (1, 2, 3, ...).</summary>
-    public int Register(MouseButton button, Point p, long nowMs)
-    {
-        bool same = _button == button && nowMs - _lastMs <= IntervalMs && MathF.Abs(p.X - _x) <= Slop && MathF.Abs(p.Y - _y) <= Slop;
-        _count = same ? _count + 1 : 1;
-        _button = button; _lastMs = nowMs; _x = p.X; _y = p.Y;
-        return _count;
     }
 }

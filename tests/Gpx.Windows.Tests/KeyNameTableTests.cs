@@ -20,7 +20,7 @@ static class KeyNameTableTests
                 foreach (char unshifted in new[] { '\0', ' ', 'a', 'Z', '\u007f', '\u0080', 'É', '\uD83D', '￿' })
                     Assert.Equal(Reference(vk, unshifted), Win32InputMapping.KeyName(vk, unshifted), $"vk {vk}, unshifted U+{(int)unshifted:X4}");
             for (int c = 0; c <= char.MaxValue; c++)
-                if (Win32InputMapping.CharString((char)c) is not { Length: 1 } text || text[0] != c) Assert.Fail($"typed character U+{c:X4}");
+                if (KeyText.Char((char)c) is not { Length: 1 } text || text[0] != c) Assert.Fail($"typed character U+{c:X4}");
         });
 
         tests.Test("ASCII key names, function keys and typed ASCII characters are shared strings: a key press allocates none", () =>
@@ -32,7 +32,7 @@ static class KeyNameTableTests
                 for (int vk = 0; vk <= 0xFF; vk++)
                     for (char unshifted = '\0'; unshifted < 128; unshifted++)
                         length += Win32InputMapping.KeyName(vk, unshifted)?.Length ?? 0;
-                for (char typed = '\0'; typed < 128; typed++) length += Win32InputMapping.CharString(typed).Length;
+                for (char typed = '\0'; typed < 128; typed++) length += KeyText.Char(typed).Length;
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
                 Assert.True(length > 0);
                 return bytes;
@@ -41,7 +41,7 @@ static class KeyNameTableTests
             Assert.Equal(0L, Measure(), "bytes allocated for 32,768 key names and 128 typed characters");
             Assert.True(ReferenceEquals(Win32InputMapping.KeyName(0x41), Win32InputMapping.KeyName(0x41)), "letter");
             Assert.True(ReferenceEquals(Win32InputMapping.KeyName(0x87), Win32InputMapping.KeyName(0x87)), "f24");
-            Assert.True(ReferenceEquals(Win32InputMapping.KeyName(0xBA, ';'), Win32InputMapping.CharString(';')), "OEM key and typed character");
+            Assert.True(ReferenceEquals(Win32InputMapping.KeyName(0xBA, ';'), KeyText.Char(';')), "OEM key and typed character");
             Assert.Equal("é", Win32InputMapping.KeyName(0xDE, 'É'), "a non-ASCII layout character still gets its own string");
         });
     });

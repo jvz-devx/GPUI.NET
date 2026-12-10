@@ -67,7 +67,7 @@ internal sealed unsafe partial class WindowsWindow
                 var button = ButtonOf(msg, wParam);
                 var (x, y) = Win32InputMapping.PointFromLParam(lParam);
                 _mouse = Logical(x, y);
-                int count = _clicks.Register(button, x, y, Environment.TickCount64, User32.GetDoubleClickTime(),
+                int count = Win32InputMapping.RegisterClick(_clicks, button, x, y, Environment.TickCount64, User32.GetDoubleClickTime(),
                     User32.GetSystemMetrics(User32.SM_CXDOUBLECLK), User32.GetSystemMetrics(User32.SM_CYDOUBLECLK));
                 _pressed = button;
                 User32.SetCapture(_hwnd);
@@ -158,11 +158,11 @@ internal sealed unsafe partial class WindowsWindow
             uint scan = (uint)((lParam >> 16) & 0xFF);
             // flags 0x4: do not change the keyboard state (dead keys stay pending for TranslateMessage) — Windows 10 1607+
             int n = User32.ToUnicode((uint)vk, scan, state, buf, 8, 0x4);
-            if (n > 0) typed = n == 1 ? Win32InputMapping.CharString(buf[0]) : new string(buf, 0, n);
+            if (n > 0) typed = n == 1 ? KeyText.Char(buf[0]) : new string(buf, 0, n);
         }
         bool held = (lParam & (1 << 30)) != 0;
         KeyDownCount++;
-        var r = Dispatch(new KeyDownEvent(new Keystroke(mods, name, Win32InputMapping.KeyChar(typed, mods)), held));
+        var r = Dispatch(new KeyDownEvent(new Keystroke(mods, name, KeyText.KeyChar(typed, mods)), held));
         if (!r.Propagate) { _suppressChar = true; return true; }   // handled: drop the WM_CHAR TranslateMessage will post
         return msg == WM.KEYDOWN;                                   // unhandled SYSKEYDOWN goes to DefWindowProc (alt-f4, menu keys)
     }
@@ -174,7 +174,7 @@ internal sealed unsafe partial class WindowsWindow
         if (char.IsHighSurrogate(c)) { _highSurrogate = c; return true; }
         string text;
         if (char.IsLowSurrogate(c) && _highSurrogate != '\0') { text = new string([_highSurrogate, c]); _highSurrogate = '\0'; }
-        else text = Win32InputMapping.CharString(c);
+        else text = KeyText.Char(c);
         if (text.Length == 1 && char.IsControl(text[0])) return true;       // enter/tab/backspace/escape arrive as keystrokes
         var m = CurrentModifiers();
         if (m.Control && !m.Alt) return true;

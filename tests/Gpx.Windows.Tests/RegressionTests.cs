@@ -79,7 +79,7 @@ static unsafe class RegressionTests
             x =>
             {
                 bool types = !string.IsNullOrEmpty(x.Typed) && !x.Mods.Platform && (!x.Mods.Control || x.Mods.Alt) && !x.Typed.Any(char.IsControl);
-                Assert.Equal(types ? x.Typed : null, Win32InputMapping.KeyChar(x.Typed, x.Mods));
+                Assert.Equal(types ? x.Typed : null, KeyText.KeyChar(x.Typed, x.Mods));
             }));
 
         // 535ec81: CF_UNICODETEXT must hold no embedded NUL (a reader stops there) and carry CRLF; metadata is kept only for its own text.

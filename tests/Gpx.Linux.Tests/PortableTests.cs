@@ -43,12 +43,12 @@ static class PortableTests
         });
         t.Test("keychar/contract rules", () =>
         {
-            Assert.Equal("A", X11InputMapping.KeyChar("A", new Modifiers(Shift: true)));
-            Assert.Null(X11InputMapping.KeyChar("a", new Modifiers(Control: true)));
-            Assert.Equal("@", X11InputMapping.KeyChar("@", new Modifiers(Control: true, Alt: true)), "AltGr-style ctrl+alt still types");
-            Assert.Null(X11InputMapping.KeyChar("a", new Modifiers(Platform: true)));
-            Assert.Null(X11InputMapping.KeyChar("\r", Modifiers.None));
-            Assert.Null(X11InputMapping.KeyChar("", Modifiers.None));
+            Assert.Equal("A", KeyText.KeyChar("A", new Modifiers(Shift: true)));
+            Assert.Null(KeyText.KeyChar("a", new Modifiers(Control: true)));
+            Assert.Equal("@", KeyText.KeyChar("@", new Modifiers(Control: true, Alt: true)), "AltGr-style ctrl+alt still types");
+            Assert.Null(KeyText.KeyChar("a", new Modifiers(Platform: true)));
+            Assert.Null(KeyText.KeyChar("\r", Modifiers.None));
+            Assert.Null(KeyText.KeyChar("", Modifiers.None));
         });
         t.Test("mouse/buttons wheel and pressed state", () =>
         {
@@ -65,13 +65,21 @@ static class PortableTests
         t.Test("mouse/click counting interval and slop", () =>
         {
             var c = new ClickCounter();
-            Assert.Equal(1, c.Register(MouseButton.Left, new Point(10, 10), 1000));
-            Assert.Equal(2, c.Register(MouseButton.Left, new Point(11, 10), 1200));
-            Assert.Equal(3, c.Register(MouseButton.Left, new Point(11, 11), 1500));
-            Assert.Equal(1, c.Register(MouseButton.Left, new Point(11, 11), 2500), "after the interval");
-            Assert.Equal(1, c.Register(MouseButton.Left, new Point(40, 11), 2600), "moved beyond slop");
-            Assert.Equal(1, c.Register(MouseButton.Right, new Point(40, 11), 2700), "other button");
+            Assert.Equal(1, X11InputMapping.RegisterClick(c, MouseButton.Left, new Point(10, 10), 1000));
+            Assert.Equal(2, X11InputMapping.RegisterClick(c, MouseButton.Left, new Point(11, 10), 1200));
+            Assert.Equal(3, X11InputMapping.RegisterClick(c, MouseButton.Left, new Point(11, 11), 1500));
+            Assert.Equal(1, X11InputMapping.RegisterClick(c, MouseButton.Left, new Point(11, 11), 2500), "after the interval");
+            Assert.Equal(1, X11InputMapping.RegisterClick(c, MouseButton.Left, new Point(40, 11), 2600), "moved beyond slop");
+            Assert.Equal(1, X11InputMapping.RegisterClick(c, MouseButton.Right, new Point(40, 11), 2700), "other button");
         });
+        // R12-ARCH: X11 and Windows shared one click counter; X11 must keep 400 ms and 4 logical px on each axis.
+        t.Test("mouse/click counting follows the same-button interval and slop rule on random presses", () =>
+            Prop.ForAll(g => Presses(g, 400), presses =>
+            {
+                var c = new ClickCounter();
+                var actual = presses.Select(p => X11InputMapping.RegisterClick(c, p.B, new Point(p.X, p.Y), p.Ms)).ToList();
+                Assert.SequenceEqual(ClickModel(presses, 400, 4, 4), actual);
+            }));
         t.Test("scale/Xft.dpi and GPX_X11_SCALE_FACTOR parsing", () =>
         {
             Assert.Equal(2f, X11InputMapping.ScaleFromResources("Xft.antialias:\t1\nXft.dpi:\t192\n")!.Value);
@@ -84,4 +92,30 @@ static class PortableTests
             Assert.True(e.Message.Contains("GPX_X11_SCALE_FACTOR") && e.Message.Contains("positive"), e.Message);
         });
     });
+    // The click-count rule both desktop backends promise: a press counts up when it is the same button as the previous press,
+    // at most intervalMs later and at most slopX/slopY away on each axis; otherwise it starts again at 1.
+    static List<int> ClickModel(IEnumerable<(MouseButton B, float X, float Y, long Ms)> presses, long intervalMs, float slopX, float slopY)
+    {
+        var counts = new List<int>();
+        (MouseButton B, float X, float Y, long Ms)? last = null;
+        foreach (var p in presses)
+        {
+            bool same = last is { } l && l.B == p.B && p.Ms - l.Ms <= intervalMs && Math.Abs(p.X - l.X) <= slopX && Math.Abs(p.Y - l.Y) <= slopY;
+            counts.Add(same ? counts[^1] + 1 : 1);
+            last = p;
+        }
+        return counts;
+    }
+
+    // Gaps land on the interval and one either side often, so the boundary is always exercised.
+    static List<(MouseButton B, float X, float Y, long Ms)> Presses(Gen g, int intervalMs)
+    {
+        long ms = g.Int(0, 100_000);
+        float x = g.Int(-50, 50), y = g.Int(-50, 50);
+        return g.List(1, 30, g =>
+        {
+            ms += g.Chance(0.4) ? intervalMs + g.Int(-1, 1) : g.Int(0, 2 * intervalMs); x += g.Int(-6, 6); y += g.Int(-6, 6);
+            return (g.Pick(MouseButton.Left, MouseButton.Right, MouseButton.Middle), x, y, ms);
+        });
+    }
 }

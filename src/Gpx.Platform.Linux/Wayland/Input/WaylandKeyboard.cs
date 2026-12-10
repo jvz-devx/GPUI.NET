@@ -68,7 +68,7 @@ internal sealed unsafe partial class WaylandKeyboard : IDisposable
             if (composed.ReplacesKeyChar) typed = composed.KeyChar;
             name = composed.KeyName ?? name;
         }
-        typed = X11InputMapping.KeyChar(typed, Modifiers);
+        typed = KeyText.KeyChar(typed, Modifiers);
         name ??= _compose.KeysymName(sym) ?? typed?.ToLowerInvariant();
         if (name == null) return;
         var key = new Keystroke(Modifiers, name, down ? typed : null);
