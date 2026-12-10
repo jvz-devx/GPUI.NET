@@ -453,8 +453,12 @@ quitmode/Explicit on Windows: App.Quit still quits, closing windows does not
 quitmode/a new headless App is Default on Headless; closing the last of two windows follows the policy for every mode and platform family
 quitmode/a vetoed close (OnShouldClose = false) never quits, even in LastWindowClosed
 quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on Windows/Linux only
+regress/element-state: each state is disposed exactly once and a throw keeps the prior state
+regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept
 regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn
 regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work
+regress/prompts: fallback views live only while shown, caller views survive and every prompt completes
+regress/replace-root: only the current replacement and the typed root stay alive and close releases both
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state

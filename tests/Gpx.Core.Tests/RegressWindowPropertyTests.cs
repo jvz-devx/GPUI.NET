@@ -160,5 +160,223 @@ static class RegressWindowPropertyTests
                 Assert.Equal(new IntSize((int)window.ViewportSize.Width, (int)window.ViewportSize.Height), scene.ViewportSize);
                 Assert.Equal(10f + model.Read(test.App).Count, scene.Quads[0].Bounds.Width);
             }, cases: 100));
+
+        // fix 7e66a4a, fa7d80c: a throwing focus listener skipped later listeners and the present; a failing present lost the
+        // focus listener errors
+        tests.Test("regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept", () =>
+            Prop.ForAll(g => (Listeners: g.List(1, 6, g => (Target: g.Int(0, 3), In: g.Bool(), Throws: g.Chance(0.4))),
+                Moves: g.List(1, 5, g => (Target: g.Int(-1, 2), PresentFails: g.Chance(0.25)))), input =>
+            {
+                using var test = TestAppContext.New();
+                var handles = Enumerable.Range(0, 4).Select(_ => test.App.FocusHandle()).ToArray();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(100).TrackFocus(handles[3])
+                    .Child(Ui.Div().Size(10).TrackFocus(handles[0]))
+                    .Child(Ui.Div().Size(10).TrackFocus(handles[1]))
+                    .Child(Ui.Div().Size(10).TrackFocus(handles[2])))).Window;
+                var platform = test.PlatformWindow(window);
+                test.RunUntilParked();
+                var calls = new int[input.Listeners.Count];
+                var raised = new List<Exception>();
+                for (int i = 0; i < input.Listeners.Count; i++)
+                {
+                    int index = i;
+                    var (target, entering, throws) = input.Listeners[i];
+                    void Ran()
+                    {
+                        calls[index]++;
+                        if (!throws) return;
+                        var error = new InvalidOperationException($"listener {index} failed");
+                        raised.Add(error);
+                        throw error;
+                    }
+                    if (entering) window.OnFocusIn(handles[target], test.App, (_, _) => Ran());
+                    else window.OnFocusOut(handles[target], test.App, (_, _, _) => Ran());
+                }
+                static int[] Path(int target) => target < 0 ? [] : [3, target];
+                int current = -1;
+                foreach (var (target, presentFails) in input.Moves)
+                {
+                    var before = Path(current);
+                    var after = Path(target);
+                    var expected = new int[calls.Length];
+                    for (int i = 0; i < calls.Length; i++)
+                    {
+                        var (handle, entering, _) = input.Listeners[i];
+                        bool wasIn = before.Contains(handle), isIn = after.Contains(handle);
+                        expected[i] = calls[i] + (entering ? (!wasIn && isIn ? 1 : 0) : (wasIn && !isIn ? 1 : 0));
+                    }
+                    raised.Clear();
+                    var presentFailure = new InvalidOperationException("present failed");
+                    if (presentFails) window.Inspector = new FailingInspector(presentFailure);
+                    int draws = platform.DrawCount;
+                    if (target < 0) window.Blur(); else window.Focus(handles[target]);
+                    Exception? thrown = null;
+                    try { test.RunUntilParked(); }
+                    catch (InvalidOperationException error) { thrown = error; }
+                    window.Inspector = null;
+                    current = target;
+
+                    Assert.SequenceEqual(expected, calls, "listener calls");
+                    if (!before.SequenceEqual(after)) Assert.True(platform.DrawCount > draws, "the focus frame was not presented");
+                    if (presentFails && platform.DrawCount > draws)
+                    {
+                        Assert.True(ReferenceEquals(presentFailure, thrown), $"expected the present failure, got {thrown?.Message ?? "nothing"}");
+                        var kept = thrown!.Data["Gpx.CleanupErrors"] as List<Exception> ?? [];
+                        foreach (var error in raised) Assert.True(kept.Contains(error), $"{error.Message} was lost behind the present failure");
+                    }
+                    else if (raised.Count > 0) Assert.True(ReferenceEquals(raised[0], thrown), $"expected {raised[0].Message}, got {thrown?.Message ?? "nothing"}");
+                    test.RunUntilParked();
+                }
+            }, cases: 100));
+
+        // fix 62bb6ba: replaced, answered and closed fallback prompts leaked their views
+        tests.Test("regress/prompts: fallback views live only while shown, caller views survive and every prompt completes", () =>
+            Prop.ForAll(g => g.List(1, 8, g => g.Pick("fallback", "owned", "answer", "pump")), ops =>
+            {
+                using var test = TestAppContext.New();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
+                var focus = test.App.FocusHandle();
+                var view = test.New(() => new OwnedPromptView(focus));
+                test.RunUntilParked();
+                int baseline = test.App.EntityCount;
+                var done = new List<(Task<int> Task, int? Answer)>();
+                (Task<int> Task, bool Fallback)? shown = null;
+                foreach (var op in ops)
+                {
+                    switch (op)
+                    {
+                        case "fallback" or "owned":
+                            if (op == "owned") test.App.SetPromptBuilder((_, _, _, _, handle, owner, app) => handle.WithView(view, focus, owner, app));
+                            else test.App.ResetPromptBuilder();
+                            if (shown is { } replaced) done.Add((replaced.Task, null));
+                            shown = (window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"), PromptButton.Cancel("Cancel")), op == "fallback");
+                            break;
+                        case "answer" when shown is { } open:
+                            if (open.Fallback) test.SimulateKeystrokes("enter", window);
+                            else view.Update(test.App, (_, context) => context.Emit(new PromptResponse(0)));
+                            done.Add((open.Task, 0));
+                            shown = null;
+                            break;
+                    }
+                    test.RunUntilParked();
+                    Assert.Equal(baseline + (shown is { Fallback: true } ? 1 : 0), test.App.EntityCount, $"entities after {op}");
+                    Assert.False(view.IsReleased, "the caller-owned prompt view was released");
+                    foreach (var (task, answer) in done)
+                        Assert.True(answer is { } index ? task.IsCompletedSuccessfully && task.Result == index : task.IsCanceled, "a finished prompt did not complete");
+                    if (shown is { } pending) Assert.False(pending.Task.IsCompleted, "the shown prompt completed early");
+                }
+                window.Close();
+                test.RunUntilParked();
+                if (shown is { } last) Assert.True(last.Task.IsCanceled, "closing did not cancel the shown prompt");
+                Assert.Equal(baseline - 1, test.App.EntityCount);
+                Assert.False(view.IsReleased, "the caller-owned prompt view was released");
+            }, cases: 60));
+
+        // fix 4a6b9a7, 6bd03ca: replacing a root leaked the previous replacement or released the typed root, and replacement
+        // roots outlived their window
+        tests.Test("regress/replace-root: only the current replacement and the typed root stay alive and close releases both", () =>
+            Prop.ForAll(g => g.List(0, 5, g => g.Pick("replace", "nested", "close-inside")), ops =>
+            {
+                using var test = TestAppContext.New();
+                var handle = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div()));
+                var window = handle.Window;
+                test.RunUntilParked();
+                int baseline = test.App.EntityCount;
+                var replaced = new List<Entity<FnView>>();
+                Entity<FnView>? current = null;
+                foreach (var op in ops)
+                {
+                    if (op == "close-inside")
+                    {
+                        var root = window.Root;
+                        Assert.Throws<InvalidOperationException>(() => window.ReplaceRoot<FnView>(test.App, (owner, _) =>
+                        {
+                            owner.Close();
+                            return new FnView((_, _, _) => Ui.Div());
+                        }));
+                        Assert.True(ReferenceEquals(root, window.Root), "a builder that closed the window published its view");
+                        break;
+                    }
+                    Entity<FnView>? inner = null;
+                    var next = window.ReplaceRoot<FnView>(test.App, (owner, context) =>
+                    {
+                        if (op == "nested") inner = owner.ReplaceRoot<FnView>(context, (_, _) => new FnView((_, _, _) => Ui.Div()));
+                        return new FnView((_, _, _) => Ui.Div());
+                    });
+                    if (current is not null) replaced.Add(current);
+                    if (inner is not null) replaced.Add(inner);
+                    current = next;
+                    test.RunUntilParked();
+                    Assert.Equal(baseline + 1, test.App.EntityCount);
+                    Assert.True(ReferenceEquals(next, window.Root!.Entity), "the last replacement is not the root");
+                    Assert.False(handle.RootView.IsReleased, "the typed root was released");
+                    foreach (var old in replaced) Assert.True(old.IsReleased, "a replaced root is still alive");
+                }
+                if (!window.IsClosed) window.Close();
+                test.RunUntilParked();
+                Assert.Equal(0, test.App.EntityCount);
+                Assert.True(handle.RootView.IsReleased && (current?.IsReleased ?? true), "close did not release the roots");
+            }));
+
+        // fix abd1c00: element state was lost on a throw, leaked when the window closed inside its callback, or borrowed twice
+        tests.Test("regress/element-state: each state is disposed exactly once and a throw keeps the prior state", () =>
+            Prop.ForAll(g => g.List(1, 10, g => (Key: g.Int(0, 2), Op: g.Pick("keep", "replace", "throw", "nested", "close", "close-throw"))), ops =>
+            {
+                using var test = TestAppContext.New();
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+                var ids = Enumerable.Range(0, 3).Select(i => new GlobalElementId(new ElementId("regress-state-" + i))).ToArray();
+                var held = new OwnedState?[3];
+                var all = new List<OwnedState>();
+                OwnedState New() { var state = new OwnedState(); all.Add(state); return state; }
+                foreach (var (key, op) in ops)
+                {
+                    var failure = new InvalidOperationException("state callback failed");
+                    OwnedState? stored = null;
+                    Exception? thrown = null;
+                    try
+                    {
+                        window.WithElementState<OwnedState, bool>(ids[key], (prior, owner) =>
+                        {
+                            Assert.True(ReferenceEquals(held[key], prior), "the borrowed state is not the one last stored");
+                            switch (op)
+                            {
+                                case "replace": return (true, stored = New());
+                                case "throw": throw failure;
+                                case "nested":
+                                    Assert.Throws<InvalidOperationException>(() => owner.WithElementState<OwnedState, bool>(ids[key], (_, _) => (true, New())));
+                                    break;
+                                case "close": owner.Close(); break;
+                                case "close-throw": owner.Close(); throw failure;
+                            }
+                            return (true, stored = prior ?? New());
+                        });
+                    }
+                    catch (InvalidOperationException error) when (ReferenceEquals(error, failure)) { thrown = error; }
+                    if (op is "throw" or "close-throw") Assert.True(ReferenceEquals(failure, thrown), "the callback failure was not rethrown");
+                    if (window.IsClosed) break;
+                    if (stored is not null) held[key] = stored;
+                    foreach (var state in all) Assert.Equal(held.Contains(state) ? 0 : 1, state.Disposals, "disposals of a state while open");
+                }
+                if (!window.IsClosed) window.Close();
+                foreach (var state in all) Assert.Equal(1, state.Disposals, "disposals after close");
+            }));
+    }
+
+    sealed class FailingInspector(Exception failure) : IWindowInspector
+    {
+        public bool CaptureNodes => false;
+        public void OnFrame(Window window, FrameReport report) => throw failure;
+    }
+
+    sealed class OwnedPromptView(FocusHandle focus) : IRender<OwnedPromptView>, IEventEmitter<PromptResponse>
+    {
+        public IIntoElement Render(Window window, Context<OwnedPromptView> cx) => Ui.Div().TrackFocus(focus);
+    }
+
+    sealed class OwnedState : IDisposable
+    {
+        public int Disposals;
+        public void Dispose() => Disposals++;
     }
 }
