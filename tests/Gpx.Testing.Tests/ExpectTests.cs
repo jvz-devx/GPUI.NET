@@ -6,21 +6,6 @@ static class ExpectTests
 {
     public static void Register(TestRegistry t) => t.Group("expect", t =>
     {
-        t.Test("ToBeAttached and Not.ToBeAttached reject duplicate matches without retrying", () =>
-        {
-            using var rig = Rig.Open((host, win, cx) => V.Root(host).Child(V.Button(host, "one", "Same", 10, 10)).Child(V.Button(host, "two", "Same", 110, 10)));
-            var ui = rig.Ui;
-            ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Missing")).Not.ToBeAttached();
-            var matching = ui.Expect(ui.GetByRole(AccessibilityRole.Button, "Same"));
-            int before = ui.RetryFrames;
-            foreach (var assertion in new[] { matching, matching.Not })
-            {
-                var error = Assert.Throws<ExpectationFailedException>(assertion.ToBeAttached);
-                Assert.True(error.Message.Contains("resolved to 2 elements", StringComparison.Ordinal), error.Message);
-            }
-            Assert.Equal(before, ui.RetryFrames);
-        });
-
         t.Test("retries on the virtual clock until the value arrives", () =>
         {
             using var r = Rig.Open((h, w, c) => V.Root(h).Child(LocatorTests.Field(h, "name", 10, 10)),

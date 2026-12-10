@@ -8,4 +8,4 @@ return TestRunner.Run("Gpx.Testing.Tests", args, LocatorTests.Register, Actionab
     MacRendererSelectionTests.Register, MacDispatcherStopTokenTests.Register, TestKitSelfTests.Register,
     TestIdDiagnosticsTests.Register, DisposedContextTests.Register, FailureArtifactTests.Register,
     SpawnFailureTests.Register, ExpectDiagnosticsTests.Register, HeadlessSceneCopyTests.Register,
-    HeadlessHotPathTests.Register);
+    HeadlessHotPathTests.Register, RegressTestingTests.Register);

@@ -15,13 +15,11 @@ boundary/the Mac real-window driver refuses to run without GPX_NO_ACTIVATE=1 (ne
 desktop renderer matrix: Mac Auto respects a software default
 desktop renderer matrix: Mac preserves the original factory error if switching fails
 desktop renderer matrix: explicit Mac wgpu does not need the built-in Metal context
-dispatcher/DispatchAfter/Headless rejects a delay outside the common range even after its clock advances
 dispatcher/DispatchAfter/Mac Quit stops each manually driven dispatcher even if native Quit returns early
 dispatcher/DispatchAfter/Mac posts overdue timers in deadline order and rejects over-range delays
 disposed contexts/session rejects UI operations without drawing or retrying
 disposed contexts/test app rejects operations without invoking callbacks
 expect diagnostics/timeout explains a missing accessibility ID in an empty tree and in an unrelated tree
-expect/ToBeAttached and Not.ToBeAttached reject duplicate matches without retrying
 expect/count, hidden, not visible (and its failure text), attached, strict duplicates fail at once
 expect/failure: expected vs actual, the locator, the budget, the element and a tree excerpt
 expect/retries on the virtual clock until the value arrives
@@ -91,3 +89,13 @@ testkit/valid selection runs only the exact allowlisted id
 testkit/prop: the same base seed generates the same inputs, a different seed different ones
 testkit/prop: ints and floats stay in range and reach both edges; strings respect length and never split a surrogate pair
 testkit/prop: a failure names the case seed and the input, and that seed alone replays the same input
+regress/headless/timer chains fire at their own deadlines in deadline order however the clock advance is split
+regress/headless/DispatchAfter rejects a delay past the common maximum after any clock advance and arms nothing
+regress/headless/Quit runs every OnQuit callback once in order and ends quit, also when Run's start callback throws
+regress/headless/a Spawn fault surfaces as the original exception whether or not its Data is writable
+regress/headless/the headless scene copy batches like the scene it copies
+regress/session/ToBeAttached and its negation are strict: two or more matches fail at once without retrying
+regress/session/a locator from another session is rejected by every operation before drawing or marking anything
+regress/session/every operation on a disposed session or context throws ObjectDisposedException and runs nothing
+regress/session/failure text keeps every exception type and stack and hides app messages after secure input
+regress/session/input to a secure field that throws partway is redacted and suppresses the capture

@@ -1,4 +1,3 @@
-using Gpx.Headless;
 using Gpx.Platform.Mac;
 
 namespace Gpx.Testing.Tests;
@@ -7,14 +6,6 @@ static class DispatcherDeadlineTests
 {
     public static void Register(TestRegistry suite) => suite.Group("dispatcher/DispatchAfter", tests =>
     {
-        tests.Test("Headless rejects a delay outside the common range even after its clock advances", () =>
-        {
-            var dispatcher = new HeadlessDispatcher();
-            dispatcher.AdvanceClock(TimeSpan.FromTicks(1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => dispatcher.DispatchAfter(TimeSpan.MaxValue, () => { }));
-            Assert.Equal(0, dispatcher.PendingTimers);
-        });
-
         tests.Test("Mac Quit stops each manually driven dispatcher even if native Quit returns early", () =>
         {
             var queue = new Queue<Action>();
