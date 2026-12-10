@@ -25,8 +25,18 @@ static class DispatcherDeadlineTests
         tests.LinuxTest("rejects over-range delays and delivers the maximum without shortening it", () => { if (OperatingSystem.IsLinux()) DelayRange(); });
     }
 
+    // Late: a zero-delay timer registered after the final advance, when every earlier deadline is overdue. The pinned case is
+    // the x2 test 90823d8 replaced: 90, 30, 60 and 30 ms at once, then zero delay after 100 ms runs first, tie, middle, last, now.
     [SupportedOSPlatform("linux")]
-    static void Order() => Prop.ForAll(g => g.List(1, 12, s => (Advance: s.Int(0, 40), Delay: s.Pick(0, 0, s.Int(0, 90)))), steps =>
+    static void Order()
+    {
+        OrderCase([(0, 90), (0, 30), (0, 60), (0, 30)], late: true);
+        Prop.ForAll(g => (Steps: g.List(1, 12, s => (Advance: s.Int(0, 40), Delay: s.Pick(0, 0, s.Int(0, 90)))), Late: g.Bool()),
+            x => OrderCase(x.Steps, x.Late));
+    }
+
+    [SupportedOSPlatform("linux")]
+    static void OrderCase(List<(int Advance, int Delay)> steps, bool late)
     {
         var clock = new ManualDispatcherClock();
         using var dispatcher = new LinuxDispatcher(clock);
@@ -43,10 +53,15 @@ static class DispatcherDeadlineTests
             Assert.Equal(steps.Take(id + 1).Any(step => step.Delay > 0) ? 1 : 0, clock.ActiveCount, "every deadline shares one alarm");
         }
         clock.Advance(TimeSpan.FromMilliseconds(100));
+        if (late)
+        {
+            dispatcher.DispatchAfter(TimeSpan.Zero, () => order.Add(steps.Count));
+            expected.Add((now + 100, steps.Count));
+        }
         clock.DeliverDueNewestFirst();
         dispatcher.Drain();
         Assert.SequenceEqual(expected.OrderBy(e => e.Deadline).ThenBy(e => e.Id).Select(e => e.Id), order);
-    });
+    }
 
     [SupportedOSPlatform("linux")]
     static void Early()

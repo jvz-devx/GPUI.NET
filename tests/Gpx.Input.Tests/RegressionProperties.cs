@@ -154,12 +154,23 @@ static class RegressionProperties
 
         // 1bc494e
         tests.Test("text edit ranges: any IME or replace range keeps text, caret and marked range on scalar boundaries in bounds", () =>
+        {
+            // The two examples 6212398 replaced: a composition clamped past the end, then a replace of its mark; a delete inside a
+            // pair; a marked insert inside a pair with its selection inside the new text's pair.
+            EditCase[] pinned =
+            [
+                new("abc", [new(1, 20, 20, "x", null, true), new(0, 0, 0, "y", null, false)]),
+                new("A😀B", [new(0, 1, 2, "", null, true)]),
+                new("A😀B", [new(1, 2, 2, "😺", new Utf16Range(1, 1), true)]),
+            ];
+            foreach (var example in pinned) CheckEdits(example);
             Prop.ForAll(g =>
             {
                 var steps = g.List(1, 6, g => new EditStep(g.Int(0, 2), g.Int(-3, 12), g.Int(-3, 12), g.String(0, 4),
                     g.Bool() ? new Utf16Range(g.Int(-2, 6), g.Int(-2, 6)) : null, g.Chance(0.8)));
                 return new EditCase(g.String(0, 8), steps);
-            }, input =>
+            }, CheckEdits);
+            static void CheckEdits(EditCase input)
             {
                 var editor = new TextEditModel();
                 editor.SetText(input.Text);
@@ -201,7 +212,8 @@ static class RegressionProperties
                         InScalarBounds(now, marked.End, "marked end");
                     }
                 }
-            }));
+            }
+        });
 
         // e7fcc1b: Parse split on '-' and matched exact lowercase names: "Ctrl-A" lost its modifier, unknown or repeated modifiers
         // were dropped silently, "" and "ctrl-" became the '-' key, and named keys kept their case.
