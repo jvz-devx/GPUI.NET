@@ -161,7 +161,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     }
 
     /// <summary>True when ApplyTree raises at least one property-changed event for the node (the conditions above must match).</summary>
-    static bool RaisesPropertyChange(AccessibilityNode o, AccessibilityNode n) =>
+    internal static bool RaisesPropertyChange(AccessibilityNode o, AccessibilityNode n) =>
         o.Label != n.Label || o.Value != n.Value || o.IsSecure != n.IsSecure || o.ValueLength != n.ValueLength
         || (o.Toggled != n.Toggled && n.Toggled is not null) || o.Disabled != n.Disabled
         || (o.NumericValue != n.NumericValue && n.NumericValue is not null) || (o.Expanded != n.Expanded && n.Expanded is not null)

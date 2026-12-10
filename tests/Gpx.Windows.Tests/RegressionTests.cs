@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using Gpx.Platform.Windows;
+using Gpx.Platform.Windows.Accessibility;
 using Gpx.Platform.Windows.Input;
 using Gpx.Platform.Windows.Interop;
 using Gpx.Platform.Windows.Rendering;
@@ -248,6 +249,27 @@ static unsafe class RegressionTests
                 Assert.Equal(s, document.RootElement.GetString());
             });
         });
+
+        // 535ec81 (docs 6b, console-session a11y lifecycle failure): every surviving node got a UIA element on each tree update,
+        // even when nothing a UIA client listens for had changed.
+        t.Test("a11y: a node whose announced properties did not change raises no property change", () => Prop.ForAll(g =>
+        {
+            AccessibilityNode Node() => new(0, -1, "n", null, AccessibilityRole.Button, g.Pick<string?>(null, "a", "b"), null, g.Pick<string?>(null, "v", "w"),
+                null, null, g.Pick<AccessibilityToggled?>(null, AccessibilityToggled.False, AccessibilityToggled.True), g.Pick<bool?>(null, true, false),
+                g.Pick<bool?>(null, true, false), g.Bool(), g.Pick<double?>(null, 0, 1), null, null, null, null, null, null, null, null, null, null,
+                new Bounds(new Point(0, 0), new Size(10, 10)), false, AccessibilityActions.None) { IsSecure = g.Bool(), ValueLength = g.Pick<int?>(null, 3) };
+            var old = Node();
+            var moved = old with { Bounds = new Bounds(new Point(g.Int(0, 99), g.Int(0, 99)), new Size(g.Int(1, 99), 10)), Focused = g.Bool(),
+                Description = g.Pick<string?>(null, "d"), Placeholder = g.Pick<string?>(null, "p"), Index = g.Int(0, 9), Actions = AccessibilityActions.Click };
+            return (Old: old, Moved: moved, Other: Node());
+        }, x =>
+        {
+            Assert.False(WindowsAccessibility.RaisesPropertyChange(x.Old, x.Moved), "layout, focus and description changes raise nothing");
+            bool announced = x.Old.Label != x.Other.Label || x.Old.Value != x.Other.Value || x.Old.IsSecure != x.Other.IsSecure
+                || x.Old.ValueLength != x.Other.ValueLength || x.Old.Toggled != x.Other.Toggled || x.Old.Disabled != x.Other.Disabled
+                || x.Old.NumericValue != x.Other.NumericValue || x.Old.Expanded != x.Other.Expanded || x.Old.Selected != x.Other.Selected;
+            if (!announced) Assert.False(WindowsAccessibility.RaisesPropertyChange(x.Old, x.Other), "nothing announced changed");
+        }));
     });
 }
 #pragma warning restore CA1416
