@@ -743,3 +743,7 @@ regress/lifetime: app observers registered from an entity context stop when the 
 regress/lifetime: an image first requested from a cancelled spawn still finishes loading
 regress/lifetime: quit runs quit hooks, then release callbacks, then stops the platform, from any depth
 regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing
+differential/div style cache: random refinements, in-place edits and previous styles resolve to what a fresh Style.Refine gives
+differential/text culling: random clips, offsets, scales, sizes and decorations paint what painting every line and glyph paints
+differential/text shaping cache: random shape, wrap, frame and run-list edit sequences equal a cold TextSystem
+differential/incremental layout: frames of random edits, request orders, rem, scale and space changes equal a fresh engine
