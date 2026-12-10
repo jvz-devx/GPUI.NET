@@ -260,3 +260,4 @@ regress/renderer: a CPU request in any spelling tries no GPU factory and reports
 regress/wayland-input: every exception input callbacks throw reaches callback diagnostics once, in order, and later input still arrives
 regress/wayland-renderer-startup: any rejected renderer name fails OpenWindow before a surface exists or a factory runs
 regress/run: OnQuit callbacks run once, in order, whether onFinishLaunching quits or throws, and a later Run does not rerun them
+invariant/InterlacedRow: matches the four-pass enumeration and is a permutation
