@@ -36,6 +36,8 @@ the analyzer DLLs ship.
 | [GPX8003](#gpx8003) | Warning | Two action types share an action name |
 | [GPX8004](#gpx8004) | Warning | Global read but never set |
 | [GPX1001](#gpx1001) | Error | Entity read or updated while it is already leased |
+| [GPX1002](#gpx1002) | Error | Entity used as an element when its type cannot render |
+| [GPX1005](#gpx1005) | Error | Element state borrowed again inside its own callback |
 
 ## Suppressing a diagnostic
 
@@ -851,6 +853,64 @@ A local function counts only when it is never used as a delegate, and only with 
 
 To suppress a deliberate case, such as a test that checks the runtime exception, use
 `#pragma warning disable GPX1001` with a comment that says why.
+
+<a id="gpx1002"></a>
+## GPX1002: entity used as an element when its type cannot render
+
+**Severity:** Error. **Category:** `Gpx.Ownership`. **Code fix:** no. A view type has to exist first, and only you can write it.
+
+Every `Entity<T>` converts to `IIntoElement`, so a model entity passed as a child compiles. Only an entity whose `T` implements
+`IRender<T>` can render, though. Any other entity throws `InvalidOperationException` ("Store does not implement IRender<Store>")
+at the first layout.
+
+```csharp
+Entity<TodoStore> store = cx.New(() => new TodoStore());
+Ui.Div().Child(store);                        // GPX1002: TodoStore is a model, not a view
+```
+
+Fix: render a view that takes the model:
+
+```csharp
+Entity<TodoListView> list = cx.New(() => new TodoListView(store));   // TodoListView : IRender<TodoListView>
+Ui.Div().Child(list);
+```
+
+The rule checks these places:
+
+- every conversion of an `Entity<T>` to `IIntoElement`: an argument, a return value, a local, a cast, or a lambda result;
+- the same conversion inside `IEnumerable<>`, arrays and delegates (`Children(listOfEntities)`, `Func<IIntoElement>`);
+- Gpx type arguments constrained to `IIntoElement` (`entity.WithAnimation(...)`, `Ui.UniformList<R>`);
+- `IntoElement()` and `ToAnyView()`.
+
+It reports only concrete classes. An interface, an abstract class or a type parameter can stand for a type that renders, and
+`Entity<object>` can hold anything, so the rule stays silent on those. A concrete class with a subclass that implements
+`IRender<Base>` is the one false positive: suppress it with `#pragma warning disable GPX1002`. A handle stored as `object` or
+`AnyEntity` and cast back later is not seen.
+
+<a id="gpx1005"></a>
+## GPX1005: element state borrowed again inside its own callback
+
+**Severity:** Error. **Category:** `Gpx.Ownership`. **Code fix:** no. Which state the inner code should see is your decision.
+
+`Window.WithElementState<S, R>(id, f)` lends the state stored under `(id, S)` to `f` until `f` returns. A second
+`WithElementState` or `WithOptionalElementState` for the same window, id and `S` inside `f` throws `InvalidOperationException`
+("Element state ... is already borrowed"). This usually comes up in custom elements.
+
+```csharp
+window.WithElementState<Scroll, float>(id, (scroll, w) =>
+{
+    float offset = w.WithElementState<Scroll, float>(id, (again, _) => (again!.Offset, again!));   // GPX1005
+    return (offset, scroll ?? new Scroll());
+});
+```
+
+Fix: use the state the outer callback received, or keep the inner state under its own id.
+
+The rule matches the window when it is the same local, parameter or field, or the outer callback's `Window` parameter. It
+matches the id when it is the same local, parameter or field. It follows the outer callback through Gpx callbacks that run inline
+(`WithElementId`, `Update`). `WithOptionalElementState` counts only when the nullable analysis knows its id is not null: with a
+null id it borrows nothing. The rule does not see nesting through your own helper methods, or two different id expressions that
+are equal at run time.
 
 ## Writing a rule
 

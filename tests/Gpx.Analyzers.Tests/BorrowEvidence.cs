@@ -11,7 +11,7 @@ public static class BorrowEvidence
 {
     /// <summary>Verifies the markup, then runs <c>Probe.Run()</c> and requires an exception named <paramref name="exception"/>
     /// (the thrown one or any inner exception).</summary>
-    public static void Throws(string markup, string exception)
+    public static void Throws(string markup, string exception, string? message = null)
     {
         var compilation = Diagnostics(markup);
         using var image = new MemoryStream();
@@ -24,8 +24,8 @@ public static class BorrowEvidence
         catch (TargetInvocationException thrown)
         {
             for (Exception? e = thrown.InnerException; e is not null; e = e.InnerException)
-                if (e.GetType().Name == exception) return;
-            throw new AssertionException($"expected {exception}, got {thrown.InnerException}");
+                if (e.GetType().Name == exception && (message is null || e.Message.Contains(message, StringComparison.Ordinal))) return;
+            throw new AssertionException($"expected {exception} {message}, got {thrown.InnerException}");
         }
         throw new AssertionException($"expected {exception}; Probe.Run() returned normally");
     }

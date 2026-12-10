@@ -311,3 +311,10 @@ GPX1001/code fix/Read of the leased entity becomes the state parameter, also for
 GPX1001/code fix/a nested Update statement is inlined with the outer state and context
 GPX1001/code fix/no fix: a discarded state, a Read projection, a returning block and a used result
 GPX1001/code fix/no fix when the outer state name is shadowed at the use
+GPX1002/runs and throws: a model entity as a child fails the first layout
+GPX1002/reported: child, return value, local, lambda result, IntoElement and ToAnyView
+GPX1002/reported: collections, arrays and element type arguments
+GPX1002/not reported: views, abstract and interface types, object, type parameters and other conversions
+GPX1005/runs and throws: the callback's window borrows the same id and state again
+GPX1005/reported: the same window symbol, the optional overload, and through WithElementId and Update
+GPX1005/not reported: other ids, state types, windows, deferred callbacks, int versus int? keys and a possibly null optional id

@@ -169,7 +169,9 @@ static class ElementTests
         {
             using var cx = TestAppContext.New();
             var model = cx.New(() => new Counter());
+#pragma warning disable GPX1002 // deliberate: the test checks the runtime error that GPX1002 reports earlier
             var ex = Assert.Throws<InvalidOperationException>(() => cx.OpenWindow((w, app) => app.New(() => new FnView((v, w2, c) => Ui.Div().Child(model)))));
+#pragma warning restore GPX1002
             Assert.True(ex.Message.Contains("IRender"), ex.Message);
         });
         t.Test("uniform list renders only visible range; scroll to item", () =>

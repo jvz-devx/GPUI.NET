@@ -117,7 +117,7 @@ internal static class Leases
     }
 
     /// <summary>The invocation and parameter a lambda is passed to, through conversions, casts, <c>?:</c> and <c>??</c>.</summary>
-    static (IOperation Call, IParameterSymbol Parameter)? Binding(IAnonymousFunctionOperation function)
+    internal static (IOperation Call, IParameterSymbol Parameter)? Binding(IAnonymousFunctionOperation function)
     {
         IOperation current = function;
         while (current.Parent is IDelegateCreationOperation or IConversionOperation or IConditionalOperation or ICoalesceOperation) current = current.Parent;
@@ -126,7 +126,7 @@ internal static class Leases
 
     /// <summary>True for the Gpx callbacks that run synchronously inside the call. <paramref name="leasesReceiver"/>: the call itself
     /// leases its receiver or entity argument (Update, TryUpdate) even when the callback has no Context parameter.</summary>
-    static bool IsInline(IMethodSymbol method, BorrowSymbols symbols, out bool leasesReceiver)
+    internal static bool IsInline(IMethodSymbol method, BorrowSymbols symbols, out bool leasesReceiver)
     {
         leasesReceiver = false;
         var type = method.ContainingType.OriginalDefinition;

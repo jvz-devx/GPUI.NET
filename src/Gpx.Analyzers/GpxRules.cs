@@ -118,6 +118,16 @@ internal static class GpxRules
         "'{0}' is {1} while {2} already leases it, so this throws EntityAlreadyBorrowedException every time it runs. Fix: use the state and Context<T> that {2} passed in, or schedule the change after the update with cx.Defer(...).",
         "Gpx leases an entity while its Update callback, its New builder, its Render, or a listener, observer or subscription registered on its context runs. Reading or updating the same entity again inside that lease throws EntityAlreadyBorrowedException. Use the state and context the callback received.");
 
+    public static readonly DiagnosticDescriptor EntityNotView = Rule("GPX1002", "Gpx.Ownership", DiagnosticSeverity.Error,
+        "Entity used as an element when its type cannot render",
+        "Entity<{0}> is used as an element, but {0} does not implement IRender<{0}>, so the first layout throws InvalidOperationException. Fix: render a view entity whose type implements IRender<T> and pass this entity to it, or implement IRender<{0}> on {0}.",
+        "Every Entity<T> converts to IIntoElement, but only an entity whose T implements IRender<T> can render. A model entity used as a child, an AnyView or an element type argument compiles and then throws at the first layout.");
+
+    public static readonly DiagnosticDescriptor ElementStateBorrowed = Rule("GPX1005", "Gpx.Ownership", DiagnosticSeverity.Error,
+        "Element state borrowed again inside its own callback",
+        "Element state {0} for id '{1}' is borrowed again inside the callback that already borrows it, so the window throws InvalidOperationException (\"is already borrowed\"). Fix: use the state passed to the outer callback, or use a different id.",
+        "Window.WithElementState lends the state for (id, state type) for the whole callback. A nested WithElementState or WithOptionalElementState for the same window, id and state type throws.");
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }
