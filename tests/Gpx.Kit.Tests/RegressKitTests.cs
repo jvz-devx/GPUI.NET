@@ -59,36 +59,57 @@ static class RegressKitTests
                 {
                     var cx = H.Open((w, app) => Div());
                     int calls = 0;
-                    var red = new Rgba(1, 0, 0, 1);
-                    foreach (var op in ops)
+                    // Model: the explicit theme's name, the override's tag (it paints Primary with a red that encodes the tag) and
+                    // the appearance. Every op gets its own name or tag, so a cache that survives a change serves visibly stale content.
+                    string? explicitName = null;
+                    int? overrideTag = null;
+                    bool dark = false;
+                    cx.Update(app => dark = app.Theme().Appearance == ThemeAppearance.Dark);
+                    static Rgba Tagged(int tag) => new(tag / 16f, 0, 0, 1);
+                    for (int i = 0; i < ops.Count; i++)
                     {
-                        int before = calls;
+                        int op = ops[i], tag = i + 1, before = calls;
                         KitTheme a = KitTheme.Light, b = KitTheme.Light;
                         cx.Update(app =>
                         {
                             switch (op)
                             {
-                                case 0: app.SetKitTheme(KitTheme.Light with { Name = "Explicit" }); break;
+                                case 0: app.SetKitTheme(KitTheme.Light with { Name = "Explicit " + tag }); break;
                                 case 1: app.SetKitTheme(null); break;
-                                case 2: app.SetKitThemeOverride(th => { calls++; return th with { Colors = th.Colors with { Primary = red } }; }); break;
+                                case 2: app.SetKitThemeOverride(th => { calls++; return th with { Colors = th.Colors with { Primary = Tagged(tag) } }; }); break;
                                 case 3: app.SetKitThemeOverride(null); break;
                                 case 4: app.SetKitAppearance(ThemeAppearance.Dark); break;
                                 default: app.SetKitAppearance(ThemeAppearance.Light); break;
                             }
                         });
+                        switch (op)
+                        {
+                            case 0: explicitName = "Explicit " + tag; break;
+                            case 1: explicitName = null; break;
+                            case 2: overrideTag = tag; break;
+                            case 3: overrideTag = null; break;
+                            default: dark = op == 4; break;
+                        }
                         cx.RunUntilParked();
                         cx.Update(app => { a = app.KitTheme(); b = app.KitTheme(); });
                         Assert.True(ReferenceEquals(a, b), $"op {op}: two reads return one instance");
                         cx.Update(app => b = app.KitTheme());
                         Assert.True(ReferenceEquals(a, b), $"op {op}: a later read returns the same instance");
                         Assert.True(calls - before <= 1, $"op {op}: the override ran {calls - before} times for one change");
+
+                        var derived = KitTheme.FromTheme(dark ? Theme.Dark : Theme.Light);
+                        var baseTheme = explicitName is null ? derived : KitTheme.Light;
+                        Assert.Equal(explicitName ?? derived.Name, a.Name, $"step {i} op {op}: theme name");
+                        Assert.Equal(baseTheme.Appearance, a.Appearance, $"step {i} op {op}: appearance");
+                        Assert.Equal(baseTheme.Colors.Background, a.Colors.Background, $"step {i} op {op}: background");
+                        Assert.Equal(overrideTag is { } k ? Tagged(k) : baseTheme.Colors.Primary, a.Colors.Primary, $"step {i} op {op}: primary");
                     }
                 }, cases: 60));
         });
 
         t.Group("regress/tree", t =>
         {
-            // WIP fix described at Tree.cs OnKeyDown ("Read the rows and selection now, not from the last render")
+            // 5643e63 (Tree.cs OnKeyDown: "Read the rows and selection now, not from the last render")
             t.Test("keys batched before a frame end where the same keys with a frame after each end", () =>
                 Prop.ForAll(g =>
                 {
@@ -126,7 +147,7 @@ static class RegressKitTests
 
         t.Group("regress/datagrid", t =>
         {
-            // WIP fix described at DataGrid.cs cell OnMouseDown (w2.PreventDefault so the grid's TrackFocus keeps the editor focused)
+            // 535ec81 (DataGrid.cs cell OnMouseDown: w2.PreventDefault so the grid's TrackFocus keeps the editor focused)
             t.Test("double-clicking any editable cell leaves the editor focused", () =>
                 Prop.ForAll(g => (Rows: g.Int(1, 5), Row: g.Int(0, 4), Col: g.Int(0, 1)), c =>
                 {
