@@ -635,7 +635,6 @@ Gpx.ClickEvent
   property public Gpx.MouseUpEvent Up { get; init; }
   property public Gpx.Point Position { get; }
   property public bool IsAccessibility { get; init; }
-  property public bool IsAux { get; }
   property public bool IsKeyboard { get; }
   property public int ClickCount { get; }
 Gpx.ClipboardEntry
@@ -1044,7 +1043,6 @@ Gpx.ElementInputHandler<V>
   method public void ReplaceAndMarkTextInRange(Gpx.Utf16Range? range, string newText, Gpx.Utf16Range? newSelectedRange, Gpx.Window window, Gpx.App cx)
   method public void ReplaceTextInRange(Gpx.Utf16Range? replacementRange, string text, Gpx.Window window, Gpx.App cx)
   method public void UnmarkText(Gpx.Window window, Gpx.App cx)
-  property public Gpx.Bounds ElementBounds { get; }
 Gpx.EmptyElement
   decl public sealed class : Gpx.Element<bool, bool>
   ctor public EmptyElement()

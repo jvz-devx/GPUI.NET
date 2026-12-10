@@ -30,6 +30,4 @@ public sealed record ClickEvent
     public Modifiers Modifiers => Up?.Modifiers ?? Modifiers.None;
     /// <summary>The pressed mouse button (Left for keyboard clicks).</summary>
     public MouseButton Button => Down?.Button ?? MouseButton.Left;
-    /// <summary>True for right/middle/other mouse buttons.</summary>
-    public bool IsAux => Down is not null && Down.Button != MouseButton.Left;
 }

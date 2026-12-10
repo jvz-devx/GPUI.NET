@@ -72,9 +72,6 @@ public interface IEntityInputHandler<TSelf> where TSelf : class
 public sealed class ElementInputHandler<V>(Entity<V> view, Bounds elementBounds) : IElementInputHandler
     where V : class, IEntityInputHandler<V>
 {
-    /// <summary>The element bounds passed to the constructor (forwarded to BoundsForRange).</summary>
-    public Bounds ElementBounds => elementBounds;
-
     /// <summary>Forwards to the view inside view.Update.</summary>
     public Utf16Selection? SelectedTextRange(bool ignoreDisabledInput, Window window, App cx)
         => view.Update(cx, (v, c) => v.SelectedTextRange(ignoreDisabledInput, window, c));
