@@ -483,6 +483,12 @@ regress/coalescer budget: a scene that got layers inserted no more grid cells th
 regress/cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children
 regress/effects: a failing notify observer runs once per flush and never stops the observers after it
 regress/element-app: every element phase rejects the App of another application
+regress/assets: FileAssetSource never loads or lists outside its root
+regress/background: awaiting Run(async work) resumes after the work finishes
+regress/drag-preview: owned previews are released when a drag ends, caller previews survive and drops still land
+regress/effects: a failing callback runs once per flush even when it re-triggers its source
+regress/effects: a throwing observer does not skip the other observers of a notification
+regress/effects: system observers all run before the first error surfaces
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
 regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept
 regress/focus: focusing a closed window throws and leaves its focus unchanged
@@ -491,6 +497,8 @@ regress/gated renderer: a fallback is created at most once, never after a replac
 regress/image-cache: images shown over the decode budget settle without decoding again, and DropImage reports each
 regress/image-thread: a worker call to the image cache or image painting throws and changes nothing
 regress/image-tile: a decoded image tile fits the atlas tile limit and keeps its aspect ratio
+regress/images: closing the last window clears glyph raster recipes
+regress/images: decoded image bytes never exceed the cache budget
 regress/layout-id: an id issued by another engine is rejected and adds no node
 regress/layout-id: an id past the active pass range throws instead of reading a pooled node
 regress/layout-pool: nodes dropped by a smaller frame or a truncate release their style, measure and reuse key
@@ -498,9 +506,17 @@ regress/layout-reuse: a top-level keyed measure that reads an entity always lays
 regress/list-scroll: any wheel delta leaves a finite, in-range logical scroll top
 regress/list-thread: a worker call on list or uniform-list scroll state throws and changes nothing
 regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work
+regress/ownership: foreign entity handles are rejected without side effects
 regress/pixel footprint: PixelRect.Of covers every pixel SoftwareRaster fills for bounds and clip
 regress/primitive list: no slot past Count, and no slot of the swapped-out array, keeps an atlas lease
 regress/prompts: fallback views live only while shown, caller views survive and every prompt completes
+regress/quit: Application.Run restores the caller's context and shuts down
+regress/quit: Quit inside nested updates waits until the outermost update returns
+regress/quit: Quit rethrows the first quit failure and keeps the others as cleanup errors
+regress/quit: Run reports displays that changed before the loop started
+regress/quit: closing windows while enumerating App.Windows keeps a stable snapshot
+regress/quit: synchronous Sends complete at quit without running
+regress/quit: window-closed failures still run every observer and the last-window quit
 regress/renderer registry: one factory per case-insensitive name, the last registered wins
 regress/renderer request: a padded, any-case override selects its canonical renderer; CPU choices are no fallback
 regress/renderer: a CPU choice never looks up a factory or probes wgpu and reports no fallback
@@ -512,7 +528,28 @@ regress/software atlas: tiles of the presented scene survive a GC before the nex
 regress/text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames
 regress/text: a window keeps its live glyphs when another window stops drawing or closes, also inside its draw
 regress/text: windows drawing at any ratio and order miss only their new glyphs after the first round
+regress/spawn cancellation: a cancelled scope drops foreign continuations and parks retry loops
+regress/spawn cancellation: a scope first used after release is cancelled and runs nothing
+regress/spawn cancellation: release and quit unwind cooperative waits through finally
+regress/spawn faults: PendingSpawnCount equals the spawns not yet finished
+regress/spawn faults: each pump rethrows the original fault that happened in it
+regress/spawn faults: exactly the unobserved faults are reported, once each
+regress/spawn pump: chained timers resume at each deadline within one AdvanceClock
+regress/spawn pump: spawns returning timer tasks complete within AdvanceClock
+regress/spawn retention: finished spawns are collectible while their scope lives
+regress/spawn retention: pending foreign tasks never keep a quit app alive
+regress/subscription retention: notify snapshots do not keep disposed entries alive
+regress/subscriptions: IsActive, delivery and counts follow disposal and endpoint release
+regress/subscriptions: ObserveNew delivers only to observers still subscribed at flush
+regress/subscriptions: quit callbacks end with their owner entity or disposal
+regress/surface: renderer copies and native targets exist only for a surface painted by a committed open frame
+regress/thread affinity: Application.New rejects a worker thread
+regress/thread affinity: guarded app, window, context and text ops reject workers before mutating
 regress/timers: due callbacks run in (deadline, registration) order and never early
+regress/tooltip: a tooltip shows only for a rendered hovered owner and its own view is released on hide
+regress/weak entity: weak handles never keep a quit app alive
+regress/window close: a failing release never stops teardown and the first failure surfaces
+regress/window open: a window closed while it builds is never listed and is reported closed once
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers
 scale/100k-row grid: layout nodes and element states stay bounded while scrolling; visible rows keep their state

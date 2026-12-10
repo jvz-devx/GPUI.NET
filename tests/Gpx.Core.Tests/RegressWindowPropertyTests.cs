@@ -370,6 +370,249 @@ static class RegressWindowPropertyTests
                 if (!window.IsClosed) window.Close();
                 foreach (var state in all) Assert.Equal(1, state.Disposals, "disposals after close");
             }));
+
+        // fix 75242a8, a608634: drag previews built for a drag leaked after it ended, and a released preview broke drops
+        tests.Test("regress/drag-preview: owned previews are released when a drag ends, caller previews survive and drops still land", () =>
+            Prop.ForAll(g => (Drags: g.List(1, 5, g => (Preview: g.Pick("new", "shared", "lazy", "released"), End: g.Pick("drop", "cancel", "release-shared"))),
+                CloseMidDrag: g.Bool()), input =>
+            {
+                using var test = TestAppContext.New(new Size(400, 300));
+                static FnView Preview() => new((_, _, _) => Ui.Empty());
+                var shared = test.New(Preview);
+                Entity<FnView>? lazy = null;
+                string kind = "new";
+                int drops = 0;
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Flex()
+                    .Child(Ui.Div().Id("source").W(60).H(30).OnDrag("payload", (_, _, _, app) => kind switch
+                    {
+                        "shared" => shared,
+                        "lazy" => lazy ??= app.New(Preview),
+                        "released" => Released(app),
+                        _ => app.New(Preview),
+                    }))
+                    .Child(Ui.Div().Id("target").W(60).H(30).OnDrop<string>((_, _, _) => drops++)))).Window;
+                static Entity<FnView> Released(App app)
+                {
+                    var entity = app.New(Preview);
+                    entity.Release(app);
+                    return entity;
+                }
+                void Begin()
+                {
+                    test.SimulateMouseDown(new Point(10, 10));
+                    test.SimulateMouseMove(new Point(30, 10), MouseButton.Left);
+                }
+                test.RunUntilParked();
+                int baseline = test.App.EntityCount;
+                int expectedDrops = 0;
+                var target = new Point(80, 10);
+                foreach (var (preview, end) in input.Drags)
+                {
+                    kind = preview;
+                    Begin();
+                    Assert.NotNull(window.ActiveDrag);
+                    if (end == "release-shared" && preview == "shared" && !shared.IsReleased)
+                    {
+                        test.Update(app => shared.Release(app));
+                        baseline--;
+                        window.Refresh();
+                        test.RunUntilParked();
+                        Assert.Null(window.ActiveDrag);
+                        test.SimulateMouseMove(target, MouseButton.Left);
+                        test.SimulateMouseUp(target);
+                    }
+                    else
+                    {
+                        var destination = end == "cancel" ? new Point(250, 10) : target;
+                        test.SimulateMouseMove(new Point(40, 10), MouseButton.Left);
+                        test.SimulateMouseMove(destination, MouseButton.Left);
+                        test.SimulateMouseUp(destination);
+                        if (end != "cancel") expectedDrops++;
+                    }
+                    test.RunUntilParked();
+                    Assert.Null(window.ActiveDrag);
+                    Assert.Equal(baseline, test.App.EntityCount, $"entities after a {preview} drag that ended with {end}");
+                    Assert.Equal(expectedDrops, drops, "drops");
+                }
+                bool sharedAlive = !shared.IsReleased;
+                if (input.CloseMidDrag)
+                {
+                    Begin();
+                    Assert.NotNull(window.ActiveDrag);
+                }
+                window.Close();
+                test.RunUntilParked();
+                Assert.Null(window.ActiveDrag);
+                Assert.Equal(sharedAlive ? 1 : 0, test.App.EntityCount, "entities after close");
+                Assert.Equal(sharedAlive, !shared.IsReleased);
+            }, cases: 60));
+
+        // fix d349ad0: tooltips outlived their owner, leaked their view on hide or close, or showed for a removed owner
+        tests.Test("regress/tooltip: a tooltip shows only for a rendered hovered owner and its own view is released on hide", () =>
+            Prop.ForAll(g => (Shared: g.Bool(), Ops: g.List(1, 10, g => (Op: g.Pick("hover", "leave", "wait", "toggle-owner"), Ms: g.Int(0, 200)))), input =>
+            {
+                using var test = TestAppContext.New(new Size(400, 300));
+                var shared = test.New(() => new TextTooltip("shared"));
+                bool ownerVisible = true;
+                int builds = 0;
+                var window = test.OpenWindow(() => new FnView((_, _, _) => ownerVisible
+                    ? Ui.Div().Id("owner").W(80).H(40).TooltipShowDelay(TimeSpan.FromMilliseconds(100)).Tooltip((_, app) =>
+                    {
+                        builds++;
+                        return input.Shared ? shared.ToAnyView() : app.New(() => new TextTooltip("tip")).ToAnyView();
+                    })
+                    : Ui.Div())).Window;
+                test.RunUntilParked();
+                int baseline = test.App.EntityCount;
+                foreach (var (op, ms) in input.Ops)
+                {
+                    switch (op)
+                    {
+                        case "hover": test.SimulateMouseMove(new Point(10, 10)); break;
+                        case "leave": test.SimulateMouseMove(new Point(250, 150)); break;
+                        case "wait": test.AdvanceClock(TimeSpan.FromMilliseconds(ms)); break;
+                        default:
+                            ownerVisible = !ownerVisible;
+                            window.Refresh();
+                            test.RunUntilParked();
+                            break;
+                    }
+                    var tooltip = window.ActiveTooltip;
+                    if (!ownerVisible) Assert.Null(tooltip, "a tooltip is shown for a removed owner");
+                    Assert.False(shared.IsReleased, "the caller's tooltip view was released");
+                    Assert.Equal(baseline + (tooltip is not null && !input.Shared ? 1 : 0), test.App.EntityCount, $"entities after {op}");
+                }
+                window.Close();
+                test.RunUntilParked();
+                Assert.Null(window.ActiveTooltip);
+                Assert.False(shared.IsReleased, "the caller's tooltip view was released");
+                Assert.Equal(1, test.App.EntityCount, "entities after close");
+            }, cases: 60));
+
+        // fix abd1c00: a failed frame, a close or a dispose inside Resized left surface attachments, native targets or a
+        // non-final status behind
+        tests.Test("regress/surface: renderer copies and native targets exist only for a surface painted by a committed open frame", () =>
+            Prop.ForAll(g => g.List(1, 10, g => (Op: g.Pick("show", "hide", "size", "submit", "fail", "draw"), Size: g.Int(4, 40),
+                OnResize: g.Pick("none", "none", "target", "target", "throw", "close", "dispose"))), ops =>
+            {
+                using var test = TestAppContext.New();
+                using var source = SurfaceSource.Create(test.App);
+                var failure = new InvalidOperationException("paint failed");
+                bool show = false, fail = false;
+                int size = 16;
+                string onResize = "none";
+                var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Flex().FlexCol()
+                    .Child(show ? Ui.Surface(source).Size(size) : Ui.Div())
+                    .Child(fail ? Ui.Canvas(static (_, _, _) => false, (_, _, _, _) => throw failure) : Ui.Div()))).Window;
+                var platform = test.PlatformWindow(window);
+                source.Resized += (surface, resized) =>
+                {
+                    switch (onResize)
+                    {
+                        // The headless host keeps a shown CPU image when a target is created (wgpu drops it), so the
+                        // re-upload that follows would be rejected there: create targets before the first CPU frame only.
+                        case "target" when surface.PresentedGeneration == 0: surface.TryCreateNativeTarget(out _); break;
+                        case "throw": throw failure;
+                        case "close": window.Close(); break;
+                        case "dispose": surface.Dispose(); break;
+                    }
+                };
+                bool committedWithSurface = false;
+                foreach (var (op, newSize, mode) in ops)
+                {
+                    onResize = mode;
+                    switch (op)
+                    {
+                        case "show": show = true; break;
+                        case "hide": show = false; break;
+                        case "size": size = newSize; break;
+                        case "fail": fail = !fail; break;
+                        case "submit":
+                            if (source.TryBeginFrame() is { } frame) { frame.Pixels.Fill(7); frame.Submit(); }
+                            break;
+                    }
+                    if (!window.IsClosed)
+                    {
+                        long frames = window.FrameCount;
+                        try { window.Draw(); test.RunUntilParked(); }
+                        catch (InvalidOperationException error) when (ReferenceEquals(error, failure)) { }
+                        if (window.FrameCount > frames) committedWithSurface = show && !source.IsDisposed && !window.IsClosed;
+                    }
+                    bool live = !window.IsClosed && !source.IsDisposed;
+                    if (!live) committedWithSurface = false;
+                    Assert.True(platform.Surfaces.Count <= (committedWithSurface ? 1 : 0), $"renderer holds {platform.Surfaces.Count} surface copies after {op}/{mode}");
+                    var target = source.NativeTarget;
+                    Assert.Equal(target is { IsValid: true } && live ? 1 : 0, platform.NativeTargetCount, $"native targets after {op}/{mode}");
+                    if (!live) Assert.Equal(0, window.PaintedSurfaces.Count, "painted surfaces of a closed window or disposed source");
+                    if (source.IsDisposed) Assert.Equal(SurfaceStatus.Disposed, source.Status);
+                    if (window.IsClosed) break;
+                }
+                if (!window.IsClosed) window.Close();
+                Assert.Equal(0, platform.Surfaces.Count);
+                Assert.Equal(0, platform.NativeTargetCount);
+            }));
+
+        // fix ca1a82d: a window closed inside its builder was published (tabs, first frame) and never reported as closed
+        tests.Test("regress/window open: a window closed while it builds is never listed and is reported closed once", () =>
+            Prop.ForAll(g => g.List(1, 5, g => g.Bool()), closes =>
+            {
+                using var test = TestAppContext.New();
+                test.App.SetQuitMode(QuitMode.Explicit);
+                var reported = new List<WindowId>();
+                test.App.OnWindowClosed((Action<App, WindowId>)((_, id) => reported.Add(id)));
+                var expected = new List<WindowId>();
+                foreach (bool close in closes)
+                {
+                    var window = test.OpenWindow((window, app) =>
+                    {
+                        var root = app.New(() => new FnView((_, _, _) => Ui.Div().Size(10)));
+                        if (close) window.Close();
+                        return root;
+                    }).Window;
+                    test.RunUntilParked();
+                    Assert.Equal(close, window.IsClosed, "closed state after open");
+                    Assert.Equal(!close, test.App.Windows.Contains(window), "listed in App.Windows");
+                    if (close) expected.Add(window.Id);
+                }
+                Assert.SequenceEqual(expected, reported, "closed windows reported");
+            }));
+
+        // fix dddf196: a release that failed during window close stopped the teardown, so later entities stayed alive and
+        // the close was never reported
+        tests.Test("regress/window close: a failing release never stops teardown and the first failure surfaces", () =>
+            Prop.ForAll(g => g.List(1, 6, g => g.Bool()), throws =>
+            {
+                using var test = TestAppContext.New();
+                test.App.SetQuitMode(QuitMode.Explicit);
+                int reported = 0;
+                test.App.OnWindowClosed((Action<App, WindowId>)((_, _) => reported++));
+                var entities = new List<Entity<Counter>>();
+                var window = test.OpenWindow((window, app) =>
+                {
+                    for (int i = 0; i < throws.Count; i++)
+                    {
+                        int index = i;
+                        bool fails = throws[i];
+                        entities.Add(app.New<Counter>(context =>
+                        {
+                            if (fails) context.SpawnToken.Register(() => throw new InvalidOperationException($"cancel {index}"));
+                            return new Counter();
+                        }));
+                    }
+                    return app.New(() => new FnView((_, _, _) => Ui.Div().Size(10)));
+                }).Window;
+                test.RunUntilParked();
+                Exception? error = null;
+                try { window.Close(); } catch (Exception e) { error = e; }
+                test.RunUntilParked();
+                int last = throws.LastIndexOf(true);
+                if (last < 0) Assert.Null(error, "no release failed");
+                else Assert.True(error?.ToString().Contains($"cancel {last}") == true, $"first failure (entity {last}) surfaces, got {error}");
+                for (int i = 0; i < entities.Count; i++) Assert.True(entities[i].IsReleased, $"entity {i} released");
+                Assert.True(window.IsClosed, "window closed");
+                Assert.False(test.App.Windows.Contains(window), "window unlisted");
+                Assert.Equal(1, reported, "close reported");
+            }));
     }
 
     sealed class FailingInspector(Exception failure) : IWindowInspector
