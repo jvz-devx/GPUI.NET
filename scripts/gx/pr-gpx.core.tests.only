@@ -34,7 +34,6 @@ async lifecycle: an awaited Spawn fault reports only at the unobserved outer tas
 async lifecycle: an awaited and handled Spawn fault is not reported
 async lifecycle: an unobserved generic Spawn fault reaches the hook once
 async lifecycle: app quit unwinds a spawn waiting on a timer
-async lifecycle: chained timers run at each deadline before the clock reaches its target
 async lifecycle: entity release unwinds a spawn waiting on a timer
 async lifecycle: fire-and-forget spawn faults reach stderr
 async lifecycle: quit drops foreign continuations without inline recursion
@@ -149,11 +148,9 @@ desktop renderer matrix: explicit Metal fallback reports the renderer
 desktop renderer matrix: explicit failures report the actual fallback
 desktop renderer matrix: missing explicit wgpu falls back
 desktop renderer matrix: supported factory starts; unsupported and broken factories fall back
-desktop renderer: Software preference bypasses wgpu lookup and preflight
 desktop renderer: typed Direct3D11 rejects every desktop before factory lookup
 disk-assets/App.LoadAsset prefers its provider and falls back to disk on a miss
 disk-assets/FileAssetSource reads bytes and lists sorted root-relative paths
-disk-assets/FileAssetSource rejects sibling prefixes and parent traversal for Load and List
 dispatch node pool/a closed window releases its dispatch nodes and their pools
 dispatch node pool/a recycled dispatch node has every field cleared and its old listener lists stay intact
 dispatch node pool/an exception mid-frame keeps the aborted frame's key and action listeners out of dispatch
@@ -456,23 +453,44 @@ quitmode/policy table: Explicit never, LastWindowClosed always, Default quits on
 regress/animation chain: a chain that shrinks under its running index keeps rendering its last animation
 regress/animation steps: at time T a stepped animation shows floor(T * steps / duration) / steps
 regress/animation synced phase: the shown phase is uptime mod duration, also after months of uptime
+regress/app: App.Windows is a snapshot that survives closing and opening windows during enumeration
+regress/assets: FileAssetSource loads and lists only paths inside its root
+regress/async: chained timers resume at each deadline before AdvanceClock reaches its target
 regress/atlas budget: no emergency collection while resident native pages stay within the ceiling
+regress/cached-list-readout: a cached view reading list scroll state shows what a full redraw shows
+regress/cached-opacity: a cached view under a translucent div, list, uniform list or image fallback replays at that opacity
+regress/cached-scroll-readout: a cached view reading a scroll offset before its container attaches shows what a full redraw shows
 regress/coalescer budget: a scene that got layers inserted no more grid cells than its work budget
+regress/cull: a clipped list paints the same primitives with and without culling for huge, infinite and negative children
+regress/element-app: every element phase rejects the App of another application
 regress/element-state: each state is disposed exactly once and a throw keeps the prior state
 regress/focus-events: each matching listener runs once per change, the frame presents and errors are kept
 regress/frame-blocking: updates and input walks never draw or observe mid-walk and present within the turn
 regress/gated renderer: a fallback is created at most once, never after a replace, and a failure closes once
+regress/image-cache: images shown over the decode budget settle without decoding again, and DropImage reports each
+regress/image-thread: a worker call to the image cache or image painting throws and changes nothing
+regress/image-tile: a decoded image tile fits the atlas tile limit and keeps its aspect ratio
 regress/keystroke parse: any spelling of a valid keystroke parses to its canonical form and round-trips; bad ones throw
 regress/keystroke parse: secondary never combines with control or platform; unknown-<digits> keys round-trip
+regress/layout-id: an id issued by another engine is rejected and adds no node
+regress/layout-id: an id past the active pass range throws instead of reading a pooled node
+regress/layout-pool: nodes dropped by a smaller frame or a truncate release their style, measure and reuse key
+regress/layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value
+regress/list-scroll: any wheel delta leaves a finite, in-range logical scroll top
+regress/list-thread: a worker call on list or uniform-list scroll state throws and changes nothing
 regress/next-frame: callbacks run once in order up to a close and a failure never strands pending work
 regress/pixel footprint: PixelRect.Of covers every pixel SoftwareRaster fills for bounds and clip
 regress/primitive list: no slot past Count, and no slot of the swapped-out array, keeps an atlas lease
 regress/prompts: fallback views live only while shown, caller views survive and every prompt completes
 regress/renderer registry: one factory per case-insensitive name, the last registered wins
 regress/renderer request: a padded, any-case override selects its canonical renderer; CPU choices are no fallback
+regress/renderer: a CPU choice never looks up a factory or probes wgpu and reports no fallback
 regress/replace-root: only the current replacement and the typed root stay alive and close releases both
 regress/replay capture: reused storage equals a fresh capture and keeps no lease past its count
+regress/run direction: a one-glyph run takes the direction of its scalar, and a lone surrogate is left to right
+regress/scroll-thread: a worker write to a scroll handle throws and changes nothing
 regress/software atlas: tiles of the presented scene survive a GC before the next frame
+regress/text-wrap: content-sized text in flex rows stays on one line on measured and layout-reusing frames
 regress/timers: due callbacks run in (deadline, registration) order and never early
 renderer-registry/replaces a differently cased registration
 root replacement/releases intermediate views and stops their observers
@@ -666,7 +684,6 @@ ui lifecycle/public UI mutators reject a worker
 ui lifecycle/quit and window-closed subscriptions can be disposed
 ui lifecycle/throwing prepaint restores the previous absolute offset
 ui lifecycle/tracked paint rejects a worker before requesting a frame
-ui lifecycle/window snapshots support closing every window during enumeration
 ui lifecycle/worker disposal cannot race UI callback delivery
 uniform-list-sizing/Infer (Gpx default): height = rows × row height, capped at the definite available height; Auto: only the list's own size
 uniform-list-sizing/horizontal sizing: FitList rows are as wide as the list; Unconstrained rows take the widest measured row and scroll sideways; WithWidthFromItem picks the row to measure

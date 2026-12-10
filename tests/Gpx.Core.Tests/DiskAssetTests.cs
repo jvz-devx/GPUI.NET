@@ -5,7 +5,41 @@ namespace Gpx.Core.Tests;
 
 static class DiskAssetTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("disk-assets", group =>
+    public static void Register(TestRegistry tests)
+    {
+        // 8806747: Load accepted sibling-prefix escapes ("../root2/x" from ".../root") and List had no containment check.
+        tests.Test("regress/assets: FileAssetSource loads and lists only paths inside its root", () =>
+        {
+            var parent = Directory.CreateTempSubdirectory("gpx-assets-boundary-");
+            try
+            {
+                var root = parent.CreateSubdirectory("root");
+                root.CreateSubdirectory("nested");
+                File.WriteAllBytes(Path.Combine(parent.CreateSubdirectory("root2").FullName, "secret.bin"), [0x01]);
+                File.WriteAllBytes(Path.Combine(parent.FullName, "parent.bin"), [0x02]);
+                File.WriteAllBytes(Path.Combine(root.FullName, "inside.bin"), [0x03]);
+                var source = new FileAssetSource(root.FullName);
+                string[] segments = [".", "..", "..", "root", "root2", "root2", "nested", "inside.bin", "secret.bin", "parent.bin", ""];
+                Prop.ForAll(g => (Rooted: g.Chance(0.2), Path: string.Join("/", g.List(1, 4, g => g.Pick(segments)))), c =>
+                {
+                    string path = c.Rooted ? parent.FullName + "/" + c.Path : c.Path;
+                    string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, root.FullName));
+                    bool inside = !c.Rooted && (full == root.FullName || full.StartsWith(root.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+                    var load = source.Load(path);
+                    if (inside && File.Exists(full)) Assert.SequenceEqual(File.ReadAllBytes(full), Assert.NotNull(load), path);
+                    else Assert.Null(load, $"Load({path})");
+                    var list = source.List(path);
+                    IEnumerable<string> expected = inside && Directory.Exists(full) ? Directory.GetFiles(full, "*", SearchOption.AllDirectories)
+                        .Select(f => Path.GetRelativePath(root.FullName, f).Replace('\\', '/')).Order(StringComparer.Ordinal) : [];
+                    Assert.SequenceEqual(expected, list, $"List({path})");
+                });
+            }
+            finally { parent.Delete(recursive: true); }
+        });
+        RegisterAssets(tests);
+    }
+
+    static void RegisterAssets(TestRegistry tests) => tests.Group("disk-assets", group =>
     {
         group.Test("FileAssetSource reads bytes and lists sorted root-relative paths", () =>
         {
@@ -25,32 +59,6 @@ static class DiskAssetTests
                 Assert.Equal(0, source.List("missing").Count);
             }
             finally { root.Delete(recursive: true); }
-        });
-
-        group.Test("FileAssetSource rejects sibling prefixes and parent traversal for Load and List", () =>
-        {
-            var parent = Directory.CreateTempSubdirectory("gpx-assets-boundary-");
-            try
-            {
-                var root = parent.CreateSubdirectory("root");
-                var sibling = parent.CreateSubdirectory("root2");
-                root.CreateSubdirectory("nested");
-                string outside = Path.Combine(sibling.FullName, "secret.bin");
-                File.WriteAllBytes(outside, [0x01]);
-                File.WriteAllBytes(Path.Combine(parent.FullName, "parent.bin"), [0x02]);
-                File.WriteAllBytes(Path.Combine(root.FullName, "inside.bin"), [0x03]);
-
-                var source = new FileAssetSource(root.FullName);
-                Assert.Null(source.Load("../root2/secret.bin"));
-                Assert.Null(source.Load("../parent.bin"));
-                Assert.Null(source.Load(outside));
-                Assert.Equal(0, source.List("../root2").Count);
-                Assert.Equal(0, source.List("../").Count);
-                Assert.Equal(0, source.List(sibling.FullName).Count);
-                Assert.SequenceEqual(new byte[] { 0x03 }, Assert.NotNull(source.Load("nested/../inside.bin")));
-                Assert.SequenceEqual(new[] { "inside.bin" }, source.List("nested/../"));
-            }
-            finally { parent.Delete(recursive: true); }
         });
 
         group.Test("App.LoadAsset prefers its provider and falls back to disk on a miss", () =>

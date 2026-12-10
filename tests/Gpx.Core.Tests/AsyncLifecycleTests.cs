@@ -47,26 +47,28 @@ static class AsyncLifecycleTests
             Assert.True(task.IsCompletedSuccessfully);
         });
 
-        tests.Test("async lifecycle: chained timers run at each deadline before the clock reaches its target", () =>
-        {
-            using var harness = TestAppContext.New();
-            var deadlines = new List<TimeSpan>();
-            var delay = TimeSpan.FromMilliseconds(100);
-            var task = harness.App.Spawn(async app =>
+        // 31555dd: a timer resumed through the thread pool, so AdvanceClock passed the next deadline before the chained timer was armed.
+        tests.Test("regress/async: chained timers resume at each deadline before AdvanceClock reaches its target", () =>
+            Prop.ForAll(g => (Delays: g.List(1, 8, g => g.Int(1, 500)), Slack: g.Int(0, 300)), c =>
             {
-                await app.BackgroundExecutor.Timer(delay);
-                deadlines.Add(harness.Dispatcher.Now);
-                await app.BackgroundExecutor.Timer(delay);
-                deadlines.Add(harness.Dispatcher.Now);
-            });
-            harness.RunUntilParked();
-
-            harness.AdvanceClock(TimeSpan.FromMilliseconds(300));
-
-            Assert.SequenceEqual(new[] { delay, delay + delay }, deadlines);
-            Assert.True(task.IsCompletedSuccessfully);
-            Assert.Equal(TimeSpan.FromMilliseconds(300), harness.Dispatcher.Now);
-        });
+                using var harness = TestAppContext.New();
+                var deadlines = new List<TimeSpan>();
+                var task = harness.App.Spawn(async app =>
+                {
+                    foreach (int delay in c.Delays)
+                    {
+                        await app.BackgroundExecutor.Timer(TimeSpan.FromMilliseconds(delay));
+                        deadlines.Add(harness.Dispatcher.Now);
+                    }
+                });
+                harness.RunUntilParked();
+                var target = TimeSpan.FromMilliseconds(c.Delays.Sum() + c.Slack);
+                harness.AdvanceClock(target);
+                int sum = 0;
+                Assert.SequenceEqual(c.Delays.Select(delay => TimeSpan.FromMilliseconds(sum += delay)), deadlines);
+                Assert.True(task.IsCompletedSuccessfully);
+                Assert.Equal(target, harness.Dispatcher.Now);
+            }, cases: 100));
 
         tests.Test("async lifecycle: entity release unwinds a spawn waiting on a timer", () =>
         {

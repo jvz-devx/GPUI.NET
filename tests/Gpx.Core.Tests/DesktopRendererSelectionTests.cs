@@ -102,18 +102,23 @@ static class DesktopRendererSelectionTests
             Assert.Throws<InvalidOperationException>(() => named.Select(SurfaceKind.MetalLayer, null, find: _ => null));
         });
 
-        tests.Test("desktop renderer: Software preference bypasses wgpu lookup and preflight", () =>
-        {
-            var request = DesktopRendererRequest.Parse(null, RendererPreference.Software);
-            Assert.True(request.UsesCpu);
-            foreach (var surface in Surfaces)
+        // 7440895 (Software mapped to auto) and bed8a8e (an explicit CPU choice reported as a fallback)
+        tests.Test("regress/renderer: a CPU choice never looks up a factory or probes wgpu and reports no fallback", () =>
+            Prop.ForAll(g => (Preference: g.Pick(Enum.GetValues<RendererPreference>()), Env: g.Pick<string?>(null, "", "  ", "software", " Software ",
+                "CPU", "cg", "CoreGraphics", "wgpu", "AUTO", "metal"), Surface: g.Pick(Surfaces)), c =>
             {
-                var selection = request.Select(surface, null,
+                string? env = c.Env?.Trim().ToLowerInvariant();
+                bool cpu = string.IsNullOrEmpty(env)
+                    ? c.Preference is RendererPreference.Software or RendererPreference.CoreGraphics
+                    : env is "software" or "cpu" or "cg" or "coregraphics";
+                var request = DesktopRendererRequest.Parse(c.Env, c.Preference);
+                Assert.Equal(cpu, request.UsesCpu, $"choice {request.Choice}");
+                if (!cpu) return;
+                var selection = request.Select(c.Surface, null,
                     find: _ => throw new Exception("queried factory"), preflight: () => throw new Exception("probed surface"));
                 Assert.Null(selection.Factory);
-                Assert.Null(selection.Reason);
-            }
-        });
+                Assert.Null(selection.Reason, "an explicit CPU choice is not a fallback");
+            }));
 
         tests.Test("desktop renderer: typed Direct3D11 rejects every desktop before factory lookup", () =>
         {

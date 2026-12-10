@@ -6,7 +6,13 @@ namespace Gpx.Core.Tests;
 
 static partial class UiLifecycleTests
 {
-    public static void Register(TestRegistry tests) => tests.Group("ui lifecycle", tests =>
+    public static void Register(TestRegistry tests)
+    {
+        RegisterRegressions(tests);
+        RegisterLifecycle(tests);
+    }
+
+    static void RegisterLifecycle(TestRegistry tests) => tests.Group("ui lifecycle", tests =>
     {
         RegisterThreadTests(tests);
         tests.Test("throwing prepaint restores the previous absolute offset", () =>
@@ -145,20 +151,28 @@ static partial class UiLifecycleTests
             Assert.False(liveQuit.IsActive);
             Assert.False(liveClose.IsActive);
         });
-        tests.Test("window snapshots support closing every window during enumeration", () =>
+    });
+
+    // 74f577a: App.Windows was the live list, so closing or opening a window while enumerating it threw.
+    static void RegisterRegressions(TestRegistry tests) => tests.Test("regress/app: App.Windows is a snapshot that survives closing and opening windows during enumeration", () =>
+        Prop.ForAll(g => (Open: g.Int(1, 6), Steps: g.List(1, 6, g => g.Int(0, 2))), c =>
         {
             using var test = TestAppContext.New();
-            var first = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
-            var second = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            Window Open() => test.OpenWindow(() => new FnView((_, _, _) => Ui.Div())).Window;
+            var expected = Enumerable.Range(0, c.Open).Select(_ => Open()).ToList();
             var snapshot = test.App.Windows;
-            foreach (var window in test.App.Windows) window.Close();
-
-            Assert.Equal(0, test.App.Windows.Count);
-            Assert.Equal(2, snapshot.Count);
-            Assert.Equal(first, snapshot[0]);
-            Assert.Equal(second, snapshot[1]);
-        });
-    });
+            var before = snapshot.ToArray();
+            int step = 0;
+            foreach (var window in test.App.Windows)
+            {
+                // 0 closes this window, 1 opens one, 2 does both; steps past the list close.
+                int op = step < c.Steps.Count ? c.Steps[step++] : 0;
+                if (op != 1) { window.Close(); expected.Remove(window); }
+                if (op != 0) expected.Add(Open());
+            }
+            Assert.SequenceEqual(before, snapshot, "a snapshot keeps its windows");
+            Assert.SequenceEqual(expected, test.App.Windows, "the new snapshot lists open windows in opening order");
+        }, cases: 100));
 
     sealed class FailingFrameInspector(Exception failure) : IWindowInspector
     {
