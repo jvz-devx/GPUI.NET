@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- GPX Roslyn analyzers (docs/ANALYZERS.md). Shipped inside the Gpx package under analyzers/dotnet/cs, consumed in the repo by
+       examples and test suites (root Directory.Build.props). Not public API: no api/*.txt baseline.
+       netstandard2.0 because compiler hosts (csc, VBCSCompiler, IDEs) load analyzers on .NET Framework or .NET.
+       Microsoft.CodeAnalysis.CSharp 4.14.0 is the compiler API this assembly is built against; any host with Roslyn 4.14 or later
+       (Visual Studio 17.14, .NET SDK 9.0.300 and every SDK that can build net11.0, whose compiler is 5.12) loads it. A newer
+       reference would only narrow the hosts; the rules need nothing newer than the IOperation API. No Workspaces reference (RS1038):
+       code fixes live in Gpx.Analyzers.CodeFixes. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Gpx.Analyzers</RootNamespace>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- Repo props: the AOT/trim analyzers apply to net TFMs only (NETSDK1210/1212 on netstandard2.0); this assembly is packed
+         inside Gpx, never as its own package, and it has no public API to document. -->
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    <!-- RS2008 release tracking: every new rule gets a line in AnalyzerReleases.Unshipped.md. -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
+    <InternalsVisibleTo Include="Gpx.Analyzers.CodeFixes" />
+    <InternalsVisibleTo Include="Gpx.Analyzers.Tests" />
+  </ItemGroup>
+</Project>

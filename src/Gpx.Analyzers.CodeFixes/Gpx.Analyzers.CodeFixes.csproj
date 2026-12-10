@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Code fixes for the GPX analyzers (docs/ANALYZERS.md). Separate from Gpx.Analyzers because fixes need Microsoft.CodeAnalysis
+       Workspaces, which command-line compilers do not load (RS1038). Shipped next to Gpx.Analyzers.dll in the Gpx package. Same
+       Roslyn version and project settings as Gpx.Analyzers. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Gpx.Analyzers.CodeFixes</RootNamespace>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    <ProjectReference Include="../Gpx.Analyzers/Gpx.Analyzers.csproj" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

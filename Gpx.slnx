@@ -11,9 +11,12 @@
     <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <Project Path="src/Gpx.Testing/Gpx.Testing.csproj" />
     <Project Path="src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
+    <Project Path="src/Gpx.Analyzers/Gpx.Analyzers.csproj" />
+    <Project Path="src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Gpx.TestKit/Gpx.TestKit.csproj" />
+    <Project Path="tests/Gpx.Analyzers.Tests/Gpx.Analyzers.Tests.csproj" />
     <Project Path="tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj" />
     <Project Path="tests/Gpx.Input.Tests/Gpx.Input.Tests.csproj" />
     <Project Path="tests/Gpx.Render.Tests/Gpx.Render.Tests.csproj" />

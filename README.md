@@ -35,6 +35,7 @@ For contributors:
 | Build, test, `pr-check`, hot reload, the inspector, input replay | [Dev loop](docs/DEV-LOOP.md) |
 | NuGet packages, CI and releases | [Packaging](docs/PACKAGING.md) |
 | API baselines and compatibility rules | [Versioning](docs/VERSIONING.md) |
+| Compile-time checks (GPX rules), suppressing them, writing a rule | [Analyzers](docs/ANALYZERS.md) |
 | Renderers | [Rendering on macOS](docs/RENDERING.md), [wgpu](docs/WGPU.md) |
 | Platform backends | [Windows](docs/WINDOWS-BACKEND.md), [Linux and X11](docs/LINUX-BACKEND.md), [Wayland](docs/WAYLAND-BACKEND.md), [macOS window chrome](docs/WINDOW-CHROME.md) |
 | Performance checks | [HeadlessBench](bench/Gpx.HeadlessBench/README.md) |

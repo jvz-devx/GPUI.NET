@@ -6,8 +6,8 @@
 # Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json. Exit 0 only if every check passes.
 # Per package: nuspec (id, lockstep version, MIT expression, authors, copyright, project and repository url without a commit, readme,
 # description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md, its native
-# assets, buildTransitive targets and notices, and a leak scan of every file (binaries too) for this machine's checkout, home, temp
-# dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
+# assets, buildTransitive targets and notices (and the GPX analyzers in Gpx), and a leak scan of every file (binaries too) for this
+# machine's checkout, home, temp dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
 # string inside such an identical upstream file is info only (upstream builds on hosted runners, whose /Users/runner/ is $HOME there).
 # Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
 # exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; api/<Id>.txt exists for every package.
@@ -55,6 +55,7 @@ FORBID+=(${EXTRA[@]+"${EXTRA[@]}"})
 
 expect_files() {  # id -> extra files beyond lib/README
   case "$1" in
+    Gpx) echo "analyzers/dotnet/cs/Gpx.Analyzers.dll analyzers/dotnet/cs/Gpx.Analyzers.CodeFixes.dll" ;;
     Gpx.Platform.Mac) echo "runtimes/osx-arm64/native/libgpx_native.dylib staticlib/osx-arm64/libgpx_native.a buildTransitive/Gpx.Platform.Mac.targets THIRD-PARTY-NOTICES.md" ;;
     Gpx.Renderer.Wgpu) echo "runtimes/osx-arm64/native/libwgpu_native.dylib staticlib/osx-arm64/libwgpu_native.a runtimes/win-x64/native/wgpu_native.dll runtimes/linux-x64/native/libwgpu_native.so buildTransitive/Gpx.Renderer.Wgpu.targets THIRD-PARTY-NOTICES.md licenses/wgpu-native/LICENSE.MIT licenses/wgpu-native/LICENSE.APACHE licenses/wgpu-native/CRATES-INVENTORY.md licenses/webgpu-headers/LICENSE.webgpu-headers" ;;
     *) echo "" ;;
@@ -141,6 +142,9 @@ for nupkg in "${pkgs[@]}"; do
   info "dependencies: ${deps:-none}"
   if [ "$id" != Gpx ]; then
     case ",$deps," in *",Gpx "*) ok "depends on Gpx" ;; *) bad "$id is missing its Gpx dependency" ;; esac
+    # The GPX analyzers ship in Gpx; a consumer that reaches Gpx through this package must get them too.
+    if grep -E '<dependency id="Gpx\.?[A-Za-z.]*" [^>]*exclude="[^"]*Analyzers' "$nuspec" >/dev/null; then bad "$id excludes analyzers from a Gpx dependency"
+    else ok "Gpx dependencies pass analyzers through"; fi
   fi
   while read -r dep range; do
     case "$dep" in

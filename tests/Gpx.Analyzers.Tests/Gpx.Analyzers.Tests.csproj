@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the GPX analyzers and code fixes (docs/ANALYZERS.md): markup diagnostics, code fixes applied through an AdhocWorkspace,
+       and the false-positive corpus (every example, Gpx.Kit and
+       Gpx.Components compiled in memory with the rules on). JIT only: Roslyn is not Native AOT compatible.
+       Roslyn 5.12.0 is the compiler of the pinned SDK (11.0.100), so the corpus parses exactly as the real build does; the analyzers
+       themselves are built against 4.14.0 and run here on 5.12, as they do inside csc. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <ProjectReference Include="../../src/Gpx.Analyzers/Gpx.Analyzers.csproj" />
+    <ProjectReference Include="../../src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj" />
+    <ProjectReference Include="../Gpx.TestKit/Gpx.TestKit.csproj" />
+    <!-- Every library an example can reference, so the corpus compiles against the same assemblies as the real builds. -->
+    <ProjectReference Include="../../src/Gpx/Gpx.csproj;../../src/Gpx.Components/Gpx.Components.csproj;../../src/Gpx.Kit/Gpx.Kit.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj;../../src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
+    <ProjectReference Include="../../src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj;../../src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" />
+    <ProjectReference Include="../../src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj;../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
+    <ProjectReference Include="../../src/Gpx.Testing/Gpx.Testing.csproj;../../src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
+    <!-- The NegativeCompile probes are adversarial cases for GPX0001 (Gpx0001Tests); read next to the binary. -->
+    <None Include="../Gpx.Core.Tests/NegativeCompile/*.cs.txt" Link="testdata/tests/Gpx.Core.Tests/NegativeCompile/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/ANALYZERS.md" Link="testdata/docs/ANALYZERS.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The false-positive corpus: for every example and src/ library, the compile inputs MSBuild computes (sources, defines, implicit
+       usings, unsafe, nullable, project references), collected by evaluating each project with Corpus.targets injected, plus this
+       project's own framework reference assemblies. Written next to the binary as analyzer-corpus.txt. -->
+  <ItemGroup>
+    <GpxCorpusProject Include="../../examples/**/*.csproj;../../src/*/*.csproj;../../src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj;../Gpx.TestKit/Gpx.TestKit.csproj"
+                      Exclude="../../src/Gpx.Analyzers*/*.csproj" />
+  </ItemGroup>
+  <Target Name="GpxWriteAnalyzerCorpus" AfterTargets="Build">
+    <MSBuild Projects="@(GpxCorpusProject)" Targets="GpxAnalyzerCorpusInfo" BuildInParallel="true"
+             Properties="CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)Corpus.targets">
+      <Output TaskParameter="TargetOutputs" ItemName="_GpxCorpusLine" />
+    </MSBuild>
+    <ItemGroup>
+      <_GpxCorpusLine Include="@(ReferencePath->'|framework|%(FullPath)')" Condition="'%(ReferencePath.FrameworkReferenceName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(OutDir)analyzer-corpus.txt" Lines="@(_GpxCorpusLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

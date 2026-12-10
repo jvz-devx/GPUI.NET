@@ -1,0 +1,20 @@
+<Project>
+  <!-- Injected into each corpus project by Gpx.Analyzers.Tests.csproj (CustomAfterMicrosoftCommonTargets) to read its evaluated compile
+       inputs without building it. One line per fact: "<project>|<kind>|<value>". Values are MSBuild-escaped so ';' survives. -->
+  <Target Name="GpxAnalyzerCorpusInfo" Returns="@(_GpxCorpusInfo)">
+    <PropertyGroup>
+      <_GpxCorpusKey>$(MSBuildProjectFullPath)</_GpxCorpusKey>
+    </PropertyGroup>
+    <ItemGroup>
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|assembly|$(AssemblyName)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|output|$(OutputType)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|define|$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|nowarn|$([MSBuild]::Escape('$(NoWarn)'))" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|unsafe|$(AllowUnsafeBlocks)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|nullable|$(Nullable)" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|ref|%(ProjectReference.FullPath)" Condition="'@(ProjectReference)' != '' and '%(ProjectReference.ReferenceOutputAssembly)' != 'false'" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|compile|%(Compile.FullPath)" Condition="'@(Compile)' != ''" />
+      <_GpxCorpusInfo Include="$(_GpxCorpusKey)|using|%(Using.Identity)|%(Using.Alias)|%(Using.Static)" Condition="'@(Using)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>

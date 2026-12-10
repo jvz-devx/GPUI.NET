@@ -1,0 +1,81 @@
+# Required portable PASS ids. One exact id per line.
+conventions/rule IDs are GPXnnnn and unique
+conventions/every help link points at the rule's anchor in docs/ANALYZERS.md, and the anchor exists
+conventions/every message ends with a 'Fix:' sentence and every rule has a title and category
+conventions/every rule is reported by exactly one analyzer
+GPX0001/an async void method group bound to OnClick is reported on the method group and has no fix
+GPX0001/a cast to Action escapes the guard overload; the fix renames the App discard and spawns
+GPX0001/Update<Task> escapes the guard; the fix spawns from the Context parameter
+GPX0001/Wire<TKey> with an explicit type argument escapes the partial guard; the fix spawns from the App in scope
+GPX0001/the inferred Wire call hits the guard: CS0619 only, and the fix uses a block body so it cannot rebind to the guard
+GPX0001/an unguarded Action parameter (Subscription) is reported; no App in reach means no fix
+GPX0001/a generic result (Read<R>) inferred as Task<int> is reported; a Task<int> callback has no fix
+GPX0001/an async branch of a conditional argument is reported and fixed
+GPX0001/synchronous callbacks, Spawn bodies and the async BackgroundExecutor.Run overload are not reported
+GPX0001/blind spots stay silent: user wrappers, delegates stored first, and events
+GPX0001/no Gpx reference: the analyzer stays off
+GPX0001/NegativeCompile/ContextSpawnArguments: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/ContextSpawnArguments: no fix is offered
+GPX0001/NegativeCompile/ContextSpawnResultArguments: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/ContextSpawnResultArguments: no fix is offered
+GPX0001/NegativeCompile/Defer: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/Defer: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/EntityUpdate: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/EntityUpdate: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/KitButtonClick: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/KitButtonClick: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/KitSwitchChange: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/KitSwitchChange: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/Listener: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/Listener: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/Observe: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/Observe: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/OnAction: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/OnAction: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/OnClick: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/OnClick: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/OptionalControls: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/OptionalControls: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/PointerCallbacks: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/PointerCallbacks: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/Subscribe: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/Subscribe: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/TextInputSubmit: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/TextInputSubmit: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/TypedWindowUpdateArguments: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/TypedWindowUpdateArguments: no fix is offered
+GPX0001/NegativeCompile/WindowActionListeners: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/WindowActionListeners: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/WindowHandleUpdate: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/WindowHandleUpdate: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/WindowInputListeners: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/WindowInputListeners: the fix removes every CS0619 and the result compiles clean
+GPX0001/NegativeCompile/WindowObservers: CS0619 only, never GPX0001
+GPX0001/NegativeCompile/WindowObservers: the fix removes every CS0619 and the result compiles clean
+corpus/analyzer-corpus.txt lists the examples, Gpx, Gpx.Kit and Gpx.Components
+corpus/examples/ActionsTodo/ActionsTodo.csproj has no error and no GPX diagnostic
+corpus/examples/Canvas/Canvas.csproj has no error and no GPX diagnostic
+corpus/examples/Counter/Counter.csproj has no error and no GPX diagnostic
+corpus/examples/CounterTests/CounterTests.csproj has no error and no GPX diagnostic
+corpus/examples/Gpx.Testing.Sample/Gpx.Testing.Sample.csproj has no error and no GPX diagnostic
+corpus/examples/KitGallery/KitGallery.csproj has no error and no GPX diagnostic
+corpus/examples/KitGalleryLinux/KitGalleryLinux.csproj has no error and no GPX diagnostic
+corpus/examples/KitGalleryWin/Headless/KitGalleryHeadless.csproj has no error and no GPX diagnostic
+corpus/examples/KitGalleryWin/KitGalleryWin.csproj has no error and no GPX diagnostic
+corpus/examples/StyleGallery/StyleGallery.csproj has no error and no GPX diagnostic
+corpus/examples/Workbench/Workbench.csproj has no error and no GPX diagnostic
+corpus/examples/WorkbenchLinux/WorkbenchLinux.csproj has no error and no GPX diagnostic
+corpus/examples/WorkbenchUiTests/WorkbenchUiTests.csproj has no error and no GPX diagnostic
+corpus/examples/WorkbenchWin/WorkbenchWin.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Components/Gpx.Components.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.DevTools/Gpx.DevTools.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Kit/Gpx.Kit.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Platform.Mac/Gpx.Platform.Mac.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Testing/Gpx.Testing.csproj has no error and no GPX diagnostic
+corpus/src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj has no error and no GPX diagnostic
+corpus/src/Gpx/Gpx.csproj has no error and no GPX diagnostic
+corpus/tests/Gpx.TestKit/Gpx.TestKit.csproj has no error and no GPX diagnostic

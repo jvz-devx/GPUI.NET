@@ -31,6 +31,11 @@ Every package has `lib/net11.0/<Id>.dll` with an embedded PDB (paths mapped to `
 dependencies on the other Gpx packages at the same version. Packages with native code also carry a per-package
 `THIRD-PARTY-NOTICES.md` (and `licenses/` for wgpu-native). There is no `Gpx` meta-package and no `dotnet new` template.
 
+`Gpx` also carries the [analyzers](ANALYZERS.md): `analyzers/dotnet/cs/Gpx.Analyzers.dll` and
+`Gpx.Analyzers.CodeFixes.dll`. NuGet runs them in every project that references `Gpx`, directly or through another Gpx package,
+so Gpx-to-Gpx dependencies are packed without the default `Analyzers` exclude. The analyzer projects are not packages of
+their own and have no `api/*.txt` baseline.
+
 Metadata, from `Directory.Build.props` and `packaging/nuget/Gpx.Packaging.props`:
 
 | nuspec field | Value |
@@ -127,7 +132,8 @@ every check passes. The script header lists the checks: per package the nuspec m
 (with `--version` exactly that one, with `--release` not local), the `lib/`, README, `LICENSE.txt` (byte-identical to
 `LICENSE`), notices and native files, and a binary-safe scan of every file for this machine's checkout path, home, temp
 roots and host name; across the feed exactly the 10 packages, no package depending on or bundling Gpx.Testing or
-Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, and an `api/<Id>.txt` per package. When
+Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, and an `api/<Id>.txt` per package; `Gpx`
+carries both analyzer DLLs and no Gpx dependency excludes `Analyzers`. When
 `.tools/wgpu-native/<tag>/` holds the verified upstream files, packed wgpu-native libraries must be byte-identical to
 them; upstream build paths inside them (`/Users/runner/…`) are info, not failures.
 

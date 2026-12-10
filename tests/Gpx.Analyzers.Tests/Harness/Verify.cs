@@ -1,0 +1,97 @@
+using System.Collections.Immutable;
+using Gpx.Testing;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Gpx.Analyzers.Tests;
+
+/// <summary>The assertions rule tests use. All of them compile against the real Gpx assemblies with every GPX analyzer on.
+/// <list type="bullet">
+/// <item><see cref="Diagnostics"/>: the marked spans (<see cref="Markup"/>) are exactly the errors and GPX diagnostics.</item>
+/// <item><see cref="CodeFix"/>: applying the offered fixes, one at a time, gives exactly the expected text, which then compiles
+/// with no error and no GPX diagnostic.</item>
+/// <item><see cref="NoCodeFix"/>: no fix is offered for any marked diagnostic.</item>
+/// </list></summary>
+public static class Verify
+{
+    /// <summary>Each argument is one file with markup. Fails listing expected and actual diagnostics.</summary>
+    public static void Diagnostics(params string[] markup)
+    {
+        var parsed = markup.Select(Markup.Parse).ToArray();
+        var compilation = Compiler.Compile(parsed.Select(p => p.Source).ToArray());
+        var expected = parsed.SelectMany((p, i) => p.Expected.Select(e => $"{e.Id} Probe{i}.cs {e.Span} '{p.Source.Substring(e.Span.Start, e.Span.Length)}'")).ToList();
+        var actualDiagnostics = Compiler.Diagnostics(compilation);
+        var actual = actualDiagnostics.Select(d => $"{d.Id} {d.Location.SourceTree?.FilePath} {d.Location.SourceSpan} '{d.Location.SourceTree?.GetText().ToString(d.Location.SourceSpan)}'").ToList();
+        if (!expected.SequenceEqual(actual))
+            Assert.Fail("diagnostics differ\n  expected:\n    " + string.Join("\n    ", expected) +
+                        "\n  actual:\n    " + string.Join("\n    ", actualDiagnostics.Select(Compiler.Describe)));
+    }
+
+    /// <summary>Applies fixes to every marked diagnostic that has one (recomputing diagnostics after each), compares the result with
+    /// <paramref name="expected"/> (line endings normalised), then recompiles it and requires no error and no GPX diagnostic.</summary>
+    public static void CodeFix(string markup, string expected)
+    {
+        var (source, marked) = Markup.Parse(markup);
+        Assert.True(marked.Length > 0, "CodeFix needs at least one marked diagnostic");
+        Diagnostics(markup);
+        var document = Document(source);
+        document = FixAll(document, out int applied);
+        Assert.True(applied > 0, "no code fix was offered");
+        string actual = document.GetTextAsync().GetAwaiter().GetResult().ToString();
+        if (Lf(actual) != Lf(expected))
+            Assert.Fail("fixed source differs\n--- expected\n" + Lf(expected) + "\n--- actual\n" + Lf(actual));
+        var after = Compiler.Diagnostics(document.Project.GetCompilationAsync().GetAwaiter().GetResult()!);
+        if (after.Length > 0) Assert.Fail("fixed source still has diagnostics:\n  " + string.Join("\n  ", after.Select(Compiler.Describe)));
+    }
+
+    /// <summary>The marked diagnostics are reported (as <see cref="Diagnostics"/> checks) and none of them is offered a fix.</summary>
+    public static void NoCodeFix(string markup)
+    {
+        Diagnostics(markup);
+        var document = Document(Markup.Parse(markup).Source);
+        var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
+        foreach (var diagnostic in Compiler.Diagnostics(compilation))
+            if (Actions(document, diagnostic).FirstOrDefault() is { } action)
+                Assert.Fail($"unexpected fix '{action.Title}' for {Compiler.Describe(diagnostic)}");
+    }
+
+    /// <summary>A project in an AdhocWorkspace holding the source as Probe0.cs and <see cref="Compiler.GlobalUsings"/>, with <see cref="Compiler.References"/> and the repo's options.</summary>
+    public static Document Document(string source)
+    {
+        var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "Probe", "Probe", LanguageNames.CSharp,
+            compilationOptions: Compiler.Options, parseOptions: Compiler.ParseOptions, metadataReferences: Compiler.References));
+        workspace.AddDocument(project.Id, "GlobalUsings.g.cs", SourceText.From(Compiler.GlobalUsings));
+        return workspace.AddDocument(project.Id, "Probe0.cs", SourceText.From(source));
+    }
+
+    /// <summary>Applies the first offered fix of the first fixable diagnostic until no diagnostic has a fix (at most 50 rounds).</summary>
+    public static Document FixAll(Document document, out int applied)
+    {
+        applied = 0;
+        for (int round = 0; round < 50; round++)
+        {
+            var compilation = document.Project.GetCompilationAsync().GetAwaiter().GetResult()!;
+            var action = Compiler.Diagnostics(compilation).Select(d => Actions(document, d).FirstOrDefault()).FirstOrDefault(a => a is not null);
+            if (action is null) return document;
+            var change = action.GetOperationsAsync(CancellationToken.None).GetAwaiter().GetResult().OfType<ApplyChangesOperation>().Single();
+            document = change.ChangedSolution.GetDocument(document.Id)!;
+            applied++;
+        }
+        throw new AssertionException("code fixes did not converge after 50 rounds");
+    }
+
+    /// <summary>The fixes every code fix provider offers for <paramref name="diagnostic"/>.</summary>
+    public static ImmutableArray<CodeAction> Actions(Document document, Diagnostic diagnostic)
+    {
+        var actions = ImmutableArray.CreateBuilder<CodeAction>();
+        foreach (var provider in Compiler.CodeFixes.Where(p => p.FixableDiagnosticIds.Contains(diagnostic.Id)))
+            provider.RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (action, _) => actions.Add(action), CancellationToken.None))
+                .GetAwaiter().GetResult();
+        return actions.ToImmutable();
+    }
+
+    static string Lf(string text) => text.Replace("\r\n", "\n");
+}

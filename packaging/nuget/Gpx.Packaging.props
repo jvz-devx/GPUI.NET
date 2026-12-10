@@ -131,6 +131,29 @@
     <Description Condition="'$(_GpxPackStatus)' != '' and '$(Description)' != ''">$(Description) $(_GpxPackStatus)</Description>
   </PropertyGroup>
 
+  <!-- R10: Gpx carries the GPX analyzers and code fixes (docs/ANALYZERS.md) under analyzers/dotnet/cs, so a consumer gets the rules with
+       the package. They are private project references (no package dependency, nothing in lib/); GetTargetPath names the built DLLs. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Gpx'">
+    <ProjectReference Include="$(GpxRoot)src/Gpx.Analyzers/Gpx.Analyzers.csproj;$(GpxRoot)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" GpxPackAnalyzer="true" />
+  </ItemGroup>
+  <Target Name="GpxPackAnalyzers" BeforeTargets="_GetPackageFiles" Condition="'$(MSBuildProjectName)' == 'Gpx'">
+    <MSBuild Projects="@(ProjectReference)" Condition="'%(ProjectReference.GpxPackAnalyzer)' == 'true'" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_GpxAnalyzerAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_GpxAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+  <!-- A package dependency excludes the analyzers of the package it names unless told otherwise (NuGet's default PrivateAssets for a
+       ProjectReference is contentfiles;analyzers;build). Keep build and contentfiles private as before, but let analyzers flow, so a
+       consumer that reaches Gpx only through Gpx.Kit or a platform package still gets the GPX rules. -->
+  <ItemDefinitionGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
+    <ProjectReference>
+      <PrivateAssets>contentfiles;build</PrivateAssets>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <!-- Gpx.Platform.Mac: native shim (osx-arm64) + MSBuild glue. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Mac'">
     <None Include="$(GpxPackNativeDir)libgpx_native.dylib" Pack="true" PackagePath="runtimes/osx-arm64/native/libgpx_native.dylib" Visible="false" />

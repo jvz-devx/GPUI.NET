@@ -238,6 +238,7 @@ internal record Suite(string Name, string Group, string? Host = null, string Fol
         new("Gpx.Testing.Validation", "portable", MacShimForRealWindowOnly: true),
         new("Gpx.Style.Managed.Tests", "portable"), new("Gpx.DevTools.Managed.Tests", "portable"),
         new("CounterTests", "portable", Folder: "examples"),
+        new("Gpx.Analyzers.Tests", "portable", MacShimForRealWindowOnly: true),
         new("Gpx.Style.Tests", "desktop", PrContract: "scripts/gx/pr-style-linux.only", PrLinuxOnly: true),
         new("Gpx.DevTools.Tests", "desktop"), new("Gpx.Wgpu.Tests", "desktop", PrContract: "scripts/gx/pr-wgpu.only"),
         new("Gpx.Linux.Tests", "desktop", "linux", PrContract: "scripts/gx/pr-linux.only"),

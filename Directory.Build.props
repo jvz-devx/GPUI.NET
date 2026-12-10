@@ -28,6 +28,18 @@
   <PropertyGroup>
     <NoWarn>$(NoWarn);GPXRENDER</NoWarn>
   </PropertyGroup>
+  <!-- R10 analyzers (docs/ANALYZERS.md): examples and test suites compile with the GPX analyzers and code fixes, as consumers of the
+       Gpx package do. -p:GpxAnalyzers=false turns them off. Left out: the NegativeCompile probes (pr-check expects CS0619 alone) and
+       Gpx.Analyzers.Tests, which references both assemblies directly and runs them on in-memory compilations. -->
+  <PropertyGroup>
+    <_GpxProjectDir>$(MSBuildProjectDirectory.Replace('\', '/'))/</_GpxProjectDir>
+    <_GpxRootDir>$(MSBuildThisFileDirectory.Replace('\', '/'))</_GpxRootDir>
+    <_GpxAnalyzerConsumer Condition="($(_GpxProjectDir.StartsWith('$(_GpxRootDir)examples/')) or $(_GpxProjectDir.StartsWith('$(_GpxRootDir)tests/'))) and !$(_GpxProjectDir.Contains('/NegativeCompile/')) and !$(_GpxProjectDir.Contains('/Gpx.Analyzers.Tests/'))">true</_GpxAnalyzerConsumer>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_GpxAnalyzerConsumer)' == 'true' and '$(GpxAnalyzers)' != 'false'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers/Gpx.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
   <!-- lane N packaging (owner: lane N, see docs/PACKAGING.md). Inert unless -p:GpxPack=true, which only packaging/pack.sh passes:
        normal build/test/publish runs never import it. -->
   <Import Project="$(MSBuildThisFileDirectory)packaging/nuget/Gpx.Packaging.props" Condition="'$(GpxPack)' == 'true'" />

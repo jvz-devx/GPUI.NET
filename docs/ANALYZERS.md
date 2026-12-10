@@ -1,0 +1,146 @@
+# Analyzers
+
+The `Gpx` package includes Roslyn analyzers that report Gpx mistakes while you type and when you build. You don't need to
+install or configure anything: a project that references `Gpx`, or any package that depends on it, runs them. Each rule has
+an ID of the form `GPXnnnn`, a severity, and a section on this page that explains the problem and the fix. The
+diagnostic's help link opens that section.
+
+The analyzers only add earlier failures. Every runtime check stays in place, and so does every `[Obsolete(error: true)]`
+guard overload. A build that turns the analyzers off still gets the guards' compile errors and the runtime exceptions.
+
+Related: [API guide](API-GUIDE.md) for the callback and `Spawn` patterns the rules enforce, and [Packaging](PACKAGING.md) for how
+the analyzer DLLs ship.
+
+## Rules
+
+| ID | Severity | Title |
+| --- | --- | --- |
+| [GPX0001](#gpx0001) | Error | Async lambda or method group passed to a synchronous Gpx callback |
+
+## Suppressing a diagnostic
+
+Fix the code if you can. Every rule documents a fix, and most offer it as a code fix (light bulb, or `dotnet format analyzers`).
+When the diagnostic is wrong for your code:
+
+- For one place, wrap the code in `#pragma warning disable GPX0001` and `#pragma warning restore GPX0001`, with a comment saying why.
+- For a file or folder, add `dotnet_diagnostic.GPX0001.severity = none` to `.editorconfig`. Use `warning` instead to keep the
+  diagnostic but stop it failing the build.
+- To turn off every GPX rule, set `<RunAnalyzers>false</RunAnalyzers>` (this turns off all analyzers), or remove the
+  analyzers from the package reference with `<PackageReference Include="Gpx" Version="..." ExcludeAssets="analyzers" />`.
+- Inside this repository, `-p:GpxAnalyzers=false` builds the examples and tests without them.
+
+A false positive is a bug in the rule. Please report it with the smallest code that triggers it.
+
+<a id="gpx0001"></a>
+## GPX0001: async callback bound to a synchronous callback parameter
+
+**Severity:** Error. **Category:** `Gpx.Async`. **Code fix:** yes, when an `App` or `Context<T>` is in reach.
+
+Gpx calls listeners, observers, `Update` and `Read` callbacks synchronously. An async lambda for such a callback returns at
+its first `await`. Gpx never awaits the rest. That code then runs on a later turn, after the entity lease, the event
+dispatch or the update has ended, so it can see state that has since changed. When the delegate returns `void`, any exception
+it throws is unobserved.
+
+Most of these calls already fail with CS0619, because Gpx has an `[Obsolete(error: true)]` guard overload that takes the
+async shape. GPX0001 covers the shapes that get past those guards:
+
+- an `async void` method group, as in `OnClick(Clicked)`;
+- an explicit cast, as in `OnClick((Action<ClickEvent, Window, App>)(async (e, w, app) => ...))`;
+- explicit type arguments, as in `entity.Update<Task>(cx, async ...)` or `GridActions.Wire<int>(..., async () => ...)`;
+- a generic result inferred as a task, as in `entity.Read(cx, async (s, app) => { ...; return 1; })`;
+- callback parameters that have no guard, such as `new Subscription(async () => ...)`.
+
+The rule checks arguments for delegate parameters of public methods and constructors in `Gpx`, `Gpx.Components` and `Gpx.Kit`
+whose delegate returns `void` or a type that is not task-like. That includes a type parameter like the `R` of `Update<R>`.
+
+```csharp
+// GPX0001: the cast picks the synchronous OnClick, which does not await the lambda.
+Ui.Div().OnClick((Action<ClickEvent, Window, App>)(async (e, w, app) => await SaveAsync()));
+
+// GPX0001: Update<Task> runs the lambda inside the lease and ignores the task.
+_ = entity.Update<Task>(app, async (state, cx) => await state.LoadAsync());
+```
+
+Fix: keep the callback synchronous and start the async work with `Spawn`. Apply the result in a separate synchronous update:
+
+```csharp
+Ui.Div().OnClick((e, w, app) => app.Spawn(async _ => await SaveAsync()));
+
+entity.Update(app, (state, cx) => cx.Spawn(async (weak, later) =>
+{
+    var data = await LoadAsync();
+    weak.Update(later, (s, scx) => { s.Data = data; scx.Notify(); });
+}));
+```
+
+The code fix applies this rewrite:
+
+- It removes `async` from the callback and wraps the body in `receiver.Spawn(async ... => body)`.
+- The receiver is the callback's last `App` or `Context<T>` parameter, renamed if it is a discard. Without one, the fix uses an
+  `App` or `Context<T>` local or parameter in scope.
+- It also fixes CS0619 on the guard overloads, when a synchronous overload with the same parameter exists.
+- It offers no fix for method groups, anonymous methods, callbacks with no `App` in reach, or callbacks whose delegate returns
+  something other than `void` or `Task`.
+
+### GPX0001 and the guard overloads
+
+A call that binds to an `[Obsolete(error: true)]` guard gets CS0619 only, never GPX0001 as well. The analyzer skips calls that
+already bind to such an overload. Each async callback therefore gets exactly one error: CS0619 from the guard, or GPX0001 when
+the call gets past the guard. The guards stay in Gpx, because a consumer can turn analyzers off.
+
+### What GPX0001 does not see
+
+The rule follows an async function only to the argument it is passed as. It does not report:
+
+- your own wrapper methods: `ClickTarget(async (e, w, app) => ...)`, where `ClickTarget` passes the delegate on to `OnClick`;
+- a delegate stored in a local, field or property first, then passed;
+- CLR events such as `window.AccessibilityTreeChanged += async (w, tree) => ...`.
+
+## Writing a rule
+
+The analyzers live in two projects.
+
+- [`src/Gpx.Analyzers`](../src/Gpx.Analyzers) holds the diagnostic analyzers.
+  - It targets netstandard2.0 and references `Microsoft.CodeAnalysis.CSharp` 4.14.0, the oldest compiler the supported SDKs load.
+    It has no Workspaces reference.
+  - [`GpxRules.cs`](../src/Gpx.Analyzers/GpxRules.cs) declares every descriptor.
+  - [`GpxSymbols.cs`](../src/Gpx.Analyzers/GpxSymbols.cs) resolves the Gpx types once per compilation.
+  - Each rule gets one analyzer file.
+- [`src/Gpx.Analyzers.CodeFixes`](../src/Gpx.Analyzers.CodeFixes) holds the code fixes, which reference Workspaces. Each fix
+  provides a `FixAllProvider`.
+
+ID ranges: 0xxx async-callback binding and constant arguments, 1xxx ownership and borrowing, 2xxx state mutation and
+notification, 3xxx thread affinity, 4xxx async lifetimes, 5xxx disposal and registrations, 6xxx render phases, 7xxx cache
+invalidation, 8xxx Native AOT and actions.
+
+To add a rule:
+
+1. Add the descriptor to `GpxRules` with the `Rule(...)` helper.
+   - The message names the problem and ends with a `Fix: ...` sentence.
+   - The help link is built for you and points to this page at `#gpxnnnn`.
+2. List the rule in `AnalyzerReleases.Unshipped.md`. The build fails without it (RS2000).
+3. Write the analyzer.
+   - Register symbol lookups in `RegisterCompilationStartAction`, and do nothing when `GpxSymbols.TryCreate` returns null (no Gpx
+     reference).
+   - Prefer operation actions over syntax.
+   - Call `EnableConcurrentExecution` and skip generated code.
+4. Add a section to this page with a `<a id="gpxnnnn"></a>` anchor, bad code, good code, the fix and the blind spots, and add a
+   row to the rules table.
+5. Add tests in [`tests/Gpx.Analyzers.Tests`](../tests/Gpx.Analyzers.Tests), one `<Rule>Tests.cs` per rule, registered in
+   `Program.cs`. Then add the exact test IDs to `scripts/gx/pr-gpx.analyzers.tests.only`.
+
+The test helpers in `Harness/` compile against the real built Gpx assemblies:
+
+- `Verify.Diagnostics(markup)`: `{|GPX0001:async|}` marks the exact span of each expected diagnostic. Unmarked code must produce
+  no compiler error and no GPX diagnostic.
+- `Verify.CodeFix(markup, expected)`: applies the fixes in an `AdhocWorkspace` and compares the result with `expected` exactly.
+  Then it recompiles the result and requires it to be clean.
+- `Verify.NoCodeFix(markup)`: the marked diagnostics have no fix.
+- The corpus tests (`CorpusTests`) compile every example and every `src/` library with the rules on. They fail on any GPX
+  diagnostic, suppressed or not. A rule that fires there is a false positive or has found a real bug.
+- The convention tests check each descriptor's ID, help link, anchor on this page and message.
+
+Rules must not replace runtime checks or guard overloads, because consumers can turn analyzers off. A rule that duplicates a
+compiler error on the same code (such as CS0619 from a guard) should skip that code, as GPX0001 does.
+
+Run the suite with `dotnet run --file scripts/gx.cs -- test --suite Gpx.Analyzers.Tests`.
