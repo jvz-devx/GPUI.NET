@@ -1,6 +1,6 @@
 # Support policy
 
-GPUI.NET targets .NET 11 desktop applications under JIT and Native AOT. The packages in this checkout are local prereleases. The project has published no maintenance window, LTS branch or security response deadline.
+GPUI.NET targets .NET 11 desktop applications under JIT and Native AOT. It is released under the [MIT License](../LICENSE). The packages are pre-1.0: `0.1.0-preview.N` versions are public prereleases and `-local` versions are local test builds. The project has published no maintenance window, LTS branch or security response deadline.
 
 ## Desktop targets
 
@@ -16,7 +16,7 @@ Web, iOS and Android are unsupported. An X11 client running through XWayland exe
 
 ## Library packages and standalone apps
 
-Use one matching version of the `Gpx.*` package set. The packer accepts local `0.x` builds with a `-local` suffix. Public API changes require review against the checked-in assembly baselines. Consumers of these prereleases have no compatibility guarantee.
+Use one matching version of the `Gpx.*` package set. Public API changes require review against the checked-in assembly baselines. Consumers of `0.x` prereleases have no compatibility guarantee, and a preview receives fixes only through the next preview.
 
 After a first stable release, the version policy calls for a major change for a break, a minor change for compatible additions, and a patch for compatible fixes. The first stable package will supply the SDK validation baseline. Deprecations should span at least one minor release before removal in the next major. [Versioning and API compatibility](VERSIONING.md).
 
@@ -24,6 +24,6 @@ Standalone app distribution has its own gates for the executable, installer, not
 
 ## Reporting and maintenance decisions
 
-A private security reporting contact is pending. Until one is published, ask the maintainer for a private channel before sharing sensitive details. An initial report can identify the package version or source revision, target RID, affected feature and observed impact. Omit credentials and personal information. [Security and rights](SECURITY-AND-RIGHTS.md).
+Report vulnerabilities privately through GitHub Security Advisories as described in [SECURITY.md](../SECURITY.md). It lists the supported versions and what a report should contain. Omit credentials and personal information. [Security and rights](SECURITY-AND-RIGHTS.md).
 
-The maintainer still needs to set a support duration, decide whether to offer LTS or backports, set response expectations and choose a project licence and author metadata. Public package publishing and app signing are separate decisions.
+The project licence (MIT) and package author metadata (`jvz-devx`) are set. The maintainer still needs to set a support duration for `1.x`, decide whether to offer LTS or backports and set response expectations. App signing is a separate decision.

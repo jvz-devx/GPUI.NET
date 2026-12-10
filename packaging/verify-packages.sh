@@ -3,8 +3,9 @@
 #   packaging/verify-packages.sh [FEED] [--managed-desktop] [--out DIR] [--forbid STRING]...
 # FEED defaults to artifacts/packages. --managed-desktop verifies a feed with only Gpx and the Linux and Windows platforms.
 # Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json.
-# Checks per package: nuspec (id, -local version, no licence, readme, description, no repository url/commit, net11.0 dependency group),
-# lib/net11.0/<id>.dll + .xml, README.md, the native assets / buildTransitive targets / notices each package must carry, and a leak scan of
+# Checks per package: nuspec (id, -local version, MIT licence expression, authors, copyright, project and repository url without a
+# commit, readme, description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md,
+# the native assets / buildTransitive targets / notices each package must carry, and a leak scan of
 # every file (binaries included) for absolute paths of this machine: the checkout, the user's home, temp dirs, the host name.
 # Round 2 (N2): the expected package set is complete; dev/test-only isolation (no package depends on or bundles Gpx.Testing or
 # Gpx.DevTools; Gpx.Testing depends on exactly Gpx + Gpx.Platform.Headless and names no test framework or platform backend in its
@@ -50,6 +51,13 @@ expect_files() {  # id -> extra files beyond lib/README
   esac
 }
 
+# Release metadata every package must carry (packaging/nuget/Gpx.Packaging.props, root Directory.Build.props, LICENSE).
+WANT_AUTHORS="jvz-devx"
+WANT_COPYRIGHT="Copyright (c) 2026 jvz-devx"
+WANT_PROJECT_URL="https://github.com/jvz-devx/GPUI.NET"
+WANT_REPO_URL="https://github.com/jvz-devx/GPUI.NET.git"
+nuspec_value() { sed -n "s:.*<$2>\(.*\)</$2>.*:\1:p" "$1" | head -n1; }
+
 shopt -s nullglob
 seen=" "
 EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.DevTools Gpx.Testing)
@@ -68,12 +76,26 @@ for nupkg in "${pkgs[@]}"; do
   pf0=$fails
   [ "$base" = "$id.$ver" ] && ok "file name matches id+version" || bad "file name $base vs $id.$ver"
   case "$ver" in 0.*-local*) ok "version $ver is a 0.x -local prerelease" ;; *) bad "version $ver is not 0.x-*-local" ;; esac
-  if grep -qE '<license[ >]|<licenseUrl>' "$nuspec"; then bad "nuspec declares a licence (none chosen yet)"; else ok "no licence in nuspec (decision pending)"; fi
+  grep -q '<license type="expression">MIT</license>' "$nuspec" && ok "licence expression MIT" || bad "no <license type=\"expression\">MIT</license>"
+  # NuGet adds the deprecated licenseUrl next to an expression for old clients; it must point at the same licence.
+  lurl="$(nuspec_value "$nuspec" licenseUrl)"
+  case "$lurl" in ""|https://licenses.nuget.org/MIT) ok "licenseUrl ${lurl:-absent}" ;; *) bad "licenseUrl $lurl is not https://licenses.nuget.org/MIT" ;; esac
+  if grep -q '<requireLicenseAcceptance>true' "$nuspec"; then bad "requireLicenseAcceptance is true"; else ok "no licence acceptance prompt"; fi
+  [ "$(nuspec_value "$nuspec" authors)" = "$WANT_AUTHORS" ] && ok "authors $WANT_AUTHORS" || bad "authors '$(nuspec_value "$nuspec" authors)' (want '$WANT_AUTHORS')"
+  [ "$(nuspec_value "$nuspec" copyright)" = "$WANT_COPYRIGHT" ] && ok "copyright" || bad "copyright '$(nuspec_value "$nuspec" copyright)' (want '$WANT_COPYRIGHT')"
+  [ "$(nuspec_value "$nuspec" projectUrl)" = "$WANT_PROJECT_URL" ] && ok "projectUrl $WANT_PROJECT_URL" || bad "projectUrl '$(nuspec_value "$nuspec" projectUrl)' (want '$WANT_PROJECT_URL')"
   grep -q '<readme>README.md</readme>' "$nuspec" && ok "readme README.md" || bad "no <readme>README.md</readme>"
   grep -q '<description>.\{20,\}' "$nuspec" && ok "description" || bad "description missing/short"
-  if grep -qE '<repository[^>]*(url|commit)=' "$nuspec"; then bad "repository url/commit in nuspec"; else ok "no repository url/commit"; fi
+  repo="$(grep -o '<repository [^>]*>' "$nuspec" | head -n1 || true)"
+  case "$repo" in *' url="'"$WANT_REPO_URL"'"'*) ok "repository url $WANT_REPO_URL" ;; *) bad "repository element '${repo:-none}' (want url=\"$WANT_REPO_URL\")" ;; esac
+  case "$repo" in *' type="git"'*) ok "repository type git" ;; *) bad "repository element '${repo:-none}' (want type=\"git\")" ;; esac
+  case "$repo" in *commit=*) bad "repository commit in nuspec (packs must not depend on the checkout's git state)" ;; *) ok "no repository commit" ;; esac
   grep -q 'targetFramework="net11.0"' "$nuspec" && ok "dependency group net11.0" || bad "no net11.0 dependency group"
-  has "$d" "lib/net11.0/$id.dll"; has "$d" "lib/net11.0/$id.xml"; has "$d" "README.md"
+  has "$d" "lib/net11.0/$id.dll"; has "$d" "lib/net11.0/$id.xml"; has "$d" "README.md"; has "$d" "LICENSE.txt"; has "$d" "THIRD_PARTY_NOTICES.md"
+  if [ -f "$d/LICENSE.txt" ] && [ -f "$ROOT/LICENSE" ]; then
+    cmp -s "$d/LICENSE.txt" "$ROOT/LICENSE" && ok "LICENSE.txt matches the repository LICENSE" || bad "LICENSE.txt differs from the repository LICENSE"
+  fi
+  grep -q '^MIT License' "$d/LICENSE.txt" 2>/dev/null && ok "LICENSE.txt is the MIT licence" || bad "LICENSE.txt does not start with 'MIT License'"
   for f in $(expect_files "$id"); do has "$d" "$f"; done
   deps="$( (grep -o '<dependency id="[^"]*" version="[^"]*"' "$nuspec" || true) | sed -E 's/<dependency id="([^"]*)" version="([^"]*)"/\1 \2/' | tr '\n' ',' | sed 's/,$//')"
   info "dependencies: ${deps:-none}"

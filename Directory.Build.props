@@ -13,8 +13,10 @@
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
     <GpxRoot>$(MSBuildThisFileDirectory)</GpxRoot>
     <Version>0.1.0</Version>
-    <Authors>Gpx contributors</Authors>
-    <Copyright>Copyright (c) 2026 Jens van Zutphen</Copyright>
+    <!-- Project identity: MIT licence (LICENSE at the repository root). Authors and Copyright go into every assembly and package.
+         Licence expression, project and repository URLs are package-only and live in packaging/nuget/Gpx.Packaging.props. -->
+    <Authors>jvz-devx</Authors>
+    <Copyright>Copyright (c) 2026 jvz-devx</Copyright>
     <!-- Library projects set IsAotCompatible=true in their csproj. -->
   </PropertyGroup>
   <!-- DX2 (lead 02:30): public API under src/ must carry XML docs (CS1591 on). Tests, examples, bench and tools stay exempt. -->

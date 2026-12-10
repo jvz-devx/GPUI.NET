@@ -6,7 +6,8 @@
        Inputs set by packaging/pack.sh (absolute paths):
          GpxPackNativeDir   folder with libgpx_native.a + libgpx_native.dylib built for packing (prefix-mapped, stripped)
          GpxPackWgpuDir     .tools/wgpu-native/<tag>/ (official, SHA-256-pinned wgpu-native release assets, per RID)
-       Nothing here chooses a licence: packages carry no licence expression and no licence file (decision pending, see PACKAGING.md). -->
+       Licence: MIT (LICENSE at the repository root). Every package declares the expression and carries LICENSE.txt and the
+       repository-wide THIRD_PARTY_NOTICES.md next to its README.md. Authors and Copyright come from the root Directory.Build.props. -->
 
   <PropertyGroup>
     <_GpxPackIsSrc>$(MSBuildProjectDirectory.Replace('\', '/').StartsWith('$(GpxRoot.Replace('\', '/'))src/'))</_GpxPackIsSrc>
@@ -28,8 +29,12 @@
     <PackageVersion>$(GpxPackageVersion)</PackageVersion>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>gpx;gpui;ui;native-aot;gpu</PackageTags>
-    <!-- No PackageLicenseExpression / PackageLicenseFile on purpose (licence not chosen yet). -->
-    <!-- No remote: no SourceLink, no repository URL/commit, no source revision in the informational version. -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jvz-devx/GPUI.NET</PackageProjectUrl>
+    <!-- The public repository URL is fixed text. No SourceLink, no commit and no source revision in the informational version: the
+         package bytes depend only on the sources, not on the checkout's git state or remotes (deterministic packs, PACKAGING.md). -->
+    <RepositoryUrl>https://github.com/jvz-devx/GPUI.NET.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
@@ -71,6 +76,9 @@
 
   <ItemGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
     <None Include="$(_GpxPackMeta)readme/$(MSBuildProjectName).md" Pack="true" PackagePath="README.md" Visible="false" />
+    <!-- PackageLicenseExpression and PackageLicenseFile are mutually exclusive: the text ships as a plain file beside the expression. -->
+    <None Include="$(GpxRoot)LICENSE" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    <None Include="$(GpxRoot)THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="THIRD_PARTY_NOTICES.md" Visible="false" />
   </ItemGroup>
 
   <!-- Per-package descriptions. -->

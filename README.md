@@ -89,10 +89,22 @@ On Apple silicon, use Xcode with the Metal Toolchain and run `scripts/dev.sh doc
 
 [docs/VERIFICATION.md](docs/VERIFICATION.md) lists the headless checks every change must pass and their latest results. [Platform verification](docs/PLATFORMS.md) records desktop runs on macOS, Windows and Linux and their limits.
 
+## Packages and releases
+
+The `Gpx.*` NuGet packages are released together at one version. Public prereleases use versions such as
+`0.1.0-preview.1` and make no compatibility promise before 1.0. Builds ending in `-local` are local test builds that are never
+published. [Packaging](docs/PACKAGING.md) ·
+[Versioning](docs/VERSIONING.md) · [Support policy](docs/SUPPORT-POLICY.md).
+
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open public issues for them.
+
 ## Third-party components
 
 [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-No license has been published for this project's own files yet. Until one is added, no rights to reuse them are granted. Third-party material keeps its own license.
+GPUI.NET is licensed under the [MIT License](LICENSE), Copyright (c) 2026 jvz-devx. Third-party material keeps its own
+license; see the notices above.

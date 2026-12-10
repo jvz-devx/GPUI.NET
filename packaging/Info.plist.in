@@ -18,6 +18,6 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Unofficial Gpx local build, not affiliated with Zed Industries. No licence chosen yet.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 jvz-devx. MIT License. Unofficial Gpx build, not affiliated with Zed Industries.</string>
 </dict>
 </plist>

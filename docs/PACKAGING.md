@@ -2,7 +2,7 @@
 
 This covers the local NuGet packages built from this source tree, how they are checked, and what each runtime
 identifier (RID) can and cannot claim today. **Nothing here is published.** Versions are `0.x` prereleases with a `-local` suffix,
-the packages live in a local folder feed, and no licence has been chosen (see [Open decisions](#open-decisions)). Versioning and API compatibility:
+the packages live in a local folder feed. They are MIT-licensed ([LICENSE](../LICENSE)). Versioning and API compatibility:
 [VERSIONING.md](VERSIONING.md). See the [support policy](SUPPORT-POLICY.md) for library and desktop distribution limits.
 
 ## Package set
@@ -23,8 +23,21 @@ the packages live in a local folder feed, and no licence has been chosen (see [O
 Migration: Windows and Linux packages no longer install `Gpx.Platform.Headless` transitively. The desktop software fallback still works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct `Gpx.Platform.Headless` reference at the same version. There is no new package. Round 4 made the Headless backend SPI members and helper types internal; see the [Round 4 record](VERSIONING.md#round-4-api-cleanup-record).
 
 Every package has `lib/net11.0/<Id>.dll` with its PDB embedded and paths mapped to `/_/`, the XML docs
-(`lib/net11.0/<Id>.xml`), a `README.md`, and dependencies on the other Gpx packages at the same version. Packages with native code also
-carry `THIRD-PARTY-NOTICES.md` (and `licenses/` for wgpu-native). There is no `Gpx` meta-package and no `dotnet new` template yet.
+(`lib/net11.0/<Id>.xml`), a `README.md`, `LICENSE.txt` (the root [LICENSE](../LICENSE)), the repository's
+[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md), and dependencies on the other Gpx packages at the same version. Packages with
+native code also carry a per-package `THIRD-PARTY-NOTICES.md` for the bundled binaries (and `licenses/` for wgpu-native). There is no
+`Gpx` meta-package and no `dotnet new` template yet.
+
+Package metadata, from the root `Directory.Build.props` and `packaging/nuget/Gpx.Packaging.props`:
+
+| nuspec field | Value |
+|---|---|
+| `license` | `MIT` (expression; NuGet also writes the matching `licenseUrl` for old clients) |
+| `authors` | `jvz-devx` |
+| `copyright` | `Copyright (c) 2026 jvz-devx` |
+| `projectUrl` | `https://github.com/jvz-devx/GPUI.NET` |
+| `repository` | `type="git"`, `url="https://github.com/jvz-devx/GPUI.NET.git"`, no commit (packs do not read the checkout's git state) |
+| `readme` | `README.md` (per package, from `packaging/nuget/readme/`) |
 
 Native layout inside the packages:
 
@@ -72,8 +85,8 @@ packaging/pack.sh --no-api-check       # experiments only; recorded as "api_chec
    `--no-fetch` skips this when they are already in `.tools/wgpu-native/`).
 3. Runs `dotnet pack` on the src/ libraries with `-p:GpxPack=true` and a separate MSBuild artifacts dir (`artifacts/packbuild/msbuild`).
    `GpxPack=true` is what imports [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props) through `Directory.Build.props`; normal `./gx` builds never import it, so their versions, PDBs and binaries
-   are unchanged. The props set the version, package metadata, README, native items, no SourceLink/repository data, an embedded PDB
-   and `PathMap`.
+   are unchanged. The props set the version, package metadata (licence, project and repository URL), README, licence and notices
+   files, native items, an embedded PDB and `PathMap`. There is no SourceLink and no commit id, so git state never changes the bytes.
 4. Re-zips every `.nupkg` with sorted entries and a fixed timestamp. The pack task in SDK 11.0.100 writes file mtimes and the current time
    into the zip, so identical content gave different bytes; the content is not changed.
 
@@ -97,8 +110,10 @@ packaging/verify-packages.sh [FEED]    # report: results/N/verify-packages-<stam
 
 Use `--managed-desktop` to check a feed containing only `Gpx`, `Gpx.Platform.Linux`, and `Gpx.Platform.Windows` without building native packages. Both modes reject a Headless dependency or bundled assembly in the Linux and Windows packages.
 
-For each package: file name = id + version, `0.x-…-local` version, **no** licence element, `<readme>`, description, no repository
-url/commit, a `net11.0` dependency group, `lib/net11.0/<Id>.dll` + `.xml`, `README.md`, the native assets / `buildTransitive` targets /
+For each package: file name = id + version, `0.x-…-local` version, the `MIT` licence expression (and a `licenseUrl`, if any, that
+points at MIT), no licence acceptance prompt, authors, copyright and project URL as in the table above, a git `repository` element with
+the public URL and no commit, `<readme>`, description, a `net11.0` dependency group, `lib/net11.0/<Id>.dll` + `.xml`, `README.md`,
+`LICENSE.txt` (byte-identical to the root `LICENSE`), `THIRD_PARTY_NOTICES.md`, the native assets / `buildTransitive` targets /
 notices that package must carry, and a binary-safe leak scan of every file for this machine's checkout path, home directory, temp roots
 and host name. Third-party build paths inside the official wgpu-native binaries (`/Users/runner/…` from upstream CI) are reported as
 info, not failures. Round 2 adds: the full expected package set (10) and nothing else; dev/test-only isolation (no package depends on or
@@ -232,12 +247,9 @@ bundle and DMG from packages are not covered here (`./gx package` does that for 
 See the [support policy](SUPPORT-POLICY.md) for open distribution decisions.
 NuGet author signing, Apple Developer ID / notarization and Windows Authenticode are **not** needed for anything on this page.
 
-
-- **Licence (Jens):** the packages carry no licence expression and no licence file, because no licence has been chosen. Until then they
-  grant nobody any rights and should not leave this machine.
-- **Copyright metadata (Jens/root):** `Directory.Build.props` sets `Copyright (c) 2026 Jens van Zutphen`, which every package's
-  `<copyright>` and every assembly carries. The leak scan does not treat it as a leak, since it is set on purpose; confirm it is wanted
-  in package metadata.
+- **Licence and author metadata:** decided. MIT ([LICENSE](../LICENSE)), author `jvz-devx`, `Copyright (c) 2026 jvz-devx` in every
+  package's `<copyright>` and every assembly. Security reports: [SECURITY.md](../SECURITY.md).
+- **Package signing:** NuGet author signing is not set up. nuget.org repository-signs what it accepts.
 
 ## Files
 

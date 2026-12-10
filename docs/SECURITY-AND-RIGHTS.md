@@ -14,9 +14,11 @@ The 53 project files contained zero explicit NuGet `PackageReference` items. The
 
 At the time of the audit, the working checkout contained copies of two upstream C headers and one WebGPU schema. They matched all three pinned archives after normalizing CRLF. Those copies have since been removed. The headers now come from the SHA-256-pinned wgpu-native release archive that `native/wgpu/fetch.sh` extracts. The audit found the expected BSD-3-Clause headers and third-party licence texts. It found no vendored GPUI or AccessKit implementation tree, unexpected upstream copyright header in project implementation files, or copied implementation identified by a GPL, LGPL or MPL marker. A filename and text scan cannot establish authorship of unmarked code. The upstream GPUI revision used for behavioral reference was `7c643f4538453dab53a963456a0eed06f12fc8c2`. [Third-party notices](../THIRD_PARTY_NOTICES.md).
 
-The project has no top-level licence file or package licence declaration. An initial audit found that the macOS app bundle template and six local app bundles still carried an unchosen MIT label; root removed that label from [Bundle template](../packaging/Info.plist.in) (validated with `plutil -lint`) and deleted the six stale local app bundles under `artifacts/gx/package/`. Any future [Packaging script](../scripts/gx/package.sh) app build will pick up the corrected template, and final licence and copyright text still wait on Jens's decision.
+The project is licensed under the [MIT License](../LICENSE), Copyright (c) 2026 jvz-devx. Every packed `Gpx.*` package declares the `MIT` licence expression, carries the licence text as `LICENSE.txt` and the repository's [third-party notices](../THIRD_PARTY_NOTICES.md) as `THIRD_PARTY_NOTICES.md`, and names the public repository. `packaging/verify-packages.sh` checks each of these and that `LICENSE.txt` matches the root file. Packages with native code also keep their per-package `THIRD-PARTY-NOTICES.md`. [Packaging](PACKAGING.md).
 
-The current build metadata contains an author and copyright string. The project licence, author attribution and source-header policy remain maintainer decisions. See the [support policy](SUPPORT-POLICY.md).
+An earlier audit found that the macOS app bundle template and six local app bundles carried an MIT label before a licence had been chosen. That label was removed and the six stale bundles under `artifacts/gx/package/` were deleted. The [bundle template](../packaging/Info.plist.in) now states the chosen licence and copyright, and any [packaging script](../scripts/gx/package.sh) app build picks it up.
+
+Assemblies and packages carry the author `jvz-devx` and the copyright line above. Source files have no per-file licence headers; the root licence covers them. Whether to add such headers remains a maintainer decision. See the [support policy](SUPPORT-POLICY.md).
 
 ## Upstream provenance scan (QA item P2)
 
@@ -64,4 +66,4 @@ The hygiene scan reported no matches for the tested credential formats, quoted c
 
 All 11 project files under `src/` enable XML documentation generation. Seven explicitly remove CS1591 from `NoWarn`, one elevates it to an error, and zero C# source pragmas explicitly disable that warning. The shared props suppress it outside `src/`. The prior clean solution build reported zero warnings and errors. These counts describe compiler settings and the recorded build. They do not measure the accuracy of individual XML comments. [Shared build settings](../Directory.Build.props) · [API guide](API-GUIDE.md).
 
-For confidential reporting and outstanding support decisions, see the [support policy](SUPPORT-POLICY.md).
+Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md). Outstanding support decisions are listed in the [support policy](SUPPORT-POLICY.md).
