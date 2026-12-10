@@ -81,36 +81,44 @@
     <None Include="$(GpxRoot)THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="THIRD_PARTY_NOTICES.md" Visible="false" />
   </ItemGroup>
 
-  <!-- Per-package descriptions. -->
+  <!-- Per-package descriptions. Each gets the status of the version being packed appended (see the group after them). -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx'">
-    <Description>Gpx core (GPUI.NET): entities, views, elements, layout, styling, window frame loop, input dispatch and scene. Platform-agnostic, trimmable and Native AOT compatible. Local prerelease build; not a released package.</Description>
+    <Description>Gpx core (GPUI.NET): entities, views, elements, layout, styling, window frame loop, input dispatch and scene. Platform-agnostic, trimmable and Native AOT compatible.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Components'">
-    <Description>Gpx proof components on the core API (TextInput, grid primitives). Local prerelease build.</Description>
+    <Description>Gpx proof components on the core API (TextInput, grid primitives).</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Kit'">
-    <Description>Gpx.Kit: starter component kit for Gpx (behaviour primitives + styled components: buttons, form controls, tabs, menus, dialog, command palette, tree, virtualized DataGrid). Local prerelease build.</Description>
+    <Description>Gpx.Kit: starter component kit for Gpx (behaviour primitives + styled components: buttons, form controls, tabs, menus, dialog, command palette, tree, virtualized DataGrid).</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Headless'">
-    <Description>Gpx headless platform for tests and CI: deterministic text system, in-memory atlas, CPU raster, scene capture and input simulation. Local prerelease build.</Description>
+    <Description>Gpx headless platform for tests and CI: deterministic text system, in-memory atlas, CPU raster, scene capture and input simulation.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Mac'">
-    <Description>Gpx macOS platform: AppKit windows and input, CoreText text, Metal renderer (CoreGraphics fallback) through a native shim. Ships the shim for osx-arm64 (dylib for JIT, static library linked into Native AOT executables). Local prerelease build.</Description>
+    <Description>Gpx macOS platform: AppKit windows and input, CoreText text, Metal renderer (CoreGraphics fallback) through a native shim. Ships the shim for osx-arm64 (dylib for JIT, static library linked into Native AOT executables).</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Renderer.Wgpu'">
-    <Description>Gpx wgpu renderer over wgpu-native (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux). Bundles the official wgpu-native $(GpxPackWgpuTag) release libraries per RID with their notices. Local prerelease build.</Description>
+    <Description>Gpx wgpu renderer over wgpu-native (Metal on macOS, DX12 on Windows, Vulkan/GL on Linux). Bundles the official wgpu-native $(GpxPackWgpuTag) release libraries per RID with their notices.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Windows'">
-    <Description>Gpx Windows platform (Win32, DirectWrite, UI Automation; wgpu/DX12 or GDI fallback rendering). Managed only. Packed on macOS: NOT verified on Windows from this package. Local prerelease build.</Description>
+    <Description>Gpx Windows platform (Win32, DirectWrite, UI Automation; wgpu/DX12 or GDI fallback rendering). Managed only. Packed on macOS: NOT verified on Windows from this package.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Platform.Linux'">
-    <Description>Gpx Linux platform (X11 + xkbcommon, fontconfig/FreeType; wgpu/Vulkan or CPU fallback rendering). Managed only. Packed on macOS: NOT verified on Linux from this package. Local prerelease build.</Description>
+    <Description>Gpx Linux platform (X11 + xkbcommon, fontconfig/FreeType; wgpu/Vulkan or CPU fallback rendering). Managed only. Packed on macOS: NOT verified on Linux from this package.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.DevTools'">
-    <Description>Gpx DevTools (development only): inspector and record/replay. Reference it for Debug builds only; never ship it in a release binary. Local prerelease build.</Description>
+    <Description>Gpx DevTools (development only): inspector and record/replay. Reference it for Debug builds only; never ship it in a release binary.</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Gpx.Testing'">
-    <Description>Gpx.Testing (development/test only): UI testing for Gpx apps on the headless platform (semantic locators over the accessibility tree, actions, assertions with retry on the virtual clock). Reference it from test projects only, never from the app you ship. Local prerelease build.</Description>
+    <Description>Gpx.Testing (development/test only): UI testing for Gpx apps on the headless platform (semantic locators over the accessibility tree, actions, assertions with retry on the virtual clock). Reference it from test projects only, never from the app you ship.</Description>
+  </PropertyGroup>
+
+  <!-- Version status in every description: -local builds say they are unpublished test builds, public prereleases say the API can
+       still change, stable versions add nothing. A csproj that sets its own Description (Gpx.Testing) keeps it unchanged. -->
+  <PropertyGroup Condition="'$(_GpxPackIsSrc)' == 'true'">
+    <_GpxPackStatus Condition="$(GpxPackageVersion.Contains('-local'))">Local test build; not a released package.</_GpxPackStatus>
+    <_GpxPackStatus Condition="'$(_GpxPackStatus)' == '' and $(GpxPackageVersion.Contains('-'))">Prerelease: the API can change before 1.0.</_GpxPackStatus>
+    <Description Condition="'$(_GpxPackStatus)' != '' and '$(Description)' != ''">$(Description) $(_GpxPackStatus)</Description>
   </PropertyGroup>
 
   <!-- Gpx.Platform.Mac: native shim (osx-arm64) + MSBuild glue. -->

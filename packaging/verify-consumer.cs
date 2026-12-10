@@ -3,7 +3,7 @@
 // packaging/verify-consumer.cs — clean-consumer check of the local Gpx NuGet packages, needing nothing but the .NET SDK.
 // Runs on macOS, Windows and Linux. Each run writes result.json and summary.txt/summary.json; --compare diffs two result dirs.
 //
-//   dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V]
+//   dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V] [--release]
 //        [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--results DIR] [--min-free-gib N]
 //        [--app-timeout S] [--clean-work] [--negative-app-package ID]...
 //   dotnet run --file packaging/verify-consumer.cs -- --compare RESULTS_A RESULTS_B [--out FILE]
@@ -17,6 +17,9 @@
 // running consumer/uitests (3/3), then checks: 0 coded warnings, publish file set, native dependencies (otool -L / PE imports / ldd),
 // no forbidden path in obj/bin/publish, restore sources, resolved versions, no Gpx.Testing/Gpx.DevTools in the app's restore graph or AOT
 // binary. With --runs >= 2 it compares restored hashes, resolution, publish list and warnings across runs.
+// Versions follow packaging/version.sh (SemVer 2.0, lower-case labels, no +build metadata). Without --version the verifier takes the
+// version of the feed's Gpx package and accepts only a local build (X.Y.Z-local[.N]); a public version (0.1.0-preview.1, 1.0.0) must
+// be named with --version or allowed with --release. --release refuses local versions (the release workflow passes it).
 // Exit: 0 all passed, 1 a step or check failed, 2 usage/setup error (incl. a feed without the RID's native assets), 3 disk gate.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -43,7 +46,7 @@ static class Verifier
     static int runs = 2, appTimeoutS = 120;
     static double minFreeGiB = 30;
     static string window = "auto";
-    static bool uiTests = true, cleanWork;
+    static bool uiTests = true, cleanWork, release;
     static readonly List<string> forbid = [];
     static readonly List<string> negativeAppPackages = [];
 
@@ -83,6 +86,7 @@ static class Verifier
                 case "--rid": rid = Next(); break;
                 case "--runs": runs = int.TryParse(Next(), out var n) && n >= 1 ? n : throw new Usage("--runs needs a number >= 1"); break;
                 case "--version": version = Next(); break;
+                case "--release": release = true; break;
                 case "--forbid": forbidArgs.Add(Next()); break;
                 case "--window": window = Next() is "auto" or "on" or "off" ? args[i] : throw new Usage("--window auto|on|off"); break;
                 case "--no-window": window = "off"; break;
@@ -106,7 +110,15 @@ static class Verifier
         return Verify(forbidArgs);
     }
 
-    const string Help = "usage: dotnet run --file verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V] [--forbid PATH]... [--window auto|on|off|--no-window] [--no-uitests] [--results DIR] [--min-free-gib N] [--app-timeout S] [--clean-work] [--negative-app-package ID]...\n       dotnet run --file verify-consumer.cs -- --compare RESULTS_A RESULTS_B [--out FILE]";
+    // Package version rules, the same as packaging/version.sh.
+    const string SemVerId = "(0|[1-9][0-9]*|[0-9]*[a-z-][0-9a-z-]*)";
+    static readonly Regex PackageVersion = new($"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-{SemVerId}(\\.{SemVerId})*)?$", RegexOptions.CultureInvariant);
+    // Gpx.<version>.nupkg (the core package only: other ids continue with a letter) and the <.version>.nupkg tail of any package file.
+    static readonly Regex GpxCoreFile = new(@"^Gpx\.([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\.nupkg$", RegexOptions.CultureInvariant);
+    static readonly Regex PackageFileVersion = new(@"\.[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\.nupkg$", RegexOptions.CultureInvariant);
+    static bool IsLocalVersion(string v) => v.EndsWith("-local", StringComparison.Ordinal) || v.Contains("-local.", StringComparison.Ordinal);
+
+    const string Help = "usage: dotnet run --file verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] [--version V] [--release] [--forbid PATH]... [--window auto|on|off|--no-window] [--no-uitests] [--results DIR] [--min-free-gib N] [--app-timeout S] [--clean-work] [--negative-app-package ID]...\n       dotnet run --file verify-consumer.cs -- --compare RESULTS_A RESULTS_B [--out FILE]";
 
     // ---------------------------------------------------------------------------------------------------------------------------------
     static int Verify(List<string> forbidArgs)
@@ -153,13 +165,19 @@ static class Verifier
             if (IsUnder(work, f)) throw new Usage($"--work {work} is inside forbidden path {f}: the leak scan would flag the work dir itself");
         if (rid.Length == 0) rid = hostRid;
 
-        if (version.Length == 0)
+        bool explicitVersion = version.Length > 0;
+        if (!explicitVersion)
         {
-            var v = Directory.GetFiles(feed, "Gpx.*.nupkg").Select(p => Path.GetFileName(p)).Select(n => Regex.Match(n, @"^Gpx\.(0\..*)\.nupkg$"))
+            var v = Directory.GetFiles(feed, "Gpx.*.nupkg").Select(p => Path.GetFileName(p)).Select(n => GpxCoreFile.Match(n))
                 .Where(m => m.Success).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).FirstOrDefault();
             version = v ?? throw new Usage($"no Gpx.<version>.nupkg in {feed}");
         }
-        if (!version.Contains("-local", StringComparison.Ordinal)) throw new Usage($"refusing non -local version {version}");
+        if (!PackageVersion.IsMatch(version))
+            throw new Usage($"'{version}' is not a valid package version (SemVer 2.0, lower-case labels, no +build metadata; packaging/version.sh)");
+        if (release && (IsLocalVersion(version) || version.Contains("local", StringComparison.Ordinal)))
+            throw new Usage($"--release refuses local version {version}");
+        if (!release && !explicitVersion && !IsLocalVersion(version))
+            throw new Usage($"the feed holds public version {version}: name it with --version {version} or pass --release");
 
         Directory.CreateDirectory(work);
         double freeGiB = new DriveInfo(os == "windows" ? Path.GetPathRoot(work)! : work).AvailableFreeSpace / 1024.0 / 1024 / 1024;
@@ -584,7 +602,7 @@ static class Verifier
         var natives = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         foreach (var p in Directory.GetFiles(feed, "Gpx*.nupkg").Order(StringComparer.Ordinal))
         {
-            var id = Regex.Replace(Path.GetFileName(p), @"\.0\..*\.nupkg$", "");
+            var id = PackageFileVersion.Replace(Path.GetFileName(p), "");
             var set = new SortedSet<string>(StringComparer.Ordinal);
             using var zip = ZipFile.OpenRead(p);
             foreach (var e in zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal))

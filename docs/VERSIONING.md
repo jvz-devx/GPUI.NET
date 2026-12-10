@@ -1,9 +1,9 @@
 # Versioning and API compatibility
 
 This covers how the GPUI.NET NuGet packages are versioned, what counts as a breaking change, and the
-checks that guard the public API before and after the first stable release. **Nothing is released.** Every package built today is a
-`0.x` prerelease with a `-local` suffix (`0.1.0-local`), lives in a local folder feed, and makes no compatibility promise. No stable
-version exists, so there is nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
+checks that guard the public API before and after the first stable release. **No stable version exists.** Local builds are
+`0.1.0-local`; public prereleases use labels such as `0.1.0-preview.1`. No `0.x` package makes a compatibility promise, so there is
+nothing yet to be compatible *with*; the baseline files described below are the guard until there is.
 
 Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support policy](SUPPORT-POLICY.md) for distribution and target limits.
 
@@ -14,9 +14,22 @@ Related: [Packaging](PACKAGING.md) for the package set and scripts, and [Support
   share internal contracts (`InternalsVisibleTo` between Gpx and the platform packages, the native shim inside Gpx.Platform.Mac), so
   mixing versions is not supported. Inter-package dependencies use an exact range such as `[0.1.0-local]`.
   A direct reference to a newer `Gpx` can still restore with only NuGet warning `NU1608`.
-- **Local builds:** `packaging/pack.sh` refuses any version without `-local` (`0.1.0-local`, `0.1.0-local.2`, ...).
-  `verify-consumer.cs` refuses them too. A public prerelease label (for example `-preview.1`) and the first stable version number are
-  release decisions, not something these scripts pick.
+- **Version strings** ([`packaging/version.sh`](../packaging/version.sh); `verify-consumer.cs` applies the same rules): SemVer 2.0
+  `MAJOR.MINOR.PATCH[-PRERELEASE]`, no leading zeros, lower-case prerelease identifiers, no `+build` metadata (NuGet drops it from file
+  names). Three kinds:
+
+  | Kind | Examples | Packed with | Published |
+  |---|---|---|---|
+  | local | `0.1.0-local` (default), `0.1.0-local.2` | `packaging/pack.sh [--version X.Y.Z-local[.N]]` | never |
+  | prerelease | `0.1.0-preview.1`, `0.1.0-rc.1` | `packaging/pack.sh --release --version 0.1.0-preview.1` | by the release workflow |
+  | stable | `1.0.0` | `packaging/pack.sh --release --version 1.0.0` | by the release workflow |
+
+  `pack.sh` refuses a public version without `--release`, and `--release` refuses any version containing `local`, `--no-api-check`
+  and `--without-testing`, so a release is always the full API-checked set. `verify-packages.sh --release --version V` and
+  `verify-consumer.cs --release --version V` check a release feed the same way. The default `0.1.0-local` comes from `<Version>` in
+  `Directory.Build.props`.
+- **Public prereleases:** `-preview.N` while the API still moves, `-rc.N` for a candidate of the next stable version. Numbers only
+  go up, and a published version is never rebuilt with other content. The release tag is `v` + the version (`v0.1.0-preview.1`).
 - **0.x:** SemVer gives 0.x no compatibility promise. The API baseline check still fails on every change so that each break is a
   visible, reviewed choice rather than an accident.
 - **After the first stable release (N.0.0):** MAJOR for any breaking change, MINOR for compatible additions, PATCH for compatible fixes
@@ -192,8 +205,9 @@ validates the package against itself: all compatible target frameworks and RID-s
 
 The road from here:
 
-1. **Now (0.x, `-local`):** `api/*.txt` + `api-check.sh` are the guard. Package validation runs without a baseline.
-2. **First stable release (version and date: Jens's decision):** release from a pack whose `api-check` passed; keep the released
+1. **Now (0.x, `-local` and `-preview.N`):** `api/*.txt` + `api-check.sh` are the guard. Package validation runs without a baseline.
+   Prereleases are never a baseline.
+2. **First stable release (version and date: the maintainer's decision):** release from a pack whose `api-check` passed; keep the released
    `.nupkg` files (exact bytes) and the `api/*.txt` they were built with. Breaking changes up to this point are allowed; from here on
    they cost a MAJOR version.
 3. **Every later revision:** set `<PackageValidationBaselineVersion>FIRST-STABLE</PackageValidationBaselineVersion>` in the packaging

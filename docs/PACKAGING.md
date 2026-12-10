@@ -1,8 +1,9 @@
-# Packaging: local NuGet packages and the clean-consumer check
+# Packaging: NuGet packages and the clean-consumer check
 
-This covers the local NuGet packages built from this source tree, how they are checked, and what each runtime
-identifier (RID) can and cannot claim today. **Nothing here is published.** Versions are `0.x` prereleases with a `-local` suffix,
-the packages live in a local folder feed. They are MIT-licensed ([LICENSE](../LICENSE)). Versioning and API compatibility:
+This covers the NuGet packages built from this source tree, how they are checked, and what each runtime
+identifier (RID) can and cannot claim today. Local builds are `0.x-local` prereleases in a local folder feed and are never published.
+Public prereleases (`0.1.0-preview.N`) are packed and checked the same way with `--release` (see [Versions](#versions)). The packages
+are MIT-licensed ([LICENSE](../LICENSE)). Versioning and API compatibility:
 [VERSIONING.md](VERSIONING.md). See the [support policy](SUPPORT-POLICY.md) for library and desktop distribution limits.
 
 ## Package set
@@ -71,13 +72,31 @@ with an error (no x64 shim is shipped).
 ## Build the packages
 
 ```sh
-packaging/pack.sh                      # -> artifacts/packages (folder feed) + SHA256SUMS; record in results/<GPX_AGENT>/pack-<stamp>/
-packaging/pack.sh --version 0.1.0-local.2 --out /some/feed   # version must contain -local
-packaging/pack.sh --without-testing    # leave out Gpx.Testing (packed by default)
-packaging/pack.sh --no-api-check       # experiments only; recorded as "api_check": "skipped" in record.json
+packaging/pack.sh                      # 0.1.0-local -> artifacts/packages (folder feed) + SHA256SUMS; record in results/<GPX_AGENT>/pack-<stamp>/
+packaging/pack.sh --version 0.1.0-local.2 --out /some/feed   # another local build
+packaging/pack.sh --release --version 0.1.0-preview.1         # a public version (prerelease or stable), full set, API-checked
+packaging/pack.sh --without-testing    # leave out Gpx.Testing (packed by default; refused with --release)
+packaging/pack.sh --no-api-check       # experiments only; recorded as "api_check": "skipped" in record.json; refused with --release
+packaging/pack.sh --help
 ```
 
-`pack.sh` takes the shared heavy-work lock (`scripts/locked.sh`) and refuses with less than 30 GiB free. Steps:
+### Versions
+
+| Command | Version | Use |
+|---|---|---|
+| `pack.sh` | `0.1.0-local` (`<Version>` in `Directory.Build.props` + `-local`) | local feed, never published |
+| `pack.sh --version X.Y.Z-local[.N]` | that local version | a second local feed next to the first |
+| `pack.sh --release --version 0.1.0-preview.1` | a public prerelease or stable version | release workflow, after review |
+
+The rules live in [`packaging/version.sh`](../packaging/version.sh) (SemVer 2.0, lower-case labels, no `+build` metadata). `pack.sh`
+validates the command line before it takes the lock: a public version without `--release`, a local version with `--release`, an
+invalid string, or `--release` with `--no-api-check` / `--without-testing` stops with exit 2. Every package gets the same version, and
+`pack.sh` fails unless all of them are named `<Id>.<version>.nupkg`. `record.json` records `version` and `release`. Package descriptions
+end with the version's status: "Local test build; not a released package." for `-local`, "Prerelease: the API can change before 1.0."
+for other prereleases, nothing for stable versions. Policy: [VERSIONING.md](VERSIONING.md).
+
+`pack.sh` takes the shared heavy-work lock (`scripts/locked.sh`) and refuses with less than 30 GiB free (`--min-free-gib N` or
+`GPX_MIN_FREE_GIB` lowers the gate, for CI runners). `native/wgpu/fetch.sh` (step 2) keeps its own fixed 30 GiB gate. Steps:
 
 1. Builds the native shim for packing into `artifacts/packbuild/native` from `native/Makefile` with `-ffile-prefix-map=<checkout>/=/_/gpx/`,
    the shader passed by a relative path, `ZERO_AR_DATE=1`, and `strip -S` on the dylib. The normal `artifacts/native` output is not touched.
@@ -106,17 +125,21 @@ them has the same hashes: `results/N/determinism-*.txt`. This holds for identica
 
 ```sh
 packaging/verify-packages.sh [FEED]    # report: results/N/verify-packages-<stamp>/report.txt + summary.json
+packaging/verify-packages.sh FEED --release --version 0.1.0-preview.1   # a release feed: exactly that version, nothing local
 ```
 
 Use `--managed-desktop` to check a feed containing only `Gpx`, `Gpx.Platform.Linux`, and `Gpx.Platform.Windows` without building native packages. Both modes reject a Headless dependency or bundled assembly in the Linux and Windows packages.
 
-For each package: file name = id + version, `0.x-…-local` version, the `MIT` licence expression (and a `licenseUrl`, if any, that
+For each package: file name = id + version, a valid version (`packaging/version.sh`) shared by every package in the feed (with
+`--version`, exactly that one; with `--release`, not a local build), the `MIT` licence expression (and a `licenseUrl`, if any, that
 points at MIT), no licence acceptance prompt, authors, copyright and project URL as in the table above, a git `repository` element with
 the public URL and no commit, `<readme>`, description, a `net11.0` dependency group, `lib/net11.0/<Id>.dll` + `.xml`, `README.md`,
 `LICENSE.txt` (byte-identical to the root `LICENSE`), `THIRD_PARTY_NOTICES.md`, the native assets / `buildTransitive` targets /
 notices that package must carry, and a binary-safe leak scan of every file for this machine's checkout path, home directory, temp roots
 and host name. Third-party build paths inside the official wgpu-native binaries (`/Users/runner/…` from upstream CI) are reported as
-info, not failures. Round 2 adds: the full expected package set (10) and nothing else; dev/test-only isolation (no package depends on or
+info, not failures. When `.tools/wgpu-native/<tag>/` holds the verified upstream files, each packed wgpu-native library must be
+byte-identical to its upstream file, and a forbidden string inside such an identical file is info as well: on a GitHub-hosted macOS
+runner `$HOME/` is `/Users/runner/`, the same prefix upstream's CI left in its binaries. Round 2 adds: the full expected package set (10) and nothing else; dev/test-only isolation (no package depends on or
 bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on exactly Gpx + Gpx.Platform.Headless and its metadata names no test
 framework, platform backend or DevTools); an `api/<Id>.txt` baseline per package. Latest: 173 checks, 0 failures
 (`results/N2/verify-packages-20261206T095924Z/`). Negative test (a Gpx.Kit nuspec made to depend on Gpx.Testing and bundle its DLL,
@@ -129,8 +152,9 @@ macOS, Windows and Linux. Each run writes `result.json`, `summary.txt` and `summ
 
 ```sh
 # in the checkout: take the shared heavy-work lock (or set GPX_NO_LOCK=1)
+# without --version it takes the feed's version and accepts only a -local build; name a public one with --version (--release refuses local)
 scripts/locked.sh dotnet run --file packaging/verify-consumer.cs -- [--feed DIR] [--sdk DIR] [--work DIR] [--rid RID] [--runs N] \
-  [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--min-free-gib N] [--app-timeout S] [--clean-work]
+  [--version V] [--release] [--forbid PATH]... [--window auto|on|off | --no-window] [--no-uitests] [--min-free-gib N] [--app-timeout S] [--clean-work]
 # compare two result directories: exit 0 only when every verdict key and value matches
 dotnet run --file packaging/verify-consumer.cs -- --compare <results A> <results B> [--out FILE]
 ```
@@ -226,6 +250,21 @@ From SSH (Windows session 0, Linux without DISPLAY) the window self-tests are re
 desktop session to get them. `dotnet run` returns the verifier's exit code. `--artifacts-path` keeps the verifier's own build output next to
 the copy (otherwise it goes to the temp folder). `--clean-work` deletes each run directory after its results are copied (about 1.3 GB per run on macOS).
 
+## `./gx add` check
+
+[`scripts/gx/kit-add-check.sh`](../scripts/gx/kit-add-check.sh) (macOS, like `./gx add`) proves that copied Kit components compile
+outside the repository. It creates a console app named `KitAddCheck` in a fresh directory outside the checkout (empty
+`Directory.Build.props`/`.targets` fence off the repository's build settings) and checks that no `InternalsVisibleTo` in `src/` names
+it. It then runs `./gx add` for each component in `src/Gpx.Kit/registry.json` into its own folder and namespace, and once for all of
+them, and builds the app with `dotnet build -c Release -warnaserror`. The build must report 0 warnings and 0 errors.
+
+```sh
+scripts/gx/kit-add-check.sh                                  # ProjectReference to src/Gpx.Kit
+scripts/gx/kit-add-check.sh --feed artifacts/packages        # PackageReference to Gpx.Kit from the feed (private NuGet cache)
+```
+
+Results: `results/<GPX_AGENT>/kit-add-check-<stamp>/` (`summary.txt`, `files.txt`, `add.log`, `build.log`).
+
 ## Using the packages in an app
 
 ```xml
@@ -254,7 +293,8 @@ NuGet author signing, Apple Developer ID / notarization and Windows Authenticode
 ## Files
 
 - [`packaging/pack.sh`](../packaging/pack.sh), [`packaging/verify-packages.sh`](../packaging/verify-packages.sh),
-  [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (clean-consumer verifier)
+  [`packaging/verify-consumer.cs`](../packaging/verify-consumer.cs) (clean-consumer verifier),
+  [`packaging/version.sh`](../packaging/version.sh) (version rules), [`scripts/gx/kit-add-check.sh`](../scripts/gx/kit-add-check.sh)
 - [`packaging/api-check.sh`](../packaging/api-check.sh), [`packaging/api-tool/`](../packaging/api-tool) (public API listing + compare),
   [`api/`](../api) (reviewed baselines), [`packaging/source-hash.sh`](../packaging/source-hash.sh) (package input hashes)
 - [`packaging/nuget/Gpx.Packaging.props`](../packaging/nuget/Gpx.Packaging.props): pack settings incl. package validation (imported only with `GpxPack=true`)

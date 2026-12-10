@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# packaging/verify-packages.sh — check the local GPUI.NET packages (lane N; round 2: lane N2). Read-only on the feed; portable bash (macOS, Linux, Git Bash).
-#   packaging/verify-packages.sh [FEED] [--managed-desktop] [--out DIR] [--forbid STRING]...
+# packaging/verify-packages.sh — check the GPUI.NET packages (lane N; round 2: lane N2; round 5: release versions). Read-only on the feed;
+# portable bash (macOS, Linux, Git Bash).
+#   packaging/verify-packages.sh [FEED] [--managed-desktop] [--version VERSION] [--release] [--out DIR] [--forbid STRING]...
 # FEED defaults to artifacts/packages. --managed-desktop verifies a feed with only Gpx and the Linux and Windows platforms.
+# Versions (packaging/version.sh): every package must have the same valid version (local, prerelease or stable). --version requires
+# exactly that version; --release additionally refuses local versions (what the release workflow passes).
 # Report: DIR (default results/N/verify-packages-<stamp>)/report.txt + summary.json.
-# Checks per package: nuspec (id, -local version, MIT licence expression, authors, copyright, project and repository url without a
+# Checks per package: nuspec (id, valid lockstep version, MIT licence expression, authors, copyright, project and repository url without a
 # commit, readme, description, net11.0 dependency group), lib/net11.0/<id>.dll + .xml, README.md, LICENSE.txt, THIRD_PARTY_NOTICES.md,
 # the native assets / buildTransitive targets / notices each package must carry, and a leak scan of
 # every file (binaries included) for absolute paths of this machine: the checkout, the user's home, temp dirs, the host name.
+# The wgpu-native libraries in Gpx.Renderer.Wgpu must be byte-identical to the pinned upstream files in .tools/wgpu-native/<tag>/ when
+# those are present. A forbidden string inside such a byte-identical upstream file is reported as info, not failed: upstream builds on
+# GitHub-hosted runners, so its binaries contain /Users/runner/... paths, which equal $HOME/ on a hosted macOS runner.
 # Round 2 (N2): the expected package set is complete; dev/test-only isolation (no package depends on or bundles Gpx.Testing or
 # Gpx.DevTools; Gpx.Testing depends on exactly Gpx + Gpx.Platform.Headless and names no test framework or platform backend in its
 # metadata strings); an API baseline api/<Id>.txt exists for every package (when api/ is present).
@@ -14,16 +20,26 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-FEED="$ROOT/artifacts/packages"; OUTDIR=""; EXTRA=(); MANAGED_DESKTOP=0
+source "$HERE/version.sh"
+FEED="$ROOT/artifacts/packages"; OUTDIR=""; EXTRA=(); MANAGED_DESKTOP=0; WANT_VERSION=""; RELEASE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUTDIR="$2"; shift ;;
     --forbid) EXTRA+=("$2"); shift ;;
     --managed-desktop) MANAGED_DESKTOP=1 ;;
+    --version) [ $# -ge 2 ] || { echo "verify-packages: --version needs a value" >&2; exit 2; }; WANT_VERSION="$2"; shift ;;
+    --release) RELEASE=1 ;;
     -*) echo "verify-packages: unknown option $1" >&2; exit 2 ;;
     *) FEED="$1" ;;
   esac; shift
 done
+# Absolute feed path: each package is unzipped from inside its own work directory.
+[ -d "$FEED" ] || { echo "verify-packages: feed $FEED does not exist" >&2; exit 2; }
+FEED="$(cd "$FEED" && pwd)"
+if [ -n "$WANT_VERSION" ]; then
+  gpx_version_kind "$WANT_VERSION" >/dev/null || { echo "verify-packages: --version '$WANT_VERSION' is not a valid package version (packaging/version.sh)" >&2; exit 2; }
+  if [ "$RELEASE" = 1 ] && ! gpx_release_version_ok "$WANT_VERSION"; then echo "verify-packages: --release refuses local version '$WANT_VERSION'" >&2; exit 2; fi
+fi
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUTDIR="${OUTDIR:-$ROOT/results/${GPX_AGENT:-N2}/verify-packages-$STAMP}"
 mkdir -p "$OUTDIR"
@@ -58,8 +74,25 @@ WANT_PROJECT_URL="https://github.com/jvz-devx/GPUI.NET"
 WANT_REPO_URL="https://github.com/jvz-devx/GPUI.NET.git"
 nuspec_value() { sed -n "s:.*<$2>\(.*\)</$2>.*:\1:p" "$1" | head -n1; }
 
+# Pinned upstream wgpu-native files (native/wgpu/fetch.sh extracts them after checking the release archive's SHA-256).
+WGPU_TAG="$(sed -n 's/^TAG="\(.*\)"$/\1/p' "$ROOT/native/wgpu/fetch.sh" 2>/dev/null | head -n1 || true)"
+WGPU_UP="$ROOT/.tools/wgpu-native/${WGPU_TAG:-none}"
+upstream_copy() {  # id path-in-package -> the verified upstream file this entry must equal (prints nothing if there is none here)
+  local r=""
+  [ "$1" = Gpx.Renderer.Wgpu ] || return 0
+  case "$2" in
+    runtimes/*/native/*wgpu_native*) r="${2#runtimes/}" ;;
+    staticlib/*/*wgpu_native*) r="${2#staticlib/}" ;;
+    *) return 0 ;;
+  esac
+  r="${r%%/*}"
+  if [ -f "$WGPU_UP/$r/.verified" ] && [ -f "$WGPU_UP/$r/lib/$(basename "$2")" ]; then echo "$WGPU_UP/$r/lib/$(basename "$2")"; fi
+  return 0
+}
+
 shopt -s nullglob
 seen=" "
+versions=""
 EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.DevTools Gpx.Testing)
 if [ "$MANAGED_DESKTOP" = 1 ]; then EXPECTED=(Gpx Gpx.Platform.Linux Gpx.Platform.Windows); fi
 pkgs=("$FEED"/Gpx*.nupkg)
@@ -75,7 +108,10 @@ for nupkg in "${pkgs[@]}"; do
   echo "" >> "$REPORT"; echo "== $id $ver ($(wc -c < "$nupkg" | tr -d ' ') bytes)" >> "$REPORT"
   pf0=$fails
   [ "$base" = "$id.$ver" ] && ok "file name matches id+version" || bad "file name $base vs $id.$ver"
-  case "$ver" in 0.*-local*) ok "version $ver is a 0.x -local prerelease" ;; *) bad "version $ver is not 0.x-*-local" ;; esac
+  if kind="$(gpx_version_kind "$ver")"; then ok "version $ver ($kind)"; else bad "version '$ver' is not a valid package version (packaging/version.sh)"; fi
+  if [ "$RELEASE" = 1 ]; then gpx_release_version_ok "$ver" && ok "releasable version (not local)" || bad "--release: version $ver is a local build"; fi
+  if [ -n "$WANT_VERSION" ]; then [ "$ver" = "$WANT_VERSION" ] && ok "version is the requested $WANT_VERSION" || bad "version $ver (want --version $WANT_VERSION)"; fi
+  case " $versions " in *" $ver "*) ;; *) versions="$versions $ver" ;; esac
   grep -q '<license type="expression">MIT</license>' "$nuspec" && ok "licence expression MIT" || bad "no <license type=\"expression\">MIT</license>"
   # NuGet adds the deprecated licenseUrl next to an expression for old clients; it must point at the same licence.
   lurl="$(nuspec_value "$nuspec" licenseUrl)"
@@ -96,7 +132,17 @@ for nupkg in "${pkgs[@]}"; do
     cmp -s "$d/LICENSE.txt" "$ROOT/LICENSE" && ok "LICENSE.txt matches the repository LICENSE" || bad "LICENSE.txt differs from the repository LICENSE"
   fi
   grep -q '^MIT License' "$d/LICENSE.txt" 2>/dev/null && ok "LICENSE.txt is the MIT licence" || bad "LICENSE.txt does not start with 'MIT License'"
-  for f in $(expect_files "$id"); do has "$d" "$f"; done
+  for f in $(expect_files "$id"); do
+    has "$d" "$f"
+    case "$f" in
+      *wgpu_native*)
+        up="$(upstream_copy "$id" "$f")"
+        if [ -z "$up" ]; then info "$f: no verified upstream copy under ${WGPU_UP#$ROOT/}; identity not checked"
+        elif [ -f "$d/$f" ]; then
+          cmp -s "$d/$f" "$up" && ok "$f is byte-identical to the pinned upstream file" || bad "$f differs from the pinned upstream ${up#$ROOT/}"
+        fi ;;
+    esac
+  done
   deps="$( (grep -o '<dependency id="[^"]*" version="[^"]*"' "$nuspec" || true) | sed -E 's/<dependency id="([^"]*)" version="([^"]*)"/\1 \2/' | tr '\n' ',' | sed 's/,$//')"
   info "dependencies: ${deps:-none}"
   if [ "$id" != Gpx ]; then
@@ -134,8 +180,15 @@ for nupkg in "${pkgs[@]}"; do
   # Leak scan (binary-safe fixed-string grep over every file in the package).
   leak=0
   while IFS= read -r -d '' f; do
+    up="$(upstream_copy "$id" "${f#$d/}")"
     for s in "${FORBID[@]}"; do
-      if LC_ALL=C grep -a -q -F -- "$s" "$f"; then bad "leak: '${s}' in ${f#$d/}"; leak=1; fi
+      if LC_ALL=C grep -a -q -F -- "$s" "$f"; then
+        if [ -n "$up" ] && [ "$s" != "$ROOT" ] && cmp -s "$f" "$up"; then
+          info "'${s}' in ${f#$d/}: byte-identical to the pinned upstream ${up#$ROOT/} (upstream build path, not this machine)"
+        else
+          bad "leak: '${s}' in ${f#$d/}"; leak=1
+        fi
+      fi
     done
     # Any other absolute user/home path (e.g. upstream CI build paths inside third-party binaries): reported, not failed.
     other="$(LC_ALL=C grep -a -o -E '(/Users/|/home/)[A-Za-z0-9._-]+/' "$f" | sort -u | head -n 5 | tr '\n' ' ' || true)"
@@ -146,6 +199,8 @@ for nupkg in "${pkgs[@]}"; do
   json_pk="$json_pk{\"id\":\"$id\",\"version\":\"$ver\",\"bytes\":$(wc -c < "$nupkg" | tr -d ' '),\"status\":\"$st\"},"
 done
 echo "" >> "$REPORT"; echo "== package set" >> "$REPORT"
+set -- $versions
+[ $# = 1 ] && ok "lockstep: every package is version $1" || bad "lockstep: the feed mixes versions:$versions"
 for e in "${EXPECTED[@]}"; do case "$seen" in *" $e "*) ok "package $e present" ;; *) bad "package $e missing from the feed" ;; esac; done
 for s in $seen; do case " ${EXPECTED[*]} " in *" $s "*) ;; *) bad "unexpected package $s" ;; esac; done
 echo "" >> "$REPORT"; echo "checks: $checks, failures: $fails" >> "$REPORT"
