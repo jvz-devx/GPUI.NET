@@ -114,7 +114,7 @@ public sealed partial class UiSession : IDisposable
     }
 
     /// <summary>Elements with this role, optionally with this accessible name (exact by default; regex or <see cref="TextMatch.Contains"/>).</summary>
-    public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Locator.Query(null, this, Queries.Role(role, name));
+    public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Locator.Query(null, this, Queries.Role(role, name), role: role);
     /// <summary>Elements whose label (accessible name, e.g. a TextField's label) matches.</summary>
     public Locator GetByLabel(TextMatch label) => Locator.Query(null, this, Queries.Label(label));
     /// <summary>Innermost elements whose accessible name or value contains text (case-insensitive), or equals it with exact.</summary>

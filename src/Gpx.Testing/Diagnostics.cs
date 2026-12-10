@@ -48,8 +48,8 @@ internal static class Diagnostics
             sb.Append("The accessibility tree is empty: nothing in the window has both .Id(...) and .Role(...), or no frame was drawn.\n");
             return;
         }
-        // Near misses: same role as asked (parsed from the description), else the whole tree's first nodes.
-        var role = RoleIn(loc.Description);
+        // Near misses: same role as the locator's matches must have, else the whole tree's first nodes.
+        var role = loc.Role;
         var near = role is { } r ? f.Nodes.Where(x => x.Role == r).Select(x => x.Index).ToList() : [];
         if (near.Count > 0)
         {
@@ -64,19 +64,9 @@ internal static class Diagnostics
         }
     }
 
-    static AccessibilityRole? RoleIn(string description)
-    {
-        const string key = "GetByRole(";
-        int ix = description.LastIndexOf(key, StringComparison.Ordinal);
-        if (ix < 0) return null;
-        int start = ix + key.Length, end = start;
-        while (end < description.Length && char.IsLetter(description[end])) end++;
-        return Enum.TryParse<AccessibilityRole>(description[start..end], out var r) ? r : null;
-    }
-
     public static void ExpectAccessibility(StringBuilder sb, Locator loc, UiFrame f, bool noMatches)
     {
-        if (noMatches && (f.Nodes.Count == 0 || RoleIn(loc.Description) is { } role && !f.Nodes.Any(node => node.Role == role)))
+        if (noMatches && (f.Nodes.Count == 0 || loc.Role is { } role && !f.Nodes.Any(node => node.Role == role)))
             sb.Append("An element is in the accessibility tree only with both .Id(...) and .Role(...).\n");
         if (noMatches) MissingTestIdHint(sb, loc, f);
         Warnings(sb, f);

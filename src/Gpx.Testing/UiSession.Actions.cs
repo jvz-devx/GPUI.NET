@@ -298,7 +298,7 @@ public sealed partial class UiSession
     internal void WaitForState(Locator loc, LocatorState state) => Poll<bool>(f =>
     {
         var m = loc.Resolve(f);
-        if (m.Count > 1 && state is LocatorState.Attached or LocatorState.Visible)
+        if (m.Count > 1)   // strict in every state, like Expect(...).ToBeHidden() and Not.ToBeAttached()
             throw new LocatorException(Diagnostics.Strict(loc, f, m, "WaitFor(" + state + ")"));
         bool ok = state switch
         {

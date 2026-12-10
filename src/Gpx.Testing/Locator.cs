@@ -36,11 +36,17 @@ public sealed class Locator
     readonly string? _testId;
     readonly Func<UiFrame, List<int>?, List<int>> _apply;
 
-    internal Locator(UiSession session, Locator? parent, string step, Func<UiFrame, List<int>?, List<int>> apply, string? testId = null)
+    // role: the role every match has (a GetByRole step), or narrows: the step keeps a subset of its parent's matches (Nth, Filter).
+    internal Locator(UiSession session, Locator? parent, string step, Func<UiFrame, List<int>?, List<int>> apply, string? testId = null,
+        AccessibilityRole? role = null, bool narrows = false)
     {
         session.ThrowIfDisposed();
         Session = session; _parent = parent; _step = step; _apply = apply; _testId = testId;
+        Role = narrows ? parent?.Role : role;
     }
+
+    /// <summary>The role every match has, when the query fixes one (diagnostics list near misses with it).</summary>
+    internal AccessibilityRole? Role { get; }
 
     internal IEnumerable<string> RequestedTestIds()
     {
@@ -84,7 +90,7 @@ public sealed class Locator
     public bool IsVisible() { var f = Session.Frame(); var m = Resolve(f); return m.Count == 1 && f.Element(m[0]).IsVisible; }
 
     /// <summary>Descendants with this role, optionally with this accessible name (exact by default; see <see cref="TextMatch"/>).</summary>
-    public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Query(this, Session, Queries.Role(role, name));
+    public Locator GetByRole(AccessibilityRole role, TextMatch? name = null) => Query(this, Session, Queries.Role(role, name), role: role);
     /// <summary>Descendants whose label (accessible name) matches.</summary>
     public Locator GetByLabel(TextMatch label) => Query(this, Session, Queries.Label(label));
     /// <summary>Innermost descendants whose name or value matches (default: case-insensitive substring for strings).</summary>
@@ -105,7 +111,7 @@ public sealed class Locator
         var l = s ?? [];
         int i = index < 0 ? l.Count + index : index;
         return i >= 0 && i < l.Count ? [l[i]] : [];
-    });
+    }, narrows: true);
     /// <summary>The first match in tree order.</summary>
     public Locator First() => Nth(0);
     /// <summary>The last match in tree order.</summary>
@@ -148,11 +154,11 @@ public sealed class Locator
                 r.Add(i);
             }
             return r;
-        });
+        }, narrows: true);
     }
 
     internal static Locator Query(Locator? parent, UiSession session, (string Desc, Func<UiFrame, AccessibilityNode, bool> Pred, bool Innermost) q,
-        string? testId = null)
+        string? testId = null, AccessibilityRole? role = null)
         => new(session, parent, q.Desc, (f, scope) =>
         {
             var nodes = f.Nodes;
@@ -170,7 +176,7 @@ public sealed class Locator
             }
             if (q.Innermost && r.Count > 1) r = r.Where(i => !r.Any(j => j != i && f.IsDescendant(j, i))).ToList();
             return r;
-        }, testId);
+        }, testId, role);
 
     /// <summary>Waits until the element is attached, visible, stable, enabled and receives pointer events at its center, then
     /// clicks it (mouse move, down, up). Options: modifiers, button, click count, offset, force (skip the checks).</summary>
@@ -197,7 +203,8 @@ public sealed class Locator
     /// <summary>Runs an accessibility action (Click, Focus, Increment, Expand...) the way an assistive technology would. Fails if
     /// the node does not offer it.</summary>
     public void Perform(AccessibilityAction action) => Session.PerformCore(this, action);
-    /// <summary>Waits (virtual clock / frames) until the locator reaches state.</summary>
+    /// <summary>Waits (virtual clock / frames) until the locator reaches state. Strict: two or more matches fail at once with
+    /// <see cref="LocatorException"/>, in every state.</summary>
     public void WaitFor(LocatorState state = LocatorState.Visible) => Session.WaitForState(this, state);
 }
 
