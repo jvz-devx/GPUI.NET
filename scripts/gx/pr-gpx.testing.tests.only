@@ -100,3 +100,4 @@ regress/session/every operation on a disposed session or context throws ObjectDi
 regress/session/failure text keeps every exception type and stack and hides app messages after secure input
 regress/session/input to a secure field that throws partway is redacted and suppresses the capture
 regress/session/failure.txt names the same unfinished spawn count as the failure message, also when spawns finish while artifacts are written
+regress/mac renderer: GPX_RENDERER beats the window preference, which beats the platform default
