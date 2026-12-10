@@ -736,7 +736,6 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
             {
                 // A kind this renderer cannot draw (Path today, or one added to PrimitiveKind later): skip it and say so once,
                 // never draw it as something else and never throw.
-                if (!_capturing) UnsupportedPrimitivesSkipped += b.Count;
                 ReportUnsupported(b.Kind.ToString(), $"{b.Kind} primitives are not drawn by the wgpu renderer yet; skipped");
                 continue;
             }
@@ -775,9 +774,6 @@ internal sealed unsafe partial class WgpuRenderer : IRenderer, ISurfaceHost, INa
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
     }
-
-    /// <summary>Primitives of kinds this renderer cannot draw (e.g. Path) that were skipped, summed over drawn frames.</summary>
-    internal long UnsupportedPrimitivesSkipped { get; private set; }
 
     static readonly HashSet<string> s_reported = new();
     /// <summary>Logs an unsupported feature once per process (stderr, "[gpx] wgpu: ...").</summary>

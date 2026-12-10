@@ -82,8 +82,6 @@ internal sealed unsafe partial class WgpuRenderer
     internal string? GpuTimingUnavailableReason => _querySet != 0 ? null : _ctx.TimestampsUnavailableReason ?? "timestamp query set could not be created";
     /// <summary>GPU time of the most recently completed frame (ms), null before the first one or without timestamps.</summary>
     internal double? LastGpuMs { get; private set; }
-    /// <summary>Frames whose timing is complete (GPU time read back, or recorded without GPU time).</summary>
-    internal long TimedFrames { get; private set; }
     /// <summary>Frames submitted with timestamp writes whose GPU time is not read back yet.</summary>
     internal int PendingFrameTimings { get { lock (_timingLock) return (int)(_timingHead - _timingTail); } }
     /// <summary>Nominal display refresh interval in ns (macOS: the window's NSScreen.maximumFramesPerSecond), 0 when unknown.</summary>
@@ -317,7 +315,6 @@ internal sealed unsafe partial class WgpuRenderer
         lock (_timingLock)
         {
             if (t.GpuMs is { } g) LastGpuMs = g;
-            TimedFrames++;
             _completedTimings.Enqueue(t);
             while (_completedTimings.Count > 256) _completedTimings.Dequeue();
             Monitor.PulseAll(_timingLock);

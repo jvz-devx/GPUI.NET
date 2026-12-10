@@ -73,20 +73,6 @@ internal sealed class BidiParagraph
     public byte[] Levels { get; }
     /// <summary>True when every level equals 0 (pure left-to-right line).</summary>
     public bool IsPureLtr => ParagraphLevel == 0 && Array.TrueForAll(Levels, l => l == 0);
-    /// <summary>Maximal runs of equal level, in logical order.</summary>
-    public IReadOnlyList<(int Start, int Length, int Level)> LevelRuns()
-    {
-        var runs = new List<(int, int, int)>();
-        int i = 0;
-        while (i < Levels.Length)
-        {
-            int j = i + 1;
-            while (j < Levels.Length && Levels[j] == Levels[i]) j++;
-            runs.Add((i, j - i, Levels[i]));
-            i = j;
-        }
-        return runs;
-    }
     /// <summary>Logical UTF-16 index of every code point in visual (left-to-right display) order (rule L2). Surrogate pairs keep
     /// their order and appear once, at their first code unit.</summary>
     public int[] VisualOrder()

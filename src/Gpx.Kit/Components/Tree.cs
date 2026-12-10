@@ -70,10 +70,6 @@ public sealed class Tree<TKey> : IRenderOnce where TKey : notnull
     /// <summary>Row height in px (default 28).</summary>
     public Tree<TKey> RowHeight(float px) { _rowHeight = px; return this; }
 
-    // The visible rows (depth-first through expanded nodes) with depth and parent index (tests).
-    internal static List<(TKey Key, int Depth, int Parent, bool HasChildren)> Flatten(IReadOnlyList<TKey> roots, Func<TKey, IReadOnlyList<TKey>> children, ISet<TKey> expanded)
-        => FlattenRows(roots, children, expanded).Select(r => (r.Key, r.Depth, r.Parent, r.HasChildren)).ToList();
-
     internal readonly record struct Row(TKey Key, int Depth, int Parent, bool HasChildren, int Position, int SetSize);
 
     // Visible rows plus each row's 1-based position among its siblings and the sibling count (accessibility set position).

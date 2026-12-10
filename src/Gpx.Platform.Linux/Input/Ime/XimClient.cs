@@ -116,7 +116,6 @@ internal sealed class XimClient : IImeEngine
                     }
                     r.Pos = valueEnd; r.Pad4();
                 }
-                OfferedStyles = styles;
                 InputStyle = Xim.ChooseStyle(styles);
                 BecomeReady();
                 break;
@@ -195,7 +194,7 @@ internal sealed class XimClient : IImeEngine
                 break;
             }
             case XimOp.RegisterTriggerKeys:
-                DynamicFlowRequested = true; // we stay with static flow: every key the forward mask allows is forwarded
+                // The server asks for dynamic event flow. We stay with static flow: every key the forward mask allows is forwarded.
                 break;
             case XimOp.DisconnectReply:
                 State = Phase.Closed;
@@ -216,13 +215,8 @@ internal sealed class XimClient : IImeEngine
 
     string Decode(ReadOnlySpan<byte> b) => _utf8 ? Encoding.UTF8.GetString(b) : CompoundText.Decode(b);
 
-    /// <summary>Styles the server offered (queryInputStyle), empty when it was not asked.</summary>
-    public IReadOnlyList<uint> OfferedStyles { get; private set; } = [];
     /// <summary>Last XIM_ERROR received (diagnostics).</summary>
     public string? LastError { get; private set; }
-    /// <summary>The server sent REGISTER_TRIGGERKEYS (dynamic event flow); this client still forwards keys statically.</summary>
-    public bool DynamicFlowRequested { get; private set; }
-    internal bool HasSpotLocation => _icAttrs.ContainsKey(Xim.PreeditAttributes) && _icAttrs.ContainsKey(Xim.SpotLocation);
     internal bool TryIcAttr(string name, out XimAttr a) => _icAttrs.TryGetValue(name, out a);
     internal void QueueCreate(XimContext c) => _awaitingIc.Enqueue(c);
     internal void Forget(XimContext c) { _contexts.Remove(c); if (c.IcId != 0) _byIc.Remove(c.IcId); }

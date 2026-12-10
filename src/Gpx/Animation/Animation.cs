@@ -5,7 +5,7 @@ namespace Gpx;
 
 /// <summary>
 /// A time-based animation (GPUI: Animation). Immutable: each builder method returns a modified copy.
-/// <code>Ui.Div().Size(Units.Px(20)).WithAnimation("pulse", new Animation(TimeSpan.FromSeconds(1)).Repeat(), (d, t) => d.Opacity(t))</code>
+/// <code>Ui.Div().Size(Length.Px(20)).WithAnimation("pulse", new Animation(TimeSpan.FromSeconds(1)).Repeat(), (d, t) => d.Opacity(t))</code>
 /// </summary>
 public sealed record Animation
 {
@@ -318,7 +318,7 @@ public enum SpringPlayback
 
 /// <summary>
 /// A spring animation toward Target (GPUI: SpringAnimation). Immutable; builder methods return copies.
-/// <code>Ui.Div().WithSpring("panel", new SpringAnimation(SpringConfig.Default).To(open ? 240 : 0), (d, x) => d.W(Units.Px(x)))</code>
+/// <code>Ui.Div().WithSpring("panel", new SpringAnimation(SpringConfig.Default).To(open ? 240 : 0), (d, x) => d.W(Length.Px(x)))</code>
 /// </summary>
 public sealed record SpringAnimation(SpringConfig Config)
 {

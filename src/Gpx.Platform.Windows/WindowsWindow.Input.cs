@@ -16,10 +16,6 @@ internal sealed unsafe partial class WindowsWindow
 
     /// <summary>Counters for diagnostics/tests (synthetic or real input).</summary>
     internal int KeyDownCount { get; private set; }
-    /// <summary>Number of WM_CHAR texts delivered to the input handler.</summary>
-    internal int TextInsertCount { get; private set; }
-    /// <summary>Number of IME composition updates and commits delivered to the input handler.</summary>
-    internal int ImeUpdateCount { get; private set; }
 
     /// <summary>Test/diagnostic override for the modifier state (null = read the real keyboard with GetKeyState). Lets synthetic
     /// WM_KEYDOWN messages carry ctrl/alt/shift without touching the system keyboard state.</summary>
@@ -127,7 +123,7 @@ internal sealed unsafe partial class WindowsWindow
             case WM.IME_COMPOSITION:
                 return OnImeComposition(lParam);
             case WM.IME_ENDCOMPOSITION:
-                if (_inputHandler?.MarkedTextRange() is not null) { _inputHandler.UnmarkText(); ImeUpdateCount++; RequestFrame(); }
+                if (_inputHandler?.MarkedTextRange() is not null) { _inputHandler.UnmarkText(); RequestFrame(); }
                 return false;
             case WM.KILLFOCUS:
                 _lastModifiers = default;
@@ -188,7 +184,6 @@ internal sealed unsafe partial class WindowsWindow
         var h = _inputHandler;
         if (h is null || !h.AcceptsTextInput) return true;
         h.ReplaceTextInRange(null, text);
-        TextInsertCount++;
         RequestFrame();
         return true;
     }
@@ -205,7 +200,6 @@ internal sealed unsafe partial class WindowsWindow
             {
                 var committed = CompositionString(imc, Imm32.GCS_RESULTSTR);
                 h.ReplaceTextInRange(null, committed ?? "");
-                ImeUpdateCount++;
             }
             if ((lParam & Imm32.GCS_COMPSTR) != 0)
             {
@@ -214,7 +208,6 @@ internal sealed unsafe partial class WindowsWindow
                 if ((lParam & Imm32.GCS_CURSORPOS) != 0) cursor = Math.Clamp(Imm32.ImmGetCompositionStringW(imc, Imm32.GCS_CURSORPOS, null, 0), 0, comp.Length);
                 if (comp.Length == 0) { if (h.MarkedTextRange() is not null) { h.ReplaceAndMarkTextInRange(null, "", null); h.UnmarkText(); } }
                 else h.ReplaceAndMarkTextInRange(null, comp, new Utf16Range(cursor, cursor));
-                ImeUpdateCount++;
             }
             PositionImeWindows();
             RequestFrame();
@@ -287,7 +280,6 @@ internal sealed unsafe partial class WindowsWindow
         var h = _inputHandler;
         if (h is null || !h.AcceptsTextInput) return;
         h.ReplaceAndMarkTextInRange(null, composing, new Utf16Range(cursor, cursor));
-        ImeUpdateCount++;
     }
 
     /// <summary>Commits <paramref name="text"/> as an IME result would (GCS_RESULTSTR): replaces the marked text, or inserts at the selection.
@@ -297,6 +289,5 @@ internal sealed unsafe partial class WindowsWindow
         var h = _inputHandler;
         if (h is null || !h.AcceptsTextInput) return;
         h.ReplaceTextInRange(null, text);
-        ImeUpdateCount++;
     }
 }

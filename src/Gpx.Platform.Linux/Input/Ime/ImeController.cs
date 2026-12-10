@@ -26,8 +26,6 @@ internal sealed class ImeController : IImeContextSink, IDisposable
     public IImeContext? Context => _context;
     /// <summary>True while marked (preedit) text from the IM is in the input handler.</summary>
     public bool IsComposing => _composing;
-    /// <summary>Current preedit text (empty when not composing).</summary>
-    public string PreeditText => _preedit;
     /// <summary>Last caret rectangle sent to the IM (window-relative device px).</summary>
     public ImeRect? LastCursorLocation => _lastSpot;
 

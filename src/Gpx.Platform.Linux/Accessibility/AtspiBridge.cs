@@ -78,12 +78,6 @@ internal sealed partial class AtspiBridge : IDisposable
     public int AppId { get; private set; }
     /// <summary>org.a11y.Status as last read (diagnostics/tests).</summary>
     public (bool IsEnabled, bool ScreenReaderEnabled) Status => (_isEnabled, _screenReader);
-    /// <summary>AT-SPI event signals sent since start.</summary>
-    public int EventsEmitted => _events;
-    int _events;
-    /// <summary>Method calls answered on the accessibility bus since start.</summary>
-    public int CallsHandled => _calls;
-    int _calls;
     /// <summary>The last asynchronous step (status read, enable); tests wait on it.</summary>
     public Task LastTask { get { lock (_lock) return _last; } }
     internal Action<Action> Post => _o.Post;
@@ -318,7 +312,6 @@ internal sealed partial class AtspiBridge : IDisposable
         try
         {
             bus.Send(DBusMessage.Signal(path, iface, member, Atspi.EventSignature, detail, detail1, detail2, anyData, new Dictionary<string, DBusVariant>()));
-            Interlocked.Increment(ref _events);
             return true;
         }
         catch (DBusErrorException) { return false; }
@@ -327,7 +320,6 @@ internal sealed partial class AtspiBridge : IDisposable
     // ---- calls --------------------------------------------------------------------------------------------------------------
     DBusMessage? HandleCall(DBusMessage m)
     {
-        Interlocked.Increment(ref _calls);
         try
         {
             string path = m.Path!.Value.Value;

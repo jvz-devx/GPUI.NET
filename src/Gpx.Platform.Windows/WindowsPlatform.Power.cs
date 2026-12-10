@@ -22,8 +22,6 @@ public sealed unsafe partial class WindowsPlatform
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS* _powerSubscription;
     GCHandle _powerSelf;
 
-    /// <summary>Notifications of GUID_POWER_SAVING_STATUS received (tests and diagnostics).</summary>
-    internal int PowerNotifications { get; private set; }
     /// <summary>Win32 error of PowerSettingRegisterNotification (0 = registered or not tried yet).</summary>
     internal uint PowerRegistrationError { get; private set; }
     /// <summary>True once the power-saving notification is registered.</summary>
@@ -94,7 +92,6 @@ public sealed unsafe partial class WindowsPlatform
 
     void ApplyPowerSaving(bool enabled)
     {
-        PowerNotifications++;
         if (_lowPowerMode == enabled) return; // upstream: a notification with the same value calls nothing
         _lowPowerMode = enabled;
         foreach (var cb in _onPowerModeChange.ToArray())

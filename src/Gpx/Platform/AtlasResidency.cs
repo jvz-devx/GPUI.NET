@@ -369,8 +369,6 @@ internal sealed class AtlasResidency
 
     static int NextManagedExtent(int extent) => (int)Math.Min(int.MaxValue, (long)extent + ManagedGrowthTiles);
 
-    internal static int ManagedCollectionRequests => s_managedCollection.IsValueCreated ? s_managedCollection.Value.Requests : 0;
-
     internal void EnsureManagedRoom(long ceiling)
     {
         long extent = LiveCount + 1L;

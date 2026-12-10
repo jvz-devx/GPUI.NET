@@ -65,8 +65,6 @@ internal sealed class XdgFileChooser(DBusConnection connection)
     public int LastResponse { get; private set; } = -1;
     /// <summary>Requests waiting for a Response.</summary>
     public int ActiveRequests { get { lock (_active) return _active.Count; } }
-    /// <summary>Object paths of the requests waiting for a Response (tests close them).</summary>
-    public string[] ActiveRequestPaths { get { lock (_active) return [.. _active.Keys]; } }
 
     /// <summary>OpenFile: title "Open File" / "Open Folder", modal, accept label = options.Prompt, multiple, directory mode when
     /// directories are requested (the portal cannot mix files and folders), current_folder = options.Directory.</summary>

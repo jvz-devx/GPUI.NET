@@ -36,8 +36,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
 
     /// <summary>WM_GETOBJECT(UiaRootObjectId) requests answered.</summary>
     public int RootRequests { get; private set; }
-    /// <summary>UIA events raised (focus, property, structure, invoked) since attach.</summary>
-    public int EventsRaised { get; private set; }
     /// <summary>Elements disconnected because their node left the tree (UiaDisconnectProvider), since attach.</summary>
     public int ElementsDisconnected { get; private set; }
     /// <summary>Elements currently handed out for nodes of the tree. Not a leak counter on a live desktop: OS-side UIA clients
@@ -156,7 +154,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         {
             int* rid = stackalloc int[2] { UiaAppendRuntimeId, 0 };
             UiaCore.UiaRaiseStructureChangedEvent(RootElement.Borrow(UiaCom.Simple), StructureChangeType_ChildrenInvalidated, rid, 2);
-            EventsRaised++;
         }
         foreach (var n in tree.Nodes)
         {
@@ -176,7 +173,7 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
             if (o.Selected != n.Selected && n.Selected is { } sel)
             {
                 RaiseBool(el, UIA_SelectionItemIsSelectedPropertyId, o.Selected == true, sel);
-                if (sel) { UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_SelectionItem_ElementSelectedEventId); EventsRaised++; }
+                if (sel) { UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_SelectionItem_ElementSelectedEventId); }
             }
         }
         string? oldFocus = old.Focused >= 0 ? old.Nodes[old.Focused].Id : null;
@@ -184,7 +181,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         if (newFocus is not null && newFocus != oldFocus)
         {
             UiaCore.UiaRaiseAutomationEvent(Element(newFocus).Borrow(UiaCom.Simple), UIA_AutomationFocusChangedEventId);
-            EventsRaised++;
         }
     }
 
@@ -209,26 +205,22 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         var n = new VARIANT { vt = VARIANT.VT_BSTR, ptr = OleAut32.Bstr(after ?? "") };
         UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, o, n);
         OleAut32.VariantClear(&o); OleAut32.VariantClear(&n);
-        EventsRaised++;
     }
 
     void RaiseInt(UiaElement el, int prop, int before, int after)
     {
         UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, new VARIANT { vt = VARIANT.VT_I4, lVal = before }, new VARIANT { vt = VARIANT.VT_I4, lVal = after });
-        EventsRaised++;
     }
 
     void RaiseDouble(UiaElement el, int prop, double before, double after)
     {
         UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop, new VARIANT { vt = VARIANT.VT_R8, dblVal = before }, new VARIANT { vt = VARIANT.VT_R8, dblVal = after });
-        EventsRaised++;
     }
 
     void RaiseBool(UiaElement el, int prop, bool before, bool after)
     {
         UiaCore.UiaRaiseAutomationPropertyChangedEvent(el.Borrow(UiaCom.Simple), prop,
             new VARIANT { vt = VARIANT.VT_BOOL, boolVal = (short)(before ? -1 : 0) }, new VARIANT { vt = VARIANT.VT_BOOL, boolVal = (short)(after ? -1 : 0) });
-        EventsRaised++;
     }
 
     internal static int ToggleState(AccessibilityToggled? t) => t switch
@@ -419,9 +411,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     sealed record TextSnapshot(string NodeId, string Text, int SelStart, int SelEnd, UiaRect? SelectionRect);
     volatile TextSnapshot? _text;
 
-    /// <summary>Text events raised (TextSelectionChanged + TextChanged), for tests.</summary>
-    internal int TextEventsRaised { get; private set; }
-
     /// <summary>UI thread, after each frame: snapshot the focused TextInput's text and selection from the window's input handler and
     /// raise TextSelectionChanged/TextChanged when they changed.</summary>
     internal void RefreshText(IPlatformInputHandler? handler)
@@ -460,9 +449,9 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
         if (next is null || UiaCore.UiaClientsAreListening() == 0) return;
         var el = Element(next.NodeId).Borrow(UiaCom.Simple);
         bool sameNode = prev?.NodeId == next.NodeId;
-        if (sameNode && prev!.Text != next.Text) { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextChangedEventId); TextEventsRaised++; }
+        if (sameNode && prev!.Text != next.Text) { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextChangedEventId); }
         if (!sameNode || prev!.SelStart != next.SelStart || prev.SelEnd != next.SelEnd)
-        { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextSelectionChangedEventId); TextEventsRaised++; }
+        { UiaCore.UiaRaiseAutomationEvent(el, UIA_Text_TextSelectionChangedEventId); }
     }
 
     UiaRect ToScreen(Bounds b)
@@ -515,7 +504,6 @@ internal sealed unsafe class WindowsAccessibility : IDisposable
     {
         if (UiaCore.UiaClientsAreListening() == 0) return;
         UiaCore.UiaRaiseAutomationEvent(el.Borrow(UiaCom.Simple), UIA_Invoke_InvokedEventId);
-        EventsRaised++;
     }
 
     /// <summary>Replaces a text input's content (ValuePattern.SetValue): focus it, draw so its input handler is installed, then

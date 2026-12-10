@@ -15,7 +15,6 @@ internal sealed unsafe class X11Keyboard : IDisposable
     nint _ctx, _keymap, _state;
     /// <summary>"xkbcommon-x11 &lt;layout source&gt;" or "xlib (XLookupString)" — reported in diagnostics.</summary>
     public string Backend { get; private set; } = "xlib (XLookupString)";
-    public string? XkbError { get; private set; }
 
     public X11Keyboard(nint display)
     {
@@ -25,20 +24,19 @@ internal sealed unsafe class X11Keyboard : IDisposable
         {
             nint conn = X11Xcb.XGetXCBConnection(display);
             ushort maj, min; byte ev, err;
-            if (conn == 0) { XkbError = "XGetXCBConnection returned null"; return; }
-            if (Xkb.xkb_x11_setup_xkb_extension(conn, 1, 0, 0, &maj, &min, &ev, &err) == 0) { XkbError = "XKB extension not available"; return; }
+            if (conn == 0) return;
+            if (Xkb.xkb_x11_setup_xkb_extension(conn, 1, 0, 0, &maj, &min, &ev, &err) == 0) return; // no XKB extension
             int device = Xkb.xkb_x11_get_core_keyboard_device_id(conn);
             _ctx = Xkb.xkb_context_new(0);
             _keymap = Xkb.xkb_x11_keymap_new_from_device(_ctx, conn, device, 0);
-            if (_keymap == 0) { XkbError = "xkb_x11_keymap_new_from_device failed"; return; }
+            if (_keymap == 0) return;
             _state = Xkb.xkb_state_new(_keymap);
             Backend = $"xkbcommon-x11 (XKB {maj}.{min}, core keyboard device {device})";
         }
-        catch (DllNotFoundException e) { XkbError = e.Message; }
-        catch (EntryPointNotFoundException e) { XkbError = e.Message; }
+        catch (DllNotFoundException) { } // no libxkbcommon-x11: keep the xlib fallback
+        catch (EntryPointNotFoundException) { }
     }
 
-    public bool UsesXkb => _state != 0;
     /// <summary>Dead keys and compose sequences; disabled when no Compose table or libxkbcommon is available.</summary>
     public X11Compose Compose { get; }
 

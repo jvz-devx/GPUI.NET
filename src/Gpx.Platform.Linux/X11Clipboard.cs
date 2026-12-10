@@ -18,7 +18,6 @@ internal sealed unsafe class X11Clipboard : IDisposable
     public nint Window { get; private set; }
     /// <summary>Requests answered for other clients (diagnostics/tests).</summary>
     public int RequestsServed { get; private set; }
-    public string? LastReadNote { get; private set; }
 
     public X11Clipboard(X11Backend p)
     {
@@ -53,8 +52,8 @@ internal sealed unsafe class X11Clipboard : IDisposable
     {
         var d = _p.Display; var a = _p.Atoms;
         nint owner = X.XGetSelectionOwner(d, selection);
-        if (owner == 0) { LastReadNote = "no owner"; return null; }
-        if (owner == Window) { LastReadNote = "own selection"; return _owned.GetValueOrDefault(selection); }
+        if (owner == 0) return null;
+        if (owner == Window) return _owned.GetValueOrDefault(selection);
         X.XDeleteProperty(d, Window, a.GPX_SELECTION);
         X.XConvertSelection(d, selection, a.UTF8_STRING, a.GPX_SELECTION, Window, X.CurrentTime);
         X.XFlush(d);
@@ -64,12 +63,11 @@ internal sealed unsafe class X11Clipboard : IDisposable
         {
             if (X.XCheckTypedWindowEvent(d, Window, X.SelectionNotify, &ev) != 0)
             {
-                if (ev.Ptr(XOff.Sel_property) == 0) { LastReadNote = "owner refused UTF8_STRING"; return null; }
+                if (ev.Ptr(XOff.Sel_property) == 0) return null; // the owner refused UTF8_STRING
                 return ReadProperty();
             }
             if (pump is not null) pump(); else Thread.Sleep(2);
         }
-        LastReadNote = $"timeout after {timeoutMs} ms";
         return null;
     }
 
@@ -78,12 +76,11 @@ internal sealed unsafe class X11Clipboard : IDisposable
         var d = _p.Display;
         nint type; int format; nuint n, after; byte* data = null;
         if (X.XGetWindowProperty(d, Window, _p.Atoms.GPX_SELECTION, 0, 1 << 24, 1, X.AnyPropertyType, &type, &format, &n, &after, &data) != 0 || data == null)
-        { LastReadNote = "XGetWindowProperty failed"; return null; }
+            return null;
         try
         {
-            if (type == _p.Atoms.INCR) { LastReadNote = "INCR transfer (large clipboard) is not supported"; return null; }
-            if (format != 8) { LastReadNote = "unexpected format " + format; return null; }
-            LastReadNote = "converted";
+            if (type == _p.Atoms.INCR) return null; // INCR transfers (large clipboards) are not supported
+            if (format != 8) return null;
             return type == X.XA_STRING ? Encoding.Latin1.GetString(data, (int)n) : Encoding.UTF8.GetString(data, (int)n);
         }
         finally { X.XFree(data); }

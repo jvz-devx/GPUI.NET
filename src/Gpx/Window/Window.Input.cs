@@ -84,7 +84,7 @@ public sealed partial class Window
     PendingKeystrokes? _pending;
     int _pendingGeneration;
     /// <summary>How long a partial multi-keystroke binding waits for the next key (GPUI: 1 s).</summary>
-    internal static TimeSpan PendingInputTimeout { get; set; } = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan PendingInputTimeout = TimeSpan.FromSeconds(1);
 
     sealed class PendingKeystrokes
     {

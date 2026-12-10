@@ -169,8 +169,6 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
     public CursorStyle CursorStyle { get; private set; }
     /// <summary>True after Quit.</summary>
     public bool IsQuit => Volatile.Read(ref _quit) != 0;
-    /// <summary>Number of Activate calls.</summary>
-    internal int ActivateCount { get; private set; }
 
     /// <summary>Runs onFinishLaunching, then processes queued work and frame requests until Quit. When idle, the virtual
     /// clock jumps to the next timer; with nothing left to do it blocks until work is dispatched from another thread.</summary>
@@ -265,7 +263,7 @@ public sealed partial class HeadlessPlatform : IPlatformBackend
         errors.ThrowPrimary();
     }
     /// <inheritdoc/>
-    internal void Activate(bool ignoringOtherApps) => ActivateCount++;
+    internal void Activate(bool ignoringOtherApps) { }
     /// <inheritdoc/>
     internal void Hide() { }
 

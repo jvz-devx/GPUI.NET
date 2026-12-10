@@ -56,17 +56,9 @@ public readonly record struct Length(LengthKind Kind, float Value)
     };
 }
 
-/// <summary>Unit constructors mirroring GPUI's px(), rems(), relative(), auto().</summary>
+/// <summary>Shorthand for <c>Length.Px</c>, mirroring GPUI's px(). Used by tests.</summary>
 internal static class Units
 {
     /// <summary>A length in logical pixels.</summary>
     public static Length Px(float v) => Length.Px(v);
-    /// <summary>A length in rems.</summary>
-    public static Length Rems(float v) => Length.Rems(v);
-    /// <summary>Fraction of the parent (1 = 100%).</summary>
-    public static Length Relative(float f) => Length.Fraction(f);
-    /// <summary>A percentage of the parent (0–100).</summary>
-    public static Length Percent(float p) => Length.Fraction(p / 100f);
-    /// <summary>Auto.</summary>
-    public static Length Auto => Length.Auto;
 }

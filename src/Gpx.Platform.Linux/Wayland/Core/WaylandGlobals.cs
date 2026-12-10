@@ -20,7 +20,6 @@ internal sealed unsafe class WaylandGlobals : IDisposable
     public const uint MaxCompositorVersion = 6;
     public const uint MaxShmVersion = 2;
     public const uint MaxSeatVersion = 9;
-    public const uint MaxOutputVersion = 4;
     public const uint MaxDataDeviceManagerVersion = 3;
     public const uint MaxXdgWmBaseVersion = 6;
     public const uint MaxXdgWmDialogVersion = 1;
@@ -82,9 +81,6 @@ internal sealed unsafe class WaylandGlobals : IDisposable
 
     /// <summary>All currently advertised globals keyed by registry global name.</summary>
     public IReadOnlyDictionary<uint, WaylandGlobalAnnouncement> Globals => _globalsByName;
-
-    /// <summary>Latest advertised version by interface name.</summary>
-    public IReadOnlyDictionary<string, uint> AdvertisedVersions => _advertisedVersions;
 
     /// <summary>Negotiated bound version by interface name for every singleton this registry bound.</summary>
     public IReadOnlyDictionary<string, uint> BoundVersions => _boundVersions;

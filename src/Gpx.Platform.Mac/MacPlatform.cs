@@ -93,8 +93,6 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
             return list;
         }
     }
-    /// <summary>Last IAction delivered from a menu item (diagnostics).</summary>
-    internal IAction? LastMenuAction { get; private set; }
     internal bool UseCoreGraphics => RendererRequest(Renderers.EnvironmentOverride, RendererPreference.Auto, Options.Renderer).UsesCpu;
     internal string? BuiltInFallbackReason { get; }
     internal MetalContext? BuiltInMetal => _getBuiltInMetal();
@@ -188,7 +186,6 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     internal void HandleMenuAction(int tag)
     {
         if (MenuActionForTag(tag) is not { } a) return;
-        LastMenuAction = a;
         OnMenuAction?.Invoke(a);
     }
 
@@ -236,7 +233,8 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
 
     /// <summary>Focus diagnostics as AppKit reports them: "app_active=0|1;key=&lt;title&gt;|-;main=&lt;title&gt;|-;front_is_self=0|1;policy=N;
     /// activations=N;dropped_requests=N" (NSApp.isActive, NSApp.keyWindow, NSApp.mainWindow, whether this process is the frontmost app,
-    /// activation policy, <see cref="ActivationCount"/>, <see cref="DroppedActivationRequests"/>). Read-only; tests use it to state what an inactive (GPX_NO_ACTIVATE) app is given.</summary>
+    /// activation policy, <see cref="ActivationCount"/>, activation requests AppKit made on its own (e.g. NSAlert sheets) that the
+    /// no-activation modes dropped). Read-only; tests use it to state what an inactive (GPX_NO_ACTIVATE) app is given.</summary>
     internal static string DescribeFocus()
     {
         var buf = new char[512];
@@ -248,9 +246,6 @@ public sealed unsafe partial class MacPlatform : IPlatformBackend
     /// <summary>How often this process became the active app (NSApplicationDidBecomeActiveNotification) since the platform was
     /// created. Stays 0 in the no-activation modes (GPX_NO_ACTIVATE / Background) unless something activated the app.</summary>
     internal static int ActivationCount => N.gpx_app_activation_count();
-    /// <summary>Activation requests AppKit made on its own (e.g. NSAlert sheets call activateIgnoringOtherApps:) that the no-activation
-    /// modes dropped. Explicit <see cref="Activate"/> calls are not gated (and are a no-op under GPX_NO_ACTIVATE).</summary>
-    internal static int DroppedActivationRequests => N.gpx_app_activation_requests_dropped();
 
     /// <inheritdoc/>
     internal void Quit()

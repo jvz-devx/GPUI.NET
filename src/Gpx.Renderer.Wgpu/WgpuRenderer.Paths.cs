@@ -30,8 +30,6 @@ internal sealed unsafe partial class WgpuRenderer
 
     /// <summary>Paths that got no coverage region (more than the texture's maximum height of regions in one frame), summed over frames.</summary>
     internal long PathsSkipped { get; private set; }
-    /// <summary>Size of the path coverage texture (0×0 until a frame had paths).</summary>
-    internal IntSize PathCoverageSize => new(_covW, _covH);
 
     void PreparePaths(Scene scene)
     {

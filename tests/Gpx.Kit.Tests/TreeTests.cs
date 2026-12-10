@@ -22,7 +22,7 @@ static class TreeTests
         {
             t.Test("flatten follows expanded nodes depth-first", () =>
             {
-                var rows = Tree<string>.Flatten(s_roots, Kids, new HashSet<string> { "src", "lib" });
+                var rows = Tree<string>.FlattenRows(s_roots, Kids, new HashSet<string> { "src", "lib" });
                 Assert.SequenceEqual(new[] { "src", "app.cs", "lib", "a.cs", "b.cs", "docs", "build.sh" }, rows.Select(r => r.Key));
                 Assert.SequenceEqual(new[] { 0, 1, 1, 2, 2, 0, 0 }, rows.Select(r => r.Depth));
                 Assert.Equal(2, rows[3].Parent);

@@ -293,8 +293,6 @@ public sealed class WgpuSurfaceTarget : INativeSurfaceTarget
     /// <summary>The texture format as its webgpu.h value (<c>WGPUTextureFormat_RGBA8Unorm</c> = 0x16), for producers that create
     /// views or pipelines with their own wgpu binding.</summary>
     public uint WgpuTextureFormat => (uint)WGPUTextureFormat.RGBA8Unorm;
-    /// <summary>The texture format name ("RGBA8Unorm"); content is premultiplied alpha.</summary>
-    internal string FormatName => "RGBA8Unorm";
     /// <summary>False once disposed, destroyed through ISurfaceHost.DestroySurface, the renderer was disposed or the device was lost.</summary>
     public bool IsValid => _valid && !OwnerDisposed && !_owner.Context.DeviceLost;
     internal bool OwnerDisposed => _owner.IsDisposed;

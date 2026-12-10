@@ -101,8 +101,6 @@ public sealed class MacRealWindowDriver : UiDriver
 
     /// <summary>The platform.</summary>
     public MacPlatform Platform => _platform;
-    /// <summary>The native window.</summary>
-    internal IPlatformWindow NativeWindow => _native;
     /// <inheritdoc/>
     public override UiTestMode Mode => UiTestMode.RealWindow;
     /// <inheritdoc/>

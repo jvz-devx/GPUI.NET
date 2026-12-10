@@ -19,7 +19,6 @@ internal static unsafe class WaylandNative
 
     public static string? ClientLoadedFrom { get; private set; }
     public static string? ClientLoadError { get; private set; }
-    public static string? CursorLoadedFrom { get; private set; }
     public static string? CursorLoadError { get; private set; }
 
     // libwayland-client function pointers (all Cdecl, zero variadics)
@@ -142,7 +141,7 @@ internal static unsafe class WaylandNative
                 return false;
             }
 
-            nint lib = TryLoadLibrary("GPX_WAYLAND_CURSOR_LIB", "libwayland-cursor.so.0", "libwayland-cursor.so", ClientLoadedFrom, out var from);
+            nint lib = TryLoadLibrary("GPX_WAYLAND_CURSOR_LIB", "libwayland-cursor.so.0", "libwayland-cursor.so", ClientLoadedFrom, out _);
             if (lib == 0)
             {
                 var env = Environment.GetEnvironmentVariable("GPX_WAYLAND_CURSOR_LIB");
@@ -158,7 +157,6 @@ internal static unsafe class WaylandNative
                 s_wl_cursor_theme_get_cursor = (delegate* unmanaged[Cdecl]<nint, byte*, WlCursor*>)NativeLibrary.GetExport(lib, "wl_cursor_theme_get_cursor");
                 s_wl_cursor_image_get_buffer = (delegate* unmanaged[Cdecl]<WlCursorImage*, nint>)NativeLibrary.GetExport(lib, "wl_cursor_image_get_buffer");
 
-                CursorLoadedFrom = from;
                 CursorLoadError = null;
                 Volatile.Write(ref s_cursorLib, lib);
                 Volatile.Write(ref s_cursorTried, true);

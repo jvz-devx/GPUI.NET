@@ -151,9 +151,6 @@ internal sealed class DBusConnection : IDisposable
     public Exception? CloseReason { get; private set; }
     /// <summary>Raised once when the connection closes (through the post function).</summary>
     public event Action<Exception?>? Closed;
-    /// <summary>Messages received (diagnostics).</summary>
-    public int MessagesReceived => _received;
-    int _received;
 
     /// <summary>The session bus address: DBUS_SESSION_BUS_ADDRESS, else $XDG_RUNTIME_DIR/bus when that socket exists (what systemd
     /// user sessions provide). Null with the reason when neither is available.</summary>
@@ -475,7 +472,6 @@ internal sealed class DBusConnection : IDisposable
             {
                 var m = ReadMessage(_stream);
                 if (m is null) { reason = new IOException("the peer closed the connection"); break; }
-                Interlocked.Increment(ref _received);
                 Dispatch(m);
             }
         }

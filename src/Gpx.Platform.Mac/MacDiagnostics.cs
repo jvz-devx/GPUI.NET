@@ -53,10 +53,6 @@ internal static unsafe class MacDiagnostics
 
     internal static void ReportException(Exception e) => CallbackDiagnostics.Report("gpx-mac", "platform callback", e);
 
-    /// <summary>How synthetic input reaches AppKit (for self-test reports).</summary>
-    public const string InjectionMethod =
-        "keys, mouse down/up/drag: [NSWindow sendEvent:] with NSEvents; mouse moved/exited and scroll wheel: NSEvent (scroll built from a CGEvent, never posted to the system) delivered to the NSView handler; text/IME: NSTextInputClient insertText:/setMarkedText:/unmarkText on the view";
-
     static int s_diagEmitted;
 
     /// <summary>With <c>GPX_DIAG=1</c>: one <c>GPX_DIAG {json}</c> line on stderr when the first window on a built-in lane (metal, coregraphics, or the

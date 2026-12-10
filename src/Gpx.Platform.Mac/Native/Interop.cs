@@ -350,7 +350,6 @@ internal static unsafe partial class N
     [LibraryImport(Lib)] public static partial void gpx_app_set_front_regardless(int on);
     [LibraryImport(Lib)] public static partial int gpx_app_focus_state(char* output, int cap);
     [LibraryImport(Lib)] public static partial int gpx_app_activation_count();
-    [LibraryImport(Lib)] public static partial int gpx_app_activation_requests_dropped();
     [LibraryImport(Lib)] public static partial void gpx_app_set_no_activate(int on);
     [LibraryImport(Lib)] public static partial int gpx_window_send_tab_action(nint window, int action);
     [LibraryImport(Lib)] public static partial int gpx_menu_describe(int dock, char* outText, int cap);

@@ -33,7 +33,6 @@ internal sealed partial class AtspiBridge
         try
         {
             bus.Send(DBusMessage.Signal(Atspi.CachePath, Atspi.ICache, member, signature, new object[] { value }));
-            Interlocked.Increment(ref _events);
         }
         catch (DBusErrorException) { }
     }

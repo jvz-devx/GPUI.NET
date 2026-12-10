@@ -455,7 +455,7 @@ public sealed class Img : Element<DivFrameState, DivFrameState>, IStyled, IState
 
 /// <summary>
 /// An SVG icon drawn as an alpha mask in the current text color (GPUI: svg().path(..).text_color(..)). Rasterized by the platform
-/// at the element's device size (sharp at every scale); size it with the style methods (e.g. .Size(Units.Px(16))).
+/// at the element's device size (sharp at every scale); size it with the style methods (e.g. .Size(Length.Px(16))).
 /// </summary>
 public sealed class Svg : Element<DivFrameState, DivFrameState>, IStyled, IStatefulInteractiveElement
 {
