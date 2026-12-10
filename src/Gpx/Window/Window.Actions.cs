@@ -21,6 +21,7 @@ public sealed partial class Window
     public void OnActionListener(Type actionType, Action<IAction, DispatchPhase, Window, App> listener)
     {
         _core.CheckThread("Window.OnActionListener");
+        RequireFrame(nameof(OnActionListener));
         _nextInput.Dispatch.OnAction(actionType, listener);
     }
 
@@ -28,6 +29,7 @@ public sealed partial class Window
     public void OnAction<A>(Action<A, DispatchPhase, Window, App> listener) where A : IAction
     {
         _core.CheckThread("Window.OnAction");
+        RequireFrame(nameof(OnAction));
         _nextInput.Dispatch.OnAction(typeof(A), (a, p, w, cx) => listener((A)a, p, w, cx));
     }
 

@@ -497,10 +497,24 @@ public sealed partial class Window
 
     // ---------------------------------------------------------------- hitboxes / cursor
 
+    // Registrations go into the frame being built. Outside a frame they land in a buffer the next frame clears first, so they
+    // would be dropped without a trace. One bool test per registration.
+    void RequireFrame(string operation)
+    {
+        if (!_inFrame) ThrowOutsideFrame(operation);
+    }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    static void ThrowOutsideFrame(string operation) =>
+        throw new InvalidOperationException($"Window.{operation} was called outside a frame, so the registration would be dropped (the next frame " +
+            "starts with none). Fix: call it from an element's Prepaint or Paint or a Canvas callback, or register through the element " +
+            "methods (.OnKeyDown(...), .OnAction(...), .OnMouseMove(...)) in Render.");
+
     /// <summary>Registers a hitbox for the frame being drawn (call during prepaint). The current content mask clips it.</summary>
     public Hitbox InsertHitbox(Bounds bounds, HitboxBehavior behavior = HitboxBehavior.Normal)
     {
         _core.CheckThread("Window.InsertHitbox");
+        RequireFrame(nameof(InsertHitbox));
         var h = new Hitbox(new HitboxId(_nextHitboxId++), bounds, ContentMask, behavior);
         _nextInput.Hitboxes.Add(h);
         _hitTestStale = true;
@@ -532,9 +546,9 @@ public sealed partial class Window
     internal bool ShouldHitboxHandleScroll(HitboxId id) => CurrentHitTest().Contains(id);
 
     /// <summary>Sets the cursor shown while the mouse is over the hitbox (call during paint).</summary>
-    public void SetCursorStyle(CursorStyle style, Hitbox hitbox) { _core.CheckThread("Window.SetCursorStyle"); _nextInput.Cursors.Add((hitbox.Id, style)); }
+    public void SetCursorStyle(CursorStyle style, Hitbox hitbox) { _core.CheckThread("Window.SetCursorStyle"); RequireFrame(nameof(SetCursorStyle)); _nextInput.Cursors.Add((hitbox.Id, style)); }
     /// <summary>Sets the cursor for the whole window for this frame, overriding hitbox cursors painted before it.</summary>
-    public void SetWindowCursorStyle(CursorStyle style) { _core.CheckThread("Window.SetWindowCursorStyle"); _nextInput.Cursors.Add((null, style)); }
+    public void SetWindowCursorStyle(CursorStyle style) { _core.CheckThread("Window.SetWindowCursorStyle"); RequireFrame(nameof(SetWindowCursorStyle)); _nextInput.Cursors.Add((null, style)); }
 
     void ResetCursorStyle(App cx)
     {
@@ -576,6 +590,7 @@ public sealed partial class Window
     public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnMouseEvent");
+        RequireFrame(nameof(OnMouseEvent));
         _nextInput.MouseListeners.Add(new(listener, static (callback, input, phase, window, app) =>
         {
             if (input is TEvent matched) ((Action<TEvent, DispatchPhase, Window, App>)callback)(matched, phase, window, app);
@@ -600,6 +615,7 @@ public sealed partial class Window
     public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnKeyEvent");
+        RequireFrame(nameof(OnKeyEvent));
         _nextInput.Dispatch.OnKeyEvent((e, phase, w, cx) => { if (e is TEvent t) listener(t, phase, w, cx); });
     }
 
@@ -613,11 +629,12 @@ public sealed partial class Window
     public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener)
     {
         _core.CheckThread("Window.OnModifiersChanged");
+        RequireFrame(nameof(OnModifiersChanged));
         _nextInput.Dispatch.OnModifiersChanged(listener);
     }
 
     /// <summary>Sets the key context of the current dispatch node (call during paint).</summary>
-    public void SetKeyContext(KeyContext context) { _core.CheckThread("Window.SetKeyContext"); _nextInput.Dispatch.SetKeyContext(context); }
+    public void SetKeyContext(KeyContext context) { _core.CheckThread("Window.SetKeyContext"); RequireFrame(nameof(SetKeyContext)); _nextInput.Dispatch.SetKeyContext(context); }
 
     /// <summary>Associates the focus handle with the current dispatch node and inserts it into the tab order.</summary>
     public void SetFocusHandle(FocusHandle handle, App cx)
@@ -625,6 +642,7 @@ public sealed partial class Window
         _core.CheckThread("Window.SetFocusHandle");
         CheckApp(cx);
         CheckFocusOwner(handle);
+        RequireFrame(nameof(SetFocusHandle));
         _nextInput.Dispatch.SetFocus(handle);
         _nextInput.TabStops.Insert(handle);
     }
@@ -638,6 +656,7 @@ public sealed partial class Window
     {
         _core.CheckThread("Window.HandleInput");
         CheckApp(cx);
+        RequireFrame(nameof(HandleInput));
         if (focusHandle.IsFocused(this)) _nextInput.InputHandler = new PlatformInputHandler(this, handler, _core.Root, focusHandle);
     }
 

@@ -768,3 +768,5 @@ guards/action-registry: a name keeps its first type, another type throws, the sa
 guards/action-registry: two action types with the same default name cannot both register
 guards/effect-loop: a self-retriggering observer, subscriber, global observer or defer throws instead of spinning
 guards/effect-loop: converging observer chains and wide notify batches never trip the depth limit
+guards/input-frame: window input registrations throw outside a frame and work during paint
+guards/input-frame: a key listener registered outside a frame is reported, not silently dropped
