@@ -328,23 +328,12 @@ internal static class DevLoop
     static void CheckTestSpace(string? resultsDirectory, IReadOnlyList<string> runner)
     {
         int minimum = Setting("GPX_MIN_FREE_GIB", 30, 10);
-        CheckSpace("artifacts", Artifacts, minimum);
-        if (resultsDirectory != null) CheckSpace("results", resultsDirectory, minimum);
-        for (int index = 0; index < runner.Count; index++)
-        {
-            string option = runner[index];
-            if (!Policy.RunnerOptionTakesValue(option)) continue;
-            string value = Policy.OptionValue(runner, ref index);
-            if (option is "--results" or "--env-json" or "--evidence")
-                CheckSpace("results", Path.GetDirectoryName(Path.GetFullPath(value))!, minimum);
-        }
+        foreach (var (output, path) in Policy.TestSpaceTargets(Artifacts, resultsDirectory, runner)) CheckSpace(output, path, minimum);
     }
 
     static void CheckSpace(string output, string path, int minimum)
     {
-        string existing = Path.GetFullPath(path);
-        while (!Directory.Exists(existing))
-            existing = Path.GetDirectoryName(existing) ?? throw new IOException($"Cannot find the {output} volume for '{path}'.");
+        string existing = Policy.ExistingAncestor(output, path, Directory.Exists);
         ulong available;
         if (OperatingSystem.IsWindows())
         {

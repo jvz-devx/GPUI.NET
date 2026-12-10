@@ -130,6 +130,31 @@ internal static class Policy
         _ => throw new ArgumentException($"{key} must be an integer of at least {minimum}.")
     };
 
+    /// <summary>The outputs a test run writes, each to be disk-checked on its own volume: artifacts, the results folder, and the
+    /// folder of every --results, --env-json or --evidence file the runner gets.</summary>
+    public static List<(string Output, string Path)> TestSpaceTargets(string artifacts, string? results, IReadOnlyList<string> runner)
+    {
+        List<(string, string)> targets = [("artifacts", artifacts)];
+        if (results != null) targets.Add(("results", results));
+        for (int index = 0; index < runner.Count; index++)
+        {
+            string option = runner[index];
+            if (!RunnerOptionTakesValue(option)) continue;
+            string value = OptionValue(runner, ref index);
+            if (option is "--results" or "--env-json" or "--evidence") targets.Add(("results", Path.GetDirectoryName(Path.GetFullPath(value))!));
+        }
+        return targets;
+    }
+
+    /// <summary>The nearest existing folder at or above <paramref name="path"/>: the volume an output not created yet will land on.</summary>
+    public static string ExistingAncestor(string output, string path, Func<string, bool> exists)
+    {
+        string existing = Path.GetFullPath(path);
+        while (!exists(existing))
+            existing = Path.GetDirectoryName(existing) ?? throw new IOException($"Cannot find the {output} volume for '{path}'.");
+        return existing;
+    }
+
     /// <summary>Runner exit codes that mean the runner ran and wrote its results: pass, a failure, an empty selection, all skipped.</summary>
     public static bool RanTests(int rc) => rc is 0 or 1 or 3 or 4;
 

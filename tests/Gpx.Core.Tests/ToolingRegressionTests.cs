@@ -255,6 +255,40 @@ static class ToolingRegressionTests
             }, cases: 50);
         });
 
+        // 0767174
+        t.Test("gx: a test run checks free space on the volume of every output it writes, including folders not created yet", () =>
+        {
+            string base_ = Path.Combine(Path.GetTempPath(), "gx-space");
+            Prop.ForAll(g =>
+            {
+                static string Segment(Gen h) => h.String(1, 5, "abcdef0123_");
+                var runner = new List<string>();
+                foreach (string option in g.List(0, 5, h => h.Pick("--results", "--env-json", "--evidence", "--only", "--filter", "--list")))
+                {
+                    runner.Add(option);
+                    if (option == "--list") continue;
+                    string relative = Path.Combine([.. g.List(1, 3, Segment)]);
+                    runner.Add(g.Bool() ? relative : Path.Combine(base_, relative));
+                }
+                string? results = g.Bool() ? null : Path.Combine(base_, Segment(g));
+                string[] segments = [.. g.List(1, 5, Segment)];
+                return (Artifacts: Path.Combine(base_, "artifacts"), Results: results, Runner: runner.ToArray(), Segments: segments, Existing: g.Int(0, segments.Length));
+            }, x =>
+            {
+                List<(string, string)> expected = [("artifacts", x.Artifacts)];
+                if (x.Results != null) expected.Add(("results", x.Results));
+                for (int i = 0; i + 1 < x.Runner.Length; i++)
+                    if (x.Runner[i] is "--results" or "--env-json" or "--evidence")
+                        expected.Add(("results", Path.GetDirectoryName(Path.GetFullPath(x.Runner[i + 1]))!));
+                Assert.SequenceEqual(expected, Policy.TestSpaceTargets(x.Artifacts, x.Results, x.Runner));
+
+                string existing = Path.GetFullPath(Path.Combine([base_, .. x.Segments.Take(x.Existing)]));
+                string target = Path.Combine([base_, .. x.Segments]);
+                bool Exists(string p) => p == existing || existing.StartsWith(p.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                Assert.Equal(existing, Policy.ExistingAncestor("results", target, Exists), target);
+            }, cases: 60);
+        });
+
         // 304d8f1
         t.Test("api-tool: in, ref, out and ref readonly parameters dump with their own modifier", () =>
         {
