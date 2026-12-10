@@ -136,6 +136,8 @@ public sealed class Inspector : IWindowInspector
         }
         if (e is KeyDownEvent k)
         {
+            // A repeat of a consumed key stays consumed even when that key changed what Escape means (Escape left pick mode).
+            if (k.IsHeld && _swallowKeyUp is { } held && string.Equals(k.Keystroke.Key, held, StringComparison.OrdinalIgnoreCase)) return true;
             bool hotkey = k.Keystroke.Modifiers == Hotkey.Modifiers && string.Equals(k.Keystroke.Key, Hotkey.Key, StringComparison.OrdinalIgnoreCase);
             // Escape is the inspector's only while it shows something to dismiss (pick mode or a selection).
             bool escape = Active && (PickMode || Selected is not null) && k.Keystroke.Key == "escape" && k.Keystroke.Modifiers == default;

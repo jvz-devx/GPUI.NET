@@ -13,3 +13,4 @@ inspector/tokens: Layer and Source come from the node's Interactivity (hover pre
 replay+inspector/dialog-focus-restore.json replays twice in fresh contexts with the inspector active: same final focus, same picked-node model, bounds = layout
 replay+inspector/dialog-focus-restore.json session with inspector use between the steps records the same JSON as without it (= the committed fixture)
 replay+inspector/redaction: with the inspector picking, typed keys are still redacted by default and no inspector event is recorded
+regress/inspector/the inspector consumes whole key and click pairs, never leaks its hotkey and leaves Escape to the app when idle
