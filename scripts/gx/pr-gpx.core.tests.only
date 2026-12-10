@@ -730,6 +730,7 @@ regress/layout-id: an id issued by another engine is rejected and adds no node
 regress/layout-id: an id past the active pass range throws instead of reading a pooled node
 regress/layout-pool: nodes dropped by a smaller frame or a truncate release their style, measure and reuse key
 regress/layout-reuse: a top-level keyed measure that reads an entity always lays out at the entity's current value
+regress/list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item
 regress/list-scroll: any wheel delta leaves a finite, in-range logical scroll top
 regress/list-thread: a worker call on list or uniform-list scroll state throws and changes nothing
 regress/scroll-thread: a worker write to a scroll handle throws and changes nothing

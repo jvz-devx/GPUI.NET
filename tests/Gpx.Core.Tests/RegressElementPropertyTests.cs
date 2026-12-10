@@ -9,6 +9,36 @@ static class RegressElementPropertyTests
 
     public static void Register(TestRegistry tests) => tests.Group("regress", g =>
     {
+        // R11-INV counterexample: Splice shifted the logical top of an empty list past its new items, so a top-aligned list filled
+        // from empty opened scrolled to its end.
+        g.Test("list-splice: the logical top stays on an existing item, and a list filled from empty starts at its first item", () =>
+        {
+            Prop.ForAll(r => (Count: r.Int(0, 6), Ops: r.List(1, 10, x => (Op: x.Int(0, 3), A: x.Int(0, 8), B: x.Int(0, 8), Dy: x.Float(-80, 80)))), c =>
+            {
+                var state = new ListState(c.Count);
+                foreach (var (op, a, b, dy) in c.Ops)
+                {
+                    int n = state.ItemCount, start = Math.Min(a, n);
+                    if (op == 0) state.Splice(start, Math.Min(b, n - start), b % 4);
+                    else if (op == 1) state.Splice(start, n - start, a);   // replace the tail, often the whole list
+                    else if (op == 2) state.ScrollTo(new ListOffset(a, 3));
+                    else state.ScrollBy(dy);
+                    int top = state.LogicalScrollTop.ItemIndex;
+                    Assert.True(top >= 0 && top <= Math.Max(0, state.ItemCount - 1), $"top item {top} of {state.ItemCount} after op {op}({a}, {b})");
+                }
+            });
+            Prop.ForAll(r => r.Int(1, 60), n =>
+            {
+                var state = new ListState(0);
+                var (cx, _) = H.Window((_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(100)).Child(
+                    Ui.List(state, (_, _, _) => Ui.Div().W(Units.Px(200)).H(Units.Px(20))).SizeFull()), 200, 100);
+                using var _c = cx;
+                state.Splice(0, 0, n);
+                cx.RunUntilParked();
+                Assert.Equal(0, state.VisibleRange.Start, $"{n} items spliced into an empty list");
+            }, cases: 40);
+        });
+
         // d4f6a98 (non-finite deltas); huge finite deltas once summed past float.MaxValue to an infinite offset
         g.Test("list-scroll: any wheel delta leaves a finite, in-range logical scroll top", () => Prop.ForAll(r => (
                 Count: r.Int(1, 40),

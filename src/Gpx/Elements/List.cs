@@ -93,10 +93,12 @@ public sealed class ListState
         CheckThread("ListState.Splice");
         if (start < 0 || removed < 0 || inserted < 0 || start + removed > _heights.Count)
             throw new ArgumentOutOfRangeException(nameof(start), $"ListState.Splice({start}, {removed}, {inserted}) is outside 0..{_heights.Count}. Fix: splice within the current ItemCount.");
+        int count = _heights.Count;
         ForgetHeights(start, start + removed);
         _heights.RemoveRange(start, removed);
         _heights.InsertRange(start, Enumerable.Repeat<float?>(null, inserted));
-        if (_top.ItemIndex >= start + removed) _top = _top with { ItemIndex = _top.ItemIndex + inserted - removed };
+        // An empty list's top (0) names no item to stay on, so it stays at the start.
+        if (_top.ItemIndex >= start + removed && _top.ItemIndex < count) _top = _top with { ItemIndex = _top.ItemIndex + inserted - removed };
         else if (_top.ItemIndex >= start) _top = new ListOffset(Math.Min(start, Math.Max(0, _heights.Count - 1)), 0);
         Changed();
     }
