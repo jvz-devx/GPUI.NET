@@ -134,6 +134,11 @@ public sealed class Inspector : IWindowInspector
             _swallowMouseUp = false;
             return true;
         }
+        // A fresh press means the consumed press before it lost its release (focus moved away, or macOS sent no keyUp for a
+        // Cmd key equivalent). Forget that press, so this one's repeats and release reach the app.
+        if (e is KeyDownEvent { IsHeld: false } fresh && string.Equals(fresh.Keystroke.Key, _swallowKeyUp, StringComparison.OrdinalIgnoreCase))
+            _swallowKeyUp = null;
+        if (e is MouseDownEvent) _swallowMouseUp = false;
         if (e is KeyDownEvent k)
         {
             // A repeat of a consumed key stays consumed even when that key changed what Escape means (Escape left pick mode).
