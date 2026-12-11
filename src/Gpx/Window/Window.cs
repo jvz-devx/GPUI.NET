@@ -1557,6 +1557,8 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
     /// <param name="f">Called once, synchronously, with the root view's state, the window and the root view's context.</param>
     /// <returns>What <paramref name="f"/> returns.</returns>
     /// <exception cref="EntityAlreadyBorrowedException">The root view is already being updated.</exception>
+    /// <exception cref="EntityReleasedException">The root view was released while the window is still open (the window closes
+    /// right after, from a deferred effect).</exception>
     /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
     /// application, or the window is closed.</exception>
     public R Update<R>(App cx, Func<V, Window, Context<V>, R> f)
@@ -1574,6 +1576,8 @@ public sealed class WindowHandle<V> : AnyWindowHandle where V : class, IRender<V
     /// <param name="cx">The context of the application that opened the window.</param>
     /// <param name="f">Called once, synchronously, with the root view's state, the window and the root view's context.</param>
     /// <exception cref="EntityAlreadyBorrowedException">The root view is already being updated.</exception>
+    /// <exception cref="EntityReleasedException">The root view was released while the window is still open (the window closes
+    /// right after, from a deferred effect).</exception>
     /// <exception cref="InvalidOperationException">Called off the UI thread, <paramref name="cx"/> belongs to another
     /// application, or the window is closed.</exception>
     public void Update(App cx, Action<V, Window, Context<V>> f) => Update<bool>(cx, (v, w, c) => { f(v, w, c); return true; });

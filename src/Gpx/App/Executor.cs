@@ -332,8 +332,8 @@ public sealed class BackgroundExecutor
     /// <summary>Runs work on a background thread. Cancelling the owning Spawn stops the wait, not work already running.
     /// Calls from an already-cancelled Spawn return a task that does not resume the caller.</summary>
     /// <typeparam name="T">The work's result type.</typeparam>
-    /// <param name="work">Runs on a thread-pool thread (on the headless platform, through its seeded background scheduler). It runs off
-    /// the UI thread, so it must not touch the app, entities or windows: their thread checks throw.</param>
+    /// <param name="work">Runs on a thread-pool thread; with a seeded headless dispatcher, on the test thread in seeded order, still
+    /// counted as off the UI thread. It must not touch the app, entities or windows: their thread checks throw.</param>
     /// <returns>A task with the result or exception of <paramref name="work"/>. Awaited inside a Spawn, it is cancelled when that spawn's
     /// scope is (entity released or app quit) while <paramref name="work"/> keeps running. From an already cancelled Spawn,
     /// <paramref name="work"/> does not run and the task never completes.</returns>
