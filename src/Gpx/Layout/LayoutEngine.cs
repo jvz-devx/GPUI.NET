@@ -127,6 +127,7 @@ internal sealed partial class LayoutEngine
             // Ignoring min/max changes nothing when they are auto, or when the size is known (the parent's, never clamped).
             if (ignore == 4 && (kw is not null || n.Style.MinWidth.IsAuto && n.Style.MaxWidth.IsAuto)) ignore = 0;
             if (ignore == 5 && (kh is not null || n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
+            if (ignore == 7 && (kh is not null || (f & NodeFlags.HeightAuto) != 0 && n.Style.MinHeight.IsAuto && n.Style.MaxHeight.IsAuto)) ignore = 0;
             _bits = bits | ignore << 8;
         }
 
@@ -620,7 +621,8 @@ internal sealed partial class LayoutEngine
 
     // ignore = 1/2: ignore the node's own specified width/height (content-based minimum size, CSS flexbox §4.5); 3: keep both but
     // skip the aspect ratio (the content measurement for a box whose sizes are both auto); 4/5: ignore the node's own min and max
-    // width/height (a flex base size measured from content is not clamped, CSS flexbox §9.2 step 3E; only the hypothetical size is).
+    // width/height (a flex base size measured from content is not clamped, CSS flexbox §9.2 step 3E; only the hypothetical size is);
+    // 7: both 2 and 5, keeping the aspect ratio (flex-basis: content in a column, which ignores the height property as well).
     Size ComputeUncached(Node n, float? kw, float? kh, AvailableSpace aw, AvailableSpace ah, float? pw, float? ph, bool perform, int ignore)
     {
         var s = n.Style; float rem = n.Rem;
@@ -640,10 +642,10 @@ internal sealed partial class LayoutEngine
         float pbw = pl + pr + bl + br, pbh = pt + pb + bt + bb;
 
         float minW = ignore == 4 ? 0 : s.MinWidth.Resolve(rem, pw) ?? 0, maxW = ignore == 4 ? float.PositiveInfinity : s.MaxWidth.Resolve(rem, pw) ?? float.PositiveInfinity;
-        float minH = ignore == 5 ? 0 : s.MinHeight.Resolve(rem, ph) ?? 0, maxH = ignore == 5 ? float.PositiveInfinity : s.MaxHeight.Resolve(rem, ph) ?? float.PositiveInfinity;
+        float minH = ignore is 5 or 7 ? 0 : s.MinHeight.Resolve(rem, ph) ?? 0, maxH = ignore is 5 or 7 ? float.PositiveInfinity : s.MaxHeight.Resolve(rem, ph) ?? float.PositiveInfinity;
         float? sw = kw ?? (ignore == 1 ? null : s.Width.Resolve(rem, pw));
-        float? sh = kh ?? (ignore == 2 ? null : s.Height.Resolve(rem, ph));
-        if (s.AspectRatio is { } ar && ar > 0 && ignore is 0 or 4 or 5)
+        float? sh = kh ?? (ignore is 2 or 7 ? null : s.Height.Resolve(rem, ph));
+        if (s.AspectRatio is { } ar && ar > 0 && ignore is 0 or 4 or 5 or 7)
         {
             // A height worked out from the width through the ratio never goes below the content's height while min-height is auto
             // and it does not scroll (CSS Sizing 4: the automatic minimum size in the ratio-dependent axis). Chromium: aspect-ratio
@@ -786,16 +788,22 @@ internal sealed partial class LayoutEngine
                 : mainAvail.IsDefinite ? AvailableSpace.MaxContent : mainAvail;
             var crossAvailForItem = knownCross is { } kc ? AvailableSpace.Definite(kc) : crossAvail.Shrink(it.MCrossS + it.MCrossE);
 
-            float? basis = cs.FlexBasis.Resolve(crem, innerMainDef);
+            // flex-basis applies to flex items only: a block's children are as tall as their height property (Taffy's block layout too).
+            float? basis = block ? null : cs.FlexBasis.Resolve(crem, innerMainDef);
             float? specifiedMain = (row ? cs.Width : cs.Height).Resolve(crem, pMain), mainStyle = specifiedMain, transferred = null;
             float ratio = cs.AspectRatio is { } ar && ar > 0 ? ar : 0;
             if (mainStyle is null && ratio > 0 && knownCross is { } kc2) mainStyle = transferred = row ? kc2 * ratio : kc2 / ratio;
-            basis ??= mainStyle;
+            // A percentage flex-basis of an indefinite column is content (CSS flexbox §7.2.3), so the height property does not
+            // apply; the aspect ratio still does (§9.2 step 3B). Chromium: height 120 with flex-basis 50% and no content in a
+            // content-sized column is 0 tall. Rows do not need this: Chromium sizes a content-sized row from its items' max-content
+            // contributions, where flex-basis plays no part, and lays it out at a definite width.
+            bool contentBasis = !row && !block && basis is null && cs.FlexBasis.IsFraction;
+            if (!contentBasis) basis ??= mainStyle;
             if (basis is null)
             {
                 var sz = row
                     ? Compute(c, null, knownCross, contentMainAvail, crossAvailForItem, cpw, cph, false, ignore: 4)
-                    : Compute(c, knownCross, null, crossAvailForItem, contentMainAvail, cpw, cph, false, ignore: 5);
+                    : Compute(c, knownCross, null, crossAvailForItem, contentMainAvail, cpw, cph, false, ignore: contentBasis ? 7 : 5);
                 basis = row ? sz.Width : sz.Height;
             }
             // Sizes here are border boxes, and a border box is never smaller than its padding + border: flex-basis: 0 on a

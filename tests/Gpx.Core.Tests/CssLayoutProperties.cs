@@ -255,6 +255,33 @@ static class CssLayoutProperties
                     }
                 }));
 
+        // R14-FLEX: a percentage flex-basis in a column of indefinite height
+        tests.Test("percentage basis: a percentage flex-basis is content while its column's height is being found, so the item's height property does not size that column", () =>
+            Prop.ForAll(g => (Percent: g.Pick(0f, 0.25f, 0.5f, 1f), Height: g.Int(0, 150), Content: g.Int(0, 120), Column: g.Chance(0.3) ? g.Int(0, 200) : (int?)null, Block: g.Chance(0.2)),
+                c =>
+                {
+                    var engine = new LayoutEngine();
+                    var content = engine.RequestLayout(new Style { Width = 10, Height = c.Content, FlexShrink = 0 }, 16, []);
+                    var item = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, Height = c.Height, FlexBasis = Length.Fraction(c.Percent), FlexShrink = 0 }, 16, [content]);
+                    // A block container has no flex items: its child is as tall as its height property (the Flex1 helper sets 0%).
+                    var column = c.Block ? new Style { Display = Display.Block } : new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, FlexShrink = 0 };
+                    int? fixedHeight = c.Block ? null : c.Column;
+                    if (fixedHeight is { } h) column.Height = h;
+                    var col = engine.RequestLayout(column, 16, [item]);
+                    var root = engine.RequestLayout(new Style { Display = Display.Flex, FlexDirection = FlexDirection.Column, Width = 300, Height = 300 }, 16, [col]);
+                    engine.ComputeLayout(root, AvailableSize.Definite(new Size(2000, 2000)), 64);
+                    // CSS flexbox §7.2.3: while the auto-height column is measured, the percentage has nothing to resolve against and the
+                    // item's base size is its content. The column's flexed height is then definite (§9.8), and the percentage
+                    // resolves against it; the automatic minimum is the smaller of the height property and the content (§4.5).
+                    // Chromium: height 120 with flex-basis 50% and no content in a content-sized column is 0 tall, and so is the column.
+                    float columnHeight = c.Block ? c.Height : fixedHeight ?? c.Content;
+                    float expected = c.Block ? c.Height : MathF.Max(c.Percent * columnHeight, MathF.Min(c.Height, c.Content));
+                    var b = engine.LayoutBounds(item);
+                    string what = $"flex-basis {c.Percent:P0}, height {c.Height}, content {c.Content}, {(c.Block ? "block" : "column")} height {fixedHeight?.ToString() ?? "auto"}";
+                    Assert.Near(columnHeight, engine.LayoutBounds(col).Height, 0.05f, $"{what}: column {engine.LayoutBounds(col)}");
+                    Assert.Near(expected, b.Height, 0.05f, $"{what}: item {b}");
+                }));
+
         // R14-FLEX: the cross size an item is aligned by is never below its padding + border
         tests.Test("cross padding floor: an item whose cross size is smaller than its padding + border is that big, and is aligned and stretched as that big", () =>
             Prop.ForAll(g => (Row: g.Bool(), Align: g.Pick(AlignItems.Start, AlignItems.FlexStart, AlignItems.Center, AlignItems.End, AlignItems.FlexEnd, AlignItems.Stretch),

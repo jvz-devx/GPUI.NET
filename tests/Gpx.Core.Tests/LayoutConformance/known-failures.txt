@@ -30,7 +30,6 @@ C6 flex/deep-22
 C2 flex/deep-24
 C1 flex/deep-25
 C1 flex/deep-27
-C10 flex/deep-28
 C4b flex/deep-30
 C3 flex/deep-31
 C1 flex/deep-32
@@ -147,11 +146,9 @@ C4b flex/deep-196
 C1 flex/deep-197
 C5 flex/deep-199
 C1 flex/shallow-4
-C6 flex/shallow-16
 C7 flex/shallow-17
 C1 flex/shallow-19
 C4b flex/shallow-21
-C2 flex/shallow-23
 C6 flex/shallow-28
 C3 flex/shallow-33
 C3 flex/shallow-40

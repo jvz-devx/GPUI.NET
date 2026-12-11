@@ -265,6 +265,10 @@ function handSet() {
     'space-evenly overflowing a column-reverse': root({ direction: 'column-reverse', justify: 'space-evenly', height: px(50) }, box(10, 40, { shrink: 0 }), box(10, 30, { shrink: 0 })),
     'align-content space-around with overflowing wrap-reverse lines': root({ wrap: 'wrap-reverse', alignContent: 'space-around', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
     'align-content space-evenly with overflowing lines': root({ wrap: 'wrap', alignContent: 'space-evenly', width: px(100), height: px(30) }, box(80, 20), box(80, 20)),
+    // A percentage flex-basis is content while its column's height is found (R14-FLEX C6).
+    'percentage basis in a content-sized column ignores the height': root({ direction: 'column', width: px(160), height: px(190) }, N({ direction: 'column' }, N({ height: px(120), basis: '50%' }))),
+    'percentage basis in a content-sized column takes the content': root({ direction: 'column', height: px(300) }, N({ direction: 'column', shrink: 0 }, N({ direction: 'column', height: px(100), basis: '25%', shrink: 0 }, box(10, 40, { shrink: 0 })))),
+    'percentage basis with aspect-ratio in a content-sized column': root({ alignItems: 'flex-start', height: px(290) }, N({ direction: 'column', width: px(50) }, N({ basis: '25%', aspect: 1 }))),
     // The cross size an item is aligned by is at least its padding + border (R14-FLEX C8).
     'width 0 with padding centred in a column': root({ direction: 'column', alignItems: 'center' }, N({ width: px(0), paddingRight: px(10) })),
     'height 0 with a border at flex-end': root({ alignItems: 'flex-end' }, N({ width: px(10), height: px(0), borderBottom: 5 })),
