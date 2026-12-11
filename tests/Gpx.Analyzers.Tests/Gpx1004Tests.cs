@@ -75,6 +75,73 @@ public static class Gpx1004Tests
             }
             """));
 
+        // R13 review 5, minor 5: a static event handler, a local function method group and a lambda parked in a local all kept the
+        // context and went unreported.
+        t.Test("reported: a handler added to a static or own event, a local function method group and a lambda kept in a local", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            static class Bus { public static event Action? Changed; }
+
+            sealed class Panel : IRender<Panel>
+            {
+                event Action? Moved;
+                Action? _tick;
+                Action? _later;
+                Action? _viaLocal;
+
+                public Panel(Context<Panel> cx)
+                {
+                    {|GPX1004:Bus.Changed += () => cx.Notify()|};
+                    {|GPX1004:Moved += () => cx.Notify()|};
+                    void Tick() => cx.Notify();
+                    {|GPX1004:_tick = Tick|};
+                    Action later = () => cx.Notify();
+                    {|GPX1004:_later = later|};
+                    Action tick = Tick;
+                    {|GPX1004:_viaLocal = tick|};
+                    Moved?.Invoke();
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
+        t.Test("not reported: an event removal, a handler using only its own context, a local function that captures none and an event of another object", () => Verify.Diagnostics("""
+            using System;
+            using Gpx;
+
+            static class Bus
+            {
+                public static event Action? Changed;
+                public static event Action<Context<Panel>>? WithContext;
+            }
+
+            sealed class Other { public event Action? Closed; public void Close() => Closed?.Invoke(); }
+
+            sealed class Panel : IRender<Panel>
+            {
+                Action? _tick;
+                readonly Other _other = new();
+
+                public Panel(Context<Panel> cx)
+                {
+                    Action handler = () => cx.Notify();
+                    Bus.Changed -= handler;
+                    Bus.WithContext += c => c.Notify();
+                    void Tick() => Console.WriteLine();
+                    _tick = Tick;
+                    // A handler on another object belongs to that object, as for an initializer; this is a documented gap.
+                    _other.Closed += () => cx.Notify();
+                    Action rewritten = () => cx.Notify();
+                    rewritten = () => { };
+                    _tick = rewritten;
+                }
+
+                public IIntoElement Render(Window window, Context<Panel> cx) => Ui.Div();
+            }
+            """));
+
         t.Test("not reported (known gap): a context in a tuple, a collection or a positional record", () => Verify.Diagnostics("""
             using System.Collections.Generic;
             using Gpx;

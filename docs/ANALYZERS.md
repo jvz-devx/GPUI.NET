@@ -1216,12 +1216,14 @@ Fix: keep `cx.WeakEntity` (or the `Entity<T>` handle) and update it later with t
 `_self.TryUpdate(app, (s, c) => ...)`.
 
 The rule reports an assignment (`=` or `??=`) or initializer of a field or property whose value is a `Context<T>`, also after a
-conversion to `App` or `object`, and a lambda that captures a `Context<T>` from the method around it and is stored in a
-field or property of this object or a static one. It also reports a
+conversion to `App` or `object`, and a lambda or local function that captures a `Context<T>` from the method around it and is
+stored in a field or property of this object or a static one, or added with `+=` to an event of this object or a static one
+(`Bus.Changed += () => cx.Notify()`). A lambda or method group kept first in a local that is never written again counts the
+same. It also reports a
 `Context<T>` primary-constructor parameter used in a method, accessor or lambda, which the compiler keeps in a hidden field.
 Storing a parameter typed `App` is not reported. It does not see a context put in a tuple or a collection, passed to a method
 that stores it, kept as a positional record property, or captured by a handler set on another object
-(`new Dialog { OnClose = () => cx.Notify() }`).
+(`new Dialog { OnClose = () => cx.Notify() }`, `other.Closed += () => cx.Notify()`).
 ## Render phases (GPX6001-GPX6005)
 
 A window builds each frame in three phases. Layout runs every `Render` and each element's `RequestLayout`. Prepaint runs each
