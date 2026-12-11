@@ -65,6 +65,9 @@ public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
                     if (!SymbolEqualityComparer.Default.Equals(call.TargetMethod.ContainingType, registry) || call.TargetMethod.Name != "Register" ||
                         call.TargetMethod.TypeArguments.Length != 1 || call.TargetMethod.TypeArguments[0] is not INamedTypeSymbol registered)
                         return;
+                    // Register<IAction>(name, () => new Copy()): the registry keys the name on the action the factory builds.
+                    if (!registered.IsSealed && FactoryType(call) is { } built) registered = built;
+                    else if (!registered.IsSealed && (registered.TypeKind == TypeKind.Interface || registered.IsAbstract)) return;
                     foreach (var argument in call.Arguments)
                         if (argument.Parameter?.Type.SpecialType == SpecialType.System_String && argument.Value.ConstantValue.Value is string name)
                             registrations.Add(new Use(name, registered, argument.Value.Syntax.GetLocation()));
@@ -93,6 +96,33 @@ public sealed class ActionNameAnalyzer : DiagnosticAnalyzer
                 }
             });
         });
+    }
+
+    /// <summary>The one concrete type every return of the factory lambda builds (<c>() =&gt; new Copy()</c>), or null.</summary>
+    static INamedTypeSymbol? FactoryType(IInvocationOperation call)
+    {
+        INamedTypeSymbol? found = null;
+        foreach (var argument in call.Arguments)
+        {
+            var value = argument.Value;
+            while (value is IConversionOperation conversion) value = conversion.Operand;
+            if (value is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda }) continue;
+            var pending = new Stack<IOperation>();
+            pending.Push(lambda.Body);
+            while (pending.Count > 0)
+            {
+                var operation = pending.Pop();
+                if (operation is IAnonymousFunctionOperation or ILocalFunctionOperation) continue;
+                foreach (var child in operation.ChildOperations) pending.Push(child);
+                if (operation is not IReturnOperation { ReturnedValue: { } returned }) continue;
+                while (returned is IConversionOperation inner) returned = inner.Operand;
+                if (returned.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct, IsAbstract: false } type ||
+                    found is not null && !SymbolEqualityComparer.Default.Equals(found, type))
+                    return null;
+                found = type;
+            }
+        }
+        return found;
     }
 
     static bool IsConcreteAction(INamedTypeSymbol type, INamedTypeSymbol action) =>

@@ -752,9 +752,11 @@ public static class Terminal
 
 The rule compares the names of concrete action types in the assembly: the default name, or the constant a `Name` implementation
 returns (here, in an explicit `IAction.Name`, or in a base class). It also compares constant names passed to
-`ActionRegistry.Register<A>(name, ...)`, and the default names of public Gpx, Gpx.Components and Gpx.Kit actions. It reports each
-type declaration and each registration that shares a name with a different type. A `Name` computed at run time, a name built
-from a non-constant string, and action types in other assemblies are not checked. A generic action type has one default name
+`ActionRegistry.Register<A>(name, ...)`, and the default names of public Gpx, Gpx.Components and Gpx.Kit actions. A factory
+declared with an interface, such as `Register<IAction>("app::Edit", () => new Copy())`, counts as the one concrete type its lambda
+returns; a method group, or a lambda that returns different types, is not checked. It reports each type declaration and each
+registration that shares a name with a different type. A `Name` computed at run time, a name built from a non-constant string,
+and action types in other assemblies are not checked. A generic action type has one default name
 for all its type arguments (``Ui::Close`1``), so registering two constructed types of it also throws. The rule does not report that.
 
 <a id="gpx8004"></a>

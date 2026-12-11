@@ -58,6 +58,50 @@ static class ActionRegistryGuardTests
             Assert.True(error.Message.Contains("Editor+Copy") && error.Message.Contains("Terminal+Copy"), error.Message);
             Assert.Equal(typeof(Editor.Copy), registry.Build(((IAction)new Editor.Copy()).Name).GetType());
         });
+
+        // Gap in 55b6c522: the conflict was keyed on the declared type, so Register<IAction>(...) never conflicted.
+        tests.Test("regress/action-registry: factories declared as IAction keep a name's first runtime type like concrete ones", () =>
+            Prop.ForAll(g => g.List(1, 12, g => (Type: g.Int(0, 2), Name: g.Pick<string?>(null, "a::X", "a::Y"), Form: g.Int(0, 2), Declared: g.Bool())), ops =>
+            {
+                var registry = new ActionRegistry();
+                var owner = new Dictionary<string, Type>(StringComparer.Ordinal);
+                var nameOf = new Dictionary<Type, string>();
+                foreach (var (typeIndex, explicitName, form, declared) in ops)
+                {
+                    IAction sample = typeIndex switch { 0 => new Editor.Copy(), 1 => new Terminal.Copy(), _ => new Save() };
+                    var type = sample.GetType();
+                    string name = explicitName ?? sample.Name;
+                    Action register = declared ? Registration<IAction>(registry, explicitName, form, sample) : sample switch
+                    {
+                        Editor.Copy a => Registration(registry, explicitName, form, a),
+                        Terminal.Copy a => Registration(registry, explicitName, form, a),
+                        Save a => Registration(registry, explicitName, form, a),
+                        _ => throw new InvalidOperationException(),
+                    };
+                    if (owner.TryGetValue(name, out var first) && first != type) Assert.Throws<ArgumentException>(register);
+                    else { register(); owner[name] = type; nameOf[type] = name; }
+                    foreach (var (n, t) in owner) Assert.Equal(t, registry.Build(n).GetType(), n);
+                    foreach (var (t, n) in nameOf) Assert.Equal(n, registry.NameOf(t), t.Name);
+                }
+            }));
+
+#pragma warning disable GPX8003 // the deliberate conflicts this test checks at run time
+        tests.Test("regress/action-registry: an IAction factory that needs arguments is checked on build, and may re-register", () =>
+        {
+            var args = System.Text.Json.JsonDocument.Parse("{}").RootElement;
+            var registry = new ActionRegistry();
+            registry.Register<IAction>("a::X", a => a is null ? throw new ArgumentException("needs arguments") : new Save());
+            Assert.Null(registry.NameOf(typeof(Save)), "unknown until the first build");
+            Assert.Equal(typeof(Save), registry.Build("a::X", args).GetType());
+            Assert.Equal("a::X", registry.NameOf(typeof(Save)));
+            registry.Register<IAction>("a::X", a => a is null ? throw new ArgumentException("needs arguments") : new Save());
+            Assert.Equal(typeof(Save), registry.Build("a::X", args).GetType());
+            registry.Register<IAction>("a::X", a => a is null ? throw new ArgumentException("needs arguments") : new Editor.Copy());
+            var error = Assert.Throws<ActionBuildException>(() => registry.Build("a::X", args));
+            Assert.True(error.Message.Contains("'a::X'") && error.Message.Contains("Fix:"), error.Message);
+            Assert.Throws<ArgumentException>(() => registry.Register<IAction>("a::X", _ => new Terminal.Copy()));
+        });
+#pragma warning restore GPX8003
     }
 
     // Each public Register overload, with the action's concrete type as A.

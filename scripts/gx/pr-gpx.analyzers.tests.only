@@ -285,3 +285,4 @@ GPX8004/adversarial: a base-typed setter, another generic argument and a type in
 GPX8004/adversarial: with InternalsVisibleTo only a private type is reported, since a friend assembly can set the rest
 GPX8004/a type handed to a library that references Gpx may be set there; one handed to a library without Gpx may not
 GPX8004/the message names the type and the read
+GPX8003/factories declared as IAction count as the action they build

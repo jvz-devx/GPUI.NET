@@ -89,6 +89,29 @@ public static class Gpx8003Tests
             }
             """));
 
+        t.Test("factories declared as IAction count as the action they build", () => Verify.Diagnostics("""
+            using Gpx;
+
+            namespace App.Ui;
+
+            sealed record Copy : IAction;
+            sealed record Paste : IAction;
+            sealed record Cut : IAction;
+            static class Setup
+            {
+                static IAction Make() => new Cut();
+                public static void Run(ActionRegistry registry, bool flag)
+                {
+                    registry.Register<IAction>({|GPX8003:"app::Edit"|}, () => new Copy());
+                    registry.Register<IAction>({|GPX8003:"app::Edit"|}, args => { return new Paste(); });
+                    registry.Register<IAction>("app::Copy", () => new Copy());
+                    registry.Register<IAction>("app::Copy", () => new Copy());
+                    registry.Register<IAction>("app::Copy", Make);
+                    registry.Register<IAction>("app::Copy", () => flag ? new Copy() : new Paste());
+                }
+            }
+            """));
+
         t.Test("a type that takes the default name of a Gpx action", () => Verify.Diagnostics("""
             namespace MyApp.Gpx;
 

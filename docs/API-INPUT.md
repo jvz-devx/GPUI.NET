@@ -61,6 +61,11 @@ Ui.Div().KeyContext("Editor").TrackFocus(focus).OnAction<SaveAction>((action, w,
 window.DispatchAction(new SaveAction(), app);                      // from code or menus
 ```
 
+A registry name belongs to one action type: registering the same type again replaces its factory, and registering another
+type under the name throws `ArgumentException`. The type is the action the factory builds, so `Register<IAction>("x", ...)`
+for two different actions also throws. A factory whose declared type is an interface or an unsealed class is called once with null
+arguments to find that type; if it needs arguments, the first `Build` checks it instead.
+
 Precedence: the deepest matching context wins, then the later binding. Multi-stroke bindings ("cmd-k cmd-s") wait for
 the next key and replay the prefix after 1 s. `NoAction` disables a lower binding. `window.KeystrokeTextFor(action, cx)`
 and `app.KeyEquivalentFor(action)` give menu shortcut text.
