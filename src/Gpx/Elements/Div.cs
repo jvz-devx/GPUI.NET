@@ -6,6 +6,7 @@ namespace Gpx;
 public interface IParentElement
 {
     /// <summary>Adds a type-erased child.</summary>
+    /// <param name="child">The child, appended after the children added so far.</param>
     void AddChild(AnyElement child);
 }
 
@@ -13,16 +14,33 @@ public interface IParentElement
 public static class ParentElementExtensions
 {
     /// <summary>Adds a child element (GPUI: .child()).</summary>
+    /// <typeparam name="T">The parent element type, kept so the call chains.</typeparam>
+    /// <param name="e">The parent.</param>
+    /// <param name="child">The child, appended after the children added so far; an entity whose state implements
+    /// <see cref="IRender{T}"/> is added as a view.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T Child<T>(this T e, IIntoElement child) where T : IParentElement { e.AddChild(child.IntoElement()); return e; }
     /// <summary>Adds a text child.</summary>
+    /// <typeparam name="T">The parent element type, kept so the call chains.</typeparam>
+    /// <param name="e">The parent.</param>
+    /// <param name="text">The text, shown with the inherited text style; null adds an empty text element.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T Child<T>(this T e, string text) where T : IParentElement { e.AddChild(new StyledText(text).IntoElement()); return e; }
     /// <summary>Adds children in order, inline or as a sequence (GPUI: .children()).</summary>
+    /// <typeparam name="T">The parent element type, kept so the call chains.</typeparam>
+    /// <param name="e">The parent.</param>
+    /// <param name="children">The children, enumerated once and appended in order.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T Children<T>(this T e, params IEnumerable<IIntoElement> children) where T : IParentElement
     {
         foreach (var c in children) e.AddChild(c.IntoElement());
         return e;
     }
     /// <summary>Adds one text child per string.</summary>
+    /// <typeparam name="T">The parent element type, kept so the call chains.</typeparam>
+    /// <param name="e">The parent.</param>
+    /// <param name="texts">The strings, enumerated once; each becomes a text element with the inherited text style.</param>
+    /// <returns><paramref name="e"/>, for chaining.</returns>
     public static T Children<T>(this T e, IEnumerable<string> texts) where T : IParentElement
     {
         foreach (var s in texts) e.AddChild(new StyledText(s).IntoElement());
@@ -123,6 +141,7 @@ public sealed class Div : Element<DivFrameState, DivFrameState>, IStyled, IParen
     /// <summary>The children added so far.</summary>
     public IReadOnlyList<AnyElement> ChildElements => _children ??= new();
     /// <summary>Adds an already type-erased child.</summary>
+    /// <param name="child">The child, appended after the children added so far.</param>
     public void AddChild(AnyElement child) => (_children ??= new()).Add(child);
 
     Interactivity? InteractivityForFrame => _interactivity ??
