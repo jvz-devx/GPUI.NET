@@ -49,7 +49,7 @@ public sealed class FocusHandle : IEquatable<FocusHandle>
     /// <summary>True when this handle was attached to an element in the last rendered frame.</summary>
     public bool IsRendered(Window window) => window.IsFocusRendered(this);
     /// <summary>Dispatches an action as if it was triggered with this element focused.</summary>
-    public void DispatchAction(IAction action, Window window, App cx) => window.DispatchActionFrom(this, action, cx);
+    public void DispatchAction(IAction action, Window window, App cx) => window.DispatchActionFrom(this, action, cx, "FocusHandle.DispatchAction");
 
     /// <summary>Handles are equal when they have the same id.</summary>
     public bool Equals(FocusHandle? other) => other is not null && other.Id == Id;

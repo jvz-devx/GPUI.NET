@@ -53,8 +53,10 @@ public sealed partial class Window
     /// <summary>Dispatches immediately from the given focus handle (or the root). Returns true if a listener handled it.</summary>
     public bool DispatchActionNow(IAction action, App cx) { _core.CheckThread("Window.DispatchActionNow"); return DispatchActionFrom(_focus, action, cx); }
 
-    internal bool DispatchActionFrom(FocusHandle? from, IAction action, App cx)
+    // Every caller is a public entry point on the UI thread; api names it in the thread guard (FocusHandle.DispatchAction calls in here directly).
+    internal bool DispatchActionFrom(FocusHandle? from, IAction action, App cx, string api = "Window.DispatchAction")
     {
+        _core.CheckThread(api);
         CheckApp(cx);
         if (from is not null) CheckFocusOwner(from);
         if (IsClosed) return false;

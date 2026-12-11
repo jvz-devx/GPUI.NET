@@ -3,9 +3,19 @@ using Gpx.Testing;
 
 namespace Gpx.Core.Tests;
 
-// Property tests for suspects settled by R12-SUSPECTS: surface buffer sizes that do not fit in one array.
+// Property tests for suspects settled by R12-SUSPECTS (surface buffer sizes that do not fit in one array) and R13-SUSPECTS (the
+// thread guard of FocusHandle.DispatchAction).
 static class RegressSuspectsCoreTests
 {
+    sealed record SuspectPing : IAction;
+
+    static void RejectWorker(Action call)
+    {
+        var error = Task.Run(() => Assert.Throws<InvalidOperationException>(call)).GetAwaiter().GetResult();
+        Assert.True(error.Message.Contains("not the main (UI) thread", StringComparison.Ordinal), error.Message);
+        Assert.True(error.Message.Contains("FocusHandle.DispatchAction", StringComparison.Ordinal), error.Message);
+    }
+
     // A painted surface size whose RGBA byte count either is small or does not fit in an array while its int product wraps to a
     // negative or small value, so code that multiplies in int fails or allocates the wrong size instead of allocating gigabytes.
     static (int W, int H) SurfaceSize(Gen g)
@@ -28,45 +38,71 @@ static class RegressSuspectsCoreTests
         return src;
     }
 
-    public static void Register(TestRegistry t) => t.Group("regress/surface-size", t =>
+    public static void Register(TestRegistry t)
     {
-        // R12-SUSPECTS item 4: HeadlessNativeTarget sized its pixel array with an int product that wraps
-        t.Test("a headless GPU target has a pixel array of its full size, or there is none and the reason says so", () =>
-            Prop.ForAll(SurfaceSize, c =>
-            {
-                using var cx = TestAppContext.New(new Size(100, 100), 1);
-                var src = Painted(cx, c.W, c.H);
-                var target = src.TryCreateNativeTarget(out var why);
-                if ((long)c.W * c.H * 4 <= Array.MaxLength)
+        t.Group("regress/focus-dispatch-thread", t =>
+        {
+            // R13-SUSPECTS item 1: FocusHandle.DispatchAction went to Window.DispatchActionFrom without the UI-thread check that every
+            // other Window entry point makes. A worker thread recorded the action and started the dispatch walk before a deeper guard
+            // (App.PropagateEvent) threw, naming an API the caller never called.
+            t.Test("FocusHandle.DispatchAction from a worker throws the thread guard and runs no listener; on the UI thread it dispatches", () =>
+                Prop.ForAll(g => (Focused: g.Bool(), Calls: g.Int(1, 3)), c =>
                 {
-                    var hn = Assert.NotNull(target as HeadlessNativeTarget, why ?? "a target");
-                    Assert.Equal((long)c.W * c.H * 4, hn.Pixels.Length, "the target holds every pixel");
-                }
-                else
-                {
-                    Assert.True(target is null, "no target for a size that does not fit in an array");
-                    Assert.True(why is not null && why.Contains("could not create a GPU target", StringComparison.Ordinal), why ?? "no reason");
-                }
-            }, cases: 100));
+                    using var cx = TestAppContext.New();
+                    var focus = cx.Update(app => app.FocusHandle());
+                    int handled = 0;
+                    var window = cx.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Id("target").Size(10).TrackFocus(focus)
+                        .OnAction<SuspectPing>((_, _, _) => handled++))).Window;
+                    cx.RunUntilParked();
+                    if (c.Focused) cx.Update(_ => focus.Focus(window));
+                    var app = cx.App;
+                    for (int i = 0; i < c.Calls; i++) RejectWorker(() => focus.DispatchAction(new SuspectPing(), window, app));
+                    Assert.Equal(0, handled, "no listener ran for the rejected worker calls");
+                    cx.Update(a => focus.DispatchAction(new SuspectPing(), window, a));
+                    Assert.Equal(1, handled, "the same call on the UI thread reaches the listener");
+                }, cases: 20));
+        });
 
-        // R12-SUSPECTS item 4 follow-up: SurfaceSource.TryBeginFrame sized its buffer with the same wrapping int product
-        t.Test("TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array", () =>
-            Prop.ForAll(SurfaceSize, c =>
-            {
-                using var cx = TestAppContext.New(new Size(100, 100), 1);
-                var src = Painted(cx, c.W, c.H);
-                var frame = src.TryBeginFrame();
-                if ((long)c.W * c.H * 4 <= Array.MaxLength)
+        t.Group("regress/surface-size", t =>
+        {
+            // R12-SUSPECTS item 4: HeadlessNativeTarget sized its pixel array with an int product that wraps
+            t.Test("a headless GPU target has a pixel array of its full size, or there is none and the reason says so", () =>
+                Prop.ForAll(SurfaceSize, c =>
                 {
-                    var f = Assert.NotNull(frame, "a frame");
-                    Assert.Equal((long)c.W * c.H * 4, f.Pixels.Length, "the frame holds every pixel");
-                    f.Cancel();
-                }
-                else
+                    using var cx = TestAppContext.New(new Size(100, 100), 1);
+                    var src = Painted(cx, c.W, c.H);
+                    var target = src.TryCreateNativeTarget(out var why);
+                    if ((long)c.W * c.H * 4 <= Array.MaxLength)
+                    {
+                        var hn = Assert.NotNull(target as HeadlessNativeTarget, why ?? "a target");
+                        Assert.Equal((long)c.W * c.H * 4, hn.Pixels.Length, "the target holds every pixel");
+                    }
+                    else
+                    {
+                        Assert.True(target is null, "no target for a size that does not fit in an array");
+                        Assert.True(why is not null && why.Contains("could not create a GPU target", StringComparison.Ordinal), why ?? "no reason");
+                    }
+                }, cases: 100));
+
+            // R12-SUSPECTS item 4 follow-up: SurfaceSource.TryBeginFrame sized its buffer with the same wrapping int product
+            t.Test("TryBeginFrame hands out a frame of the full size, or none when that size does not fit in an array", () =>
+                Prop.ForAll(SurfaceSize, c =>
                 {
-                    Assert.True(frame is null, "no frame for a size that does not fit in an array");
-                    Assert.Equal(0, src.InFlight, "a refused frame takes no in-flight slot");
-                }
-            }, cases: 100));
-    });
+                    using var cx = TestAppContext.New(new Size(100, 100), 1);
+                    var src = Painted(cx, c.W, c.H);
+                    var frame = src.TryBeginFrame();
+                    if ((long)c.W * c.H * 4 <= Array.MaxLength)
+                    {
+                        var f = Assert.NotNull(frame, "a frame");
+                        Assert.Equal((long)c.W * c.H * 4, f.Pixels.Length, "the frame holds every pixel");
+                        f.Cancel();
+                    }
+                    else
+                    {
+                        Assert.True(frame is null, "no frame for a size that does not fit in an array");
+                        Assert.Equal(0, src.InFlight, "a refused frame takes no in-flight slot");
+                    }
+                }, cases: 100));
+        });
+    }
 }
