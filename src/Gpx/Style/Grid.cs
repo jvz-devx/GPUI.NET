@@ -12,8 +12,120 @@ public enum GridTemplateMinSize
     MaxContent,
 }
 
-/// <summary>A template of <see cref="Repeat"/> equal flexible tracks with the given minimum (GPUI: GridTemplate).</summary>
-public readonly record struct GridTemplate(ushort Repeat, GridTemplateMinSize MinSize = GridTemplateMinSize.Zero);
+/// <summary>The explicit tracks of a grid axis. Either <see cref="Repeat"/> equal flexible tracks with the given minimum (GPUI:
+/// GridTemplate, <c>repeat(n, minmax(min, 1fr))</c>), or a list of tracks of any size from <see cref="Of"/> or <see cref="Parse"/>:
+/// <c>GridTemplate.Parse("200, *")</c> for a fixed sidebar beside a flexible column, <c>"Auto, *"</c> for labels beside fields.
+/// Templates compare by value.</summary>
+/// <param name="Repeat">The number of equal flexible tracks. For a track list it is the number of tracks; setting it (with
+/// <c>with</c>) makes the template the equal-tracks form.</param>
+/// <param name="MinSize">The minimum of the equal flexible tracks; a track list does not use it.</param>
+public readonly record struct GridTemplate(ushort Repeat, GridTemplateMinSize MinSize = GridTemplateMinSize.Zero)
+{
+    // One reference, so the struct stays 8 bytes: every Style and StyleRefinement holds two templates inline. null is
+    // repeat(0, ...) with a zero minimum (the default), an EqualTracks the equal-tracks form, a GridTrack[] a track list.
+    readonly object? _data = EqualTracks.Of(Repeat, MinSize);
+
+    GridTemplate(GridTrack[] tracks) : this(0) => _data = tracks;
+
+    /// <summary>The number of equal flexible tracks, or of the tracks in a list.</summary>
+    public ushort Repeat
+    {
+        get => _data switch { GridTrack[] t => (ushort)t.Length, EqualTracks e => e.Repeat, _ => 0 };
+        init => _data = EqualTracks.Of(value, MinSize);
+    }
+
+    /// <summary>The minimum of the equal flexible tracks; <see cref="GridTemplateMinSize.Zero"/> for a track list.</summary>
+    public GridTemplateMinSize MinSize
+    {
+        get => _data is EqualTracks e ? e.MinSize : GridTemplateMinSize.Zero;
+        init => _data = EqualTracks.Of(Repeat, value);
+    }
+
+    /// <summary>The equal-tracks form, shared per (repeat, minimum) so that GridCols(n) on every render allocates nothing.</summary>
+    sealed class EqualTracks(ushort repeat, GridTemplateMinSize minSize)
+    {
+        const int MaxCached = 1024;
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(ushort, GridTemplateMinSize), EqualTracks> s_cache = new();
+        public readonly ushort Repeat = repeat;
+        public readonly GridTemplateMinSize MinSize = minSize;
+
+        public static EqualTracks? Of(ushort repeat, GridTemplateMinSize minSize)
+        {
+            if (repeat == 0 && minSize == GridTemplateMinSize.Zero) return null;
+            if (s_cache.TryGetValue((repeat, minSize), out var cached)) return cached;
+            // Bounded: past MaxCached distinct forms each template gets its own object (equality is by value either way).
+            return s_cache.Count < MaxCached ? s_cache.GetOrAdd((repeat, minSize), static k => new EqualTracks(k.Item1, k.Item2)) : new EqualTracks(repeat, minSize);
+        }
+    }
+
+    /// <summary>A template of the given tracks, in order: <c>GridTemplate.Of(GridTrack.Px(200), GridTrack.Fr())</c>.</summary>
+    /// <param name="tracks">One to 65535 tracks; the template keeps a copy.</param>
+    /// <returns>The template.</returns>
+    public static GridTemplate Of(params ReadOnlySpan<GridTrack> tracks)
+    {
+        if (tracks.IsEmpty) throw new ArgumentException("A grid template needs at least one track.", nameof(tracks));
+        if (tracks.Length > ushort.MaxValue) throw new ArgumentException($"A grid template has at most {ushort.MaxValue} tracks.", nameof(tracks));
+        foreach (var t in tracks)
+        {
+            if (t.Min.Kind == GridBreadthKind.Fr) throw new ArgumentException("A grid track's minimum cannot be flexible (fr).", nameof(tracks));
+            if (t.Max.Kind == GridBreadthKind.Fr && !(float.IsFinite(t.Max.Factor) && t.Max.Factor >= 0))
+                throw new ArgumentException("A flex factor must be finite and not negative.", nameof(tracks));
+        }
+        return new GridTemplate(tracks.ToArray());
+    }
+
+    /// <summary>Reads a track list in CSS syntax (<c>200px 1fr</c>, <c>auto minmax(100px, 2fr)</c>, <c>repeat(3, 1fr)</c>) or in
+    /// the WPF/Avalonia column-definition form (<c>Auto,*</c>, <c>200,2*</c>). Tracks are separated by commas or spaces. A bare
+    /// number is pixels; units are px, rem, % (of the grid's inner size) and fr; <c>*</c> is 1fr and <c>2*</c> is 2fr; keywords
+    /// are auto, min-content and max-content, in any case.</summary>
+    /// <param name="template">The track list.</param>
+    /// <returns>The template.</returns>
+    /// <exception cref="FormatException">The text is not a track list; the message names the position.</exception>
+    public static GridTemplate Parse(string template) => new(GridTrackParser.Parse(template));
+
+    /// <summary>The number of explicit tracks.</summary>
+    public int Count => Repeat;
+
+    /// <summary>Track <paramref name="index"/>: from the list, or <c>minmax(MinSize, 1fr)</c> for the equal-tracks form.</summary>
+    /// <param name="index">From 0 to <see cref="Count"/> - 1.</param>
+    public GridTrack this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+            if (_data is GridTrack[] t) return t[index];
+            var min = MinSize switch { GridTemplateMinSize.MinContent => GridBreadth.MinContent, GridTemplateMinSize.MaxContent => GridBreadth.MaxContent, _ => GridBreadth.Fixed(Length.Zero) };
+            return new GridTrack(min, GridBreadth.Fr(1));
+        }
+    }
+
+    /// <summary>The track list, or null for the equal-tracks form; the layout engine reads it without copying.</summary>
+    internal GridTrack[]? Tracks => _data as GridTrack[];
+
+    /// <summary>Equal when both are the same equal-tracks form or list the same tracks.</summary>
+    /// <param name="other">The other template.</param>
+    /// <returns>True when the templates describe the same tracks the same way.</returns>
+    public bool Equals(GridTemplate other) =>
+        ReferenceEquals(_data, other._data)
+        || (_data is GridTrack[] a ? other._data is GridTrack[] b && a.AsSpan().SequenceEqual(b)
+            : other._data is not GridTrack[] && Repeat == other.Repeat && MinSize == other.MinSize);
+
+    /// <summary>A hash consistent with <see cref="Equals(GridTemplate)"/>.</summary>
+    /// <returns>The hash.</returns>
+    public override int GetHashCode()
+    {
+        if (_data is not GridTrack[] tracks) return HashCode.Combine(Repeat, MinSize);
+        var h = new HashCode();
+        foreach (var t in tracks) h.Add(t);
+        return h.ToHashCode();
+    }
+
+    /// <summary>The CSS form: <c>repeat(3, minmax(0, 1fr))</c>, or the track list, such as <c>200px 1fr</c>.</summary>
+    /// <returns>The CSS text.</returns>
+    public override string ToString() => _data is GridTrack[] t ? GridTrackParser.Format(t)
+        : $"repeat({Repeat}, minmax({MinSize switch { GridTemplateMinSize.MinContent => "min-content", GridTemplateMinSize.MaxContent => "max-content", _ => "0" }}, 1fr))";
+}
 
 /// <summary>Kind of a grid line placement.</summary>
 public enum GridPlacementKind { /** <summary>Placed by the auto-placement algorithm.</summary> */ Auto, /** <summary>At a grid line (1-based; negative counts from the end).</summary> */ Line, /** <summary>Spans a number of tracks.</summary> */ Span }
@@ -62,6 +174,26 @@ public static class GridStyledExtensions
     /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
     /// <param name="n">The number of columns.</param>
     public static T GridColsMaxContent<T>(this T e, ushort n) where T : IStyled { e.Style.GridCols = new GridTemplate(n, GridTemplateMinSize.MaxContent); return e; }
+    /// <summary>Columns from a track list: <c>.GridCols("200, *")</c> for a 200 px sidebar beside a flexible column,
+    /// <c>.GridCols("Auto, *")</c> for labels beside fields. CSS (<c>200px 1fr</c>, <c>minmax(100px, 1fr)</c>) and WPF-style
+    /// (<c>Auto,*,2*</c>) lists both work; see <see cref="GridTemplate.Parse"/>.</summary>
+    /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
+    /// <param name="template">The track list.</param>
+    /// <exception cref="FormatException">The text is not a track list.</exception>
+    public static T GridCols<T>(this T e, string template) where T : IStyled { e.Style.GridCols = GridTemplate.Parse(template); return e; }
+    /// <summary>Columns from tracks, left to right: <c>.GridCols(GridTrack.Px(200), GridTrack.Fr())</c>.</summary>
+    /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
+    /// <param name="tracks">The tracks.</param>
+    public static T GridCols<T>(this T e, params ReadOnlySpan<GridTrack> tracks) where T : IStyled { e.Style.GridCols = GridTemplate.Of(tracks); return e; }
+    /// <summary>Rows from a track list such as <c>"Auto, *, Auto"</c> (header, body, footer); see <see cref="GridTemplate.Parse"/>.</summary>
+    /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
+    /// <param name="template">The track list.</param>
+    /// <exception cref="FormatException">The text is not a track list.</exception>
+    public static T GridRows<T>(this T e, string template) where T : IStyled { e.Style.GridRows = GridTemplate.Parse(template); return e; }
+    /// <summary>Rows from tracks, top to bottom: <c>.GridRows(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto)</c>.</summary>
+    /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
+    /// <param name="tracks">The tracks.</param>
+    public static T GridRows<T>(this T e, params ReadOnlySpan<GridTrack> tracks) where T : IStyled { e.Style.GridRows = GridTemplate.Of(tracks); return e; }
     /// <summary>n equal rows (GPUI: grid_rows).</summary>
     /// <include file='StyledExtensions.docs.xml' path='docs/setter/*'/>
     /// <param name="n">The number of rows.</param>

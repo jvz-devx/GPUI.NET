@@ -333,6 +333,12 @@ grid/col_span(2), col_span_full, col_start/col_end
 grid/grid_cols_min_content in a content-sized parent keeps min-content columns
 grid/items align within their row (center) and keep their own width
 grid/row_start places on a later row; auto items fill before it
+grid/regress/track lists: a 200 px sidebar, labels beside fields, weighted fr, fixed tracks that do not stretch
+grid/regress/track lists: auto tracks grow toward their content only while free space lasts
+grid-template/Parse reads CSS and WPF-style track lists
+grid-template/Parse rejects what is not a track list, naming the place
+grid-template/Of copies its tracks, rejects a flexible minimum, and templates compare by value
+grid-template/GridCols(n) keeps the equal-tracks form; ToString gives CSS that parses back
 headless idle wake/concurrent Quit calls run the OnQuit callbacks once
 headless idle wake/idle Application.Run wakes for DispatchAfter from another thread
 headless idle wake/idle Application.Run wakes for DispatchOnMainThread from another thread, then quits

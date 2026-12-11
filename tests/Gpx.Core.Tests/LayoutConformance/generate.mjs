@@ -80,7 +80,7 @@ function flexSet() {
   return cases;
 }
 
-// ---- random grids (Gpx's current templates: repeat(n, minmax(0 | min-content | max-content, 1fr))) ----
+// ---- random grids (equal columns: repeat(n, minmax(0 | min-content | max-content, 1fr)); track lists are covered by the hand cases) ----
 function gridSet() {
   const r = rng(3);
   const placement = tracks => {
@@ -192,6 +192,38 @@ function handSet() {
     'grid span over implicit columns shares the extra equally': G({ cols: 'repeat(1, minmax(0, 1fr))' }, { width: px(100) },
       I({ width: px(60), height: px(10), gc: { start: 2 } }), I({ width: px(200), height: px(10), gc: { start: 2, end: 4 }, gr: { start: 2 } }), I({ height: px(10), gc: { start: 3 }, gr: { start: 3 } })),
     'grid text spanning two max-content columns, auto width': { ...G({ cols: 'repeat(2, minmax(max-content, 1fr))' }, {}, I({ words: [60, 50], gc: { span: 2 } }), I({ words: [20] }), I({ words: [30] })), width: undefined },
+    // Track lists: fixed, auto, fr, minmax(), min-content and max-content tracks (finding 8).
+    'tracks auto 1fr': G({ cols: 'auto 1fr' }, {}, I({ words: [60] }), I({ words: [30] })),
+    'tracks auto 1fr, label wider than the grid': G({ cols: 'auto 1fr' }, {}, I({ words: [150, 100] }), I({ words: [40] })),
+    'tracks auto 1fr, label wraps': G({ cols: 'auto 1fr' }, {}, I({ words: [120, 90] }), I({ words: [70] })),
+    'tracks 200px sidebar and 1fr': G({ cols: '200px 1fr' }, { width: px(500) }, I({ words: [30] }), I({ words: [30] })),
+    'tracks 200px and auto': G({ cols: '200px auto' }, { width: px(500) }, I({ words: [30] }), I({ words: [30] })),
+    'tracks auto 100px auto': G({ cols: 'auto 100px auto' }, { width: px(300) }, I({ words: [20] }), I({ words: [10] }), I({ words: [30] })),
+    'tracks 1fr 2fr': G({ cols: '1fr 2fr' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks 1fr 2fr, wide content in the 1fr': G({ cols: '1fr 2fr' }, { width: px(300) }, I({ words: [150] }), I({ words: [10] })),
+    'tracks 0.5fr 0.5fr': G({ cols: '0.5fr 0.5fr' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks 0.25fr alone': G({ cols: '0.25fr' }, { width: px(300) }, I({ height: px(10) })),
+    'tracks minmax(50px, 200px) twice': G({ cols: 'minmax(50px, 200px) minmax(50px, 200px)' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks minmax(50px, 200px) 1fr': G({ cols: 'minmax(50px, 200px) 1fr' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks minmax(50px, 100px) auto': G({ cols: 'minmax(50px, 100px) auto' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks minmax(100px, 1fr) 1fr': G({ cols: 'minmax(100px, 1fr) 1fr' }, { width: px(150) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks auto auto, constrained': G({ cols: 'auto auto' }, {}, I({ words: [100, 80] }), I({ words: [90, 60] })),
+    'tracks min-content 1fr': G({ cols: 'min-content 1fr' }, { width: px(300) }, I({ words: [50, 40] }), I({ words: [10] })),
+    'tracks max-content 1fr': G({ cols: 'max-content 1fr' }, { width: px(300) }, I({ words: [50, 40] }), I({ words: [10] })),
+    'tracks 50% 1fr': G({ cols: '50% 1fr' }, { width: px(300) }, I({ height: px(10) }), I({ height: px(10) })),
+    'tracks auto 1fr, auto width': { ...G({ cols: 'auto 1fr' }, {}, I({ words: [60] }), I({ words: [30] })), width: undefined },
+    'tracks rows auto 1fr auto': G({ cols: '1fr', rows: 'auto 1fr auto' }, { height: px(200) }, I({ height: px(20) }), I({ height: px(30) }), I({ height: px(25) })),
+    'tracks span over a fixed and an auto column': G({ cols: '100px auto' }, { width: px(400) }, I({ words: [10] }), I({ words: [20] }), I({ width: px(250), height: px(10), gc: { span: 2 } })),
+    'tracks span over auto columns with different content': G({ cols: 'auto auto 1fr' }, { width: px(400) }, I({ words: [30, 30] }), I({ words: [10] }), I({ height: px(10) }), I({ width: px(150), height: px(10), gc: { span: 2 } })),
+    'tracks span over min-content and max-content columns': G({ cols: 'min-content max-content 1fr' }, { width: px(400) }, I({ words: [20, 20] }), I({ words: [10, 10] }), I({ height: px(10) }), I({ width: px(120), height: px(10), gc: { span: 2 } })),
+    'tracks span over auto and 2fr': G({ cols: 'auto 2fr 1fr' }, { width: px(300) }, I({ words: [30] }), I({ height: px(10) }), I({ height: px(10) }), I({ words: [200, 50], gc: { span: 2 } })),
+    'tracks 100px 1fr, wide word in the 1fr': G({ cols: '100px 1fr' }, { width: px(300) }, I({ height: px(10) }), I({ words: [300] })),
+    'tracks 100px 1fr, wide word in a min-width 0 item': G({ cols: '100px 1fr' }, { width: px(300) }, I({ height: px(10) }), I({ words: [300], minWidth: px(0) })),
+    'tracks span over min-content 2fr and min-content 1fr': G({ cols: 'minmax(min-content, 2fr) minmax(min-content, 1fr)' }, { width: px(100) }, I({ words: [300], gc: { span: 2 } }), I({ height: px(10) }), I({ height: px(10) })),
+    'tracks 1fr 2fr in a flex row': root({}, { ...G({ cols: '1fr 2fr' }, {}, I({ words: [60] }), I({ words: [30] })), width: undefined }),
+    'tracks 1fr 2fr in a flex row narrower than the content': root({ width: px(50) }, { ...G({ cols: '1fr 2fr' }, {}, I({ words: [60] }), I({ words: [30] })), width: undefined }),
+    'tracks 0.5fr 1fr in a flex row': root({}, { ...G({ cols: '0.5fr 1fr' }, {}, I({ words: [40] }), I({ words: [40] })), width: undefined }),
+    'tracks implicit columns after a track list':G({ cols: '50px' }, { width: px(300) }, I({ height: px(10) }), I({ words: [40], gc: { start: 2 } }), I({ words: [20], gc: { start: 3 } })),
     'grid wrapping column-reverse item': { direction: 'row', width: px(332), height: px(338), alignItems: 'end', children: [
       { direction: 'column', wrap: 'wrap-reverse', children: [
         { direction: 'column', maxHeight: px(18), shrink: 0, marginLeft: auto, paddingTop: px(11), borderLeft: 4, words: [39, 46, 40, 25, 46, 12], children: [] }] }] },

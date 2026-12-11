@@ -1332,6 +1332,33 @@ Gpx.GlyphId
   method public static bool op_Inequality(Gpx.GlyphId left, Gpx.GlyphId right)
   method public void Deconstruct(out uint Value)
   property public uint Value { get; init; }
+Gpx.GridBreadth
+  decl public readonly struct : System.IEquatable<Gpx.GridBreadth>
+  ctor public GridBreadth(Gpx.GridBreadthKind Kind, Gpx.Length Length = default, float Factor = 0)
+  field public static readonly Gpx.GridBreadth Auto
+  field public static readonly Gpx.GridBreadth MaxContent
+  field public static readonly Gpx.GridBreadth MinContent
+  method public bool Equals(Gpx.GridBreadth other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static Gpx.GridBreadth Fixed(Gpx.Length length)
+  method public static Gpx.GridBreadth Fr(float factor = 1)
+  method public static Gpx.GridBreadth op_Implicit(Gpx.Length length)
+  method public static Gpx.GridBreadth op_Implicit(float px)
+  method public static bool op_Equality(Gpx.GridBreadth left, Gpx.GridBreadth right)
+  method public static bool op_Inequality(Gpx.GridBreadth left, Gpx.GridBreadth right)
+  method public void Deconstruct(out Gpx.GridBreadthKind Kind, out Gpx.Length Length, out float Factor)
+  property public Gpx.GridBreadthKind Kind { get; init; }
+  property public Gpx.Length Length { get; init; }
+  property public float Factor { get; init; }
+Gpx.GridBreadthKind
+  decl public enum : int
+  value Auto = 1
+  value Fr = 4
+  value Length = 0
+  value MaxContent = 3
+  value MinContent = 2
 Gpx.GridLine
   decl public readonly struct : System.IEquatable<Gpx.GridLine>
   ctor public GridLine(Gpx.GridPlacement Start, Gpx.GridPlacement End)
@@ -1387,9 +1414,13 @@ Gpx.GridStyledExtensions
   method public static T ColStart<T>(this T e, short line) where T : Gpx.IStyled
   method public static T ColStartAuto<T>(this T e) where T : Gpx.IStyled
   method public static T Grid<T>(this T e) where T : Gpx.IStyled
+  method public static T GridCols<T>(this T e, params scoped System.ReadOnlySpan<Gpx.GridTrack> tracks) where T : Gpx.IStyled
+  method public static T GridCols<T>(this T e, string template) where T : Gpx.IStyled
   method public static T GridCols<T>(this T e, ushort n) where T : Gpx.IStyled
   method public static T GridColsMaxContent<T>(this T e, ushort n) where T : Gpx.IStyled
   method public static T GridColsMinContent<T>(this T e, ushort n) where T : Gpx.IStyled
+  method public static T GridRows<T>(this T e, params scoped System.ReadOnlySpan<Gpx.GridTrack> tracks) where T : Gpx.IStyled
+  method public static T GridRows<T>(this T e, string template) where T : Gpx.IStyled
   method public static T GridRows<T>(this T e, ushort n) where T : Gpx.IStyled
   method public static T GridRowsMaxContent<T>(this T e, ushort n) where T : Gpx.IStyled
   method public static T GridRowsMinContent<T>(this T e, ushort n) where T : Gpx.IStyled
@@ -1406,16 +1437,39 @@ Gpx.GridTemplate
   method public override bool Equals(object obj)
   method public override int GetHashCode()
   method public override string ToString()
+  method public static Gpx.GridTemplate Of(params scoped System.ReadOnlySpan<Gpx.GridTrack> tracks)
+  method public static Gpx.GridTemplate Parse(string template)
   method public static bool op_Equality(Gpx.GridTemplate left, Gpx.GridTemplate right)
   method public static bool op_Inequality(Gpx.GridTemplate left, Gpx.GridTemplate right)
   method public void Deconstruct(out ushort Repeat, out Gpx.GridTemplateMinSize MinSize)
   property public Gpx.GridTemplateMinSize MinSize { get; init; }
+  property public Gpx.GridTrack Item[int index] { get; }
+  property public int Count { get; }
   property public ushort Repeat { get; init; }
 Gpx.GridTemplateMinSize
   decl public enum : int
   value MaxContent = 2
   value MinContent = 1
   value Zero = 0
+Gpx.GridTrack
+  decl public readonly struct : System.IEquatable<Gpx.GridTrack>
+  ctor public GridTrack(Gpx.GridBreadth Min, Gpx.GridBreadth Max)
+  field public static readonly Gpx.GridTrack Auto
+  field public static readonly Gpx.GridTrack MaxContent
+  field public static readonly Gpx.GridTrack MinContent
+  method public bool Equals(Gpx.GridTrack other)
+  method public override bool Equals(object obj)
+  method public override int GetHashCode()
+  method public override string ToString()
+  method public static Gpx.GridTrack Fixed(Gpx.Length length)
+  method public static Gpx.GridTrack Fr(float factor = 1)
+  method public static Gpx.GridTrack MinMax(Gpx.GridBreadth min, Gpx.GridBreadth max)
+  method public static Gpx.GridTrack Px(float px)
+  method public static bool op_Equality(Gpx.GridTrack left, Gpx.GridTrack right)
+  method public static bool op_Inequality(Gpx.GridTrack left, Gpx.GridTrack right)
+  method public void Deconstruct(out Gpx.GridBreadth Min, out Gpx.GridBreadth Max)
+  property public Gpx.GridBreadth Max { get; init; }
+  property public Gpx.GridBreadth Min { get; init; }
 Gpx.HighlightStyle
   decl public readonly struct : System.IEquatable<Gpx.HighlightStyle>
   ctor public HighlightStyle(Gpx.Rgba? Color = null, Gpx.FontWeight? FontWeight = null, Gpx.FontStyle? FontStyle = null, Gpx.Rgba? BackgroundColor = null, Gpx.UnderlineStyle? Underline = null, Gpx.StrikethroughStyle? Strikethrough = null, float? FadeOut = null)

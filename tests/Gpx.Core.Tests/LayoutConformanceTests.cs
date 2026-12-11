@@ -148,12 +148,13 @@ static class LayoutConformanceTests
         "start" => JustifyContent.Start, "end" => JustifyContent.End, "stretch" => JustifyContent.Stretch, _ => throw new FormatException(v),
     };
 
-    /// <summary>The CSS track lists the generator writes, as Gpx templates.</summary>
+    /// <summary>The CSS track lists the generator writes, as Gpx templates: GPUI's equal-tracks form as that form, any other
+    /// track list through GridTemplate.Parse.</summary>
     static GridTemplate Template(string css)
     {
         // repeat(<n>, minmax(<0 | min-content | max-content>, 1fr))
         var m = System.Text.RegularExpressions.Regex.Match(css, @"^repeat\((\d+), minmax\((0|min-content|max-content), 1fr\)\)$");
-        if (!m.Success) throw new FormatException("grid template " + css);
+        if (!m.Success) return GridTemplate.Parse(css);
         var min = m.Groups[2].Value switch { "0" => GridTemplateMinSize.Zero, "min-content" => GridTemplateMinSize.MinContent, _ => GridTemplateMinSize.MaxContent };
         return new GridTemplate(ushort.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), min);
     }

@@ -5,10 +5,11 @@ namespace Gpx.Core.Tests;
 // Mutation testing (R11) left 213 of LayoutEngine.Grid.cs's 494 mutants undetected: line resolution, auto placement, track sizing
 // and item alignment were reached by a handful of fixed layouts. This property lays out random grids and compares every box with
 // the grid subset the file header documents, worked out directly: CSS grid placement (definite items, then items locked to a row,
-// then the rest with the sparse cursor), repeat(n, minmax(zero|min-content|max-content, 1fr)) explicit tracks, implicit tracks at
-// their items' max-content size, "find the size of an fr" in definite and indefinite space, stretched auto tracks, and
-// align-self on the margin box, and items spanning several tracks (CSS grid 11.5 steps 3 and 4 with extra space split equally,
-// and their share of the fr in indefinite space). One limit of the subset is kept: a line before the grid's first line clamps to
+// then the rest with the sparse cursor), repeat(n, minmax(zero|min-content|max-content, 1fr)) explicit tracks, implicit auto
+// tracks between their items' min-content and max-content sizes (base sizes, growth limits and "maximize tracks", CSS grid 11.5
+// and 11.6), "find the size of an fr" in definite and indefinite space, stretched auto tracks, and align-self on the margin box,
+// and items spanning several tracks (CSS grid 11.5 steps 3 and 4 with extra space distributed as 11.5.1 says, and their share
+// of the fr in indefinite space). One limit of the subset is kept: a line before the grid's first line clamps to
 // it (no implicit tracks at the start, and line 0 reads as line 1). A grid without children is laid out as a leaf (its padding
 // box), as Taffy does. Each case lays out two
 // grids on one engine, so scratch buffers left by a larger grid meet a smaller one, and some items are grids themselves.
@@ -148,29 +149,70 @@ static class GridProperties
         return (placed, cols, rows);
     }
 
-    // Track sizes along one axis. Explicit tracks are minmax(kind, 1fr); implicit ones take their items' max-content size.
+    // Track sizes along one axis. Explicit tracks are minmax(kind, 1fr). Implicit ones are auto: a base size from their items'
+    // min-content contributions (max-content ones in an axis without a definite size, which is sized under a max-content
+    // constraint) and a growth limit from their max-content contributions.
     static double[] Tracks(int count, int explicitTracks, GridTemplateMinSize kind, double? space, double gap,
         List<(int Track, int Span, double Min, double Max)> contributions)
     {
         var size = new double[count];
+        var limit = Enumerable.Repeat(double.PositiveInfinity, count).ToArray();
         var content = new double[count];
         bool Flex(int t) => t < explicitTracks;
         foreach (var (t, span, min, max) in contributions)
         {
             if (span != 1) continue;
-            if (!Flex(t)) size[t] = Math.Max(size[t], max);
+            if (!Flex(t))
+            {
+                size[t] = Math.Max(size[t], min);
+                limit[t] = double.IsPositiveInfinity(limit[t]) ? max : Math.Max(limit[t], max);
+            }
             else if (kind == GridTemplateMinSize.MinContent) size[t] = Math.Max(size[t], min);
             else if (kind == GridTemplateMinSize.MaxContent) size[t] = Math.Max(size[t], max);
             content[t] = Math.Max(content[t], max);
         }
-        // Spanning items. Spans of implicit tracks only, shorter spans first: each track grows by the largest equal share of
-        // what an item of that span size needs beyond the tracks' current extent.
+        for (int t = 0; t < count; t++) limit[t] = Math.Max(limit[t], size[t]);
+        // Spanning items. Spans of implicit tracks only, shorter spans first, in CSS Grid 1 §11.5 step 3's order: base sizes
+        // for the items' min-content contributions (and max-content ones without a definite size), then growth limits for the
+        // min-content and max-content contributions. Each item shares what it needs beyond the spanned tracks' extent equally
+        // among them, up to their growth limits (a finite growth limit has no room unless it was infinite before the min-content
+        // step), and shares the rest equally among all of them; each track takes the largest share any item of the group gives it.
         foreach (var group in contributions.Where(c => c.Span > 1 && !Enumerable.Range(c.Track, c.Span).Any(Flex)).GroupBy(c => c.Span).OrderBy(g => g.Key))
         {
-            var grow = new double[count];
-            foreach (var (t, span, _, max) in group)
-                for (int k = t; k < t + span; k++) grow[k] = Math.Max(grow[k], (max - Extent(size, t, span, gap)) / span);
-            for (int k = 0; k < count; k++) size[k] += grow[k];
+            var growable = new bool[count];
+            foreach (var step in space is null ? new[] { 0, 2, 3, 4 } : [0, 3, 4])
+            {
+                bool limits = step >= 3;
+                var current = new double[count];
+                for (int k = 0; k < count; k++) current[k] = limits && double.IsFinite(limit[k]) ? limit[k] : size[k];
+                var grow = new double[count];
+                foreach (var (t, span, min, max) in group)
+                {
+                    double need = (step is 0 or 3 ? min : max) - Extent(current, t, span, gap);
+                    if (need <= 0) continue;
+                    var share = new double[count];
+                    var room = Enumerable.Range(t, span).ToDictionary(k => k,
+                        k => (limits ? (double.IsPositiveInfinity(limit[k]) || growable[k] ? double.PositiveInfinity : limit[k]) : limit[k]) - current[k]);
+                    var open = new HashSet<int>(Enumerable.Range(t, span));
+                    while (need > 0 && open.Count > 0)
+                    {
+                        double each = need / open.Count;
+                        var full = open.Where(k => room[k] - share[k] <= each).ToList();
+                        if (full.Count == 0) { foreach (int k in open) share[k] += each; need = 0; break; }
+                        foreach (int k in full) { double r = Math.Max(0, room[k] - share[k]); share[k] += r; need -= r; open.Remove(k); }
+                    }
+                    if (need > 0) for (int k = t; k < t + span; k++) share[k] += need / span;
+                    for (int k = t; k < t + span; k++) grow[k] = Math.Max(grow[k], share[k]);
+                }
+                for (int k = 0; k < count; k++)
+                {
+                    if (grow[k] == 0) continue;
+                    if (!limits) size[k] += grow[k];
+                    else if (double.IsPositiveInfinity(limit[k])) { limit[k] = size[k] + grow[k]; growable[k] = step == 3; }
+                    else limit[k] += grow[k];
+                }
+                if (!limits) for (int k = 0; k < count; k++) limit[k] = Math.Max(limit[k], size[k]);
+            }
         }
         // The fr an item needs to fit a contribution across its span: implicit tracks keep their size, explicit ones already
         // larger than the share keep theirs.
@@ -189,17 +231,34 @@ static class GridProperties
             }
         }
         // Spans crossing explicit tracks: with a min-content or max-content minimum, the explicit tracks of the span grow to the
-        // fr the item needs (smallest first, as Chromium does; all such items at once).
+        // fr the item needs (smallest first, as Chromium does; all such items at once), first for the min-content contributions,
+        // then, with a max-content minimum, for the max-content ones.
         var crossing = contributions.Where(c => c.Span > 1 && Enumerable.Range(c.Track, c.Span).Any(Flex)).ToList();
-        if (kind != GridTemplateMinSize.Zero)
+        foreach (bool useMax in kind == GridTemplateMinSize.Zero ? [] : kind == GridTemplateMinSize.MinContent ? new[] { false } : [false, true])
         {
             var floor = new double[count];
             foreach (var (t, span, min, max) in crossing)
             {
-                double fr = ItemFr(t, span, kind == GridTemplateMinSize.MinContent ? min : max);
+                double fr = ItemFr(t, span, useMax ? max : min);
                 for (int k = t; k < t + span; k++) if (Flex(k)) floor[k] = Math.Max(floor[k], fr);
             }
             for (int k = 0; k < count; k++) size[k] = Math.Max(size[k], floor[k]);
+        }
+        // Implicit tracks grow toward their growth limits (an empty one has none): all the way without a definite size, else by
+        // equal shares of the free space, each stopping at its limit.
+        for (int t = 0; t < count; t++) if (Flex(t) || double.IsPositiveInfinity(limit[t])) limit[t] = size[t];
+        if (space is not { } definite) Array.Copy(limit, size, count);
+        else
+        {
+            double spare = definite - gap * Math.Max(0, count - 1) - size.Sum();
+            var open = Enumerable.Range(0, count).Where(t => limit[t] > size[t]).ToHashSet();
+            while (spare > 0 && open.Count > 0)
+            {
+                double each = spare / open.Count;
+                var full = open.Where(t => limit[t] - size[t] <= each).ToList();
+                if (full.Count == 0) { foreach (int t in open) size[t] += each; break; }
+                foreach (int t in full) { spare -= limit[t] - size[t]; size[t] = limit[t]; open.Remove(t); }
+            }
         }
         int flexCount = Math.Min(count, explicitTracks);
         if (space is not { } total)

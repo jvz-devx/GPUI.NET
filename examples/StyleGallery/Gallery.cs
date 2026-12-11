@@ -49,7 +49,25 @@ public sealed class Gallery : IRender<Gallery>
                 .Child(Panel(th, "layout-card", "Layout playground", LayoutDemo(th, cx)))
                 .Child(Panel(th, "state-card", "State styles", StateDemo(th)))
                 .Child(Panel(th, "paint-card", "Borders, radii, shadows, gradients", PaintDemo(th)))
-                .Child(Panel(th, "type-card", "Typography", TypographyDemo(th))));
+                .Child(Panel(th, "type-card", "Typography", TypographyDemo(th)))
+                .Child(Panel(th, "grid-card", "Grid tracks", GridDemo(th))));
+    }
+
+    // Track lists: "Auto, *" sizes the label column to its widest label and gives the fields the rest; "120, *" is a fixed
+    // sidebar beside flexible content. CSS lists ("120px 1fr", "minmax(80px, 1fr)") work too, as do GridTrack values:
+    // .GridCols(GridTrack.Px(120), GridTrack.Fr()).
+    static Div GridDemo(Theme th)
+    {
+        Div Label(string text) => Ui.Div().Flex().ItemsCenter().Child(text);
+        Div Field(string text) => Ui.Div().H(28).Px2().Flex().ItemsCenter().Rounded(th.Radii.Sm).Border1().BorderColor(th.Colors.Border)
+            .Bg(th.Colors.Background).Apply(th.Muted()).Child(text);
+        return Ui.Div().Flex().FlexCol().Gap3()
+            .Child(Ui.Div().Grid().GridCols("Auto, *").GapX3().GapY2()
+                .Child(Label("Name")).Child(Field("Ada Lovelace"))
+                .Child(Label("Email address")).Child(Field("ada@example.com")))
+            .Child(Ui.Div().Grid().GridCols("120, *").Gap2().H(64)
+                .Child(Ui.Div().P2().Rounded(th.Radii.Sm).Bg(th.Colors.SurfaceRaised).TextXs().Child("120 px sidebar"))
+                .Child(Ui.Div().P2().Rounded(th.Radii.Sm).Border1().BorderColor(th.Colors.Border).TextXs().Child("* takes the rest")));
     }
 
     static Div Header(Theme th, Context<Gallery> cx) =>
