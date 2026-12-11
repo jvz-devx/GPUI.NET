@@ -98,12 +98,13 @@ static class HazardLifetimeTests
 
         // fix "R11-HAZ: Cancel an in-window prompt whose caller-owned view was released"
         tests.Test("regress/lifetime: releasing a caller-owned prompt view cancels the prompt and frames keep drawing", () =>
-            Prop.ForAll(g => (DrawFirst: g.Bool(), Prompts: g.Int(1, 3), Size: g.Float(50, 600)), input =>
+            Prop.ForAll(g => (DrawFirst: g.Bool(), Prompts: g.Int(1, 3), Size: g.Float(50, 600), HadFocus: g.List(3, 3, h => h.Bool())), input =>
             {
                 using var test = TestAppContext.New(new Size(input.Size, input.Size));
                 var window = test.OpenWindow(() => new FnView((_, _, _) => Ui.Div().Size(20))).Window;
                 test.RunUntilParked();
                 var focus = test.App.FocusHandle();
+                var before = test.App.FocusHandle();
                 Entity<PromptView>? view = null;
                 test.App.SetPromptBuilder((_, _, _, _, handle, win, app) =>
                 {
@@ -112,13 +113,19 @@ static class HazardLifetimeTests
                 });
                 for (int i = 0; i < input.Prompts; i++)
                 {
+                    // Before the prompt, another element's handle has focus, or nothing does. The cancel gives it back
+                    // (cbf5743 left focus on the released prompt's handle).
+                    bool hadFocus = input.HadFocus[i];
+                    test.Update(_ => { if (hadFocus) window.Focus(before); else window.Blur(); });
                     var answer = window.Prompt(PromptLevel.Info, "Continue?", null, PromptButton.Ok("OK"));
+                    Assert.Equal((FocusId?)focus.Id, window.FocusedHandle?.Id, "the prompt takes focus");
                     if (input.DrawFirst) test.RunUntilParked();
                     test.Update(app => view!.Release(app));
                     test.Draw(window);
                     test.RunUntilParked();
                     Assert.True(answer.IsCanceled, "a prompt whose view was released is cancelled");
                     Assert.False(window.HasActivePrompt, "the released prompt is no longer active");
+                    Assert.Equal(hadFocus ? before.Id : (FocusId?)null, window.FocusedHandle?.Id, "focus is back where it was before the prompt");
                 }
                 test.App.SetPromptBuilder(FallbackPrompt.Builder);
                 var next = window.Prompt(PromptLevel.Info, "Next?", null, PromptButton.Ok("OK"));
