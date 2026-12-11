@@ -321,28 +321,30 @@ static class RegressionProperties
                 using var dispose = cx;
                 var window = cx.Window!;
                 cx.RunUntilParked();
-                bool open = true, registered = false;
+                // The model keeps its own active flag: a closed window ignores a toggle and reads as inactive.
+                bool open = true, active = false, registered = false;
                 string? id = null;
                 foreach (var op in ops)
                 {
-                    if (op == 0 && open)
+                    if (op == 0)
                     {
-                        window.AccessibilityActive = !window.AccessibilityActive;
-                        registered = false;
+                        window.AccessibilityActive = !active;
+                        if (open) { active = !active; registered = false; }
                     }
                     else if (op == 1)
                     {
                         cx.RunUntilParked();
-                        if (open && window.AccessibilityActive) { registered = true; id ??= window.AccessibilityTree.Nodes.Single().Id; }
+                        if (open && active) { registered = true; id ??= window.AccessibilityTree.Nodes.Single().Id; }
                     }
                     else if (op == 2 && id is not null)
                     {
                         int before = clicks;
                         bool ran = window.PerformAccessibilityAction(id, AccessibilityAction.Click, cx.App);
-                        Assert.Equal(open && window.AccessibilityActive && registered, ran, $"perform (open {open}, active {window.AccessibilityActive})");
+                        Assert.Equal(open && active && registered, ran, $"perform (open {open}, active {active})");
                         Assert.Equal(before + (ran ? 1 : 0), clicks, "click listener calls");
                     }
-                    else if (op == 3 && open) { window.Close(); open = false; registered = false; }
+                    else if (op == 3 && open) { window.Close(); open = false; active = false; registered = false; }
+                    Assert.Equal(active, window.AccessibilityActive, $"active after op {op} (open {open})");
                 }
             }, cases: 60));
 
