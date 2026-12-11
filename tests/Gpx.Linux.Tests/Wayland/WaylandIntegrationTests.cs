@@ -302,6 +302,13 @@ internal static class WaylandIntegrationTests
     static void ZeroX()
     {
         Assert.True(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")), "Run zero-xwayland with DISPLAY unset");
+        if (Environment.GetEnvironmentVariable(ZeroXChild) != "1" && File.ReadAllLines("/proc/self/maps").Any(line => line.Contains("/libX11.so")))
+        {
+            // An earlier test of this run mapped libX11 (SVG decoding loads librsvg, whose cairo links it), so this process cannot
+            // show what the Wayland platform maps. Repeat the check alone in a fresh process.
+            RunZeroXAlone();
+            return;
+        }
         using (var p = new LinuxPlatform())
         {
             Assert.Equal("linux-wayland", p.Name);
@@ -324,6 +331,27 @@ internal static class WaylandIntegrationTests
             var x11 = paths.FirstOrDefault(line => line.Contains("/libX11.so"));
             Assert.True(x11 == null, $"{phase}: {x11}");
         }
+    }
+
+    const string ZeroXChild = "GPX_TEST_ZERO_XWAYLAND_CHILD";
+
+    /// <summary>Runs wayland-live/zero-xwayland in a child process of this test executable (apphost, Native AOT, or dotnet + dll).</summary>
+    static void RunZeroXAlone()
+    {
+        string host = Environment.ProcessPath ?? throw new AssertionException("no process path to rerun zero-xwayland alone");
+        var psi = new ProcessStartInfo(host) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        if (Path.GetFileNameWithoutExtension(host) == "dotnet") psi.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+        psi.ArgumentList.Add("--filter");
+        psi.ArgumentList.Add("wayland-live/zero-xwayland");
+        psi.Environment[ZeroXChild] = "1";
+        using var child = Process.Start(psi) ?? throw new AssertionException("the zero-xwayland child did not start");
+        var stderr = child.StandardError.ReadToEndAsync();
+        string stdout = child.StandardOutput.ReadToEnd();
+        if (!child.WaitForExit(60_000)) { child.Kill(true); throw new AssertionException("the zero-xwayland child did not finish in 60 s"); }
+        string result = stdout.Split('\n').FirstOrDefault(line => line.Contains(" wayland-live/zero-xwayland")) ?? "";
+        Report.Add("wayland.zero_xwayland", "rerun alone: " + result.Trim());
+        Assert.True(child.ExitCode == 0 && result.StartsWith("PASS ", StringComparison.Ordinal),
+            $"zero-xwayland alone exited {child.ExitCode}: {result.Trim()} {stderr.Result.Trim()}");
     }
 
     [SupportedOSPlatform("linux")]
