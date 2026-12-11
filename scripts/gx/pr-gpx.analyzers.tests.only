@@ -132,9 +132,6 @@ GPX5003/returns, reassignments, IsOpen and IsClosed checks, other windows and ca
 GPX5003/adversarial renames: the report survives renamed windows, handles and lambdas
 GPX5003/no fix is offered
 GPX5001/adversarial renames: the report survives renamed contexts, types and callbacks
-GPX5001/the fix keeps the subscription and disposes it on release, under a name free in the member
-GPX5001/Fix All in one document gives every subscription its own name
-GPX5001/no fix for action listeners, detached subscriptions or a missing context
 GPX3001/entity, window and App members in every off-thread starter are reported at the member name
 GPX3001/the catalog's Spawn example: a read inside BackgroundExecutor.Run is reported
 GPX3001/Context, handles, globals, Kit-style helpers taking App and a chain reported once
