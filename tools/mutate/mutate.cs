@@ -9,6 +9,7 @@
 // (from the suite's pr-*.only contract), fail-fast, with a 3x-baseline timeout. Survivors rerun against every test that
 // reaches the file. Keys (file|member|operator|original|replacement|ordinal) are stable across line moves;
 // tools/mutate/equivalent.tsv lists keys proven equivalent, one "key<TAB>reason" per line.
+//   dotnet run --file tools/mutate/mutate.cs -- --check-equivalent   (pr-check: every row still names a generated mutant; read-only)
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +18,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+// --check-equivalent: every equivalent.tsv row must name a mutant the current source still generates and give a reason (no build).
+if (args is ["--check-equivalent"]) return CheckEquivalent();
 var o = Options.Parse(args);
 string root = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(root, "Gpx.slnx"))) return Fail("run from the repository root");
@@ -32,7 +35,7 @@ async Task<int> Run()
 {
     var equivalent = LoadEquivalent(Path.Combine(root, "tools/mutate/equivalent.tsv"));
     var excluded = new HashSet<string>();
-    var parse = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: ["DEBUG", "TRACE", "NET", "NETCOREAPP", "NET11_0_OR_GREATER"]);
+    var parse = ParseOptions();
     var trees = o.Files.ToDictionary(f => f, f => CSharpSyntaxTree.ParseText(backups[f], parse, f));
     foreach (var (f, t) in trees)
         if (t.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } d) return Fail($"{f}: parse error {d}");
@@ -322,6 +325,25 @@ static async Task<(int, string)> Exec(string file, string[] argv, TimeSpan timeo
 static string Tail(string s, int lines = 30) => string.Join("\n", s.Split('\n').TakeLast(lines));
 static string Short(string s) => s.Length > 90 ? s[..87] + "..." : s;
 static int Fail(string message) { Console.Error.WriteLine("mutate: " + message); return 2; }
+
+static CSharpParseOptions ParseOptions() => new(LanguageVersion.Preview, preprocessorSymbols: ["DEBUG", "TRACE", "NET", "NETCOREAPP", "NET11_0_OR_GREATER"]);
+
+static int CheckEquivalent()
+{
+    if (!File.Exists("Gpx.slnx")) return Fail("run from the repository root");
+    var rows = LoadEquivalent("tools/mutate/equivalent.tsv");
+    int bad = 0;
+    foreach (var file in rows.Keys.GroupBy(k => k.Split('|')[0]))
+    {
+        var all = new List<Mutant>();
+        if (File.Exists(file.Key)) new Rewriter(file.Key, all, [], null).Visit(CSharpSyntaxTree.ParseText(File.ReadAllText(file.Key), ParseOptions(), file.Key).GetRoot());
+        var keys = all.Select(m => m.Key).ToHashSet();
+        foreach (var key in file.Where(k => !keys.Contains(k))) { Console.WriteLine($"stale (matches no mutant): {key}"); bad++; }
+    }
+    foreach (var (key, why) in rows.Where(r => r.Value.Trim().Length == 0)) { Console.WriteLine($"no reason: {key}"); bad++; }
+    Console.WriteLine(bad == 0 ? $"equivalent.tsv: {rows.Count} rows, each matches a mutant and gives a reason" : $"equivalent.tsv: {bad} bad rows");
+    return bad == 0 ? 0 : 1;
+}
 
 sealed record Suite(string Name, string OnlyList);
 sealed record SuiteRun(int Code, string Output, string? FailedTest, double Ms);

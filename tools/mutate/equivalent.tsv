@@ -29,7 +29,6 @@ src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|c >= clea
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|delete|sp = 0;|/* deleted */|1	The stack is left non-empty only when outPos reached count, and then the loop condition outPos < count ends the decode before the stack is used again.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw|relational|outPos < output.Length|outPos <= output.Length|1	Array.Resize to the same length keeps the same contents.
 src/Gpx.Platform.Linux/Imaging/GifDecoder.cs|GifDecoder.Lzw.Put|constant|2L|3L|1	Growth factor of the output buffer only: the length is capped at count and the end trims it to outPos, so the decoded indices are the same.
-src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.MakeChecksumTable|constant|256|257|1	The table is indexed by a byte, so entry 256 is never read.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|0|(-1)|1	width, height, depth and interlace start values are overwritten by IHDR, which must come first (any other first chunk returns null).
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|0|1|1	width, height, depth and interlace start values are overwritten by IHDR, which must come first (any other first chunk returns null).
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|0|(-1)|2	width, height, depth and interlace start values are overwritten by IHDR, which must come first (any other first chunk returns null).
@@ -43,8 +42,6 @@ src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|1|2|1	Th
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|unary|-1|1|1	The colorType start value is overwritten by IHDR, which must come first (any other first chunk returns null).
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|1|0|2	Orientation 0 and 1 both leave the image unchanged (ImageOrientation.Apply ignores values below 2).
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Decode|constant|12|11|1	With 11 bytes left, the chunk bounds check (pos + 12 + len > length) returns null, as the loop exit does without IEND.
-src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Unfilter|constant|0|(-1)|6	Paeth with a = 0 and c = 0 or -1 (first pixel): both pick b, since pa <= pb only when b == 0 == a.
-src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.Unfilter|relational|pa <= pb|pa < pb|1	pa == pb with pa <= pc forces a == b (|b-c| == |a-c| and a+b == 2c would give pc == 0 < pa), so a and b are the same pick.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.To8|constant|32767|32766|1	v*255 + 32767 is 127 mod 255 and 65535 is a multiple of 255, so it is never within 1 of a multiple of 65535: the quotient is unchanged.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.To8|constant|32767|32768|1	v*255 + 32767 is 127 mod 255 and 65535 is a multiple of 255, so it is never within 1 of a multiple of 65535: the quotient is unchanged.
 src/Gpx.Platform.Linux/Imaging/PngDecoder.cs|PngDecoder.WritePixel|constant|2|1|5	PLTE lengths are multiples of 3, so i*3+2 < L and i*3+1 < L both mean i < L/3.

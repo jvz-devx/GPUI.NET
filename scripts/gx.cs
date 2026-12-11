@@ -134,8 +134,14 @@ internal static class DevLoop
         int catalogExit = CheckCatalog();
         int docsExit = (await Execute(["scripts/qa/doc-links.py"], OperatingSystem.IsWindows() ? "python" : "python3")).Code;
         int proofsExit = await CheckProofs();
-        return new[] { apiExit, testsExit, buildExit, compileExit, catalogExit, docsExit, proofsExit }.FirstOrDefault(code => code != 0);
+        int mutationExit = await CheckMutationRows();
+        return new[] { apiExit, testsExit, buildExit, compileExit, catalogExit, docsExit, proofsExit, mutationExit }.FirstOrDefault(code => code != 0);
     }
+
+    /// <summary>On Linux, pr-check fails when a tools/mutate/equivalent.tsv row names a mutant the current source no longer
+    /// generates (code moved or changed) or gives no reason. It only parses the files; nothing is mutated or built.</summary>
+    static async Task<int> CheckMutationRows() =>
+        OperatingSystem.IsLinux() ? (await Execute(["run", "--file", "tools/mutate/mutate.cs", "--", "--check-equivalent"])).Code : 0;
 
     /// <summary>On Linux, pr-check verifies the Dafny models (proofs/check.sh) and checks that check.sh still rejects every
     /// escape hatch in proofs/selftest. The models are platform-independent, so one host is enough; the dev shell has Dafny.</summary>
