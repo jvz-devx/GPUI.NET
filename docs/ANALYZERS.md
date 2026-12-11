@@ -441,8 +441,9 @@ Waits: `.Wait(...)` (every overload), `.Result`, `.GetAwaiter().GetResult()` (al
 `Task.WaitAny`. Tasks: a `Spawn(...)` or `Timer(...)` call, directly or through a local that the same function declares with it and
 never reassigns. The rule reports:
 
-- a wait on a `Spawn` task, directly or through a local with no call, `new` or await between the declaration and the wait, anywhere
-  except off-thread code (`Spawn` checks the thread, so this code runs on the main thread);
+- a wait on a `Spawn` task, directly or through a local with no call, `new` or await between the declaration (or a
+  `task = ...Spawn(...);` assignment in the same block, also to a captured local) and the wait, anywhere except off-thread code
+  (`Spawn` checks the thread, so this code runs on the main thread);
 - a wait on any `Spawn` or `Timer` task inside a known main-thread callback: a lambda passed to a Gpx callback parameter (`Spawn`
   bodies included), or `Render`, `RequestLayout`, `Prepaint` or `Paint`.
 

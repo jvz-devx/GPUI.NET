@@ -47,7 +47,9 @@ static class HazardReproTests
             cx.Update(app =>
             {
                 task = app.Spawn(async _ => { started = true; await Task.Yield(); });
+#pragma warning disable GPX3003 // this test reproduces the GPX3003 deadlock on purpose, with a timed wait
                 completedDuringWait = task.Wait(TimeSpan.FromMilliseconds(200));
+#pragma warning restore GPX3003
             });
             Assert.False(completedDuringWait, "the wait on the main thread completed");
             Assert.False(started, "the Spawn body ran while the main thread was blocked");
