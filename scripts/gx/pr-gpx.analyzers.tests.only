@@ -275,3 +275,13 @@ GPX8003/a constant name registered for another type
 GPX8003/a type that takes the default name of a Gpx action
 GPX8003/no report: unique names, one type registered twice, computed names, generic arity, abstract types and interfaces
 GPX8003/adversarial: structs, classes, a partial type and a type nested in a generic class collide like records
+GPX8004/run time: Global and UpdateGlobal throw until the global is set; GlobalOrDefault creates it
+GPX8004/Global becomes GlobalOrDefault with the parameterless constructor, which also covers UpdateGlobal
+GPX8004/FixAll fixes reads through Context, ?. and an alias, keeping the type as written
+GPX8004/no fix without a usable parameterless constructor, or for UpdateGlobal
+GPX8004/no report: set or defaulted anywhere, public types, non-throwing reads, type-parameter reads and the async guard
+GPX8004/a setter whose type argument is a type parameter could set any global, so nothing is reported
+GPX8004/adversarial: a base-typed setter, another generic argument and a type in a generic class are not the global read
+GPX8004/adversarial: with InternalsVisibleTo only a private type is reported, since a friend assembly can set the rest
+GPX8004/a type handed to a library that references Gpx may be set there; one handed to a library without Gpx may not
+GPX8004/the message names the type and the read

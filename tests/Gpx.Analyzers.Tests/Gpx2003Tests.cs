@@ -111,7 +111,7 @@ public static class Gpx2003Tests
 
             sealed class Ping { }
             sealed class Store : IEventEmitter<Ping> { public int Value; }
-            sealed class Settings { public int Seen; }
+            public sealed class Settings { public int Seen; }
             sealed class Other { }
             sealed class Me : IEventEmitter<Ping>, IEventEmitter<string> { public bool Dirty; }
 
@@ -149,7 +149,7 @@ public static class Gpx2003Tests
         t.Test("adversarial renames: the report survives renamed parameters, entities and globals", () => Rename.ForAll("""
             using Gpx;
 
-            sealed class $G$ { public int Seen; }
+            public sealed class $G$ { public int Seen; }
             sealed class $V$ { }
 
             static class Probe

@@ -107,6 +107,13 @@ internal static class GpxRules
         "Action names key the ActionRegistry, which throws when a second type registers a name. The default name is the last namespace segment and the type name, so types with the same name in namespaces that end alike, or nested in different classes, collide.",
         HelpBase + "gpx8003", WellKnownDiagnosticTags.CompilationEnd);
 
+    public static readonly DiagnosticDescriptor GlobalNeverSet = new("GPX8004",
+        "Global read but never set",
+        "Global '{0}' is read with {1}, but nothing in this assembly sets it, so the read throws InvalidOperationException. Fix: call SetGlobal(new {0}(...)) at startup, or read it with GlobalOrDefault(() => new {0}()).",
+        "Gpx.Globals", DiagnosticSeverity.Warning, isEnabledByDefault: true,
+        "App.Global<G> and UpdateGlobal<G> throw when no global of type G is set. The type is internal to this assembly, so only this assembly can set it.",
+        HelpBase + "gpx8004", WellKnownDiagnosticTags.CompilationEnd);
+
     static DiagnosticDescriptor Rule(string id, string category, DiagnosticSeverity severity, string title, string message, string description) =>
         new(id, title, message, category, severity, isEnabledByDefault: true, description, HelpBase + id.ToLowerInvariant());
 }

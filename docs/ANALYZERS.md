@@ -34,6 +34,7 @@ the analyzer DLLs ship.
 | [GPX8001](#gpx8001) | Error | Action listener for an abstract or interface action type |
 | [GPX8002](#gpx8002) | Warning | Action class compared by reference |
 | [GPX8003](#gpx8003) | Warning | Two action types share an action name |
+| [GPX8004](#gpx8004) | Warning | Global read but never set |
 
 ## Suppressing a diagnostic
 
@@ -755,6 +756,39 @@ returns (here, in an explicit `IAction.Name`, or in a base class). It also compa
 type declaration and each registration that shares a name with a different type. A `Name` computed at run time, a name built
 from a non-constant string, and action types in other assemblies are not checked. A generic action type has one default name
 for all its type arguments (``Ui::Close`1``), so registering two constructed types of it also throws. The rule does not report that.
+
+<a id="gpx8004"></a>
+## GPX8004: global read but never set
+
+**Severity:** Warning. **Category:** `Gpx.Globals`. **Code fix:** for `Global<G>()` when `G` has a parameterless constructor.
+
+`App.Global<G>()` and `App.UpdateGlobal<G>` throw `InvalidOperationException` when no global of type `G` is set. Globals are keyed
+by the exact type argument, so `SetGlobal<Base>(new Derived())` sets `Base`, not `Derived`. When `G` is internal to your assembly,
+only your assembly can set it, so the rule can tell at compile time that nothing does.
+
+```csharp
+internal sealed class Prefs { public int Size { get; set; } = 12; }
+
+int size = app.Global<Prefs>().Size;               // GPX8004: throws, nothing calls SetGlobal<Prefs>
+app.UpdateGlobal<Prefs>((p, _) => p.Size++);       // GPX8004
+```
+
+Fix: set the global at start-up with `app.SetGlobal(new Prefs())`, or create it on first read:
+
+```csharp
+int size = app.GlobalOrDefault(() => new Prefs()).Size;
+```
+
+The code fix makes that change for `Global<G>()` when `G` is a class with a parameterless constructor the calling code can use.
+`UpdateGlobal` has no fix, because where to set the global is your choice.
+
+The rule considers types declared in the assembly that no other assembly can name: internal or narrower, or, when the assembly
+has `InternalsVisibleTo`, types nested in a private type. It reports every `Global<G>` and `UpdateGlobal<G>` call when no
+`SetGlobal<G>` or `GlobalOrDefault<G>` call names the same type anywhere in the assembly. A type passed as a type argument to
+a method or generic type of another library that references Gpx counts as set, since that library may call `SetGlobal<T>`.
+`TryGlobal`, `HasGlobal` and `RemoveGlobal` do not throw and are not reported. A `SetGlobal<T>` or `GlobalOrDefault<T>` call
+with a type parameter as `T` could set any global, so it turns the rule off for the assembly. The rule does not check the order
+of calls: a set in a method that never runs, or a `RemoveGlobal<G>` before the read, is not reported.
 
 ## Writing a rule
 
