@@ -9,6 +9,9 @@
 # assets, buildTransitive targets and notices (and the GPX analyzers in Gpx), and a leak scan of every file (binaries too) for this
 # machine's checkout, home, temp dirs and host name. wgpu-native libraries must equal the pinned upstream files in .tools/wgpu-native/<tag>/ when present; a forbidden
 # string inside such an identical upstream file is info only (upstream builds on hosted runners, whose /Users/runner/ is $HOME there).
+# Gpx.Desktop must depend on the three platforms and Gpx.Renderer.Wgpu without excluding assets (their buildTransitive targets and
+# natives reach the app through it). Gpx.Templates instead of lib/: packageType Template, the gpx-app files, template.json defaulting
+# to the package version, no bin/ or obj/, no dependencies and no API baseline.
 # Set-wide: the expected package set is complete; no package depends on or bundles Gpx.Testing or Gpx.DevTools; Gpx.Testing depends on
 # exactly Gpx + Gpx.Platform.Headless and names no test framework or backend in its metadata; when api/ is present, api/<Id>.txt
 # exists for every package.
@@ -89,7 +92,7 @@ upstream_copy() {  # id path-in-package -> the verified upstream file this entry
 shopt -s nullglob
 seen=" "
 versions=""
-EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.DevTools Gpx.Testing)
+EXPECTED=(Gpx Gpx.Components Gpx.Kit Gpx.Platform.Headless Gpx.Platform.Mac Gpx.Renderer.Wgpu Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Desktop Gpx.DevTools Gpx.Testing Gpx.Templates)
 if [ "$MANAGED_DESKTOP" = 1 ]; then EXPECTED=(Gpx Gpx.Platform.Linux Gpx.Platform.Windows); fi
 pkgs=("$FEED"/Gpx*.nupkg)
 [ ${#pkgs[@]} -gt 0 ] || { echo "verify-packages: no Gpx*.nupkg in $FEED" >&2; exit 1; }
@@ -122,8 +125,19 @@ for nupkg in "${pkgs[@]}"; do
   case "$repo" in *' url="'"$WANT_REPO_URL"'"'*) ok "repository url $WANT_REPO_URL" ;; *) bad "repository element '${repo:-none}' (want url=\"$WANT_REPO_URL\")" ;; esac
   case "$repo" in *' type="git"'*) ok "repository type git" ;; *) bad "repository element '${repo:-none}' (want type=\"git\")" ;; esac
   case "$repo" in *commit=*) bad "repository commit in nuspec (packs must not depend on the checkout's git state)" ;; *) ok "no repository commit" ;; esac
-  grep -q 'targetFramework="net11.0"' "$nuspec" && ok "dependency group net11.0" || bad "no net11.0 dependency group"
-  has "$d" "lib/net11.0/$id.dll"; has "$d" "lib/net11.0/$id.xml"; has "$d" "README.md"; has "$d" "LICENSE.txt"; has "$d" "THIRD_PARTY_NOTICES.md"
+  if [ "$id" = Gpx.Templates ]; then
+    # The dotnet new template package: no assembly and no dependencies; the template.json default version is this package's.
+    grep -q '<packageType name="Template"' "$nuspec" && ok "packageType Template" || bad "no <packageType name=\"Template\" />"
+    tj="$d/content/gpx-app/.template.config/template.json"
+    has "$d" "content/gpx-app/.template.config/template.json"
+    grep -q "\"defaultValue\": \"$ver\"" "$tj" 2>/dev/null && ok "template.json defaults to Gpx $ver" || bad "template.json does not default gpx-version to $ver"
+    for f in GpxApp.slnx global.json GpxApp/GpxApp.csproj GpxApp/Program.cs GpxApp.Tests/GpxApp.Tests.csproj; do has "$d" "content/gpx-app/$f"; done
+    [ -z "$(find "$d" -path "*/bin/*" -o -path "*/obj/*" | head -n1)" ] && ok "no bin/ or obj/ in the template" || bad "template content has bin/ or obj/"
+  else
+    grep -q 'targetFramework="net11.0"' "$nuspec" && ok "dependency group net11.0" || bad "no net11.0 dependency group"
+    has "$d" "lib/net11.0/$id.dll"; has "$d" "lib/net11.0/$id.xml"
+  fi
+  has "$d" "README.md"; has "$d" "LICENSE.txt"; has "$d" "THIRD_PARTY_NOTICES.md"
   if [ -f "$d/LICENSE.txt" ] && [ -f "$ROOT/LICENSE" ]; then
     cmp -s "$d/LICENSE.txt" "$ROOT/LICENSE" && ok "LICENSE.txt matches the repository LICENSE" || bad "LICENSE.txt differs from the repository LICENSE"
   fi
@@ -141,7 +155,7 @@ for nupkg in "${pkgs[@]}"; do
   done
   deps="$( (grep -o '<dependency id="[^"]*" version="[^"]*"' "$nuspec" || true) | sed -E 's/<dependency id="([^"]*)" version="([^"]*)"/\1 \2/' | tr '\n' ',' | sed 's/,$//')"
   info "dependencies: ${deps:-none}"
-  if [ "$id" != Gpx ]; then
+  if [ "$id" != Gpx ] && [ "$id" != Gpx.Templates ]; then
     case ",$deps," in *",Gpx "*) ok "depends on Gpx" ;; *) bad "$id is missing its Gpx dependency" ;; esac
     # The GPX analyzers ship in Gpx; a consumer that reaches Gpx through this package must get them too.
     if grep -E '<dependency id="Gpx\.?[A-Za-z.]*" [^>]*exclude="[^"]*Analyzers' "$nuspec" >/dev/null; then bad "$id excludes analyzers from a Gpx dependency"
@@ -157,6 +171,13 @@ for nupkg in "${pkgs[@]}"; do
     Gpx.Platform.Linux|Gpx.Platform.Windows)
       case ",$deps" in *",Gpx.Platform.Headless "*) bad "$id depends on Gpx.Platform.Headless" ;; *) ok "no dependency on Gpx.Platform.Headless" ;; esac
       [ -z "$(find "$d" -name Gpx.Platform.Headless.dll -print -quit)" ] && ok "bundles no Gpx.Platform.Headless assembly" || bad "$id bundles Gpx.Platform.Headless.dll"
+      ;;
+    Gpx.Desktop)
+      # The platform packages' buildTransitive targets (Mac shim and wgpu-native for Native AOT) and native files must reach the app.
+      for p in Gpx.Platform.Mac Gpx.Platform.Windows Gpx.Platform.Linux Gpx.Renderer.Wgpu; do
+        line="$(grep -o "<dependency id=\"$p\" [^>]*>" "$nuspec" | head -n1 || true)"
+        case "$line" in "") bad "Gpx.Desktop does not depend on $p" ;; *exclude=*) bad "Gpx.Desktop excludes assets of $p: $line" ;; *) ok "depends on $p with every asset" ;; esac
+      done
       ;;
   esac
   # Dev/test-only isolation (N2).
@@ -174,7 +195,7 @@ for nupkg in "${pkgs[@]}"; do
   fi
   stray="$(cd "$d" && find . -type f \( -name 'Gpx.Testing*.dll' -o -name 'Gpx.DevTools*.dll' \) ! -path "./lib/net11.0/$id.dll" | sed 's|^\./||' | tr '\n' ' ')"
   [ -z "$stray" ] && ok "bundles no Gpx.Testing / Gpx.DevTools assembly" || bad "bundles dev/test-only assemblies: $stray"
-  if [ -d "$ROOT/api" ]; then [ -f "$ROOT/api/$id.txt" ] && ok "API baseline api/$id.txt exists" || bad "no API baseline api/$id.txt (packaging/api-check.sh)"; fi
+  if [ -d "$ROOT/api" ] && [ "$id" != Gpx.Templates ]; then [ -f "$ROOT/api/$id.txt" ] && ok "API baseline api/$id.txt exists" || bad "no API baseline api/$id.txt (packaging/api-check.sh)"; fi
   info "files: $(cd "$d" && find . -type f ! -name '*.nuspec' ! -name '[Content_Types].xml' ! -path './_rels/*' ! -path './package/*' | sed 's|^\./||' | sort | tr '\n' ' ')"
   # Leak scan (binary-safe fixed-string grep over every file in the package).
   leak=0

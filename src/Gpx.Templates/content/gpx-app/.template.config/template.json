@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "jvz-devx",
+  "classifications": [ "Desktop", "GUI", "Gpx" ],
+  "identity": "Gpx.Templates.App",
+  "groupIdentity": "Gpx.Templates.App",
+  "name": "Gpx desktop app",
+  "shortName": "gpx-app",
+  "description": "A Gpx desktop app for Windows, macOS and Linux (one project, Kit components) with an xUnit project of headless UI tests.",
+  "tags": { "language": "C#", "type": "solution" },
+  "sourceName": "GpxApp",
+  "preferNameDirectory": true,
+  "symbols": {
+    "gpx-version": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "@GPX_PACKAGE_VERSION@",
+      "replaces": "0.0.0-gpx",
+      "description": "Version of the Gpx packages to reference. Defaults to this template package's version."
+    },
+    "feed": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "",
+      "replaces": "GPX_FEED_PATH",
+      "description": "A folder of Gpx .nupkg files to restore Gpx packages from. Writes a nuget.config that takes Gpx* from it and everything else from nuget.org."
+    },
+    "HasFeed": {
+      "type": "generated",
+      "generator": "regexMatch",
+      "datatype": "bool",
+      "parameters": { "source": "feed", "pattern": "." }
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        { "condition": "(!HasFeed)", "exclude": [ "nuget.config" ] }
+      ]
+    }
+  ]
+}

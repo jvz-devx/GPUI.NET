@@ -1,0 +1,7 @@
+# Public API baseline: generated from compiled metadata by packaging/api-check.sh (GpxApiTool). Do not edit by hand.
+# assembly: Gpx.Desktop
+# Review changes with docs/VERSIONING.md. Format: a type's display name, then indented 'decl' + member lines.
+Gpx.Desktop.DesktopApp
+  decl public static class
+  method public static Gpx.IPlatform CreatePlatform()
+  method public static void Run(System.Action<Gpx.App> onFinishLaunching)

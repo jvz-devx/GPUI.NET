@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gpx.Desktop: one package reference for a desktop app that runs on Windows, macOS and Linux. It brings the three platform
+       packages and the wgpu renderer, and DesktopApp picks the backend for the OS the app starts on. A RID-specific publish
+       (dotnet publish -r <rid>) gets only that OS's native assets: NuGet copies runtimes/<rid>/native, and the Mac and wgpu
+       buildTransitive targets act only for their RIDs. Native AOT drops the other backends, because the OperatingSystem checks are
+       constants for the target RID. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public API docs are required here; Directory.Build.props suppresses CS1591 repo-wide, this project opts back in. -->
+    <NoWarn>$(NoWarn.Replace('CS1591', ''))</NoWarn>
+    <RootNamespace>Gpx.Desktop</RootNamespace>
+  </PropertyGroup>
+  <!-- PrivateAssets=none: the platform packages' buildTransitive targets (Mac shim and wgpu-native linking for Native AOT) and their
+       native runtime assets must reach the app through this package's dependencies. -->
+  <ItemGroup>
+    <ProjectReference Include="../Gpx/Gpx.csproj" />
+    <ProjectReference Include="../Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../Gpx.Platform.Mac/Gpx.Platform.Mac.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../Gpx.Renderer.Wgpu/Gpx.Renderer.Wgpu.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gpx.Templates: the dotnet new template package (gpx-app). No assembly: content/ holds the template source, packed as is.
+       packaging/pack.sh packs it with the other packages and stamps the version being packed into template.json (the default of
+       "gpx-version"), so a template references the Gpx packages it was packed with. The template projects are never built in this
+       tree: they reference Gpx packages, not projects (packaging/first-hour.sh instantiates and builds them against a feed). -->
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- No assembly to validate or to compare against an API baseline. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <_GpxTemplateJson>content/gpx-app/.template.config/template.json</_GpxTemplateJson>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="content/**" Exclude="content/**/bin/**;content/**/obj/**;$(_GpxTemplateJson)" Pack="true" PackagePath="content/" />
+  </ItemGroup>
+  <!-- Pack a copy of template.json with the package version in place of @GPX_PACKAGE_VERSION@. ReadLinesFromFile drops leading
+       blanks and turns backslashes into slashes on Unix, so template.json must not need either. -->
+  <Target Name="GpxStampTemplateVersion" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_GpxStamped>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'template.json'))</_GpxStamped>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_GpxTemplateJson)">
+      <Output TaskParameter="Lines" ItemName="_GpxTemplateLine" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_GpxStamped)" Lines="@(_GpxTemplateLine->Replace('@GPX_PACKAGE_VERSION@', '$(PackageVersion)'))" Overwrite="true" />
+    <Error Condition="!$([System.IO.File]::ReadAllText('$(_GpxStamped)').Contains('&quot;$(PackageVersion)&quot;'))"
+           Text="Gpx.Templates: version $(PackageVersion) was not stamped into $(_GpxStamped)." />
+    <ItemGroup>
+      <None Include="$(_GpxStamped)" Pack="true" PackagePath="content/gpx-app/.template.config/template.json" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

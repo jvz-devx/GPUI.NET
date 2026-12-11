@@ -6,6 +6,7 @@
       "examples/KitGalleryLinux/KitGalleryLinux.csproj",
       "examples/WorkbenchLinux/WorkbenchLinux.csproj",
       "src/Gpx.Analyzers/Gpx.Analyzers.csproj",
+      "src/Gpx.Desktop/Gpx.Desktop.csproj",
       "src/Gpx.Analyzers.CodeFixes/Gpx.Analyzers.CodeFixes.csproj",
       "tests/Gpx.Analyzers.Tests/Gpx.Analyzers.Tests.csproj",
       "tests/Gpx.Core.Tests/Gpx.Core.Tests.csproj",

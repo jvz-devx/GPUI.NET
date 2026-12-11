@@ -2,6 +2,7 @@
   <Folder Name="/Public API/">
     <Project Path="../../src/Gpx/Gpx.csproj" />
     <Project Path="../../src/Gpx.Components/Gpx.Components.csproj" />
+    <Project Path="../../src/Gpx.Desktop/Gpx.Desktop.csproj" />
     <Project Path="../../src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <Project Path="../../src/Gpx.Kit/Gpx.Kit.csproj" />
     <Project Path="../../src/Gpx.Platform.Headless/Gpx.Platform.Headless.csproj" />

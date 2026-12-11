@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- dotnet publish -r <rid> gives one native executable for that OS (win-x64, osx-arm64, linux-x64). The trim and AOT
+         analyzers also run on every build. -->
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Gpx.Desktop brings the Windows, macOS and Linux platforms and the wgpu renderer; Gpx.Kit the components. -->
+    <PackageReference Include="Gpx.Desktop" Version="0.0.0-gpx" />
+    <PackageReference Include="Gpx.Kit" Version="0.0.0-gpx" />
+  </ItemGroup>
+
+</Project>

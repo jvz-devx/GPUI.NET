@@ -60,6 +60,8 @@ shopt -s nullglob
 pkgs=("$FEED"/Gpx*.nupkg)
 [ ${#pkgs[@]} -gt 0 ] || { note "no Gpx*.nupkg in $FEED (run packaging/pack.sh or use --build)"; exit 2; }
 for p in "${pkgs[@]}"; do
+  # A dotnet new template package (Gpx.Templates) has no assembly and no API.
+  if unzip -p "$p" '*.nuspec' | grep -q '<packageType name="Template"'; then note "$(basename "$p"): template package, no API"; continue; fi
   id="$(unzip -Z1 "$p" | sed -n 's|^lib/net11.0/\(.*\)\.dll$|\1|p' | head -n1)"
   [ -n "$id" ] || { note "$p has no lib/net11.0/*.dll"; exit 2; }
   mkdir -p "$WORK/dlls/$id"; unzip -q -o -j "$p" "lib/net11.0/$id.dll" -d "$WORK/dlls/$id"

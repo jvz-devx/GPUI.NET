@@ -8,6 +8,7 @@
     <Project Path="src/Gpx.Platform.Windows/Gpx.Platform.Windows.csproj" />
     <Project Path="src/Gpx.Platform.Linux/Gpx.Platform.Linux.csproj" />
     <Project Path="src/Gpx.Kit/Gpx.Kit.csproj" />
+    <Project Path="src/Gpx.Desktop/Gpx.Desktop.csproj" />
     <Project Path="src/Gpx.DevTools/Gpx.DevTools.csproj" />
     <Project Path="src/Gpx.Testing/Gpx.Testing.csproj" />
     <Project Path="src/Gpx.Testing/Mac/Gpx.Testing.Mac.csproj" />
