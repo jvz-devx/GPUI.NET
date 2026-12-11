@@ -26,6 +26,12 @@ public sealed partial class Window
     internal long FocusGeneration => _focusGeneration;
 
     /// <summary>Moves focus to the handle's element. Clears pending multi-keystroke input and re-renders.</summary>
+    /// <remarks>Does nothing when the handle is already focused or focus was disabled with <see cref="DisableFocus"/>. The handle
+    /// need not be attached to an element yet. Focus-in and focus-out listeners run at the end of the next drawn frame.</remarks>
+    /// <param name="handle">The handle to focus, created by the application that owns this window.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="handle"/> belongs to another
+    /// application.</exception>
+    /// <exception cref="ObjectDisposedException">The window is closed.</exception>
     public void Focus(FocusHandle handle)
     {
         _core.CheckThread("Window.Focus");
@@ -40,6 +46,7 @@ public sealed partial class Window
     }
 
     /// <summary>Removes focus from every element in the window.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void Blur()
     {
         _core.CheckThread("Window.Blur");
@@ -51,9 +58,12 @@ public sealed partial class Window
     }
 
     /// <summary>Blurs and prevents any element from taking focus again.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void DisableFocus() { _core.CheckThread("Window.DisableFocus"); Blur(); _focusEnabled = false; }
 
     /// <summary>Moves focus to the next tab stop of the last rendered frame (tab-index order, then tree order; wraps).</summary>
+    /// <remarks>Does nothing when the last frame had no tab stops or focus is disabled.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void FocusNext()
     {
         _core.CheckThread("Window.FocusNext");
@@ -62,6 +72,8 @@ public sealed partial class Window
     }
 
     /// <summary>Moves focus to the previous tab stop (wraps).</summary>
+    /// <remarks>Does nothing when the last frame had no tab stops or focus is disabled.</remarks>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void FocusPrev()
     {
         _core.CheckThread("Window.FocusPrev");
@@ -94,6 +106,15 @@ public sealed partial class Window
 
     /// <summary>Calls listener when the handle or a descendant gains focus (it was not focused before).
     /// Dispose the returned subscription to stop.</summary>
+    /// <remarks>Focus events are computed at the end of each drawn frame by comparing its focus path with the previous frame's
+    /// (GPUI parity), so the listener runs at the end of the first frame drawn after the change. Focus-in fires again when the
+    /// window is reactivated.</remarks>
+    /// <param name="handle">The element's focus handle.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <param name="listener">Called with this window and the app.</param>
+    /// <returns>A subscription: dispose it to stop. On a closed window an inactive subscription is returned.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> or <paramref name="handle"/>
+    /// belongs to another application.</exception>
     public IDisposable OnFocusIn(FocusHandle handle, App cx, Action<Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusIn");
@@ -106,6 +127,13 @@ public sealed partial class Window
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Func<FocusOutEvent, Window, App, ValueTask> listener) => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Calls listener when the handle or a descendant loses focus (including when the window deactivates).</summary>
+    /// <remarks>Computed at the end of each drawn frame, like <see cref="OnFocusIn(FocusHandle, App, Action{Window, App})"/>.</remarks>
+    /// <param name="handle">The element's focus handle.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <param name="listener">Called with the event (the handle that was focused), this window and the app.</param>
+    /// <returns>A subscription: dispose it to stop. On a closed window an inactive subscription is returned.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> or <paramref name="handle"/>
+    /// belongs to another application.</exception>
     public IDisposable OnFocusOut(FocusHandle handle, App cx, Action<FocusOutEvent, Window, App> listener)
     {
         _core.CheckThread("Window.OnFocusOut");

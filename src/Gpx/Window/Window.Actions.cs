@@ -18,6 +18,13 @@ public sealed partial class Window
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Registers an action listener on the current dispatch node (call during paint).</summary>
+    /// <remarks>The listener runs for actions dispatched with focus on this node or a descendant: in the Capture phase from the
+    /// root down, then in the Bubble phase back up. A Bubble listener stops propagation unless it calls
+    /// <c>cx.Propagate()</c>.</remarks>
+    /// <param name="actionType">The action's exact runtime type.</param>
+    /// <param name="listener">Called with the action, the phase, this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void OnActionListener(Type actionType, Action<IAction, DispatchPhase, Window, App> listener)
     {
         _core.CheckThread("Window.OnActionListener");
@@ -26,6 +33,10 @@ public sealed partial class Window
     }
 
     /// <summary>Typed convenience over OnActionListener.</summary>
+    /// <typeparam name="A">The action type, matched exactly (not derived types).</typeparam>
+    /// <param name="listener">Called with the action, the phase, this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void OnAction<A>(Action<A, DispatchPhase, Window, App> listener) where A : IAction
     {
         _core.CheckThread("Window.OnAction");
@@ -35,6 +46,12 @@ public sealed partial class Window
 
     /// <summary>Dispatches an action from the focused element up to the root, then to App-level listeners.
     /// Runs after the current event/update completes (like GPUI's deferred dispatch).</summary>
+    /// <remarks>The focus at the time of this call is used. Does nothing on a closed window. Use
+    /// <see cref="DispatchActionNow"/> to know whether a listener handled it.</remarks>
+    /// <param name="action">The action to dispatch.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public void DispatchAction(IAction action, App cx)
     {
         _core.CheckThread("Window.DispatchAction");
@@ -50,7 +67,15 @@ public sealed partial class Window
         });
     }
 
-    /// <summary>Dispatches immediately from the given focus handle (or the root). Returns true if a listener handled it.</summary>
+    /// <summary>Dispatches immediately from the focused element (or from the root when no focused element was drawn). Returns
+    /// true if a listener handled it.</summary>
+    /// <remarks>Uses the last drawn frame's listeners. Built-in <see cref="WindowActions.FocusNext"/> and
+    /// <see cref="WindowActions.FocusPrev"/> are handled when no listener stops them.</remarks>
+    /// <param name="action">The action to dispatch.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>True when a listener stopped propagation (handled it); false when nothing did or the window is closed.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public bool DispatchActionNow(IAction action, App cx) { _core.CheckThread("Window.DispatchActionNow"); return DispatchActionFrom(_focus, action, cx); }
 
     // Every caller is a public entry point on the UI thread; api names it in the thread guard (FocusHandle.DispatchAction calls in here directly).
@@ -120,6 +145,12 @@ public sealed partial class Window
     }
 
     /// <summary>True when an action listener for this action type exists on the focused path or at App level.</summary>
+    /// <param name="action">The action; only its runtime type is used.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>True when a listener in the last drawn frame's focus path or an app-level listener takes the type, or for the
+    /// built-in FocusNext and FocusPrev actions.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public bool IsActionAvailable(IAction action, App cx)
     {
         _core.CheckThread("Window.IsActionAvailable");
@@ -138,6 +169,12 @@ public sealed partial class Window
     }
 
     /// <summary>Bindings for the action that are active for the focused element (last = highest precedence).</summary>
+    /// <param name="action">The action; bindings are matched by type and Equals in the app keymap; bindings disabled by a later binding are left out.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>A new list of the bindings whose context predicate matches the last drawn frame's key contexts from the root to
+    /// the focused element; empty when none.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public IReadOnlyList<KeyBinding> BindingsForAction(IAction action, App cx)
     {
         _core.CheckThread("Window.BindingsForAction");
@@ -146,6 +183,12 @@ public sealed partial class Window
     }
 
     /// <summary>Display text of the highest-precedence binding for the action, e.g. "cmd-shift-z", or the action name.</summary>
+    /// <param name="action">The action.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>The winning binding's keystrokes separated by spaces, or <see cref="IAction.Name"/> when no binding is
+    /// active.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public string KeystrokeTextFor(IAction action, App cx)
     {
         _core.CheckThread("Window.KeystrokeTextFor");

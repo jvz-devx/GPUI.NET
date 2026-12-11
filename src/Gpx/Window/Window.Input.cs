@@ -118,6 +118,7 @@ public sealed partial class Window
 
     /// <summary>Opens the system character palette (emoji and symbols); the chosen text arrives through the focused element's
     /// text input handler like an IME commit (GPUI: Window::show_character_palette).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void ShowCharacterPalette() { _core.CheckThread("Window.ShowCharacterPalette"); PlatformWindow.ShowCharacterPalette(); }
 
     internal void SetDispatchNodeElementId(GlobalElementId id) => _nextInput.Dispatch.Active.ElementId ??= id;
@@ -349,6 +350,7 @@ public sealed partial class Window
 
     /// <summary>Collect <see cref="InputNodeInfo"/> for every interactive element each frame (on while an inspector is attached,
     /// or when set explicitly). Read the result with <see cref="InputSnapshot"/>.</summary>
+    /// <exception cref="InvalidOperationException">Set off the UI thread.</exception>
     public bool CollectInputNodes { get => _collectInputNodes || Inspector is not null; set { _core.CheckThread("Window.CollectInputNodes"); _collectInputNodes = value; } }
     bool _collectInputNodes;
 
@@ -360,6 +362,7 @@ public sealed partial class Window
     /// Per-element nodes are present only when <see cref="CollectInputNodes"/> was on during that frame. Join with the
     /// InspectorNode on <see cref="InputNodeInfo.Id"/> (GlobalElementId) or bounds.
     /// </summary>
+    /// <returns>A new snapshot; later frames don't change it.</returns>
     public InputSnapshot InputSnapshot() => new(
         Focused: _focus?.Id,
         FocusRendered: _focus is not null && IsFocusRendered(_focus),
@@ -511,6 +514,13 @@ public sealed partial class Window
             "methods (.OnKeyDown(...), .OnAction(...), .OnMouseMove(...)) in Render.");
 
     /// <summary>Registers a hitbox for the frame being drawn (call during prepaint). The current content mask clips it.</summary>
+    /// <remarks>Hit testing and hover use the hitboxes of the last drawn frame; a hitbox lives for the frame it was inserted
+    /// in.</remarks>
+    /// <param name="bounds">The hit area in logical pixels, window coordinates.</param>
+    /// <param name="behavior">How it affects the hitboxes behind it: no effect, or they are not hovered (and, for BlockMouse, get no scroll).</param>
+    /// <returns>The hitbox, with a new id, its bounds and the current <see cref="ContentMask"/>.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public Hitbox InsertHitbox(Bounds bounds, HitboxBehavior behavior = HitboxBehavior.Normal)
     {
         _core.CheckThread("Window.InsertHitbox");
@@ -546,8 +556,15 @@ public sealed partial class Window
     internal bool ShouldHitboxHandleScroll(HitboxId id) => CurrentHitTest().Contains(id);
 
     /// <summary>Sets the cursor shown while the mouse is over the hitbox (call during paint).</summary>
+    /// <param name="style">The cursor.</param>
+    /// <param name="hitbox">A hitbox of this frame; the cursor applies while it is hovered (or has captured the pointer).</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void SetCursorStyle(CursorStyle style, Hitbox hitbox) { _core.CheckThread("Window.SetCursorStyle"); RequireFrame(nameof(SetCursorStyle)); _nextInput.Cursors.Add((hitbox.Id, style)); }
     /// <summary>Sets the cursor for the whole window for this frame, overriding hitbox cursors painted before it.</summary>
+    /// <param name="style">The cursor.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void SetWindowCursorStyle(CursorStyle style) { _core.CheckThread("Window.SetWindowCursorStyle"); RequireFrame(nameof(SetWindowCursorStyle)); _nextInput.Cursors.Add((null, style)); }
 
     void ResetCursorStyle(App cx)
@@ -571,8 +588,11 @@ public sealed partial class Window
     public CursorStyle CurrentCursorStyle => _lastCursor ?? CursorStyle.Arrow;
 
     /// <summary>Routes all mouse events to this hitbox (it counts as hovered) until the next mouse up or ReleasePointer.</summary>
+    /// <param name="id">The hitbox to capture to; it replaces any earlier capture.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void CapturePointer(HitboxId id) { _core.CheckThread("Window.CapturePointer"); _capturedHitbox = id; }
     /// <summary>Stops routing mouse events to the captured hitbox.</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void ReleasePointer() { _core.CheckThread("Window.ReleasePointer"); _capturedHitbox = null; }
 
     // ---------------------------------------------------------------- listener registration (paint)
@@ -585,6 +605,11 @@ public sealed partial class Window
 
     /// <summary>Registers a mouse listener for the next frame. TEvent: MouseDownEvent, MouseUpEvent, MouseMoveEvent,
     /// MouseExitEvent or ScrollWheelEvent. Listeners run in Capture phase back-to-front, then Bubble front-to-back.</summary>
+    /// <remarks>The listener is part of the frame being drawn and is replaced by the next frame's listeners.</remarks>
+    /// <typeparam name="TEvent">The event type to listen for; other events are skipped.</typeparam>
+    /// <param name="listener">Called with the event, the phase, this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void OnMouseEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnMouseEvent");
@@ -610,6 +635,12 @@ public sealed partial class Window
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Registers a key listener (KeyDownEvent / KeyUpEvent) on the current dispatch node.</summary>
+    /// <remarks>It runs when focus is on this node or a descendant: Capture from the root down, then Bubble back up. The
+    /// listener is part of the frame being drawn.</remarks>
+    /// <typeparam name="TEvent">The event type to listen for; other events are skipped.</typeparam>
+    /// <param name="listener">Called with the event, the phase, this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void OnKeyEvent<TEvent>(Action<TEvent, DispatchPhase, Window, App> listener) where TEvent : PlatformInput
     {
         _core.CheckThread("Window.OnKeyEvent");
@@ -624,6 +655,9 @@ public sealed partial class Window
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Registers a modifiers-changed listener on the current dispatch node (call during paint).</summary>
+    /// <param name="listener">Called with the event, this window and the app.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void OnModifiersChanged(Action<ModifiersChangedEvent, Window, App> listener)
     {
         _core.CheckThread("Window.OnModifiersChanged");
@@ -632,9 +666,16 @@ public sealed partial class Window
     }
 
     /// <summary>Sets the key context of the current dispatch node (call during paint).</summary>
+    /// <param name="context">The context key bindings' predicates match against when focus is on this node or a descendant.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or outside a frame (the registration would be
+    /// dropped: the next frame starts with none).</exception>
     public void SetKeyContext(KeyContext context) { _core.CheckThread("Window.SetKeyContext"); RequireFrame(nameof(SetKeyContext)); _nextInput.Dispatch.SetKeyContext(context); }
 
     /// <summary>Associates the focus handle with the current dispatch node and inserts it into the tab order.</summary>
+    /// <param name="handle">The handle; it joins Tab traversal only when <see cref="FocusHandle.IsTabStop"/> is set.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread or outside a frame, or <paramref name="cx"/> or
+    /// <paramref name="handle"/> belongs to another application.</exception>
     public void SetFocusHandle(FocusHandle handle, App cx)
     {
         _core.CheckThread("Window.SetFocusHandle");
@@ -650,6 +691,11 @@ public sealed partial class Window
 
     /// <summary>Registers the IME/text input handler for the focused element (call during paint).
     /// Ignored unless the handle is focused. The last registration in a frame wins.</summary>
+    /// <param name="focusHandle">The element's focus handle.</param>
+    /// <param name="handler">Receives text, IME composition and selection queries while the element is focused.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <exception cref="InvalidOperationException">Called off the UI thread or outside a frame, or <paramref name="cx"/> or
+    /// <paramref name="focusHandle"/> belongs to another application.</exception>
     public void HandleInput(FocusHandle focusHandle, IElementInputHandler handler, App cx)
     {
         _core.CheckThread("Window.HandleInput");
@@ -677,6 +723,7 @@ public sealed partial class Window
     // ---------------------------------------------------------------- propagation
 
     /// <summary>Marks the event's default action as handled (e.g. a focusable parent should not take focus).</summary>
+    /// <exception cref="InvalidOperationException">Called off the UI thread.</exception>
     public void PreventDefault() { _core.CheckThread("Window.PreventDefault"); _defaultPrevented = true; }
     /// <summary>True when a listener called PreventDefault for the current event.</summary>
     public bool DefaultPrevented => _defaultPrevented;
@@ -1001,6 +1048,13 @@ public sealed partial class Window
 
     /// <summary>Dispatches a keystroke as if typed (GPUI: dispatch_keystroke). If nothing handles it and it produces a character,
     /// the character goes to the focused text input handler. Returns true if something consumed it.</summary>
+    /// <remarks>Dispatch is synchronous and uses the last drawn frame's listeners, bindings and focus. A keystroke with the
+    /// Control or Platform modifier is never typed as text. On a closed window nothing is dispatched and it returns true.</remarks>
+    /// <param name="keystroke">The keystroke, e.g. <c>Keystroke.Parse("cmd-s")</c>.</param>
+    /// <param name="cx">The context of the application that opened this window.</param>
+    /// <returns>True when a listener or binding stopped the key down, or its character went to the text input handler.</returns>
+    /// <exception cref="InvalidOperationException">Called off the UI thread, or <paramref name="cx"/> belongs to another
+    /// application.</exception>
     public bool DispatchKeystroke(Keystroke keystroke, App cx)
     {
         _core.CheckThread("Window.DispatchKeystroke");
