@@ -26,4 +26,5 @@ return TestRunner.Run("Gpx.Kit.Tests", args,
     ListBoxTests.Register,
     ExpanderTests.Register,
     SplitterTests.Register,
-    NumericUpDownTests.Register);
+    NumericUpDownTests.Register,
+    DatePickerTests.Register);

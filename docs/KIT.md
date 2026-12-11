@@ -62,7 +62,7 @@ Open it with `app.OpenWindow(options, (_, app) => app.New(() => new Settings()))
 | Layer | Namespace | What it is |
 |---|---|---|
 | Base | `Gpx.ComponentKit.Base` | Unstyled behaviors: `Pressable`/`Toggle` (click, Enter/Space, disabled, focus), `RovingFocusGroup` (arrow keys, one tab stop), `FocusScope` (trap, auto-focus, restore on unmount), `DismissableLayer` (Escape, outside click, topmost-only), `Collapsible`, `ListNavigator` (up/down/home/end, typeahead with repeated-letter cycling), overlay portal + placement (`Overlays.Request`, flip/shift inside the window), retained state (`KitState`). |
-| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, Splitter, NumericUpDown, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
+| Component | `Gpx.ComponentKit` | Styled controls built only from Base + Gpx elements + Gpx.Components text input and grid primitives: Button, Checkbox, Switch, RadioGroup, Slider, ProgressBar, Expander, Splitter, NumericUpDown, Calendar, DatePicker, TextField, Tabs, DropdownMenu, ContextMenu, Select, Dialog, Popover, Tooltip, Toast, CommandPalette, DataGrid, Tree, ListBox. |
 
 Use Base to build a component with your own look, Component when the default look fits.
 
@@ -160,6 +160,7 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Expander | expander/* |
 | Splitter | splitter/* |
 | NumericUpDown | numeric/* |
+| Calendar, DatePicker | calendar/*, date-picker/* |
 | RovingFocusGroup, ListNavigator + typeahead, overlay placement | base/roving, base/listnav/*, base/placement |
 | FocusScope (trap/restore), Dialog | base/focusscope, dialog/*, replay/kit-dialog-focus-restore |
 | DismissableLayer | dialog/*, menu/*, popover+tooltip+toast/* |
@@ -182,6 +183,8 @@ self-test (AppKit events, JIT and Native AOT, wgpu and Metal).
 | Expander | Tab to the header; Enter/Space shows or hides the content |
 | Splitter | Tab to the handle; Left/Right (Up/Down when stacked) move it by `.KeyStep` (default 10 px), Left and Right swap with `.RightToLeft()`; Home/End give the first or the second pane its minimum |
 | NumericUpDown | Tab to the field; type a number; Up/Down add or subtract a step, Page Up/Down a page step (`NumericUpDownActions`); Enter or leaving the field commits; Escape throws the typing away. Home/End stay in the text. The − and + buttons are no tab stops |
+| Calendar | Tab to the month buttons, then to the grid (one tab stop); Left/Right a day (swapped with `.RightToLeft()`), Up/Down a week, Home/End the week's first and last day, Page Up/Down a month, Shift+Page Up/Down a year; Enter/Space choose |
+| DatePicker | Enter, Space or Down on the trigger opens the calendar with the grid focused on the chosen day; choosing a day or Escape closes it and focus returns to the trigger |
 | Tabs | Left/Right (or Up/Down when vertical), Home/End; one tab stop |
 | Menus, Select | Down/Up/Enter/Space open from the trigger; Up/Down/Home/End move; letters jump (typeahead); Enter/Space choose; Escape closes and focus returns to the trigger; Tab closes |
 | Dialog | Focus moves in (initial focus or first field); Tab/Shift+Tab cycle inside; Escape closes (unless `.Alert()`); focus returns to the opener |
@@ -242,6 +245,8 @@ NSAccessibility. Collection is off until an assistive client asks, so it costs n
 | Expander | Button (label = title, description, expanded, disabled); while open, a Group labelled with the title holds the content | Click toggles and focuses; Expand, Collapse |
 | Splitter | Slider on the handle (core has no separator role): `.AriaLabel` (default "Resize"), value = the first pane's share in percent, min and max = the share each pane's minimum allows, disabled | Increment, Decrement, Focus |
 | NumericUpDown | Group (`.AriaLabel`, value = the shown number, disabled) > TextInput (same label, value = the text) + Button "Decrease …" and "Increase …" (disabled at the ends). Core has no spin button role | Click on the buttons steps |
+| Calendar | Group (`.AriaLabel`, default the month) > Heading (the month, polite live region) + Button "Previous month"/"Next month" + Grid (labelled with the month, 7 by 7) > Row > ColumnHeader (day name) and Cell (full date, selected = the value, disabled outside the range, grid row and column). The cursor's cell is the grid's active descendant | Click on a cell chooses it and focuses the grid |
+| DatePicker | Button (`.AriaLabel`, default "Date"; value = the formatted date; placeholder; expanded); while open, a Dialog with the same label holds the Calendar | Click opens |
 | TextField | TextInput node: label = field label, description = help text or error, disabled, value, placeholder (via `TextInput.AccessibleLabel/AccessibleDescription/AccessibleDisabled`; no wrapper Group). `.Secure()`: the node is `IsSecure` with `ValueLength` only, never the value | Focus on the input |
 | Tabs | TabList (`.AriaLabel`) > Tab (label, selected, position in set, disabled); TabPanel labelled with the selected tab | Click selects |
 | DropdownMenu, ContextMenu | Menu (labelled with the trigger or `ContextMenu.AriaLabel`) > MenuItem (label, key shortcut, position in set, toggled for checkable items, disabled). The highlighted item is the focused node (active descendant). The context-menu area is a Group | Click chooses; ShowMenu on the area opens the menu |
@@ -372,6 +377,25 @@ Kit.NumericUpDown("qty", _qty).Range(1, 99).AriaLabel("Quantity")
 - Up, Down, Page Up, Page Down, Enter and Escape are bound in the "KitNumericUpDown > TextInput" context
   (`NumericUpDownActions.DefaultBindings`); replace them with `NumericUpDownActions.UseBindings`.
 - Not done: holding a button down does not repeat, and Home/End do not jump to the range ends (they move the caret).
+
+## Calendar and DatePicker
+
+`Kit.Calendar(id, value)` is a month grid and `Kit.DatePicker(id, value)` a trigger that opens one in a popover. The
+value is an app-owned `DateOnly?`:
+
+```csharp
+Kit.DatePicker("due", _due).Range(today, today.AddYears(1)).AriaLabel("Due date")
+    .OnChange((d, w, _) => { _due = d; w.Refresh(); })
+```
+
+- The shown month is the month of the keyboard cursor. The cursor starts on the value (else on `.Today`, which defaults
+  to the local date) and moves to the value whenever the app passes a new one.
+- The cursor never leaves `.Range`; days outside it are disabled. Keys at 0001-01-01 or 9999-12-31 stop there.
+- Each month gets six week rows, so the calendar keeps its size. Days of the previous and next month stay empty.
+- Day and month names, the first day of the week (`.FirstDayOfWeek` overrides it) and the trigger's date format
+  (`.Format`, default the long date pattern) come from the current culture, with the Gregorian calendar when that
+  culture defaults to another one.
+- Not done: typing a date, disabling single days, and week numbers.
 
 ## ListBox
 

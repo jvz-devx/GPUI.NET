@@ -29,6 +29,7 @@ public sealed class GalleryView : IRender<GalleryView>
     public bool Busy;
     public bool Autosave = true;
     public double Quantity = 3;
+    public DateOnly? Due;
     public string Status = "Ready.";
     public int DialogOpens;
     internal readonly ScrollHandle BodyScroll = new();
@@ -138,13 +139,15 @@ public sealed class GalleryView : IRender<GalleryView>
             Kit.Tree("files", Files, ["src", "docs", "README.md"], TreeChildren, n => n).AriaLabel("Files").Height(Length.Rems(10))
                 .OnActivate((n, w, _) => SetStatus("Opened " + n, w)));
 
-        var choices = Card(t, "Choices and ranges", "RadioGroup, Slider (arrows, Page Up/Down, Home/End, drag), NumericUpDown and ProgressBar.",
+        var choices = Card(t, "Choices and ranges", "RadioGroup, Slider (arrows, Page Up/Down, Home/End, drag), NumericUpDown, DatePicker and ProgressBar.",
             Kit.RadioGroup("density", Density).AriaLabel("Density")
                 .Option("compact", "Compact", "More rows on screen.").Option("comfortable", "Comfortable").Option("spacious", "Spacious", disabled: true)
                 .OnChange((v, w, _) => { Density = v; SetStatus("Density: " + v, w); }),
             Kit.Slider("volume", Volume).AriaLabel("Volume").Step(5).ValueText(v => v + " %").OnChange((v, w, _) => { Volume = v; SetStatus("Volume: " + v, w); }),
             Kit.NumericUpDown("quantity", Quantity).Range(1, 99).AriaLabel("Quantity")
                 .OnChange((v, w, _) => { Quantity = v; SetStatus("Quantity: " + v, w); }),
+            Kit.DatePicker("due", Due).AriaLabel("Due date")
+                .OnChange((d, w, _) => { Due = d; SetStatus("Due: " + d.ToString("O"), w); }),
             Kit.ProgressBar("progress", Volume).AriaLabel("Progress"),
             Row(Kit.Switch("busy", Busy).Label("Indeterminate").OnChange((v, w, _) => { Busy = v; w.Refresh(); })),
             Busy ? Kit.ProgressBar("sync", null).AriaLabel("Syncing") : (IIntoElement)Div());

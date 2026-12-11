@@ -143,6 +143,18 @@ Gpx.ComponentKit.ButtonVariant
   value Outline = 2
   value Primary = 0
   value Secondary = 1
+Gpx.ComponentKit.Calendar
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public Calendar(Gpx.ElementId id, System.DateOnly? value)
+  method [Obsolete] public Gpx.ComponentKit.Calendar OnChange(System.Func<System.DateOnly, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.Calendar AriaLabel(string label)
+  method public Gpx.ComponentKit.Calendar Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.Calendar FirstDayOfWeek(System.DayOfWeek day)
+  method public Gpx.ComponentKit.Calendar OnChange(System.Action<System.DateOnly, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.Calendar Range(System.DateOnly min, System.DateOnly max)
+  method public Gpx.ComponentKit.Calendar RightToLeft(bool rtl = true)
+  method public Gpx.ComponentKit.Calendar Today(System.DateOnly today)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.Checkbox
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Checkbox(Gpx.ElementId id, bool isChecked)
@@ -238,6 +250,21 @@ Gpx.ComponentKit.DataGridState<TKey>
   property public Gpx.Components.GridSelection<TKey> Selection { get; }
   property public Gpx.FocusHandle FocusHandle { get; }
   property public Gpx.UniformListScrollHandle ScrollHandle { get; }
+Gpx.ComponentKit.DatePicker
+  decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
+  ctor public DatePicker(Gpx.ElementId id, System.DateOnly? value)
+  method [Obsolete] public Gpx.ComponentKit.DatePicker OnChange(System.Func<System.DateOnly, Gpx.Window, Gpx.App, System.Threading.Tasks.ValueTask> handler)
+  method public Gpx.ComponentKit.DatePicker AriaLabel(string label)
+  method public Gpx.ComponentKit.DatePicker Disabled(bool disabled = true)
+  method public Gpx.ComponentKit.DatePicker FirstDayOfWeek(System.DayOfWeek day)
+  method public Gpx.ComponentKit.DatePicker Format(string format)
+  method public Gpx.ComponentKit.DatePicker OnChange(System.Action<System.DateOnly, Gpx.Window, Gpx.App> handler)
+  method public Gpx.ComponentKit.DatePicker Placeholder(string text)
+  method public Gpx.ComponentKit.DatePicker Range(System.DateOnly min, System.DateOnly max)
+  method public Gpx.ComponentKit.DatePicker RightToLeft(bool rtl = true)
+  method public Gpx.ComponentKit.DatePicker Today(System.DateOnly today)
+  method public Gpx.ComponentKit.DatePicker Width(Gpx.Length width)
+  method public Gpx.IIntoElement Render(Gpx.Window window, Gpx.App cx)
 Gpx.ComponentKit.Dialog
   decl public sealed class : Gpx.IIntoElement, Gpx.IRenderOnce
   ctor public Dialog(Gpx.ElementId id, bool open)
@@ -288,11 +315,13 @@ Gpx.ComponentKit.Kit
   decl public static class
   method public static Gpx.ComponentKit.Base.KitRoot Root(Gpx.IIntoElement content)
   method public static Gpx.ComponentKit.Button Button(string label)
+  method public static Gpx.ComponentKit.Calendar Calendar(Gpx.ElementId id, System.DateOnly? value)
   method public static Gpx.ComponentKit.Checkbox Checkbox(Gpx.ElementId id, bool isChecked)
   method public static Gpx.ComponentKit.Command Command(string title)
   method public static Gpx.ComponentKit.CommandPalette CommandPalette(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.ContextMenu ContextMenu(Gpx.ElementId id, Gpx.IIntoElement content)
   method public static Gpx.ComponentKit.DataGrid<TKey> DataGrid<TKey>(Gpx.ElementId id, Gpx.ComponentKit.DataGridState<TKey> state, Gpx.Components.IGridRows<TKey> rows)
+  method public static Gpx.ComponentKit.DatePicker DatePicker(Gpx.ElementId id, System.DateOnly? value)
   method public static Gpx.ComponentKit.Dialog Dialog(Gpx.ElementId id, bool open)
   method public static Gpx.ComponentKit.DropdownMenu DropdownMenu(Gpx.ElementId id, string label)
   method public static Gpx.ComponentKit.Expander Expander(Gpx.ElementId id, string title)

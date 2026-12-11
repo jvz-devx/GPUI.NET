@@ -130,3 +130,9 @@ numeric/invalid range, step and decimals throw; NaN and out-of-range values show
 numeric/regress/numeric: every reported value is in range and rounded, and a commit shows the value
 numeric/with nothing typed, Escape closes the enclosing dialog and popover; with typing it only reverts
 splitter/a stacked splitter nested in a pane, without a height, fills and tiles that pane
+calendar/arrows, Home/End and PageUp/PageDown (Shift: a year) move the cursor and the month; Enter and Space choose; the grid is one tab stop
+calendar/the cursor stays in the range; days outside it and a disabled calendar choose nothing; the first and last dates don't throw
+calendar/right to left: the week runs from the right, Left moves forward, the month buttons swap; Home/End stay the week's ends
+calendar/regress/calendar: after any keys the cursor matches a DateTime model, stays in range, and its month shows each day once in weekday columns
+date-picker/opens on the chosen day with the grid focused; choosing closes it, reports and returns focus; Escape and Down; reopening starts on the value
+date-picker/Escape in a picker inside a dialog closes only the picker

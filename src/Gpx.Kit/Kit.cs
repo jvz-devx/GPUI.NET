@@ -110,6 +110,18 @@ public static class Kit
     /// <returns>A new <see cref="Gpx.ComponentKit.NumericUpDown"/>, the same as <c>new NumericUpDown(id, value)</c>.</returns>
     public static NumericUpDown NumericUpDown(ElementId id, double value) => new(id, value);
 
+    /// <summary>A month grid for choosing a day, with an app-owned value.</summary>
+    /// <param name="id">The calendar id, unique within the rendering view.</param>
+    /// <param name="value">The chosen day, or null for none.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.Calendar"/>, the same as <c>new Calendar(id, value)</c>.</returns>
+    public static Calendar Calendar(ElementId id, DateOnly? value) => new(id, value);
+
+    /// <summary>A trigger button that opens a <see cref="Gpx.ComponentKit.Calendar"/> in a popover, with an app-owned value.</summary>
+    /// <param name="id">The picker id, unique within the rendering view.</param>
+    /// <param name="value">The chosen day, or null for none.</param>
+    /// <returns>A new <see cref="Gpx.ComponentKit.DatePicker"/>, the same as <c>new DatePicker(id, value)</c>.</returns>
+    public static DatePicker DatePicker(ElementId id, DateOnly? value) => new(id, value);
+
     /// <summary>A labeled text field around your <see cref="TextInput"/> entity.</summary>
     /// <param name="input">The text input entity the field wraps.</param>
     /// <returns>A new <see cref="Gpx.ComponentKit.TextField"/>, the same as <c>new TextField(input)</c>.</returns>
