@@ -147,6 +147,9 @@ public sealed class CommandPalette : IRenderOnce
         CommandPaletteActions.EnsureBindings(cx);
         var st = KitState.Get(window, _id, () => new PaletteState());
         if (st.Query is null) { st.Query = TextInput.New(cx, "", _placeholder); st.Query.Read(cx).AccessibleLabel = "Search commands"; }
+        // The input outlives this render: take the placeholder of every render, not only of the one that created it. The query view
+        // renders after this in the same frame, so a plain assignment shows (as AccessibleLabel above).
+        else if (st.Query.Read(cx) is { } input && input.Placeholder != _placeholder) input.Placeholder = _placeholder;
         if (!_open)
         {
             if (st.WasOpen) { st.WasOpen = false; var q = st.Query; cx.Defer(app => q.Update(app, (ti, c) => ti.SetText("", c))); }

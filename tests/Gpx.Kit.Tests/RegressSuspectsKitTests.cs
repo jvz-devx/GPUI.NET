@@ -8,7 +8,8 @@ using static Gpx.Ui;
 
 namespace Gpx.ComponentKit.Tests;
 
-// Property tests for suspects settled by R12-SUSPECTS: Tree mouse handlers after batched keys, and the Tsv round trip.
+// Property tests for suspects settled by R12-SUSPECTS (Tree mouse handlers after batched keys, the Tsv round trip) and R13-SUSPECTS
+// (CommandPalette.Placeholder after the first render).
 static class RegressSuspectsKitTests
 {
     public static void Register(TestRegistry t)
@@ -94,6 +95,34 @@ static class RegressSuspectsKitTests
                     Assert.Equal(rows.Count, back.Count, $"row count of \"{text}\"");
                     for (int r = 0; r < rows.Count; r++) Assert.SequenceEqual(rows[r], back[r], $"row {r} of \"{text}\"");
                 }));
+        });
+
+        t.Group("regress/palette-placeholder", t =>
+        {
+            // R13-SUSPECTS item 2: the query TextInput was created with the first render's placeholder and never updated
+            t.Test("the query shows the placeholder of the latest render, whether it changed while open or while closed", () =>
+                Prop.ForAll(g => g.List(1, 5, g => (Open: g.Bool(), Placeholder: g.Pick("Type a command or search…", "Find", "Run an action"))), steps =>
+                {
+                    bool open = true; string placeholder = "Search commands…";
+                    using var cx = H.Open((w, app) => Div().P(10).Child(Kit.CommandPalette("palette", open).Placeholder(placeholder)
+                        .Commands(Kit.Command("Open file").OnRun((_, _) => { }))
+                        .OnOpenChange((v, w2, _) => { open = v; w2.Refresh(); })));
+                    string? Shown()
+                    {
+                        cx.Window!.AccessibilityActive = true;
+                        cx.RunUntilParked();
+                        return cx.Window!.AccessibilityTree.Nodes.SingleOrDefault(n => n.Role == AccessibilityRole.TextInput)?.Placeholder;
+                    }
+                    Assert.Equal("Search commands…", Shown(), "first render");
+                    foreach (var (o, p) in steps)
+                    {
+                        open = o; placeholder = p;
+                        cx.Update(_ => cx.Window!.Refresh());
+                        var shown = Shown();
+                        if (o) Assert.Equal(p, shown, $"open with placeholder \"{p}\"");
+                        else Assert.Equal(null, shown, "closed: no query field");
+                    }
+                }, cases: 40));
         });
     }
 }
