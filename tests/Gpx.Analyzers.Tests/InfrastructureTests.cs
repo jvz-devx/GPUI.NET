@@ -1,3 +1,4 @@
+using Gpx.Headless;
 using Gpx.Testing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -69,6 +70,102 @@ public static class InfrastructureTests
             Assert.Equal(CallbackTiming.SpawnBody, table.ForParameter(spawn));
             Assert.Equal(CallbackTiming.Deferred, table.ForParameter(defer));
         });
+
+        t.Test("timing table: a user type with a table name matches no line", () =>
+        {
+            var compilation = CSharpCompilation.Create("User", [CSharpSyntaxTree.ParseText("""
+                namespace Gpx
+                {
+                    public sealed class App { public void Defer(System.Action<App> f) { } }
+                    public interface IRender<T> { object Render(); }
+                    public sealed class View : IRender<View> { public object Render() => this; }
+                }
+                """, Compiler.ParseOptions)], Compiler.Framework, Compiler.Options);
+            var defer = compilation.GetTypeByMetadataName("Gpx.App")!.GetMembers("Defer").OfType<IMethodSymbol>().Single().Parameters[0];
+            var render = compilation.GetTypeByMetadataName("Gpx.View")!.GetMembers("Render").OfType<IMethodSymbol>().Single();
+            Assert.True(Table.ForParameter(defer) is null, $"user Gpx.App.Defer matched {Table.ForParameter(defer)}");
+            Assert.True(Table.ForBody(render) is null, $"user Gpx.IRender<T>.Render matched {Table.ForBody(render)}");
+            var app = ApiCompilation().GetTypeByMetadataName("Gpx.App")!;
+            Assert.Equal(CallbackTiming.Deferred, Table.ForParameter(app.GetMembers("Defer").OfType<IMethodSymbol>().First(m => !m.GetAttributes().Any()).Parameters[0]));
+        });
+
+        // R12-REVIEW3 finding 13: the frame-phase lines checked against a headless window. Each callback records the phase the window
+        // is in when it runs (the guard message of a paint method names it).
+        t.Test("timing table: ContainerQuery and List builders run in Prepaint; UniformList rows in Layout and Prepaint; Render in Prepaint under them", () =>
+        {
+            using var cx = TestAppContext.New(new Size(200, 200));
+            var window = cx.AddEmptyWindow();
+            var seen = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            void Record(string what, Window w)
+            {
+                if (!seen.TryGetValue(what, out var phases)) seen[what] = phases = new SortedSet<string>(StringComparer.Ordinal);
+                phases.Add(PhaseOf(w));
+            }
+            var top = cx.New(() => new PhaseView(w => Record("Render", w)));
+            var nested = cx.New(() => new PhaseView(w => Record("Render under ContainerQuery", w)));
+            var row = cx.New(() => new PhaseView(w => Record("Render in a List row", w)));
+            var cached = cx.New(() => new PhaseView(w => Record("Render of a cached view", w)));
+            var list = new ListState(1);
+            window.Draw((_, _) => Ui.Div().Size(200)
+                .Child(top.ToAnyView())
+                .Child(Ui.ContainerQuery((_, w, _) => { Record("ContainerQuery", w); return nested.ToAnyView(); }).W(50).H(20))
+                .Child(Ui.List(list, (_, w, _) => { Record("List", w); return row.ToAnyView(); }).W(50).H(20))
+                .Child(Ui.UniformList("rows", 1, (range, w, _) => { Record("UniformList", w); return range.Select(_ => Ui.Div().H(10)); }).W(50))
+                .Child(cached.ToAnyView().Cached(s => s.Size(10))));
+            Assert.Equal(
+                "ContainerQuery: Prepaint; List: Prepaint; Render: Layout; Render in a List row: Prepaint; Render of a cached view: Prepaint; " +
+                "Render under ContainerQuery: Prepaint; UniformList: Layout+Prepaint",
+                string.Join("; ", seen.Select(e => e.Key + ": " + string.Join("+", e.Value))));
+        });
+
+        t.Test("timing table: Window.ReplaceRoot builds the view the way App.New does, with its entity leased", () =>
+        {
+            using var cx = TestAppContext.New(new Size(100, 100));
+            var window = cx.AddEmptyWindow();
+            string? fromNew = null, fromReplaceRoot = null;
+            cx.Update(app => app.New<PhaseView>(context => { fromNew = LeaseOf(context); return new PhaseView(_ => { }); }));
+            window.Window.ReplaceRoot<PhaseView>(cx.App, (_, context) => { fromReplaceRoot = LeaseOf(context); return new PhaseView(_ => { }); });
+            Assert.Equal("leased", fromNew);
+            Assert.Equal("leased", fromReplaceRoot);
+            Assert.Equal(CallbackTiming.InlineLeased, Table.ForParameter(ApiCompilation().GetTypeByMetadataName("Gpx.Window")!
+                .GetMembers("ReplaceRoot").OfType<IMethodSymbol>().Single().Parameters[1]));
+        });
+    }
+
+    /// <summary>The frame phase <paramref name="window"/> is in, read from the guard of a paint method ("called during Layout").</summary>
+    static string PhaseOf(Window window)
+    {
+        try
+        {
+            window.PaintUnderline(new Point(0, 10), 20, new UnderlineStyle(1), Rgba.Black);
+            return "Paint";
+        }
+        catch (InvalidOperationException error)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(error.Message, @"called during (\w+)");
+            return match.Success ? match.Groups[1].Value : error.Message;
+        }
+    }
+
+    /// <summary>"leased" when the context's entity is leased while its builder runs, else what an Update on it does.</summary>
+    static string LeaseOf(Context<PhaseView> context)
+    {
+        try
+        {
+            context.Entity.Update(context, (_, _) => { });
+            return "not leased";
+        }
+        catch (EntityAlreadyBorrowedException) { return "leased"; }
+        catch (Exception error) { return error.GetType().Name; }
+    }
+
+    sealed class PhaseView(Action<Window> rendered) : IRender<PhaseView>
+    {
+        public IIntoElement Render(Window window, Context<PhaseView> cx)
+        {
+            rendered(window);
+            return Ui.Div().Size(10);
+        }
     }
 
     /// <summary>Every delegate-typed parameter of a public or protected member of a public type in the Gpx assemblies, except members

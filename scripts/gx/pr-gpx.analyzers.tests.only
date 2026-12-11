@@ -7,6 +7,9 @@ infrastructure/timing table: every public delegate parameter of Gpx, Components,
 infrastructure/timing table: every exact line names a parameter or method body that exists
 infrastructure/timing table: a malformed or duplicate line is rejected with its line number
 infrastructure/timing table: an exact member and parameter win over wildcards
+infrastructure/timing table: a user type with a table name matches no line
+infrastructure/timing table: ContainerQuery and List builders run in Prepaint; UniformList rows in Layout and Prepaint; Render in Prepaint under them
+infrastructure/timing table: Window.ReplaceRoot builds the view the way App.New does, with its entity leased
 infrastructure/classifier: Render is layout; listeners, Spawn, Update and Canvas callbacks inside it have their own timing
 infrastructure/classifier: the chain looks through inline callbacks to the frame phase or deferred context around them
 infrastructure/classifier: stored or user-passed lambdas, and plain methods, are Unknown

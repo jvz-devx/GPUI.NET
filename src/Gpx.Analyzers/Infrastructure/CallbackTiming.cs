@@ -15,10 +15,12 @@ internal enum CallbackTiming
     /// <summary>Runs synchronously inside the caller, with no entity lease. <c>AnyWindowHandle.Update</c>, <c>App.UpdateGlobal</c>,
     /// <c>Entity&lt;T&gt;.Read</c>, <c>Window.WithElementState</c>.</summary>
     InlineUnleased,
-    /// <summary>Runs during the layout phase of a frame: <c>IRender&lt;T&gt;.Render</c>, <c>IRenderOnce.Render</c>, list item builders,
-    /// <c>Element.RequestLayout</c>.</summary>
+    /// <summary>Runs during the layout work of a frame: <c>IRender&lt;T&gt;.Render</c>, <c>IRenderOnce.Render</c>, <c>Element.RequestLayout</c>,
+    /// <c>UniformList</c> rows. Usually the Layout phase, but a subtree built in Prepaint (a ContainerQuery child, a list row, a cached
+    /// view that re-renders) does this work during Prepaint.</summary>
     FrameLayout,
-    /// <summary>Runs during prepaint: the first <c>Ui.Canvas</c> callback, <c>Element.Prepaint</c>.</summary>
+    /// <summary>Runs during prepaint: the first <c>Ui.Canvas</c> callback, <c>Element.Prepaint</c>, <c>ContainerQuery</c> and <c>List</c>
+    /// item builders.</summary>
     FramePrepaint,
     /// <summary>Runs during paint: the second <c>Ui.Canvas</c> callback, <c>Window.PaintLayer</c>, <c>Element.Paint</c>.</summary>
     FramePaint,
@@ -94,7 +96,8 @@ internal sealed class CallbackTimingTable
         method = method.ReducedFrom ?? method;
         string member = MemberName(method);
         string name = method.MethodKind is MethodKind.PropertySet or MethodKind.EventAdd or MethodKind.EventRemove ? "value" : parameter.Name;
-        return Find(TypeKey(method.ContainingType), member, name);
+        string type = TypeKey(method.ContainingType);
+        return Described(method.ContainingType, type) ? Find(type, member, name) : null;
     }
 
     /// <summary>The timing of <paramref name="method"/>'s body when it overrides or implements a member listed with
@@ -102,8 +105,25 @@ internal sealed class CallbackTimingTable
     public CallbackTiming? ForBody(IMethodSymbol method)
     {
         foreach (var target in OverriddenOrImplemented(method))
-            if (_entries.TryGetValue((TypeKey(target.ContainingType), target.Name, Body), out var timing)) return timing;
+        {
+            string type = TypeKey(target.ContainingType);
+            if (Described(target.ContainingType, type) && _entries.TryGetValue((type, target.Name, Body), out var timing)) return timing;
+        }
         return null;
+    }
+
+    static readonly HashSet<string> s_gpxAssemblies = new(StringComparer.Ordinal) { "Gpx", "Gpx.Components", "Gpx.Kit", "Gpx.Platform.Headless", "Gpx.Testing" };
+
+    /// <summary>True when <paramref name="type"/> comes from an assembly the table describes: a Gpx assembly for a <c>Gpx.</c> name, the
+    /// framework for a <c>System.</c> name. A user type that only shares a table name (its own <c>Gpx.App</c>) never matches.</summary>
+    static bool Described(INamedTypeSymbol type, string key)
+    {
+        string? assembly = type.ContainingAssembly?.Name;
+        if (assembly is null) return false;
+        if (key.StartsWith("Gpx.", StringComparison.Ordinal)) return s_gpxAssemblies.Contains(assembly);
+        if (key.StartsWith("System.", StringComparison.Ordinal))
+            return assembly is "System" or "mscorlib" or "netstandard" || assembly.StartsWith("System.", StringComparison.Ordinal);
+        return false;
     }
 
     CallbackTiming? Find(string type, string member, string parameter) =>

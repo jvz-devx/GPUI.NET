@@ -1112,7 +1112,8 @@ own:
 - `CallbackTiming.txt` and `CallbackTimingTable` record when Gpx runs each callback parameter. The timings are inline (leased or
   not), a frame phase, deferred (leased or not), the `Spawn` body, off-thread, or `Unknown`. Each line has the form
   `type | member | parameter | timing`. A test fails when a public delegate parameter has no line. Add one when you add a
-  callback API.
+  callback API. Lines match only types from the Gpx assemblies or the framework. `FrameLayout` is the layout work of a frame,
+  which a subtree built in Prepaint (a `ContainerQuery` child, a list row, a cached view) does during Prepaint.
 - `ExecutionContexts.Classify(operation, table)` returns where an operation runs. The innermost lambda or local function
   decides. A lambda passed to a method that has no table line is `Unknown`. Inline callbacks such as `Update` have their own
   timing. `Chain` and `Effective` look through them to the frame phase or deferred context around them.

@@ -3,7 +3,11 @@
 # member: method name, .ctor, property or event name, or *. parameter: name, *, or <body> for an overriding/implementing method body.
 # Timings: Unknown InlineLeased InlineUnleased FrameLayout FramePrepaint FramePaint Deferred DeferredLeased SpawnBody OffThread.
 # Unknown is a real classification: the callback runs in more than one context, or it is a pure function (style, easing,
-# predicate, formatter) whose timing no rule needs. Every public delegate parameter of Gpx, Gpx.Components, Gpx.Kit,
+# predicate, formatter) whose timing no rule needs.
+# FrameLayout means the layout work of the frame, which is not always the Layout phase: Render, IRenderOnce.Render,
+# RequestLayout and measure callbacks of a subtree built in Prepaint (a ContainerQuery child, a List or UniformList row,
+# a cached view that re-renders) run during Prepaint. Lines match only types from the Gpx assemblies (Gpx. names) or the
+# framework (System. names), never a user type of the same name. Every public delegate parameter of Gpx, Gpx.Components, Gpx.Kit,
 # Gpx.Platform.Headless and Gpx.Testing must match a line (Gpx.Analyzers.Tests, "infrastructure/timing table").
 
 # ---- method bodies the framework calls ----
@@ -79,7 +83,7 @@ Gpx.Window | WithRemSize | f | InlineUnleased
 Gpx.Window | WithTextStyle | f | InlineUnleased
 Gpx.Window | UseState | init | InlineLeased
 Gpx.Window | UseKeyedState | init | InlineLeased
-Gpx.Window | ReplaceRoot | build | InlineUnleased
+Gpx.Window | ReplaceRoot | build | InlineLeased
 Gpx.Window | RequestMeasuredLayout | measure | FrameLayout
 Gpx.Window | ListenerFor | f | DeferredLeased
 Gpx.Window | HandlerFor | f | DeferredLeased
@@ -126,10 +130,15 @@ Gpx.Ui | Canvas | paint | FramePaint
 Gpx.Canvas`1 | .ctor | prepaint | FramePrepaint
 Gpx.Canvas`1 | .ctor | paint | FramePaint
 Gpx.Style | Paint | * | FramePaint
+# ContainerQuery and List build their children inside their own Prepaint (ContainerQuery.Prepaint, ListElement.Prepaint).
+Gpx.Ui | ContainerQuery | render | FramePrepaint
+Gpx.Ui | List | renderItem | FramePrepaint
+Gpx.ContainerQuery | .ctor | * | FramePrepaint
+Gpx.ListElement | .ctor | * | FramePrepaint
+# UniformList renders its rows in Prepaint, and also measures one row during layout (any sizing but Auto). It is filed under
+# layout until the table has a value for layout-or-prepaint.
 Gpx.Ui | * | * | FrameLayout
 Gpx.UniformList | .ctor | * | FrameLayout
-Gpx.ListElement | .ctor | * | FrameLayout
-Gpx.ContainerQuery | .ctor | * | FrameLayout
 
 # ---- background work ----
 Gpx.BackgroundExecutor | * | * | OffThread
