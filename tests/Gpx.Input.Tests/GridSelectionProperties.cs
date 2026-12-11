@@ -241,6 +241,10 @@ static class GridSelectionProperties
             Assert.Equal((2, 3), sel.Columns);
             cx.SimulateKeystrokes("cmd-c");
             Assert.Null(cx.ClipboardText, "a selection past the last column copies nothing");
+            cx.SimulateKeystrokes("cmd-a");
+            rows = GridRows.From(new List<int>());
+            cx.SimulateKeystrokes("cmd-c");
+            Assert.Null(cx.ClipboardText, "select-all over rows that are gone copies nothing");
         });
 
         // Cells built from the characters Tsv must quote, the quote itself and plain text.

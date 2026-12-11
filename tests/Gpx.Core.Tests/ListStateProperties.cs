@@ -337,21 +337,24 @@ static class ListStateProperties
         });
 
         t.Test("regress/uniform list: padding and border inset the rows, the measured row sets the row height, and a deferred scroll lands where its strategy puts it", () =>
-            Prop.ForAll(g => (Count: g.Int(0, 30), RowH: g.Pick(0f, 4f, 7f, 20f), Measure: g.Pick<int?>(null, -2, 0, 3, 50), Empty: g.Chance(0.1),
+            Prop.ForAll(g => (Count: g.Int(0, 30), RowH: g.Pick(0f, 1f, 4f, 7f, 20f), Measure: g.Pick<int?>(null, -2, 0, 3, 50), Empty: g.Chance(0.1),
                 Pad: new[] { g.Pick(0, 3, 10), g.Pick(0, 3, 10), g.Pick(0, 3, 10), g.Pick(0, 3, 10) }, Border: new[] { g.Pick(0, 2), g.Pick(0, 2), g.Pick(0, 2), g.Pick(0, 2) },
-                H: g.Pick(40f, 95f, 200f), Start: g.Int(0, 400), Ix: g.Int(-1, 32),
+                H: g.Pick(40f, 95f, 200f), Start: g.Int(0, 400), Align: g.Int(0, 2), Ix: g.Int(-1, 32), Grow: g.Pick(0, 0, 3, 8), Wide: g.Chance(0.3), StartX: g.Int(0, 120),
                 Strategy: g.Pick(ScrollStrategy.Top, ScrollStrategy.Center, ScrollStrategy.Bottom, ScrollStrategy.Nearest), Strict: g.Bool()), x =>
             {
                 // Rows differ in height by index, so the row that is measured shows in the row height. Whole pixels: layout rounds sizes.
                 float RowH(int i) => x.RowH == 0 ? 0 : x.RowH + i % 3;
-                // Each row is as wide as 50 plus its index, which tells its quad apart.
-                static float RowW(int i) => 50 + i;
+                // Each row's width tells its quad apart; wide rows are wider than the list and scroll sideways.
+                float RowW(int i) => (x.Wide ? 150 : 50) + i;
+                int count = x.Count, listed = -1;
                 var handle = new UniformListScrollHandle();
                 using var cx = TestAppContext.New(new Size(100, x.H));
                 cx.OpenWindow(() => new FnView((_, _, _) =>
                 {
-                    var list = Ui.UniformList("rows", x.Count, (r, _, _) => x.Empty ? Enumerable.Empty<IIntoElement>()
+                    var list = Ui.UniformList("rows", count, (r, _, _) => x.Empty ? Enumerable.Empty<IIntoElement>()
                         : r.Select(i => (IIntoElement)Ui.Div().W(RowW(i)).H(RowH(i)).Bg(Rgba.FromRgb(0xff0000)))).WithWidthFromItem(x.Measure).TrackScroll(handle).W(100).H(x.H);
+                    if (x.Wide) list = list.WithHorizontalSizingBehavior(ListHorizontalSizingBehavior.Unconstrained);
+                    listed = list.ItemCount;
                     (list.Style.PaddingTop, list.Style.PaddingRight, list.Style.PaddingBottom, list.Style.PaddingLeft) = (x.Pad[0], x.Pad[1], x.Pad[2], x.Pad[3]);
                     (list.Style.BorderTop, list.Style.BorderRight, list.Style.BorderBottom, list.Style.BorderLeft) = (x.Border[0], x.Border[1], x.Border[2], x.Border[3]);
                     return list;
@@ -359,19 +362,37 @@ static class ListStateProperties
                 cx.RunUntilParked();
 
                 float top = x.Pad[0] + x.Border[0], right = x.Pad[1] + x.Border[1], bottom = x.Pad[2] + x.Border[2], left = x.Pad[3] + x.Border[3];
-                float viewport = x.H - top - bottom;
-                float itemH = x.Count == 0 || x.Empty ? 0 : RowH(Math.Min(Math.Max(0, x.Measure ?? 0), x.Count - 1));
-                float contentH = itemH * x.Count + top + bottom, maxY = MathF.Max(0, contentH - x.H);
-                Assert.Near(itemH, handle.ItemHeight, msg: "row height");
-                Assert.Near(100, handle.Base.ContentSize.Width, msg: "content width: the rows plus the side insets");
-                Assert.Near(contentH, handle.Base.ContentSize.Height, msg: "content height: the rows plus the top and bottom insets");
+                float viewport = x.H - top - bottom, innerW = 100 - left - right;
+                int Measured(int n) => Math.Min(Math.Max(0, x.Measure ?? 0), n - 1);
+                float ItemH(int n) => n == 0 || x.Empty ? 0 : RowH(Measured(n));
+                float ContentW(int n) => (x.Wide && n > 0 && !x.Empty ? MathF.Max(innerW, RowW(Measured(n))) : innerW) + left + right;
+                float ContentH(int n) => ItemH(n) * n + top + bottom;
+                void CheckContent(int n, string when)
+                {
+                    Assert.Equal(n, listed, $"ItemCount {when}");
+                    Assert.Near(ItemH(n), handle.ItemHeight, msg: $"row height {when}");
+                    Assert.Near(ContentW(n), handle.Base.ContentSize.Width, msg: $"content width {when}: the rows plus the side insets");
+                    Assert.Near(ContentH(n), handle.Base.ContentSize.Height, msg: $"content height {when}: the rows plus the top and bottom insets");
+                }
+                CheckContent(count, "at first");
 
-                handle.Offset = new Point(0, -x.Start);
-                float y = Math.Clamp(-x.Start, -maxY, 0);
+                // Start anywhere, or with the target row's top or bottom on the viewport's edge (the ties of the strategies).
+                float itemH = ItemH(count), maxY = MathF.Max(0, ContentH(count) - x.H), maxX = MathF.Max(0, ContentW(count) - 100);
+                float start = x.Align switch { 1 => x.Ix * itemH, 2 => x.Ix * itemH + itemH - viewport, _ => x.Start };
+                handle.Offset = new Point(x.Wide ? -x.StartX : 0, -start);
+                float y = Math.Clamp(-start, -maxY, 0), ox = Math.Clamp(x.Wide ? -x.StartX : 0, -maxX, 0);
                 Assert.Near(y, handle.Offset.Y, msg: "start offset");
+                Assert.Near(ox, handle.Offset.X, msg: "start offset x");
+
+                // Rows added in the frame that takes the scroll: the scroll is clamped to the new content.
+                count += x.Grow;
+                if (x.Grow > 0) cx.Window!.Refresh();
                 if (x.Strict) handle.ScrollToItemStrict(x.Ix, x.Strategy); else handle.ScrollToItem(x.Ix, x.Strategy);
                 var deferred = handle.Deferred;
                 cx.RunUntilParked();
+                CheckContent(count, "after the scroll");
+                itemH = ItemH(count); maxY = MathF.Max(0, ContentH(count) - x.H);
+                y = Math.Clamp(y, -maxY, 0);
                 if (itemH > 0)
                 {
                     float rowTop = x.Ix * itemH, cur = -y;
@@ -390,23 +411,29 @@ static class ListStateProperties
                     Assert.Null(handle.Deferred, "the scroll was taken");
                 }
                 else Assert.Equal(deferred, handle.Deferred, "without a row height the scroll waits");
-                Assert.Near(y, handle.Offset.Y, msg: $"offset after scrolling to {x.Ix} ({x.Strategy}, strict {x.Strict}) from {-x.Start}");
+                Assert.Near(y, handle.Offset.Y, msg: $"offset after scrolling to {x.Ix} ({x.Strategy}, strict {x.Strict}) from {-start}");
 
                 var range = default(ItemRange);
                 if (itemH > 0)
                 {
-                    int first = Math.Clamp((int)MathF.Floor(-y / itemH), 0, x.Count);
-                    range = new ItemRange(first, Math.Clamp((int)MathF.Ceiling((-y + viewport) / itemH), first, x.Count));
+                    int first = Math.Clamp((int)MathF.Floor(-y / itemH), 0, count);
+                    range = new ItemRange(first, Math.Clamp((int)MathF.Ceiling((-y + viewport) / itemH), first, count));
                 }
                 Assert.Equal(range, handle.VisibleRange, "visible rows");
                 var quads = H.Quads(cx.Scene()!);
+                int drawn = 0;
                 foreach (int i in range)
                 {
-                    var q = quads.Single(q => q.Bounds.Width == RowW(i));
-                    Assert.Near(left, q.Bounds.Left, msg: $"row {i} left");
-                    Assert.Near(top + y + i * itemH, q.Bounds.Top, msg: $"row {i} top");
+                    float rowTop = top + y + i * itemH;
+                    var found = quads.Where(q => q.Bounds.Width == RowW(i)).ToList();
+                    // A row shorter than the row height can lie wholly outside the viewport while its slot reaches into it: it is culled.
+                    if (found.Count == 0 && (rowTop + RowH(i) <= top || rowTop >= top + viewport)) continue;
+                    Assert.Equal(1, found.Count, $"row {i} is drawn once");
+                    drawn++;
+                    Assert.Near(left + ox, found[0].Bounds.Left, msg: $"row {i} left");
+                    Assert.Near(rowTop, found[0].Bounds.Top, msg: $"row {i} top");
                 }
-                Assert.Equal(range.Count, quads.Count(q => q.Bounds.Width >= RowW(0) && q.Bounds.Width <= RowW(40) && q.Bounds.Width % 1 == 0), "only the visible rows are drawn");
-            }, cases: 150));
+                Assert.Equal(drawn, quads.Count(q => q.Bounds.Width >= RowW(0) && q.Bounds.Width <= RowW(40) && q.Bounds.Width % 1 == 0), "only the visible rows are drawn");
+            }, cases: 600));
     }
 }
