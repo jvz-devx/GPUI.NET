@@ -821,6 +821,10 @@ The code fix wraps a window statement in `if (!window.IsClosed) ...` and a handl
 no fix: capture `entity.Downgrade()` instead and use `TryUpdate`. Methods that don't throw on a closed window (`Refresh`) and
 `Entity<T>.Notify` are not reported. Named async methods called from `Spawn` are not analysed.
 
+A captured handle to the entity that owns a `cx.Spawn` (the entity of the receiving `Context<T>`) is not reported outside `catch`
+and `finally` blocks, under the same conditions as that Spawn's weak handle in GPX4002: releasing the entity cancels the scope, so
+the body never resumes without it.
+
 Suppress where the entity or window is known to outlive the `Spawn`, or in a test that checks the exception.
 
 <a id="gpx4004"></a>

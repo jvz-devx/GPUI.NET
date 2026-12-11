@@ -196,6 +196,7 @@ GPX4002/lambdas made before the await, off-thread work, nested Spawn bodies and 
 GPX4003/an Upgrade() local taken after the await, re-taken each loop turn, checked, or from the entity-scoped Spawn's own handle stays clean
 GPX4003/a weak.Upgrade() local taken before an await and used after it is reported, also inside a lambda made after the await
 GPX4003/checks after the await, locals created in the body and members that don't throw stay clean
+GPX4003/a captured handle to the entity that owns the cx.Spawn stays clean outside catch and finally; another entity is reported
 R10-THREAD break-it: each misuse variant fires its rules, and each known gap stays a listed gap
 use-after reach/use-after reach: a call taking the awaited value is after the await; an argument before it is not
 use-after reach/use-after reach: a declarator in a loop gives the local a new value each turn

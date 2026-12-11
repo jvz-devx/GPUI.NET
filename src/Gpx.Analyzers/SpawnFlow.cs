@@ -108,6 +108,27 @@ internal sealed class SpawnFlow
             for (var parent = instance.Parent; parent is not null; parent = parent.Parent)
                 if (parent is IConditionalAccessOperation access) { instance = access.Operation; break; }
         if (_scopedWeak is null || !SymbolEqualityComparer.Default.Equals(SymbolOf(instance), _scopedWeak)) return false;
+        return OutsideHandlers(use);
+    }
+
+    /// <summary>True when <paramref name="entity"/> is the entity that owns this entity-scoped Spawn (the receiving
+    /// <c>Context&lt;T&gt;</c>'s entity, by <see cref="Statements.IsSameEntity"/>) and <paramref name="use"/> is outside every catch
+    /// and finally block. The same scope that keeps the Spawn's own weak handle alive (<see cref="ScopeKeepsAlive"/>) ends the body
+    /// when that entity is released, so a captured strong handle to it cannot be used after release either.</summary>
+    public bool OwnerKeepsAlive(IOperation entity, IOperation use) =>
+        _scopedWeak is not null && Owner(Body) is { } owner && Statements.IsSameEntity(entity, owner, _gpx, CallbackTimingTable.Default) &&
+        OutsideHandlers(use);
+
+    /// <summary>The receiver of the Spawn call that <paramref name="body"/> is passed to, or null.</summary>
+    static IOperation? Owner(IAnonymousFunctionOperation body)
+    {
+        IOperation? node = body.Parent;
+        while (node is IDelegateCreationOperation or IConversionOperation) node = node.Parent;
+        return node is IArgumentOperation { Parent: IInvocationOperation { Instance: { } receiver } } ? receiver : null;
+    }
+
+    bool OutsideHandlers(IOperation use)
+    {
         for (var node = use.Syntax; node is not null && node != Body.Syntax; node = node.Parent)
             if (node is CatchClauseSyntax or FinallyClauseSyntax) return false;
         return true;

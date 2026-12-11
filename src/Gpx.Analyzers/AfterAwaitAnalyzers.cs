@@ -101,6 +101,8 @@ public sealed class StrongAfterAwaitAnalyzer : DiagnosticAnalyzer
                         !flow.HeldAcrossAwait(local, call) || flow.ScopeKeepsAlive(source, call)))
                         continue;
                     if (flow.Guarded(target, call, o => o is IPropertyReferenceOperation { Property: { Name: var name } property } && name == guard && symbols.Gpx.IsGpx(property))) continue;
+                    // The entity that owns this cx.Spawn: releasing it cancels the scope, so the body never resumes without it.
+                    if (kind == "entity" && flow.OwnerKeepsAlive(target, call)) continue;
                     string text = target.Syntax.ToString();
                     Report(operation, call, target, text, kind!, $"'{text}.{guard}'", guard);
                 }

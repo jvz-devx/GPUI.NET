@@ -190,6 +190,27 @@ public static class Gpx4003Tests
             }
             """));
 
+        // Releasing `counter` cancels the scope of a Spawn on counter's own context, so a read after the await cannot see it released;
+        // only a catch or finally block (which runs as the cancelled await unwinds), or a different entity, can.
+        t.Test("a captured handle to the entity that owns the cx.Spawn stays clean outside catch and finally; another entity is reported", () => Verify.Diagnostics(Model + """
+            static class Probe
+            {
+                public static void Owner(Entity<Model> counter, Entity<Model> other, App app) => counter.Update(app, (s, cx) =>
+                {
+                    cx.Spawn(async (weak, a) =>
+                    {
+                        try
+                        {
+                            await Task.Yield();
+                            counter.Read(a);
+                            other.{|GPX4003:Read|}(a);
+                        }
+                        finally { counter.{|GPX4003:Read|}(a); }
+                    });
+                });
+            }
+            """));
+
         t.Test("adversarial rewrites keep every report", () => ThreadVariants.Check(Model + """
             static class Probe
             {
