@@ -134,7 +134,10 @@ static class ImageTileParityTests
 
         group.Test("an image whose pixel array is too short fails like the per-pixel loop", () =>
         {
-            var truncated = new RgbaImage(8, 8, new byte[100]);
+            // The constructor refuses a short array (R13-SUSPECTS); a `with` expression is not checked again, so the tile builder
+            // must still fail like the per-pixel loop for one made that way.
+            Assert.Throws<ArgumentException>(() => new RgbaImage(8, 8, new byte[100]));
+            var truncated = new RgbaImage(8, 8, new byte[256]) with { Pixels = new byte[100] };
             Assert.Throws<IndexOutOfRangeException>(() => Reference(truncated, 4));
             Assert.Throws<IndexOutOfRangeException>(() => Window.BuildImageTile(truncated, 4));
             Assert.SequenceEqual(truncated.ToPremultipliedBgra(), Window.BuildImageTile(truncated, 8).Pixels);
@@ -142,7 +145,7 @@ static class ImageTileParityTests
             Assert.Throws<IndexOutOfRangeException>(() => Reference(empty, 2));
             Assert.Throws<IndexOutOfRangeException>(() => Window.BuildImageTile(empty, 2));
             // 40 of 64 rows present: the third of four output rows reads past the end.
-            var partial = new RgbaImage(64, 64, Noise(64, 40, 1, false).Pixels);
+            var partial = new RgbaImage(64, 64, new byte[64 * 64 * 4]) with { Pixels = Noise(64, 40, 1, false).Pixels };
             Assert.Throws<IndexOutOfRangeException>(() => Window.BuildImageTile(partial, 4));
         });
 

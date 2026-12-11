@@ -558,6 +558,25 @@ internal interface IPlatformWindow : IDisposable
 /// <summary>Tightly packed RGBA8 image (straight alpha), row-major, top row first.</summary>
 public sealed record RgbaImage(int Width, int Height, byte[] Pixels)
 {
+    // The constructor checks the size and the pixel array, so a short array fails here and not later with an
+    // IndexOutOfRangeException in image tiling, GetPixel or the software raster (upstream's image::ImageBuffer::from_raw refuses
+    // one too). A `with` expression is not checked again; the atlases and the software raster keep their own length checks.
+    /// <summary>Width in pixels (0 or more).</summary>
+    public int Width { get; init; } = Width >= 0 ? Width : throw new ArgumentOutOfRangeException(nameof(Width), Width, "An image width cannot be negative.");
+    /// <summary>Height in pixels (0 or more).</summary>
+    public int Height { get; init; } = Height >= 0 ? Height : throw new ArgumentOutOfRangeException(nameof(Height), Height, "An image height cannot be negative.");
+    /// <summary>The pixel bytes, 4 per pixel (R, G, B, A); at least Width × Height × 4 of them.</summary>
+    public byte[] Pixels { get; init; } = CheckPixels(Width, Height, Pixels);
+
+    static byte[] CheckPixels(int width, int height, byte[] pixels)
+    {
+        ArgumentNullException.ThrowIfNull(pixels, nameof(Pixels));
+        long need = 4L * width * height;
+        if (pixels.LongLength < need)
+            throw new ArgumentException($"A {width}x{height} RGBA image needs {need} pixel bytes (Width × Height × 4), but the array holds {pixels.LongLength}.", nameof(Pixels));
+        return pixels;
+    }
+
     /// <summary>Premultiplied BGRA8 copy, the pixel format of Polychrome atlas tiles (images drawn as PolychromeSprite).</summary>
     public byte[] ToPremultipliedBgra()
     {

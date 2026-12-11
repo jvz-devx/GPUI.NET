@@ -4,7 +4,7 @@ using Gpx.Testing;
 namespace Gpx.Core.Tests;
 
 // Property tests for suspects settled by R12-SUSPECTS (surface buffer sizes that do not fit in one array) and R13-SUSPECTS (the
-// thread guard of FocusHandle.DispatchAction).
+// thread guard of FocusHandle.DispatchAction, RgbaImage's pixel array length).
 static class RegressSuspectsCoreTests
 {
     sealed record SuspectPing : IAction;
@@ -15,6 +15,9 @@ static class RegressSuspectsCoreTests
         Assert.True(error.Message.Contains("not the main (UI) thread", StringComparison.Ordinal), error.Message);
         Assert.True(error.Message.Contains("FocusHandle.DispatchAction", StringComparison.Ordinal), error.Message);
     }
+
+    // A side for an RgbaImage: negative, small, or 2^15..2^20, where Width * Height * 4 overflows int (2^15 squared times 4 wraps to 0).
+    static int ImageSide(Gen g) => g.Int(0, 3) switch { 0 => g.Int(-3, -1), 1 => g.Int(0, 8), 2 => g.Int(1, 64), _ => 1 << g.Int(15, 20) };
 
     // A painted surface size whose RGBA byte count either is small or does not fit in an array while its int product wraps to a
     // negative or small value, so code that multiplies in int fails or allocates the wrong size instead of allocating gigabytes.
@@ -61,6 +64,46 @@ static class RegressSuspectsCoreTests
                     cx.Update(a => focus.DispatchAction(new SuspectPing(), window, a));
                     Assert.Equal(1, handled, "the same call on the UI thread reaches the listener");
                 }, cases: 20));
+        });
+
+        t.Group("regress/rgba-image", t =>
+        {
+            // R13-SUSPECTS item 4: RgbaImage took any pixel array, and a short one failed later with IndexOutOfRangeException in
+            // image tiling, GetPixel and the software raster, far from the code that made it.
+            t.Test("an image needs a non-negative size and at least Width x Height x 4 pixel bytes, counted without int overflow", () =>
+                Prop.ForAll(g =>
+                {
+                    int w = ImageSide(g), h = ImageSide(g);
+                    long need = w >= 0 && h >= 0 ? 4L * w * h : 0;
+                    int length = need <= 1 << 16 ? (int)Math.Max(0, need + g.Int(-5, 5)) : g.Int(0, 64);
+                    return (W: w, H: h, Length: length, Null: g.Int(0, 9) == 0);
+                }, c =>
+                {
+                    byte[]? pixels = c.Null ? null : new byte[c.Length];
+                    if (c.W < 0 || c.H < 0)
+                    {
+                        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new RgbaImage(c.W, c.H, pixels!));
+                        Assert.True(error.ParamName is "Width" or "Height", error.Message);
+                        return;
+                    }
+                    if (pixels is null)
+                    {
+                        Assert.Throws<ArgumentNullException>(() => new RgbaImage(c.W, c.H, pixels!));
+                        return;
+                    }
+                    long need = 4L * c.W * c.H;
+                    if (pixels.LongLength < need)
+                    {
+                        var error = Assert.Throws<ArgumentException>(() => new RgbaImage(c.W, c.H, pixels));
+                        Assert.True(error.ParamName == "Pixels" && error.Message.Contains($"{c.W}x{c.H}", StringComparison.Ordinal)
+                            && error.Message.Contains(need.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), error.Message);
+                        return;
+                    }
+                    var image = new RgbaImage(c.W, c.H, pixels);
+                    Assert.True(ReferenceEquals(pixels, image.Pixels) && image.Width == c.W && image.Height == c.H, "the image keeps its arguments");
+                    if (c.W > 0 && c.H > 0) _ = image.GetPixel(c.W - 1, c.H - 1);
+                    Assert.Equal(pixels.Length, image.ToPremultipliedBgra().Length);
+                }, cases: 300));
         });
 
         t.Group("regress/surface-size", t =>
