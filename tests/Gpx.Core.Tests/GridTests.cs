@@ -100,6 +100,20 @@ static class GridTests
             Assert.Equal(55f, b[1].Origin.X, "second column starts after the first");
             Assert.Equal(45f, b[1].Width, "second column");
         });
+
+        t.Test("regress/track lists: a 1fr track does not grow for a scroll container's content", () =>
+        {
+            // "100px 1fr" in 300 with a 300 px child in the second item (Chromium 156, probed by hand): a plain item's automatic
+            // minimum is its content, so the 1fr track overflows to 300; an overflow-hidden item's is 0 (or its min-width), so
+            // the track keeps the 200 px left.
+            Div Wide() => Ui.Div().W(Units.Px(300)).H(Units.Px(10)).FlexShrink0();
+            var plain = Lay(() => Ui.Div().Grid().GridCols("100px 1fr").W(Units.Px(300)).Children(Cell(), Ui.Div().Child(Wide())));
+            Assert.Equal(300f, plain[1].Width, "visible overflow: the track grows to the content");
+            var clipped = Lay(() => Ui.Div().Grid().GridCols("100px 1fr").W(Units.Px(300)).Children(Cell(), Ui.Div().OverflowHidden().Child(Wide())));
+            Assert.Equal(new Bounds(100, 0, 200, 20), clipped[1], "overflow hidden: the track keeps the free space");
+            var floor = Lay(() => Ui.Div().Grid().GridCols("100px 1fr").W(Units.Px(300)).Children(Cell(), Ui.Div().OverflowHidden().MinW(Units.Px(150)).Child(Wide())));
+            Assert.Equal(200f, floor[1].Width, "a min-width below the free space does not change it");
+        });
     });
 
     public static void RegisterTemplates(TestRegistry t) => t.Group("grid-template", t =>
