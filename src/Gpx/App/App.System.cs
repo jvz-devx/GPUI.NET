@@ -79,6 +79,10 @@ public partial class App
 
     /// <summary>The app-wide record of native window tab groups (GPUI: the SystemWindowTabController global).</summary>
     public SystemWindowTabController SystemWindowTabs => Core.WindowTabs;
+    /// <summary>Calls f (deferred to the end of the current update) after the recorded tab groups, order, titles or visibility
+    /// changed (GPUI: observe_global::&lt;SystemWindowTabController&gt;). Called on a Context, it stops when that entity is released,
+    /// like upstream's Context::observe_global.</summary>
+    public Subscription ObserveSystemWindowTabs(Action<App> f) => Core.WindowTabs.Observe(f, OwnerSlot);
 
     // ---- clipboard (GPUI App::read_from_clipboard, write_to_clipboard, read_from_clipboard_async, read_from_primary, write_to_primary,
     // read_from_find_pasteboard, write_to_find_pasteboard)

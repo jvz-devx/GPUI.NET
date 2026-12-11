@@ -74,7 +74,7 @@ headless [Gpx.Testing.Sample](../examples/Gpx.Testing.Sample) and [CounterTests]
 | close a window | `window.Close()`; veto with `window.OnShouldClose((w, app) => bool)` | ActionsTodo |
 | change how fast a background window redraws | `new WindowOptions { InactiveFrameInterval = TimeSpan.FromMilliseconds(100) }` (`null` = no limit); same for `LowPowerFrameInterval` and `ThermalFrameInterval`. See [Frame rate limits](#frame-rate-limits) | tests/Gpx.Core.Tests/FrameThrottleTests.cs |
 | react to Low Power Mode or heat | `cx.PowerMode`, `cx.ThermalState`; `cx.OnPowerModeChange(app => ..)`, `cx.OnThermalStateChange(app => ..)`; keep the `Subscription` only to stop early | FrameThrottleTests.cs |
-| draw your own tab bar for native window tabs | `cx.SystemWindowTabs.Tabs(window.Id)` (titles + handles in tab order), `.Observe(app => ..)` to re-render, `.SelectNextTab(window.Id)` to switch. See [Native window tabs](#native-window-tabs) | tests/Gpx.Core.Tests/WindowTabTests.cs |
+| draw your own tab bar for native window tabs | `cx.SystemWindowTabs.Tabs(window.Id)` (titles + handles in tab order), `cx.ObserveSystemWindowTabs(app => ..)` to re-render (it stops when the view is released), `.SelectNextTab(window.Id)` to switch. See [Native window tabs](#native-window-tabs) | tests/Gpx.Core.Tests/WindowTabTests.cs |
 | copy and paste with metadata, images or files | `cx.WriteToClipboard(ClipboardItem.FromStringWithMetadata(text, json))`, `cx.ReadFromClipboard()`; in async code prefer `await cx.ReadFromClipboardAsync()` | tests/Gpx.Core.Tests/SystemTests.cs |
 | the Linux middle-click selection | `cx.WritePrimaryText(selected)` when the selection changes, `cx.ReadPrimaryText()` on middle click (null on macOS and Windows) | ExecutorThreadTests.cs |
 | test without a window server | `TestAppContext.New(size)`, `OpenWindow`, `Draw`, `SimulateClick/SimulateKeystrokes/DispatchAction` | examples/CounterTests |
@@ -235,7 +235,7 @@ On macOS, windows with the same `WindowOptions.TabbingIdentifier` can be tabs of
 SystemWindowTabController) tracks which windows are tabs of which, their order, the last active tab and whether the tab
 bar shows. It updates when windows open, close, activate or change title, and on Merge All Windows, Move Tab to New
 Window and Show/Hide Tab Bar. macOS handles Show Next/Previous Tab itself. An app that draws its own tabs reads
-`Tabs(window.Id)`, re-renders from `Observe`, and moves with `SelectNextTab` / `SelectPreviousTab` or
+`Tabs(window.Id)`, re-renders from `cx.ObserveSystemWindowTabs`, and moves with `SelectNextTab` / `SelectPreviousTab` or
 `NextTabGroupWindow`. Unlike GPUI, every window is recorded; an untabbed one is a group of one.
 
 ## Testing

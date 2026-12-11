@@ -15,7 +15,7 @@ namespace Gpx;
 /// The app's record of native window tab groups (GPUI: SystemWindowTabController): which windows are tabs of one native window, their
 /// order, which tab was active last, and whether the tab bar is shown. Gpx keeps it up to date from window open/close/activation and
 /// from the system Window menu's tab actions (<see cref="Window.ObserveSystemWindowTabActions(Action{SystemWindowTabAction, Window, App})"/>); an app that draws its own tab bar
-/// reads it and observes it with <see cref="Observe(Action{App})"/>. Get it from <see cref="App.SystemWindowTabs"/>.
+/// reads it and observes it with <see cref="App.ObserveSystemWindowTabs(Action{App})"/> on its Context. Get it from <see cref="App.SystemWindowTabs"/>.
 /// </summary>
 public sealed class SystemWindowTabController
 {
@@ -57,8 +57,12 @@ public sealed class SystemWindowTabController
         => throw new NotSupportedException(SynchronousCallback.UseSpawn);
 
     /// <summary>Calls f (deferred to the end of the current update) after the recorded groups, order, titles or visibility changed.
-    /// .NET extension: upstream observers watch the controller global instead.</summary>
+    /// .NET extension: upstream observers watch the controller global instead. The subscription has no owner: only Dispose ends it.
+    /// From an entity, use <see cref="App.ObserveSystemWindowTabs(Action{App})"/> on its Context, which stops when the entity is
+    /// released.</summary>
     public Subscription Observe(Action<App> f) => _core.AddListObserver(_observers, f);
+
+    internal Subscription Observe(Action<App> f, EntitySlot? owner) => _core.AddListObserver(_observers, f, owner);
 
     /// <summary>Marks window id as the most recently active tab (GPUI: update_last_active).</summary>
     public void UpdateLastActive(WindowId id)

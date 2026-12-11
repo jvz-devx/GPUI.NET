@@ -290,6 +290,7 @@ Gpx.App
   method [Obsolete] public Gpx.Subscription ObserveKeyboardLayout(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription ObserveNew<T>(System.Func<T, Gpx.Window, Gpx.Context<T>, System.Threading.Tasks.ValueTask> f) where T : class
   method [Obsolete] public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Func<U, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class
+  method [Obsolete] public Gpx.Subscription ObserveSystemWindowTabs(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription OnPowerModeChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription OnThermalStateChange(System.Func<Gpx.App, System.Threading.Tasks.ValueTask> f)
   method [Obsolete] public Gpx.Subscription Subscribe<U, E>(Gpx.Entity<U> entity, System.Func<Gpx.Entity<U>, E, Gpx.App, System.Threading.Tasks.ValueTask> f) where U : class, Gpx.IEventEmitter<E>
@@ -320,6 +321,7 @@ Gpx.App
   method public Gpx.Subscription ObserveKeyboardLayout(System.Action<Gpx.App> f)
   method public Gpx.Subscription ObserveNew<T>(System.Action<T, Gpx.Window, Gpx.Context<T>> f) where T : class
   method public Gpx.Subscription ObserveRelease<U>(Gpx.Entity<U> entity, System.Action<U, Gpx.App> f) where U : class
+  method public Gpx.Subscription ObserveSystemWindowTabs(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnPowerModeChange(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnQuit(System.Action<Gpx.App> f)
   method public Gpx.Subscription OnThermalStateChange(System.Action<Gpx.App> f)

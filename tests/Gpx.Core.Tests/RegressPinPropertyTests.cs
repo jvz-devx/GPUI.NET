@@ -491,6 +491,82 @@ static class RegressPinPropertyTests
                 Check("a frame after the end");
                 foreach (var listener in listeners) listener.Dispose();
             }, cases: 150));
+
+        // Two entities observe the tab model from their Context; the root App observes it twice as a control (owner-less, through
+        // App and through the controller). Any mix of changes (two in one update flush once), releases (also between a change
+        // and its deferred flush), disposals and new registrations, including from the Context of a released entity. An
+        // entity's observers run once per flush while it is alive and never after its release, and their subscriptions turn
+        // inactive with it; the controls run on every flush.
+        // fix "R12-PIN: Stop tab-model observers registered from an entity when the entity is released"
+        tests.Test("regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release", () =>
+            Prop.ForAll(g => g.List(1, 10, h => h.Pick("change", "change twice", "change+release 0", "change+release 1", "release 0", "release 1",
+                "dispose 0", "dispose 1", "register 0", "register 1")), steps =>
+            {
+                using var test = TestAppContext.New();
+                var tabs = test.App.SystemWindowTabs;
+                var owners = new[] { test.New(() => new Counter()), test.New(() => new Counter()) };
+                var contexts = new Context<Counter>[2];
+                for (int i = 0; i < owners.Length; i++)
+                {
+                    int index = i;
+                    test.Update(app => owners[index].Update(app, (_, cx) => contexts[index] = cx));
+                }
+                bool[] alive = [true, true];
+                var observers = new List<(int Owner, Subscription Sub, int[] Calls, int[] Expected)>();
+                void Register(int owner)
+                {
+                    var calls = new int[1];
+                    var sub = contexts[owner].ObserveSystemWindowTabs(_ => calls[0]++);
+                    observers.Add((owner, sub, calls, new int[1]));
+                }
+                Register(0);
+                Register(1);
+                int rootCalls = 0, controllerCalls = 0, flushes = 0;
+                using var root = test.App.ObserveSystemWindowTabs(_ => rootCalls++);
+                using var controller = tabs.Observe(_ => controllerCalls++);
+                foreach (var step in steps)
+                {
+                    int target = step[^1] - '0';
+                    switch (step)
+                    {
+                        case "change":
+                        case "change twice":
+                            test.Update(_ => { tabs.SetVisible(!tabs.IsVisible); if (step == "change twice") tabs.SetVisible(!tabs.IsVisible); });
+                            flushes++;
+                            break;
+                        case "change+release 0":
+                        case "change+release 1":
+                            test.Update(app => { tabs.SetVisible(!tabs.IsVisible); if (alive[target]) owners[target].Release(app); });
+                            alive[target] = false;
+                            flushes++;
+                            break;
+                        case "release 0":
+                        case "release 1":
+                            test.Update(app => { if (alive[target]) owners[target].Release(app); });
+                            alive[target] = false;
+                            break;
+                        case "dispose 0":
+                        case "dispose 1":
+                            foreach (var o in observers) if (o.Owner == target) o.Sub.Dispose();
+                            break;
+                        default:
+                            Register(target);
+                            if (!alive[target]) Assert.False(observers[^1].Sub.IsActive, $"{step}: a released entity's registration is active");
+                            break;
+                    }
+                    test.RunUntilParked();
+                    if (step.StartsWith("change", StringComparison.Ordinal))
+                        foreach (var o in observers) if (alive[o.Owner] && o.Sub.IsActive) o.Expected[0]++;
+                    for (int i = 0; i < observers.Count; i++)
+                    {
+                        var o = observers[i];
+                        Assert.Equal(o.Expected[0], o.Calls[0], $"{step}: calls of observer {i} (entity {o.Owner}, alive {alive[o.Owner]})");
+                        if (!alive[o.Owner]) Assert.False(o.Sub.IsActive, $"{step}: observer {i} of released entity {o.Owner} still active");
+                    }
+                    Assert.Equal(flushes, rootCalls, $"{step}: the root App's observer runs on every flush");
+                    Assert.Equal(flushes, controllerCalls, $"{step}: the controller's owner-less observer runs on every flush");
+                }
+            }, cases: 150));
     }
 
     sealed class FocusPromptView(FocusHandle focus, FocusHandle inner) : IRender<FocusPromptView>, IEventEmitter<PromptResponse>

@@ -8,5 +8,6 @@ static class Probe
         window.ObserveWindowVisibility(async (visibility, win, cx) => await Task.Yield());
         window.ObserveSystemWindowTabActions(async (action, win, cx) => await Task.Yield());
         app.SystemWindowTabs.Observe(async cx => await Task.Yield());
+        app.ObserveSystemWindowTabs(async cx => await Task.Yield());
     }
 }

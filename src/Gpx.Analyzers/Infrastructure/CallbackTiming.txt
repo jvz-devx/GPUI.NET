@@ -39,6 +39,7 @@ Gpx.App | ObserveAppearance | f | Deferred
 Gpx.App | ObserveDisplays | f | Deferred
 Gpx.App | ObserveGlobal | f | Deferred
 Gpx.App | ObserveKeyboardLayout | f | Deferred
+Gpx.App | ObserveSystemWindowTabs | f | Deferred
 Gpx.App | ObserveRelease | f | Deferred
 Gpx.App | Subscribe | f | Deferred
 Gpx.App | OnAction | listener | Deferred

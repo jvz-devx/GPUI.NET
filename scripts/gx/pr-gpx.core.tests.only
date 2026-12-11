@@ -855,3 +855,4 @@ regress/action-registry: factories declared as IAction keep a name's first runti
 regress/action-registry: an IAction factory that needs arguments is checked on build, and may re-register
 regress/spawn: a task its body cancels reports the body's cancellation token
 regress/prompt focus: in and out listeners alternate and match the rendered focus path across a prompt's answer, release and cancel
+regress/lifetime: tab-model observers registered from an entity run per flush while it lives and never after its release
