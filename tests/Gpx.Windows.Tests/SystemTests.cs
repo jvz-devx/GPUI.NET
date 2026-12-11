@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Gpx.Platform.Windows;
 using Gpx.Platform.Windows.Interop;
@@ -26,10 +27,21 @@ static unsafe class SystemTests
             Assert.Fail($"{what}: expected {expected}, got {actual}");
     }
 
+    // A task dialog shows in 64-240 ms on a GitHub Windows runner (12 fresh processes, R14-FLEX diag), but the first one loads
+    // comctl32 v6 and its theme DLLs from disk. On a runner with a cold disk that load stalled for seconds: in the run where the
+    // dialog missed a 5 s wait, other first loads in the same process were slow too (file dialog COM objects 5.9 s against 44 ms,
+    // CJK font fallback 2.9 s against 0.15 s, emoji font 1.6 s against 0.07 s) while the median test took 1.03x its usual time.
+    // The wait checks that the dialog appears, not how fast the disk is, so it allows 30 s.
     static nint WaitDialog(WindowsWindow w)
     {
-        for (int i = 0; i < 500; i++) { Shared.Pump(); if (w.ActivePromptDialog is var d and not 0) return d; Thread.Sleep(10); }
-        Assert.Fail("no task dialog appeared within 5 s");
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Shared.Pump();
+            if (w.ActivePromptDialog is var d and not 0) return d;
+            Thread.Sleep(10);
+        }
+        Assert.Fail("no task dialog appeared within 30 s");
         return 0;
     }
 
