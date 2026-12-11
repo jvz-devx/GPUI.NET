@@ -171,7 +171,7 @@ jobs:
   windows:
     name: Windows x64
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GPX_MAXCPU: '2'
       GPX_MIN_FREE_GIB: '10'
@@ -196,6 +196,43 @@ jobs:
       - name: Portable test suites
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --file scripts/gx.cs -- test --group portable --results test-evidence/portable 2>&1 | tee test-evidence/portable.log
+      # The desktop suites (R13-REVIEW5 finding 5). Bootstrap fetches the pinned, hash-checked wgpu_native.dll: without it the
+      # Windows wgpu tests fail, by design.
+      - name: Bootstrap (pinned wgpu-native, gallery build)
+        id: bootstrap
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          mkdir -p test-evidence
+          dotnet run --file scripts/gx.cs -- bootstrap 2>&1 | tee test-evidence/bootstrap.log
+      # Hosted runners have no GPU. GPX_RENDERER=software opens every window on software-gdi, so the HWND tests run, and the
+      # tests that need a window on wgpu skip with the forced-renderer reason (the lead's VM runs those on a GPU). The offscreen
+      # wgpu tests still run, on the adapter wgpu finds (WARP here).
+      - name: Gpx.Windows.Tests (interactive desktop, windows on software-gdi)
+        id: windows-desktop
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        env:
+          GPX_RENDERER: software
+        run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Windows.Tests --results test-evidence/windows-desktop 2>&1 | tee test-evidence/windows-desktop.log
+      # Without a visible window station the desktop tests skip ("no interactive desktop"), and a green run would prove nothing.
+      - name: Check the suite ran on an interactive desktop, and list its skips
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: |
+          log=test-evidence/windows-desktop/Gpx.Windows.Tests.log
+          if [ ! -f "$log" ]; then echo "::error::$log is missing: Gpx.Windows.Tests did not run"; exit 1; fi
+          grep -m1 '^env: ' "$log" || true
+          {
+            echo "### Gpx.Windows.Tests skips (GPX_RENDERER=software)"
+            echo '```'
+            grep '^SKIP ' "$log" || echo "(none)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q '"window_station_visible":"true"' "$log"; then
+            echo "::error::Gpx.Windows.Tests ran without a visible window station, so its desktop tests skipped. The runner needs an interactive session."
+            exit 1
+          fi
+      - name: Gpx.Wgpu.Tests (offscreen, on the adapter wgpu finds)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: dotnet run --file scripts/gx.cs -- test --suite Gpx.Wgpu.Tests --results test-evidence/wgpu 2>&1 | tee test-evidence/wgpu.log
       - name: Upload logs and test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
