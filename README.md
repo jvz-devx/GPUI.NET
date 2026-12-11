@@ -20,10 +20,27 @@ GPUI.NET is under development and implements part of GPUI's API.
 
 [Platforms and support policy](docs/PLATFORMS.md) lists what was tested on each desktop and the known limitations.
 
+## Create an app
+
+With the .NET 11 SDK on Windows, macOS or Linux:
+
+```sh
+dotnet new install Gpx.Templates
+dotnet new gpx-app -n Hello
+cd Hello
+dotnet test
+dotnet run --project Hello
+```
+
+That is one app project for all three desktops and a headless UI test project. Name the version for a prerelease
+(`Gpx.Templates::0.1.0-preview.1`). Until the packages are on nuget.org,
+install the template from a folder of Gpx packages and pass `--feed <folder>`;
+[Getting started](docs/GETTING-STARTED.md#create-an-app-from-the-template) has the details and the Native AOT publish.
+
 ## Documentation
 
-Read in this order: this README; [Getting started](docs/GETTING-STARTED.md) (write and test a counter, then run
-Workbench on Linux, Windows or macOS); the [API guide](docs/API-GUIDE.md) ("to do X, write Y"). Then, as needed:
+Read in this order: this README; [Getting started](docs/GETTING-STARTED.md) (create an app from the template, then
+build one by hand and run Workbench on Linux, Windows or macOS); the [API guide](docs/API-GUIDE.md) ("to do X, write Y"). Then, as needed:
 [input, focus and key bindings](docs/API-INPUT.md), [styling](docs/STYLING.md), [Kit components](docs/KIT.md),
 [testing your UI](docs/TESTING.md) with `Gpx.Testing`, [accessibility](docs/ACCESSIBILITY.md) and
 [platforms](docs/PLATFORMS.md).
@@ -49,6 +66,7 @@ For contributors:
 | `src/Gpx.Platform.Mac`, `src/Gpx.Platform.Windows`, `src/Gpx.Platform.Linux` | AppKit, Win32, and Linux X11 and native Wayland backends |
 | `src/Gpx.Renderer.Wgpu`, `native/` | wgpu renderer, pinned download, macOS shim and Metal shaders |
 | `src/Gpx.Platform.Headless`, `src/Gpx.Testing`, `src/Gpx.DevTools` | Headless rendering, UI test drivers and the opt-in inspector |
+| `src/Gpx.Desktop`, `src/Gpx.Templates` | One reference for all three desktops, and the `gpx-app` template |
 | `examples/Workbench`, `examples/WorkbenchWin`, `examples/WorkbenchLinux` | The same editable data grid, command palette and GPU panel on three desktops |
 | `examples/KitGallery`, `examples/KitGalleryWin`, `examples/KitGalleryLinux` | Component gallery for each desktop |
 | `examples/Counter`, `examples/CounterTests`, `tests/` | macOS counter app, portable headless example tests and test suites |
@@ -57,8 +75,7 @@ For contributors:
 
 ## Run on Linux x64
 
-[Your first counter](docs/GETTING-STARTED.md#your-first-counter) creates a Linux app in an empty directory and tests
-mouse and keyboard input without a window or GPU library. From this checkout, run [WorkbenchLinux](examples/WorkbenchLinux)
+For your own app, start from the [template](#create-an-app). From this checkout, run [WorkbenchLinux](examples/WorkbenchLinux)
 and [KitGalleryLinux](examples/KitGalleryLinux) on a desktop, or [Gpx.Testing.Sample](examples/Gpx.Testing.Sample) and
 [CounterTests](examples/CounterTests) headless. `Counter`, `ActionsTodo`, `Canvas`, `StyleGallery`, `KitGallery` and
 `Workbench` target `osx-arm64` and run only on macOS.
@@ -108,7 +125,9 @@ default `GPX_LINUX_BACKEND=auto` prefers Wayland when there is a display name or
 
 ## Run on macOS or Windows
 
-On Apple silicon, install Xcode with the Metal Toolchain and run `scripts/dev.sh doctor` before building. On Windows x64,
+For your own app, start from the [template](#create-an-app); it needs only the .NET SDK (and the platform's C++
+toolchain for Native AOT). To build this checkout on Apple silicon, install Xcode with the Metal Toolchain and run
+`scripts/dev.sh doctor` before building. On Windows x64,
 start with `.\gx.cmd bootstrap` and `.\gx.cmd doctor`. See [Workbench on macOS](docs/GETTING-STARTED.md#workbench-on-macos)
 and the [Windows developer commands](docs/DEV-LOOP.md#windows-commands).
 

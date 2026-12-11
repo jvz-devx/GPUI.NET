@@ -17,9 +17,11 @@ limits: [support policy](PLATFORMS.md#support-policy).
 | `Gpx.Renderer.Wgpu` | wgpu renderer + official wgpu-native v29.0.1.1 for osx-arm64 (dylib + static lib), win-x64 (dll), linux-x64 (so) + notices/licences + `buildTransitive` targets | Gpx | apps that want the wgpu renderer |
 | `Gpx.Platform.Windows` | Win32/DirectWrite/UIA platform, managed only | Gpx | Windows apps (verified from the package on win-x64, see [Per-RID claims](#per-rid-claims)) |
 | `Gpx.Platform.Linux` | X11/Wayland/fontconfig/FreeType platform, managed only | Gpx | Linux apps (verified from the package on linux-x64 without a desktop only, see [Per-RID claims](#per-rid-claims)) |
+| `Gpx.Desktop` | `DesktopApp.Run`: picks the Windows, macOS or Linux backend at startup and registers wgpu; no assets of its own | Gpx, Gpx.Platform.Windows, Gpx.Platform.Mac, Gpx.Platform.Linux, Gpx.Renderer.Wgpu | apps for all three desktops from one project |
 | `Gpx.Platform.Headless` | headless platform: scene capture and input simulation | Gpx | tests and CI |
 | `Gpx.DevTools` | inspector, record/replay | Gpx | **Debug builds only** |
 | `Gpx.Testing` | UI testing library ([TESTING.md](TESTING.md)) | Gpx, Gpx.Platform.Headless | **test projects only**; never referenced by an app (checked below). `Gpx.Testing.Mac` is not packed |
+| `Gpx.Templates` | the `gpx-app` template for `dotnet new` (package type `Template`, no assemblies) | none | `dotnet new install Gpx.Templates` |
 
 Migration: the Windows and Linux packages no longer bring in `Gpx.Platform.Headless`. The desktop software fallback
 works without it. Projects that use `Gpx.Headless` types through a desktop reference must add a direct
@@ -29,7 +31,14 @@ see [breaking changes before the first stable release](VERSIONING.md#breaking-ch
 Every package has `lib/net11.0/<Id>.dll` with an embedded PDB (paths mapped to `/_/`), `lib/net11.0/<Id>.xml`, a
 `README.md`, `LICENSE.txt` (the root [LICENSE](../LICENSE)), [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md), and
 dependencies on the other Gpx packages at the same version. Packages with native code also carry a per-package
-`THIRD-PARTY-NOTICES.md` (and `licenses/` for wgpu-native). There is no `Gpx` meta-package and no `dotnet new` template.
+`THIRD-PARTY-NOTICES.md` (and `licenses/` for wgpu-native). `Gpx.Templates` is the exception: it holds only the template
+under `content/`, and its `template.json` gets the package version at pack time, so `dotnet new gpx-app` references the
+Gpx packages it was packed with.
+
+`Gpx.Desktop` depends on all three platform packages and on `Gpx.Renderer.Wgpu` without excluding their `build`
+assets, so their `buildTransitive` targets reach the app. Those targets act only for their own RIDs: a `win-x64` or
+`linux-x64` Native AOT publish gets no Mac shim, and its output holds only that RID's wgpu library. Native AOT also trims
+the backends the app cannot reach on that OS, which `packaging/first-hour.cs --aot` checks in the binary.
 
 `Gpx` also carries the [analyzers](ANALYZERS.md): `analyzers/dotnet/cs/Gpx.Analyzers.dll` and
 `Gpx.Analyzers.CodeFixes.dll`. NuGet runs them in every project that references `Gpx`, directly or through another Gpx package,
@@ -70,7 +79,7 @@ Gpx.Platform.Mac stops with an error (no x64 shim ships).
 | **osx-arm64** | managed + Mac shim (dylib + static) + wgpu-native (dylib + static) | **Yes**: JIT and Native AOT, headless self-test, real background window with Metal and wgpu, input + pixel checks, 0 coded warnings, system libraries only, no checkout paths; twice from scratch |
 | osx-x64 | managed only; Mac shim **not** shipped | No. Native AOT with Gpx.Platform.Mac fails on purpose |
 | win-x64 | managed (Gpx.Platform.Windows) + `wgpu_native.dll` | **Yes**, on the Windows 11 test VM: both clean consumers passed all checks |
-| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes, headless only**: on a headless Linux host, with the window checks skipped. A separate packages-only Native AOT consumer also ran on native Wayland and XWayland ([Platforms](PLATFORMS.md#linux)) |
+| linux-x64 | managed (Gpx.Platform.Linux) + `libwgpu_native.so` | **Yes, headless only** with `verify-consumer.cs`. The [first-hour walkthrough](#first-hour-walkthrough) opens the template app's window under Xvfb (JIT and Native AOT) in Linux CI. A separate packages-only Native AOT consumer also ran on native Wayland and XWayland ([Platforms](PLATFORMS.md#linux)) |
 | win-arm64, linux-arm64 | managed only, no wgpu-native | No |
 
 "Verified" means the clean-consumer check below passed on that host. Re-run `packaging/verify-consumer.cs` on each host
@@ -116,7 +125,7 @@ released package." for `-local`, "Prerelease: the API can change before 1.0." fo
 5. Runs [`packaging/api-check.sh`](../packaging/api-check.sh) `--feed` on the new packages: every public API must match
    its baseline in [`api/`](../api). Any difference fails the pack.
 
-**Determinism:** two packs of the same sources give byte-identical `.nupkg` files for all 10 packages. Run
+**Determinism:** two packs of the same sources give byte-identical `.nupkg` files for all 12 packages. Run
 `packaging/source-hash.sh` before and after to confirm the inputs did not change in between.
 
 ## Check the packages
@@ -131,8 +140,10 @@ packages; both modes reject a Headless dependency or bundled assembly in the Lin
 every check passes. The script header lists the checks: per package the nuspec metadata above, one shared valid version
 (with `--version` exactly that one, with `--release` not local), the `lib/`, README, `LICENSE.txt` (byte-identical to
 `LICENSE`), notices and native files, and a binary-safe scan of every file for this machine's checkout path, home, temp
-roots and host name; across the feed exactly the 10 packages, no package depending on or bundling Gpx.Testing or
-Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, and an `api/<Id>.txt` per package; `Gpx`
+roots and host name; across the feed exactly the 12 packages, no package depending on or bundling Gpx.Testing or
+Gpx.DevTools, Gpx.Testing depending on exactly Gpx + Gpx.Platform.Headless, Gpx.Desktop depending on the three
+platforms and wgpu with their build assets, Gpx.Templates being a template package with a stamped version and no
+`bin/` or `obj/`, and an `api/<Id>.txt` per package except Gpx.Templates; `Gpx`
 carries both analyzer DLLs and no Gpx dependency excludes `Analyzers`. When
 `.tools/wgpu-native/<tag>/` holds the verified upstream files, packed wgpu-native libraries must be byte-identical to
 them; upstream build paths inside them (`/Users/runner/…`) are info, not failures. Upstream builds them on GitHub-hosted
@@ -230,6 +241,25 @@ Over SSH the window self-tests are skipped; run from the logged-on desktop sessi
 verifier's exit code. `--artifacts-path` keeps the verifier's build output next to the copy (default: temp folder).
 `--clean-work` deletes each run directory after copying its results (about 1.3 GB per run on macOS).
 
+## First-hour walkthrough
+
+[`packaging/first-hour.cs`](../packaging/first-hour.cs) is what a new user does, timed. In a fresh directory with an
+empty NuGet cache it installs `Gpx.Templates` from the feed, runs `dotnet new gpx-app --feed`, `dotnet build
+-warnaserror` (0 coded warnings), `dotnet test` (all passed) and `dotnet run -- --smoke` (3 frames drawn in a real
+window). With `--aot` it also publishes Native AOT for this machine's RID, checks that the output holds no other OS's
+native files and that the binary names only this OS's backend type, and runs the published app's smoke test. It writes
+`first-hour.txt`, `first-hour.json` and one log per step into `--work`.
+
+```sh
+dotnet run --file packaging/first-hour.cs -- --feed artifacts/packages --aot --work /tmp/first-hour
+dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour     # Linux or Windows: pack the feed first
+```
+
+`--pack` builds the packages from the checkout without the macOS shim, so it is refused on macOS; use `pack.sh` there.
+`--window off` skips the window steps; `auto` (the default) skips them without a desktop session (Windows session 0,
+Linux without `DISPLAY` or `WAYLAND_DISPLAY`, macOS over SSH). `--warm-cache` reuses your NuGet HTTP cache, so the
+timings leave out the download.
+
 ## `./gx add` check
 
 [`scripts/gx/kit-add-check.sh`](../scripts/gx/kit-add-check.sh) proves copied Kit components compile outside the
@@ -260,7 +290,7 @@ Linux pr-check in [`headless.yml`](../.github/workflows/headless.yml):
 
 | Job | Checks |
 |---|---|
-| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; doc links |
+| Linux x64 (`ubuntu-latest`) | `scripts/gx/linux.slnf` Release `-warnaserror`; `gx.cs api-check` (builds `managed.slnx` Release `-warnaserror`); `tools/stylegen/test_generate.py`; portable suites; `kit-add-check.sh --pack`; `first-hour.cs --pack --aot` under Xvfb; doc links |
 | macOS arm64 (`macos-15`) | wgpu-native fetch; `Gpx.slnx` Release `-warnaserror`; `api-check`; portable suites; `Gpx.Render.Tests`; `kit-add-check.sh` (project); `pack.sh` (`0.1.0-local`); `verify-packages.sh`; `kit-add-check.sh --feed` |
 | Windows x64 (`windows-latest`) | `Gpx.Windows.Tests`, `Gpx.Core.Tests`, `Gpx.Kit.Tests`, `Gpx.Input.Tests` Release `-warnaserror` for `win-x64` without wgpu; portable suites |
 
@@ -285,6 +315,9 @@ The macOS jobs use `actions/setup-dotnet` with `global.json` and link that SDK t
    is set. Without it the step logs a warning and the packages stay on the GitHub Release.
 
 ## Using the packages in an app
+
+`dotnet new gpx-app` ([Getting started](GETTING-STARTED.md#create-an-app-from-the-template)) references `Gpx.Desktop` and
+`Gpx.Kit` in the app and `Gpx.Testing` in the test project. By hand, for a macOS-only app:
 
 ```xml
 <ItemGroup>

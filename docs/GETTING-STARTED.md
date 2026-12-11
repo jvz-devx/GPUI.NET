@@ -1,8 +1,105 @@
 # Getting started with GPUI.NET
 
+## Create an app from the template
+
+The `gpx-app` template makes a solution with one desktop app for Windows, macOS and Linux and an xUnit project that
+clicks through its UI headless. It needs no checkout of this repository.
+
+| You need | Windows x64 | macOS on Apple silicon | Linux x64 |
+|---|---|---|---|
+| To build, test and run | .NET 11 SDK | .NET 11 SDK | .NET 11 SDK; a Wayland or X11 session with `libxkbcommon`, `fontconfig` and `freetype` for the window |
+| For a Native AOT publish | Visual Studio Build Tools with "Desktop development with C++" | Xcode command-line tools | `clang` and the zlib headers (`zlib1g-dev`, `zlib-devel`) |
+
+Once the packages are on nuget.org:
+
+```sh
+dotnet new install Gpx.Templates
+dotnet new gpx-app -n Hello
+cd Hello
+dotnet test                       # 3 UI tests, no window or GPU needed
+dotnet run --project Hello        # opens the window
+```
+
+The same commands work in PowerShell. Before 1.0 every release is a prerelease, so name the version:
+`dotnet new install Gpx.Templates::0.1.0-preview.1`. Until a release is on nuget.org, use a folder of Gpx packages (a "feed"): the
+`.nupkg` files from a [GitHub Release](https://github.com/jvz-devx/GPUI.NET/releases), or packages you build yourself
+(below). Install the template from that folder and give `dotnet new` the folder too; the template then writes a
+`nuget.config` that takes `Gpx.*` from the folder and everything else from nuget.org:
+
+```sh
+dotnet new install ~/gpx-feed/Gpx.Templates.0.1.0-preview.1.nupkg
+dotnet new gpx-app -n Hello --feed ~/gpx-feed
+```
+
+`--feed` must be an absolute path. The template references the Gpx version it was packed with; `--gpx-version` picks
+another one.
+
+What you get:
+
+| Path | Contents |
+|---|---|
+| `Hello/Program.cs` | `DesktopApp.Run` opens the window with the backend for the OS the app starts on. `--smoke` draws three frames and exits. |
+| `Hello/MainView.cs` | The view: a counter and a dark-mode switch built from [Kit components](KIT.md). |
+| `Hello.Tests/MainViewTests.cs` | xUnit v3 tests that find controls by role and name, click them and check the result ([Testing](TESTING.md)). |
+| `global.json` | Selects the Microsoft.Testing.Platform runner for `dotnet test`. It does not pin an SDK. |
+
+Every Gpx package brings the Gpx [analyzers](ANALYZERS.md), so `dotnet build -warnaserror` reports Gpx mistakes as
+errors.
+
+### Publish one native executable
+
+`Hello.csproj` sets `PublishAot`. Publish on the OS you target:
+
+```sh
+dotnet publish Hello -r linux-x64      # or win-x64, osx-arm64
+```
+
+The output in `Hello/bin/Release/net11.0/<rid>/publish/` is the executable, its debug symbols and, on Windows and Linux,
+the wgpu library. Native AOT keeps only that OS's backend: a Linux executable has no Win32 or AppKit code. On macOS the
+wgpu and AppKit natives are linked in, so there is no library to ship next to the executable. A Windows build that uses wgpu needs the Visual C++
+2015-2022 runtime on the machine it runs on.
+
+### Add components
+
+`Gpx.Kit` comes as a package. To change a component's code, copy it into your app from a checkout with `./gx add` on
+macOS or `scripts/gx/add.sh` on Linux (bash scripts; there is no Windows command yet). The copy goes into `Controls/`
+under your app's namespace ([Source ownership](KIT.md#source-ownership)).
+
+### Time it yourself
+
+[`packaging/first-hour.cs`](../packaging/first-hour.cs) runs these steps in a fresh directory with an empty NuGet cache
+and times each one: template install, `dotnet new`, `build -warnaserror`, `test`, the window smoke run, and with `--aot`
+a Native AOT publish that must contain only this OS's backend and natives. Linux CI runs it under Xvfb on every push.
+
+```sh
+dotnet run --file packaging/first-hour.cs -- --feed ~/gpx-feed --aot --work /tmp/first-hour
+dotnet run --file packaging/first-hour.cs -- --pack --aot --work /tmp/first-hour    # Linux or Windows checkout: build the feed first
+```
+
+`--pack` builds every package except the macOS native shim, so its feed (`<work>/feed`) serves Windows and Linux. On
+macOS, build the feed with `packaging/pack.sh` ([Packaging](PACKAGING.md#build-the-packages)).
+
+## Under the hood
+
+`Gpx.Desktop` is a small package that references the three desktop backends and the wgpu renderer. `DesktopApp.Run` does
+what a hand-written launcher does:
+
+```csharp
+Renderers.Register(new WgpuRendererFactory());          // wgpu first; the CPU renderer is the fallback
+IPlatform platform = OperatingSystem.IsWindows() ? new WindowsPlatform()
+    : OperatingSystem.IsMacOS() ? new MacPlatform()     // arm64 only
+    : new LinuxPlatform();                              // Wayland, else X11
+Application.New(platform).Run(onFinishLaunching);
+```
+
+To ship for one OS only, or without wgpu, reference the packages you need instead of `Gpx.Desktop`:
+`Gpx.Platform.Windows`, `Gpx.Platform.Mac` or `Gpx.Platform.Linux`, plus `Gpx.Renderer.Wgpu` if you want it, and create
+the platform yourself as above. `GPX_RENDERER=software` forces the CPU renderer at run time. The sections below build an
+app by hand from this checkout, without the template.
+
 ## Your first counter
 
-Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH` (`dotnet --version` prints `11.0.100`). With Nix flakes,
+This builds a Linux app by hand from project references. Start in the GPUI.NET checkout with .NET SDK 11.0.100 on `PATH` (`dotnet --version` prints `11.0.100`). With Nix flakes,
 `nix develop` at the checkout root provides it; otherwise install 11.0.100 from the .NET download page (`global.json`
 pins it with roll-forward off, so another SDK refuses to build). These commands create two sibling console projects in
 an empty directory outside the checkout; the test references the app project to reuse its `Counter` view without running

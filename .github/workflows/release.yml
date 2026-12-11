@@ -148,8 +148,9 @@ jobs:
             for p in artifacts/packages/*.nupkg; do id="$(basename "$p" ".$VERSION.nupkg")"; echo "- \`$id\`"; done
             echo
             echo '```sh'
-            echo "dotnet add package Gpx.Platform.Mac --version $VERSION"
-            echo "dotnet add package Gpx.Kit --version $VERSION"
+            echo "dotnet new install Gpx.Templates::$VERSION"
+            echo "dotnet new gpx-app -n Hello"
+            echo "cd Hello && dotnet test && dotnet run --project Hello"
             echo '```'
             echo
             echo "## Checks in this workflow"
