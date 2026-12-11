@@ -8,6 +8,8 @@ Definitions (SPEC.md):
   frame intervals  gaps between consecutive presents inside [CMP_WORKLOAD_START, CMP_DONE]
   over_budget      intervals longer than 1.5 refreshes (at least one refresh missed)
   missed           sum over intervals of round(interval / refresh) - 1: refreshes that showed no new frame
+  slot_fps         refresh slots (60 Hz grid from the first present) that got at least one present, per second: at most the
+                   refresh rate, so presents faster than the display (two in one slot) do not count twice
   rss_mb           VmRSS (external /proc sample) at the end of the workload
   cpu_pct          process CPU time / wall time over the workload, from /proc (utime+stime), 100 = one core
 Each table cell is the median over repetitions with [min-max] and the repetition count.
@@ -53,6 +55,9 @@ def metrics(rec):
     elapsed = (done - start) / 1e9
     out["presents"] = len(inside)
     out["fps"] = (len(inside) - 1) / ((inside[-1] - inside[0]) / 1e9) if len(inside) > 2 else 0
+    if len(inside) > 2:
+        slot_ns = 1e9 / 60
+        out["slot_fps"] = len({int((t - inside[0]) / slot_ns) for t in inside}) / ((inside[-1] - inside[0]) / 1e9)
     if iv:
         out.update(p50=pct(iv, .5), p95=pct(iv, .95), p99=pct(iv, .99), max=iv[-1],
                    over_budget=sum(1 for x in iv if x > 1.5 * REFRESH_MS),
@@ -103,7 +108,7 @@ def main(d):
     cols = {
         "startup": ["first_frame_ms", "startup_ms", "marker_ms", "rss_mb"],
         "idle": ["cpu_pct", "rss_mb", "presents", "cpu_mhz"],
-        "frames": ["fps", "p50", "p95", "p99", "max", "over_budget", "missed", "cpu_pct", "rss_mb", "alloc_mb", "gc0", "cpu_mhz", "first_visible_row"],
+        "frames": ["fps", "slot_fps", "p50", "p95", "p99", "max", "over_budget", "missed", "cpu_pct", "rss_mb", "alloc_mb", "gc0", "cpu_mhz", "first_visible_row"],
     }
     for kind in sorted(summary):
         c = cols["startup"] if kind.startswith("startup") else cols["idle"] if kind.startswith("idle") else cols["frames"]

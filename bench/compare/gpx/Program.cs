@@ -40,6 +40,7 @@ sealed class Driver : IWindowInspector
     int _frames;
 
     readonly App _app;
+    Phases? _phases;
 
     Driver(App app, WindowHandle<CompareView> handle) { _app = app; _handle = handle; }
 
@@ -70,6 +71,7 @@ sealed class Driver : IWindowInspector
         {
             await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(Bench.SettleSeconds));
             Bench.StartWorkload();
+            if (Phases.Enabled) _handle.Window.Inspector = _phases = new Phases();
             if (Bench.Workload == "idle")
             {
                 await app.BackgroundExecutor.Timer(TimeSpan.FromSeconds(Bench.Seconds));
@@ -129,7 +131,35 @@ sealed class Driver : IWindowInspector
             return (pane.Rows.Count, view.Filter, pane.Grid.ScrollHandle.Offset.Y);
         });
         int firstRow = (int)(-offset / Bench.RowHeight);
+        _phases?.Mark();
         Bench.MarkDone(Bench.Inv($"\"framework\":\"gpx\",\"cached_grid\":{(CompareView.CachedGrid ? "true" : "false")},\"frames_requested\":{_frames},\"first_visible_row\":{firstRow},\"rows\":{rows},\"filter\":\"{filter}\",\"width\":{window.ViewportSize.Width:F0},\"height\":{window.ViewportSize.Height:F0}"));
         app.Quit();
+    }
+}
+
+/// <summary>CMP_GPX_PHASES=1: keeps an inspector attached during the workload and sums Gpx's own frame phases (it allocates a
+/// FrameReport per frame, so phase runs are separate from the measured runs).</summary>
+sealed class Phases : IWindowInspector
+{
+    public static readonly bool Enabled = Environment.GetEnvironmentVariable("CMP_GPX_PHASES") == "1";
+    int _n, _full;
+    double _layout, _paint, _platform, _total;
+    long _nodes, _prims, _textMiss;
+
+    public bool CaptureNodes => false;
+
+    public void OnFrame(Window window, FrameReport r)
+    {
+        _n++;
+        if (!r.PaintOnly) _full++;
+        _layout += r.LayoutMs; _paint += r.PaintMs; _platform += r.PlatformDrawMs; _total += r.TotalMs;
+        _nodes += r.LayoutNodes; _prims += r.Primitives; _textMiss += r.TextCacheMisses;
+    }
+
+    public void Mark()
+    {
+        double n = Math.Max(1, _n);
+        Bench.Mark("PHASES", Bench.Inv($"\"frames\":{_n},\"full_frames\":{_full},\"layout_ms\":{_layout / n:F3},\"paint_ms\":{_paint / n:F3},\"platform_draw_ms\":{_platform / n:F3},\"total_ms\":{_total / n:F3}") +
+            Bench.Inv($",\"layout_nodes\":{_nodes / n:F1},\"primitives\":{_prims / n:F1},\"text_cache_misses\":{_textMiss / n:F2}"));
     }
 }

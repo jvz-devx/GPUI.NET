@@ -127,6 +127,7 @@ public static class Bench
         s_cpuStart = self.TotalProcessorTime;
         (s_gc0, s_gc1, s_gc2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
         s_alloc = GC.GetTotalAllocatedBytes();
+        AllocTrace.Start();
         Mark("WORKLOAD_START", Inv($"\"workload\":\"{Workload}\",\"seconds\":{Seconds},\"animate\":{(AnimateAtStart ? "true" : "false")},\"working_set\":{Environment.WorkingSet}"));
     }
 
@@ -134,6 +135,7 @@ public static class Bench
 
     public static void MarkDone(string extra)
     {
+        AllocTrace.Report();
         long now = NowNs();
         using var self = Process.GetCurrentProcess();
         double elapsed = (now - s_workloadStart) / 1e9;
